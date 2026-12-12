@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -12,6 +13,8 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "Carries its own fuse. Once it gets close, it lights up and takes everything nearby with it.",
 	ModelName = "Bomber",
+	IndexIcon = EIcons.EnemyExploding,
+	IndexSilhouette = EIcons.EnemyExplodingSilhouette,
 	AnimationSet = "MonsterR6",
 	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {

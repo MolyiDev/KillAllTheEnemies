@@ -1,0 +1,18 @@
+import "../Types/DataId.blink"
+
+-- The run's relics (Game/Server/Services/RelicsService, PlanRelics.md): one copy of a relic the sender holds thrown on
+-- the floor at their feet, from the squad screen's DROP.
+event DropRelic {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: DataId.Type
+}
+
+-- Picks up the relic lying on the floor as drop `n` (Relics.Dropped), from its GRAB prompt.
+event GrabRelic {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u16
+}

@@ -11,16 +11,26 @@ export type TCard = { Id: number, Level: number, Rarity: number }
 local UpgradesCore = {}
 
 UpgradesCore.HAND_SIZE = 3
--- The pod brings the hands owed every this many waves (each wave's kills still owe one), so a player picks them all
--- from it in a row.
-UpgradesCore.WAVES_PER_POD = 3
--- Game seconds of the pod: from its call to its landing (its floor warning), from its landing to its doors open (the
--- first pick taken), from its landing to the rest being picked for whoever has not, and from its landing to its
--- cooling: a pick while it is hot is every card one rarity higher (the rush into the crowd is the gamble).
+-- Every this many waves' kills owe each player HANDS_PER_POD hands, and the pod brings them, so a player picks them all
+-- from it in a row (the user, 2026-12-11: two upgrades every five waves).
+UpgradesCore.WAVES_PER_POD = 5
+UpgradesCore.HANDS_PER_POD = 2
+-- A card adds this many times its upgrade's Value (2.5), and its MaxLevel is as many times fewer (Data/Upgrades, by
+-- hand): the run's cards add up to what a hand every wave did, so every boss and gun step measured against them stands
+-- (Balance.md section 9).
+UpgradesCore.PICK_SCALE = UpgradesCore.WAVES_PER_POD / UpgradesCore.HANDS_PER_POD
+-- Game seconds of the pod: from its call to its landing (its floor warning) and from its landing to its doors open (the
+-- first pick taken).
 UpgradesCore.POD_FALL_SECONDS = 2.6
 UpgradesCore.POD_OPEN_SECONDS = 2.2
-UpgradesCore.POD_SECONDS = 40
-UpgradesCore.POD_HOT_SECONDS = 12
+-- Its heat (HotSeconds): a pick while it is hot is every card one rarity higher (the rush into the crowd is
+-- the gamble). It lasts the run in plus a hand's read and pick for each hand it brings, 11 s for a pod's usual two, so
+-- a pod held back (a boss, an event) with more is as fair; counted to POD_MOST_HANDS at most.
+UpgradesCore.POD_HOT_BASE_SECONDS = 3
+UpgradesCore.POD_HOT_HAND_SECONDS = 4
+UpgradesCore.POD_MOST_HANDS = 12
+-- Game seconds it stays down cooled past its longest heat before the rest is picked for whoever has not.
+UpgradesCore.POD_COOL_SECONDS = 25
 -- Seconds after the last hand is picked before it takes off, so the last card's flight is seen.
 UpgradesCore.POD_LEAVE_SECONDS = 1.6
 -- Studs (flat, from its middle) a player picks from: its prompts reach a little past its faces.
@@ -28,10 +38,11 @@ UpgradesCore.POD_REACH = 14
 -- Studs across its foot: the nav grid's wall and the floor that must be clear to land on.
 UpgradesCore.POD_RADIUS = 5
 -- Its dome: raised as its power comes on (game seconds after it lands), DOME_RADIUS studs round its middle, so every
--- player who can pick stands in it. No monster comes in, and nobody inside is hurt or hurts anything outside
+-- player picking at its open ramps (12.5 studs out) and their third-person camera (12.5 studs behind) fit inside with
+-- a clear view of the cards. No monster comes in, and nobody inside is hurt or hurts anything outside
 -- (GlobalShared/Utils/domes): a pick costs fight time, never health.
 UpgradesCore.POD_DOME_SECONDS = 1.35
-UpgradesCore.POD_DOME_RADIUS = 16
+UpgradesCore.POD_DOME_RADIUS = 28
 -- Gold the first redeal of a hand costs; each one after costs this much more.
 UpgradesCore.REROLL_PRICE = 50
 -- Armor never takes off more than this share of a blow.
@@ -64,9 +75,10 @@ for _, entry in RARITY_WEIGHTS do
 	RARITY_WEIGHT_TOTAL += entry.Weight
 end
 
--- What a card of `data` at `rarity` adds to its stat.
+-- What a card of `data` at `rarity` adds to its stat: PICK_SCALE of its Value (a potion's effects add the Value
+-- itself).
 function UpgradesCore.Amount(data: TData.TUpgrade, rarity: number): number
-	return data.Value * (UpgradesCore.MULTIPLIERS[rarity] or 1)
+	return data.Value * UpgradesCore.PICK_SCALE * (UpgradesCore.MULTIPLIERS[rarity] or 1)
 end
 
 -- The card's line: its own amount, as the player reads it.
@@ -104,9 +116,16 @@ function UpgradesCore.Hot(rarity: number): number
 	return math.min(rarity + 1, ERarities.Mythic)
 end
 
--- The rarity a card is taken at, `podAge` game seconds after its pod landed.
-function UpgradesCore.RarityAt(rarity: number, podAge: number): number
-	return if podAge < UpgradesCore.POD_HOT_SECONDS then UpgradesCore.Hot(rarity) else rarity
+-- Game seconds from its landing to its cooling for a player standing at it, for a pod bringing `hands` (the most any one
+-- player has on it as it is called). Each player's own adds their walk to it (UpgradesService).
+function UpgradesCore.HotSeconds(hands: number): number
+	return UpgradesCore.POD_HOT_BASE_SECONDS
+		+ UpgradesCore.POD_HOT_HAND_SECONDS * math.clamp(hands, 1, UpgradesCore.POD_MOST_HANDS)
+end
+
+-- The rarity a card is taken at, `podAge` game seconds after its pod landed, hot for its first `hotSeconds`.
+function UpgradesCore.RarityAt(rarity: number, podAge: number, hotSeconds: number): number
+	return if podAge < hotSeconds then UpgradesCore.Hot(rarity) else rarity
 end
 
 -- `roll` is in [0, 1).

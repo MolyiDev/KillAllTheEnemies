@@ -727,7 +727,7 @@ local function stepCard()
 	local u = Motion.Progress(os.clock(), cardAt() + Tune.COUNT_AFTER, Tune.COUNT_SECONDS)
 	local tick = math.floor(u * Tune.COUNT_TICKS)
 	if tick ~= lastTick and tick > 0 and tick <= Tune.COUNT_TICKS and u < 1 then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", 1 + 0.05 * tick)
+		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + 0.05 * tick)
 	end
 	lastTick = tick
 end

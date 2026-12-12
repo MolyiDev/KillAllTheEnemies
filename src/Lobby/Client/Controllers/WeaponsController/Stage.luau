@@ -404,10 +404,6 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 	})
 
 	local gun = Parts.Gun(state.Selected, {
-		Yaw = yaw,
-		Pitch = function(): number
-			return -turntable.Tip()
-		end,
 		Rotation = function(): number
 			return GunPicture.CARD_TILT + turntable.Lean()
 		end,

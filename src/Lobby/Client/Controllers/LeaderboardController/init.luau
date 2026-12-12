@@ -279,7 +279,7 @@ local function tick(view: TView, now: number)
 		local index = view.Ticked + 1
 		if now < Board.LandedAt(board.DealtAt(), index) then return end
 		view.Ticked = index
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", Tune.TICK_PITCH + Tune.TICK_STEP * index)
+		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", Tune.TICK_PITCH + Tune.TICK_STEP * index)
 	end
 end
 

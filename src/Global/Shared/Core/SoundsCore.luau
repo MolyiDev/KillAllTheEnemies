@@ -32,6 +32,15 @@ local CROWD_FOLDERS: { [string]: true } = {
 	Impacts = true,
 	Footsteps = true,
 }
+-- An event's streams (Sounds.Events.<name>): the Gem Drill's bites (a crowd bites many a second) and its motor's chugs,
+-- the Crystal Siege's souls and bites, the Crusher's button hit (each shot on it, as the enemies' hits are).
+local CROWD_EVENTS: { [string]: true } = {
+	DrillBite = true,
+	DrillChug = true,
+	SiegeSoul = true,
+	SiegeBite = true,
+	CrusherButtonHit = true,
+}
 -- The duck, a CompressorSoundEffect on Crowd keyed by Focus. Its law, measured in a playtest (2026-12-11, Sounds.md
 -- section 8): Crowd goes down (level - Threshold) * (1 - 1 / Ratio) dB, the level reading about a cue's in-game dB
 -- (section 3) once its Volume and distance are in. So a held trigger (-17.5) takes Crowd down about 3 dB, an event's
@@ -71,6 +80,8 @@ local soundsById: { [number]: Sound } = {}
 -- walked once for the session.
 local groupFolders: { [string]: Instance } = {}
 local bagTakes: { [Instance]: { Sound } } = {}
+-- Per bag, the one take its pitch runs play (resolveRunTake).
+local runTakes: { [Instance]: Sound } = {}
 -- Per bag (its takes list), the weight of each take (rollIndex).
 local takeWeights: { [{ Sound }]: { number } } = {}
 -- Per cue (a pool, a list of pools, a tree node or a UI id): when it last played and how far from the camera (claim).
@@ -96,6 +107,7 @@ local function busFor(sound: Sound, top: Instance, second: Instance?): string
 	local secondName = if second then second.Name else ""
 	if top.Name == "Enemies" and secondName ~= "Attacks" then return ESoundGroups.Crowd end
 	if top.Name == "Abilities" and string.sub(secondName, -3) == "Hit" then return ESoundGroups.Crowd end
+	if top.Name == "Events" and CROWD_EVENTS[secondName] then return ESoundGroups.Crowd end
 
 	return ESoundGroups.Focus
 end
@@ -361,6 +373,27 @@ local function resolveNamed(group: string, name: string): (Sound?, Instance?)
 	return takes[rollIndex(takes)], node
 end
 
+-- A pitch run's clip for `name` and its node, the merge's key: always one take (the first by name), as the takes of a bag
+-- differ in pitch by as much as a step or more and a rolled one buries the climb (Sounds.md, "Pitch runs"). Both nil
+-- when it is not in the tree.
+local function resolveRunTake(group: string, name: string): (Sound?, Instance?)
+	local folder = resolveGroup(group)
+	local node = if folder then folder:FindFirstChild(name) else nil
+	if not node then return nil, nil end
+	if node:IsA("Sound") then return node, node end
+	local cached = runTakes[node]
+	if cached then return cached, node end
+	local takes = getTakes(node)
+	if not takes then return nil, nil end
+
+	local first = takes[1]
+	for _, take in takes do
+		if take.Name < first.Name then first = take end
+	end
+	runTakes[node] = first
+	return first, node
+end
+
 -- `name` is one clip, or a bag of takes to roll. False when it is not in the tree, so a caller can fall back to
 -- another; true when it is, even when merged into the one that just played (a fallback would stack a second sound).
 -- The Sound comes second when one started, for a caller that may have to fade it.
@@ -375,6 +408,16 @@ function SoundsCore.PlayWorldNamed(
 	if not claim(node, distSqFromCamera(position)) then return true, nil end
 
 	return true, SoundsCore.PlayWorldSound(source, position, volumeScale)
+end
+
+-- One step of a pitch run (a gauge filling, a count climbing): `name` at `playbackSpeed` times its pitch, always on the
+-- same take so the steps are heard.
+function SoundsCore.PlayWorldClimb(group: string, name: string, position: Vector3, playbackSpeed: number)
+	local source, node = resolveRunTake(group, name)
+	if not source or not claim(node, distSqFromCamera(position)) then return end
+
+	local sound = SoundsCore.PlayWorldSound(source, position)
+	sound.PlaybackSpeed *= playbackSpeed
 end
 
 -- PlayWorldNamed riding `part`: anything a body does that rings on while it moves (Sounds.md, "Where a one-shot is
@@ -427,7 +470,7 @@ function SoundsCore.PlayUISound(soundId: number)
 end
 
 -- A UI clip by name: `name` is a clip, or a bag of takes to roll. Silent when it is not in the tree.
--- `playbackSpeed` scales the take's own pitch (a rising run).
+-- `playbackSpeed` scales the take's own pitch (one cue's own pitch; a rising run is PlayUIClimb).
 function SoundsCore.PlayUINamed(group: string, name: string, playbackSpeed: number?)
 	local folder = resolveGroup(group)
 	local node = if folder then folder:FindFirstChild(name) else nil
@@ -438,6 +481,13 @@ function SoundsCore.PlayUINamed(group: string, name: string, playbackSpeed: numb
 	if not claim(node, 0) then return end
 
 	playFlat(if takes then takes[rollIndex(takes)] else node :: Sound, playbackSpeed)
+end
+
+-- PlayWorldClimb on the UI bus: one step of a pitch run, always on the same take.
+function SoundsCore.PlayUIClimb(group: string, name: string, playbackSpeed: number)
+	local source, node = resolveRunTake(group, name)
+	if not source or not claim(node, 0) then return end
+	playFlat(source, playbackSpeed)
 end
 
 -- Every UI's hover and click (bags under Sounds.UI), named once here for all their callers.

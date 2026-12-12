@@ -377,10 +377,10 @@ local function headOf(spec: TCardSpec, accent: () -> Color3, offset: () -> Vecto
 
 	return create("Frame")({
 		Name = "Head",
-		AnchorPoint = Vector2.new(0.5, 0),
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			local moved = offset()
-			return UDim2.fromOffset(size.X / 2 + moved.X, Layout.HEAD_Y + moved.Y)
+			return UDim2.fromOffset(size.X / 2 + moved.X, Layout.HEAD_Y + Layout.HEAD / 2 + moved.Y)
 		end,
 		Size = UDim2.fromOffset(Layout.HEAD, Layout.HEAD),
 		BackgroundColor3 = Parts.PLAQUE_FACE,

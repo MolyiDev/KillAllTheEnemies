@@ -1,0 +1,147 @@
+-- The relics' rules both sides share (PlanRelics.md): what a relic's numbers come to at a number of copies, what a
+-- holding adds to each passive (the server's Utils/relicsHeld and the client's Utils/wornEquipment sum it the same
+-- way), a relic rolled by rarity, and its line.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataCore = require(script.Parent.DataCore)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local TData = require(ReplicatedStorage.Types.TData)
+
+type TRelic = TData.TRelic
+
+export type TOdds = { { Rarity: number, Weight: number } }
+
+-- How a relic came to its holder, on the wire (Relics.Held): a sync is told silently (nothing sounds on load).
+export type THow = number
+
+local RelicsCore = {}
+
+RelicsCore.HOW = table.freeze({
+	Synced = 0,
+	Found = 1,
+	Console = 2,
+	-- Picked up off the floor: it flies out of where it lay, and counts as no find (it was found once already).
+	Grabbed = 3,
+	-- Thrown on the floor: a copy fewer.
+	Dropped = 4,
+})
+
+-- How far from a relic lying on the floor its GRAB prompt reaches, in studs (the server allows a little more, for a
+-- body still moving as it asks).
+RelicsCore.GRAB_REACH = 9
+
+-- The treasure hunt's Wooden Chest: the worst chest, the free one (PlanRelics.md section 5).
+RelicsCore.HUNT_ODDS = table.freeze({
+	{ Rarity = ERarities.Common, Weight = 90 },
+	{ Rarity = ERarities.Rare, Weight = 10 },
+}) :: TOdds
+
+-- Each chest's relic, by chest (1 Wooden, 2 Rare, 3 Epic, 4 Legendary: the Crystal Siege's steps), at the chest's own
+-- rarity with a chance of the next (PlanEvents.md section 12).
+RelicsCore.CHEST_ODDS = table.freeze({
+	RelicsCore.HUNT_ODDS,
+	table.freeze({ { Rarity = ERarities.Rare, Weight = 85 }, { Rarity = ERarities.Epic, Weight = 15 } }) :: TOdds,
+	table.freeze({ { Rarity = ERarities.Epic, Weight = 85 }, { Rarity = ERarities.Legendary, Weight = 15 } }) :: TOdds,
+	table.freeze({ { Rarity = ERarities.Legendary, Weight = 100 } }) :: TOdds,
+})
+
+-- The most copies of one relic the wire carries (a u8).
+RelicsCore.MOST_COPIES = 255
+
+-- `base` with one copy, `perCopy` more for each copy after it, never past `most` (in `perCopy`'s direction). 0 with no
+-- copy.
+function RelicsCore.Amount(base: number, perCopy: number, copies: number, most: number?): number
+	if copies <= 0 then return 0 end
+	local amount = base + perCopy * (copies - 1)
+	if not most then return amount end
+
+	return if perCopy >= 0 then math.min(amount, most) else math.max(amount, most)
+end
+
+-- A kind's number at `copies`: its Numbers' Value, PerCopy and Most.
+function RelicsCore.Number(relic: TRelic, copies: number): number
+	local numbers = relic.Numbers
+	if not numbers then return 0 end
+	return RelicsCore.Amount(numbers.Value or 0, numbers.PerCopy or 0, copies, numbers.Most)
+end
+
+-- What `copies` of each relic (by id) add to each passive, into `out` (cleared), which is returned.
+function RelicsCore.Sum(copies: { [number]: number }, out: { [TData.TPassive]: number }): { [TData.TPassive]: number }
+	table.clear(out)
+	local byId = DataCore.Relics.ById
+	for id, count in copies do
+		local relic = byId[id]
+		local stats = if relic then relic.Stats else nil
+		if not stats then continue end
+		for _, stat in stats do
+			out[stat.Stat] = (out[stat.Stat] or 0) + RelicsCore.Amount(stat.Value, stat.PerCopy, count, stat.Most)
+		end
+	end
+
+	return out
+end
+
+-- The number a relic's line shows at `copies`: its first stat's amount, else its kind's.
+local function shown(relic: TRelic, copies: number): number
+	local stats = relic.Stats
+	local first = if stats then stats[1] else nil
+	local amount = if first
+		then RelicsCore.Amount(first.Value, first.PerCopy, copies, first.Most)
+		else RelicsCore.Number(relic, copies)
+	return amount * relic.PercentScale
+end
+
+-- A number as a line shows it: whole, or to one place where it has one.
+local function written(value: number): string
+	local rounded = math.round(value * 10) / 10
+	if rounded == math.floor(rounded) then return tostring(math.floor(rounded)) end
+	return string.format("%.1f", rounded)
+end
+
+-- `relic`'s line at `copies` (at least one).
+function RelicsCore.Describe(relic: TRelic, copies: number): string
+	local number = written(shown(relic, math.max(copies, 1)))
+	local text = string.gsub(relic.Description, "%%d", number)
+	text = string.gsub(text, "%%%%", "%%")
+	return text
+end
+
+-- A relic rolled on `odds` from what players can get (DataCore's All): a rarity by weight, then any relic of it; a
+-- rarity with none falls to the next one down that has some. Nil with no relic at all.
+function RelicsCore.Roll(odds: TOdds, random: Random): TRelic?
+	local total = 0
+	for _, entry in odds do
+		total += entry.Weight
+	end
+	if total <= 0 then return nil end
+
+	local pick = random:NextNumber() * total
+	local rarity = odds[#odds].Rarity
+	for _, entry in odds do
+		pick -= entry.Weight
+		if pick <= 0 then
+			rarity = entry.Rarity
+			break
+		end
+	end
+
+	local all = DataCore.Relics.All
+	for wanted = rarity, ERarities.Common, -1 do
+		local count = 0
+		for _, relic in all do
+			if relic.Rarity == wanted then
+				count += 1
+			end
+		end
+		if count == 0 then continue end
+		local index = random:NextInteger(1, count)
+		for _, relic in all do
+			if relic.Rarity ~= wanted then continue end
+			index -= 1
+			if index == 0 then return relic end
+		end
+	end
+
+	return nil
+end
+
+return table.freeze(RelicsCore)

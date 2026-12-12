@@ -3,18 +3,18 @@
 -- thrown out and pulled into the health bar, the bar takes the hit and its new cells (HealthBar), the gain is
 -- stamped over it and the price comes off the money plate. Every piece runs off state.Vital.BoughtAt and Timing, so
 -- the card, the bar and these stay in step.
--- The kit is a model at ReplicatedStorage.Models.Upgrades.Health (Rojo's, made by Assets/models/Upgrades); with
--- none there the card and the flight draw no picture.
+-- The kit is its model rendered (EIcons.HealthKit, Assets/ui/rendered/live; the model is
+-- ReplicatedStorage.Models.Upgrades.Health, made by Assets/models/Upgrades).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
-local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hotbar = require(script.Parent.Hotbar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Types = require(script.Parent.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
@@ -54,9 +54,6 @@ HealthUpgrade.Timing = table.freeze({
 })
 local Timing = HealthUpgrade.Timing
 
--- How the kit is looked at: the camera's turn round it from its front and its height over it (deg).
-local VIEW_YAW = 30
-local VIEW_PITCH = 22
 -- The flight, in design px: the hang point off the card's picture, the pull's control point over the bar (so the
 -- kit comes down onto it), its size at the hang and as it lands, and the turn it picks up on the way.
 local THROW_OFFSET = UDim2.fromOffset(120, -70)
@@ -70,21 +67,6 @@ local PLUS_TEXT = 40
 local PLUS_FROM_SCALE = 1.9
 local PLUS_RISE = 26
 
-local picture: GunPicture.TPicture | false | nil = nil
-
--- The picture of the first-aid kit, or nil when the place has no model for it.
-function HealthUpgrade.Picture(): GunPicture.TPicture?
-	if picture ~= nil then return picture or nil end
-
-	local models = ReplicatedStorage:FindFirstChild("Models")
-	local folder = if models then models:FindFirstChild("Upgrades") else nil
-	local model = if folder then folder:FindFirstChild("Health") else nil
-	local found: GunPicture.TPicture | false = false
-	if model and model:IsA("Model") then found = GunPicture.FromModel(model, VIEW_YAW, VIEW_PITCH) end
-	picture = found
-	return found or nil
-end
-
 -- Where the bought kit is on its flight `t` seconds in: false and 0 to 1 through the throw, or true and 0 to 1
 -- through the pull.
 local function stage(t: number): (boolean, number)
@@ -94,17 +76,14 @@ local function stage(t: number): (boolean, number)
 end
 
 -- The bought kit, from the card's picture to the health bar. `from` is the card picture's centre, `size` its side.
-local function flight(state: Types.THudState, since: () -> number, from: UDim2, size: number): Frame
+local function flight(state: Types.THudState, since: () -> number, from: UDim2, size: number): ImageLabel
 	local hang = from + THROW_OFFSET
 
-	return GunPicture.Build(HealthUpgrade.Picture, {
-		Ambient = GunPicture.FLAT_AMBIENT,
-		Light = GunPicture.FLAT_LIGHT,
+	return Components.Picture(EIcons.HealthKit, {
 		Rotation = function()
 			local isPull, k = stage(since())
 			return if isPull then Motion.Lerp(-FLIGHT_TURN, FLIGHT_TURN, k) else -FLIGHT_TURN * k
 		end,
-	}, {
 		Name = "Flight",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(size, size),
@@ -143,7 +122,7 @@ local function plus(state: Types.THudState, since: () -> number): TextLabel
 
 	return create("TextLabel")({
 		Name = "Gain",
-		AnchorPoint = Vector2.new(0.5, 1),
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(260, PLUS_TEXT),
 		BackgroundTransparency = 1,
 		FontFace = Font.Display,
@@ -155,7 +134,7 @@ local function plus(state: Types.THudState, since: () -> number): TextLabel
 			return t >= Timing.LAND and leave() < 1
 		end,
 		Position = function()
-			local rise = PLUS_OVER + PLUS_RISE * Motion.Accelerate(leave())
+			local rise = PLUS_OVER + PLUS_TEXT / 2 + PLUS_RISE * Motion.Accelerate(leave())
 			return state.Vital.BarAt() - UDim2.fromOffset(0, math.round(rise))
 		end,
 		TextColor3 = function()

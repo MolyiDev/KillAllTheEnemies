@@ -74,8 +74,12 @@ HealthController.UPGRADE_ACTION = EKeybinds.UpgradeHealth
 -- 0 / 0 until the server's first report for this character.
 HealthController.Health = 0
 HealthController.MaxHealth = 0
--- os.clock() of the last drop.
+-- os.clock() of the last drop, and what it took as a share of max health.
 HealthController.HurtAt = -math.huge
+HealthController.HurtShare = 0
+-- os.clock() of the last heal (the server's Healed: never regeneration), and what it gave as a share of max health.
+HealthController.HealedAt = -math.huge
+HealthController.HealedShare = 0
 -- The HEALTH levels bought this run, and os.clock() of the last one the server confirmed, the last ask sent and the
 -- last ask refused here.
 HealthController.Level = 0
@@ -167,9 +171,18 @@ ServerNetworkCharacters.Health.On(function(instanceId: number, current: number, 
 	-- A first report, or a new body's (Health is 0 again), only rises: never a hit.
 	if lost <= 0 or max <= 0 then return end
 	HealthController.HurtAt = os.clock()
+	HealthController.HurtShare = lost / max
 	CrosshairController.Hurt()
 	SoundsCore.PlayUINamed("UI", "Hurt")
 	jolt(lost, max)
+end)
+
+-- Sent after the Health it raised, so MaxHealth is already the new body's.
+ServerNetworkCharacters.Healed.On(function(amount: number)
+	local max = HealthController.MaxHealth
+	if max <= 0 then return end
+	HealthController.HealedAt = os.clock()
+	HealthController.HealedShare = amount / max
 end)
 
 -- A level above none is one just bought; 0 is a new run taking them back, which is not shown.

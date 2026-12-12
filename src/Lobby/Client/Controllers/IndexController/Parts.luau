@@ -1,6 +1,7 @@
 --!nonstrict
--- What the index screen's pieces share: its three pages and their enemies or recipes, each enemy's accent, threat and
--- tags, a discovery's reveal, and the clock every piece's entrance reads.
+-- What the index screen's pieces share: its five pages and their enemies, events, recipes or relics, each enemy's
+-- accent, threat and tags, each event's rarity and pay, each relic's rarity, a discovery's reveal, and the clock every
+-- piece's entrance reads.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -15,6 +16,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local create = vide.create
 local derive = vide.derive
@@ -70,22 +72,43 @@ local ATTACK_WORDS = table.freeze({
 	Shockwave = "SHOCKWAVE",
 })
 
+-- The relics in the order the plan numbers them (their data Ids): Common to Legendary.
+local RELICS = (function()
+	local relics = table.clone(DataCore.Relics.All)
+	table.sort(relics, function(a: TData.TRelic, b: TData.TRelic): boolean
+		return a.Id < b.Id
+	end)
+	return table.freeze(relics)
+end)()
+
 local function byArrival(a: TData.TEnemy, b: TData.TEnemy): boolean
 	if a.IntroRound ~= b.IntroRound then return a.IntroRound < b.IntroRound end
 	return a.Id < b.Id
 end
 
--- What the index shows: every enemy but an event's prop (TEnemy.IsProp), whose kill is never counted.
+-- The enemies the index shows: every one but an event's prop (TEnemy.IsProp), whose kill is never counted, and a
+-- treasure body (TEnemy.Treasure), shown as its event on the EVENTS page.
 local SHOWN = (function()
 	local shown: { TData.TEnemy } = {}
 	for _, enemy in DataCore.Enemies.All do
-		if not enemy.IsProp then table.insert(shown, enemy) end
+		if not enemy.IsProp and not enemy.Treasure then table.insert(shown, enemy) end
 	end
 	return table.freeze(shown)
 end)()
+local IS_SHOWN = (function()
+	local isShown: { [number]: boolean } = {}
+	for _, enemy in SHOWN do
+		isShown[enemy.Id] = true
+	end
+	return table.freeze(isShown)
+end)()
+
+-- What an event's mark is tinted while unknown, as its silhouette burns (a pale lilac: the picture is in colour, so it
+-- cannot burn white), and once it has come through (white: its own colours).
+local BURN = Color3.fromRGB(214, 204, 255)
 
 -- The pages: MONSTERS (everything a wave is drawn from) and BOSSES, each in the order its enemies first come, then
--- POTIONS, the Mutation Lab's recipes in data Id order.
+-- EVENTS, the run's events, POTIONS, the Mutation Lab's recipes, and RELICS, the run's relics, each in data Id order.
 local function categories(): { Types.TCategory }
 	local monsters, bosses = {}, {}
 	for _, enemy in SHOWN do
@@ -111,24 +134,96 @@ local function categories(): { Types.TCategory }
 		}),
 		table.freeze({
 			Key = 3,
+			Word = "EVENTS",
+			Picture = EIcons.MeteorShower,
+			Accent = Palette.Gold,
+			Enemies = table.freeze({}),
+			Events = DataCore.Events.All,
+		}),
+		table.freeze({
+			Key = 4,
 			Word = "POTIONS",
 			Picture = EIcons.Flask,
 			Accent = Palette.Violet,
 			Enemies = table.freeze({}),
 			Potions = DataCore.Potions.All,
 		}),
+		table.freeze({
+			Key = 5,
+			Word = "RELICS",
+			Picture = EIcons.RelicBloodMoonIdol,
+			Accent = Palette.Pink,
+			Enemies = table.freeze({}),
+			Relics = RELICS,
+		}),
 	})
 end
 
 Parts.CATEGORIES = categories()
--- The POTIONS page's key: the stage, the info and the grid draw a recipe on it instead of an enemy.
-Parts.POTIONS = 3
--- Everything the index can show found: every enemy and every recipe.
-Parts.TOTAL = #SHOWN + #DataCore.Potions.All
+-- The EVENTS, POTIONS and RELICS pages' keys: the stage, the info and the grid draw an event, a recipe or a relic on
+-- them instead of an enemy.
+Parts.EVENTS = 3
+Parts.POTIONS = 4
+Parts.RELICS = 5
+-- Everything the index can show found: every enemy, event, recipe and relic.
+Parts.TOTAL = #SHOWN + #DataCore.Events.All + #DataCore.Potions.All + #RELICS
+
+-- Whether the index shows `enemyId` (SHOWN): a found one it does not is never held hidden for a reveal.
+function Parts.IsShown(enemyId: number): boolean
+	return IS_SHOWN[enemyId] == true
+end
 
 -- How many things `category` holds.
 function Parts.Size(category: Types.TCategory): number
-	return if category.Potions then #category.Potions else #category.Enemies
+	if category.Potions then return #category.Potions end
+	if category.Relics then return #category.Relics end
+	if category.Events then return #category.Events end
+	return #category.Enemies
+end
+
+-- An event's rarity on its three-cell bar: its word and accent are the rarities' own (Theme.Rarities), its step how
+-- far the bar fills.
+Parts.RARITY_STEPS = 3
+local RARITIES = (function()
+	local looks = {}
+	for step, name in { "Common", "Uncommon", "Rare" } do
+		local look = Theme.Rarities[name]
+		looks[name] = table.freeze({ Word = look.Text, Accent = look.Accent, Step = step })
+	end
+	return table.freeze(looks)
+end)()
+
+-- How often `event` comes, for its bar: { Word, Accent, Step }.
+function Parts.Rarity(event: TData.TEvent)
+	return RARITIES[event.Rarity] or RARITIES.Rare
+end
+
+-- What `event` pays, in words: GOLD, GEMS or GOLD + GEMS.
+function Parts.PaysText(event: TData.TEvent): string
+	return string.upper(table.concat(event.Pays, " + "))
+end
+
+-- An event's mark's or a relic's model's tint through its reveal (Burned, Lit): dark while unknown, pale as it burns,
+-- its own colours once it has come through.
+function Parts.EventTint(burned: number, lit: number): Color3
+	return Parts.SILHOUETTE:Lerp(BURN, burned):Lerp(Palette.White, lit)
+end
+
+-- A relic's rarity on its four-cell bar, by ERarities number: the rarities' own word and accent
+-- (Theme.RaritiesByNumber), and its step, how far the bar fills.
+Parts.RELIC_RARITY_STEPS = 4
+local RELIC_RARITIES = (function()
+	local looks = {}
+	for step, rarity in { ERarities.Common, ERarities.Rare, ERarities.Epic, ERarities.Legendary } do
+		local look = Theme.RaritiesByNumber[rarity]
+		looks[rarity] = table.freeze({ Word = look.Text, Accent = look.Accent, Step = step })
+	end
+	return table.freeze(looks)
+end)()
+
+-- How rare `relic` is, for its bar and its accent: { Word, Accent, Step }.
+function Parts.RelicRarity(relic: TData.TRelic)
+	return RELIC_RARITIES[relic.Rarity] or RELIC_RARITIES[ERarities.Common]
 end
 
 -- A recipe's colour: its first energy's, as a recipe has no rarity of its own.
@@ -244,6 +339,16 @@ function Parts.Landed(state: Types.TIndexState, elapsed: () -> number, order: nu
 	end)
 end
 
+-- Whether `eventId` shows as met (its reveal may still be running): met, and not held unknown for a reveal.
+function Parts.IsEventShown(state: Types.TIndexState, eventId: number): boolean
+	return state.EventsMet()[eventId] ~= nil and not state.EventsHidden()[eventId]
+end
+
+-- Whether `relicId` shows as found (its reveal may still be running): found, and not held unknown for a reveal.
+function Parts.IsRelicShown(state: Types.TIndexState, relicId: number): boolean
+	return state.RelicsFound()[relicId] ~= nil and not state.RelicsHidden()[relicId]
+end
+
 -- Whether `recipeId` shows as found (its reveal may still be running): brewed, and not held unknown for a reveal the
 -- lab's NEW calls for.
 function Parts.IsPotionShown(state: Types.TIndexState, recipeId: number): boolean
@@ -266,6 +371,24 @@ function Parts.Known(state: Types.TIndexState, enemyId: () -> number): () -> num
 		local id = enemyId()
 		if state.Kills()[id] == nil or state.Hidden()[id] then return 0 end
 		return revealed(state, state.RevealAt()[id])
+	end)
+end
+
+-- The same for `eventId`: 0 until it shows as met (IsEventShown).
+function Parts.EventKnown(state: Types.TIndexState, eventId: () -> number): () -> number
+	return derive(function(): number
+		local id = eventId()
+		if not Parts.IsEventShown(state, id) then return 0 end
+		return revealed(state, state.EventsRevealAt()[id])
+	end)
+end
+
+-- The same for `relicId`: 0 until it shows as found (IsRelicShown).
+function Parts.RelicKnown(state: Types.TIndexState, relicId: () -> number): () -> number
+	return derive(function(): number
+		local id = relicId()
+		if not Parts.IsRelicShown(state, id) then return 0 end
+		return revealed(state, state.RelicsRevealAt()[id])
 	end)
 end
 
@@ -297,9 +420,31 @@ function Parts.ShownCount(state: Types.TIndexState, enemies: { TData.TEnemy }): 
 	return count
 end
 
--- How many of `category`'s things show as found now: its enemies as ShownCount counts them, or its recipes the same
--- way.
+-- How many of `category`'s things show as found now: its enemies as ShownCount counts them, or its events, recipes or
+-- relics the same way.
 function Parts.FoundCount(state: Types.TIndexState, category: Types.TCategory): number
+	local events = category.Events
+	if events then
+		local met, hidden, revealAt = state.EventsMet(), state.EventsHidden(), state.EventsRevealAt()
+		local count = 0
+		for _, event in events do
+			local id = event.Id
+			if met[id] == nil or hidden[id] or not isCounted(state, revealAt[id]) then continue end
+			count += 1
+		end
+		return count
+	end
+	local relics = category.Relics
+	if relics then
+		local found, hidden, revealAt = state.RelicsFound(), state.RelicsHidden(), state.RelicsRevealAt()
+		local count = 0
+		for _, relic in relics do
+			local id = relic.Id
+			if found[id] == nil or hidden[id] or not isCounted(state, revealAt[id]) then continue end
+			count += 1
+		end
+		return count
+	end
 	local potions = category.Potions
 	if not potions then return Parts.ShownCount(state, category.Enemies) end
 	local revealAt = state.PotionsRevealAt()
@@ -327,6 +472,16 @@ end
 -- nil before that and once it is a second old.
 function Parts.SinceLit(state: Types.TIndexState, enemyId: () -> number): () -> number?
 	return sinceLit(state, state.RevealAt, enemyId)
+end
+
+-- The same for `eventId`'s mark.
+function Parts.EventSinceLit(state: Types.TIndexState, eventId: () -> number): () -> number?
+	return sinceLit(state, state.EventsRevealAt, eventId)
+end
+
+-- The same for `relicId`'s model.
+function Parts.RelicSinceLit(state: Types.TIndexState, relicId: () -> number): () -> number?
+	return sinceLit(state, state.RelicsRevealAt, relicId)
 end
 
 -- The same for `recipeId`'s bottle.

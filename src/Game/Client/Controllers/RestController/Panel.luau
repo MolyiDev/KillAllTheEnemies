@@ -168,13 +168,13 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 	local function pauseButton(): TextButton
 		local shown = presence(2 + #OPTIONS + 1)
 		local hand = Hand.React("Operate")
-		local top = Layout.CARDS_TOP + Layout.CARD.Y + Layout.ROW_GAP + 4
+		local centerY = Layout.CARDS_TOP + Layout.CARD.Y + Layout.ROW_GAP + 4 + Layout.PAUSE.Y / 2
 
 		return create("TextButton")({
 			Name = "Pause",
-			AnchorPoint = Vector2.new(0.5, 0),
+			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.new(0.5, 0, 0, top - math.round(Timing.DROP * (1 - shown())))
+				return UDim2.new(0.5, 0, 0, centerY - math.round(Timing.DROP * (1 - shown())))
 			end,
 			Size = UDim2.fromOffset(Layout.PAUSE.X, Layout.PAUSE.Y),
 			BackgroundTransparency = 1,
@@ -265,7 +265,8 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 			return state.Counts()[option.Choice] or 0
 		end
 		local width = Layout.CARD.X * total + Layout.CARD_GAP * (total - 1)
-		local x = -width / 2 + (index - 1) * (Layout.CARD.X + Layout.CARD_GAP)
+		local centerX = -width / 2 + Layout.CARD.X / 2 + (index - 1) * (Layout.CARD.X + Layout.CARD_GAP)
+		local centerY = Layout.CARDS_TOP + Layout.CARD.Y / 2
 
 		-- Over both plates, so a pick only swaps the plate under it.
 		local face = create("Frame")({
@@ -321,8 +322,8 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 				end,
 			}, {
 				Name = "Count",
-				AnchorPoint = Vector2.new(1, 1),
-				Position = UDim2.new(1, -10, 1, -10),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(1, -10 - Layout.CHIP.X / 2, 1, -10 - Layout.CHIP.Y / 2),
 				Size = UDim2.fromOffset(Layout.CHIP.X, Layout.CHIP.Y),
 				ZIndex = 5,
 				Visible = function()
@@ -371,9 +372,9 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 
 		return create("TextButton")({
 			Name = option.Title,
-			AnchorPoint = Vector2.new(0, 0),
+			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.new(0.5, x, 0, Layout.CARDS_TOP - math.round(Timing.DROP * (1 - shown())))
+				return UDim2.new(0.5, centerX, 0, centerY - math.round(Timing.DROP * (1 - shown())))
 			end,
 			Size = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
 			BackgroundTransparency = 1,

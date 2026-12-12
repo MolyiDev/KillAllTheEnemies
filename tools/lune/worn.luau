@@ -189,7 +189,8 @@ return function(H)
 				if now < roarUntil then
 					landed *= TRICKS.Roar.TAKEN
 				end
-				health -= landed
+				-- A blow at full health leaves 1 (CharacterService.Damage).
+				health = if health >= self.MaxHealth then math.max(health - landed, 1) else health - landed
 				lastHurtAt = now
 				if health <= 0 then
 					self.Downs += 1

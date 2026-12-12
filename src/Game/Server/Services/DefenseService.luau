@@ -54,6 +54,8 @@ type TWard = {
 	Ring: { number },
 	OnBitten: (biter: any, damage: number) -> number,
 	OnBroken: () -> (),
+	-- How hard it draws the crowd (SetPull): its path cost is weighed by this against a player's, 1 a plain wall.
+	Pull: number,
 }
 
 local DefenseService = {}
@@ -284,10 +286,18 @@ function DefenseService.PlaceWard(
 		Ring = ringNodes(nav, hold.Nodes),
 		OnBitten = onBitten,
 		OnBroken = onBroken,
+		Pull = 1,
 	}
 	NavService.SetBlocked(hold.Nodes, true)
 	refreshBarricadeField()
 	return holdId
+end
+
+-- How hard a ward draws the crowd: a monster weighs its path to it by `pull` against its path to a player (0.5: one
+-- twice as far as a player is as near). 1 is a plain wall's; under 1 a bait (the Gem Drill's noise).
+function DefenseService.SetPull(id: number, pull: number)
+	local ward = wards[id]
+	if ward then ward.Pull = pull end
 end
 
 -- A ward's health back to what it stood with.
@@ -312,7 +322,7 @@ function DefenseService.RemoveWard(id: number)
 	refreshBarricadeField()
 end
 
--- An enemy (`attacker`, when it was a bite) or a blast hit a ward. The ward is told and says what lands.
+-- An enemy's blow (`attacker`, its entity: nil for a boss's) hit a ward. The ward is told and says what lands.
 function DefenseService.Damage(id: number, amount: number, attacker: any?)
 	local ward = wards[id]
 	if not ward then return end
@@ -322,14 +332,20 @@ function DefenseService.Damage(id: number, amount: number, attacker: any?)
 	ward.OnBroken()
 end
 
--- Wards into the movement tick's barricade arrays. Returns how many.
-function DefenseService.GetBarricades(ids: { number }, centers: { vector }, halves: { vector }): number
+-- Wards into the movement tick's barricade arrays (`pulls`: each one's SetPull). Returns how many.
+function DefenseService.GetBarricades(
+	ids: { number },
+	centers: { vector },
+	halves: { vector },
+	pulls: { number }
+): number
 	local count = 0
 	for id, ward in wards do
 		count += 1
 		ids[count] = id
 		centers[count] = ward.Position
 		halves[count] = ward.Half
+		pulls[count] = ward.Pull
 	end
 
 	return count

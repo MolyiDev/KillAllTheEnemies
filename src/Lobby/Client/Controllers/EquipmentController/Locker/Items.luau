@@ -148,8 +148,9 @@ local function card(
 				return lookId
 			end,
 			Layout.PICTURE_BOX,
+			-- Only a worn look keeps a paint (the dress holds none for another).
 			function(id: number)
-				return state.Dress().Paints[id] or state.SavedPaints()[id]
+				return state.Dress().Paints[id]
 			end,
 			function()
 				return not isOwned()

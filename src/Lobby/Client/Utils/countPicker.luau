@@ -227,7 +227,7 @@ local function menu(props: TProps, open: () -> number): { Instance }
 			ZIndex = 4,
 			MouseEnter = function()
 				hovered(row)
-				SoundsCore.PlayUINamed("UI", "HoverHud", 1 + 0.05 * (rows - row))
+				SoundsCore.PlayUIClimb("UI", "HoverHud", 1 + 0.05 * (rows - row))
 			end,
 			MouseLeave = function()
 				if hovered() == row then hovered(0) end

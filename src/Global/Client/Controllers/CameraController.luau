@@ -2,7 +2,8 @@
 -- pad's zoom steps (R3, down into first person and back out), the dot drawn
 -- in place of the mouse pointer, cosmetic layers (shake, recoil, first-person motion) laid on whatever it framed
 -- this frame, and held shots (HoldShot) that take the view off it for a while and give it back. Its console commands
--- (`camera`, `zoom`, `freelook`) are for looking at things from every side.
+-- (`camera`, `zoom`, `freelook`) are for looking at things from every side. A seat (Seat: a turret) holds the view
+-- round a point of its own, at a distance of its own.
 --
 -- COSMETIC LAYERS ONLY TRANSLATE AND ROLL: the PlayerModule seeds each frame's aim from the camera's LookVector, so a
 -- pitch or yaw laid on here would come back as real aim and walk the view away. AimCFrame is the camera before them,
@@ -64,6 +65,16 @@ local Tune = table.freeze({
 	SHAKE_ROLL = rad(0.05),
 	SHAKE_SWINGS_MIN = 2.6,
 	SHAKE_SWINGS_MAX = 5.5,
+	-- A shake swings: shoved one way from rest, back past it and out again, each swing smaller, as a pendulum
+	-- rising SHAKE_ARC of its reach at both ends. SHAKE_SWING sizes it so its first swing lands where the noise it
+	-- replaced peaked on a strong draw (0.54-0.66 of a magnitude where the noise ranged 0.25-0.58) at about the same
+	-- energy (RMS 0.24 against 0.22): every tuned magnitude still means what it did. A new shake starts roughly
+	-- opposite the last, SHAKE_TURN_MIN to MAX of a half turn on, so a run of blasts rocks the view, never pushes it.
+	SHAKE_SWING = 0.75,
+	SHAKE_ARC = 0.35,
+	SHAKE_PUSH = 0.5,
+	SHAKE_TURN_MIN = 0.6,
+	SHAKE_TURN_MAX = 1.4,
 	-- Shakes landing together add up to at most a blast's: a pack of exploders going off at once is one blow.
 	SHAKE_MAX_MAGNITUDE = 4,
 	RECOIL_REST = 1e-7,
@@ -125,13 +136,27 @@ local ViewMotion = table.freeze({
 	JumpImpulse = 4,
 })
 
+-- A seat the body is held on (a turret): the view turns round Focus(look) (where the seat holds the body for a view
+-- along `look`, worked out from the look, never read off the body, which follows the aim the view makes), Offset right
+-- and up of it in the view's frame (as the shoulder is), Distance behind; Clear(point, back, distance) gives how far it
+-- may go along `back` from that point, at most `distance` (out of what it would stand in).
+export type TSeatView = {
+	Focus: (look: Vector3) -> Vector3,
+	Offset: Vector3,
+	Distance: number,
+	Clear: ((point: Vector3, back: Vector3, distance: number) -> number)?,
+}
+
+-- Way is the shove's direction in the view (x right, y up, z a push along the view), each axis already scaled by the
+-- shake's position influence; Arc is the way the pendulum rises, square to it. TurnRate is radians a second of the
+-- swing's sine: one swing is half a turn.
 type TShake = {
 	Magnitude: number,
-	SwingsPerSecond: number,
+	TurnRate: number,
 	Duration: number,
-	PosInf: Vector3,
+	Way: Vector3,
+	Arc: Vector3,
 	StartTime: number,
-	Seed: number,
 }
 
 local CameraController = {}
@@ -151,8 +176,16 @@ CameraController.IsFreeLook = false
 
 local accumulatedTime = 0
 local activeShakes: { TShake } = {}
+-- The last shake's direction in the view (radians), for the next to start against it.
+local shakeAngle = math.random() * 2 * math.pi
 local lockBlend = 0
 local firstPersonBlend = 0
+-- The seat the view is held on (Seat), kept while it eases back off; how far it has eased on; the zoom the player had
+-- dialed before it, given back after.
+local seatView: TSeatView? = nil
+local isSeated = false
+local seatBlend = 0
+local seatZoom = 0
 
 -- The recoil spring, per axis (studs; +Y up). Generic until a caller sets its own shape.
 local recoilK = 25 * 25
@@ -226,13 +259,19 @@ function CameraController.Shake(magnitude: number, roughness: number, duration: 
 	if CameraController.ShakeMultiplier <= 0 then return end
 	local rate = Tune.SHAKE_ROUGH_SCALE / math.max(roughness, 0.01)
 	if duration > 0 then rate = clamp(rate, Tune.SHAKE_SWINGS_MIN / duration, Tune.SHAKE_SWINGS_MAX / duration) end
+	local influence = positionInfluence or Tune.SHAKE_DEFAULT_POS
+	shakeAngle += math.pi * (Tune.SHAKE_TURN_MIN + (Tune.SHAKE_TURN_MAX - Tune.SHAKE_TURN_MIN) * math.random())
+	local x, y = math.cos(shakeAngle), math.sin(shakeAngle)
+	-- The arc rises: of the two ways square to the swing, the one toward up.
+	local side = if x >= 0 then 1 else -1
+	local push = (math.random() * 2 - 1) * Tune.SHAKE_PUSH
 	activeShakes[#activeShakes + 1] = {
 		Magnitude = magnitude,
-		SwingsPerSecond = rate,
+		TurnRate = math.pi * rate,
 		Duration = duration,
-		PosInf = positionInfluence or Tune.SHAKE_DEFAULT_POS,
+		Way = Vector3.new(x, y, push) * influence * (2 * Tune.SHAKE_SWING),
+		Arc = Vector3.new(-y * side, x * side, 0) * influence * (2 * Tune.SHAKE_SWING * Tune.SHAKE_ARC),
 		StartTime = accumulatedTime,
-		Seed = math.random() * 1000,
 	}
 end
 
@@ -426,6 +465,54 @@ function CameraController.NudgeShot(speed: number)
 	held.EyeVelocity += along.Unit * speed
 end
 
+-- The zoom limits as they stand: the place's (or the console's), or a seat's distance alone while on one.
+local function setZoomLimits()
+	local view = if isSeated then seatView else nil
+	LocalPlayer.CameraMinZoomDistance = if view then view.Distance else naturalMinZoom
+	LocalPlayer.CameraMaxZoomDistance = if view then view.Distance else naturalMaxZoom
+end
+
+-- Dials `goal` (held to what the place allows), and returns it. The PlayerModule takes a distance only through the
+-- zoom limits, so both are pinned to it for a frame and let go again. On a seat it is the zoom given back after.
+local function pinZoom(goal: number): number
+	goal = math.clamp(goal, naturalMinZoom, naturalMaxZoom)
+	if isSeated then
+		seatZoom = goal
+		return goal
+	end
+	LocalPlayer.CameraMinZoomDistance = goal
+	LocalPlayer.CameraMaxZoomDistance = goal
+	task.defer(setZoomLimits)
+	return goal
+end
+
+-- Holds the view on a seat, eased on, or lets it go (nil), eased back. On it the player's zoom is pinned at its
+-- Distance, so the PlayerModule is never in first person under it (it would hide the body and the mouse would turn
+-- it), and the zoom dialed before is given back after: first person comes back as it was.
+function CameraController.Seat(view: TSeatView?)
+	if view then
+		if not isSeated then seatZoom = ZoomController.GetTargetZoom() end
+		seatView = view
+		isSeated = true
+		setZoomLimits()
+		return
+	end
+	if not isSeated then return end
+	isSeated = false
+	setZoomLimits()
+	pinZoom(seatZoom)
+end
+
+-- The view on the seat, turned as the player turns `framed` (the PlayerModule's camera).
+local function seatFrame(view: TSeatView, framed: CFrame): CFrame
+	local turn = framed.Rotation
+	local point = view.Focus(framed.LookVector) + turn:VectorToWorldSpace(view.Offset)
+	local back = -framed.LookVector
+	local clear = view.Clear
+	local distance = if clear then clear(point, back, view.Distance) else view.Distance
+	return turn + (point + back * distance)
+end
+
 local function computeShakeOffset(): CFrame
 	local now = accumulatedTime
 	local totalPos = Vector3.zero
@@ -441,14 +528,16 @@ local function computeShakeOffset(): CFrame
 			continue
 		end
 
-		local magnitude = shake.Magnitude * (1 - elapsed / shake.Duration) * multiplier
+		local left = 1 - elapsed / shake.Duration
+		local magnitude = shake.Magnitude * left * multiplier
 		totalMagnitude += magnitude
-		local t = now * shake.SwingsPerSecond
-		local seed = shake.Seed
-		-- The third argument picks an independent layer of the noise per axis; the values are the authored ones.
-		local wobble = Vector3.new(math.noise(t, seed, 4), math.noise(t, seed, 5), math.noise(t, seed, 6)) * 2
-		totalPos += wobble * shake.PosInf * magnitude
-		totalRoll += math.noise(t, seed, 3) * 2 * Tune.SHAKE_ROLL * magnitude
+		-- From rest at full speed, so the shove lands on the shake's first frames.
+		local swing = math.sin(shake.TurnRate * elapsed) * left
+		local reach = magnitude * swing
+		local way = shake.Way
+		totalPos += way * reach + shake.Arc * (magnitude * swing * swing)
+		-- The view tips with the swing as a pendulum does, away from the side it swings to.
+		totalRoll -= way.X * reach * Tune.SHAKE_ROLL
 	end
 
 	local cap = Tune.SHAKE_MAX_MAGNITUDE * multiplier
@@ -621,19 +710,6 @@ end
 
 local function isFirstPersonZoom(): boolean
 	return ZoomController.GetTargetZoom() <= Tune.FIRST_PERSON_ZOOM
-end
-
--- Dials `goal` (held to what the place allows), and returns it. The PlayerModule takes a distance only through the
--- zoom limits, so both are pinned to it for a frame and let go again.
-local function pinZoom(goal: number): number
-	goal = math.clamp(goal, naturalMinZoom, naturalMaxZoom)
-	LocalPlayer.CameraMinZoomDistance = goal
-	LocalPlayer.CameraMaxZoomDistance = goal
-	task.defer(function()
-		LocalPlayer.CameraMinZoomDistance = naturalMinZoom
-		LocalPlayer.CameraMaxZoomDistance = naturalMaxZoom
-	end)
-	return goal
 end
 
 -- R3: the next distance in from the one dialed, and from first person back out to the farthest.
@@ -822,6 +898,8 @@ local function update(dt: number)
 		or (CameraController.IsArmed and CameraController.IsTouchAim())
 	local targetLock = if isAtShoulder and not isFirstPerson then 1 else 0
 	lockBlend += (targetLock - lockBlend) * clamp(dt * Tune.LOCK_BLEND_SPEED, 0, 1)
+	seatBlend += ((if isSeated then 1 else 0) - seatBlend) * clamp(dt * Tune.LOCK_BLEND_SPEED, 0, 1)
+	if not isSeated and seatBlend < 1e-3 then seatView = nil end
 	applyLock()
 	moveDot()
 
@@ -833,6 +911,8 @@ local function update(dt: number)
 	if not isShot and (lockBlend > 1e-3 or headAlpha < 1) then
 		aimCFrame *= CFrame.new(Tune.FIRST_PERSON_OFFSET:Lerp(Tune.SHOULDER_OFFSET * lockBlend, headAlpha))
 	end
+	local view = seatView
+	if view and not isShot then aimCFrame = aimCFrame:Lerp(seatFrame(view, cameraCFrame), seatBlend) end
 	CameraController.AimCFrame = aimCFrame
 	faceAim(aimCFrame.LookVector, dt)
 
@@ -959,8 +1039,7 @@ local function registerCommands()
 			local isFree = word == "free"
 			naturalMinZoom = if isFree then FREE_MIN_ZOOM else PLACE_MIN_ZOOM
 			naturalMaxZoom = if isFree then FREE_MAX_ZOOM else PLACE_MAX_ZOOM
-			LocalPlayer.CameraMinZoomDistance = naturalMinZoom
-			LocalPlayer.CameraMaxZoomDistance = naturalMaxZoom
+			setZoomLimits()
 			Conch.log("normal", `Zoom {naturalMinZoom} to {naturalMaxZoom}.`)
 		end,
 	})

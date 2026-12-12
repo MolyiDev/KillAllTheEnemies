@@ -240,10 +240,12 @@ function Parts.IconOf(lookId: number): string?
 	return if cosmetic then cosmetic.Picture else nil
 end
 
--- A piece's or a look's model, seen as worn (GunPicture.FromEquipment: a piece's Id is its own look's), or an aura's
--- picture over the same box. `spec` is GunPicture.Build's; an aura's picture takes its Tint and Transparency, and its
--- Paint (Parts.PaintOf): an aura whose first colour slot is painted shows its white picture (TCosmetic.PaintPicture)
--- in that paint's top colour.
+-- A piece's or a look's picture in a square box: its render (GunPicture.Look), an aura's or a movement's picture
+-- (TCosmetic.Picture) over the same box, or, while `spec.Paint` (Parts.PaintOf) paints a model look, the model itself,
+-- live and painted (GunPicture.Build, framed as the render was). Only a worn look keeps a paint (EquipmentCore.Wear),
+-- so a screen draws at most a live picture a worn slot. `spec`: Tint and Transparency (sources or values) for every
+-- kind, the rest Build's for the live one (Yaw turns only it). An aura whose first colour slot is painted shows its
+-- white picture (TCosmetic.PaintPicture) in that paint's top colour.
 function Parts.Picture(id: () -> number, spec: { [any]: any }, props: { [any]: any }): Frame
 	local tint, transparency = spec.Tint, spec.Transparency
 	-- Worked out once for the picture and the model both.
@@ -258,8 +260,16 @@ function Parts.Picture(id: () -> number, spec: { [any]: any }, props: { [any]: a
 		if not picture or not color then return nil, nil end
 		return picture, color
 	end
+	-- A model look's paint, for its live picture: nil draws its render.
+	local modelPaint = derive(function()
+		local wanted = if painted then painted() else nil
+		return if wanted and not wanted.Aura then wanted else nil
+	end)
+	local isLive = derive(function()
+		return modelPaint() ~= nil
+	end)
 	local icon = Components.Picture(function()
-		return whitePicture() or Parts.IconOf(id()) or EIcons.Soul
+		return whitePicture() or Parts.IconOf(id())
 	end, {
 		Name = "Aura",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -280,19 +290,26 @@ function Parts.Picture(id: () -> number, spec: { [any]: any }, props: { [any]: a
 		end,
 		ZIndex = 5,
 	})
-
-	-- An aura's paint is the picture's alone: GunPicture paints models.
 	local modelSpec = table.clone(spec)
-	if painted then
-		modelSpec.Paint = function()
-			local wanted = painted()
-			return if wanted and not wanted.Aura then wanted else nil
-		end
-	end
+	modelSpec.Paint = modelPaint
 
-	return GunPicture.Build(function()
-		return GunPicture.FromEquipment(id())
-	end, modelSpec, { props, icon })
+	return create("Frame")({
+		BackgroundTransparency = 1,
+		props,
+		icon,
+		GunPicture.Look(id, { Tint = tint, Transparency = transparency }, {
+			Name = "Still",
+			Size = UDim2.fromScale(1, 1),
+			Visible = function()
+				return not isLive()
+			end,
+		}),
+		vide.show(isLive, function()
+			return GunPicture.Build(function()
+				return GunPicture.FromEquipment(id())
+			end, modelSpec, { Name = "Live", Size = UDim2.fromScale(1, 1) })
+		end),
+	}) :: Frame
 end
 
 -- Whether the player owns piece `id`, or look `id` with `isLook`: a piece's look with the piece, a cosmetic once given.

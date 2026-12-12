@@ -60,6 +60,22 @@ export type TIndexEntry = {
 	IsNew: boolean?,
 }
 
+-- One of a run's events in the index: how many times it came in a run this player was in, how many of those it paid
+-- them as it ended (completed; nil is none), and whether the lobby has yet to show it met (its reveal plays once, the
+-- next time its card is on screen).
+export type TEventEntry = {
+	Met: number,
+	Completed: number?,
+	IsNew: boolean?,
+}
+
+-- One relic in the index: how many times this player has found it in a run, and whether the lobby has yet to show it
+-- found (its reveal plays once, the next time its card is on screen).
+export type TRelicEntry = {
+	Found: number,
+	IsNew: boolean?,
+}
+
 -- The daily rewards' streak (DailyRewardsCore): the last day of the cycle claimed (1 to 28) and the UTC day it was
 -- claimed on.
 export type TDaily = {
@@ -112,8 +128,8 @@ export type TEquipmentSave = {
 	Looks: { [string]: string }?,
 	CosmeticsOwned: { [string]: boolean }?,
 	CosmeticsHeldUntil: { [string]: number }?,
-	-- How each repainted look's colour slots are painted, by its Name: a paint code a slot in order (ColorsCore.Encode),
-	-- "" for the slot's own colour.
+	-- How each repainted look worn is painted, by its Name: a paint code a slot in order (ColorsCore.Encode), "" for the
+	-- slot's own colour. A look taken off forgets its paint (EquipmentCore.Wear).
 	Colors: { [string]: { string } }?,
 	-- How each moved look sits, by its Name: EquipmentCore.ADJUSTS' values in order, each -100 to 100.
 	Adjust: { [string]: { number } }?,
@@ -203,6 +219,12 @@ export type TProfile = {
 	-- The enemies discovered, by data Name: a type is discovered the first time a squad this player is in kills one.
 	-- Nil until the first, so adding it needed no store wipe.
 	Index: { [string]: TIndexEntry }?,
+	-- The run's events met, by data Name (Data/Events): one is met the first time it comes in a run this player is in.
+	-- Nil until the first, so adding it needed no store wipe.
+	Events: { [string]: TEventEntry }?,
+	-- The relics found, by data Name (Data/Relics): one is found each time a run gives it to this player. Nil until the
+	-- first, so adding it needed no store wipe.
+	Relics: { [string]: TRelicEntry }?,
 	-- Nil until the first energy is dropped, so adding it needed no store wipe.
 	Mutation: TMutation?,
 	-- The codes redeemed (CodesCore.Normalize'd), each true. Nil until the first, so adding it needed no store wipe.

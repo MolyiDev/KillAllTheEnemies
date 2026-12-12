@@ -256,3 +256,320 @@ event MeteorEnded {
 	call: SingleAsync,
 	data: (u8, u16, u16)
 }
+
+-- The Gem Drill (EventsService/Drill): a drill dropped from orbit near the party digs for Gems and Gold, each vein it
+-- strikes paying every player; its noise draws the crowd, which bites it (a ward, DefenseService) and jams it. Broken,
+-- it pays nothing more. Every depth is a share, 0 to 1, of the whole dig.
+
+-- To everybody, as it is let go and to a player who comes in while it falls: (where it lands, on the floor; the way its
+-- front faces, radians; game seconds before it lands.)
+event DrillFalling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32, f32)
+}
+
+-- To everybody, as it lands and to a player who comes in while it stands: (where it stands, the way it faces; how deep
+-- it is, the depth it gains a game second now; its health as a share of its max; how many veins it digs through and
+-- how many it has struck; game seconds before it starts digging; whether it is drawn at once, braced, for a player who
+-- comes in.)
+event DrillLanded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32, f32, f32, f32, u8, u8, f32, boolean)
+}
+
+-- To everybody, at most ten times a second while it is bitten or its pace changes: (how deep it is, the depth it gains
+-- a game second now (slower while jammed), its health as a share of its max.)
+event DrillProgress {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f32, f32, f32)
+}
+
+-- To everybody: it struck a vein and paid every player, already credited. (the vein, 1 up (the last is its jackpot);
+-- the players paid, the Gold and the Gems each was paid, in the same order.)
+event DrillVein {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Player.Type[], u16[], u16[])
+}
+
+-- To each player: it is over. (how: 0 dug to the bottom, 1 broken, 2 recalled (a boss came), 3 gone (the run ended);
+-- the Gold and the Gems it paid this player.)
+event DrillEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, u16)
+}
+
+-- The Hot Potato (EventsService/Kinds/Potato): only with two or more players standing, a ticking bomb falls onto one of
+-- them and floats over their head; walking into a teammate passes it. It goes off somewhere in a window nobody is told
+-- the seconds of, killing its holder (never the last one up) and every monster round them, its kills paying the party
+-- and its holder a SACRIFICE prize in Gems.
+
+-- To everybody, as it is let go and to a player who comes in while it runs: (who holds it (falling onto them while it
+-- falls); game seconds before it lands on them, 0 once held; game seconds before it goes off; how many times it was
+-- passed; how far its blast reaches, the radius warned under its holder over its last moment.)
+event PotatoStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, f32, f32, u8, f32)
+}
+
+-- To everybody: it went to another head. (the new holder, the one it left (nil: nobody standing held it), whether it
+-- hopped because its holder went down or left rather than being passed, how many times it was passed.)
+event PotatoPassed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, Player.Type?, boolean, u8)
+}
+
+-- To everybody: it went off, already credited. (its holder (nil: gone), where it went off, on the floor; its radius;
+-- the monsters it killed; whether its holder was spared (the last one up); the players paid, the Gold and the Gems each
+-- was paid, in the same order.)
+event PotatoBlast {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type?, Vec.Type, f32, u16, boolean, Player.Type[], u16[], u16[])
+}
+
+-- To everybody: it is over. (how: 0 it went off and its holder fell, 1 it went off and spared its holder, 2 defused (a
+-- boss came), 3 gone (the run ended).)
+event PotatoEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- The Crystal Siege (EventsService/Kinds/Siege): a crystal dropped from orbit with a turret round it for each player
+-- standing; its landing draws every monster to it (a ward, DefenseService), more pour in round it without end, and the
+-- turrets mow them down, each kill a soul flying into the crystal for its gunner. When its time is up it breaks open
+-- with each player's prize by their souls. Turrets are numbered 1 up, round the crystal from its yaw.
+
+-- To everybody, as it is let go and to a player who comes in while it falls: (where it lands, on the floor; the way the
+-- first turret faces, radians; how many turrets; game seconds before it lands.)
+event SiegeFalling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32, u8, f32)
+}
+
+-- To everybody, as it lands and to a player who comes in while it stands: (where it stands, the first turret's way,
+-- how many turrets; game seconds of the siege left; its health as a share of its max; whether it is drawn at once,
+-- standing, for a player who comes in.)
+event SiegeLanded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32, u8, f32, f32, boolean)
+}
+
+-- To everybody, as one is mounted or left (and with SiegeLanded to a player who comes in): every turret manned now,
+-- by whom. (the gunners, their turrets in the same order; a turret not named is empty and fires on its own.)
+event SiegeGunners {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type[], u8[])
+}
+
+-- To everybody, at most ten times a second while a turret is manned: where each manned turret aims. (turrets, aim
+-- points in the same order.)
+event SiegeAims {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (u8[], Vec.Type[])
+}
+
+-- To everybody but a turret's own gunner, once a frame while turrets fire: each shot's turret and where it went.
+event SiegeShots {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (u8[], Vec.Type[])
+}
+
+-- To everybody, once a frame while turrets kill: a soul out of each body a turret killed, flying into the crystal.
+-- (the turret whose kill it was, where the body fell, in the same order.)
+event SiegeSouls {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8[], Vec.Type[])
+}
+
+-- To each player, at most ten times a second while it changes: (its health as a share of its max, the souls counted
+-- to this player, the souls of the whole party.)
+event SiegeProgress {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f32, u16, u16)
+}
+
+-- To each player: it is over. (how: 0 its time ran out and it broke open, 1 broken by the crowd, 2 recalled (a boss
+-- came), 3 gone (the run ended); this player's prize step (0 Gold up to 4), the Gold and the Gems it paid them; every
+-- player paid, their steps and the turrets their prizes land at, in the same order (0: none of their own).)
+event SiegeEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, u16, u16, Player.Type[], u8[], u8[])
+}
+
+-- The Boulder Run (EventsService/Kinds/Boulder): a boulder heaves out of the floor and hunts one player at a time
+-- along their flowfield, building speed and turning wider the faster it goes, stunned when it slams into a wall; every
+-- monster it rolls over is flattened (paying the player it chases) and grows it a step; a player it runs over is thrown
+-- and badly hurt, never killed. At its end it cracks and bursts into Gold and Gems for everybody, more the bigger it grew. Its middle is
+-- sent as its feet: the floor under it, its radius over that.
+
+-- To everybody as it starts heaving up, and to a player who comes in on it: (its feet; game seconds before it rolls
+-- (0 rolling); game seconds before it cracks; the monsters it has flattened (its size steps come of them,
+-- BoulderRunCore.StepsOf); whether it is drawn at once, risen, for a player who comes in.)
+event BoulderRise {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32, f32, u16, boolean)
+}
+
+-- To everybody, twenty times a second while it rolls: (its feet, its velocity in studs a second.)
+event BoulderMove {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (Vec.Type, Vec.Type)
+}
+
+-- To everybody: the player it hunts now (nil: none, rolling on).
+event BoulderTarget {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: Player.Type?
+}
+
+-- To everybody, ahead of the kills it made: it rolled over monsters. (its feet, how many this step, how many it has
+-- flattened in all.)
+event BoulderSquash {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, u8, u16)
+}
+
+-- To everybody: it ran a player over, who is thrown (Bosses.Knocked to them). (the player, where it struck them.)
+event BoulderHit {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, Vec.Type)
+}
+
+-- To everybody: it struck a wall short of a slam and ground along it, or landed off a ledge. (where it struck, the
+-- speed it struck at, studs a second.)
+event BoulderBump {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32)
+}
+
+-- To everybody, ahead of what its blow flattened: it slammed into a wall head on and is stunned, thrown back off it,
+-- then enraged (no wall stuns it) for BoulderRunCore's RAGE_SECONDS. (where it struck, the speed it struck at, studs a
+-- second; the game seconds it is stunned.)
+event BoulderSlam {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32, f32)
+}
+
+-- To everybody: its time is up and it cracks open where it stands, bursting in this many game seconds.
+event BoulderCrack {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32)
+}
+
+-- To everybody: it is over. (how: 0 burst and paid, 1 crumbled (a boss came: nothing more paid), 2 gone (the run
+-- ended); its feet; the players paid, the Gold and the Gems each was paid, in the same order.)
+event BoulderEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, Player.Type[], u16[], u16[])
+}
+
+-- The Crusher (EventsService/Kinds/Crusher): a press falls from space near the party and lands plate first, then hovers
+-- with its plate raised over a square (Shared/Utils/crusherTune) and slams it a few times, each when its lit button is
+-- shot or when left armed too long. Every monster under the plate is crushed and a slam pays every player by how many
+-- it caught; a player under it is pancaked, never killed. Its button is a prop body shown to everyone.
+
+-- To everybody, as it is let go and to a player who comes in while it falls: (where it lands, on the floor; game
+-- seconds before it lands.)
+event CrusherFalling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32)
+}
+
+-- To everybody, as its plate lets go of the floor after a crush, and to a player who comes in on it hovering: (where it
+-- stands; the slams made, of how many; game seconds before it is armed (its plate rising, then charging) and before it
+-- slams on its own; whether it is drawn at once, hovering, for a player who comes in.)
+event CrusherCycle {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, u8, u8, f32, f32, boolean)
+}
+
+-- To everybody, at most five times a second while it hovers and the count changes: how many monsters stand under its
+-- plate.
+event CrusherCount {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- To everybody: it is slamming. (the slam, 1 up; the player whose blow on its button slammed it, none on its own; game
+-- seconds before its plate lands.)
+event CrusherTrigger {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Player.Type[], f32)
+}
+
+-- To everybody: its plate hit the floor, already credited. (the slam, 0 its landing; how many monsters it crushed; the
+-- players under it, pancaked; the players paid, the Gold and the Gems each was paid, in the same order.)
+event CrusherImpact {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, Player.Type[], Player.Type[], u16[], u16[])
+}
+
+-- To each player: it is over. (how: 0 every slam made, 1 recalled (a boss came), 2 gone (the run ended); the Gold and
+-- the Gems it paid this player.)
+event CrusherEnded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u16, u16)
+}

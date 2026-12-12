@@ -1573,7 +1573,8 @@ return function(H)
 				if now < giantUntil then
 					landed *= abilities[3].BlowsTaken
 				end
-				health -= landed
+				-- A blow at full health leaves 1 (CharacterService.Damage).
+				health = if health >= maxHealth then math.max(health - landed, 1) else health - landed
 				lastHurtAt = now
 				if health <= 0 then
 					self.Downs += 1

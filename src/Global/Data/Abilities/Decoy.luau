@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,6 +7,7 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.Decoy,
 	Kind = "Decoy",
 	Name = "Decoy",
+	Icon = EIcons.AbilityDecoy,
 	Description = "Throw a blow-up copy of yourself. Nearby enemies swarm it, and it pops in their faces.",
 	Cost = 40,
 	CostStep = 16,

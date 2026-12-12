@@ -77,6 +77,7 @@ if not ReplicatedStorage:FindFirstChild("JABBY_REMOTES") then
 end
 
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local Strip = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.RangeController.Strip)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
@@ -96,6 +97,14 @@ local SWAPS = {
 	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures9.png",
 	[Icons.Pictures.MeteorCrystal.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures10.png",
+	[Icons.Pictures.RelicGolemPebble.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures11.png",
+	[Icons.Pictures.RelicHuntersTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures12.png",
+	[Icons.Pictures.WeaponBoombox.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures13.png",
+	[Icons.Pictures.WeaponLaserCannon.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures14.png",
+	[Icons.Pictures.WeaponUmp45.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures15.png",
+	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
+	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
+	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -177,12 +186,12 @@ return {
 			Breath = source(os.clock()),
 			ClassId = source(1),
 			Gold = source(0),
-			Avatar = source(nil),
 			Abilities = {
 				{
 					Slot = 1,
 					Name = "Decoy",
 					Kind = "Decoy",
+					Icon = EIcons.AbilityDecoy,
 					Key = key(Enum.KeyCode.Q),
 					PadKey = key(Enum.KeyCode.ButtonX),
 					Accent = AbilityColumn.AccentOf("Decoy"),
@@ -197,6 +206,7 @@ return {
 					Slot = 2,
 					Name = "Foam Cannon",
 					Kind = "FoamCannon",
+					Icon = EIcons.AbilityFoamCannon,
 					Key = key(Enum.KeyCode.E),
 					PadKey = key(Enum.KeyCode.ButtonB),
 					Accent = AbilityColumn.AccentOf("FoamCannon"),
@@ -212,6 +222,7 @@ return {
 				Slot = 3,
 				Name = "Orbital Cannon",
 				Kind = "OrbitalCannon",
+				Icon = EIcons.AbilityOrbitalCannon,
 				Key = key(Enum.KeyCode.G),
 				PadKey = key(Enum.KeyCode.ButtonY),
 				Charge = source(1),

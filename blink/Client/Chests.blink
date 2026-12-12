@@ -1,0 +1,8 @@
+-- The run's chests (Game/Server/Services/ChestsService): opens chest `n` (Chests.ChestPlaced) from its held prompt,
+-- buying it when it is for sale.
+event OpenChest {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u16
+}

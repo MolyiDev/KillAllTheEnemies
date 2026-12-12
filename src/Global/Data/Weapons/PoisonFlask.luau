@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Potion Flask",
 	Enabled = true,
 	ModelName = "PoisonFlask",
+	Icon = EIcons.WeaponPoisonFlask,
 	Rarity = "Mythic",
 	Tier = 1,
 	-- Its worth in the tier's order, over the Spatula's as a bundle's Mythic is over its tier's Gems Mythic: the Witch's

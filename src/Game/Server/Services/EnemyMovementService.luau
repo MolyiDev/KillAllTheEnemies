@@ -86,6 +86,7 @@ local tick: enemiesUpdate.TTick = {
 	BarricadeIds = {},
 	BarricadeCenters = {},
 	BarricadeHalves = {},
+	BarricadePulls = {},
 	BarricadeCount = 0,
 	-- The live list: EnemyAttacksService keeps it current between ticks.
 	Warnings = EnemyAttacksService.GetWarnings(),
@@ -368,14 +369,17 @@ end
 local function gatherTargets()
 	local feet = tick.CharacterFeet
 	table.clear(feet)
-	local sheltered = tick.Sheltered :: { [number]: boolean }
+	local sheltered = tick.Sheltered :: { [number]: domes.TDome }
 	table.clear(sheltered)
 	local isAnyDome = domes.IsAny()
 	local nav = ArenaCore.Nav
 	for _, rootPart, humanoid, characterId in CharactersQuery do
 		local at = getCharacterFeet(rootPart, humanoid, TARGET_LEAD_SECONDS)
 		feet[characterId] = at
-		if isAnyDome and domes.Around(rootPart.Position) then sheltered[characterId] = true end
+		if isAnyDome then
+			local shelter = domes.Around(rootPart.Position)
+			if shelter then sheltered[characterId] = shelter end
+		end
 		if nav then NavService.SetCharacterNode(characterId, ArenaCore.NodeAt(nav, at.x, at.y, at.z, 0.75)) end
 	end
 
@@ -386,7 +390,12 @@ local function gatherTargets()
 		if nav then NavService.SetCharacterNode(id, ArenaCore.NodeAt(nav, at.x, at.y, at.z, 0.75)) end
 	end
 
-	tick.BarricadeCount = DefenseService.GetBarricades(tick.BarricadeIds, tick.BarricadeCenters, tick.BarricadeHalves)
+	tick.BarricadeCount = DefenseService.GetBarricades(
+		tick.BarricadeIds,
+		tick.BarricadeCenters,
+		tick.BarricadeHalves,
+		tick.BarricadePulls :: { number }
+	)
 end
 
 -- Entity ids are used again: what was asked of a body goes with it.

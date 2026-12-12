@@ -7,14 +7,17 @@ local TData = require(ReplicatedStorage.Types.TData)
 export type Source<T> = vide.Source<T>
 
 -- A page of the index: its key, its word, its card's picture (an EIcons name), its accent and its enemies in
--- the order they come in a run, or (the POTIONS page) its recipes in data Id order and no enemies.
+-- the order they come in a run, or (the EVENTS page) the run's events, (the POTIONS page) its recipes and (the RELICS
+-- page) the run's relics, each in its own order, and no enemies.
 export type TCategory = {
 	Key: number,
 	Word: string,
 	Picture: string,
 	Accent: Color3,
 	Enemies: { TData.TEnemy },
+	Events: { TData.TEvent }?,
 	Potions: { TData.TPotion }?,
+	Relics: { TData.TRelic }?,
 }
 
 -- A recipe brewed at least once: how many times, and whether the index has not shown it found yet.
@@ -54,6 +57,25 @@ export type TIndexState = {
 	PotionsRevealAt: Source<{ [number]: number }>,
 	-- Recipes shown found this session and not picked since: their cards carry NEW.
 	PotionsUnread: Source<{ [number]: boolean }>,
+	-- The event on the stage and in the info panel while the EVENTS page is on show (an event data Id). A pick of one
+	-- stamps SelectedAt too.
+	SelectedEvent: Source<number>,
+	-- From Index.EventsSync: each event met's Id -> how many times it was met, and completed (it paid this player as it
+	-- ended). Hidden, RevealAt and Unread as an enemy's.
+	EventsMet: Source<{ [number]: number }>,
+	EventsCompleted: Source<{ [number]: number }>,
+	EventsHidden: Source<{ [number]: boolean }>,
+	EventsRevealAt: Source<{ [number]: number }>,
+	EventsUnread: Source<{ [number]: boolean }>,
+	-- The relic on the stage and in the info panel while the RELICS page is on show (a relic data Id). A pick of one
+	-- stamps SelectedAt too.
+	SelectedRelic: Source<number>,
+	-- From Index.RelicsSync: each relic found's Id -> how many times it was found. Hidden, RevealAt and Unread as an
+	-- enemy's.
+	RelicsFound: Source<{ [number]: number }>,
+	RelicsHidden: Source<{ [number]: boolean }>,
+	RelicsRevealAt: Source<{ [number]: number }>,
+	RelicsUnread: Source<{ [number]: boolean }>,
 }
 
 export type TIndexActions = {
@@ -61,7 +83,9 @@ export type TIndexActions = {
 	PickCategory: (key: number) -> (),
 	Select: (enemyId: number) -> (),
 	SelectPotion: (recipeId: number) -> (),
-	-- The thing on the stage was clicked: an enemy attacks, or a locked one shakes its head.
+	SelectEvent: (eventId: number) -> (),
+	SelectRelic: (relicId: number) -> (),
+	-- The thing on the stage was clicked: an enemy attacks, an event spills its loot, or a locked one shakes its head.
 	Poke: () -> (),
 	-- Keeps the clock ticking for a gesture a view starts on its own.
 	Stir: (seconds: number) -> (),

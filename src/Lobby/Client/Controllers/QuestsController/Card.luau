@@ -213,8 +213,8 @@ local function countLabel(state: Types.TQuestsState, motion: TCardMotion, y: num
 
 	return Label({
 		Name = "Count",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.fromOffset(Layout.SIZE.X / 2, y),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(Layout.SIZE.X / 2, y + Layout.COUNT_TEXT / 2),
 		Size = UDim2.fromOffset(Layout.SIZE.X - 2 * Layout.BAR_INSET, Layout.COUNT_TEXT),
 		TextSize = Layout.COUNT_TEXT,
 		ZIndex = 5,

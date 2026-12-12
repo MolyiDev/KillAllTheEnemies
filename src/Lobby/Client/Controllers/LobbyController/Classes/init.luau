@@ -238,7 +238,6 @@ local Gesture = table.freeze({
 	STAMP = 0.6,
 	PICTURE_RISE = 0.1,
 	PICK_SWING = 18,
-	PICK_TURN = 34,
 	PICK_POP = 0.18,
 	PICK_SECONDS = 0.5,
 })
@@ -940,28 +939,20 @@ local function abilityCard(
 			return dealIn() * scale
 		end,
 		Sheen = landed,
-		Picture = AbilityPicture.Build(
-			ability.Kind,
-			{
-				Rotation = function(): number
-					return Gesture.PICK_SWING * Motion.Swing(picked())
-				end,
-				Scale = function(): number
-					return 1 + Gesture.PICK_POP * Motion.Bump(picked())
-				end,
-				Turn = function(): number
-					return Gesture.PICK_TURN * Motion.Swing(picked())
-				end,
-				Drop = Layout.PICTURE_DROP,
-				Icon = ability.Icon,
-			},
-			state.Doll,
-			{
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromOffset(Layout.PICTURE_SIZE, Layout.PICTURE_SIZE),
-			}
-		),
+		-- Its card picture rendered (no ViewportFrame), as the match's ability column draws it.
+		Picture = AbilityPicture.Icon(ability.Kind, {
+			Rotation = function(): number
+				return Gesture.PICK_SWING * Motion.Swing(picked())
+			end,
+			Scale = function(): number
+				return 1 + Gesture.PICK_POP * Motion.Bump(picked())
+			end,
+			Icon = ability.Icon,
+		}, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(Layout.PICTURE_SIZE, Layout.PICTURE_SIZE),
+		}),
 		Children = {
 			if isUltimate
 				then ItemCard.Chip("ULT", Colors.ULT, true, nil, nil, true)

@@ -460,7 +460,7 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		if not state.IsOpen() then return 0 end
 		return 1 - ScreenMotion.Shown(true, clock.Elapsed(), titleAt)
 	end
-	local panel = Components.Panel({ Brackets = true }, {
+	local panel = Components.Panel({ Brackets = true, HasInsetLine = false }, {
 		Name = "Panel",
 		Size = UDim2.fromScale(1, 1),
 		create("Frame")({
@@ -530,8 +530,8 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		}),
 		label({
 			Name = "Gained",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.fromOffset(Layout.GAINED_RIGHT, Layout.GAINED_Y),
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.fromOffset(Layout.GAINED_RIGHT, Layout.GAINED_Y + Layout.GAINED_TEXT / 2),
 			Size = UDim2.fromOffset(320, Layout.GAINED_TEXT),
 			TextXAlignment = Enum.TextXAlignment.Right,
 			TextSize = Layout.GAINED_TEXT,

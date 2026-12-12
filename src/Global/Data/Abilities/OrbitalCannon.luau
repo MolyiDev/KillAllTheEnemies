@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,6 +7,7 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.OrbitalCannon,
 	Kind = "OrbitalCannon",
 	Name = "Orbital Cannon",
+	Icon = EIcons.AbilityOrbitalCannon,
 	Description = "Call down a beam from orbit. It burns through the crowd and hunts down bosses.",
 	ChargeKills = 110,
 	Range = 140,

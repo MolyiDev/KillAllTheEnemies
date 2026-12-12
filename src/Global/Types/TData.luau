@@ -215,6 +215,10 @@ export type TEnemy = {
 	-- Its own Highlight lit in this colour while it lives (a guard's glow), at BossesCore.GLOW_TRANSPARENCY. Never a
 	-- Highlight of its own (EnemiesCore.MAX_ALIVE).
 	Glow: Color3?,
+	-- Its picture on the Index as IndexController/Picture draws it standing at rest, rendered (Assets/ui/rendered/live),
+	-- and its silhouette there in white (tinted while unknown); EIcons names. Every enemy the Index shows has both.
+	IndexIcon: string?,
+	IndexSilhouette: string?,
 	-- Its own voice, on top of the impact palette every enemy shares (Client/Utils/enemyImpacts). nil: the palette
 	-- alone.
 	Sounds: TEnemySounds?,
@@ -230,8 +234,14 @@ export type TEnemy = {
 	-- never counted, so the index could never be completed). Never drawn into a wave.
 	IsProp: boolean?,
 	-- Only a player standing within this many studs of it (flat) can hurt it (the treasure hunt's mounds,
-	-- EventsService/Hunt): a blow from farther, or from nobody, is refused and EnemiesService.OnOutOfReach told.
+	-- EventsService/Kinds/Hunt): a blow from farther, or from nobody, is refused and EnemiesService.OnOutOfReach told.
 	HitReach: number?,
+	-- A straight shot aimed on it or near it goes into it round anything in its way, ahead of every monster, while it
+	-- can be hurt (no Components.Immunity): the Crusher's button, high over a crowd and behind its own press. Its first
+	-- aim piece is what is aimed at. The client pulls the aim to it only while its event says so
+	-- (WeaponController.Magnets); the server takes a shot as one into it when the aim lands in that piece
+	-- (GunsCore.InPiece, MAGNET_SLACK).
+	IsAimMagnet: boolean?,
 }
 
 -- What a treasure body carries and how long it runs (TEnemy.Treasure). Its loot is worked out for the wave
@@ -541,6 +551,8 @@ export type TGunSkin = {
 	Name: string,
 	-- In the gun's own rarity folder.
 	ModelName: string,
+	-- Its model rendered (TGun.Icon's).
+	Icon: string,
 	IsPixelArt: boolean?,
 	Hands: { Right: Vector2, Left: Vector2 },
 	Barrel: number,
@@ -630,6 +642,9 @@ export type TPassive =
 	| "Gems"
 	| "JackpotChance"
 	| "DropLuck"
+	| "DefenseHealth"
+	| "FreshDamage"
+	| "PoisonRamp"
 
 -- What a hit can leave on a body (DebuffsCore, DebuffsService). No debuff holds a body still (PlanWeapons.md section 2).
 --   Burn     Strength of the blow that lit it, every second, for Seconds; a new hit keeps the hotter fire.
@@ -736,6 +751,9 @@ export type TGun = {
 	Enabled: boolean,
 	-- ReplicatedStorage.Models.Guns.<rarity folder>.<ModelName> (GunsCore.GetModel).
 	ModelName: string,
+	-- Its model as GunPicture draws it level in a square box, rendered (Assets/ui/rendered/live): every still picture of
+	-- it (GunPicture.Gun, which sizes and turns it as a lean and a box would); an EIcons name.
+	Icon: string,
 	Rarity: TRarity,
 	-- Its loadout slot, 1-4.
 	Tier: number,
@@ -968,8 +986,9 @@ export type TAbility = {
 	Name: string,
 	-- What it does, in a line, for the lobby's classes screen.
 	Description: string?,
-	-- Its picture on a card while its kind has no model (AbilityPicture): an EIcons name.
-	Icon: string?,
+	-- Its card's picture rendered (Assets/ui/rendered/live): the match's ability column draws it, and a card drawn
+	-- live does when its kind has no model (AbilityPicture); an EIcons name.
+	Icon: string,
 	-- Run Gold the first cast of a run costs. An ultimate has none: it is paid for in kills (ChargeKills).
 	Cost: number?,
 	-- What each cast adds to the next one's price, and what each cast adds to that step (AbilitiesCore.CastCost).
@@ -1077,6 +1096,9 @@ export type TClassPassive = {
 	Description: string,
 	-- Its picture: an EIcons name.
 	Icon: string,
+	-- For a kind drawn as a scene of its class's own models (AbilityPicture.HasScene): that scene rendered
+	-- (Assets/ui/rendered/live), which its card draws filling its box; an EIcons name.
+	Scene: string?,
 	-- The code behind it, once it is built (AbilityService/Passives, AbilityController/Passives).
 	Kind: TPassiveKind?,
 }
@@ -1123,6 +1145,66 @@ export type TUpgrade = {
 	PercentScale: number,
 }
 
+-- ============================== Relics ==============================
+
+-- What a relic's kind module does (Game/Server/Services/RelicsService/Kinds): one module a name. A relic with only
+-- Stats has none.
+export type TRelicKind =
+	"Proc"
+	| "Shell"
+	| "Arc"
+	| "Bomb"
+	| "Fleas"
+	| "Thorns"
+	| "Purse"
+	| "Lantern"
+	| "BlastRounds"
+	| "Tally"
+	| "Hoard"
+	| "Brimstone"
+	| "Tusk"
+	| "Club"
+	| "Candle"
+	| "Keg"
+	| "Idol"
+
+-- A passive a relic adds to: `Value` with one copy, `PerCopy` more for each copy after it, never past `Most`.
+export type TRelicStat = {
+	Stat: TPassive,
+	Value: number,
+	PerCopy: number,
+	Most: number?,
+}
+
+-- A run's relic (PlanRelics.md): picked up in a run (a chest), kept for the run, its copies stacking. Its Stats add into
+-- its holder's passives (the server's Utils/passives); its Kind does the rest. Never saved but as found (the Index).
+export type TRelic = {
+	Id: number,
+	Name: string,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
+	-- ERarities: Common, Rare, Epic or Legendary.
+	Rarity: number,
+	-- Its line, with %d where the number its copies make goes (RelicsCore.Describe: its first stat's, or its kind's
+	-- `Numbers.Value` and `PerCopy`).
+	Description: string,
+	-- 100 where the %d is a share shown as a percentage, 1 where it is shown as it is.
+	PercentScale: number,
+	-- Its picture, wherever it is shown: its model rendered at the angle relics.py gives it
+	-- (Assets/models/Relics/icons.py), an EIcons name.
+	Icon: string,
+	Stats: { TRelicStat }?,
+	Kind: TRelicKind?,
+	-- The kind's own numbers, by name (each kind module says which it reads).
+	Numbers: { [string]: number }?,
+	-- The debuff a Proc lays.
+	Debuff: TDebuff?,
+	-- Its deed's size (Relics.Proc) is the seconds before it can act again (a Turtle Shell): its card shades for them.
+	Recharges: boolean?,
+	-- "Ammo": one Ammo relic held at a time; another kind of it takes its place.
+	Slot: "Ammo"?,
+}
+
 -- ============================== Potions ==============================
 
 -- A Mutation Lab recipe (PotionsCore): the two kinds of energy it is brewed from (enemy data Ids, either order), each
@@ -1135,6 +1217,53 @@ export type TPotion = {
 	Energies: { number },
 	-- One line for the index: what it is like to drink.
 	Description: string,
+}
+
+-- ============================== Events ==============================
+
+-- One of a run's events (EventsService) as the lobby's index shows it: met the first time it comes in a run this
+-- player is in (TProfile.Events), then shown on the EVENTS page by its mark.
+-- One model in an event's picture on the index (IndexController/EventPicture): the model at its path under
+-- ReplicatedStorage.Models.Events ("CrystalSiege/SiegeTurret"), moved by At from where it is saved, posed by Pose (one
+-- of EventPicture's: the chest open, a meteor crystal's cluster, a meteor), and its glows lit as a run lights them:
+-- by a Lua pattern matching a part's whole name, its appearance's EmissiveStrength (its Color then white, a light on).
+export type TEventPiece = {
+	Model: string,
+	At: CFrame?,
+	Pose: string?,
+	Glows: { [string]: number }?,
+}
+
+-- An event's picture: its pieces, seen from YawDeg round them from their front (-Z) and PitchDeg over them.
+export type TEventPicture = {
+	Pieces: { TEventPiece },
+	YawDeg: number,
+	PitchDeg: number,
+}
+
+export type TEvent = {
+	Id: number,
+	-- Also its key in TProfile.Events: a rename is a migration.
+	Name: string,
+	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
+	Enabled: boolean,
+	-- What it is and does, for the index (never a tip on beating it).
+	Description: string,
+	-- Its tags on the index, in the player's words.
+	IndexTags: { string },
+	-- Its mark (an EIcons name), the one its banners wear.
+	Icon: string,
+	-- Its own models on the index's card and stage. Without it (or in a place without them) the index draws its mark:
+	-- a treasure body may be any enemy, so no one body is its picture.
+	Picture: TEventPicture?,
+	-- Its colour on the index: its card, its stage and its name.
+	Accent: Color3,
+	-- What it pays, for the index's PAYS, first what its icon and colour show: Gold, Gems, Relics.
+	Pays: { "Gold" | "Gems" | "Relics" },
+	-- How often it comes, of the run's events, for the index's bar: Common, Uncommon or Rare.
+	Rarity: TRarity,
+	-- Its own sounds on the index's stage: a clip or bag under Sounds[Group] for a click and for its reveal.
+	Sounds: { Group: string, Poke: string, Reveal: string },
 }
 
 -- ============================== Equipment ==============================
@@ -1197,6 +1326,9 @@ export type TCosmetic = {
 	-- Name: Wing Flight's wings; the broom is the ride's own, rideFx).
 	Movement: TMovement?,
 	Brings: string?,
+	-- Its model's render (an EIcons id), what its cards draw (Assets/ui/rendered/live/capture.py), or a movement's
+	-- prop's (the Broom Ride's broom). Nil for an aura and a movement with neither (Picture stands in).
+	Icon: string?,
 	-- Its card's picture (an EIcons id) in its model's place: an aura's or a movement's, which have no model of their own.
 	Picture: string?,
 	-- A paintable aura's picture in white (an EIcons id), drawn tinted with the swatch its first colour slot is painted
@@ -1248,6 +1380,8 @@ export type TEquipment = {
 	Trick: TEquipmentTrick?,
 	-- Its accessories under ReplicatedStorage.Models.Equipment (a Folder of Accessories, one per body attachment).
 	ModelName: string,
+	-- Its model's render (an EIcons id), what its cards draw (Assets/ui/rendered/live/capture.py).
+	Icon: string,
 	-- Everybody owns it from their first visit, so the profile never needs to hold it.
 	EarlyUnlock: boolean?,
 	Drop: TEquipmentDrop?,

@@ -11,17 +11,21 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local AOIService = require(script.Parent.AOIService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
+local passives = require(script.Parent.Parent.Utils.passives)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
+local getPlayerFromCharacterEntity =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEnemies = Network.Server.Enemies
@@ -44,6 +48,8 @@ type TState = {
 	PoisonShare: number,
 	PoisonUntil: number,
 	PoisonCaster: TEntity?,
+	-- The enemy clock this poison was first laid at (kept while it is kept up): how long it has stood (PoisonRamp).
+	PoisonSince: number,
 	Chill: number,
 	ChillUntil: number,
 	BrittleUntil: number,
@@ -68,6 +74,7 @@ local STATE_STUB: TState = table.freeze({
 	PoisonShare = 0,
 	PoisonUntil = 0,
 	PoisonCaster = nil,
+	PoisonSince = 0,
 	Chill = 0,
 	ChillUntil = 0,
 	BrittleUntil = 0,
@@ -97,6 +104,14 @@ type TBurst = {
 
 local DebuffsService = {}
 
+-- (caster, debuff, enemyEntities, blow) A debuff was laid on these bodies (alive, each laid on) as a blow of `blow`
+-- would, whoever laid it and however (a weapon's marks, the console, a relic's). The list is reused: copy what is
+-- kept, and laying again inside a listener empties it.
+DebuffsService.OnLaid = Signal.new()
+-- (at, caster of its fire or nil, the fire's damage a second, caster of its poison or nil, the poison's share) A body
+-- died burning or poisoned (a Flea Jar's). Fired as it is removed: whatever answers it is dealt on a later step.
+DebuffsService.OnAfflictedDied = Signal.new()
+
 local states: { [TEntity]: TState } = {}
 local bursts: { TBurst } = {}
 -- The list bursts are dealt from while new ones queue on the other (swapped each step that has any).
@@ -118,6 +133,8 @@ local groups: { [TEntity]: { [number]: { TEntity } } } = {}
 local listPool: { { TEntity } } = {}
 -- A chill's bodies by the level each is told at (tellChill).
 local chillLevels: { [number]: { TEntity } } = {}
+-- What each caster's poison is grown by at its longest this tick (PoisonRamp), so a crowd asks once a caster.
+local rampOf: { [TEntity]: number } = {}
 -- A tick's catches, gathered over the states and laid after them (laying adds to `states`): from, then the caught.
 local catchFrom: { TEntity } = {}
 local catchTo: { TEntity } = {}
@@ -218,7 +235,10 @@ local function lay(
 		state.BurnSpread = math.max(if isOut then 0 else state.BurnSpread, mark.Spread or 0)
 		state.BurnUntil = math.max(state.BurnUntil, now + seconds)
 	elseif debuff == "Poison" then
-		if now >= state.PoisonUntil then state.PoisonStacks = 0 end
+		if now >= state.PoisonUntil then
+			state.PoisonStacks = 0
+			state.PoisonSince = now
+		end
 		state.PoisonStacks = math.min(state.PoisonStacks + 1, Tune.POISON_MAX_STACKS)
 		state.PoisonShare = math.max(if now >= state.PoisonUntil then 0 else state.PoisonShare, mark.Strength)
 		state.PoisonUntil = now + seconds
@@ -301,6 +321,7 @@ local function layAll(
 		else
 			tell(mark.Debuff, laid, seconds)
 		end
+		DebuffsService.OnLaid:Fire(caster, mark.Debuff, laid, blow)
 	end
 
 	-- Each executed in its layer's name.
@@ -520,9 +541,20 @@ local function group(caster: TEntity?, figure: number, enemyEntity: TEntity)
 	list[#list + 1] = enemyEntity
 end
 
+-- What `caster`'s PoisonRamp passive grows a poison to at its longest (1 for none), asked once a tick.
+local function rampFor(caster: TEntity): number
+	local known = rampOf[caster]
+	if known then return known end
+	local player = getPlayerFromCharacterEntity(caster)
+	local ramp = 1 + (if player then passives.Get(player, "PoisonRamp") else 0)
+	rampOf[caster] = ramp
+	return ramp
+end
+
 -- One tick: each burning and poisoned body's damage, and every debuff run out let go.
 local function tick(now: number)
 	catchFires(now)
+	table.clear(rampOf)
 	-- A body gone is out of `states` already (OnEnemyRemoving).
 	for enemyEntity, state in states do
 		if now < state.BurnUntil then group(state.BurnCaster, state.BurnDps * Tune.TICK, enemyEntity) end
@@ -531,7 +563,14 @@ local function tick(now: number)
 			local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 			local share = if enemyData and enemyData.IsBoss then Tune.POISON_BOSS_SHARE else 1
 			local figure = state.PoisonShare * state.PoisonStacks * maxHealth * share * Tune.TICK
-			group(state.PoisonCaster, figure, enemyEntity)
+			local caster = state.PoisonCaster
+			local ramp = if caster then rampFor(caster) else 1
+			if ramp ~= 1 then
+				local grown = math.min((now - state.PoisonSince) / Tune.POISON_RAMP_SECONDS, 1)
+				-- A few steps, so a crowd's figures still share a volley each.
+				figure *= 1 + (ramp - 1) * math.floor(grown * 4) / 4
+			end
+			group(caster, figure, enemyEntity)
 		end
 		if now >= state.CurseUntil then state.Curse = 0 end
 		setVulnerable(enemyEntity, state, now)
@@ -557,6 +596,17 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: TEntity, isKilled: 
 	local now = TimeCore.EnemyClock
 	local position = EnemyWorld:get(enemyEntity, Components.Position)
 	if not position then return end
+	local wasBurning = now < state.BurnUntil
+	local wasPoisoned = now < state.PoisonUntil
+	if wasBurning or wasPoisoned then
+		DebuffsService.OnAfflictedDied:Fire(
+			position,
+			if wasBurning then state.BurnCaster else nil,
+			state.BurnDps,
+			if wasPoisoned then state.PoisonCaster else nil,
+			state.PoisonShare
+		)
+	end
 	if state.BurnSpread > 0 and now < state.BurnUntil then
 		table.insert(bursts, {
 			Debuff = "Burn",

@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,7 +7,8 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.MidnightRide,
 	Kind = "MidnightRide",
 	Name = "Midnight Ride",
-	Description = "Mount your broom and fly over the team. Your first pass heals everyone, every statue and every pod to full, your trail rains healing sparks on teammates and structures below, and Potion Toss has no cooldown and throws two bottles.",
+	Icon = EIcons.AbilityMidnightRide,
+	Description = "Mount your broom and fly over the team. Your first pass heals everyone and every defense to full, your trail rains healing sparks on teammates and defenses below, and Potion Toss has no cooldown and throws two bottles.",
 	ChargeKills = 90,
 	Range = 0,
 	Speed = 34,

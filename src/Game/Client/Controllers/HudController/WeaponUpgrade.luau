@@ -1,23 +1,17 @@
 --!nonstrict
 -- The show of a bought weapon upgrade, over the rest of the HUD: the gun leaves the weapon card (Upgrades), arcs down
--- into its hotbar slot (Hotbar lands it), its name is stamped mid-screen with the ladder's steps, and the price
--- comes off the money plate. Every piece runs off state.Weapon.BoughtAt and Timing, so the card, the slot and these
--- stay in step.
+-- into its hotbar slot (Hotbar lands it) and the price comes off the money plate; its name is told by Toast, as a relic
+-- found is. Every piece runs off state.Weapon.BoughtAt and Timing, so the card, the slot and these stay in step.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hotbar = require(script.Parent.Hotbar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
-local Palette = Theme.Palette
-local Font = Theme.Font
-local STEPS = #GunsCore.LADDER_PRICES
 
 local WeaponUpgrade = {}
 
@@ -35,13 +29,6 @@ WeaponUpgrade.Timing = table.freeze({
 	DEAL = 0.3,
 	ROLL_AT = 0.4,
 	ROLL = 0.36,
-	-- The banner comes in, its new step lights, and it leaves.
-	BANNER_AT = 0.04,
-	BANNER_IN = 0.2,
-	PIP_AT = 0.3,
-	PIP = 0.4,
-	BANNER_LEAVE_AT = 1.22,
-	BANNER_OUT = 0.28,
 	SPEND = 0.95,
 	-- Everything above is over by this.
 	TOTAL = 1.5,
@@ -59,17 +46,6 @@ local THROW_OFFSET = UDim2.fromOffset(110, -80)
 local PULL_OFFSET = UDim2.fromOffset(170, -10)
 local THROW_SCALE = 1.5
 local THROW_TURN = 8
--- The banner's centre (design px from the top), the panel and the room round it for its glow (a CanvasGroup clips).
-local BANNER_Y = 700
-local BANNER = Vector2.new(480, 124)
-local BANNER_ROOM = 48
-local BANNER_FROM_SCALE = 1.14
-local BANNER_LEAVE_RISE = 14
-local CAPTION_TEXT = 20
-local NAME_TEXT = 58
-local NAME_MARGIN = 24
-local PIP = 14
-local PIP_GAP = 8
 
 -- Seconds since the last buy (huge at rest).
 local function since(state: Types.THudState): number
@@ -92,9 +68,10 @@ local function flight(state: Types.THudState, from: UDim2, size: number, tilt: n
 	local finish = Hotbar.GUN_SLOT
 	local landScale = Hotbar.GUN_PICTURE / size
 
-	return GunPicture.Build(function()
+	-- The card's render (no ViewportFrame), turned in the card's plane.
+	return GunPicture.Gun(function()
 		local held = state.Weapon.Held()
-		return if held then GunPicture.FromGun(held.Gun) else nil
+		return if held then DataCore.Weapons.ById[held.Gun] else nil
 	end, {
 		Rotation = function()
 			local isPull, k = stage(since(state))
@@ -123,136 +100,6 @@ local function flight(state: Types.THudState, from: UDim2, size: number, tilt: n
 	})
 end
 
-local function pips(state: Types.THudState): Frame
-	local children = table.create(STEPS)
-	for index = 1, STEPS do
-		-- The step just bought lights last, popping white.
-		local isLit = function(): boolean
-			local step = state.Weapon.Step()
-			return index < step or (index == step and since(state) >= Timing.PIP_AT)
-		end
-
-		local pop = function(): number
-			if index ~= state.Weapon.Step() or not isLit() then return 0 end
-			local k = Motion.Fade(since(state), Timing.PIP_AT, Timing.PIP)
-			return k * k
-		end
-
-		-- The pop is on a body inside the list's slot: a list item is placed by its corner, so it would grow from there.
-		children[index] = create("Frame")({
-			Name = `Step{index}`,
-			Size = UDim2.fromOffset(PIP, PIP),
-			LayoutOrder = index,
-			BackgroundTransparency = 1,
-			create("Frame")({
-				Name = "Body",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromScale(1, 1),
-				BorderSizePixel = 0,
-				BackgroundColor3 = function()
-					return if isLit() then Palette.Green:Lerp(Palette.White, pop()) else Palette.Ink
-				end,
-				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-				create("UIStroke")({
-					Color = Palette.Lavender,
-					Transparency = 0.5,
-					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				}),
-				create("UIScale")({
-					Scale = function()
-						return 1 + 0.8 * pop()
-					end,
-				}),
-			}),
-		})
-	end
-
-	return create("Frame")({
-		Name = "Steps",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -12),
-		Size = UDim2.fromOffset(STEPS * (PIP + PIP_GAP), PIP),
-		BackgroundTransparency = 1,
-		ZIndex = 3,
-		create("UIListLayout")({
-			FillDirection = Enum.FillDirection.Horizontal,
-			HorizontalAlignment = Enum.HorizontalAlignment.Center,
-			Padding = UDim.new(0, PIP_GAP),
-			SortOrder = Enum.SortOrder.LayoutOrder,
-		}),
-		children,
-	})
-end
-
--- The bought gun's name stamped below the crosshair: arrives decelerating from a little big, holds, rises away.
-local function banner(state: Types.THudState): CanvasGroup
-	local appear = function(): number
-		return Motion.Progress(since(state), 0, Timing.BANNER_IN, Timing.BANNER_AT)
-	end
-
-	local leave = function(): number
-		return Motion.Progress(since(state), 0, Timing.BANNER_OUT, Timing.BANNER_LEAVE_AT)
-	end
-
-	local room = BANNER + Vector2.one * 2 * BANNER_ROOM
-	return create("CanvasGroup")({
-		Name = "Banner",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(room.X, room.Y),
-		BackgroundTransparency = 1,
-		ZIndex = 2,
-		Visible = function()
-			return appear() > 0 and leave() < 1
-		end,
-		Position = function()
-			return UDim2.new(0.5, 0, 0, BANNER_Y - math.round(BANNER_LEAVE_RISE * Motion.Accelerate(leave())))
-		end,
-		GroupTransparency = function()
-			return 1 - Motion.Decelerate(appear()) * (1 - Motion.Accelerate(leave()))
-		end,
-		create("UIScale")({
-			Scale = function()
-				return Motion.Lerp(BANNER_FROM_SCALE, 1, Motion.Decelerate(appear()))
-			end,
-		}),
-		Components.Panel({ Glow = Palette.Green, GlowTransparency = 0.45, Brackets = true }, {
-			Name = "Plate",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromOffset(BANNER.X, BANNER.Y),
-			create("TextLabel")({
-				Name = "Caption",
-				Position = UDim2.fromOffset(0, 12),
-				Size = UDim2.new(1, 0, 0, CAPTION_TEXT),
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				TextSize = CAPTION_TEXT,
-				TextColor3 = Palette.Lavender,
-				Text = "WEAPON UPGRADE",
-				ZIndex = 3,
-			}),
-			create("TextLabel")({
-				Name = "Gun",
-				Position = UDim2.fromOffset(NAME_MARGIN, 34),
-				Size = UDim2.new(1, -NAME_MARGIN * 2, 0, NAME_TEXT),
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				-- A loadout gun's name can be far longer than the panel was drawn for: it shrinks to fit.
-				TextScaled = true,
-				TextColor3 = Palette.White,
-				ZIndex = 3,
-				Text = function()
-					local held = state.Weapon.Held()
-					return if held then held.Label else ""
-				end,
-				create("UITextSizeConstraint")({ MaxTextSize = NAME_TEXT }),
-			}),
-			pips(state),
-		}),
-	})
-end
-
 -- The overlay. `from` is the weapon card picture's centre, `size` its side and `tilt` its rotation (Upgrades).
 function WeaponUpgrade.Build(state: Types.THudState, from: UDim2, size: number, tilt: number): Frame
 	return create("Frame")({
@@ -264,7 +111,6 @@ function WeaponUpgrade.Build(state: Types.THudState, from: UDim2, size: number, 
 		Visible = function()
 			return state.Phase() ~= "Ended"
 		end,
-		banner(state),
 		Hotbar.Spend(function()
 			return since(state)
 		end, function()

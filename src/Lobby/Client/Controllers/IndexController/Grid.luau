@@ -1,8 +1,10 @@
 --!nonstrict
 -- The enemy grid (his middle panel): the page on show, each of its enemies as his card with the enemy's own rig on it,
 -- a dark silhouette under a padlock until it is discovered. A page's cards are dealt in when the screen opens and when
--- the page is picked, and swept away as another is; the picked card's brackets close round it. The POTIONS page deals
--- the same cards with the recipe's bottle in its colour, or its silhouette under the padlock until it is brewed.
+-- the page is picked, and swept away as another is; the picked card's brackets close round it. The EVENTS page deals
+-- the same cards with each event's own models (or its mark), dark under the padlock until it is met; the POTIONS page the recipe's bottle
+-- in its colour, or its silhouette under the padlock until it is brewed; the RELICS page each relic's own model, dark
+-- under the padlock until it is found.
 --
 -- A discovery not shown yet is drawn unknown until its page comes up, then revealed on its card (Parts.Known): the
 -- padlock rattles, springs open and blows away, the silhouette burns white, the card pops, flashes and throws a ring,
@@ -20,6 +22,7 @@ local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local EventPicture = require(script.Parent.EventPicture)
 local Parts = require(script.Parent.Parts)
 local Picture = require(script.Parent.Picture)
 local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
@@ -60,8 +63,12 @@ local Layout = table.freeze({
 	-- at the peak of a press (ItemCard's Gesture: 1.1x under the hand, a 0.16 pop on top, 4 px up): at 158 the bodies
 	-- stood on the names, and at 136 a press still threw them past the card's top (the user, 2026-11-30).
 	PICTURE_BOX = 128,
-	-- A recipe's bottle, its longer side.
+	-- A recipe's bottle, its longer side, an event's mark, an event's models' box (as wide as the card's picture room,
+	-- so a wide body is not shrunk to a square) and a relic's model's box (each picture of models keeps its own air).
 	BOTTLE = 108,
+	EVENT = 118,
+	EVENT_MODELS = Vector2.new(184, 150),
+	RELIC = 150,
 	LOCK = 80,
 	NEW_ALONG = 72,
 	NEW_THICKNESS = 22,
@@ -99,6 +106,8 @@ local Timing = table.freeze({
 	RATTLE = 14,
 	-- The count going up punches it this much.
 	COUNT_PUNCH = 0.3,
+	-- An event's mark leans this far (degrees) under the hand.
+	EVENT_LEAN = -6,
 })
 
 -- The panel is raised to just under the top bar, its bottom staying put: the window of cards grows with it.
@@ -145,8 +154,8 @@ local function lock(unlocking: () -> number, rattle: () -> number, rise: () -> n
 end
 
 -- One card, an enemy's or a recipe's. `spec`: Name, Accent, Known (Parts.Known's 0 to 1), SinceLit (Parts.SinceLit),
--- IsSelected, IsNew (whether it wears NEW once known), Select (the press) and Picture (burned, lit, hand) -> the
--- thing drawn over its silhouette.
+-- IsSelected, IsNew (whether it wears NEW once known), Select (the press) and Picture (burned, lit, hand,
+-- isComingThrough) -> the thing drawn over its silhouette.
 -- `room` is the page's room for its bar (Scrollbar.Window): the columns spread into it while the page fits.
 local function card(state: Types.TIndexState, spec, order: number, dealt: () -> number, room: () -> number): TextButton
 	local accent = spec.Accent
@@ -205,7 +214,7 @@ local function card(state: Types.TIndexState, spec, order: number, dealt: () -> 
 		Pop = pop,
 		Flash = flash,
 		Ring = burst,
-		Picture = spec.Picture(burned, lit, hand),
+		Picture = spec.Picture(burned, lit, hand, isComingThrough),
 		Children = {
 			lock(unlocking, rattle, hand.Rise),
 			Ribbon.Build({
@@ -257,20 +266,114 @@ local function enemyCard(
 		Select = function()
 			actions.Select(id)
 		end,
-		Picture = function(burned: () -> number, lit: () -> number, hand)
-			return Picture.Build(function()
+		Picture = function(burned: () -> number, lit: () -> number, _)
+			-- Its picture rendered (no ViewportFrame): under the hand the card lifts it.
+			return Picture.Still(function()
 				return enemy
 			end, {
 				Burned = burned,
 				Lit = lit,
-				-- Under the hand it turns to face you and walks.
-				Moving = hand.IsHovered,
-				Face = hand.Rise,
 			}, {
 				Name = "Enemy",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				Size = UDim2.fromOffset(Layout.PICTURE_BOX, Layout.PICTURE_BOX),
+			})
+		end,
+	}, order, dealt, room)
+end
+
+-- An event's card: its models rendered, or its mark for one without them, in its own colours once met, dark under the
+-- padlock before; under the hand it lifts and leans like a thing picked up.
+local function eventCard(
+	state: Types.TIndexState,
+	actions: Types.TIndexActions,
+	event,
+	order: number,
+	dealt: () -> number,
+	room: () -> number
+): TextButton
+	local id = event.Id
+	local function idOf(): number
+		return id
+	end
+
+	return card(state, {
+		Name = event.Name,
+		Accent = event.Accent,
+		Known = Parts.EventKnown(state, idOf),
+		SinceLit = Parts.EventSinceLit(state, idOf),
+		IsSelected = derive(function(): boolean
+			return state.SelectedEvent() == id
+		end),
+		IsNew = function(): boolean
+			return state.EventsUnread()[id] == true
+		end,
+		Select = function()
+			actions.SelectEvent(id)
+		end,
+		Picture = function(burned: () -> number, lit: () -> number, hand)
+			-- Its models rendered (no ViewportFrame) as tall as the models' room, or its mark for one without them.
+			return Components.Picture(event.Icon, {
+				Name = "Mark",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = if EventPicture.Has(event)
+					then UDim2.fromOffset(Layout.EVENT_MODELS.Y, Layout.EVENT_MODELS.Y)
+					else Components.PictureBox(Layout.EVENT),
+				Rotation = function()
+					return Timing.EVENT_LEAN * hand.Rise()
+				end,
+				ImageColor3 = function()
+					return Parts.EventTint(burned(), lit())
+				end,
+			})
+		end,
+	}, order, dealt, room)
+end
+
+-- A relic's card: its model rendered once found, dark under the padlock before, the card in its rarity's accent; under the
+-- hand it lifts and leans like a thing picked up, as an event's mark does.
+local function relicCard(
+	state: Types.TIndexState,
+	actions: Types.TIndexActions,
+	relic,
+	order: number,
+	dealt: () -> number,
+	room: () -> number
+): TextButton
+	local id = relic.Id
+	local function idOf(): number
+		return id
+	end
+
+	return card(state, {
+		Name = relic.Name,
+		Accent = Parts.RelicRarity(relic).Accent,
+		Known = Parts.RelicKnown(state, idOf),
+		SinceLit = Parts.RelicSinceLit(state, idOf),
+		IsSelected = derive(function(): boolean
+			return state.SelectedRelic() == id
+		end),
+		IsNew = function(): boolean
+			return state.RelicsUnread()[id] == true
+		end,
+		Select = function()
+			actions.SelectRelic(id)
+		end,
+		Picture = function(burned: () -> number, lit: () -> number, hand)
+			-- Its model rendered (TRelic.Icon: no ViewportFrame).
+			return Components.Picture(relic.Icon, {
+				Rotation = function()
+					return Timing.EVENT_LEAN * hand.Rise()
+				end,
+				ImageColor3 = function()
+					return Parts.EventTint(burned(), lit())
+				end,
+				Name = "Relic",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromOffset(Layout.RELIC, Layout.RELIC),
 			})
 		end,
 	}, order, dealt, room)
@@ -350,8 +453,14 @@ local function page(
 	for order, enemy in category.Enemies do
 		children[order] = enemyCard(state, actions, enemy, order, dealt(order), room)
 	end
+	for order, event in category.Events or {} do
+		children[order] = eventCard(state, actions, event, order, dealt(order), room)
+	end
 	for order, recipe in category.Potions or {} do
 		children[order] = potionCard(state, actions, recipe, order, dealt(order), room)
+	end
+	for order, relic in category.Relics or {} do
+		children[order] = relicCard(state, actions, relic, order, dealt(order), room)
 	end
 
 	local rows = math.max(1, math.ceil(size / Layout.COLUMNS))

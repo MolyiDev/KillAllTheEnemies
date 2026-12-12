@@ -1,17 +1,19 @@
 --!nonstrict
--- The enemy info panel (his right panel): the picked enemy walking on a stage in its own rig, then its page and
+-- The enemy info panel (his right panel): the picked enemy standing mid stride on a stage, then its page and
 -- attacks as tags, its name, what it does, the maps it comes on and three numbers. His TRACK ENEMY is left out, and the
--- stage takes its room. On the POTIONS page it is the picked recipe: its bottle on the stage, its two energies as the
--- tags, its name and words, how often it was brewed, and what it adds.
+-- stage takes its room. On the EVENTS page it is the picked event: its models floating on the stage (or its mark), its
+-- tags, its name and words, how many times it came and was completed, what it pays and how
+-- rare it is; a click pops it in its own sound. On the POTIONS page it is the picked recipe: its bottle on the stage, its two energies as the tags, its name
+-- and words, how often it was brewed, and what it adds. On the RELICS page it is the picked relic: its model floating
+-- on the stage, its rarity as the tags, its name and line, how many times it was found
+-- and how rare it is; a click pops it in its rarity's sound.
 --
--- The stage answers the hand: a drag turns the enemy and a quick one throws it spinning, and a click makes it attack
--- (an unknown one shakes its head). A newly picked enemy swings in from the side. Between picks it sways and comes
--- back to face you, sprung, on RenderStepped, connected only while the screen is up.
+-- Every picture on the stage is its render (no ViewportFrame). A press on the stage hops it, pops an event's or a
+-- relic's (an unknown one rattles), and cheers the stage.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
-local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -24,8 +26,10 @@ local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
+local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 -- The lab's words for an energy and an effect; its pure Parts, never its init, which waits on the network.
 local LabParts = require(script.Parent.Parent.MutationController.Parts)
+local EventPicture = require(script.Parent.EventPicture)
 local Parts = require(script.Parent.Parts)
 local Picture = require(script.Parent.Picture)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
@@ -43,6 +47,8 @@ local Progress = Motion.Progress
 local Label = Parts.Label
 local ENEMIES = DataCore.Enemies.ById
 local POTIONS = DataCore.Potions.ById
+local EVENTS = DataCore.Events.ById
+local RELICS = DataCore.Relics.ById
 
 -- His drawn rects in px at 1080, from the panel's top left. Everything under the stage is his, moved down the 96 px
 -- TRACK ENEMY left, which the stage grew into.
@@ -69,6 +75,14 @@ local Layout = table.freeze({
 	BOTTLE_SIZE = 230,
 	-- How far below its middle the bottle's round belly is, where an unknown one's "?" stands.
 	BOTTLE_BELLY = 40,
+	-- An event's mark in place of the enemy: its middle and longer side, its foot clear of the floor at the low of its
+	-- float.
+	EVENT = Vector2.new(196, 206),
+	EVENT_SIZE = 236,
+	-- An event's models in place of its mark: their box (framed for any turn, as a relic's).
+	EVENT_MODELS_SIZE = 330,
+	-- A relic's model in place of the enemy: its box (its picture is framed for any turn, so it fills less of it).
+	RELIC_SIZE = 330,
 	MYSTERY_TEXT = 120,
 	-- The tags: their row, height, side padding, gap and letters (every details panel's chips: the weapons screen's).
 	TAGS = Vector2.new(24, 444),
@@ -87,6 +101,8 @@ local Layout = table.freeze({
 	-- the threat's bar) end 24 over the panel's foot (826).
 	STATS_TOP = 626,
 	STATS_WIDTH = 392,
+	-- PAYS's words when an event pays three things: GOLD + GEMS + RELICS at the rows' 32 ran over the caption.
+	PAYS_LONG_TEXT = 26,
 	ROW_GAP = 4,
 	CHIP_GAP = 12,
 	EFFECTS_GAP = 10,
@@ -127,33 +143,26 @@ local Timing = table.freeze({
 	HOP_DAMPING = 0.4,
 	FLOOR_RING = 0.6,
 	FLOOR_RING_GROW = 0.5,
+	-- An event's mark floats (px) and leans (degrees) on two slow clocks, so it never repeats a beat.
+	FLOAT = 7,
+	FLOAT_PERIOD = 2.6,
+	TILT = 2.5,
+	TILT_PERIOD = 3.7,
+	-- A click or its reveal pops it this much on its spring; an unknown one rattles (degrees) instead.
+	MARK_PERIOD = 0.32,
+	MARK_DAMPING = 0.38,
+	MARK_POP = 0.14,
+	MARK_JACKPOT = 0.24,
+	RATTLE_PERIOD = 0.11,
+	RATTLE_DAMPING = 0.22,
+	RATTLE = 14,
 })
-
--- The enemy's turn on the stage, in degrees and seconds: its sway, the spring that brings it home to face you after a
--- throw, a pick's swing in, a drag's turn per px and the fastest throw, how much of the pointer's speed each move
--- keeps, how long a pointer may rest before letting go and still throw, how far a press may move before it is a drag,
--- and an unknown one's shake of the head.
-local Turn = table.freeze({
-	SWAY = 14,
-	SWAY_PERIOD = 6,
-	HOME_PERIOD = 0.9,
-	HOME_DAMPING = 0.45,
-	SWING_IN = -150,
-	DRAG_DEG_PER_PX = 0.5,
-	MAX_THROW = 1100,
-	THROW_SMOOTHING = 0.6,
-	THROW_STILL_SECONDS = 0.1,
-	CLICK_PX = 6,
-	SHAKE = 520,
-	-- A frame longer than this is stepped as this long, so a hitch does not fling the spring.
-	MAX_STEP = 1 / 30,
-})
-local HOME_STIFFNESS = (2 * math.pi / Turn.HOME_PERIOD) ^ 2
-local HOME_FRICTION = 2 * Turn.HOME_DAMPING * 2 * math.pi / Turn.HOME_PERIOD
 
 -- What an unknown enemy's panel says, and an unknown recipe's.
 local UNKNOWN_DESCRIPTION = "Kill one in a run to discover it."
 local UNKNOWN_RECIPE = "Brew it in the Mutation Lab to discover it."
+local UNKNOWN_EVENT = "Meet it in a run to discover it."
+local UNKNOWN_RELIC = "Find it in a run to discover it."
 -- What a rarer brew adds and how long the rarest lasts, worded off the lab's rules.
 
 -- The panel is raised to just under the top bar, its bottom staying put: the stage grows into the room, its picture
@@ -231,17 +240,21 @@ local function tag(word: string, color: Color3, isFilled: boolean, order: number
 	}, { Name = word, LayoutOrder = order })
 end
 
--- The stage: the picked enemy on its floor between his rings, turning to the hand; on the POTIONS page the picked
--- recipe's bottle (`potion`, nil on the other pages) standing there instead, a dark one under the "?" until brewed.
+-- The stage: the picked enemy on its floor between his rings; on the EVENTS page the picked event's models or mark
+-- (`subject.Event`, nil on the other pages) floating there instead, dark under the "?" until met; on the POTIONS page
+-- the picked recipe's bottle (`subject.Potion`), a dark one under the "?" until brewed; on the RELICS page the picked
+-- relic's model (`subject.Relic`) floating as a mark does, dark under the "?" until found. `subject` holds them and how known each is (Enemy, Known, Event, EventKnown, Potion, IsBrewed, Relic,
+-- RelicKnown).
 local function stage(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
 	elapsed: () -> number,
-	enemy: () -> any,
-	known: () -> number,
-	potion: () -> any,
-	isBrewed: () -> boolean
+	subject: { [string]: any }
 ): Frame
+	local enemy, known = subject.Enemy, subject.Known
+	local event, eventKnown = subject.Event, subject.EventKnown
+	local potion, isBrewed = subject.Potion, subject.IsBrewed
+	local relic, relicKnown = subject.Relic, subject.RelicKnown
 	-- It grows in from nearly its size, fading through a group of its own (Info.Build), and leaves with its panel.
 	local stageScale = derive(function(): number
 		local grown = ScreenMotion.Arrived(state.IsOpen(), elapsed(), Timing.STAGE_DELAY)
@@ -250,18 +263,32 @@ local function stage(
 	local stageFade = Parts.Faded(state, elapsed, Timing.STAGE_DELAY)
 	local lit = Parts.Lit(known)
 	local burned = Parts.Burned(known)
+	local eventLit = Parts.Lit(eventKnown)
+	local eventBurned = Parts.Burned(eventKnown)
+	local relicLit = Parts.Lit(relicKnown)
+	local relicBurned = Parts.Burned(relicKnown)
 	local accent = derive(function(): Color3
 		local recipe = potion()
 		if recipe then return if isBrewed() then Parts.PotionColor(recipe) else Parts.LOCKED end
+		local found = relic()
+		if found then return Parts.LOCKED:Lerp(Parts.RelicRarity(found).Accent, relicLit()) end
+		local current = event()
+		if current then return Parts.LOCKED:Lerp(current.Accent, eventLit()) end
 		return Parts.LOCKED:Lerp(Parts.Threat(enemy()).Accent, lit())
 	end)
-	-- The rig on show: none on the POTIONS page.
+	-- The rig on show: none on the EVENTS, POTIONS and RELICS pages.
 	local shownEnemy = derive(function()
-		return if potion() then nil else enemy()
+		return if potion() or event() or relic() then nil else enemy()
 	end)
-	-- What the reveal's flash and ring follow: no recipe has a reveal here.
+	-- What the reveal's flash and ring follow: an enemy's, an event's or a relic's; no recipe has a reveal here.
 	local revealedId = function(): number
-		return if potion() then 0 else state.Selected()
+		return if potion() or event() or relic() then 0 else state.Selected()
+	end
+	local revealedEventId = function(): number
+		return if event() then state.SelectedEvent() else 0
+	end
+	local revealedRelicId = function(): number
+		return if relic() then state.SelectedRelic() else 0
 	end
 	-- The moment the enemy on the stage last came on: the open, or the pick of another.
 	local cameAt = derive(function(): number
@@ -271,114 +298,73 @@ local function stage(
 		if not state.IsOpen() then return 1 end
 		return Progress(state.Now(), cameAt(), Timing.ARRIVE)
 	end)
-	local sinceLit = Parts.SinceLit(state, revealedId)
+	local enemySinceLit = Parts.SinceLit(state, revealedId)
+	local eventSinceLit = Parts.EventSinceLit(state, revealedEventId)
+	local relicSinceLit = Parts.RelicSinceLit(state, revealedRelicId)
+	local sinceLit = derive(function(): number?
+		if relic() then return relicSinceLit() end
+		return if event() then eventSinceLit() else enemySinceLit()
+	end)
 	local flash = Parts.Fading(sinceLit, Timing.FLASH)
 	local burst = Parts.Over(sinceLit, Timing.BURST, 1)
 	local hop, strikeHop = Hand.Kick(Timing.HOP_PERIOD, Timing.HOP_DAMPING)
 	local floorRing = derive(function(): number
 		return Progress(state.Now(), state.PokedAt(), Timing.FLOOR_RING)
 	end)
-	-- Read every frame by the turn's spring, so worked out once a pick.
-	local swayShare = derive(function(): number
-		return Picture.SwayShare(enemy())
-	end)
+	-- An event's mark: its float's clock (written every frame only while one is on the stage), its pop and its rattle.
+	local floatClock = source(0)
+	local markPop, strikeMarkPop = Hand.Kick(Timing.MARK_PERIOD, Timing.MARK_DAMPING)
+	local markRattle, strikeMarkRattle = Hand.Kick(Timing.RATTLE_PERIOD, Timing.RATTLE_DAMPING)
+	-- Where an event's mark or a relic's model is, in the stage's clipped face's px: dropping in, hopping to a click and
+	-- floating; and its scale, growing in and popping.
+	local function markAt(): UDim2
+		local drop = -Timing.DROP_FROM * (1 - Motion.Decelerate(risen()))
+		local float = Timing.FLOAT * math.sin(2 * math.pi * floatClock() / Timing.FLOAT_PERIOD)
+		local middleY = Layout.EVENT.Y - Layout.EDGE + lowered()
+		return UDim2.fromOffset(Layout.EVENT.X - Layout.EDGE, middleY + math.round(drop + hop() + float))
+	end
+	local function markScale(): number
+		return Motion.Lerp(Timing.GROW_FROM, 1, Motion.Decelerate(risen())) * (1 + markPop())
+	end
 
-	-- The turn: written every frame while the screen is up, read by the picture. It starts facing you; the pick's swing
-	-- below turns it away to come in, the first one included.
-	local yaw = source(0)
-	local yawDeg = 0
-	local velocity = 0
+	-- The float's clock, written every frame while the screen is up.
 	local clock = 0
 	local stepper: RBXScriptConnection? = nil
-	local dragX: number? = nil
-	local dragAt = 0
-	local dragMoved = 0
-	local dragSpeed = 0
-	local dragConnections: { RBXScriptConnection } = {}
-
-	-- Sprung toward the nearest whole turn plus the sway: a throw spins it on, and it settles facing you whichever
-	-- turn it comes to rest on.
 	local function step(dt: number)
 		clock += dt
-		if dragX then return end
-		local seconds = math.min(dt, Turn.MAX_STEP)
-		local sway = Turn.SWAY * swayShare() * math.sin(2 * math.pi * clock / Turn.SWAY_PERIOD)
-		local home = math.round((yawDeg - sway) / 360) * 360 + sway
-		velocity += (HOME_STIFFNESS * (home - yawDeg) - HOME_FRICTION * velocity) * seconds
-		yawDeg += velocity * seconds
-		yaw(yawDeg)
-	end
-
-	local function release()
-		for _, connection in dragConnections do
-			connection:Disconnect()
-		end
-		table.clear(dragConnections)
-		dragX = nil
-	end
-
-	local function drag(moved: InputObject, input: InputObject)
-		local isMove = moved.UserInputType == Enum.UserInputType.MouseMovement
-			or (moved.UserInputType == Enum.UserInputType.Touch and moved == input)
-		if not isMove or not dragX then return end
-		local dx = moved.Position.X - dragX
-		local now = os.clock()
-		local dt = math.max(now - dragAt, 1 / 240)
-		dragX = moved.Position.X
-		dragAt = now
-		dragMoved += math.abs(dx)
-		yawDeg += dx * Turn.DRAG_DEG_PER_PX
-		-- Smoothed, so the throw is the pointer's last few moves and not its last frame.
-		dragSpeed = Turn.THROW_SMOOTHING * dragSpeed + (1 - Turn.THROW_SMOOTHING) * dx * Turn.DRAG_DEG_PER_PX / dt
-		yaw(yawDeg)
+		if event() or relic() then floatClock(clock) end
 	end
 
 	local function poke()
 		strikeHop(Timing.HOP)
-		if lit() < 1 then
-			velocity += Turn.SHAKE
+		local current = event()
+		local found = relic()
+		if (current and eventLit() < 1) or (found and relicLit() < 1) then
+			strikeMarkRattle(Timing.RATTLE)
+		elseif current or found then
+			strikeMarkPop(Timing.MARK_POP)
 		end
 		actions.Poke()
 	end
 
-	local function letGo()
-		local wasClick = dragMoved < Turn.CLICK_PX
-		-- A drag that stopped before letting go throws nothing.
-		local isStill = os.clock() - dragAt > Turn.THROW_STILL_SECONDS
-		release()
-		if wasClick then
-			poke()
-		else
-			velocity = if isStill then 0 else math.clamp(dragSpeed, -Turn.MAX_THROW, Turn.MAX_THROW)
-		end
-	end
-
+	-- A press on the stage pokes what is on it.
 	local function grab(input: InputObject)
 		local isPointer = input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
-		if not isPointer or dragX then return end
-		dragX = input.Position.X
-		dragAt = os.clock()
-		dragMoved = 0
-		dragSpeed = 0
-
-		-- The whole screen, not the stage: a drag may leave it.
-		dragConnections[1] = UserInputService.InputChanged:Connect(function(moved: InputObject)
-			drag(moved, input)
-		end)
-		dragConnections[2] = UserInputService.InputEnded:Connect(function(ended: InputObject)
-			if ended.UserInputType == input.UserInputType then letGo() end
-		end)
+		if isPointer then poke() end
 	end
 
-	-- Each pick swings in from the side.
+	-- An event or a relic pops as its reveal comes through (each one's since is nil off its page).
+	local isMarkComingThrough = derive(function(): boolean
+		return eventSinceLit() ~= nil or relicSinceLit() ~= nil
+	end)
 	vide.effect(function()
-		state.SelectedAt()
+		if not isMarkComingThrough() then return end
 		vide.untrack(function()
-			yawDeg += Turn.SWING_IN
-			velocity = 0
+			strikeMarkPop(Timing.MARK_JACKPOT)
 		end)
 	end)
+
 	vide.effect(function()
 		local isOpen = state.IsOpen()
 		vide.untrack(function()
@@ -387,12 +373,10 @@ local function stage(
 			elseif not isOpen and stepper then
 				stepper:Disconnect()
 				stepper = nil
-				release()
 			end
 		end)
 	end)
 	vide.cleanup(function()
-		release()
 		if stepper then stepper:Disconnect() end
 	end)
 
@@ -413,22 +397,18 @@ local function stage(
 		end,
 		-- A reveal, as the enemy starts coming through its silhouette, and a click.
 		CheeredAt = function(): number
-			local revealed = state.RevealAt()[revealedId()]
+			local current = event()
+			local found = relic()
+			local revealed = if current
+				then state.EventsRevealAt()[current.Id]
+				elseif found then state.RelicsRevealAt()[found.Id]
+				else state.RevealAt()[revealedId()]
 			local litAt = if revealed then revealed + Parts.REVEAL_LIT else -math.huge
 			return math.max(litAt, state.PokedAt())
 		end,
 		IsActive = state.IsOpen,
 	}, { Position = at }, { Position = at })
-	-- The enemy's picture, in boxes: centred on its box, it reaches the card's face's farthest edge however far the
-	-- panel is lifted, and on past it by as far as the drop and the hop move it.
-	local room = derive(function(): Vector2
-		local middleY = Layout.ENEMY.Y + lowered()
-		local halfWidth = math.max(Layout.ENEMY.X, Layout.STAGE_SIZE.X - Layout.ENEMY.X) - Layout.EDGE
-		local halfHeight = math.max(middleY, Layout.STAGE_SIZE.Y + lift() - middleY) - Layout.EDGE
-		local reach = Timing.DROP_FROM - Timing.HOP
-		return Vector2.new(2 * halfWidth, 2 * (halfHeight + reach)) / Layout.ENEMY_BOX
-	end)
-	local function clipped(name: string, child: Frame?, zIndex: number): Frame?
+	local function clipped(name: string, child: GuiObject?, zIndex: number): Frame?
 		if not child then return nil end
 		return create("Frame")({
 			Name = name,
@@ -538,21 +518,15 @@ local function stage(
 				end,
 			}),
 		}),
-		-- Drawn across the whole card's face and clipped to it, so a long body turning has the card to turn in.
+		-- Its picture rendered (no ViewportFrame), clipped to the card's face.
 		clipped(
 			"EnemyRoom",
-			Picture.Build(shownEnemy, {
+			Picture.Still(shownEnemy, {
 				Burned = burned,
 				Lit = lit,
-				Yaw = yaw,
-				Poke = function()
-					-- An unknown enemy shakes its head rather than showing its attack.
-					return if lit() >= 1 then state.PokedAt() else -math.huge
-				end,
 				Transparency = function()
 					return math.max(stageFade(), 1 - Motion.Out(risen()))
 				end,
-				Room = room,
 			}, {
 				Name = "Enemy",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -598,14 +572,78 @@ local function stage(
 				end,
 			}),
 		}),
+		-- The event's picture, clipped to the face: its models rendered (no ViewportFrame) filling the models' room, or its
+		-- mark for one without them.
+		clipped(
+			"EventRoom",
+			create("Frame")({
+				Name = "EventRoom",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				Visible = function()
+					return event() ~= nil
+				end,
+				Components.Picture(function(): string
+					local current = event()
+					return if current then current.Icon else EIcons.Lock
+				end, {
+					Name = "Mark",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = markAt,
+					Rotation = function()
+						return Timing.TILT * math.sin(2 * math.pi * floatClock() / Timing.TILT_PERIOD) + markRattle()
+					end,
+					Size = function()
+						local current = event()
+						return if current and EventPicture.Has(current)
+							then UDim2.fromOffset(Layout.EVENT_MODELS_SIZE, Layout.EVENT_MODELS_SIZE)
+							else Components.PictureBox(Layout.EVENT_SIZE)
+					end,
+					ImageColor3 = function()
+						return Parts.EventTint(eventBurned(), eventLit())
+					end,
+					ImageTransparency = function()
+						return math.max(stageFade(), 1 - Motion.Out(risen()))
+					end,
+					ZIndex = 2,
+					create("UIScale")({ Scale = markScale }),
+				}),
+			}),
+			3
+		),
+		-- The relic's model rendered (TRelic.Icon), clipped to the face: it floats as a mark does.
+		clipped(
+			"RelicRoom",
+			Components.Picture(function()
+				local current = relic()
+				return if current then current.Icon else nil
+			end, {
+				Rotation = markRattle,
+				ImageColor3 = function()
+					return Parts.EventTint(relicBurned(), relicLit())
+				end,
+				ImageTransparency = function()
+					return math.max(stageFade(), 1 - Motion.Out(risen()))
+				end,
+				Name = "Relic",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = markAt,
+				Size = UDim2.fromOffset(Layout.RELIC_SIZE, Layout.RELIC_SIZE),
+				ZIndex = 2,
+				create("UIScale")({ Scale = markScale }),
+			}),
+			3
+		),
 		Label({
 			Name = "Mystery",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			-- On a bottle's belly, which sits lower than a body's middle.
 			Position = function()
-				return if potion()
-					then UDim2.fromOffset(Layout.BOTTLE.X, Layout.BOTTLE.Y + Layout.BOTTLE_BELLY + lowered())
-					else UDim2.fromOffset(Layout.RINGS.X, Layout.RINGS.Y + lowered())
+				if potion() then
+					return UDim2.fromOffset(Layout.BOTTLE.X, Layout.BOTTLE.Y + Layout.BOTTLE_BELLY + lowered())
+				end
+				if event() or relic() then return UDim2.fromOffset(Layout.EVENT.X, Layout.EVENT.Y + lowered()) end
+				return UDim2.fromOffset(Layout.RINGS.X, Layout.RINGS.Y + lowered())
 			end,
 			Size = UDim2.fromOffset(Layout.MYSTERY_TEXT, Layout.MYSTERY_TEXT),
 			TextXAlignment = Enum.TextXAlignment.Center,
@@ -613,10 +651,14 @@ local function stage(
 			TextSize = Layout.MYSTERY_TEXT,
 			TextColor3 = Palette.Lavender,
 			TextTransparency = function()
-				return if potion() then 0.4 else 0.4 + 0.6 * burned()
+				if potion() then return 0.4 end
+				if relic() then return 0.4 + 0.6 * relicBurned() end
+				return 0.4 + 0.6 * (if event() then eventBurned() else burned())
 			end,
 			Visible = function()
 				if potion() then return not isBrewed() end
+				if event() then return eventBurned() < 1 end
+				if relic() then return relicBurned() < 1 end
 				return burned() < 1
 			end,
 			Text = "?",
@@ -688,6 +730,60 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 	local isBrewed = derive(function(): boolean
 		return potion() ~= nil and potionLit() > 0
 	end)
+	local isEvents = derive(function(): boolean
+		return state.Category() == Parts.EVENTS
+	end)
+	local event = derive(function()
+		return if isEvents() then EVENTS[state.SelectedEvent()] else nil
+	end)
+	local eventKnown = Parts.EventKnown(state, state.SelectedEvent)
+	local eventLit = Parts.Lit(eventKnown)
+	-- As isKnown: shown once its card's reveal starts coming through.
+	local isMet = derive(function(): boolean
+		return event() ~= nil and eventLit() > 0
+	end)
+	local met = rolled(state, actions, function(): number
+		return state.EventsMet()[state.SelectedEvent()] or 0
+	end, Timing.ROWS.STATS, 1)
+	local completed = rolled(state, actions, function(): number
+		return state.EventsCompleted()[state.SelectedEvent()] or 0
+	end, Timing.ROWS.STATS, 1)
+	local rarity = derive(function()
+		local current = event()
+		return if current then Parts.Rarity(current) else nil
+	end)
+	-- PAYS in Gems' look for one that pays chiefly Gems, and in Gold's until it is met: a gem would give it away.
+	local paysGems = derive(function(): boolean
+		local current = event()
+		return current ~= nil and isMet() and current.Pays[1] == "Gems"
+	end)
+	local rarityShown = rolled(state, actions, function(): number
+		local current = rarity()
+		return if current and isMet() then current.Step else 0
+	end, Timing.ROWS.STATS_LOW, 1)
+	local isRelics = derive(function(): boolean
+		return state.Category() == Parts.RELICS
+	end)
+	local relic = derive(function()
+		return if isRelics() then RELICS[state.SelectedRelic()] else nil
+	end)
+	local relicKnown = Parts.RelicKnown(state, state.SelectedRelic)
+	local relicLit = Parts.Lit(relicKnown)
+	-- As isKnown: shown once its card's reveal starts coming through.
+	local isFound = derive(function(): boolean
+		return relic() ~= nil and relicLit() > 0
+	end)
+	local relicFound = rolled(state, actions, function(): number
+		return state.RelicsFound()[state.SelectedRelic()] or 0
+	end, Timing.ROWS.STATS, 1)
+	local relicRarity = derive(function()
+		local current = relic()
+		return if current then Parts.RelicRarity(current) else nil
+	end)
+	local relicRarityShown = rolled(state, actions, function(): number
+		local current = relicRarity()
+		return if current and isFound() then current.Step else 0
+	end, Timing.ROWS.STATS_LOW, 1)
 	local brewed = rolled(state, actions, function(): number
 		local recipe = potion()
 		local found = if recipe then state.Potions()[recipe.Id] else nil
@@ -835,8 +931,40 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		local isShown = isKnown()
 		local recipe = potion()
 		local isRecipeShown = isBrewed()
+		local currentEvent = event()
+		local isEventShown = isMet()
+		local currentRelic = relic()
+		local isRelicShown = isFound()
 		local widths = tagWidths()
 		return vide.untrack(function()
+			if currentRelic then
+				local row = { tag("RELIC", Parts.CATEGORIES[Parts.RELICS].Accent, true, 1) }
+				if isRelicShown then
+					local look = Parts.RelicRarity(currentRelic)
+					row[2] = tag(look.Word, look.Accent, false, 2)
+					if currentRelic.Slot == "Ammo" then row[3] = tag("AMMO", look.Accent, false, 3) end
+				end
+				vide.cleanup(function()
+					for _, item in row do
+						task.defer(item.Destroy, item)
+					end
+				end)
+				return row
+			end
+			if currentEvent then
+				local row = { tag("EVENT", Parts.CATEGORIES[Parts.EVENTS].Accent, true, 1) }
+				if isEventShown then
+					for index, word in currentEvent.IndexTags do
+						row[index + 1] = tag(word, currentEvent.Accent, false, index + 1)
+					end
+				end
+				vide.cleanup(function()
+					for _, item in row do
+						task.defer(item.Destroy, item)
+					end
+				end)
+				return row
+			end
 			if recipe then
 				local row = recipeTags(recipe, isRecipeShown, widths)
 				vide.cleanup(function()
@@ -976,6 +1104,10 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						Text = function()
 							local recipe = potion()
 							if recipe then return if isBrewed() then string.upper(recipe.Name) else Parts.UNKNOWN end
+							local current = event()
+							if current then return if isMet() then string.upper(current.Name) else Parts.UNKNOWN end
+							local found = relic()
+							if found then return if isFound() then string.upper(found.Name) else Parts.UNKNOWN end
 							return if isKnown() then string.upper(enemy().Name) else Parts.UNKNOWN
 						end,
 						create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_SIZE.Y }),
@@ -995,6 +1127,11 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						Text = function()
 							local recipe = potion()
 							if recipe then return if isBrewed() then recipe.Description else UNKNOWN_RECIPE end
+							local current = event()
+							if current then return if isMet() then current.Description else UNKNOWN_EVENT end
+							-- A relic's line as one copy makes it.
+							local found = relic()
+							if found then return if isFound() then RelicsCore.Describe(found, 1) else UNKNOWN_RELIC end
 							return if isKnown() then enemy().Description else UNKNOWN_DESCRIPTION
 						end,
 					}),
@@ -1009,7 +1146,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
 					BackgroundTransparency = 1,
 					Visible = function()
-						return not isPotions()
+						return not isPotions() and not isEvents() and not isRelics()
 					end,
 					ZIndex = 4,
 					row("Defeated", Timing.ROWS.STATS, {
@@ -1067,6 +1204,130 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						}),
 					}),
 				}),
+				-- An event's: how many times it came and was completed, what it pays, and how rare it is on the rarities'
+				-- bar, laid as an enemy's four rows.
+				create("Frame")({
+					Name = "EventStats",
+					Position = function()
+						return UDim2.fromOffset(0, lift())
+					end,
+					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+					BackgroundTransparency = 1,
+					Visible = isEvents,
+					ZIndex = 4,
+					row("Seen", Timing.ROWS.STATS, {
+						statRow(1, {
+							Icon = EIcons.Magnifier,
+							Caption = "SEEN",
+							Value = function()
+								return `x{Components.Commas(if isMet() then math.round(met()) else 0)}`
+							end,
+						}),
+					}),
+					row("Completed", Timing.ROWS.STATS, {
+						statRow(2, {
+							Icon = EIcons.Trophy,
+							Caption = "COMPLETED",
+							Value = function()
+								return `x{Components.Commas(if isMet() then math.round(completed()) else 0)}`
+							end,
+						}),
+					}),
+					row("Pays", Timing.ROWS.STATS_LOW, {
+						statRow(3, {
+							Icon = function()
+								return if paysGems() then EIcons.Gem else EIcons.GoldCoin
+							end,
+							Caption = "PAYS",
+							Value = function()
+								local current = event()
+								return if current and isMet() then Parts.PaysText(current) else Parts.UNKNOWN
+							end,
+							ValueText = function()
+								local current = event()
+								return if current and isMet() and #current.Pays > 2 then Layout.PAYS_LONG_TEXT else nil
+							end,
+							Color = function()
+								if not isMet() then return Palette.Lavender end
+								return if paysGems() then Theme.Color.Gem else Palette.Gold
+							end,
+						}),
+					}),
+					row("Rarity", Timing.ROWS.STATS_LOW, {
+						statRow(4, {
+							Icon = EIcons.Star,
+							Caption = "RARITY",
+							Value = function()
+								local current = rarity()
+								return if current and isMet() then current.Word else Parts.UNKNOWN
+							end,
+							Color = function()
+								local current = rarity()
+								return if current and isMet() then current.Accent else Palette.Lavender
+							end,
+							Accent = function()
+								local current = rarity()
+								return if current then current.Accent else Palette.Lavender
+							end,
+							Cells = Parts.RARITY_STEPS,
+							Fill = function()
+								return if isMet() then rarityShown() / Parts.RARITY_STEPS else 0
+							end,
+							Head = function()
+								local current = rarity()
+								local goal = if current and isMet() then current.Step else 0
+								return math.clamp(math.abs(goal - rarityShown()), 0, 1)
+							end,
+						}),
+					}),
+				}),
+				-- A relic's: how many times it was found, and how rare it is on the rarities' bar.
+				create("Frame")({
+					Name = "RelicStats",
+					Position = function()
+						return UDim2.fromOffset(0, lift())
+					end,
+					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+					BackgroundTransparency = 1,
+					Visible = isRelics,
+					ZIndex = 4,
+					row("Found", Timing.ROWS.STATS, {
+						statRow(1, {
+							Icon = EIcons.Magnifier,
+							Caption = "FOUND",
+							Value = function()
+								return `x{Components.Commas(if isFound() then math.round(relicFound()) else 0)}`
+							end,
+						}),
+					}),
+					row("RelicRarity", Timing.ROWS.STATS_LOW, {
+						statRow(2, {
+							Icon = EIcons.Star,
+							Caption = "RARITY",
+							Value = function()
+								local current = relicRarity()
+								return if current and isFound() then current.Word else Parts.UNKNOWN
+							end,
+							Color = function()
+								local current = relicRarity()
+								return if current and isFound() then current.Accent else Palette.Lavender
+							end,
+							Accent = function()
+								local current = relicRarity()
+								return if current then current.Accent else Palette.Lavender
+							end,
+							Cells = Parts.RELIC_RARITY_STEPS,
+							Fill = function()
+								return if isFound() then relicRarityShown() / Parts.RELIC_RARITY_STEPS else 0
+							end,
+							Head = function()
+								local current = relicRarity()
+								local goal = if current and isFound() then current.Step else 0
+								return math.clamp(math.abs(goal - relicRarityShown()), 0, 1)
+							end,
+						}),
+					}),
+				}),
 				create("Frame")({
 					Name = "PotionStats",
 					Position = function()
@@ -1112,7 +1373,16 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 				Position = UDim2.fromOffset(margin, margin),
 				Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
 				BackgroundTransparency = 1,
-				stage(state, actions, elapsed, enemy, known, potion, isBrewed),
+				stage(state, actions, elapsed, {
+					Enemy = enemy,
+					Known = known,
+					Event = event,
+					EventKnown = eventKnown,
+					Potion = potion,
+					IsBrewed = isBrewed,
+					Relic = relic,
+					RelicKnown = relicKnown,
+				}),
 			}),
 		}),
 	})

@@ -1,6 +1,6 @@
 -- Headless model of a whole run (Balance.md section 9): how long each wave and each boss takes, when each gun step is
 -- afforded, how hard the waves press and how many blows a player stands. One player (or a party, each with the same
--- gun) who buys the next gun step the moment the Gold is there and takes a card after every wave. Waves are fought
+-- gun) who buys the next gun step the moment the Gold is there and takes every card the pod brings. Waves are fought
 -- as guns.luau fights a crowd (crowd.luau: standing still, shooting the nearest), so the seconds are a gun's best and
 -- the share of bodies that reach the player is a worst case. Three card hands are read side by side:
 --   * none: no card ever adds damage;
@@ -84,17 +84,16 @@ local AVERAGE_RARITY = averageOf(0) * (1 - HOT_SHARE) + averageOf(1) * HOT_SHARE
 local UPGRADES = DataCore.Upgrades.ById
 local UPGRADE_COUNT = #DataCore.Upgrades.All
 
--- The cards picked before wave `round` is fought: a hand a wave, picked at the pod every UpgradesCore.WAVES_PER_POD
--- waves (a boss's after its fall).
+-- The cards picked before wave `round` is fought: UpgradesCore.HANDS_PER_POD hands every UpgradesCore.WAVES_PER_POD
+-- waves, picked at the pod (a boss's after its fall).
 local function cardsBy(round: number): number
-	local every = UpgradesCore.WAVES_PER_POD
-	return (round - 1) // every * every
+	return (round - 1) // UpgradesCore.WAVES_PER_POD * UpgradesCore.HANDS_PER_POD
 end
 
--- What `picks` picks of a card add up to, at the average rarity.
+-- What `picks` picks of a card add up to, at the average rarity (UpgradesCore.Amount).
 local function cardSum(upgradeId: number, picks: number): number
 	local data = UPGRADES[upgradeId]
-	return data.Value * AVERAGE_RARITY * math.min(picks, data.MaxLevel)
+	return data.Value * UpgradesCore.PICK_SCALE * AVERAGE_RARITY * math.min(picks, data.MaxLevel)
 end
 
 -- (damage, fire rate, armor) a hand adds after `cards` cards.
@@ -204,11 +203,14 @@ local waveGold, waveGems, treasureGold, treasureGems = 0, 0, 0, 0
 local purse = 0
 local sinceBoss = 0
 local bossRows = {}
+-- The gun each wave was fought with, cards counted: the event bodies' table times them with it.
+local gunAt = {}
 for round = 1, LAST_WAVE do
 	local damage, rate = AVERAGE.Of(cardsBy(round))
 	local step = ladder[tier]
 	local base = DataCore.Weapons.ById[step.Gun]
 	local gun = gunWith(base, damage, rate)
+	gunAt[round] = gun
 	local count = RoundCore.GetCount(round, PLAYERS)
 	-- A party shares the wave: each fights their share of it.
 	local own = math.max(math.floor(count / PLAYERS + 0.5), 1)
@@ -362,6 +364,34 @@ print(
 	)
 )
 
+-- The events' bodies a player shoots down (EventsService/Kinds), on a boss summon's scale: seconds of the gun the wave
+-- is fought with, the average hand's cards and crits counted, on one standing body (a shotgun's pellets all in), the
+-- party's guns together. Each data file says what it is set to.
+local EVENT_BODIES = {
+	EEnemiesIds.GoldZombie,
+	EEnemiesIds.GemZombie,
+	EEnemiesIds.DirtMound,
+	EEnemiesIds.MeteorCrystal,
+	EEnemiesIds.CursedTotem,
+}
+local eventHeader = { "wave  gun             " }
+for _, id in EVENT_BODIES do
+	eventHeader[#eventHeader + 1] = string.format("%-22s", DataCore.Enemies.ById[id].Name)
+end
+print("\nevent bodies: health, and seconds of the gun held (average hand) | " .. table.concat(eventHeader, " "))
+for _, round in { 5, 8, 10, 13, 16, 19, 22, 25, 30, 35, 39, 45, 50, 55, 59 } do
+	local gun = gunAt[round]
+	if not gun then continue end
+	local dps = gun.Damage / gun.FireInterval * Crowd.CritFactor(gun) * PLAYERS
+	local scale = RoundCore.GetSummonHealthScale(round, PLAYERS)
+	local cells = { string.format("%-5d %-15s", round, gun.Name) }
+	for _, id in EVENT_BODIES do
+		local health = DataCore.Enemies.ById[id].BaseMaxHealth * scale
+		cells[#cells + 1] = string.format("%6.0f, %5.1f s         ", health, health / dps)
+	end
+	print(table.concat(cells, " "))
+end
+
 -- The set's (or class's) run: every wave's seeds summed, so each total is over SEEDS.
 print(
 	string.format(
@@ -401,7 +431,9 @@ else
 	if #firedNames > 0 then print("went off: " .. table.concat(firedNames, ", ")) end
 end
 
-print("\nblows to down a player (bare: base health, no armor | built: every health level, the average hand's armor)")
+print(
+	"\nblows to down a player (bare: base health, no armor | built: every health level, the average hand's armor), never one: a blow at full health leaves 1 (CharacterService.Damage)"
+)
 print("wave  " .. (function()
 	local names = {}
 	for _, enemyData in DataCore.Enemies.All do
@@ -410,7 +442,7 @@ print("wave  " .. (function()
 	return table.concat(names, " ")
 end)())
 local builtHealth = healthUpgrades.BASE + healthUpgrades.GAIN * healthUpgrades.MAX_LEVEL
-for _, round in { 1, 5, 10, 15, 30, 45 } do
+for _, round in { 1, 5, 10, 20, 40, 60 } do
 	if round > LAST_WAVE then continue end
 	local _, damageScale = RoundCore.GetScales(round)
 	local _, _, armor = AVERAGE.Of(cardsBy(round))
@@ -427,8 +459,8 @@ for _, round in { 1, 5, 10, 15, 30, 45 } do
 		cells[#cells + 1] = string.format(
 			"%3.0f: %2d | %2d       ",
 			blow,
-			math.ceil(healthUpgrades.BASE / blow),
-			math.ceil(builtHealth / (blow * (1 - math.min(armor, UpgradesCore.MAX_ARMOR))))
+			math.max(math.ceil(healthUpgrades.BASE / blow), 2),
+			math.max(math.ceil(builtHealth / (blow * (1 - math.min(armor, UpgradesCore.MAX_ARMOR)))), 2)
 		)
 	end
 	print(string.format("%-5d %s", round, table.concat(cells, " ")))

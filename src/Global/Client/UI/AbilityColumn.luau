@@ -3,7 +3,7 @@
 -- then his ULT card with its charge bar beside it, for the class's ultimate. One part wherever a class's abilities are
 -- cast: the match's HUD (HudController/Shop, which adds CHARGE NOW under it) and the lobby's shooting range
 -- (RangeController). Its card is the HUD's card (Card), which the match's upgrades column draws as well.
--- Each card draws its ability as AbilityPicture does, as the lobby's classes screen does.
+-- Each card draws its ability's card picture rendered (AbilityPicture.Icon), as the classes screen draws it live.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -50,11 +50,9 @@ local NAME = Vector2.new(14, PLATE_TOP + (BAND - NAME_TEXT) / 2)
 local RIGHT = 40 + CARD
 local TITLE_RIGHT = 32
 local GLYPH = Vector2.new(86, 60)
--- An ability's model on its card: the box it is fitted to (its centre is the glyph's).
+-- An ability's picture on its card: the box it was fitted to (its centre is the glyph's). Its drop in the box (the card's
+-- lit top edge leaves less room over the glyph than the band under it) is in the render (Assets/ui/rendered/live).
 local PICTURE = 114
--- The model lowered by this share of its box: the card's lit top edge leaves less room over the glyph than the band
--- under it (Assets/ui/classes/cards/measure.py sizes each picture's Zoom to the room with it).
-local PICTURE_DROP = 0.057
 -- What the model does on its card: grown with the card's rise under the pointer, punched and swung as the ability is
 -- used and as it comes ready (shares of its size, deg), and on the ULT card breathing while it waits to be fired.
 local Gesture = table.freeze({
@@ -108,10 +106,10 @@ export type TKey = () -> Enum.KeyCode?
 export type TAbilitySlot = {
 	Slot: number,
 	-- What the slot casts, as the class the server last named has it (TState.ClassId says when these four change):
-	-- its name, its picture (the model of its kind, or its icon while the kind has no model) and its colour below.
+	-- its name, its card picture rendered (TAbility.Icon) and its colour below.
 	Name: string,
 	Kind: string,
-	Icon: string?,
+	Icon: string,
 	Key: TKey,
 	-- The same on a pad.
 	PadKey: TKey,
@@ -134,7 +132,7 @@ export type TUltimate = {
 	-- The class's ultimate, as TAbilitySlot's.
 	Name: string,
 	Kind: string,
-	Icon: string?,
+	Icon: string,
 	Key: TKey,
 	PadKey: TKey,
 	-- The meter, 0 to 1 in the bar's own pixels, and whether it is full.
@@ -154,13 +152,12 @@ export type TUltimate = {
 }
 
 -- What the column reads: the UI clock while a gesture runs and the breathing one, the class the cards are drawn for,
--- the Gold the casts are paid from, the player's avatar (the Decoy's doll), and the cards.
+-- the Gold the casts are paid from, and the cards.
 export type TState = {
 	Now: Source<number>,
 	Breath: Source<number>,
 	ClassId: Source<number>,
 	Gold: Source<number>,
-	Avatar: Source<Model?>,
 	Abilities: { TAbilitySlot },
 	Ultimate: TUltimate,
 }
@@ -236,11 +233,11 @@ function AbilityColumn.FollowClass(state: TState, class: TData.TClass)
 	state.ClassId(class.Id)
 end
 
--- The model of ability `kind` where a card's glyph sits (AbilityPicture). `spec` holds sources: Rotation (a turn in
--- the card's plane, deg), Transparency and Scale. The Decoy is the player's own avatar once `doll` has one.
-local function modelPicture(kind: string, spec: { [string]: any }, doll: (() -> Model?)?): Frame
-	spec.Drop = PICTURE_DROP
-	return AbilityPicture.Build(kind, spec, doll, {
+-- Ability `kind`'s card picture rendered (AbilityPicture.Icon: no ViewportFrame) where a card's glyph sits. `spec`
+-- holds Icon and the sources Rotation (a turn in the card's plane, deg), Transparency and Scale. The Decoy's is a
+-- plain body (the doll thrown is the player's own).
+local function modelPicture(kind: string, spec: { [string]: any }): ImageLabel
+	return AbilityPicture.Icon(kind, spec, {
 		Position = UDim2.fromOffset(GLYPH.X, GLYPH.Y),
 		Size = UDim2.fromOffset(PICTURE, PICTURE),
 		ZIndex = 3,
@@ -336,7 +333,7 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 								+ Gesture.USED_POP * used()
 								+ Gesture.READY_POP * pop * pop
 						end,
-					}, if ability.Kind == "Decoy" then state.Avatar else nil)
+					})
 				end)
 			end,
 			create("TextLabel")({

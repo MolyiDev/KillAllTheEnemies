@@ -1,6 +1,6 @@
 --!nonstrict
 -- A class's passive on the classes screen (PlanAbilities.md: a class above Rare has one): a plate on the front of the
--- stage's floor, under the avatar, in the class's rarity: its picture in a box (AbilityPicture: a scene of its class's
+-- stage's floor, under the avatar, in the class's rarity: its picture in a box (rendered: a scene of its class's
 -- models where it has one), PASSIVE, its name and its line. The passive is the class itself, always on and never
 -- bought, so it stands with the class on its stage rather than among the abilities, whose panel is for picking and
 -- levelling. It is read, never pressed: no hover and no press. It acts as
@@ -67,7 +67,6 @@ local Gesture = table.freeze({
 	ACT = 0.6,
 	THUMP = 0.35,
 	SWING = 14,
-	TURN = 40,
 	RING = 0.7,
 	RING_GROWTH = 2.6,
 	RING_PX = 3,
@@ -157,16 +156,20 @@ function Passive.Build(spec: TSpec): Frame?
 	local box = Layout.BOX_SIZE
 	local extra = vide.source(extraByLine[passive.Description] or 0)
 	if not extraByLine[passive.Description] then task.spawn(measureExtra, passive.Description, extra) end
+	local height = function(): number
+		return size.Y + extra()
+	end
 
+	-- Anchored at its middle for its grow-in, its bottom kept on BOTTOM_Y as its words make it taller.
 	return create("Frame")({
 		Name = "Passive",
-		AnchorPoint = Vector2.new(0.5, 1),
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			local rise = Gesture.RISE * (1 - Motion.Decelerate(arrived()))
-			return UDim2.new(0.5, 0, 0, Layout.BOTTOM_Y + math.round(rise))
+			return UDim2.new(0.5, 0, 0, Layout.BOTTOM_Y + math.round(rise) - height() / 2)
 		end,
 		Size = function()
-			return UDim2.fromOffset(size.X, size.Y + extra())
+			return UDim2.fromOffset(size.X, height())
 		end,
 		BackgroundTransparency = 1,
 		ZIndex = 4,
@@ -205,32 +208,24 @@ function Passive.Build(spec: TSpec): Frame?
 					Components.Border(Layout.BOX_EDGE, {
 						{ Name = "Edge", Px = Layout.BOX_EDGE, Color = shade(accent, Colors.BOX_EDGE) },
 					}, 8),
-					-- Its scene of the class's own models when it has one (the Gargoyle's statue), filling the box,
-					-- else its rendered icon.
-					AbilityPicture.Build(
-						passive.Kind or "",
-						{
-							Rotation = function(): number
-								return Gesture.SWING * Motion.Swing(acting())
-							end,
-							Scale = function(): number
-								return 1 + Gesture.THUMP * Motion.Bump(acting())
-							end,
-							Turn = function(): number
-								return Gesture.TURN * Motion.Swing(acting())
-							end,
-							Icon = passive.Icon,
-						},
-						nil,
-						{
-							AnchorPoint = Vector2.new(0.5, 0.5),
-							Position = UDim2.fromScale(0.5, 0.5),
-							Size = if AbilityPicture.HasScene(passive.Kind or "")
-								then UDim2.fromOffset(box - 2 * Layout.BOX_EDGE, box - 2 * Layout.BOX_EDGE)
-								else Components.PictureBox(Layout.GLYPH),
-							ZIndex = 6,
-						}
-					),
+					-- Its scene of the class's own models rendered when it has one (the Gargoyle's statue), filling
+					-- the box, else its icon.
+					AbilityPicture.Icon(passive.Kind or "", {
+						Rotation = function(): number
+							return Gesture.SWING * Motion.Swing(acting())
+						end,
+						Scale = function(): number
+							return 1 + Gesture.THUMP * Motion.Bump(acting())
+						end,
+						Icon = passive.Scene or passive.Icon,
+					}, {
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = if passive.Scene
+							then UDim2.fromOffset(box - 2 * Layout.BOX_EDGE, box - 2 * Layout.BOX_EDGE)
+							else Components.PictureBox(Layout.GLYPH),
+						ZIndex = 6,
+					}),
 					-- The act's ring, out of the box and away.
 					create("Frame")({
 						Name = "Ring",

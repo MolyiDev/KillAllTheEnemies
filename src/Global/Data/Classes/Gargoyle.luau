@@ -25,6 +25,7 @@ local data: TData.TClass = {
 		Description = "Monsters that bite you or your statues break their teeth on stone and slow down.",
 		Icon = EIcons.ClassGargoyle,
 		Kind = "StoneHeart",
+		Scene = EIcons.PassiveSceneStoneHeart,
 	},
 }
 

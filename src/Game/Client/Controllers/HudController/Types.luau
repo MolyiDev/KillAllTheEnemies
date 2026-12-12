@@ -79,6 +79,10 @@ export type TSquadMember = {
 	DiedAt: Source<number>,
 	-- UiClock time they came into a run this client was already in; -math.huge for everyone here before it.
 	JoinedAt: Source<number>,
+	-- Their relics' cards on their row, in the order found, and the UiClock time their boost (a Blood Moon's) ends (0:
+	-- none).
+	Relics: Source<{ TRelicSlot }>,
+	BoostUntil: Source<number>,
 }
 
 -- RETURN TO LOBBY on the squad screen, held to leave. Stamps are UiClock time.
@@ -230,13 +234,13 @@ export type TBossBar = {
 	-- won (-math.huge until it is).
 	Drops: Source<{ TDropRow }>,
 	DropWonAt: { Source<number> },
-	-- A treasure body on the bar in a boss's place (TreasureController.Bar), nil for a boss: kept through its fall.
-	-- Whether it got away (its fall is GOT AWAY, not JACKPOT), the whole seconds left before it digs (-1 while it digs)
-	-- and the UiClock time that last changed, and whether it digs; this player's cut of it, counted up, and the UiClock
-	-- time it last rose.
+	-- A treasure body on the bar in a boss's place (EventsController.Treasure.Bar), nil for a boss: kept through its
+	-- fall. Whether it got away (its fall is GOT AWAY, not JACKPOT), the whole seconds left before it digs (-1 while it
+	-- digs) and the UiClock time that last changed, and whether it digs; this player's cut of it, counted up, and the
+	-- UiClock time it last rose.
 	Treasure: Source<TTreasureLook?>,
-	-- Another event's body on the bar in a boss's place (the Cursed Totem, TotemController.Bar), nil for a boss or a
-	-- treasure: kept through its fall. Its tag and colour come before Treasure's, which it sets too for its prize.
+	-- Another event's body on the bar in a boss's place (the Cursed Totem, EventsController.Totem.Bar), nil for a boss
+	-- or a treasure: kept through its fall. Its tag and colour come before Treasure's, which it sets too for its prize.
 	Event: Source<TEventLook?>,
 	Escaped: Source<boolean>,
 	Seconds: Source<number>,
@@ -278,6 +282,74 @@ export type TDown = {
 	WatchedMax: Source<number>,
 }
 
+-- A relic lying on the floor (RelicsController.TDrop): what it is, who dropped it, where its prompt stands (its middle)
+-- and its half height round it.
+export type TRelicNear = { Relic: TData.TRelic, By: string, At: Vector3, Around: number }
+
+-- One of a player's relics, a card on their squad row (Relics). Stamps are UiClock time.
+export type TRelicSlot = {
+	Relic: TData.TRelic,
+	-- Its copies as they count now (a Blood Moon's extra one included).
+	Copies: Source<number>,
+	-- It landed in the row (its flight over; -math.huge for one held before this client heard of it), a copy last
+	-- joined it, and it last did something.
+	LandedAt: Source<number>,
+	AddedAt: Source<number>,
+	FiredAt: Source<number>,
+	-- A copy of it was last thrown on the floor.
+	DroppedAt: Source<number>,
+	-- A recharge (a Turtle Shell's): when it began and how many seconds it runs, 0 for none.
+	RechargeAt: Source<number>,
+	Recharge: Source<number>,
+}
+
+-- The Crusher's panel (CrusherPanel.NewState): the UiClock times it landed and ended (EndedAt before At while it runs),
+-- how it ended (-1 while it runs), its charge (0 to 1, in steps), whether it is armed and how much of its time armed is
+-- left (1 to 0, in steps), the monsters under its plate and when that last climbed, the slams landed of how many and
+-- when the last landed, the monsters the last one crushed, and the Gold and Gems it paid this player, what each showed
+-- before and when each last changed.
+-- The Crystal Siege's panel (SiegePanel.NewState): the UiClock times it landed and ended (EndedAt before At while it
+-- runs), how it ended (-1 while it runs), its health bar's track (a share of its whole), the share of its time left (in
+-- whole px of its bar), whether it stands and whether this player mans a turret, whole seconds before its dome bursts,
+-- this player's souls, what they showed
+-- before and when they last changed, and the prize step they reach (1 Gold up to 5) and when it last climbed.
+export type TSiegeState = {
+	At: Source<number>,
+	EndedAt: Source<number>,
+	Outcome: Source<number>,
+	Bar: TBarTrack,
+	Time: Source<number>,
+	IsStanding: Source<boolean>,
+	IsMounted: Source<boolean>,
+	ShieldLeft: Source<number>,
+	Souls: Source<number>,
+	SoulsFrom: Source<number>,
+	SoulsAt: Source<number>,
+	Step: Source<number>,
+	StepAt: Source<number>,
+}
+
+export type TCrusherState = {
+	At: Source<number>,
+	EndedAt: Source<number>,
+	Outcome: Source<number>,
+	Charge: Source<number>,
+	IsArmed: Source<boolean>,
+	ArmedLeft: Source<number>,
+	Count: Source<number>,
+	CountAt: Source<number>,
+	Slams: Source<number>,
+	SlamsTotal: Source<number>,
+	SlamAt: Source<number>,
+	LastCount: Source<number>,
+	Gold: Source<number>,
+	GoldFrom: Source<number>,
+	GoldAt: Source<number>,
+	Gems: Source<number>,
+	GemsFrom: Source<number>,
+	GemsAt: Source<number>,
+}
+
 export type THudState = {
 	Scale: Source<number>,
 	-- How far the top bar's right icons (Settings) reach in from the HUD's right edge, in its 1080 px. They keep their
@@ -303,7 +375,6 @@ export type THudState = {
 	IsRestOpen: Source<boolean>,
 	IsRestPaused: Source<boolean>,
 	RestClosedAt: Source<number>,
-	IsBossRound: Source<boolean>,
 	Votes: Source<number>,
 	VotesNeeded: Source<number>,
 	-- The wave being fought has run long enough to be skipped by vote.
@@ -378,7 +449,7 @@ export type THudState = {
 		FromBar: Source<boolean>,
 	},
 
-	-- The treasure hunt's panel (HuntPanel, from TreasureHuntController.Bar): the UiClock times it landed and ended
+	-- The treasure hunt's panel (HuntPanel, from EventsController.Hunt.Bar): the UiClock times it landed and ended
 	-- (EndedAt before At while it runs), how it ended (-1 while it runs), its chests and how many are found and when the
 	-- last was, the dirt piles left and when one was last dug out, its whole seconds left and when the last ticked.
 	Hunt: {
@@ -394,11 +465,86 @@ export type THudState = {
 		TickAt: Source<number>,
 	},
 
-	-- The meteor shower's panel (MeteorPanel, from MeteorController.Bar): the UiClock times it landed and ended (EndedAt
-	-- before At while it runs), how it ended (-1 while it runs), its meteors and how many are down and when the last came
-	-- down, when a crystal was last mined out and last burst, the Gold this player mined from it, what it showed before
-	-- and when it last changed, and its crystals' places (how many, and each one's state as MeteorController.ESlot and
-	-- when it changed, how far it is mined and when it was last chipped, and the share of its fuse left).
+	-- The Gem Drill's panel (DrillPanel, from EventsController.Drill.Bar): the UiClock times it landed and ended
+	-- (EndedAt before At while it runs), how it ended (-1 while it runs), how deep it is (0 to 1, in whole px of its
+	-- bar), its health bar's track (a share of its whole), the part its bar over it rides (nil while none) and the
+	-- UiClock times that bar was last shown and hidden (up while shown is the later), whether it is jammed, the veins struck and when the last was, and the Gems and Gold it paid this
+	-- player, what each showed before and when each last changed.
+	Drill: {
+		At: Source<number>,
+		EndedAt: Source<number>,
+		Outcome: Source<number>,
+		Depth: Source<number>,
+		Bar: TBarTrack,
+		Heart: Source<BasePart?>,
+		HealthShownAt: Source<number>,
+		HealthHiddenAt: Source<number>,
+		IsJammed: Source<boolean>,
+		Struck: Source<number>,
+		StruckAt: Source<number>,
+		Gems: Source<number>,
+		GemsFrom: Source<number>,
+		GemsAt: Source<number>,
+		Gold: Source<number>,
+		GoldFrom: Source<number>,
+		GoldAt: Source<number>,
+	},
+
+	-- The Crusher's panel (CrusherPanel, from EventsController.Crusher.Bar).
+	Crusher: TCrusherState,
+	-- The Crystal Siege's panel (SiegePanel, from EventsController.Siege.Bar).
+	Siege: TSiegeState,
+
+	-- The Boulder Run's panel (BoulderPanel, from EventsController.Boulder.Bar): the UiClock times it landed and ended
+	-- (EndedAt before At while it runs), how it ended (-1 while it runs), who it hunts (a name, "" for nobody) and
+	-- whether that is this player and since when, whether a slam has it stunned and since when, the seconds before it
+	-- cracks, its size step and when it last grew, and the monsters it flattened, what that showed before and when it
+	-- changed.
+	Boulder: {
+		At: Source<number>,
+		EndedAt: Source<number>,
+		Outcome: Source<number>,
+		Target: Source<string>,
+		IsHunted: Source<boolean>,
+		HuntedAt: Source<number>,
+		IsStunned: Source<boolean>,
+		StunnedAt: Source<number>,
+		Left: Source<number>,
+		Steps: Source<number>,
+		GrewAt: Source<number>,
+		Kills: Source<number>,
+		KillsFrom: Source<number>,
+		KillsAt: Source<number>,
+	},
+
+	-- The Hot Potato's panel and its mark over the bomb (PotatoPanel, from EventsController.Potato.Bar): the UiClock
+	-- times it landed and ended (EndedAt before At while it runs), how it ended (-1 while it runs), whether it is still
+	-- falling, its holder's name and whether that is this player, how many times it was passed and when last, when it
+	-- last beeped, how hot it is (0 to 1, on to 2 in its last moment, in whole steps), the bomb's heart (nil while none),
+	-- and the monsters its blast took, what that showed before and when it changed.
+	Potato: {
+		At: Source<number>,
+		EndedAt: Source<number>,
+		Outcome: Source<number>,
+		IsFalling: Source<boolean>,
+		Holder: Source<string>,
+		IsSelfHolder: Source<boolean>,
+		Passes: Source<number>,
+		PassedAt: Source<number>,
+		BeepAt: Source<number>,
+		Heat: Source<number>,
+		Bomb: Source<BasePart?>,
+		Kills: Source<number>,
+		KillsFrom: Source<number>,
+		KillsAt: Source<number>,
+	},
+
+	-- The meteor shower's panel (MeteorPanel, from EventsController.Meteor.Bar): the UiClock times it landed and ended
+	-- (EndedAt before At while it runs), how it ended (-1 while it runs), its meteors and how many are down and when
+	-- the last came down, when a crystal was last mined out and last burst, the Gold this player mined from it, what it
+	-- showed before and when it last changed, and its crystals' places (how many, and each one's state as
+	-- EventsController.Meteor.ESlot and when it changed, how far it is mined and when it was last chipped, and the
+	-- share of its fuse left).
 	Meteor: {
 		At: Source<number>,
 		EndedAt: Source<number>,
@@ -432,6 +578,30 @@ export type THudState = {
 
 	-- The quest on the notice card (QuestToast): its Id (0 while none is up) and board (QuestsCore.BoardIndex), the
 	-- UiClock time it came up, how long it stays past its stamp, and its own clock, written only while it is up.
+	-- The local player's relics (Relics; their cards are on their squad row): the relic last thrown on the floor and
+	-- when, the relic lying on the floor whose GRAB prompt is up (nil: none), and the clock every relic card's gesture
+	-- runs off, written only while one moves.
+	Relics: {
+		Dropped: Source<TData.TRelic?>,
+		DroppedAt: Source<number>,
+		Near: Source<TRelicNear?>,
+		Clock: Source<number>,
+	},
+
+	-- The announcement under the crosshair (Toast), one at a time: what it tells ("New", "Copy" or "Dropped" for a
+	-- relic, "Weapon" for a weapon upgrade bought), the relic card and copies it tells of, the UiClock time it came, how
+	-- long it stays (less with more waiting behind it) and takes to leave (less when a weapon upgrade cuts it short),
+	-- and its own clock, written only while one is up.
+	Toast: {
+		Kind: Source<string>,
+		Relic: Source<TRelicSlot?>,
+		Copies: Source<number>,
+		At: Source<number>,
+		Hold: Source<number>,
+		Out: Source<number>,
+		Clock: Source<number>,
+	},
+
 	Quest: {
 		Id: Source<number>,
 		Board: Source<number>,
@@ -442,8 +612,6 @@ export type THudState = {
 
 	-- The gun held in hand, in the look it is held in, for its slot's picture.
 	Gun: Source<TData.TGun?>,
-	-- A copy of the player's own avatar, for the Decoy's card: the doll is one.
-	Avatar: Source<Model?>,
 	GunAt: Source<number>,
 	Weapon: TWeaponUpgrade,
 	Vital: THealthUpgrade,
@@ -492,6 +660,8 @@ export type TActions = {
 	InviteFriend: () -> (),
 	-- RETURN TO LOBBY is held down or let go.
 	HoldLeave: (isHeld: boolean) -> (),
+	-- The squad screen's DROP: one copy of the local player's relic thrown on the floor.
+	DropRelic: (relicId: number) -> (),
 	-- The results' buttons: vote to start over, leave now, buy the doubling, or watch an ad for it.
 	WatchAd: () -> (),
 	PlayAgain: () -> (),

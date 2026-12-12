@@ -1,0 +1,68 @@
+import "../Types/DataId.blink"
+import "../Types/Player.blink"
+import "../Types/Vec.blink"
+
+-- The run's relics (Game/Server/Services/RelicsService, PlanRelics.md): picked up in a run, kept for it, each copy
+-- stacking. What a holding adds is worked out from the copies on every side (RelicsCore), so only copies are sent.
+-- Nothing comes back: nobody asks for a relic.
+
+-- To everybody: (who, the relic, their copies of it now, how it came: RelicsCore.HOW (a sync is drawn silently), where
+-- it came from (a chest's mouth; the zero vector for nowhere: it lands straight in its slot).)
+event Held {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, DataId.Type, u8, u8, Vec.Type)
+}
+
+-- To everybody: (who, the relic) is gone from them, and how (RelicsCore.HOW: an Ammo relic taken over by another comes
+-- as the new one did; the last copy thrown on the floor as Dropped).
+event Lost {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, DataId.Type, u8)
+}
+
+-- A new run: every relic is gone, those on the floor too.
+event Reset {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
+-- To everybody: every relic of (who) but (the relic whose boost it is: a Blood Moon Idol) counts one more copy for (game
+-- seconds) more; 0 seconds ends it.
+event Boost {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, DataId.Type, f32)
+}
+
+-- To everybody: a relic did something its slot flashes for and the world shows: (whose, the relic, where, its size: a
+-- reach in studs, or a count). At most a few a second a relic and player (RelicsService/Kinds/Shared.Tell).
+event Proc {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (Player.Type, DataId.Type, Vec.Type, f32)
+}
+
+-- To everybody: a relic lies on the floor for anyone to pick up: (its drop id, the relic, the name of who dropped it,
+-- where it lies, where it was thrown from: the zero vector for one already lying there, drawn without its throw).
+event Dropped {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, DataId.Type, string, Vec.Type, Vec.Type)
+}
+
+-- To everybody: (drop) was picked up by (who). Its copy reaches them as a Held that flies out of where it lay.
+event Taken {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, Player.Type)
+}

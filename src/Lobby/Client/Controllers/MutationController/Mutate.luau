@@ -130,8 +130,6 @@ local Timing = table.freeze({
 	-- A refusal's shake.
 	REFUSE = 0.4,
 	REFUSE_SHAKE = 8,
-	-- The card on the hover: the monster turns this far to you.
-	HOVER_TURN = 28,
 	-- While BREW can go, the light crosses it this long.
 	CALL = 0.7,
 	-- A soul card dimming as it falls short of a brew, or lighting as it reaches one.
@@ -371,11 +369,11 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 					end,
 				}
 			),
-			Picture.Build(function()
+			-- Its Index render (no ViewportFrame).
+			Picture.Still(function()
 				local enemyId = pick()
 				return if enemyId then DataCore.Enemies.ById[enemyId] else nil
 			end, {
-				Moving = hand.IsHovered,
 				Transparency = function()
 					return math.clamp(poured() * 1.2, 0, 1)
 				end,
@@ -1046,17 +1044,12 @@ local function energyCard(
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				ZIndex = 3,
-				Picture.Build(function()
+				-- Its Index render (no ViewportFrame).
+				Picture.Still(function()
 					return if isKnown() then enemy else nil
 				end, {
 					Transparency = function()
 						return Dimmed.PICTURE * dim()
-					end,
-					Moving = function()
-						return hand.IsHovered() or isPicked()
-					end,
-					Yaw = function()
-						return Timing.HOVER_TURN * hand.Rise()
 					end,
 				}, {
 					Name = "Enemy",

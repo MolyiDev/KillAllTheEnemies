@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Lightning Staff",
 	Enabled = true,
 	ModelName = "LightningStaff",
+	Icon = EIcons.WeaponLightningStaff,
 	Rarity = "Legendary",
 	Tier = 3,
 	Price = 12000,

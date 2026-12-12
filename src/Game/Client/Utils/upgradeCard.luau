@@ -4,7 +4,8 @@
 -- MARGIN bigger on every side for the glow and the brackets. The canvas never moves or scales: every bit of the card's
 -- motion is the part's. Front and back are two SurfaceGuis, one on each side of the part, so the card really turns
 -- over. The back is ours (he drew no face-down card): his frame with nothing told, so the rarity is news as it turns
--- over.
+-- over. While its pod is hot (its rarity one higher) it says so: a HOT +1 tag, a fuse burning down along its foot and
+-- its glow in the heat's orange, flickering, all punched on each of the heat's last seconds.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -14,6 +15,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local upgradePodPieces = require(script.Parent.upgradePodPieces)
 
 local create = vide.create
 local Palette = Theme.Palette
@@ -55,6 +57,22 @@ local Layout = table.freeze({
 })
 
 local BACK_ACCENT = Color3.fromRGB(120, 108, 150)
+-- The heat's look on a card: the pod's own hot orange, its fuse ramped from deep to pale at its burning end.
+local HOT = upgradePodPieces.Palette.Hot
+local HOT_PALE = upgradePodPieces.Palette.HotPale
+local HOT_DEEP = Color3.fromRGB(196, 58, 16)
+local HotLook = table.freeze({
+	TAG = Vector2.new(18, 18),
+	TAG_HEIGHT = 30,
+	TAG_PAD = 12,
+	-- The fuse: its track's rect on the card, px.
+	FUSE = Vector2.new(40, 430),
+	FUSE_SIZE = Vector2.new(293, 10),
+	-- The last seconds it punches on, and how much its glow grows and flickers while hot.
+	LAST_SECONDS = 3,
+	GLOW = 0.3,
+	FLICKER = 0.12,
+})
 
 -- What a card is told (UpgradePickController writes them). Hover, Shade and Flash are 0 to 1; GlareAt is where the
 -- hand is across the card, -1 at its left edge to 1 at its right.
@@ -70,6 +88,10 @@ export type TCardState = {
 	Flash: vide.Source<number>,
 	-- The pad's hand is on it: its brackets are the pad's, thick.
 	IsPadHeld: vide.Source<boolean>,
+	-- The share of its pod's heat left (1 just landed, 0 cooled or never hot): while over 0 it shows one rarity up.
+	Heat: vide.Source<number>,
+	-- Its pod's whole heat in seconds (UpgradesCore.HotSeconds), so Heat reads as seconds left.
+	HotSeconds: vide.Source<number>,
 }
 
 function Card.RarityColor(rarity: number): Color3
@@ -131,6 +153,68 @@ local function glare(state: TCardState): Frame
 	})
 end
 
+-- The punch of the heat's last seconds: 1 as each whole second goes, falling to 0 by the next; 0 before them.
+local function heatPunch(heat: number, hotSeconds: number): number
+	local left = heat * hotSeconds
+	if heat <= 0 or left >= HotLook.LAST_SECONDS then return 0 end
+	return (left % 1) ^ 3
+end
+
+-- HOT +1 at its top left corner while its pod is hot.
+local function hotTag(isHot: () -> boolean, punch: () -> number): Frame
+	return Components.Tag({
+		Accent = HOT,
+		Text = "HOT +1",
+		Icon = EIcons.Hot,
+		IsInk = false,
+		Height = HotLook.TAG_HEIGHT,
+		TextSize = Layout.TAG_TEXT,
+		Pad = HotLook.TAG_PAD,
+		Flash = punch,
+	}, {
+		Name = "Hot",
+		Position = UDim2.fromOffset(HotLook.TAG.X, HotLook.TAG.Y),
+		ZIndex = 4,
+		Visible = isHot,
+	})
+end
+
+-- The fuse along its foot: the heat left, burning down from the right, its end pale.
+local function fuse(state: TCardState, isHot: () -> boolean, punch: () -> number): Frame
+	return create("Frame")({
+		Name = "Fuse",
+		Position = UDim2.fromOffset(HotLook.FUSE.X, HotLook.FUSE.Y),
+		Size = UDim2.fromOffset(HotLook.FUSE_SIZE.X, HotLook.FUSE_SIZE.Y),
+		BackgroundColor3 = Palette.Ink,
+		BackgroundTransparency = 0.35,
+		BorderSizePixel = 0,
+		ZIndex = 3,
+		Visible = isHot,
+		create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+		create("Frame")({
+			Name = "Burn",
+			Size = function()
+				return UDim2.fromOffset(math.round(state.Heat() * HotLook.FUSE_SIZE.X), HotLook.FUSE_SIZE.Y)
+			end,
+			BackgroundColor3 = Palette.White,
+			BorderSizePixel = 0,
+			ZIndex = 3,
+			create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+			-- Rebuilt only while the punch moves (the last seconds), not on every step of the heat.
+			create("UIGradient")({
+				Color = function()
+					local punched = punch()
+					return ColorSequence.new({
+						ColorSequenceKeypoint.new(0, HOT_DEEP:Lerp(HOT_PALE, punched)),
+						ColorSequenceKeypoint.new(0.75, HOT:Lerp(HOT_PALE, punched)),
+						ColorSequenceKeypoint.new(1, HOT_PALE),
+					})
+				end,
+			}),
+		}),
+	})
+end
+
 -- The card's face, for the root of the SurfaceGui on its front (a frame Card.CANVAS big).
 function Card.Front(state: TCardState): Frame
 	local accent = function(): Color3
@@ -139,6 +223,13 @@ function Card.Front(state: TCardState): Frame
 	local data = function()
 		return UPGRADES[state.Id()]
 	end
+	-- Derived once, so what reads them is rewritten only when they change, not on each step of the heat.
+	local isHot = vide.derive(function(): boolean
+		return state.Heat() > 0
+	end)
+	local punch = vide.derive(function(): number
+		return heatPunch(state.Heat(), state.HotSeconds())
+	end)
 
 	return Components.Card({
 		Accent = accent,
@@ -149,8 +240,16 @@ function Card.Front(state: TCardState): Frame
 		BracketsClosed = function()
 			return state.Hover() > 0.5
 		end,
+		-- Hot, it glows the heat's orange, stronger and flickering as a fire does (the heat's own steps drive it).
+		Glow = function()
+			return if isHot() then HOT else accent()
+		end,
 		GlowTransparency = function()
-			return 0.7 - 0.35 * state.Hover() - 0.3 * state.Flash()
+			local heat = state.Heat()
+			local hot = if heat > 0
+				then HotLook.GLOW * math.sqrt(heat) + HotLook.FLICKER * math.noise(heat * 97.3, 0.5) + 0.2 * punch()
+				else 0
+			return math.clamp(0.7 - 0.35 * state.Hover() - 0.3 * state.Flash() - hot, 0, 1)
 		end,
 	}, {
 		Name = "Front",
@@ -233,6 +332,8 @@ function Card.Front(state: TCardState): Frame
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, Layout.RARITY_Y),
 		}),
+		hotTag(isHot, punch),
+		fuse(state, isHot, punch),
 		glare(state),
 		create("Frame")({
 			Name = "Shade",

@@ -2928,8 +2928,12 @@ end
 -- tricks step it so in the lobby, where nothing else does. It never counts as stepping the kit itself: if it did, it
 -- would see its own last frame as somebody else's and step only every DRIVEN_SECONDS, which played every piece
 -- thrown (a shield's shards) in slow motion.
+local lastAutoStepAt = -1
 function trexFx.StepUnlessDriven(dt: number, now: number, body: Vector3?)
-	if os.clock() - updatedAt < Tune.DRIVEN_SECONDS then return end
+	local clockNow = os.clock()
+	if clockNow - updatedAt < Tune.DRIVEN_SECONDS then return end
+	if clockNow - lastAutoStepAt < 1e-4 then return end
+	lastAutoStepAt = clockNow
 	update(dt, now, 1, body)
 end
 

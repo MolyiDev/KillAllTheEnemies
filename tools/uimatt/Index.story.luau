@@ -9,12 +9,21 @@
 -- land and the page's NEW as its card does), Read (New at rest, the Basic Zombie picked at 1 s and its ribbon pulled
 -- off), Potions (the POTIONS page at rest, four recipes brewed, one of them new and wearing NEW, Vampire's Kiss
 -- picked), PotionUnknown (the same with a recipe not brewed yet picked), PotionBoss (the same with Queen's Hoard brewed
--- and picked: two bosses' souls, four effects), Leave (shutting 0.2 s in), for
+-- and picked: two bosses' souls, four effects), Events (the EVENTS page opening 0.2 s in, three events met, the Gold
+-- Zombie picked), EventReveal (the EVENTS page opening on two events met in a run, the Meteor Shower on the stage
+-- popping as it comes through), EventUnknown (an event not met yet picked), EventModels (every event met, the one the
+-- Event control names on the stage, the page at rest), Relics (the RELICS page opening 0.2 s in,
+-- six relics found, the Eel Spine picked), RelicReveal (the RELICS page opening on two relics found in a run, the Blood
+-- Moon Idol on the stage popping as it comes through), RelicUnknown (a relic not found yet picked),
+-- Leave (shutting 0.2 s in), for
 -- `rur-native sequence`. The pieces read the
 -- lab's recipes through the index state, as MutationController waits on the network offline. The group-owned images
 -- 403 offline, so they are swapped for the local
 -- PNGs they were made from. The enemy rigs live in the places, not on disk, so the pictures come out empty here:
--- judge them in a playtest.
+-- judge them in a playtest. The relics' models are on disk: map ReplicatedStorage.Models.Relics to
+-- Assets/models/Relics/relics_local.rbxmx in the project copy to see them, and the events' each
+-- ReplicatedStorage.Models.Events.<Name> to its Assets/models/Events/<Name>/*_local.rbxmx (CrystalSiege a Folder of
+-- SiegeCrystal and SiegeTurret).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -22,7 +31,9 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
+local ERelicsIds = require(ReplicatedStorage.Types.Enums.Data.ERelicsIds)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.IndexController.Screen)
 
 local source = vide.source
@@ -40,6 +51,14 @@ local SWAPS = {
 	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures9.png",
 	[Icons.Pictures.MeteorCrystal.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures10.png",
+	[Icons.Pictures.RelicGolemPebble.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures11.png",
+	[Icons.Pictures.RelicHuntersTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures12.png",
+	[Icons.Pictures.WeaponBoombox.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures13.png",
+	[Icons.Pictures.WeaponLaserCannon.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures14.png",
+	[Icons.Pictures.WeaponUmp45.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures15.png",
+	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
+	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
+	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -50,11 +69,15 @@ local REVEAL_DELAY = 0.75
 local REVEAL_STAGGER = 0.5
 
 local function swapImages(root: Instance)
+	-- An image set after it is built (the event loot's pool) is swapped as it is set.
 	local function swap(instance: Instance)
-		if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
+		if not (instance:IsA("ImageLabel") or instance:IsA("ImageButton")) then return end
+		local function apply()
 			local path = SWAPS[instance.Image]
 			if path then instance.Image = path end
 		end
+		apply()
+		instance:GetPropertyChangedSignal("Image"):Connect(apply)
 	end
 
 	for _, instance in root:GetDescendants() do
@@ -79,7 +102,26 @@ return {
 			"Potions",
 			"PotionUnknown",
 			"PotionBoss",
+			"Events",
+			"EventReveal",
+			"EventUnknown",
+			"EventModels",
+			"Relics",
+			"RelicReveal",
+			"RelicUnknown",
 			"Leave",
+		},
+		-- The event on the stage in EventModels.
+		Event = {
+			"MeteorShower",
+			"CursedTotem",
+			"TreasureHunt",
+			"GemDrill",
+			"Crusher",
+			"BoulderRun",
+			"HotPotato",
+			"CrystalSiege",
+			"GoldZombie",
 		},
 		-- The art behind the enemy (Showcase.LOOKS); Game is the look the game draws.
 		Look = { "Game", table.unpack(Showcase.LOOKS) },
@@ -122,6 +164,50 @@ return {
 			[EPotionsIds.VampiresKiss] = { Brewed = 2, IsNew = false },
 			[EPotionsIds.QueensHoard] = { Brewed = 7, IsNew = false },
 		}
+		local isEventModels = moment == "EventModels"
+		local isEvents = moment == "Events" or moment == "EventReveal" or moment == "EventUnknown" or isEventModels
+		local isEventReveal = moment == "EventReveal"
+		local eventsMet = {
+			[EEventsIds.GoldZombie] = 6,
+			[EEventsIds.CursedTotem] = 3,
+			[EEventsIds.TreasureHunt] = 2,
+		}
+		if isEventModels then
+			for _, id in EEventsIds :: { [string]: number } do
+				eventsMet[id] = eventsMet[id] or 1
+			end
+		end
+		local eventsRevealAt, eventsUnread = {}, {}
+		if isEventReveal then
+			eventsMet[EEventsIds.MeteorShower] = 1
+			eventsMet[EEventsIds.GemZombie] = 1
+			-- The game reveals the page's in data Id order, the stage's pick first among them.
+			eventsRevealAt[EEventsIds.GemZombie] = at + REVEAL_DELAY
+			eventsRevealAt[EEventsIds.MeteorShower] = at + REVEAL_DELAY + REVEAL_STAGGER
+			eventsUnread[EEventsIds.GemZombie] = true
+			eventsUnread[EEventsIds.MeteorShower] = true
+		end
+
+		local isRelics = moment == "Relics" or moment == "RelicReveal" or moment == "RelicUnknown"
+		local isRelicReveal = moment == "RelicReveal"
+		local relicsFound = {
+			[ERelicsIds.TrollTooth] = 5,
+			[ERelicsIds.GoblinBoot] = 3,
+			[ERelicsIds.FireBeetle] = 2,
+			[ERelicsIds.EelSpine] = 2,
+			[ERelicsIds.ImpBomb] = 1,
+			[ERelicsIds.DragonHoard] = 1,
+		}
+		local relicsRevealAt, relicsUnread = {}, {}
+		if isRelicReveal then
+			relicsFound[ERelicsIds.WispLantern] = 1
+			relicsFound[ERelicsIds.BloodMoonIdol] = 1
+			-- In data Id order, as the game reveals them.
+			relicsRevealAt[ERelicsIds.WispLantern] = at + REVEAL_DELAY
+			relicsRevealAt[ERelicsIds.BloodMoonIdol] = at + REVEAL_DELAY + REVEAL_STAGGER
+			relicsUnread[ERelicsIds.WispLantern] = true
+			relicsUnread[ERelicsIds.BloodMoonIdol] = true
+		end
 
 		local state = {
 			Scale = source(1),
@@ -131,10 +217,13 @@ return {
 			ToggledAt = source(
 				if moment == "New"
 					then os.clock()
-					elseif moment == "Enter" or moment == "Leave" or isReveal then at
+					elseif isEventModels then -math.huge
+					elseif moment == "Enter" or moment == "Leave" or isReveal or isEvents or isRelics then at
 					else -math.huge
 			),
-			Category = source(if moment == "Bosses" then 2 elseif isPotions then 3 else 1),
+			Category = source(
+				if moment == "Bosses" then 2 elseif isEvents then 3 elseif isPotions then 4 elseif isRelics then 5 else 1
+			),
 			CategoryAt = source(if moment == "Bosses" then at else -math.huge),
 			Selected = source(selected),
 			SelectedAt = source(if moment == "Bosses" then at else -math.huge),
@@ -153,6 +242,33 @@ return {
 			-- The game marks a new recipe read as its page comes up; NEW stays on it until it is picked.
 			PotionsUnread = source({ [EPotionsIds.GoldRush] = isPotions }),
 			PotionsRevealAt = source({}),
+			SelectedEvent = source(
+				if isEventModels
+					then EEventsIds[props.controls.Event()] :: number
+					elseif isEventReveal then EEventsIds.MeteorShower
+					elseif moment == "EventUnknown" then EEventsIds.GemZombie
+					else EEventsIds.GoldZombie
+			),
+			EventsMet = source(eventsMet),
+			EventsCompleted = source({
+				[EEventsIds.GoldZombie] = 4,
+				[EEventsIds.CursedTotem] = 1,
+				[EEventsIds.TreasureHunt] = 2,
+				[EEventsIds.MeteorShower] = if isEventReveal then 1 else nil,
+			}),
+			EventsHidden = source({}),
+			EventsRevealAt = source(eventsRevealAt),
+			EventsUnread = source(eventsUnread),
+			SelectedRelic = source(
+				if isRelicReveal
+					then ERelicsIds.BloodMoonIdol
+					elseif moment == "RelicUnknown" then ERelicsIds.PlagueBloom
+					else ERelicsIds.EelSpine
+			),
+			RelicsFound = source(relicsFound),
+			RelicsHidden = source({}),
+			RelicsRevealAt = source(relicsRevealAt),
+			RelicsUnread = source(relicsUnread),
 		}
 
 		local readAt = if moment == "Read" then os.clock() + 1 else math.huge
@@ -174,6 +290,8 @@ return {
 				PickCategory = noop,
 				Select = noop,
 				SelectPotion = noop,
+				SelectEvent = noop,
+				SelectRelic = noop,
 				Poke = noop,
 				Stir = noop,
 			}),

@@ -19,6 +19,11 @@ function scaledEmitters.Add(set: TSet, emitter: ParticleEmitter)
 	emitter.TimeScale = authored * set.Scale
 end
 
+-- `emitter` out of `set`, as its owner destroys it.
+function scaledEmitters.Remove(set: TSet, emitter: ParticleEmitter)
+	set.Authored[emitter] = nil
+end
+
 -- Every emitter of `set` at `scale`. True when it was written (the step was taken).
 function scaledEmitters.Set(set: TSet, scale: number): boolean
 	local clamped = math.clamp(scale, 0, 1)

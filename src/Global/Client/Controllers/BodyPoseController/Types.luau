@@ -149,6 +149,10 @@ export type TRig = {
 	-- glider's arms hang).
 	Glide: Glide.TGlide?,
 	HasTool: boolean,
+	-- Pancaked (BodyPoseController.Flatten: the Crusher's plate): how flat it lies, 0 to 1, and until when (os.clock)
+	-- it is held flat before it pops back up.
+	Flat: number,
+	FlatUntil: number,
 }
 
 return nil

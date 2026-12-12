@@ -91,6 +91,11 @@ BodyPoseController.HeadOf = nil :: ((model: Model) -> (Vector3?, number, number)
 -- hands hold a tool.
 BodyPoseController.SeatOf = nil :: ((model: Model, legTurn: number, isHolding: boolean) -> Types.TSeatPose?)?
 
+-- A gun mounted on the world that `model` mans (the Crystal Siege's turrets): where its right and left hands close on
+-- its grips this frame and the grips' up, or nil for a body on no mount. Its own gun is then neither posed nor drawn
+-- by the arms (its mount hides it).
+BodyPoseController.GripOf = nil :: ((model: Model) -> (Vector3?, Vector3?, Vector3?))?
+
 -- Fired as a gliding body hops off the floor, lands or pushes off from a stand, and as a winged one beats its wings
 -- down or brakes (Glide's cues, Wingbeat's): its model, which, and how hard (0 to 1, a hard stroke past it).
 BodyPoseController.GlideCued = Signal.new() :: Signal.Signal<Model, Glide.TCue, number>
@@ -279,6 +284,8 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		WantNod = 0,
 		Seat = 0,
 		WantSeat = 0,
+		Flat = 0,
+		FlatUntil = -math.huge,
 		SeatFrame = CFrame.identity,
 		SeatPose = nil,
 		IsBackpedalling = false,
@@ -351,6 +358,14 @@ function BodyPoseController.Seat(model: Model?, isSeated: boolean)
 	if rig then rig.WantSeat = if isSeated then 1 else 0 end
 end
 
+-- `model` pancaked (the Crusher's plate on it): laid flat on its front at once, its arms and legs splayed, held
+-- `seconds` and popped back up. Drawn on every client alone: the body itself never changes size or falls.
+function BodyPoseController.Flatten(model: Model?, seconds: number)
+	local rig = if model then rigs[model] else nil
+	if not rig then return end
+	rig.FlatUntil = os.clock() + seconds
+end
+
 -- The walk clip runs backwards while the local body backpedals. The default Animate re-sets its speed (always
 -- forward) whenever the walking speed changes, so this re-asserts the sign every frame rather than once.
 local function steerWalkClip(rig: Types.TRig?)
@@ -403,6 +418,13 @@ local function render(dt: number)
 			local seat = rig.Seat + (rig.WantSeat - rig.Seat) * (1 - math.exp(-Tune.SEAT_RATE * dt))
 			rig.Seat = if math.abs(seat - rig.WantSeat) < 1e-3 then rig.WantSeat else seat
 		end
+		local wantFlat = if now < rig.FlatUntil then 1 else 0
+		if rig.Flat ~= wantFlat then
+			-- Squashed at once, popped back up a little slower.
+			local rate = if wantFlat > rig.Flat then Tune.FLAT_IN_RATE else Tune.FLAT_OUT_RATE
+			local flat = rig.Flat + (wantFlat - rig.Flat) * (1 - math.exp(-rate * dt))
+			rig.Flat = if math.abs(flat - wantFlat) < 1e-3 then wantFlat else flat
+		end
 		rig.RoarChest, rig.RoarRear, rig.RoarYaw, rig.RoarRoll = roarPose.Body(now - rig.RoarAt, rig.RoarSeconds)
 		local swingOf = BodyPoseController.SwingOf
 		if swingOf then
@@ -445,6 +467,26 @@ local function hangArm(rig: Types.TRig, joint: Motor6D, glide: Glide.TGlide, ind
 	joint.Transform = joint.Transform:Lerp(rotation:Inverse() * turn * rotation, share)
 end
 
+-- `joint` turned `turn` (in the torso's frame, about the joint) over what the clips wrote, by `share`.
+local function splay(rig: Types.TRig, joint: Motor6D, turn: CFrame, share: number)
+	local rotation = (rig.Bases[joint] or joint.C0).Rotation
+	joint.Transform = joint.Transform:Lerp(rotation:Inverse() * turn * rotation, share)
+end
+
+-- A pancaked body, `share` of the way: its torso laid on its front on the floor (turned in the root's frame, about
+-- its middle, and sunk to lie there), its arms flung up past its head and its legs apart, a starfish.
+local function flatten(rig: Types.TRig, share: number)
+	local rootJoint = rig.RootJoint
+	local c0 = rootJoint.C0
+	local laid = CFrame.new(0, -Tune.FLAT_DROP * rig.Scale * share, 0) * CFrame.Angles(-math.pi / 2 * share, 0, 0)
+	rootJoint.Transform = c0:Inverse() * laid * c0 * rootJoint.Transform
+	splay(rig, rig.Right, CFrame.Angles(0, 0, Tune.FLAT_ARMS), share)
+	splay(rig, rig.Left, CFrame.Angles(0, 0, -Tune.FLAT_ARMS), share)
+	local hips = rig.Hips
+	if hips[1] then splay(rig, hips[1], CFrame.Angles(0, 0, Tune.FLAT_LEGS), share) end
+	if hips[2] then splay(rig, hips[2], CFrame.Angles(0, 0, -Tune.FLAT_LEGS), share) end
+end
+
 local function animate()
 	local localCharacter = LocalPlayer.Character
 	local target = BodyPoseController.Target
@@ -465,6 +507,15 @@ local function animate()
 			hangArm(rig, rig.Right, glide, 1, gliding)
 			hangArm(rig, rig.Left, glide, 2, gliding)
 		end
+		-- On a mount, both hands on its grips, over everything else.
+		local gripOf = BodyPoseController.GripOf
+		if gripOf and rig.Humanoid.Health > 0 then
+			local right, left, up = gripOf(model)
+			if right and left and up then
+				Aim.Grip(rig, right, left, up, 1)
+				continue
+			end
+		end
 		-- Seated with empty hands, they hold the stick (its seat says how far: a gun in them is Aim.Hold's).
 		local seatPose = rig.SeatPose
 		if seatPose and seatPose.Hands > 0 and not rig.Handle and rig.Humanoid.Health > 0 then
@@ -474,6 +525,12 @@ local function animate()
 		if not handle or not handle.Parent or rig.Humanoid.Health <= 0 then continue end
 		local isLocal = model == localCharacter
 		Aim.Hold(rig, if isLocal and not rig.IsAhead then target else nil, isLocal and isFirstPerson)
+	end
+
+	-- Pancaked bodies last, over the clips and the hold.
+	for model, rig in rigs do
+		if rig.Flat <= 0 or isUnseen(model, rig, camera) then continue end
+		flatten(rig, rig.Flat)
 	end
 end
 

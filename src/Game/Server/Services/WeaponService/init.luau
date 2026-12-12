@@ -36,6 +36,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -90,6 +91,11 @@ local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 -- Not while under the floor: nothing can hit it there.
 local PiecedQuery =
 	EnemyWorld:query(Components.Position, Components.Yaw, Components.AimPieces):without(Tags.Submerged):cached()
+-- The aim magnets open to a blow (TEnemy.IsAimMagnet): empty but while the Crusher's button is lit.
+local MagnetQuery = EnemyWorld:query(Components.Position, Components.Yaw, Components.AimPieces)
+	:with(Tags.AimMagnet)
+	:without(Components.Immunity, Tags.Submerged)
+	:cached()
 -- A boss hanging shielded on its line (a Brood) is out of the spatial hash but its shield still takes shots.
 local HangingQuery =
 	EnemyWorld:query(Components.Position, Components.Yaw, Components.Data):with(Tags.Submerged, Tags.Shielded):cached()
@@ -129,6 +135,8 @@ type TProjectile = {
 	IsCrit: boolean,
 	-- It stopped on the arena, not in a body or at the end of its range: a bolt that sticks sticks there.
 	IsOnArena: boolean,
+	-- It went into an aim magnet (TEnemy.IsAimMagnet): that body takes it whole, with no blast round it.
+	IsMagnet: boolean?,
 }
 
 -- A shooter's bolts stuck in one body (TGun.Stick), or one bolt in the arena: where they are (the body's feet,
@@ -610,6 +618,71 @@ local function shoot(
 	payOut(characterEntity, gun, direction, isCrit)
 end
 
+-- The aim magnet (TEnemy.IsAimMagnet) `aimPoint` lands in, open to a blow and within `range` of `origin`: it and its
+-- piece's middle, or nil.
+local function magnetAt(origin: Vector3, aimPoint: Vector3, range: number): (jecs.Entity<any>?, Vector3?)
+	local slack = GunsTune.MAGNET_SLACK
+	for enemyEntity, position, yaw, pieces in MagnetQuery do
+		local feet = position :: any
+		local forward = Vector3.new(math.sin(yaw), 0, math.cos(yaw))
+		if not GunsCore.InPiece(aimPoint, feet, forward, pieces[1], slack) then continue end
+		local middle = GunsCore.PieceMiddle(feet, forward, pieces[1])
+		if (middle - origin).Magnitude > range + slack then continue end
+		return enemyEntity, middle
+	end
+
+	return nil, nil
+end
+
+-- A shot of `gun` into the aim magnet `magnet` (its piece's middle `at`), round anything in its way: every pellet goes
+-- into it, a flying or lobbed one when it would get there. No splash or chain off it: it stands high over the crowd.
+local function shootMagnet(
+	characterEntity: jecs.Entity<any>,
+	gun: TData.TGun,
+	origin: Vector3,
+	magnet: jecs.Entity<any>,
+	at: Vector3
+)
+	local isCrit = critRandom:NextNumber() < GunsCore.CritChance(gun)
+	local damage = gun.Damage * (if isCrit then GunsCore.CritMultiplier(gun) else 1)
+	local speed = gun.ProjectileSpeed
+	if gun.Lob or speed then
+		local seconds = if gun.Lob
+			then GunsCore.LobOnto(gun, origin, at).Seconds
+			else (at - origin).Magnitude / (speed :: number)
+		projectiles[#projectiles + 1] = {
+			Caster = characterEntity,
+			Gun = gun,
+			At = at,
+			Body = magnet,
+			Damage = damage,
+			LandAt = TimeCore.GameClock + seconds,
+			IsCrit = isCrit,
+			IsOnArena = false,
+			IsMagnet = true,
+		}
+		return
+	end
+
+	hitDamage[magnet] = damage
+	payOut(characterEntity, gun, (at - origin).Unit, isCrit)
+end
+
+-- One shot of `gun` (a straight one: no spell) from `origin` at `aimPoint` in `characterEntity`'s name, dealt now as a
+-- held gun's is: a mounted gun's (the Crystal Siege's turrets), which fires from its own muzzle on its own clock and is
+-- drawn by its event. Its passives are not laid on the record: it is the mount's gun, not the player's.
+function WeaponService.ShootFrom(
+	characterEntity: jecs.Entity<any>,
+	gun: TData.TGun,
+	origin: Vector3,
+	aimPoint: Vector3,
+	seed: number
+)
+	local toAim = aimPoint - origin
+	if toAim.Magnitude < 0.5 or gun.Spell or gun.Lob or gun.ProjectileSpeed then return end
+	shoot(characterEntity, gun, origin, toAim.Unit, toAim.Magnitude, seed, false)
+end
+
 -- A bolt that sticks gets there (TGun.Stick): the body it stopped in takes its hit, and the bolt joins the shooter's
 -- stack in that body (the fuse runs from the stack's first bolt), or sticks alone in the arena. One that stopped in
 -- nothing (its range ran out in the air) is spent.
@@ -663,6 +736,13 @@ local function stickBolt(projectile: TProjectile, stick: TData.TGunStick)
 	stuck[#stuck + 1] = stack
 end
 
+-- The dome `caster` stands in, if any: a blast inside never shoves bodies outside it.
+local function casterShelter(caster: jecs.Entity<any>): domes.TDome?
+	if not domes.IsAny() or not World:contains(caster) then return nil end
+	local root = World:get(caster, Components.HumanoidRootPart)
+	return if root then domes.Around(root.Position) else nil
+end
+
 -- A shot in flight gets there: the body it stopped in takes its damage if it is still in the blast, everything else
 -- in it GunsCore's share, and each survivor is shoved straight away from it (TGun.Knockback).
 local function land(projectile: TProjectile)
@@ -672,8 +752,9 @@ local function land(projectile: TProjectile)
 		return
 	end
 	local gun, at = projectile.Gun, projectile.At
-	-- No blast (the Flare Gun's): the body it stopped in takes it wherever it has walked to, stuck in it.
-	if not gun.SplashRadius then
+	-- No blast (the Flare Gun's): the body it stopped in takes it wherever it has walked to, stuck in it. Nor round an
+	-- aim magnet, high over the crowd: the blast's flat search would reach the bodies under it.
+	if not gun.SplashRadius or projectile.IsMagnet then
 		local body = projectile.Body
 		if not body or not EnemyWorld:contains(body) then return end
 		hitDamage[body] = projectile.Damage
@@ -698,12 +779,13 @@ local function land(projectile: TProjectile)
 	table.clear(blastBodies)
 	table.move(reusableCandidates, 1, #reusableCandidates, 1, blastBodies)
 	payOut(projectile.Caster, gun, Vector3.zero, projectile.IsCrit)
+	local shelter = casterShelter(projectile.Caster)
 	local falloff = (1 - Tune.BLAST_SHOVE_EDGE) / math.max(radius, 1)
 	for _, enemyEntity in blastBodies do
 		local position = if EnemyWorld:contains(enemyEntity)
 			then EnemyWorld:get(enemyEntity, Components.Position)
 			else nil
-		if not position then continue end
+		if not position or (shelter and not domes.Holds(shelter, position)) then continue end
 		local away = Vector3.new(position.x - at.X, 0, position.z - at.Z)
 		local distance = away.Magnitude
 		if distance < 0.1 then away = Vector3.xAxis end
@@ -738,12 +820,13 @@ local function blowStack(stack: TStuck)
 	table.clear(blastBodies)
 	table.move(reusableCandidates, 1, #reusableCandidates, 1, blastBodies)
 	payOut(stack.Caster, gun, Vector3.zero, stack.IsCrit)
+	local shelter = casterShelter(stack.Caster)
 	local falloff = (1 - Tune.BLAST_SHOVE_EDGE) / math.max(radius, 1)
 	for _, enemyEntity in blastBodies do
 		local position = if EnemyWorld:contains(enemyEntity)
 			then EnemyWorld:get(enemyEntity, Components.Position)
 			else nil
-		if not position then continue end
+		if not position or (shelter and not domes.Holds(shelter, position)) then continue end
 		local away = Vector3.new(position.x - at.X, 0, position.z - at.Z)
 		local distance = away.Magnitude
 		if distance < 0.1 then away = Vector3.xAxis end
@@ -790,11 +873,12 @@ local function landStrike(struck: TStrike)
 	table.clear(blastBodies)
 	table.move(reusableCandidates, 1, #reusableCandidates, 1, blastBodies)
 	payOut(struck.Caster, struck.Gun, Vector3.zero, struck.IsCrit)
+	local shelter = casterShelter(struck.Caster)
 	for _, enemyEntity in blastBodies do
 		local position = if EnemyWorld:contains(enemyEntity)
 			then EnemyWorld:get(enemyEntity, Components.Position)
 			else nil
-		if not position then continue end
+		if not position or (shelter and not domes.Holds(shelter, position)) then continue end
 		local away = Vector3.new(position.x - at.X, 0, position.z - at.Z)
 		if away.Magnitude < 0.1 then away = Vector3.xAxis end
 		one[1] = enemyEntity
@@ -890,6 +974,17 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	end
 
 	local origin = root.Position + Vector3.yAxis * GunsTune.EYE_HEIGHT
+	-- Inside a dome, a shot's head (if poking past the curve) and aim stay inside it so every gun and spell collides
+	-- with its inner wall instead of passing through.
+	local shelter = if domes.IsAny() then domes.Around(root.Position) else nil
+	if shelter then
+		if not domes.Holds(shelter, origin) then
+			local out = origin - shelter.Center
+			local r = out.Magnitude
+			origin = if r > 1e-4 then shelter.Center + out * (math.max(shelter.Radius - 0.15, 0) / r) else root.Position
+		end
+		aimPoint = domes.ClipTo(shelter, origin, aimPoint, 0.05) :: any
+	end
 	local toAim = aimPoint - origin
 	if toAim.Magnitude < 0.5 then return end
 	local rate = 1 + passives.Get(player, "FireRate")
@@ -904,8 +999,14 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	local instanceId = World:get(characterEntity, Components.InstanceId)
 	local gun = passives.Shape(player, FlaskCore.ShotRecord(entry.Gun, entry.ShotCount, instanceId or 0))
 	local spell = gun.Spell
+	local magnet, magnetPoint = nil, nil
+	if not spell then
+		magnet, magnetPoint = magnetAt(origin, aimPoint, gun.Range)
+	end
 	if spell then
 		SPELLS[spell :: TData.TGunSpell].Cast(characterEntity, gun, origin, aimPoint, entry.ShotCount, isTimed)
+	elseif magnet and magnetPoint then
+		shootMagnet(characterEntity, gun, origin, magnet, magnetPoint)
 	else
 		shoot(characterEntity, gun, origin, toAim.Unit, toAim.Magnitude, entry.ShotCount, isFocused)
 	end

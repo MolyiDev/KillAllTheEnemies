@@ -15,6 +15,8 @@ DebuffsCore.Tune = table.freeze({
 	POISON_MAX_STACKS = 10,
 	-- A boss's health is a crowd's: its poison takes this share of what a stack takes a body.
 	POISON_BOSS_SHARE = 0.1,
+	-- A poison grown by its caster's PoisonRamp passive (a Plague Bloom's) is fully grown after this long kept up.
+	POISON_RAMP_SECONDS = 6,
 	-- A chill lasts this long with no hit to keep it up, and walks a body at this share of its speed just before it is
 	-- chilled through.
 	CHILL_SECONDS = 3,

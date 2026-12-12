@@ -931,14 +931,15 @@ function FreeRewardsUI.Build(
 		}),
 	})
 
-	-- The gun stands over the prize's group: a ViewportFrame is not drawn inside a CanvasGroup's texture. It bobs on its
-	-- rays, and turns round once and swells as the prize is claimed.
-	local gunPicture = GunPicture.Build(function()
-		return if gun then GunPicture.FromGun(gun.Id) else nil
+	-- The gun (its render) stands over the prize's group. It bobs on its rays, and spins round once and swells as the
+	-- prize is claimed.
+	local gunPicture = GunPicture.Gun(function()
+		return gun
 	end, {
 		Lean = Layout.GUN_LEAN,
 		Fit = Layout.GUN_BOX,
-		Yaw = function()
+		-- Spun round once in its plane as the prize is claimed (a render cannot turn in depth).
+		Rotation = function(): number
 			if state.GrandAt() == -math.huge then return 0 end
 			return 360 * Motion.Decelerate(grandSince(Timing.GUN_SPIN))
 		end,

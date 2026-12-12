@@ -48,7 +48,7 @@ local Tune = table.freeze({
 	DESIGN_WIDTH = 1120,
 	-- It is drawn this long after it is shut, for its way out.
 	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
-	-- Above the HUD, the lobby's screens, the upgrade cards (10) and the hurt vignette (11): a tie with the cards left
+	-- Above the HUD, the lobby's screens and the upgrade cards (10): a tie with the cards left
 	-- their full-screen catch over it, taking every press.
 	DISPLAY_ORDER = 15,
 	-- RESET ALL sends each changed row home this long after the one above it.

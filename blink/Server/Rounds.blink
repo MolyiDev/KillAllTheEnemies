@@ -1,11 +1,11 @@
 -- The rounds (Game/Server/Services/RoundService). Fired to everybody unless said otherwise.
 
--- Preparation before a round opened. (round, seconds, isBossRound)
+-- Preparation before a round opened. (round, seconds)
 event Preparing {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u16, f32, boolean)
+	data: (u16, f32)
 }
 
 -- (round, bodies still to kill across every open round: more than this round's after a skip, seconds until its SKIP
@@ -26,11 +26,13 @@ event Remaining {
 	data: u16
 }
 
+-- A round paid: (round, isAllKilled). isAllKilled when it was the last one open, so no body is left anywhere (none
+-- skipped past still pouring in): the HUD greets only that.
 event Cleared {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u16)
+	data: (u16, boolean)
 }
 
 -- The START or SKIP WAVE count: (votes, needed). Auto-skip counts as a vote for both once the vote opens

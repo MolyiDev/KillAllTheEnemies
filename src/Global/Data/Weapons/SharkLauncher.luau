@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Shark Launcher",
 	Enabled = true,
 	ModelName = "SharkLauncher",
+	Icon = EIcons.WeaponSharkLauncher,
 	Rarity = "Mythic",
 	Tier = 4,
 	-- Its worth in the tier's order, the top of it: the store's exclusive (PlanWeapons.md section 5), its bundle the only

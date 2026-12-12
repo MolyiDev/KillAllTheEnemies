@@ -17,6 +17,7 @@ local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local burstLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.burstLayers)
+local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local BullRush = require(script.Kinds.BullRush)
 local Cauldron = require(script.Kinds.Cauldron)
@@ -44,6 +45,7 @@ local Steer = require(script.Steer)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
@@ -165,12 +167,20 @@ end
 local function aimPoint(root: BasePart): Vector3
 	local eye, direction = WeaponController.PointerRay()
 	local result = sightCast(eye, direction * Tune.AIM_RANGE, WeaponController.SightParams)
-	if result then return result.Position end
-
-	local feetY = root.Position.Y - 3
-	if direction.Y < -0.01 then return eye + direction * math.min((feetY - eye.Y) / direction.Y, Tune.AIM_RANGE) end
-	local out = eye + direction * Tune.AIM_RANGE
-	return Vector3.new(out.X, feetY, out.Z)
+	local point: Vector3
+	if result then
+		point = result.Position
+	else
+		local feetY = root.Position.Y - 3
+		if direction.Y < -0.01 then
+			point = eye + direction * math.min((feetY - eye.Y) / direction.Y, Tune.AIM_RANGE)
+		else
+			local out = eye + direction * Tune.AIM_RANGE
+			point = Vector3.new(out.X, feetY, out.Z)
+		end
+	end
+	if domes.IsAny() then point = domes.Clip(root.Position, point, 0.25) :: any end
+	return point
 end
 
 local function sight(origin: Vector3, direction: Vector3): (RaycastResult?, number)
@@ -262,6 +272,16 @@ function AbilityController.Cast(slot: number)
 	local aim = aimPoint(root :: BasePart)
 	local aimAt = kind.AimAt
 	if aimAt then aim = aimAt(ability, aim, root :: BasePart) end
+	local shelter = if domes.IsAny() then domes.Around((root :: BasePart).Position) else nil
+	if shelter then
+		local clipped, wasClipped = domes.ClipTo(shelter, (root :: BasePart).Position, aim, 0.25)
+		if wasClipped then
+			aim = clipped :: any
+			domeFx.StrikeDome(shelter, aim, 1.35)
+		elseif vector.magnitude(aim - shelter.Center) >= shelter.Radius - 1.5 then
+			domeFx.StrikeDome(shelter, aim, 1.35)
+		end
+	end
 	ClientNetworkAbilities.Cast.Fire(slot, aim)
 	state.UsedAt = now
 	state.CastAt = gameNow

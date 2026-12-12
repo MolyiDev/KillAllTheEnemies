@@ -423,6 +423,8 @@ EquipmentService.OnDataLoaded = function(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 	followClasses(player, profile)
+	-- A save from before a look taken off forgot its paint (EquipmentCore.Wear), read once its class looks are given.
+	change(player, EquipmentCore.ForgetUndrawn)
 	profile = DatabaseService.Get(player) :: TProfile.TProfile
 	EquipmentService.Sync(player)
 	EquipmentService.SyncLooks(player)
@@ -477,7 +479,11 @@ ClientNetworkEquipment.Equip.On(function(player: Player, itemId: number)
 			local old = EquipmentCore.EquippedOf(save, item.Slot)
 			local dress = EquipmentCore.DressOf(save)
 			save.Equipped[item.Slot] = item.Name
-			if not save.Looks then return true end
+			if not save.Looks then
+				-- Its look follows it in: the old piece's goes, and forgets its paint.
+				EquipmentCore.ForgetUndrawn(save)
+				return true
+			end
 
 			local look = EquipmentCore.LookOfPiece[item.Id]
 			if EquipmentCore.SlotWith(dress.Slots, look.Id) then return true end
@@ -504,6 +510,7 @@ ClientNetworkEquipment.Unequip.On(function(player: Player, itemId: number)
 		change(player, function(save)
 			if not EquipmentCore.IsEquipped(save, item) then return false end
 			save.Equipped[item.Slot] = ""
+			EquipmentCore.ForgetUndrawn(save)
 			return true
 		end)
 	end

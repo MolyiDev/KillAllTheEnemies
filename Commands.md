@@ -46,7 +46,10 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `weapon hold <name>` | Hold a weapon |
 | `gold <amount>` | Give run Gold |
 | `goldpack <amount>` | Get a Gold pack with its show |
-| `event gold\|gem\|totem\|hunt\|meteor` | Start a run event now, as a wave brings it: a Gold or Gem Zombie, the Cursed Totem, the treasure hunt, or the meteor shower |
+| `event gold\|gem\|totem\|hunt\|meteor\|drill\|potato\|boulder\|siege\|crusher` | Start a run event now, as a wave brings it: a Gold or Gem Enemy, the Cursed Totem, the treasure hunt, the meteor shower, the Gem Drill, the Hot Potato (from the console it comes for one player too: its blast then spares them), the Boulder Run, the Crystal Siege, or the Crusher. A refusal says why (an event running, the pod, too few standing) |
+| `event clear` | End the event running now, as a boss's wave does (what it paid is kept), so another can be started |
+| `siege <souls>` | Give yourself this many souls in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
+| `chest [grade] [here]` | Put a chest for sale on the map now (1 Wooden, 2 Rare, 3 Epic, 4 Legendary; none rolls it as the map does), somewhere on the map or, with `here`, in front of you (ChestsService) |
 | `ult` | Fill your ultimate |
 | `god` | Toggle god mode |
 | `heal [who]` | Heal to full |
@@ -54,6 +57,9 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `killtest` | Go down without ending the run |
 | `revive [who]` | Revive a downed player |
 | `upgrade` | Owe a hand of upgrade cards and call the upgrade pod down |
+| `pod clear` | Clear the upgrade pod: the hands on it picked at random (as its time running out does) and it sent off; a pod due is not called (its hands stay owed) |
+| `relic give <name\|random> [copies] [who]` | Give relics (`random`: rolled as the treasure hunt's chest does), each flying in with its show |
+| `relic take <name> [who]` / `relic clear [who]` | Take a relic, or every relic |
 | `stat set <name> [value] [who]` / `stat clear [who]` | Set or clear run upgrades |
 | `passive <name> <value> [who]` | Add to a passive |
 | `debuff <name> [strength] [radius]` | Debuff enemies near you |
@@ -75,7 +81,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `levels set <level>` | Set your level |
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |
-| `index discover\|forget <name\|enemies\|potions\|all>` | Discover or forget index entries |
+| `index discover\|forget <name\|enemies\|potions\|events\|relics\|all>` | Discover or forget index entries (an event: met; a relic: found once) |
 | `index replay` | Replay the reveals |
 | `index kills <enemy> <amount>` | Set an enemy's kills |
 | `potions energy <amount> [kind]` | Give energy |

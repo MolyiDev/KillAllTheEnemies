@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Tyrant set (EquipmentCore.SETS): the T-Rex's ribs and shoulders over the torso and both arms, its green heart on
@@ -15,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "MaxHealth", Value = 25 } },
 	Trick = "BoneShield",
 	ModelName = "FossilPlate",
+	Icon = EIcons.LookFossilPlate,
 	Colors = { "Bone", "Wraps", "Crystals" },
 	Glow = "Crystals",
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.03 },

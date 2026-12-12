@@ -43,6 +43,8 @@ local SKIP_PAD_KEY = KeybindsController.Key(EKeybinds.SkipScene, EKeybindsPlatfo
 -- Px at 1080, from the screen's bottom right.
 local Layout = table.freeze({
 	EDGE = 28,
+	-- How far past the plate its brackets and glow reach: parked off screen by this too, or they peek in at the edge.
+	OVERHANG = 32,
 	-- Over a phone's jump button.
 	TOUCH_LIFT = 250,
 	SIZE = Vector2.new(318, 66),
@@ -144,7 +146,7 @@ local function step(dt: number)
 		local tick = math.floor(fillValue * Tune.TICKS)
 		if tick > ticks then
 			ticks = tick
-			if tick < Tune.TICKS then SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", 1 + Tune.TICK_PITCH * tick) end
+			if tick < Tune.TICKS then SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Tune.TICK_PITCH * tick) end
 		end
 		if fillValue >= 1 then
 			heldAt = nil
@@ -161,12 +163,12 @@ local function step(dt: number)
 end
 
 local function plate()
-	-- 1 in, 0 out.
-	local present = function(): number
+	-- 1 in, 0 out. Derived: the plate's place and the ScreenGui's switch both read it every frame.
+	local present = derive(function(): number
 		local t = now()
 		if isShown() then return Motion.OutBack(Progress(t, shownAt(), Tune.IN, Tune.IN_DELAY)) end
 		return 1 - Motion.Out(Progress(t, hiddenAt(), Tune.OUT))
-	end
+	end)
 	local sent = function(): number
 		return now() - sentAt()
 	end
@@ -199,7 +201,7 @@ local function plate()
 			Position = function()
 				local w = width()
 				local lift = if Pad.IsTouch() then Layout.TOUCH_LIFT else 0
-				local away = math.round((1 - present()) * (w + Layout.EDGE))
+				local away = math.round((1 - present()) * (w + Layout.EDGE + Layout.OVERHANG))
 				return UDim2.new(1, -Layout.EDGE - w / 2 + away, 1, -Layout.EDGE - lift - Layout.SIZE.Y / 2)
 			end,
 			Size = function()
@@ -374,8 +376,10 @@ local function plate()
 		-- Over the scenes' letterboxes.
 		DisplayOrder = 60,
 		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		-- Off until the plate starts in (it waits out the scene's first beat), and again once it is out; OutBack(0) leaves
+		-- float dust over 0.
 		Enabled = function()
-			return isShown() or now() - hiddenAt() < Tune.OUT
+			return present() > 0.001
 		end,
 		root,
 	})

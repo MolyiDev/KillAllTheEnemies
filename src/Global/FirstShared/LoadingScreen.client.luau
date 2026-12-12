@@ -98,6 +98,33 @@ for _, name in { "UI", "Music" } do
 	end
 end
 
+-- Preload the dome, upgrade pod and Gem Drill meshes/textures (and the boss dome effects/sounds they share) so the
+-- dome's pixelated tiles appear immediately on its first rise, and a pod or drill falls drawn, instead of streaming in
+-- late.
+local models = ReplicatedStorage:FindFirstChild("Models")
+local events = if models then models:FindFirstChild("Events") else nil
+if events then
+	for _, name in { "Dome", "UpgradePod", "GemDrill" } do
+		local entry = events:FindFirstChild(name)
+		if not entry then continue end
+		table.insert(assets, entry)
+		for _, child in entry:GetDescendants() do
+			if child:IsA("Texture") then addImages(child.Texture) end
+		end
+	end
+end
+local effects = ReplicatedStorage:FindFirstChild("Effects")
+local trexFxFolder = if effects then effects:FindFirstChild("TRexFx") else nil
+if trexFxFolder then table.insert(assets, trexFxFolder) end
+local bossesSounds = sounds:FindFirstChild("Bosses")
+local trexSounds = if bossesSounds then bossesSounds:FindFirstChild("TRex") else nil
+if trexSounds then
+	for _, name in { "ShieldUp", "ShieldHit", "ShieldBreak" } do
+		local cue = trexSounds:FindFirstChild(name)
+		if cue then table.insert(assets, cue) end
+	end
+end
+
 local function leave()
 	screen.Leave(LoadingGate.MarkLifted, function()
 		gui:Destroy()

@@ -24,6 +24,7 @@ local BodyPoseController = require(script.Parent.BodyPoseController)
 local KeybindsController = require(script.Parent.KeybindsController)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local boltFx = require(script.Parent.Parent.Utils.boltFx)
+local domeFx = require(script.Parent.Parent.Utils.domeFx)
 local flareFx = require(script.Parent.Parent.Utils.flareFx)
 local freezeFx = require(script.Parent.Parent.Utils.freezeFx)
 local freezeSounds = require(script.Parent.Parent.Utils.freezeSounds)
@@ -49,6 +50,7 @@ local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -70,7 +72,8 @@ local GUNS = DataCore.Weapons.ById
 local SOUND_GROUP = "Guns"
 -- Rendered bodies only: a parked one sits far away and is never under the crosshair.
 local DrawnEnemiesQuery = EnemyWorld:query(Components.CFrame, Components.AimShape):with(Tags.Enemy):cached()
--- A long body's pieces (TEnemy.AimPieces) on top of its AimShape, which is only its trunk.
+-- A long body's pieces (TEnemy.AimPieces), which a gun hits in place of its AimShape, as on the server: its AimShape
+-- stood up from its feet is a pole the server never has (the Crusher's button's reached down into the crowd).
 local PiecedQuery = EnemyWorld:query(Components.CFrame, Components.AimPieces):with(Tags.Enemy):cached()
 
 -- The holds a gun is carried in (Viewmodel.md section 4): a spell carried in one kicks as a gun does.
@@ -156,6 +159,17 @@ local Tune = table.freeze({
 	ASSIST_STICKY = 0.2,
 	ASSIST_CHECKS = 4,
 	ASSIST_SIGHT_SLACK = 1,
+	-- An aim magnet (TEnemy.IsAimMagnet, live in Magnets) takes the aim ahead of every body while the crosshair is on
+	-- it or within MAGNET_PULL of the screen's height of its edge. A shot into it is drawn round what it stands in
+	-- (Magnets' test): leaving the gun up to MAGNET_TURNS steps of MAGNET_TURN higher and coming down onto it as many
+	-- steeper, the first curve clear at MAGNET_SAMPLES points along it (the last MAGNET_END_CLEAR studs are its own).
+	MAGNET_PULL = 0.07,
+	MAGNET_TURN = math.rad(15),
+	MAGNET_TURNS = 5,
+	MAGNET_SAMPLES = 20,
+	MAGNET_END_CLEAR = 4,
+	-- Neither way is ever turned steeper than this off level.
+	MAGNET_STEEPEST = math.rad(85),
 	-- Auto-fire (the touch fire button locked on): any body on screen in the gun's range counts, the nearest weighed
 	-- over the one nearest the crosshair, and it holds its pick the same way.
 	AUTO_SCREEN = 0.25,
@@ -249,6 +263,10 @@ WeaponController.AutoTarget = nil :: Vector3?
 -- the crosshair, the dimmed edges and the view's push read.
 WeaponController.Focus = 0
 
+-- The local body mans a mounted gun (the Crystal Siege's turrets, EventsController.Siege): its own gun neither fires
+-- nor turns the body, which its mount holds; the trigger is the mount's (IsTriggerHeld).
+WeaponController.IsMounted = false
+
 -- The place's rules on the trigger, which only the match has (WeaponRunController sets them): whether a shot may be
 -- drawn now, and the share its rate is raised by. The server holds the same rules.
 WeaponController.CanFire = function(): boolean
@@ -286,6 +304,10 @@ WeaponController.SpellReady = {} :: { [TData.TGunSpell]: (gun: TData.TGun) -> bo
 -- Each shot of a gun whose hold poses itself and fires (Hold "Staff": StaffController), own or another's: the gun,
 -- its holder and the shot's count, for its motion.
 WeaponController.ShotKicks = {} :: { [TData.TGunHold]: (gun: TData.TGun, shooter: Model, count: number) -> () }
+-- The aim magnets live now (TEnemy.IsAimMagnet) by enemy data id, each with what its shots are drawn round (whether a
+-- point is inside it): its event sets one while the server takes blows on it (EventsController.Crusher: its button
+-- while armed).
+WeaponController.Magnets = {} :: { [number]: (point: Vector3) -> boolean }
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -382,6 +404,24 @@ local lineUpShot: GunsCore.TLineUpShot = {
 		return length
 	end,
 }
+-- The long bodies gathered (their AimShape is not a body: PiecedQuery).
+local piecedEntities: { [unknown]: true } = {}
+-- The live aim magnet among the gathered bodies (Piece nil: none): its body, the index of its first piece, that piece,
+-- where it stands and the piece's middle, and what its shots are drawn round. IsAimed: this frame's aim is on it
+-- (findAim); WasAimed: last frame's.
+local magnet = {
+	Entity = nil :: unknown,
+	Body = 0,
+	Piece = nil :: TData.TEnemyAimPiece?,
+	Feet = Vector3.zero,
+	Forward = Vector3.zero,
+	Middle = Vector3.zero,
+	Blocks = function(_: Vector3): boolean
+		return false
+	end,
+	IsAimed = false,
+	WasAimed = false,
+}
 local assistCount = 0
 local assistEntities: { unknown } = table.create(Tune.ASSIST_CHECKS)
 local assistPoints: { Vector3 } = table.create(Tune.ASSIST_CHECKS)
@@ -403,6 +443,11 @@ function WeaponController.ShotFov(): number
 	if left >= 0.01 then return left end
 	shotFov = 0
 	return 0
+end
+
+-- Whether the fire button is held (a key, a pad's trigger or the touch fire button): a mounted gun's trigger.
+function WeaponController.IsTriggerHeld(): boolean
+	return isTriggerDown or WeaponController.IsTouchTriggerDown
 end
 
 -- The ray through the crosshair (a free cursor's point, or the screen's centre): where it starts and its unit
@@ -435,20 +480,35 @@ local function addBodyAhead(
 	direction: Vector3,
 	rangeSq: number
 )
+	if piecedEntities[entity] then return end
 	local offset = feet - origin
 	if vector.dot(offset, offset) > rangeSq or vector.dot(offset, direction) < -Tune.BEHIND_MARGIN then return end
 	addBody(bodies, feet, aim.z, aim.y)
 	bodyEntities[bodies.Count] = entity
 end
 
--- Every long body's pieces, wherever its feet are: its head can be in front of a ray its feet are far from.
+-- Every long body's pieces, wherever its feet are: its head can be in front of a ray its feet are far from. Gathered
+-- first, so the walk over every body after it leaves their AimShapes out. Notes the live aim magnet among them.
 local function addPieced()
+	local magnets = WeaponController.Magnets
+	local hasMagnets = next(magnets) ~= nil
+	table.clear(piecedEntities)
+	magnet.Piece = nil
 	for entity, cframe, pieces in PiecedQuery do
+		piecedEntities[entity] = true
 		-- The body faces its CFrame's back (EnemiesController's buildTarget).
-		local first = GunsCore.AddPieces(bodies, cframe.Position, cframe.ZVector, pieces)
+		local feet, forward = cframe.Position, cframe.ZVector
+		local first = GunsCore.AddPieces(bodies, feet, forward, pieces)
 		for index = first, bodies.Count do
 			bodyEntities[index] = entity
 		end
+		if not hasMagnets then continue end
+		local enemyData = EnemyWorld:get(entity, Components.Data)
+		local blocks = if enemyData then magnets[enemyData.Id] else nil
+		if not blocks then continue end
+		magnet.Entity, magnet.Body, magnet.Piece, magnet.Blocks = entity, first, pieces[1], blocks
+		magnet.Feet, magnet.Forward = feet, forward
+		magnet.Middle = GunsCore.PieceMiddle(feet, forward, pieces[1])
 	end
 end
 
@@ -457,11 +517,10 @@ local function gatherDrawnBodies(origin: Vector3, direction: Vector3, range: num
 	local rangeSq = range * range
 
 	bodies.Count = 0
+	addPieced()
 	for entity, cframe, aim in DrawnEnemiesQuery do
 		addBodyAhead(entity, cframe.Position, aim, origin, direction, rangeSq)
 	end
-
-	addPieced()
 end
 
 local function isBossBody(body: number): boolean
@@ -617,6 +676,7 @@ local function gatherAim(
 
 	bodies.Count = 0
 	assistCount = 0
+	addPieced()
 	for entity, cframe, aim in DrawnEnemiesQuery do
 		local feet = cframe.Position
 		addBodyAhead(entity, feet, aim, eye, direction, aimRangeSq)
@@ -640,8 +700,6 @@ local function gatherAim(
 		rankCandidate(entity, point, score)
 	end
 
-	addPieced()
-
 	return eye, direction
 end
 
@@ -660,11 +718,54 @@ local function findSighted(origin: Vector3): (Vector3?, unknown)
 	return nil, nil
 end
 
--- Where this frame's shot goes: the first thing under the crosshair, or, over no enemy, the assisted chest. `head` is
--- where the server shoots from.
+-- Whether the live aim magnet (gathered by addPieced) takes the aim: within `range` of `head`, and the crosshair at
+-- `pointer` on it or near its edge on screen, through the same view as gatherAim.
+local function isPulled(camera: Camera, pointer: Vector2, head: Vector3, range: number): boolean
+	local piece = magnet.Piece
+	if not piece then return false end
+	local middle = magnet.Middle
+	if (middle - head).Magnitude > range then return false end
+	local view = CameraController.AimCFrame
+	local fromEye = middle - view.Position
+	local depth = fromEye:Dot(view.LookVector)
+	if depth <= 0 then return false end
+	local size = camera.ViewportSize
+	local focal = size.Y * 0.5 / math.tan(math.rad(camera.FieldOfView) * 0.5)
+	local across = Vector2.new(fromEye:Dot(view.RightVector), -fromEye:Dot(view.UpVector)) / depth * focal
+	local reach = piece.Radius / depth * focal + size.Y * Tune.MAGNET_PULL
+	return (size * 0.5 + across - pointer).Magnitude <= reach
+end
+
+-- Where this frame's shot goes: a live aim magnet the crosshair is on or near, ahead of anything; the first thing
+-- under the crosshair; or, over no enemy, the assisted chest. `head` is where the server shoots from.
 local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: Vector3, isAuto: boolean): Vector3
+	magnet.IsAimed = false
 	local eye, direction = gatherAim(camera, pointer, head, gun.Range, isAuto)
 	local target, _, body = castLine(eye, direction, Tune.AIM_RANGE, 0)
+	-- Sheltered inside a dome: even when the third-person camera sits outside it, aim stops on its inner wall and
+	-- never locks onto enemies outside.
+	local shelter = if domes.IsAny() and selfRoot then domes.Around(selfRoot.Position) else nil
+	if shelter then
+		local clipped, wasClipped = domes.ClipTo(shelter, head, target, 0.05)
+		if wasClipped then
+			WeaponController.IsOnEnemy = false
+			WeaponController.AimOnBody = nil
+			aimBody = 0
+			heldEntity = nil
+			assistedEntity = nil
+			return clipped :: any
+		end
+	end
+	-- Taken as the assist's pick (assistedEntity), so the gun swings over to it (stepAim), but shots go there at once.
+	if isPulled(camera, pointer, head, gun.Range) then
+		magnet.IsAimed = true
+		WeaponController.IsOnEnemy = true
+		WeaponController.AimOnBody = magnet.Middle
+		aimBody = magnet.Body
+		heldEntity = magnet.Entity
+		assistedEntity = magnet.Entity
+		return magnet.Middle
+	end
 	WeaponController.IsOnEnemy = body > 0
 	WeaponController.AimOnBody = if body > 0 then target else nil
 	aimBody = body
@@ -679,7 +780,7 @@ local function findAim(camera: Camera, pointer: Vector2, gun: TData.TGun, head: 
 	assistedEntity = entity
 	if not point then return target end
 
-	-- Its AimShape, gathered ahead of its pieces.
+	-- Its first piece, or its AimShape.
 	for index = 1, bodies.Count do
 		if bodyEntities[index] ~= entity then continue end
 		aimBody = index
@@ -879,10 +980,21 @@ end
 
 -- One shot of `gun` drawn out of `muzzle` at `to` with nothing behind it: its sound, its flash and one bullet, ending
 -- in a boss's own light when `bossHit` says it goes into one. For a scene that fires a gun (a boss's execution
--- escaped); a player's own shots are drawn by the trigger and the server's word.
-function WeaponController.ShowShot(gun: TData.TGun, muzzle: Attachment, to: Vector3, bossHit: EnemyImpacts.TBossHit?)
+-- escaped, the Crystal Siege's turrets); a player's own shots are drawn by the trigger and the server's word.
+-- `isAlly`: not this player's, heard under their own as an ally's shot is (on Crowd).
+function WeaponController.ShowShot(
+	gun: TData.TGun,
+	muzzle: Attachment,
+	to: Vector3,
+	bossHit: EnemyImpacts.TBossHit?,
+	isAlly: boolean?
+)
 	local from = muzzle.WorldPosition
-	playPooled(sceneSoundPools, gun.Sound, from)
+	if isAlly then
+		playSound(gun.Sound, from, false)
+	else
+		playPooled(sceneSoundPools, gun.Sound, from)
+	end
 	muzzleFlash(gun, muzzle, false)
 	if freezeFx.IsFreeze(gun) and freezeFx.Shot(nil, muzzle, from, to, nil, nil, bossHit ~= nil, false) then return end
 	if gunFx.Shot(gunFx.KitFor(gun), from, to, nil, bossHit ~= nil, false, bossHit) then return end
@@ -916,6 +1028,46 @@ local function bodyPoint(entity: unknown): lightningFx.TPointOf
 		if not cframe or not aim then return nil end
 		return cframe.Position + Vector3.new(0, aim.x, 0)
 	end
+end
+
+-- How a shot drawn from `from` into an aim magnet at `to` goes round what it stands in (`blocks`, Magnets' test): the
+-- way it leaves the gun and the way it comes down onto it, each turned up to MAGNET_TURNS steps (leaving higher, coming
+-- down steeper, never past upright), the first whose curve (gunFx's: a cubic leaving along one and coming in along the
+-- other) stays out of it; the last when none does. Nil, nil: straight is clear.
+local function magnetCurve(from: Vector3, to: Vector3, blocks: (point: Vector3) -> boolean): (Vector3?, Vector3?)
+	local chord = to - from
+	local length = chord.Magnitude
+	if length < 1e-3 then return nil, nil end
+	local unit = chord / length
+	local side = unit:Cross(Vector3.yAxis)
+	if side.Magnitude < 1e-3 then return nil, nil end
+	side = side.Unit
+	local pitch = math.asin(math.clamp(unit.Y, -1, 1))
+	local most = Tune.MAGNET_STEEPEST
+	local samples, clear = Tune.MAGNET_SAMPLES, Tune.MAGNET_END_CLEAR
+	local leave, arrive = unit, unit
+	for step = 0, Tune.MAGNET_TURNS do
+		-- About `side`, a positive turn lifts the way toward upright.
+		local turn = Tune.MAGNET_TURN * step
+		leave = CFrame.fromAxisAngle(side, math.min(turn, most - pitch)):VectorToWorldSpace(unit)
+		arrive = CFrame.fromAxisAngle(side, -math.min(turn, most + pitch)):VectorToWorldSpace(unit)
+		local isClear = true
+		for sample = 1, samples do
+			local t = sample / samples
+			local u = 1 - t
+			local point = from
+				+ (leave * (u * u * t) + unit * (3 * u * t * t + t * t * t) - arrive * (u * t * t)) * length
+			if (point - to).Magnitude <= clear then break end
+			if not blocks(point) then continue end
+			isClear = false
+			break
+		end
+		if not isClear then continue end
+		if step == 0 then return nil, nil end
+		return leave, arrive
+	end
+
+	return leave, arrive
 end
 
 -- The sound, the cycle after it, the shooter's release, and the pellets' tracers from the muzzle at `from`. The pellets
@@ -968,11 +1120,27 @@ local function drawShot(
 		GunsCore.FanDeg(gun, isFocused)
 	)
 	local kit = gunFx.KitFor(gun)
+	-- A shot into a live aim magnet (WeaponService's shootMagnet): every pellet goes into its middle round whatever is
+	-- in its way.
+	local piece = magnet.Piece
+	local isMagnet = piece ~= nil
+		and GunsCore.InPiece(target, magnet.Feet, magnet.Forward, piece, GunsCore.Tune.MAGNET_SLACK)
 	-- A lob is traced as the server traces it, from the head onto the aim, and drawn out of the muzzle.
 	if gun.Lob then
 		local reach = toTarget.Magnitude
+		local magnetPath = if isMagnet then GunsCore.LobOnto(gun, eye, magnet.Middle) else nil
 		for pellet = 1, pellets do
-			local path = GunsCore.Lob(gun, eye, eye + pelletDirections[pellet] * reach, lobCast)
+			local path = magnetPath or GunsCore.Lob(gun, eye, eye + pelletDirections[pellet] * reach, lobCast)
+			if domes.IsAny() then
+				local bounce = path.BounceSurface
+				if bounce then
+					domeFx.StrikePart(bounce.Instance, bounce.Position, bounce.Normal, 1.15, path.BounceTime)
+				end
+				local surface = path.Surface
+				if surface then
+					domeFx.StrikePart(surface.Instance, surface.Position, surface.Normal, 1.35, path.Seconds)
+				end
+			end
 			if gunFx.Lob(kit, from, path, isClose) then continue end
 			tracers.Fire(from, path.At, isClose)
 		end
@@ -985,10 +1153,25 @@ local function drawShot(
 	local isFreeze = freezeFx.IsFreeze(gun)
 	-- Where the last bolt stopped: a thunder strike comes down on the floor under it (TGun.Strike), as the server's.
 	local strikeAt: Vector3? = nil
+	local magnetLeave, magnetArrive = nil, nil
+	if isMagnet then
+		magnetLeave, magnetArrive = magnetCurve(from, magnet.Middle, magnet.Blocks)
+	end
 	table.clear(shovedBodies)
 	for pellet = 1, pellets do
 		local unit = pelletDirections[pellet]
-		local to, wall, body, bossBody, bossDistance = castLine(eye, unit, gun.Range, pierce)
+		local to: Vector3, wall: RaycastResult?, body: number, bossBody: number, bossDistance: number
+		if isMagnet then
+			to, wall, body, bossBody, bossDistance = magnet.Middle, nil, magnet.Body, 0, 0
+			passCount = 0
+		else
+			to, wall, body, bossBody, bossDistance = castLine(eye, unit, gun.Range, pierce)
+		end
+		if wall and body == 0 and domes.IsAny() then
+			local delay = if gun.ProjectileSpeed then (to - eye).Magnitude / gun.ProjectileSpeed else nil
+			local strength = if gun.SplashRadius then 1.35 else 1
+			domeFx.StrikePart(wall.Instance, wall.Position, wall.Normal, strength, delay)
+		end
 		local bossHit = if bossBody > 0
 			then bossHitOn(bodyEntities[bossBody], eye + unit * bossDistance, pelletDamage, isOwn)
 			else nil
@@ -1008,11 +1191,11 @@ local function drawShot(
 			laserFx.Tick(shooter, gun, muzzle, eye, target, burns, isClose, isOwn)
 			continue
 		end
-		-- The player's own shot leaves the gun the way it points while it swings onto the aim (stepAim).
-		local leave = if isOwn
-				and sweptPoint
-				and posePoint
-			then shotBend(from, sweptPoint, posePoint, to, Tune.MAX_BEND)
+		-- The player's own shot leaves the gun the way it points while it swings onto the aim (stepAim); one into an aim
+		-- magnet goes round what it stands in.
+		local leave = if isMagnet
+			then magnetLeave
+			elseif isOwn and sweptPoint and posePoint then shotBend(from, sweptPoint, posePoint, to, Tune.MAX_BEND)
 			else nil
 		-- A bolt that sticks flies as itself and sticks where it stops (TGun.Stick, boltFx).
 		if gun.Stick then
@@ -1025,12 +1208,14 @@ local function drawShot(
 		if isFreeze and freezeFx.Shot(shooter, muzzle, from, to, wall, passes, body > 0, isClose) then continue end
 		if gun.Chain then
 			lightningFx.Bolt(from, to, isClose, if entity then bodyPoint(entity) else nil, wall ~= nil, leave)
-			strikeAt = to
+			-- None off an aim magnet's (shootMagnet strikes nothing).
+			strikeAt = if isMagnet then nil else to
 			continue
 		end
 		local isShove = isShoving and entity ~= nil and not shovedBodies[entity]
 		if isShove then shovedBodies[entity] = true end
-		if gunFx.Shot(kit, from, to, wall, body > 0, isClose, bossHit, passes, isShove, leave) then continue end
+		local arrive = if isMagnet then magnetArrive else nil
+		if gunFx.Shot(kit, from, to, wall, body > 0, isClose, bossHit, passes, isShove, leave, arrive) then continue end
 		tracers.Fire(from, to, isClose, bossHit)
 	end
 
@@ -1103,6 +1288,16 @@ local function shoot(held: TData.TGun, character: Model, tool: Tool, head: Vecto
 	local isClose = ViewmodelController.IsActive
 	local wasBeaming = gun.IsBeam == true and laserFx.IsOn(character)
 	if spell then
+		local shelter = if domes.IsAny() and selfRoot then domes.Around(selfRoot.Position) else nil
+		if shelter then
+			local clipped, wasClipped = domes.ClipTo(shelter, (selfRoot :: BasePart).Position, target, 0.05)
+			if wasClipped then
+				target = clipped :: any
+				domeFx.StrikeDome(shelter, target, 1.2)
+			elseif vector.magnitude(target - shelter.Center) >= shelter.Radius - 1.2 then
+				domeFx.StrikeDome(shelter, target, 1.2)
+			end
+		end
 		if spell == "Eye" then noteEye(head, target, shotCount, now, gun) end
 		local cast = WeaponController.SpellCasters[spell :: TData.TGunSpell]
 		if cast then cast(gun, character, target, shotCount, true, isTimed) end
@@ -1185,15 +1380,23 @@ local function stepAim(head: Vector3, aimPoint: Vector3, dt: number): (Vector3, 
 	-- The crosshair landing on a body is its own motion, even off an assist's pick: in a crowd it goes body, gap,
 	-- body every few frames, and each taken as a jump dragged the aim back onto the body behind all swing long (a
 	-- flick shot 28 degrees behind). On a body, shots go there now; the pose settles only what it already owed.
+	-- An aim magnet taking the aim or letting it go is a jump the crosshair did not make, but its shots go now (a sweep
+	-- would spend them on the way, off it): only the gun swings over.
+	local isJump = hasLastAim and assistedEntity ~= lastAimSource
+	local jumpWay, jumpLog = lastAimWay - way, lastAimLog - logDistance
 	if WeaponController.IsOnEnemy then
 		clearLag(sweepLag)
-	elseif hasLastAim and assistedEntity ~= lastAimSource then
-		local jumpWay, jumpLog = lastAimWay - way, lastAimLog - logDistance
+		if isJump and (magnet.IsAimed or magnet.WasAimed) then
+			poseLag.Way += jumpWay
+			poseLag.Log += jumpLog
+		end
+	elseif isJump then
 		sweepLag.Way += jumpWay
 		sweepLag.Log += jumpLog
 		poseLag.Way += jumpWay
 		poseLag.Log += jumpLog
 	end
+	magnet.WasAimed = magnet.IsAimed
 	hasLastAim = true
 	lastAimWay, lastAimLog, lastAimSource = way, logDistance, assistedEntity
 
@@ -1234,6 +1437,7 @@ end
 local function clearAim()
 	hasLastAim = false
 	lastAimSource = nil
+	magnet.IsAimed, magnet.WasAimed = false, false
 	clearLag(sweepLag)
 	clearLag(poseLag)
 	sweptPoint, posePoint = nil, nil
@@ -1422,7 +1626,7 @@ local function step(dt: number)
 	sweptPoint, posePoint = swept, pose
 	BodyPoseController.Target = pose
 	ViewmodelController.Target = pose
-	faceAim(root :: BasePart, humanoid :: Humanoid, pose, dt)
+	if not WeaponController.IsMounted then faceAim(root :: BasePart, humanoid :: Humanoid, pose, dt) end
 	if (gun :: TData.TGun).IsBeam then
 		local isClose = ViewmodelController.IsActive
 		local muzzle = ViewmodelController.GetMuzzle() or getMuzzle(tool :: Tool)
@@ -1443,7 +1647,7 @@ local function step(dt: number)
 	-- A shot that charges fires as its charge ends: begun once the trigger is held and the shot is that close to
 	-- allowed (held, the shots stay FireInterval apart), given up if the trigger is let go first.
 	local charge = (gun :: TData.TGun).Charge
-	local canShoot = isFiring and isReady and WeaponController.CanFire()
+	local canShoot = isFiring and isReady and WeaponController.CanFire() and not WeaponController.IsMounted
 	if charge then
 		if not canShoot then
 			cancelCharge()
@@ -1468,7 +1672,7 @@ local function step(dt: number)
 		if onPress then onPress(verdict) end
 	end
 	local isTimed = isBoulder and press.ThrowAt > 0 and now >= press.ThrowAt
-	local canThrow = isTimed and isReady and WeaponController.CanFire()
+	local canThrow = isTimed and isReady and WeaponController.CanFire() and not WeaponController.IsMounted
 	if (canShoot or canThrow) and isCharged and (now >= nextShotAt or canThrow) then
 		chargeStartedAt = nil
 		chargeOwner = nil
@@ -1483,7 +1687,9 @@ local function step(dt: number)
 		local shaped = wornEquipment.Shape(gun :: TData.TGun, LocalPlayer)
 		local splash = shaped.SplashRadius
 		local bursts = splash ~= nil and shaped.Spell ~= "Beat" and shaped.Spell ~= "Eye"
-		local area = if bursts
+		-- Into an aim magnet a shot goes whole: lined up or sent where its burst does most, it went into the crowd.
+		local isMagnet = magnet.IsAimed
+		local area = if bursts and not isMagnet
 			then areaPoint(
 				head,
 				aimPoint,
@@ -1499,6 +1705,7 @@ local function step(dt: number)
 			then area
 			elseif (gun :: TData.TGun).Spell == "Eye" then spellPoint(head, swept, now, shaped)
 			elseif (gun :: TData.TGun).Spell then swept
+			elseif isMagnet then aimPoint
 			elseif (gun :: TData.TGun).Lob then swept
 			elseif isSweeping() then swept
 			else lineUp(gun :: TData.TGun, head, aimPoint)

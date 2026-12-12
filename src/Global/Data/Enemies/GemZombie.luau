@@ -7,7 +7,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 -- boss summon's (the wave's and the party's), its loot RoundCore.GetTreasurePot.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.GemZombie,
-	Name = "Gem Zombie",
+	Name = "Gem Enemy",
 	Enabled = true,
 	Description = "Grown out of gems. It runs from you, sheds Gems with every hit and digs away if you are too slow.",
 	IndexTags = { "RUNS AWAY", "DROPS GEMS" },
@@ -34,7 +34,7 @@ local data: TData.TEnemy = {
 		RunSeconds = 18,
 		DigSeconds = 2.4,
 		Color = Color3.fromRGB(80, 205, 255),
-		Title = "GEM ZOMBIE",
+		Title = "GEM ENEMY",
 	},
 }
 

@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,7 +7,8 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.PotionToss,
 	Kind = "PotionToss",
 	Name = "Potion Toss",
-	Description = "Lob a heart of healing potion at the teammate, monster or statue you aim at, at your own feet to heal yourself, or at the most hurt teammate near you. It smashes in sparkles, heals everyone and everything around it, most right where it lands, and burns every monster there.",
+	Icon = EIcons.AbilityPotionToss,
+	Description = "Lob a heart of healing potion at the teammate, monster or defense you aim at, at your own feet to heal yourself, or at the most hurt teammate near you. It smashes in sparkles, heals everyone and everything around it, most right where it lands, and burns every monster there.",
 	Cost = 35,
 	CostStep = 8,
 	Cooldown = 6,

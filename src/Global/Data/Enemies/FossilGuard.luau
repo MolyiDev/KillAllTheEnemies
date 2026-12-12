@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -11,6 +12,8 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "Old bones the Skeleton T-Rex calls up from the ground. While they stand, its shield holds.",
 	ModelName = "Revenant",
+	IndexIcon = EIcons.EnemyFossilGuard,
+	IndexSilhouette = EIcons.EnemyFossilGuardSilhouette,
 	AnimationSet = "MonsterR6",
 	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
@@ -21,7 +24,7 @@ local data: TData.TEnemy = {
 	Glow = Color3.fromRGB(90, 255, 140),
 	CollisionSize = Vector3.new(2.6, 6, 2),
 	Mass = 3,
-	BaseMaxHealth = 187,
+	BaseMaxHealth = 180,
 	BaseDamage = 18,
 	BaseMovementSpeed = 11,
 	Attacks = {

@@ -19,6 +19,8 @@ local data: TData.TEnemy = {
 	Description = "A spider of bone and steel the size of a house. It chops with its blades, pounces and spits web.",
 	IndexTags = { "SLASHES", "POUNCES", "SPITS WEB" },
 	ModelName = "SpiderQueen",
+	IndexIcon = EIcons.EnemySpiderQueen,
+	IndexSilhouette = EIcons.EnemySpiderQueenSilhouette,
 	AnimationSet = "Spider",
 	HasLegIK = true,
 	-- Only its voice at rest here: every other sound of its fight is BossController's (Client/Utils/spiderSounds).
@@ -35,7 +37,7 @@ local data: TData.TEnemy = {
 		{ Ahead = -6.5, Bottom = 3.5, Height = 10, Radius = 5.5 },
 	},
 	Mass = 40,
-	BaseMaxHealth = 8800,
+	BaseMaxHealth = 7450,
 	BaseDamage = 28,
 	BaseMovementSpeed = 14,
 	Attacks = {

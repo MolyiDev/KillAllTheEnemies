@@ -198,8 +198,8 @@ local function slot(
 			frameRound(function()
 				return 1 - 0.91 * math.clamp(held(), 0, 1)
 			end),
-			GunPicture.Build(function()
-				return GunPicture.FromGun(gunId())
+			GunPicture.Gun(function()
+				return GUNS[gunId()]
 			end, {
 				Lean = -Layout.GUN_TILT,
 				Rotation = function()

@@ -222,6 +222,11 @@ Section 8 took four rounds of "no"; every one was answerable before building, fr
 - **Centre everything on the way in**: door, label, hall, and the arrows, which run all the way to the door.
 - **Nothing near a title competes with it** (a neighbour's neon band beside the label was called out).
 - **A body near a door must not go white**: measure a pale block in renders against one in the plaza (section 8).
+- **Far is not hidden**: the results elevator, 700 studs off at z -717, was seen through the PLAY hall's window. A set
+  only one screen uses is stored out of the world in the place and brought in by the client while it shows: the show
+  rooms (`ReplicatedStorage.Models`, cloned), the elevator (`ReplicatedStorage.ResultsElevator`, at the coordinates it
+  was built at, moved into the Workspace by `LobbyEnteringController`'s `Stage.Begin` and back, put as it was, by
+  `Stage.End`).
 - **Removing a thing means the building, the model and its pointers** (the black market: kiosk, zone, its arrow strip).
   Its data elsewhere (a gun rarity of the same name) is not it.
 

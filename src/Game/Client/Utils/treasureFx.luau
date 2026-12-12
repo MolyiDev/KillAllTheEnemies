@@ -1,7 +1,8 @@
--- A treasure body's look (TreasureController, EventsService), in the house look (VFX.md 30, 51) in its loot's own ramp:
--- the light and glints it runs in, the burst of each spill, the jackpot's blast, and its dig: its floor clawed up in
--- puffs and stud chunks (GlobalClient/Utils/brokenFloor) and the way its body is drawn going under (DigFrame). Built in
--- code from the house sprites, no place instance: `Assets/effects/treasure` films it through this module.
+-- A treasure body's look (EventsController.Treasure, EventsService), in the house look (VFX.md 30, 51) in its loot's
+-- own ramp: the light and glints it runs in, the burst of each spill, the jackpot's blast, and its dig: its floor
+-- clawed up in puffs and stud chunks (GlobalClient/Utils/brokenFloor) and the way its body is drawn going under
+-- (DigFrame). Built in code from the house sprites, no place instance: `Assets/effects/treasure` films it through this
+-- module.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)

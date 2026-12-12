@@ -25,6 +25,9 @@ local Tags = {
 	-- Never moved by a blow (EnemyMovementService's Push, Carry, Toss and Slow skip it, as they skip a boss): the
 	-- Cursed Totem.
 	Rooted = jecs.tag(),
+	-- An aim magnet (TEnemy.IsAimMagnet, set at spawn on the server): a straight shot aimed into it goes into it
+	-- (WeaponService's shootMagnet).
+	AimMagnet = jecs.tag(),
 }
 
 for key, component in Tags :: { [string]: jecs.Entity<any> } do

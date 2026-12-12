@@ -20,6 +20,8 @@ local data: TData.TEnemy = {
 	-- Every move but the charge and the dive is a Slam, a word that names none of them.
 	IndexTags = { "BITES", "CHARGES", "DIVES" },
 	ModelName = "TRex",
+	IndexIcon = EIcons.EnemyTRex,
+	IndexSilhouette = EIcons.EnemyTRexSilhouette,
 	AnimationSet = "TRex",
 	-- Only its growl here: every other sound of its fight is BossController's, on its moves (Client/Utils/trexSounds).
 	Sounds = { Group = "Bosses.TRex", Idle = "Idle" },
@@ -40,7 +42,7 @@ local data: TData.TEnemy = {
 		{ Ahead = -18.5, Bottom = 7, Height = 7, Radius = 2.5 },
 	},
 	Mass = 50,
-	BaseMaxHealth = 6600,
+	BaseMaxHealth = 5100,
 	BaseDamage = 30,
 	BaseMovementSpeed = 13,
 	Attacks = {

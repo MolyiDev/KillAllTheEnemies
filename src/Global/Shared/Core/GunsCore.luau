@@ -97,8 +97,9 @@ GunsCore.PIECES = table.freeze({
 })
 
 -- The Gold of each step of the run's weapon upgrades, one step per loadout tier. Every run starts on the first; each
--- buy moves one step on.
-GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1100, 4000 })
+-- buy moves one step on. Set from the Gold a run has made by each step's wave (Balance.md section 9: the Minigun after
+-- the first boss).
+GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1100, 9000 })
 
 -- Step `index` of a ladder, holding `gun`.
 function GunsCore.LadderStep(gun: TData.TGun, index: number): TLadderStep
@@ -162,6 +163,9 @@ GunsCore.Tune = table.freeze({
 	-- A chain (TGun.Chain) strikes its next body this many seconds after the last: each body flashes as the arc
 	-- reaches it, and the whole chain of four jumps is under a quarter second.
 	CHAIN_HOP_SECONDS = 0.05,
+	-- A shot whose aim lands this many studs or less outside an aim magnet's piece (TEnemy.IsAimMagnet) goes into it:
+	-- the client aims at its middle, so this is only the drift between the two sides' clocks.
+	MAGNET_SLACK = 1.5,
 })
 
 -- One leg of a lobbed shot: from `From`, `Start` seconds after the shot, at `Velocity`, falling, for `Seconds`.
@@ -204,6 +208,7 @@ for _, gun in DataCore.Weapons.Every do
 	for _, skin in gun.Skins or {} do
 		local worn = table.clone(gun)
 		worn.ModelName = skin.ModelName
+		worn.Icon = skin.Icon
 		worn.IsPixelArt = skin.IsPixelArt
 		worn.Hands = skin.Hands
 		worn.Barrel = skin.Barrel
@@ -360,6 +365,26 @@ function GunsCore.PelletDirections(
 		local axis = CFrame.fromAxisAngle(aim, turn):VectorToWorldSpace(across)
 		out[pellet] = CFrame.fromAxisAngle(axis, cone):VectorToWorldSpace(aim)
 	end
+end
+
+-- Where the lob LobOnto traces is going: its one stop.
+local lobGoal = Vector3.zero
+
+-- A lob's cast (TLobCast) that meets nothing but LobOnto's goal, as body 1, where the step passes it.
+local function castGoal(from: Vector3, offset: Vector3): (number?, RaycastResult?, number)
+	local length = offset.Magnitude
+	if length < EPSILON then return nil, nil, 0 end
+	local unit = offset / length
+	local along = math.clamp((lobGoal - from):Dot(unit), 0, length)
+	if (from + unit * along - lobGoal).Magnitude > 0.5 then return nil, nil, 0 end
+	return along, nil, 1
+end
+
+-- `gun`'s lob from `origin` onto `target`, round anything in its way: a shot into an aim magnet (TEnemy.IsAimMagnet).
+-- It stops on `target` (Body 1) when it gets there, as every side traces it.
+function GunsCore.LobOnto(gun: TData.TGun, origin: Vector3, target: Vector3): TLobPath
+	lobGoal = target
+	return GunsCore.Lob(gun, origin, target, castGoal)
 end
 
 -- Where a lob on `leg` is `t` seconds into it.
@@ -591,6 +616,27 @@ function GunsCore.AddPieces(bodies: TBodies, feet: Vector3, forward: Vector3, pi
 	end
 
 	return first
+end
+
+-- The middle of a body's `piece` (TEnemy.AimPieces) for a body standing at `feet` facing `forward` (flat unit).
+function GunsCore.PieceMiddle(feet: Vector3, forward: Vector3, piece: TData.TEnemyAimPiece): Vector3
+	return feet + forward * piece.Ahead + Vector3.yAxis * (piece.Bottom + piece.Height * 0.5)
+end
+
+-- Whether `point` is in a body's `piece`, or within `slack` studs of it, as PieceMiddle stands it.
+function GunsCore.InPiece(
+	point: Vector3,
+	feet: Vector3,
+	forward: Vector3,
+	piece: TData.TEnemyAimPiece,
+	slack: number
+): boolean
+	local middle = feet + forward * piece.Ahead
+	local flatX, flatZ = point.X - middle.X, point.Z - middle.Z
+	local reach = piece.Radius + slack
+	if flatX * flatX + flatZ * flatZ > reach * reach then return false end
+	local up = point.Y - middle.Y
+	return up >= piece.Bottom - slack and up <= piece.Bottom + piece.Height + slack
 end
 
 -- The nearest body the ray meets within `length` (each widened by `pad`) and further than `beyond`: its index and

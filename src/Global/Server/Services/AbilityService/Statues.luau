@@ -224,8 +224,9 @@ function Statues.Stand(statue: TStatue)
 		Statues.Remove(statue, false)
 		return
 	end
-	-- Grown with the wave's blows, so a statue stands as long against a late crowd as an early one.
-	local health = (statue.Ability.Health or 1) * field.WaveScale()
+	-- Grown with the wave's blows, so a statue stands as long against a late crowd as an early one, and by its owner's
+	-- DefenseHealth (a Golem Pebble's).
+	local health = (statue.Ability.Health or 1) * field.WaveScale() * (1 + field.Stat(statue.Owner, "DefenseHealth"))
 	statue.Health = health
 	statue.MaxHealth = health
 	statue.WardId = field.PlaceWard(

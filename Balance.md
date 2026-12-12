@@ -402,8 +402,10 @@ hit for one who doesn't.
   about 0.3 s to react, after 0.1 s of ping. The T-Rex's leave 0.29 to 0.37 s.
 - A player standing in a warning is always hit. A move that leads its target (globs, spines, a pounce, the dive) also
   hits one who runs on without looking.
-- No single blow takes more than a player's 100 health at wave 45. A sequence (the Quake, the Impale, the Flurry) may
-  take more from one who stands through all of it.
+- **No single blow downs a player at full health** (`CharacterService.Damage`, the user's, 2026-12-11): it leaves them
+  at 1, so a death always takes two blows. Before, the rule was that no blow took more than 100 at the third boss; at
+  wave 60 the T-Rex's Chomp and Charge deal 101. A sequence (the Quake, the Impale, the Flurry) still downs one who
+  stands through all of it, and the Hot Potato still kills at once (`CharacterService.Kill`).
 - The one exception, the user's: the Spider Queen's web from her line is warned by its flight, so close to her it is
   all but sure to hit (PlanBosses.md, "Making the Spider Queen her own"). Still measured per distance.
 
@@ -411,19 +413,22 @@ hit for one who doesn't.
 makes it (only where it would land on its target, a blade turned onto them, a pounce or glob led), on flat ground, and
 gives per move: the warning at full health and near death, the reaction its worst spot leaves, the share of spots
 dodged at 0.3 and 0.4 s, the share of players hit who run on or stand, and the damage a blow (and the most one move
-deals to a player standing in it) at waves 15, 30 and 45. Try numbers with an overrides file keyed by the attack's
+deals to a player standing in it) at waves 20, 40 and 60. Try numbers with an overrides file keyed by the attack's
 `AnimationName` (`return { Impale = { Radius = 7 } }`) as a third argument. Charges, dives and rings are not measured:
 PlanBosses.md has the T-Rex's.
 
 **The goal-changer** (the T-Rex's guards, the Spider Queen's sacs) asks a solo player for a damage a second to beat it
 in time, and that stays under the starter a player holds by then with no card (the Assault Rifle's boss column at wave
-15, the Minigun's after):
+20, 176, the Minigun's after, 308):
 
-| Boss, wave | Summons | Time | Needed a second, solo (2026-12-02) |
+| Boss, wave | Summons | Time | Needed a second, solo (2026-12-11) |
 | --- | --- | --- | --- |
-| T-Rex, 15 | 4 Fossil Guards | 25 s | 93 |
-| Spider Queen, 30 | 4 Egg Sacs | 20 s, about 7 s of it running between them | 290 |
-| T-Rex, 45 | 4 Fossil Guards | 25 s | 227 |
+| T-Rex, 20 | 4 Fossil Guards (180 each) | 25 s | 111 |
+| Spider Queen, 40 | 4 Egg Sacs (137 each) | 20 s, about 7 s of it running between them | 289 |
+| T-Rex, 60 | 4 Fossil Guards | 25 s | 284 |
+
+With the bosses moved to waves 20, 40 and 60 (section 9) the sacs at 40 asked 371 of the Minigun's 308: they went from
+176 to 137, and the guards from 187 to 180 (the wave 60 shield had asked 295).
 
 Summons take the wave's and the party's health scale (`RoundCore.GetSummonHealthScale`, put on the boss as
 `Components.SummonScale` by `RoundService`), never what a later boss has over it (section 9): a shield asks the same of
@@ -465,16 +470,19 @@ estimate.
 
 ## 9. The run
 
-**The rules**, for one player on the starter guns who takes a card after every wave:
+**The rules**, for one player on the starter guns who takes every card the pod brings (two every 5 waves, section
+"The boss after 20 waves" below):
 
 - **A body is worth more than one bullet.** A Basic Zombie takes 3 or 4 pistol shots in the first waves, and 0.3 to
   0.4 s of the Assault Rifle or the Minigun after. Only the shotgun's blast puts one down at once.
 - **Each gun step comes as the gun held starts to lose the wave.** The Double Barrel after wave 3, the Assault Rifle
-  after wave 9, the Starter Minigun after wave 16, for a player who buys nothing else. Health levels and abilities push
-  each a wave or two later. The first boss is the Assault Rifle's exam, and the Minigun what its Gold goes toward.
-- **A wave grows from seconds to a minute and a half**: about 7 s of fire at wave 1, 26 s at 15, 47 s at 30, 86 s at 45.
+  after wave 9, the Starter Minigun after wave 22 (the first boss's Gold and two waves), for a player who buys nothing
+  else. Health levels and abilities push each a wave or two later. The first boss is the Assault Rifle's exam, and the
+  Minigun what its Gold goes toward.
+- **A wave grows from seconds to over two minutes**: about 6 s of fire at wave 1, 28 s at 15, 39 s at 20 (the Rifle's
+  last), 47 s at 30, 85 s at 45, 132 s at 60.
 - **Each boss lasts longer than the one before**: about 3, 4 and 5 minutes with the free guns, under half of what its
-  15 waves took. A paid gun shortens it, never past about 2 minutes.
+  20 waves took. A paid gun shortens it, never past about 2 minutes.
 - **A blow always counts.** After a blow a player takes no weaker one for 0.35 s (`CharacterService`'s hurt window), so
   a crowd costs its hardest blow a window, not one a body. A harder blow in the window lands for what it is over the
   hardest so far: a Fast Zombie's scratch never shields a player from a Heavy's fist or a boss's bite. (Before, any
@@ -489,35 +497,37 @@ the share of bodies that reached a player who never moved and the health their b
 fight against the way there, for three hands (no damage card, the average, Damage or Fire Rate whenever shown). Last,
 how many blows of each enemy down a player, bare and built.
 
-On 2026-12-02, solo, crits and jackpots counted (the Basic's shots are without a crit):
+On 2026-12-11, solo, crits and jackpots counted (the Basic's shots are without a crit):
 
 | Wave | Bodies | Gun held | Basic: shots, seconds | Wave, seconds | Bought after it |
 | --- | --- | --- | --- | --- | --- |
 | 1 | 6 | Pistol | 3, 0.80 | 6 | |
-| 3 | 14 | Pistol | 4, 1.18 | 19 | Double Barrel |
+| 3 | 14 | Pistol | 4, 1.20 | 19 | Double Barrel |
 | 4 | 18 | Double Barrel | 1, 0 | 9 | |
-| 9 | 38 | Double Barrel | 1, 0 | 24 | Assault Rifle |
-| 10 | 42 | Assault Rifle | 3, 0.28 | 16 | |
-| 15 | 62 | Assault Rifle | 4, 0.40 | 26 | |
-| 16 | 66 | Assault Rifle | 4, 0.39 | 29 | Minigun |
-| 17 | 70 | Minigun | 7, 0.26 | 20 | |
-| 30 | 122 | Minigun | 10, 0.35 | 47 | |
+| 9 | 38 | Double Barrel | 1, 0 | 23 | Assault Rifle |
+| 10 | 42 | Assault Rifle | 4, 0.43 | 18 | |
+| 15 | 62 | Assault Rifle | 4, 0.41 | 28 | |
+| 20 | 82 | Assault Rifle | 5, 0.52 | 39 | |
+| 22 | 90 | Assault Rifle | 5, 0.50 | 42 | Minigun |
+| 23 | 94 | Minigun | 9, 0.33 | 31 | |
+| 30 | 122 | Minigun | 10, 0.36 | 47 | |
 | 45 | 182 | Minigun | 12, 0.39 | 85 | |
+| 60 | 242 | Minigun | 14, 0.43 | 132 | |
 
 | Boss, wave | Health, solo | Gun | Way there | No damage card | Average hand | Damage and Fire Rate first |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-Rex, 15 | 20,460 | Assault Rifle | 6:40 | 3:55 | 3:03 (0.46 of the way) | 2:11 |
-| Spider Queen, 30 | 70,620 | Minigun | 10:21 | 6:34 | 4:00 (0.39) | 3:06 |
-| T-Rex, 45 | 112,860 | Minigun | 18:53 | 10:08 | 4:56 (0.26) | 4:38 |
+| T-Rex, 20 | 19,635 | Assault Rifle | 8:59 | 3:56 | 2:58 (0.33 of the way) | 2:05 |
+| Spider Queen, 40 | 82,673 | Minigun | 18:03 | 7:30 | 3:59 (0.22) | 3:15 |
+| T-Rex, 60 | 131,837 | Minigun | 35:07 | 11:38 | 4:58 (0.14) | 4:58 |
 
-A party of four: 2:34, 3:20 and 4:06 with the average hand, the gun steps after waves 3, 10 and 19. With the average
-hand and a paid gun (the shield seconds kept, the time on the body scaled by the gun's boss column): 2:21 (SCAR) to
-2:36 (Sniper) at wave 15, 2:57 (Machine Gun) and 3:25 (Heavy Sniper) at 30, 3:36 and 4:12 at 45; the Eye Book 1:53 at
-30, 62 s of it on her body (the boss cap's reason).
+A party of four: 2:30, 3:20 and 4:08 with the average hand, the gun steps after waves 3, 10 and 26. The paid guns'
+fights were not timed again: the T-Rex at 20 has about the health it had at 15 (19,635 against 20,460) against the same
+Rifle and about the same cards, so theirs at the first boss stand (2:21 SCAR to 2:36 Sniper); the later bosses have more
+health and the player more cards, measure them before trusting the old 2:57 to 4:12.
 
-Enemy damage, a player's health and its levels, the cards and the wave rewards were measured and left: a bare player
-stands 13 blows of a Basic at wave 1 and 9 at wave 15, 4 and 3 of a boss, and a built one (every health level, the
-average hand's armor) twice that.
+Enemy damage, a player's health and its levels and the wave rewards were left: a bare player stands 13 blows of a
+Basic at wave 1 and 8 at wave 20, 4 and 2 of a boss (never 1, section 8), and a built one (every health level, the
+average hand's armor) about twice that.
 
 ### Crits and jackpots (2026-12-02)
 
@@ -579,6 +589,148 @@ shot and 45 a second, the first monkey takes 4 shots and a big one 12; waves 1 t
 pays 10 (a big one 15, a bomber 12); the gun steps cost 150, 750 and 2,500, the last bought about wave 20; each tier's
 free gun deals 45, 100, 186 and 605 a second; a health level costs 10 more each time, from 10.
 
+### The boss after 20 waves and the pod every 5 (2026-12-11)
+
+The user reached the first boss in 2:22 of play ("it's too little"): its way went from 15 waves to 20
+(`RoundCore.BOSS_EVERY`), and the upgrade pod from a hand a wave, brought every 3 waves, to two hands every 5
+(`UpgradesCore.WAVES_PER_POD`, `HANDS_PER_POD`). Set again in the order above:
+
+- **The cards keep their sum.** Two cards every 5 waves are 0.4 of a card a wave, so a card adds
+  `UpgradesCore.PICK_SCALE` (2.5) times its upgrade's `Value` and every upgrade stops at level 2 (5 or 4 before): a run's
+  cards add up wave for wave to what they did, every upgrade's ceiling is where it was (Damage +50% at Common), and all
+  twenty levels are dealt by about wave 50 (48 before). A potion's effects still add the `Value` itself. `run.luau`
+  counts the cards the same way (`cardsBy`, `cardSum`).
+- **The ladder keeps its waves.** The Rifle's 1,100 still buys it after wave 9; the Minigun went from 4,000 to 9,000 so
+  that the first boss is still the Rifle's: bought after wave 22 (the boss's 487 Gold and two waves), after 21 for a
+  player who completes every event (`TREASURE=1`), never before the boss. At 4,000 it came after wave 17 and the boss
+  at 20 would have been the Minigun's. The Rifle now holds 13 waves, its last ones about 40 s each and half the bodies
+  reaching a player who never moves: the hardest stretch of the way, before the boss pays for the next gun.
+- **The bosses keep their minutes.** The T-Rex went from 6,600 to 5,100 (its health at 20 is about what it had at 15),
+  the Spider Queen from 8,800 to 7,450 and `LATER_BOSS_HEALTH` from 1.5 to 1.62: 2:58, 3:59 and 4:58 with the average
+  hand. Their summons, section 8.
+- **A blow never downs a player at full health** (section 8): the third boss's Chomp reached 101 at wave 60.
+- **A boss's wave pays 80 Gems** (60 before): a boss every 20 waves keeps a run's 10 Gems a wave.
+- **The way there**: 8:59 solo in the model (it was 5:40), 6:27 for four. The model's player stands still and plays no
+  skip: the user's 2:22 was about 0.4 of the model's 5:40, so expect about 3:45 now.
+
+The events' bodies, on a boss summon's scale (`run.luau`'s last table), against the gun the wave is fought with and the
+average hand: a Dirt Mound 1.7 to 2.6 s (its data says about 2), a Meteor Crystal 2.0 to 3.2 s (2.5), the Cursed Totem
+8.8 to 13.9 s (10), a Gold Zombie 2.9 to 4.6 s, a Gem Zombie 4.4 to 6.9 s. The long end of each is waves 16 to 22, the
+Rifle's last; the short end the Minigun's first. Left as they are: the spread is the gun steps', and every body scales
+alike.
+
+What the events pay: each pays about the Gold Zombie's jackpot (0.7 of the party's wave) and some Gems, so the table
+below stands for all of them. Two did not: **the treasure hunt's coins** were a Basic's kill Gold each (about 8 a mound),
+on top of its chests, so a solo hunt at wave 10 paid about 290 against the 175 of every other event. Its coins now pay
+`COIN_SHARE` (35%) of the jackpot over the mounds a hunt is expected to dig (a chest a player hidden among them at
+random), and its chests the rest. **The Crystal Siege** pays 0.35 to 2 jackpots by the souls each player took (its top
+step only to whoever earned it): left. The hunt's time went from 90 s to 60 (the user's).
+
+**One thing at a time**: no event starts while the pod is out or due, and a pod due waits for the event running
+(before, only the Drill, the Hot Potato, the Boulder Run, the Crusher and the Siege held it). An event that comes due
+under the pod starts once it has gone. **Then a quiet** (2026-12-12): neither comes for 12 s after the other ends, and
+events start at least 45 s apart from the last one's end, however fast the waves are skipped.
+
+**The Crystal Siege** (2026-12-12; a solo player at wave 12 was overrun manning its one turret): always at least 4
+turrets, each standing still; its gun kills the toughest body of the wave's draw at the rush's toughest in one shot (it
+dealt 40 times the wave's scale), an empty turret fires at a manned one's pace (half before), the whole crowd goes for
+the crystal and no player (pull 0, 0.08 before), and a gunner takes no blow. What it can cost is the event, never a
+life.
+
+**Then it could not be lost** (the user, the same day: every empty turret aimed for itself, so the siege was won with
+nobody on one, and manned it was "almost zero chance to lose"). Each turret fires about 12 one-shot kills a second
+against a rush of at most 2 a second, and an empty turret's slice covered two thirds of its neighbour's. Now **each
+player holds a side**: the turret they man, else the one dealt to them, silent until they man one; a held side raises
+the heavy rush (`HELD_EVERY_FIRST` 1.3 s to `HELD_EVERY_LAST` 0.5, at most 10), every other turret fires on its own
+only at its own rush and its own quarter's crowd. The wave's crowd bites the crystal for a tenth (`CROWD_BITE`), so the
+rush is what breaks it and the crowd only takes the gunner's time; the crystal is 1,600 times the wave's damage scale,
+as much again for each player past the first (each brings a held side). `tools/lune/siege.luau` models one held side
+(the rush, a wave's crowd at the dome as it drops and the next 20 s on, the gun's pierce and splash, and a body inside
+`AIM_MIN` biting to the end) against gunners taking 0.55 / 0.35 / 0.22 s to bring the crosshair onto a new body
+(less in a sweep). Health left, median (broken):
+
+| Wave | Nobody on it | Slow (0.55 s) | Fair (0.35 s) | Quick (0.22 s) |
+| --- | --- | --- | --- | --- |
+| 6 | broken at 26 s | 44% (6%) | 100% | 100% |
+| 12 | broken at 25 s | 0% (81%) | 80% | 100% |
+| 20 | broken at 24 s | broken | 39% (7%) | 100% |
+| 30 | broken at 22 s | broken | 0% (84%) | 67% |
+
+Before (every side's rush 1.5 s to 0.5, at most 8), with no crowd a slow gunner kept 83% at wave 12 and a fair one all of it. The late
+waves are hard because the crowd grows 4 a wave and every one of it takes the gunner's time; two waves' crowd (waves
+skipped) makes wave 20 a loss for a fair gunner as well. That and the gunners' times are the model's guesses: check it
+in play.
+
+**Then every gun turned all the way round** (the user, the same day: bodies got behind a turret, into the ring inside
+it, and nothing could shoot them), and the table above went to 95% or more for every gunner at every wave: what broke it
+was a body inside `AIM_MIN`, which was now in reach. Faster and bigger rushes did not bring it back (a slow gunner
+kept 65% against ten a second): the gun's pierce 3 and 3-stud burst cleared a line of the rush in one shot, and any
+burst at all (1 stud) flattened the waves again. So its gun hits **one body a shot** (pierce 1, no burst; still one
+shot a kill), the held side's rush is 0.8 s to 0.2 s, at most 30, the crowd bites for 30% (it grows 4 a wave, so later
+waves are harder) and the crystal is 1,100 times the wave's damage scale. The user asked for it "like before 360
+turrets": a slow gunner matches; the gap between gunners is steeper than before (a fair gunner losing at wave 30 makes a
+slow one lose from wave 6), so a fair one keeps more late.
+
+| Wave | Nobody on it | Slow (0.55 s) | Fair (0.35 s) | Quick (0.22 s) |
+| --- | --- | --- | --- | --- |
+| 6 | broken at 16 s | 69% | 99% | 100% |
+| 12 | broken at 15 s | 28% (17%) | 99% | 100% |
+| 20 | broken at 13 s | broken (98%) | 93% | 100% |
+| 30 | broken at 12 s | broken | 57% | 99% |
+
+**Then the waves waited for it** (the user, the same day: "a lot of waves went through because of that event"): no wave
+is skipped and none opens while it stands (`RoundService.HoldWaves`), so the second wave's crowd the model brought in 20 s
+on never comes (`NEXT_WAVE=1` brings it back). Without it a slow gunner kept 70% at wave 12; to keep it "like before 360
+turrets" the held side's rush is 0.75 s to 0.16 s and the crowd bites for 70% (health stays 1,100):
+
+| Wave | Nobody on it | Slow (0.55 s) | Fair (0.35 s) | Quick (0.22 s) |
+| --- | --- | --- | --- | --- |
+| 6 | broken at 14 s | 54% | 99% | 100% |
+| 12 | broken at 12 s | 44% (1%) | 98% | 100% |
+| 20 | broken at 10 s | 11% (27%) | 93% | 100% |
+| 30 | broken at 9 s | broken (99%) | 70% | 98% |
+
+A slow gunner keeps more at waves 12 and 20 than the table before and a fair one more at 30: a rush hard enough to break
+it for them there broke it at wave 6 too (the rush's rate is the same at every wave; only the crowd and its health
+grow with the wave).
+
+**Then the rush became a swarm** (the user, the same day: "it should feel like a swarm, hitting the 200 count or
+more"): packs of 3 topping each slice up to its most, a held side's 40 rising to 110, every other's 35 to 60 (the cap
+holds the rest). Bodies at the crystal bite only so many at once (the model's `BITE_ROOM`, 14 on a held side: two
+ranks round its third of the plinth). A swarm rising faster than a gunner shoots buries a slow and a fair one alike
+(both kept about 50%: a pack every 0.5 s to 0.25 s), so the held side's packs come every 0.9 s down to 0.32 s,
+between their rates, and each of its bites lands 12% (`RUSH_BITE`); a side nobody holds bites for nothing (its turret
+fires every 0.2 s, crowd first, so its swarm stands). Health left, median (broken), and the held side's swarm at its
+most:
+
+| Wave | Nobody on it | Slow (0.55 s) | Fair (0.35 s) | Quick (0.22 s) |
+| --- | --- | --- | --- | --- |
+| 6 | broken at 29 s | 54%, 82 standing | 85%, 39 | 100%, 19 |
+| 12 | broken at 19 s | 43%, 85 | 84%, 38 | 100%, 20 |
+| 20 | broken at 17 s | 26%, 91 | 78%, 36 | 100%, 19 |
+| 30 | broken at 16 s | 7% (11%), 101 | 60%, 35 | 96%, 19 |
+
+A slow gunner now loses mostly late; nobody on the turret still breaks it in the first half.
+
+**Then the swarm rose far off and took more shots** (the user, the same day: "the zombies spawn too close to the
+turrets ... make them have more life to get more closer but still make them spawn further away"): 70 to 95 studs out
+(40 to 56 before), each taking 2 to 3 of the turret's shots (one before; the gun is now set to one-shot the wave's
+crowd, not the rush). With the old pace every gunner was buried (a quick one kept 72% at wave 30 with 84 standing),
+so the held side's packs come every 1.4 s down to 0.5 s and each bite lands 16%. The model holds a body under the
+crosshair until it falls, a shot every 0.085 s:
+
+| Wave | Nobody on it | Slow (0.55 s) | Fair (0.35 s) | Quick (0.22 s) |
+| --- | --- | --- | --- | --- |
+| 6 | broken at 28 s | 62%, 58 standing | 83%, 43 | 95%, 33 |
+| 12 | broken at 19 s | 58%, 58 | 77%, 44 | 94%, 33 |
+| 20 | broken at 17 s | 40%, 58 | 74%, 43 | 93%, 32 |
+| 30 | broken at 16 s | broken (54%), 57 | 58%, 42 | 91%, 31 |
+
+**What it pays** (the user, the same day: no coins flying in during it, the rush charging the ultimate): no kill pays
+while it stands; each is a soul, and the Gold the wave's bodies would have paid is a pot split by souls at its end, on
+top of the steps' jackpot shares, the steps past Gold each a chest with a relic of its rarity (Architecture.md, the
+Crystal Siege). Played: 358 kills put 1,334 Gold in the pot of a solo siege at wave 8, paid at its end.
+
 ### The treasure bodies (2026-12-10)
 
 `RoundCore.GetTreasurePot` is the pot for the party in the run as it comes on; the kill splits it by each player's
@@ -590,10 +742,13 @@ boss wave) at its odds' average (a Gem Zombie one in four from wave 6):
 
 | | Solo | Solo, every one killed | Four | Four, every one killed |
 | --- | --- | --- | --- | --- |
-| Double Barrel, Rifle, Minigun after waves | 3, 9, 16 | 3, 8, 16 | 3, 10, 19 | 3, 9, 18 |
-| T-Rex (wave 15) fought with | Rifle, 3:03 | Rifle, 3:03 | Rifle, 2:34 | Rifle, 2:34 |
+| Double Barrel, Rifle, Minigun after waves | 3, 9, 22 | 3, 8, 21 | 3, 10, 26 | 3, 9, 24 |
+| T-Rex (wave 20) fought with | Rifle, 2:58 | Rifle, 2:58 | Rifle, 2:30 | Rifle, 2:30 |
 | Gold to wave 30 (a player) | 20,767 | +2,868 (+14%) | 14,075 | +2,015 (+14%) |
-| Gems to wave 30 (a player) | 288 | +46 (+16%) | 288 | +46 |
+| Gems to wave 30 (a player) | 254 | +46 (+18%) | 254 | +46 |
+
+(Measured again 2026-12-11 with the boss at 20 and the Minigun at 9,000; before it, 3, 9, 16 solo and the T-Rex at 15.
+The Gems to 30 hold one boss's 80 where they held two of 60: `BOSS_ROUND_GEMS` keeps a run's 10 Gems a wave.)
 
 - **Gold is 0.7 of the party's wave** (`TREASURE_GOLD_WAVES`): its bodies at 3 Gold (with `KILL_GOLD_PER_ROUND`) and a
   clear a player, rounded to 5 (solo 70 at wave 4, 155 at 9, 265 at 14, 710 at 29; four players 220, 460, 755, 1,950).
@@ -619,7 +774,18 @@ chest (PlanEvents.md section 12). What it costs is time and health: about 10 s o
 break (900 health on a boss summon's scale: 2,115 at wave 10 solo against the Rifle's ~236 a second on a boss with the
 average hand, 4,700 at wave 29 against the Minigun's ~530), while its monsters (1.6 times the wave's health, 1.4 its
 damage, 1.15 its speed) press in two a raise. Its landing hurts 24 times the wave's damage scale (about a Heavy's fist)
-inside its warning. Not in `run.luau`: it is a fight, not a payout. Numbers in `EventsService/Totem`'s `Tune`.
+inside its warning. Not in `run.luau`: it is a fight, not a payout. Numbers in `EventsService/Kinds/Totem`'s `Tune`.
+
+### The Gem Drill (2026-12-11)
+
+**It pays what the shower does, to everyone at once**: the Gold Zombie's jackpot for the wave and party and 60% of a Gem
+Zombie's in Gems (`RoundCore.GetTreasurePot`), over four veins (20%, 20%, 20%, then 40% at the bottom), every player paid
+an even part of each vein (the shower and the hunt pay whoever mined or dug: a drill is defended by the party). Broken or
+recalled, what it paid is kept and the rest is lost. What it costs is the fight round it: its noise draws the crowd
+(pull 0.45: a monster up to about twice as far from it as from a player goes for it), and its health is 800 times the
+wave's damage scale, half again a player past the first (about a hundred bites of a Basic; a crowd of ten on it breaks
+it in about ten seconds). Unbitten it digs 42 s; bitten it digs at 40%. Not playtested: the pull and the health are the
+numbers to tune first. Numbers in `EventsService/Kinds/Drill`'s `Tune`.
 
 ### What the tool does not show
 

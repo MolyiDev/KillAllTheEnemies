@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,6 +7,7 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.FoamCannon,
 	Kind = "FoamCannon",
 	Name = "Foam Cannon",
+	Icon = EIcons.AbilityFoamCannon,
 	Description = "Spray a cone of foam that locks enemies in place. Foamed enemies take more damage.",
 	Cost = 50,
 	CostStep = 6,

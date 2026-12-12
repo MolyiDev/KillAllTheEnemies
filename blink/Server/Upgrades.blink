@@ -3,8 +3,8 @@ import "../Types/Player.blink"
 import "../Types/Vec.blink"
 
 -- The run upgrades (Game/Server/Services/UpgradesService): every few waves a pod lands among the players with the hands
--- each is owed, three cards a hand, one picked at its faces. Its times are UpgradesCore's, so only where and when it
--- lands is sent.
+-- each is owed, three cards a hand, one picked at its faces. Its beats are UpgradesCore's, so only where and when it
+-- lands, how long each player's picks are hot and when its time is up are sent.
 
 -- A card: the upgrade, the level a pick takes it to (1 is a NEW one) and its ERarities as dealt (a hot pod shows and
 -- gives one higher, UpgradesCore.RarityAt). What it adds is worked out from those on both sides (UpgradesCore.Amount).
@@ -23,13 +23,15 @@ struct Hand {
 	IsReroll: boolean,
 }
 
--- To everybody, as the pod is called, and to a player who comes in while it is out: (where it lands, on the floor; the
--- way its first face looks, in rad; game seconds before it lands, negative once it has.)
+-- To each player, as the pod is called, and to a player who comes in while it is out: (where it lands, on the floor;
+-- the way its first face looks, in rad; game seconds before it lands, negative once it has; game seconds from its
+-- landing their own picks are hot, the walk to it counted (UpgradesService); game seconds from its landing to the rest
+-- being picked.)
 event PodCalled {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Vec.Type, f32, f32)
+	data: (Vec.Type, f32, f32, f32, f32)
 }
 
 -- To everybody: the pod takes off, every hand on it picked or taken back.

@@ -10,7 +10,6 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
-local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
@@ -70,7 +69,6 @@ function Abilities.New(range: Types.TRangeState): AbilityColumn.TState
 		ClassId = source(class.Id),
 		-- Nothing is paid for here: every card reads FREE.
 		Gold = source(0),
-		Avatar = source(nil :: Model?),
 		Abilities = cards,
 		Ultimate = {
 			Slot = #cards + 1,
@@ -138,16 +136,6 @@ function Abilities.Update(column: AbilityColumn.TState, now: number, gameNow: nu
 	mirrorStamp(ultimate.DeniedAt, slot.DeniedAt, now, stir)
 	-- A full meter breathes for as long as it waits.
 	if ultimate.IsReady() then column.Breath(now) end
-end
-
--- The Decoy's card draws the avatar in the doll's pose, once its clothes and hats are on it. Yields.
-function Abilities.CopyAvatar(column: AbilityColumn.TState, character: Model)
-	if column.Avatar() then return end
-	local player = Players.LocalPlayer
-	if not player:HasAppearanceLoaded() then player.CharacterAppearanceLoaded:Wait() end
-	if player.Character ~= character then return end
-	local copy = AbilityPicture.Doll(character)
-	if copy then column.Avatar(copy) end
 end
 
 -- The column, in the range's design frame, sliding in from the right as the strip rises and out as it drops, and moved

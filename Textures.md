@@ -10,9 +10,10 @@ The enemy painters, models and briefs named below live in `../BeACastleLord/Asse
 `../BeACastleLord/Assets/models/Drops/Runes/`.
 
 **Every model is pixelated** (the user's rule, 2026-12-10; Models.md's header): painted in sharp pixels, uploaded at its
-own size, sampled `Pixelated` in the game. Section 4's last seven sub-headings (the Wooden Chest's and the Cursed Totem's
-variants, the meteor's crystal, the meteor, the Rare Chest, the upgrade pod, the Epic Chest) are the method for a model
-not built on the pixel grid.
+own size, sampled `Pixelated` in the game. Section 4's last fifteen sub-headings (the Wooden Chest's and the Cursed
+Totem's variants, the meteor's crystal, the meteor, the Rare Chest, the upgrade pod, the Epic Chest, the Legendary Chest,
+the Gem Drill, the relics, the Crusher, the Boulder Run's boulder, the Crystal Siege, the Hot Potato's bomb, the
+Spider Queen's variant) are the method for a model not built on the pixel grid.
 
 **Rule zero: measure before painting.** Every number here came out of the `.bbmodel` files with a script (section 5).
 A palette guessed by eye was rejected ("nowhere near the other models"); the one painted from these numbers passed. A
@@ -373,6 +374,15 @@ model) on the Wooden Chest's box, the loot painted by the Wooden Chest's own pai
   edges, a gold pixel where they cross, the swell of each diamond a tone lighter. Brightest on the stave over the heap.
 - **No shadow from another bone's piece** (the totem's rule again): the seal's wings lie over the body's band and
   leave with the lid.
+- **A crown's facets are toned by their place round it from the light** (`CROWN`: 3 on the one the light is most
+  on, then 4, 5, 6 round to the one behind it, 5 there on an eight-sided cut): by how much light each gets, two
+  neighbours of an eight-sided cut came out the same tone.
+- **A ridge is painted by its two faces, not a line** (`paint_ray`, `paint_feather`, in the looks not picked:
+  `RareChest/versions/round2_looks/rare.py`): steel 1 on the face toward the light and 3 on the other, enamel 2 and 5,
+  the point itself tone 0. Fanned feathers are then a light stripe on a dark one each, and read as lying over each
+  other.
+- **A raised rim is one picture round its field** (`paint_rim`, there too: lit where its outline looks up or left, in
+  shade where it looks down or right), and the enamel inside it is tone 4, so the crystal on it is the light one.
 - **A preview's halo wears the map's own colours** (`views.py`: the colour map times the glow map), so a violet
   crystal and a gold heap each glow their own colour.
 - Ramps: walnut `#c9a084 #a88068 #8a6450 #70503f #5a3e33 #46302a #332220 #231718`, the enamel
@@ -432,10 +442,21 @@ in the Cursed Totem's bone and its crystals the meteor crystal's own prisms and 
   the crystal's deep tone, then its pale one at the seam. Only one of the two cuts gets the palest row (the body's):
   with both it was a white bar two pixels thick. The band's face along the seam (the body's top round the mouth, the
   lid's underside) carries one lit row on its outer edge, so the open chest keeps its line of light.
-- **A face is painted where it is flat and modelled where it stands out**: the skull's sockets are pixels on the brain
-  case (dark, darkest in the row under the brow, lit in three steps out from the crystal: the totem's `paint_dark`
-  by hand), its nose a mark of three rows on the muzzle; its brow, its crystals, its teeth and its horns are blocks.
-  A socket as a dark slab a hair proud of the face would have been eight sliver faces a socket.
+- **The lock is a great cut stone in talons of bone** (round 2's pick, `Talons`: `paint_jewel` on the stone,
+  the totem's `paint_horn` on the talons, `paint_bone` on the plate). The next four lines are from the bench's skulls
+  (`LOCKS`), which the chest does not wear.
+- **A hollow of a face is a hollow of the model, and the paint is its dark** (round 2, `hollow`): the skull's sockets
+  and its mouth are stretches set back (Models.md 82), painted the socket's dark, darkest in the row under their own
+  top edge. Round 1 painted them on a flat face and the lock was sent back.
+- **A small crystal lights two pixels of its socket, no more** (`hollow`: a deep tone to 2.1 pixels, a mid one to
+  1.1). At the totem's three steps to 3.3 a socket seven pixels across was pink edge to edge: the bright rectangle
+  again, and the crystal lost in it.
+- **A mark that lies over several faces is painted from the piece's own numbers** (`nose_hole`: the bridge's foot, the
+  cheekbones, the muzzle's slope), not stamped on one. Each face's picture is centred on its own width, so the mark
+  is an even number of pixels across on one and an odd number on the next: give it widths that step either way. A
+  spine in a nose hole five pixels across was two legs.
+- **A great stone is never the deep tones** (`paint_jewel`: tones 3 to 5 by where a facet looks, a table of tone 2 with
+  the glint): with 6 on its lower facets a stone the size of a mouth went dull, the light of it gone.
 - **A brow is lighter than the forehead over it and ends in a dark row**: one tone with the face, it was lost.
 - **A second pale material does the Rare Chest's steel's job** (bone on pink and ebony): the frame stays the
   rarity's colour and quiet, the bone carries the shapes. Hinges, lugs and the staple stay steel, a tone apart, so a
@@ -450,6 +471,544 @@ in the Cursed Totem's bone and its crystals the meteor crystal's own prisms and 
   `#ffffff #ffd6ea #ffa3cf #ff6fb5 #f0479c #cc2c84 #9c1c6c #6c1454`, velvet as the Gold lights it
   `#ffe0ec #ffb3cf #f284b0 #d95f96 #b5437c #8c2f62 #651f49 #431433`, a socket as its crystal lights it
   `#c22a70 #8f1c58 #621344 #400e33 #2a0b26`; bone and ivory are the totem's, steel the Wooden Chest's iron.
+
+### Gold, royal enamel, set Gems and a keyhole alight (the Legendary Chest, 2026-12-11)
+
+`Assets/models/Events/LegendaryChest/legend.py` (Models.md section 83): the Rare Chest's method on the same box, every
+frame in gold, the walls and the lid in blue enamel, its Gems the heap's own cut and paint.
+
+- **Gold is warm all the way down its ramp, and polished a tone up** (`Picture.gilt`): with a pale second tone
+  (`#ffdf70`) and an orange wall (`#e89e22`) a renderer's shade turned the frames khaki. Walls wear tone 2, which is
+  `Theme.Palette.Gold` itself.
+- **Enamel is a tone a facet and one row of gloss**: a stave's upper edge a tone up, a broken row of light two pixels
+  under it, nothing else. Where two panels of a wall meet, a belt of gold three rows tall (lit, plain, in shade).
+- **A stone let into a strap is a long pill, four by six**, its upper left pixel the glint. A lozenge five pixels
+  across was a first-aid cross (section 4's rule on plus signs again), and the pill with two pixels of shade under it
+  was a keyhole.
+- **A small Gem set in a band is two pixels a side in the Gem's own ramp** (`jewel`: the steel rivet's stamp), so it
+  is alight in the glow map. A row of them every eight pixels reads as a jewelled band at 60 studs.
+- **A keyhole alight is painted on its plate in the light's own ramp** (`KEYHOLE`, five by nine: a round hole over a
+  slot that widens down): its middle white, its edge the gold of what is inside, round it one pixel of deep light,
+  then one of gold a tone down. As blocks a hair proud of the plate it was 22 triangles and no sharper. A well drawn
+  round it (a ring a pixel wide on a face fourteen across) was blots.
+- **A wall's bow can be paint** (`paint_body`): each panel's upper half a tone lighter than its lower, by the pixel's
+  own height. The bow itself was one pixel deep.
+- **A sun's rays go only along the axes and the diagonals** (`sunburst`, eight): at sixteen, the ones between were
+  scratches. A ray lying along the foot of a rising sun made it a stepped hill, so rays start three pixels up.
+- **A picture worked across several faces is drawn from each pixel's own place** (`paint_velvet`: along the lining's
+  own corners, so a beam runs on from one stave to the next). The beams start round where the lock lies once the lid
+  is up: a second sun in the lining's middle sat half under the lock and was two suns.
+- **A beam is a wedge, never a line**: four pixels across at its root, one tone, its last six pixels a tone deeper.
+  A lit core inside a darker edge was noise at this size.
+- **A foot that runs to a point takes one tone a face** (`paint_foot`): a lit row along a slope's top was a staircase.
+- Ramps: gold `#fff3a8 #ffdc4e #ffc13b #f09c14 #cc7410 #a0500e #733610 #4a2210`, enamel
+  `#b4d2ff #74a6ff #3f7cf2 #2a5cd6 #2147b0 #1a358c #142666 #0e1944`, velvet as the Gold lights it
+  `#dfe8ff #b3c6ff #8aa2f2 #6a80dc #5062be #3c489a #2a3274 #1c2050`, the light in the keyhole
+  `#ffffff #fff6c4 #ffe680 #ffcb2e #f5a218 #d57a12 #a8560f #7a3a10`; steel is the Wooden Chest's iron, the Gems and the
+  beams' thread its Gem and its Gold.
+
+### Safety yellow, a spiral that turns and tanks that fill (the Gem Drill, 2026-12-11)
+
+`Assets/models/Events/GemDrill/drill.py` (Models.md section 84): the upgrade pod's method on a rig whose parts turn
+and slide, its colours the drill of Parts' (`gemDrillPieces.Palette`).
+
+- **Colour says what a part does**: yellow on what works (the housing, the motor, the legs' arms), navy on what
+  carries it (the skid, the posts, the gantry, the feet), bright steel on what turns or slides (the string, the bit,
+  the rams, the pins, the flywheel), the Gems' cyan in the tanks alone. Hazard goes on navy, never on the yellow (it
+  is the same yellow): the skid's walls, the crown, a foot's toe.
+- **A spiral on an eight-sided rod is a slant that starts three pixels on at each side** (`paint_string`: `j + i +
+  3 * side`, a dark band of 3 in 12 with a lit row under it): the eight sides are 24 pixels round, two turns of 12,
+  so the line runs on from side to side and closes. It is what makes a string read as turning, from any side.
+- **A cell alight is the light's own colour** (`paint_vein`: tone 3 on its front, 4 and 5 on its sides, one lit
+  column for the glass): the game's glow is the map times its mask, so a cell in the pale tones came out white (the
+  crystal's lesson a third time). The band between two cells is navy, dark whatever the cell's `Color`.
+- **A flash is the paint in the glow map** (`SHINE["yellow"]`, half on every tone): a tint only darkens, so what
+  must go white for a frame is lit, its strength 0 the rest of the time.
+- **A groove that heats is painted cooled, in a dark warm tone, never near black** (`flute`: `#331a17`): the glow is
+  times the map, and a black groove takes a strength of 18 to show (Models.md 18).
+- **A mark over a face is drawn after its tones** (`p.mark` writes another ramp's pixels last): a wheel's face marked
+  navy all over lost its spokes and hub. Work out each shape's pixels first and mark only what is left.
+- **A wheel's own shapes show it turning**: four spokes on the diagonals were an X on a sign; four holes round a hub
+  are a flywheel. A yellow weight between two of the holes (so the turn could be read) was sent back as "orange in
+  the flywheel": a mark with a job only its maker knows is a paint mistake. A wheel is an odd number of pixels
+  across, so its hub has a middle pixel.
+- **A band goes round every side of its piece** (the crown's hazard), and **a left and a right piece are one
+  painting turned over** (`PAIRED`, `place_mirrors`: the model's shadows fall one way, so two pieces painted each by
+  itself are not a mirror pair; the right one's corners go on the left one's place on the map, across reversed).
+- **A bolt's head is four pixels across**: a lit ring, a dark middle, its lower and right edge a tone down. At two
+  pixels it was a speck with the model's own shadow round it. A pin whose head stands a hair proud is this, painted on
+  the lug (`paint_lug`: placed from the pin's own numbers in the lug's frame, not from the picture's middle).
+- **A ring's top is painted from the piece's own numbers** (`deck`, `tread`: `p.z` from the hole): counted off the
+  picture's outline (`over`), the slanted cuts between a ring's pieces were drawn as edges, a dark line along each.
+- **A bit is quiet steel with a few slanted flutes** (2 pixels of 7), its cutting edge the top row of each tier, its
+  lips (what looks up) the lightest thing on it: they are the thread from above.
+- Ramps: yellow `#fff3b0 #ffdc5e #fbc13a #eca828 #d0861c #aa6418 #7c4514 #522c12` (tone 3 is `Palette.Body`), the
+  Gems' light `#ffffff #d2f6ff #96e6ff #50cdff #2aa2ea #2278c8 #1f549c #1b3870` (tone 3 is `Palette.Gem`), a flute
+  cooled `#4a2a22 #331a17 #22100f`; navy and glass are the upgrade pod's, steel the Wooden Chest's iron.
+
+### Thirty-three small things at 8 pixels a stud, an icon each (the relics, 2026-12-11)
+
+`Assets/models/Relics/relics.py` on `relickit.py` (Models.md section 85): the totem's `Picture` on props 14 to 23
+pixels across, a painter a piece, each relic on a map of its own. Round 3, not shown in the game yet.
+
+- **At this size a face holds ONE mark, drawn by hand** (a grin 7 x 7, the coin's skull, a rune 5 x 8, a cross 3 x 5):
+  what was worked out by rule over a face (a zigzag down a horn's side, rings of folds across a wing's skin, chevrons
+  over a scale) came out as mould, dither and camouflage, each in turn. A rule is for rows and edges: a lit top row, a
+  band at a height, a rim counted off the outline.
+- **A flat cut to a shape is lit by its outline** (`sprite`: its upper and left edge a tone up, its lower and right a
+  tone down): a boot's side, a fang, a heart's face, a fin. It is a sprite standing in the model.
+- **Glass is its own pale ramp with the liquid marked on it by height** (`glass`): the liquid's wall tone under the
+  level, a lighter row at its top, one glint column on the walls that face out (`base == 3`), the underside the
+  liquid's deep tone. A glint on every facet was stripes.
+- **A bullet's shine is one column on the one facet toward the light** (front left: `nl[0] < -0.3 and nl[2] > 0.3`): a
+  lit column a facet was a checkerboard round the case.
+- **What glows is a ramp of its own with a white heart** (`spark_ramp`: the colour itself on tone 3, white on tone
+  0), marked onto a plain material where the glow is paint (a grin, a rune, a bolt in a horn's mouth, eyes), so the
+  glow map is alight only there. A faint one (`FAINT`) for what is not the tell: a heart's pulse, sand, a cross.
+- **Light on what holds it is marked in the light's deep tones** (a lantern's floor and the inner sides of its posts
+  in the wisp's tones 5 and 6, wax under a flame in its tone 1): it is what says the flame is IN the lantern.
+- **A fume lies on a rock, never under it** (`p.gap` to the crystals, on faces that do not look down): by distance
+  alone the lump's whole underside was alight.
+- **A scale is not a gem**: a hexagon with bevels and lit edges all round was an emerald, chevrons of growth over many
+  small facets a leaf. It is two flats off a keel (`scute`), a dark rim, one ring of growth inside it, and a keel of
+  knobs (a dark pixel every third row down a lit column), matte.
+- **A dark animal on a dark slot needs its light parts placed**: the beetle's shell is near black, so the fire is
+  where the outline is (a belly wider than the shell all round, the split down its back, its eyes).
+- **A thing that is turned over is never darkest underneath** (`tone_for`: what looks down stops at tone 6, a slope
+  under at 5): a relic flies and spins.
+- Ramps are made round one colour (`tones_of(base, cool, warm)`: the colour is its wall, three tones lighter toward a
+  warm hue, four darker toward a cool one) where no kit ramp fits; bone, ivory, wood, steel, gold, the Gems', fire and
+  the wisp's cyan are the kits' own.
+- **Round 2** (the user's quality pass, Models.md 85): **a mark on a flat that stands is upright on both its sides**
+  (`turned`: a coin's skull was on its head on its back, because a flat's rows follow its piece and the way it looks);
+  **laces are a lace's row and a dark eyelet at each end of it, every other row**, on the face that looks along the
+  foot; **a feather's barbs are one lighter slant in three, a shadow two pixels wide beside the quill, and the frost a
+  rim counted off the outer edge only**; **a petal is a dark rib down its middle, light edges, and the heart's own deep
+  tone where it is within two pixels of the heart**; **a label or a tag is a pale plate with ONE small mark** (a jar's
+  label with a face on it over the liquid's line read as a rabbit: it went); **a bare underside gets a foot ring** (a
+  tone down inside a rim a pixel wide), done by the build for any painter that left it one tone.
+- **Round 3**: **a flat whose top edge slopes takes no lit row** (the boot's side: a staircase of lit pixels each
+  cut to a triangle by the edge read as broken faces; the instep over it is the light), and **a mark by a sloping
+  edge keeps only its whole pixels** (`p.over > 0`: a patch's stitches); **a strap laid over a strap is a tone up**
+  with its holes the darkest tone; **a name tag is brass with one dark line across its middle**, lit on its upper
+  left edge; **stitches are one dashed row a tone down under the top edge** (a row under both edges in a lighter
+  tone was battlements on a strap five pixels tall).
+
+### A machine seen from under it: a sole that heats, a gauge in greys, a button in its own red (the Crusher, 2026-12-11)
+
+`Assets/models/Events/Crusher/crusher.py` (Models.md section 86): the Gem Drill's method on a press that hovers 21
+studs over the floor, its colours the press of Parts' (`crusherPieces.Palette`). Round 1, not shown in the game yet.
+
+- **What looks down is painted to be looked at** (`paint_hull`'s chin, `paint_plate`'s bevel, `paint_cap`'s underside):
+  the kit's tone for a face that looks down is its darkest, and here those faces are the ones a player sees. The chin
+  is a wall's tone with its LOWER edge lit; the plate's lower bevel is a tone under its band, not three; the cap's
+  underside is the red two tones down, dark only round the stem.
+- **A big flat is counted out from the model's middle, in the piece's own numbers** (`grid`): the plate is four
+  quarters, each 110 x 110 pixels of its own frame, and a mark is where its two numbers say (a seam at 51 to 54, a
+  bolt 4 in from a tile's corner), so four quarters are one picture and the marks meet across the cuts.
+- **A sole that heats is tiles and seams** (`sole`; the upgrade pod's shield): sixteen iron tiles, each lit on the two
+  edges toward the middle and in shade on the two away from it, a bolt in each corner; the seams four pixels wide in
+  the cooled tone, a hotter line down their middle; a steel boss where the seams cross. The seams, the ring round the
+  tiles and two rows at the bevel's foot are the glow map, so the plate's `EmissiveStrength` is the whole of its heat.
+- **Hazard that runs over a cut is counted from the wall's own middle** (`hazard`): the bars are `(along + row) // 6`
+  with `along` the pixel's place from the plate's middle along the picture's row, so they do not break where two
+  quarters meet. Six pixels a bar on a band of fourteen: at three they were a grey shimmer at 80 studs.
+- **A gauge's cell is glass in greys with its own gaps** (`paint_gauge`): a dark column down each side (two between a
+  cell and the next, which no `Color` lights), bars of light every third row, a paler head. One painting for all six.
+- **A button is its ramp's own colour all over** (`paint_cap`, the crystal's lesson a fourth time): a drum of tones 3
+  and 4, a dome a tone lighter only on its upper course, tone 2 on its top with one glint. With the dome on tones 1
+  and 2 the armed button was white and pink. The red ramp's tone 2 is a strong red too (`#ff6456`), not a pink.
+- **A stage of a ram is polished and carries a groove every 24 rows** (`paint_sleeve`, `paint_rod`): the grooves go
+  into the stage over them one by one, which is how the ram is seen to move. The rod is a tone lighter than the
+  sleeve, its glint a column on each wall.
+- **A bar on a diagonal of a ring is told so** (`bars`' `diag`, `facet`): each bar is built in its own frame, where
+  every bar is a wall, so the kit's cut-corner tone never comes; the painter adds it.
+- Ramps: iron `#b0b8ca #8d96ac #6f788f #565e76 #444b61 #353a4e #272b3b #1a1d2a`, red (tone 3 is `Palette.Red`)
+  `#ffffff #ffb0a6 #ff6456 #ff3838 #da2032 #aa142a #7a0e24 #4e0a1c`, amber (tone 3 is `Palette.Lamp`)
+  `#ffffff #ffeab4 #ffca62 #ffaa28 #e88418 #bc6012 #8a4210 #5c2a0e`, a seam cooled `#4a2a22 #331a17 #22100f`; navy,
+  the white, cyan and glass are the upgrade pod's, steel the Wooden Chest's iron, gold its Gold, the bells the meteor's
+  rock.
+
+### Stones in three tones round a heart alight, a dark mask and two eyes of gold (the Boulder Run's boulder, 2026-12-11)
+
+`Assets/models/Events/BoulderRun/boulder.py` (Models.md section 87): the meteor's paint on a ball of stones, and the
+totem's `Picture` on a mask that rides its front. Round 1, not shown in the game yet.
+
+- **A thing that grows is painted for the size it is seen at most**: 14 pixels a stud as built, because the game
+  grows it to 1.8 times that and it is big most of its run. Full grown a pixel is the worn pieces' eighth of a
+  stud, half grown the meteor's.
+- **A thing that rolls needs marks that go round**: the stones wear three tones of one ramp (`stone_block`'s base,
+  2, 3 or 4), and three pools of the heart show where stones are missing. One tone on every stone was a ball with
+  lines on it.
+- **A face on a rock is another rock**: the mask is the meteor's burnt rock on the Parts boulder's warm greys, apart
+  by tone and by hue, so the face reads at 80 studs with no outline. Its brows and its nose are a tone lighter than
+  the mask they stand on.
+- **What the game heats is painted hot** (the heart, the maw: fire's tone 3, the effects' own): cold is its
+  appearance's `Color`, and the glow comes down with it. **What the game reddens is painted gold**: the eyes' rage
+  is a `Color` of about (1, 0.36, 0.42), which takes the gold to the Parts boulder's red and cannot be painted in.
+- **An eye is the gold itself, hotter toward its middle** (`paint_eye`: tone 4 on its edge, then 3, 2 and 1, one
+  glint in its upper left), its sides a tone deeper where they look down or away from the nose.
+- **A socket's floor is the mask's own block with its front painted as the dark** (`p.ramp = "pit"`: darkest under
+  its top edge, a lighter row along its foot), so the block's back is the mask's back and takes no picture of its
+  own.
+- **A maw is the heart in the lip's shadow** (`paint_maw`: three stepped lines down from the lip, tones 6, 5 and 4,
+  then the fire with long dashes a tone cooler and a tone hotter).
+- **The back of a thing held over a fire is dark with the fire on it** (`paint_mask`: tone 5 and dashes of the
+  heart's light, `masklit`): it shows from behind and from over it.
+- **A left and a right piece are one painting turned over** (`mirrored`, `place_mirrors`, the Gem Drill's): 52 of
+  its pictures are a twin's.
+- Ramps: stone `#e2d8c9 #c2b7a7 #a2978a #857b72 #6c635d #554d4b #3e383a #2a2529`, a socket
+  `#33252a #261b21 #1a1318 #110c11 #0a070a`; the mask is the meteor's rock, the heart its fire, the eyes the upgrade
+  pod's lamp, the fangs the totem's ivory.
+
+### A great stone alight, conduits that run on from piece to piece, olive and brass on a gun (the Crystal Siege, 2026-12-11)
+
+`Assets/models/Events/CrystalSiege/siege_paint.py` (Models.md section 88): the Gem
+Drill's method on two models from one generator, the gem painted by the meteor crystal's `paint_gem`.
+
+- **A great stone has a ramp of its own, whose dark tones stay bright and turn toward the sea** (`gem`, beside the
+  lights' `teal`): with the lights' ramp on it (dark tones `#16a89c`, `#0e7a82`) a stone 13 studs tall was jade in
+  Blockbench's shade. Its sides are tones 3 to 5 only, a crown's facet a tone up, a lower point's a tone down.
+- **A stone with a point under it is painted from its lower shoulder up** (`pav`): the slanted lines of a side are
+  measured over the body alone, and a lower point's facet is lighter toward its tip (the well lights it from under).
+- **A line of light is measured in studs from its piece's own middle line** (`conduit`, `off_mid`): three pixels on a
+  face an odd number across (a bright one between two deep), two bright ones on an even one. So it runs on from a
+  wall over a bevel, across a top and up the next piece with no step, and every bar of a ring carries it upright in
+  its own picture: eight conduits round a dais and none of them a staircase on a diagonal.
+- **A ring's rim is counted to the picture's own pixels** (`out[p.mask].max()`): counted to the rectangle's corner,
+  the brass ring of an eight-sided face was outside the face and nothing was drawn.
+- **An eight-sided plate of one bright colour is a road sign** (the drum's face in brass all over): a brass ring two
+  pixels wide on the drum's own olive, four dark holes and a brass hub. The holes going round show it turning (the
+  Gem Drill's flywheel).
+- **A lit arrow is the light's own colour** (`paint_fill`: tone 3, a spine of tone 2, a tip of tone 1): with a spine
+  of tones 1 and 0 the claws' arrows were white pills (the lesson a fifth time).
+- **Dashes round a ring are counted along the bar, the same on its top and on its wall** (`paint_collar`), so they
+  meet over the edge; as the ring turns they are what goes round.
+- **A rod's eight sides are toned round it** (`facet`): light on top and on the side the light is on, dark under;
+  its bands and slots are placed by the rod's own length in studs, so they close round it.
+- **Stone beside steel is courses**: one joint along a wall and upright joints half a block off over and under it.
+  A wall's ONE mark is the siege's diamond, eleven pixels tall in a sunk dark panel; the shield's apron wears it too.
+- **An underside that is seen is plates and the same conduits** (`paint_foot_bar`, the pad's `under`): the crystal
+  falls from the sky, and one dark face under it was a hole in the picture.
+- **Three maps, one mesh** (`pack_ways`, the meteor crystal's rule): the crystal's hurt and prize maps are the same
+  pictures drawn again where they are in another ramp, so the game changes its colour by changing its appearance
+  (a `Color` on a teal map only darkens it).
+- Ramps: slate `#c3c6d6 #9ea2b8 #7c8098 #5f637c #4b4e66 #3a3c52 #2a2b3d #1b1c2a`, olive (tone 5 is
+  `Palette.Olive`) `#e2efb0 #bcd27e #96b162 #77924f #5d7443 #485a38 #35432e #232c22`, the lights' teal (tone 3 is
+  `SiegeCore.COLOR`) `#ffffff #c8fff0 #8cffdc #3cffcd #22d6b4 #16a89c #0e7a82 #0c5266`, the stone
+  `#ffffff #c8fff0 #8cffdc #3cffcd #2ae6c8 #1cc4bc #14a0a8 #0e7a8e`, hurt (tone 3 is `Palette.Hurt`)
+  `#ffffff #ffd6cf #ff9c8f #ff4646 #e22c40 #b21c40 #7e143c #521034`, rubber
+  `#6a6c7c #50525f #3c3e4a #2c2e38 #20212a #17181f #101116 #0a0a0e`; navy and glass are the upgrade pod's, steel
+  the Wooden Chest's iron, brass its Gold, the prize's gold the pod's lamp, a brake's vent the drill's flute.
+
+### Dark iron that heats, lamps in their own red, a rope and a spark (the Hot Potato's bomb, 2026-12-11)
+
+`Assets/models/Events/HotPotato/potato.py` (Models.md section 89): the Gem Drill's method on a bomb 24 pixels across
+that tumbles and is seen from every side, its colours the bomb of Parts' (`potatoPieces.Palette`). Round 1, not shown
+in the game yet.
+
+- **A dark blue iron lit red comes out pink**: the glow is the map times its mask times the tint, ADDED to the map,
+  and the map's blue is still under it (the shell's upper plates at 5 times a red tint were `#d4828d`). **Its heat is
+  its appearance's `Color` first** (`(1, 0.42, 0.36)`: a `Color` only darkens, and here it takes the blue out), then
+  the glow on that: a red ball. White-hot, the `Color` goes back up and the strength with it. So what heats is a mesh
+  of its own, or the steel on it turns red too.
+- **What heats first is vents and seams, and both are level lines** (`paint_shell`): a dome's plates lean in
+  trapezoids, so a seam down their edges would be a staircase (the upgrade pod's rule). Two slits four pixels wide on
+  each diagonal plate by the cage, and one row where a dome's two stretches meet, in the cooled tone (`#3c1c18`, the
+  glow map's brightest); the iron is in the map at 0.3, low and even.
+- **Eight sides read round because the kit's cut-corner tone falls on every other one**: the axes' plates and the
+  diagonals' are a tone apart with no paint. A plate carries its upper row lit and nothing else.
+- **ONE mark on the whole ball** (a skull 5 x 4 in the steel's pale tone, on the front plate over the belt): it gives
+  a thing with eight sides alike a front. Rivets on the cage's posts were left out: two flanking each corner would be
+  a row of little eyes between the lamps.
+- **A lamp is the alarm's own red on its face AND its upper bevel** (`paint_lamp`: tone 3, its lower row and its
+  sides deeper, one glint): with the bevel on tone 2 every lit lamp had a white lid (the crystal's lesson a fifth
+  time). The dark rim round it is the model's own crease (`shade`), not paint.
+- **A rope's twist is a slant a tone down every third pixel, counted along its whole length** (`paint_rope`: the
+  pixel's place along the rope plus its column, so the line runs on over every bend). Two tones down it was a
+  checkerboard. Its last five pixels are char in two steps, the very last an ember (the glow map's).
+- **A spark is the fire's own yellow all over** (`paint_heart`, `paint_ray`: tone 2, a tone hotter only on the face
+  the light is most on; a ray yellow at its root, orange down it, deeper at its point): on the pale tones it was
+  khaki under Blockbench's own shade.
+- **What looks down out of a thing that tumbles stops two tones short of the darkest** (the lower dome: 4 and 5, its
+  foot 6 with a steel ring and its bolt for a filling plug).
+- Ramps: iron `#a2a8c4 #767c9c #555a78 #3c405a #2e3148 #232538 #191a2a #10111c` (`Palette.Ball` is its tone 5),
+  the alarm (tone 3 is `Palette.BeltLit`) `#ffffff #ffb0a6 #ff6456 #ff3428 #d81e22 #a81224 #780c22 #4c0a1c`, rope
+  (tone 3 is `Palette.Fuse`) `#fff0cc #f2d9a4 #e4c48c #d6b078 #b98e5c #96704a #70503a #4c352c`, char
+  `#5a4a48 #3e3234 #2a2226 #1a1518`, a vent cooled `#5a2c22 #3c1c18 #281210`; steel is the Wooden Chest's iron, brass
+  its Gold, the spark the meteor's fire (tone 2 is `Palette.Spark`).
+
+### A boss that is a Blender mesh, painted where it is (the Spider Queen's variant, 2026-12-12)
+
+`Assets/models/Bosses/Spider/pixel/spider_pixel.py`, run inside Blender on `Spider.blend` (never saved): the totem's
+method on a mesh that has no generator, no blocks and no grid. It adds a second UV map (`Pixel`) and writes the maps
+and `SpiderPixel.blend`; the surface, bones, weights and material slots are the file's, less the triangles that
+show nothing (`lean.py`, below). **The `full` look picked, uploaded and in the game (2026-12-12): Models.md
+section 16 has the pipeline.**
+`views.py` and `sheet.py` draw it beside the flat one (`preview/pixel/`), `density.py` measures it (7.98 a stud; the
+game draws her at the file's size), `turn.py` films her turning.
+
+- **A flat is the faces of one rigid piece that turn under 16 degrees from each other** and share one picture laid on
+  their mean plane (under 4% stretch), so a gently bent plate has no line across it: 1,422 faces a side are 771
+  pictures (822 once every quad is cut where Blender draws it), 61,000 pixels touched, a 256 x 264 map. The Mirror
+  shares every picture, so left and right are mirrored in paint.
+- **Only a flat's OUTLINE votes for which way its rows run**: with the edges between its own faces voting (the
+  diagonals quads are cut along), plates' rows turned off their rims into saw teeth.
+- **The map is packed by the pixels each face touches, not by its box** (`pack`): half the pictures are triangles,
+  and a box each left the map 46% full (512 x 208); by touched pixels it is 89% full (256 x 264, 37% smaller). A
+  face touches the pixels whose middle it covers AND every pixel an edge of it crosses, walked a tenth of a pixel at
+  a time: counted on a sample grid, long thin triangles slipped between the samples and drew their neighbour's
+  colours (found by rendering both packings and counting pixels that differ: 32, then 0).
+- **Rows follow the flat's OWN edges** (the direction most of its edges' length runs, or square to it; `own_down`).
+  Level with the world, a plate tipped in the world had every rim a staircase and its eye a zigzag. A leg bar whose
+  edges run within 15 degrees of its bone's line keeps the line, so its growth rings meet from face to face.
+- **A flat on the middle line is square to that line and starts on a whole pixel there**, or its mirrored half does
+  not carry its rows on.
+- **Edges are lit by what they are, not by the picture's outline**: a ridge (the two faces turn over 22 degrees)
+  that looks at the light is a lit row, one that looks away a dark one, a crease is dark; an edge between two faces of
+  one bent plate is nothing. The light is above, outside and in front, the same on both halves.
+- **Depth is read with a BVH of both halves**: a tone down within a pixel of another piece, and under whatever a
+  short ray toward the light hits. A ray never counts the flats next door (a ridge is not a roof: blades and every
+  down-tipped face were dark until it did not).
+- **What burns lights what faces it, by how big the fire is** (`PICKED`, the user's, 2026-12-12, from
+  `preview/pixel/glow_on_bone.png`): the core in three steps out to 9 pixels (the ribs' inner faces), a spike one
+  faint step on the pixels against it **and only on the flat it stands on** (`STANDS`, found by a ray down the
+  spike: on the wall beside it the glow was a strip one or two pixels tall cut at the edge, "their glow go into
+  other face instead of only the face where the crystal is"), **an eye nothing, so it stays sharp**. Close up, red
+  on the bone beside a small fire read as the red bleeding off its shape ("its on purpose to make the red of the
+  eyes go onto the bone?"):
+  each face tints on its own grid and is cut at its edge, so a glow comes out as pink squares.
+- **The neon keeps the game's red at tone 3 over most of it**: a ramp that ran to yellow made the spikes candy corn
+  and the core a lava lamp, and bands by distance to the ribs read as blobs. The core is cut as a gem (a tone a
+  facet, ridges lit, deep under the ribs, a spark here and there); an eye is the red with a dark row under its brow,
+  a hot line and a shine (a dark rim all round ate a slit four pixels tall). **The shine is one white pixel with a
+  pale one beside it, in the corner nearest the light, a pixel in from the rim, on one face of the eye only, and
+  the hot line stops short of it**: two white pixels on the middle line "seems like a pupil rather than a little
+  shine", and on the rim itself it read as a chip of bone.
+- **A blade is near white whichever way it looks** (tone 1 or 2), with a fuller, a white edge and a dark foot: toned
+  by where its faces look, as bone is, it was blue-grey and dirty beside the game's.
+- **No wear on what looks down**: dashes on a dark belly read as camouflage.
+- **A quad bent across its diagonal is cut along it in the copy** (39 of them over 12 degrees; `lean.py` now cuts
+  every quad along the diagonal Blender draws it with, read off its loop triangles), so each half has its own
+  picture. **Where another piece's face lies in
+  the same plane** (her plates are stacked so: 448 pixels) both are left the one plain tone, as the flat model has
+  them, or which paint shows would change from screen pixel to screen pixel.
+- **Saw teeth on a face seen edge on are a stepped boundary foreshortened**, not a fault of the map: measure the
+  stretch of every face (map edge over mesh edge) before hunting one; here only eight faces of no area had any.
+- **A preview draws a glowing pixel in its own colour and lets it light nothing** (`views.py`): Neon throws no light
+  in Roblox, and an emission added over the lit colour turned the red orange.
+- Ramps: bone is the totem's; steel `#ffffff #eef2f8 #d5dce8 #b4bece #949fb2 #768096 #5a6279 #42485e`; neon (tone 3
+  is the game's) `#fff0dc #ffb07a #ff6e42 #ff3a2a #dc1f2c #ad132e #7a0c2c #4f0828`; dark
+  `#55476a #3f3352 #2e253d #211a2e #171121 #0f0a17 #09060f #050309`.
+- **Before and after as the game draws her** (`python3 Assets/models/Bosses/Spider/pixel/game_views.py`, into
+  `preview/pixel/game/`, no text on them): `export_local.py` writes `Spider.blend`'s four parts (`-- flat`) and the
+  painted one as ONE mesh with the maps scaled up 8 times by nearest, `build_local.luau` the flat model (the place's
+  looks) and the painted one, and ror draws both on the Baseplate map's ground under `game.project.json`'s Lighting.
+  The project leaves `ClockTime` (14.5) and
+  the DepthOfField (off) to the place: a place built from it alone blurs everything past 10 studs.
+- **The glow mask is tinted the fire's own red** (`EmissiveTint` 255, 58, 42, strength 1): tinted white, the map's
+  light tones burn and clip to yellow under the game's lighting (the spikes' points candy corn again); at strength 4
+  the tones run together.
+- The looks that were offered (`SPIDER_LOOK`): `plain` (edges and depth only), `full` (picked), `ember` (the fire
+  shows through cracks in the plates round it); `preview/pixel/looks_*.png` (from before the glow picks).
+
+**What was optimized, and what could not be** (2026-12-12, "optimize anything you can, bones, model, etc."):
+
+- **The mesh, with nothing seen changed** (`lean.py`, 5,108 triangles to 4,744): faces no pose can show (covered
+  from every side by drawn faces of the SAME rigid piece, so in her death too; a face covered by another bone's
+  piece stays: 70 a side on the 49-bone rig, whose merged pieces cover more of each other, 20 on the 70), slivers
+  of no area (7), and triangles in one plane joined (105; within 0.1 degrees). Her shape
+  is already boxes of two triangles a face: a deeper cut changes facets.
+- **`lean_check.py` is the proof, and it failed three times first**: 30,000 rays at each bone's piece alone, before
+  and after, must land on the same place on a face that looks the same way (900,000 rays at the 49-bone rig's 30
+  pieces, none differ, the farthest apart 0.011 studs). What it caught: (1) joining by a QUAD's normal joins bent
+  quads, which are then cut along other lines (cut every quad first, join triangles); (2)
+  `bmesh.utils.face_split` leaves both halves the quad's normal until `normal_update()`, so every cut quad joined
+  again; (3) at 0.25 degrees faces a degree apart
+  joined. A looser cover test (9 looks a face) called 200 triangles hidden; the strict one (28 looks a triangle,
+  asked again with the hidden ones gone) 20.
+- **Two faces lying on each other back to back fool a BVH ray** (it returns either, and stepping past the wrong one
+  loses the right one): the check tests every ray against every triangle in numpy instead.
+- **One part where there were four**: the game's four parts exist because a part has one material (Neon, Metal);
+  painted, colour and glow are in the map, so one skinned MeshPart draws her (three draws and three SkinJoint welds
+  fewer). For the real export: cut to triangles in Blender first, so the importer never picks a bent quad's diagonal.
+- **Bones: 70 cut to 49** (`cut_bones.py`, the user's pick: "go with 49"; the game's rig has `Victim` too, which
+  stays: 71 to 50). The first answer, "no bone can go", only held with no clip or code touched ("are you sure we
+  need every one of them? If you take out bones you just need to fix the animations"). What settled it was how far
+  her surface moves, clip by clip, if a group is carried by its parent (`preview/pixel/bones/*.png`, each cut at
+  its worst frame, now on the left). Gone: the 8 `Tip` (no skin, no clip keys them), `ThoraxRib1-3` and
+  `AbdomenRib1-2` (still in every clip but her Death), the 8 `Metatarsus` (still in 13 of 22 clips and in the walk,
+  whose lower leg is solved rigid). Kept: `Spine1-8` (each a back plate 3 to 5 studs wide: they fan 0.5 to 0.9
+  studs on a landing), the fangs and the tail.
+- **The blade takes the metatarsus's turn**: where a clip bent the metatarsus, the tarsus's new turn is the
+  metatarsus's then its own, about its own pivot, so the leg curls at one joint by as much as it did at two (the
+  blade ends 1.2 to 1.8 studs from where it was in the four Brood clips, the Intro and PounceAir, 0.45 in WebStorm,
+  0.12 in ExecuteEscape; no blade near the floor moves).
+- **Her Death is settled again for the ten pieces that grew** (`settle_death`): each bone's piece was dropped on the
+  floor alone, so a bar or a rib carried by another piece ended through the floor (1.8 and 0.76 studs). The eight
+  tibia pieces and the two cores are dropped again as what they are now, from where and how fast the clip has them
+  at its `Down` marker, with `anim/spider_death.py`'s own step; every other piece is kept exactly where it was (its
+  curves worked out again under its moved parent); a blade is eased over 8 frames from its leg's end to where it
+  flew, held off the floor on the way (one dipped 0.16).
+- **`cut_check.py` is the measure**: every piece on every other frame of all 22 clips, the 70-bone rig against the
+  49: 0.000 studs for every piece that was not cut; in her Death the blades end where they did, nothing is under
+  the floor, the last quarter second is still. It also taught: **five of her clips are not actions in
+  `Spider.blend`** (`BroodWeb`, `ExecuteEscape`, `ExecuteKill`, `ExecuteStalk`, `WebStorm` are baked by
+  `anim/spider_clips.py` when exported), and three of them bend a metatarsus, so the cut bakes them first
+  (`bake_missing`); and **a bone an action does not key keeps the last action's pose** when clips are stepped one
+  after another (reset every pose bone between them, or one clip's numbers show up under the next one's name).
+- **In the game since 2026-12-12** ("Upload"): the rig, all 23 clips (the untouched ones too, so no clip carries
+  tracks for bones that are gone) and the two maps are new assets (`pixel/fbx/ids.json`); `Spider.blend` stays the
+  70-bone source. `spiderLegs` walks a four-joint leg and `spiderLegs.BladePoint` gives a blade's point as a spot
+  on its `Tarsus`; `BossController`'s and `BossIntroController`'s bone lookups ask it first, so the 25 places that
+  read `Tip1_L` did not change. Played in Studio by probe: 50 bones, one part, no blank mesh; the Intro, seven forced
+  moves, the Brood's four clips, the Death and the execution's five clips each at its length; blades on the floor
+  between moves; no script error. **Before the upload, `fbx_check.py` proved the file was the take the game played**
+  (the 23 uploaded FBXs against the file's actions: 0.0000 studs), and the new export against the cut file the same.
+  Not seen by eye in the game (the MCP's screen capture draws the HUD over a black world): the user's to judge.
+- **`fbx_check.py -- pixel/fbx bake cut` on a copy of `Spider.blend` is the regression check for the tools**: the
+  uploaded set against what they make today (0.0000 studs over the 23 clips after the tools were tidied). Her
+  Death's ten pieces are dropped again as the LEAN mesh's points (their middle and spread), so lean runs before the
+  cut there as in `spider_pixel.py`: cut on the full mesh, the Death came out 0.58 studs different.
+- **An export scaled a hundredth comes back into Blender a hundred times smaller**, with the same numbers inside:
+  compare an FBX's rig with its source in each rig's own space, never the world's, and keep leaf bones on import
+  (`ignore_leaf_bones=False`, or the fangs and every chain's last bone are missing).
+- **A server call through the MCP that requires a service hangs** (it gets a copy of the module): a probe that
+  drives the run is a Script made in Edit mode, which requires the real services. A lone player is down by 45 s and
+  the run restarts under a boss brought then: make the player unhurt first (`CharacterService.ToggleGod`).
+- **What a bone costs**: about 0.1 us a frame through the Animator on the PC of `performance/12` (all 70: about 8
+  us of a 16,667 us frame), and one mesh over 50 to 64 bones may sit on the slower plateau `performance/11` found
+  (cause untested). Every vertex is on one bone already. A cut is tidiness, not frame rate.
+- `film_cut.py` films the refitted clips, 70 bones on the left and 49 on the right (`preview/pixel/bones/*.mp4`).
+
+### A boss delivered as two meshes with both halves, painted the same way (the Skeleton T-Rex's variant, 2026-12-12)
+
+`Assets/models/Bosses/TRex/pixel/trex_pixel.py`, run in Blender on `TRex.blend` (never saved): the Spider Queen's
+method and her picked `full` look, asked for as "the TRex with a pixelated texture just like we've done with the
+Spider Queen ... the most satisfying and juicier it can be". It writes `tex/TRexPixel_color.png`, `_emissive.png` and
+`TRexPixel.blend`. **Shown 2026-12-12 ("Good"); in the game since the same day ("Go on, do it"), on 26 bones.** `views.py` draws it close up in
+Blender (`preview/pixel/renders/`), `game_views.py` before and after in ror under the game's Lighting with no text
+(`preview/pixel/game/`), `turn.py` films it turning with its Idle (`preview/pixel/turn.mp4`), `density.py` measures it.
+
+- **8 a stud is counted as the game draws it**: `Models.Enemies.TRex` is `ScaleTo`'d 1.25 (read from the Game place),
+  so the file is painted at 10 a unit; `density.py` reads 7.98 a stud in the game. 658 pictures, 94,400 pixels
+  touched, a 256 x 408 map (90% full), 40 colours.
+- **The delivered meshes' corners are split face by face, so nothing shares an edge until they are welded**
+  (`body.py`): `Bone` and `Neon` are joined and corners at the same place WITH THE SAME WEIGHTS become one (6,967 to
+  2,168). Only then can a flat, a ridge and a crease be told apart. Pieces are split by material after the weld: a
+  tooth welded to the skull was read as bone.
+- **A mesh with both halves and no Mirror shares its pictures by looking each right face's twin up**: the left flat
+  its mirror image lies on. Looked up from a point ON the face (the middle of its biggest triangle; a joined face's
+  own middle can lie outside it) and up to 0.08 off the left's surface (the hand claws' bent quads are cut along
+  different diagonals on the two sides). All 807 right faces found one. **The model is mirrored about two planes**:
+  the body about x = 0.4623 and the head and jaw about 0.3466 (measured: every corner has its twin within 0.002; the
+  rig's middle is 0). A picture that crosses the middle is laid square to it with the line on a pixel's edge and its
+  right half copied from its left.
+- **No crack on a face that touches the middle**: its mirror makes it a pair, and two on the snout's front read as
+  crossed-out eyes.
+- **Growth rings only round a narrow bar** (14 pixels or less, rows square to its line): across a thigh they read as
+  the seams of planks, and on a shank whose rows do not follow its line they were diagonal stripes.
+- **The green is cut as crystal** (`paint_crystal`: 16 teeth, 10 claws, 27 fins): a tone a facet by how it meets the
+  light, two tones deeper at its foot, white hot at its point, a vein of light up a fin's broad face. **Its bands
+  are counted along the picture's own rows or columns** (`along_crystal`), whichever its line runs nearer: counted
+  along the line itself, which lies cornerwise on a claw's side, every band was a staircase and a claw a striped
+  sweet. **A lit edge that runs cornerwise is one pixel thin** (reach 0.6): at a full pixel it is a staircase two
+  thick.
+- **The eye is a socket and a pupil, two pieces of the model**: the socket the game's green, dark under its brow,
+  embers at its foot, and a dark ring painted on it round where the pupil floats in front (found with a BVH of the
+  pupil), so the pupil reads from a match's distance; the pupil the hottest tone with one white pixel in the corner
+  nearest the light (the Spider's rule). The core in the ribs is the Spider's gem; the mouth goes dark down the
+  throat.
+- **What burns lights the bone by its size, as picked on the Spider**: the core and the mouth in three steps, a
+  tooth, claw or fin one faint step on the flat it stands on, the eye nothing. **A crease inside the glow is not
+  darkened**: deep tones under the green read as dirt on the ribs.
+- **The glow mask falls with the tone** (1 for the three lightest, down to 0.16): burning every tone alike, the core
+  came out one flat green under the game's lighting. In the game side by side with today's Neon: `EmissiveTint`
+  62, 196, 98 at strength 1.5 (1 is duller than the Neon, 2 starts to flatten; `TREX_GLOW="<strength> <r,g,b>"`).
+- Ramps: bone is the Spider's; crystal (tone 3 is the game's 40, 127, 71, lime as it lightens, teal as it darkens)
+  `#f4ffd8 #b4f582 #62cf62 #287f47 #1c6645 #144e40 #0d3836 #08252b`.
+
+**What was optimized** (`lean.py`, proved by `lean_check.py`): 3,706 triangles to 2,986 with nothing seen changed
+(270 faces no pose can show, 450 from flat faces joined), and one part where there were two (one draw, no SkinJoint).
+
+- **Only what one bone holds whole is tested or joined**: a face with a corner two bones share bends, so it is never
+  called covered, never covers, and its edges are never dissolved (24 such faces in the bone, 88 in the crystal).
+- **The grid of looks out from a face is not enough**: two faces under the tail's tip passed it and are seen in a
+  strip 0.03 wide along their rims. `seen_from_outside` asks again: 4,000 rays at each face that passed, half aimed
+  at its rims, and a face one of them reaches first stays.
+- **The proof is 5.6 million rays** (200,000 at each of 28 pieces, `TREX_RAYS=200000`): none lands on the T-Rex in
+  one and past it in the other, the farthest apart two landings are is 0.018 units, and 4 land on the same spot of an
+  edge and are answered by its other face (which face answers a ray along a ridge changes with how a flat face is
+  cut; counted apart).
+- **A scratch folder holding a file named like a module of Python's breaks every script run from it** (my own
+  `inspect.py` there made PIL fail with "cannot identify image file"): run from the repo's root.
+
+**Bones: 30 cut to 26** (2026-12-12, "see if you can reduce the bones just like we made it with the spider queen
+model", then, from the films of 28, 26 and 25, "Go with 26"; `cut_bones.py`, built into `TRexPixel.blend`; the
+game's rig has `Victim` too, which stays: 31 to 27). His rig was built lean: only two bones come free, where her 70
+held 21 that barely moved.
+
+- **What each bone is worth was measured first** (`bone_cost.py`): how far its own piece moves, clip by clip over
+  all 28 clips (the three execution clips are baked first: they are not actions in the file), if it is carried by
+  its parent or its one child. **Measured against the stance, not the rest**: the wrist and the neck's last joint
+  are held a little bent in every clip, so against the rest they read 0.1 to 0.25 studs "moving" in all 28, and
+  0.00 in 22 and in 13 once the piece rides as the stance holds it.
+- **`FootL/R` go (28).** They hold no skin (a joint between the shank and the toe's slab). **The toe takes
+  the foot's turn**: its new curve is the foot's then its own, about its own pivot, so nothing drawn moves (0.000
+  studs in all 28 clips, his Death too), and the game reads `ToeL/R` only. Free.
+- **`HandL/R` go (26, the pick).** The palm becomes part of the forearm's piece AS THE STANCE HOLDS IT
+  (its vertices are moved there). Lost: the wrist's own flex in the Idle (0.39 studs at the palm's end), the Intro
+  (0.38) and the Summon (0.79). **The claws stay on the palm's end, turned as they were** (`ATTACHED`; they end
+  0.34, 0.33 and 0.69 studs from where they were in those three clips): kept exactly where the 30-bone rig had
+  them, they came 0.8 studs off the palm in the Summon, and `cut_check.py` read that as "the claws are exact". A
+  piece that hangs from a carried piece goes with it; only the film showed it.
+- **25 (filmed, not picked): `Neck3` would go too.** Its vertebra joins `Neck2`'s, which is turned each frame to fit
+  both as well as one piece can (half the error of riding as it is); the head stays exactly where it was. Lost: the
+  neck's last bend, 0.2 to 0.5 studs on a vertebra 4 studs tall in 14 clips (the Chomp 0.21, the turns up to 0.26,
+  ExecuteKill 0.50). The game names `Neck3` in three places (`BossController`'s hurt, `BossIntroController`,
+  `Execution`'s `NECK`), which would change with it.
+- **Everything else is worth a stud or more in most clips** (the tail's joints 2 to 6, the legs' 2 to 5, the jaw 1
+  to 7, the elbow up to 2.4, the claws' clench up to 3.3), and the belly, hips and chest share blended skin.
+- **His Death is settled again for a piece that grew** (26 and 25): a forearm with its palm, the two vertebrae as
+  one, dropped from where and how fast the clip has them at `Down` with `anim/trex_clips.py`'s own step; a claw is
+  eased over 8 frames from the palm's end to its own flight. His sim has no rest: the delivered Death still moves
+  0.4 studs in its last quarter second, so the check asks only that the cut one is no worse.
+- **Only the bones whose parent or host changed are written again**: every clip is read as world matrices, the cut
+  bones' children are worked out under their new parent, and every other curve is left exactly as it is.
+  `cut_check.py -- 28|26|25` places every vertex by Blender's own deform on every other frame of all 28 clips,
+  before and after: every piece that was not cut 0.000 studs in all three.
+- `film_cut.py` lays 30 bones (left) beside a cut (right), no text: `preview/pixel/bones/ArmsIdle_26.mp4`,
+  `ArmsSummon_26.mp4`, `Death_26.mp4`, `NeckChomp_25.mp4`, `NeckExecuteKill_25.mp4`, `NeckTurn_25.mp4`,
+  `Death_25.mp4`. `TREX_BONES=30|28|25` on the painter writes `TRexPixelBones<n>.blend` (`TRexPixelBones30.blend`
+  is kept: `cut_check.py` and the films start from it).
+- **The lean pass was not run again on the grown pieces**: with the palm on the forearm 4 more triangles are never
+  seen (2 a side), and taking them would need `lean_check.py` taught the merged piece. Left.
+- **In the game since 2026-12-12** ("Go on, do it"): `export_game.py` (ONE mesh `Bone`, cut to triangles, one plain
+  material, the `Victim` sliver), `upload.py --go` (the rig, all 28 clips and the two maps: `pixel/fbx/ids.json`,
+  Assets/README.md; `ExecuteStalk` whole, then cut to its neck, head and jaw by `anim/stalk_rbxm.luau` and uploaded
+  again), `place_build.py game lobby afk` (one painted part, white SmoothPlastic under the SurfaceAppearance at
+  strength 1.5 tinted 62, 196, 98, `ScaleTo` 1.25, `Root` over the origin, the 28 clips pointed), all three places
+  saved. No game code changed: nothing names a foot or a hand bone, a second part or a `SkinJoint`.
+- **Before the upload, `fbx_check.py` proved the file was the take the game played**, and it read 0.5 to 37 studs
+  off in 25 clips first. **Blender's importer CONNECTS a bone to its parent where the parent has that one child**
+  (`Hips` to `Root` in every FBX written before the rig had `Victim`), and a connected bone ignores its location
+  curves, so the hips stood at rest through each clip. Un-connect every bone after an import (`loosen`): then all
+  27 uploaded FBXs are the file's actions to 0.0000, and the new export is the cut file's to 0.0000 in all 28.
+  `ExecuteStalk` differs from today's bake on the chest, arms and tail (which carry no weight in the game); its
+  neck, head and jaw are the same.
+- **Played in Studio by probe** (three playtests in the Game place, 2026-12-12): 27 bones, one part, no blank
+  mesh, no client error; the Intro, every move (Chomp, TailSweep, Stomp, Quake, the charge's three clips, both
+  Barrages, the dive's three, Summon), the six turns, the Death to its end, and the execution both ways (the stalk
+  over the Walk, the kill to its last frame, the escape to its last frame), each at its clip's length; both toes
+  0.00 studs off Root's floor through the Idle (the toe's new curve and the 1.25 scale are right in the engine). All
+  28 clips load on the rig at their lengths. `ChargeTurn` and `ChargeTurnR` were not seen played (they loaded).
+  **Not seen by eye in the game**: the look there is the user's to judge.
+- **A lone player's death ends the run, and the boss with it**: the first playtest's player was down before god
+  mode went on at 56 s, the run restarted 8 s later and the Intro's rig vanished 3 s in. God mode goes on in the
+  first 20 s, the boss comes after 55 s, and only the FIRST down of a playtest can be the execution (the escape
+  and the kill took a playtest each). **A probe that keys its log on a track's speed prints every frame of a slow
+  motion**: key on the names.
+- Still the flat model's: the boss's picture in the UI (`boss_trex.png`, rendered by `Assets/ui/rendered/build.py`).
 
 ## 5. Measuring a model (the scripts that produced this)
 

@@ -19,6 +19,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local SpatialHash = require(ReplicatedStorage.GlobalShared.Utils.SpatialHash)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local clamp = math.clamp
@@ -51,6 +52,9 @@ local PLAYER_COLLISION_RADIUS = 2
 local WALL_RADIUS_SCALE = 0.5
 -- A neighbour floor this much lower is a ledge (walls below). Under the shortest stair riser, 0.6.
 local LEDGE_DROP = 0.5
+-- The two straight ways beside each diagonal one as bits of the wall step's open mask (bit d - 1 for way d;
+-- ArenaCore.DX / DZ: 5 is +X +Z, between 1 and 3).
+local DIAGONAL_SIDES = table.freeze({ 0, 0, 0, 0, 0b0101, 0b1001, 0b0110, 0b1010 })
 -- How far, in cells, a body left on a walled cell looks for open floor to walk out to: well past the widest walled
 -- footprint (a statue's plinth, a treasure mound's 4.5 studs).
 local ESCAPE_CELLS = 8
@@ -89,6 +93,9 @@ local FLEE_PANIC_WEIGHT = 2.5
 local SAME_LEVEL = ArenaCore.MAX_STEP + 1
 
 local SWING_UNDERREACH = 2
+-- Grid slack past a dome's circle: navFoot walls whole cells touching it, so a body pressed on its outer cell edge
+-- stands up to a cell's diagonal past dome.Radius.
+local DOME_WALL_SLACK = 2
 local NO_NODE = ArenaCore.NO_NODE
 local NAV_INF = NavService.INF
 local MAX_STEP = ArenaCore.MAX_STEP
@@ -104,9 +111,9 @@ export type TTick = {
 	CharacterFeet: { [number]: vector },
 	-- Which of those are lures (EnemyMovementService.SetLure), by the square of how far each draws bodies from.
 	Lures: { [number]: number },
-	-- Which characters stand in a dome (domes): a body walks at one only when nobody else is in reach, and never
-	-- swings at or warns one. Optional: a harness's tick leaves it out.
-	Sheltered: { [number]: boolean }?,
+	-- Which characters stand in a dome (domes): bodies still path to them and punch their dome's wall, never hurting
+	-- them or dropping area warnings on them. Optional: a harness's tick leaves it out.
+	Sheltered: { [number]: domes.TDome }?,
 	-- Bodies sent after one character whatever the others cost (EnemyMovementService.SetFocus), by that character's
 	-- id: while they are a target at all.
 	Focuses: { [any]: number },
@@ -130,6 +137,8 @@ export type TTick = {
 	BarricadeIds: { number },
 	BarricadeCenters: { vector },
 	BarricadeHalves: { vector },
+	-- Each barricade's pull (DefenseService.SetPull): its path cost is weighed by it. Missing: 1 each.
+	BarricadePulls: { number }?,
 	BarricadeCount: number,
 	-- Ground warnings still winding up (EnemyAttacksService.GetWarnings). Read only.
 	Warnings: { TelegraphCore.TWarning },
@@ -171,6 +180,8 @@ local cbWalkDirX, cbWalkDirZ = 0, 0
 local cbWalkVelX, cbWalkVelZ = 0, 0
 local cbSepX, cbSepZ = 0, 0
 local cbStandOn = 0
+-- The ways off every body it stands on (flat, from each one's middle, summed as units): the way it walks off them.
+local cbStandX, cbStandZ = 0, 0
 
 -- Deferred effects, parallel arrays reused across ticks.
 local startEntity: { any } = {}
@@ -226,6 +237,8 @@ local function enemyCollisionCallback(neighbor: any)
 	local top = info.y + info.halfy * 2
 	if cbPos.y >= top - 0.5 then
 		if top > cbStandOn then cbStandOn = top end
+		cbStandX += dx / dist
+		cbStandZ += dz / dist
 		return
 	end
 
@@ -291,6 +304,44 @@ local function canWalk(fromX: number, fromZ: number, toX: number, toZ: number, s
 	end
 
 	return true
+end
+
+-- The way a body standing on others' heads (the collision query's cbStand*) walks off them, away from the middles of
+-- those under it; 0, 0 on its own floor. Nothing else took it down, and from up there it hits nobody: dropped off a
+-- stair's side onto the crowd round a player, it stood on their heads for good (tools/lune/stairs.luau).
+local function wayOffHeads(
+	pos: vector,
+	radius: number,
+	node: number,
+	walkDirX: number,
+	walkDirZ: number
+): (number, number)
+	local floorY = if node ~= NO_NODE then readf32(navHeights, node * 4) else ArenaCore.FlatY
+	if cbStandOn <= floorY + 0.5 then return 0, 0 end
+
+	local awayX, awayZ = cbStandX, cbStandZ
+	local away = sqrt(awayX * awayX + awayZ * awayZ)
+	if away < 1e-3 then
+		awayX, awayZ, away = -walkDirZ, walkDirX, 1
+	end
+	awayX, awayZ = awayX / away, awayZ / away
+	if node == NO_NODE then return awayX, awayZ end
+
+	-- Walled that way (pressed to a stair's side), a quarter turn one side, the other, then straight back: each tried as
+	-- far as the walls hold a body off them, and a cell on.
+	local reach = radius * WALL_RADIUS_SCALE + navCell
+	for turn = 1, 3 do
+		if canWalk(pos.x, pos.z, pos.x + awayX * reach, pos.z + awayZ * reach, floorY) then break end
+		if turn == 1 then
+			awayX, awayZ = -awayZ, awayX
+		elseif turn == 2 then
+			awayX, awayZ = -awayX, -awayZ
+		else
+			awayX, awayZ = awayZ, -awayX
+		end
+	end
+
+	return awayX, awayZ
 end
 
 -- The way out of a walled cell a body stands on (a footprint walled under it): toward the nearest open floor on its
@@ -400,6 +451,36 @@ local function sweepSwing(
 	return count
 end
 
+-- Whether a melee body at `pos` stands right outside `dome` with no map wall between it and the dome's walled floor.
+local function canReachDome(
+	dome: domes.TDome,
+	pos: vector,
+	halfExtents: vector,
+	range: number,
+	hasGrid: boolean
+): boolean
+	if abs(pos.y - dome.Center.y) > SAME_LEVEL then return false end
+	local dx, dz = dome.Center.x - pos.x, dome.Center.z - pos.z
+	local distSq = dx * dx + dz * dz
+	local outer = dome.Radius + halfExtents.z + range + DOME_WALL_SLACK
+	if distSq > outer * outer or distSq < 1e-6 then return false end
+	if not hasGrid then return true end
+	local dist = sqrt(distSq)
+	local ux, uz = dx / dist, dz / dist
+	local span = max(dist - dome.Radius + navHalfCell, navCell)
+	local steps = max(1, math.ceil(span / navCell))
+	local y = pos.y
+	for i = 1, steps do
+		local step = span * (i / steps)
+		local at = floorNode(pos.x + ux * step, y, pos.z + uz * step)
+		if at == NO_NODE then return false end
+		if readu8(navBlocked, at) ~= 0 then return true end
+		y = readf32(navHeights, at * 4)
+	end
+
+	return false
+end
+
 -- Whether a warning started here would land on one of its own class still winding up (TelegraphCore.IsOnTopOf). Two
 -- on one spot read as one, so the second waits until its target steps out of the first. A boss's and an ordinary
 -- enemy's are told apart by colour, so neither keeps the other off.
@@ -489,6 +570,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local hasFlees = flees ~= nil and next(flees) ~= nil
 	local barricadeCount = tick.BarricadeCount
 	local barricadeCenters = tick.BarricadeCenters
+	local barricadePulls = tick.BarricadePulls
 	local dt = tick.Dt
 	local gravityStep = GRAVITY * dt
 	local kForce = K_FORCE * dt
@@ -538,8 +620,6 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 				fallbackId = id
 				fbX, fbY, fbZ = feet.x, feet.y, feet.z
 			end
-			-- In a dome: only walked at, pressed against its wall, when nobody else can be reached.
-			if hasSheltered and (sheltered :: { [number]: boolean })[id] then continue end
 
 			local cost: number
 			if flatSq <= POINT_BLANK_SQ and abs(feet.y - pos.y) <= SAME_LEVEL then
@@ -591,6 +671,9 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 				local d = readu32((barricadeField :: NavService.TNavField).Dist, node * 4)
 				cost = if d == NAV_INF then math.huge else d * COST_TO_STUDS
 			end
+			if barricadePulls then
+				cost *= barricadePulls[nearestI] or 1
+			end
 
 			if cost < bestScore then
 				bestScore = cost
@@ -607,6 +690,9 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		end
 
 		if targetId > 0 and not isFleeing then aggroCounts[targetId] = (aggroCounts[targetId] or 0) + 1 end
+		local targetDome = if hasSheltered and targetId > 0
+			then (sheltered :: { [number]: domes.TDome })[targetId]
+			else nil
 
 		-- 2. Steer.
 		local toX, toZ = targetX - pos.x, targetZ - pos.z
@@ -629,7 +715,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			if dist and here ~= NAV_INF then
 				routeDist = dist
 				routeHere = here
-				if not isPointBlank then
+				-- Winding up a punch against a dome keeps facing straight into the dome at the player.
+				if not isPointBlank and not (attackWindup > 0 and targetDome ~= nil) then
 					local fx, fz = fieldDirection(dist, node)
 					if fx ~= 0 or fz ~= 0 then
 						walkDirX, walkDirZ = fx, fz
@@ -711,10 +798,18 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		cbWalkVelX, cbWalkVelZ = walkVelX, walkVelZ
 		cbSepX, cbSepZ = 0, 0
 		cbStandOn = -math.huge
+		cbStandX, cbStandZ = 0, 0
 		-- Short of the separation ring's outer edge, where its push is weakest: reaching all of it cost 10% of the update
 		-- and moved the crowd's spacing by nothing measurable (tools/lune/sim.luau, 2026-10-24).
 		EnemiesSpatialHash:QueryRadius(pos.x, pos.z, (radius + CROWD_GAP) * SEP_RANGE, enemyCollisionCallback)
 		walkVelX, walkVelZ = cbWalkVelX, cbWalkVelZ
+		if cbStandOn ~= -math.huge and not bossKit and not isHeld then
+			local offX, offZ = wayOffHeads(pos, radius, node, walkDirX, walkDirZ)
+			if offX ~= 0 or offZ ~= 0 then
+				walkDirX, walkDirZ = offX, offZ
+				walkVelX, walkVelZ = offX * speed, offZ * speed
+			end
+		end
 		local sepMag2 = cbSepX * cbSepX + cbSepZ * cbSepZ
 		if sepMag2 > 1e-8 then
 			local sepMag = sqrt(sepMag2)
@@ -771,12 +866,28 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			local cellZ = cell // navWidth
 			local ledgeY = readf32(navHeights, node * 4) - LEDGE_DROP
 			local holdsLedges = routeDist ~= nil and not hasForce
+			-- The four straight ways come first (ArenaCore.DX), so each diagonal knows the two cells beside it.
+			local openMask = 0
 			for d = 1, 8 do
 				local link = readi32(navLinks, node * 32 + (d - 1) * 4)
-				if link ~= NO_NODE and readu8(navBlocked, link) == 0 then
-					if not holdsLedges or readf32(navHeights, link * 4) >= ledgeY then continue end
-					if readu32(routeDist :: buffer, link * 4) < routeHere then continue end
+				local isLink = link ~= NO_NODE and readu8(navBlocked, link) == 0
+				local isOpen = isLink
+					and (
+						not holdsLedges
+						or readf32(navHeights, link * 4) >= ledgeY
+						or readu32(routeDist :: buffer, link * 4) < routeHere
+					)
+				if isOpen then
+					if d <= 4 then
+						openMask += bit32.lshift(1, d - 1)
+					end
+					continue
 				end
+				-- A step down with open floor on both sides of it is inside the floor, no edge to fall off: walled, its
+				-- corner and the side of a stair caught a wide body walking down beside the stair's open side and held
+				-- it there, and the crowd behind it (the Baseplate's tower stairs, tools/lune/stairs.luau).
+				local sides = DIAGONAL_SIDES[d]
+				if isLink and sides ~= 0 and bit32.band(openMask, sides) == sides then continue end
 				local wx = navOriginX + (cellX + DIR_DX[d]) * navCell
 				local wz = navOriginZ + (cellZ + DIR_DZ[d]) * navCell
 				local wnx, wnz, pen = resolveCircleSquare(pos.x, pos.z, wallRadius, wx, wz, navHalfCell)
@@ -877,16 +988,26 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			end
 		elseif attackWindup < 0 then
 			newWindup = min(attackWindup + dt, 0)
-		elseif targetId ~= 0 and not (hasSheltered and (sheltered :: { [number]: boolean })[targetId]) then
-			-- The next attack in the pattern whose condition holds now.
+		elseif targetId ~= 0 then
+			-- The next attack in the pattern whose condition holds now. Against a player inside a dome, only melee
+			-- swings fire (punching the dome's wall); area warnings stay off it.
 			local count = #attacks
 			local isSameLevel = abs(targetY - pos.y) <= SAME_LEVEL
 			for offset = 0, count - 1 do
 				local index = (attackCount + offset) % count + 1
 				local attack = attacks[index]
-				local isReady = if attack.Kind == "Melee"
-					then sweepSwing(tick, newPos, walkDirX, walkDirZ, halfExtents, attack.Range) > 0
-					else isSameLevel and toLen <= attack.Range
+				local isReady: boolean
+				if targetDome then
+					isReady = attack.Kind == "Melee"
+						and (
+							(not isInside and canReachDome(targetDome, newPos, halfExtents, attack.Range, grid ~= nil))
+							or sweepSwing(tick, newPos, walkDirX, walkDirZ, halfExtents, attack.Range) > 0
+						)
+				elseif attack.Kind == "Melee" then
+					isReady = sweepSwing(tick, newPos, walkDirX, walkDirZ, halfExtents, attack.Range) > 0
+				else
+					isReady = isSameLevel and toLen <= attack.Range
+				end
 				if not isReady then continue end
 				local center = if attack.AtTarget then vectorCreate(targetX, targetY, targetZ) else newPos
 				if attack.Kind ~= "Melee" then

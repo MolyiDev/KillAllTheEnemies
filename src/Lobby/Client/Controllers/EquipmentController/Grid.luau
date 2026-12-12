@@ -338,11 +338,11 @@ local function card(
 		Picture = Parts.Picture(function()
 			return item.Id
 		end, {
-			-- A piece's card is its own look's (a piece's Id is its look's), painted as it is saved.
+			-- A piece's card is its own look's (a piece's Id is its look's), painted as it is worn.
 			Paint = Parts.PaintOf(function()
 				return item.Id
 			end, function(lookId: number)
-				return state.SavedPaints()[lookId]
+				return state.Saved().Paints[lookId]
 			end),
 			Tint = tint,
 			Transparency = function()

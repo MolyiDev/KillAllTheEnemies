@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Tyrant set (EquipmentCore.SETS), the T-Rex's own body made small (Models.md section 36): its skull, worn as a
@@ -15,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "Shove", Value = 0.15 } },
 	Trick = "Roar",
 	ModelName = "RexSkull",
+	Icon = EIcons.LookRexSkull,
 	Colors = { "Bone", "Crystals" },
 	Glow = "Crystals",
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },

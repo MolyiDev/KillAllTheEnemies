@@ -1,0 +1,95 @@
+-- The run's chests that are no event's (PlanEvents.md section 12), both sides: the chests that turn up on the map for
+-- a while to be bought with run Gold (each player's price climbing with every one they open), and the chest a boss
+-- leaves each player by their share of its damage. A chest is told apart by its model (ReplicatedStorage.Models.Events,
+-- the treasure hunt's and the Crystal Siege's), its relic rolled on RelicsCore.CHEST_ODDS[grade].
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+
+local ChestsCore = {}
+
+ChestsCore.Tune = table.freeze({
+	-- A chest is bought only from this wave on (the first gun step comes first: Balance.md section 9).
+	FIRST_ROUND = 3,
+	-- One turns up every EVERY_MIN to EVERY_MAX game seconds while the fight is on and fewer than MOST_BASE plus one
+	-- each MOST_PLAYERS players stand on the map; it stays LIFE game seconds, its last WARN of them warned, and sinks
+	-- unbought. None comes while a boss is coming or up.
+	EVERY_MIN = 30,
+	EVERY_MAX = 50,
+	MOST_BASE = 2,
+	MOST_PLAYERS = 2,
+	LIFE = 75,
+	WARN = 10,
+	-- The first comes FIRST_WAIT game seconds into its first wave.
+	FIRST_WAIT = 12,
+	-- A chest on the map is a Rare one this often (the rest the Wooden): its model tells which before it is bought.
+	RARE_CHANCE = 0.15,
+	-- Its price: PRICE_WAVES waves of one player's Gold at the wave it came on (a Gold Zombie's pot for one player is
+	-- RoundCore.TREASURE_GOLD_WAVES of one), times PRICE_GRADE by its grade, PRICE_CLIMB more for each chest its buyer
+	-- opened before in the run, rounded to PRICE_STEP.
+	PRICE_WAVES = 1.5,
+	PRICE_GRADE = table.freeze({ 1, 2.2, 4, 7 }),
+	PRICE_CLIMB = 0.12,
+	PRICE_STEP = 5,
+	-- Bought, its Gold flies into it over COIN_SECONDS, then it rattles and pops open OPENS[grade] after (chestFx's
+	-- Build each must be over); a boss's opens OPENS[grade] after its prompt. Both sides time it alike: the server
+	-- grants its relic as it pops.
+	COIN_SECONDS = 0.6,
+	OPENS = table.freeze({ 1.3, 1.6, 2.1, 2.7 }),
+	-- Its prompt (F, a pad's L3, held HOLD seconds) within REACH studs of it.
+	REACH = 11,
+	HOLD = 0.25,
+	-- A boss's chests come up BOSS_DELAY game seconds after its fall (its slow motion), one a player round where it
+	-- fell, BOSS_RING studs out, each facing its player; one still shut after BOSS_LIFE game seconds opens itself for
+	-- its player wherever they are (a whole prize is never lost to a timer).
+	BOSS_DELAY = 2.4,
+	BOSS_RING = 15,
+	BOSS_LIFE = 45,
+	-- A boss's chest by its player's share of the damage against a fair one (1 / players): grade i from BOSS_SHARES[i]
+	-- of a fair share (anyone there gets the Wooden; solo, the whole boss is a fair share: the Legendary). Each pays
+	-- BOSS_PAY[grade] times a player's part of the Gold Zombie's pot, and of BOSS_GEMS of a Gem Zombie's in Gems, out
+	-- of its mouth as it opens.
+	BOSS_SHARES = table.freeze({ 0, 0.3, 0.6, 1 }),
+	BOSS_PAY = table.freeze({ 0.7, 1, 1.4, 2 }),
+	BOSS_GEMS = 0.6,
+})
+
+local Tune = ChestsCore.Tune
+
+-- Each grade's model (1 the Wooden up to 4 the Legendary). Never named on a screen: its model, light and sounds tell it
+-- (the user, 2026-12-12: a player learns it by playing).
+ChestsCore.NAMES = table.freeze({ "WoodenChest", "RareChest", "EpicChest", "LegendaryChest" })
+ChestsCore.GRADES = #ChestsCore.NAMES
+
+-- The prompt's name (PromptController draws it).
+ChestsCore.PROMPT = "ChestOpen"
+
+local GOLD_ZOMBIE = DataCore.Enemies.ById[EEnemiesIds.GoldZombie]
+
+-- What chest `grade` that came on wave `round` costs a player who opened `bought` chests before it this run.
+function ChestsCore.Price(round: number, grade: number, bought: number): number
+	local treasure = GOLD_ZOMBIE and GOLD_ZOMBIE.Treasure
+	local wave = if treasure
+		then RoundCore.GetTreasurePot(treasure, math.max(round, 1), 1) / RoundCore.TREASURE_GOLD_WAVES
+		else 100
+	local price = wave * Tune.PRICE_WAVES * (Tune.PRICE_GRADE[grade] or 1) * (1 + Tune.PRICE_CLIMB) ^ bought
+	return math.max(math.floor(price / Tune.PRICE_STEP + 0.5) * Tune.PRICE_STEP, Tune.PRICE_STEP)
+end
+
+-- The grade of a boss's chest for a player who dealt `share` of its damage (0 to 1) among `players`.
+function ChestsCore.BossGrade(share: number, players: number): number
+	local fair = share * math.max(players, 1)
+	local grade = 1
+	for index, needed in Tune.BOSS_SHARES do
+		if fair >= needed - 1e-6 then grade = index end
+	end
+	return grade
+end
+
+-- Game seconds from a chest's opening to its pop: a bought one's coins fly in first.
+function ChestsCore.OpensIn(grade: number, isBought: boolean): number
+	return (Tune.OPENS[grade] or Tune.OPENS[1]) + (if isBought then Tune.COIN_SECONDS else 0)
+end
+
+return table.freeze(ChestsCore)

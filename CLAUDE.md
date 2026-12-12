@@ -9,7 +9,8 @@ together into the **Game** place to survive escalating waves. Luau on `jecs` (EC
 `Signal`, `Butler`, `Blink` (network codegen), `vide` for UI; packages via Wally.
 
 The look is **not anime**: stud-style maps (LEGO-like bricks at real scale), a sleek modern UI, and **every model
-pixelated** (its texture painted in sharp pixels, sampled `Pixelated` in the game; Models.md's header). The
+pixelated** (its texture painted in sharp pixels, sampled `Pixelated` in the game; Models.md's header), at **one pixel
+size: 8 a stud as the game draws it** for what stands in the world, the packs' 20 for what is held (Models.md 90). The
 designer's UI spec is `UI Matt.rbxl`, inventoried in `UIMatt.md`. `Plan.md` is the status and what is still to do.
 **`Architecture.md` has each system's detail** (weapons, classes, equipment and paint, bosses, the lobby's rooms, the
 AFK world, Studio probes): read its section before changing that system.
@@ -66,15 +67,16 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   Configs (no test universe yet: add it first in `UNIVERSES`), with `ROBLOX_CONFIGS_API_KEY_PROD` (or
   `ROBLOX_CONFIGS_API_KEY`) from `.env` (`universe:read`, `universe:write`). A new key also needs an `EConfigKeys` entry
   and an observer.
-- **Headless checks** (`lune run <file> "$PWD"`): `tools/lune/compile.luau src` (the 200-local limit Selene cannot
-  see); `tools/lune/sim.luau` (rounds, nav graph and flowfields on a synthetic map, 255 enemies through the real
+- **Headless checks** (`lune run <file> "$PWD"`): `tools/lune/compile.luau src` (the 200-local limit Selene cannot see);
+  `tools/lune/sim.luau` (rounds, nav graph and flowfields on a synthetic map, 255 enemies through the real
   `enemiesUpdate`, the packer, the warnings' footprints; it loads the Shared Cores with no engine, so a Core that makes
   an engine object at load, `RaycastParams.new()`, breaks it: make it on first use); `tools/lune/ragdoll.luau`,
   `coins.luau`; `tools/lune/guns.luau` after changing a ladder gun (no paid gun may fall under its tier's free one into
   a boss), `one_gun.luau "<Gun>" [Field=value ...]` to tune one in seconds; `aim.luau "<Gun>"` after changing how a shot
-  is aimed; `run.luau [players] [last wave]` after changing `RoundCore`, enemy or boss health, a starter gun or
-  `GunsCore.LADDER_PRICES`, and with `none <Class> <level> <pro|normal|noob>` after changing an ability (Balance.md
-  section 15). `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance.
+  is aimed; `siege.luau` after changing the Crystal Siege's rush, health or layout (Balance.md section 9); `run.luau
+  [players] [last wave]` after changing `RoundCore`, enemy or boss health, a starter gun or `GunsCore.LADDER_PRICES`,
+  and with `none <Class> <level> <pro|normal|noob>` after changing an ability (Balance.md section 15). `Balance.md` is
+  the method and the numbers to keep, section 9 the order of a rebalance.
 - **Performance benches:** `performance/optimization-2026-11-26/harness/` runs the game's modules in ree (`mounts.sh`
   server code, `runfx.sh` client utils, `Context.StandIn` for a before / after, priced by `Context.WorkSeconds()`). ree
   runs no GC: judge allocation-bound work by `--profile alloc`. The `studio_*_bench.py` ones were written for the
@@ -123,6 +125,9 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   **pieces are connected**, **variety is poses of the one mesh**, **a loose budget still asks for the most optimized
   model**, **a fitting (hinge, lug, pin) is modelled as what it is, never a plain box**, and **a face open to the air
   is never left out** (the user turns the model over in Blockbench: only what is wholly inside another part goes).
+  **A painted model's pixel is measured, never taken from its docstring** (`tools/pixel_density.py`, with the scale
+  the game draws it at: a `ScaleTo`, a `CollisionSize` it is grown to): 8 a stud in the game, never finer because the
+  model is big (Models.md 90).
   **A creature's blow**: look the real move up first (Animations.md 35, "Before authoring a creature's blow"). A
   reference animation the user sends is rendered from every side and above first (`tools/reference/render_motion.py`,
   Animations.md 46).
@@ -202,7 +207,7 @@ callback gets nil when the key is not set, so every observer keeps its own defau
 Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   -> MatchService: read token, place its map (arenaMap), wait for the party / profile / characters / ArenaCore.Bake,
      BeginRun kits
-  -> RoundService: Preparing (countdown, no votes) -> Fighting (metered spawns, boss every 15th; SKIP WAVE vote
+  -> RoundService: Preparing (countdown, no votes) -> Fighting (metered spawns, boss every 20th; SKIP WAVE vote
      or auto-skip -> the next countdown, the skipped wave still open)
      -> each wave pays once, when it and every wave before it are cleared
   -> EnemyMovementService (10 Hz) -> enemiesUpdate (targets by NavService path cost) -> EnemyPacker -> AOI-culled stream
@@ -217,20 +222,27 @@ Who owns what (Architecture.md, The run, has each one's detail):
   once per clear, kill Gold), **BossService** (executions: a player killed while a boss is up is finished in a scene
   every client plays; PlanBosses.md). A scene camera sees past what stands in it (`Client/Utils/clearView`, which
   writes `LocalTransparencyModifier`, never `Transparency`); a new scene camera steps a view of its own.
-- **UpgradesService**: a hand of three cards owed each wave, brought by the upgrade pod every 3 waves
-  (`UpgradesCore.WAVES_PER_POD`) and picked at its faces with a held prompt; **the game never stops for a pick** (no
+- **UpgradesService**: two hands of three cards owed every 5 waves, brought by the upgrade pod
+  (`UpgradesCore.WAVES_PER_POD`, `HANDS_PER_POD`) and picked at its faces with a held prompt; **the game never stops for a pick** (no
   pause, no held countdown, no untouchable picker). `Client/Utils/upgradePodShow` draws the pod (VFX.md 88).
 - **EventsService**: the run's events (PlanEvents.md), one at a time: the treasure bodies (`TEnemy.Treasure`, the Gold
   and Gem Zombies: they flee through `TTick.Flees`, spill their loot as hurt, split a jackpot by damage or dig out) and
-  the Cursed Totem (`EventsService/Totem`: falls into a crater and raises stronger monsters; breaking it pays a
-  prize split by damage, by the event, never by its kill), the treasure hunt (`EventsService/Hunt`: dirt mounds
-  scattered over the map, dug only from near, `TEnemy.HitReach`, a Wooden Chest under one a player) and the meteor
-  shower (`EventsService/Meteor`: warned meteors, a few leaving a crystal mined from near for Gold and Gems before its
-  fuse bursts it); drawn by `TreasureController` / `TotemController` / `TreasureHuntController` / `MeteorController`
-  and on the boss's bar in its place (the hunt and the shower each on a panel of its own kept up the whole event,
-  `HudController/HuntPanel` and `MeteorPanel`, both built by `EventPanel`), so **an event never runs with a boss** (it ends as a boss's wave
-  starts). **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
-  `OnEnemyDied`, `OnEnemyKilled` and a volley's kill count, so a new kill reward hangs on those or checks the tag.
+  the Cursed Totem (`EventsService/Kinds/Totem`: falls into a crater and raises stronger monsters; breaking it pays a
+  prize split by damage, by the event, never by its kill), the treasure hunt (`EventsService/Kinds/Hunt`: dirt mounds
+  scattered over the map, dug only from near, `TEnemy.HitReach`, a Wooden Chest under one a player), the meteor
+  shower (`EventsService/Kinds/Meteor`: warned meteors, a few leaving a crystal mined from near for Gold and Gems before
+  its fuse bursts it), the Gem Drill (`EventsService/Kinds/Drill`: a ward the crowd is drawn to bite, paying every
+  player at each vein it digs to) and the Hot Potato (`EventsService/Kinds/Potato`: a bomb over a head, passed by
+  walking into a teammate, killing its holder, never the last one up, and the monsters round them); each one a kind (`EventsService/Kinds`, drawn by `EventsController/Kinds`) and on the
+  boss's bar in its place (the hunt and the shower each on a panel of its own kept up the whole event,
+  `HudController/HuntPanel`, `MeteorPanel` and `DrillPanel`, all built by `EventPanel`), so **an event never runs with a boss** (none starts in
+  a boss's wave, and a boss whose kills are made while one runs waits for it to end: `RoundService.HoldBossArrival`) **nor with the upgrade pod** (one thing at a time: none starts with one out or due, a pod waits for one, and
+  neither comes for 12 s after the other ends). The Crusher (`EventsService/Kinds/Crusher`) is shot through a prop body whose only aim piece is high on it
+  (`TEnemy.AimPieces`), immune until armed. **HudController's main chunk is at Luau's 200-local limit**: it reaches
+  every event panel through `HudController/EventPanels`; a new panel goes there and keeps its sync in its own module. **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
+  `OnEnemyDied`, `OnEnemyKilled` and a volley's kill count, as it does a kill taken (`EnemiesService.AddKillTaker`: the
+  Crystal Siege takes every kill while it stands and pays it at its end), so a new kill reward hangs on those or checks
+  the tag.
 - **CharacterService**: ECS health (the Humanoid only mirrors it), the hurt window, regeneration, no auto-respawn,
   avatars (`GlobalServer.Utils.loadCharacter`: R6, the player's own head kept, **which is their face**; never set
   `Head` to 0 for everybody or strip the rest of the description). `OnCharacterDied` fires before the downing health
@@ -246,6 +258,13 @@ Who owns what (Architecture.md, The run, has each one's detail):
   (`AreaAimCore`); a heal never moves off a teammate the crosshair is on. A player's area blow is dealt a little past
   what is drawn, never short (VFX.md 30). **A melee weapon's first person shows what third person does**, keyed on the
   swing's own clock (Viewmodel.md 20); when first person "looks strange", compare it with third person move by move.
+- **RelicsService** + **RelicsCore**: the run's relics (PlanRelics.md), copies stacking; their `Stats` reach every
+  reader through the one passive sum (`Utils/relicsHeld`, the client's `wornEquipment.SetRelics`), their `Kind`s act
+  through hooks called for holders only (`RelicsService.Hit` from weapons and abilities, never a relic's own blow).
+- **ChestsService** + **ChestsCore**: the chests that are no event's (PlanEvents.md section 12): one for sale turns up
+  on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
+  leaves each player a chest by their share of its damage. **A chest's rarity is never written on a screen**: its
+  model, light and sounds tell it.
 - **AbilityService** + **AbilitiesCore**: classes; cooldowns, the ultimate's meter (kills, never time) and every effect
   are the server's. **DefenseService**: the wards abilities stand (statues, pods), bitten as barricades (no placed
   defenses of their own since 2026-12-09).
@@ -360,7 +379,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   VFX.md 68 and 69), filmed before and after (`Assets/effects/vfxpacks/sweep/pair.sh`); a beat that waits is
   `delay=` in the template or `Client/Utils/fxLater`, never `task.delay`; **a streak flies thick and glowing and is gone
   before it settles or points down** (69); a new boss's kit follows section 44 (no Neon lines on the floor), an
-  explosion the shared glow layers (51). A preview whose log says `yielded` or `script error` drew nothing.
+  explosion the shared glow layers (51). **A light is a soft glow, never a full disc** (86): a PointLight that stays
+  peaks at 0.35 with every pulse and flash added in, a flash at 0.8, Range at least 12; past it the light washes its
+  own model's paint flat. A preview whose log says `yielded` or `script error` drew nothing.
 - The measurements behind all of it, the harnesses to re-run, and how far ree / rur / ror match Studio:
   `performance/optimization-2026-11-26/RESULTS.md`.
 
@@ -398,6 +419,12 @@ never from Wally.
   picture, `DarkPlate` for anything not picked, `Panel` for a window): a light is an inner `UIStroke` on the face
   (`Components.RimLight`), never an extra frame. UI.md, "Buttons and cards, the gloss look"; check on
   `tools/uimatt/Buttons.story.luau` at `--scale 4`.
+- **Nothing that grows sits on the default top-left anchor**: a `UIScale` (a punch, pop, swell) or a function `Size`
+  grows its frame from its `AnchorPoint`, so on (0, 0) it grows right and down, and the user reads that as a piece made
+  without care. Anchor it at its middle (or left / right middle when aligned that way) and place it by that point, at
+  the same rest. Top-left only where the corner is the point (a bar fill from its left edge, a root filling its
+  parent); a list-placed piece scales a child anchored in its slot. Read the AnchorPoint of every element with a
+  UIScale or function `Size` before calling a piece done (UI.md, "Motion in this style").
 - **An edge or a thin line is drawn in whole screen px, never as frames**: below 1080 a UIScale makes a 1-3 px frame a
   fraction of a px, and Roblox snaps each frame edge alone. An edge is `Components.Border` over a frame painted the
   face's colour; a 1-3 px line is `Components.Hairline` (never inside an AutomaticSize frame); a thickness worked out
@@ -435,7 +462,9 @@ never from Wally.
 - A world point drawn on the screen (a lock-on mark) is projected in a `BindToRenderStep` after the camera's
   (`Enum.RenderPriority.Camera.Value + 2`), through the camera the frame is drawn with, never at PreRender.
 - **A ProximityPrompt is drawn in the house look**, never Roblox's: Style Custom in Studio, and the system that answers
-  it asks `PromptController.Draw(name, picture?)`, which shows `UI/WorldPrompt` (a ScreenGui over the part).
+  it asks `PromptController.Draw(name, picture?, placement?)`, which shows `UI/WorldPrompt`: a ScreenGui under the
+  thing the prompt is for (`WorldPrompt.TPlacement`: its middle and half height), centred on it and kept inside the
+  screen, so first person still shows it.
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
   (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD is three
   ScreenGuis by how often they are written (`HudController`'s `hudRoot`: calm `Hud`, `HudLive` for Wave, Items and Down,
@@ -653,12 +682,15 @@ A system that grows a second concern gets a folder: `FooService/init.luau` is st
 - Children are plain modules: no lifecycles, connections or module-level state; they take what they need as
   arguments. They may require pure siblings and a shared `Types.luau`, never `init.luau`, never in a cycle.
 
-**A kind module is the one exception** (`AbilityService/Kinds`, `AbilityController/Kinds`, `WeaponService/Spells`):
-the code behind one value of a data field (`TAbility.Kind`, `TGun.Spell`), picked by `init.luau` from a table of them
+**A kind module is the one exception** (`AbilityService/Kinds`, `AbilityController/Kinds`, `WeaponService/Spells`,
+`EventsService/Kinds`, `EventsController/Kinds`): the code behind one value of a data field (`TAbility.Kind`,
+`TGun.Spell`) or one member of a family (each of the run's events), picked by `init.luau` from a table of them
 and answering a contract in the folder's `Types.luau`. It owns its own state and listens to its own network events and
 the signals only it needs; `init.luau` still owns every Ignis lifecycle and the frame step, and hands them on through
 the contract (`Step`, `Clear`, `PlayerLeft`). A kind never requires `init.luau` or another kind; what kinds share goes
-in a leaf beside them (`AbilityController/Local`, `Cues`).
+in a leaf beside them (`AbilityController/Local`, `Cues`, `EventsService/Shares`). **A family of things is kinds under
+one system, never a Service or Controller each**: the Services and Controllers folders hold only systems (Architecture.md,
+"Where a kind lives").
 
 This is the rule for new splits. The 1000-line Controllers already in the tree (`EnemiesController`) are not a bug to
 fix in passing.

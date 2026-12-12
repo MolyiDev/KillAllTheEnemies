@@ -68,6 +68,9 @@ PassivesCore.PASSIVES = table.freeze({
 	share("Gems", "GEMS A RUN"),
 	share("JackpotChance", "JACKPOTS"),
 	share("DropLuck", "BOSS DROP CHANCE"),
+	share("DefenseHealth", "DEFENSE HEALTH"),
+	share("FreshDamage", "DAMAGE TO UNHURT MONSTERS"),
+	share("PoisonRamp", "POISON GROWTH"),
 } :: { TPassiveInfo })
 
 PassivesCore.ByName = {} :: { [TPassive]: TPassiveInfo }

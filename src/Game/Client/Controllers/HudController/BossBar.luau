@@ -16,13 +16,13 @@
 -- DEFEATED, rolls for its drops, and turns back into the way to the next one. Everything timed off the HUD's clock is derived, so a bar at
 -- rest works nothing out while the clock runs for the rest of the HUD.
 --
--- A treasure body (TreasureController.Bar, never with a boss: EventsService) grows the strip into the same bar in its
--- loot's colour: LOOT, the seconds before it digs, the damage share with each line's cut of the loot, and this
+-- A treasure body (EventsController.Treasure.Bar, never with a boss: EventsService) grows the strip into the same bar
+-- in its loot's colour: LOOT, the seconds before it digs, the damage share with each line's cut of the loot, and this
 -- player's own cut on the right in the drops' place, counted up; its fall is JACKPOT! or GOT AWAY. It is silent: the
--- boss's cues are the boss's. Another event's body (the Cursed Totem, TotemController.Bar) grows it the same way in its
--- look's colour (Types.TEventLook: its tag, and its fall's words, ahead of a treasure's), with the damage share and no
--- drops, silent too; given a treasure's look as well, its prize is drawn as a treasure's loot (its seconds, the cuts,
--- YOUR LOOT).
+-- boss's cues are the boss's. Another event's body (the Cursed Totem, EventsController.Totem.Bar) grows it the same way
+-- in its look's colour (Types.TEventLook: its tag, and its fall's words, ahead of a treasure's), with the damage share
+-- and no drops, silent too; given a treasure's look as well, its prize is drawn as a treasure's loot (its seconds, the
+-- cuts, YOUR LOOT).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -33,6 +33,8 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local BarJuice = require(script.Parent.BarJuice)
+local EventPanel = require(script.Parent.EventPanel)
+local EventPanels = require(script.Parent.EventPanels)
 local Types = require(script.Parent.Types)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -285,6 +287,8 @@ BossBar.EVENT_FLIGHT_OUT = Timing.EVENT_FLIGHT_OUT
 -- The grown bar's place, px at 1080: its top from the screen's (the strip's, under the wave plate), its fill bar's
 -- corner from the bar's top and its middle (x from the screen's centre), its size, and the tag's middle the same way.
 BossBar.TOP = Layout.TOP
+-- How long a banner is up, start to gone (Announce's): an event panel's closing banner keeps the strip's place that long.
+BossBar.BANNER_SECONDS = 3.6
 -- The most an event's bar is lowered under the countdown's square (Wave), for the window it is drawn in.
 BossBar.MOST_DROP = 120
 BossBar.FILL_CORNER = Vector2.new(Boss.BAR.X - Boss.SIZE.X / 2, Boss.BAR.Y)
@@ -1398,9 +1402,9 @@ local function dropCards(state: Types.THudState, look: TDropsLook): { Instance }
 				end,
 				create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
 			}),
-			GunPicture.Build(function()
+			GunPicture.Look(function()
 				local current = piece.Row()
-				return if current then GunPicture.FromEquipment(current.Id) else nil
+				return if current then current.Id else 0
 			end, {
 				Tint = function()
 					return Palette.White:Lerp(Color3.fromRGB(90, 86, 110), piece.Missed())
@@ -1851,9 +1855,48 @@ function BossBar.Build(state: Types.THudState, countingDrop: () -> number): (Fra
 		return isEventBar() and not isFallen()
 	end)
 
+	-- An event with a panel of its own (EventPanels, each under its name in the state) needs no strip: the strip tucks up
+	-- behind the plate as the panel lands in its place, and drops back in once the panel and its closing banner have
+	-- gone. Timed by the panel, never the phase, so a countdown ending under the panel does not bring the strip in again.
+	local panels: { { At: () -> number, EndedAt: () -> number } } = {}
+	for key in EventPanels do
+		table.insert(panels, (state :: any)[key])
+	end
+	-- The panel that landed last (one event at a time), worked out again only when a panel lands, not every frame.
+	local latest = derive(function()
+		local found, foundAt = nil, -math.huge
+		for _, panel in panels do
+			local at = panel.At()
+			if at > foundAt then
+				found, foundAt = panel, at
+			end
+		end
+		return found
+	end)
+	-- When it gives the strip its place back: never while its event runs, after its closing banner once it is over.
+	local backAt = derive(function(): number
+		local panel = latest()
+		if not panel then return -math.huge end
+		local endedAt = panel.EndedAt()
+		if endedAt < panel.At() then return math.huge end
+		local back, bannerAt = endedAt + EventPanel.LEAVE_SECONDS, state.Announce.At()
+		return if bannerAt >= endedAt then math.max(back, bannerAt + BossBar.BANNER_SECONDS) else back
+	end)
+	-- 0 out, 1 tucked away for a panel.
+	local away = derive(function(): number
+		local panel = latest()
+		if not panel then return 0 end
+		local now, back = state.Now(), backAt()
+		if now < back then return Motion.InBack(Progress(now, panel.At(), Timing.OUT)) end
+		return 1 - Motion.OutBack(Progress(now, back, Timing.IN))
+	end)
+	local isHeld = derive(function(): boolean
+		return state.Now() < backAt()
+	end)
+
 	-- 1 hanging under the plate, 0 tucked up behind it. A cleared wave waits for a fall to be seen; an event's bar stays
 	-- through the countdown and tucks once it has turned back into its banner.
-	local shown = derive(function(): number
+	local byPhase = derive(function(): number
 		local now, at = state.Now(), state.PhaseAt()
 		local current = phase()
 		if current == "Fighting" then
@@ -1870,6 +1913,9 @@ function BossBar.Build(state: Types.THudState, countingDrop: () -> number): (Fra
 			return 1 - Motion.InBack(Progress(now, leaves, Timing.OUT))
 		end
 		return 0
+	end)
+	local shown = derive(function(): number
+		return byPhase() * (1 - away())
 	end)
 
 	-- How far an event's bar stands lower than its place now: out of the countdown's way.
@@ -1964,7 +2010,9 @@ function BossBar.Build(state: Types.THudState, countingDrop: () -> number): (Fra
 	local windowTop = Layout.PLATE_TOP + Layout.PLATE_HEIGHT - 4
 	local resting = Layout.TOP - windowTop
 	-- Its bottom edge on the screen: the strip's, the grown bar's, or the window's top once tucked behind the plate.
+	-- A panel in its place stands where the strip's top is (its gap under the strip is EventPanel's and Announce's).
 	local bottom = derive(function(): number
+		if isHeld() then return Layout.TOP - EventPanel.Layout.GAP end
 		local height = size().Y
 		return math.max(windowTop + Lerp(-(height + 10), resting + lowered(), shown()) + height, windowTop)
 	end)

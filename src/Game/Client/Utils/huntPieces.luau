@@ -1,12 +1,15 @@
--- The treasure hunt's mounds and chests as drawn (TreasureHuntController, and `Assets/effects/hunt` films them through
+-- The treasure hunt's mounds and chests as drawn (EventsController.Hunt, and `Assets/effects/hunt` films them through
 -- this module): a mound of stud dirt Parts built up out of the floor a layer at a time on a patch of dug earth, squashed
 -- and tipped by blows, shrinking with its health, a layer blown off at each step and sinking at the end, its patch left
--- lying a while after it; the Wooden Chest under one, coming up a notch a step, rattling, popping open and sinking.
+-- lying a while after it; the Wooden Chest under one, coming up a notch a step, rattling, popping open and sinking. A
+-- chest of any rarity is drawn here, its moves and its look by its grade (chestFx).
 -- ReplicatedStorage.Models.Events.WoodenChest (Studio-owned, Assets/models/Events/WoodenChest: a MeshPart a bone, each
 -- with an Attachment `Joint` at its pivot) or a plain box until it is in. Each thing is a table its owner keeps and
 -- steps; nothing here keeps a list of them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local chestFx = require(script.Parent.chestFx)
 local huntFx = require(script.Parent.huntFx)
+local chestShapes = require(ReplicatedStorage.Shared.Utils.chestShapes)
 
 local huntPieces = {}
 
@@ -109,7 +112,7 @@ local Tune = table.freeze({
 	SINK_SETTLE = 0.3,
 	-- Its chest rises to these shares of its height out of the floor at each step, and whole once dug, on a spring this
 	-- stiff and damped (it overshoots, a pop up through the dirt). Its light comes on at the first step it is told
-	-- (EventsService/Hunt's REVEAL_STAGE), this bright, and brightens as it rises.
+	-- (EventsService/Kinds/Hunt's REVEAL_STAGE), this bright, and brightens as it rises.
 	CHEST_RISE = table.freeze({ 0.3, 0.6, 0.85 }),
 	RISE_STIFFNESS = 240,
 	RISE_DAMPING = 15,
@@ -117,17 +120,51 @@ local Tune = table.freeze({
 	LIGHT_RISEN = 1.1,
 	LIGHT_OPEN = 3.2,
 	LIGHT_OPEN_DECAY = 1.6,
-	-- Its rattle builds over SHAKE_BUILD to its full beat (the chest's film, Models.md 77), full as it opens.
-	SHAKE_BUILD = 0.8,
-	-- Open, it stands this long, then sinks CHEST_SINK_DEPTH over CHEST_SINK_SECONDS the mounds' way: it trembles for
-	-- CHEST_TREMBLE, then shakes its way down, faster and faster (CHEST_SINK_EASE). Sounds.Events.HuntChestSink is cut
-	-- to this second: change them together.
-	OPEN_HOLD = 3.4,
+	-- Its rattle builds over its grade's Build to its full beat (the chest's film, Models.md 77), full as it opens; in
+	-- the hush before it opens its light drops to this share of RISEN and it shivers HUSH_TREMBLE degrees about
+	-- HUSH_HZ.
+	HUSH_LIGHT = 0.35,
+	HUSH_TREMBLE = 0.7,
+	HUSH_HZ = 23,
+	-- Its light pulses this share brighter on each knock at the full build.
+	KNOCK_LIGHT = 0.35,
+	-- A knock lifts the lid over KICK_UP of it and clacks again over CLACK; the lock and handles come LOCK_LAG of a
+	-- knock behind the lid. The body rocks on the last KNOCKS_HELD knocks, each a swing of PUSH_SWING half-turns a
+	-- knock dying at PUSH_DAMP, and hops over HOP_SPAN of one. The knocks drift off an even beat by up to KNOCK_DRIFT
+	-- of one. In the hush, what the last knock had up slams down over HUSH_SLAM, the body easing still over HUSH_SETTLE
+	-- as its shiver comes in.
+	KICK_UP = 0.55,
+	CLACK = 0.25,
+	LOCK_LAG = 0.12,
+	KNOCKS_HELD = 4,
+	PUSH_SWING = 0.9,
+	PUSH_DAMP = 1.6,
+	HOP_SPAN = 0.6,
+	KNOCK_DRIFT = 0.18,
+	HUSH_SLAM = 0.035,
+	HUSH_SETTLE = 0.08,
+	-- A tease: its lid thrown TEASE_LID degrees (its lock swinging TEASE_LOCK) and slammed shut over TEASE_SECONDS.
+	TEASE_LID = 30,
+	TEASE_LOCK = 40,
+	TEASE_SECONDS = 0.26,
+	-- A nudge while it stands shut (a chest waiting to be opened calling for it): two knocks NUDGE_KNOCK apart, the
+	-- lid kicked NUDGE_LID degrees, the body hopping NUDGE_HOP studs and rocking NUDGE_ROLL degrees, the second knock
+	-- NUDGE_SECOND of the first.
+	NUDGE_KNOCK = 0.3,
+	NUDGE_LID = 16,
+	NUDGE_HOP = 0.32,
+	NUDGE_ROLL = 6,
+	NUDGE_SECOND = 0.6,
+	-- Open, it stands its grade's Hold, then sinks CHEST_SINK_DEPTH over CHEST_SINK_SECONDS the mounds' way: it
+	-- trembles for CHEST_TREMBLE, then shakes its way down, faster and faster (CHEST_SINK_EASE).
+	-- Sounds.Events.HuntChestSink is cut to this second: change them together.
 	CHEST_SINK_SECONDS = 1,
 	CHEST_TREMBLE = 0.2,
 	CHEST_SINK_EASE = 1.6,
-	-- Its open lid stands 3 over its 4.35: all of it under.
+	-- The Wooden Chest's open lid stands 3 over its 4.35: all of it under (a bigger chest's grown with its size).
 	CHEST_SINK_DEPTH = 9,
+	-- Its light this many times its mouth's height over its foot (at its lid).
+	LIGHT_OVER_MOUTH = 1.45,
 	-- The dug earth under it: this wide, tinted this, growing in from PATCH_FROM of its size over the build in
 	-- PATCH_STEPS steps; left behind it is dug out, it lies PATCH_HOLD, then fades over PATCH_FADE.
 	PATCH_SIZE = 24,
@@ -143,6 +180,9 @@ local Tune = table.freeze({
 })
 
 huntPieces.MOUND_SINK_SECONDS = Tune.MOUND_SINK_SECONDS
+-- Seconds into a nudge its lid lands from each of its two knocks (its kick up is KICK_UP of a knock): where a knock is
+-- heard.
+huntPieces.NUDGE_LANDS = table.freeze({ Tune.KICK_UP * Tune.NUDGE_KNOCK, (1 + Tune.KICK_UP) * Tune.NUDGE_KNOCK })
 
 -- A spring toward a target: where it is and how fast it moves.
 type TSpring = { Value: number, Speed: number }
@@ -198,6 +238,7 @@ type TChestModel = {
 	Model: Model,
 	Root: BasePart,
 	Height: number,
+	Shape: chestShapes.TChestShape,
 	Lid: Motor6D?,
 	Lock: Motor6D?,
 	HandleL: Motor6D?,
@@ -211,16 +252,24 @@ export type TChest = {
 	Feet: Vector3,
 	Turn: CFrame,
 	Drawn: TChestModel,
+	-- Its look by its rarity, and what it rolled for itself (chestFx).
+	Fx: chestFx.TState,
 	-- How far it is out of the floor (a spring, 0 buried to 1 standing on it) and where it is going.
 	Rise: TSpring,
 	RiseTo: number,
-	-- Clock: its rattle's start (nil until dug), its pop (nil until it opens), its sinking (nil until then).
+	-- Clock: its rattle's start (nil until dug), when it is due to open, its pop (nil until it opens), its sinking (nil
+	-- until then).
 	ShakeFrom: number?,
+	OpensAt: number,
 	PopFrom: number?,
 	SinkFrom: number?,
-	-- Whether its sink has started (StepChest tells its first frame once).
+	-- Whether its sink has started (StepChest tells its first frame once), and its tease has flashed.
 	IsSinking: boolean,
+	IsTeased: boolean,
 	Light: number,
+	-- Clock its last nudge started at (nil for none), and the way it rocks.
+	NudgeFrom: number?,
+	NudgeSide: number,
 }
 
 local random = Random.new()
@@ -542,9 +591,9 @@ end
 
 -- ============================== A chest
 
-local function buildBox(): Model
+local function buildBox(name: string): Model
 	local model = Instance.new("Model")
-	model.Name = "WoodenChest"
+	model.Name = name
 	local body = Instance.new("Part")
 	body.Name = "Body"
 	body.Size = Tune.BOX_SIZE
@@ -555,12 +604,12 @@ local function buildBox(): Model
 	return model
 end
 
-local function template(): Model
+local function template(name: string): Model
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local events = if models then models:FindFirstChild("Events") else nil
-	local found = if events then events:FindFirstChild("WoodenChest") else nil
+	local found = if events then events:FindFirstChild(name) else nil
 	if found and found:IsA("Model") then return found:Clone() end
-	return buildBox()
+	return buildBox(name)
 end
 
 -- `part` on a Weld to `root` where it is now, its offset written (never a WeldConstraint: the root moves before it
@@ -589,11 +638,12 @@ end
 
 -- A chest's model: every piece on its root (only the root is placed), its bones on Motor6Ds turned by Transform, a
 -- light at its lid.
-local function buildChest(): TChestModel
-	local model = template()
+local function buildChest(modelName: string): TChestModel
+	local model = template(modelName)
+	local shape = chestShapes(modelName)
 	-- Its foot from its bounds, not its pivot: a model put in through an upload comes in pivoted at its middle.
 	local center, bounds = model:GetBoundingBox()
-	local pivot = center * CFrame.new(0, -bounds.Y / 2, 0)
+	local pivot = center * CFrame.new(0, -bounds.Y / 2, -shape.CenterZ)
 	local root = Instance.new("Part")
 	root.Name = "Root"
 	root.Size = Vector3.one
@@ -618,12 +668,13 @@ local function buildChest(): TChestModel
 	-- Its light at its lid: buried a step, that is inside the mound, and it lights the floor round it gold.
 	local lightAt = Instance.new("Attachment")
 	lightAt.Name = "Light"
-	lightAt.Position = Vector3.new(0, bounds.Y * 0.9, 0)
+	lightAt.Position = Vector3.new(0, shape.Mouth * Tune.LIGHT_OVER_MOUTH, 0)
 	lightAt.Parent = root
 	local made: TChestModel = {
 		Model = model,
 		Root = root,
 		Height = bounds.Y,
+		Shape = shape,
 		Lid = nil,
 		Lock = nil,
 		HandleL = nil,
@@ -651,10 +702,16 @@ local function buildChest(): TChestModel
 	return made
 end
 
--- A chest buried under mound `instanceId` at `feet`, its front (-Z) turned `turn`, parented to `parent`, its light on.
-function huntPieces.NewChest(instanceId: number, feet: Vector3, turn: CFrame, parent: Instance): TChest
-	local drawn = buildChest()
+-- A chest buried under mound `instanceId` at `feet`, its front (-Z) turned `turn`, parented to `parent`, its light on:
+-- the Wooden Chest, or the chest `name` of ReplicatedStorage.Models.Events (they share its bones and poses; the
+-- Crystal Siege's prizes).
+function huntPieces.NewChest(instanceId: number, feet: Vector3, turn: CFrame, parent: Instance, name: string?): TChest
+	local modelName = name or "WoodenChest"
+	local drawn = buildChest(modelName)
 	drawn.Root.CFrame = CFrame.new(feet - UP * drawn.Height) * turn
+	local fx = chestFx.New(modelName, drawn.Root, drawn.Shape.Mouth, feet)
+	drawn.Light.Color = fx.Grade.Light
+	drawn.Light.Range = fx.Grade.Range
 	drawn.Light.Enabled = true
 	drawn.Model.Parent = parent
 	return {
@@ -662,13 +719,18 @@ function huntPieces.NewChest(instanceId: number, feet: Vector3, turn: CFrame, pa
 		Feet = feet,
 		Turn = turn,
 		Drawn = drawn,
+		Fx = fx,
 		Rise = { Value = 0, Speed = 0 },
 		RiseTo = 0,
 		ShakeFrom = nil,
+		OpensAt = math.huge,
 		PopFrom = nil,
 		SinkFrom = nil,
 		IsSinking = false,
+		IsTeased = false,
 		Light = Tune.LIGHT_BURIED,
+		NudgeFrom = nil,
+		NudgeSide = 1,
 	}
 end
 
@@ -678,68 +740,236 @@ function huntPieces.RiseTo(chest: TChest, stage: number, isAtOnce: boolean)
 	if isAtOnce then chest.Rise.Value = chest.RiseTo end
 end
 
--- Its mound dug out at `clock`: all the way up, rattling to open in `opensIn` seconds.
+-- All the way up out of the floor on its spring, shut (a chest set down to be opened); `isAtOnce` puts it there.
+function huntPieces.Raise(chest: TChest, isAtOnce: boolean)
+	chest.RiseTo = 1
+	if isAtOnce then chest.Rise.Value = 1 end
+end
+
+-- A nudge at `clock` while it stands shut: two knocks of its lid and a hop, calling to be opened.
+function huntPieces.Nudge(chest: TChest, clock: number)
+	chest.NudgeFrom = clock
+	chest.NudgeSide = if random:NextNumber() < 0.5 then -1 else 1
+end
+
+-- It sinks away shut from `clock` (its time up), the way an opened one does.
+function huntPieces.SinkAway(chest: TChest, clock: number)
+	if chest.SinkFrom and chest.SinkFrom <= clock then return end
+	chest.SinkFrom = clock
+end
+
+-- Its mound dug out at `clock`: all the way up, rattling to open in `opensIn` seconds (its grade's build, or all of
+-- `opensIn` when that is shorter).
 function huntPieces.Dig(chest: TChest, clock: number, opensIn: number)
 	chest.RiseTo = 1
-	chest.ShakeFrom = clock + math.max(opensIn - Tune.SHAKE_BUILD, 0)
+	chest.ShakeFrom = clock + math.max(opensIn - chest.Fx.Grade.Build, 0)
+	chest.OpensAt = clock + opensIn
 	chest.Light = Tune.LIGHT_RISEN
 end
 
--- It pops open at `clock`, flares its light, stands a while and sinks.
+-- It pops open at `clock` in its rarity's burst, flares its light, stands a while and sinks. Its grade's Shake and
+-- Punch are the caller's to spend on the camera.
 function huntPieces.Open(chest: TChest, clock: number)
 	chest.PopFrom = clock
 	chest.RiseTo = 1
 	chest.Light = Tune.LIGHT_OPEN
-	chest.SinkFrom = clock + Tune.OPEN_HOLD
+	chest.SinkFrom = clock + chest.Fx.Grade.Hold
+	chestFx.Pop(chest.Fx, clock)
 end
 
--- Its bones and its whole hop and roll at `clock`: the rattle building before it opens, then the pop on springs let
--- go (the chest's film, Models.md 77: the lid thrown past its rest, the lock left behind and falling across the lid's
--- mouth, the handles swinging, the loot jumping), each turned in the game's frame (the export's half turn: a turn
--- about x or z changes sign).
-local function poseChest(chest: TChest, clock: number): (number, number)
+-- Its grade: how hard its opening shakes the camera, and the rest of its numbers.
+function huntPieces.GradeOf(chest: TChest): chestFx.TGrade
+	return chest.Fx.Grade
+end
+
+-- A knock's lid at `v` knocks after it struck: knocked up and dropped on a rounded arc over its first KICK_UP knock,
+-- then a smaller second clack. 0 before and after.
+local function kick(v: number): number
+	if v <= 0 then return 0 end
+	if v < Tune.KICK_UP then return math.sin(math.pi * v / Tune.KICK_UP) end
+	local after = v - Tune.KICK_UP
+	if after < Tune.CLACK then return 0.28 * math.sin(math.pi * after / Tune.CLACK) end
+	return 0
+end
+
+-- A knock's push on the whole body at `v` knocks after it: a damped swing that eases in from rest, so the knocks
+-- still settling add up into one continuous rock, never a fresh start each knock.
+local function push(v: number): number
+	if v <= 0 then return 0 end
+	return math.exp(-v * Tune.PUSH_DAMP) * math.sin(math.pi * v * Tune.PUSH_SWING)
+end
+
+-- A number 0 to 1 for knock `k` of a chest seeded `seed`: the same every frame of that knock.
+local function knockRandom(k: number, seed: number): number
+	local x = math.sin(k * 12.9898 + seed * 78.233) * 43758.5453
+	return x - math.floor(x)
+end
+
+-- A smooth wander about 0 (within about -1 to 1) at `t`: three waves no two of which ever line up again.
+local function wander(t: number, seed: number): number
+	return (math.sin(t * 1.7 + seed) + 0.6 * math.sin(t * 2.93 + seed * 1.3) + 0.3 * math.sin(t * 4.37 + seed * 2.1))
+		/ 1.9
+end
+
+-- A chest's rattle as posed (rattlePose), one table filled again each call: read at once, never kept.
+type TRattlePose = {
+	Lid: number,
+	Lock: number,
+	HandleL: number,
+	HandleR: number,
+	Hop: number,
+	Roll: number,
+	Twist: number,
+	Float: number,
+	Knock: number,
+	Glow: number,
+}
+local pose: TRattlePose =
+	{ Lid = 0, Lock = 0, HandleL = 0, HandleR = 0, Hop = 0, Roll = 0, Twist = 0, Float = 0, Knock = 0, Glow = 0 }
+
+-- Its rattle `t` seconds in, over a build of `span`: each knock a kick of its own strength and side, the knocks
+-- speeding up from its grade's Hz to HzEnd and drifting off an even beat, the lock and handles a beat behind the lid,
+-- a slow sway and a float that bobs under them. Never one wave repeated: that read as robotic (the user).
+local function rattlePose(chest: TChest, t: number, span: number): TRattlePose
+	local grade, vary = chest.Fx.Grade, chest.Fx.Vary
+	local seed = vary.Seed
+	local tt = math.min(t, span)
+	local build = math.min(t / span, 1)
+	local a = build ^ 1.6
+	-- Its beat speeds up as it builds (the phase is the speed's integral) and holds HzEnd past it (a pop late over the
+	-- network), drifting off even by a slow wander.
+	local cycles = vary.Hz * (grade.Hz * tt + (grade.HzEnd - grade.Hz) * tt * tt / (2 * span) + grade.HzEnd * (t - tt))
+		+ vary.Phase
+		+ Tune.KNOCK_DRIFT * wander(t * 1.3, seed)
+	local k = math.floor(cycles)
+	local u = cycles - k
+	-- The body rocks and hops on the last KNOCKS_HELD knocks added up, each of its own strength and side; the lid, lock
+	-- and handles feel only this one (`back` 0).
+	local strength, rock, bounce = 0, 0, 0
+	for back = 0, Tune.KNOCKS_HELD - 1 do
+		local knockOf = k - back
+		local v = u + back
+		local was = a * (0.5 + 0.65 * knockRandom(knockOf, seed))
+		local side = if knockRandom(knockOf + 0.5, seed) < 0.5 then -1 else 1
+		if back == 0 then strength = was end
+		rock += was * side * push(v)
+		bounce += was * (if v < Tune.HOP_SPAN then math.sin(math.pi * v / Tune.HOP_SPAN) else 0)
+	end
+	local lidKick = kick(u)
+	local handleKick = strength * kick(u - Tune.LOCK_LAG * 0.5)
+	local build3 = build * build * (3 - 2 * build)
+	pose.Lid = grade.Lid * strength * lidKick
+	pose.Lock = grade.Lock * strength * kick(u - Tune.LOCK_LAG)
+	pose.HandleL = grade.Handle * handleKick * (0.6 + 0.4 * knockRandom(k + 0.25, seed))
+	pose.HandleR = grade.Handle * handleKick * (0.6 + 0.4 * knockRandom(k + 0.75, seed))
+	pose.Hop = grade.Hop * bounce
+	pose.Roll = grade.Roll * (rock + 0.35 * vary.Side * a * wander(t * 2.1, seed + 3))
+	pose.Twist = grade.Roll * 0.45 * (a * wander(t * 1.7, seed + 7) + 0.4 * rock)
+	pose.Float = grade.Float * build3 * (1 + 0.05 * wander(t * 1.1, seed + 11))
+	pose.Knock = k
+	pose.Glow = strength * lidKick
+	return pose
+end
+
+-- Its bones and its whole hop, roll, twist (degrees about its up) and float at `clock`, by its grade: the rattle
+-- building and speeding up (a tease of its lid on the way), the hush before it opens (shut, shivering, dropped out of
+-- its float), then the pop on springs let go (the chest's film, Models.md 77: the lid thrown past its rest, the lock
+-- left behind and falling across the lid's mouth, the handles swinging, the loot jumping), each turned in the game's
+-- frame (the export's half turn: a turn about x or z changes sign). Also the rattle's build (0 to 1), its knocks (-1
+-- hushed or not rattling) and how far up its lid is on this knock (0 to 1, for its light).
+local function poseChest(chest: TChest, clock: number): (number, number, number, number, number, number, number)
 	local drawn = chest.Drawn
-	local lid, lock, handleL, handleR, loot, hop, roll = 0, 0, 0, 0, 0, 0, 0
+	local grade, vary = chest.Fx.Grade, chest.Fx.Vary
+	local lid, lock, handleL, handleR, loot, hop, roll, twist, float = 0, 0, 0, 0, 0, 0, 0, 0, 0
+	local build, knock, glow = 0, -1, 0
 	local popFrom = chest.PopFrom
 	local shakeFrom = chest.ShakeFrom
 	if popFrom then
 		local s = clock - popFrom
-		lid = 106 * letGo(s, 3.4, 0.42)
+		lid = 106 * letGo(s, grade.PopHz * vary.Hz, 0.42)
 		local hang = -math.min(lid, 88)
 		lock = hang + 44 * math.exp(-4 * s) * math.cos(2 * math.pi * 2.3 * s)
 		if lock < -88 then lock = -88 + (-88 - lock) * 0.45 end
-		local swing = 40 * math.exp(-2.6 * s) * math.abs(math.cos(2 * math.pi * 1.9 * s))
+		local swing = grade.Swing * math.exp(-2.6 * s) * math.abs(math.cos(2 * math.pi * 1.9 * s))
 		handleL, handleR = swing, swing * 0.8
-		loot = 0.12 * letGo(s, 3, 0.6) + 0.42 * math.exp(-7 * s) * math.sin(math.pi * math.min(s / 0.22, 1))
-		hop = if s < 0.3 then 0.5 * math.sin(math.pi * s / 0.3) else 0
-		roll = -3 * math.exp(-9 * s) * math.sin(2 * math.pi * 5 * s)
+		loot = 0.12 * letGo(s, 3, 0.6)
+			+ 0.42 * grade.Size * math.exp(-7 * s) * math.sin(math.pi * math.min(s / 0.22, 1))
+		hop = if s < 0.3 then grade.PopHop * vary.Hop * math.sin(math.pi * s / 0.3) else 0
+		roll = -grade.PopRoll * vary.Side * math.exp(-9 * s) * math.sin(2 * math.pi * 5 * s)
+		twist = grade.Twist * vary.Twist * math.exp(-5 * s) * math.sin(2 * math.pi * 2.6 * s)
 	elseif shakeFrom and clock >= shakeFrom then
 		local t = clock - shakeFrom
-		local a = math.min(t / Tune.SHAKE_BUILD, 1) ^ 1.6
-		local beat = math.sin(2 * math.pi * 7 * t)
-		lid = 9 * a * math.max(0, beat)
-		lock = 26 * a * math.abs(math.sin(2 * math.pi * 3.5 * t))
-		handleL = 18 * a * math.abs(beat)
-		handleR = 14 * a * math.abs(math.cos(2 * math.pi * 7 * t))
-		hop = 0.1 * a * math.abs(beat)
-		roll = 4.5 * a * beat
+		local hushFrom = chest.OpensAt - grade.Breath
+		local span = math.max(hushFrom - shakeFrom, 0.05)
+		if grade.Breath > 0 and clock >= hushFrom then
+			-- The hush: slammed shut and still but for a fine shiver, dropping out of its float onto the floor as it
+			-- opens. It slams out of the knock it was on (a fast ease, never one frame).
+			local since = clock - hushFrom
+			local u = math.clamp(since / grade.Breath, 0, 1)
+			local held = math.exp(-since / Tune.HUSH_SLAM)
+			local settled = math.exp(-since / Tune.HUSH_SETTLE)
+			local shiver = Tune.HUSH_TREMBLE * (1 - settled)
+			local p = rattlePose(chest, span, span)
+			local seed = vary.Seed
+			lid, lock, handleL, handleR = p.Lid * held, p.Lock * held, p.HandleL * held, p.HandleR * held
+			hop = p.Hop * settled
+			roll = p.Roll * settled + shiver * wander(t * Tune.HUSH_HZ, seed)
+			twist = p.Twist * settled + shiver * 0.6 * wander(t * Tune.HUSH_HZ * 0.8, seed + 5)
+			float = grade.Float * (1 - u * u)
+			build = 1
+		else
+			build = math.min(t / span, 1)
+			local p = rattlePose(chest, t, span)
+			lid, lock, handleL, handleR = p.Lid, p.Lock, p.HandleL, p.HandleR
+			hop, roll, twist, float = p.Hop, p.Roll, p.Twist, p.Float
+			knock, glow = p.Knock, p.Glow
+			local teaseAt = vary.TeaseAt
+			if teaseAt then
+				local d = t - teaseAt * span
+				if d >= 0 and d < Tune.TEASE_SECONDS then
+					lid = math.max(lid, Tune.TEASE_LID * math.sin(math.pi * d / Tune.TEASE_SECONDS))
+					lock = math.max(lock, Tune.TEASE_LOCK * math.sin(math.pi * d / Tune.TEASE_SECONDS))
+					if not chest.IsTeased then
+						chest.IsTeased = true
+						chestFx.Tease(chest.Fx)
+					end
+				end
+			end
+		end
+	elseif chest.NudgeFrom and clock - chest.NudgeFrom < Tune.NUDGE_KNOCK * 3 then
+		-- Two knocks, the second smaller: the lid kicked and clacked, the lock a beat behind, a hop and a rock.
+		local u = (clock - chest.NudgeFrom) / Tune.NUDGE_KNOCK
+		local second = Tune.NUDGE_SECOND
+		local lidKick = kick(u) + second * kick(u - 1)
+		lid = Tune.NUDGE_LID * lidKick
+		lock = Tune.NUDGE_LID * 1.6 * (kick(u - Tune.LOCK_LAG) + second * kick(u - 1 - Tune.LOCK_LAG))
+		handleL = grade.Handle * 0.6 * kick(u - Tune.LOCK_LAG * 0.5)
+		handleR = handleL * 0.8
+		local function hopOf(v: number): number
+			return if v > 0 and v < Tune.HOP_SPAN then math.sin(math.pi * v / Tune.HOP_SPAN) else 0
+		end
+		hop = Tune.NUDGE_HOP * (hopOf(u) + second * hopOf(u - 1))
+		roll = Tune.NUDGE_ROLL * chest.NudgeSide * (push(u) - second * push(u - 1))
+		glow = math.min(lidKick, 1)
 	end
 
 	if drawn.Lid then drawn.Lid.Transform = CFrame.Angles(math.rad(lid), 0, 0) end
 	if drawn.Lock then drawn.Lock.Transform = CFrame.Angles(math.rad(lock), 0, 0) end
 	if drawn.HandleL then drawn.HandleL.Transform = CFrame.Angles(0, 0, -math.rad(handleL)) end
 	if drawn.HandleR then drawn.HandleR.Transform = CFrame.Angles(0, 0, math.rad(handleR)) end
-	-- The loot's lift is in the chest's own units, grown with it (chest.py's SIZE).
-	if drawn.Loot then drawn.Loot.Transform = CFrame.new(0, loot * 1.25, 0) end
-	return hop, roll
+	-- The loot's lift is in the chest's own units, grown with it (its generator's SIZE).
+	if drawn.Loot then drawn.Loot.Transform = CFrame.new(0, loot * drawn.Shape.Size, 0) end
+	return hop, roll, twist, float, build, knock, glow
 end
 
 -- One frame of it at `clock`. Returns false once it has sunk out of sight (its owner destroys it), and true second on
 -- the frame its sink starts.
 function huntPieces.StepChest(chest: TChest, clock: number, dt: number): (boolean, boolean)
 	local drawn = chest.Drawn
+	local fx = chest.Fx
 	stepSpring(chest.Rise, chest.RiseTo, Tune.RISE_STIFFNESS, Tune.RISE_DAMPING, dt)
-	local hop, roll = poseChest(chest, clock)
+	local hop, roll, twist, float, build, knock, glow = poseChest(chest, clock)
+	chestFx.Step(fx, clock, dt)
 	local sink = 0
 	local aside, wobble = Vector3.zero, CFrame.identity
 	local sinkFrom = chest.SinkFrom
@@ -748,22 +978,30 @@ function huntPieces.StepChest(chest: TChest, clock: number, dt: number): (boolea
 		local t = clock - sinkFrom
 		if t >= Tune.CHEST_SINK_SECONDS then return false, false end
 		isSinkStart = not chest.IsSinking
+		if isSinkStart then chestFx.Sink(fx) end
 		chest.IsSinking = true
 		local u = math.clamp((t - Tune.CHEST_TREMBLE) / (Tune.CHEST_SINK_SECONDS - Tune.CHEST_TREMBLE), 0, 1)
-		sink = Tune.CHEST_SINK_DEPTH * u ^ Tune.CHEST_SINK_EASE
+		sink = Tune.CHEST_SINK_DEPTH * drawn.Shape.Size / chestShapes("WoodenChest").Size * u ^ Tune.CHEST_SINK_EASE
 		-- Half a row off its mound's (the same id): the two never shake as one.
 		aside, wobble = sinkShake(t, u, chest.InstanceId * 1.37 + 0.5)
 		chest.Light = Tune.LIGHT_RISEN * (1 - t / Tune.CHEST_SINK_SECONDS)
 	elseif chest.PopFrom then
 		chest.Light = Tune.LIGHT_RISEN + (chest.Light - Tune.LIGHT_RISEN) * math.exp(-Tune.LIGHT_OPEN_DECAY * dt)
 	elseif not chest.ShakeFrom then
-		chest.Light = Tune.LIGHT_BURIED + (Tune.LIGHT_RISEN - Tune.LIGHT_BURIED) * math.clamp(chest.Rise.Value, 0, 1)
+		chest.Light = (Tune.LIGHT_BURIED + (Tune.LIGHT_RISEN - Tune.LIGHT_BURIED) * math.clamp(chest.Rise.Value, 0, 1))
+			* (1 + Tune.KNOCK_LIGHT * glow)
+	elseif build > 0 then
+		-- Rattling: light leaks out on each knock and pulses with it; hushed, it dims before the pop.
+		chestFx.Rattle(fx, build, knock, chest.OpensAt - clock, dt)
+		chest.Light = if knock < 0
+			then Tune.LIGHT_RISEN * Tune.HUSH_LIGHT
+			else Tune.LIGHT_RISEN * (1 + Tune.KNOCK_LIGHT * glow)
 	end
-	local up = drawn.Height * (chest.Rise.Value - 1) + hop - sink
+	local up = drawn.Height * (chest.Rise.Value - 1) + hop + float - sink
 	drawn.Root.CFrame = CFrame.new(chest.Feet + UP * up + aside)
 		* wobble
 		* chest.Turn
-		* CFrame.Angles(0, 0, math.rad(roll))
+		* CFrame.Angles(0, math.rad(twist), math.rad(roll))
 	local light = math.round(chest.Light * 20) / 20
 	if drawn.Light.Brightness ~= light then drawn.Light.Brightness = light end
 	return true, isSinkStart
@@ -771,7 +1009,7 @@ end
 
 -- Where its mouth is: the Gold and Gems fly out of it, its pop bursts there.
 function huntPieces.MouthOf(chest: TChest): Vector3
-	return chest.Feet + UP * (chest.Drawn.Height * 0.62)
+	return chest.Feet + UP * chest.Drawn.Shape.Mouth
 end
 
 return huntPieces

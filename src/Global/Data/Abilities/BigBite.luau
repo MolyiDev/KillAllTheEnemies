@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,6 +7,7 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.BigBite,
 	Kind = "BigBite",
 	Name = "Big Bite",
+	Icon = EIcons.AbilityBigBite,
 	Description = "Roots burst out of the floor, hook every monster around your aim and drag them into a knot, then a giant mouth bursts up and swallows them whole. Whatever lives is spat out into a slowing swamp.",
 	Cost = 45,
 	CostStep = 10,

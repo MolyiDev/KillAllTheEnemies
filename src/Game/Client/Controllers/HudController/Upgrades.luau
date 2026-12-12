@@ -2,7 +2,7 @@
 -- The left of the screen (UIMatt.md, In-Game HUD): his UPGRADES column and the two Robux money packs under it, on his
 -- drawn rects. The HEALTH card sells the next level of max health (Shared/Utils/healthUpgrades), the weapon card
 -- (where he drew SHOTGUN) the next step of the player's ladder, and the packs prompt their Gold products. The two cards
--- are one card (upgradeCard) told what to draw and when: each draws its thing as a model (GunPicture).
+-- are one card (upgradeCard) told what to draw and when: each draws its thing's model rendered (TGun.Icon, the kit's).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -14,6 +14,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local HealthUpgrade = require(script.Parent.HealthUpgrade)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local WeaponUpgrade = require(script.Parent.WeaponUpgrade)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -151,7 +152,7 @@ type TCardSpec = {
 	Activated: () -> (),
 	Label: (isLeaving: boolean) -> string,
 	Cost: (isLeaving: boolean) -> number?,
-	Picture: (motion: TCardMotion) -> Frame,
+	Picture: (motion: TCardMotion) -> GuiObject,
 }
 
 local function text(props: { [any]: any }): TextLabel
@@ -385,14 +386,11 @@ local function healthCard(state: Types.THudState, actions: Types.TActions): Text
 			return if isLeaving then vital.Paid() else vital.Price()
 		end,
 		Picture = function(motion: TCardMotion)
-			return GunPicture.Build(HealthUpgrade.Picture, {
-				Ambient = GunPicture.FLAT_AMBIENT,
-				Light = GunPicture.FLAT_LIGHT,
+			return Components.Picture(EIcons.HealthKit, {
 				Rotation = function()
 					return KIT_SWING * Motion.Swing(motion.Ready())
 				end,
-				Transparency = dealtTransparency(motion),
-			}, {
+				ImageTransparency = dealtTransparency(motion),
 				Name = "Kit",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Size = UDim2.fromOffset(KIT_SIZE, KIT_SIZE),
@@ -430,9 +428,10 @@ local function weaponCard(state: Types.THudState, actions: Types.TActions): Text
 			return if step then step.Price else nil
 		end,
 		Picture = function(motion: TCardMotion)
-			return GunPicture.Build(function()
+			-- Its render (no ViewportFrame), turned in the card's plane.
+			return GunPicture.Gun(function()
 				local step = shownStep(state)
-				return if step then GunPicture.FromGun(step.Gun) else nil
+				return if step then DataCore.Weapons.ById[step.Gun] else nil
 			end, {
 				Rotation = PICTURE_TILT,
 				Transparency = dealtTransparency(motion),

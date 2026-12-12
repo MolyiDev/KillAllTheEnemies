@@ -683,6 +683,8 @@ type TFlight = {
 	-- The way it leaves the muzzle when that is not down its line (the shooter's gun still swinging onto the aim:
 	-- gunFx.Shot's `leave`), nil straight. It bends from there onto its line's end (pointAt).
 	Leave: Vector3?,
+	-- The way it comes in onto its end when that is not down its line (gunFx.Shot's `arrive`), nil along it.
+	Arrive: Vector3?,
 	Speed: number,
 	Born: number,
 	-- What it lands on, read when it gets there (gunFx.Shot's `wall`).
@@ -1492,7 +1494,8 @@ end
 -- One bullet from `from` to `to`: its parts and streak, a ring at each of `passes` (where it goes on through a body,
 -- nearest first) as it gets there, and when it lands, an impact on `wall` (the ray's result on the arena; nil when it
 -- ends on a body or at the end of its range), a burst on a body (and a boss's own light for `bossHit`, and the shove
--- for `isShove`), or nothing. `leave`, when given, is the way it leaves the muzzle, bending from there onto `to`.
+-- for `isShove`), or nothing. `leave`, when given, is the way it leaves the muzzle, bending from there onto `to`, and
+-- `arrive` the way it comes in onto `to` (a shot round what is in its way: WeaponController's aim magnets).
 -- False when the kit's templates are not in the place. A hot path: no options table.
 function gunFx.Shot(
 	kitName: string,
@@ -1504,7 +1507,8 @@ function gunFx.Shot(
 	bossHit: EnemyImpacts.TBossHit?,
 	passes: { Vector3 }?,
 	isShove: boolean?,
-	leave: Vector3?
+	leave: Vector3?,
+	arrive: Vector3?
 ): boolean
 	local kit = kitOf(kitName)
 	if not kit then return false end
@@ -1548,6 +1552,7 @@ function gunFx.Shot(
 		Facing = CFrame.lookAt(Vector3.zero, unit),
 		Length = length,
 		Leave = leave,
+		Arrive = arrive,
 		Speed = random:NextNumber(kit.SpeedLeast, kit.SpeedMost),
 		Born = os.clock() - LEAD,
 		Wall = wall,
@@ -1640,22 +1645,27 @@ function gunFx.Lob(kitName: string, from: Vector3, path: GunsCore.TLobPath, isCl
 end
 
 -- Where a flight is `distance` studs down its line: on it, or, bent, on the curve the laser draws (a cubic leaving
--- along Leave and coming in along the line), the distance taken as that share of the way.
+-- along Leave and coming in along Arrive, or along the line), the distance taken as that share of the way.
 local function pointAt(flight: TFlight, distance: number): Vector3
-	local leave = flight.Leave
-	if not leave then return flight.From + flight.Unit * distance end
-	local length = flight.Length
+	local leave, arrive = flight.Leave, flight.Arrive
+	if not leave and not arrive then return flight.From + flight.Unit * distance end
+	local unit, length = flight.Unit, flight.Length
 	local t = math.clamp(distance / length, 0, 1)
 	local u = 1 - t
-	return flight.From + leave * (length * t * u * u) + flight.Unit * (length * t * t * (2 * u + t))
+	local out = leave or unit
+	if not arrive then return flight.From + out * (length * t * u * u) + unit * (length * t * t * (2 * u + t)) end
+	return flight.From + (out * (t * u * u) + unit * (t * t * (3 * u + t)) - arrive * (u * t * t)) * length
 end
 
 -- The way a flight goes `distance` studs down its line (pointAt's tangent, a unit).
 local function wayAt(flight: TFlight, distance: number): Vector3
-	local leave = flight.Leave
-	if not leave then return flight.Unit end
+	local leave, arrive = flight.Leave, flight.Arrive
+	if not leave and not arrive then return flight.Unit end
+	local unit = flight.Unit
 	local t = math.clamp(distance / flight.Length, 0, 1)
-	return (leave * ((1 - t) * (1 - 3 * t)) + flight.Unit * (t * (4 - 3 * t))).Unit
+	local out = leave or unit
+	if not arrive then return (out * ((1 - t) * (1 - 3 * t)) + unit * (t * (4 - 3 * t))).Unit end
+	return (out * ((1 - t) * (1 - 3 * t)) + unit * (6 * t * (1 - t)) - arrive * (t * (2 - 3 * t))).Unit
 end
 
 -- The trail's pixels the bullet has passed since last frame, each left where it dropped.
@@ -1851,7 +1861,7 @@ local function stepFlights(now: number)
 			continue
 		end
 
-		local isBent = flight.Leave ~= nil
+		local isBent = flight.Leave ~= nil or flight.Arrive ~= nil
 		local movers = flight.Movers
 		if movers then
 			local headWay = if isBent then wayAt(flight, head) else unit

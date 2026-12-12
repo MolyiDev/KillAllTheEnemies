@@ -572,8 +572,9 @@ end
 
 -- A rendered icon (an EIcons name), drawn in its own colours. ImageColor3 multiplies them, so it is only for the white
 -- marks (Check, Arrow, Replay, Skip), which take a colour as a flat glyph did, and for darkening a picture that is off.
--- `name` may be a source, for a spot whose picture changes; the pictures span several atlases, so the Image follows it.
-function Components.Picture(name: string | () -> string, props: TProps): ImageLabel
+-- `name` may be a source, for a spot whose picture changes (nil draws nothing); the pictures span several atlases, so
+-- the Image follows it.
+function Components.Picture(name: string | () -> string?, props: TProps): ImageLabel
 	if type(name) == "string" then
 		local picture = Icons.Pictures[name]
 		return create("ImageLabel")({
@@ -587,16 +588,19 @@ function Components.Picture(name: string | () -> string, props: TProps): ImageLa
 	end
 
 	local picture = vide.derive(function()
-		return Icons.Pictures[name()]
+		local current = name()
+		return if current then Icons.Pictures[current] else nil
 	end)
 
 	return create("ImageLabel")({
 		BackgroundTransparency = 1,
 		Image = function()
-			return picture().Image
+			local current = picture()
+			return if current then current.Image else ""
 		end,
 		ImageRectOffset = function()
-			return picture().Offset
+			local current = picture()
+			return if current then current.Offset else Vector2.zero
 		end,
 		ImageRectSize = Icons.PICTURE_CELL_SIZE,
 		ScaleType = Enum.ScaleType.Fit,
@@ -1341,10 +1345,12 @@ end
 -- edge lit at the top, a face lit at the top, in its full colour a third down and deep at the bottom, a rim light
 -- hugging its rounded top and a shade its bottom, the glow in its own colour. No line inside the face: on a button it
 -- boxed the word in, one more outline beside the rim, the edge and the brackets (the user, 2026-12-08). `spec` fields:
--- GlowTransparency, Brackets, BracketLength, BracketTransparency, BracketsClosed, SquareSide (as Components.Corner's).
+-- GlowTransparency, Brackets, BracketLength, BracketTransparency, BracketsClosed, SquareSide (as Components.Corner's),
+-- HasRimLight (false drops the rim light and shade: SKIP WAVE, the user, 2026-12-12).
 local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TProps): Frame
 	local corner = Look.GLOSS_CORNER
 	local squareSide = spec.SquareSide
+	local hasRimLight = spec.HasRimLight ~= false
 	local function faceKeys(): { { any } }
 		local kind = look()
 		return { { 0, kind.Top }, { 0.3, kind.Mid }, { 1, kind.Bottom } }
@@ -1370,8 +1376,8 @@ local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TPro
 		}),
 		-- The face within the rim and the edge, as it stood inside the edge's own frame.
 		face(Look.GLOSS_RIM + Look.GLOSS_EDGE, corner, faceKeys, {
-			Components.RimLight(Palette.White, Look.GLOSS_LIP, true),
-			Components.RimLight(Color3.new(), Look.GLOSS_UNDER, false),
+			if hasRimLight then Components.RimLight(Palette.White, Look.GLOSS_LIP, true) else nil,
+			if hasRimLight then Components.RimLight(Color3.new(), Look.GLOSS_UNDER, false) else nil,
 		}, squareSide),
 		border(corner, {
 			{
@@ -1403,7 +1409,7 @@ end
 -- His glossy slab (SKIP WAVE, the countdown, the money packs, every button) in the gloss look, in its kind's own
 -- colour all through. `spec` fields may be sources: Kind ("Go", "Gold", "Pink", "Violet", "Steel", "Red" or "Off"),
 -- GlowTransparency, Brackets, BracketsClosed, SquareSide (the side it meets another piece flush on, as
--- Components.Corner's). `props` is the outer Frame's, sized to his drawn rect.
+-- Components.Corner's); HasRimLight (false for none) may not. `props` is the outer Frame's, sized to his drawn rect.
 function Components.Slab(spec: TProps, props: TProps): Frame
 	return gloss(function()
 		return GLOSS[read(spec.Kind) or "Go"] or GLOSS.Go

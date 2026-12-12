@@ -7,7 +7,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 -- and the party's), its loot RoundCore.GetTreasurePot.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.GoldZombie,
-	Name = "Gold Zombie",
+	Name = "Gold Enemy",
 	Enabled = true,
 	Description = "Stuffed with gold. It runs from you, spills coins with every hit and digs away if you are too slow.",
 	IndexTags = { "RUNS AWAY", "DROPS GOLD" },
@@ -34,7 +34,7 @@ local data: TData.TEnemy = {
 		RunSeconds = 22,
 		DigSeconds = 2.4,
 		Color = Color3.fromRGB(255, 190, 40),
-		Title = "GOLD ZOMBIE",
+		Title = "GOLD ENEMY",
 	},
 }
 

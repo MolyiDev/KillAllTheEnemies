@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -10,6 +11,8 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "Lean, fragile and always hungry. It sprints straight at you and strikes before you can blink.",
 	ModelName = "Runner",
+	IndexIcon = EIcons.EnemyFast,
+	IndexSilhouette = EIcons.EnemyFastSilhouette,
 	AnimationSet = "MonsterR6",
 	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {

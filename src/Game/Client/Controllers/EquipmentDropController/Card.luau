@@ -1,6 +1,6 @@
 --!nonstrict
 -- The card a boss drop is shown on (EquipmentDropController): NEW EQUIPMENT on his card in the piece's rarity, under
--- the wave plate, with the piece's own model turning in it over the prize's rays. It lands a little big with a white
+-- the wave plate, with the piece's render rocking in it over the prize's rays. It lands a little big with a white
 -- face and throws one ring (as the squad's banner does), the rays open behind the piece, the light crosses the card, it
 -- holds, then leaves shrinking. Not in the designer's set: built from his card, his fonts and the classes' rarity
 -- colours (Theme.Rarities). A pure view of the controller's sources, so a story can draw it.
@@ -55,12 +55,13 @@ local Timing = table.freeze({
 	FLASH = 0.34,
 	RING = 0.55,
 	RING_GROWTH = 48,
-	-- The piece is punched in from big a beat after the card, spinning once onto its sway.
+	-- The piece is punched in from big a beat after the card, swung in onto its rock (in its plane: it is its render,
+	-- which cannot turn in depth).
 	PICTURE_DELAY = 0.08,
 	PICTURE = 0.5,
 	PICTURE_SCALE = 1.8,
-	SPIN_DEG = 360,
-	SWAY_DEG = 24,
+	SWING_DEG = 14,
+	ROCK_DEG = 4,
 	SWAY = 3,
 	-- The words come up after the piece, the tag stamps down last.
 	WORDS_DELAY = 0.16,
@@ -281,13 +282,10 @@ function Card.Build(spec: TSpec): ScreenGui
 								end,
 							}),
 						}),
-						GunPicture.Build(function()
-							return GunPicture.FromEquipment(spec.Item())
-						end, {
-							Yaw = function()
-								local t = elapsed()
-								local spun = Timing.SPIN_DEG * (1 - Motion.Decelerate(pictureIn()))
-								return spun + Timing.SWAY_DEG * math.sin(2 * math.pi * t / Timing.SWAY)
+						GunPicture.Look(spec.Item, {
+							Rotation = function()
+								local swung = Timing.SWING_DEG * (1 - Motion.Decelerate(pictureIn()))
+								return swung + Timing.ROCK_DEG * math.sin(2 * math.pi * elapsed() / Timing.SWAY)
 							end,
 						}, {
 							Name = "Picture",

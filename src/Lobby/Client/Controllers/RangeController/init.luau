@@ -896,7 +896,6 @@ ServerNetworkRange.Offer.On(function(gunIds: { number })
 end)
 
 RangeController.OnSelfCharacterAdded = function(character)
-	task.spawn(Abilities.CopyAvatar, abilityColumn, character)
 	selfRoot = character.HumanoidRootPart
 	selfHumanoid = character.Humanoid
 	walkPace = 1

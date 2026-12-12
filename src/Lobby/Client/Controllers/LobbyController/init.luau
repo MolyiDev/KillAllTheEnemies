@@ -44,7 +44,6 @@ local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
-local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Bar = require(script.Bar)
@@ -300,7 +299,6 @@ local state: Types.TLobbyState = {
 	UpgradeRefusedAt = source(-math.huge),
 	GemsGlyph = source(nil :: GuiObject?),
 	Avatar = source(nil :: Model?),
-	Doll = source(nil :: Model?),
 	WornDress = source(nil :: any),
 	WornCopy = source(nil :: { Copy: Model, Class: number }?),
 }
@@ -590,8 +588,7 @@ local function replaceCopy(slot: vide.Source<Model?>, copy: Model?)
 	if old then old:Destroy() end
 end
 
--- Fresh copies of the avatar for the classes screen, as it looks now: on its stage, and as the Decoy's doll. The
--- stage's is taken bare and dressed as the class on show in the looks worn (Classes/Stage), so a change made on the
+-- A fresh copy of the avatar for the classes screen's stage, as it looks now. It is taken bare and dressed as the class on show in the looks worn (Classes/Stage), so a change made on the
 -- equipment page shows on it.
 local function takeAvatar()
 	local character = LocalPlayer.Character
@@ -599,7 +596,6 @@ local function takeAvatar()
 	local copy = copyCharacter(character)
 
 	replaceCopy(state.Avatar, if copy then classAvatar.Bare(copy) else nil)
-	replaceCopy(state.Doll, AbilityPicture.Doll(character))
 end
 
 local function setClassesOpen(isOpen: boolean)
@@ -2380,6 +2376,10 @@ LobbyController.OnStart = function()
 	-- The loading screen holds until the profile is in, and the HUD comes in as it lifts, so its arrival is seen.
 	if ProfileController.IsLoaded then LoadingGate.MarkReady() end
 	ProfileController.OnChanged:Connect(LoadingGate.MarkReady)
+	-- After the screen's own assets, so the join is no slower.
+	LoadingGate.OnLoaded(function()
+		warmAssets.Place("Lobby")
+	end)
 	LoadingGate.OnLifted(function()
 		state.EnteredAt(UiClock.Now() + ENTER_DELAY)
 		stir(state.EnteredAt() + Hud.ARRIVE_SECONDS)

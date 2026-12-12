@@ -839,6 +839,11 @@ Everything is under `Assets/models/Bosses/TRex/` (gitignored, like all of `Asset
   `shake.py` (each vertex off its own smoothed path).
 - `bake.py` (one LINEAR key a frame into Blender 5's layered action), `render.py` (headless, from a COPY;
   `TREX_TOP=1`), `export.py` and `verify.py` (FBXs out, imported back and compared by vertex).
+- `pixel/cut_bones.py`, `cut_check.py`, `bone_cost.py`: the painted rig cut from 30 bones to 26 (the feet
+  and the hands) with every clip refitted, and what each bone is worth (Textures.md section 4, the T-Rex's sub-heading).
+  **Since 2026-12-12 the game plays the 26-bone rig's clips** (`pixel/fbx/ids.json`, all 28 uploaded again by
+  `pixel/upload.py`, built into the three places by `pixel/place_build.py`); `fbx/ids.json` is the 30-bone rig's, kept
+  as the record. A clip changed in `TRex.blend` or `trex_clips.py` goes through the cut again before it is exported.
 - `clips.json`, `turns.json` (lengths, loops, speeds, beats, the turns' yaw) for the game; `TRex.blend`, `preview/`
   (what the user is shown), `fbx/ids.json`.
 
@@ -1548,6 +1553,10 @@ through `execute_luau` on the Server.
   into `Bone`, `Neon`, `Steel` and `Dark`, a 0.03-stud sliver at each `Tip` weighted to it so the importer keeps the
   bone), through the T-Rex's exporter. Ids in `fbx/ids.json` and `Assets/README.md`; the place's rig: Models.md
   section 16.
+- **Since 2026-12-12 the game plays the 49-bone rig's clips** (`pixel/fbx/ids.json`, all 23 uploaded again; Models.md
+  section 16, Textures.md's Spider Queen sub-heading): where a clip bent a `Metatarsus` the blade takes its turn
+  (`pixel/cut_bones.py`), and the Death was settled again for the pieces that grew. The ids below and in
+  `fbx/ids.json` are the 70-bone rig's, kept as the record.
 - **Coordinates**: the game's body frame is +X its left, +Z ahead; a `.blend` spot (x, y) is (-x, y) there, converted
   once in `Data/Enemies/SpiderQueen.luau`. Played at the `.blend`'s size.
 - **The IK plants every foot the frame it takes the legs back from a clip**, under the body as it stands then. A
@@ -2820,3 +2829,25 @@ down before any clip is authored; `rig.json` holds the same four poses the build
   squash is the lid overshooting, the loot jumping and the whole chest hopping, not a `Size` write.
 - Not done: the clip itself (a KeyframeSequence on the six bones, or the curves in code as the Boulder's are, section
   48), its sounds, and the parachute fall before it.
+- **Built as curves in code** (`Client/Utils/huntPieces`' `poseChest` and `rattlePose`, 2026-12-12), and every chest's
+  moves are now its rarity's grade (`chestFx`, VFX.md 97): the Wooden Chest's are these numbers; each rarer chest
+  builds longer (0.8, 1.05, 1.45, 2 s), its knocks speeding up as it builds (7 a second steady, then 7 to 8.5, 6.5 to
+  9.5, 6 to 10: the phase is the speed's integral, so the beat never jumps; past about 10 a knock is four frames and
+  reads as jitter), lifting its lid, lock, handles, hop and roll further. The rarer three **hush** before the pop
+  (0.12, 0.2, 0.24 s: the lid slammed shut over 35 ms, the body eased still over 80 ms as a 0.7 degree shiver comes
+  in, the light dropped to a third), the Epic and the Legendary **lift off the floor** as they build (0.9 and 2.4
+  studs, eased in, bobbing on a slow wander) and fall back through the hush, so the pop is the slam. A rarer chest may
+  **tease** on the way (30%, 55%, 65%: the lid thrown 30 degrees and slammed in 0.26 s). The pop throws the lid at 3.4,
+  3.8, 4.2 and 4.6 Hz (damping kept at 0.42: by the lid's length, a bigger overshoot would swing the Legendary's lid
+  down through the floor behind it), hops 0.5 to 0.9, rolls 3 to 6 degrees and twists about its up 0 to 8 (each a
+  decaying wobble), its handles swinging 40 to 66. A floating chest reads only with something on the floor under it: a
+  pulse of its light and a stir of dust each knock (VFX.md 97).
+- **The rattle is never one wave repeated** (the user, round 2: "the chest moves in the exact same pattern over and
+  over again ... linear ... very robotic"): the first build's lid, lock, handles, hop and roll were sines of one beat
+  at one strength, so every knock was the last one again. Now each knock has its own strength (0.5 to 1.15 of the
+  build, by a hash of the knock and the chest's seed, steady through that knock) and side; the lid is a rounded arc
+  over 55% of a knock with a smaller second clack, the lock and handles a beat behind it; the body rocks on the last
+  four knocks added up (each a damped swing easing in from rest), so the rocks overlap into one motion instead of
+  starting again each knock; the beat drifts off even by a slow wander (three waves that never line up), as do a sway,
+  a twist and the float's bob. Checked by a plot of the lid, roll and height a frame (`Assets/effects/chest/preview.sh
+  trace`, its TRACE lines).

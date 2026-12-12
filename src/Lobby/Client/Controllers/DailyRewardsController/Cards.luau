@@ -581,8 +581,8 @@ local function claimTag(card: TCard, middleY: number, isPrize: boolean): { Insta
 end
 
 -- The CLAIMED slab on a claimed card: it slams down onto the card, shrinking into place, as the claim lands, flashes
--- white in its own shape and throws one ring. Day 7's stands over its gun among the effects, since a ViewportFrame
--- draws over the card's whole group, so it fades in a group of its own with the card.
+-- white in its own shape and throws one ring. Day 7's stands over its gun among the effects, which stands over the
+-- card's whole group, so it fades in a group of its own with the card.
 local function claimedStamp(card: TCard): Instance
 	local fall = derive(function(): number
 		if card.Status() ~= "Claimed" then return 0 end
@@ -838,17 +838,14 @@ local function prizePieces(card: TCard, art: Frame?): { Instance }
 	}
 end
 
--- Day 7's gun on its disc, spinning round once as it is claimed. It stands over the card's group, since a
--- ViewportFrame is not drawn inside a CanvasGroup's texture.
+-- Day 7's gun on its disc (its render), spinning round once as it is claimed, over the card's group.
 local function gunPicture(state: Types.TDailyState, card: TCard): Frame
 	local gun = card.Gun
 
-	return GunPicture.Build(function()
-		local current = gun()
-		return if current then GunPicture.FromGun(current.Id) else nil
-	end, {
+	return GunPicture.Gun(gun, {
 		Lean = Layout.GUN_LEAN,
-		Yaw = function()
+		-- Spun round once in the card's plane as it is claimed (a render cannot turn in depth).
+		Rotation = function(): number
 			if state.ClaimedGun() == 0 then return 0 end
 			return 360 * Motion.Decelerate(card.ClaimShare(0, Timing.GUN_SPIN))
 		end,

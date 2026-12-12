@@ -11,6 +11,7 @@ local FrogCore = require(ReplicatedStorage.GlobalShared.Core.FrogCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -87,7 +88,7 @@ local function floorAt(x: number, z: number, nearY: number): number?
 end
 
 -- Every body a plan round `aim` could land on, as FrogCore.Plan reads them.
-local function gatherPrey(aim: Vector3, gun: TData.TGun)
+local function gatherPrey(aim: Vector3, gun: TData.TGun, shelter: domes.TDome?)
 	table.clear(candidates)
 	-- As far as its hops can take it from the aim.
 	local reach = (FrogTune.FIRST_REACH + FrogTune.HOP_REACH * (FrogTune.HOPS - 1)) * (gun.AreaScale or 1)
@@ -98,6 +99,7 @@ local function gatherPrey(aim: Vector3, gun: TData.TGun)
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 		if not position or not enemyData then continue end
+		if shelter and not domes.Holds(shelter, position) then continue end
 		local aimed = aimShape(enemyData)
 		count += 1
 		local body = prey[count]
@@ -131,9 +133,15 @@ function Frog.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vect
 		aimPoint = Vector3.new(origin.X, aimPoint.Y, origin.Z) + flat.Unit * gun.Range
 	end
 
-	gatherPrey(aimPoint, gun)
+	local shelter = if domes.IsAny() then domes.Around(origin) else nil
+	gatherPrey(aimPoint, gun, shelter)
 	-- Planned with the crit's blows, so a doomed body is not landed on twice.
 	FrogCore.Plan(prey, origin, aimPoint, count, gun, floorAt, plan, critScale)
+	if shelter then
+		for _, landing in plan.Landings do
+			landing.At = domes.ClipTo(shelter, origin, landing.At, 0.5) :: any
+		end
+	end
 
 	local radius, squash, splash = FrogCore.Splash(gun, plan.IsBull)
 	local landings: { TLanding } = table.create(#plan.Landings)

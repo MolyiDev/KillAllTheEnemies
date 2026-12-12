@@ -45,6 +45,7 @@ NavService.BarricadeField = nil :: TNavField?
 
 local characterNodes: { [number]: number } = {}
 local barricadeSources: { number } = {}
+local blockedVisited: { number } = {}
 local bucketLists: { { number } } = table.create(BUCKETS)
 local bucketCounts: { number } = table.create(BUCKETS, 0)
 for i = 1, BUCKETS do
@@ -86,6 +87,7 @@ local function flood(nav: ArenaCore.TNavGrid, field: TNavField)
 		pending += 1
 	end
 
+	local blockedCount = 0
 	local cost = 0
 	while pending > 0 do
 		local slot = cost % BUCKETS + 1
@@ -96,9 +98,17 @@ local function flood(nav: ArenaCore.TNavGrid, field: TNavField)
 			local node = list[index]
 			pending -= 1
 			if readu32(dist, node * 4) ~= cost then continue end
+			-- A character inside a walled footprint (an upgrade pod's dome) starts on a blocked node: expand out
+			-- through its contiguous blocked floor to the open rim, never back into a wall from open floor, then reset
+			-- those blocked nodes to INF so spawns and routing still treat them as walled.
+			local isNodeBlocked = readu8(blocked, node) ~= 0
+			if isNodeBlocked then
+				blockedCount += 1
+				blockedVisited[blockedCount] = node
+			end
 			for at = readu32(incomingStart, node * 4), readu32(incomingStart, (node + 1) * 4) - 1 do
 				local from = readi32(incomingNode, at * 4)
-				if readu8(blocked, from) ~= 0 then continue end
+				if not isNodeBlocked and readu8(blocked, from) ~= 0 then continue end
 				local newCost = cost + readu8(incomingCost, at)
 				if readu32(dist, from * 4) <= newCost then continue end
 				writeu32(dist, from * 4, newCost)
@@ -111,6 +121,10 @@ local function flood(nav: ArenaCore.TNavGrid, field: TNavField)
 
 		bucketCounts[slot] = 0
 		cost += 1
+	end
+
+	for i = 1, blockedCount do
+		writeu32(dist, blockedVisited[i] * 4, INF)
 	end
 
 	field.IsReady = true

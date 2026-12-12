@@ -7,29 +7,29 @@
 -- then save. Safe to run again.
 local InsertService = game:GetService("InsertService")
 
-local MODEL = 83687412582589
-local COLOR = "rbxassetid://107921685900600"
-local EMISSIVE = "rbxassetid://123415659128820"
+local MODEL = 129072312377345
+local COLOR = "rbxassetid://113589901372835"
+local EMISSIVE = "rbxassetid://140270283171299"
 -- make_gift.py's SHINE_TINT: the Gems' light.
 local GLOW_TINT = Color3.fromRGB(96, 196, 255)
 -- Each piece's middle and pivot in the model's space, studs (export/manifest.json). A part is set at its middle,
 -- unturned, as the Witch's builder does: the uploaded Model's own pivot carries the FBX importer's turn, and moving the
 -- parts through it laid the gift on its side.
 local MIDDLES = {
-	Body = Vector3.new(0, 1.36364, 0),
-	Lid = Vector3.new(0, 2.90909, 0),
-	LoopL = Vector3.new(-0.65787, 3.77329, -0.65787),
-	LoopR = Vector3.new(0.65787, 3.77329, 0.65787),
-	Gems = Vector3.new(0.00032, 2.46076, -0.00332),
-	Gem = Vector3.new(0, 2.43182, 0),
+	Body = Vector3.new(0, 1.375, 0),
+	Lid = Vector3.new(0, 2.875, 0),
+	LoopL = Vector3.new(-0.68482, 3.83058, -0.68482),
+	LoopR = Vector3.new(0.68482, 3.83058, 0.68482),
+	Gems = Vector3.new(-0.00077, 2.45307, 0.0015),
+	Gem = Vector3.new(0, 2.40625, 0),
 }
 local PIVOTS = {
 	Body = Vector3.new(0, 0, 0),
-	Lid = Vector3.new(0, 2.18182, 0),
-	LoopL = Vector3.new(-0.28927, 3.36364, -0.28927),
-	LoopR = Vector3.new(0.28927, 3.36364, 0.28927),
-	Gems = Vector3.new(0, 2.36364, 0),
-	Gem = Vector3.new(0, 2.68182, 0),
+	Lid = Vector3.new(0, 2.125, 0),
+	LoopL = Vector3.new(-0.30936, 3.375, -0.30936),
+	LoopR = Vector3.new(0.30936, 3.375, 0.30936),
+	Gems = Vector3.new(0, 2.375, 0),
+	Gem = Vector3.new(0, 2.6875, 0),
 }
 
 local function build(extra: Instance): string

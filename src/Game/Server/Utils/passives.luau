@@ -1,13 +1,14 @@
 -- What each player's passives add up to in a match (PassivesCore): their run cards and the potions they drank (summed
--- by upgrade id in upgradeStats, each read as the passive its card adds to), the equipment they wear, what an ultimate
--- adds while it lasts (AbilityService/Empower) and what the console set. And each weapon's record with their passives
--- laid on (PassivesCore.Shape), kept by what it was shaped for (the outfit, the ultimate's passives), so a new one is
--- shaped again. A leaf holding state on purpose: the services that read a passive require it, and it requires none of
--- theirs.
+-- by upgrade id in upgradeStats, each read as the passive its card adds to), the equipment they wear, their relics
+-- (relicsHeld), what an ultimate adds while it lasts (AbilityService/Empower) and what the console set. And each
+-- weapon's record with their passives laid on (PassivesCore.Shape), kept by what it was shaped for (the outfit, the
+-- relics, the ultimate's passives), so a new one is shaped again. A leaf holding state on purpose: the services that
+-- read a passive require it, and it requires none of theirs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Empower = require(ServerScriptService.GlobalServer.Services.AbilityService.Empower)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
+local relicsHeld = require(script.Parent.relicsHeld)
 local upgradeStats = require(script.Parent.upgradeStats)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
@@ -24,6 +25,7 @@ local tricks: { [Player]: { [string]: number } } = {}
 local shaped: {
 	[Player]: {
 		Outfit: { TData.TEquipment },
+		Relics: { [TData.TPassive]: number },
 		Empowered: { [TData.TPassive]: number }?,
 		Guns: { [TData.TGun]: TData.TGun },
 	},
@@ -38,6 +40,7 @@ function passives.Get(player: Player, name: TData.TPassive): number
 	local trick = tricks[player]
 	return total
 		+ EquipmentService.StatOf(player, name)
+		+ relicsHeld.Stat(player, name)
 		+ Empower.Stat(player, name)
 		+ (if own then own[name] or 0 else 0)
 		+ (if trick then trick[name] or 0 else 0)
@@ -51,15 +54,17 @@ function passives.SetTrick(player: Player, name: TData.TPassive, value: number)
 	tricks[player] = if next(own) then own else nil
 end
 
--- `gun` as `player` holds it. Only the equipment and an ultimate shape it (no card or potion changes a weapon's shape
--- or kind), since every client shapes it too from what each player wears and the ultimate they are in (the client's
--- Utils/wornEquipment): what is dealt is what is drawn. The console's passives shape it here alone.
+-- `gun` as `player` holds it. Only the equipment, the relics and an ultimate shape it (no card or potion changes a
+-- weapon's shape or kind), since every client shapes it too from what each player wears, the relics they hold and the
+-- ultimate they are in (the client's Utils/wornEquipment): what is dealt is what is drawn. The console's passives shape
+-- it here alone.
 function passives.Shape(player: Player, gun: TData.TGun): TData.TGun
 	local outfit = EquipmentService.WornOf(player)
+	local relics = relicsHeld.Sums(player)
 	local empowered = Empower.Passives(player)
 	local own = shaped[player]
-	if not own or own.Outfit ~= outfit or own.Empowered ~= empowered then
-		own = { Outfit = outfit, Empowered = empowered, Guns = {} }
+	if not own or own.Outfit ~= outfit or own.Relics ~= relics or own.Empowered ~= empowered then
+		own = { Outfit = outfit, Relics = relics, Empowered = empowered, Guns = {} }
 		shaped[player] = own
 	end
 	local known = own.Guns[gun]
@@ -68,6 +73,7 @@ function passives.Shape(player: Player, gun: TData.TGun): TData.TGun
 	local set = console[player]
 	local result = PassivesCore.Shape(gun, function(name)
 		return EquipmentService.StatOf(player, name)
+			+ (relics[name] or 0)
 			+ (if empowered then empowered[name] or 0 else 0)
 			+ (if set then set[name] or 0 else 0)
 	end, EquipmentCore.MarksOfPieces(outfit))

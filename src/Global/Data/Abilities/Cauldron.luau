@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,7 +7,8 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.Cauldron,
 	Kind = "Cauldron",
 	Name = "Cauldron",
-	Description = "A bubbling cauldron crashes down where you aim. Teammates, statues and pods in its ring heal, and monsters that wander in are boiled and spat back out.",
+	Icon = EIcons.AbilityCauldron,
+	Description = "A bubbling cauldron crashes down where you aim. Teammates and defenses in its ring heal, and monsters that wander in are boiled and spat back out.",
 	Cost = 60,
 	CostStep = 15,
 	Cooldown = 18,

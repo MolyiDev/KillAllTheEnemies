@@ -1295,9 +1295,10 @@ Templates `Effects.TelegraphFx`, every number in `Assets/effects/telegraphs/` (i
 - **A texture's tiles scale with its shape**: 40 tiles across keeps a 40-stud shockwave's tiles near a stud.
 - **An explosion is a slam and more**, not another look: 1.6 times the pixels and bricks, a white-hot heart, white
   flecks thrown up (and section 51's glow).
-- **ror lays a Top-face Texture from the opposite corner to the engine** (U toward +X, V toward +Z; the engine's is U
-  toward -X, V toward -Z): a warning cut in pieces draws torn in ror only. The preview turns the PNGs half round and
-  writes each offset as `-(face size) - offset`.
+- **ror laid a Top-face Texture from the opposite corner to the engine** (U toward +X, V toward +Z; the engine's is U
+  toward -X, V toward -Z): a warning cut in pieces drew torn in ror only. The preview turns the PNGs half round and
+  writes each offset as `-(face size) - offset`. **No longer (probed 2026-12-12, section 96)**: ror now lays it as the
+  engine does, so the turned copies here and in section 66's previews draw turned.
 - **Write a property only when it changes**: at 40 warnings the controller wrote what a property already held 9,400
   times a second; a piece now keeps what it was last given. What remains (ree, `--profile boundary`): the sweep's
   pieces resized every frame (`Size`, about 2 us a write, 2.8 ms a second). Dropping it would mean a Decal's
@@ -2253,8 +2254,8 @@ Each throw is one of five potions, every 8th the big one (`FlaskCore`, PlanWeapo
   the hand the potion grown 1.45 times about the grip (first person's copy takes the Size through ViewmodelController's
   mirrors), brighter, with `HeldBig`.
 - Films: `Assets/effects/flask/preview.sh` (`play`, `close_<Potion>`, `big_<Potion>`, `top`, `fp`).
-- **Open (2026-12-09)**: the new templates are in the Lobby place only; the Game and AFK places need
-  `flask_effects.luau` run in (`tools/studio_mcp.py run ... --save`); until then a match draws the potions painted with
+- **Open (2026-12-09)**: the new templates are in the Lobby and AFK places (the AFK one checked 2026-12-11); the
+  Game place needs `flask_effects.luau` run in (`tools/studio_mcp.py run ... --save`); until then a match draws the potions painted with
   no extras. The sound round.
 
 ## 54. Kill All The Monsters: the Lightning Staff, the reference pack's lightning, a chain and a thunder strike (built 2026-12-02, redrawn whole 2026-12-03, seen in ror, run in a probe)
@@ -3849,7 +3850,7 @@ Open: a match playtest; the Game place's `frog_effects.luau` if its Studio still
 
 The user: enemies with "gems / coins inside" that pay if killed "before escaping", after Megabonk's golden enemies, "the
 most satisfying and juicier it can be". `Client/Utils/treasureFx` (built in code from the house sprites, no place
-instance), driven by `TreasureController`; the loot's flight is `CoinsController.Throw`; films in
+instance), driven by `EventsController.Treasure`; the loot's flight is `CoinsController.Throw`; films in
 `Assets/effects/treasure/preview/` (`preview.sh`, through the real module and `coinFlight`).
 
 - **Its body is a shipped rig recoloured, never a new mesh** (`Assets/models/Enemies/treasure/make_textures.py`): the
@@ -3887,9 +3888,8 @@ ticks, JACKPOT! and GOT AWAY).
 The user: "it can come up from the sky and land on the floor, make a crater and then it spawns enemies ... the most
 satisfying and juicier it can be". `Client/Utils/totemFx` (built in code from the house sprites, no place instance, in
 the curse's ramp: the model's crimson (255, 47, 98, the user's pick over violet: violet beside bone was the Lich's),
-its pale and deep, what it cools to, and soot), driven by
-`TotemController`; films in `Assets/effects/totem/preview/` (`preview.sh`, through the real module and the Gargoyle
-kit's local rbxmx).
+its pale and deep, what it cools to, and soot), driven by `EventsController.Totem`; films in
+`Assets/effects/totem/preview/` (`preview.sh`, through the real module and the Gargoyle kit's local rbxmx).
 
 - **Its fall is warned as a monster's blow**: the enemies' floor warning in their pink-red (the landing hurts), filling
   and heating over 2.4 s; the totem is seen only for its last 0.75 s, out of the sky on a slant from 120 studs,
@@ -3916,9 +3916,9 @@ kit's local rbxmx).
 **Round 2 (2026-12-10), the user: "it should be bigger and should have better vfx, like having a magic circle in the
 bottom ... right now it just exists. The blinking of the runes is still too much."**
 
-- **Bigger**: 18 studs tall (its data's `CollisionSize`, 12 before); `TotemController` grows whatever model it has to
-  that height, and the kit's heights, crater, chunks and light grew with it, its landing's warning (11 studs) and its
-  raises (7 to 13 studs out) on the server.
+- **Bigger**: 18 studs tall (its data's `CollisionSize`, 12 before); `EventsController.Totem` grows whatever model it
+  has to that height, and the kit's heights, crater, chunks and light grew with it, its landing's warning (11 studs) and
+  its raises (7 to 13 studs out) on the server.
 - **It stands in a magic circle**: the Eye Book's seal (the Lich's, nothing uploaded) 30 studs across on the floor,
   crimson above 1 so it glows, a smaller one inside turning the other way, over a soft pool of its light (the circle's
   lines are seen edge on from a player's height; the pool reads from there). It opens after the slam too big and
@@ -3952,6 +3952,16 @@ to the floor, which a low Brightness leaves visible. Films: `Assets/effects/ligh
   5 over 30, pulsed by `LobbyEnteringController/Stage` from the place's own value): 0.7, saved in the Lobby place. At 6
   they washed the shaft's walls flat red; at 0.35 they tinted nothing in the dark shaft (`preview/beacons`: before,
   after at 0.35, after_0.7).
+- **Every new kit's lights are checked against this section before it is called done**, above all a light driven by a
+  glow value (its peak with every pulse, flash and climb added in, never its resting value). The Crystal Siege, built
+  after this section, ran its gem's light at `0.6 + 1.6 x glow` over 25 to 50 studs: 1 falling, 2.7 full, 6.2 on a
+  bite. The user: "a lot of brightness in its pointlights that I cannot see anything, the models lose all their
+  details". A light on a painted model washes its own paint flat before it tints the floor. The events built the same
+  day broke it too and were brought under it (2026-12-12), each keeping its order: the Hot Potato's belt (`2.4 x beep
+  + 1.6 x heat`, up to 5.6 -> `0.15 x beep + 0.1 x heat`, range 14 -> 21) and spark (1.2 x crackle -> 0.13, range 6 ->
+  12); the Crusher's sole heat 4, button 3 and thrust 2.2 -> 0.23, 0.23, 0.22 (each peaking at 0.35, the button's
+  range 14 -> 17.5 x its scale); the Gem Drill's beacon 1.4 -> 0.35 (range 16 -> 17.5 x its scale); the Boulder Run's
+  boulder 3 -> 0.35 (5 -> 6.5 radii) and its mark 2.2 -> 0.28 (peaking at 0.35 at heat 1.25, range 11 -> 16).
 - Lights left alone, as the user asked: Pirate Cove's torches (1 over 8 to 25), the lobby's signs, planters and the
   elevator car's lamps, and the SHOP theatre's light (`showRoom` reads its brightness from the place's model).
 
@@ -3965,7 +3975,7 @@ slant trailing fire and puffs of black smoke, a glowing disc on the floor where 
 along the floor, an orange fireball, white chunks flung, a smoke column, then a ring of dark tilted slabs with orange
 embers in it and a cluster of purple, pink and cyan crystals growing out of the middle. `Client/Utils/meteorFx` (built
 in code from the house sprites, no place instance, in a fire ramp and a crystal ramp) and `meteorPieces` (the meteor and
-the crystal, the uploaded models of Models.md 79 and 78), driven by `MeteorController`; films in
+the crystal, the uploaded models of Models.md 79 and 78), driven by `EventsController.Meteor`; films in
 `Assets/effects/meteor/preview/` (`preview.sh`: `shower`, `land`, `land_slow`, `crystal`, `hum`, `mine`, `burst`,
 `burst_slow`, through the real modules and the Gargoyle kit's local rbxmx).
 
@@ -4044,14 +4054,14 @@ Parts, `upgradePodFx` its own effects; its fall and landing are the meteor's (se
 `Assets/effects/upgradepod/preview/` (`preview.sh`: `full`, `land`, `land_slow`, `open`, `pick`, `die`, through the real
 modules, the cards drawn by rur: set `ROR_RUR`).
 
-- **The pod of Parts** (until its model, Models.md 81, is picked and uploaded): a studded navy plinth, four dark pillars each with a cyan strip in
-  four segments on its two outer sides, a dark core, a navy cap with a gold band, a stepped crown and a gold Neon
-  beacon; a stepped heat shield under it; two vents a side; four white doors with a gold band, a slit window lit in its
-  card's rarity (what is inside shows before it opens) and gold chevrons inside, hinged at the foot and folding down
-  97 degrees into ramps. Behind each door a bay lit low in its card's rarity, a pad and a light standing up out of it
-  (Rare and up). The reroll's bay holds the Dice Cup's own die (the user, 2026-12-11: "Use the dice of the dice cup"),
-  squared and grown to 2.3 studs, tumbling over two ways in a gold-lit bay. Every piece rides one heart on a Weld; doors
-  and bay items on Motor6Ds moved by `Transform`.
+- **The new pod model** (Models.md 81, `ReplicatedStorage.Models.Events.UpgradePod`: 25 MeshParts, 7 bones, pixelated
+  colour and emissive maps; plain Parts fallback when absent): `Body` with four tapered corner fins carrying four levels
+  of cyan arrows (`Strip1`-`4`), four doors hinged on their inner bottom edge folding out 98.847 degrees into flush
+  treaded hazard-striped ramps (`Door1`-`4`, `Window1`-`4`), glowing rarity bays (`Bay1`-`4`), plinth heat vents
+  (`Vent1`-`4`), an underside heat shield (`Shield`, hidden on landing) and thrust nozzle (`Nozzle`, blazing on
+  lift-off), and a `Beacon` + `Lamp` that springs up 0.85 studs when power comes on. The reroll's bay holds the Dice
+  Cup's own die (`Die1`, squared and grown to 2.3 studs). Every piece rides one anchored `Heart` on a Weld; doors,
+  beacon and bay items move on Motor6D `Transform`.
 - **Its zone**: a gold flat warning (the players' look: it is a gift, not a blow) filling over its 2.6 s.
 - **Its fall**: seen for its last 2.4 s down 340 studs at 48 degrees from behind its reroll face, shield first, turning
   0.6 of a turn square to its yaw, steady; the meteor's carrier (fire, black smoke left hanging, sparks, ribbon) at its
@@ -4062,7 +4072,7 @@ modules, the cards drawn by rur: set `ROR_RUR`).
   thrown rock and a crater of dark slabs standing 14 s), a steam burst out of its vents, a 2.4 shake and a 5 degree lens
   punch near; it drives 1.6 studs in and springs back, rocking. Its shield goes under the floor.
 - **Down**: hot (shield and vents orange, never past a touch of pale: brighter Neon blooms white), embers and steam
-  while hot, cooling over its 12 hot seconds to a hiss of steam; its strips light a level every 0.17 s with sparks at
+  while hot, cooling over its 15 hot seconds to a hiss of steam; its strips light a level every 0.17 s with sparks at
   each pillar and a rising tick, then a cyan flash at the beacon, bars and a cyan floor ring (kept to 19 studs: 32
   painted a blue square over the floor); the doors slam down 0.1 s apart with dust and grit; each card sweeps up out of
   its bay on a spring face down, turning over onto its face, with glints in its rarity.
@@ -4074,3 +4084,581 @@ modules, the cards drawn by rur: set `ROR_RUR`).
 - **Sounds**: the shower's, the hunt's chest and the spitter's hiss for now (`MeteorWarn`, `MeteorFall`, `MeteorLand`,
   `CrystalTick`, `CrystalGrow`, `HuntChestOpen`, `SpitterHiss`) with the cards' own UI cues; its own set is a sound
   round still to do.
+- **Its cards face their player** (2026-12-11, the user: "The cards of the upgrades pod should tilt a little to where
+  the player is, so if the player is in the center card he should be able to also see the other ones at the sides"):
+  each card out turns on a spring (1.4 Hz, damping 0.55) toward this player's root, at most 58 degrees (side cards sat
+  edge-on at 90), less as the player goes round behind it (none past 170 off its face), sliding 0.9 studs toward them
+  and 1 out as it turns, clear of the corner fins (the card's drawn edge stays 1.5 studs off them). Its prompt up, it
+  pops 0.75 studs toward them on a springier spring. Filmed in `preview/tilt` (the player walking round its front).
+- **Hot is the pod's, not a label's** (same day: "the 'hot' should be represented with more than just a ui label on top
+  of the pod"): while hot, the house fire out of its four roof vents with soot over it, its hull's seams glowing, an
+  orange glow on the floor (0.32, flickering 11 times a second); each card wears a HOT +1 tag (the rendered `Hot`
+  flame), a fuse along its foot burning down with the heat, its glow in the heat's orange flickering, and embers and
+  small fire pixels off its top edge. Its last 3 seconds each tick (`PodCharge`, rising) and flare the vents, the
+  cards' tag and fuse and the marker's HOT tag punching white. Cooling, the vents snuff in soot and each card is doused
+  0.09 s after the last (a wave, section 68): its rarity drops on a flash, steam and ash off it, a falling tick, and it
+  dips, droops and shudders. Filmed in `preview/hot` (its last 3.6 hot seconds and the douse) and `preview/open`.
+- **Round 2** (the user: "the fire only looks like the smoke changed of color, look if other weapons do fire
+  differently, like the electric guitar or the fireball. Also the fire is in the corners, just the place where the
+  cards tilt ... you could also use emissivemaps for the 'hot' effect just like we do for the weapons?"):
+  - **Fire is the house fire, never a coloured puff**: the Fireball's and the Guitar's (`make_fireball_effects_rbxmx.py`
+    `flames`): opaque BLOCK pixels sized with an envelope, white-hot to deep red while still solid, half light
+    (`SHAPE_EMISSION` 0.5), an unlit deep-red twin on the same flight, and warm grey soot over it
+    (`upgradePodFx.fireOf`, `sootOf`). Puffs tinted fire read as smoke that changed colour.
+  - **The `puff` sprite is a 2x2 sheet of four puffs**: an emitter that does not set `FlipbookLayout = Grid2x2` (and a
+    random start) draws all four on every particle, a clump of balls. `upgradePodFx`'s `newEmitter` sets it on every
+    puff; `meteorFx`, `huntFx`, `totemFx`, `gemDrillFx` and `treasureFx` draw it unset still.
+  - **Nothing burns where the cards turn**: the fire is out of its roof vents (pod.py's scoops, 10.7 up, 2.9 out over
+    each door), over the cards' tops (9.5), never at the corners they swing toward.
+  - **The hull heats through its glow map, as a gun's barrel does** (`gunSpin`): pod.py's `HULL_HEAT` paints the
+    Body's glow only (its colour map unchanged), the seams of its navy frame (each face's outline, two pixels: a whole
+    face alight washed the navy out pale, one pixel was lost at play distance) from the floor up, full to 2 studs and
+    gone by 8.5 in four steps with a ragged top, and the roof vents' mouths; `upgradePodPieces.Heat` drives the Body's
+    `EmissiveStrength` (3.5 at full heat) and `EmissiveTint` (`HullHeat`, redder than the shield's: the engine
+    multiplies by the navy, which heats salmon to orange as blued steel does on the guns).
+
+## 89. Kill All The Monsters: the scalable energy dome, pixel-snapped UV scroll, impact ripples and burst (built 2026-12-11)
+
+The upgrade pod's protective shelter (`UpgradesCore.POD_DOME_RADIUS` = 28, in the pod's telegraph gold
+`Color3.fromRGB(255, 190, 60)`, raised at `POD_DOME_SECONDS` = 1.35 as its power comes on) and a reusable dome kit for
+future chests, events and abilities: `GlobalClient/Utils/domeFx` backed by `GlobalShared/Utils/domes` and the uploaded
+meshes/tiles at `ReplicatedStorage.Models.Events.Dome` (`Assets/effects/dome/dome.py`, `build_dome.luau`,
+`put_dome.py`). Filmed in `Assets/effects/upgradepod/preview/` (`preview.sh`: `dome`, `open`, `full`, through the real
+modules and local `.rbxmx` models).
+
+- **Scalable geometry and tiles**: half a geodesic hemisphere (`Shell`, double-sided flat facets so players see it from
+  inside too) plus a glowing Neon floor band (`Rim`, 1.02x radius), sized to any `Radius` and tinted to any `Color`
+  (its shell tint derived from `Color`'s own hue). Tile sizes (`StudsPerTileU / V`) scale with `sqrt(radius / 16)` so
+  smaller and larger domes keep crisp, readable hexagons.
+- **Pixel-snapped UV offset** (same method as the meteor crystal's shine, section 87): `Cells` (a 32x28 honeycomb) wraps
+  all 6 faces and drifts diagonally one whole pixel at a time; `Sweep` (a 16x96 bar with a dithered dot trail) wraps the
+  4 side faces only (on `Top`/`Bottom` it drew a sideways arc across the ceiling) and climbs one pixel at a time,
+  accelerating on rise and warning.
+- **Juicy beats and sounds** (using the bosses' shared dome effects in `trexFx` and cues in `Sounds.Bosses.TRex`,
+  preloaded in `LoadingScreen.client.luau` and GPU-warmed via `domeFx.Warm()` so the tiles never pop in late):
+  - **Rise**: springs up from the floor (`backOut` overshoot + vertical stretch) with a bright flash, `trexFx.ShieldUp`
+    tinted to the dome's colour and scaled to its radius, an expanding circular `Rim` shockwave along the floor, a
+    single-call Cylinder-surface perimeter spark burst, and `Bosses.TRex/ShieldUp` (skipped on late join via
+    `IsQuietStart`).
+  - **Impact ripples**: shots (`WeaponController`) and abilities (`AbilityController`) colliding with the inner wall
+    call `domeFx.StrikePart` / `StrikeDome`, spawning `trexFx.ShieldHit` facing inward plus a pooled pixelated
+    hexagonal `Ripple` texture tangent to the hit point (expanding and fading), inward sparks, a brief shield shimmer,
+    and `Bosses.TRex/ShieldHit` (0.15 s gap).
+  - **Warning blink**: `domeFx.SetWarning` blinks faster over the last 3 seconds (0.3 s -> 0.2 s -> 0.1 s cadence) and
+    speeds up the climbing scanline.
+  - **Burst**: `domeFx.Burst` unregisters from `domes` at once so combat resumes, fires `trexFx.ShieldBreak` (shatter
+    rays, pixels, flecks, flying neon shard bricks, flash light and subtle screen flash, all tinted to the dome's
+    colour), expands the dome outward to 1.36x while flashing and dissolving, throws an expanding circular floor
+    shockwave and outward perimeter sparks to match the server's shove (`Pod.BurstDome`), and plays
+    `Bosses.TRex/ShieldBreak`.
+
+## 90. Kill All The Monsters: the Gem Drill, dropped from orbit, braced, digging, bitten and spouting gems (built 2026-12-11)
+
+The user: "I Like the gem drill, build it with prototype models, I will make them later. Make sure its the most
+satisfying and juicier it can be." `Client/Utils/gemDrillShow` draws it (driven by `EventsController.Drill`),
+`gemDrillPieces` is the drill (the uploaded model since the same day, Models.md 84), `gemDrillFx` its own effects; its zone, fall, landing, crater and lift-off are the
+pod's and the meteor's (sections 87, 88). Films in `Assets/effects/gemdrill/preview/` (`preview.sh`: `full` behind the
+player, `land`, `dig`, `jackpot`, `wreck` close; the panel's rur renders in `preview/panel/`).
+
+- **The drill**: the model (Models.md 84), a copy of `ReplicatedStorage.Models.Events.GemDrill` on one anchored
+  heart, its legs, head, string and flywheels on Motor6D `Transform`; a collider over its skid and housing keeps
+  players out (its legs stay walkable); shots pass it. The prototype of Parts it replaced (a derrick with a pulley, a
+  swivel collar sliding down a square string, vein lamps on its front) is gone.
+- **What the model gave the show** (2026-12-11, the user: "Upload the new gem drill model ... remove the prototype
+  ... Make sure its the most satisfying and juicier it can be"; `Assets/models/Events/GemDrill/film.py` was the ask):
+  its legs let go corner to opposite corner (1, 3, 2, 4: braced evenly as each stomps), driven in 0.035 of their swing
+  (the legs are 4.7 studs to the ankle: the Parts' 0.06 put a foot 0.7 into the floor); **the head rides down its
+  columns as deep as it has dug** (4 studs at the last vein: read from across the map over the crowd), kicked 0.06 of
+  its ride back up by a vein (a spring, 9 a second, 22 rad) and shuddered 0.025 on each chug; **the bit's flutes
+  glow**: white hot from its fall, cooling at 0.7 a second, heating toward 0.6 of full as it grinds and full while
+  jammed (1.4 a second), flashed full by a vein (strength 9 x heat squared, so a low heat stays dim); **the next
+  vein's cells fill on all four tanks** as it digs toward it (the glass clearing toward the gems' light, up to 0.45,
+  breathing a quarter at 7 rad a second), lit at 0.8 with a flash to 3.2 as it is struck, glints out of every tank's
+  cell; a bite's white flash is the yellow paint's half glow at 3 (`Body`, `Head`, the legs); the beacon is the lamp's
+  glass tinted by its state with its light; **leaving, its head winds back up its columns** (from 0.35 of its hold, a
+  smoothstep to the top as the legs fold); **broken, a husk is left**: its legs, head, string, flywheels and beacon
+  thrown as loose copies, the body charred (its appearance's `Color` 92, 84, 84), knocked over 0.2 rad on a spring
+  about a random level axis, smoking 2.4 s, then sinking 15 studs into its crater over 1.4 s, the smoke dying with it.
+  Every glow is a loose MeshPart's `SurfaceAppearance` (a write rebuilds nothing), stepped and written on a change.
+  Filmed again in `preview/` (`land`, `dig`, `jackpot`, `wreck`, `full`; the wreck's film is 14 s now).
+- **Its beats**: the pod's gold zone, fall and shock rings; the meteor's blast and crater (10 studs), a 1.4-stud sink and
+  spring; legs swinging down 0.13 s apart, falling faster, driving in and back, each a stomp of dust and grit, a jolt and a
+  slam; the beacon and sparks at 0.95 s, a puff out of both stacks; the motor spinning up from 1.1 s; breaking the
+  ground at 2.4 s (a ring of dirt, chunks, a shake and lens punch). Digging: a judder (harder jammed), a kick and a
+  dark puff out of a stack on each chug (0.36 s at full spin), dirt fanned out round the skid (out of its middle it flew
+  up inside the housing, unseen), glints out of the hole, the swivel sliding down with its depth. Its spoil off its
+  sides (the user's ask: it must read as excavating): stud bricks of dirt (`thrownPieces`, `gemDrillFx.Spoil`) thrown
+  off the skid's edge a random way round every 0.16-0.48 s at full spin, 1-3 at a time, one throw in six a heave of
+  5-8 with grit; up at 22-34 studs a second so they arc over the crowd round it and land 8-15 studs off; light dirt
+  more than dark (the first take's small deep bricks were lost on the crater and the floor), 1.2 to 2.4 studs; gem
+  bricks among them past half a vein (up to 30%); a heave of 12 as it breaks the ground and 10 (half gems) on a vein.
+  A jam slows the throws with the spin. A landing is heard at most every 0.3 s.
+- **Bitten**: a white flash of its body (the loose parts' colour, stepped), sparks with a hot flash at a random spot on
+  its skirt, a clank, the health bar struck white; JAMMED! over it as a jam starts. Black smoke from 60% of its health;
+  under 35% the beacon blinks red with a tick.
+- **A vein**: a flash out of the hole, a geyser of gem blocks spouting high and falling back (pale, cyan, ending deep
+  blue), glints, rays, chunks, a ring in the gem's own colours (a white ring that wide read as a sign in the first film;
+  the pod's cyan power ring was dropped for the same reason), its cells lit with a pale flash, a kick of its body and its
+  spin, and every player's Gold and Gems thrown out of it. Its jackpot adds a gold spout and the beacon goes gold. Done
+  or recalled it holds 1.6 s (0.35 recalled), folds its legs and lifts off on the meteor's fire; broken it blows apart in
+  the meteor's blast with sparks and smoke, its big parts thrown as loose copies (a copy of a welded part comes welded to
+  its heart).
+- **Open**: its own sounds (the pod's, the shower's, the hunt's and the treasure bodies' for now), judging the geyser,
+  the bit's heat and the bite sparks in a playtest at gameplay distance (ror draws no bloom: the flutes read cream in
+  its films).
+
+## 91. Kill All The Monsters: the Hot Potato, a ticking bomb riding a head, passed, beeping faster and going off (built 2026-12-11)
+
+The run's Hot Potato event (Architecture.md, EventsService; PlanEvents.md section 6 item 19). `Client/Utils/potatoShow`
+draws it, `potatoPieces` is the bomb (its uploaded model since 2026-12-11, Models.md 89; Parts before), `potatoFx` its
+own effects; its blast borrows the meteor's landing (`meteorFx.Land`: fire, smoke, flung rock, a crater and scorch, at
+11 studs) and the slam's square shockwave (`gargoyleFx.Shock`) out to its 18-stud reach. Filmed by
+`Assets/effects/hotpotato/preview.sh` through the real show (`full`, `pass`, `near` (close on the teammate's head),
+`blast`, `fizzle` in `preview/`; the HUD panel's `Potato` and `PotatoBoom` moments in `preview/panel/`, its new icon in
+`preview/panel/Icon/`).
+
+- **The model** (2026-12-11, the user's "Upload the new hot potato and model ... and add everything with it. Make sure
+  its the most satisfying and juicier it can be"): 6 MeshParts on one Heart, every light its mesh's appearance written
+  on a stepped change. What it adds over the Parts:
+  - **The fuse whips** (a ball in the cap's socket, leaned on `Motor6D.Transform` up to the 22 degrees the socket
+    hides): a spring (160, 7: it wobbles twice before it stands) toward the lean the bomb's own eased acceleration
+    gives it (its top left behind, 0.0028 rad a stud a second squared, the push held to 118, a jump a reset) and its
+    spin flinging it out the way it curls (0.006 rad a rad a second squared: 12 degrees at its hottest spin), kicked a
+    random way by a catch (6 rad a second), a pass leaving (4) and each beep (0.8, 2.4 at its hottest). Worked out at
+    60 a second: a run's start or stop 21 degrees, a catch 17, a hop to the stop at 22 and bouncing back; at most 2.8
+    degrees a frame running, 5.8 in a pass's 0.3 s flight.
+  - **The spark twirls and crackles**: 9 rad a second about the rope's line (23 at its hottest), its glow, the ember's
+    and its light 1 +- 0.35 on noise at 19, and 1.2 more at a beep's flash.
+  - **Two belts of lamps**: a beep lights both, and hot, the lamps on its diagonals 0.05 s after those on its axes (a
+    flash that runs round it); over its last 1.5 s they run by turns, from 40 to 75 rad a second.
+  - **The shell heats through its vents and seams** (`Color` to red-hot then white-hot, the glow 5 then 7 more: the
+    states sheet's numbers), and while still cold each beep breathes red through the vents (0.45).
+  - **A catch flashes both belts** with its bonk.
+  - **Defused, it drops**: its spark snuffed in the old puff, the bomb hops off the head (16 up, 5 out), tumbles,
+    falls at 110, bounces off the floor under its holder (0.4 kept, a bonk higher and a squash and a whip each), its
+    heat cooling, its smoke thinning, sliding to a stop and rocking back onto its foot (one tumble axis all
+    through: an axis from its speed turned it once it stopped), and is gone in a puff at 1.6 s. Its mark goes as it
+    is let go.
+  - **The squash is the ball's `Size`** (stepped by 0.03, about a pixel), the fuse carried on the cap's top unscaled,
+    so a swell or a catch whips the fuse rather than stretching it.
+
+- **The bomb of Parts** (the prototype, as it was; 2.2 studs): a near-black ball, a red Neon belt round its middle
+  between two steel bands, a steel cap, a rope fuse leaning out of it and a Neon spark at its end with a light; the belt
+  carries a red light that flashes on a beep. Every piece on a Motor6D off one Heart; its squash and swell are the
+  pieces' `SpecialMesh.Scale` and their joints' `Transform` (a standing cylinder's mesh has its height along its own X;
+  a `Transform` moves in the joint's turned frame, so the Heart's shift is turned into it), stepped by 0.01 and written
+  on a change.
+- **Riding a head**: on a Motor6D off its holder's root, posed by the joint's `Transform` in the root's own space (the
+  floating-pieces rule: a world-space chase of a remote root jitters), 3.85 times the body's size over the root's middle
+  (half a stud of air over an R6 head), bobbing 0.14 studs, trailing the eased run by 0.022 s of its speed (at most 0.4
+  studs), its top leaning back 0.012 rad a stud a second (at most 0.22), turning 0.9 rad a second (6 at its hottest).
+- **Its beeps** come every 0.11 of the seconds it has left (0.075 to 0.9 s apart): its belt lit and fading over 0.16 s,
+  a swell kicked into its spring (340, 13), a square ring in its own red, see-through from its first frame (a white
+  square that size round a head read as a sign in the first film), red pixels, the cue up to 0.4 higher over its last
+  12 s. Over its last 6 s it heats red and shakes (0.16 studs at 37), over its last 1.5 s it burns on to white-hot,
+  swells 0.35 more, its belt blinks at 40 rad a second and its blast's reach is warned under its holder in its own hot
+  orange (the enemies' warning, one flat piece, moving with them; its fill grows to full as it goes off).
+- **Its fall and passes**: it falls the last 90 studs of its 1.6 s onto its first holder, faster and faster, tumbling
+  2.5 turns, smoking; passed, it leaves the head in a puff and pixels and arcs 0.3 s to the next (2.5 studs up and 0.18
+  a stud of its way more), one turn about its way, streaking glowing pixels; each landing a squash (5, 8 from the sky,
+  0.6 as much wider as flatter), a pale square ring and pixels and a bonk, and for this player's own head a lens punch
+  and YOU HAVE IT!.
+- **Its blast**: the warning flashed white-hot, the meteor's landing, a white flash 16-22 studs across, rays, flung
+  pixels and embers hanging, its light, the slam's shockwave to its reach, a shake within 160 studs and a punch within
+  45; the bodies it kills come in after its `blasts.Add`, so they are thrown away from it. Defused, a puff of smoke and
+  grey sparks where it was.
+- **Its panel** (UI): the glyph thumps and the face flashes red on each beep, harder as it heats; a fuse strip of 14
+  cells under its holder's name lit out from its middle on each beep and warming with its heat; YOU HAVE IT! PASS IT!
+  for its holder in red, swelling a little on each beep (22 px: at 24 its swell touched the column's divider). Its mark
+  over the bomb for the others: the bomb's picture thumping with its beeps over its holder's name, through walls.
+- **Open**: its sounds (every cue wired, silent), and a playtest of its pass reach, beeps and the fuse's whip with a
+  real squad (the whip's numbers are worked out and filmed with stand-in bodies, not seen on a replicated root).
+
+## 92. Kill All The Monsters: the Boulder Run, a living boulder heaving out of the floor, rolling, flattening, growing and bursting (built 2026-12-11)
+
+The user: "Make the Boulder event. Use prototype models made with parts for it. Make sure its the most satisfying and
+juicier it can be." `Client/Utils/boulderRunShow` draws it (driven by `EventsController.Boulder`),
+`boulderRunPieces` is the boulder (its model, Models.md 87), `boulderRunFx` its own effects; the stones thrown as it bursts are
+`meteorFx.ThrowPlate`'s and its burst's geyser the Gem Drill's jackpot (`gemDrillFx.Vein`). Films in
+`Assets/effects/boulderrun/preview/` (`preview.sh`: `chase` carried behind it, `face` carried ahead of it looking back,
+`end` its crack and burst, `rise` close, `full` from high over the field; a carried camera is filmed twice, once for
+its track, `track.py`, then on it). The HUD panel's rur renders are in `preview/panel/`.
+
+- **The boulder** (its model since 2026-12-11; a ball of Parts before): 19 stones round a molten heart, three pools of
+  it showing, under a mask of darker rock. **Its face is not part of the rock**: it rides a second hub slid over the
+  front of the rock the way it rolls (pitched 0.12 rad down), so the rock rolls under a face that always looks where
+  it goes. The eyes slide toward who it hunts and flicker on over 0.35 s as it wakes, reddening with speed and a blow;
+  the brows tip furious with rage and a skid and lift startled on a new target; the jaw drops on a roar, a squash and
+  its crack; posed in sixteenths, each joint written only when its step moves. Grown with `Model:ScaleTo` (its joints'
+  Transforms written again at the new scale).
+- **Its stones move** (the model's point, the user's "the most satisfying and juicier it can be", 2026-12-11), each
+  along its own line a pixel at a time, the face riding forward clear of them: loose (0.42 studs as built, rattling)
+  as it comes up out of the floor, shutting over the last 0.12 of the rise and flaring out (0.3) with its roar;
+  rattling with its speed (0.1 at full, by its speed squared); a gulp on every squash (0.1, more for more at once, to
+  0.28) with its heart flaring; bulging 0.6 as it grows, with the size's pop and a flare of heat; the stones facing a
+  wall (0.7 by how hard) or a player run over (0.55) knocked loose and settling; cracking, opened to all of their reach
+  on a beat quickening from 3 to 14 a second, so the thrown stones leave from where they stood, white-hot.
+- **Its heat** (the heart, the maw, the seams and its light, in 24 steps): cold rock 0.18 still, up to 0.8 at full
+  speed, white hot over its crack.
+- **Its rise** (2.4 s): the floor trembling (dust and grit round it every 0.11 s, a light shake), breaking open at
+  0.15 of it (`brokenFloor.Crater` of stud bricks out to 2.2 of its radius, standing 6 s), it coming up out of it from
+  0.45 (a dirt ring, chunks, dust and 14 bricks thrown; a spring overshooting its radius), awake at 0.8 (eyes lit, a
+  roar, a lens punch).
+- **Rolling**: the server's word (20 a second) carried on at most 0.25 s and eased in at 14 a second; its rock turned
+  about the axis across its way by what it rolled over its radius; a bob over its stones; dust off the floor behind
+  it and chips kicked up (by its speed), a stud brick of stone kicked up behind it every radius it rolls past 0.45 of
+  its top speed, embers at speed; within 28 studs the view shakes with it.
+- **A skid** (turning faster than 1.1 rad a second past 0.35 of its top speed): dust and grit off its outer side, at
+  most every 0.07 s, a squint.
+- **Flattening**: the bodies thrown away from it whole (`launches.Landed`, as a flip's landing throws them); a puff,
+  grit, a green splat and a hot pop at its front; SPLAT xN over it for three or more at once.
+- **Growing a step**: rock pulled in to its skin from 2.4 of its radius (a ball shell emitting inward), glints, dust,
+  a pop of 2.2 steps' radius springing back, BIGGER! (MAX SIZE! at its last), its cue a little lower each step. The
+  first take's square dust ring on the floor read as a warning (a square that wide) and was dropped.
+- **A player run over**: a flash, grit, sparks, dust and chunks, SQUASHED!, the victim's screen shaken hard with a lens
+  punch, its mouth wide and its eyes red-hot. **A wall**: grit, sparks, chunks and a shake by how hard it struck.
+- **A slam and its stun** (round 2, 2026-12-12, the user's "make it slam into walls or props ... the most satisfying
+  and juicier it can be"; filmed `preview.sh slam`: `slam` wide from the side, `slam_near` close from the field): held
+  0.09 s on the blow (a hit-stop, the server already throwing it back); a crash off the wall's face (flash, grit,
+  sparks, chunks, embers, 0.6 to 1 of it by how hard), a dust ring on the floor, 16 of the wall's stone bricks thrown
+  back and the floor at its foot broken open out to 1.4 of its radius (never into the wall: the crater's open circle
+  far into it stands for its face); its stones knocked loose toward the wall, a swell, its heart flaring and then
+  sinking cold; the view shaken 2.6 with a lens punch near; CRASH! where it struck and STUNNED! over it 0.3 s later.
+  Stunned, its face swings round the rock to look out from the wall (a turn about the up axis: a lerp between ways half
+  a turn apart never came round, and the face stayed on the wall), it sways about its way like a boxer on his heels
+  (0.22 rad easing to 0.07, 1.5 a second), its eyes roll round (1.3 a second, dimmed), its brows tip askew, its jaw
+  hangs working, its stones hang loose, and five golden pixels (its eyes' gold, Neon cubes sized through their meshes,
+  on Welds round one hub: one write a frame) circle over it, tipped and wobbling, popping in over 0.3 s, dropping
+  small hot blocks. Waking 0.75 s before its end: the pixels scatter, it roars, turns on its prey and spins its rock in
+  place (24 rad a second) white-hot and rattling, dust and grit off its heel every 0.05 s and the roll's loop at full;
+  launching with a kick of dust, grit, a ring and bricks off its heel and a small lens punch; enraged 4 s after, red-eyed
+  and hot. The first take's dark smoke over the crash read as a black cloud and was dropped; the glints off the pixels
+  were too big and became the mark's small hot blocks.
+- **The mark over its target** (`Client/Utils/boulderRunMark`, its model Models.md 91; round 2, 2026-12-12, the user's
+  "make it an actual model with our style ... the most satisfying and juicier it can be"): spat from its mouth as it
+  wakes (0.15 s into the roar) and on every new target, flown on an arc point first (0.35 to 0.7 s, spinning about its
+  own line, white-hot, its stones apart, sparks left hanging), slammed down over the head (dropping into its spring,
+  its stones thrown apart and clamped shut, a flash, sparks, glints, two whole turns of whirl settling). Over its
+  prey it faces the camera (it is alike front and back) and sways, hangs from them (right over them at a steady run, swung
+  0.17 studs by a start or a stop and 0.47 by a dash, at most 0.8, its point kept on their head: chasing their place on
+  a spring left it 2 studs behind a runner, "too far from the player"),
+  and beats like a heart: 1.1 times a second with the boulder far to 4.2 beside them, each beat a jab at the head, its
+  stones breathing open on the heart, a molten drop off its point, its glow flaring; hotter the nearer the boulder.
+  A hit knocks it up, whirls it and opens its stones; losing its prey or the boulder cracking breaks it (its stones
+  thrown as the meteor's plates, a flash and embers). Its stones open at most 0.2 studs (past 0.22 the seam shows
+  daylight where the heart narrows: Models.md 91); the first take opened them to 0.66. It throws a warm light on its prey and grows from 1 at 25 studs
+  from the camera to 1.9 at 75, in tenths. RUN! over this player. **In a tracked film `CurrentCamera` stays at its
+  default**: the film script sets it to the camera it tracks, or what faces the camera faces a fixed point. Filmed:
+  `preview.sh mark` (carried beside whoever it hunts).
+- **Its end**: white-hot, shaking 0.35 studs by its end, smoking, its mouth wide; bursting in a flash, embers, sparks,
+  smoke and stud bricks, its stones thrown as loose copies, the drill's jackpot geyser of gems and gold out of its
+  heart and every player's Gold and Gems thrown to them. Crumbled (a boss came), its stones dropped low.
+- **Open**: its sounds (fourteen cues wired, silent until shipped), its icon (the warning's now), and a playtest of its speeds, turning and the hit against real players on real maps (the
+  numbers are the sim's).
+
+## 93. Kill All The Monsters: the Crusher, a press from space that hovers, charges, is shot and slams (built 2026-12-11)
+
+The user: "Make the Crusher event. Use prototype models made with parts for it. Make sure its the most satisfying and
+juicier it can be." `Client/Utils/crusherShow` draws it (driven by `EventsController.Crusher`), `crusherPieces` is the
+press (the uploaded model since the same day, Models.md 86; Parts before), `crusherFx` its own effects; its fall's fire and shock rings and its landing's blast are `meteorFx`'s
+and `upgradePodFx`'s. Films in `Assets/effects/crusher/preview/` (`preview.sh`: `full` behind a player, `land`,
+`slam` and `auto` close, `look` from the floor 24 studs off, as a player looks up to shoot). The HUD panel's rur
+renders are in `Assets/ui/crusher/`.
+
+- **The model** (2026-12-11, the user's "Upload the new crusher model ... and add everything with it"): 13 MeshParts on
+  one anchored Heart, the plate, the sleeve and the button on `Motor6D.Transform`, every light its mesh's appearance
+  written on a stepped change. What it adds over the Parts: **the sole's seams burn** as it falls plate first (hotter
+  toward the floor), go white-hot over a wind-up, land at their hottest and **cool on the floor** (the heat's rate
+  1.8), still cooling as the plate rises and heating again with the charge; **a light under the plate** (a SpotLight
+  down from the sole, so the sole shows no hot spot: a PointLight under it did) reddens the floor and the crowd it is
+  about to crush; **each gauge cell flashes white as it lights** (0.35 s, with the tick); the button's light comes on
+  armed and **flashes white-hot as it is struck**, fading; the four lamps on the plate's corners blink apart armed and
+  all light through the wind-up; a cyan light under the thrusters; **steam jets out of the barrel's mouth** as each
+  stroke lands and as the plate is pulled in to leave (`crusherFx.Vent`). The flames ride an attachment in each
+  thruster's mouth on the Heart. Films: `preview.sh` builds the model's local copy and mounts it.
+- **The press** (the Parts prototype, as it was): a navy hull 11 across hovering 21 to 26 over the floor on four cyan thrusters (a flame
+  out of each mouth, white core to deep blue; an emitter on an attachment in the glow part, so it rides the hull for
+  free), a charge gauge of six Neon segments on each face, two amber beacons, and its big red button (a Neon drum and
+  dome) on a banded mast. Under it a telescoping chrome piston (a fixed sleeve, a middle sleeve sliding half the drop,
+  the rod on the plate) and the 20 x 20 plate: dark steel, a rim of yellow and black blocks, ribs and a gold collar on
+  top, a frame of Neon strips under it that heats as it charges. One anchored heart; the plate, the middle sleeve and
+  the button move on `Motor6D.Transform`; every colour written only on a step's change.
+- **The button on a mast**: on the hull's top it hid behind the hull from the floor until 56 studs off; on a 6.4-stud
+  mast it shows over the hull's edge from about 17 (the `look` film). Its aim piece (`CrusherButton.AimPieces`) is the
+  mast's top, so the crowd under the plate is shot through as if it were not there.
+- **Its warning is the hitbox**: the plate's square on the floor in the enemies' colour (a `Line` flat 21 by 21, the
+  server's square with its pad), its fill sweeping across as it charges, full and pulsing with its beat once armed,
+  heating to white-hot through the wind-up and flashing as it lands.
+- **Its fall**: plate down, out of the sky at 70 degrees on the meteor's fire with a shock ring every 0.14 s,
+  thrusters braking white-hot over the last 0.7 s; landing in the meteor's blast and crater with the slam's beats.
+- **Hovering**: a bob of 0.35 studs and a sway; the plate rising off the floor slowly, fast, past raised by 0.9 and
+  bouncing to rest, steam out of the piston every 0.07 s; charging, a gauge segment a tick, its pitch rising, the
+  plate shuddering more; armed, the gauges flash red and white, the button glows and beats, the beacons blink apart,
+  sparks crackle round the rim, the plate cocks up 0.8, SHOOT! over the button, all faster (2 to 9 beats a second) as
+  its own slam nears. Over it the bodies under its plate (`×N`, white for a few, gold toward a full slam, red past it,
+  punched as it climbs).
+- **A slam**: the button driven down with a flash and a red square thrown open round it; the plate jerked up 1.4 over
+  60% of the 0.3 s wind-up, then dropped faster and faster onto the floor exactly at the server's landing. The hit: a
+  white-hot square of the plate's own shape thrown out along the floor and a wider dust one after it, dust, grit,
+  sparks and flashes off the whole of each edge, stud bricks of the floor flung out (more the more it crushed), and
+  slabs of floor cracked up along its edges leaning away (`brokenFloor.Push`); the hull yanked down 1.1 and springing
+  back, the thrusters flaring, the view shaken (a lens punch near). Then its word over it (SQUISH, CRUSH!, BIG CRUSH!,
+  MEGA CRUSH! with `×N`, or MISS!), its pay squeezed out of all four sides (gold glints and a gold spout each, the
+  coins thrown to every player from each side), a MEGA CRUSH! shaking the view again. A player under it lies flat
+  (`BodyPoseController.Flatten`) in a puff of dust and spinning gold squares; SPLAT! and a shake for this player.
+- **Leaving**: the plate pulled in, then lifting off on its flames (roaring dust out along the floor) and gone.
+- **Lessons**: **every directional burst needs an emitter of its own, never one anchor turned between them**: the first
+  take aimed one attachment at each edge in turn and its rings, emitted the same frame, stood up on end (and the engine
+  draws one burst of an emitter fired twice in a frame). Each edge has its own strip part (its +Y out), emitting off its
+  whole length at once; the point's attachment is never turned, so its rings lie flat.
+- **Open**: its sounds (twenty cues wired, silent until shipped), its icon (the Gold coin's now), and a playtest of its
+  pay curve and the button's reach on real maps. Played once with the model (2026-12-11, Ground, waves 1 to 7): every
+  beat drew and moved as sampled, no errors.
+
+## 94. Kill All The Monsters: the Crystal Siege, a crystal and its turrets from orbit, souls pouring in, bursting open into prizes (built 2026-12-11)
+
+The Crystal Siege (Architecture.md, "The Crystal Siege"), on its uploaded models since 2026-12-11 (Models.md 88; the
+user's ask: "Upload the new turret and crystal models ... add everything with it ... the most satisfying and juicier it
+can be"). `Client/Utils/siegeShow` draws it, `siegePieces` copies the models (each on one anchored heart, every bone a
+Motor6D whose `Transform` moves it, every light a mesh of its own), `siegeFx` its own effects (pooled loose Parts: the
+house look's squares); the zone, fall blaze, shock rings and crater are the upgrade pod's and the meteor's. Filmed by
+`Assets/effects/siege/preview.sh` (`full`, `gunner`, `land`, `dome`, `beside`, `open`, and close inside the dome
+`crystal`, `crystalfill`, `turret`; `preview/`), on the models' local copy (`build_siege.luau local`).
+
+- **Its colour** is a sea-glass teal (`SiegeCore.COLOR`, 60 255 205), apart from the Gems' blue and the shower's
+  violet; the meteor's own glints and chips are violet, so it throws its own (`siegeFx.Glints`, `Chips`).
+- **Its size** (round 2, the user's: "I want the player to feel tiny at the side of them"): the crystal 14.7 across
+  and 18.3 tall with its gem hovering; each turret a twin gun on a yoke over a pedestal, the handlebar on the yoke (its
+  pitch never moves the hands), solo a fork back to the crystal's collar (Models.md 88).
+- **What moves on the models** (siegeShow's Tune): the claws shut on the gem as it falls, let go 0.38 s after the
+  landing with a swing past open and a catch back (`backOut`), then breathe 1.2 degrees with the gem's bob, flex 2.5
+  open as each soul goes in and one jolts 4 in at a bite; the gem bobs only once it hovers (held, it would bob into
+  shut claws); the shards orbit 7.25 out of its line (never under 6.9: an open claw reaches 6.3), leaning out and
+  turning on themselves; the collar ratchets 7.5 degrees a soul (solo it turns with the turret, whose fork holds it).
+  A turret falls clamped 10.2 out and 0.8 up (its pad clear of the plinth; solo at its own place, its fork on the
+  collar), folded as far as the gun goes (-26 degrees: lower, its muzzles were in the floor), unfolds past level and
+  back; each shot kicks its own barrel back its whole slide, climbs the gun 1.1 degrees and turns the drums 24 as they
+  feed; the casings fly from each receiver's port (a `Port` beside each barrel's `Muzzle`, the left one rolled over so
+  its brass leaves its own side).
+- **What lights on the models** (siege_views.py's states, each written stepped and only on a change): as it falls the
+  gem at 0.25, all else dark; its power comes on 0.9 s after the landing up the conduits to a surge of 1.9 and settles
+  to 1 (1.25 full), a ring of squares and white glints out of the well; the claws' arrows light a level at a time with
+  the fill (every level at 80% of it), each new level flashing up all four claws with glints and a tick; the gem from
+  0.35 empty to 1.3 full, a soul's pulse 0.9 over it, a bite's 2.2; a turret's stripes come on as it unfolds and
+  brighten firing, its brakes heat (0.075 a shot, cooling 0.45 a second: about two seconds of fire glows, 9 white hot
+  through the vents), its lamps teal manned and amber blinking alone. **Its colourways are whole maps**: under 40%
+  health every piece swaps to the Hurt map and the gem pulses; as it pays everything turns Gold (a flare of gold
+  glints with the crack) and its gem climbs to 3.2 as it shudders; broken it is Dead (the teal darkened, unlit). **The
+  gem's PointLight** follows its glow at `0.08 + 0.1 x glow`, never over 0.35 (section 86; `siegePieces`'
+  `LightGlow`): 0.1 falling, 0.21 full, 0.35 on a bite and at the prize, over 25 to 50 studs. It was 1 to 6.2 and
+  washed the crystal and turrets flat.
+- **The fall**: the gold zone, the crystal from orbit on a teal fire carrier with its turrets clamped round it, guns
+  folded, shock rings off it. **The landing**: the meteor's blast and crater, a tight white ring and a teal shockwave of
+  squares running out 170 studs (the pull the server lays at the same moment), the view shaken; the turrets hop out to
+  their places one by one and stomp, then unfold their guns; the gem lifts off its plinth into its claws, its power
+  comes on (hum, glints), the world tints teal over a second (a `ColorCorrectionEffect`, 14% at most), and each slice's
+  edges light out along the floor (a gunner's own clear, the others' faint). Its dome (the upgrade pod's `domeFx`, in
+  its teal, 46 studs: twice the barrels' reach) rises over it all 0.35 s after the landing, its warning counting down, while the crowd the
+  shockwave drew piles up on it; it bursts as the rush begins, with a white ring and a shake.
+- **The siege**: the gem hovers and turns faster as souls fill it, six shards orbit it, its glow and light fill with
+  the souls (eased toward full at 30 a turret) and flash as each goes in. Turrets turn after their aim (another's
+  eased; an empty one scans its slice), fire from alternate barrels, a lamp teal while manned and amber blinking while
+  firing on its own, a burst ringing out at its end. The rush rises out of
+  a portal of squares with a column of light; each turret kill's soul flies on a trail in an arc into the gem (a
+  gunner's own bigger and paler, ticking higher with each). A bite flashes it white, glints and chips it; under 40%
+  health it pulses red.
+- **A gunner's view**: the camera over the shoulder sits over the crystal, so the crystal and any other turret the
+  camera stands in are faded (`LocalTransparencyModifier` 0.93: at its size the shoulder camera sits inside the gem; ror does not draw it, judge it
+  in Studio).
+- **Over**: the gem turns gold, shudders and climbs (glints faster), its claws opening and trembling at 11 Hz, then
+  bursts: its pieces (the great prism, its eight spurs, the six shards and eight more) thrown as the meteor's plates,
+  chips and glints, a white ring and a gold one, its claws swinging out wide and ringing on their stops, its power
+  flaring and going out; each player's prize stands up in a pillar of its step's colour in front of their turret,
+  lowest first (its word, glints, this player's Gold and Gems thrown to them), then turrets, plinth and edges sink away
+  and the tint fades. Broken by the crowd it bursts grey at once.
+- **Round after** (2026-12-12, the user's "make sure it's the most satisfying and juicier it can be"): the burst's
+  rings go out with the crowd itself, every monster within 57 studs tossed up and carried out past 63 by the server at
+  that moment, dazed for 3 s, so the prizes come up round empty turrets; each prize stands beside its turret (9.5 studs
+  to the gunner's right, facing the seat: in front, the barrels stood over it); every gun droops straight out as its
+  power goes (eased at 3, never swinging over the chest). A treasure hunt's chest coming up throws its own crowd out the
+  same way (16 studs out past 20), drawn by `huntFx.Shock`: a square ring of dust 40 across and a skirt of puffs racing
+  out low under it, with the gold ring.
+- **Its swarm rises bare** (the user, the same day: "spawned zombies don't need an effect"): no portal, column, glints
+  or rise cue (`siegeFx.Rise` and `SiegeRise` are gone), only the bodies. A gunner firing under the dome sees each shot
+  stop on its wall and strike it (`domeFx.StrikeDome`, its ripple and sparks on its own cooldown).
+
+## 95. Kill All The Monsters: a relic found, its own model rising out of the chest in a shaft of its rarity (built 2026-12-12)
+
+The user: "The relics that come out of chests or other places should not be inside a ui ... it should be an actual
+object in the 3d space without viewportframe ... When the chest opens the item goes up and floats for some time, rays
+of light go around it and the stream of light comes from it that declares which rarity it is, then it goes to the
+player and then the player gets the ui". `Client/Utils/relicShow` draws it (played by `RelicsController` for every
+player's find from a place, the console's `relic give` included), the HUD's card and toast land only as it reaches its
+taker. Films: `Assets/effects/relic/preview.sh` (`common`, `rare`, `legendary`, `close`, `slow`: the reveal at a
+quarter, `pull`: the throw at a quarter), through the real module on the chest's and the relics' local files.
+
+- **After BeACastleLord's dropped-item light** (`../BeACastleLord/src/FeedTheCore/Client/Utils/GroundGlow.luau`,
+  `Rays.luau`, its VFX.md "Breeze"), in the house look: a **shaft** out of the chest's mouth (three FaceCamera Beams, no
+  texture: a 0.2 bright core, a 0.75 stroke of the hue as **paint** (`LightEmission` 0) and a faint 2.2 halo; it opens
+  over 0.8 s, its top rising fast, and breathes 14%), **streams** of light climbing it on helixes (Segments 16, the
+  bezier's handles a third of the arc), a **fan of rays** behind the relic (even bars, no texture, on a holder turned
+  to the eye each frame and spun 30 degrees a second, each ray growing, holding and closing on its own life on golden-
+  angle bearings), its **pixels orbiting** it on tilted circles with short streaks, pixels rising up the shaft and
+  winking off the relic.
+- **Its rarity is everything's colour** (`Theme.Rarities`' accent, the HUD card's edge) and its size: a rarer relic's
+  shaft is taller (Common 14 studs, Rare 24, Legendary 42), its streams, rays and orbits more, its hang longer (1.6 s to
+  2.7) and its bursts bigger (`GRADES`).
+- **The beats**: thrown 4.6 up out of the mouth past its spot and back (0.55 s), popping from 15% of its size and
+  spinning fast to a slow turn; at the top the reveal (a white-hot core, first-frame bars, pixels, a light flash of 0.8
+  settling to 0.35, its painted glow flaring, `HuntReveal`); a bob and sway as it hangs; taken (BCL's collect) it dips,
+  is thrown 1.4 up, holds a blink and is pulled in on a bowed curve faster as it goes, shrinking and spinning, its
+  streak behind it (`PodCardFly`), the rays pulled into it, the orbits drawn in, the shaft thinned away; on the body
+  upgradeFx's rings and halo in its rarity (`LevelUp`), a small lens punch for its own taker. Its model stays at its
+  real size (8 pixels a stud).
+- **What the films sent back**: additive light over the sky turned the whole shaft white, so its rarity was lost: the
+  stroke went to paint and the rays to `LightEmission` 0.5 (VFX.md 30's rule, BCL's stroke). Streams left climbing
+  after the relic had gone read as stray lines: they go out as the shaft has half thinned. At 3.4 up the relic hung
+  inside its own burst: 4.6.
+- **The fan's heart off the relic** (the user, round 2: "the streams of light are not in the center of it"): the rays
+  were set 1.2 behind the relic along the line to `CurrentCamera`, and **ror films from `--camera` while
+  `workspace.CurrentCamera` stays at (0, 20, 20)**, so their heart drew beside it (in the game a camera moved later in
+  the frame would do the same, less). The rays now start in the relic's own middle and `Beam.ZOffset` -1.2 sets them
+  back along the true view; the harness also sets `CurrentCamera` to the film's camera (`Context.Camera`). A film of
+  anything turned to the eye must do the same.
+- **Megabonk's chest rays were tried and dropped** (round 3, 2026-12-12; `../Megabonk/.../OpenChest.prefab`'s
+  `RayMoving`: batches of bars born in the middle on one line, each turning 45 degrees a second, sweeping a fan over the
+  chest). The user: "the rays of megabonk come out of the chest, not the item ... they don't really go with ours": the
+  fan round the relic stays as it was.
+- **Open**: unseen in Studio and by the user; its sounds are the hunt's and the pod's for now (`HuntReveal`,
+  `PodCardFly`, `LevelUp`), a sound round still to do.
+- **A relic lying on the floor** (`Client/Utils/relicDrops`, 2026-12-12) has **no wide halo** round its line: that
+  plane of light cut hard against the floor (the user: "good for chests but not when the item is dropped"). It stands in
+  BCL's dropped-item light, with its numbers (`GroundGlow`'s thin line in its stroke, 0.2 in 0.52, and its streams
+  winding up round it, 9 studs plus 3.5 a rarity; `Rays`' fan out of its middle, its soft sprite re-uploaded as `Assets/effects/relic/light_ray.png`), and
+  keeps its own pixels rising off the floor, with BCL's few tiny square sparks drifting up off a 2.3-stud patch under it
+  (the house pixel; the find gets them off the chest's mouth too). Both go quiet unseen (`Client/Utils/glowView`, BCL's
+  test: within 18 studs, or within 110 by the graphics scale and the view plus 12 degrees): nothing born, nothing
+  written but a find's own flight. The find's fan now starts in the relic's middle, whole at its heart, on the soft
+  sprite: started 0.9 off it, its hard-ended bars stood on a ring round the relic. Films side by side with BCL's own modules:
+  `Assets/effects/relic/ground/preview.sh` (`compare_row`, `compare_close`, `compare_field`).
+
+## 96. Kill All The Monsters: a blow from too far, a dud on the body and the edge of its reach (built 2026-12-12)
+
+The user, of the gold or cyan square flashed round a mound or a crystal shot from outside its `HitReach`: "I don't like
+the big effect that is placed on the floor". Of four offered (nothing, a dud, a small "stand here" mark, arrows at the
+feet) they took the dud and the mark, the mark "needed to see the range where the player can stand from the prop".
+`Client/Utils/reachFx` (one kit an event, made by `huntFx` and `meteorFx` in their colours, picture and match-clock
+sets), called from `EventsController.Hunt` and `.Meteor`'s `TooFar` listeners; films `toofar`, `toofar_above` and
+`toofar_slow` (the dud close) in `Assets/effects/hunt/preview/` and `Assets/effects/meteor/preview/`.
+
+- **The dud** (every refusal the server tells, 0.4 s apart): a grey square flash, two short grey bars glancing back at the
+  shooter, five chips dropping with no force and three grey puffs, nothing lit. Where the crosshair was on the body
+  (`WeaponController.AimOnBody`), else its face toward the player halfway up (an ability's blow). **Chips in the body's
+  own colour vanish on it**: they are a lighter grey than the dirt or the rock.
+- **The edge is one picture** (0.9 s apart): the stretch of the circle the server measures (flat distance, so a circle,
+  never the old square whose corners lied) nearest the player, 23 studs of it drawn 1.5 studs inside the reach
+  (standing on it counts), as one Texture on one flat part. `Assets/effects/reach/reach_arc.py` draws it a reach
+  (`hunt` 24, `crystal` 15; a new reach is a new picture) **in the ground warnings' language** (section 16's
+  textures): a crisp white-hot rim, a dark stroke just outside it, a glow and a faint wash inward and lit square tiles
+  growing toward the edge, at the large warning circle's sizes in studs (rim 0.6, stroke 0.3, tiles 0.72 on a 1.2
+  grid), its ends fading along the circle; it prints the numbers `reachFx`'s picture record takes. Light skims in
+  along the floor from the player's feet for 0.16 s; the arc lands as a warning does (18% too big, settling in 0.14 s)
+  white, settles pale then into its hue (its Texture colour 1.3 past 1, so it glows), breathes once and fades into its
+  deep tone over 1.35 s. Two arcs a kit, taken in turn, so a new edge never cuts the last one's fade; written only when
+  a value moves a step.
+- **The first build was a particle a pixel** (23 flat pixels, two rising off each, three soft washes) and the user sent
+  it back: "a lot of decals appear in the floor instead of making one arc decal for it in our style". A mark on the
+  floor with a fixed shape is one picture, not a crowd of particles.
+- **The second build was a stepped pixel line** (half-stud cells, steps of light inside): "not really our style, look at
+  our telegraphs". A mark on the floor is drawn as the warnings are, in their colours' place its own hue.
+- **ror now lays a Top-face Texture as the engine does** (top row at the part's +Z, left edge at its +X: probed
+  2026-12-12 with a marked picture), so section 33's half-round copies draw turned: the arc's films use the uploaded
+  files as they are. The part is built from its axes (`CFrame.fromMatrix`), +Z toward the player.
+- Open: unseen by the user and unplayed; its sounds are the events' `HuntTooFar` and `CrystalTooFar`.
+
+## 97. Kill All The Monsters: each chest opening bigger than the rarity under it, never twice the same (built 2026-12-12)
+
+The user: "every chest opening of each rarity to be even greater and better than the former rarity. Make some
+variances ... the most satisfying and juicier it can be". `Client/Utils/chestFx` holds a grade a chest (`GRADES`:
+Wooden, Rare, Epic, Legendary), read by `huntPieces` for the moves (Animations.md 54) and the light, and by the
+hunt and the siege for the camera (`Shake` times their own, `Punch` degrees: 0, 1.5, 2.5, 4). Every emitter rides the
+chest's own root (its mouth) or sits on the floor under it (`ChestFeet`, under Terrain: a chest hangs off the floor),
+so chests opening together never share one (section 5's one-burst rule), all run at the match's clock and let go
+with the chest's model. Films: `Assets/effects/chest/preview.sh` (`wooden`, `rare`, `epic`, `legendary`, `row`: the four
+opening one after another, `slow`: the Legendary's hush and pop at a quarter).
+
+- **What grows a step, beat by beat**: the build (longer, faster knocks, light pulsing 35% brighter on each and
+  leaking out of the seam in short flat bars: 0, 3, 4, 6 a knock); the Epic's and the Legendary's pixels drawn in from a
+  sphere round the mouth (an emitter's inward sphere shape: ror draws it too), their lift off the floor with a pulse of
+  light and a stir of dust under them; the hush (light dropped, nothing leaking, the rays still pouring in, the last landing as it pops); the pop (the gold heart every
+  chest's, as the hunt's was, its rays, pops and twinkles 1, 1.45, 2, 2.7 times as many and its sizes 1, 1.2, 1.45,
+  1.8, in the rarity's colours: gold, violet, pink, gold and royal blue); rings (1, 2, 2, 3, each later one bigger by
+  28% and fainter); a shockwave and a wash over the floor and dust thrown (Epic one, Legendary two); shards of its
+  colour bouncing away (10, 18: `thrownPieces`, Neon); the Legendary's confetti (three colours, fluttering by its squash,
+  thrown twice); pixels rising off the heap while it stands (3 to 16 a second); its light's
+  colour and reach (22 to 36 studs); how long it stands (3.4 to 4.4 s).
+- **Variance** (`TVary`, rolled as each chest is made): its beat's speed (±10%) and phase, the side it rolls, its
+  twist's way and size, its hop (±15%), its counts (0.85 to 1.2), whether and when its lid teases, and one flourish of
+  two for the Rare and the Epic (a fountain of its colour straight up, or its rings one after another; the Legendary
+  throws both).
+- **What the films sent back**: a ring turned to the eye round the mouth, at the Legendary's size, was a white block
+  stamped behind the chest (section 68's rule): the fountain took its place. Rings, the wave and the wash grown by the
+  chest's size covered the whole floor in front of the camera: they grow by its square root. A chest 1.5 studs off a
+  dark floor did not read as off it at all: the lift is 2.4 and lights the floor under it on each knock.
+- **A stream is thrown a few a frame, never by an emitter's `Rate`** (the user, round 2: the rays drawn in "just
+  disappear instantly when it stops moving"): in ror, writing `Rate` wipes the particles still flying (to 0: all of
+  them; lower: about half, measured on a plain emitter), so the rays all went the frame the hush stopped the stream.
+  The rays and the risen pixels are owed per second and thrown with `fxBudget.Emit` each frame from the chest's own
+  emitters (`stream`). Each ray lives one fixed life at one speed, so it fades out into the mouth, never short of it nor
+  through it; the stream thins over 0.25 s and stops one ray's life before the pop, so the last ones are still flying
+  in through the hush and land as it opens.
+- **The siege's chests open later by rarity** (`SiegeCore.CHEST_OPENS`: 1.3, 1.6, 2.1, 2.7 s, both sides), so the
+  longer build fits; the hunt's is the Wooden Chest's 1.3 as before.
+- **Open**: unseen in Studio and by the user. Each chest's sounds are its own (`GRADES[*].BuildCue`, `KnockCue`, `TeaseCue`,
+  `OpenCue`; Sounds.md, `Assets/sounds/Review/Chests`): the knock on each lid landing and the tease played by chestFx,
+  the build and the opening by the hunt and the siege; the sink is still the hunt's `HuntChestSink`.
+
+## 98. Kill All The Monsters: a chest's stream of light, found from across the map (built 2026-12-12)
+
+The user, of SAMM's chests: "the chests in samm have a big stream of light mostly to find them across the map. Make
+sure its the most satisfying and juicier it can be". `Client/Utils/chestBeam` (ChestsController; Architecture.md,
+ChestsService). Films: `Assets/effects/chestbeam/preview.sh` (`land` and `legendary`: strike, rise, nudge, bought,
+pop; `row`: the four; `far`: the four from 230 studs; `gone`: warned and sunk; `tag` and `taglow`: the price over the
+chests from a high camera and a level one).
+
+- **The column**, TALL 110, 140, 170, 210 studs by grade, every width 20% more a grade: a soft **halo** (9 studs, its own
+  picture `Assets/effects/chestbeam/halo.png`, `images.json`), a **stroke** of the hue as paint (`LightEmission` 0, so a
+  bright sky never whitens it), a pale **core**, and two **flows** of the block sprite wrapped along it and scrolling
+  up (pixels streaming up the light), the second wider, fainter, slower. Colours by grade (the user's, round 2): grey, violet, pink and
+  yellow (grey light reads near white beside a chest and grey across the map: its halo is darker than its hue). **Seen from far it widens**: its halo, stroke and wide flow
+  grow up to 3.2 times from 50 to 260 studs off the camera (stepped by 0.1), so a chest is found by eye across a map;
+  its core stays a line. The column is drawn at any distance; its streams, motes, sparks and pings are born only where
+  it is seen (glowView).
+- **The beats**: it **strikes down** out of the sky in 0.24 s (its foot falling from its top, accelerating) 2.1 times
+  as wide, landing in a flash at the mouth, 26 pixels, one square ping on the floor and a 0.8 light, then settles; the
+  chest comes up out of the floor as it lands. Waiting, it breathes 8%, pixels climb it (5 a second plus 2.5 a grade),
+  streams wind up round its foot, sparks drift off the floor and a square ping (the house fat frame, flat on the floor,
+  squared to the chest) goes out every 1.9 s; the chest **nudges** every 3 to 6 s (two knocks of its lid and a hop,
+  `huntPieces.Nudge`). Its last 10 s it **flickers**, faster toward the end. **Bought**, it surges (2.1 times, easing
+  to 1.35 while it rattles) and its flows race 2.6 times, pinging no more; **popped**, its top falls into the chest's
+  mouth in 0.32 s, swelling then thinning, with a flash and a burst (no ping: the chest's own rings and wave are the
+  opening's echo): the relic's own shaft (relicShow, section 95) takes over out of the same mouth. **Unbought**, it
+  thins to nothing in 0.45 s where it stands as the chest sinks.
+- **What the films sent back**: **a beam runs an image's Y along itself and its X across** (ror's `render/beams.rs`,
+  checked on a lit beam): the rays' sprite (`light_ray.png`, falloff in its Y) fades along a beam, so as a halo it drew
+  a lit panel with hard edges; the soft sprite wrapped along it drew rows. The halo is its own picture, a soft bell in
+  its X and nothing in its Y (`halo.png`, 256 x 16). The ping at the column's growth covered the floor: it grows by
+  the growth's root. **Round 2** (the user): "why that many echoes on the floor when appears and opens? Why not just one
+  centered", and they were "rotated wrong compared to the ones more to the middle of the chest": two pings on landing,
+  one on the purchase, one every 0.45 s through the rattle and one on the pop, each born anywhere in a 4-stud flat part
+  (an emitter sends from anywhere in its part's box) and turned to the chest while chestFx's rings stand square to the
+  world. Now one on landing and one every 1.9 s while it waits, all out of one Attachment at its foot, unturned as the
+  chest's rings are. Its foot pulled up into the sky as it went read wrong: it thins away whole. ror draws a BillboardGui only with `ROR_RUR` at the rur checkout
+  (`~/.local/share/roblox-tools/roblox-ui-renderer`) and `RUR_ROBLOX_CONTENT` set.
+- **Its tag** (ChestsController): plain words with a dark outline, no plate, over the chest on the screen at any tilt
+  (`StudsOffset` is along the camera's up: the chest's round reach from its middle, `SizeOffset` 0.5 putting the tag's
+  foot there), shown within 34 studs of the player. Never the chest's rarity (the user, round 2).
+- **Open**: unseen by the user in a match; its sounds are borrowed (`SiegePrize` and `HuntChestRise` as it lands,
+  its grade's `KnockCue` (`ChestKnock`) as each of a nudge's two knocks lands (0.165 and 0.465 s in, 0.08 s apart at least
+  across chests, as chestFx's rattle), `GoldPack` and the coins' clinks as it is bought, its grade's build, `HuntChestOpen`,
+  `HuntChestSink`) until a sound round.

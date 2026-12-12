@@ -7,15 +7,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Gold = require(script.Parent.Gold)
-local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local HealthBar = require(script.Parent.HealthBar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
-local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Types)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local derive = vide.derive
@@ -101,7 +101,7 @@ function Hotbar.Spend(since: () -> number, price: () -> number, seconds: number)
 
 	return create("TextLabel")({
 		Name = "Spend",
-		AnchorPoint = Vector2.new(0.5, 1),
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(200, SPEND_TEXT),
 		BackgroundTransparency = 1,
 		FontFace = Font.Display,
@@ -113,7 +113,8 @@ function Hotbar.Spend(since: () -> number, price: () -> number, seconds: number)
 			return t >= 0 and t < seconds
 		end,
 		Position = function()
-			return Hotbar.MONEY_TOP + UDim2.fromOffset(0, -math.round(SPEND_RISE * Motion.Decelerate(progress())))
+			return Hotbar.MONEY_TOP
+				+ UDim2.fromOffset(0, -SPEND_TEXT / 2 - math.round(SPEND_RISE * Motion.Decelerate(progress())))
 		end,
 		TextTransparency = function()
 			return Motion.Accelerate(math.clamp(progress() * 2 - 1, 0, 1))
@@ -143,21 +144,6 @@ local function healthBar(state: Types.THudState): Frame
 end
 
 -- ============================== The gun's slot ==============================
-
-local function lookOf(gun: TData.TGun): number
-	if not gun.Skin or not gun.Skins then return 0 end
-	for look, skin in gun.Skins do
-		if skin.Name == gun.Skin then return look end
-	end
-
-	return 0
-end
-
--- The held gun's picture, in the look it is held in.
-local function heldPicture(state: Types.THudState): GunPicture.TPicture?
-	local held = state.Gun()
-	return if held then GunPicture.FromGun(held.Id, lookOf(held)) else nil
-end
 
 -- A white frame standing `outset` off the slot's edge, as he drew round the slot in hand. `props` are the frame's
 -- own; `outset` and `transparency` may be sources.
@@ -202,11 +188,11 @@ local function gunSlot(state: Types.THudState): Frame
 
 	-- The gun last held stays in the slot after it is put away, so it shrinks out of the row with the slot instead of
 	-- vanishing as the slot starts to leave. A derive passes on only a change, so the gun going away copies nothing.
-	local lastPicture: GunPicture.TPicture? = nil
-	local picture = derive(function(): GunPicture.TPicture?
-		local current = heldPicture(state)
-		if current then lastPicture = current end
-		return lastPicture
+	local lastGun: TData.TGun? = nil
+	local shown = derive(function(): TData.TGun?
+		local held = state.Gun()
+		if held then lastGun = held end
+		return lastGun
 	end)
 
 	-- 0 out of the row, 1 in it, past 1 for a moment on the way in.
@@ -267,7 +253,8 @@ local function gunSlot(state: Types.THudState): Frame
 				return t > 0 and t < 1
 			end,
 		}),
-		GunPicture.Build(picture, {
+		-- Its render (no ViewportFrame), leaned along the slot and as big as the leaned fit makes it.
+		GunPicture.Gun(shown, {
 			Lean = -Layout.GUN_TILT,
 			Rotation = function()
 				return Arrive.SPIN * (1 - presence())

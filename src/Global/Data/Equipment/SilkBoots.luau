@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Brood set (EquipmentCore.SETS): silk wound round the shins, her knees and their towers on the wearer's, and her
@@ -15,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "Duration", Value = 0.2 } },
 	Trick = "SilkTrail",
 	ModelName = "SilkBoots",
+	Icon = EIcons.LookSilkBoots,
 	Colors = { "Silk", "Bone", "Straps", "Neon" },
 	Glow = "Neon",
 	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.05 },

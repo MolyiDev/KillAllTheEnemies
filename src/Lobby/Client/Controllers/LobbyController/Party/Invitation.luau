@@ -312,6 +312,9 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 	local size = Layout.SIZE
 	local margin = Layout.MARGIN
 	local tagWidth = vide.source(0)
+	local tagOuterWidth = function(): number
+		return tagWidth() + 2 * Layout.TAG_PAD
+	end
 	local headDealt = dealtOf(elapsed, Gesture.HEAD_DELAY)
 	local wordsDealt = dealtOf(elapsed, Gesture.WORDS_DELAY)
 
@@ -330,9 +333,12 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 		-- PARTY INVITE: his flat tag in the accent, over the top edge.
 		create("Frame")({
 			Name = "Tag",
-			Position = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.fromOffset(Layout.TAG.X + tagOuterWidth() / 2, Layout.TAG.Y + Layout.TAG_HEIGHT / 2)
+			end,
 			Size = function()
-				return UDim2.fromOffset(tagWidth() + 2 * Layout.TAG_PAD, Layout.TAG_HEIGHT)
+				return UDim2.fromOffset(tagOuterWidth(), Layout.TAG_HEIGHT)
 			end,
 			BackgroundColor3 = Palette.Pink,
 			BorderSizePixel = 0,
@@ -356,7 +362,8 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 		}),
 		create("Frame")({
 			Name = "Head",
-			Position = UDim2.fromOffset(Layout.HEAD.X, Layout.HEAD.Y),
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.HEAD.X + Layout.HEAD_SIZE / 2, Layout.HEAD.Y + Layout.HEAD_SIZE / 2),
 			Size = UDim2.fromOffset(Layout.HEAD_SIZE, Layout.HEAD_SIZE),
 			BackgroundColor3 = Parts.PLAQUE_FACE,
 			BorderSizePixel = 0,

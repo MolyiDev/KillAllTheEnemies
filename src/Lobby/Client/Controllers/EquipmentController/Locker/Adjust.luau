@@ -98,7 +98,11 @@ local function row(
 
 	return Components.Card({ Accent = Look.ACCENT, Face = Look.FACE, Tint = 0.1, Edge = 2, Wide = true }, {
 		Name = name,
-		Position = UDim2.fromOffset(Layout.HEADER.X, Layout.CONTENT_TOP + (order - 1) * Look.PITCH),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(
+			Layout.HEADER.X + width / 2,
+			Layout.CONTENT_TOP + (order - 1) * Look.PITCH + height / 2
+		),
 		Size = UDim2.fromOffset(width, height),
 		create("UIScale")({
 			Scale = function()

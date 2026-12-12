@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Brood set (EquipmentCore.SETS): the Spider Queen's jawbone under the wearer's mouth, hinged on the sides of the
@@ -24,6 +25,7 @@ local data: TData.TEquipment = {
 	Marks = marks,
 	Trick = "Bite",
 	ModelName = "QueensFangs",
+	Icon = EIcons.LookQueensFangs,
 	Colors = { "Bone", "Strap", "Fangs" },
 	Glow = "Fangs",
 	Drop = { Enemy = EEnemiesIds.SpiderQueen, Chance = 0.03 },

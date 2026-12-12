@@ -10,7 +10,7 @@ local data: TData.TUpgrade = {
 	Enabled = true,
 	Icon = EIcons.UpgradeDiscount,
 	Value = 0.08,
-	MaxLevel = 5,
+	MaxLevel = 2,
 	Description = "Abilities cost %d%% less gold",
 	PercentScale = 100,
 }

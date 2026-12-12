@@ -4,8 +4,8 @@
 --     --story tools/uimatt/EquipmentDrop.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Piece": "KnightShoulders"}' --dir <out>
 -- The drop goes up 0.2 s in. rur reads the project file as plain JSON, so strip its comments into a copy first. The
--- group-owned images 403 offline, so they are swapped for the local PNGs they were made from, and the Hip Pack's mesh
--- (not public) is read from its downloaded source.
+-- group-owned images 403 offline, so they are swapped for the local PNGs they were made from (the piece is its render,
+-- on the pictures' pages).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -80,38 +80,32 @@ local source = vide.source
 local create = vide.create
 
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/"
+local RENDERED = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/"
 local SWAPS = {
+	[Icons.Pictures.Gem.Image] = RENDERED .. "Pictures1.png",
+	[Icons.Pictures.Potion.Image] = RENDERED .. "Pictures2.png",
+	[Icons.Pictures.Pointer.Image] = RENDERED .. "Pictures3.png",
+	[Icons.Pictures.UpArrow.Image] = RENDERED .. "Pictures4.png",
+	[Icons.Pictures.SurvivorVest.Image] = RENDERED .. "Pictures5.png",
+	[Icons.Pictures.BossSigil.Image] = RENDERED .. "Pictures6.png",
+	[Icons.Pictures.PassiveDoom.Image] = RENDERED .. "Pictures7.png",
+	[Icons.Pictures.AuraLichWhite.Image] = RENDERED .. "Pictures8.png",
+	[Icons.Pictures.WaveTally.Image] = RENDERED .. "Pictures9.png",
+	[Icons.Pictures.MeteorCrystal.Image] = RENDERED .. "Pictures10.png",
+	[Icons.Pictures.RelicGolemPebble.Image] = RENDERED .. "Pictures11.png",
+	[Icons.Pictures.RelicHuntersTally.Image] = RENDERED .. "Pictures12.png",
+	[Icons.Pictures.WeaponBoombox.Image] = RENDERED .. "Pictures13.png",
+	[Icons.Pictures.WeaponLaserCannon.Image] = RENDERED .. "Pictures14.png",
+	[Icons.Pictures.WeaponUmp45.Image] = RENDERED .. "Pictures15.png",
+	[Icons.Pictures.PassiveSceneStoneHeart.Image] = RENDERED .. "Pictures16.png",
+	[Icons.Pictures.EnemySlammerSilhouette.Image] = RENDERED .. "Pictures17.png",
+	[Icons.Pictures.LookWitchHat.Image] = RENDERED .. "Pictures18.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
 local MOMENT_AT = 0.2
-
--- The equipment's meshes and textures are the group's, which offline asset delivery refuses, and a MeshPart's MeshId
--- cannot be written: each handle is swapped for a Part with a SpecialMesh reading the local copies, each named by its
--- id (Assets/models/Equipment/fetch_meshes.py). The mesh is drawn at its own size, as the MeshPart draws it.
-local EQUIPMENT_FILES = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/meshes/"
-for _, handle in ReplicatedStorage.Models.Equipment:GetDescendants() do
-	if not handle:IsA("MeshPart") then continue end
-	local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
-	local stand = Instance.new("Part")
-	stand.Name = handle.Name
-	stand.Size = handle.Size
-	stand.CanCollide = false
-	local mesh = Instance.new("SpecialMesh")
-	mesh.MeshType = Enum.MeshType.FileMesh
-	mesh.MeshId = EQUIPMENT_FILES .. string.match(handle.MeshId, "%d+")
-	-- The renderer knows the map by its Content property only.
-	local map = if surface then surface.ColorMapContent.Uri else nil
-	mesh.TextureId = if map then EQUIPMENT_FILES .. string.match(map, "%d+") .. ".png" else ""
-	mesh.Parent = stand
-	for _, child in handle:GetChildren() do
-		if child:IsA("Attachment") then child.Parent = stand end
-	end
-	stand.Parent = handle.Parent
-	handle:Destroy()
-end
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)

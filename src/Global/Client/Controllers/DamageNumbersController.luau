@@ -461,12 +461,12 @@ function DamageNumbersController.ShowGold(position: Vector3, amount: number)
 	lastGold = showLoot(Styles.Gold, lastGold, position, amount) or lastGold
 end
 
--- The Gems a treasure body paid, over where they came from (TreasureController).
+-- The Gems a treasure body paid, over where they came from (EventsController.Treasure).
 function DamageNumbersController.ShowGems(position: Vector3, amount: number)
 	lastGems = showLoot(Styles.Gems, lastGems, position, amount) or lastGems
 end
 
--- `word` over `position` in a blow's place (a mound hit from too far: TreasureHuntController). Shown with the damage
+-- `word` over `position` in a blow's place (a mound hit from too far: EventsController.Hunt). Shown with the damage
 -- numbers off too: it says why nothing was dealt.
 function DamageNumbersController.ShowWord(position: Vector3, word: string)
 	local anchor = scattered(position + Tune.DAMAGE_LIFT, Tune.DEFAULT_HALF_WIDTH)

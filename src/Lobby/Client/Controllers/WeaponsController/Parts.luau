@@ -10,6 +10,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -205,12 +206,14 @@ function Parts.Ring(outset: number, props: { [any]: any }): Frame
 	})
 end
 
--- A gun's own model, side on, the barrel to the right and turned as on the match's weapon card (GunPicture.CARD_TILT).
--- `spec` is GunPicture.Build's; `look` is the look it is drawn in (GunsCore.Look), its own without one.
+-- A gun's render (GunPicture.Gun: no ViewportFrame), side on, the barrel to the right and turned as on the match's
+-- weapon card (GunPicture.CARD_TILT). `spec` is GunPicture.Gun's; `look` is the look it is drawn in (GunsCore.Look),
+-- its own without one. A gun id with no record (0) draws nothing.
 function Parts.Gun(gunId: () -> number, spec: { [any]: any }, props: { [any]: any }, look: (() -> number)?): Frame
 	if spec.Rotation == nil then spec.Rotation = GunPicture.CARD_TILT end
-	return GunPicture.Build(function()
-		return GunPicture.FromGun(gunId(), if look then look() else 0)
+	return GunPicture.Gun(function()
+		local base = DataCore.Weapons.ById[gunId()]
+		return if base then GunsCore.Look(base, if look then look() else 0) else nil
 	end, spec, props)
 end
 

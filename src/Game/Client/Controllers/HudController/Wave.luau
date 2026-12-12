@@ -334,10 +334,6 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 		return Layout.PLATE:Lerp(Layout.PREP_PLATE, prepMix())
 	end
 
-	local isBossWave = function()
-		return state.IsBossRound()
-	end
-
 	local countTop = Layout.TOP + Layout.PREP_PLATE.Y + Layout.COUNT_GAP
 	local plateFrame = Panel({ Brackets = true, HasInsetLine = false }, {
 		Name = "Plate",
@@ -382,9 +378,7 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 				TextTransparency = function()
 					return title().Y
 				end,
-				TextColor3 = function()
-					return if isBossWave() then Palette.Pink else Palette.White
-				end,
+				TextColor3 = Palette.White,
 				Text = function()
 					return `WAVE {shownRound()}`
 				end,
@@ -405,12 +399,8 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 				TextTransparency = function()
 					return caption().Y
 				end,
-				TextColor3 = function()
-					return if isBossWave() then Palette.Pink else Palette.White
-				end,
-				Text = function()
-					return if isBossWave() then "BOSS WAVE IN" else "NEXT WAVE IN"
-				end,
+				TextColor3 = Palette.White,
+				Text = "NEXT WAVE IN",
 			}),
 			label({
 				Name = "Rest",
@@ -583,6 +573,7 @@ local function skipButton(state: Types.THudState, actions: Types.TActions): Text
 				return 0.6 - 0.3 * hand.Light()
 			end,
 			Brackets = hand.Rise,
+			HasRimLight = false,
 		}, {
 			Name = "Face",
 			Size = UDim2.fromScale(1, 1),
@@ -717,6 +708,7 @@ local function autoSkip(state: Types.THudState, actions: Types.TActions): TextBu
 			GlowTransparency = function()
 				return 0.6 - 0.15 * hand.Light()
 			end,
+			HasInsetLine = false,
 		}, {
 			Size = UDim2.fromScale(1, 1),
 			Hand.WashLayer(hand, 3, 3),

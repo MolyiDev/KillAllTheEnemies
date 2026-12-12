@@ -12,7 +12,8 @@
 -- QuestLong), the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
 -- SquadKill opens it and scores on the second row a second later, SquadClose shuts it, SquadJoin opens it with two and
 -- a third comes in a second later, SquadInvite presses INVITE, SquadLeave holds RETURN TO LOBBY until it sends, and
--- SquadTap lets go of it too soon) start 0.2 s in, for
+-- SquadTap lets go of it too soon; SquadScroll scrolls the first row's relics along; SquadTip pins a relic card's tip on one of the local player's, SquadTipMate on a
+-- teammate's, SquadDrop throws a copy out of it) start 0.2 s in, for
 -- `rur-native sequence`. The squad's four are his render's numbers; their faces cannot be fetched offline. The boss's
 -- bar: Boss (up mid-fight, still), BossArrive, BossFight (a stream of hits that empties a segment, then a big one),
 -- BossShare (the damage share from nobody: a squadmate comes onto it, then the local player, who streams hits past
@@ -21,22 +22,32 @@
 -- owned already), BossShield (its guards' shield up, one of four down), Way (kills streaming onto the way to the next boss,
 -- completing its second segment), WayFull (the last kills fill it, it charges, and the boss comes on); the player's:
 -- Hurt, Heal. They run through BossBar.Update and BarJuice.Step as the HUD does, off a scripted
--- server. A treasure body on the same bar (TreasureController.Bar): Treasure (the Gold Zombie's banner, flying into its
--- bar as it comes on, and two players start on it), TreasureRace (mid-run: the local player passes the leader as its
--- last seconds tick red), TreasureGems (the same, a Gem Zombie), TreasureDig (digging, a few last hits), TreasureJackpot
--- (the last blows, JACKPOT! and the bar flying down into its banner) and TreasureAway (it digs out: GOT AWAY with the
--- spills kept). The Cursed Totem on it (TotemController.Bar): Totem (its banner flies into its bar as it lands, two
--- players breaking it), TotemBroken (the last blows, BROKEN! and the bar flying down into its banner), TotemPrep (the
--- wave cleared with it standing: its bar steps down under the countdown) and TotemGo (the countdown's GO with it
--- standing: its bar follows the square up). The treasure hunt's own panel (HuntPanel, no bar): Hunt (it lands, a pile
--- is dug out, then a chest is found), HuntHurry (its last seconds tick red as a pile goes) and HuntFound (the last chest
--- found: ALL FOUND!, it leaves and the closing banner lands where it stood, its Gold counted up). The meteor shower's
--- own panel (MeteorPanel): Meteor (it streaks in, meteors thump it down, a crystal comes up and is chipped for Gold),
--- MeteorFuse (crystals beating over their fuses, one running red bursts, another comes up) and MeteorMined (the last
--- crystals mined out: ALL MINED!, it leaves and the closing banner lands where it stood).
+-- server. A treasure body on the same bar (EventsController.Treasure.Bar): Treasure (the Gold Zombie's banner, flying
+-- into its bar as it comes on, and two players start on it), TreasureRace (mid-run: the local player passes the leader
+-- as its last seconds tick red), TreasureGems (the same, a Gem Zombie), TreasureDig (digging, a few last hits),
+-- TreasureJackpot (the last blows, JACKPOT! and the bar flying down into its banner) and TreasureAway (it digs out: GOT
+-- AWAY with the spills kept). The Cursed Totem on it (EventsController.Totem.Bar): Totem (its banner flies into its bar
+-- as it lands, two players breaking it), TotemBroken (the last blows, BROKEN! and the bar flying down into its banner),
+-- TotemPrep (the wave cleared with it standing: its bar steps down under the countdown) and TotemGo (the countdown's GO
+-- with it standing: its bar follows the square up). The treasure hunt's own panel (HuntPanel, no bar): Hunt (it lands,
+-- a pile is dug out, then a chest is found), HuntHurry (its last seconds tick red as a pile goes) and HuntFound (the
+-- last chest found: ALL FOUND!, it leaves and the closing banner lands where it stood, its Gold counted up). The meteor
+-- shower's own panel (MeteorPanel): Meteor (it streaks in, meteors thump it down, a crystal comes up and is chipped for
+-- Gold), MeteorFuse (crystals beating over their fuses, one running red bursts, another comes up) and MeteorMined (the
+-- last crystals mined out: ALL MINED!, it leaves and the closing banner lands where it stood). The Gem Drill's own
+-- panel (DrillPanel): Drill (it lands, digs, is bitten and jams, strikes a vein for Gems and Gold) and DrillJackpot
+-- (its last vein struck: JACKPOT!, it leaves and the closing banner lands where it stood). The Hot Potato's own panel
+-- (PotatoPanel): Potato (it falls on a teammate, beeps, and is passed to the local player: YOU HAVE IT!) and PotatoBoom
+-- (its last beeps quickening as it heats, then BOOM!, its kills counted up and the SACRIFICE banner where it stood).
+-- The Boulder Run's own panel (BoulderPanel): Boulder (it chases a teammate, flattens and grows, turns to the local
+-- player: IT'S AFTER YOU! RUN!, then is slammed into a wall: IT'S STUNNED!) and BoulderBurst (its last second, IT BURST! and the closing banner where it stood).
+-- The Crystal Siege's own panel (SiegePanel): Siege (it lands, GET ON A TURRET! until a turret is manned, bites, souls
+-- rolling up past 12 into WOODEN) and SiegeDone (RARE punched in, CRYSTAL HELD! and the closing banner where it stood).
+-- The Crusher's own panel (CrusherPanel): Crusher (it lands, charges as the crowd under it climbs, is armed: SHOOT IT!,
+-- and slams, a pip lit and its Gold rolled up), CrusherDone (its last slam: ALL CRUSHED!, the banner where it stood) and
+-- CrusherRecalled (called off as a boss comes: CRUSHER RECALLED, its columns gone so the word has the row).
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
--- offline, so they are swapped for the local PNGs they were made from, and the Hip Pack's mesh (not public) is read from
--- its downloaded source.
+-- offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -113,7 +124,6 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local AvatarPose = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AvatarPose)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local DebugInfoUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DebugInfoUI)
 
@@ -123,6 +133,11 @@ local Items = require(hud.Items)
 local Announce = require(hud.Announce)
 local HuntPanel = require(hud.HuntPanel)
 local MeteorPanel = require(hud.MeteorPanel)
+local DrillPanel = require(hud.DrillPanel)
+local SiegePanel = require(hud.SiegePanel)
+local PotatoPanel = require(hud.PotatoPanel)
+local BoulderPanel = require(hud.BoulderPanel)
+local CrusherPanel = require(hud.CrusherPanel)
 local Upgrades = require(hud.Upgrades)
 local WeaponUpgrade = require(hud.WeaponUpgrade)
 local HealthUpgrade = require(hud.HealthUpgrade)
@@ -132,6 +147,7 @@ local Gold = require(hud.Gold)
 local HealthBar = require(hud.HealthBar)
 local Squad = require(hud.Squad)
 local QuestToast = require(hud.QuestToast)
+local Toast = require(hud.Toast)
 local BarJuice = require(hud.BarJuice)
 local BossBar = require(hud.BossBar)
 
@@ -150,6 +166,14 @@ local SWAPS = {
 	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures9.png",
 	[Icons.Pictures.MeteorCrystal.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures10.png",
+	[Icons.Pictures.RelicGolemPebble.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures11.png",
+	[Icons.Pictures.RelicHuntersTally.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures12.png",
+	[Icons.Pictures.WeaponBoombox.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures13.png",
+	[Icons.Pictures.WeaponLaserCannon.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures14.png",
+	[Icons.Pictures.WeaponUmp45.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures15.png",
+	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
+	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
+	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -161,42 +185,23 @@ for _, keyCode in Enum.KeyCode:GetEnumItems() do
 end
 
 local function swapImages(root: Instance)
+	local function swapNow(instance: ImageLabel | ImageButton)
+		local path = SWAPS[instance.Image]
+		if path then instance.Image = path end
+	end
+	-- Swapped again as it changes: a picture from a source (a boss's drops) is named after it is added.
 	local function swap(instance: Instance)
-		if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
-			local path = SWAPS[instance.Image]
-			if path then instance.Image = path end
-		end
+		if not (instance:IsA("ImageLabel") or instance:IsA("ImageButton")) then return end
+		swapNow(instance)
+		instance:GetPropertyChangedSignal("Image"):Connect(function()
+			swapNow(instance)
+		end)
 	end
 
 	for _, instance in root:GetDescendants() do
 		swap(instance)
 	end
 	root.DescendantAdded:Connect(swap)
-end
-
--- The equipment's meshes and textures are the group's, which offline asset delivery refuses, and a MeshPart's MeshId
--- cannot be written: each handle is swapped for a Part with a SpecialMesh reading the local copies, each named by its
--- id (Assets/models/Equipment/fetch_meshes.py). The mesh is drawn at its own size, as the MeshPart draws it.
-local EQUIPMENT_FILES = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/Equipment/meshes/"
-for _, handle in ReplicatedStorage.Models.Equipment:GetDescendants() do
-	if not handle:IsA("MeshPart") then continue end
-	local surface = handle:FindFirstChildOfClass("SurfaceAppearance")
-	local stand = Instance.new("Part")
-	stand.Name = handle.Name
-	stand.Size = handle.Size
-	stand.CanCollide = false
-	local mesh = Instance.new("SpecialMesh")
-	mesh.MeshType = Enum.MeshType.FileMesh
-	mesh.MeshId = EQUIPMENT_FILES .. string.match(handle.MeshId, "%d+")
-	-- The renderer knows the map by its Content property only.
-	local map = if surface then surface.ColorMapContent.Uri else nil
-	mesh.TextureId = if map then EQUIPMENT_FILES .. string.match(map, "%d+") .. ".png" else ""
-	mesh.Parent = stand
-	for _, child in handle:GetChildren() do
-		if child:IsA("Attachment") then child.Parent = stand end
-	end
-	stand.Parent = handle.Parent
-	handle:Destroy()
 end
 
 local LADDER = GunsCore.STARTER_LADDER
@@ -242,96 +247,34 @@ local function standIns()
 	end
 end
 
--- A stand-in for the player's avatar on the Decoy's card: an R15 body's upper limbs as blocks, each with its rig
--- attachment, facing down -Z as a character does, with a visor worn on the head so its front shows, posed as the HUD
--- poses the real one.
-local function avatar(): Model
-	local model = Instance.new("Model")
-	local function limb(
-		name: string,
-		size: Vector3,
-		at: Vector3,
-		color: Color3,
-		joint: string?,
-		jointAt: Vector3?
-	): Part
-		local part = Instance.new("Part")
-		part.Name = name
-		part.Size = size
-		part.Position = at
-		part.Color = color
-		part.Material = Enum.Material.SmoothPlastic
-		part.Anchored = true
-		part.Parent = model
-		if joint and jointAt then
-			local attachment = Instance.new("Attachment")
-			attachment.Name = joint
-			attachment.Position = jointAt
-			attachment.Parent = part
-		end
-		return part
-	end
+-- His render's four rows, the first the local player's, and how many relics each holds (the first more than two lines
+-- of cards: its strip scrolls; the third two lines; the second one).
+local SQUAD_ROWS = { { 42, 3, 1250 }, { 35, 5, 980 }, { 61, 2, 2400 }, { 18, 7, 420 } }
+local SQUAD_RELICS = { 20, 4, 9, 0 }
 
-	local skin, shirt, trousers =
-		Color3.fromRGB(255, 214, 120), Color3.fromRGB(60, 200, 110), Color3.fromRGB(60, 110, 255)
-	limb("HumanoidRootPart", Vector3.new(2, 2, 1), Vector3.new(0, 3, 0), shirt).Transparency = 1
-	limb("UpperTorso", Vector3.new(2, 2, 1), Vector3.new(0, 3, 0), shirt)
-	limb(
-		"RightUpperArm",
-		Vector3.new(1, 2, 1),
-		Vector3.new(1.5, 3, 0),
-		skin,
-		"RightShoulderRigAttachment",
-		Vector3.new(-0.5, 0.75, 0)
-	)
-	limb(
-		"LeftUpperArm",
-		Vector3.new(1, 2, 1),
-		Vector3.new(-1.5, 3, 0),
-		skin,
-		"LeftShoulderRigAttachment",
-		Vector3.new(0.5, 0.75, 0)
-	)
-	limb(
-		"RightUpperLeg",
-		Vector3.new(1, 2, 1),
-		Vector3.new(0.5, 1, 0),
-		trousers,
-		"RightHipRigAttachment",
-		Vector3.new(0, 1, 0)
-	)
-	limb(
-		"LeftUpperLeg",
-		Vector3.new(1, 2, 1),
-		Vector3.new(-0.5, 1, 0),
-		trousers,
-		"LeftHipRigAttachment",
-		Vector3.new(0, 1, 0)
-	)
-	local head = limb(
-		"Head",
-		Vector3.new(1.2, 1.2, 1.2),
-		Vector3.new(0, 4.6, 0),
-		skin,
-		"NeckRigAttachment",
-		Vector3.new(0, -0.6, 0)
-	)
-
-	local visor = Instance.new("Accessory")
-	local handle = limb("Handle", Vector3.new(0.9, 0.3, 0.2), Vector3.new(0, 4.75, -0.6), Color3.fromRGB(30, 30, 50))
-	local weld = Instance.new("Weld")
-	weld.Part0 = handle
-	weld.Part1 = head
-	weld.Parent = handle
-	handle.Parent = visor
-	visor.Parent = model
-
-	AvatarPose.Apply(model, AvatarPose.DOLL)
-	return model
+-- A relic card as HudController's relicCards makes one.
+local function relicSlot(relic: any, copies: number): any
+	return {
+		Relic = relic,
+		Copies = source(copies),
+		LandedAt = source(-math.huge),
+		AddedAt = source(-math.huge),
+		FiredAt = source(-math.huge),
+		DroppedAt = source(-math.huge),
+		RechargeAt = source(0),
+		Recharge = source(0),
+	}
 end
 
--- His render's four rows, the first the local player's.
-local SQUAD_ROWS = { { 42, 3, 1250 }, { 35, 5, 980 }, { 61, 2, 2400 }, { 18, 7, 420 } }
+local function relicSlots(index: number): { any }
+	local all = DataCore.Relics.All
+	local slots = {}
+	for card = 1, SQUAD_RELICS[index] or 0 do
+		local relic = all[((card * 7 + index * 3) % #all) + 1]
+		slots[card] = relicSlot(relic, if card % 4 == 2 then 2 else 1)
+	end
+	return slots
+end
 
 local function member(index: number)
 	local row = SQUAD_ROWS[index]
@@ -346,6 +289,8 @@ local function member(index: number)
 		KilledAt = source(-math.huge),
 		DiedAt = source(-math.huge),
 		JoinedAt = source(-math.huge),
+		Relics = source(relicSlots(index)),
+		BoostUntil = source(0),
 	}
 end
 
@@ -373,7 +318,6 @@ local function state(phase: string, moment: string)
 		IsRestOpen = source(false),
 		IsRestPaused = source(false),
 		RestClosedAt = source(-math.huge),
-		IsBossRound = source(false),
 		Votes = source(0),
 		VotesNeeded = source(1),
 		CanSkip = source(phase == "Fighting"),
@@ -450,6 +394,12 @@ local function state(phase: string, moment: string)
 		SquadToggledAt = source(-math.huge),
 		CanInvite = source(false),
 		InvitedAt = source(-math.huge),
+		Relics = {
+			Dropped = source(nil),
+			DroppedAt = source(-math.huge),
+			Near = source(nil),
+			Clock = source(os.clock()),
+		},
 		Leave = {
 			Fill = source(0),
 			TappedAt = source(-math.huge),
@@ -479,6 +429,73 @@ local function state(phase: string, moment: string)
 			DugAt = source(-math.huge),
 			Seconds = source(0),
 			TickAt = source(-math.huge),
+		},
+		Drill = {
+			At = source(-math.huge),
+			EndedAt = source(-math.huge),
+			Outcome = source(-1),
+			Depth = source(0),
+			Bar = BarJuice.NewTrack(),
+			Heart = source(nil :: BasePart?),
+			HealthShownAt = source(-math.huge),
+			HealthHiddenAt = source(-math.huge),
+			IsJammed = source(false),
+			Struck = source(0),
+			StruckAt = source(-math.huge),
+			Gems = source(0),
+			GemsFrom = source(0),
+			GemsAt = source(-math.huge),
+			Gold = source(0),
+			GoldFrom = source(0),
+			GoldAt = source(-math.huge),
+		},
+		Boulder = {
+			At = source(-math.huge),
+			EndedAt = source(-math.huge),
+			Outcome = source(-1),
+			Target = source(""),
+			IsHunted = source(false),
+			HuntedAt = source(-math.huge),
+			IsStunned = source(false),
+			StunnedAt = source(-math.huge),
+			Left = source(0),
+			Steps = source(0),
+			GrewAt = source(-math.huge),
+			Kills = source(0),
+			KillsFrom = source(0),
+			KillsAt = source(-math.huge),
+		},
+		Siege = {
+			At = source(-math.huge),
+			EndedAt = source(-math.huge),
+			Outcome = source(-1),
+			Bar = BarJuice.NewTrack(),
+			Time = source(1),
+			IsStanding = source(false),
+			IsMounted = source(false),
+			ShieldLeft = source(0),
+			Souls = source(0),
+			SoulsFrom = source(0),
+			SoulsAt = source(-math.huge),
+			Step = source(1),
+			StepAt = source(-math.huge),
+		},
+		Crusher = CrusherPanel.NewState(),
+		Potato = {
+			At = source(-math.huge),
+			EndedAt = source(-math.huge),
+			Outcome = source(-1),
+			IsFalling = source(false),
+			Holder = source(""),
+			IsSelfHolder = source(false),
+			Passes = source(0),
+			PassedAt = source(-math.huge),
+			BeepAt = source(-math.huge),
+			Heat = source(0),
+			Bomb = source(nil :: BasePart?),
+			Kills = source(0),
+			KillsFrom = source(0),
+			KillsAt = source(-math.huge),
 		},
 		Meteor = {
 			At = source(-math.huge),
@@ -518,6 +535,15 @@ local function state(phase: string, moment: string)
 			Hold = source(QuestToast.HOLD),
 			Clock = source(os.clock()),
 		},
+		Toast = {
+			Kind = source("New"),
+			Relic = source(nil),
+			Copies = source(1),
+			At = source(-math.huge),
+			Hold = source(Toast.HOLD),
+			Out = source(Toast.OUT),
+			Clock = source(os.clock()),
+		},
 		Gun = source(DataCore.Weapons.ById[LADDER[1].Gun]),
 		GunAt = source(-math.huge),
 		IsReviveOffered = source(false),
@@ -555,6 +581,7 @@ local function state(phase: string, moment: string)
 				Slot = 1,
 				Name = "Decoy",
 				Kind = "Decoy",
+				Icon = EIcons.AbilityDecoy,
 				Key = Enum.KeyCode.Q,
 				Accent = Color3.fromRGB(255, 46, 139),
 				Cost = source(40),
@@ -568,6 +595,7 @@ local function state(phase: string, moment: string)
 				Slot = 2,
 				Name = "Foam Cannon",
 				Kind = "FoamCannon",
+				Icon = EIcons.AbilityFoamCannon,
 				Key = Enum.KeyCode.E,
 				Accent = Color3.fromRGB(158, 186, 217),
 				Cost = source(50),
@@ -582,6 +610,7 @@ local function state(phase: string, moment: string)
 			Slot = 3,
 			Name = "Orbital Cannon",
 			Kind = "OrbitalCannon",
+			Icon = EIcons.AbilityOrbitalCannon,
 			Key = Enum.KeyCode.G,
 			Charge = source(0.62),
 			IsReady = source(false),
@@ -593,7 +622,6 @@ local function state(phase: string, moment: string)
 			BoughtAt = source(-math.huge),
 			LandedAt = source(-math.huge),
 		},
-		Avatar = source(avatar()),
 		Keys = {
 			Skip = Enum.KeyCode.N,
 			Upgrade = Enum.KeyCode.V,
@@ -626,6 +654,7 @@ local ACTIONS = {
 	CloseSquad = noop,
 	InviteFriend = noop,
 	HoldLeave = noop,
+	DropRelic = noop,
 }
 
 return {
@@ -675,6 +704,17 @@ return {
 			"Meteor",
 			"MeteorFuse",
 			"MeteorMined",
+			"Drill",
+			"DrillJackpot",
+			"Potato",
+			"PotatoBoom",
+			"Boulder",
+			"BoulderBurst",
+			"Crusher",
+			"CrusherDone",
+			"CrusherRecalled",
+			"Siege",
+			"SiegeDone",
 			"Hurt",
 			"Heal",
 			"GoldPack",
@@ -695,6 +735,10 @@ return {
 			"SquadInvite",
 			"SquadLeave",
 			"SquadTap",
+			"SquadScroll",
+			"SquadTip",
+			"SquadTipMate",
+			"SquadDrop",
 			"Quest",
 			"QuestWeekly",
 			"QuestLong",
@@ -713,10 +757,29 @@ return {
 		Pad.IsActive(props.controls.Pad())
 		local moment = props.controls.Moment()
 		local hudState = state(props.controls.Phase(), moment)
+		-- The squad screen, once built (SquadScroll scrolls a row of it).
+		local squadFrame: Frame? = nil
 		-- Built with the column below; the moments that throw it run later.
 		local chargeFlight = nil
 		local weapon = hudState.Weapon
 		local startedAt = os.clock()
+		-- The Gem Drill's health as the server sends it, chased each frame as HudController's syncDrill does.
+		local drillHealth = 1
+		local drillChase = BarJuice.NewChase(drillHealth)
+		-- The Crystal Siege's Bar (siegeShow.Bar) as the server's word leaves it, synced each frame as HudController does.
+		local siegeSeen = {
+			IsUp = false,
+			IsStanding = true,
+			Health = 1,
+			EndsAt = 27,
+			StartsAt = -18,
+			Seconds = 45,
+			OwnSouls = 0,
+			Step = 1,
+			IsMounted = false,
+			Outcome = -1,
+			OwnStep = 1,
+		}
 		local at = startedAt + MOMENT_AT
 		-- The Gold the server has credited and what of it is still flying in as coins, and what changes them (seconds
 		-- from the story's start, the change to Gold, the change to what flies), stepped through Gold.Step as
@@ -746,6 +809,10 @@ return {
 			weapon.Offer(LADDER[step + 1])
 			weapon.BoughtAt(at)
 			weapon.LandAt(at + WeaponUpgrade.Timing.FLIGHT)
+			-- Told by the toast, as HudController's queue tells a buy.
+			hudState.Toast.Kind("Weapon")
+			hudState.Toast.Hold(Toast.WEAPON_HOLD)
+			hudState.Toast.At(at)
 			hudState.Gun(DataCore.Weapons.ById[LADDER[step].Gun])
 		elseif moment == "HealthBuy" then
 			-- 82 of 100 becomes 102 of 120: the bar holds the old numbers until the kit lands, then grows.
@@ -943,6 +1010,334 @@ return {
 					end)
 				end
 			end
+		elseif moment == "Crusher" or moment == "CrusherDone" or moment == "CrusherRecalled" then
+			-- As CrusherPanel.Sync and the controller's signals stamp it: two players, slams of 4.
+			local crusher = hudState.Crusher
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			local function count(under: number)
+				if under > crusher.Count() then crusher.CountAt(os.clock()) end
+				crusher.Count(under)
+			end
+			local function slam(index: number, under: number, gold: number, gems: number)
+				local now = os.clock()
+				crusher.IsArmed(false)
+				crusher.Charge(0)
+				crusher.Slams(index)
+				crusher.SlamAt(now)
+				crusher.LastCount(under)
+				local rolled = Motion.Out(Motion.Progress(now, crusher.GoldAt(), CrusherPanel.ROLL_SECONDS))
+				crusher.GoldFrom(math.round(Motion.Lerp(crusher.GoldFrom(), crusher.Gold(), rolled)))
+				crusher.GoldAt(now)
+				crusher.Gold(crusher.Gold() + gold)
+				crusher.GemsFrom(crusher.Gems())
+				crusher.GemsAt(now)
+				crusher.Gems(crusher.Gems() + gems)
+				count(0)
+			end
+			-- Its charge and its time armed, in the panel's steps.
+			local function charge(from: number, to: number, seconds: number, isArmed: boolean)
+				task.spawn(function()
+					crusher.IsArmed(isArmed)
+					for k = 1, 24 do
+						task.wait(seconds / 24)
+						local share = from + (to - from) * k / 24
+						if isArmed then
+							crusher.ArmedLeft(math.ceil(share * 48) / 48)
+						else
+							crusher.Charge(math.floor(share * 48) / 48)
+						end
+					end
+				end)
+			end
+			if moment == "Crusher" then
+				crusher.At(at)
+				charge(0, 1, 2, false)
+				later(0.4, function()
+					count(4)
+				end)
+				later(1, function()
+					count(11)
+				end)
+				later(1.6, function()
+					count(19)
+				end)
+				later(2.05, function()
+					crusher.ArmedLeft(1)
+					charge(1, 0.75, 0.8, true)
+					count(26)
+				end)
+				later(2.9, function()
+					slam(1, 26, 31, 3)
+				end)
+			else
+				crusher.At(startedAt - 30)
+				crusher.Slams(3)
+				crusher.LastCount(14)
+				crusher.Gold(64)
+				crusher.GoldFrom(64)
+				crusher.Gems(5)
+				crusher.GemsFrom(5)
+				crusher.Charge(1)
+				crusher.ArmedLeft(0.4)
+				crusher.IsArmed(true)
+				crusher.Count(33)
+				charge(0.4, 0.1, 0.8, true)
+				local isRecalled = moment == "CrusherRecalled"
+				later(0.9, function()
+					if isRecalled then return end
+					slam(4, 38, 56, 6)
+				end)
+				later(1.1, function()
+					crusher.Outcome(if isRecalled then 1 else 0)
+					crusher.IsArmed(false)
+					crusher.EndedAt(os.clock())
+					hudState.Announce.Kind(if isRecalled then "CrusherGone" else "CrusherDone")
+					hudState.Announce.Name("CRUSHER")
+					hudState.Announce.Count(if isRecalled then 0 else crusher.Gold())
+					hudState.Announce.At(os.clock() + CrusherPanel.LEAVE_SECONDS)
+				end)
+			end
+		elseif moment == "Drill" or moment == "DrillJackpot" then
+			-- As HudController's syncDrill and the controller's signals stamp it: three players, a dig of 42 s.
+			local drill = hudState.Drill
+			local isLanding = moment == "Drill"
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			local function pay(gems: number, gold: number)
+				local now = os.clock()
+				local rolled = Motion.Out(Motion.Progress(now, drill.GemsAt(), DrillPanel.ROLL_SECONDS))
+				drill.GemsFrom(math.round(Motion.Lerp(drill.GemsFrom(), drill.Gems(), rolled)))
+				drill.GemsAt(now)
+				drill.Gems(drill.Gems() + gems)
+				drill.GoldFrom(math.round(Motion.Lerp(drill.GoldFrom(), drill.Gold(), rolled)))
+				drill.GoldAt(now)
+				drill.Gold(drill.Gold() + gold)
+			end
+			local function strike(vein: number, gems: number, gold: number)
+				drill.Struck(vein)
+				drill.StruckAt(os.clock())
+				pay(gems, gold)
+			end
+			local function bite(health: number)
+				drillHealth = health
+			end
+			-- Its depth, as syncDrill writes it (whole px of its bar).
+			local function dig(from: number, to: number, seconds: number)
+				task.spawn(function()
+					local steps = math.max(math.round((to - from) * DrillPanel.DEPTH_STEPS), 1)
+					for k = 1, steps do
+						task.wait(seconds / steps)
+						drill.Depth(
+							math.floor((from + (to - from) * k / steps) * DrillPanel.DEPTH_STEPS)
+								/ DrillPanel.DEPTH_STEPS
+						)
+					end
+				end)
+			end
+			if isLanding then
+				drill.At(at)
+				dig(0, 0.3, 3.2)
+				later(1.1, function()
+					drill.IsJammed(true)
+					bite(0.92)
+				end)
+				later(1.3, function()
+					bite(0.85)
+				end)
+				later(1.55, function()
+					bite(0.79)
+				end)
+				later(2, function()
+					drill.IsJammed(false)
+				end)
+				later(2.6, function()
+					strike(1, 4, 28)
+				end)
+			else
+				drill.At(startedAt - 30)
+				drill.Struck(3)
+				drill.Depth(0.7)
+				drillHealth = 0.31
+				BarJuice.Step(drillChase, drillHealth, 1, 0, startedAt, true)
+				drill.Gems(12)
+				drill.GemsFrom(12)
+				drill.Gold(84)
+				drill.GoldFrom(84)
+				dig(0.7, 1, 1.4)
+				later(0.6, function()
+					bite(0.27)
+				end)
+				later(1.5, function()
+					strike(4, 11, 75)
+				end)
+				later(1.6, function()
+					drill.Outcome(0)
+					drill.EndedAt(os.clock())
+					hudState.Announce.Kind("DrillDone")
+					hudState.Announce.Name("GEM DRILL")
+					hudState.Announce.Count(drill.Gems())
+					hudState.Announce.At(os.clock() + DrillPanel.LEAVE_SECONDS)
+				end)
+			end
+		elseif moment == "Siege" or moment == "SiegeDone" then
+			-- As SiegePanel.Sync and the controller's signals stamp it: three players, its siege 45 s.
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			siegeSeen.IsUp = true
+			if moment == "Siege" then
+				SiegePanel.Started(hudState, siegeSeen, at)
+				later(0.8, function()
+					siegeSeen.Health = 0.9
+				end)
+				later(1, function()
+					siegeSeen.IsMounted = true
+					siegeSeen.Health = 0.84
+				end)
+				for k = 1, 6 do
+					later(1.1 + k * 0.22, function()
+						siegeSeen.OwnSouls = 7 + k
+						siegeSeen.Step = if siegeSeen.OwnSouls >= 12 then 2 else 1
+					end)
+				end
+			else
+				siegeSeen.OwnSouls = 27
+				siegeSeen.Step = 2
+				siegeSeen.IsMounted = true
+				siegeSeen.Health = 0.46
+				SiegePanel.Started(hudState, siegeSeen, startedAt - 30)
+				later(0.5, function()
+					siegeSeen.OwnSouls = 29
+					siegeSeen.Step = 3
+				end)
+				later(1.3, function()
+					siegeSeen.Outcome = 0
+					siegeSeen.OwnStep = 3
+					SiegePanel.Sync(hudState, siegeSeen, os.clock(), 0, true, function(source, now)
+						source(now)
+					end, function() end)
+					local kind, count = SiegePanel.Ended(hudState, 0, 140, os.clock())
+					hudState.Announce.Kind(kind or "SiegeDone")
+					hudState.Announce.Name("CRYSTAL SIEGE")
+					hudState.Announce.Count(count)
+					hudState.Announce.At(os.clock() + SiegePanel.LEAVE_SECONDS)
+				end)
+			end
+		elseif moment == "Potato" or moment == "PotatoBoom" then
+			-- As PotatoPanel.Sync and the controller's signals stamp it: its beeps every 0.11 of the seconds it has left
+			-- (potatoShow's), its heat over its last 6.
+			local potato = hudState.Potato
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			local function beeps(from: number, to: number, left: number)
+				local t = from
+				while t < to and left > 0 do
+					local heat = math.clamp((6 - left) / 4.5, 0, 1) + math.clamp(1 - left / 1.5, 0, 1)
+					later(t, function()
+						potato.BeepAt(os.clock())
+						potato.Heat(math.floor(heat * PotatoPanel.HEAT_STEPS) / PotatoPanel.HEAT_STEPS)
+					end)
+					local every = math.clamp(left * 0.11, 0.075, 0.9)
+					t += every
+					left -= every
+				end
+			end
+			if moment == "Potato" then
+				potato.At(at)
+				potato.IsFalling(true)
+				potato.Holder("Wolfie")
+				later(1.2, function()
+					potato.IsFalling(false)
+				end)
+				beeps(1.2, 2.4, 14)
+				later(2.4, function()
+					potato.Holder("You")
+					potato.IsSelfHolder(true)
+					potato.Passes(1)
+					potato.PassedAt(os.clock())
+				end)
+				beeps(2.5, 6, 12.6)
+			else
+				potato.At(startedAt - 20)
+				potato.Holder("You")
+				potato.IsSelfHolder(true)
+				potato.Passes(4)
+				beeps(0, 2.4, 2.4)
+				later(2.4, function()
+					potato.KillsFrom(0)
+					potato.KillsAt(os.clock())
+					potato.Kills(23)
+					potato.Outcome(0)
+					potato.EndedAt(os.clock())
+					hudState.Announce.Kind("PotatoSacrifice")
+					hudState.Announce.Name("HOT POTATO")
+					hudState.Announce.Count(18)
+					hudState.Announce.At(os.clock() + PotatoPanel.LEAVE_SECONDS)
+				end)
+			end
+		elseif moment == "Boulder" or moment == "BoulderBurst" then
+			-- As BoulderPanel.Sync and the controller's signals stamp it: it chases a teammate, grows, turns to the local
+			-- player (IT'S AFTER YOU! RUN!); or its last seconds, its burst and the closing banner.
+			local boulder = hudState.Boulder
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			local function flatten(seconds: number, kills: number, steps: number)
+				later(seconds, function()
+					boulder.KillsFrom(boulder.Kills())
+					boulder.KillsAt(os.clock())
+					boulder.Kills(kills)
+					if steps > boulder.Steps() then boulder.GrewAt(os.clock()) end
+					boulder.Steps(steps)
+				end)
+			end
+			if moment == "Boulder" then
+				boulder.At(at)
+				boulder.Target("Wolfie")
+				boulder.Left(24)
+				flatten(0.8, 4, 0)
+				flatten(1.4, 7, 1)
+				later(2.2, function()
+					boulder.Target("You")
+					boulder.IsHunted(true)
+					boulder.HuntedAt(os.clock())
+					boulder.Left(21)
+				end)
+				flatten(3, 13, 2)
+				-- Slammed into a wall: stunned a while, then after you again.
+				later(3.6, function()
+					boulder.IsStunned(true)
+					boulder.StunnedAt(os.clock())
+				end)
+				later(6.2, function()
+					boulder.IsStunned(false)
+				end)
+			else
+				boulder.At(startedAt - 20)
+				boulder.Target("You")
+				boulder.IsHunted(true)
+				boulder.Kills(41)
+				boulder.KillsFrom(41)
+				boulder.Steps(6)
+				boulder.Left(1)
+				later(0.8, function()
+					boulder.IsHunted(false)
+					boulder.Target("")
+					boulder.Left(0)
+				end)
+				later(2.2, function()
+					boulder.Outcome(0)
+					boulder.EndedAt(os.clock())
+					hudState.Announce.Kind("BoulderBurst")
+					hudState.Announce.Name("BOULDER RUN")
+					hudState.Announce.Count(26)
+					hudState.Announce.At(os.clock() + BoulderPanel.LEAVE_SECONDS)
+				end)
+			end
 		elseif moment == "Totem" then
 			hudState.Announce.Kind("TotemOn")
 			hudState.Announce.Name("CURSED TOTEM!")
@@ -1080,7 +1475,6 @@ return {
 			-- RestHot: settled, held by the host, its last seconds; RestOut: the rest runs out into the countdown;
 			-- RestAway: the rest closed while the aircraft takes others home.
 			hudState.Round(15)
-			hudState.IsBossRound(true)
 			hudState.IsRestOpen(moment ~= "RestAway")
 			hudState.IsRestPaused(moment == "RestPaused")
 			hudState.Countdown(if moment == "RestHot" then 3 elseif moment == "RestOut" then 1 else 38)
@@ -1109,7 +1503,6 @@ return {
 					hudState.Phase("Preparing")
 					hudState.PhaseAt(os.clock())
 					hudState.Round(16)
-					hudState.IsBossRound(false)
 					hudState.Countdown(10)
 					hudState.CountdownAt(os.clock())
 				end)
@@ -1161,6 +1554,45 @@ return {
 					end
 					task.wait(1.2)
 					leave.Word("Rest")
+				end)
+			end
+		elseif moment == "SquadScroll" then
+			-- The first row's relics, more than its two lines hold, scrolled part way along a second after it opens: each
+			-- model rides its card and none shows past the strip's ends.
+			hudState.Round(21)
+			hudState.RunSeconds(198)
+			task.delay(MOMENT_AT, function()
+				hudState.IsSquadOpen(true)
+				hudState.SquadToggledAt(os.clock())
+			end)
+			task.delay(MOMENT_AT + 1.2, function()
+				local row = squadFrame and squadFrame:FindFirstChild("Row1", true)
+				local strip = row and row:FindFirstChild("Relics", true)
+				if not strip or not strip:IsA("ScrollingFrame") then return end
+				-- CanvasPosition is in screen px: 150 design px along.
+				local units = strip.AbsoluteWindowSize.X / strip.Size.X.Offset
+				local from = os.clock()
+				while os.clock() - from < 0.4 do
+					strip.CanvasPosition = Vector2.new(150 * units * (os.clock() - from) / 0.4, 0)
+					task.wait()
+				end
+				strip.CanvasPosition = Vector2.new(150 * units, 0)
+			end)
+		elseif moment == "SquadTip" or moment == "SquadTipMate" or moment == "SquadDrop" then
+			-- A relic card's tip pinned from the start (a tap): on one of the local player's, with DROP, or on a
+			-- teammate's. SquadDrop throws a copy out of the card a second after the screen opens, as the server's answer
+			-- lands: the card sinks and flashes pink and its count goes down.
+			hudState.Round(21)
+			hudState.RunSeconds(198)
+			task.delay(MOMENT_AT, function()
+				hudState.IsSquadOpen(true)
+				hudState.SquadToggledAt(os.clock())
+			end)
+			if moment == "SquadDrop" then
+				task.delay(MOMENT_AT + 1.2, function()
+					local slot = hudState.Squad()[1].Relics()[2]
+					slot.Copies(slot.Copies() - 1)
+					slot.DroppedAt(os.clock())
 				end)
 			end
 		elseif moment == "SquadClose" then
@@ -1216,7 +1648,6 @@ return {
 		end
 		if moment == "Boss" or isBossMoment or moment == "WayFull" then
 			hudState.Round(15)
-			hudState.IsBossRound(true)
 			hudState.NextBossRound(15)
 		end
 		if moment == "Heal" then
@@ -1418,12 +1849,21 @@ return {
 			local isGrowing = hudState.BarMax() ~= hudState.MaxHealth()
 			local bite = BarJuice.Step(healthChase, hudState.BarHealth(), hudState.BarMax(), dt, now, isGrowing)
 			BarJuice.Write(hudState.HealthTrack, healthChase, bite, hudState.BarHealth() / hudState.BarMax(), now)
+			local drillBite = BarJuice.Step(drillChase, drillHealth, 1, dt, now, false)
+			BarJuice.Write(hudState.Drill.Bar, drillChase, drillBite, drillHealth, now)
+			if siegeSeen.IsUp then
+				SiegePanel.Sync(hudState, siegeSeen, now, dt, false, function(source, at)
+					source(at)
+				end, function() end)
+			end
 			if chargeFlight then chargeFlight.Step(now) end
 			hudState.Now(os.clock())
 			hudState.Breath(os.clock())
+			hudState.Relics.Clock(os.clock())
 			weapon.Clock(os.clock())
 			hudState.Vital.Clock(os.clock())
 			hudState.Quest.Clock(os.clock())
+			hudState.Toast.Clock(os.clock())
 			-- The bar's growth, as HudController walks it.
 			local landAt = hudState.Vital.LandAt()
 			local grown = 1 - (1 - math.clamp((os.clock() - landAt) / HealthUpgrade.Timing.GROW, 0, 1)) ^ 3
@@ -1450,8 +1890,21 @@ return {
 		local items = Items.Build(hudState, ACTIONS)
 		local huntPanel, huntBottom = HuntPanel.Build(hudState, barBottom, clearOfSquare)
 		local meteorPanel, meteorBottom = MeteorPanel.Build(hudState, barBottom, clearOfSquare)
+		local drillPanel, drillBottom = DrillPanel.Build(hudState, barBottom, clearOfSquare)
+		local potatoPanel, potatoBottom = PotatoPanel.Build(hudState, barBottom, clearOfSquare)
+		local boulderPanel, boulderBottom = BoulderPanel.Build(hudState, barBottom, clearOfSquare)
+		local crusherPanel, crusherBottom = CrusherPanel.Build(hudState, barBottom, clearOfSquare)
+		local siegePanel, siegeBottom = SiegePanel.Build(hudState, barBottom, clearOfSquare)
 		local announce = Announce.Build(hudState, eventBarDrop, function()
-			return math.max(huntBottom(), meteorBottom())
+			return math.max(
+				huntBottom(),
+				meteorBottom(),
+				drillBottom(),
+				potatoBottom(),
+				boulderBottom(),
+				crusherBottom(),
+				siegeBottom()
+			)
 		end, clearOfSquare)
 		local upgrades = Upgrades.Build(hudState, ACTIONS)
 		local abilities, flight = Shop.Abilities(hudState, ACTIONS)
@@ -1466,7 +1919,15 @@ return {
 			Position = UDim2.fromOffset(1241, 505),
 			Size = UDim2.fromOffset(200, 22),
 		})
-		local squad = Squad.Build(hudState, ACTIONS)
+		local squad = Squad.Build(
+			hudState,
+			ACTIONS,
+			if moment == "SquadTip" or moment == "SquadDrop"
+				then { Row = 1, Card = 2 }
+				elseif moment == "SquadTipMate" then { Row = 2, Card = 3 }
+				else nil
+		)
+		squadFrame = squad
 		local questToast = QuestToast.Build(hudState)
 		local root = create("Frame")({
 			Name = "Root",
@@ -1477,10 +1938,16 @@ return {
 			layer(3, {
 				huntPanel,
 				meteorPanel,
+				drillPanel,
+				potatoPanel,
+				boulderPanel,
+				crusherPanel,
+				siegePanel,
 				announce,
 				weaponUpgrade,
 				healthUpgrade,
 				questToast,
+				Toast.Build(hudState),
 				squad,
 				if flight then flight.Layer else nil,
 			}),

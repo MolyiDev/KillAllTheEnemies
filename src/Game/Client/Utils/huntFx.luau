@@ -1,11 +1,12 @@
--- The treasure hunt's look (TreasureHuntController, EventsService/Hunt), in the house look (VFX.md 30, 51, 68): dirt
--- thrown as a mound rises, as a blow lands and as a step of it blows off (soft puffs in its dirt, dark pixels and stud
--- bricks of it bouncing away), the gold light leaking out of one with a chest under it, a mound dug out, the chest's
--- pop (a gold heart, first-frame bars, rays, pops past its edge and a twinkle), the square ring of a mound's reach for
--- a player hitting it from too far, and the sparkle over a mound still to dig. Built in code from the house sprites, no
--- place instance: `Assets/effects/hunt` films it through this module.
+-- The treasure hunt's look (EventsController.Hunt, EventsService/Kinds/Hunt), in the house look (VFX.md 30, 51, 68):
+-- dirt thrown as a mound rises, as a blow lands and as a step of it blows off (soft puffs in its dirt, dark pixels and
+-- stud bricks of it bouncing away), the gold light leaking out of one with a chest under it, a mound dug out, the
+-- chest's pop (a gold heart, first-frame bars, rays, pops past its edge and a twinkle), a blow from too far (reachFx: a
+-- dud of grey dirt and its reach's edge in gold), and the sparkle over a mound still to dig. Built in code from the
+-- house sprites, no place instance: `Assets/effects/hunt` films it through this module.
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local reachFx = require(script.Parent.reachFx)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 
@@ -22,7 +23,7 @@ local Sprites = table.freeze({
 local WHITE = Color3.new(1, 1, 1)
 local UP = Vector3.yAxis
 
--- The dirt's ramp, light to dark (the mound's own: TreasureHuntController's DIRT), and the chest's Gold light (the
+-- The dirt's ramp, light to dark (the mound's own: EventsController.Hunt's DIRT), and the chest's Gold light (the
 -- coins' amber, VFX.md 51's ramp: pale, hue, a deep tone and what it cools to).
 local Dirt = table.freeze({
 	Light = Color3.fromRGB(150, 126, 100),
@@ -54,6 +55,9 @@ local Tune = table.freeze({
 	DUG = table.freeze({ Puffs = 18, Clods = 28, Ring = 1 }),
 	DUG_BRICKS = 10,
 	DUG_GOLD = table.freeze({ Core = 1, Bars = 6, Rays = 12, Glints = 14 }),
+	-- A chest bursting out: its shockwave (the monsters round it thrown out as far: EventsService/Kinds/Hunt's
+	-- CHEST_THROW), a wide square ring of dust out along the floor, a skirt of puffs racing out under it, a gold ring.
+	SHOCK = table.freeze({ Shock = 1, Skirt = 28, Clods = 12, GoldRing = 1 }),
 	-- A dug mound with nothing under it: a grey puff of dust.
 	EMPTY = table.freeze({ Dust = 10 }),
 	-- The chest's pop: its gold blast at its mouth.
@@ -84,6 +88,21 @@ local brickTemplates: { BasePart } = {}
 local random = Random.new()
 -- Every emitter it made, run at the match's scale: a stopped match holds what it threw where it is.
 local particles = scaledEmitters.New()
+-- A blow from too far: its dud in the dirt greyed, its reach's edge in the chest's gold.
+local reachKit = reachFx.New("HuntReach", {
+	Pale = Gold.Pale,
+	Hue = Gold.Hue,
+	Deep = Gold.Deep,
+	Dust = Color3.fromRGB(138, 128, 116),
+	Chips = { Color3.fromRGB(156, 146, 132), Color3.fromRGB(112, 104, 96) },
+}, {
+	-- Assets/effects/reach/reach_arc.py's "hunt" (DirtMound's HitReach, 24).
+	Image = "rbxassetid://79532354057356",
+	Radius = 22.5,
+	Width = 24.012,
+	Depth = 10.175,
+	Inward = 3.788,
+}, particles)
 
 local function numbers(points: { number }): NumberSequence
 	local keys = table.create(#points // 2)
@@ -173,6 +192,36 @@ local function buildDirt(anchor: Attachment, bursts: { [string]: ParticleEmitter
 	ring.LightInfluence = 1
 	bursts.Ring = ring
 
+	-- A chest's shockwave: the ring as far as the monsters are thrown (20 studs), and puffs racing out low under it,
+	-- slowing as they go (Drag: about Speed / Drag out).
+	local shock = newEmitter("Shock", Sprites.FATFRAME, anchor)
+	shock.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
+	shock.EmissionDirection = Enum.NormalId.Top
+	shock.SpreadAngle = Vector2.zero
+	shock.Speed = NumberRange.new(0.01)
+	shock.Lifetime = NumberRange.new(0.5)
+	shock.Size = numbers({ 0, 3, 0.3, 30, 1, 40 })
+	shock.Transparency = numbers({ 0, 0.1, 0.5, 0.45, 1, 1 })
+	shock.Color = colors(Dirt.Light, Dirt.Mid)
+	shock.LightInfluence = 1
+	bursts.Shock = shock
+
+	-- Fanned flat all the way round (Front, turned half round either way about the up axis), not up a cone.
+	local skirt = newEmitter("Skirt", Sprites.PUFF, anchor)
+	skirt.EmissionDirection = Enum.NormalId.Front
+	skirt.SpreadAngle = Vector2.new(8, 180)
+	skirt.Lifetime = NumberRange.new(0.6, 0.95)
+	skirt.Speed = NumberRange.new(55, 75)
+	skirt.Drag = 4
+	skirt.Acceleration = Vector3.new(0, 2, 0)
+	skirt.Size = numbers({ 0, 1.5, 0.4, 3.2, 1, 4.4 })
+	skirt.Transparency = numbers({ 0, 0.15, 0.55, 0.4, 1, 1 })
+	skirt.Rotation = NumberRange.new(0, 360)
+	skirt.RotSpeed = NumberRange.new(-60, 60)
+	skirt.Color = colors(Dirt.Light, Dirt.Mid, Dirt.Dark)
+	skirt.LightInfluence = 1
+	bursts.Skirt = skirt
+
 	-- Grey dust out of an empty hole.
 	local dust = newEmitter("Dust", Sprites.PUFF, anchor)
 	dust.EmissionDirection = Enum.NormalId.Top
@@ -187,21 +236,6 @@ local function buildDirt(anchor: Attachment, bursts: { [string]: ParticleEmitter
 	dust.Color = ColorSequence.new(Color3.fromRGB(150, 140, 128))
 	dust.LightInfluence = 1
 	bursts.Dust = dust
-
-	-- The reach a mound is dug from: one square ring flat on the floor, flashing out to its size (set per call).
-	local reach = newEmitter("Reach", Sprites.FATFRAME, anchor)
-	reach.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
-	reach.EmissionDirection = Enum.NormalId.Top
-	reach.SpreadAngle = Vector2.zero
-	reach.Speed = NumberRange.new(0.01)
-	reach.Lifetime = NumberRange.new(0.6)
-	-- In the hunt's gold, never the pink-red of the enemies' floor warnings (which means a blow is coming), and
-	-- light: it says where to stand, it is not a hit.
-	reach.Transparency = numbers({ 0, 1, 0.12, 0.35, 0.6, 0.6, 1, 1 })
-	reach.Color = colors(Gold.Pale, Gold.Hue)
-	reach.LightEmission = 0.5
-	reach.Brightness = 1
-	bursts.Reach = reach
 end
 
 -- The Gold's layers (VFX.md 30, 51, 68 in the coins' amber).
@@ -410,6 +444,11 @@ function huntFx.Dug(feet: Vector3, middle: Vector3, palette: { Color3 }, hasChes
 	emitAll(if hasChest then Tune.DUG_GOLD else Tune.EMPTY, middle)
 end
 
+-- A chest bursting out of its mound at `feet`: its shockwave along the floor.
+function huntFx.Shock(feet: Vector3)
+	emitAll(Tune.SHOCK, feet + UP * 0.4)
+end
+
 -- A chest rising a step at `feet`: dirt pushed out round it.
 function huntFx.Nudge(feet: Vector3)
 	emitAll(Tune.NUDGE, feet + UP * 0.5)
@@ -425,12 +464,14 @@ function huntFx.SinkPuff(feet: Vector3)
 	emitAll(Tune.SINK, feet + UP * 0.5)
 end
 
--- The square of a mound's reach round `feet`, `radius` out, flashed for a player hitting it from outside it.
-function huntFx.Reach(feet: Vector3, radius: number)
-	local emitter = kitOf().Bursts.Reach
-	local across = radius * 2
-	emitter.Size = numbers({ 0, across * 1.15, 0.2, across, 1, across })
-	emit("Reach", 1, feet + UP * 0.2)
+-- A blow from too far refused on a mound at `feet`, `size` its aim box, from the player at `from` (reachFx.Dud).
+function huntFx.Dud(feet: Vector3, size: Vector3, from: Vector3, aimOnBody: Vector3?)
+	reachFx.Dud(reachKit, feet, size, from, aimOnBody)
+end
+
+-- The edge of a mound's reach round its `feet`, on the stretch nearest the player at `from`.
+function huntFx.Reach(feet: Vector3, from: Vector3)
+	reachFx.Edge(reachKit, feet, from)
 end
 
 -- One glint off a mound's `top`.
@@ -454,6 +495,7 @@ end
 function huntFx.StepFrame(scale: number)
 	scaledEmitters.Set(particles, scale)
 	thrownPieces.Step(pieces, scale)
+	reachFx.Step(reachKit, scale)
 end
 
 return huntFx

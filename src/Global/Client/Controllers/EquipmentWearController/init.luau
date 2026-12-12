@@ -1165,6 +1165,7 @@ ServerNetworkEquipment.Worn.On(
 		drawnIds[player] = shownIds
 		drawnClasses[player] = classId
 		warmAssets.Class(classId)
+		warmAssets.Pieces(pieces)
 		for _, wearer in wearers do
 			if wearer.Player == player then refresh(wearer, isChange) end
 		end

@@ -1,14 +1,14 @@
--- The meteor shower's look (MeteorController, EventsService/Meteor), in the house look (VFX.md 30, 51, 68) in two
--- ramps, fire and crystal: a meteor's floor warning (the enemies' own: the hitbox), the fire, sparks and black smoke it
--- trails across the sky and the light it throws on the floor as it comes, its landing (the Gargoyle statue's slam
--- painted in fire, its white-hot heart, first-frame bars, a fireball, a ring of dust out along the floor, a column of
--- smoke, embers, its plates (meteorPieces.BreakRock) with grit and hot chunks flung out, a crater of its own dark rock
--- round a scorched floor
+-- The meteor shower's look (EventsController.Meteor, EventsService/Kinds/Meteor), in the house look (VFX.md 30, 51, 68)
+-- in two ramps, fire and crystal: a meteor's floor warning (the enemies' own: the hitbox), the fire, sparks and black
+-- smoke it trails across the sky and the light it throws on the floor as it comes, its landing (the Gargoyle statue's
+-- slam painted in fire, its white-hot heart, first-frame bars, a fireball, a ring of dust out along the floor, a column
+-- of smoke, embers, its plates (meteorPieces.BreakRock) with grit and hot chunks flung out, a crater of its own dark
+-- rock round a scorched floor
 -- with embers cooling in it), its crystal's sparkle as it grows, its hum as it stands (twinkles on its faces, a breath on
 -- each beat of its shine, light drawn into it), the chips and glints of a blow, a step breaking off,
--- the shatter of one mined out, the burst of one whose fuse ran out (its own floor warning before it) and the fizzle of
--- one a boss took. Built in code from the house sprites, no place instance: `Assets/effects/meteor` films it through
--- this module.
+-- the shatter of one mined out, the burst of one whose fuse ran out (its own floor warning before it), a blow from too
+-- far (reachFx: a dud of grey rock and its reach's edge in cyan) and the fizzle of one a boss took. Built in code from
+-- the house sprites, no place instance: `Assets/effects/meteor` films it through this module.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
@@ -16,6 +16,7 @@ local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floo
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local fxPaint = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxPaint)
 local gargoyleFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.gargoyleFx)
+local reachFx = require(script.Parent.reachFx)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
@@ -226,6 +227,22 @@ local random = Random.new()
 local clock = 0
 local lastStepAt = -1
 local particles = scaledEmitters.New()
+-- A blow from too far: its dud in the rock's greys, its reach's edge in the crystal's cyan (light, never the warnings'
+-- pink-red: it says where to stand, it is not a hit).
+local reachKit = reachFx.New("MeteorReach", {
+	Pale = Color3.fromRGB(226, 250, 255),
+	Hue = Crystal.Cyan,
+	Deep = Color3.fromRGB(28, 110, 196),
+	Dust = Color3.fromRGB(150, 144, 140),
+	Chips = { Color3.fromRGB(150, 144, 140), Color3.fromRGB(98, 92, 92) },
+}, {
+	-- Assets/effects/reach/reach_arc.py's "crystal" (MeteorCrystal's HitReach, 15).
+	Image = "rbxassetid://125842123845327",
+	Radius = 13.5,
+	Width = 22.318,
+	Depth = 11.909,
+	Inward = 4.655,
+}, particles)
 
 local function numbers(points: { number }): NumberSequence
 	local keys = table.create(#points // 2)
@@ -511,20 +528,6 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	puffs.LightEmission = 0.8
 	puffs.Brightness = 1.6
 	bursts.CrystalPuffs = puffs
-
-	-- The reach a crystal is mined from: one square ring flat on the floor, flashing out to its size (set per call),
-	-- light, in the crystal's colours, never the warnings' pink-red (it says where to stand, it is not a hit).
-	local reach = newEmitter("Reach", Sprites.FATFRAME, anchor)
-	reach.Orientation = Enum.ParticleOrientation.VelocityPerpendicular
-	reach.EmissionDirection = Enum.NormalId.Top
-	reach.SpreadAngle = Vector2.zero
-	reach.Speed = NumberRange.new(0.01)
-	reach.Lifetime = NumberRange.new(0.6)
-	reach.Transparency = numbers({ 0, 1, 0.12, 0.35, 0.6, 0.6, 1, 1 })
-	reach.Color = colors(Crystal.Pale, Crystal.Cyan)
-	reach.LightEmission = 0.5
-	reach.Brightness = 1
-	bursts.Reach = reach
 
 	-- A glint off a prism as it breaks the rock's face, or left where one thrown off shrank away, drifting up.
 	local sparkle = newEmitter("Sparkle", Sprites.BLOCK, anchor)
@@ -946,12 +949,14 @@ function meteorFx.Fizzle(middle: Vector3)
 	emitAll(Tune.FIZZLE, middle)
 end
 
--- The square of a crystal's reach round `feet`, `radius` out, flashed for a player mining it from outside it.
-function meteorFx.Reach(feet: Vector3, radius: number)
-	local emitter = kitOf().Bursts.Reach
-	local across = radius * 2
-	emitter.Size = numbers({ 0, across * 1.15, 0.2, across, 1, across })
-	emit("Reach", 1, feet + UP * 0.2)
+-- A blow from too far refused on a crystal at `feet`, `size` its aim box, from the player at `from` (reachFx.Dud).
+function meteorFx.Dud(feet: Vector3, size: Vector3, from: Vector3, aimOnBody: Vector3?)
+	reachFx.Dud(reachKit, feet, size, from, aimOnBody)
+end
+
+-- The edge of a crystal's reach round its `feet`, on the stretch nearest the player at `from`.
+function meteorFx.Reach(feet: Vector3, from: Vector3)
+	reachFx.Edge(reachKit, feet, from)
 end
 
 -- `count` glints drifting up off `at` (a prism breaking the rock's face, or shrunk away in the air).
@@ -1110,6 +1115,7 @@ function meteorFx.Step(scale: number)
 	thrownPieces.Step(plates, scale)
 	brokenFloor.Step(slabs, scale)
 	gargoyleFx.Step(scale)
+	reachFx.Step(reachKit, scale)
 	stepScorches()
 end
 

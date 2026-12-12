@@ -8,3 +8,21 @@ event Seen {
 	call: SingleAsync,
 	data: DataId.Type[]
 }
+
+-- The index's request (IndexService): these events have been shown met, so their reveal does not play again.
+-- (event data Ids)
+event EventsSeen {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: DataId.Type[]
+}
+
+-- The index's request (IndexService): these relics have been shown found, so their reveal does not play again.
+-- (relic data Ids)
+event RelicsSeen {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: DataId.Type[]
+}

@@ -255,9 +255,8 @@ export type TLobbyState = {
 	-- The Gems counter's glyph (Hud.BuildTop), where a level's Gems fly from.
 	GemsGlyph: Source<GuiObject?>,
 	-- A copy of the player's avatar for its stage, bare (the stage dresses a copy of it as the class on show, in
-	-- WornDress), and one in the doll's pose for the Decoy's card (AbilityPicture.Doll), taken each time it opens.
+	-- WornDress), taken each time it opens.
 	Avatar: Source<Model?>,
-	Doll: Source<Model?>,
 	-- What the avatar wears as saved (EquipmentController.WornDress), nil before it is known: the classes stage dresses
 	-- another class's copy in it, with what that class comes with put on (EquipmentCore.ChangeClass).
 	WornDress: Source<EquipmentCore.TDress?>,

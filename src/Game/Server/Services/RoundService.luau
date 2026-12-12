@@ -73,7 +73,9 @@ type TOpenRound = {
 	Round: number,
 	ToSpawn: number,
 	IsBossPending: boolean,
-	-- TimeCore.GameClock its boss comes on, once the kills reach its way's end (bringBoss); math.huge until then.
+	-- Whether the kills have reached its way's end (bringBoss): its boss is due, if held (HoldBossArrival) not yet coming.
+	IsWayDone: boolean,
+	-- TimeCore.GameClock its boss comes on, once its way is done and nothing holds it; math.huge until then.
 	BossAt: number,
 	Alive: number,
 	HealthScale: number,
@@ -122,6 +124,11 @@ local prepareEndsAt = 0
 local isRestOwed = false
 -- TimeCore.GameClock the newest round's SKIP WAVE vote opens at.
 local skipOpensAt = 0
+-- An event holding the waves (HoldWaves) until this game clock, 0 for none: nothing is skipped and a countdown runs to
+-- this and then its own length.
+local wavesHeldUntil = 0
+-- Whether a boss whose way is done waits (HoldBossArrival).
+local isBossHeld = false
 -- Whether the newest wave could be skipped when last looked at, so the moment it can is a count of its own.
 local wasSkippable = false
 local votes: { [Player]: boolean } = {}
@@ -168,7 +175,7 @@ end
 function RoundService.IsBossTime(): boolean
 	if next(bosses) ~= nil or next(loneBosses) ~= nil then return true end
 	for _, open in openRounds do
-		if open.IsBossPending and open.BossAt ~= math.huge then return true end
+		if open.IsBossPending and open.IsWayDone then return true end
 	end
 
 	return false
@@ -177,6 +184,7 @@ end
 local function canSkip(): boolean
 	return RoundService.State == ERoundState.Fighting
 		and TimeCore.GameClock >= skipOpensAt
+		and wavesHeldUntil == 0
 		and not isRestOwed
 		and not RoundService.IsBossTime()
 end
@@ -243,6 +251,7 @@ local function fight()
 		Round = round,
 		ToSpawn = toSpawn,
 		IsBossPending = hasBoss,
+		IsWayDone = false,
 		BossAt = math.huge,
 		Alive = 0,
 		HealthScale = healthScale,
@@ -298,10 +307,26 @@ function RoundService.Prepare(round: number)
 	RoundService.State = ERoundState.Preparing
 	table.clear(votes)
 	spawnAccumulator = 0
-	local seconds = RoundCore.PREPARE_SECONDS
+	local seconds = RoundCore.PREPARE_SECONDS + math.max(wavesHeldUntil - TimeCore.GameClock, 0)
 	prepareEndsAt = TimeCore.GameClock + seconds
-	ServerNetworkRounds.Preparing.FireAll(round, seconds, RoundCore.IsBossRound(round))
+	ServerNetworkRounds.Preparing.FireAll(round, seconds)
 	checkVotes()
+end
+
+-- No wave is skipped and none opens until game clock `untilAt` (0: let go): a countdown already running, or one that
+-- starts meanwhile, runs to it and then its own length; let go early, the countdown is cut back to its own length.
+-- An event that stands as the fight of its own (the Crystal Siege) holds them.
+function RoundService.HoldWaves(untilAt: number)
+	wavesHeldUntil = untilAt
+	if RoundService.State ~= ERoundState.Preparing then return end
+	local now = TimeCore.GameClock
+	local endsAt = if untilAt > 0
+		then math.max(prepareEndsAt, untilAt + RoundCore.PREPARE_SECONDS)
+		else math.min(prepareEndsAt, now + RoundCore.PREPARE_SECONDS)
+	if endsAt == prepareEndsAt then return end
+	prepareEndsAt = endsAt
+	local round = RoundService.Round
+	ServerNetworkRounds.Preparing.FireAll(round, endsAt - now)
 end
 
 -- The rest is over: the countdown before the round it opened in front of.
@@ -315,6 +340,20 @@ end
 function RoundService.StartNext()
 	if RoundService.State == ERoundState.Fighting then RoundService.Prepare(RoundService.Round + 1) end
 	if RoundService.State == ERoundState.Preparing then fight() end
+end
+
+-- A boss whose way is done waits while held, and comes BOSS_ARRIVE_SECONDS after it is let go: an event running holds
+-- it (EventsService), so the boss never cuts an event short and the two never share the bar. Still its boss time
+-- (IsBossTime): no wave is skipped and no pod comes while it waits.
+function RoundService.HoldBossArrival(isHeld: boolean)
+	if isBossHeld == isHeld then return end
+	isBossHeld = isHeld
+	if isHeld then return end
+	for _, open in openRounds do
+		if open.IsBossPending and open.IsWayDone and open.BossAt == math.huge then
+			open.BossAt = TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS
+		end
+	end
 end
 
 -- A boss up outside any round holds the run as a boss wave does: no bodies pour in and no wave is skipped until it
@@ -343,7 +382,7 @@ function RoundService.SendState(player: Player)
 	local round = RoundService.Round
 	if state == ERoundState.Preparing then
 		local left = math.max(prepareEndsAt - TimeCore.GameClock, 0)
-		ServerNetworkRounds.Preparing.Fire(player, round, left, RoundCore.IsBossRound(round))
+		ServerNetworkRounds.Preparing.Fire(player, round, left)
 	elseif state == ERoundState.Fighting then
 		local skipIn = math.max(skipOpensAt - TimeCore.GameClock, 0)
 		ServerNetworkRounds.Started.Fire(player, round, countRemaining(), skipIn)
@@ -374,6 +413,7 @@ function RoundService.Stop()
 	table.clear(roundSizes)
 	sentWayRound, sentWayKills, sentWayNeeded = -1, -1, -1
 	wayDoneRound = 0
+	wavesHeldUntil = 0
 	setRestOwed(false)
 end
 
@@ -400,7 +440,12 @@ local function pickReachableFloor(nav: ArenaCore.TNavGrid, field: NavService.TNa
 	local node = ArenaCore.NodeAt(nav, x, math.huge, z, 0)
 	while node ~= ArenaCore.NO_NODE do
 		local y = ArenaCore.NodeHeight(nav, node)
-		if not field or not field.IsReady or buffer.readu32(field.Dist, node * 4) ~= NavService.INF then return y end
+		if
+			buffer.readu8(NavService.Blocked, node) == 0
+			and (not field or not field.IsReady or buffer.readu32(field.Dist, node * 4) ~= NavService.INF)
+		then
+			return y
+		end
 		node = ArenaCore.NodeAt(nav, x, y - 0.01, z, 0)
 	end
 
@@ -622,7 +667,7 @@ local function clearFinished()
 		RoundService.LastCleared = open.Round
 		if RoundCore.IsBossRound(open.Round) then setRestOwed(true) end
 		payClear(open.Round)
-		ServerNetworkRounds.Cleared.FireAll(open.Round)
+		ServerNetworkRounds.Cleared.FireAll(open.Round, openRounds[1] == nil)
 		RoundService.OnRoundCleared:Fire(open.Round)
 	end
 
@@ -645,12 +690,14 @@ EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.T
 	ServerNetworkEconomy.Coins.Fire(killer, position :: any, amount, isJackpot)
 end)
 
--- The kills on boss round `round`'s way are made: its boss is on its way. Before OnRoundKilled is told, so its
--- listeners already see the boss coming (IsBossTime). A boss round with no boss (a map without one) is its way done.
+-- The kills on boss round `round`'s way are made: its boss is on its way, or waits while held (HoldBossArrival). Before
+-- OnRoundKilled is told, so its listeners already see the boss coming (IsBossTime). A boss round with no boss (a map
+-- without one) is its way done.
 local function bringBoss(round: number)
 	for _, open in openRounds do
 		if open.Round == round and open.IsBossPending then
-			open.BossAt = TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS
+			open.IsWayDone = true
+			if not isBossHeld then open.BossAt = TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS end
 			return
 		end
 	end

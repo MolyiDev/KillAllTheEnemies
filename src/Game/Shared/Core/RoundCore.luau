@@ -17,7 +17,7 @@ local Tune = table.freeze({
 	-- Each extra player adds this share of a solo boss's health.
 	BOSS_HEALTH_PER_EXTRA_PLAYER = 0.75,
 	-- Each boss after a run's first has this many times the one before's health, on top of its wave's.
-	LATER_BOSS_HEALTH = 1.5,
+	LATER_BOSS_HEALTH = 1.62,
 	DAMAGE_PER_ROUND = 0.04,
 	SPEED_PER_ROUND = 0.01,
 	MAX_SPEED_SCALE = 1.4,
@@ -25,7 +25,8 @@ local Tune = table.freeze({
 	ROUND_GOLD = 25,
 	ROUND_GOLD_PER_ROUND = 5,
 	ROUND_GEMS = 6,
-	BOSS_ROUND_GEMS = 60,
+	-- With a boss every BOSS_EVERY waves, a run pays about ROUND_GEMS + BOSS_ROUND_GEMS / BOSS_EVERY a wave: 10.
+	BOSS_ROUND_GEMS = 80,
 	-- XP is a percentage of a level (GDD 5: percentage-based XP).
 	ROUND_XP_PERCENT = 4,
 	-- Kill Gold grows slowly with the round so late rounds keep paying for late prices.
@@ -46,9 +47,11 @@ local Tune = table.freeze({
 -- A treasure body (TEnemy.Treasure) gives this share of one player's part of its loot to whoever hurts it, in up to this
 -- many even spills as its health runs down; its kill splits the rest by damage (RoundCore.GetTreasureSpill).
 RoundCore.TREASURE_SPILL_SHARE = 0.4
+-- The waves of the party's Gold a Gold Zombie carries (Tune's): a price set in waves of Gold divides its pot by it.
+RoundCore.TREASURE_GOLD_WAVES = Tune.TREASURE_GOLD_WAVES
 RoundCore.TREASURE_SPILLS = 10
 
-RoundCore.BOSS_EVERY = 15
+RoundCore.BOSS_EVERY = 20
 RoundCore.PREPARE_SECONDS = 5
 -- With this many bodies or fewer left to kill, nothing still to come, they are shown to everyone and outlined.
 RoundCore.LAST_SHOWN = 2

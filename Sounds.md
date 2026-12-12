@@ -302,8 +302,19 @@ score landing) stays under the enemy hit.
   "louder" and "quieter" are asked for freely.
 - **Uploads**: `python3 tools/sounds/upload.py <files>` as group 34796361 (ids in `Assets/sounds/asset_ids.json`, keyed
   by file stem, so a stem must be unique). Every upload is silent until moderation approves it: check from a
-  playtest's Client with `ContentProvider:PreloadAsync` over the bag's Sounds (`Success` is playable). **An audio asset
+  playtest's Client by starting each Sound muted and reading `IsLoaded` (PreloadAsync answers `Failure` for any audio
+  the client has not played yet, approved or not: below). **An audio asset
   takes no new version** (Open Cloud: "Updating Audio is not supported yet"): a replaced file ships under a new stem.
+  **The group's audio uploads are capped**: on 2026-12-12 Open Cloud answered 429 "The limit of 2000 has been reached.
+  Please try again at 2026-12-25" with four event rounds shipping. The quota is the key owner's ("User does not have
+  available quota"): the user's second key, `ROBLOX_GROUP_OPEN_CLOUD_KEY` (read first by `tools/rig/upload.py`), still
+  uploads as the group. Upload only picks, and a bag no bigger than it needs.
+- **A sound is fetched by playing it, and the first play waits for it**: a cue the client has not played yet starts
+  0.4 s late in Studio (about a second live), and PreloadAsync does not fetch audio (`Failure` on 13 of 13 takes, one
+  at a time too, 2026-12-11). `GlobalClient/Utils/warmAssets` starts each Sound where it stands, muted and stopped in
+  the frame: the Game place's folders as the loading screen's assets are in, a class's, a gun's, a worn trick's and
+  the next boss's bank as they become someone's, and again each wave's countdown (`warmAssets.Refresh`), since the
+  client lets go of what it fetched a minute or more ago. A new cue in a new folder joins its `PLACES` list or a family.
 - **Every cue has a rank**: Focus or Crowd, a loop on Effects, a Sound made in code given its bus, an ally's copy under
   the player's own ("What is heard first"). Level it against the gun bed (`mix.py beds`) and the music.
 - **Guns**: a gun with no `Sound` in its data fires silently until its round. The user wants no starter's sound
@@ -339,8 +350,8 @@ score landing) stays under the enemy hit.
   (the enemy hit), Plasma Core, ESM Fantasy, Gamemaster's `Magic_Spells`, the Lego pack. A layer the user picks anyway
   ships as picked; say so. Two exceptions, both the user's: a reference ("like X") opens X's family ("The Lich class"),
   and when a moment is sent back, the game's own shipped sounds may be offered in the row (the Mandrake class).
-- **The source check** has grown with each round; use the newest (`Review/BogMonster/shipped_check.py`, the Frog
-  Launcher's notes on top of it). What each round found it missed:
+- **The source check** has grown with each round; use the newest (`Review/Potato/shipped_check.py`: the drill's, the
+  claims of rounds built beside it, and every partial name another round loads). What each round found it missed:
   - Rounds name files by patterns (`Club_Swing_{:02d}.wav`, `explosion_large_0*.wav`): match every string literal
     holding `{..}`, `*` or `[..]` as a pattern, skipping fragments with no run of 10 plain characters
     (`Review/Minotaur/fresh_check.py`).
@@ -357,6 +368,17 @@ score landing) stays under the enemy hit.
   - A range over `{:02d}` hides the numbers: list each family a candidate draws from, grep every review for the
     family's prefix with `{` after it, and read the numbers ("The Frog Launcher").
   - Collect every stale source and stop with the whole list, not on the first (`Review/DiceCup/make_round1.py`).
+  - A file another round names by a part of its name (`load("distant_long_blast_long_heavy_impact")`) passes the stem
+    test: the drill's shipped landing blast read open. Match every string literal of 16 characters or more inside the
+    file's name, with the `ALLOW` list for families named with their own take numbers (`Review/BoulderRun`), and every
+    `load` / `files` / `fresh` / `exact` / `zap` first argument, refusing only the numbered takes when numbers follow
+    (`Review/Potato/shipped_check.py`'s `PARTS`: it catches short parts like "air duster").
+  - A round that loads earlier rounds' helpers by path gets another round's `shipped_check` from Python's import cache
+    when it then writes `import shipped_check`: it refused its own files. Load the round's check by path under a name
+    of its own, and give every cached check module the round's text (`Review/BoulderRun/shipped_check.py`).
+  - Rounds since the treasure's pick files by number (`load("Mecha FOOTSTEP", (21, 22))`), which no text search reads:
+    run the earlier rounds' `CANDIDATES` with ffprobe watched and refuse every file they decode
+    (`Review/Siege/event_used.py`, 627 files from the event rounds on 2026-12-12).
 - **Rounds built at the same time reach for the same unused families**, and the check only sees what another round has
   already written: before choosing sources, `ListAgents` and tell the busy sessions which families a round claims; a
   split agreed by word goes into the round's check (`Review/LaserCannon/make_round1.py`'s `RELEASED_BY`).
@@ -409,6 +431,14 @@ sound belongs to:
   enemy's cries and blows, impacts, a telegraph's blow, a placed thing).
 
 Pooled cues (`PlayPooled`: guns, coins, kill hits) play flat from SoundService and only fade with distance.
+
+### Pitch runs (2026-12-12)
+
+A cue whose pitch steps with progress (a gauge filling, a countdown, cards dealt one by one) plays through
+`SoundsCore.PlayWorldClimb` or `PlayUIClimb`, never `PlayWorldNamed` / `PlayUINamed` with its speed set after: those roll
+a take each play, and a bag's takes differ in pitch by as much as a step or more (`PodCharge`'s by 44%, the UI tick's two
+by 8%, and two takes always alternate), so the climb is heard as noise ("the pod's tick doesn't pitch up like the
+Crusher's"). The Climb plays always pick the bag's first take by name; the cue's other plays still roll.
 
 ### Nothing sounds on load (2026-11-28)
 
@@ -1129,7 +1159,7 @@ wrapping its fx modules to print each cue).
   and offsets, each at the moment's level.
 - Not heard in the Lobby.
 
-### The treasure bodies and the match's Gems (`Review/Treasure/`, 10 cues shipped, Arrive unpicked)
+### The treasure bodies and the match's Gems (`Review/Treasure/`, 10 cues shipped; their arrival is `Review/EventStart/`'s)
 
 - **The juiced version won everywhere it was offered** (eight of eight moments were d). Start a loot or reward round
   from layers: a note or hit, its material, and a soft weight under it.
@@ -1150,7 +1180,7 @@ wrapping its fx modules to print each cue).
   it stands, its breath before each raise, its own stone hit (`TEnemy.Sounds.Hit` replaces the zombies' flesh hit on a
   thing that is not flesh) and the curse let out of each monster it raised.
 - **A loop follows what the eye follows**: the standing loop's Volume and pitch rise with the glow's charge toward a
-  raise (`TotemController`'s `HUM_SWELL`, `HUM_RISE`), and it fades over the sink rather than stopping.
+  raise (`EventsController.Totem`'s `HUM_SWELL`, `HUM_RISE`), and it fades over the sink rather than stopping.
 - **A sharp take is held by its peak, not its body**: a glass shatter at a blast's body level peaked 9.6 dB over full
   scale, so it plays under its body target (`make_round1.py`'s `PEAK_CAP_DB`). Say so in its folder.
 - **The juiced version won every moment again** (the treasure round: eight of eight; here eleven of eleven, picked in
@@ -1166,14 +1196,43 @@ wrapping its fx modules to print each cue).
   chest sinks". List each thing's every motion (rise, hit, step, open, sink) before a round, not only the hooks wired.
 - **A reveal plays when the thing is seen, not when the code first knows it**: a chest told at the first blow-off
   "plays just after the first pile on the top is taken out which is really fast". The server now tells it half dug
-  (`EventsService/Hunt`'s `REVEAL_STAGE`), light and sound together.
+  (`EventsService/Kinds/Hunt`'s `REVEAL_STAGE`), light and sound together.
 - **A sound sent back for its motion may be the motion's fault**: the sink ("too smooth how it disappears") was redrawn
   first (trembling, then shaking its way slowly down, `huntPieces`' `SINK_*`), and its candidates cut to the new
   motion with their level shaking on the same kind of noise the mound shakes on.
 - **A climb tells progress**: each step of a dig and each notch of the chest plays 6% higher than the last
-  (`TreasureHuntController`'s `STAGE_CLIMB`), as the coins climb.
+  (`EventsController.Hunt`'s `STAGE_CLIMB`), as the coins climb.
 - Rounds built side by side (the meteor shower's) split families by word first: this one took dirt, digging, wooden
   chests and treasure-reveal magic.
+
+### The chests by rarity (`Review/Chests/`, 36 takes shipped)
+
+- **A tier's sound holds the one under it and adds to it**: four sets, each one voice up the four chests (wood and
+  magic, impact, treasure, juiced), so every step up is heard as more. The Wooden's opening stays today's
+  `HuntChestOpen` as the base of every opening, each tier 1 dB louder and longer.
+- **A rattle is a knock a lid landing, not a bed**: the chest's knocks speed up (7 to 10 a second) and vary, so a baked
+  rattle cannot follow them. The film logs each knock from the real `huntPieces` and plays the knock 0.55 of a knock
+  after its strike, swelling with the build.
+- **A sent-back cue is heard at one level before it is stepped by tier** (the user: "Before changing the level for
+  each one just let me hear the sound"): round 2's knocks are one bag at one level on every chest.
+- **A tier ladder grows out of the cue the user likes, never replaces it**: the Wooden's shipped `HuntRattle` was "really
+  good" and round 1's Legendary build (a designed swell) "just air". Round 2 rebuilds the rattle by its own code at each
+  chest's length (it matches the shipped file at 1.3 s) and adds loot and a heavier box on top.
+- **A layer of motion starts with the motion**: the box rattle under the builds played from the moment the chest came
+  up, though it only starts shaking 0.55-0.7 s later ("you didn't take off the box rattle from the start"). A layer
+  that voices one motion is silent until that motion starts, not merely faded.
+- **A recording cut for a layer starts mid-motion, not on a hit's tail**: the box rattle under the builds opened on the
+  tail of its file's loudest hit, "a little box movement on the start". Cut a layer from inside a steady stretch
+  (measured by time, not read off a printed envelope) and swell it in from 30 dB under.
+- **A payoff has one attack**: "the little sound after the pop" was every layer's own second hit (a magic puff's
+  at 0.17 s, a chord's re-strike, a boom's late hit, coins and ice in rows), not one layer laid late. Check the whole
+  take and each layer (`make_round3.py`'s `late_attacks`: a 4 dB jump within 30 dB of the peak) and cut a layer before
+  its second hit.
+- **A layer 8 dB under is not heard as a step up**: round 2's builds "all the same" had their additions 8-11 dB under
+  the rattle. Measure each candidate's difference from its base (round 3: -4 to +2 dB) before calling tiers different.
+- **A take laid to bloom just after its beat must not move the beat**: a mixer that pads a take for a layer starting
+  before it pushed the pop 0.3 s late. `make_round1.py`'s `stack` keeps the top layer at 0 and cuts the early layer's
+  head.
 
 ### The meteor shower (`Review/Meteor/`, 14 cues shipped)
 
@@ -1188,6 +1247,146 @@ wrapping its fx modules to print each cue).
   swelling 0.4 s, chunks raining) shifts the whole take before its hit. Lay such a layer from its start (`layer(at=)`)
   and check each take's peak time.
 - Not heard in the Lobby.
+
+### The Gem Drill (`Review/Drill/`, 18 cues shipped; its alarm still to pick)
+
+- **A thing of the same make sounds like it**: "check the upgrade pod ones, its 'technology' should be very like the
+  one of the upgrade pod". Round 1 gave the drill's machine moments families of their own and the user sent them back;
+  round 2 offered, per moment, the pod's own shipped cue (e), it slowed to 0.86 for a bigger machine (f), the pod's
+  families' open files (g) and f with g under it (h). Every h won. A new machine in an event starts from the pod's
+  shipped cues and their families, played at their pod twin's level.
+- **A landing from orbit is a blast, not a set-down**: round 1's landing (a mechanical set-down, a robot's step) was
+  "so underwhelming compared to ... the upgrade pod or the cursed totem". The pick lays the totem's landing under the
+  pod's, a designed explosion, a hull hit, debris and steam, at -6.
+- **Level a twin against its twin**: round 1 had the machine moments 3-4 dB under the pod's own; the pod's cue offered
+  beside them would have won on level alone.
+- **An event's stream goes on Crowd by name** (`SoundsCore`'s `CROWD_EVENTS`: the drill's bites and chugs).
+- **A film that shows a body coming in mid-event finds its faults**: a loop started where the drawn thing is placed
+  starts wherever it waits unseen (500 studs under the floor).
+
+### The Crusher (`Review/Crusher/`, 18 cues shipped in three rounds)
+
+- **An event machine is the pod's make in every moment**, its small ticks and its miss included: those two, built from
+  other families, were the only ones sent back. Find each moment's pod twin first (`PodCharge` for a gauge).
+- **A progress cue climbs a whole tone a step on one take** (12%, the pod's): 6% over a rolled bag was "not advancing" ("Pitch runs").
+- **No cue for what the game already voices**: a crush is an overkill, so the kills' own overkill and mass-kill sounds
+  play; the crush and pancake cues were dropped. Lay those shared sounds in the review's bed.
+
+- **Rounds built beside each other write each other's claims into their checks**, and a check that refuses any name
+  another review mentions then refuses its own half: skip the other rounds' claim lists (`shipped_check.py`'s
+  `BESIDE`), keep their round scripts.
+- **A family loaded by number is invisible to a text search** (`load("Mecha FOOTSTEP", (21, 22))`): refuse every
+  (family, numbers) pair another review loads (`NUMBERED`), or every file the earlier rounds decode
+  (`Review/Siege/event_used.json`).
+- **A refusal pattern matches the file's name, not its folders**: "splat" refused all of zapsplat and the folder
+  `Cartoon Splat and Squelch`.
+- **A loop left where its thing was dies with it**: the hum stays where the press hovered, so it stopped dead 240 studs
+  under the lifting press; it fades over the lift-off now (`crusherShow`'s `humFade`).
+
+### The Boulder Run (`Review/BoulderRun/`, round 1 out)
+
+- **A thing that travels is heard from a camera that travels with it**: the film prints its camera (CAM) and the
+  boulder's middle (POS), and `film_mix.py` pans each cue from that frame's camera and carries the roll's loop on the
+  boulder.
+- **A cue that leads into a beat the server times is cut to end on it, and started late for a player who comes in**
+  (`boulderRunShow.Crack` sets `TimePosition` to `TimeLength` less the seconds left).
+- **The stone elemental is spent** (the Gargoyle, the Lich, the T-Rex, the Cursed Totem): a rock creature now speaks
+  with Fusehive's fire or lava elemental.
+
+### The Boulder Run's mark (`Review/BoulderMark/`, 15 takes shipped)
+
+- **Sources are taken for how they sound** (the user, 2026-12-12: "Just use the sounds from the assets folder of the
+  hdd disk. If you need to use the same ones as other things so it sounds good then go on"): no library-wide check
+  before a round. An hour spent listing every file the event rounds decode and classifying 33k files against them
+  was stopped. Prefer an unused family when it is as good; name the shared ones in the README.
+- **A cue cut to end on a beat rings past it**: the flight's whoosh is started `TimeLength - (flight + FLY_TAIL)` in,
+  so its loudest lands on the landing and its 0.15 s tail falls under the slam.
+- **Measure a quiet pulse against the event it plays in**: the beat at -19 sat a median 2.8 dB under the gun and the
+  roll at its beats (the film's own bed); -16 for the round.
+- **The ear names a bag's odd take; a measure only finds the nearest replacement**: asked to fix the beat's b take 3
+  and a take 4, a spectrum and decay distance agreed on b's but ranked a's take 2 furthest. Replace the take the user
+  names, with the nearest material the measure finds. Four of five moments shipped as d.
+
+### The Boulder Run's slam and stun (`Review/BoulderSlam/`, 10 takes shipped: every round 2 h)
+
+- **A new cue the game already calls falls back to its stand-in until it is in the bank** (`boulderRunShow`'s `play`
+  returns whether the cue is there): wiring the slam's own name first would have left the slam silent until its
+  upload, the silent-hook trap of the event calls.
+- **A loop that lasts as long as a state** (the stun, 1.8 to 3.2 s) is a seamless 4 s loop started with the state's
+  word and faded over 0.25 s at its end, never a one-shot cut short.
+- **"Not impactful" for a creature's moments means cinematic weight**: round 1's sparkle, simmer, tyre skid and short
+  whoosh were sent back; round 2's booms, risers, braams and the thing's own shipped cues (its roll slowed for the
+  stun, its roar built for the wake, its rise in the launch), 2 dB louder, were taken whole. A slam asked "like" the
+  event machines' blows took their shipped cues with the creature's stone and cry under them.
+- **A wind-up the server times is shaped to peak on its beat whatever its source does** (`rev_shape`: swelling from 24
+  dB under to its top at 0.75 s, falling 30 dB over 0.35 s), and kept out of the end-of-take fade, which would fade its
+  peak away.
+
+### The Crystal Siege (`Review/Siege/`, 21 cues shipped)
+
+- **Every event machine is one make**: "The tech on the siege is the same one as the upgrades pod, crusher, hot
+  potato, gem driller, etc. so the sounds should and can be the similar." Its machine moments' a was the pod's or the
+  drill's shipped cue, b it slowed, c new, d b with c under: d won every one. Offer the make's shipped cues in every
+  machine round, the Hot Potato's and the Crusher's with the pod's and the drill's.
+- **A crystal's hurt is the crystal breaking**, a little more each pulse: an energy loop's swell and a mecha thump read
+  "cartoonish, like bubbles, not really like crystals", and a warning beep or an electric fault (even the make's own
+  beep) "shouldn't be like a crystal being broken? Why it is like beeps?". The thing's own material first, even for a
+  warning.
+- **A layer refused in its own row is refused in every merge holding it** ("a is bad ... I don't like a on them"): the
+  next round replaces it in the merges too.
+- **A turret's shots are a gun's**: its held trigger at -17.5, the mounted one's on Focus, every other turret's on Crowd as
+  an ally's (`WeaponController.ShowShot`'s `isAlly`). Four guns through the scene pool on Focus would stand level with
+  the player's own and duck the crowd for the whole siege.
+- A gun that is no player's is fetched with its place (`warmAssets`' `PLACES.Game.Fetched`): no loadout warms it.
+- **"Ends in a snap" is a late transient in a layer, found layer by layer**: a fade only turns down what a cut keeps.
+  The mount's bolt held its forward slam after the pull and its power-up a tick 0.3 s past its peak; both left at
+  -20 to -40 dB were heard as a snap in every merge holding them. Before a round goes out, list each take's rises past
+  its body (`Review/Siege/make_round4.py`'s check: 6 dB within 6 ms, above -50 dB) and cut a recording before its next
+  event, never after.
+
+### Each event's start call (`Review/EventStart/`, 5 calls shipped: every d)
+
+- **An event's start is called flat, to everybody** (the user, 2026-12-11: "the 'anyone near enough' is not good, it
+  should be all, like in the ui sounds, not in the world"): one call per event, `PlayFlatNamed` on Effects (Focus, so it
+  ducks the crowd), with its banner or panel, at the meteor shower's -13. The event's own sounds in the world stay where
+  they happen; the call is what tells a player across the map that something started. A new event gets its call in its
+  first round.
+- **A hook with nothing in the bank is a silent event**: the Gold and Gem Zombies' `Arrive` was wired and never picked,
+  and the user read it as "no sound or too low". List the hooks still empty when a round ships.
+- **A call is judged over a fight**, not over silence: the round's cuts lay the player's AK, hits and kills under each
+  call, the crowd ducked as `DUCK` does.
+
+### The Hot Potato (`Review/Potato/`, 11 cues shipped in three rounds)
+
+- **The juiced version won again** (six of eleven outright; the other five sent back for one layer or one fault).
+- **The event machines may share sources** (the user, 2026-12-12: the pod, the drill and the Crusher "are the same
+  technology so its common that it uses the same sounds", and the bomb is one of them): section 8's "never borrow a
+  shipped source" does not hold between them. Say which cue a shared source comes from.
+- **A small cue's candidates can sound cheap**: the puff's recorded foley (a vape, a balloon, an air duster) was "bad
+  quality" twice. A small cue starts from designed sources like any other.
+- **No slide whistles, even for a party bomb**: the falling-bomb whistle and a rising whistle were "cartoonish" (the
+  fall's a, the warning's c). Section 2's no-comedy rule holds for an event's toy.
+- **A bomb is solid**: a hollow can or cup landing on a head "is like if the bomb is hollow and it's not". A solid thing
+  lands short, dense and dark, its ring cut off.
+- **A blast cut short reads as low quality**: round 1's were cut to 1.3-2.4 s and were "not impactful". A payoff keeps
+  its sources' whole tails, layers a crack, a body and a deep tail, and plays louder (the meteor's rule).
+- **A take faded fast where it is cut ends in a snap** ("it cuts so soon"): let every take die away on its own.
+- **The source check reads whole stems only**: names another round loads by part (`load("air duster", (1, 2, 3, 4))`)
+  passed as open, and three shipped sources slipped into round 1. `Review/Potato/shipped_check.py` refuses every
+  partial name another round loads (only its numbered takes when numbers follow it): use it, or newer.
+
+### The wave's clear (`Review/WaveDone/`, z shipped in four rounds)
+
+- **"Completed" is pitch, not noise**: an energy blast with a magic climb over it was "a smoke bomb with some little
+  sounds", however its brightness climbed. A chord has to land and resolve.
+- **Serious, not cute**: a plucked collect chord, a party popper and a crowd cheer were "too cartoonish - childish".
+  The pick: a heroic chord blooming out of a heavy metal impact (Skyward Hero, a pack no round had opened).
+- **A sent-back moment comes back wide**: "If you only give me two sounds and two remixes we will be here all day, give
+  me actual options." Rounds 3 and 4 had 27 families, each its own chord on its own impact; z came from them.
+- **A shipped cue's clicks come out by its own round's code**: `Review/Vignette/make_round2.py` rebuilds the old cue
+  bit for bit, so dropping its button and switch layers was exact (round 4's Z1 to Z4).
+- **It greets a clear field only**: `Rounds.Cleared`'s `isAllKilled` (no round left open), never a wave cleared under
+  a skipped one still pouring in, never the boss's way filling.
 
 ### Sources
 

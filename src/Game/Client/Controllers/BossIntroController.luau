@@ -16,16 +16,21 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CutsceneController = require(script.Parent.CutsceneController)
 local EnemiesController = require(script.Parent.EnemiesController)
+local MatchController = require(script.Parent.MatchController)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
 local clearView = require(script.Parent.Parent.Utils.clearView)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local spiderSounds = require(script.Parent.Parent.Utils.spiderSounds)
+local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
+local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -316,6 +321,9 @@ local BossIntroController = {}
 BossIntroController.IsPlaying = source(false)
 
 local playing: TPlaying? = nil
+-- The boss round and map the next boss was last looked up for (warmNextBoss).
+local warmedRound = 0
+local warmedMap = ""
 -- What the overlay draws: the bars in (0 to 1), the black (0 to 1), the white flash, the title's time since it came
 -- in (negative before), the boss's name and subtitle.
 local bars = source(0)
@@ -390,6 +398,13 @@ local floorUnder = trexFx.FloorUnder
 
 -- A bone's world frame, looked up once (the hunt reads the head every frame).
 local function boneFrame(intro: TPlaying, name: string): CFrame?
+	-- A spider blade's point (`Tip1_L`) is a spot on its blade's bone, not a bone (spiderLegs.BladePoint).
+	local blade, at = spiderLegs.BladePoint(name)
+	if blade and at then
+		local tarsus = boneFrame(intro, blade)
+		local body = EnemiesController.GetModel(intro.InstanceId)
+		return if tarsus and body then tarsus * CFrame.new(at * body:GetScale()) else nil
+	end
 	local found = intro.Bones[name]
 	if not found then
 		local model = EnemiesController.GetModel(intro.InstanceId)
@@ -1201,6 +1216,18 @@ CutsceneController.OnSkipped:Connect(function()
 	intro.SkippedAt = os.clock()
 end)
 
+-- The next boss's sounds are fetched a wave or more before it comes, so its intro's first cues land on their beats.
+-- The boss round is the one HudController's NEXT BOSS strip names.
+local function warmNextBoss()
+	local round = if MatchController.BossWayRound > 0 then MatchController.BossWayRound else RoundCore.BOSS_EVERY
+	local mapName = MatchController.MapName
+	if round == warmedRound and mapName == warmedMap then return end
+	warmedRound = round
+	warmedMap = mapName
+	local boss = RoundCore.GetBoss(round, mapName, ENEMIES, EnemiesCore.HasModel)
+	if boss then warmAssets.Boss(boss.Id) end
+end
+
 -- After the hand back: the black lifts off the player's own view and the bars slide away.
 local function stepAfter()
 	if not isOverlayUp() then return end
@@ -1219,6 +1246,8 @@ end
 BossIntroController.OnStart = function()
 	vide.mount(overlay, LocalPlayer:WaitForChild("PlayerGui"))
 	RunService.PreRender:Connect(stepAfter)
+	MatchController.OnChanged:Connect(warmNextBoss)
+	warmNextBoss()
 end
 
 return Ignis.Register(BossIntroController)

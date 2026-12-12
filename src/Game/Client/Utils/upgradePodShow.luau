@@ -6,7 +6,10 @@
 -- (upgradeCard, on SurfaceGuis) and the reroll die coming up out of its bays, sinking and rising again for the next
 -- hand, spinning for a redeal, a card taken flying into its taker (upgradeFx) or an orb to a teammate, the marker over
 -- it, and its shutting and lift-off on its fire. Its prompts are made here; what pressing one does is the
--- controller's. While it is hot its cards show one rarity higher (UpgradesCore.RarityAt), as the server gives them.
+-- controller's. Each card out turns on a spring toward this player (so the ones to the sides are read too) and pops
+-- toward them when its prompt is up. While it is hot its cards show one rarity higher (UpgradesCore.RarityAt), as the
+-- server gives them, and it shows: flames up its corners, its glow on the floor, a warmed hull, each card's HOT tag,
+-- fuse, glow and embers, a tick and flare on each of its last seconds, and as it cools each card doused in turn.
 --
 -- What the world round it does (the camera, the pad, the prompts' look, the bodies it flies to) comes through Context,
 -- which the controller fills and a film fakes.
@@ -14,12 +17,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
+local fallLean = require(script.Parent.fallLean)
 local meteorFx = require(script.Parent.meteorFx)
 local upgradeCard = require(script.Parent.upgradeCard)
 local upgradeFx = require(script.Parent.upgradeFx)
 local upgradePodFx = require(script.Parent.upgradePodFx)
 local upgradePodPieces = require(script.Parent.upgradePodPieces)
 local diceFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.diceFx)
+local domeFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.domeFx)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -75,17 +80,21 @@ local Tune = table.freeze({
 	SHAKE_ROUGHNESS = 0.4,
 	PUNCH_NEAR = 45,
 	-- Its power: a level of its strips every POWER_STEP seconds from POWER_FROM after it lands, full (the flash, the
-	-- ring and the beacon) at POWER_FULL.
+	-- ring, the beacon popping up on a spring and the dome rising) at POWER_FULL (UpgradesCore.POD_DOME_SECONDS).
 	POWER_FROM = 0.55,
 	POWER_STEP = 0.17,
-	POWER_FULL = 1.35,
+	POWER_FULL = UpgradesCore.POD_DOME_SECONDS,
+	-- Its beacon pops up on a damped spring (film.py's curve), still after BEACON_SETTLE.
+	BEACON_HZ = 3.2,
+	BEACON_DAMP = 0.38,
+	BEACON_SETTLE = 1.6,
 	-- Its doors fall open DOOR_EARLY before the server opens it (so the first card is up as picks open), one after
 	-- another DOOR_STAGGER apart, each taking DOOR_FALL to slam down and bouncing BOUNCE of the way back. Shut over
 	-- CLOSE_SECONDS.
 	DOOR_EARLY = 0.5,
 	DOOR_STAGGER = 0.1,
 	DOOR_FALL = 0.34,
-	BOUNCE = 0.08,
+	BOUNCE = 0.07,
 	CLOSE_SECONDS = 0.32,
 	-- An item comes up RISE_AFTER its door is down on a spring (RISE_RATE, RISE_FREQUENCY: a little overshoot), a card
 	-- face down, turning over and sweeping RISE_SWEEP rad on round into place, and sinks back over SINK_SECONDS (turning
@@ -129,15 +138,55 @@ local Tune = table.freeze({
 	-- Its prompts: within this reach of a face (a little short of the server's), held this long.
 	PROMPT_REACH = 6.5,
 	PROMPT_HOLD = 0.25,
+	-- Its standing loop (PodHum) fades in over HUM_FADE_IN when power turns on and out over HUM_FADE_OUT on lift-off.
+	HUM_FADE_IN = 0.5,
+	HUM_FADE_OUT = 0.45,
+	-- A card out turns toward this player on a spring (TURN_HZ, TURN_DAMP: a little overshoot), at most TURN_MAX rad,
+	-- less as they go round behind it (full to TURN_FADE_FROM off its face, none past TURN_FADE_TO), sliding SLIDE studs
+	-- toward them and PUSH out from the pod as it turns, clear of the corner fins.
+	TURN_MAX = math.rad(58),
+	TURN_FADE_FROM = math.rad(135),
+	TURN_FADE_TO = math.rad(170),
+	TURN_HZ = 1.4,
+	TURN_DAMP = 0.55,
+	SLIDE = 0.9,
+	PUSH = 1,
+	-- Its prompt up, it pops POP_OUT studs toward its player and POP_UP up, on a springier spring.
+	POP_HZ = 2.6,
+	POP_DAMP = 0.4,
+	POP_OUT = 0.75,
+	POP_UP = 0.25,
+	-- Its heat's last HOT_TICKS seconds each tick and flare, the tick rising TICK_RISE a second.
+	HOT_TICKS = 3,
+	TICK_RISE = 0.15,
+	-- Cooling, each card is doused QUENCH_STAGGER after the last: it drops QUENCH_DIP studs, droops QUENCH_TIP rad and
+	-- shudders QUENCH_SHAKE studs, settling over QUENCH_SECONDS.
+	QUENCH_STAGGER = 0.09,
+	QUENCH_DIP = 0.55,
+	QUENCH_TIP = 0.22,
+	QUENCH_SHAKE = 0.12,
+	QUENCH_FREQUENCY = 13,
+	QUENCH_DECAY = 6,
+	QUENCH_SECONDS = 0.8,
 })
 
 -- How far a redeal's spin has turned (rad) as its back is to the eye on its last turn.
 local SPIN_SWAP = (Tune.SPIN_TURNS - 0.5) * 2 * math.pi
+-- The beacon spring's decay rate, its damped angular frequency and its sine's weight.
+local BEACON_DECAY = Tune.BEACON_DAMP * 2 * math.pi * Tune.BEACON_HZ
+local BEACON_RING = 2 * math.pi * Tune.BEACON_HZ * math.sqrt(1 - Tune.BEACON_DAMP * Tune.BEACON_DAMP)
+local BEACON_SINE = BEACON_DECAY / BEACON_RING
+-- The turn's and the pop's springs, as stiffness and damping.
+local TURN_STIFFNESS = (2 * math.pi * Tune.TURN_HZ) ^ 2
+local TURN_DAMPING = 2 * Tune.TURN_DAMP * 2 * math.pi * Tune.TURN_HZ
+local POP_STIFFNESS = (2 * math.pi * Tune.POP_HZ) ^ 2
+local POP_DAMPING = 2 * Tune.POP_DAMP * 2 * math.pi * Tune.POP_HZ
+-- The heat on a card in steps of a fuse's px or so (a SurfaceGui lays out again on each write).
+local HEAT_STEPS = 300
 
--- Its cues, each a clip or a bag of takes, silent until it is there: the meteor shower's fall and landing, the hunt's
--- chest for its doors, the spitter's hiss for its steam, the cards' own (UI.UpgradePick) for what is this player's.
+-- Its cues under Sounds.Events (PodWarn, PodFall, PodLand, PodCharge, PodPowerOn, PodHum, PodUnlatch, PodDoorSlam,
+-- PodCardFly, PodCool, PodDoorClose, PodLiftOff), plus the cards' own (UI.UpgradePick) and body level-up (Upgrades).
 local EVENT_SOUNDS = "Events"
-local HISS_SOUNDS = "Abilities"
 local SOUNDS = "UI.UpgradePick"
 local BODY_SOUNDS = "Upgrades"
 local REVEAL_SOUNDS = table.freeze({
@@ -176,16 +225,41 @@ export type TFace = {
 	IsUp: boolean,
 	-- The share out it was last drawn at, for a sink from where it is.
 	Out: number,
+	-- Its turn toward this player (rad) and the pop of its prompt being up (0 to 1), each with its spring's speed.
+	Turn: number,
+	TurnSpeed: number,
+	Pop: number,
+	PopSpeed: number,
+	-- When it is doused as its pod cools (podClock), and whether it has been; what its card throws while hot.
+	QuenchAt: number?,
+	IsQuenched: boolean,
+	HeatKit: upgradePodFx.TCardHeat?,
 }
 
 -- An orb on its way to its taker (nil: this player).
 type TFlight = { Orb: upgradePodFx.TOrb, From: Vector3, Player: Player?, At: number, Rarity: number, Color: Color3 }
 
+-- Its standing loop (PodHum): the looped Sound PlayWorldNamed put on an Attachment at its middle, its bank Volume,
+-- the podClock it started at, once fading out when that began, and the Volume last written.
+type THum = {
+	Sound: Sound,
+	Volume: number,
+	StartedAt: number,
+	FadeFrom: number?,
+	Written: number,
+}
+
 type TShown = {
 	At: Vector3,
 	Yaw: number,
 	LandsAt: number,
+	-- Game seconds from its landing to this player's picks cooling (their walk to it counted) and to the rest being
+	-- picked, as the server said.
+	HotSeconds: number,
+	Seconds: number,
 	Way: Vector3,
+	-- Leaned along its fall (fallLean).
+	Lean: CFrame,
 	IsLanded: boolean,
 	LandedAt: number,
 	ShockAt: number,
@@ -195,7 +269,14 @@ type TShown = {
 	CarrierOffAt: number?,
 	Lit: number,
 	IsPowered: boolean,
+	PoweredAt: number?,
+	Dome: domeFx.TDome?,
+	Hum: THum?,
 	IsHot: boolean,
+	-- The whole seconds of heat left at its last tick.
+	HotTick: number,
+	-- Its runner's frame once down: at its foot, square to its faces (so its roof vents stand over its hoods).
+	FootFrame: CFrame,
 	-- podClock it was told to go, and whether its lift-off has begun.
 	GoneAt: number?,
 	IsLifting: boolean,
@@ -215,6 +296,7 @@ local podClock = 0
 local frameDt = 0
 -- Where the strips' sparks fly as a level lights, refilled each time.
 local reusableSpots: { Vector3 } = {}
+local random = Random.new()
 
 -- What the world round it does, filled by its owner: the camera's shake and lens punch, the pad's rumble, a prompt drawn
 -- in the house look by name with a picture (an EIcons name), and the root of a player's body (nil: this player's).
@@ -229,12 +311,14 @@ upgradePodShow.Context = {
 }
 local Context = upgradePodShow.Context
 
--- Its marker over it: what it hangs on, the hands it holds for this player, and the seconds hot or left.
+-- Its marker over it: what it hangs on, the hands it holds for this player, the seconds hot or left, and the punch of
+-- each of the heat's last seconds (1 as one goes, falling to 0 by the next).
 upgradePodShow.Marker = {
 	Adornee = source(nil :: BasePart?),
 	Owed = source(0),
 	IsHot = source(false),
 	Seconds = source(0),
+	Punch = source(0),
 }
 local marker = upgradePodShow.Marker
 
@@ -243,6 +327,56 @@ upgradePodShow.Faces = faces
 
 local function play(group: string, name: string, at: Vector3)
 	SoundsCore.PlayWorldNamed(group, name, at)
+end
+
+-- A looped Sound never fires Ended: dropping its loop destroys the Attachment PlayWorldNamed put it on.
+local function dropHum(current: TShown)
+	local hum = current.Hum
+	if not hum then return end
+	current.Hum = nil
+	local host: Instance = hum.Sound.Parent or hum.Sound
+	host:Destroy()
+end
+
+local function stopHum(current: TShown)
+	local hum = current.Hum
+	if not hum or hum.FadeFrom then return end
+	hum.FadeFrom = podClock
+end
+
+local function startHum(current: TShown)
+	dropHum(current)
+	local _, sound = SoundsCore.PlayWorldNamed(EVENT_SOUNDS, "PodHum", current.At + UP * 4)
+	if not sound then return end
+	current.Hum = {
+		Sound = sound,
+		Volume = sound.Volume,
+		StartedAt = podClock,
+		FadeFrom = nil,
+		Written = 0,
+	}
+	sound.Volume = 0
+	if sound.TimeLength > 0 then sound.TimePosition = random:NextNumber(0, sound.TimeLength) end
+end
+
+local function stepHum(current: TShown)
+	local hum = current.Hum
+	if not hum then return end
+	local fadeFrom = hum.FadeFrom
+	local share = if fadeFrom
+		then 1 - (podClock - fadeFrom) / Tune.HUM_FADE_OUT
+		else math.min((podClock - hum.StartedAt) / Tune.HUM_FADE_IN, 1)
+	-- Only a fade out ends it: fading in, its first frame's share is 0 too.
+	if fadeFrom and share <= 0 then
+		dropHum(current)
+		return
+	end
+
+	local volume = hum.Volume * share
+	if volume ~= hum.Written then
+		hum.Written = volume
+		hum.Sound.Volume = volume
+	end
 end
 
 -- The view's answer to something at `at`, by how near the camera is.
@@ -264,7 +398,7 @@ end
 
 -- The rarity `card` shows and gives now.
 local function rarityOf(current: TShown?, card: TCard): number
-	return if current then UpgradesCore.RarityAt(card.Rarity, ageOf(current)) else card.Rarity
+	return if current then UpgradesCore.RarityAt(card.Rarity, ageOf(current), current.HotSeconds) else card.Rarity
 end
 
 -- ============================== Faces
@@ -368,6 +502,8 @@ function upgradePodShow.Fly(player: Player?, index: number, rarity: number, isAu
 	local made = pod
 	if not made then return end
 	local face = faces[index]
+	local _, middle = upgradePodPieces.FaceAt(made, math.clamp(index, 1, FACES))
+	play(EVENT_SOUNDS, "PodCardFly", middle)
 	if player == nil and not isAuto and face and not face.FlyAt then
 		face.Prompt.Enabled = false
 		face.FlyAt = podClock
@@ -378,7 +514,6 @@ function upgradePodShow.Fly(player: Player?, index: number, rarity: number, isAu
 	end
 
 	local color = upgradeCard.RarityColor(rarity)
-	local _, middle = upgradePodPieces.FaceAt(made, math.clamp(index, 1, FACES))
 	table.insert(flights, {
 		Orb = upgradePodFx.NewOrb(color),
 		From = middle,
@@ -411,7 +546,13 @@ local function podOf(): (upgradePodPieces.TPod, upgradePodFx.TRunner)
 		made = upgradePodPieces.New(upgradeCard.CANVAS, cupDie())
 		pod = made
 		for _, face in faces do
-			face.Prompt.Parent = made.Faces[face.Index].PromptAt
+			local drawn = made.Faces[face.Index]
+			face.Prompt.Parent = drawn.PromptAt
+			if face.Sources then
+				-- Its top edge: the card's drawn half height, of the part sized to the whole canvas.
+				local top = drawn.ItemSize.Y * upgradeCard.SIZE.Y / upgradeCard.CANVAS.Y / 2
+				face.HeatKit = upgradePodFx.NewCardHeat(drawn.Item, top)
+			end
 		end
 		marker.Adornee(made.Beacon)
 	end
@@ -440,9 +581,16 @@ local function resetFaces()
 		end
 		face.IsUp = false
 		face.Out = 0
+		face.Turn, face.TurnSpeed, face.Pop, face.PopSpeed = 0, 0, 0, 0
+		face.QuenchAt = nil
+		face.IsQuenched = false
 		face.Prompt.Enabled = false
+		if face.HeatKit then upgradePodFx.CardHeat(face.HeatKit, 0) end
 		local sources = face.Sources
-		if sources then sources.IsShown(false) end
+		if sources then
+			sources.IsShown(false)
+			sources.Heat(0)
+		end
 	end
 end
 
@@ -453,6 +601,8 @@ function upgradePodShow.Drop()
 	shown = nil
 	if current.Warning then upgradePodFx.FreeWarning(current.Warning) end
 	if current.Carrier then meteorFx.FreeCarrier(current.Carrier) end
+	if current.Dome then domeFx.Drop(current.Dome) end
+	dropHum(current)
 	local made, madeRunner = pod, runner
 	if made then made.Model.Parent = nil end
 	if madeRunner then upgradePodFx.Run(madeRunner, CFrame.new(0, -500, 0), false, 0) end
@@ -460,8 +610,26 @@ function upgradePodShow.Drop()
 	marker.Owed(0)
 end
 
--- The pod called down at `at`, landing `seconds` from now (negative: it is down already, for a player who came in).
-function upgradePodShow.Call(at: Vector3, yaw: number, seconds: number)
+-- How many strip levels are lit `age` seconds after it lands.
+local function litLevel(age: number): number
+	return math.clamp(math.floor((age - Tune.POWER_FROM) / Tune.POWER_STEP) + 1, 0, 4)
+end
+
+-- Its dome, quiet when it stands already for a player who came in.
+local function raiseDome(current: TShown, isQuietStart: boolean)
+	current.Dome = domeFx.New({
+		Key = "UpgradePod",
+		At = current.At,
+		Radius = UpgradesCore.POD_DOME_RADIUS,
+		Color = upgradePodPieces.Palette.Gold,
+		IsQuietStart = isQuietStart,
+	})
+end
+
+-- The pod called down at `at`, landing `seconds` from now (negative: it is down already, for a player who came in),
+-- this player's picks hot for `hotSeconds` from its landing (their walk to it counted) and the rest picked
+-- `podSeconds` from it.
+function upgradePodShow.Call(at: Vector3, yaw: number, seconds: number, hotSeconds: number, podSeconds: number)
 	-- Its faces are reset by the drop (or never used).
 	upgradePodShow.Drop()
 	local made = podOf()
@@ -470,11 +638,17 @@ function upgradePodShow.Call(at: Vector3, yaw: number, seconds: number)
 	local elevation = math.rad(Tune.ELEVATION)
 	local way =
 		Vector3.new(math.cos(back) * math.cos(elevation), math.sin(elevation), math.sin(back) * math.cos(elevation))
+	for _, face in faces do
+		if face.Sources then face.Sources.HotSeconds(hotSeconds) end
+	end
 	local current: TShown = {
 		At = at,
 		Yaw = yaw,
 		LandsAt = TimeCore.GameClock + seconds,
+		HotSeconds = hotSeconds,
+		Seconds = podSeconds,
 		Way = way,
+		Lean = fallLean(way),
 		IsLanded = seconds < -0.3,
 		LandedAt = podClock + math.min(seconds, 0),
 		ShockAt = -math.huge,
@@ -482,16 +656,28 @@ function upgradePodShow.Call(at: Vector3, yaw: number, seconds: number)
 		Warning = if seconds > 0 then upgradePodFx.NewWarning(Tune.ZONE_RADIUS) else nil,
 		Carrier = nil,
 		CarrierOffAt = nil,
-		Lit = 0,
+		-- A beat already past for a player who came in (its strips lit, its heat gone) is not played again.
+		Lit = litLevel(-seconds),
 		IsPowered = seconds < -Tune.POWER_FULL,
-		IsHot = true,
+		PoweredAt = if seconds < -Tune.POWER_FULL then podClock + seconds + Tune.POWER_FULL else nil,
+		Dome = nil,
+		Hum = nil,
+		IsHot = -seconds < hotSeconds,
+		HotTick = math.ceil(hotSeconds + seconds),
+		FootFrame = CFrame.lookAt(at + UP * 0.6, at + UP * 0.6 + Vector3.new(math.cos(yaw), 0, math.sin(yaw))),
 		GoneAt = nil,
 		IsLifting = false,
 	}
 	shown = current
+	if current.IsPowered then
+		raiseDome(current, true)
+		startHum(current)
+	end
 	upgradePodPieces.ShowShield(made, not current.IsLanded)
 	upgradePodPieces.Heat(made, 1)
+	upgradePodPieces.NozzleHeat(made, 0)
 	upgradePodPieces.Power(made, if current.IsPowered then 4 else 0, if current.IsPowered then 1 else 0)
+	upgradePodPieces.BeaconLift(made, if current.IsPowered then upgradePodPieces.BEACON_LIFT else 0)
 	for index = 1, FACES do
 		upgradePodPieces.Door(made, index, 0)
 		upgradePodPieces.ItemReset(made, index)
@@ -500,7 +686,7 @@ function upgradePodShow.Call(at: Vector3, yaw: number, seconds: number)
 	-- Out of sight until its fall is shown.
 	upgradePodPieces.Place(made, at - UP * 500, yaw)
 	made.Model.Parent = upgradePodFx.Folder()
-	if seconds > 0 then play(EVENT_SOUNDS, "MeteorWarn", at) end
+	if seconds > 0 then SoundsCore.PlayFlatNamed(EVENT_SOUNDS, "PodWarn") end
 end
 
 -- Puts this player out of its foot if they stand where it lands: its body is solid.
@@ -525,8 +711,7 @@ local function land(current: TShown, made: upgradePodPieces.TPod)
 	upgradePodPieces.ShowShield(made, false)
 	meteorFx.Land(current.At, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
 	upgradePodFx.Land(current.At)
-	play(EVENT_SOUNDS, "MeteorLand", current.At)
-	play(HISS_SOUNDS, "SpitterHiss", current.At)
+	play(EVENT_SOUNDS, "PodLand", current.At)
 	feel(current.At, Tune.LAND_SHAKE, Tune.LAND_SHAKE_SECONDS, Tune.LAND_PUNCH, Tune.LAND_PUNCH_SECONDS)
 	clearFoot(current.At)
 end
@@ -551,10 +736,7 @@ local function stepFall(current: TShown, made: upgradePodPieces.TPod, madeRunner
 	local share = left / Tune.FALL_SHOWN
 	local way = current.Way
 	local at = current.At + way * Tune.FALL_LENGTH * share
-	local axis = UP:Cross(way)
-	local tilt = if axis.Magnitude > 1e-3
-		then CFrame.fromAxisAngle(axis.Unit, math.acos(math.clamp(UP:Dot(way), -1, 1)))
-		else CFrame.identity
+	local tilt = current.Lean
 	local look = Vector3.new(math.cos(current.Yaw), 0, math.sin(current.Yaw))
 	local base = CFrame.lookAt(Vector3.zero, look)
 	local spin = CFrame.Angles(0, Tune.SPIN * 2 * math.pi * share, 0)
@@ -571,12 +753,23 @@ local function stepFall(current: TShown, made: upgradePodPieces.TPod, madeRunner
 	carrier.Part.CFrame = CFrame.new(tip)
 	if not current.IsFallHeard then
 		current.IsFallHeard = true
-		play(EVENT_SOUNDS, "MeteorFall", current.At + way * Tune.FALL_LENGTH * 0.3)
+		play(EVENT_SOUNDS, "PodFall", current.At + way * Tune.FALL_LENGTH * 0.3)
 	end
 	if podClock - current.ShockAt >= Tune.SHOCK_EVERY then
 		current.ShockAt = podClock
 		upgradePodFx.Shock(tip - way * 1.5, way)
 	end
+end
+
+-- It has cooled: a hiss and its vents snuffed, and each card doused in turn (a wave, a beat apart).
+local function cool(current: TShown, madeRunner: upgradePodFx.TRunner)
+	upgradePodFx.Cool(madeRunner, current.At)
+	play(EVENT_SOUNDS, "PodCool", current.At)
+	feel(current.At, 0.6, 0.3, 0, 0)
+	for _, face in faces do
+		if face.Sources then face.QuenchAt = podClock + (face.Index - 1) * Tune.QUENCH_STAGGER end
+	end
+	writePrompts()
 end
 
 -- Down: settling, cooling, powering on.
@@ -604,8 +797,8 @@ local function stepDown(current: TShown, made: upgradePodPieces.TPod, madeRunner
 		if not current.IsLifting then
 			current.IsLifting = true
 			upgradePodFx.Lift(current.At)
-			play(EVENT_SOUNDS, "MeteorFall", current.At)
-			play(HISS_SOUNDS, "SpitterHiss", current.At)
+			play(EVENT_SOUNDS, "PodLiftOff", current.At)
+			stopHum(current)
 			local fire = meteorFx.NewCarrier(nil)
 			if current.Carrier then meteorFx.FreeCarrier(current.Carrier) end
 			current.Carrier = fire
@@ -614,52 +807,76 @@ local function stepDown(current: TShown, made: upgradePodPieces.TPod, madeRunner
 		end
 		lift = 0.5 * Tune.LIFT_ACCEL * t * t + 2 * t
 		rock = 0.03 * math.sin(t * 23)
+		upgradePodPieces.NozzleHeat(made, 1)
 		if current.Carrier then current.Carrier.Part.CFrame = CFrame.new(current.At + UP * (lift - 1)) end
 	end
 	upgradePodPieces.Place(made, current.At + UP * (sink + lift), current.Yaw, CFrame.Angles(rock, 0, rock * 0.5))
 
-	-- Heat: white-hot down to cooled over its hot seconds, a hiss as it goes.
-	local heat = 1 - math.clamp(age / UpgradesCore.POD_HOT_SECONDS, 0, 1)
+	-- Heat: white-hot down to cooled over its hot seconds, a tick and a flare on each of its last, a hiss as it goes and
+	-- each card doused in turn.
+	local heat = 1 - math.clamp(age / current.HotSeconds, 0, 1)
 	upgradePodPieces.Heat(made, heat ^ 0.6)
-	upgradePodFx.Run(madeRunner, CFrame.new(current.At + UP * 0.6), false, if current.IsLifting then 0 else heat)
-	if current.IsHot and heat <= 0 then
-		current.IsHot = false
-		upgradePodFx.Cool(current.At)
-		play(HISS_SOUNDS, "SpitterHiss", current.At)
-		for _, face in faces do
-			local sources = face.Sources
-			if sources and face.Card then
-				sources.Rarity(face.Card.Rarity)
-				sources.Flash(1)
+	upgradePodFx.Run(madeRunner, current.FootFrame, false, if current.IsLifting then 0 else heat)
+	if current.IsHot then
+		local whole = math.ceil(current.HotSeconds - age)
+		if whole < current.HotTick then
+			current.HotTick = whole
+			if whole >= 1 and whole <= Tune.HOT_TICKS and not current.GoneAt then
+				upgradePodFx.Flare(madeRunner)
+				SoundsCore.PlayWorldClimb(
+					EVENT_SOUNDS,
+					"PodCharge",
+					made.Beacon.Position,
+					1 + Tune.TICK_RISE * (Tune.HOT_TICKS - whole)
+				)
 			end
 		end
-		writePrompts()
+	end
+	if current.IsHot and heat <= 0 then
+		current.IsHot = false
+		-- Gone while still hot, it cools in the sky unheard.
+		if not current.GoneAt then cool(current, madeRunner) end
 	end
 
 	-- Power: its strips a level at a time, then the flash.
 	if not current.IsPowered then
-		local level = math.clamp(math.floor((age - Tune.POWER_FROM) / Tune.POWER_STEP) + 1, 0, 4)
+		local level = litLevel(age)
 		if level > current.Lit then
 			current.Lit = level
 			for _, spot in upgradePodPieces.StripSpots(made, level, reusableSpots) do
 				upgradePodFx.Segment(spot)
 			end
-			local _, tick = SoundsCore.PlayWorldNamed(EVENT_SOUNDS, "CrystalTick", reusableSpots[1])
-			if tick then
-				tick.PlaybackSpeed *= 1 + 0.12 * level
-			end
+			SoundsCore.PlayWorldClimb(EVENT_SOUNDS, "PodCharge", reusableSpots[1], 1 + 0.12 * (level - 1))
 		end
 		upgradePodPieces.Power(made, current.Lit, 0)
 		if age >= Tune.POWER_FULL then
 			current.IsPowered = true
+			current.PoweredAt = podClock
 			upgradePodPieces.Power(made, 4, 1)
 			upgradePodFx.PowerOn(made.Beacon.Position, current.At)
-			play(EVENT_SOUNDS, "CrystalGrow", made.Beacon.Position)
+			play(EVENT_SOUNDS, "PodPowerOn", made.Beacon.Position)
+			startHum(current)
+			if not current.Dome then raiseDome(current, false) end
 		end
 	end
+	-- The beacon springs up once power is on, then is left still.
+	local poweredAt = current.PoweredAt
+	if poweredAt then
+		local t = podClock - poweredAt
+		if t < Tune.BEACON_SETTLE then
+			local ring = BEACON_RING * t
+			local sprung = 1 - math.exp(-BEACON_DECAY * t) * (math.cos(ring) + BEACON_SINE * math.sin(ring))
+			upgradePodPieces.BeaconLift(made, upgradePodPieces.BEACON_LIFT * sprung)
+		else
+			upgradePodPieces.BeaconLift(made, upgradePodPieces.BEACON_LIFT)
+			current.PoweredAt = nil
+		end
+	end
+	if current.Dome then domeFx.SetWarning(current.Dome, current.Seconds - age) end
+	stepHum(current)
 end
 
--- One door's share open now.
+-- One door's share open now (film.py's curve: accelerates down, slams and bounces once).
 local function doorShare(face: TFace): number
 	local closeAt = face.DoorCloseAt
 	if closeAt then
@@ -669,9 +886,60 @@ local function doorShare(face: TFace): number
 	local openAt = face.DoorOpenAt
 	if not openAt then return 0 end
 	local u = (podClock - openAt) / Tune.DOOR_FALL
-	if u < 1 then return math.max(u, 0) ^ 2 end
+	if u < 1 then return math.max(u, 0) ^ 2.2 end
 	local b = podClock - openAt - Tune.DOOR_FALL
-	return 1 - Tune.BOUNCE * math.exp(-b * 6) * math.abs(math.sin(b * 14))
+	return 1 - Tune.BOUNCE * math.exp(-7 * b) * math.abs(math.sin(2 * math.pi * 2.6 * b))
+end
+
+-- A card out turned toward this player on its spring, slid toward them and pushed out from the pod as it turns, popped
+-- toward them while its prompt is up, and shuddering down as it is doused: (turn, shift, tip) for upgradePodPieces.Item.
+local function aimCard(made: upgradePodPieces.TPod, face: TFace, out: number): (number, Vector3, number)
+	local root = Context.RootOf(nil)
+	local target = 0
+	if root and face.IsUp and not face.SinkAt then
+		local bearing = upgradePodPieces.Bearing(made, face.Index, root.Position)
+		local behind = (math.abs(bearing) - Tune.TURN_FADE_FROM) / (Tune.TURN_FADE_TO - Tune.TURN_FADE_FROM)
+		target = math.clamp(bearing, -Tune.TURN_MAX, Tune.TURN_MAX) * (1 - math.clamp(behind, 0, 1))
+	end
+	face.TurnSpeed += (TURN_STIFFNESS * (target - face.Turn) - TURN_DAMPING * face.TurnSpeed) * frameDt
+	face.Turn += face.TurnSpeed * frameDt
+	local sources = face.Sources
+	local hover = if sources then sources.Hover() else 0
+	face.PopSpeed += (POP_STIFFNESS * (hover - face.Pop) - POP_DAMPING * face.PopSpeed) * frameDt
+	face.Pop += face.PopSpeed * frameDt
+
+	local dip, shake, tip = 0, 0, 0
+	local t = if face.QuenchAt and face.IsQuenched then podClock - face.QuenchAt else math.huge
+	if t < Tune.QUENCH_SECONDS then
+		local wave = math.exp(-Tune.QUENCH_DECAY * t) * math.sin(Tune.QUENCH_FREQUENCY * t)
+		dip = -Tune.QUENCH_DIP * wave
+		tip = -Tune.QUENCH_TIP * wave
+		shake = Tune.QUENCH_SHAKE * math.exp(-2 * Tune.QUENCH_DECAY * t) * math.sin(70 * t)
+	end
+	local share = math.clamp(out, 0, 1)
+	local turn = face.Turn * share
+	local across, along = math.sin(turn), math.cos(turn)
+	local pop = face.Pop
+	local shift = Vector3.new(
+		-across * (Tune.SLIDE + Tune.POP_OUT * pop) + shake,
+		Tune.POP_UP * pop + dip,
+		-(1 - along) * Tune.PUSH - along * Tune.POP_OUT * pop
+	) * share
+
+	return turn, shift, tip * share
+end
+
+-- Its card doused as its pod cools: its rarity back down with a flash, steam and ash off it and a falling tick.
+local function quench(made: upgradePodPieces.TPod, face: TFace)
+	face.IsQuenched = true
+	local sources, card = face.Sources, face.Card
+	if not sources or not card then return end
+	sources.Rarity(card.Rarity)
+	sources.Flash(1)
+	if not face.IsUp or face.FlyAt then return end
+	if face.HeatKit then upgradePodFx.Quench(face.HeatKit) end
+	local _, middle = upgradePodPieces.FaceAt(made, face.Index)
+	SoundsCore.PlayWorldClimb(SOUNDS, "Tick", middle, 0.85 - 0.08 * (face.Index - 1))
 end
 
 -- One face's item: its way out (rise, sink, spin), its flight, its card shown, its tint and its door.
@@ -683,9 +951,11 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 		face.DoorOpenAt = podClock + (index - 1) * Tune.DOOR_STAGGER
 		face.DoorCloseAt = nil
 		face.IsSlammed = false
+		if index == 1 then play(EVENT_SOUNDS, "PodUnlatch", current.At + UP * 3) end
 	elseif not wantsOpen and face.DoorOpenAt and not face.DoorCloseAt and not face.IsUp and not face.RiseAt then
 		face.DoorFrom = doorShare(face)
 		face.DoorCloseAt = podClock
+		if index == 1 then play(EVENT_SOUNDS, "PodDoorClose", current.At + UP * 3) end
 	end
 	if face.DoorCloseAt and podClock - face.DoorCloseAt >= Tune.CLOSE_SECONDS then
 		face.DoorCloseAt = nil
@@ -697,7 +967,7 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 		face.IsSlammed = true
 		local foot = upgradePodPieces.FaceAt(made, index)
 		upgradePodFx.DoorDown(foot)
-		if index == 1 then play(EVENT_SOUNDS, "HuntChestOpen", current.At) end
+		play(EVENT_SOUNDS, "PodDoorSlam", foot)
 	end
 
 	-- Nothing left for this player: what is up goes back in.
@@ -739,6 +1009,7 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 			end
 			face.RiseAt = nil
 			face.Out = 0
+			face.Turn, face.TurnSpeed, face.Pop, face.PopSpeed = 0, 0, 0, 0
 			face.Card = nil
 			upgradePodPieces.ItemReset(made, index)
 			if sources then sources.IsShown(false) end
@@ -803,7 +1074,7 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 				local rarity = rarityOf(current, face.Card)
 				local _, middle = upgradePodPieces.FaceAt(made, index)
 				upgradePodFx.Reveal(middle, upgradeCard.RarityColor(rarity), rarity)
-				SoundsCore.PlayUINamed(SOUNDS, "Tick", 1 + 0.08 * index)
+				SoundsCore.PlayUIClimb(SOUNDS, "Tick", 1 + 0.08 * index)
 			end
 		end
 		if u >= 1 then face.SpinAt = nil end
@@ -811,16 +1082,30 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 	local bob = Tune.BOB * math.clamp(out, 0, 1) * math.sin(podClock * Tune.BOB_RATE + index * 1.7)
 	if index == DIE_FACE then
 		spin += podClock * Tune.DIE_RATE
+		upgradePodPieces.Item(made, index, out, spin, bob)
 	else
 		-- Coming up, it turns over and sweeps round into place.
 		spin += (math.pi + Tune.RISE_SWEEP) * (1 - math.clamp(out, 0, 1))
+		if face.QuenchAt and not face.IsQuenched and podClock >= face.QuenchAt then quench(made, face) end
+		local turn, shift, tip = aimCard(made, face, out)
+		upgradePodPieces.Item(made, index, out, spin, bob, turn, shift, tip)
 	end
-	upgradePodPieces.Item(made, index, out, spin, bob)
 
-	-- Its card's face, glare and tint.
+	-- Its card's face, glare, heat and tint: its rarity as its face shows it (a card waits for its douse to drop).
 	local card = face.Card
-	local rarity = if card then rarityOf(current, card) else 0
+	local rarity = if card and sources then sources.Rarity() elseif card then rarityOf(current, card) else 0
 	if sources then
+		-- Its heat: the pod's heat left until it is doused (a hair over 0 while its douse waits its turn).
+		local heat = 0
+		if card and not face.IsQuenched and (current.IsHot or face.QuenchAt) then
+			local left = 1 - ageOf(current) / current.HotSeconds
+			heat = math.max(math.round(left * HEAT_STEPS) / HEAT_STEPS, 1 / HEAT_STEPS)
+		end
+		if sources.Heat() ~= heat then sources.Heat(heat) end
+		if face.HeatKit then
+			local isThrowing = heat > 0 and out > 0.4 and not face.SinkAt and math.cos(spin) > 0
+			upgradePodFx.CardHeat(face.HeatKit, if isThrowing then heat else 0)
+		end
 		local isShown = card ~= nil and (out > 0.02 or door > 0.05)
 		sources.IsShown(isShown)
 		-- Its ribbon slaps in as its face first turns out.
@@ -878,6 +1163,7 @@ function upgradePodShow.Step(realDt: number)
 	podClock += dt
 	frameDt = dt
 	upgradePodFx.Step(TimeCore.TimeScale)
+	domeFx.Step(TimeCore.TimeScale)
 	upgradeFx.Step()
 	stepFlights()
 	if askedFace and os.clock() - askedAt > Tune.ASK_TIMEOUT then askedFace = nil end
@@ -899,8 +1185,10 @@ function upgradePodShow.Step(realDt: number)
 	end
 
 	marker.IsHot(current.IsHot)
-	local left = if current.IsHot then UpgradesCore.POD_HOT_SECONDS - age else UpgradesCore.POD_SECONDS - age
+	local left = if current.IsHot then current.HotSeconds - age else current.Seconds - age
 	marker.Seconds(math.max(math.ceil(left), 0))
+	local punch = if current.IsHot and left < Tune.HOT_TICKS then math.round((left % 1) ^ 3 * 20) / 20 else 0
+	if marker.Punch() ~= punch then marker.Punch(punch) end
 	if not current.GoneAt and hand == nil and #flights == 0 then marker.Owed(0) end
 
 	local gone = current.GoneAt
@@ -918,6 +1206,10 @@ function upgradePodShow.Gone()
 		return
 	end
 	current.GoneAt = podClock
+	if current.Dome then
+		domeFx.Burst(current.Dome)
+		current.Dome = nil
+	end
 	upgradePodShow.ClearHand()
 	marker.Owed(0)
 	for _, face in faces do
@@ -959,6 +1251,8 @@ function upgradePodShow.Init(onTriggered: (face: TFace) -> ())
 				Flash = source(0),
 				IsPadHeld = source(false),
 				IsShown = source(false),
+				Heat = source(0),
+				HotSeconds = source(UpgradesCore.HotSeconds(UpgradesCore.HANDS_PER_POD)),
 			}
 		end
 		local face: TFace = {
@@ -980,6 +1274,13 @@ function upgradePodShow.Init(onTriggered: (face: TFace) -> ())
 			FlyOrb = nil,
 			IsUp = false,
 			Out = 0,
+			Turn = 0,
+			TurnSpeed = 0,
+			Pop = 0,
+			PopSpeed = 0,
+			QuenchAt = nil,
+			IsQuenched = false,
+			HeatKit = nil,
 		}
 		faces[index] = face
 		face.Prompt.Triggered:Connect(function()

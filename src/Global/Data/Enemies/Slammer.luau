@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -10,6 +11,8 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "Raises both fists high and pounds the ground, shaking everything around it.",
 	ModelName = "Abomination",
+	IndexIcon = EIcons.EnemySlammer,
+	IndexSilhouette = EIcons.EnemySlammerSilhouette,
 	AnimationSet = "MonsterR6",
 	Sounds = { Group = "Enemies.Troll", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {

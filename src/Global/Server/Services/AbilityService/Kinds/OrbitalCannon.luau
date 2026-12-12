@@ -6,6 +6,7 @@ local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local Field = require(script.Parent.Parent.Field)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
 
@@ -272,13 +273,16 @@ local function stepBeam(beam: TBeam, now: number, dt: number)
 
 	local ability = beam.Ability
 	local origin = root.Position
+	local shelter = if domes.IsAny() then domes.Around(origin) else nil
 	if now >= beam.NextLookAt then
 		beam.NextLookAt = now + Tune.LOOK_SECONDS
-		local prey = findPrey(beam, origin)
+		local prey = if shelter then nil else findPrey(beam, origin)
 		if prey then beam.Aim = prey end
 	end
 
-	local aim = onFloor(AbilitiesCore.ClampAim(origin, beam.Aim, ability.Range))
+	local clamped = AbilitiesCore.ClampAim(origin, beam.Aim, ability.Range)
+	if shelter then clamped = domes.ClipTo(shelter, origin, clamped, 0.5) :: any end
+	local aim = onFloor(clamped)
 	beam.Position = AbilitiesCore.Chase(beam.Position, aim, ability.Speed or 0, dt)
 	if not beam.HasFired then
 		beam.HasFired = true
@@ -312,7 +316,11 @@ function OrbitalCannon.Cast(caster: Types.TCaster, ability: TData.TAbility, aimP
 	local origin = caster.Root.Position
 	local targetSeconds = ability.TargetSeconds or 0
 	local called = AbilitiesCore.ClampAim(origin, aimPoint, ability.Range)
-	local position = onFloor(AbilitiesCore.ClampAim(origin, correctAim(called, ability, targetSeconds), ability.Range))
+	local shelter = if domes.IsAny() then domes.Around(origin) else nil
+	local corrected = if shelter then called else correctAim(called, ability, targetSeconds)
+	local clamped = AbilitiesCore.ClampAim(origin, corrected, ability.Range)
+	if shelter then clamped = domes.ClipTo(shelter, origin, clamped, 0.5) :: any end
+	local position = onFloor(clamped)
 	beams[caster.Player] = {
 		Player = caster.Player,
 		CharacterEntity = caster.CharacterEntity,

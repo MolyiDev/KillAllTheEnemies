@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local CharacterIdsService = require(ServerScriptService.GlobalServer.Services.CharacterIdsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
@@ -41,6 +42,7 @@ local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -106,6 +108,10 @@ type TLoadout = {
 }
 
 local AbilityService = {}
+
+-- (player, ability, isUltimate, root) A cast went out, paid and its kind told: what a cast sets off beside it (a
+-- relic's).
+AbilityService.OnCast = Signal.new()
 
 local loadouts: { [Player]: TLoadout } = {}
 -- Each passive's standing holders this frame, and the records they are written in: both reused.
@@ -458,6 +464,7 @@ ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: 
 	end
 	local caster: Types.TCaster =
 		{ Player = player, CharacterEntity = characterEntity, InstanceId = instanceId, Root = root }
+	if domes.IsAny() then aimPoint = domes.Clip(root.Position, aimPoint, 0.25) :: any end
 	if isOut(player, ability) then
 		if kind.Recast then kind.Recast(caster, ability, aimPoint) end
 		return
@@ -473,6 +480,7 @@ ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: 
 
 	field.Count(player, if ability.Cooldown then "Abilities" else "Ultimates")
 	kind.Cast(caster, ability, aimPoint)
+	AbilityService.OnCast:Fire(player, ability, ability.Cooldown == nil, root)
 end)
 
 -- A fresh character's client learns its class and what its meter holds: both outlive a death. Sent once every client

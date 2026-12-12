@@ -1,5 +1,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- Every new player's first piece, worn from their first visit.
@@ -12,6 +13,7 @@ local data: TData.TEquipment = {
 	Description = "A dented steel helm. Ugly, heavy, and it keeps your head where it belongs.",
 	Stats = { { Stat = "MaxHealth", Value = 20 } },
 	ModelName = "KnightHelmet",
+	Icon = EIcons.LookKnightHelmet,
 	Colors = { "Metal", "Plume", "Trim" },
 	EarlyUnlock = true,
 }

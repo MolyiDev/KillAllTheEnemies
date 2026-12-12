@@ -13,6 +13,7 @@ local DamageNumbersController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DamageNumbersController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
@@ -75,7 +76,6 @@ MatchController.IsEnded = false
 MatchController.Results = nil :: TResults?
 MatchController.Round = 0
 MatchController.IsPreparing = false
-MatchController.IsBossRound = false
 -- TimeCore.GameClock the preparation ends at, and the one the wave being fought can be skipped from.
 MatchController.PrepareEndsAt = 0
 MatchController.SkipOpensAt = 0
@@ -99,7 +99,7 @@ MatchController.BossWayKills = 0
 MatchController.BossWayNeeded = 0
 -- A boss has fallen and its rest is still to come: nothing is skipped until then (Rounds.RestOwed).
 MatchController.IsRestOwed = false
--- os.clock of the last wave done (MarkWaveDone), for the HUD's green edge.
+-- os.clock of the last clear that left no body anywhere (Rounds.Cleared), for the HUD's green edge.
 MatchController.WaveDoneAt = -math.huge
 -- The revive product the results offer, or 0.
 MatchController.ReviveProductId = 0
@@ -120,19 +120,6 @@ MatchController.OnGoldBought = Signal.new()
 -- A run started, the first or one over again (PLAY AGAIN, Studio's loop). Blink's MatchStarted takes one listener,
 -- this one's: everybody else listens here.
 MatchController.OnMatchStarted = Signal.new()
-
--- The newest round MarkWaveDone has greeted.
-local waveDoneRound = 0
-
--- A wave is done for the player: its upgrade cards were dealt, or it was cleared. The cards come on the wave's kill
--- count and the clear when its last body is gone, which a skipped wave can hold back, so whichever comes first
--- greets it (the HUD's green edge and the cue) and the other is not a second greeting.
-function MatchController.MarkWaveDone(round: number)
-	if round <= waveDoneRound then return end
-	waveDoneRound = round
-	MatchController.WaveDoneAt = os.clock()
-	SoundsCore.PlayUINamed("UI", "WaveDone")
-end
 
 function MatchController.VoteStart()
 	ClientNetworkRounds.VoteStart.Fire()
@@ -277,18 +264,17 @@ ServerNetworkGame.Score.On(function(player: Player, classId: number, kills: numb
 	changed()
 end)
 
-ServerNetworkRounds.Preparing.On(function(round: number, seconds: number, isBoss: boolean)
+ServerNetworkRounds.Preparing.On(function(round: number, seconds: number)
 	MatchController.Round = round
 	MatchController.IsPreparing = true
-	MatchController.IsBossRound = isBoss
 	MatchController.PrepareEndsAt = TimeCore.GameClock + seconds
 	MusicController.SetLevel("Tension", 0)
+	-- The countdown is the quiet moment to fetch again what the client has let go of since (warmAssets.Refresh).
+	warmAssets.Refresh()
 	changed()
 end)
 
 ServerNetworkRounds.Started.On(function(round: number, bodies: number, skipInSeconds: number)
-	-- A new run counts its waves from 1 again.
-	if round == 1 then waveDoneRound = 0 end
 	MatchController.Round = round
 	MatchController.IsPreparing = false
 	MatchController.SkipOpensAt = TimeCore.GameClock + skipInSeconds
@@ -304,20 +290,22 @@ ServerNetworkRounds.Remaining.On(function(remaining: number)
 	changed()
 end)
 
+-- The green edge and the cue greet a clear field only: never a wave cleared while one skipped past still pours in.
 -- Only the newest round's clear empties the count: an older one skipped past clears with the newer still open.
-ServerNetworkRounds.Cleared.On(function(round: number)
-	MatchController.MarkWaveDone(round)
+ServerNetworkRounds.Cleared.On(function(round: number, isAllKilled: boolean)
+	if isAllKilled then
+		MatchController.WaveDoneAt = os.clock()
+		SoundsCore.PlayUINamed("UI", "WaveDone")
+	end
 	if round ~= MatchController.Round then return end
 	MatchController.Remaining = 0
 	changed()
 end)
 
--- The way filled is the boss's wave done: no cards greet it (they wait for the boss to fall), the boss does.
 ServerNetworkRounds.BossWay.On(function(round: number, kills: number, needed: number)
 	MatchController.BossWayRound = round
 	MatchController.BossWayKills = kills
 	MatchController.BossWayNeeded = needed
-	if needed > 0 and kills >= needed then MatchController.MarkWaveDone(round) end
 	changed()
 end)
 
@@ -381,6 +369,8 @@ MatchController.OnStart = function()
 	-- loading screen's assets are in, so the first countdown never runs under it.
 	LoadingGate.OnLoaded(function()
 		ClientNetworkGame.GameLoaded.Fire()
+		-- After the screen's own assets, so the join is no slower; the run's first wave is still a countdown away.
+		warmAssets.Place("Game")
 	end)
 	-- The arrival waits for this from everybody (MatchService).
 	LoadingGate.OnLifted(function()

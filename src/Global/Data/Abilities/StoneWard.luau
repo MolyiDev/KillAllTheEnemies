@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,6 +7,7 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.StoneWard,
 	Kind = "StoneWard",
 	Name = "Stone Ward",
+	Icon = EIcons.AbilityStoneWard,
 	Description = "A gargoyle statue crashes down where you aim, smashing the monsters under it out of the way, and stands guard as a wall they have to chew through.",
 	Cost = 30,
 	CostStep = 8,

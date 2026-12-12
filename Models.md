@@ -10,6 +10,9 @@ measured lessons still apply.
   itself** (the user's, 2026-12-10): its builder writes it on every SurfaceAppearance (lune 0.11.2 writes it; never
   by hand into a file), so the instance in Studio shows it. No code in the game sets it. A model of flat colour is no longer finished: a new one is painted
   in pixels from the start, and an old one that changes gets a pixel variant.
+- **One pixel size** (the user's pick, 2026-12-11; section 90): what stands in the world is **8 pixels a stud as the
+  game draws it** (a model the game scales by `s` is painted at `8 x s`), what is held keeps the packs' 20. A model is
+  never given a finer pixel for being big. `python3 tools/pixel_density.py` measures one.
 
 - **Sections 1-6** are Last Wave's (Ballarc's) backpack: a tool with a moving part, worn as an accessory. **Sections
   7-12** are BeACastleLord's zombie family, structures, boss, stronghold and runes: their generators
@@ -503,6 +506,26 @@ with no skin stretched (Animations.md section 18). `Spider/anim/rerig.py` did it
   into the contract and replaces the model of the same name only once the new one is whole. A bone added changes no
   other bone's rest, so every uploaded clip still plays. An inserted model carries its asset's display name: rename it
   before reading its parts.
+- **Since 2026-12-12 the game's rig is the painted, 49-bone cut** (50 with `Victim`; Textures.md, the Spider
+  Queen's sub-heading, has why and what was measured). What differs from the bullets above, which describe
+  `Spider.blend` (still the 70-bone source, never saved by the cut):
+  - **Gone**: the 8 `Tip`, `ThoraxRib1-3`, `AbdomenRib1-2` and the 8 `Metatarsus`; `Tarsus` hangs from `Tibia`, and
+    each cut bone's piece rides its parent. A blade's point is a spot on its `Tarsus`
+    (`Client/Utils/spiderLegs.BladePoint`, asked by the old `Tip1_L` names through the boss code's bone lookups).
+  - **One skinned MeshPart, `Bone`**, wearing a SurfaceAppearance (colour map, glow mask, `Pixelated`): no `Neon`,
+    `Steel`, `Dark` parts and no `SkinJoint`. A rig of one mesh comes in with `Root` already under that mesh (no
+    `RootPart`): `place_build.py` handles both.
+  - **The pipeline**, each step on a copy: `pixel/spider_pixel.py` (lean mesh, paint, the clips an export bakes,
+    the cut) writes `pixel/SpiderPixel.blend`; `export_game.py` its FBXs (checked by `fbx_check.py`); `upload.py
+    --go`; `anim/place_build.py queen` in the Game place; then `tools/studio_copy.py game lobby|afk` for the model
+    and `Animations.Enemies.Spider` (the Lobby's index draws her), and save each place.
+  - **A clip changed in `Spider.blend` or `spider_clips.py` goes through the cut again** before it is exported: the
+    70-bone action is not the game's.
+- **The T-Rex followed the same day** (2026-12-12; Textures.md, the T-Rex's sub-heading): the painted, 26-bone cut
+  (27 with `Victim`; `FootL/R` and `HandL/R` gone, `ToeL/R` hang from the shanks and `ClawL/R` from the forearms) as
+  ONE skinned MeshPart `Bone` under a SurfaceAppearance, no `Neon` part and no `SkinJoint`, still `ScaleTo` 1.25.
+  `TRex/pixel/trex_pixel.py`, `export_game.py`, `fbx_check.py`, `upload.py --go`, then
+  `place_build.py game lobby afk` (it inserts and rebuilds in each place itself) and save each place.
 - **The front coxae sit against the head**: a pose that crosses the front blades holds the coxa's swing back. Check a
   pose against the head by sampling the leg surfaces, not counting vertices.
 
@@ -2905,8 +2928,8 @@ amber, scalloped hems) is taken over whole; its joints are not.
 - **Buried ends in another bone's piece are not culled by `cull_hidden`**: `cull_in_wrist` leaves out a hand face inside
   the wrist and near enough the hand's pivot to stay inside however the hand turns.
 - **Crumble and CrumbleAir are simulated on the pieces' own shapes** (`fall_apart`), so a new wing mesh means baking and
-  uploading those two clips again; the other eleven came out identical. **Open: the AFK place still needs `put_model.py
-  afk`** (the Lobby and Game have the new mesh).
+  uploading those two clips again; the other eleven came out identical. In the Lobby,
+  Game and AFK places (the AFK one checked 2026-12-11).
 - **The cards (`AbilityPicture`) frame on parts' boxes, never the skinned pose**: Shatter's thrown-open wings ran 1.6
   studs off its card, so an unseen bar from wingtip to wingtip is framed with it (`REACH`).
 - **How lean** (the user: "this is the most optimized that it can be?"): in bones, draws and glows, yes (18, one, one).
@@ -3037,6 +3060,9 @@ python3 make_gift.py preview   # Gift.bbmodel (+ texture), the checks, preview/*
 - **The bow is turned an eighth off the ribbons**, so its loops and tails lie over the green paper, not gold on gold: a
   knot, two loops (each ONE mesh: a ring with a hole and a neck into the knot), two tails ending curled up and cut to a
   V.
+- **Redrawn at the game's 8 pixels a stud on 2026-12-12** (section 90: `STUD` 2.0; the box 33 pixels across to 23,
+  2.875 studs; the lid 37 to 27; 3.6 x 3.9 x 4.5 studs in all; 135 rows of the 128 x 256 texture used, 228 before).
+  The numbers below are the first drawing's, at 11.
 - 12 cubes and 19 meshes, 872 triangles, a 128 x 256 texture. At 2.75 units a stud the box is 3.0 studs, 4.5 tall with
   the bow. One stands in the lobby, so its triangles are paid once.
 - **Pieces (groups, each with its pivot in `PIVOTS`)**: `Body`, `Lid` (about its skirt's mouth: lifts and tips), `LoopL`
@@ -4020,7 +4046,7 @@ it). **A stretch's foot is judged in the cup over every clip frame, never only a
 cup's flat side, 1 the rim: 1.29 to 1.37 before, 0.97 to 1.05 now); `giant_clips.py measure` and the build's crossings
 skip a bone against its parent, so they never saw it. Only the plant's mesh went up again (`GiantPod` 108687521633687;
 the old id under `_replaced_2026_12_08` in `SpitterPod/fbx/ids.json`). Put in the Lobby (`put_model.py`) and read back
-there. **Open: the Game and AFK places still to have it put in.**
+there. In the AFK place too (checked 2026-12-11). **Open: the Game place still to have it put in.**
 
 ## 73. A pod on each shoulder and its roots down the arm, worn (the Mandrake's spitter shoulders): uploaded and in the game
 
@@ -4327,9 +4353,9 @@ python3 unseen.py           # the survey of section 72: drawn faces nothing sees
   embers and rune slits), `Crystal` and `Shards`. `build_local.sh` makes `cursed_totem_local.rbxmx` (mesh files, for
   ror); the Witch's `to_fbx.py` with `TO_FBX_EXPORT=<this folder>/export` writes and reads back the FBX; `upload.py
   --go` (ids in `asset_ids.json`), `tools/uimatt/strip.py` on the upload, `build_model.luau` (checks each mesh came in
-  at its place and size) and `put_model.py` (into `ReplicatedStorage.Models.Events`, the place saved). `TotemController`
-  beats every Neon part, floats `Crystal` and `Shards` off its root (a bob and a turn each way) and turns the totem
-  to face its own player as it falls.
+  at its place and size) and `put_model.py` (into `ReplicatedStorage.Models.Events`, the place saved).
+  `EventsController.Totem` beats every Neon part, floats `Crystal` and `Shards` off its root (a bob and a turn each way)
+  and turns the totem to face its own player as it falls.
 - **Found in the first match (2026-12-10): only the crystal showed.** Two faults. The upload comes back pivoted at
   its middle (the `WorldPivot` `build_model.luau` writes is lost on the way), so the controller now stands it on the
   bottom of its bounds and the place's copy was re-pivoted at its foot. And its pieces rode the root on
@@ -4337,7 +4363,7 @@ python3 unseen.py           # the survey of section 72: drawn faces nothing sees
   up for the fall by then, so the body hung that far under it and fell through the floor. A piece that rides a root
   moved before it is parented goes on a `Weld` with its `C0` written.
 - Not done: the rig and clips (the jaw, the eye, a fall pose): it ships as four rigid meshes, no bones. **The export gives the glowing faces their own MeshParts named `Glow`** (eyes, throat, rune slits, crystal,
-  shards: the crystal and the shards a part each, so they can bob and turn): `TotemController` beats the curse by
+  shards: the crystal and the shards a part each, so they can bob and turn): `EventsController.Totem` beats the curse by
   writing those parts' colour, and a `SurfaceAppearance.Color` write would tint the stone with it.
 
 ### The same totem painted in pixels: picked, uploaded and in the Game place (2026-12-10)
@@ -4354,13 +4380,13 @@ the model".
   of paint is an upload of the meshes too** (new UVs), not only of the map. Every part wears the 256 x 240 colour map
   and its glow twin (a SurfaceAppearance each, the curse's emissive 2, the stone's hollows 1, tinted crimson), so the
   painted crystal facets, the eye's rings and the throat's tones show; the curse is no longer Neon. `build_model.luau`
-  writes `Pixelated` on every appearance and `TotemController` beats the glow through their `EmissiveTint` (free: no
-  Humanoid and no skinned mesh, loose parts welded to a root). The local file samples copies scaled up 8x by nearest
+  writes `Pixelated` on every appearance and `EventsController.Totem` beats the glow through their `EmissiveTint` (free:
+  no Humanoid and no skinned mesh, loose parts welded to a root). The local file samples copies scaled up 8x by nearest
   (`_local`), as ror has no Pixelated. Ids in `asset_ids.json` (the flat upload's under `flat`); the same `to_fbx.py`,
   `upload.py --go`, `strip.py`, `build_model.luau`, `put_model.py` run as above.
 
-- **11 pixels a stud**, the chest's: the two stand in one match. The totem is 132 pixels tall, a wall of the pole about
-  27 x 21, the Watcher's eye 17 across. `TOTEM_PX=16` writes a finer one beside it.
+- **11 pixels a stud in its file, 7.3 as the game draws it** (grown 1.5 times: section 90). The totem is 132 pixels
+  tall, a wall of the pole about 27 x 21, the Watcher's eye 17 across. `TOTEM_PX=16` writes a finer one beside it.
 - 732 pictures (a flat of a piece each), 464 different, on a 256 x 240 map with its glow map as its twin (the curse by
   tone, and the hollows' walls as it lights them).
 - **The chest's `Picture` is copied, not imported**: `chest.py` retargets this kit's materials as it loads, so the
@@ -4492,11 +4518,11 @@ writes only its own files (`WoodenChestPixel.bbmodel`, `tex/WoodenChestPixel_*.p
 `pixel_views.py` draws them with `bbrender`). Nothing of the flat chest is rewritten, so going back is deleting those.
 The paint's method is Textures.md section 4, "Pixels on a model that is not built on the pixel grid".
 
-- **11 pixels a stud**, the Cauldron's and the gift's (2.75 units a stud, 4 pixels a unit): the chest is 62 pixels
-  wide, a coin 11, the lock 16. `CHEST_PX=16` writes a finer one beside it (`WoodenChestPixel16`): its marks (the coin's
-  skull, a rivet) shrink and the wood reads busier (`preview/pixel_hero16.png`).
-- 637 pictures (a flat of a block each), 207 different, on a 256 x 208 map with its glow map as its twin (Gold and Gems
-  by tone).
+- **8 pixels a stud, the game's** (section 90; first painted at 11, which `CHEST_PX=11` paints again): the chest is 45
+  pixels wide (62 at 11), a coin 7 (11). `CHEST_PX=16` writes a finer one beside it (`WoodenChestPixel16`): its marks
+  (the coin's skull, a rivet) shrink and the wood reads busier (`preview/pixel_hero16.png`).
+- 637 pictures (a flat of a block each), 207 different, on a 256 x 128 map (256 x 208 at 11) with its glow map as its
+  twin (Gold and Gems by tone).
 - The coin and the Gem the game draws (`Coin.bbmodel`, `Gem.bbmodel`, uploaded) are still the flat ones.
 
 ### In the game: the treasure hunt's chest (2026-12-10)
@@ -4571,8 +4597,8 @@ python3 shimmer.py            # tex/MeteorCrystal_shimmer.png (the shine's tile)
   proves it over every layout).
 - **Three colour maps, one mesh, one glow map**: a colourway is a ramp, so every picture is painted once in tones and
   drawn three times (`pack`); a prism wears the map of its colour, a rock its cluster's main one (its veins, buds and
-  the light on it take that colour). 256 x 384 a map at 11 pixels a stud (the totem's and the chest's). The rock's
-  underside is one tone, so it is one pixel of map (`plain`).
+  the light on it take that colour). 256 x 224 a map at the game's 8 pixels a stud (256 x 384 at the 11 it was first
+  painted at: section 90). The rock's underside is one tone, so it is one pixel of map (`plain`).
 - **284 to 322 triangles a cluster, in 9 meshes** (8 prisms and the rock), and 10 meshes to upload in all (6 prisms,
   4 rocks). Nothing is drawn inside another part but a prism's root in its rock, which is part of its sides.
 - **The shine** (`shimmer.py`): a 128 x 128 tile of slanted bars of light with glitter in each one's wake, see-through
@@ -4588,7 +4614,7 @@ python3 shimmer.py            # tex/MeteorCrystal_shimmer.png (the shine's tile)
 ```sh
 python3 Assets/models/Events/MeteorCrystal/export.py   # export/ (10 meshes: 6 prisms about their feet, 4 rocks about
                                                        # the crystal's feet; maps and *_local copies) and
-                                                       # src/Game/Client/Utils/meteorLayouts.luau (generated)
+                                                       # src/Global/Client/Utils/meteorLayouts.luau (generated)
 TO_FBX_EXPORT=$PWD/Assets/models/Events/MeteorCrystal/export blender -b --factory-startup \
     --python Assets/models/Abilities/Witch/to_fbx.py
 python3 Assets/models/Events/MeteorCrystal/upload.py --go   # ids in asset_ids.json
@@ -4614,7 +4640,7 @@ python3 Assets/models/Events/MeteorCrystal/put_model.py               # Replicat
   Studio's own view (its capture draws no 3D view on this machine, 2026-12-10).
 - **A crystal's layout and colourway follow the id of the meteor it came on** (`id % 4`, then `id // 4 % 3`;
   `MeteorCrystal` carries it), so every player sees the same one and the meteor that brought it wore its colour
-  (section 79); its turn faces each client's camera (`MeteorController.facing`), its small prisms in front.
+  (section 79); its turn faces each client's camera (`EventsController.Meteor.facing`), its small prisms in front.
 - A changed mesh: `model` out of `asset_ids.json` and `upload.rbxm` deleted, then the chain; a changed map, its own key.
 - The meteor's own model is section 79.
 
@@ -4663,14 +4689,14 @@ python3 film.py              # preview/fall.mp4 and fall_sheet.png: it tumbles, 
   inside), leaning away from the plates named for it. **Their seats were searched, not typed**: every hand-set lean
   cut a neighbour plate or the prism beside it, and the plates move, so `crossings` checks shut, half open and wide
   open.
-- **In Blockbench** as the tab `Meteor` (a group a meteor: `Heart`, `Plate 01` to `Plate 14` less the missing ones,
-  then its prisms), seven textures (the meteor's four maps, the crystal's three: 256 x 144 and 256 x 384, each with
-  its own UV size, which Blockbench 5 draws rightly).
+- **In Blockbench** as the tab `Meteor` (a group a meteor: `Heart`, `Plate 01` to `Plate 14` less the missing ones, then
+  its prisms), seven textures (the meteor's four maps, the crystal's three: 256 x 96 and 256 x 224 at 8 a stud, each
+  with its own UV size, which Blockbench 5 draws rightly).
 ### In the game (the user's "upload the new meteor models for the crystal rain ... the ones without crystals when it doesn't have crystals and the ones with crystals when it has", 2026-12-10)
 
 ```sh
 python3 Assets/models/Events/Meteor/export.py   # export/ (15 meshes about the meteor's middle; maps and *_local
-                                                # copies) and src/Game/Client/Utils/meteorShapes.luau (generated)
+                                                # copies) and src/Global/Client/Utils/meteorShapes.luau (generated)
 TO_FBX_EXPORT=$PWD/Assets/models/Events/Meteor/export blender -b --factory-startup \
     --python Assets/models/Abilities/Witch/to_fbx.py
 python3 Assets/models/Events/Meteor/upload.py --go   # ids in asset_ids.json
@@ -4701,7 +4727,7 @@ python3 Assets/models/Events/Meteor/put_model.py               # ReplicatedStora
   `event meteor` was not reachable from the MCP that day.
 - A changed mesh: `model` out of `asset_ids.json` and `upload.rbxm` deleted, then the chain; a changed map, its own key.
 
-## 80. The Wooden Chest's bigger brother: horns, violet enamel and a winged crystal seal for its lock (the Rare Chest): in Blockbench, round 1, not uploaded (2026-12-11)
+## 80. The Wooden Chest's bigger brother: horns, violet enamel and a crystal held in talons for its lock (the Rare Chest): in Blockbench, round 2 (the claw seal, picked from five looks), not uploaded (2026-12-11)
 
 The events' Rare chest (PlanEvents.md section 12). `Assets/models/Events/RareChest/rare.py`, from the user's six
 pictures (an iron-bound chest with horned arch ends and a great lock plate, a bone chest with glowing eyes, a
@@ -4724,11 +4750,11 @@ python3 unseen.py          # section 72's survey (4 minutes)
   pivots and the same poses (`POSES = ch.POSES`), so whatever opens the one opens the other. Dark walnut planks; every
   frame (posts, rail, both rim bands, the end arches) in Rare's violet as enamel; every fitting in polished steel
   (boots, hinges, studs, the strap with violet chevrons let into it, a ring on each end hung in one lug). A **horn** of
-  steel up out of each end arch, curling in. Its **seal** is its `Lock` bone: a cut crystal in a steel shield with a
-  wing of three feathers each side, hung on the pin in the seam; the crystal is the one thing alight while it is shut.
-  Open: quilted violet velvet in the lid, and the Wooden Chest's own heap with three Gems more. 6.2 studs wide over its
-  rings, 4.7 tall to its lid, 6.5 to its horns.
-- **1,599 triangles, 6 bones** (Root 354, Lid 334, Lock 152, a ring 64, Loot 631). The survey: no hole, 33 drawn
+  steel up out of each end arch, curling in. Its **seal** is its `Lock` bone (round 2, below): a long cut crystal, its
+  head in a steel yoke hung on the pin in the seam, gripped by two talons that go round it and close on its lower
+  flanks; the crystal is the one thing alight while it is shut. Open: quilted violet velvet in the lid, and the Wooden
+  Chest's own heap with three Gems more. 6.2 studs wide over its rings, 4.7 tall to its lid, 6.5 to its horns.
+- **1,595 triangles, 6 bones** (Root 354, Lid 334, Lock 148, a ring 64, Loot 631). The survey: no hole, 33 drawn
   triangles no game camera sees (soles, the rail's underside, the hinges' edges), all open to the air, so kept.
 - **What says RARE from 60 studs** (`preview/match.png`): the colour of its frames, the two horns on its outline and
   the lit crystal.
@@ -4747,7 +4773,64 @@ python3 unseen.py          # section 72's survey (4 minutes)
 - **A ring hangs in ONE lug**, narrower than the top bar's inner length (`check_rings`, the Wooden Chest's round 3
   rule for a pair let off the crossing check).
 - **In Blockbench** as the tab `RareChest` (loaded from its file). Not done: the export, the upload, anything in the
-  game, and the Legendary chest (the Epic is section 82).
+  game (the Epic is section 82, the Legendary section 83).
+
+### What the user sent back (round 1, their words), and the seal picked from five looks
+
+"Remake the lock of the rare chest, I don't really like it how it looks ... Make sure its the most satisfying and
+juicier it can be. If you can, make variances so I can take the one I like the most", with a Blockbench close-up of the
+seal: the shield, its three flat feathers a side, the pin across its top. My reading, not their words: three level
+bars a side were blades laid on the planks, the pin was a bar as wide as the shield, and the crystal was a low
+six-sided bump in a flat plate, so nothing on the chest's face had depth. Round 1 whole is in `versions/round1/`.
+
+- **Five looks were built from one table for choosing, and the user took the claw** ("Go with claw"). Each was a
+  builder on the same bone, pin and poses, checked as the chest is, drawn a row each on one sheet (the front,
+  three-quarter, a side, its back alone, Ajar, Open, the whole chest, 30 studs: `preview/seals.png`) and opened as a
+  tab of its own in Blockbench beside `RareChest`. `rare.py` builds only the claw now; the round is whole in
+  `versions/round2_looks/` (its `rare.py` and `views.py` with the table `SEALS` and `python3 rare.py seals`, every
+  look's file in `looks/`: put the two scripts back beside the chest's to run them).
+
+  | Look | What it is | Triangles (round 1's: 152) |
+  | --- | --- | --- |
+  | `claw` (picked) | a long crystal cut front and back, its head in a yoke, two talons round it (`TALON`: the horn's own sweep, an enamel collar at each root) | 166 as picked, 148 now |
+  | `medallion` | the biggest crystal, round, in a sunk field of enamel inside a thick eight-sided ring, four prongs | 168 |
+  | `wings` | the shield and crystal between two wings of four ridged feathers, fanned out of one shoulder | 144 |
+  | `star` | a round boss and crystal with eight rays, four long of steel and four short of enamel | 122 |
+  | `keyhole` | the Wooden Chest's shield with a raised rim, an enamel field and a keyhole that is a crystal alight | 102 |
+  | `blades` | round 1's, kept only to stand beside the others | 152 |
+
+- **Look at the sister models' locks before offering looks**: the same morning the Epic Chest's session offered
+  `Talons` (a crystal in bone talons, section 82) and the Legendary's lock is a sun with a keyhole alight (section 83),
+  so `claw` is near the first and `star` and `keyhole` near the second. One idea goes to one chest.
+- **What should read as cut is two faces that meet in a ridge** (a ray is four corners, a feather a roof over its
+  outline): the paint gives the face toward the light the light tone and the other the dark, so each reads with no
+  line drawn. A flat bar with a lit top row was a blade.
+- **Feathers leave ONE shoulder, fanned, and lie over each other**, each one's back a step behind the last so no two
+  share a plane, each built in a frame of its own so its pixels run along it. Level and apart they were knives.
+- **A crystal with nothing behind it is cut on its back too**, and its head leaves its yoke through ONE face: under a
+  yoke with a V foot the crown came out through the yoke's front as well.
+- **A mark on a yoke over two collars is a face** (a chevron of enamel read as a smile under two violet ears): the
+  yoke is plain.
+- **The pin is thin and turned to a point each end**: with a head on each end it was a dumbbell at 72 triangles, with
+  cut ends 60, eight-sided with points 30, and six-sided as the lid's hinges are 22.
+- **A raised rim is a bar an edge, mitred, round a sunk field** (`rimmed`): the field's edge is inside the bars and
+  its back a step in front of theirs, so nothing lies in one plane.
+- **Rays out of one boss start farther out than they are wide** (`STAR_ROOT`): nearer, two crossed in the boss and
+  shared their back's plane (the flicker check), and a ridge higher than the boss's face had its root in the air.
+- **A hung piece may stand over the pin's line only as far as its back stands out in front of it**: the wing's top
+  feather is 0.09 over the seam with its back 0.10 out, and clears the lid's band in every pose (the crossing check).
+- **The pod's `kissing` is in the build for the seal** (two drawn faces lying on each other, looking opposite ways).
+- The survey (`python3 unseen.py`, run for each look): the same 33 triangles as round 1, none on the seal,
+  no hole. Looked at in Blockbench through an offscreen view (the claw, from the front and from between it and the
+  planks): no black face, its back closed.
+- **"This is the most optimized it can be?"** (the user, on the pick). The survey says what is hidden, not what is
+  needless, so each piece of the seal was tried simpler and drawn close beside what was picked (the front,
+  three-quarter, a side, its back, from under, Ajar). Kept, with nothing to tell them apart: the pin six-sided (8
+  triangles), the crystal's back a point in place of a second table (10): 166 to 148. Tried and left: the yoke with
+  no bevel (12 fewer, a flat slab at three-quarter), talons of four stretches (16 fewer, an elbow where the picked
+  one curls). The yoke 32, the crystal 22, the pin 22, a talon 36.
+- Not done: the export, the upload, the game. The Epic Chest's `Talons` look (section 82) is this idea in bone: one
+  of the two chests takes another.
 
 ## 81. A drop pod whose four doors fall into ramps, every light a mesh of its own (the upgrade pod): round 2, uploaded and in the Game place (2026-12-11)
 
@@ -4782,7 +4865,7 @@ python3 film.py                # preview/open.mp4 and open_sheet.png: it wakes a
   bay with a screen and a pad; the gold band, the roof with a vent hood a side, the collar, and the beacon (a lid with
   an aerial that rises 0.85 and shows the lamp). 9.6 studs across its skirt (10.9 over its feet), 12.7 to its collar,
   14.7 to its aerial; open, 25 across its ramps.
-- **1,344 triangles, 7 bones, 69 meshes, one 256 x 432 map**: `Root`, `Shield`, `Door1` to `Door4`, `Beacon`. By
+- **1,344 triangles, 7 bones, 69 meshes, one 256 x 240 map** (256 x 432 at the 11 it was first painted at): `Root`, `Shield`, `Door1` to `Door4`, `Beacon`. By
   kind: the strips 208, the fins 104, the window frames 96, the band 88, the screens 88, the doors 72, the skirt 64,
   the pads 64, the vent grilles 64, the shield 60, the straps 56, the collar 54, the chamber inside it 12. Nothing is
   left out. The survey (below) is in its section.
@@ -4921,7 +5004,27 @@ python3 Assets/models/Events/UpgradePod/put_pod.py               # ReplicatedSto
 - 1,344 triangles in 25 MeshParts; ids `pod_ids.json`. A changed mesh needs `model` out of it (and the upload files
   deleted); a changed map, `color` and `emissive` (`export_pod.py` fails on a map that is not tex/'s: run pod.py first).
 
-## 82. The same box a third time: ebony and pink, a seam alight, crystals, and the horned skull for its lock (the Epic Chest): in Blockbench, round 1, not uploaded (2026-12-11)
+### The hull's heat in its glow map (2026-12-11, round 2 of the hot pod, VFX.md 88)
+
+The user: "you could also use emissivemaps for the 'hot' effect just like we do for the weapons?" The Body wore the glow
+map with nothing of its own on it. `pod.py`'s `heat_of` (`HULL_HEAT`, `HEAT_FULL`, `HEAT_TOP`, `HEAT_BANDS`) adds to
+the Body's glow only, the colour map unchanged, so the pod cooled is the pod as it was painted:
+
+- **Seams, not faces**: the outline of each face of the fins, posts and skirt (two pixels, only on their navy, never
+  the gold or the hazard marks), and the roof vents' mouths. A whole face alight (the first take) washed the frame out
+  pale cream at full heat and pink as it cooled: the engine multiplies the glow by the colour map, and the navy's blue
+  stays under it.
+- **From the floor up**: full to 2 studs, gone by 8.5, in four steps, each column's step a little off its neighbour's
+  (the same on a face and its twin, so the map still shares their picture).
+- **Dark as painted**: `build_pod.luau` puts `Body` among the heat's meshes (`EmissiveStrength` 0); the game lights it
+  (`upgradePodPieces.Heat`: 3.5 at full heat, tinted `Palette.HullHeat` 255, 96, 24). `views.py` draws it so (`HULL`,
+  `HULL_TINT`): `preview/states.png`.
+- The map's pictures went from 106 to 111 (pictures that were one before differ by their heat now), so the UVs moved
+  and the meshes went up with the maps; put in the Game place and saved (no blank meshes, pivot at the floor, Body's
+  strength 0 on the new mask, read back). Its ids now are section 90's (at 8 a stud: model 123859244414512, colour
+  124933940327266, glow 77268239753720; the upload before it is under `px11` in `pod_ids.json`).
+
+## 82. The same box a third time: ebony and pink, a seam alight, crystals, and a heart of crystal in bone talons for its lock (the Epic Chest): in Blockbench, round 2 (its lock remade; the user picked `Talons`), not uploaded (2026-12-11)
 
 The events' Epic chest (PlanEvents.md section 12: elites, shrines, the treasure bodies, the Cursed Totem's prize).
 `Assets/models/Events/EpicChest/epic.py`, from the user's six pictures (a gold horned chest with pointed feet, a winged
@@ -4935,11 +5038,16 @@ cd Assets/models/Events/EpicChest
 python3 epic.py            # EpicChest.bbmodel, tex/ (colour and glow maps), rig.json (6 bones, the poses); every pose's
                            # numbers; exits 1 on flicker, a foot not in its seat, three corners in a line, bones'
                            # pieces through each other, loot off its heap, a lug in its ring's way, a crystal's root
-                           # out of its arch, a piece of the skull over its pin's line, a piece that changes with the
-                           # pose, a picture whose rows do not run level
+                           # out of its arch, a piece of the lock in the lid anywhere in its swing, a talon out
+                           # across its plate's corner, a piece that changes with the pose, a picture whose rows do
+                           # not run level
 python3 epic.py preview    # the same, and preview/*.png (views.py: no Blockbench needed; compare.png and match.png
-                           # stand it beside the Wooden and the Rare Chest's own files); `preview hero skull` writes
+                           # stand it beside the Wooden and the Rare Chest's own files); `preview hero lock` writes
                            # only those
+python3 epic.py locks      # the lock's looks (`LOCKS`) side by side: preview/locks.png, preview/lock_<look>.png (eight
+                           # views of one), and each look's whole chest under locks/ for Blockbench; the chest's own
+                           # files are not written. `locks Biter Talons` builds only those
+EPIC_LOCK=Biter python3 epic.py   # the chest's own files with another look of LOCKS
 python3 unseen.py          # section 72's survey (about 12 minutes)
 ```
 
@@ -4951,29 +5059,32 @@ python3 unseen.py          # section 72's survey (about 12 minutes)
   bands cut back to it: a groove, painted hotter toward the seam, Textures.md 4); the strap over the lid's middle in
   bone (the breastbone) with a **rib** each side of it, narrowing down to the band it stands on, a spike on each over
   the ridge; a **cluster of three crystals** up out of each end arch (the meteor crystal's own prisms, section 78) and
-  a point of crystal on each of the arch's other stretches. Its lock is **the game's horned skull** (the weapons' mark
-  and the coin's), the `Lock` bone: hung on the pin in the seam, which is its crown; a brow that frowns, a crystal
-  alight deep in each socket, two front teeth and two fangs, a horn out of each temple. A ring of bone on each end.
+  a point of crystal on each of the arch's other stretches. Its lock, the `Lock` bone, is **a great heart of crystal
+  on a plate of bone held by three talons** that come down from the pin in the seam (round 2's look `Talons`, the
+  user's pick, below; round 1's was a horned skull). A ring of bone on each end.
   Open: quilted rose velvet in the lid, the Wooden Chest's own heap with six Gems more, and the skull hung across the
   lid's mouth looking out over it. 6.7 studs wide over its rings (7.4 over its claws), 5.2 tall to its lid, 7.2 to its
   crystals.
-- **1,918 triangles, 6 bones, 32 meshes, one 256 x 416 map** (Root 458, Lid 430, Lock 186, a ring 64, Loot 716). By
-  kind: the loot 716 (the heap and coins 412, eleven Gems 304), the feet 104 and their claws 80, the crystals 96 and
-  the points 32, the arches 80, the posts 56, the hinges 100, the ribs 60, the skull 186 (its horns 56, its teeth 44,
-  its stack 34, its pin 28, its brow 16, its eyes 8).
-- **The survey** (`unseen.py`): no hole, and 48 drawn triangles no game camera sees (the feet's soles 12, the
+- **1,889 triangles, 6 bones, 30 meshes, one 256 x 240 map** (256 x 432 at 11; Root 458, Lid 430, Lock 157, a ring 64,
+  Loot 716). By kind: the loot 716 (the heap and coins 412, eleven Gems 304), the feet 104 and their claws 80, the
+  crystals 96 and the points 32, the arches 80, the posts 56, the hinges 100, the ribs 60, the lock 157 (its talons 92,
+  its plate 26, its pin 26, its stone 13). Round 1's flat skull was 186.
+- **The survey** (`unseen.py`; run again on round 2's skull: the same 48, none of them the lock's): no hole, and 48
+  drawn triangles no game camera sees (the feet's soles 12, the
   claws' undersides 16, the rail's underside 6, the hinge leaves' edges 4, a ring's bar in its lug 2 each, the strap's
   foot 2, the staple's back 2, two facets of Gems), all open to the air, so kept (section 77). Its first run found 18
   more that were not: each post hung a sliver out past its foot's cut corner, so its underside was drawn. The cut is
   now as wide as the claw and no wider (`FOOT_CUT` 0.24 to 0.19), and the post stands wholly on its foot.
 - **What says EPIC from 60 studs** (`preview/match.png`, `compare.png`): pink and black where the others are brown,
-  the line of light round it, two clusters of lit crystal on its outline, and a pale face with two lit eyes.
+  the line of light round it, two clusters of lit crystal on its outline, and a heart of crystal alight on its front.
 - **Each rarity has its own second material and its own shapes**: the Wooden Chest iron and spikes, the Rare polished
-  steel, horns and wings, the Epic bone, crystals and a skull. Gold is kept for the Legendary.
+  steel, horns and wings, the Epic bone, crystals and talons. Gold is the Legendary's (section 83).
 - **A thing hung on the pin has its crown IN the pin** (`SKULL`, `PIN_X`): the skull's dome narrows to the pin's own
   length, so the pin reads as the top of the skull. As a bar wider than the brain case under it, it was a flat cap.
-- **Nothing of a hung thing over its pin's line, checked** (`check_seal`; section 80's rule worked out by hand): a
-  skull's horns want to go up, so they leave its temples low and turn up to end 0.06 under the line.
+- **Nothing of a hung thing goes into the lid anywhere in its swing, checked** (`check_swing`: the lock turned on
+  its pin from 34 degrees out to -88, every 4, against the lid's blocks). Round 1's rule was "nothing over the pin's
+  line" (section 80's, by hand), which kept the horns low and flat; a horn may stand over the line if it is far enough
+  FORWARD (0.25 for 0.3 over it), and open, lying across the lid's mouth, its points stand over the lid's edge.
 - **A tooth of three faces to a point is a needle from the front** (the totem's `tooth`, right on a jaw six studs
   across): a front tooth here is a block narrowing to a flat end, a fang a point with a waist (`spike`, `waist` 0.7).
 - **A claw leaves its foot through one face** (a part that stands in another never comes out of its corner): only
@@ -4985,6 +5096,1285 @@ python3 unseen.py          # section 72's survey (about 12 minutes)
   (`check_crystals`).
 - **Importing `crystal.py` sets the kit's `hull` to find flats within 2e-5** (its own fix for cut crowns) for every
   block built after it: nothing here changed by it, and every check passes with it.
-- **In Blockbench** as the tab `EpicChest` (loaded from its file, beside the Rare Chest's and the pod's; 32 meshes and
-  1,918 triangles there as in the file). Not done: the export, the upload, anything in the game, its clip (the
-  Wooden Chest's poses and film are the ask), and the Legendary chest.
+- **In Blockbench** as the tab `EpicChest` (loaded from its file; round 2: 30 meshes, the look `Talons`); the
+  bench's looks were loaded as tabs of their own from `locks/` for the pick. Not done: the export, the upload,
+  anything in the game, and its clip (the Wooden Chest's poses and film are the ask). The Legendary chest is section
+  83.
+
+### Round 2: the lock remade, as looks to pick from; the pick is `Talons` (2026-12-11)
+
+The user, with a close picture of round 1's skull: "Remake the lock of the epic chest, I don't really like it how it
+looks ... the most satisfying and juicier it can be. If you can, make variances so I can take the one I like the most."
+Round 1's was a plate 0.18 thick with two square sockets painted pink edge to edge, a nose of three pixels, four
+teeth with gaps and thin horns held under the seam: every mark of the giant skeleton's "dumb" head (section 42: a box,
+bright rectangles filling the sockets, a short nose, sparse teeth). That is my reading, not the user's words. `LOCKS`
+in `epic.py` is the bench (`preview/locks.png`); `LOCK` (or `EPIC_LOCK`) is the one the chest's own files wear; round
+1's renders are `preview/round1/`.
+
+**The user picked `Talons`** ("Go with talons"), the one look with no face, over the house skull I had put in the
+file. So the other four stay in `LOCKS` as the bench, and a chest's lock is not a face by default: put a jewel held by
+something on the next bench first.
+
+| Look | What it is | Triangles (the lock) |
+| --- | --- | --- |
+| `Fangs` | the house skull (the giant skeleton's mask, the Skull Staff's): a brow that juts and frowns over two real hollows, a small crystal deep in each, a nose hole, cheekbones, two rows of ivory fangs closed like a zip on a dark mouth, a horn out of each temple up and forward | 322 |
+| `Biter` | the same skull with its jaws open on a cut diamond of crystal (the Cursed Totem's Maw), fangs over and under it, a ram's horn down round each cheek | 328 |
+| `Watcher` | the totem's eye: a plate of bone, two lids (the upper a hood), one eye of crystal cut to a ridge with a slit pupil, a horn each side, three fangs under it | 200 |
+| **`Talons`** (the pick, in the file) | no face: a great heart of crystal on a plate of bone, held by three talons that come down from the pin | 157 |
+| `Round 1` | the flat skull, kept to stand beside them | 186 |
+
+- **A face's hollows are modelled when the face IS the model** (`MASK`, `face_ring`): a skull is one stack whose
+  stretch for the sockets and stretch for the mouth are SET BACK between stretches carried forward (the brow and the
+  cheekbones, the upper jaw and the lower), with the nose's bridge and a temple each side standing between them, so a
+  socket is closed round by bone on every side. The dark is then paint on a real floor. Round 1 painted the sockets on
+  a flat face to save eight faces, and the face was a sticker.
+- **A brow juts at its foot and leans back to the forehead**: its face catches the light and what is under it does
+  not. As a level shelf it was one more band across a skull that is already bands.
+- **Teeth are a zip**: the two rows half a tooth apart, small ones between two long ones at the corners, ivory on a
+  dark wall (the giant's, section 42). Four teeth with gaps was round 1.
+- **A stone in a mouth is a diamond**: a long six-sided one lay between the teeth like a tongue.
+- **A ram's horn ends pointing forward and down**: curled on into a ring it was a cup's handle each side of the head.
+- **A talon tapers and is thick where it leaves the pin**: 0.16 across all its length it was a wire handle.
+- **A talon leaves its plate through the plate's face, checked** (`check_roots`): going sideways from its root, a
+  side talon came out across the plate's corner (half through its face, half through its side). It now has a knuckle
+  straight out of the face first and turns after it: one more stretch a side (16 triangles), the same outline from
+  the front.
+- **"Good, this is the most optimized it can be?"** (the user, on the pick; the fifth time it is asked after a first
+  showing: section 72). What the pass found, face by face (every drawn face of the lock listed with where it looks):
+  the plate's top face, drawn whole for a hair of it (0.01) that stood out of the pin's front flat. The plate's top is
+  now inside the pin and the pin's lower front flat inside the plate (`CLASP_PLATE`'s 0.185: at 0.18 the pin's flat
+  stood out of the plate instead and the count did not move), 2 triangles. Nothing else: no face of the lock under a
+  pixel, no wall cut across for nothing, every stretch of a talon a bend, the stone's back and every root left out by
+  the build's own cull. Not taken: the pin six-sided as the hinges' are (8 fewer; it is the pin all the chests' locks
+  hang on) and talons of three sides (23 fewer; a talon then has an edge to the front and no face).
+- **A stone's talons end ON its facets**: each point is worked out from the facet's own corners (their middle), sunk a
+  hair, so no talon stops in the air over the stone or goes through it.
+- **The lock's place in the rarities' row**: the Wooden Chest a keyhole, the Rare a winged crystal in a steel shield,
+  the Epic a heart of crystal twice the Rare's size in talons of bone. I had called the looks with no skull too near
+  the Rare's seal and put them last; the user took one.
+- **Another session's tab can be the active one** (the Legendary Chest's, unsaved, while these were loaded): the looks
+  were loaded and the active tab put back in one call, and looked at through an offscreen view with
+  `capture_screenshot`'s `project` (an offscreen view draws the ACTIVE project unless told which).
+
+## 83. The same box a fourth time: gold on royal blue, a crown on its lid and a sun with a keyhole alight for its lock (the Legendary Chest): in Blockbench, round 2, not uploaded (2026-12-11)
+
+The events' Legendary chest (PlanEvents.md section 12: a boss's). `Assets/models/Events/LegendaryChest/legend.py`,
+from the user's six pictures (a stone-framed chest, a navy and silver one with a violet crystal, a bone chest with a
+fanged skull, an iron-bound one with spikes, a winged steel helm chest, a red chest in gold blades with its heap
+showing) and "noticed at a glance that is more special than the wooden one ... the most satisfying and juicier it can
+be". One file builds it and paints it in pixels, as the Rare and the Epic Chest's do (sections 80 and 82). Round 2
+answered "this is the most optimized it can be?" (below).
+
+```sh
+cd Assets/models/Events/LegendaryChest
+python3 legend.py            # LegendaryChest.bbmodel, tex/ (colour and glow maps), rig.json (6 bones, the poses); every
+                             # pose's numbers; exits 1 on flicker, a foot not in its seat, three corners in a line,
+                             # bones' pieces through each other, loot off its heap, a lug in its ring's way, a piece of
+                             # the sun over its pin's line, two drawn faces of one bone lying on each other, a piece
+                             # that changes with the pose, a picture whose rows do not run level
+python3 legend.py preview    # the same, and preview/*.png (views.py: no Blockbench needed; compare.png and match.png
+                             # stand it beside the other three chests' own files); `preview hero crown` writes only
+                             # those
+python3 unseen.py            # section 72's survey (about 12 minutes)
+```
+
+- **What it is**: the Wooden Chest's box (section 77) at `SIZE` 1.7 (the Epic's 1.55, the Rare's 1.4, the Wooden's
+  1.25), on the same six bones with the same pivots and the same poses (`POSES = ch.POSES`), so whatever opens the one
+  opens all four. Every frame (posts, rail, both rim bands, the end arches, the strap) is gold, the rarity's colour
+  and the metal itself; the walls and the lid are royal blue enamel, the Gems' colour: it is made of the two things it
+  pays. Hinges, lugs and the staple stay polished steel. The floor up: a **foot** of gold under each corner, its outer
+  corner drawn out to a point along the diagonal (a toe); a flat wall a side, painted as two panels with a belt of gold
+  where they meet; the body's band cut in teeth, the lid's set with a row of small Gems. **The lid is a crown**: a blue cap
+  quartered by gold (the strap over the middle, a **ridge** along the top stave from the strap's side to each arch), a
+  **crown** where they cross (an eight-sided band flaring up off the strap, a tall blade on each diagonal flat and a
+  low point on each of the others, a great Gem standing in the middle), a **fleur** of three blades in a socket on each
+  end arch, a point of Gem on each of the arch's other stretches, a sun rising in gold on each end's enamel. Its lock
+  is **a sun** (the `Lock` bone): an eight-sided disc hung on the pin in the seam, a ray out of every flat but the one
+  in the pin, the **keyhole alight** in its middle with what is inside (paint). A ring of gold on each end. Open: blue
+  velvet in the lid with the sun's beams worked on it in gold thread, alight, the Wooden Chest's own heap with nine
+  Gems more set in it, and the sun hung across the lid's mouth over it. 7.7 studs wide over its lugs (7.4 over its
+  toes), 5.7 tall to its lid, 7.5 to its crown (which is 1.7 across), 7.2 to its fleurs.
+- **1,779 triangles, 6 bones, 30 meshes, one 256 x 256 map** (256 x 416 at 11; Root 300, Lid 492, Lock 108, a ring 64,
+  Loot 751): fewer than the Epic Chest's 1,918. By kind: the loot 751 (the heap and coins 414, fourteen Gems 337), the
+  crown 132 (its base 38, its eight points 64, its Gem 30), the two fleurs 92, the feet 80, the arches 80 and their
+  eight points of Gem 32, the posts 40, the hinges 88, the sun 108 (its disc 42, its seven rays 38, its pin 28).
+- **Round 2, "this is the most optimized it can be?"**: round 1 was 1,959 with a clean survey. The survey finds
+  faces nothing sees; these 180 were seen, a strip or a corner of each, and did nothing (section 76's lesson again).
+  What finds them is each drawn face's share in the open (sample it, ask every other block of its bone): a face
+  under a tenth in the open is a strip.
+  - the keyhole as blocks a hair proud of the disc (22: walls showing half a pixel): it is paint, which is also
+    sharper (`KEYHOLE`);
+  - nine Gems tumbled on the heap by hand, each drawing most of an underside that was in the heap (30 to 60 by where
+    they lay): each is **set** (`set_gem`: on the heap's own slope, leaned a little, sunk until its girdle is just
+    under the heap's face, so the build's cull leaves its underside out), 22 triangles a Gem. Print each one's sink
+    with `CHEST_GEMS=1`: one that straddles two of the heap's faces sinks to its table, so each lies on one face;
+  - two more coins standing in the ridge (70), which also stood in front of the big Gem;
+  - the walls' bow (24): 0.06 is one pixel here and only the paint's tones showed it, so the wall is flat and
+    `paint_body` paints the panels' halves;
+  - each post's two sides (16): cut 0.08 at each corner and standing 0.11 out, a strip half a pixel wide of each
+    side was in the open. The cut is 0.115 (`POST_CUT`), so the cut corner meets the wall. With a bowed wall this
+    put the wall through the cut corner (blue specks up the post): a flat wall is what lets it;
+  - the rail's top (6): its bevel stopped 0.045 short of the wall, a lip under a pixel; it runs into the wall;
+  - the hinge leaves' backs (12): the lid's, 0.04 into its band, came out of the band's cut edge by the seam (now
+    0.06); the body's, 0.06 in, came out at their tips, where the band leans in with the wall (now 0.10).
+  Each is in this file only. The other three chests' files are untouched: their posts, rail and hinge leaves are
+  written with the same numbers, so the same strips are probably drawn there (not measured), and their Gems are
+  tumbled. Their walls are planks, whose bow is their look.
+- **What was looked at and left**: the rings (64 each, eight bars: six would be a nut), the crown's tall points (12
+  each: plain, they are flat triangles and the crown reads as paper), the sun's bevel (16: it is the medallion's
+  edge in the engine's own light), the 6-sided hinge pins and the 8-sided lock pin (the user's fittings), and the
+  Wooden Chest's own heap and Gems (shared with a model that is in the game).
+- **The survey** (`unseen.py`, run again on round 2): no hole, and 24 drawn triangles no game camera sees (the feet's
+  soles 8, the rail's underside 6, the lid hinge leaves' edges 4, a ring's bar in its lug 2 each, the strap's foot
+  2), all open to the air, so kept (section 77).
+- **What says LEGENDARY from 60 studs** (`preview/match.png`, `compare.png`): gold and blue where the others are
+  brown or black, a crown on its outline between two fleurs, and three lights (the great Gem, the keyhole, the row of
+  small Gems). Open, the lid is a blaze of gold beams over the heap.
+- **Each rarity has its own second material and its own shapes** (section 82): the Legendary's are gold and Gems, a
+  crown, fleurs and a sun. Its three colours are gold, blue and the light.
+- **A crown's tall points stand on its diagonals**: from the front, the back and each end the Gem shows between two
+  of them; on the axes one stood in front of it from the four views a chest is mostly seen from. They lean out round
+  the Gem, whose point is sunk in the band.
+- **A thing wider than what it stands on flares up off it** (`CROWN`): the crown's foot is the strap's own width and
+  lies on the strap's whole top, and it widens above. Sunk through the strap into the staves it would have come out of
+  the strap's sides.
+- **A bar that crosses another is two bars** (the ridge): one each side, from the strap's side to the arch's, lower
+  than both so each end is wholly inside what it meets.
+- **A flat thing on an outline is seen edge on from somewhere** (a fleur lies along its arch): each blade is a point
+  with a belly both ways, so from the front it is a spear and not a sheet.
+- **A foot with its corner drawn out, not cut**: the post stands wholly in it (the Epic Chest's survey found a post
+  hanging over a cut corner), and it is 20 triangles against the Epic's 26.
+- **A block that stands a hair proud of a face to be seen on it is paint** (the keyhole), and **a cut corner is as
+  wide as its piece stands out** (the posts): otherwise a strip under a pixel wide is drawn as whole faces, and no
+  survey calls a face unseen while a strip of it shows.
+- **Two drawn faces of one bone never lie on each other looking opposite ways** (`check_kissing`, the upgrade pod's
+  rule as a check here: Blockbench draws both sides and the user looks inside). Two bones' faces may: the lid shuts on
+  the body.
+- **In Blockbench** as the tab `LegendaryChest` (30 meshes and 1,779 triangles there as in the file). Round 1 was
+  looked at from inside the lid and inside the body through an offscreen view: nothing flickers, the body is a solid
+  block as the other three's are. Not done: the export, the upload, anything in the game, and its
+  clip (the Wooden Chest's poses and film are the ask).
+
+## 84. A drill rig whose motor rides down its gantry, every moving thing in room that is there (the Gem Drill): round 2, uploaded and in the Game place (2026-12-11)
+
+What the party defends while it digs to four veins (PlanEvents.md section 6, item 18), to take the place of the drill
+of Parts (`gemDrillPieces`). `Assets/models/Events/GemDrill/drill.py`, on the upgrade pod's kit (`../UpgradePod/pod.py`,
+imported: its bars, checks and packer; section 81), from the user's five pictures (a cylinder rig with a glowing tank
+and its toothed bit in an open ring of posts, a squat generator on four block feet with glowing tubes, two stepped
+drill cones, a hazard-striped drill pod) and "make it how you think it would best for the style of the game ... the
+most satisfying and juicier it can be".
+
+```sh
+cd Assets/models/Events/GemDrill
+python3 drill.py               # GemDrill.bbmodel, tex/ (the colour map and its glow map), rig.json (bones, what each
+                               # moves by, where the game hangs its effects); every pose's numbers; exits 1 on flicker,
+                               # a foot not in its seat, three corners in a line, bones' pieces through each other, a
+                               # carved piece off its face's flat, two drawn faces lying on each other, a turning or
+                               # sliding piece off its seat's line, a foot off the floor, or a piece that changes shape
+                               # with the pose
+python3 drill.py preview       # the same, and preview/*.png (drill_views.py: no Blockbench needed); `preview hero
+                               # states` writes only those
+python3 unseen.py faces        # the survey: drawn faces nothing sees, and drawn faces of which only a strip is ever
+                               # seen (DRILL_STRIP=0.34 lists more; 5 minutes)
+python3 film.py                # preview/dig.mp4 and dig_sheet.png: it braces, spins up and digs (8 minutes)
+```
+
+- **It keeps what the drill of Parts has, restyled** (its colours are `gemDrillPieces.Palette`'s): safety yellow on a
+  dark steel skid in hazard stripes, four legs that fold up its corners, a gantry of two columns and a crown with the
+  beacon on it, two exhaust stacks, a drill string that spins and goes down, four vein lights. The pictures gave it
+  the rest: the bit hung in an open cage where it is seen, an eight-sided drum for a housing, glowing tanks, a banded
+  motor, block feet.
+- **What it is**, the floor up: the skid (an eight-sided ring round the hole the bit goes down); a post up each
+  corner and the bit hanging between them (a shoulder, three tiers and a point, each turned a sixteenth of a turn off
+  the last, its top lips the thread); a leg on each post's head, between two lugs with the pin's head painted on
+  each (a yellow arm, a steel ram, a foot that lies flat on the floor); the housing (a drum round a square bore, a tank of four cells between two steel
+  caps on each wall, a grille on each corner face); two columns and the crown, the beacon, two stacks behind; the
+  head (the motor: a banded drum that rides down the columns in a steel shoe round each, a flywheel on its front and
+  its back);
+  the string from the head's chuck down through the bore. 6.6 studs across its skid (10.1 over its feet), 14.3 tall.
+- **1,184 triangles, 8 bones, 51 meshes, one 256 x 112 map** (256 x 176 at 11; 554 pictures, 116 different; round 1 was
+  1,344): `Root`, `Leg1` to `Leg4`, `Head`, and the head's `Drill` and `Wheel`. By kind: the tanks' cells 96, the lugs
+  96, the bit 96, the housing 80, the legs' arms 80, feet 64 and rams 32, the caps 80, the stacks 80, the skid 64, the
+  posts 64, the beacon 62, the motor 60, the flywheel 56, the guide shoes 48, the string and its joint 44, the columns
+  32, the crown 28, the chuck 22.
+- **The pose in the file is the one it is judged in** (`Braced`: legs down, the head at the top). The game folds the
+  legs for the fall: `rig.json` has the turn (-143.11 degrees about the pin, the foot swinging out and up). The
+  pod's file is its shut pose because shut is how a pod is first seen.
+- **How deep it is, is read off the model**: the head rides down 4 studs (`DROP`, the drill of Parts' own), the string
+  and the bit with it, so the dig is seen from across the map. The crowd round a drill hides its lowest 5 studs
+  (the films of the drill of Parts, `Assets/effects/gemdrill/preview/frames_a.png`): what tells a player something is
+  over that line (the head's ride, the string turning between the columns, the tanks at 4 to 6 studs), and the bit in
+  its cage is for the landing and the first bite.
+- **Nothing goes through a wall, so there is no inside to fake**: a thing that moves through another moves in a
+  hole that is there. The skid and the housing are each a ring of bars and blocks round a square hole (`ring_cut`,
+  below), and the chuck goes down into the bore's mouth. Three pairs cross, each on its seat's own line: the string's
+  head in the chuck, the flywheel's seat in the drum, a guide shoe on its column (`tt.SEATED`), and `check_lines_of`
+  fails the build if one leaves that line (section 77's rule for a pair let off).
+- **An eight-sided ring round a square hole is cut where no outer face is cut** (`ring_cut`): a bar behind each wall
+  and a block behind each corner face, parted on the upright plane from a corner of the hole to the ring's own corner.
+  Cut on the diagonals (section 81's `quarter`, round 1), every corner face was two half faces in two pictures, with a
+  seam down the middle of each grille. Where a level is drawn in (a bevel) the ring's
+  corner is kept ON that plane (it moves toward the hole's corner, not toward the middle), so the cut is one flat and
+  the cull takes both pieces' faces on it. 144 triangles for the two rings where the diagonals took 200.
+- **A leg is solved from where its foot stands**: the ankle 5.75 from the middle and 0.42 over the floor gives the
+  arm's length and its lean (`LEG`, `BRACE`); the foot's frame is turned back by the lean, so it is level by itself
+  and the build fails if its sole is not on the floor.
+- **A lug's foot is all in what it stands on** (the plate's lower edge stops before the post's cut corner): a corner
+  of it hanging over the cut left its whole underside drawn for a sliver. The survey's second list found it (below).
+- **The cull asks only a bone's own pieces** (`hide_within`): the string's head is wholly in the chuck, which is the
+  head bone's, and was drawn (6 triangles nothing ever saw). A piece that turns in its parent's socket on the
+  socket's own line never leaves it, so its faces wholly inside are left out too.
+- **The survey lists strips as well** (`unseen.py`): a face seen is not a face needed (section 83). For each drawn
+  face, the most of it any camera saw, as a share of its own size; under a sixth is listed (`DRILL_STRIP`: a third
+  lists more). Round 1's first run: 6 triangles never seen and 20 seen as a strip, of 1,398. Round 2, at a third:
+  none never seen, 36 listed and kept: the bit's lips (12: the thread), the walls behind the tanks, the flywheels and
+  the shoes (16: their margins are what is seen), the upper caps' undersides (8).
+- **What glows is its own mesh** (section 76): `Vein 1` to `Vein 4` (cell k of all four tanks is one mesh, so the
+  tanks fill from the bottom on every side at once), `Lamp` (in greys: its appearance's `Color` is the beacon's
+  state), and the bit, whose flutes are its glow map (the game heats them as it grinds). **The yellow paint is in the
+  glow map too, at half**: a `SurfaceAppearance.Color` can only darken a map, so the white flash the Parts had as a
+  monster bites is each yellow part's `EmissiveStrength`, 0 until then. `drill_views.py`'s `STATES` draws each.
+- **What my own rounds changed, before it was shown**: the flywheel with four spokes on the diagonals was an X in a
+  dark octagon (now four holes and a hub); lit cells in
+  the ramp's pale tones were white (Textures.md); a pin 0.2 across had a head too small to be a bolt (four pixels, and
+  in round 2 paint); the back flywheel went through the stacks with the head down (the build's `Leaving` pose found it).
+- **In Blockbench** as the tab `GemDrill` (51 meshes and 620 faces there as in the file), looked at through an
+  offscreen view from outside, from inside the housing and the motor, close on a leg's lugs, on the shoes and on the
+  stacks from behind. Round 1 is kept whole in `versions/round1/`. What the game needs is in `rig.json` (the legs'
+  turn and their ankles, the head's drop, the string's and the flywheel's lines, the stacks' tops, the crown, the
+  beacon, the cells, the hole); the export, the upload and the game are below.
+
+### In the game: uploaded and in the Game place (2026-12-11)
+
+The user: "Upload the new gem drill model into the game and remove the prototype made with parts." Section 81's chain,
+with the drill's own copies beside `drill.py`:
+
+```sh
+cd Assets/models/Events/GemDrill
+python3 export_drill.py        # export_drill/: the 13 parts below in drill.py's own frame, each part's bone, pivot and
+                               # the part it rides in the manifest; fails unless the map is tex/'s, the total is 1,184
+                               # and the legs' fold, the head's ride and the two turns land on drill.py's Folded and
+                               # Dug poses, corner for corner
+TO_FBX_EXPORT=$PWD/export_drill blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_drill.py --go   # the FBX, the colour map and its glow (ids in drill_ids.json)
+cd -; python3 tools/uimatt/strip.py Assets/models/Events/GemDrill/export_drill/GemDrill/upload.rbxm \
+    Assets/models/Events/GemDrill/export_drill/GemDrill/upload_stripped.rbxm Tags
+lune run Assets/models/Events/GemDrill/build_drill.luau [local]   # gem_drill.rbxm (or _local.rbxmx for ror)
+python3 Assets/models/Events/GemDrill/put_drill.py               # ReplicatedStorage.Models.Events.GemDrill
+```
+
+- **The parts** (13, 1,184 triangles; counted again in Studio): a MeshPart a bone, `Body` (the Root's 570),
+  `Leg1` to `Leg4` (44 each), `Head` (the motor, the chuck and the shoes, 130), `Drill` (the string and the bit, 140:
+  the string has no glow, so the bit's heat is the whole part's), `Wheel` (both flywheels, 56); and what glows by
+  itself, on the Root: `Vein1` to `Vein4` (cell k of all four tanks, 24 each) and `Lamp` (16).
+- **The frame is drill.py's own** (x its left, y up, z its front, the floor y = 0), not turned: the drill of Parts
+  faced +Z (EventsService/Kinds/Drill's yaw), as the model does. Leg k is drill.py's corner k - 1.
+- **Each part on a bone but the Root holds an Attachment `Joint` at its bone's pivot**, written as its `CFrame`
+  (section 77). A leg's is turned to its corner, `CFrame.Angles(0, -pi / 4 - (k - 1) * pi / 2, 0)` (z out along the
+  diagonal), so `CFrame.Angles(rad(-143.106) * folded, 0, 0)` in it folds the leg up its corner, its foot swinging
+  out and up. The head rides `CFrame.new(0, -4 * depth, 0)`; the Drill turns about +Y and the Wheel about +Z through
+  theirs, both on the head (`gemDrillPieces` joins them on Motor6Ds whose `C0` is the joint in the parent's space and
+  `C1` the `Joint.CFrame`, so each is its `Transform`). `export_drill.py` checks all four against drill.py's poses.
+- **Its pivot is lost on the way** (section 76): `put_drill.py` writes it again in Studio, at the floor under its hole
+  (0, 0, 0); read back, every joint where `rig.json` has it and no MeshPart blank.
+- Every part wears the colour map Pixelated and its glow twin, unlit (`EmissiveStrength` 0) as it falls: the game
+  drives each, as `drill_views.py`'s `STATES` judged them. A struck cell's `Color` white at 0.8 (a vein's flash
+  up to 3.2), a cell not struck `Palette.GemOff` and dark; the beacon's glass its state's colour at 0.9; the yellow
+  paint's half glow at 3 for a bite's flash (`Body`, `Head` and the legs); the bit's flutes `EmissiveTint` the meteor's
+  fire, up to 9 white hot. The rig casts shadows, no light does; everything is anchored, no collision, out of every
+  query.
+- Seen with ror before the upload (`preview_drill.luau`, braced as built and folded with the head at the foot of its
+  dig, lit: `preview/game_front.png`, `game_back.png`), then in the game's own films (VFX.md 90).
+- 1,184 triangles in 13 MeshParts; ids `drill_ids.json`. A changed mesh needs `model` out of it (and the upload files
+  deleted); a changed map, `color` and `emissive` (`export_drill.py` fails on a map that is not tex/'s: run drill.py
+  first).
+
+### What the user sent back (round 1, their words)
+
+"It has orange in the 'Flywheel Back' and 'Flywheel Front' ... The warning line of 'Crown' should go around it to their
+sides too ... 'Guide Arms R' and 'Guide Arms L' are not connected to 'Column R' and 'Column L', I don't know if it's on
+purpose but they are disconnected completely, I suppose that it should be grabbed like with something to support
+itself and go up and down, no? 'Stack L' and 'Stack R' should be mirrored? It has emissive maps in things like the
+drill, right? Make sure its the most optimized it can be."
+
+- **What rides on a rail holds it** (`Guide Shoes L` and `R`, in place of the guide arms): round 1's head rode
+  OUTSIDE its columns on arms 0.08 clear of them, so that nothing went through anything, and read as not held at all.
+  A shoe is a collar of four bars all the way round its column, fixed in the drum's side, its hole 0.03 INSIDE the
+  column's faces: no gap to see, and no two faces in one plane. The column is the same from its pedestal to the crown,
+  so the shoe crosses it the same way down the whole ride (`check_lines_of`), and its faces inside the column are left
+  out (`hide_within`). Steel, so it stands off a navy column. 48 triangles against the arms' 40.
+- **A mark with a job only its maker knows is a mistake to everybody else**: the yellow weight on the flywheels (so
+  their turning could be read) was "orange in the flywheel". They are all steel now: four holes and a hub turn as well.
+- **A band goes all the way round** (`paint_crown`): the hazard was on the crown's front and back only.
+- **A left and a right piece are one painting, turned over** (`PAIRED`, `place_mirrors`): the stacks' shape was
+  mirrored, but each was painted by itself and the model's own shadows fall one way (the light is over the viewer's
+  left shoulder), so the right stack was not the left one's mirror image. A picture of a paired kind now takes its
+  mirror twin's paint flipped, its corners on the twin's place on the map with across running the other way: 35
+  pictures, the columns' and the shoes' too. Only pieces that ARE a pair: asked of every piece off the middle plane,
+  a tank's left and right sides (lit and in shade on purpose) took each other's paint.
+- **The emissive map** is `tex/GemDrill_emissive.png` (`preview/map_glow.png`), the colour map's twin; the tab in
+  Blockbench holds the colour map alone, as every model here does.
+- **Optimized again, 1,344 to 1,184 with the look as it was**: the two rings cut where no face is cut (56); the pins
+  as paint on their lugs (48: each head stood 0.08 proud and the rest of it was inside the leg; section 83's rule,
+  which round 1 had on its list of strips kept); the string's second joint, which sat in the bore until the foot of
+  the dig (28); the beacon's cap to a point and its foot tapered under the lamp (20); a foot's outline one corner
+  fewer (16); the shoes cost 8 more than the arms. **A list of strips kept, in a hand-over, is a list of cuts not
+  made**: ask of every piece how it was cut up, and which of its faces are there only because of the cut.
+
+
+## 85. Thirty-three small props from one kit, an icon each (the relics): round 3, uploaded, their icons rendered from them (2026-12-11)
+
+The run's relics (PlanRelics.md section 7 has each one's brief). `Assets/models/Relics/`: `relickit.py` (the kit) and
+`relics.py` (a function a relic), on the Cursed Totem's pixel kit (section 76, whose `Picture` and packer it imports).
+Asked for as "the relics models in bulk in our style".
+
+```sh
+cd Assets/models/Relics
+python3 relics.py                 # <Name>.bbmodel a relic (its colour map embedded), tex/<Name>_color.png and
+                                  # _emissive.png, Relics.bbmodel (all 33 on one shelf, a group a relic, each wearing
+                                  # its own map); exits 1 on flicker, a foot not in its seat, three corners in a line,
+                                  # two faces lying on each other, a block with a face twice, rows not level
+python3 relics.py preview         # the same, and preview/sheet.png (each as its picture will show it), icons64.png
+                                  # (the same at 64 px), turn/<Name>.png (six sides), maps.png
+python3 relics.py unseen          # the survey: drawn faces no camera sees from anywhere round, over or under (30 s)
+python3 relics.py joins           # what holds what: every pair of pieces that are in each other, and how deep
+python3 relics.py buried          # every drawn face nearly all inside another block: a strip of it is all that shows
+python3 relics.py 3 "Imp Bomb"    # only those: their numbers and previews
+```
+
+- **8 pixels a stud, a Blockbench unit a pixel** (0.125 studs, the equipment's): a relic is 14 to 23 pixels on its
+  longest side, and every number of a relic is written in pixels (`P`, a frame that grows a pixel to 0.125 studs;
+  `sk.UNIT = 8` for this kit only). Round 3: 24 to 328 triangles each, 5,510 in all (round 1 was 4,070: the user's
+  "you can increase the poly count of each one for more detail"); a map of 32 to 80 pixels a relic.
+- **A relic is one function**: it returns its blocks and its painters by piece (`@relic(number, name, rarity)`). The
+  kit builds it twice (once to find its lowest point, then standing on the floor), culls, joins a piece's walls
+  (`tt.merge_walls`), paints a picture a flat, packs the smallest map and writes the files.
+- **The shapes** (`relickit.py`): `lathe` (rings up y: a jar, a keg, a bullet; `octo` an eight-sided row on whole
+  pixels), `bar` (a bar bent along a path, ONE piece, its stretches sharing the ring at each bend: a boot, a horn, a
+  stem), `plate`, `spike`, `ball`, `lump` (a bone's head), `coin` (the game's `vee` coin, cut in wedges when a bite is
+  taken out of it), `cut_gem` (the game's Gem), `ring_bars` (a ring of eight bars round a real hole), `link` (four
+  mitred bars), `scute` (a keeled scale: two flats meeting on a ridge).
+- **A bent bar keeps ONE level picture a side when it is as thick all its length** (the boot, the tooth, the bat's
+  fingers): its front is then one flat cut to a shape, painted as a sprite (`sprite`: lit and shaded edges counted off
+  its own outline). Laid along each stretch's own line (`along=True`: the totem's horns' way), a FAT thing's pixel
+  grid turns at every bend and its taper cuts every face in two triangles with a grid each: the first tooth was
+  noise. `along` is for thin round things only (a horn, a fuse, a tusk, a leech).
+- **What is in a jar is painted on its glass** (`glass(level, liquid)`: the liquid's colour under a level of the
+  jar's own frame, its lit top row, one long glint), and **what must be seen whole stands out of it**: the Ghoul Eye
+  is a ball in the jar's mouth, half out of the brine, because an eye inside an opaque jar is not there.
+- **The hull's flat is loosened** (`sk.hull` at 2e-5, section 78's fix again): a ring mitred at a bend came out as
+  two or three faces lying on each other (the Storm Horn was 188 triangles for 164), and no check saw it until the
+  survey listed a face that the pictures plainly showed. `doubled` now fails the build on a block with a face twice.
+- **A band's ends go INTO what it goes round**: a band built as a short wider stretch had an end face of its own, a
+  ring a hair wide round the horn. Its first and last ring are now smaller than the horn there, so the cull takes
+  them and the band reads bevelled.
+- **Two knobs side by side are never the same size**: two equal lumps a stud apart share their top and bottom planes
+  (flicker), and two a little different shared a bevel's plane by chance (the Hunter's Tally: z + y came out the same
+  for both). Offsets that are not multiples of each other, and the check run again.
+- **A flat of the hull is kept convex** (`relickit.hull`): the kit gives a flat every corner lying in its plane, in
+  the order they stand round its middle, so a plate's outline with a dip in it (a corner INSIDE the flat) made that
+  flat dip there and left the flat beside it standing over a gap 0.2 of a pixel wide (round 2's boot). Such a corner
+  is dropped now; `DENTS` counts them (only the boot had one).
+- **The survey** (`relics.py unseen`): 5 of 5,510 triangles are never seen (a flea's inner side, a cord end's back, a
+  beetle's two inner leg faces): each is a face partly in another piece, so it is open to the air by the rule and
+  kept.
+- **In Blockbench**: `Relics.bbmodel` is one tab, 164 meshes in 33 groups in number order from the left, 33 textures
+  (a face's `texture` is its relic's index: per-texture UV sizes hold in the `free` format, 5.0.5). Each relic is also
+  its own file. A camera for the whole shelf: position (0, 120, -150), target (0, 4, 50) (they face north). Round 1
+  is kept whole in `versions/round1/` (its generator runs from there) and is the tab `Relics round 1`; round 2 is
+  in `versions/round2/` the same way (files only).
+- **Into the game and as icons**: below, "In the game, and their icons".
+
+### What the user sent back (round 1, their words), and round 2
+
+"Good, now go into each one and do a quality pass. For example: in the hourglass the Posts don't connect with the
+Plates. in the feather the Quill looks cheap ... The boot looks ~bad, here are some concepts ... The texture of the
+coin is flipped on one side ... The flower can be better ... In the goblin purse, the 'Mouth' doesn't connect with
+'Pouch' and the 'Cord End' is not connected to 'Cord'. You can increase the poly count of each one for more detail
+but make sure it goes still in our style ... Leave the first round of the models." With pictures: two feathers (a
+quill tapering its whole length, the vane split into barbs), three boots (a curled toe, a turned-down cuff, a buckled
+strap, laces, a heel), three flowers (a lily's long arched petals, stamens, leaves, a bent stem).
+
+- **"Connected" is seen, not touched** (`joins`, `apart`): the posts stood 0.2 of a pixel in their plates with their
+  corners out past the plates' cut corners; the mouth stood on the cord, which stood on the pouch; the cord's end
+  hung beside the pouch 0.9 in it and nowhere near the cord. No check had asked. Now every piece is at least 0.4 of
+  a pixel into another (or shares a whole face with it: two stretches of one wall) and all of them are one thing, or
+  the build fails; `relics.py joins` prints every pair and its depth, to be read against the pieces' NAMES (a `Cord
+  End` joins a `Cord`). What stands on a piece stands inside its outline: a post takes its place from the plate's own
+  cut corner (cornerwise on it, 0.6 inside), and a cloth that goes on past a cord is ONE piece through it.
+- **A mark on a standing flat is painted the right way up on both its sides** (`turned`): the kit lays a flat's rows
+  by its piece's own x and the way the face looks, so on one side of a coin stood up they run UP the world and its
+  skull was on its head. Such a picture (flat, steep, its rows running up) is turned half round before its painter
+  runs and turned back after, so every painter writes upright and its lit edge is still the upper one.
+- **A thing with a concept is built as the thing, not cut out of a sheet**: round 1's boot was one bent bar (a
+  sprite with a thickness). Round 2's is a shaft, a foot, a toe that curls right over, a sole and heel of wood, a
+  cuff, a strap with a buckle of four bars and a tongue, laces up its front and down its instep (paint), 208
+  triangles. The flower is six petals of three stretches each arched out of a calyx on a stem bent in one plane,
+  the ones that point down longer and hanging, three stamens with heads; the feather a quill of seven stretches from
+  a cut nib to its point, five barbs a side each stopping short of the one over it (a notch in the edge), down at its
+  foot.
+- **A quill, a rib, a stem is one bar tapering its whole length**, lighter than what grows from it, standing proud of
+  it on both sides: a bar as thin all its length in the vane's own tone was "cheap".
+- **A fitting says how it holds**: a cord is knotted (a knot on the band, two ends out of the knot with a bead each,
+  lying on the pouch), a tag hangs by a string from a band round the neck, an idol's arms end in hands round the
+  moon, a lantern stands on four feet, a horn ends in a mouthpiece.
+- **Round things are round**: a knuckle's four heads are eight-sided (`lump(cut=)`), a dome is three rings.
+- **What it stands on is never one bare tone** (the build: a foot ring a pixel wide on any flat that looks down and
+  came out of its painter in one tone), and a back is painted as a back (the scale's is its bone, pitted; the idol's
+  has its spine cut down it).
+- **A piece with a notch in its flat keeps its own faces**: the kit's wall joiner has no corner to fan a notched
+  face from and fails; the build joins a piece's walls a piece at a time and leaves one that fails as its blocks cut
+  it (the feather's vane).
+- **Three corners in a line at a tip**: the two top barbs met along the quill's last stretch and each kept the
+  quill's bend as a corner, so they overlapped by a sliver (flicker) and had a corner in a line. A barb at the tip is
+  a triangle, its far corner ON the line of the last stretch.
+
+### What the user sent back (round 2, their words), and round 3
+
+"The thorn collar is a belt instead of a collar. The goblin boot Strap is inside Foot, you need to make it be a little
+more up, also the Foot is not connected correctly to itself: [a close picture of its instep over its side]. I would
+like the feather to be a little more symmetric and have more 'feathers' on the right side, because the left side has
+a lot of it, just a little bit more."
+
+- **A strap in a ring with a big buckle is a belt; a collar is told by its ring and tag**: round 2's was a thick flat
+  ring (2.8 across, 3.6 tall) with a brass frame 5.6 wide and a tongue on its front. Round 3's is as it is worn: a
+  strap 1.6 thick and 4.6 tall stood in a ring, at its throat a `Loop` of its leather folded round a `Ring` with a
+  `Tag` hanging (a name cut in it), the `Buckle` small and at the nape with the `Strap End` through it, thorns bent
+  up like horns (`bar(along=True)`), the leather a red brown of its own. 280 triangles.
+- **A band goes round its own part, clear of the next one**: the boot's strap (y 6.4 to 8.2) stood 1.2 pixels inside
+  the foot (its top at 7.6). It is round the ankle now (8 to 9.8), the shaft a pixel taller for the laces over it.
+  `joins` had printed "Foot + Strap 1.2" and I read it as a join: **a pair that should NOT be in each other is read
+  off that list too**.
+- **"Not connected to itself" was a gap in one block** (the hull's dent, above): two edges that should be one, seen
+  as a dark sliver once zoomed in. A close render from the user's own angle found it; the checks did not.
+- **A sloping outline takes no lit row** (the boot's side under its instep): `sprite` lit a staircase of pixels cut
+  into triangles by the edge. The face over the slope is the light; and a mark near a sloping edge keeps only its
+  pixels that are whole (the patch's stitches).
+- **The feather's two sides are within a seventh of each other** (the narrow side's barbs 2.1 to 4.2 against 2.4 to
+  4.8, two frost crystals a side): a quill's bend already makes one side look thinner.
+
+### "This is the most optimized it can be?" (after round 3): 104 of 5,614 triangles off, the look unchanged
+
+Asked right after round 3, with "check if other models of the relics didn't had these problems". The survey was clean
+bar 15 partly buried triangles, and it was still not the most optimized: the waste was in faces a STRIP of which shows.
+`relics.py buried` lists them (each drawn face's area and how much of it is outside every other block).
+
+- **An end that goes into a head is smaller than what covers it**: the knuckle's shaft ends showed in the notch
+  between a head's two lumps (12 triangles); the idol's arm stood 0.1 out of its hand; the eel's sparks ended 0.6
+  short of a bone's full section. A ring a little smaller, or a little deeper, and the cull takes the cap.
+- **A joint is turned to the bar that goes into it** (the bat's wrist and shoulder: `frame_to` along the arm), so the
+  bar's end covers the whole flat it enters by: a level lump on a leaning arm showed slivers of six faces.
+- **A band covers the whole of the stretch it is drawn round** (the purse's cord: the neck's eight walls each showed
+  0.1 of a pixel over and under it, 16 triangles), and **a tab covers the whole of what it holds** (the collar's
+  loop over the ring's three top bars, 16).
+- **A fitting that lies on a face lies inside that face** (the collar's buckle within the strap's height: the back
+  of each bar is then inside the strap; its tongue lies in the frame, not proud of it: 12).
+- **What stands on a body stands inside the body's outline** (the beetle's wing cases on its belly: two corners 0.1
+  and 0.35 past the belly's cut corner left their whole undersides drawn, 8; the spine's ends lean in under the
+  cases, 4), and **what hangs on a wall hangs on one flat of it** (the candle's drips straddled a cut corner).
+- **Two lumps of one head go deep enough that each one's inner wall is inside the other** (the knuckle: the second
+  lump grown toward the first, its outer side where it was). With four-sided lumps of two sizes a strip of the
+  bigger one's wall always shows: the tally keeps those.
+- **Kept, and why**: the ring's two lower bars in the collar's tag (thinning the tag so they show whole left it 0.3
+  in the ring, not joined; covering them left two posts where a ring was), the boot's shelf and heel step, a
+  feather's notch faces (they are the notches), every small face of a leg, a flea, a bead, a frost crystal (whole
+  faces under a square pixel, not strips). No stretch of a turned post, a lathe or a petal was taken off: that is the
+  detail asked for in round 2.
+- **Checked in the other 30 for round 3's faults**: the hull's dent was only the boot's (`DENTS`); `joins` read for
+  pairs that should not be in each other found none (a flea stands on the cloth, a coin in the purse's mouth, a
+  venom drop runs over the vial's lip and string by design); every build check passes.
+
+### In the game, and their pictures (2026-12-11)
+
+The user's "Add the relic models onto the game and use them as icons". One MeshPart a relic, its pieces merged, all
+33 on ONE colour sheet and its glow twin (two images uploaded, never 66):
+
+```sh
+cd Assets/models/Relics
+python3 export_relics.py      # export/Relics/<Name>.obj (about its middle, facing -Z), export/manifest.json (each one's
+                              # middle, size, triangles, picture angle, halo), export/tex/Relics_color.png and
+                              # _emissive.png (512 x 240: every relic's map shelved, 4 px apart, its edge repeated
+                              # into the gap), export/meshes/*.mesh for ror. Fails if relics.py reports a problem
+TO_FBX_EXPORT=$PWD/export blender -b --factory-startup --python ../Abilities/Witch/to_fbx.py
+python3 upload_relics.py --go # the FBX, the sheet and its glow (ids in relics_ids.json)
+cd -; python3 tools/uimatt/strip.py Assets/models/Relics/export/Relics/upload.rbxm \
+    Assets/models/Relics/export/Relics/upload_stripped.rbxm Tags
+lune run Assets/models/Relics/build_relics.luau [local]   # relics.rbxm (or relics_local.rbxmx for ror)
+python3 Assets/models/Relics/put_relics.py                # ReplicatedStorage.Models.Relics, a MeshPart a relic
+python3 Assets/models/Relics/icons.py                     # Assets/ui/rendered/relic_<name>.png
+python3 Assets/ui/rendered/build.py --upload              # the atlases (Pictures10 to 12), Icons.luau and EIcons
+```
+
+- **The game's frame is the kit's turned half round** (x its left, z its front -> x right, front -Z), which is also
+  Blockbench's over 8: a relic faces -Z at the origin, named as its data file (`EelSpine`). 5,510 triangles in all,
+  every one back from the importer where the export had it (`build_relics.luau` asserts it).
+- **Each wears a SurfaceAppearance** written once by lune: the sheet Pixelated, its glow mask (white tint, so each
+  light keeps the colour painted under it) at 0.6, the coin's (section 77), on the 24 that glow. Nothing in the game
+  writes it. `preview/relics_ror.png` is all 33 drawn by ror from the local file (`preview_shelf.luau`).
+- **An icon is rendered from the exported mesh, not generated** (as a boss's head is, UI.md "Icons"):
+  `icon_render.py` draws each in Blender at the angle relics.py gives it (`icon`), orthographic, the sheet sampled
+  Closest so its pixels stay sharp, each face lit 0.62 + 0.38 N.L as the preview sheet is (the colours carry the
+  rest of the shading), and a second pass of only what is alight on black; `icons.py` lays it on the 1024 canvas
+  with the boss heads' `compose.py` (fill 0.86, the glow spilling past its edge by the relic's `halo`, no drop).
+  A new world's background in Blender is a dim grey, which the glow's blur spread as a box round the relic: the glow
+  pass sets it to nothing. `preview/icons_rendered.png` is the set at card size, 48 and 28 px;
+  `preview/hud_row_rur.png` and `hud_find_rur.png` the HUD's row and a find (`tools/uimatt/Relics.story.luau`).
+- **A changed relic**: run the chain again from `export_relics.py`, `model` (and `color`, `emissive` for a changed
+  map) out of `relics_ids.json`; then `icons.py <Name>` and `build.py --upload`. **Running `build.py` without
+  `--upload` first overwrites the pages it compares against**, so a changed page then keeps its old upload: drop the
+  page's entry from `asset_ids.json` before `--upload` (done once here for Pictures10).
+- **The user's answer: "add them as models in viewportframes"**. So every picture of a relic is its model, live:
+  `GlobalClient/UI/RelicPicture` copies `ReplicatedStorage.Models.Relics.<Name>` into `GunPicture`'s two
+  ViewportFrames (the model and its shadow) under the flat light (each map carries its shading), seen from the
+  record's `PictureView` (relics.py's `icon` angle; the models face -Z, so 180 more than `FromModel`'s yaw). A turned
+  one (`Turn`: the find spinning up out of the chest, the index's stage under a drag) is framed level and swung by
+  `GunPicture`'s Yaw and Pitch, and **GunPicture's Pitch swings the camera UNDER for a positive number** (checked in rur
+  against the card's view: the first flight was seen from below); `Roomy` frames it inside an unseen box as wide as
+  its diagonal, so nothing turned leaves the frame. `put_relics.py` puts them in the Game, Lobby and AFK places. The
+  rendered pictures above stay in the atlas; only the idol's is drawn (the RELICS page's tab).
+- **This Linux Studio draws no ViewportFrame 3D in a capture** (the index's zombies are blank too), so the pictures
+  were judged in rur, with `ReplicatedStorage.Models.Relics` mapped to `relics_local.rbxmx` in a copy of the project.
+
+
+## 86. A press whose ram is three real tubes on one line from its plate to its button, designed from under it (the Crusher): round 1, uploaded and in the Game place (2026-12-11)
+
+What falls from space to crush the crowd (PlanEvents.md section 6, item 22), to take the place of the press of Parts
+(`crusherPieces`). `Assets/models/Events/Crusher/crusher.py`, on the upgrade pod's kit as the Gem Drill is (`../UpgradePod/pod.py`,
+imported; sections 81 and 84), from the user's "make the Crusher model for the crusher event in our style ... the most
+satisfying and juicier it can be", with the pod, the drill and the Parts press to study.
+
+```sh
+cd Assets/models/Events/Crusher
+python3 crusher.py             # Crusher.bbmodel, tex/ (the colour map and its glow map), rig.json (bones, what each
+                               # moves by, where the game hangs its effects); every pose's numbers; exits 1 on flicker,
+                               # a foot not in its seat, three corners in a line, bones' pieces through each other, a
+                               # carved piece off its face's flat, two drawn faces lying on each other, a stage of the
+                               # ram out of the one that holds it, a face left out as always inside another bone's
+                               # piece that is not in some pose, or a piece that changes shape with the pose
+python3 crusher.py preview     # the same, and preview/*.png (crusher_views.py: no Blockbench needed); `preview hero
+                               # states` writes only those
+python3 unseen.py faces        # the survey: drawn faces nothing sees, and drawn faces of which only a strip is ever
+                               # seen (CRUSHER_STRIP=0.34 lists more; 4 minutes)
+python3 film.py                # preview/slam.mp4 and slam_sheet.png: it charges, is armed, struck, slams and rises
+```
+
+- **It keeps what the press of Parts has, restyled** (its colours are `crusherPieces.Palette`'s, its sizes
+  `crusherTune.Size`'s): a navy hull hovering 21 to 26 over the floor on four thrusters, a charge gauge of six cells on
+  each side, the big red button on a banded mast (its cap fills crusherTune's `BUTTON_*` box: 33.45 to 36, 2.6 to its
+  flats), a telescoping ram of three stages, and the 20 by 20 plate with its hazard rim, its ribs, its gold collar and
+  the heat under it. Changed on purpose: the two beacons are four amber lamps on the plate's cut corners (opposite
+  corners are one mesh, so the two still blink apart): they mark the corners of what kills, and are seen from the
+  floor, where the hull's top never is.
+- **Designed from under it** (section 66's lesson, first this time): a player sees it from the floor, the hull 21
+  studs up (`Assets/effects/crusher/preview/look_mast.png`). So what looks down is designed first: the sole (sixteen
+  anvil tiles round a boss, their seams the glow map's); the hull's chin, which leans 28.6 degrees out and carries
+  the gauge turned to the floor (on an upright wall it is seen at 50 degrees or worse from where the hull shows over
+  the plate's edge); the thrusters' bells and what is alight in them; the button's cap, wider than its socket, so its
+  red underside is seen. The hull's top, which nobody on the floor sees, is plain plates.
+- **What it is**, the floor up: the plate (a quarter a corner, bevelled over and under, a hazard band of 10 pixels all
+  round, a lamp on each corner face, four low ribs out along the diagonals from a gold collar); the rod in the collar;
+  the sleeve; the barrel under the hull with three steam slits a wall; the hull (eight blocks round the bore: a chin, a
+  gold belt, a shoulder with vent slits); on each chin the gauge's frame of four mitred bars with six cells sunk in
+  it; a thruster off each corner of the belt on a short thick pylon (a white nacelle of six sides, a navy tail, a gold
+  cap, a burnt bell, the light in its mouth and a slit of the same light up its outer face); the mast (a tapered foot,
+  a steel shaft with four bands, a gold socket); the button (a steel stem, a red cap). 20 studs across its plate, 11
+  across its belt, 21 from thruster to thruster; hovering it stands from 12 to 36 over the floor.
+- **1,138 triangles, 4 bones, 30 meshes, one 256 x 224 map** at 8 a stud (539 pictures, 95 different; 384 x 272 at
+  the 11 it was first painted at, section 90): `Root`, `Sleeve`, `Plate`,
+  `Button`. By kind: the nacelles 160, the hull 96, the collars 96, the gauge frames 96, the plate 72, the bells 64,
+  the lights in them 64, the cap 60, the cells 48, the sleeve 48, the lamps 40, the slits 40, the plate's collar 38,
+  the socket 38, the barrel 32, the pylons 32, the ribs 32, the mast's foot 28, the rod 22, the shaft 16, the stem 16.
+- **The pose in the file is the one it is judged in** (`Raised`: hovering, the plate up). The plate drops 12 studs
+  (crusherTune's `PLATE_UP`), the sleeve half as far, the button 0.9; the checks also build it cocked 1.4 up
+  (crusherShow's `WINDUP_LIFT`), half down, slammed, and half a stud past the floor (the hull bobs).
+- **A telescope is real tubes, and the build says how far each may go** (`bars`, `check_held`): a stage is eight bars
+  round a bore, each in its own frame (the eight sides are then two paintings, a wall's and a diagonal's, a tone
+  apart). The next stage rides in it with its flats 0.03 INSIDE the bore's walls (section 84's shoe: no gap, no two
+  faces in one plane). The lengths are worked out from the travel: the sleeve's top stays a stud in the barrel at
+  full reach and under the bore's ceiling cocked; the rod's top stays in the sleeve; a collar never reaches the mouth
+  over it (the plate's collar comes within 0.1 of the sleeve's mouth at the top of the wind-up: a taller collar
+  struck it). The bore goes on up through the hull, whose eight blocks are cut round it, and the mast's foot, 0.05 IN
+  the hull's top, is its ceiling.
+- **An eight-sided hull round an eight-sided hole is a block a wall and a block a corner** (`hull`, section 84's
+  `ring_cut` grown to four levels): the cut between two runs, at every height, on the upright plane from a corner of
+  the bore to the belt's own corner (`wall_end`), so it is one flat and no outer face is cut, though the hull leans out
+  and in again.
+- **Only what stands is joined across blocks** (`build`): the kit's `merge_walls` made the plate's four quarters'
+  tops one face of twelve corners and failed on it. Walls are joined (the hazard band is one face a wall, so the bars
+  run across where two quarters meet); what lies flat stays a block's own, so four quarters are one picture four
+  times (80 x 80 pixels for the sole and for the top, where one face each would be 160 x 160).
+- **A light sunk in a frame is one face** (`gauge`): the six cells lie side by side, 0.07 out of the chin, in a frame
+  0.17 out whose bars cover every edge of them, so a cell is 2 triangles and the gauge's 24 cells are 48. As blocks
+  standing out of the chin by themselves they were 240.
+- **A frame's bars meet on mitres**: butted, each bar's two ends were drawn (32 triangles off the four frames).
+- **A collar's bore is left out** (`within`, section 84's `hide_within` the other way round): the stage a collar
+  holds fills its bore in every pose, so those faces are inside another bone's piece for good. The build compares
+  what each pose leaves out and fails on a difference. 32 triangles.
+- **The survey** (`unseen.py`, 4 passes): of 1,186 at the time, 44 never seen and 12 seen as a strip, every one in
+  the ram's bore (the barrel's and the hull's bore walls, the sleeve's bore and its top ring, the rod's top, the
+  mast's foot over the bore). They are the inside, and a camera in the bore sees them (below): kept, each one tone,
+  so one pixel of the map.
+- **What glows is its own mesh** (section 76): `Gauge 1` to `Gauge 6` (cell k of all four sides, in greys: the
+  appearance's `Color` is the charge's colour), `Lamp 1` and `Lamp 2`, `Thrust` (the four mouths and the four slits),
+  `Button` (the cap, painted lit: the game dims it until it is armed), and the plate, whose glow map is its sole's
+  seams and the rim under its bevel (dark as painted: the game heats them as it charges, and they are what burns as
+  it falls plate first). `crusher_views.py`'s `STATES` draws each.
+- **What my own rounds changed, before it was shown**: the cap in its ramp's pale tones went white once alight
+  (Textures.md, a fourth time); the lamps on a corner cut of one stud were specks at 80 studs (1.4 now); the ribs
+  stood over the collar's bevel as a stub; the nacelles were blank white tubs (the slit); the mast's foot had a
+  straight course nobody sees (16 triangles).
+- **In Blockbench** as the tab `Crusher` (30 meshes and 573 faces there as in the file, 1,138 triangles), looked at
+  through an offscreen view from the side, from the floor under it, close on a gauge, and from inside the bore over
+  the sleeve (dark walls, the sleeve's top ring, the rod's top under it: nothing flickers, nothing comes through).
+  Its emissive map is `tex/Crusher_emissive.png` (`preview/map_glow.png`); the tab holds the colour map alone.
+- The model's lamps ride the plate, where the Parts' beacons rode the hull; its gauge fills from the left of whoever
+  looks at a side.
+
+### In the game: uploaded and in the Game place (2026-12-11)
+
+The user: "Upload the new crusher model for the crusher event and add everything with it." Section 84's chain, with the
+press's own copies beside `crusher.py`:
+
+```sh
+cd Assets/models/Events/Crusher
+python3 export_crusher.py      # export_crusher/: the 13 parts below in crusher.py's own frame, each part's bone, pivot
+                               # and the part it rides in the manifest; fails unless the map is tex/'s, the total is
+                               # 1,138 and each bone's slide lands on crusher.py's Cocked, Half, Slammed and Reach poses
+TO_FBX_EXPORT=$PWD/export_crusher blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_crusher.py --go # the FBX, the colour map and its glow (ids in crusher_ids.json)
+cd -; python3 tools/uimatt/strip.py Assets/models/Events/Crusher/export_crusher/Crusher/upload.rbxm \
+    Assets/models/Events/Crusher/export_crusher/Crusher/upload_stripped.rbxm Tags
+lune run Assets/models/Events/Crusher/build_crusher.luau [local]   # crusher.rbxm (or crusher_local.rbxmx for ror)
+python3 Assets/models/Events/Crusher/put_crusher.py               # ReplicatedStorage.Models.Events.Crusher
+```
+
+- **The parts** (13, 1,138 triangles; counted again in Studio, none blank): a MeshPart a bone, `Body` (the Root's
+  610: hull, barrel, thrusters, gauge frames, mast and socket), `Sleeve` (96), `Plate` (164: the plate, its ribs and
+  collar, the rod; only the sole's seams are in the glow map, so its heat is the whole part's), `Button` (76: the cap
+  and the stem, which has no glow); and what glows by itself: `Gauge1` to `Gauge6` (cell k of all four sides, 8 each)
+  and `Thrust` (the mouths and the slits, 104) on the Root, `Lamp1` and `Lamp2` (opposite corners, 20 each) on the
+  Plate.
+- **The frame is crusher.py's own**, not turned: the press is square to the world and alike on its four sides. Every
+  bone only slides down y on the ram's line, its Attachment `Joint` at its pivot (the Sleeve's at 16, the Plate's and
+  its lamps' at 13.2, the Button's at 33.45): the plate by its drop, the sleeve by half of it, the button by 0.9 a press.
+- Every part wears the colour map Pixelated and its glow twin, unlit; the cells' and lamps' appearance `Color` their
+  off tone (`crusher_views.py`'s `CELL_OFF`, `LAMP_OFF`), the plate's `EmissiveTint` its heat. `crusherPieces`
+  drives each as `crusher_views.py`'s `STATES` judged them (VFX.md 93). The press casts shadows, no light does.
+- 1,138 triangles in 13 MeshParts; model 103373291084491, colour 75645056398167, glow 119426870660394 (at 8 a stud,
+  section 90; the 11 a stud upload's ids are under `px11`: model 113810680178882, colour 95735833622991, glow
+  72347446858530) (`crusher_ids.json`). A changed mesh needs `model` out of it (and the upload files deleted); a changed
+  map, `color` and `emissive`.
+
+## 87. Stones round a molten heart that roll under a stone mask, every face piece turning about the rock's own middle (the Boulder Run's boulder): uploaded and in the Game place (2026-12-11)
+
+What hunts the squad in the Boulder Run (PlanEvents.md section 6, item 20), to take the place of the boulder of Parts
+(`boulderRunPieces`, which it follows piece for piece: stones round a molten core, pools of the core showing, a face
+that does not roll with the rock). `Assets/models/Events/BoulderRun/boulder.py`, on the meteor's kit (section 79,
+imported), from the user's "make the boulder model for the boulder event in our style ... the most satisfying and
+juicier it can be. You can study the models we have already, like the prototype of the boulder in-game made with
+parts".
+
+```sh
+cd Assets/models/Events/BoulderRun
+python3 boulder.py            # BoulderRun.bbmodel (a group a bone), tex/ (the colour map and its glow map), rig.json;
+                              # exits 1 on a stone's point out of the heart, a seam under 0.4 of a stud, daylight
+                              # through the rock, the face nearer the rock than 0.05 in any pose or while it cracks,
+                              # pieces through each other in a pose, a tooth out of its seat, two drawn faces lying on
+                              # each other, three corners in a line, or flicker
+python3 boulder.py preview    # the same, and preview/*.png (views.py: no Blockbench needed)
+python3 boulder.py search     # the break (SEED) whose shortest seam is longest, of 200 (40 seconds)
+python3 unseen.py faces       # the survey: drawn faces nothing sees, and those only a strip of is seen (90 seconds)
+python3 film.py               # preview/run.mp4 and run_sheet.png: it rises, wakes, rolls, grows, cracks and bursts
+```
+
+- **Two things, as the Parts boulder is**: the ROCK, which rolls (`Rock`: `Heart` and `Stone 01` to `Stone 22` less
+  three), and the FACE, which does not (`Face`: `Mask`, `Nose`, `Maw`, `Teeth Upper`, and the bones `Brow L`, `Brow R`,
+  `Eye L`, `Eye R`, `Jaw` with `Teeth Lower`). 7.2 studs across as it is built (the game grows it to 1.8 times that),
+  **717 triangles in 30 meshes**: the heart 76, its 19 stones 382 (18 or 22 each), the face 259 (the mask 120, the jaw
+  36, the maw 18, a brow 16, an eye 10, the nose 6, 27 for nine fangs). One of it in a match.
+- **The rock is the meteor's, on a ball** (`cut_stone`: a stone is a wedge, a skin, a cut edge along each side, sides
+  that run in to one point in the heart; `heart_block`: one face of the heart under every stone). What is new:
+  - **A seam is a real gap**: a stone's point is `APART` (0.13) further out along its own line than where its
+    neighbours' sides would meet it, so every side stands about a pixel off the next and the heart glows up every
+    seam, shut. All its sides still run to one point.
+  - **Only a stone's real neighbours cut it** (`outline`, twice: first with every side through the rock's middle to
+    find them). With every side through a point out along the stone's line, a stone two away cut a corner off it.
+  - **The stones are laid even first, then pushed** (`directions`: points that push each other apart round a ball,
+    then a `JITTER` of 0.14). A seam is as long as its two stones' neighbours are far: the meteor's spiral left seams
+    a fifth of a stud long in every one of 200 breaks of 22, and a snub cube's corners (the evenest 24) have six
+    places where four stones meet, each a hair-long seam once pushed. Half a stud is about the best 22 stones give
+    (0.51, seed 142): a six-sided stone always has a short side.
+  - **Three stones are left out** (`pick_pools`: small ones, far apart, none beside another): a pool of the heart
+    shows there, the Parts boulder's embers. A pool going round is what shows the rock rolling, with the stones' three
+    tones.
+  - **Fitted to its reach** (`break_rock`): its furthest corner is `REACH` (3.6) from its middle, which is what rolls
+    on the floor and what the face must clear. A flat skin's corners are always further out than its middle.
+- **The face is a mask of flats laid round the rock** (`face_blocks`): three across (the middle one and one turned 20
+  degrees each way) in two tiers (the upper looks 5 degrees up, the lower 23.7 down). Every flat's back is one
+  distance from the rock's middle (its reach and 0.12), so nothing of the mask is ever nearer the rock than that,
+  however the rock is turned.
+  - **Two flats meet in a mitre**: the plane through the rock's middle that halves the angle between them (`ex` across,
+    `low` and `high` up and down), so their corners there are the same corners and the cull takes the faces between.
+    **A mitre between two tiers needs both edges the same distance from their flats' middles** (`H1 = LOW`): at 1.0
+    and 0.9 the plane was no bisector, and every face on it lay 0.02 off its neighbour.
+  - **Everything that moves turns about the rock's middle or slides on a flat**: the jaw drops by turning about the
+    rock's own x (10 degrees), a brow turns and lifts on its side flat (its foot 0.07 in the forehead), an eye slides
+    in its socket (its foot in the socket's floor). So no pose brings a piece nearer the rock (`crossings` prints the
+    face's distance in every pose).
+  - **The jaw is held** (the Gem Drill's rule, section 84): a cheek guard comes down each side of the mouth, its inner
+    wall the plane x = 1.6, and the jaw's ends are that plane and 0.03 more, so they stay a hair inside the guards
+    through the whole drop. A plane across the axis a piece turns about is the one wall it can ride.
+  - **A socket is a hollow of the model** (0.36 deep, the frame's own blocks round it), its floor the mask's own rock
+    painted dark, so the mask's back is one flat.
+  - **Fangs stand in their own frames** (`tt.tooth`, the giant skeleton's: flat behind, a ridge in front), each turned
+    to its own place round the mouth, four hung under the lip and five on the jaw, each row in the other's gaps with
+    a quarter of a stud of overlap; the outer upper pair are the canines, stopped 0.2 short of the jaw's top.
+- **What a first look sent back (my own rounds, before it was shown)**: a hexagonal boss for a nose read as a gem
+  stuck on (now a ridge down from between the brows, proud at its foot: a helm's nose guard); brows as thin bars that
+  turned 30 degrees read as antennae (now wedges 0.5 tall that turn 10 and 14); eleven fangs half a stud long read
+  as a zip (now nine, 0.66 wide); a mask as wide at the jaw as at the brow read as a box (the mouth is 3.2 wide now
+  and the guards run to a point, so it is wide at the brow and narrow at the jaw).
+- **Faces of a piece in one plane are one face** (`joined`, the totem's `merge_walls` with ears): the back of a side
+  of the mask is five blocks' backs and one flat. A corner left on the middle of an edge stays where a neighbour has
+  it as a real corner, and a face with such corners on two of its edges is cut by ears (a fan from any one corner has
+  three corners in a line). This is the count without a corner on one side of an edge only.
+- **The survey** (`unseen.py`: every face its own number, from cameras all round and under it, in five poses, its
+  stones shut and open): 4 of 721 triangles were never seen, each eye's back in its socket's floor; `cull_sunk` takes
+  out a moving piece's face that is inside another bone's block in every pose (the kit's cull asks one bone only).
+  None is seen only as a strip. Kept though little seen: the mask's back (it shows from behind and from over it), the
+  stones' sides (they show as it cracks and as they are thrown), the heart under each stone (a seam's floor).
+- **As it cracks the face rides forward** (`FACE_OUT`, 1.25 times as far as the stones are pushed out): pushed 0.8
+  along their lines, the stones under the mask came out through the maw. `rig.json` holds it with each stone's line
+  and middle, the jaw's axis and drop, each brow's pivot, axis and reach, each eye's two ways and reach.
+- **What the game lights by itself**: the heart, the maw and each eye are their own meshes and painted lit (the
+  game dims them through `Color`, as `boulderRunPieces.Heat` and `Face` do today); the stones' seams are in the
+  stones' own glow. The emissive map is `tex/BoulderRun_emissive.png` (`preview/map_glow.png`).
+- **In Blockbench** as the tab `BoulderRun`: turn the `Jaw` group about X to open it. Checked there from the front,
+  from under it and between the mask and the rock (no black face, no flicker).
+- The game's face tips down 0.12 rad (`FACE_DIP`): tipped so with the jaw dropped, the chin is 0.29 over the floor
+  the rock rolls on (measured on the model), so the tip can stay. The mark over its target is a model of its own
+  (section 91).
+
+### In the game (the user's "Upload the new boulder model for the boulder event and add everything with it", 2026-12-11)
+
+Section 84's chain, with the boulder's own copies beside `boulder.py`:
+
+```sh
+cd Assets/models/Events/BoulderRun
+python3 export_boulder.py      # export/: the 27 parts below in the game's frame, the maps and their _local copies, and
+                               # src/Game/Client/Utils/boulderRunShape.luau (generated, StyLua'd); fails unless the map
+                               # is tex/'s, the total is 717 and the jaw's, brows', eyes' and stones' moves land on
+                               # boulder.py's poses and opening, corner for corner
+TO_FBX_EXPORT=$PWD/export blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_boulder.py --go # the FBX, the colour map and its glow (ids in boulder_ids.json)
+cd -; python3 tools/uimatt/strip.py Assets/models/Events/BoulderRun/export/BoulderRun/upload.rbxm \
+    Assets/models/Events/BoulderRun/export/BoulderRun/upload_stripped.rbxm Tags
+lune run Assets/models/Events/BoulderRun/build_boulder.luau [local]   # boulder_run.rbxm (or _local.rbxmx for ror)
+python3 Assets/models/Events/BoulderRun/put_boulder.py              # ReplicatedStorage.Models.Events.BoulderRun
+```
+
+- **The parts** (27, 717 triangles): in a Folder `Rock`, `Heart` (76, lit) and its 19 stones `Stone01` to `Stone21`
+  (the pools' numbers missing), each its own part; in a Folder `Face`, `Mask` (the mask, the nose and the upper fangs:
+  138), `Maw` (lit), `BrowL`, `BrowR`, `EyeL`, `EyeR` (lit) and `Jaw` (with the lower fangs: 51).
+- **The game's frame is boulder.py's turned half round y** (x its right, y up, -z its front, the rock's middle the
+  origin): the face of Parts looked down -Z (`boulderRunShow`'s lookAt), so the mask does. A turn, not a mirror: no
+  face wound again. **Each joint is boulder.py's own frame for its bone, turned the same** (`boulderRunShape.JOINTS`),
+  so the game moves it by boulder.py's numbers as they are: the jaw `CFrame.Angles(rad(10) * gape, 0, 0)`, a brow
+  `CFrame.new(0, 0.22 * lift, 0) * CFrame.Angles(0, 0, rad(side * -turn * 10 or 14))`, an eye `CFrame.new(x, y, 0)`
+  (its x is the boulder's own left), a stone `CFrame.new(line * open)` in the rock's frame (`STONES`).
+- **What the game drives** (`boulderRunPieces`): every part a copy on a Motor6D off one anchored hub (`Hub`, `FaceHub`,
+  so `Model:ScaleTo` grows it about its middle), the joints on the hubs (a thrown copy of a stone carries none); a
+  stone's opening written a whole pixel (1/14 stud as built) at a time, the face ridden forward 1.25 times the
+  furthest stone so none comes through it; the heat as views.py's `heat` sheet set it (emissive 0.45 idle, 1 at full
+  speed, 1.9 white-hot, the heart and maw dimmed toward `COLD` through `Color` under 1, the stones' seams through
+  their emissive alone); the eyes lit 1.2 and up to 2.6 red-hot in a rage.
+- Checked: the export's moves (8.9e-16 studs), the FBX read back (8e-7), every mesh come in where exported, none blank
+  in the Game place; ror films (`Assets/effects/boulderrun/preview/`); a Studio playtest (it rose, rolled with its
+  stones moving, cracked and threw its 19 stones, no error). A changed mesh: `model` out of `boulder_ids.json`, then
+  the chain (its upload replaces `upload.rbxm`); a changed map, its own key. **The meshes and the map go up together**:
+  build's check is where each part came in, not its UVs, and the repaint's map on the first upload's meshes passed it
+  and drew the paint on the wrong faces (2026-12-12). The Lobby and the AFK place hold it too, for the index
+  (`put_boulder.py game lobby afk`).
+
+## 88. A great cut gem hovering in four claws, and the twin gun that guards it, two models from one generator (the Crystal Siege's crystal and turret): round 1, uploaded and in the Game place (2026-12-11)
+
+What the squad defends from its turrets (PlanEvents.md section 6, item 21), to take the place of the pieces of Parts
+(`siegePieces`). `Assets/models/Events/CrystalSiege/siege.py` (the shapes), `siege_paint.py` (the paint) and
+`siege_views.py` (the pictures), on the Gem Drill's kit (`../GemDrill/drill.py`, imported, and the pod's under it:
+sections 81 and 84), from the user's "Make the Turret and crystal model for the crystal siege event in our style ...
+the most satisfying and juicier it can be. You can study ... the crystals of the crystal rain, the prototype of the
+turret and crystal in-game made with parts or the guns we already made".
+
+```sh
+cd Assets/models/Events/CrystalSiege
+python3 siege.py               # SiegeCrystal.bbmodel and SiegeTurret.bbmodel, tex/ (each one's colour map and glow
+                               # map, the crystal's hurt and prize maps), rig_crystal.json and rig_turret.json;
+                               # every pose's numbers; exits 1 on flicker, a foot not in its seat, three corners in
+                               # a line, bones' pieces through each other, a carved piece off its face's flat, two
+                               # drawn faces lying on each other, a turning or sliding piece off its seat's line,
+                               # the gem's whole turn through a claw, or a piece that changes shape with the pose
+python3 siege.py preview       # the same, and preview/*.png (no Blockbench needed); `preview hero set` writes
+                               # only those
+python3 unseen.py faces        # the survey: drawn faces nothing sees, and drawn faces seen only as a strip
+python3 unseen.py buried       # no cameras: each drawn face over half of which is inside another piece
+```
+
+- **They keep what the pieces of Parts have, restyled** (their colours are `siegePieces.Palette`'s): a stone plinth
+  and step, a steel collar, claws round a hovering gem, shards round it; a base, a yoke, a twin gun with jackets,
+  drums, a low shield, a sight, a lamp, a handlebar, and solo an arm back to the collar. The numbers the game plays
+  by are kept: the gun's pivot 4.8 over the floor, its muzzles 9.15 ahead of it and 1.55 either side, the grips 0.95
+  either side, 1.55 under and 2.76 behind the pivot, the turret 14 studs out from the crystal.
+- **The crystal**, the floor up: a steel anchor under it (driven into the floor as it lands: it is what is seen of
+  the crystal as it falls); the plinth (stone in courses, the siege's diamond alight on its four walls) and the step,
+  a conduit of the light down the middle of all eight sides and across both tops to the well; the collar, a ring
+  that turns on the plinth's shoulder; the socket and the well alight in it; four claws on pins between two lugs
+  each, shut on the gem as it falls, open 12 degrees while it hovers, 34 as it bursts, four arrows climbing each
+  (`Fill 1` to `Fill 4`: level k of all four is one mesh, lit from the feet up as the souls come in); the gem, a
+  six-sided prism 12.8 studs tall with a point at each end and eight smaller prisms grown out of it (the meteor
+  crystal's `gem` and paint, section 78); six shards round it, one prism six times. 14.7 studs across, 18.3 tall
+  with the gem hovering.
+- **The turret**, the floor up: a pad on four stub feet, a column, the slew ring; the yoke (a turntable, a mast up
+  to the trunnion, a boom back to the handlebar: a spine, two bars and a rubber grip between them each side); the
+  gun (two receivers on one trunnion, a bridge, a cover, a breech cap and a jacket each, the shield with a wing each
+  side, a ring sight in the gap, a lamp on each cover); a barrel in each jacket and a drum on each receiver.
+- **983 and 934 triangles (the turret 822 without its solo fork), 8 and 7 bones, 37 and 31 meshes, a 256 x 208 and a 256
+  x 128 map (256 x 352 and 256 x 208 at 11).** The crystal: `Root` 286, `Collar` 48, `Claw1` to `Claw4` 90 each, `Gem`
+  169, `Shards` 120 (20 a shard). By kind: the arrows 208, the spurs 145, the claws 152, the shards 120, the lugs 80,
+  the plinth 80, the step 64, the collar 48, the socket 48, the gem 24, the anchor 8, the well 6. The turret: `Root`
+  314, `Yoke` 144, `Gun` 312, `Barrel L` and `R` 54 each, `Drum L` and `R` 28 each. By kind: the fork 112, the brakes
+  76, the pad 60, the feet 56, the drums 56, the turntable 54, the column 48, the receivers 48, the shield 48, the
+  breeches 44, the jackets 44, the sight 40, the slew ring 38, the handlebar 36, the barrels 32, the lamps 32, the grips
+  24, the mast 22, the covers 20, the trunnion 16, the struts 12, the boom 8, the bridge 8.
+- **Two models are one generator and two files** (`MODELS`, `build(which, pose)`): they share ramps, helpers and
+  checks, the build writes each its own map, and a picture can show them together at their real places
+  (`siege_views.py`'s `scene`: the turrets 14 out, an avatar's stand-in at each grip).
+- **All of the pedestal is inside the circle its gunner walks**: the gunner stands on the floor 3.6 studs behind
+  the pivot and is swung round it by the gun's yaw, 112 degrees either way in a squad of two, so nothing of the
+  base reaches past 3.1 (the Parts' legs stood at 4.1, in the gunner's legs).
+- **The gun hangs on a mast in the gap between its receivers**, so its back end swings down either side of the mast
+  and the boom. By the Parts' own numbers its receivers' backs went through its turntable at 34 degrees up. Here
+  the receiver ends 1.7 behind the trunnion with its lower back corner cut, and the turntable's top is 1.8 under
+  it: the `Up` pose is clean.
+- **Solo, the collar turns with the turret** (the collar is a bone): the fork is clamped on it, so nothing slides
+  along an eight-sided ring. A shoe is a saddle and two cheeks astride the ring, its hole 0.03 inside the ring's
+  faces (section 84's rule). The fork is two arms 5 studs apart with the gunner between them (by the Parts' numbers
+  their one arm ran through the gunner's hips), rising over the plinth's edge, a tie between them behind the gunner.
+  It is its own mesh, `Solo Fork`, in the turret's file: the game shows it when the squad is one.
+- **A ring that turns on a flat is checked by its corners** (`crystal_lines`): the collar's inner flats are outside
+  the step's corners and its own corners inside the shoulder's flats, so it sits the same at any turn; its foot is
+  0.05 in the shoulder (`within`).
+- **The gem's whole turn is built** (`sweep`): turned in steps of 15 degrees in its claws, hovering and held, the
+  build prints how near it comes and fails if it touches (0.58 studs hovering; shut, a claw's point is 0.03 off it).
+  A pose is one turn only.
+- **A top that is mostly stood on is eight bars** (`bar8`): the plinth's shoulder under the step, the step's top
+  round the well and the plinth's foot round the anchor. As one face each was a picture 157 pixels square of which a
+  rim showed; a bar's is 66 x 22 and the eight are one picture. What fills the middle goes down through the bars
+  (the step's foot, the well, the anchor), so no room is left under it.
+- **What turns or slides** is let off the crossing check for a check of its own line (`tt.SEATED`, `turret_lines`):
+  the turntable in the slew ring, the trunnion through the mast's head, a barrel in its jacket, a drum on its
+  receiver, the collar on the shoulder. A barrel kicks back 0.5 in a jacket 2.35 long and stays in it.
+- **The gun folds no further than it can** (`rig_turret.json`): the game's `FOLDED` (1.1 rad, 63 degrees down) is
+  past what this gun does. Built at each angle, its muzzles are in the floor from 30 degrees down and its
+  receivers' fronts in the turntable from 33. The `Down` pose (26, the game's own lowest aim) is the lowest it goes.
+- **What stands on a receiver's end is all on that end's flat** (`carved`): the jacket's top came out over the cut
+  corner over it; the corner is smaller now and the build checks both ends.
+- **A drum's face, a lit arrow, a stone's ramp, a conduit**: Textures.md, "A great stone alight".
+- **Three maps for the crystal** (`WAYS`, `pack_ways`): teal, hurt (`Palette.Hurt`) and the prize's gold, the same
+  pictures in other ramps (section 78). A `Color` on a teal map can only darken it.
+- **What glows is its own mesh** (section 76): `Gem`, `Gem Spurs` and `Shards`; `Fill 1` to `Fill 4`; `Well`; the
+  turret's `Lamp` (in greys: its appearance's `Color` is its state) and its barrels (their brakes' vents, dark as
+  painted: the game heats them). The conduits, the collar's dashes, the stripes, the turntable's rim, the sight
+  and the trigger are in their body's glow map: a body's `EmissiveStrength` is its power coming on.
+  `siege_views.py`'s states draw each.
+- **What my own rounds changed, before it was shown**: the turret's back, which its gunner's camera looks at, was
+  two steel boxes (now each breech is the buffer's eight-sided cap); the drum's face was a brass road sign; the
+  claws' arrows were white pills; the gem was jade in Blockbench; both undersides were one black face (the crystal
+  falls from the sky: plates, the conduits and the anchor now, the pad's plates); `buried` found the feet's inner
+  ends drawn for a strip 0.03 tall, the grips thicker than the bars that hold them, the struts wider than the
+  jacket's flat over them, the tie's ends a hair short of the arms and the sight's post proud of its ring (26
+  triangles off, with the lugs as plates of four corners 64 and the brakes' front bevels 32).
+- **The survey** (`unseen.py`, four poses each): nothing drawn is never seen. Seen only as a strip: a facet of one
+  spur where it leaves the gem (2 triangles), and the slew ring's shoulder round the turntable's foot (6). Kept:
+  both are the outline of a join. `buried` still lists the spurs' sides (each is in the gem for half its length:
+  66 triangles that all show), the trunnion (in the mast's head and both receivers, seen in the gap) and the
+  drums' backs (under the receivers).
+- **In Blockbench** as the tabs `SiegeCrystal` (37 meshes and 595 faces there as in the file) and `SiegeTurret` (31
+  and 473), looked at through an offscreen view from outside, from behind, and from inside the dais (a clean room
+  of its walls' backs, the lugs' feet in its ceiling: nothing flickers). Each tab holds its colour map alone; the
+  glow maps are `tex/*_emissive.png` (`preview/map_*_glow.png`).
+- Round 1's hand-over (done below, "In the game"). What the game needs is in the two rig files (each bone's pivot and
+  what it moves by, the muzzles, the grips, the lamps, the claws' points, the well, the shards' places). What the
+  game changes with the models: the claws open and shut, the collar turns solo, the gun's fold, the shards' orbit
+  (its middle 6.9 studs out or more: the open claws reach 6.3, and nearer a shard is in one), the barrels kick where the whole gun slid back, and the
+  burst, whose pieces are the eight spurs and the shards (the great prism is one piece: more are copies of the
+  shard).
+
+### In the game: uploaded and in the Game place (2026-12-11)
+
+The user: "Upload the new turret and crystal models for the crystal siege event and add everything with it. Make sure
+its the most satisfying and juicier it can be." Section 81's chain for two models, with the siege's own copies beside
+`siege.py`:
+
+```sh
+cd Assets/models/Events/CrystalSiege
+python3 export_siege.py        # export_siege/: both models' parts (below) in the game's frame, each part's bone, joint
+                               # (pivot and turn) and parent in the manifest; fails unless the maps are tex/'s, every
+                               # triangle is in a part (or one of the five shards the game copies) and every move
+                               # through the game's Motor6D chain lands on siege.py's poses, corner for corner
+TO_FBX_EXPORT=$PWD/export_siege blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_siege.py --go   # both FBX, the crystal's three colour maps and glow, the turret's two (siege_ids.json)
+cd -; for m in SiegeCrystal SiegeTurret; do python3 tools/uimatt/strip.py \
+    Assets/models/Events/CrystalSiege/export_siege/$m/upload.rbxm \
+    Assets/models/Events/CrystalSiege/export_siege/$m/upload_stripped.rbxm Tags; done
+lune run Assets/models/Events/CrystalSiege/build_siege.luau [local]   # crystal_siege.rbxm (_local.rbxmx for ror)
+python3 Assets/models/Events/CrystalSiege/put_siege.py               # ReplicatedStorage.Models.Events.CrystalSiege
+```
+
+- **The frame is siege.py's turned half round about y** (x right, y up, -Z front, the floor y = 0), the pod's way: the
+  turret's muzzles look along -Z as `CFrame.lookAt`'s do, the crystal 14 behind it at +Z. The half turn keeps a turn
+  about y and changes the sign of one about x: the gun's `CFrame.Angles(pitch, 0, 0)` looks up for a positive pitch.
+- **The crystal** (33 MeshParts, 883 triangles, and five more shards the game copies, 100): a MeshPart a bone, `Body`,
+  `Collar`, `Claw1` to `Claw4`, `Gem` (the great prism); and what glows by itself: `Well` (the Body's), `Spur1` to
+  `Spur8` (the gem's, each its own part so the burst throws it), `Claw<c>Fill<k>` (level k of claw c: Blockbench's
+  `Fill k` is all four claws, and a claw moves by itself), `Shard` (one prism in its own frame, y up its line).
+- **The turret** (9 MeshParts, 934 triangles): `Base`, `Fork` (the solo fork: the game drops it when the squad is
+  more than one), `Yoke`, `Gun`, `Lamp` (both lamps, the gun's), `BarrelL`, `BarrelR`, `DrumL`, `DrumR`.
+- **Each part on a bone holds an Attachment `Joint`** at its bone's pivot, turned to the frame its move is written in;
+  `siegePieces` hangs it on a Motor6D (C0 the joint in its parent part, C1 the Joint), so each move is a `Transform`,
+  read off siege.py's own poses by `export_siege.py` (`moves` in the manifest): a claw `CFrame.Angles(rad(a), 0, 0)`
+  in its corner's frame (-12 shut, +22 wide, 0 as filed: open), the gem `(0, lift - 1.2, 0) * Angles(0, spin, 0)`, the
+  collar and the yoke a turn about +Y, the gun `Angles(pitch, 0, 0)` (-26 to 34 degrees), a barrel `(0, 0, kick)` back
+  up to 0.5, a drum `Angles(-turn, 0, 0)` as it feeds.
+- **Three colourways for the crystal** as appearances: every part wears the teal map; the model's `Ways` folder holds
+  `Hurt` and `Gold` SurfaceAppearances (the other two maps, the same glow), which `siegePieces.Way` clones onto every
+  part and swaps in (a script cannot set a map). Dead is teal darkened by its `Color` and unlit.
+- Every part Pixelated, anchored, out of every query, unlit as it falls (the gem at 0.25, the levels and the lamp
+  `Off` grey, the well and the collar's dashes `PowerOff`, the brakes' tint the meteor's fire); the bodies cast
+  shadows, no light does. Its pivot is its foot, written again by `put_siege.py` (read back: 33 and 9 parts, none
+  blank, all Pixelated, every joint where the rig has it).
+- Seen with ror before the upload (`preview_siege.luau`: as filed, held, a turret turned, pitched up, kicked:
+  `preview/game_*`), then in the siege's own films (VFX.md 94) and a Game playtest (2026-12-11: the siege started from
+  the server, solo, built from the place's models, firing on its own and filling, no errors).
+- Ids in `siege_ids.json`. A changed mesh needs its `<Model>.model` out of it (and the upload files deleted); a changed
+  map, its own key (`export_siege.py` fails on a map that is not tex/'s: run siege.py first).
+
+## 89. A bomb whose fuse is a ball in a socket, its lamps, its spark and its shell each lit by itself (the Hot Potato's bomb): round 1, uploaded and in the Game place (2026-12-11)
+
+What rides a head and is passed by walking into a teammate (PlanEvents.md section 6, item 19), to take the place of
+the bomb of Parts (`potatoPieces`). `Assets/models/Events/HotPotato/potato.py`, on the upgrade pod's kit as the Gem
+Drill is (`../UpgradePod/pod.py`, imported; sections 81 and 84), from the user's "make the hot potato model for the hot
+potato event in our style ... the most satisfying and juicier it can be", with the bomb of Parts and the other
+events' models to study.
+
+```sh
+cd Assets/models/Events/HotPotato
+python3 potato.py              # HotPotato.bbmodel, tex/ (the colour map and its glow map), rig.json (bones, what each
+                               # moves by, where the game hangs its effects); every pose's numbers; exits 1 on flicker,
+                               # a foot not in its seat, three corners in a line, bones' pieces through each other, a
+                               # carved piece off its face's flat, two drawn faces lying on each other, a block with a
+                               # face twice, a piece not joined to the rest, the ferrule out of its seat, or a piece
+                               # that changes shape with the pose
+python3 potato.py preview      # the same, and preview/*.png (potato_views.py: no Blockbench needed); `preview hero
+                               # states` writes only those
+python3 potato.py joins        # what holds what: every pair of pieces that are in each other, and how deep (pixels)
+python3 potato.py buried       # every drawn face nearly all inside another block (section 85's list)
+python3 unseen.py faces        # the survey: drawn faces nothing sees, and drawn faces of which only a strip is ever
+                               # seen, from all round, over and under it, in every pose (2 minutes)
+```
+
+- **It keeps what the bomb of Parts has, restyled** (its colours are `potatoPieces.Palette`'s, its ball as big: 2.18
+  studs across): a dark ball, a red belt of light between steel, a steel cap, a rope fuse leaning out of it, a spark.
+  Every number of its SHAPE is written in elevenths of a stud (the pixel it was first painted at; it is painted at 8
+  now, section 90, and the shape's unit did not follow) in a frame that grows one to a stud's eleventh (section 85's
+  way, on the pod's kit).
+- **What it is**, its foot up: the `Shell` (an eight-sided ball in two domes, two stretches each; a filling plug
+  painted on its foot); the `Cage` (a steel band round its middle, 26 pixels across, its first and last ring 0.7 inside
+  the ball, so it reads bevelled and has no end face); eight lamps let into the cage, one a face (a lens 7 x 4 at
+  the steel, bevelled to 5 x 2 a pixel proud, carved inside its face's flat: `check_carved`), the four on the axes
+  the mesh `Belt A` and the four on the diagonals `Belt B`; the `Cap` (a knurled flange and a neck); the `Ferrule`
+  (brass, crimped on the rope's end); the `Fuse` (a rope of four stretches bent in one plane, its last a burnt wick
+  that thins from 3 pixels to 2); the `Spark` (a heart of two points, a long one along the rope's line and a short one
+  back into the wick, and four rays across the line). 2.55 studs over its lamps, 3.99 tall with its spark.
+- **340 triangles, 3 bones, 8 meshes, one 48 x 32 map** (48 x 64 at 11; 180 pictures, 118 of them a twin's): `Root`,
+  `Fuse`, and the fuse's `Spark`. By piece: the shell 70, the cage 48, the lamps 80, the cap 54, the ferrule 32, the
+  rope 32, the spark 24.
+- **A fuse that whips is a ball in a socket** (`Ferrule` in the `Cap`'s neck; the dangling-props rule needs a joint
+  that can lean any way). The ball's middle is level with the neck's rim, and its band is taller than the swing lifts
+  it: leaned 22 degrees any way (`WAG`, the poses `Whip ...`), the band's lower edge is still inside the neck and
+  its upper edge still 0.47 of a pixel over the rim (`seat_of`, which fails the build otherwise). So no gap opens
+  beside it and none of what is hidden shows. **The neck is solid**: a socket with a real hole (first thought of, with
+  the rope a pixel clear of it) is a clearance that reads as a part floating in a ring (section 84's guide arms).
+- **A face is left out as inside another bone's seat only if it is inside it in EVERY pose** (`always_within`,
+  `hide_within`): asked of the rest pose alone, the build drew 362 triangles at rest and 368 leaned forward, because a
+  face of the ferrule that was wholly in the neck at rest stood out of it leaned. And **the joint between two
+  stretches of the seat is inside the seat** (a point on it is deep in neither block): the ferrule's foot lay on one
+  and stayed drawn, 6 triangles the first survey found nothing ever saw.
+- **What turns on a rope's end covers the end whichever way it is turned** (the spark's heart over the wick): the
+  first star's heart left the rope's cut end showing as a dark square behind it; a heart wide enough for the whole
+  rope was an arrowhead with thorns for rays. The rope's last stretch thins to a wick 2 pixels across (its corners 1.41
+  from its line), and the heart's flats are 1.52 from the line where the wick ends, so it is covered at any turn and
+  left out.
+- **What glows is its own mesh** (section 76): `Belt A`, `Belt B` (painted lit; the game dims them through `Color`
+  between beeps, and can flash them together or by turns), `Spark` (hidden once it is defused), the `Fuse` (the ember
+  on its end), and the `Shell`, whose vents and seams are the glow map's brightest and whose iron is in it at 0.3.
+  **The shell is to be a MeshPart of its own**: a dark blue iron lit red comes out pink (Textures.md), so its heat is
+  its appearance's `Color` (which takes the blue out) and then its glow, and a `Color` on the cage's steel too would
+  turn the whole bomb red. `potato_views.py`'s `STATES` draws each (ticking, a beep, red-hot, white-hot with the belts
+  by turns, defused).
+- **Optimized before it was shown, 364 to 340 with the look as it was**: the cap's flange stood on a bevel of its own
+  (16 triangles for a lip a third of a pixel wide), then on one flat underside (6, which the survey listed: never
+  more than 13% of it seen); its foot ring is now wholly in the ball where the dome is as wide as it is, so the rim
+  rises out of the dome and has no underside;
+  the ferrule's top was drawn for a ring 0.3 wide round the rope (its top is now the rope's own size, so the cull
+  takes it: 6); the ferrule's foot (6, above). Kept, and why: the cage's two bevels (32: they are how a band a pixel
+  proud meets the ball, and are seen whole from over and under it), the lamps' bevels (64: they are what makes eight
+  lights of a red stripe), the heart's back point (it is what covers the wick).
+- **The survey** (`unseen.py`, every pose, from all round, over and under): no drawn face never seen and none seen
+  only as a strip, of 340. `potato.py buried` lists nothing, and `joins` reads as the names say (a lamp 0.6 in the
+  cage, the cage 0.7 in the shell, the cap 1.4 in the shell, the ferrule 1.85 in the cap, the rope 1.1 in the ferrule,
+  the spark 0.86 on the rope), with no pair in each other that should not be.
+- **In Blockbench** as the tab `HotPotato` (8 meshes, 184 faces, 340 triangles there as in the file), looked at
+  through an offscreen view from outside and from inside the ball: nothing flickers; the ferrule's band is seen inside
+  the neck from in there (it is a ball in a socket, the pair `tt.SEATED` lets off).
+- **What the game needs is in `rig.json`**: the bones and their pivots (the Root's is the ball's middle, where
+  `potatoPieces`' Heart is), the fuse's lean (any level axis through its pivot, 22 degrees at most), the spark's line,
+  the spark's place for `potatoFx`, each lamp's middle, its size.
+
+### In the game: uploaded and in the Game place, and its icon (2026-12-11)
+
+The user: "Upload the new hot potato and model for the hot potato event and add everything with it. Make sure its the
+most satisfying and juicier it can be." Section 86's chain, with the bomb's own copies beside `potato.py`:
+
+```sh
+cd Assets/models/Events/HotPotato
+python3 export_potato.py       # export_potato/: the 6 parts below in potato.py's own frame, each part's bone and its
+                               # joint in the manifest; fails unless the map is tex/'s, the total is 340 and the fuse's
+                               # lean and the spark's turn land on every pose of POSES, corner for corner
+TO_FBX_EXPORT=$PWD/export_potato blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_potato.py --go  # the FBX, the colour map and its glow (ids in potato_ids.json)
+python3 icon.py                # Assets/ui/rendered/hot_potato.png (renders kept in preview/icon/)
+cd -; python3 tools/uimatt/strip.py Assets/models/Events/HotPotato/export_potato/HotPotato/upload.rbxm \
+    Assets/models/Events/HotPotato/export_potato/HotPotato/upload_stripped.rbxm Tags
+lune run Assets/models/Events/HotPotato/build_potato.luau [local]   # potato.rbxm (or potato_local.rbxmx for ror)
+python3 Assets/models/Events/HotPotato/put_potato.py               # ReplicatedStorage.Models.Events.HotPotato
+python3 Assets/ui/rendered/build.py --upload                       # the icon's atlas page (EIcons.HotPotato)
+```
+
+- **The parts** (6, 340 triangles; none blank in Studio): `Shell` (the iron ball, 70: its own part, as its heat is its
+  appearance's `Color` and glow), `Body` (the cage and the cap, 102: steel, never lit), `BeltA` and `BeltB` (the lamps
+  on its axes and on its diagonals, 40 each), on the Root; `Fuse` (the ferrule and the rope, 64, its ember on the
+  rope's end the glow map's) on the Fuse bone; `Spark` (24) on the Spark bone.
+- **The frame is potato.py's own** (x its left, y up, z its front, its foot y = 0), not turned: it is alike on its
+  eight sides and spins over a head. The Fuse and the Spark hold an Attachment `Joint` at their bone's joint: the
+  fuse's unturned (the game leans it any way with `CFrame.fromAxisAngle` in it: potato.py's lean is Rz * Rx, which
+  the export checks), the spark's turned so its y is the rope's line (`CFrame.Angles(0, turn, 0)` twirls it). The
+  game's moves land on potato.py's six poses within 1e-15 studs.
+- **What the game drives** (`potatoPieces`): every part a copy on a Motor6D off one Heart (the ball's middle, 1.09 over
+  its foot), the spark on one off the fuse. **The squash is the ball's four parts' `Size`** (stepped by 0.03, about half
+  a pixel of the ball at 8 a stud) and their joints' `Transform`; the fuse is not scaled but carried on the cap's top,
+  so the squash whips it rather than stretching it. Every glow as `potato_views.py`'s `STATES` judged it, written on a
+  stepped change: a belt's `Color` from `DARK` to white and `EmissiveStrength` to 1.2; the shell's `Color` to red-hot
+  and white-hot, its tint and strength (5 red, 7 more white); the spark's and the ember's crackle; and, while it is
+  cold, a beep's red breath through the shell's vents (0.45: at 0.9 the iron, at 0.3 in the mask, browned).
+- **The icon** (`icon.py`): the six meshes drawn in Blender as the relics' icons are (section 85: the map's pixels
+  sharp, lit 0.62 + 0.38 N.L, a second pass of only what is alight on black), at a beep from the hero shot's angle,
+  laid on the canvas by the boss heads' `compose.py` with its glow spilling past its edge. `EIcons.HotPotato` in
+  Pictures12, the event's `Icon`, its panel, its mark, its PASSES count and its four closing banners (the nuke's
+  `Bomb` before).
+- 340 triangles in 6 MeshParts; model 91435961121925, colour 138341668119399, glow 125000220781056 at 8 a stud
+  (`potato_ids.json`; the 11 a stud upload's under `px11`). A changed mesh needs `model` out of it (and the upload files
+  deleted); a changed map, `color` and `emissive`, then `icon.py` and `build.py --upload`.
+
+## 90. One pixel size for what stands in the world: 8 a stud as the game draws it (2026-12-11)
+
+The user saw that the Crusher's and the Siege crystal's pixels looked tinier than a gun's ("because of how big they
+are it seems strange, like the pixels are too tiny") and was right for a reason nobody had measured: every family had
+picked its own pixel. Guns 20 a stud (0.05 studs a pixel, the packs'), the Boulder Run 14, the events, the Cauldron and
+the gift 11, worn pieces and relics 8. A trial of the Crusher at 11, 8 and 5.5 (`Assets/models/Events/Crusher/preview/
+px_seen.png`, `px_close.png`: as a match's camera has it at 20, 40 and 80 studs, and close) and the user picked 8.
+
+```sh
+python3 tools/pixel_density.py --units <units a stud> --scale <the game's scale> <file.bbmodel> ...
+        # pixels a unit of every face (alike on a model painted in pixels), a stud in the file and in the game
+TOTEM_PX=11 python3 <generator>.py     # an event model at the pixel it was first painted at (CHEST_PX for the Wooden
+                                       # Chest, BOULDER_PX=14 for the Boulder Run): its maps must be the old ones
+```
+
+### The rule
+
+- **A painted model that stands in the world is 8 pixels a stud AS THE GAME DRAWS IT**: the worn pieces' and the
+  relics' pixel, so a thing in the arena and the helmet of the player beside it are one size of pixel. **A model is
+  never given a finer pixel for being big, or for having room for detail**: a big model has more pixels, not smaller
+  ones. What the sources say (the Blockbench Minecraft style guide and the Faithful pack's guidelines call mixed sizes
+  "mixels" and a fault; texel density guides give a finer pixel only to what the camera is nearer to; Hytale's
+  community docs put blocks and props at 32 a block and characters and what they hold at 64).
+- **What is held keeps the packs' finer pixel** (guns and the Witch's Broom 20 a stud, the Healing Potion 17.5, the
+  Double Axe 15): it is seen from two studs in first person, where 8 a stud would be about 50 screen pixels a pixel,
+  and a gun 4.4 studs long would be 35 pixels. Two sizes in the game, then, never a third.
+- **The game's scale counts.** A model the game draws at `s` times its file is painted at `8 x s` in the file. Measured:
+  the Cursed Totem is grown 1.5 times (to its data's `CollisionSize`), so its 11 in the file is 7.3 in the game and it
+  was left; the Cauldron is drawn at `WitchCore.Cauldron.SCALE` 1.35, so its 11 is 8.1 and it was left; the Boulder
+  Run's boulder grows from 1 to 1.8 times, so it is painted at 11 (11 as it appears, 7.9 half grown, 6.1 full grown).
+  **Read the scale in the game's code before saying what a model's pixel is**: the first answer here compared the
+  files' numbers and had three models wrong.
+- **Growing a model in the game is a repaint at 8 x its scale, or a scale of 11 / 8 with the old 11 back.** The Gem
+  Drill and the Crusher were made bigger on 2026-12-12 ("too tiny"; the Crusher for the fantasy) by drawing them 11 / 8
+  times their files (`drillTune.SCALE`, `crusherTune.SCALE`): their 11-a-stud builds of the day before were proved the
+  same model first (`TOTEM_PX=11` wrote their old maps and `.bbmodel` pixel for pixel, and `rig.json` as now), so those
+  uploads went back in with nothing new uploaded. Their generators now paint at 11 by default
+  (`os.environ.setdefault("TOTEM_PX", "11")` before the kit's import); the 8-a-stud files, export and ids are kept in
+  each folder's `px8/`.
+- **Not this kind of texture, so not measured against this rule yet**: the enemies and bosses, and the ability models
+  with a flat or baked colour map (the Gargoyle's statue, the Spitter Pods and their seed, the Giant Pod, the bog
+  roots, the Lich's skeleton, hand, spikes, piles and skull): `pixel_density.py` says "not painted in pixels". They get
+  a pixel paint later (the user's, 2026-12-11), at this size.
+- **How a pixel looks on the screen** is its size over its distance: through the game's 70 degree lens on 1080 lines a
+  pixel of `p` studs seen from `d` studs is `771 x p / d` screen pixels. A gun's at 2 studs is 20; an event model's at
+  11 a stud was 1.2 to 2.8 from 60 to 25 studs, under what reads as pixel art. Film a comparison at the distance the
+  thing is played from (`crusher_views.py`'s `match`), never only close.
+
+### Painting a model again at another pixel (the events, 11 to 8)
+
+- **The kit holds the pixel** (`Assets/models/Events/CursedTotem/totem_pixel.py`: `GAME_PX = 8`, `PX` from `TOTEM_PX`
+  or the game's, and `S(n)`): the counts in the events' painters are still written in the pixels they were first
+  painted at (11 a stud), and `S()` carries a count to the pixel in use. A new model on the kit writes its counts in
+  the game's pixels and needs no `S`.
+- **What has a size in the world keeps it; a line of one or two pixels stays one or two pixels.** A band's height, a
+  tile's width, a period, where a row of bolts starts, a slit's length, a radius: through `S()`. A lit edge, a seam's
+  core, a 2 x 2 bolt, a stamp: left. That is the whole of what makes the pixel read bigger with the design unchanged.
+  The far side of a thing is written from its size (`tile - 1`), never as a second scaled number; things that must
+  fill a face are worked out from the face's real size in pixels (the Crusher's `sole`: the old numbers had a lip and
+  an edge seam past the sole's last pixel that were never drawn).
+- **Geometry written in pixels moves by under a pixel** (`BAND = S(14) / PX`); geometry in studs does not move. The
+  bones, the pivots, the triangles and `rig.json` must come out as they were: compare `rig.json` with the old one.
+- **The proof is at the old size**: with the old pixel the generator must write the old maps pixel for pixel (and the
+  old `.bbmodel`), or the edit changed the design. Only then look at the new size, picture by picture, beside the old
+  ones (`preview/px11/`, and `preview/px_compare.png`).
+- **A model on the packs' grid cannot be repainted by rule** (the gift, the Cauldron: 4 pixels a unit, every outline
+  written pixel by pixel): it is drawn again on a coarser grid at the same size in studs (`STUD` 2.75 to 2), each
+  shape redrawn in fewer pixels within the model's own rules. The gift's lid is its box plus 4 pixels and everything
+  on its middle line is odd, so its box (33 pixels) could be 23 or 25, never 24; and Python's `round(2.5)` is 2 (a
+  Gem's crown came out a row short: round half up).
+- **The mesh goes up again with its maps**: the UVs are in the mesh, so a repaint is a new Model and two new images
+  (the old ids kept under `px11` in the model's ids file), and the model's builder and `put_*.py` as before.
+- **Before any of it, the old state is copied aside**: `Assets/` is not in git. `Assets/models/_before_px8/` holds
+  every one of these folders as it was at 11 (read-only), and each model's `preview/px11/` its old pictures.
+
+### What the repaint taught (four families, 2026-12-11)
+
+- **Count the marks at both sizes; the eye misses a missing row of rivets.** A census of stamps and tones a piece found
+  what looking did not: the Rare Chest's band had lost every outer rivet (a guard `p.H < 4` that had to go through
+  `S`), the Epic Chest its upper planks' eight nails, the Legendary its band's Gems (29 of 44).
+- **A face's height in pixels is a ceiling**: its last row is cut short and usually holds no pixel, so `p.H >= 4` and
+  a mark placed at `H // 2` break when that row is the difference. **A face an even number of pixels wide has no
+  middle column**: a mark with a point loses it, and a triangle's tip misses row 0 (snap the mark's middle to a
+  pixel's middle; the Legendary Chest's lid-end sun).
+- **A guard goes through `S()` only if what it guards does.** `p.W >= 12` for a row of slits scales; `p.W < 4` for a
+  two pixel bolt does not. An inset of two pixels on a narrow piece is where a thing starts, so it scales.
+- **A light painted as one pixel steps still needs its whole reach scaled** (`tp.scale()`, for lengths that are not
+  whole counts), or it floods a small face (the crystal's light on its rock, the Crusher's rim at 5.5).
+- **A count that picks which faces get a detail by their size is tested on the size as drawn** (`p.w / scale`), not on
+  a scaled threshold: rounding moved one of the meteor's plates across the line and gave it a pit more.
+- **A stamp that fills its face needs a smaller drawing, not a scaled pitch** (the Wooden Chest's coin: at 7 pixels
+  the skull and the rim ran into a blob, so a small coin keeps the skull and lets its bevel be the rim; the Legendary's
+  keyhole has a small form for a face under 15 rows).
+- **Never scale the counts inside the kit's `Picture`** (`shade`, `flanks`, `gap`): the relics paint with them at
+  their own 8. And **a shared painter calls `tp.S` and `tp.scale` when it runs, never through an alias kept at import**:
+  the Boulder Run's boulder swaps both for ones that carry from its own 14, and an alias would miss it. (So never
+  build another model in a process that has imported `BoulderRun/boulder.py`.)
+- **A chest that paints with both kits sets both switches** (`TOTEM_PX=11 CHEST_PX=11`; the three later chests assert
+  it). At the old pixel a generator writes over its main files (only the totem and the Wooden Chest tag theirs): run
+  the default again last.
+- **A backup `.bbmodel` saved from Blockbench does not compare byte for byte** (format 5.0 keeps groups in a list of
+  their own): compare meshes, UVs and pivots.
+- **The game steps things in whole pixels of the map**, so a repaint changes a constant there: `meteorPieces`'s
+  `Tune.PIXELS` (11 to 8: its plates open a pixel at a time), `boulderRunPieces`'s (14 to 11: its stones and face), and
+  `MeteorCrystal/build_model.luau`'s `PIXELS_A_STUD` (the shine's tile, a pixel of it a pixel of the map). Grep the
+  model's pieces module for `PIXELS` before the new model goes in. The generated `meteorLayouts.luau`,
+  `meteorShapes.luau` and `boulderRunShape.luau` come out of their exports unformatted: run `stylua` on them, after
+  which they were unchanged.
+- **A picture's last row may be one its face only touches**, and which faces have such a row changes with the pixel:
+  `p.j == p.H - 1` or `under >= 2` paints nothing there. Count rows from `p.mask.any(1).sum()` (the Hot Potato's
+  `rows_in`). **Whether a face is odd or even across flips with the pixel too**: print every kind's `(W, H)` at both
+  sizes first; a line centred with `from_mid` came out two pale pixels wide on an even face (the siege's conduits now
+  snap to a column), and `np.round` on half pixels gives only even numbers.
+- **A hazard band one or two rows tall needs bars three pixels wide**: at two they are squares and read as a zigzag.
+- **A shape written in pixels keeps its own unit** (the Hot Potato's `PER_STUD = 11`: the bomb is the same size at any
+  paint pixel); only where `PX` meant the paint does it follow the pixel.
+- **A shared packer decides nothing by a piece's kind name**: the pod's `pack` lit every `Post`, `Fin`, `Skirt` and
+  `Scoop` with the pod's hull heat, and the drill has a `Post` (1,301 lit pixels its uploaded map never had). The pod
+  now passes its own `heat_of`. Run a model's regression BEFORE editing its kit, to tell your break from an old one.
+- **Agents share one scratch folder**: each takes a subfolder (one's compare script was overwritten by another's).
+
+### What was repainted, and where it is (2026-12-11 and 12)
+
+Every generator below paints at the pixel in the table by default and, at its old pixel, writes its old maps pixel for
+pixel. Shapes, bones, pivots and triangles are as they were (the Gem Drill's flywheel is 0.006 studs wider: 15 pixels
+across became 11). Read back in the Game place: no blank MeshPart, every appearance Pixelated. **Not playtested.**
+The numbers in pixels and the map sizes in sections 76 to 89 are the 11 a stud ones unless a line there says 8.
+
+| Model | In its file | In the game | Map (was) | Where it is | New ids (model, colour, glow) |
+| --- | --- | --- | --- | --- | --- |
+| Crusher | 8 | 8 | 256 x 224 (384 x 272) | uploaded, Game place | 103373291084491, 75645056398167, 119426870660394 |
+| Upgrade pod | 8 | 8 | 256 x 240 (256 x 432) | uploaded, Game place | 123859244414512, 124933940327266, 77268239753720 |
+| Gem Drill | 8 | 8 | 256 x 112 (256 x 176) | uploaded, Game place | 123221438278356, 89193529831329, 117185419387314 |
+| Siege crystal | 8 | 8 | 256 x 208 (256 x 352) | uploaded, Game place | 81447371320153, 79124011266924 (hurt 110978860826363, gold 94455867894360), 92730849375287 |
+| Siege turret | 8 | 8 | 256 x 128 (256 x 208) | uploaded, Game place | 87296074128656, 132885749326198, 116427588374952 |
+| Hot Potato | 8 | 8 | 48 x 32 (48 x 64) | uploaded, Game place; its icon rendered again from the new map (`icon.py`, `build.py --upload`: Pictures12 is Image 107172849176819) | 91435961121925, 138341668119399, 125000220781056 |
+| Wooden Chest | 8 | 8 | 256 x 128 (256 x 208) | uploaded, Game place | 86828674609610, 121795051638272, 81001919395149 |
+| Rare, Epic, Legendary Chests | 8 | not in the game yet | 256 x 192, 256 x 240, 256 x 256 (320, 432, 416 tall) | in Blockbench only, as before | none |
+| Meteor | 8 | 8 | 256 x 96 (256 x 144) | uploaded, Game place | 88132172008818; fire 78885734130684, violet 132757065559128, pink 104660864302698, cyan 104795217418466; 98289695237770 |
+| Meteor crystal | 8 | 8 | 256 x 224 (256 x 384) | uploaded, Game place (the shine's tile kept) | 89319933971647; violet 82209469375846, pink 88422329238942, cyan 139826102620597; 135916025517665 |
+| Boulder Run's boulder | 11 (was 14) | 11 to 6.1 as it grows | 512 x 128 (512 x 192) | uploaded, Game place | 77086440151366, 138663641850403, 81463440075978 |
+| Cursed Totem | 11, left | 7.3 (grown 1.5 times) | 256 x 240 | untouched | as before |
+| Cauldron | 11, left | 8.1 (drawn 1.35 times) | 128 x 256 | untouched | as before |
+| Lobby gift | 8 (`STUD` 2.0), redrawn | 8 | 128 x 256, 135 rows used (228) | uploaded 2026-12-12 (the user's yes), on the pad in the lobby and in the AFK place (its world and `ServerStorage.AfkWorldSource`) by `tools/lobby/free_rewards_pad.luau`, whose ids, `MIDDLES` and `PIVOTS` are the new export's | 129072312377345, 113589901372835, 140270283171299 |
+
+The old uploads' ids are under `px11` in each model's ids file, and the old files in `Assets/models/_before_px8/`.
+
+## 91. A stone arrowhead cut from the boulder, scowling down, its heart up the seam and out as its point (the Boulder Run's mark): uploaded and in the Game place (2026-12-12)
+
+What hangs over the player the boulder hunts, so the squad reads who the bait is from across the map, in place of the
+chevron of Neon bricks (the user's "make it an actual model with our style ... the most satisfying and juicier it can
+be"). `Assets/models/Events/BoulderRun/mark.py`, on the boulder's kit (`boulder.py` imported: its ramps, its eye and
+heart painters, `flats`, `pack`, `mirrored`).
+
+```sh
+cd Assets/models/Events/BoulderRun
+python3 mark.py [preview]      # BoulderMark.bbmodel, tex/BoulderMark_*, mark_rig.json (and preview/mark_*.png); exits 1
+                               # on an eye nearer its stone's flat's edge than a pixel, an eye out of its seat, flicker,
+                               # faces lying on each other, three corners in a line, or daylight up the seam
+python3 export_mark.py         # export_mark/: the 3 parts, maps and _local copies, manifest (each stone's line)
+TO_FBX_EXPORT=$PWD/export_mark blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_mark.py --go    # ids in mark_ids.json
+cd -; python3 tools/uimatt/strip.py Assets/models/Events/BoulderRun/export_mark/BoulderMark/upload.rbxm \
+    Assets/models/Events/BoulderRun/export_mark/BoulderMark/upload_stripped.rbxm Tags
+lune run Assets/models/Events/BoulderRun/build_mark.luau [local]   # boulder_mark.rbxm (or _local.rbxmx for ror)
+python3 Assets/models/Events/BoulderRun/put_mark.py                # ReplicatedStorage.Models.Events.BoulderMark
+```
+
+- **What it is**: two STONES of the boulder's warm grey (`Stone L`, `Stone R`, mirror twins in paint), each a slab
+  bevelled round its skin (its inner edge least, so the seam stays narrow), 0.1 studs off the middle; the molten
+  HEART under both, its top a ridge in the notch and its point coming out under their feet, white-hot to its tip
+  (painted hotter down it). **The notch is a scowl**: each stone's top edge is a brow, and under it an EYE of the
+  boulder's gold (a wedge widening outward, proud 0.08 and sunk 0.1, a socket of shade painted round it) on both
+  faces. 2.95 studs across, 3.63 tall, 1.08 thick; **138 triangles in 3 meshes** (each stone with its eyes 56, the
+  heart 26), one 128 x 64 map at 8 a stud (the game draws it at its file's size near the camera).
+- **The heart fills the seam as far as the game opens it, 0.2 studs** (`OPEN`): each stone moves along its own line
+  (out and a little up, `mark_rig.json`), and the build fails on any point of the seam's middle plane that neither the
+  heart nor a stone covers at that opening (`daylight`). Past 0.22 it shows daylight low down, where the heart narrows
+  to its point, and the heart cannot be wider than the closed stones there; the first build checked only the closed
+  seam and the game opened it to 0.66 (the finalize pass, 2026-12-12). The heart's faces under the stones are kept
+  (they show as it opens).
+- **What my own rounds changed, before it was shown**: the heart's top was a flat lid across the notch (from over it,
+  a plug): now a ridge. A seam 0.24 wide with its bevels painted in the heart's light read as a flat orange board up
+  the middle: the seam is 0.18 and only its edge pixel is lit. At 1.25 times it stood too big over a head (an avatar's
+  width): 1.1, and the game grows it with distance instead.
+- **What the game drives** (`Client/Utils/boulderRunMark`, VFX.md 92): every part a copy on a Motor6D off one anchored
+  hub, a stone's opening a whole pixel at a time through its Transform; the heart's and the stones' glow (seams and
+  eyes in the glow map) by heat, stepped; a PointLight on the heart; `Model:ScaleTo` in tenths with the camera's
+  distance. No shadow (it would fall on its prey).
+- Checked: the FBX read back (3.6e-7 studs), every mesh come in where exported, none blank in the Game place
+  (`put_mark.py`, saved); ror films (`Assets/effects/boulderrun/preview.sh mark`); a Studio playtest (`event
+  boulder`: it hung over the player, lit, facing the camera, and was freed at the end, no error). Model
+  72440900967519, colour 76025885229197, glow 87402270340957 (`mark_ids.json`).

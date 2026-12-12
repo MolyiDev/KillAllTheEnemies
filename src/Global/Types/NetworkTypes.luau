@@ -153,6 +153,8 @@ export type Client_Characters_Player_Type = Player
 export type Client_Weapons_Vec_Type = Vector3
 export type Client_Abilities_Vec_Type = Vector3
 export type Client_Range_DataId_Type = number
+export type Client_Siege_Vec_Type = Vector3
+export type Client_Relics_DataId_Type = number
 export type Server_Game_DataId_Type = number
 export type Server_Game_Player_Type = Player
 export type Server_Game_Vec_Type = Vector3
@@ -186,6 +188,9 @@ export type Server_Upgrades_Player_Type = Player
 export type Server_Upgrades_Vec_Type = Vector3
 export type Server_Upgrades_Card = { Id: number, Level: number, Rarity: number }
 export type Server_Upgrades_Hand = { Cards: { { Id: number, Level: number, Rarity: number } }, Owed: number, RerollPrice: number, IsReroll: boolean }
+export type Server_Relics_DataId_Type = number
+export type Server_Relics_Player_Type = Player
+export type Server_Relics_Vec_Type = Vector3
 export type Server_Range_CharacterInstanceId_Type = number
 export type Server_Range_Vec_Type = Vector3
 export type Server_Cutscenes_Player_Type = Player
@@ -196,6 +201,8 @@ export type Server_Events_EnemyInstanceId_Type = number
 export type Server_Events_DataId_Type = number
 export type Server_Events_Player_Type = Player
 export type Server_Events_Vec_Type = Vector3
+export type Server_Chests_Player_Type = Player
+export type Server_Chests_Vec_Type = Vector3
 
 
 
@@ -232,6 +239,16 @@ return {
 		Rest = {
 		},
 		Tricks = {
+		},
+		Siege = {
+			Vec = {
+			},
+		},
+		Relics = {
+			DataId = {
+			},
+		},
+		Chests = {
 		},
 	},
 	Server = {
@@ -305,6 +322,14 @@ return {
 			Vec = {
 			},
 		},
+		Relics = {
+			DataId = {
+			},
+			Player = {
+			},
+			Vec = {
+			},
+		},
 		Range = {
 			CharacterInstanceId = {
 			},
@@ -330,6 +355,12 @@ return {
 			},
 			DataId = {
 			},
+			Player = {
+			},
+			Vec = {
+			},
+		},
+		Chests = {
 			Player = {
 			},
 			Vec = {

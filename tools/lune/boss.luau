@@ -28,7 +28,7 @@ local SHARES = { 1, 0.05 }
 local DIRECTIONS = 72
 local GRID = 0.75
 local HEADINGS = 16
-local WAVES = { 15, 30, 45 }
+local WAVES = { 20, 40, 60 }
 local VOLLEY_SEEDS = 24
 -- Kept in step with CharacterService's Tune.HURT_WINDOW_SECONDS and BossService's Tune.
 local HURT_WINDOW = 0.35
@@ -449,7 +449,7 @@ print(`{bossName}: {data.BaseMaxHealth} health, {data.BaseDamage} damage a blow 
 print(`A player: {healthUpgrades.BASE} health, {SPEED} studs a second, reacting 0.3 / 0.4 s plus {PING} s of ping.`)
 print("Reaction left: the longest reaction its worst spot still gets out of (target near death: about 0.3 s).")
 print()
-local damageTitle = "damage a blow (most a move, standing) at waves 15 / 30 / 45"
+local damageTitle = "damage a blow (most a move, standing) at waves 20 / 40 / 60"
 print(
 	string.format(
 		ROW,

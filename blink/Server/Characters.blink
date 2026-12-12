@@ -25,6 +25,15 @@ event Health {
 	data: (CharacterInstanceId.Type, f32, f32)
 }
 
+-- To the healed player alone: a heal raised their health by this much (CharacterService.Heal: a medkit, an ability, a
+-- relic), which their screen's edge flashes green for. Regeneration rises on Health only, so it never flashes.
+event Healed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: f32
+}
+
 -- (player, the HEALTH levels they hold this run). Sent on each level bought, to everyone: the buyer's HUD shows it
 -- and every client draws it on the buyer's body. 0 is a new run taking the levels back.
 event HealthLevel {

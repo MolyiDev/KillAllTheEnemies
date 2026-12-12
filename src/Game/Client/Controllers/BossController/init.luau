@@ -24,6 +24,7 @@ local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trex
 local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local spiderSounds = require(script.Parent.Parent.Utils.spiderSounds)
+local spiderLegs = require(script.Parent.Parent.Utils.spiderLegs)
 local clawFx = require(script.Parent.Parent.Utils.clawFx)
 local Execution = require(script.Execution)
 local Spider = require(script.Spider)
@@ -300,7 +301,14 @@ end
 
 local function boneFrame(boss: TBoss, name: string): CFrame?
 	local model = EnemiesController.GetModel(boss.InstanceId)
-	local bone = if model then boneOf(model, name) else nil
+	if not model then return nil end
+	-- A spider blade's point (`Tip1_L`) is a spot on its blade's bone, not a bone (spiderLegs.BladePoint).
+	local blade, at = spiderLegs.BladePoint(name)
+	if blade and at then
+		local tarsus = boneOf(model, blade)
+		return if tarsus then tarsus.TransformedWorldCFrame * CFrame.new(at * model:GetScale()) else nil
+	end
+	local bone = boneOf(model, name)
 	return if bone then bone.TransformedWorldCFrame else nil
 end
 

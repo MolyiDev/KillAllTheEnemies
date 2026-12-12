@@ -22,6 +22,7 @@ local data: TData.TClass = {
 		Description = "The toughest monster near you takes more damage.",
 		Icon = EIcons.PassiveDoom,
 		Kind = "Doom",
+		Scene = EIcons.PassiveSceneDoom,
 	},
 	Looks = { "Lich Crown", "Glide", "Lich Aura" },
 }

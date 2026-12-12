@@ -620,10 +620,10 @@ local function slot(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				Text = string.upper(slotName),
 			}),
 			-- Faded out with the flick, eased so it is all but gone before Visible cuts it. The piece's own look (a
-			-- piece's Id is its look's), painted as it is saved.
+			-- piece's Id is its look's), painted as it is worn.
 			Parts.Picture(held, {
 				Paint = Parts.PaintOf(held, function(lookId: number)
-					return state.SavedPaints()[lookId]
+					return state.Saved().Paints[lookId]
 				end),
 				Transparency = function()
 					return Motion.Out(lifted())

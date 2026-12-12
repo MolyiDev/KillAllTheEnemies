@@ -64,6 +64,14 @@ local Tune = {
 	SEAT_THIGH = 1.1,
 	SEAT_SPLAY = 0.38,
 	SEAT_RATE = 9,
+	-- Pancaked (Flatten): squashed flat at FLAT_IN_RATE, popped back up at FLAT_OUT_RATE; its torso sunk FLAT_DROP
+	-- studs (at an avatar's own size: from its stand to lying on its front), its arms flung FLAT_ARMS rad up and out
+	-- and its legs FLAT_LEGS apart.
+	FLAT_IN_RATE = 40,
+	FLAT_OUT_RATE = 7,
+	FLAT_DROP = 2.4,
+	FLAT_ARMS = 2.3,
+	FLAT_LEGS = 0.45,
 	-- Holding a bar seated (Aim.Grip), the hand rests this far over it.
 	GRIP_DROP = 0.3,
 	-- Head nearer the target than this, or the aim is taken along the look instead.

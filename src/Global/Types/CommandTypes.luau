@@ -9,8 +9,10 @@ local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
+local ERelicsIds = require(ReplicatedStorage.Types.Enums.Data.ERelicsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
@@ -73,9 +75,14 @@ end
 table.sort(upgradeNames)
 
 -- What the index can act on: everything, a whole page, or one enemy or recipe (no name is both).
-local indexTargets = { "all", "enemies", "potions" }
+local indexTargets = { "all", "enemies", "potions", "events" }
 table.move(enemyNames, 1, #enemyNames, #indexTargets + 1, indexTargets)
 table.move(potionNames, 1, #potionNames, #indexTargets + 1, indexTargets)
+-- An event named as an enemy (the Gold Zombie) is one target: the command reaches both.
+for name in EEventsIds :: { [string]: number } do
+	local target = string.lower(name)
+	if not table.find(indexTargets, target) then indexTargets[#indexTargets + 1] = target end
+end
 
 -- Every map by its Name, lowercased, in the order they are played; and the same with "all" first.
 local mapNames = {}
@@ -97,6 +104,18 @@ for _, info in PassivesCore.PASSIVES do
 	passiveNames[#passiveNames + 1] = string.lower(info.Name)
 end
 
+-- Every relic by its ERelicsIds key, lowercased; and the same with "random" first (one rolled as the hunt's chest does).
+local relicNames = {}
+for name in ERelicsIds :: { [string]: number } do
+	relicNames[#relicNames + 1] = string.lower(name)
+end
+table.sort(relicNames)
+local relicTargets = { "random" }
+table.move(relicNames, 1, #relicNames, 2, relicTargets)
+-- The index's RELICS page and each relic, as targets of `index`.
+indexTargets[#indexTargets + 1] = "relics"
+table.move(relicNames, 1, #relicNames, #indexTargets + 1, indexTargets)
+
 -- Every quest board, "all" first.
 local questBoardTargets = { "all" }
 for _, kind in QuestsCore.BOARDS do
@@ -112,6 +131,8 @@ return {
 	mapOrAll = Conch.register_type("map_or_all", args.enum_new(mapTargets, "map_or_all")),
 	rarityOrRandom = Conch.register_type("rarity_or_random", args.enum_new(rarityTargets, "rarity_or_random")),
 	upgradeName = Conch.register_type("upgrade_name", args.enum_new(upgradeNames, "upgrade_name")),
+	relicName = Conch.register_type("relic_name", args.enum_new(relicNames, "relic_name")),
+	relicOrRandom = Conch.register_type("relic_or_random", args.enum_new(relicTargets, "relic_or_random")),
 	weaponName = Conch.register_type("weapon_name", args.enum_new(weaponNames, "weapon_name")),
 	weaponOrAll = Conch.register_type("weapon_or_all", args.enum_new(weaponTargets, "weapon_or_all")),
 	className = Conch.register_type("class_name", args.enum_new(classNames, "class_name")),
@@ -131,6 +152,9 @@ return {
 	),
 	eventKind = Conch.register_type(
 		"event_kind",
-		args.enum_new({ "gold", "gem", "totem", "hunt", "meteor" }, "event_kind")
+		args.enum_new(
+			{ "gold", "gem", "totem", "hunt", "meteor", "drill", "potato", "crusher", "boulder", "siege", "clear" },
+			"event_kind"
+		)
 	),
 }

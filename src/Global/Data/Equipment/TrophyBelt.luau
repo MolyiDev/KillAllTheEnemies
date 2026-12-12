@@ -1,5 +1,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Minotaur bundle's accessory (PlanEquipment.md section 6, no bundle in the shop yet): a leather girdle with a
@@ -15,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "MeleeDamage", Value = 0.1 } },
 	Trick = "Trophies",
 	ModelName = "TrophyBelt",
+	Icon = EIcons.LookTrophyBelt,
 	Colors = { "Belt", "Skulls", "Metal" },
 }
 

@@ -102,10 +102,12 @@ local function chip(
 	order: number,
 	popped: TextLabel
 ): (Frame, ImageLabel)
+	local pictureBox = Components.PictureBox(Layout.CHIP_PICTURE)
 	local glyph = Components.Picture(picture, {
 		Name = "Picture",
-		LayoutOrder = 1,
-		Size = Components.PictureBox(Layout.CHIP_PICTURE),
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = pictureBox,
 		ZIndex = 5,
 		create("UIScale")({
 			Scale = function()
@@ -127,7 +129,15 @@ local function chip(
 			Padding = UDim.new(0, 6),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
-		glyph,
+		-- The list places the slot; the pulse is on the picture inside it, so it never shoves the figure.
+		create("Frame")({
+			Name = "PictureSlot",
+			LayoutOrder = 1,
+			Size = pictureBox,
+			BackgroundTransparency = 1,
+			ZIndex = 5,
+			glyph,
+		}),
 		create("TextLabel")({
 			Name = "Figure",
 			LayoutOrder = 2,

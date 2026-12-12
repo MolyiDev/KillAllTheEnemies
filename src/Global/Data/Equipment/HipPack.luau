@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TEquipment = {
@@ -12,6 +13,7 @@ local data: TData.TEquipment = {
 	Description = "A pouch on the belt with room for every coin a monster drops.",
 	Stats = { { Stat = "KillGold", Value = 0.2 } },
 	ModelName = "HipPack",
+	Icon = EIcons.LookHipPack,
 	Colors = { "Leather", "Metal", "Gold", "Pennant" },
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },
 }

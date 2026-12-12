@@ -8,3 +8,21 @@ event Sync {
 	call: SingleAsync,
 	data: (DataId.Type[], u32[], boolean[])
 }
+
+-- To one player, in the lobby (IndexService): the run's events they have met (TProfile.Events), as Sync and with it.
+-- (event data Ids, the times each was met and completed in the same order, whether each is still to be shown met)
+event EventsSync {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (DataId.Type[], u32[], u32[], boolean[])
+}
+
+-- To one player, in the lobby (IndexService): the relics they have found in runs (TProfile.Relics), as Sync and with
+-- it. (relic data Ids, the times each was found in the same order, whether each is still to be shown found)
+event RelicsSync {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (DataId.Type[], u32[], boolean[])
+}

@@ -190,10 +190,12 @@ local function reachOf(pod: TPod): number
 	return (pod.Ability.Radius or 0) + LEVELS[pod.Level].Reach
 end
 
--- What `pod` stands with at its level now, grown with the wave's blows (so it lasts as long against a late crowd).
+-- What `pod` stands with at its level now, grown with the wave's blows (so it lasts as long against a late crowd) and by
+-- its owner's DefenseHealth (a Golem Pebble's).
 local function maxHealthOf(pod: TPod): number
 	local share = if pod.IsGiant then 1 else LEVELS[pod.Level].Health
-	return (pod.Ability.Health or 1) * share * Field.Get().WaveScale()
+	local field = Field.Get()
+	return (pod.Ability.Health or 1) * share * field.WaveScale() * (1 + field.Stat(pod.Owner, "DefenseHealth"))
 end
 
 -- Every client told `pod`'s health when it has moved a step.

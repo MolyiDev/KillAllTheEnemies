@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Harpoon Gun",
 	Enabled = true,
 	ModelName = "HarpoonGun",
+	Icon = EIcons.WeaponHarpoonGun,
 	Rarity = "Epic",
 	Tier = 4,
 	-- Between the Rocket Launcher's 16,000 and the Laser Cannon's 21,000, as its score is between theirs. Also in the

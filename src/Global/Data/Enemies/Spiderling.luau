@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -12,6 +13,8 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "A Spider Queen's hatchling, quick on its blade legs and hungry from the start.",
 	ModelName = "Spiderling",
+	IndexIcon = EIcons.EnemySpiderling,
+	IndexSilhouette = EIcons.EnemySpiderlingSilhouette,
 	AnimationSet = "Spiderling",
 	Sounds = { Group = "Enemies.Spiderling", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {

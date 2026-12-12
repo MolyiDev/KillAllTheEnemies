@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -6,6 +7,7 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.Awakening,
 	Kind = "Awakening",
 	Name = "Awakening",
+	Icon = EIcons.AbilityAwakening,
 	Description = "Statues crash down around you until 4 stand, then every one tears free of its plinth, eyes blazing, and swoops onto the thickest crowds. Stone Ward is free and lands at once.",
 	ChargeKills = 96,
 	Range = 70,

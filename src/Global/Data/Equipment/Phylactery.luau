@@ -1,5 +1,6 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Lich bundle's accessory (PlanEquipment.md section 6, no bundle in the shop yet): the jar a lich keeps its soul
@@ -15,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "ArcaneDamage", Value = 0.1 } },
 	Trick = "SoulJar",
 	ModelName = "Phylactery",
+	Icon = EIcons.LookPhylactery,
 	Colors = { "Frame", "Bars", "Skull", "Soul" },
 	Glow = "Soul",
 }

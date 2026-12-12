@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Boulder",
 	Enabled = true,
 	ModelName = "Boulder",
+	Icon = EIcons.WeaponBoulder,
 	Rarity = "Mythic",
 	Tier = 3,
 	-- Its worth in the tier's order, beside the Electric Guitar's: the Gargoyle bundle is the only way to get it

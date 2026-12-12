@@ -1,22 +1,22 @@
--- The meteor shower's meteors and crystals as drawn (MeteorController, and `Assets/effects/meteor` films them through
--- this module). A meteor is `meteorShapes`' heart alight in plates of dark rock (ReplicatedStorage.Models.Events.Meteor,
--- Assets/models/Events/Meteor: a Folder a colourway): it tumbles as it falls, its plates opening on a quickening beat,
--- and where it lands they are thrown out along their lines; one that carries a crystal is that crystal's colour, its
--- prisms standing in its breaks. A crystal is one of `meteorLayouts`' clusters of cut prisms on a rock,
--- cloned from ReplicatedStorage.Models.Events.MeteorCrystal (Studio-owned, Assets/models/Events/MeteorCrystal: a
--- Folder a colour, each holding every prism and rock wearing that colour's pixel map, and a Texture `Shine`): it
--- shoots up out of the crater a prism at a time, a shine climbing its facets; a blow flashes and rocks a prism; a step
--- mined throws prisms off tumbling; it glows and shines faster as its fuse runs out and shakes over its last moment, and
--- hums as it stands (meteorFx's twinkles on its faces, a breath on each beat of its shine, light drawn into it).
--- Each thing is a table its owner keeps and steps; nothing here keeps a list of them. Every piece is a loose part
--- (never a Humanoid's or a skinned mesh's), so its appearance's writes are cheap; they are still written only on a
--- step of what they show.
+-- The meteor shower's meteors and crystals as drawn (EventsController.Meteor, and `Assets/effects/meteor` films them
+-- through this module). A meteor is `meteorShapes`' heart alight in plates of dark rock
+-- (ReplicatedStorage.Models.Events.Meteor, Assets/models/Events/Meteor: a Folder a colourway): it tumbles as it falls,
+-- its plates opening on a quickening beat, and where it lands they are thrown out along their lines; one that carries a
+-- crystal is that crystal's colour, its prisms standing in its breaks. A crystal is one of `meteorLayouts`' clusters of
+-- cut prisms on a rock, cloned from ReplicatedStorage.Models.Events.MeteorCrystal (Studio-owned,
+-- Assets/models/Events/MeteorCrystal: a Folder a colour, each holding every prism and rock wearing that colour's pixel
+-- map, and a Texture `Shine`): it shoots up out of the crater a prism at a time, a shine climbing its facets; a blow
+-- flashes and rocks a prism; a step mined throws prisms off tumbling; it glows and shines faster as its fuse runs out
+-- and shakes over its last moment, and hums as it stands (meteorFx's twinkles on its faces, a breath on each beat of
+-- its shine, light drawn into it). Each thing is a table its owner keeps and steps; nothing here keeps a list of them.
+-- Every piece is a loose part (never a Humanoid's or a skinned mesh's), so its appearance's writes are cheap; they are
+-- still written only on a step of what they show.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 
 local meteorFx = require(script.Parent.meteorFx)
-local meteorLayouts = require(script.Parent.meteorLayouts)
-local meteorShapes = require(script.Parent.meteorShapes)
+local meteorLayouts = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorLayouts)
+local meteorShapes = require(script.Parent.Parent.Parent.GlobalClient.Utils.meteorShapes)
 
 local meteorPieces = {}
 
@@ -55,7 +55,7 @@ local Tune = table.freeze({
 	OPEN_BEAT_FROM = 2,
 	OPEN_BEAT_RAMP = 8,
 	PLATE_REACH = NumberRange.new(0.8, 1.2),
-	PIXELS = 11,
+	PIXELS = 8,
 	HEART_REST = 1,
 	HEART_FULL = 2.6,
 	HEART_STEP = 0.2,

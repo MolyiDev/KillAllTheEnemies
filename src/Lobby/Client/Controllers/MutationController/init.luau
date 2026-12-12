@@ -209,6 +209,7 @@ local function refuse(who: string, text: string)
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 end
 
+-- `speed` makes it a step of a pitch run, played on the cue's one take.
 local function schedule(at: number, group: string, name: string, speed: number?)
 	table.insert(dueSounds, { At = at, Group = group, Name = name, Speed = speed })
 end
@@ -555,7 +556,12 @@ local function playDueSounds(now: number)
 		local due = dueSounds[index]
 		if now < due.At then continue end
 		table.remove(dueSounds, index)
-		if state.IsOpen() then SoundsCore.PlayUINamed(due.Group, due.Name, due.Speed) end
+		if not state.IsOpen() then continue end
+		if due.Speed then
+			SoundsCore.PlayUIClimb(due.Group, due.Name, due.Speed)
+		else
+			SoundsCore.PlayUINamed(due.Group, due.Name)
+		end
 	end
 end
 
@@ -653,7 +659,7 @@ local function landFlights(now: number)
 			if potions > 0 and state.Tab() ~= 2 then state.Unseen(state.Unseen() + potions) end
 		end)
 		local step = math.min(landedCount, Tune.LANDING_STEPS)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", 1 + Tune.LANDING_STEP * step)
+		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Tune.LANDING_STEP * step)
 	end
 	if not isStale then return end
 
@@ -750,7 +756,7 @@ MutationController.OnStart = function()
 				Size = UDim2.fromOffset(Screen.DESIGN.X, Screen.DESIGN.Y),
 				BackgroundTransparency = 1,
 				create("UIScale")({ Scale = state.Scale }),
-				-- Built only while drawn: shut, its rigs and their clips are gone too. Destroyed after vide has
+				-- Built only while drawn: shut, nothing of it is kept. Destroyed after vide has
 				-- unparented them: it unparents a branch's instances after its cleanup, and a destroyed instance's
 				-- Parent is locked.
 				vide.show(isDrawn, function()

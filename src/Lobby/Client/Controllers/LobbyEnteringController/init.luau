@@ -1,8 +1,8 @@
 -- The results of the last run, back in the lobby (UIMatt.md, Lobby Entering): the server sends the run the profile
 -- holds as it loads (Results.Show), whether the player came back from it or walked out of it and came in again, and
--- LOBBY drops it (Results.Dismiss). The camera goes to the elevator in the map (Stage), where the squad stands with
--- their tags over their heads (Squad); Header and Stats are over it. This owns the state, loads the squad's avatars,
--- cuts to black and back across each jump of the camera, and drives the stage and the clock.
+-- LOBBY drops it (Results.Dismiss). The camera goes to the elevator (Stage), where the squad stands with their tags
+-- over their heads (Squad); Header and Stats are over it. This owns the state, loads the squad's avatars, cuts to black
+-- and back across each jump of the camera, and drives the stage and the clock.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -111,10 +111,8 @@ local function stepStage(dt: number)
 	end)
 end
 
--- Into the elevator, once its parts are here.
-local function stage(shownGeneration: number)
-	Stage.StreamInAsync()
-	if shownGeneration ~= generation or not state.IsOpen() then return end
+-- Into the elevator.
+local function stage()
 	if isStaged then RunService:UnbindFromRenderStep(RENDER_STEP) end
 	isStaged = Stage.Begin()
 	if isStaged then RunService:BindToRenderStep(RENDER_STEP, Enum.RenderPriority.Camera.Value + 2, stepStage) end
@@ -209,7 +207,7 @@ local function show(record: TProfile.TMatchRecord)
 		state.Now(now)
 	end)
 
-	task.spawn(stage, generation)
+	stage()
 	for _, member in members do
 		task.spawn(loadAvatar, member, generation)
 	end

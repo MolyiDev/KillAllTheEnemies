@@ -25,6 +25,7 @@ local EconomyService = require(script.Parent.EconomyService)
 local NavService = require(script.Parent.NavService)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local passives = require(ServerScriptService.Server.Utils.passives)
+local relicsHeld = require(ServerScriptService.Server.Utils.relicsHeld)
 local upgradeStats = require(ServerScriptService.Server.Utils.upgradeStats)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
@@ -321,7 +322,9 @@ local function fall(characterEntity: jecs.Entity<any>, player: Player?, source: 
 end
 
 -- One blow on a character. The amount is the server's own (an enemy's Damage), never a client's. `source`: the enemy
--- whose blow it is, any enemy's: a death by one is a boss's to finish (BossService), a death with none never is.
+-- whose blow it is, any enemy's: a death by one is a boss's to finish (BossService), a death with none never is. A blow
+-- on a character at full health never downs them: it leaves them at 1, so a death always takes two blows (the user,
+-- 2026-12-11). What must down at once (the Hot Potato) calls Kill.
 function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: number, source: any)
 	if amount <= 0 then return end
 	if not World:has(characterEntity, Tags.Alive) then return end
@@ -352,10 +355,13 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 			amount = guard(characterEntity, player, amount, source)
 			if amount <= 0 then return end
 		end
-		amount *= 1 - math.min(upgradeStats.Get(player, EUpgradesIds.Armor), UpgradesCore.MAX_ARMOR)
+		-- The cards' and the relics' armour share one cap; the equipment's is on top.
+		local armor = upgradeStats.Get(player, EUpgradesIds.Armor) + relicsHeld.Stat(player, "Armor")
+		amount *= 1 - math.min(armor, UpgradesCore.MAX_ARMOR)
 		amount *= 1 - EquipmentService.StatOf(player, "Armor")
 	end
-	current = math.max(current - amount, 0)
+	local isFull = current >= (World:get(characterEntity, Components.MaxHealth) or math.huge)
+	current = math.max(current - amount, if isFull then 1 else 0)
 	World:set(characterEntity, Components.CurrentHealth, current)
 
 	local humanoid = World:get(characterEntity, Components.Humanoid)
@@ -401,11 +407,14 @@ function CharacterService.Heal(characterEntity: jecs.Entity<any>, amount: number
 	local current = World:get(characterEntity, Components.CurrentHealth)
 	local max = World:get(characterEntity, Components.MaxHealth)
 	if not current or not max then return end
-	current = math.min(current + amount, max)
-	World:set(characterEntity, Components.CurrentHealth, current)
+	local healed = math.min(current + amount, max)
+	World:set(characterEntity, Components.CurrentHealth, healed)
 	local humanoid = World:get(characterEntity, Components.Humanoid)
-	if humanoid then humanoid.Health = current end
+	if humanoid then humanoid.Health = healed end
 	sendHealth(characterEntity)
+
+	local player = getPlayerFromCharacterEntity(characterEntity)
+	if player and healed > current then ServerNetworkCharacters.Healed.Fire(player, healed - current) end
 end
 
 -- Raises a standing body's max health by `amount` and its health by as much, as a bought HEALTH level does, or with a

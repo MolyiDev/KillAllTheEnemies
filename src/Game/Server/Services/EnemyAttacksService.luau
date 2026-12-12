@@ -188,7 +188,7 @@ local function hitArea(entry: TPending)
 			if TelegraphCore.Distance(kind, size, width, x, z) > DEFENSE_REACH then continue end
 		end
 
-		DefenseService.Damage(id, entry.Damage)
+		DefenseService.Damage(id, entry.Damage, entry.Entity)
 	end
 end
 

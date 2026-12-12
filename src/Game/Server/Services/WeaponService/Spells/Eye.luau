@@ -7,6 +7,7 @@ local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementSe
 local EyeBookCore = require(ReplicatedStorage.GlobalShared.Core.EyeBookCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
@@ -83,13 +84,14 @@ function Eye.Cast(casterEntity: jecs.Entity<any>, gun: TData.TGun, origin: Vecto
 		return
 	end
 
-	-- The body nearest the aim, if any is that near.
+	local shelter = if domes.IsAny() then domes.Around(origin) else nil
+	-- The body nearest the aim, if any is that near (never outside the caster's dome).
 	table.clear(candidates)
 	EnemiesSpatialHash:QueryRadiusAsPoints(point.X, point.Z, Tune.MARK_RADIUS, collect)
 	local mark, best = nil, math.huge
 	for _, enemyEntity in candidates do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
-		if not position then continue end
+		if not position or (shelter and not domes.Holds(shelter, position)) then continue end
 		local dx, dz = position.x - point.X, position.z - point.Z
 		if dx * dx + dz * dz < best then
 			mark, best = enemyEntity, dx * dx + dz * dz
@@ -113,11 +115,12 @@ end
 -- distance allows in `dt`, stopping `stop` short. A hole skips a body still spared from an earlier one's pull.
 local function drag(spell: TCast, radius: number, speedOf: (number) -> number, stop: number, dt: number, now: number)
 	local at = spell.At
+	local shelter = if domes.IsAny() then domes.Around(at) else nil
 	table.clear(candidates)
 	EnemiesSpatialHash:QueryRadiusAsPoints(at.X, at.Z, radius, collect)
 	for _, enemyEntity in candidates do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
-		if not position then continue end
+		if not position or (shelter and not domes.Holds(shelter, position)) then continue end
 		if spell.IsHole and not spell.Pulled[enemyEntity] then
 			if (sparedUntil[enemyEntity] or 0) > now then continue end
 			spell.Pulled[enemyEntity] = true

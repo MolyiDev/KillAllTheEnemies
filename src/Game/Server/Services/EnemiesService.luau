@@ -59,6 +59,10 @@ local nukeOrigin: vector? = nil
 local nukeStartedAt = 0
 local nukeInflictor: jecs.Entity<any>? = nil
 local shieldHitAt = 0
+-- Above 0 while blows are dealt at full share (FullShare): a body's HitShare is not laid on them.
+local fullShareDepth = 0
+-- Whoever takes a kill before it pays (AddKillTaker).
+local killTakers: { (jecs.Entity<any>, TData.TEnemy?, vector?, Player?) -> boolean } = {}
 
 -- Scratch, reused so the batched paths allocate nothing per call.
 local reusableKilledEntities: { jecs.Entity<any> } = {}
@@ -81,11 +85,11 @@ EnemiesService.MAX_ALIVE = EnemiesCore.MAX_ALIVE
 local OVERKILL_DAMAGE_RATIO = 4
 EnemiesService.OVERKILL_DAMAGE_RATIO = OVERKILL_DAMAGE_RATIO
 
--- (killerPlayer?, killCount), once per Kill / KillMultiple call that put down a body that pays (no Tags.Cursed): the
--- kills counted, the ultimate's charge.
+-- (killerPlayer?, killCount), once per Kill / KillMultiple call that put down a body that pays (no Tags.Cursed, not
+-- taken: AddKillTaker): the kills counted, the ultimate's charge.
 EnemiesService.OnEnemyKilled = Signal.new()
 -- (position, enemyData, killerPlayer?), once per BODY a player put down: the Gold and loot hook. Not on a removal, nor
--- for a body with Tags.Cursed, whose kill pays nothing at all.
+-- for a body with Tags.Cursed or a kill taken (AddKillTaker), which pays nothing at all.
 EnemiesService.OnEnemyDied = Signal.new()
 -- (enemyEntity, inflictorEntity?, isKilled), after a blow an event's body (TEnemy.Treasure or IsProp) survives, its
 -- health already taken (a treasure's spills, the damage share on its bar: EventsService), and with isKilled for the
@@ -96,8 +100,8 @@ EnemiesService.OnEventHit = Signal.new()
 -- isKilled when a blow put it down, not a removal.
 EnemiesService.OnEnemyRemoving = Signal.new()
 -- (enemyEntity, inflictorEntity?), for a blow refused because its player stood out of the body's reach
--- (TEnemy.HitReach, the treasure hunt's mounds: EventsService/Hunt tells the player to come nearer). Never fired for a
--- body without one.
+-- (TEnemy.HitReach, the treasure hunt's mounds: EventsService/Kinds/Hunt tells the player to come nearer). Never fired
+-- for a body without one.
 EnemiesService.OnOutOfReach = Signal.new()
 
 -- A hit the body survives drops the swing it was winding up and holds the next one off for HitStunTime, carried
@@ -141,13 +145,16 @@ local function getKillerPlayer(inflictorEntity: jecs.Entity<any>?): Player?
 	return getPlayerFromCharacterEntity(inflictorEntity)
 end
 
--- What every blow of `inflictorEntity` is multiplied by, and what one on a boss is on top: its player's Damage and
--- BossDamage passives (the cards, potions and equipment). They are on every blow the player deals, whatever deals it (a
--- gun, an ability, a turret in its owner's name), so they are laid on here, where they all land, and on nothing else.
-local function scalesOf(inflictorEntity: jecs.Entity<any>?): (number, number)
+-- What every blow of `inflictorEntity` is multiplied by, what one on a boss is on top, and what one on a body still at
+-- full health is on top: its player's Damage, BossDamage and FreshDamage passives (the cards, potions, equipment and
+-- relics). They are on every blow the player deals, whatever deals it (a gun, an ability, a turret in its owner's
+-- name), so they are laid on here, where they all land, and on nothing else.
+local function scalesOf(inflictorEntity: jecs.Entity<any>?): (number, number, number)
 	local player = getKillerPlayer(inflictorEntity)
-	if not player then return 1, 1 end
-	return 1 + passives.Get(player, "Damage"), 1 + passives.Get(player, "BossDamage")
+	if not player then return 1, 1, 1 end
+	return 1 + passives.Get(player, "Damage"),
+		1 + passives.Get(player, "BossDamage"),
+		1 + passives.Get(player, "FreshDamage")
 end
 
 -- Whether a blow on a body only a player near it can hurt (TEnemy.HitReach) is refused: its player stands farther (flat)
@@ -180,12 +187,30 @@ local function isWalledOff(shelter: domes.TDome, enemyEntity: jecs.Entity<any>):
 	return not position or not domes.Holds(shelter, position)
 end
 
--- What a blow on this body is multiplied by: set in foam (Brittle), its debuffs (Vulnerable), and on a boss
--- `bossScale`.
-local function scaleOf(enemyEntity: jecs.Entity<any>, enemyData: TData.TEnemy, bossScale: number): number
-	local brittle, vulnerable = EnemyWorld:get(enemyEntity, Components.Brittle, Components.Vulnerable)
+-- What a blow on this body is multiplied by: set in foam (Brittle), its debuffs (Vulnerable), its share of a blow
+-- (HitShare) unless the blow is dealt at full share (FullShare), on a boss `bossScale`, and at full health (`health`
+-- its health now) `freshScale`.
+local function scaleOf(
+	enemyEntity: jecs.Entity<any>,
+	enemyData: TData.TEnemy,
+	bossScale: number,
+	freshScale: number,
+	health: number
+): number
+	local brittle, vulnerable, share =
+		EnemyWorld:get(enemyEntity, Components.Brittle, Components.Vulnerable, Components.HitShare)
 	local scale = (brittle or 1) * (vulnerable or 1)
-	return if enemyData.IsBoss then scale * bossScale else scale
+	if share and fullShareDepth == 0 then
+		scale *= share
+	end
+	if enemyData.IsBoss then
+		scale *= bossScale
+	end
+	if freshScale ~= 1 and health >= (EnemyWorld:get(enemyEntity, Components.MaxHealth) or math.huge) then
+		scale *= freshScale
+	end
+
+	return scale
 end
 
 -- What a blow of `damage` from `inflictorEntity` lands as, Damage card and equipment included: WeaponService asks it
@@ -193,6 +218,37 @@ end
 function EnemiesService.LandedDamage(inflictorEntity: jecs.Entity<any>?, damage: number): number
 	local damageScale = scalesOf(inflictorEntity)
 	return damage * damageScale
+end
+
+-- `taker` hears every kill before it pays (a cursed body's too) and answers whether it takes it: a kill taken pays
+-- nothing, as a cursed body's does (no OnEnemyDied, no OnEnemyKilled, out of a volley's count), and is the taker's to
+-- pay (the Crystal Siege's souls, paid by contribution at its end). Nothing in it may yield.
+function EnemiesService.AddKillTaker(taker: (
+	enemyEntity: jecs.Entity<any>,
+	enemyData: TData.TEnemy?,
+	position: vector?,
+	killerPlayer: Player?
+) -> boolean)
+	table.insert(killTakers, taker)
+end
+
+-- Whether some taker takes this kill (AddKillTaker).
+local function isKillTaken(
+	enemyEntity: jecs.Entity<any>,
+	enemyData: TData.TEnemy?,
+	position: vector?,
+	killerPlayer: Player?
+): boolean
+	for _, taker in killTakers do
+		if taker(enemyEntity, enemyData, position, killerPlayer) then return true end
+	end
+	return false
+end
+
+-- Every blow dealt between FullShare(true) and FullShare(false) lands whole on a body that takes only a share of
+-- others (Components.HitShare): the Crystal Siege's turrets on its rush. Calls nest; nothing between them may yield.
+function EnemiesService.FullShare(isOn: boolean)
+	fullShareDepth = math.max(fullShareDepth + (if isOn then 1 else -1), 0)
 end
 
 -- `landed` is what the blow took off, never past what the boss had left, so the parts add up to its bar.
@@ -205,6 +261,12 @@ end
 
 function EnemiesService.GetCount(): number
 	return enemyCount
+end
+
+-- The health each player took off the boss now up, or the last one, until the next comes (its parts add up to its bar):
+-- read, never kept or written.
+function EnemiesService.BossDamage(): { [Player]: number }
+	return bossDamage
 end
 
 function EnemiesService.HasRoom(): boolean
@@ -286,6 +348,7 @@ function EnemiesService.Spawn(
 		table.clear(bossDamage)
 	end
 	if enemyData.AimPieces then EnemyWorld:set(enemy, Components.AimPieces, enemyData.AimPieces) end
+	if enemyData.IsAimMagnet then EnemyWorld:add(enemy, Tags.AimMagnet) end
 
 	enemyCount += 1
 	EnemiesSpatialHash:AddAABB(enemy, position, halfExtents)
@@ -388,6 +451,9 @@ function EnemiesService.Kill(inflictorEntity: jecs.Entity<any>?, enemyEntity: je
 	if enemyData and (enemyData.Treasure or enemyData.IsProp) then
 		EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, true)
 	end
+	local killerPlayer = getKillerPlayer(inflictorEntity)
+	-- Asked before the row goes (a taker reads the body); a taken kill pays nothing, as a cursed one.
+	if isKillTaken(enemyEntity, enemyData, position, killerPlayer) then isCursed = true end
 	table.clear(reusablePlayers)
 	AOIService.PopSubscribedPlayersInto(instanceId, reusablePlayers)
 	EnemiesService.Remove(enemyEntity, false)
@@ -403,9 +469,8 @@ function EnemiesService.Kill(inflictorEntity: jecs.Entity<any>?, enemyEntity: je
 		)
 	end
 
-	-- A cursed body's kill pays nothing (Tags.Cursed).
+	-- A cursed body's kill pays nothing (Tags.Cursed), nor a taken one (AddKillTaker).
 	if isCursed then return end
-	local killerPlayer = getKillerPlayer(inflictorEntity)
 	if killerPlayer and position and enemyData then
 		EnemiesService.OnEnemyDied:Fire(position, enemyData, killerPlayer)
 	end
@@ -445,6 +510,7 @@ function EnemiesService.KillMultiple(
 		if enemyData and (enemyData.Treasure or enemyData.IsProp) then
 			EnemiesService.OnEventHit:Fire(enemyEntity, inflictorEntity, true)
 		end
+		if isKillTaken(enemyEntity, enemyData, position, killerPlayer) then isCursed = true end
 		if not EnemiesService.Remove(enemyEntity, false) or isCursed then continue end
 		killedCount += 1
 		if killerPlayer and position and enemyData then
@@ -502,8 +568,8 @@ function EnemiesService.Damage(
 	local shelter = shelterOf(inflictorEntity)
 	if shelter and isWalledOff(shelter, enemyEntity) then return nil end
 
-	local damageScale, bossScale = scalesOf(inflictorEntity)
-	damage *= damageScale * scaleOf(enemyEntity, enemyData, bossScale)
+	local damageScale, bossScale, freshScale = scalesOf(inflictorEntity)
+	damage *= damageScale * scaleOf(enemyEntity, enemyData, bossScale, freshScale, currentHealth)
 	if enemyData.IsBoss then creditBoss(inflictorEntity, math.min(damage, currentHealth)) end
 	currentHealth -= damage
 	if currentHealth <= 0 then
@@ -535,6 +601,7 @@ local function damageBatch(
 	damage: number,
 	scaled: { [number]: { jecs.Entity<any> } }?,
 	bossScale: number,
+	freshScale: number,
 	isCrit: boolean,
 	isTick: boolean
 ): number
@@ -555,7 +622,7 @@ local function damageBatch(
 		if not currentHealth or not enemyData then continue end
 		local reach = enemyData.HitReach
 		if reach and isOutOfReach(inflictorEntity, enemyEntity, reach) then continue end
-		local scale = if scaled then scaleOf(enemyEntity, enemyData, bossScale) else 1
+		local scale = if scaled then scaleOf(enemyEntity, enemyData, bossScale, freshScale, currentHealth) else 1
 		if scale ~= 1 and scaled then
 			local list = scaled[scale]
 			if not list then
@@ -609,7 +676,7 @@ function EnemiesService.DamageMultiple(
 	isCrit: boolean?,
 	isTick: boolean?
 ): number
-	local damageScale, bossScale = scalesOf(inflictorEntity)
+	local damageScale, bossScale, freshScale = scalesOf(inflictorEntity)
 	damage *= damageScale
 	local crit = isCrit == true
 	local tick = isTick == true
@@ -620,9 +687,9 @@ function EnemiesService.DamageMultiple(
 		scaledByDepth[scaledDepth] = scaled
 	end
 
-	local killCount = damageBatch(inflictorEntity, enemyEntities, damage, scaled, bossScale, crit, tick)
+	local killCount = damageBatch(inflictorEntity, enemyEntities, damage, scaled, bossScale, freshScale, crit, tick)
 	for scale, list in scaled do
-		killCount += damageBatch(inflictorEntity, list, damage * scale, nil, bossScale, crit, tick)
+		killCount += damageBatch(inflictorEntity, list, damage * scale, nil, bossScale, freshScale, crit, tick)
 		table.clear(list)
 		table.insert(scaledListPool, list)
 	end

@@ -4,16 +4,21 @@
 -- the rows deal in one after another, each counting its numbers up as it lands. While it is up a kill pops its number,
 -- a death stings it, the Gold rolls, and a row lights up under the hand; a friend who comes in deals in a row of their
 -- own. Under the rows, while there is room, an open place invites a Roblox friend into the run; under the panel,
--- RETURN TO LOBBY is held to leave it. Closed by its X, by a click on the dim, or by the top bar icon. CONTRABAND and
--- its hint are drawn as he drew them and do nothing: there is no contraband yet.
+-- RETURN TO LOBBY is held to leave it. Closed by its X, by a click on the dim, or by the top bar icon. His CONTRABAND
+-- column is the run's RELICS (PlanRelics.md), the only place they are drawn: each player's as cards, a row growing a
+-- line for each line of them. A card under the hand (or tapped, or pressed: it stays) shows what it does, and on one
+-- of the local player's own, DROP throws a copy on the floor for the squad to pick up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
+local Relics = require(script.Parent.Relics)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -45,20 +50,22 @@ local Layout = table.freeze({
 	TITLE_SIZE = 41,
 	INFO = Vector2.new(221, 29),
 	INFO_SIZE = 20,
-	HINT = Vector2.new(908, 31),
-	HINT_SIZE = 20,
 	COLUMNS_Y = 118,
 	COLUMNS_SIZE = 20,
-	-- Where each column's words and numbers start.
+	-- Where each column's words and numbers start: the numbers close up on the name so the relics have room for eight
+	-- cards a line (his contraband's place). The relics' room stops this far short of a row's right end.
 	PLAYER_X = 40,
-	KILLS_X = 660,
-	DEATHS_X = 770,
-	CASH_X = 900,
-	CONTRABAND_X = 1030,
+	KILLS_X = 390,
+	DEATHS_X = 492,
+	CASH_X = 590,
+	RELICS_X = 712,
+	RELICS_RIGHT = 14,
+	RELICS_COLUMN = 440,
 	ROWS = Vector2.new(24, 150),
 	-- Rows stand 16 apart: a row's brackets open to 8 px out under the hand.
 	ROW_SIZE = Vector2.new(1191, 80),
 	ROW_PITCH = 96,
+	ROW_GAP = 16,
 	ROWS_BOTTOM = 38,
 	-- From a row's corner.
 	AVATAR = Vector2.new(13, 10),
@@ -72,8 +79,11 @@ local Layout = table.freeze({
 	NUMBER_SIZE = 34,
 	CASH_Y = 24,
 	CASH_SIZE = 32,
-	CONTRABAND_Y = 31,
-	CONTRABAND_SIZE = 20,
+	RELICS_Y = 31,
+	RELICS_SIZE = 20,
+	-- The relics' sideways scrollbar's middle this far over a row's foot, in the room a row that scrolls keeps under its
+	-- cards (Relics.Height), clear of the row's edge and the shade along its bottom.
+	RELICS_BAR_UP = 13,
 	-- The local player's row wears a bar this wide down its left edge.
 	OWN_BAR = 5,
 	-- The room round the panel and round a row inside the group that fades it, for the glow and the brackets (a
@@ -100,7 +110,7 @@ local Layout = table.freeze({
 local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
 	DIM = 0.5,
-	-- The header's words and its hint slide out from behind its left end as every title does (ScreenMotion.Title), and
+	-- The header's words slide out from behind its left end as every title does (ScreenMotion.Title), and
 	-- the light crosses it; the column labels are the panel's first row, a title row of their own.
 	TITLE_DELAY = Shared.TITLE_DELAY,
 	SHEEN_DELAY = 0.14,
@@ -115,8 +125,15 @@ local Timing = table.freeze({
 	ROW_SHEEN = 0.6,
 	COUNT_DELAY = 0.12,
 	COUNT = 0.55,
-	-- Every gesture of an open or a shut is over by now, four rows and their counts included.
-	SETTLED = 1.2,
+	-- A row's relic cards grow in after it lands, a diagonal wave along them, the last no later than RELIC_WAVE_CAP.
+	RELIC_DELAY = 0.16,
+	RELIC_STEP = 0.025,
+	RELIC_WAVE_CAP = 0.45,
+	RELIC_DEAL = 0.3,
+	-- The relic tip comes and goes on a spring this quick.
+	TIP = 0.12,
+	-- Every gesture of an open or a shut is over by now, four rows, their counts and their relic cards included.
+	SETTLED = 1.25,
 	-- A kill: the number swells and falls straight back, and the row's glow flares.
 	KILL = 0.26,
 	KILL_SCALE = 0.2,
@@ -235,20 +252,68 @@ local function classTag(member: () -> Types.TSquadMember): Frame
 	})
 end
 
+-- The relics' room on a row: from the row's left, and its width.
+local RELICS_LEFT = Layout.RELICS_X - Layout.ROWS.X
+local RELICS_WIDTH = Layout.ROW_SIZE.X - RELICS_LEFT - Layout.RELICS_RIGHT
+-- The scroll window reaches this far past the room each side, so the cards' glow fades before it is cut off (a glow cut
+-- flat at the window's end read as a hard line).
+local RELICS_GLOW = 9
+local CLIP_LEFT = RELICS_LEFT - RELICS_GLOW
+local CLIP_WIDTH = RELICS_WIDTH + 2 * RELICS_GLOW
+
+-- How tall `member`'s row is: one line of relic cards in his 80, and a line more for every line more they hold.
+local function rowHeight(member: Types.TSquadMember): number
+	return Relics.Height(#member.Relics(), RELICS_WIDTH, Layout.ROW_SIZE.Y)
+end
+
+-- A relic card the tip can be on: its card, its holder, and where its card stands in the window (top left).
+type TTipKey = {
+	Slot: Types.TRelicSlot,
+	Member: () -> Types.TSquadMember,
+	At: () -> Vector2,
+}
+
+-- The relic tip's state: the card under the hand, the card pinned by a press (a tap on a phone), whether the hand is
+-- on the tip itself, and the card it shows (kept while it goes).
+type TTip = {
+	Hovered: (TTipKey?) -> TTipKey?,
+	Pinned: (TTipKey?) -> TTipKey?,
+	IsOver: (boolean?) -> boolean,
+	Last: (TTipKey?) -> TTipKey?,
+}
+
+-- A story's tip pinned from the start: on card `Card` of row `Row`.
+type TPin = { Row: number, Card: number }
+
 -- One player's row. `elapsed` is the seconds since the screen was opened or shut, `shown` how much of the screen is
--- there (0 to 1).
+-- there (0 to 1), `top` where its row stands under the first's top, `relicClock` the relic cards' clock (held while
+-- the screen is not drawn).
 local function row(
 	state: Types.THudState,
 	elapsed: () -> number,
-	shown: () -> number
-): (() -> Types.TSquadMember, number) -> CanvasGroup
-	return function(member: () -> Types.TSquadMember, index: number): CanvasGroup
+	shown: () -> number,
+	tops: () -> { number },
+	tip: TTip,
+	relicClock: () -> number,
+	pin: TPin?
+): (() -> Types.TSquadMember, number) -> Frame
+	return function(member: () -> Types.TSquadMember, index: number): Frame
 		local accent = ACCENTS[(index - 1) % #ACCENTS + 1]
 		local delay = ScreenMotion.Deal(0, index)
 		local isHovered = source(false)
 		local hover = Hand.Spring(function()
 			return if isHovered() then 1 else 0
 		end, 0.2, 0.9)
+		-- Where it stands and how tall it is, sprung as a relic's line comes or goes.
+		local top = Hand.Spring(function(): number
+			return tops()[index] or 0
+		end, 0.3, 0.85)
+		local tall = Hand.Spring(function(): number
+			return rowHeight(member())
+		end, 0.3, 0.85)
+		local relics = function(): { Types.TRelicSlot }
+			return member().Relics()
+		end
 
 		-- 0 to 1 as the row's own gestures run after the screen opens; all done while it shuts.
 		local function since(after: number, seconds: number): number
@@ -274,26 +339,132 @@ local function row(
 		local flashed = function(): number
 			return Motion.Fade(joined(), 0, Timing.JOIN_FLASH)
 		end
+		local slide = function(): number
+			local dealt = math.min(since(0, Timing.ROW), Progress(joined(), 0, Timing.ROW))
+			return Timing.ROW_SLIDE * (1 - Motion.Decelerate(dealt))
+		end
+		-- How faded the row is (its group's).
+		local fade = function(): number
+			if not state.IsSquadOpen() then return 1 - shown() end
+			return 1 - Motion.Out(math.min(since(0, Timing.ROW_FADE), Progress(joined(), 0, Timing.ROW_FADE)))
+		end
+		-- Its words and numbers stand in his 80 px band, in the middle of a taller row.
+		local bandY = function(): number
+			return math.round((tall() - Layout.ROW_SIZE.Y) / 2)
+		end
 
-		return create("CanvasGroup")({
-			Name = `Row{index}`,
-			Position = function()
-				local dealt = math.min(since(0, Timing.ROW), Progress(joined(), 0, Timing.ROW))
-				local slide = Timing.ROW_SLIDE * (1 - Motion.Decelerate(dealt))
-				return UDim2.fromOffset(
-					math.round(slide) - Layout.ROW_MARGIN,
-					(index - 1) * Layout.ROW_PITCH - Layout.ROW_MARGIN
-				)
-			end,
-			Size = UDim2.fromOffset(
-				Layout.ROW_SIZE.X + Layout.ROW_MARGIN * 2,
-				Layout.ROW_SIZE.Y + Layout.ROW_MARGIN * 2
-			),
+		-- Past two lines the cards run on sideways in a ScrollingFrame; the tip follows the scroll (design px).
+		local span = derive(function(): number
+			return Relics.Span(#relics(), RELICS_WIDTH)
+		end)
+		local scrolled = source(0)
+
+		local function relicCard(slot: Types.TRelicSlot): TextButton
+			local place = derive(function(): number
+				return table.find(relics(), slot) or 1
+			end)
+			local count = derive(function(): number
+				return #relics()
+			end)
+			local target = derive(function(): Vector2
+				return Relics.At(place(), count(), RELICS_WIDTH)
+			end)
+			local x = Hand.Spring(function(): number
+				return target().X
+			end, 0.3, 0.8)
+			local y = Hand.Spring(function(): number
+				return target().Y
+			end, 0.3, 0.8)
+			local key: TTipKey = {
+				Slot = slot,
+				Member = member,
+				At = function(): Vector2
+					return Vector2.new(
+						Layout.ROWS.X + slide() + RELICS_LEFT + x() - scrolled(),
+						Layout.ROWS.Y + top() + y()
+					)
+				end,
+			}
+
+			local card = Relics.Card({
+				Slot = slot,
+				Clock = relicClock,
+				BoostUntil = function(): number
+					return member().BoostUntil()
+				end,
+				Position = function(): Vector2
+					return Vector2.new(RELICS_GLOW + x(), y())
+				end,
+				Dealt = function(): number
+					local wave = math.min(place() - 1, Timing.RELIC_WAVE_CAP / Timing.RELIC_STEP)
+					return since(Timing.RELIC_DELAY + wave * Timing.RELIC_STEP, Timing.RELIC_DEAL)
+				end,
+				IsPicked = function(): boolean
+					return tip.Pinned() == key
+				end,
+				OnHover = function(isOn: boolean)
+					if isOn then
+						-- A frame later: a card under the tip hears the hand too, and the tip keeps it.
+						task.defer(function()
+							if tip.IsOver() then return end
+							tip.Hovered(key)
+						end)
+					elseif tip.Hovered() == key then
+						tip.Hovered(nil)
+					end
+				end,
+				OnPress = function()
+					if tip.Pinned() == key then
+						tip.Pinned(nil)
+						return
+					end
+					tip.Pinned(key)
+				end,
+			})
+			if pin and pin.Row == index and pin.Card == place() then
+				tip.Pinned(key)
+				tip.Last(key)
+			end
+			vide.cleanup(function()
+				if tip.Hovered() == key then tip.Hovered(nil) end
+				if tip.Pinned() == key then tip.Pinned(nil) end
+			end)
+
+			return card
+		end
+
+		local scroller = create("ScrollingFrame")({
+			Name = "Relics",
+			Position = UDim2.fromOffset(CLIP_LEFT, 0),
+			Size = UDim2.new(0, CLIP_WIDTH, 1, 0),
 			BackgroundTransparency = 1,
-			GroupTransparency = function()
-				if not state.IsSquadOpen() then return 1 - shown() end
-				return 1 - Motion.Out(math.min(since(0, Timing.ROW_FADE), Progress(joined(), 0, Timing.ROW_FADE)))
+			BorderSizePixel = 0,
+			ScrollingDirection = Enum.ScrollingDirection.X,
+			ElasticBehavior = Enum.ElasticBehavior.Never,
+			CanvasSize = function()
+				return UDim2.fromOffset(span() + 2 * RELICS_GLOW, 0)
 			end,
+			ScrollingEnabled = function()
+				return span() > RELICS_WIDTH
+			end,
+			Selectable = false,
+			ZIndex = 3,
+			Scrollbar.EngineBarHidden,
+			vide.values(relics, relicCard),
+		}) :: ScrollingFrame
+		-- CanvasPosition is in screen px: design px are the window's width over its drawn width (the window is
+		-- sized in offset across, not up, so Scrollbar.Units, which reads its height, would read 1 and overshoot).
+		scroller:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+			local drawn = scroller.AbsoluteWindowSize.X
+			local units = if drawn > 0 then drawn / CLIP_WIDTH else 1
+			scrolled(scroller.CanvasPosition.X / units)
+		end)
+
+		local group = create("CanvasGroup")({
+			Name = "Group",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			GroupTransparency = fade,
 			Components.Card({
 				Accent = accent.Color,
 				Tint = accent.Tint,
@@ -310,7 +481,9 @@ local function row(
 			}, {
 				Name = "Face",
 				Position = UDim2.fromOffset(Layout.ROW_MARGIN, Layout.ROW_MARGIN),
-				Size = UDim2.fromOffset(Layout.ROW_SIZE.X, Layout.ROW_SIZE.Y),
+				Size = function()
+					return UDim2.fromOffset(Layout.ROW_SIZE.X, math.round(tall()))
+				end,
 				MouseEnter = function()
 					isHovered(true)
 				end,
@@ -333,77 +506,106 @@ local function row(
 						}),
 					})
 					else nil,
-				avatar(member),
-				label({
-					Name = "Name",
-					Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y),
-					Size = UDim2.fromOffset(Layout.KILLS_X - Layout.ROWS.X - Layout.NAME.X - 24, Layout.NAME_SIZE),
-					TextSize = Layout.NAME_SIZE,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					Text = function()
-						return string.upper(member().Name)
+				create("Frame")({
+					Name = "Band",
+					Position = function()
+						return UDim2.fromOffset(0, bandY())
 					end,
-				}),
-				classTag(member),
-				label({
-					Name = "Kills",
-					AnchorPoint = Vector2.new(0, 0.5),
-					Position = UDim2.fromOffset(
-						Layout.KILLS_X - Layout.ROWS.X,
-						Layout.NUMBER_Y + Layout.NUMBER_SIZE / 2
-					),
-					Size = UDim2.fromOffset(100, Layout.NUMBER_SIZE),
-					TextSize = Layout.NUMBER_SIZE,
-					AutoLocalize = false,
-					Text = function()
-						return Components.Commas(math.round(member().Kills() * counted()))
-					end,
-					create("UIScale")({
-						Scale = function()
-							local swell = killed()
-							return 1 + Timing.KILL_SCALE * swell * swell
+					Size = UDim2.new(1, 0, 0, Layout.ROW_SIZE.Y),
+					BackgroundTransparency = 1,
+					ZIndex = 2,
+					avatar(member),
+					label({
+						Name = "Name",
+						Position = UDim2.fromOffset(Layout.NAME.X, Layout.NAME.Y),
+						Size = UDim2.fromOffset(Layout.KILLS_X - Layout.ROWS.X - Layout.NAME.X - 24, Layout.NAME_SIZE),
+						TextSize = Layout.NAME_SIZE,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+						Text = function()
+							return string.upper(member().Name)
 						end,
 					}),
+					classTag(member),
+					label({
+						Name = "Kills",
+						AnchorPoint = Vector2.new(0, 0.5),
+						Position = UDim2.fromOffset(
+							Layout.KILLS_X - Layout.ROWS.X,
+							Layout.NUMBER_Y + Layout.NUMBER_SIZE / 2
+						),
+						Size = UDim2.fromOffset(90, Layout.NUMBER_SIZE),
+						TextSize = Layout.NUMBER_SIZE,
+						AutoLocalize = false,
+						Text = function()
+							return Components.Commas(math.round(member().Kills() * counted()))
+						end,
+						create("UIScale")({
+							Scale = function()
+								local swell = killed()
+								return 1 + Timing.KILL_SCALE * swell * swell
+							end,
+						}),
+					}),
+					label({
+						Name = "Deaths",
+						Position = UDim2.fromOffset(Layout.DEATHS_X - Layout.ROWS.X, Layout.NUMBER_Y),
+						Size = UDim2.fromOffset(80, Layout.NUMBER_SIZE),
+						TextSize = Layout.NUMBER_SIZE,
+						TextColor3 = function()
+							local sting = stung()
+							return Palette.Pink:Lerp(Palette.White, sting * sting)
+						end,
+						AutoLocalize = false,
+						Text = function()
+							return tostring(math.round(member().Deaths() * counted()))
+						end,
+					}),
+					label({
+						Name = "Cash",
+						Position = UDim2.fromOffset(Layout.CASH_X - Layout.ROWS.X, Layout.CASH_Y),
+						Size = UDim2.fromOffset(Layout.RELICS_X - Layout.CASH_X - 8, Layout.CASH_SIZE),
+						TextSize = Layout.CASH_SIZE,
+						TextColor3 = Palette.Gold,
+						AutoLocalize = false,
+						Text = function()
+							return `${Components.Commas(math.round(member().Cash() * counted()))}`
+						end,
+					}),
+					-- His lavender where nothing is held yet.
+					label({
+						Name = "NoRelics",
+						Position = UDim2.fromOffset(RELICS_LEFT, Layout.RELICS_Y),
+						Size = UDim2.fromOffset(RELICS_WIDTH, Layout.RELICS_SIZE),
+						TextSize = Layout.RELICS_SIZE,
+						TextColor3 = Palette.Lavender,
+						Visible = function()
+							return #relics() == 0
+						end,
+						Text = "NONE YET",
+					}),
 				}),
-				label({
-					Name = "Deaths",
-					Position = UDim2.fromOffset(Layout.DEATHS_X - Layout.ROWS.X, Layout.NUMBER_Y),
-					Size = UDim2.fromOffset(100, Layout.NUMBER_SIZE),
-					TextSize = Layout.NUMBER_SIZE,
-					TextColor3 = function()
-						local sting = stung()
-						return Palette.Pink:Lerp(Palette.White, sting * sting)
+				scroller,
+				Scrollbar.Build(scroller, {
+					Length = RELICS_WIDTH,
+					IsAcross = true,
+					Accent = accent.Color,
+					Shown = function(): number
+						return 1 - fade()
 					end,
-					AutoLocalize = false,
-					Text = function()
-						return tostring(math.round(member().Deaths() * counted()))
+				}, {
+					Name = "RelicsBar",
+					AnchorPoint = Vector2.new(0, 0.5),
+					Position = function()
+						return UDim2.fromOffset(RELICS_LEFT, math.round(tall()) - Layout.RELICS_BAR_UP)
 					end,
-				}),
-				label({
-					Name = "Cash",
-					Position = UDim2.fromOffset(Layout.CASH_X - Layout.ROWS.X, Layout.CASH_Y),
-					Size = UDim2.fromOffset(126, Layout.CASH_SIZE),
-					TextSize = Layout.CASH_SIZE,
-					TextColor3 = Palette.Gold,
-					AutoLocalize = false,
-					Text = function()
-						return `${Components.Commas(math.round(member().Cash() * counted()))}`
-					end,
-				}),
-				label({
-					Name = "Contraband",
-					Position = UDim2.fromOffset(Layout.CONTRABAND_X - Layout.ROWS.X, Layout.CONTRABAND_Y),
-					Size = UDim2.fromOffset(170, Layout.CONTRABAND_SIZE),
-					TextSize = Layout.CONTRABAND_SIZE,
-					TextColor3 = Palette.Lavender,
-					Text = "NONE YET",
+					ZIndex = 4,
 				}),
 				create("Frame")({
 					Name = "SheenWindow",
 					Size = UDim2.fromScale(1, 1),
 					BackgroundTransparency = 1,
 					ClipsDescendants = true,
-					ZIndex = 3,
+					ZIndex = 5,
 					Components.Sheen(function()
 						return math.min(
 							since(Timing.ROW_SHEEN_DELAY, Timing.ROW_SHEEN),
@@ -417,7 +619,7 @@ local function row(
 					Size = UDim2.fromScale(1, 1),
 					BackgroundColor3 = Palette.White,
 					BorderSizePixel = 0,
-					ZIndex = 4,
+					ZIndex = 6,
 					Visible = function()
 						return flashed() > 0
 					end,
@@ -429,22 +631,39 @@ local function row(
 				}),
 			}),
 		})
+
+		return create("Frame")({
+			Name = `Row{index}`,
+			Position = function()
+				return UDim2.fromOffset(math.round(slide()) - Layout.ROW_MARGIN, math.round(top()) - Layout.ROW_MARGIN)
+			end,
+			Size = function()
+				return UDim2.fromOffset(
+					Layout.ROW_SIZE.X + Layout.ROW_MARGIN * 2,
+					math.round(tall()) + Layout.ROW_MARGIN * 2
+				)
+			end,
+			BackgroundTransparency = 1,
+			group,
+		})
 	end
 end
 
 -- The open place under the rows: the add-a-friend picture where a face would be, the words where a name would be, and
--- a green INVITE at the right end. The whole row is one button. It deals in after the last row, and moves down a row
--- when somebody takes one. `present` is how much of it there is (it comes and goes with the room in the run).
+-- a green INVITE at the right end. The whole row is one button. It deals in after the last row, and moves down as
+-- somebody takes a row or a row grows. `present` is how much of it there is (it comes and goes with the room in the run).
 local function inviteRow(
 	state: Types.THudState,
 	actions: Types.TActions,
 	elapsed: () -> number,
 	shown: () -> number,
-	present: () -> number
+	present: () -> number,
+	tops: () -> { number }
 ): CanvasGroup
 	local hand = Hand.React("Operate")
 	local slot = Hand.Spring(function(): number
-		return #state.Squad()
+		local list = tops()
+		return list[#list] or 0
 	end, Timing.INVITE_PERIOD)
 	-- 0 to 1 as it is dealt in after the screen opens, after the rows above it; all done while it shuts.
 	local function since(after: number, seconds: number): number
@@ -462,10 +681,7 @@ local function inviteRow(
 		Name = "Invite",
 		Position = function()
 			local slide = Timing.ROW_SLIDE * (1 - Motion.Decelerate(since(0, Timing.ROW)))
-			return UDim2.fromOffset(
-				math.round(slide) - Layout.ROW_MARGIN,
-				math.round(slot() * Layout.ROW_PITCH) - Layout.ROW_MARGIN
-			)
+			return UDim2.fromOffset(math.round(slide) - Layout.ROW_MARGIN, math.round(slot()) - Layout.ROW_MARGIN)
 		end,
 		Size = UDim2.fromOffset(Layout.ROW_SIZE.X + Layout.ROW_MARGIN * 2, Layout.ROW_SIZE.Y + Layout.ROW_MARGIN * 2),
 		BackgroundTransparency = 1,
@@ -648,11 +864,11 @@ local function leaveButton(
 
 	return Components.Button({
 		Name = "ReturnToLobby",
-		AnchorPoint = Vector2.new(0.5, 0),
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			local shake = Timing.LEAVE_SHAKE_PX
 				* Motion.Shake(Progress(tapped(), 0, Timing.LEAVE_SHAKE), leave.TappedAt())
-			return UDim2.new(0.5, math.round(shake), 0, top() - math.round(Timing.LEAVE_DROP * gone()))
+			return UDim2.new(0.5, math.round(shake), 0, top() + size.Y / 2 - math.round(Timing.LEAVE_DROP * gone()))
 		end,
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundTransparency = 1,
@@ -820,7 +1036,7 @@ local function closeButton(actions: Types.TActions): TextButton
 	}) :: TextButton
 end
 
--- His pink bar across the top: the glyph, SQUAD, the wave and the run's clock, and the hint at its right end.
+-- His pink bar across the top: the glyph, SQUAD, the wave and the run's clock.
 local function header(state: Types.THudState, elapsed: () -> number): Frame
 	-- Px left of their place the words are as they arrive; 0 while the screen shuts.
 	local slide = function(): number
@@ -874,18 +1090,6 @@ local function header(state: Types.THudState, elapsed: () -> number): Frame
 					end,
 				}),
 			}),
-			label({
-				Name = "Hint",
-				Position = function()
-					return UDim2.fromOffset(Layout.HINT.X + slide(), Layout.HINT.Y)
-				end,
-				Size = UDim2.fromOffset(200, Layout.HINT_SIZE),
-				TextSize = Layout.HINT_SIZE,
-				TextTransparency = function()
-					return 0.1 + 0.9 * hidden()
-				end,
-				Text = "HOVER YOURS TO DROP",
-			}),
 			Components.Sheen(function()
 				if not state.IsSquadOpen() then return 1 end
 				return Progress(elapsed(), Timing.SHEEN_DELAY, Timing.SHEEN)
@@ -894,7 +1098,26 @@ local function header(state: Types.THudState, elapsed: () -> number): Frame
 	})
 end
 
-function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
+-- The relics column's words: RELICS, how many the local player holds, and how to drop one with the hand they use.
+local function relicsWords(state: Types.THudState, input: () -> Enum.PreferredInput): string
+	local own = state.Squad()[1]
+	local count = 0
+	if own and own.IsSelf then
+		for _, slot in own.Relics() do
+			count += slot.Copies()
+		end
+	end
+	if count == 0 then return "RELICS" end
+	local verb = if input() == Enum.PreferredInput.Touch
+		then "TAP"
+		elseif input() == Enum.PreferredInput.Gamepad then "SELECT"
+		else "HOVER"
+	-- The count in the word's own lavender, the hint well apart from it (the user: one colour for RELICS and its count).
+	return `RELICS {count}    ·    <font color="#{Palette.Green:ToHex()}">{verb} YOURS TO DROP</font>`
+end
+
+-- The squad screen. `pin` is a story's: its relic tip pinned on a card from the start.
+function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?): Frame
 	-- Seconds since the screen was opened or shut, held once every gesture is over: the HUD's clock ticks for other
 	-- pieces too, and held, nothing below is worked out again for them.
 	local elapsed = derive(function(): number
@@ -904,6 +1127,9 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 	local shown = function(): number
 		return ScreenMotion.Shown(state.IsSquadOpen(), elapsed())
 	end
+	local isDrawn = derive(function(): boolean
+		return shown() > 0.001
+	end)
 	-- How far under its place the panel is, in px.
 	local drop = function(): number
 		return ScreenMotion.Drop(state.IsSquadOpen(), elapsed())
@@ -912,32 +1138,119 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 	local invitePresent = Hand.Spring(function(): number
 		return if state.CanInvite() then 1 else 0
 	end, Timing.INVITE_PERIOD)
-	-- The rows and the open place each take a row's pitch; whole px, so the open place's glide writes the size only as
-	-- it crosses one.
+	-- Each row's top under the first's, and last, where the open place stands: each row as tall as its relics make it.
+	local tops = derive(function(): { number }
+		local list = {}
+		local y = 0
+		for index, member in state.Squad() do
+			list[index] = y
+			y += rowHeight(member) + Layout.ROW_GAP
+		end
+		list[#list + 1] = math.max(y, Layout.ROW_PITCH)
+		return list
+	end)
+	local rowsTall = Hand.Spring(function(): number
+		local list = tops()
+		return list[#list]
+	end, 0.3, 0.85)
+	-- The rows and the open place; whole px, so a glide writes the size only as it crosses one.
 	local height = derive(function(): number
-		local rows = math.max(#state.Squad(), 1) + invitePresent()
 		return math.round(
-			Layout.ROWS.Y + rows * Layout.ROW_PITCH - (Layout.ROW_PITCH - Layout.ROW_SIZE.Y) + Layout.ROWS_BOTTOM
+			Layout.ROWS.Y + rowsTall() + invitePresent() * Layout.ROW_PITCH - Layout.ROW_GAP + Layout.ROWS_BOTTOM
 		)
 	end)
 	-- RETURN TO LOBBY: 1 to 0 as it drops in, last, after the rows, and shrinks away as every screen's EXIT does.
 	local leaveGone = function(): number
 		return ScreenMotion.Gone(state.IsSquadOpen(), elapsed(), Timing.LEAVE_DELAY)
 	end
+	-- The relic cards' clock, held while the screen is not drawn: nothing on it moves for nobody.
+	local heldClock = 0
+	local relicClock = derive(function(): number
+		if isDrawn() then heldClock = state.Relics.Clock() end
+		return heldClock
+	end)
+	-- The hand the player uses, for the relics' hint.
+	local input = source(UserInputService.PreferredInput)
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
+		input(UserInputService.PreferredInput)
+	end)
 
-	local function column(text: string, x: number): TextLabel
+	-- The relic tip: on the card under the hand, or the one pressed (a tap), kept while the hand is on the tip itself,
+	-- gone with its card or the screen.
+	local tip: TTip = {
+		Hovered = source(nil :: TTipKey?),
+		Pinned = source(nil :: TTipKey?),
+		IsOver = source(false),
+		Last = source(nil :: TTipKey?),
+	}
+	local function isHeld(key: TTipKey): boolean
+		return table.find(key.Member().Relics(), key.Slot) ~= nil
+	end
+	local tipKey = derive(function(): TTipKey?
+		if not state.IsSquadOpen() then return nil end
+		local key = tip.Hovered() or tip.Pinned() or (if tip.IsOver() then tip.Last() else nil)
+		return if key and isHeld(key) then key else nil
+	end)
+	-- The tip shows and stands under the card it is on, and keeps it while it goes.
+	vide.effect(function()
+		local key = tipKey()
+		if not key then return end
+		vide.untrack(function()
+			tip.Last(key)
+		end)
+	end)
+	local tipShown = Hand.Spring(function(): number
+		return if tipKey() then 1 else 0
+	end, Timing.TIP, 1)
+	vide.effect(function()
+		if state.IsSquadOpen() then return end
+		vide.untrack(function()
+			tip.Pinned(nil)
+			tip.Hovered(nil)
+			tip.IsOver(false)
+		end)
+	end)
+	-- Where the tip stands: under its card, centred on it, kept inside the panel's width.
+	local tipAt = function(): UDim2
+		local key = tip.Last()
+		if not key then return UDim2.new() end
+		local at = key.At()
+		local side = Relics.SIZE
+		local pad = Relics.TIP_PAD
+		local wide = Relics.TIP_WIDTH + 2 * pad
+		local x = math.clamp(at.X + side / 2 - wide / 2, -pad, Layout.WIDTH + pad - wide)
+		return UDim2.fromOffset(math.round(x), math.round(at.Y + side + Relics.TIP_GAP - pad))
+	end
+
+	-- A copy thrown out of the local player's card falls out of where its card stood as the server says it went.
+	local ghostFrom = { Relic = nil :: any, At = Vector2.zero }
+	local ghost = source(nil :: any)
+	local ghostAt = source(Vector2.zero)
+	vide.effect(function()
+		local relic = state.Relics.Dropped()
+		state.Relics.DroppedAt()
+		vide.untrack(function()
+			if not relic or ghostFrom.Relic ~= relic then return end
+			ghostAt(ghostFrom.At)
+			ghost(relic)
+		end)
+	end)
+
+	local function column(text: string | () -> string, x: number, width: number?): TextLabel
 		return label({
 			Position = function()
 				local slide = ScreenMotion.Title(state.IsSquadOpen(), elapsed(), Timing.COLUMNS_AT)
 				return UDim2.fromOffset(x + math.round(slide), Layout.COLUMNS_Y)
 			end,
-			Size = UDim2.fromOffset(160, Layout.COLUMNS_SIZE),
+			Size = UDim2.fromOffset(width or 160, Layout.COLUMNS_SIZE),
 			TextSize = Layout.COLUMNS_SIZE,
 			TextColor3 = Palette.Lavender,
 			TextTransparency = function()
 				if not state.IsSquadOpen() then return 0 end
 				return 1 - ScreenMotion.Shown(true, elapsed(), Timing.COLUMNS_AT)
 			end,
+			RichText = true,
+			AutoLocalize = false,
 			Text = text,
 		})
 	end
@@ -947,9 +1260,7 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		ZIndex = 8,
-		Visible = function()
-			return shown() > 0.001
-		end,
+		Visible = isDrawn,
 		create("TextButton")({
 			Name = "Dim",
 			Size = UDim2.fromScale(1, 1),
@@ -973,13 +1284,18 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 			end,
 			BackgroundTransparency = 1,
 			ZIndex = 2,
-			-- A press on the panel stops here. A Frame lets it through to the dim, which would shut the screen.
+			-- A press on the panel stops here. A Frame lets it through to the dim, which would shut the screen. A press
+			-- anywhere off the cards lets go of a pinned tip.
 			create("TextButton")({
 				Name = "Sink",
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				AutoButtonColor = false,
+				Selectable = false,
 				Text = "",
+				Activated = function()
+					tip.Pinned(nil)
+				end,
 			}),
 			create("CanvasGroup")({
 				Name = "Chrome",
@@ -999,7 +1315,9 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 					column("KILLS", Layout.KILLS_X),
 					column("DEATHS", Layout.DEATHS_X),
 					column("CASH", Layout.CASH_X),
-					column("CONTRABAND", Layout.CONTRABAND_X),
+					column(function(): string
+						return relicsWords(state, input)
+					end, Layout.RELICS_X, Layout.RELICS_COLUMN),
 				}),
 			}),
 			create("Frame")({
@@ -1008,12 +1326,47 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions): Frame
 				Size = UDim2.fromOffset(Layout.ROW_SIZE.X, 0),
 				BackgroundTransparency = 1,
 				ZIndex = 2,
-				vide.indexes(state.Squad, row(state, elapsed, shown)),
-				inviteRow(state, actions, elapsed, shown, invitePresent),
+				vide.indexes(state.Squad, row(state, elapsed, shown, tops, tip, relicClock, pin)),
+				inviteRow(state, actions, elapsed, shown, invitePresent, tops),
 			}),
 			leaveButton(state, actions, function(): number
 				return height() + Layout.LEAVE_GAP
 			end, leaveGone),
+			Relics.Ghost(ghost, ghostAt, function(): number
+				return relicClock() - state.Relics.DroppedAt()
+			end),
+			Relics.Tip({
+				Relic = function()
+					local key = tip.Last()
+					return if key then key.Slot.Relic else nil
+				end,
+				Copies = function(): number
+					local key = tip.Last()
+					return if key then key.Slot.Copies() else 1
+				end,
+				Foot = function(): string
+					local key = tip.Last()
+					return if key then `STACK x{key.Slot.Copies()}` else ""
+				end,
+				CanDrop = function(): boolean
+					local key = tip.Last()
+					return key ~= nil and key.Member().IsSelf
+				end,
+				Shown = tipShown,
+				OnDrop = function()
+					local key = tip.Last()
+					if not key or not key.Member().IsSelf or not isHeld(key) then return end
+					ghostFrom.Relic = key.Slot.Relic
+					ghostFrom.At = key.At()
+					actions.DropRelic(key.Slot.Relic.Id)
+				end,
+				OnHover = function(isOn: boolean)
+					tip.IsOver(isOn)
+				end,
+			}, {
+				Position = tipAt,
+				ZIndex = 6,
+			}),
 		}),
 	})
 end

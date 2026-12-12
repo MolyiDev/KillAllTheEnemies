@@ -109,6 +109,10 @@ local COUNT_LABEL = "KILLED"
 -- A treasure's loot counts up over the fountain's landings (CoinsController's Treasure).
 local LOOT_SECONDS = 1.6
 local GEM_ACCENT = Theme.Color.Gem
+-- The Hot Potato's bomb: its hot orange (PotatoPanel's).
+local POTATO_ACCENT = Color3.fromRGB(255, 92, 48)
+-- The Boulder Run's molten core (BoulderPanel's).
+local BOULDER_ACCENT = Color3.fromRGB(255, 150, 54)
 
 -- A banner's look: its glyph, colour and words, and for a counted one how long its count runs and the word under it
 -- (nil: the nuke's).
@@ -125,23 +129,23 @@ type TKind = {
 
 local KINDS: { [string]: TKind } = table.freeze({
 	Nuke = table.freeze({ Icon = EIcons.Bomb, Accent = Palette.Gold, Words = "NUKED ALL ENEMIES", IsCounted = true }),
-	-- A treasure body (TreasureController): it came on, it fell with this player's loot, or it got away.
+	-- A treasure body (EventsController.Treasure): it came on, it fell with this player's loot, or it got away.
 	GoldOn = table.freeze({
-		Icon = EIcons.GoldCoin,
+		Icon = EIcons.GoldZombie,
 		Accent = Palette.Gold,
 		Words = "KILL IT BEFORE IT DIGS AWAY",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
 	GemOn = table.freeze({
-		Icon = EIcons.Gem,
+		Icon = EIcons.GemZombie,
 		Accent = GEM_ACCENT,
 		Words = "KILL IT BEFORE IT DIGS AWAY",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
 	GoldDown = table.freeze({
-		Icon = EIcons.GoldCoin,
+		Icon = EIcons.GoldZombie,
 		Accent = Palette.Gold,
 		Words = "JACKPOT!",
 		IsCounted = true,
@@ -150,7 +154,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	GemDown = table.freeze({
-		Icon = EIcons.Gem,
+		Icon = EIcons.GemZombie,
 		Accent = GEM_ACCENT,
 		Words = "JACKPOT!",
 		IsCounted = true,
@@ -160,44 +164,44 @@ local KINDS: { [string]: TKind } = table.freeze({
 	}),
 	-- It fell, but this player never hit it: the loot is split by damage.
 	GoldNone = table.freeze({
-		Icon = EIcons.GoldCoin,
+		Icon = EIcons.GoldZombie,
 		Accent = Palette.Grey,
 		Words = "NO HITS, NO LOOT",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
 	GemNone = table.freeze({
-		Icon = EIcons.Gem,
+		Icon = EIcons.GemZombie,
 		Accent = Palette.Grey,
 		Words = "NO HITS, NO LOOT",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
 	GoldAway = table.freeze({
-		Icon = EIcons.GoldCoin,
+		Icon = EIcons.GoldZombie,
 		Accent = Palette.Grey,
 		Words = "GOT AWAY",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
 	GemAway = table.freeze({
-		Icon = EIcons.Gem,
+		Icon = EIcons.GemZombie,
 		Accent = Palette.Grey,
 		Words = "GOT AWAY",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
-	-- The Cursed Totem (TotemController): falling, broken (its prize counted up, or nothing for a player who never hit
-	-- it), or sunk with its time.
+	-- The Cursed Totem (EventsController.Totem): falling, broken (its prize counted up, or nothing for a player who
+	-- never hit it), or sunk with its time.
 	TotemOn = table.freeze({
-		Icon = EIcons.SkullDemon,
+		Icon = EIcons.CursedTotem,
 		Accent = Theme.Color.Curse,
 		Words = "BREAK IT FOR ITS LOOT",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
 	TotemDown = table.freeze({
-		Icon = EIcons.SkullDemon,
+		Icon = EIcons.CursedTotem,
 		Accent = Theme.Color.Curse,
 		Words = "CURSE BROKEN",
 		IsCounted = true,
@@ -206,23 +210,23 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	TotemNone = table.freeze({
-		Icon = EIcons.SkullDemon,
+		Icon = EIcons.CursedTotem,
 		Accent = Palette.Grey,
 		Words = "NO HITS, NO LOOT",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
 	TotemGone = table.freeze({
-		Icon = EIcons.SkullDemon,
+		Icon = EIcons.CursedTotem,
 		Accent = Palette.Grey,
 		Words = "THE CURSE FADED",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
-	-- The treasure hunt (TreasureHuntController), landing where its panel (HuntPanel) stood: over with this player's
+	-- The treasure hunt (EventsController.Hunt), landing where its panel (HuntPanel) stood: over with this player's
 	-- Gold from its chests counted up, over with none for them, or its time up with nothing dug for them.
 	HuntDone = table.freeze({
-		Icon = EIcons.TreasureChest,
+		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Gold,
 		Words = "TREASURE FOUND!",
 		IsCounted = true,
@@ -231,23 +235,23 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	HuntNone = table.freeze({
-		Icon = EIcons.TreasureChest,
+		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Grey,
 		Words = "NO DIGGING, NO LOOT",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
 	HuntGone = table.freeze({
-		Icon = EIcons.TreasureChest,
+		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Grey,
 		Words = "TIME UP",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
-	-- The meteor shower (MeteorController), landing where its panel (MeteorPanel) stood: over with this player's Gold
-	-- from its crystals counted up, or over with none mined by them.
+	-- The meteor shower (EventsController.Meteor), landing where its panel (MeteorPanel) stood: over with this player's
+	-- Gold from its crystals counted up, or over with none mined by them.
 	MeteorDone = table.freeze({
-		Icon = EIcons.MeteorCrystal,
+		Icon = EIcons.MeteorShower,
 		Accent = Palette.Violet,
 		Words = "CRYSTALS MINED!",
 		IsCounted = true,
@@ -256,9 +260,152 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	MeteorNone = table.freeze({
-		Icon = EIcons.MeteorCrystal,
+		Icon = EIcons.MeteorShower,
 		Accent = Palette.Grey,
 		Words = "NO MINING, NO LOOT",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	-- The Gem Drill (EventsController.Drill), landing where its panel (DrillPanel) stood: dug to its jackpot with this
+	-- player's Gems counted up, broken with what it paid before or with nothing, or recalled as a boss came.
+	DrillDone = table.freeze({
+		Icon = EIcons.GemDrill,
+		Accent = GEM_ACCENT,
+		Words = "JACKPOT STRUCK!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GEMS",
+		IsTreasure = true,
+	}),
+	DrillBroken = table.freeze({
+		Icon = EIcons.GemDrill,
+		Accent = Theme.Color.HealthLow,
+		Words = "DRILL DESTROYED",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GEMS",
+		IsTreasure = true,
+	}),
+	DrillNone = table.freeze({
+		Icon = EIcons.GemDrill,
+		Accent = Palette.Grey,
+		Words = "DRILL DESTROYED",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	DrillGone = table.freeze({
+		Icon = EIcons.GemDrill,
+		Accent = Palette.Grey,
+		Words = "DRILL RECALLED",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	-- The Crystal Siege (EventsController.Siege), landing where its panel (SiegePanel) stood: held to the end with this
+	-- player's prize Gold counted up, shattered by the crowd (every player the first step), or called off as a boss came.
+	SiegeDone = table.freeze({
+		Icon = EIcons.SiegeCrystal,
+		Accent = Color3.fromRGB(60, 255, 205),
+		Words = "CRYSTAL HELD!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GOLD",
+		IsTreasure = true,
+	}),
+	SiegeBroken = table.freeze({
+		Icon = EIcons.SiegeCrystal,
+		Accent = Theme.Color.HealthLow,
+		Words = "CRYSTAL SHATTERED",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GOLD",
+		IsTreasure = true,
+	}),
+	SiegeGone = table.freeze({
+		Icon = EIcons.SiegeCrystal,
+		Accent = Palette.Grey,
+		Words = "SIEGE CALLED OFF",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GOLD",
+		IsTreasure = true,
+	}),
+	-- The Crusher (EventsController.Crusher), landing where its panel (CrusherPanel) stood: its slams done with this
+	-- player's Gold from them counted up, done with nothing crushed, or recalled as a boss came.
+	CrusherDone = table.freeze({
+		Icon = EIcons.Crusher,
+		Accent = Palette.Gold,
+		Words = "CRUSHED IT!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GOLD",
+		IsTreasure = true,
+	}),
+	CrusherNone = table.freeze({
+		Icon = EIcons.Crusher,
+		Accent = Palette.Grey,
+		Words = "NOTHING CRUSHED",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	CrusherGone = table.freeze({
+		Icon = EIcons.Crusher,
+		Accent = Palette.Grey,
+		Words = "CRUSHER RECALLED",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	-- The Hot Potato (EventsController.Potato), landing where its panel (PotatoPanel) stood: its holder's SACRIFICE with
+	-- their Gems counted up, the blast's kills counted up for the rest (or for a holder it spared), or defused as a
+	-- boss came.
+	PotatoSacrifice = table.freeze({
+		Icon = EIcons.HotPotato,
+		Accent = POTATO_ACCENT,
+		Words = "SACRIFICE!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GEMS",
+		IsTreasure = true,
+	}),
+	PotatoBoom = table.freeze({
+		Icon = EIcons.HotPotato,
+		Accent = POTATO_ACCENT,
+		Words = "BOOM!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "KILLED",
+		IsTreasure = true,
+	}),
+	PotatoSpared = table.freeze({
+		Icon = EIcons.HotPotato,
+		Accent = Palette.Gold,
+		Words = "SPARED!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "KILLED",
+		IsTreasure = true,
+	}),
+	PotatoDefused = table.freeze({
+		Icon = EIcons.HotPotato,
+		Accent = Palette.Grey,
+		Words = "BOMB DEFUSED",
+		IsCounted = false,
+		IsTreasure = true,
+	}),
+	-- The Boulder Run (EventsController.Boulder), landing where its panel (BoulderPanel) stood: burst with this player's
+	-- Gems counted up, or crumbled as a boss came.
+	BoulderBurst = table.freeze({
+		Icon = EIcons.Boulder,
+		Accent = BOULDER_ACCENT,
+		Words = "THE BOULDER BURST!",
+		IsCounted = true,
+		CountSeconds = LOOT_SECONDS,
+		CountLabel = "GEMS",
+		IsTreasure = true,
+	}),
+	BoulderCrumbled = table.freeze({
+		Icon = EIcons.Boulder,
+		Accent = Palette.Grey,
+		Words = "THE BOULDER CRUMBLED",
 		IsCounted = false,
 		IsTreasure = true,
 	}),
@@ -280,7 +427,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 local Announce = {}
 
 -- How long a banner is up, start to gone: the HUD's clock runs that long for it.
-Announce.SECONDS = 3.6
+Announce.SECONDS = BossBar.BANNER_SECONDS
 -- How long the flight into an event's bar and its landing run: the HUD's clock runs that long for it.
 Announce.INTO_BAR_SECONDS = BossBar.EVENT_FLIGHT_IN + Morph.CHIP_LIFE
 

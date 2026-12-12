@@ -1,9 +1,9 @@
--- The Cursed Totem's look (TotemController, EventsService/Totem), in the house look (VFX.md 30, 51, 68) in the curse's
--- own ramp (pale pink, crimson, a deep red, what it cools to): its fall's warning (the enemies' floor warning: the
--- hitbox), the trail it falls on, its landing (the Gargoyle statue's slam, painted the curse's colour, with its own
--- heart, bars and soot), the light and wisps it stands in, the breath it draws before each raise, the pulse and bolts
--- of a raise and the burst each body comes up in, the magic circle it stands in, its hits and cracks, its breaking and
--- its sinking. Built in code from
+-- The Cursed Totem's look (EventsController.Totem, EventsService/Kinds/Totem), in the house look (VFX.md 30, 51, 68) in
+-- the curse's own ramp (pale pink, crimson, a deep red, what it cools to): its fall's warning (the enemies' floor
+-- warning: the hitbox), the trail it falls on, its landing (the Gargoyle statue's slam, painted the curse's colour,
+-- with its own heart, bars and soot), the light and wisps it stands in, the breath it draws before each raise, the
+-- pulse and bolts of a raise and the burst each body comes up in, the magic circle it stands in, its hits and cracks,
+-- its breaking and its sinking. Built in code from
 -- the house sprites, no place instance: `Assets/effects/totem` films it through this module.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -115,9 +115,9 @@ local Tune = table.freeze({
 	-- The trail it falls on.
 	TRAIL_WIDTH = 3.6,
 	-- The magic circle it stands in (the Eye Book's seal): OUTER studs across (its monsters come up inside it:
-	-- EventsService/Totem's RAISE_MAX_STUDS), an inner one INNER across turning the other way at INNER_SPIN times, SPIN
-	-- degrees a second at rest and SPIN_CHARGED times that before a raise, UP over the floor. See-through REST_CLEAR at
-	-- rest (INNER_CLEAR the inner), down to CHARGED_CLEAR before a raise: it brightens, it never blinks.
+	-- EventsService/Kinds/Totem's RAISE_MAX_STUDS), an inner one INNER across turning the other way at INNER_SPIN
+	-- times, SPIN degrees a second at rest and SPIN_CHARGED times that before a raise, UP over the floor. See-through
+	-- REST_CLEAR at rest (INNER_CLEAR the inner), down to CHARGED_CLEAR before a raise: it brightens, it never blinks.
 	CIRCLE_OUTER = 30,
 	CIRCLE_INNER = 15,
 	-- A soft pool of its light under it, POOL times the circle across: the ground reads cursed from a player's height,

@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -10,6 +11,8 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "A wall of muscle that shrugs off bullets and hits like a falling brick.",
 	ModelName = "Brute",
+	IndexIcon = EIcons.EnemyHeavy,
+	IndexSilhouette = EIcons.EnemyHeavySilhouette,
 	AnimationSet = "MonsterR6",
 	Sounds = { Group = "Enemies.Troll", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {

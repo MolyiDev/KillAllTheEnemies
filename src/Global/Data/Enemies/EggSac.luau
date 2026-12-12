@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -11,6 +12,8 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "A pulsing sac the Spider Queen leaves behind. Whatever is still inside when it comes down hatches.",
 	ModelName = "SpiderEggSac",
+	IndexIcon = EIcons.EnemyEggSac,
+	IndexSilhouette = EIcons.EnemyEggSacSilhouette,
 	AnimationSet = "EggSac",
 	Colors = {
 		Skin = Color3.fromRGB(233, 213, 170),
@@ -20,7 +23,7 @@ local data: TData.TEnemy = {
 	Glow = Color3.fromRGB(255, 70, 50),
 	CollisionSize = Vector3.new(4, 5.2, 4),
 	Mass = 50,
-	BaseMaxHealth = 176,
+	BaseMaxHealth = 137,
 	BaseDamage = 0,
 	BaseMovementSpeed = 0,
 	Attacks = {},

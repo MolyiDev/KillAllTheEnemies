@@ -151,7 +151,7 @@ local function step(dt: number)
 	if shown == RestController.SecondsShown() then return end
 	RestController.SecondsShown(shown)
 	if shown <= HOT_SECONDS and shown > 0 then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", 1 + 0.06 * (HOT_SECONDS - shown))
+		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + 0.06 * (HOT_SECONDS - shown))
 	end
 end
 

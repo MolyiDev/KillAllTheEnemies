@@ -15,12 +15,14 @@ local EnemiesService = require(ServerScriptService.Server.Services.EnemiesServic
 local EnemyMovementService = require(ServerScriptService.Server.Services.EnemyMovementService)
 local NavService = require(ServerScriptService.Server.Services.NavService)
 local QuestProgressService = require(ServerScriptService.Server.Services.QuestProgressService)
+local RelicsService = require(ServerScriptService.Server.Services.RelicsService)
 local RoundService = require(ServerScriptService.Server.Services.RoundService)
 local passives = require(script.Parent.passives)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -70,6 +72,7 @@ end
 -- back toward the thrower, or the thrower's own feet. Never a blocked node (a barricade stands there) and never a
 -- point off the grid, where no enemy could get to it.
 local function landing(feet: vector, target: Vector3): vector
+	if domes.IsAny() then target = domes.Clip(feet, target, 0.5) :: any end
 	local nav = ArenaCore.Nav
 	if not nav then return vector.create(target.X, ArenaCore.FlatY, target.Z) end
 
@@ -184,11 +187,14 @@ function abilitiesArena.Install()
 			return if EnemyWorld:contains(enemyEntity) then EnemyWorld:get(enemyEntity, Components.Velocity) else nil
 		end,
 
+		-- An ability's blow is a hit its caster's relics answer (RelicsService.Hit), as a weapon's is.
 		Damage = function(characterEntity: jecs.Entity<any>?, enemyEntities: { any }, damage: number)
 			EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage)
+			RelicsService.Hit(characterEntity, nil, enemyEntities, damage)
 		end,
 		DamageOne = function(characterEntity: jecs.Entity<any>?, enemyEntity: any, damage: number)
 			EnemiesService.Damage(characterEntity, enemyEntity, damage)
+			RelicsService.HitOne(characterEntity, nil, enemyEntity, damage)
 		end,
 		Toss = EnemyMovementService.Toss,
 		Push = EnemyMovementService.Push,

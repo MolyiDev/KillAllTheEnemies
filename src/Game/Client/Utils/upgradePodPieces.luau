@@ -1,99 +1,85 @@
--- The upgrade pod as drawn (UpgradePickController, and `Assets/effects/upgradepod` films it through this module), built
--- from plain Parts in the stud look until its own model is made: a square drop pod on a studded plinth, four dark
--- pillars carrying a light strip on each outer side in four segments (lit from the bottom up as it powers on), a cap
--- with a gold band and a beacon, a stepped heat shield under it that glows as it falls and cools once down, vents on
--- its plinth, and four doors that fold down outward into ramps. Behind each door is a bay: three hold a card (its
--- SurfaceGui is the controller's) over a pad lit in the card's rarity, the fourth a gold die (the reroll).
---
--- Every piece rides one heart on a Weld, so only the heart is placed (VFX.md "a thing of many parts rides one part");
--- the doors and what stands in the bays swing on Motor6Ds moved by their Transform (never C0 or C1, performance/18).
--- Face k looks out along -Z turned (k - 1) quarter turns, as UpgradesService/Pod's yaw counts them. Colours are
--- written only when they change.
+-- The upgrade pod as drawn (UpgradePickController, and `Assets/effects/upgradepod` films it through this module):
+-- clones the uploaded drop pod model at ReplicatedStorage.Models.Events.UpgradePod (Models.md 81: 25 MeshParts, 7
+-- bones, pixelated colour and emissive maps) with a plain Parts fallback if the template is absent. Every piece rides
+-- one anchored Heart on a Weld, so only Heart is placed (VFX.md "a thing of many parts rides one part"); doors, the
+-- rising beacon and bay items move on Motor6D.Transform (never C0 or C1, performance/18). Face k looks out along -Z
+-- turned (k - 1) quarter turns, matching UpgradesService/Pod's yaw. Glows and colours are written only on a change.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local upgradePodPieces = {}
 
 local UP = Vector3.yAxis
+local WHITE = Color3.new(1, 1, 1)
 
--- Its look: a navy frame, white doors with a gold band, the house gold, and the strips' cyan (the reference pod's
--- power light).
+-- Its look: the house gold, the power's cyan, hot orange-gold heat and fallback colours.
 local Palette = table.freeze({
 	Frame = Color3.fromRGB(34, 40, 62),
 	FrameDark = Color3.fromRGB(24, 28, 44),
 	Inner = Color3.fromRGB(20, 22, 32),
 	Plinth = Color3.fromRGB(46, 52, 74),
 	Door = Color3.fromRGB(226, 230, 238),
-	DoorInner = Color3.fromRGB(70, 76, 96),
 	Gold = Color3.fromRGB(255, 190, 60),
-	GoldDeep = Color3.fromRGB(196, 120, 24),
 	Pip = Color3.fromRGB(40, 30, 24),
 	StripOff = Color3.fromRGB(26, 40, 56),
 	StripOn = Color3.fromRGB(70, 226, 255),
-	-- The heat shield and vents, hot (the meteor's fire) to cooled.
 	Hot = Color3.fromRGB(255, 146, 36),
 	HotPale = Color3.fromRGB(255, 226, 150),
 	Cooled = Color3.fromRGB(58, 40, 40),
-	-- A window or pad with nothing behind it.
 	Dark = Color3.fromRGB(30, 34, 48),
+	-- Its hull's heat (the Body's EmissiveTint): redder than the shield's, as the engine multiplies it by the frame's
+	-- navy (Models.md 81).
+	HullHeat = Color3.fromRGB(255, 96, 24),
 })
 upgradePodPieces.Palette = Palette
 
--- Its sizes, studs about its feet (y up from the floor).
+-- Its dimensions (from Assets/models/Events/UpgradePod/rig.json and export_pod/manifest.json).
 local Size = table.freeze({
-	PLINTH = Vector3.new(9.6, 1.2, 9.6),
-	PILLAR = Vector3.new(1.6, 10, 1.6),
-	-- A pillar's middle, off the pod's on both flat axes.
-	CORNER = 3.6,
-	CORE = Vector3.new(5.4, 8.6, 5.4),
-	CAP = Vector3.new(9.6, 0.8, 9.6),
-	CAP_Y = 11.4,
-	BAND = Vector3.new(9.9, 0.3, 9.9),
-	CROWN = Vector3.new(6, 1, 6),
-	BEACON = Vector3.new(1.6, 1.2, 1.6),
-	-- The strips: four segments up each, this tall from STRIP_FROM, STRIP_GAP apart.
-	STRIP_FROM = 1.35,
-	STRIP_TALL = 1.9,
-	STRIP_GAP = 0.2,
-	STRIP_WIDE = 0.5,
-	STRIP_THICK = 0.12,
-	-- The door: this big, standing on its hinge at HINGE (its bottom outer edge), opened OPEN rad (past a quarter
-	-- turn, so its far edge rests on the floor below the plinth's top).
-	DOOR = Vector3.new(5.4, 8.6, 0.45),
-	HINGE_Y = 1.2,
-	HINGE_OUT = 4.45,
-	OPEN = -math.rad(97),
-	-- The card: its canvas (Card.CANVAS) this many studs a design px.
+	-- Invisible body collider so players cannot walk inside the pod while ramps stay freely walkable.
+	CORE_COLLIDER = Vector3.new(7.4, 11.5, 7.4),
+	-- Doors open 98.847 deg outward about their Joint's X axis so each lies flat on the floor.
+	OPEN = -math.rad(98.847),
+	BEACON_LIFT = 0.85,
+	-- Card canvas (upgradeCard.CANVAS) studs per design px, and its thin carrier.
 	CARD_SCALE = 0.0122,
 	CARD_THICK = 0.05,
-	-- Where the card stands shut in its bay, and out in front of its open door (with its lean back, rad).
-	BAY = Vector3.new(0, 5.6, -3.35),
-	OUT = Vector3.new(0, 6.2, -6.6),
+	-- Bay is shallower than the old Parts pod (Models.md 81): card sits at -3.2 shut, -6.8 out in front of the ramp.
+	BAY = Vector3.new(0, 5.4, -3.2),
+	OUT = Vector3.new(0, 6.0, -6.8),
 	OUT_LEAN = math.rad(10),
 	DIE = 2.3,
-	DIE_OUT = Vector3.new(0, 5.4, -6),
-	PAD = Vector3.new(4.4, 0.16, 1.3),
-	-- How tall a rare card's light stands.
+	DIE_OUT = Vector3.new(0, 5.2, -6.2),
+	HINGE_OUT = 4.0,
+	FLOOR_Y = 1.2,
 	BEAM_TALL = 26,
 })
--- The house's soft sprite (Assets/effects/pistol/images.json), for its lights.
+-- Strip spark spots on the four tapered corner fins (from export_pod/manifest.json Strip1..4 bounds).
+local STRIP_LEVELS = table.freeze({
+	{ Y = 2.89, Reach = 4.48 },
+	{ Y = 5.63, Reach = 4.29 },
+	{ Y = 8.37, Reach = 4.11 },
+	{ Y = 11.35, Reach = 3.55 },
+})
+local CORNERS = table.freeze({ Vector2.new(1, 1), Vector2.new(-1, 1), Vector2.new(1, -1), Vector2.new(-1, -1) })
+
+-- Emissive strength levels on SurfaceAppearance (loose parts, cheap writes, still stepped).
+local Glow = table.freeze({
+	STRIP_ON = 1.65,
+	LAMP_ON = 2.1,
+	WINDOW_ON = 1.55,
+	BAY_ON = 1.15,
+	BAY_OFF = 0.08,
+	HEAT_MAX = 2.5,
+	-- The Body's glow at full heat: its frame's seams from the floor up and its roof vents (pod.py's HULL_HEAT).
+	HULL_MAX = 3.5,
+	NOZZLE_MAX = 3.0,
+})
+
 local SOFT = "rbxassetid://131076345923453"
 upgradePodPieces.FACES = 4
 upgradePodPieces.DIE_FACE = 4
+upgradePodPieces.BEACON_LIFT = Size.BEACON_LIFT
 
--- The heat shield's steps under it, widest first: (across, tall).
-local SHIELD = table.freeze({
-	Vector2.new(8.8, 1),
-	Vector2.new(6.6, 1),
-	Vector2.new(4.4, 0.9),
-	Vector2.new(2.2, 0.7),
-})
--- The pillars' corners, as signs on X and Z.
-local CORNERS = table.freeze({ Vector2.new(1, 1), Vector2.new(-1, 1), Vector2.new(1, -1), Vector2.new(-1, -1) })
-
--- The middle height of a strip's segment at `level` (1 bottom to 4).
-local function stripHeight(level: number): number
-	return Size.STRIP_FROM + (level - 0.5) * Size.STRIP_TALL + (level - 1) * Size.STRIP_GAP
-end
-
--- Pips of a die face: each face's spots in [-1, 1].
+-- Pips for the fallback gold die (when the Dice Cup model is not in the place).
 local PIPS = table.freeze({
 	{ Vector2.zero },
 	{ Vector2.new(-0.5, -0.5), Vector2.new(0.5, 0.5) },
@@ -124,48 +110,68 @@ local DIE_FACES = table.freeze({
 	Enum.NormalId.Back,
 })
 
+export type TDie = { Part: BasePart, Cube: CFrame }
+
 export type TFace = {
 	Index: number,
-	-- Its turn about the pod's feet: -Z of it is out.
 	Frame: CFrame,
-	Door: Part,
 	DoorJoint: Motor6D,
-	Window: Part,
-	-- What stands in its bay (a card's part, or the die) and its joint.
+	WindowSurface: SurfaceAppearance?,
+	BaySurface: SurfaceAppearance?,
 	Item: BasePart,
 	ItemJoint: Motor6D,
-	Pad: Part,
-	-- The back of its bay, lit low in its card's rarity so the card stands out of a glow, not a hole.
-	Back: Part,
-	-- Where a prompt for it hangs, out in front of it.
 	PromptAt: Attachment,
-	-- A light standing up out of its pad in its card's rarity (a rare one seen across the map), and its item's own
-	-- size (a card flown to its taker shrinks on the way).
 	Beam: Beam,
 	ItemSize: Vector3,
-	-- Last written: the door's angle, the item's way out, turn and bob, the window's and pad's colours.
 	DoorAngle: number,
 	Out: number,
 	Spin: number,
 	Bob: number,
+	Turn: number,
+	Shift: Vector3,
+	Tip: number,
 	Tint: Color3,
+	IsLit: boolean,
 }
 
 export type TPod = {
 	Model: Model,
 	Heart: Part,
 	Faces: { TFace },
-	-- Each segment level's parts, bottom first, and the level lit up to last.
-	Strips: { { Part } },
+	StripSurfaces: { SurfaceAppearance? },
 	Lit: number,
-	Shield: { Part },
-	Vents: { Part },
-	Beacon: Part,
+	Shield: BasePart?,
+	ShieldSurface: SurfaceAppearance?,
+	VentSurfaces: { SurfaceAppearance? },
+	NozzleSurface: SurfaceAppearance?,
+	Beacon: BasePart,
+	BeaconJoint: Motor6D?,
+	BeaconY: number,
+	LampSurface: SurfaceAppearance?,
+	LampGlow: number,
 	Light: PointLight,
 	Heat: number,
-	-- The heart's frame last written.
+	BodySurface: SurfaceAppearance?,
+	NozzleHeat: number,
 	Frame: CFrame,
 }
+
+local missingTemplate = false
+
+local function templateOf(): Model?
+	if missingTemplate then return nil end
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	local events = if models then models:FindFirstChild("Events") else nil
+	local found = if events then events:FindFirstChild("UpgradePod") else nil
+	if found and found:IsA("Model") and found:FindFirstChild("Body") then return found end
+	if found then
+		local inner = found:FindFirstChild("UpgradePod", true)
+		if inner and inner:IsA("Model") and inner:FindFirstChild("Body") then return inner end
+	end
+	missingTemplate = true
+	warn("upgradePodPieces: no ReplicatedStorage.Models.Events.UpgradePod, falling back to plain parts")
+	return nil
+end
 
 local function newPart(name: string, size: Vector3, color: Color3, material: Enum.Material?): Part
 	local part = Instance.new("Part")
@@ -210,12 +216,18 @@ local function hinge(part: BasePart, to: BasePart, pivot: CFrame, offset: CFrame
 	return joint
 end
 
-local function studded(part: Part): Part
-	part.TopSurface = Enum.SurfaceType.Studs
-	return part
+-- Clones a MeshPart from the uploaded model, prepped to ride Heart or a bone part.
+local function cloneMesh(source: BasePart): (BasePart, SurfaceAppearance?)
+	local part = source:Clone()
+	part.Anchored = false
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Massless = true
+	return part, part:FindFirstChildOfClass("SurfaceAppearance")
 end
 
--- Pips on each face of the die, drawn on its SurfaceGuis.
+-- Pips on each face of the fallback die.
 local function pip(die: Part)
 	for faceIndex, face in DIE_FACES do
 		local gui = Instance.new("SurfaceGui")
@@ -240,23 +252,16 @@ local function pip(die: Part)
 	end
 end
 
--- A face's door, its bay's item and pad, and its prompt's spot.
--- A die to stand in the reroll's bay: a part to copy (the Dice Cup's own) and its cube's turn in that part's space
--- (diceFx.CUBES: east, up and south as columns).
-export type TDie = { Part: BasePart, Cube: CFrame }
-
--- A copy of `die`'s part, DIE studs a side, and the offset that squares its cube to the bay.
+-- A copy of the Dice Cup's die, DIE studs a side, and the offset that squares its cube to the bay.
 local function dieOf(die: TDie): (BasePart, CFrame)
 	local copy = die.Part:Clone()
 	for _, child in copy:GetChildren() do
 		if not child:IsA("SurfaceAppearance") and not child:IsA("SpecialMesh") then child:Destroy() end
 	end
-	-- The cube's side from the part's bounds along its X, which the turned cube spans with all three of its edges.
 	local cube = die.Cube
 	local side = copy.Size.X / (math.abs(cube.XVector.X) + math.abs(cube.YVector.X) + math.abs(cube.ZVector.X))
 	local grown = Size.DIE / side
 	copy.Size *= grown
-	-- A stand-in drawn by a SpecialMesh (a film's, its mesh being private) grows with it.
 	local mesh = copy:FindFirstChildOfClass("SpecialMesh")
 	if mesh then
 		mesh.Scale *= grown
@@ -271,45 +276,20 @@ local function dieOf(die: TDie): (BasePart, CFrame)
 	return copy, cube:Inverse()
 end
 
-local function newFace(pod: TPod, index: number, cardSize: Vector2, die: TDie?)
-	local heart, model = pod.Heart, pod.Model
-	local frame = CFrame.Angles(0, -(index - 1) * math.pi / 2, 0)
-	local hingeFrame = frame * CFrame.new(0, Size.HINGE_Y, -Size.HINGE_OUT)
-
-	local door = newPart(`Door{index}`, Size.DOOR, Palette.Door)
-	local doorJoint = hinge(door, heart, hingeFrame, CFrame.new(0, Size.DOOR.Y / 2, Size.DOOR.Z / 2), model)
-	door.CanCollide = false
-	-- Its outer face: a gold band near its foot, a dark frame round a slit window that glows the card's rarity, and
-	-- a gold chevron on its inside, which faces up once it lies open.
-	ride(newPart("Band", Vector3.new(Size.DOOR.X, 0.55, 0.06), Palette.Gold), door, CFrame.new(0, -2.9, -0.24), model)
-	ride(
-		newPart("BandDark", Vector3.new(Size.DOOR.X, 0.18, 0.07), Palette.GoldDeep),
-		door,
-		CFrame.new(0, -2.5, -0.24),
-		model
-	)
-	ride(newPart("Frame", Vector3.new(3.9, 1.3, 0.06), Palette.FrameDark), door, CFrame.new(0, 2.4, -0.24), model)
-	local window = newPart("Window", Vector3.new(3.4, 0.7, 0.08), Palette.Dark, Enum.Material.Neon)
-	ride(window, door, CFrame.new(0, 2.4, -0.25), model)
-	ride(
-		newPart("Inside", Vector3.new(Size.DOOR.X - 0.6, Size.DOOR.Y - 0.6, 0.06), Palette.DoorInner),
-		door,
-		CFrame.new(0, 0, 0.24),
-		model
-	)
-	for k = 0, 2 do
-		local wing = newPart("Chevron", Vector3.new(2.2, 0.35, 0.08), Palette.Gold)
-		ride(wing, door, CFrame.new(-0.75, -1.2 + k * 1.3, 0.27) * CFrame.Angles(0, 0, math.rad(-30)), model)
-		local other = newPart("Chevron", Vector3.new(2.2, 0.35, 0.08), Palette.Gold)
-		ride(other, door, CFrame.new(0.75, -1.2 + k * 1.3, 0.27) * CFrame.Angles(0, 0, math.rad(30)), model)
-	end
-
+-- Builds the card/die item, rarity light beam, and prompt attachment for face `index`.
+local function buildFaceExtras(
+	heart: Part,
+	model: Model,
+	index: number,
+	frame: CFrame,
+	cardSize: Vector2,
+	die: TDie?
+): (BasePart, Motor6D, Beam, Attachment)
 	local item: BasePart
 	local seat = CFrame.identity
 	if index == upgradePodPieces.DIE_FACE and die then
 		item, seat = dieOf(die)
 	elseif index == upgradePodPieces.DIE_FACE then
-		-- No cup in the place (a film): a gold die of its own.
 		local made = newPart("Die", Vector3.one * Size.DIE, Palette.Gold)
 		pip(made)
 		item = made
@@ -320,15 +300,9 @@ local function newFace(pod: TPod, index: number, cardSize: Vector2, die: TDie?)
 	end
 	local itemJoint = hinge(item, heart, frame * CFrame.new(Size.BAY), seat, model)
 
-	local back = newPart("Back", Vector3.new(4.6, 7.2, 0.1), Palette.Inner, Enum.Material.Neon)
-	ride(back, heart, frame * CFrame.new(0, Size.PLINTH.Y + Size.CORE.Y / 2, -Size.CORE.Z / 2 - 0.06), model)
-
-	local pad = newPart("Pad", Size.PAD, Palette.Dark, Enum.Material.Neon)
-	ride(pad, heart, frame * CFrame.new(0, Size.PLINTH.Y + Size.PAD.Y / 2, Size.BAY.Z), model)
-
 	local foot, top = Instance.new("Attachment"), Instance.new("Attachment")
-	foot.CFrame = frame * CFrame.new(0, Size.PLINTH.Y, Size.OUT.Z)
-	top.CFrame = frame * CFrame.new(0, Size.PLINTH.Y + Size.BEAM_TALL, Size.OUT.Z)
+	foot.CFrame = frame * CFrame.new(0, Size.FLOOR_Y, Size.OUT.Z)
+	top.CFrame = frame * CFrame.new(0, Size.FLOOR_Y + Size.BEAM_TALL, Size.OUT.Z)
 	foot.Parent, top.Parent = heart, heart
 	local beam = Instance.new("Beam")
 	beam.Name = "Light"
@@ -352,25 +326,176 @@ local function newFace(pod: TPod, index: number, cardSize: Vector2, die: TDie?)
 	promptAt.CFrame = frame * CFrame.new(0, 3.2, -7.5)
 	promptAt.Parent = heart
 
-	pod.Faces[index] = {
-		Index = index,
-		Frame = frame,
-		Door = door,
-		DoorJoint = doorJoint,
-		Window = window,
-		Item = item,
-		ItemJoint = itemJoint,
-		Pad = pad,
-		Back = back,
-		PromptAt = promptAt,
-		Beam = beam,
-		ItemSize = item.Size,
-		DoorAngle = 0,
-		Out = 0,
-		Spin = 0,
-		Bob = 0,
-		Tint = Palette.Dark,
-	}
+	return item, itemJoint, beam, promptAt
+end
+
+-- Wires the uploaded 25-MeshPart UpgradePod model onto `pod.Heart` (root at floor center, Door1 looking -Z).
+local function buildFromTemplate(pod: TPod, template: Model, cardSize: Vector2, die: TDie?)
+	local heart, model = pod.Heart, pod.Model
+	local pivot = template:GetPivot()
+	local pivotInv = pivot:Inverse()
+
+	local function rel(source: BasePart): CFrame
+		return pivotInv * source.CFrame
+	end
+
+	local bodySrc = template:FindFirstChild("Body") :: BasePart
+	local body, bodySurface = cloneMesh(bodySrc)
+	ride(body, heart, rel(bodySrc), model)
+	pod.BodySurface = bodySurface
+	if bodySurface then bodySurface.EmissiveTint = Palette.HullHeat end
+
+	-- Invisible solid core so players cannot walk inside the pod's hull.
+	local core = newPart("CoreCollider", Size.CORE_COLLIDER, Palette.Inner)
+	core.Transparency = 1
+	core.CanCollide = true
+	ride(core, heart, CFrame.new(0, Size.CORE_COLLIDER.Y * 0.5, 0), model)
+
+	-- Heat shield (hidden after landing) and underside nozzle (lit on lift-off).
+	local shieldSrc = template:FindFirstChild("Shield") :: BasePart?
+	if shieldSrc then
+		local shield, surface = cloneMesh(shieldSrc)
+		ride(shield, heart, rel(shieldSrc), model)
+		pod.Shield = shield
+		pod.ShieldSurface = surface
+	end
+	local nozzleSrc = template:FindFirstChild("Nozzle") :: BasePart?
+	if nozzleSrc then
+		local nozzle, surface = cloneMesh(nozzleSrc)
+		ride(nozzle, heart, rel(nozzleSrc), model)
+		pod.NozzleSurface = surface
+	end
+
+	-- Four levels of corner power strips and four plinth vents.
+	for level = 1, 4 do
+		local stripSrc = template:FindFirstChild(`Strip{level}`) :: BasePart?
+		if stripSrc then
+			local strip, surface = cloneMesh(stripSrc)
+			ride(strip, heart, rel(stripSrc), model)
+			pod.StripSurfaces[level] = surface
+		end
+		local ventSrc = template:FindFirstChild(`Vent{level}`) :: BasePart?
+		if ventSrc then
+			local vent, surface = cloneMesh(ventSrc)
+			ride(vent, heart, rel(ventSrc), model)
+			pod.VentSurfaces[level] = surface
+		end
+	end
+
+	-- Beacon + Lamp: Beacon rises +0.85 on a Motor6D when power comes on, Lamp rides Beacon.
+	local beaconSrc = template:FindFirstChild("Beacon") :: BasePart?
+	if beaconSrc then
+		local beacon = cloneMesh(beaconSrc)
+		local jointAtt = beacon:FindFirstChild("Joint") :: Attachment?
+		local jointLocal = if jointAtt then jointAtt.CFrame else CFrame.identity
+		local beaconRel = rel(beaconSrc)
+		local beaconJoint = hinge(beacon, heart, beaconRel * jointLocal, jointLocal:Inverse(), model)
+		pod.Beacon = beacon
+		pod.BeaconJoint = beaconJoint
+
+		local lampSrc = template:FindFirstChild("Lamp") :: BasePart?
+		if lampSrc then
+			local lamp, lampSurface = cloneMesh(lampSrc)
+			ride(lamp, beacon, beaconSrc.CFrame:Inverse() * lampSrc.CFrame, model)
+			pod.LampSurface = lampSurface
+			pod.Light.Parent = lamp
+		else
+			pod.Light.Parent = beacon
+		end
+	end
+
+	-- Four doors (Motor6D at their Joint attachment), their windows (welded to each door) and bays (welded to Heart).
+	for index = 1, upgradePodPieces.FACES do
+		local frame = CFrame.Angles(0, -(index - 1) * math.pi / 2, 0)
+		local doorSrc = template:FindFirstChild(`Door{index}`) :: BasePart
+		local door = cloneMesh(doorSrc)
+		local jointAtt = door:FindFirstChild("Joint") :: Attachment?
+		local jointLocal = if jointAtt then jointAtt.CFrame else CFrame.identity
+		local doorRel = rel(doorSrc)
+		local doorJoint = hinge(door, heart, doorRel * jointLocal, jointLocal:Inverse(), model)
+
+		local windowSurface: SurfaceAppearance? = nil
+		local winSrc = template:FindFirstChild(`Window{index}`) :: BasePart?
+		if winSrc then
+			local win, surf = cloneMesh(winSrc)
+			ride(win, door, doorSrc.CFrame:Inverse() * winSrc.CFrame, model)
+			windowSurface = surf
+		end
+
+		local baySurface: SurfaceAppearance? = nil
+		local baySrc = template:FindFirstChild(`Bay{index}`) :: BasePart?
+		if baySrc then
+			local part, surf = cloneMesh(baySrc)
+			ride(part, heart, rel(baySrc), model)
+			baySurface = surf
+		end
+
+		local item, itemJoint, beam, promptAt = buildFaceExtras(heart, model, index, frame, cardSize, die)
+		pod.Faces[index] = {
+			Index = index,
+			Frame = frame,
+			DoorJoint = doorJoint,
+			WindowSurface = windowSurface,
+			BaySurface = baySurface,
+			Item = item,
+			ItemJoint = itemJoint,
+			PromptAt = promptAt,
+			Beam = beam,
+			ItemSize = item.Size,
+			DoorAngle = 0,
+			Out = 0,
+			Spin = 0,
+			Bob = 0,
+			Turn = 0,
+			Shift = Vector3.zero,
+			Tip = 0,
+			Tint = Palette.Dark,
+			IsLit = false,
+		}
+	end
+end
+
+-- Fallback plain-Parts pod if ReplicatedStorage.Models.Events.UpgradePod is missing (bare test place).
+local function buildFallback(pod: TPod, cardSize: Vector2, die: TDie?)
+	local heart, model = pod.Heart, pod.Model
+	local core = newPart("Core", Size.CORE_COLLIDER, Palette.Frame)
+	core.CanCollide = true
+	ride(core, heart, CFrame.new(0, Size.CORE_COLLIDER.Y * 0.5, 0), model)
+	local beacon = newPart("Beacon", Vector3.new(2, 1.5, 2), Palette.Gold, Enum.Material.Neon)
+	pod.BeaconJoint = hinge(beacon, heart, CFrame.new(0, 12.7, 0), CFrame.new(0, 0.75, 0), model)
+	pod.Beacon = beacon
+	pod.Light.Parent = beacon
+	local shield = newPart("Shield", Vector3.new(9, 2, 9), Palette.Hot, Enum.Material.Neon)
+	ride(shield, heart, CFrame.new(0, -1, 0), model)
+	pod.Shield = shield
+	for index = 1, upgradePodPieces.FACES do
+		local frame = CFrame.Angles(0, -(index - 1) * math.pi / 2, 0)
+		local door = newPart(`Door{index}`, Vector3.new(5.5, 8.6, 0.5), Palette.Door)
+		local doorJoint =
+			hinge(door, heart, frame * CFrame.new(0, Size.FLOOR_Y, -Size.HINGE_OUT), CFrame.new(0, 4.3, 0), model)
+		local item, itemJoint, beam, promptAt = buildFaceExtras(heart, model, index, frame, cardSize, die)
+		pod.Faces[index] = {
+			Index = index,
+			Frame = frame,
+			DoorJoint = doorJoint,
+			WindowSurface = nil,
+			BaySurface = nil,
+			Item = item,
+			ItemJoint = itemJoint,
+			PromptAt = promptAt,
+			Beam = beam,
+			ItemSize = item.Size,
+			DoorAngle = 0,
+			Out = 0,
+			Spin = 0,
+			Bob = 0,
+			Turn = 0,
+			Shift = Vector3.zero,
+			Tip = 0,
+			Tint = Palette.Dark,
+			IsLit = false,
+		}
+	end
 end
 
 -- A new pod, its doors shut and its shield hot, its card parts `cardCanvas` (design px) big at CARD_SCALE, its reroll
@@ -383,99 +508,48 @@ function upgradePodPieces.New(cardCanvas: Vector2, die: TDie?): TPod
 	heart.Transparency = 1
 	heart.Parent = model
 	model.PrimaryPart = heart
+
+	local light = Instance.new("PointLight")
+	light.Name = "Glow"
+	light.Range = 20
+	light.Brightness = 0
+	light.Color = Palette.StripOn
+	light.Shadows = false
+
 	local pod: TPod = {
 		Model = model,
 		Heart = heart,
 		Faces = {},
-		Strips = {},
+		StripSurfaces = {},
 		Lit = -1,
-		Shield = {},
-		Vents = {},
+		Shield = nil,
+		ShieldSurface = nil,
+		VentSurfaces = {},
+		NozzleSurface = nil,
 		Beacon = heart,
-		Light = Instance.new("PointLight"),
+		BeaconJoint = nil,
+		BeaconY = -1,
+		LampSurface = nil,
+		LampGlow = -1,
+		Light = light,
 		Heat = -1,
+		BodySurface = nil,
+		NozzleHeat = -1,
 		Frame = CFrame.identity,
 	}
 
-	-- The body: plinth, core, cap and crown. Only the body is solid (the doors and ramps are walked over).
-	local plinth = studded(newPart("Plinth", Size.PLINTH, Palette.Plinth))
-	ride(plinth, heart, CFrame.new(0, Size.PLINTH.Y / 2, 0), model)
-	local core = newPart("Core", Size.CORE, Palette.Inner)
-	core.CanCollide = true
-	ride(core, heart, CFrame.new(0, Size.PLINTH.Y + Size.CORE.Y / 2, 0), model)
-	ride(studded(newPart("Cap", Size.CAP, Palette.Frame)), heart, CFrame.new(0, Size.CAP_Y, 0), model)
-	ride(newPart("Band", Size.BAND, Palette.Gold), heart, CFrame.new(0, Size.CAP_Y - 0.5, 0), model)
-	ride(studded(newPart("Crown", Size.CROWN, Palette.FrameDark)), heart, CFrame.new(0, Size.CAP_Y + 0.9, 0), model)
-	ride(newPart("BeaconFoot", Vector3.new(3, 0.6, 3), Palette.Door), heart, CFrame.new(0, Size.CAP_Y + 1.7, 0), model)
-	local beacon = newPart("Beacon", Size.BEACON, Palette.Gold, Enum.Material.Neon)
-	ride(beacon, heart, CFrame.new(0, Size.CAP_Y + 2.6, 0), model)
-	pod.Beacon = beacon
-	local light = pod.Light
-	light.Name = "Glow"
-	light.Range = 18
-	light.Brightness = 0
-	light.Color = Palette.StripOn
-	light.Shadows = false
-	light.Parent = beacon
-
-	-- The pillars and their strips, a list of parts a level.
-	for level = 1, 4 do
-		pod.Strips[level] = {}
-	end
-	for _, corner in CORNERS do
-		local x, z = corner.X * Size.CORNER, corner.Y * Size.CORNER
-		local pillar = newPart("Pillar", Size.PILLAR, Palette.Frame)
-		pillar.CanCollide = true
-		ride(pillar, heart, CFrame.new(x, Size.PLINTH.Y + Size.PILLAR.Y / 2 - 0.2, z), model)
-		local skin = Size.PILLAR.X / 2 + Size.STRIP_THICK / 2
-		for level = 1, 4 do
-			local y = stripHeight(level)
-			local alongX = newPart(
-				"Strip",
-				Vector3.new(Size.STRIP_THICK, Size.STRIP_TALL, Size.STRIP_WIDE),
-				Palette.StripOff,
-				Enum.Material.Neon
-			)
-			ride(alongX, heart, CFrame.new(x + corner.X * skin, y, z), model)
-			local alongZ = newPart(
-				"Strip",
-				Vector3.new(Size.STRIP_WIDE, Size.STRIP_TALL, Size.STRIP_THICK),
-				Palette.StripOff,
-				Enum.Material.Neon
-			)
-			ride(alongZ, heart, CFrame.new(x, y, z + corner.Y * skin), model)
-			table.insert(pod.Strips[level], alongX)
-			table.insert(pod.Strips[level], alongZ)
-		end
-	end
-
-	-- The heat shield, stepped down under the plinth, and two vents a side on the plinth.
-	local depth = 0
-	for _, step in SHIELD do
-		depth += step.Y
-		local plate = studded(newPart("Shield", Vector3.new(step.X, step.Y, step.X), Palette.Hot, Enum.Material.Neon))
-		ride(plate, heart, CFrame.new(0, step.Y / 2 - depth, 0), model)
-		table.insert(pod.Shield, plate)
-	end
-	for side = 0, 3 do
-		local frame = CFrame.Angles(0, side * math.pi / 2, 0)
-		for _, x in { -2.6, 2.6 } do
-			local vent = newPart("Vent", Vector3.new(1.5, 0.35, 0.1), Palette.Hot, Enum.Material.Neon)
-			ride(vent, heart, frame * CFrame.new(x, 0.6, -Size.PLINTH.Z / 2 - 0.04), model)
-			table.insert(pod.Vents, vent)
-		end
-	end
-
 	local cardSize = cardCanvas * Size.CARD_SCALE
-	for index = 1, upgradePodPieces.FACES do
-		newFace(pod, index, cardSize, die)
+	local template = templateOf()
+	if template then
+		buildFromTemplate(pod, template, cardSize, die)
+	else
+		buildFallback(pod, cardSize, die)
 	end
 
 	return pod
 end
 
--- Places it with its feet at `at`, its first face looking along `yaw` (rad, the server's), tipped by `tilt` (a frame
--- applied about its feet: its fall's lean and its landing's rock).
+-- Places it with its feet at `at`, its first face looking along `yaw` (rad, the server's), tipped by `tilt`.
 function upgradePodPieces.Place(pod: TPod, at: Vector3, yaw: number, tilt: CFrame?)
 	local look = Vector3.new(math.cos(yaw), 0, math.sin(yaw))
 	local frame = CFrame.lookAt(at, at + look)
@@ -489,11 +563,10 @@ function upgradePodPieces.PlaceFrame(pod: TPod, frame: CFrame)
 	pod.Heart.CFrame = frame
 end
 
--- Where each pillar's strip segment at `level` (1 bottom to 4) stands in the world, one a corner: written into
--- `spots`, which is returned.
+-- Where each corner fin's strip arrows at `level` (1 bottom to 4) stand in the world: written into `spots`.
 function upgradePodPieces.StripSpots(pod: TPod, level: number, spots: { Vector3 }): { Vector3 }
-	local frame, y = pod.Frame, stripHeight(level)
-	local reach = Size.CORNER + Size.PILLAR.X / 2
+	local spec = STRIP_LEVELS[math.clamp(level, 1, 4)]
+	local frame, y, reach = pod.Frame, spec.Y, spec.Reach
 	for k, corner in CORNERS do
 		spots[k] = frame * Vector3.new(corner.X * reach, y, corner.Y * reach)
 	end
@@ -505,10 +578,10 @@ end
 -- and the way out.
 function upgradePodPieces.FaceAt(pod: TPod, index: number): (Vector3, Vector3, Vector3)
 	local frame = pod.Frame * pod.Faces[index].Frame
-	return frame * Vector3.new(0, 0.2, -Size.HINGE_OUT - 2.5), frame * Size.OUT, -frame.LookVector
+	return frame * Vector3.new(0, 0.2, -Size.HINGE_OUT - 3.2), frame * Size.OUT, -frame.LookVector
 end
 
--- Face `index`'s door at `share` of its way open (0 shut, 1 lying as a ramp; past 1 or under 0 for its bounce).
+-- Face `index`'s door at `share` of its way open (0 shut, 1 lying flat as a ramp; past 1 or under 0 for its bounce).
 function upgradePodPieces.Door(pod: TPod, index: number, share: number)
 	local face = pod.Faces[index]
 	local angle = Size.OPEN * share
@@ -517,44 +590,88 @@ function upgradePodPieces.Door(pod: TPod, index: number, share: number)
 	face.DoorJoint.Transform = CFrame.Angles(angle, 0, 0)
 end
 
+-- Lifts the beacon `lift` studs along +Y (0 seated, BEACON_LIFT popped up with spring overshoot).
+function upgradePodPieces.BeaconLift(pod: TPod, lift: number)
+	local joint = pod.BeaconJoint
+	if not joint then return end
+	if math.abs(lift - pod.BeaconY) < 1e-4 then return end
+	pod.BeaconY = lift
+	joint.Transform = CFrame.new(0, lift, 0)
+end
+
+-- The yaw (rad) that turns face `index`'s card, out in front of its door, square to `at`: 0 straight out, positive
+-- turning its face toward the face's own -X side. Behind the card it is near a half turn either way.
+function upgradePodPieces.Bearing(pod: TPod, index: number, at: Vector3): number
+	local toward = (pod.Frame * pod.Faces[index].Frame * CFrame.new(Size.OUT)):PointToObjectSpace(at)
+	return math.atan2(-toward.X, -toward.Z)
+end
+
 -- The item in face `index`'s bay `out` of its way out in front of the open door (0 in the bay), turned `spin` rad
--- about its upright, lifted `bob` studs and grown to `scale` (a card's part keeps its size: its SurfaceGui is drawn
--- over it; the die shrinks with it).
-function upgradePodPieces.Item(pod: TPod, index: number, out: number, spin: number, bob: number)
+-- about its upright and lifted `bob` studs; a card also turned `turn` rad about the world's up (toward its player),
+-- moved `shift` studs in its face's frame and tipped `tip` rad back (negative: drooping forward).
+function upgradePodPieces.Item(
+	pod: TPod,
+	index: number,
+	out: number,
+	spin: number,
+	bob: number,
+	turn: number?,
+	shift: Vector3?,
+	tip: number?
+)
 	local face = pod.Faces[index]
-	-- At rest in its bay it is written once.
-	if out == face.Out and spin == face.Spin and bob == face.Bob then return end
-	face.Out, face.Spin, face.Bob = out, spin, bob
+	local turned, moved, tipped = turn or 0, shift or Vector3.zero, tip or 0
+	if
+		out == face.Out
+		and spin == face.Spin
+		and bob == face.Bob
+		and turned == face.Turn
+		and moved == face.Shift
+		and tipped == face.Tip
+	then
+		return
+	end
+	face.Out, face.Spin, face.Bob, face.Turn, face.Shift, face.Tip = out, spin, bob, turned, moved, tipped
 	local target = if index == upgradePodPieces.DIE_FACE then Size.DIE_OUT else Size.OUT
-	local offset = (target - Size.BAY) * out + UP * bob
+	local offset = (target - Size.BAY) * out + UP * bob + moved
 	if index == upgradePodPieces.DIE_FACE then
-		-- The die tumbles over two ways, never round one axis like a sign.
 		face.ItemJoint.Transform = CFrame.new(offset) * CFrame.Angles(spin * 0.55, spin, 0)
 		return
 	end
-	local lean = Size.OUT_LEAN * math.clamp(out, 0, 1)
-	face.ItemJoint.Transform = CFrame.new(offset) * CFrame.Angles(lean, spin, 0)
+	local lean = Size.OUT_LEAN * math.clamp(out, 0, 1) + tipped
+	face.ItemJoint.Transform = CFrame.new(offset) * CFrame.Angles(0, turned, 0) * CFrame.Angles(lean, spin, 0)
 end
 
--- Face `index`'s window and pad in `tint` (the card's rarity, or Palette.Dark for nothing), with its light standing
--- up out of it with `isLit`.
+-- Face `index`'s window and bay in `tint` (the card's rarity, or Palette.Dark for nothing), with its light beam up
+-- when `isLit`.
 function upgradePodPieces.Tint(pod: TPod, index: number, tint: Color3, isLit: boolean)
 	local face = pod.Faces[index]
-	if face.Beam.Enabled ~= isLit then face.Beam.Enabled = isLit end
+	if face.IsLit ~= isLit then
+		face.IsLit = isLit
+		face.Beam.Enabled = isLit
+	end
 	if face.Tint == tint then return end
 	face.Tint = tint
-	face.Window.Color = tint
-	face.Pad.Color = tint
-	face.Back.Color = Palette.Inner:Lerp(tint, if tint == Palette.Dark then 0 else 0.28)
-	face.Beam.Color = ColorSequence.new(Color3.new(1, 1, 1):Lerp(tint, 0.25), tint)
+	local isOn = tint ~= Palette.Dark
+	local winSurf = face.WindowSurface
+	if winSurf then
+		winSurf.Color = if isOn then tint else Palette.Dark
+		winSurf.EmissiveTint = if isOn then tint else WHITE
+		winSurf.EmissiveStrength = if isOn then Glow.WINDOW_ON else 0
+	end
+	local baySurf = face.BaySurface
+	if baySurf then
+		baySurf.Color = if isOn then tint else Palette.Dark
+		baySurf.EmissiveTint = if isOn then tint else WHITE
+		baySurf.EmissiveStrength = if isOn then Glow.BAY_ON else Glow.BAY_OFF
+	end
+	face.Beam.Color = ColorSequence.new(WHITE:Lerp(tint, 0.25), tint)
 end
 
--- The item in face `index`'s bay taken out to `frame` in the world (a card flying to its taker), grown to `scale` of
--- its own size. Item puts it back.
+-- The item in face `index`'s bay taken out to `frame` in the world (a card flying to its taker), grown to `scale`.
 function upgradePodPieces.ItemWorld(pod: TPod, index: number, frame: CFrame, scale: number)
 	local face = pod.Faces[index]
 	face.ItemJoint.Transform = (pod.Frame * face.ItemJoint.C0):Inverse() * frame
-	-- Off its bay's motion: the next Item writes.
 	face.Out = -1
 	local size = face.ItemSize * scale
 	if face.Item.Size ~= size then face.Item.Size = size end
@@ -567,43 +684,72 @@ function upgradePodPieces.ItemReset(pod: TPod, index: number)
 	upgradePodPieces.Item(pod, index, 0, 0, 0)
 end
 
--- Its strips lit up to `level` (0 none, 4 all), the beacon's light at `glow` (0 to 1).
+-- Its corner light strips lit up to `level` (0 none, 4 all), and the beacon's lamp at `glow` (0 to 1).
 function upgradePodPieces.Power(pod: TPod, level: number, glow: number)
 	if level ~= pod.Lit then
 		pod.Lit = level
-		for index, parts in pod.Strips do
-			local color = if index <= level then Palette.StripOn else Palette.StripOff
-			for _, part in parts do
-				part.Color = color
-			end
+		for index = 1, 4 do
+			local surface = pod.StripSurfaces[index]
+			if not surface then continue end
+			local isOn = index <= level
+			surface.EmissiveStrength = if isOn then Glow.STRIP_ON else 0
+			surface.Color = if isOn then WHITE else Palette.StripOff
 		end
 	end
-	local brightness = math.round(glow * 0.35 * 20) / 20
-	if pod.Light.Brightness ~= brightness then pod.Light.Brightness = brightness end
+	local lampGlow = math.round(math.clamp(glow, 0, 1) * 10) / 10
+	if lampGlow ~= pod.LampGlow then
+		pod.LampGlow = lampGlow
+		local lampSurface = pod.LampSurface
+		if lampSurface then lampSurface.EmissiveStrength = lampGlow * Glow.LAMP_ON end
+		pod.Light.Brightness = math.round(lampGlow * 0.35 * 20) / 20
+	end
 end
 
--- Its shield and vents at `heat` (1 white-hot from the sky, 0 cooled), in steps so a slow cooling writes little.
+-- Its heat shield and vents at `heat` (1 white-hot from orbit, 0 cooled), in steps so cooling writes little.
 function upgradePodPieces.Heat(pod: TPod, heat: number)
 	local stepped = math.round(math.clamp(heat, 0, 1) * 24) / 24
 	if stepped == pod.Heat then return end
 	pod.Heat = stepped
-	-- Never past a touch of pale: a Neon part that bright blooms white and reads as a light, not hot metal.
-	local color = if stepped > 0.75
-		then Palette.Hot:Lerp(Palette.HotPale, 0.35 * (stepped - 0.75) / 0.25)
-		else Palette.Cooled:Lerp(Palette.Hot, stepped / 0.75)
-	for _, part in pod.Shield do
-		part.Color = color
+	local tint = if stepped > 0.75
+		then Palette.Hot:Lerp(Palette.HotPale, 0.4 * (stepped - 0.75) / 0.25)
+		else Palette.Hot
+	local strength = stepped * Glow.HEAT_MAX
+	local shieldSurface = pod.ShieldSurface
+	if shieldSurface then
+		shieldSurface.EmissiveTint = tint
+		shieldSurface.EmissiveStrength = strength
+	elseif pod.Shield then
+		pod.Shield.Color = Palette.Cooled:Lerp(tint, stepped)
 	end
-	for _, part in pod.Vents do
-		part.Color = color
+	for _, surface in pod.VentSurfaces do
+		if not surface then continue end
+		surface.EmissiveTint = tint
+		surface.EmissiveStrength = strength
 	end
+	-- The hull's own heat: its glow map's seams, dark once cooled.
+	local bodySurface = pod.BodySurface
+	if bodySurface then bodySurface.EmissiveStrength = stepped * Glow.HULL_MAX end
 end
 
--- Its heat shield shown (in the sky) or not (buried in its crater, or left behind on take-off).
+-- Its underside thrust nozzle at `heat` (0 off, 1 blazing on lift-off).
+function upgradePodPieces.NozzleHeat(pod: TPod, heat: number)
+	local stepped = math.round(math.clamp(heat, 0, 1) * 16) / 16
+	if stepped == pod.NozzleHeat then return end
+	pod.NozzleHeat = stepped
+	local surface = pod.NozzleSurface
+	if not surface then return end
+	surface.EmissiveTint = Palette.Hot:Lerp(Palette.HotPale, stepped * 0.45)
+	surface.EmissiveStrength = stepped * Glow.NOZZLE_MAX
+end
+
+-- Its heat shield shown (in the sky) or hidden (buried under the floor / left behind on lift-off).
 function upgradePodPieces.ShowShield(pod: TPod, isShown: boolean)
+	local shield = pod.Shield
+	if not shield then return end
 	local transparency = if isShown then 0 else 1
-	for _, part in pod.Shield do
-		if part.Transparency ~= transparency then part.Transparency = transparency end
+	if shield.Transparency ~= transparency then
+		shield.Transparency = transparency
+		shield.CastShadow = isShown
 	end
 end
 

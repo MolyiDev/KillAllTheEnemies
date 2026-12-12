@@ -29,6 +29,7 @@ local EnemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Util
 local targetHits = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.targetHits)
 local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
+local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local sinks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.sinks)
 local freezeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.freezeFx)
@@ -50,6 +51,7 @@ local WorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.WorldRef)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEnemies = Network.Server.Enemies
@@ -240,6 +242,8 @@ EnemiesController.OnEnemyDamaged = targetHits.Damaged
 -- (instanceId, killerCharacterId, damage, isOverkill, worldPosition, halfWidth?): the position is the chest, as a
 -- hit's is.
 EnemiesController.OnEnemyKilled = targetHits.Killed
+-- os.clock() of the local player's last kill, by anything they dealt, for the screen's edge (HudController).
+EnemiesController.OwnKillAt = -math.huge
 
 -- ============================== Per-id state ==============================
 -- Plain maps keyed by instance id: the render loop reads several per body per frame and a hash read is cheaper
@@ -282,8 +286,8 @@ local stiffYaws: { [number]: number } = {}
 local walkPaces: { [number]: number } = {}
 -- Bodies lit in their own glow between hits (TEnemy.Glow, or SetGlow's), and its colour.
 local glowing: { [number]: Color3 } = {}
--- A glow asked for one body (SetGlow: a cursed body, TotemController), kept until it is gone, its rig given it when
--- it comes out of the queue.
+-- A glow asked for one body (SetGlow: a cursed body, EventsController.Totem), kept until it is gone, its rig given it
+-- when it comes out of the queue.
 local ownGlows: { [number]: Color3 } = {}
 -- Bodies outlined through walls for as long as they live, whatever the wave's count: a treasure body (TEnemy.Treasure),
 -- in its own colour, so the party can chase it.
@@ -839,8 +843,8 @@ local function setMarked(highlight: Highlight, isMarked: boolean)
 end
 
 -- Lights a body's own Highlight in `color` for as long as it lives and outlines it in it through walls (a cursed body,
--- TotemController), or takes that off with nil. Asked before its rig is out of the queue, the rig is given it then.
--- Nothing here may add a Highlight (EnemiesCore.MAX_ALIVE).
+-- EventsController.Totem), or takes that off with nil. Asked before its rig is out of the queue, the rig is given it
+-- then. Nothing here may add a Highlight (EnemiesCore.MAX_ALIVE).
 function EnemiesController.SetGlow(instanceId: number, color: Color3?)
 	ownGlows[instanceId] = color
 	local highlight = flashHighlights[instanceId]
@@ -1592,6 +1596,11 @@ local function blowVolume(attackerId: number): number
 	return Tune.OTHERS_BLOW_VOLUME
 end
 
+local function stampOwnKill(killerId: number)
+	if not selfEntity or WorldRef:Search(killerId) ~= selfEntity then return end
+	EnemiesController.OwnKillAt = os.clock()
+end
+
 local function playHitSound(instanceId: number, at: Vector3, from: Vector3, volume: number)
 	-- A boss's blows are heard as their bullets land, each one (EnemyImpacts.EmitBossHit).
 	if EnemiesController.Bosses[instanceId] then return end
@@ -2026,7 +2035,9 @@ end)
 
 ServerNetworkEnemies.Killed.On(function(killerId: number, instanceId: number, damage: number, isOverkill: boolean)
 	local at, enemyData = onKilled(killerId, characterPosition(killerId), instanceId, damage, isOverkill, false, false)
-	if at then playKillSounds(enemyData, at, heardFrom(killerId, at), 1, isOverkill, blowVolume(killerId)) end
+	if not at then return end
+	playKillSounds(enemyData, at, heardFrom(killerId, at), 1, isOverkill, blowVolume(killerId))
+	stampOwnKill(killerId)
 end)
 
 -- One hit and one death cry for the whole volley, at the body nearest the camera: a wipe is one sound, not a dozen
@@ -2052,6 +2063,7 @@ ServerNetworkEnemies.KilledMultiple.On(
 		local from = heardFrom(killerId, nearestAt)
 		local volume = blowVolume(killerId)
 		playKillSounds(nearestData, nearestAt, from, #instanceIds, isOverkill, volume)
+		stampOwnKill(killerId)
 		-- A melt is heard over the kill, once a volley, where the body goes down.
 		if isMelt then SoundsCore.PlayWorldNamed(Tune.POISON_SOUND_GROUP, "Melt", nearestAt) end
 		-- A Fireball's kills are thrown out of its burst burning: heard over the kill, once a volley.
@@ -2099,6 +2111,7 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 	local entity = EnemyWorldRef:Search(instanceId)
 	if not entity or not isShown[instanceId] then return end
 	local enemyData = EnemyWorld:get(entity, Components.Data)
+	local attack = if enemyData then enemyData.Attacks[attackIndex] else nil
 
 	-- On the wind-up, not the blow, while it can still be answered.
 	local sounds = if enemyData then enemyData.Sounds else nil
@@ -2109,10 +2122,30 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 		SoundsCore.PlayWorldNamed(sounds.Group, sounds.Attack, at)
 	end
 
+	-- A melee swing pressed up against a dome ripples its outer wall as the punch lands.
+	if attack and attack.Kind == "Melee" and at and enemyData and domes.IsAny() then
+		local reach = enemyData.CollisionSize.Z * 0.5 + attack.Range + 2.5
+		local dome = domes.NearOutside(at :: any, reach, 5)
+		local yaw = yaws[instanceId]
+		if dome and dome.Part and yaw then
+			local toX, toZ = dome.Center.x - at.X, dome.Center.z - at.Z
+			local flatLen = math.sqrt(toX * toX + toZ * toZ)
+			if flatLen > 1e-3 and sin(yaw) * toX + cos(yaw) * toZ > -0.25 * flatLen then
+				local fistY = at.Y + enemyData.CollisionSize.Y * 0.6
+				local dir = Vector3.new(at.X - dome.Center.x, fistY - dome.Center.y, at.Z - dome.Center.z)
+				if dir.Magnitude > 1e-3 then
+					local unit = dir.Unit
+					local center = Vector3.new(dome.Center.x, dome.Center.y, dome.Center.z)
+					local strength = if enemyData.CollisionSize.Y >= 5.8 then 1 else 0.75
+					domeFx.StrikePart(dome.Part, center + unit * dome.Radius, unit, strength, attack.Delay)
+				end
+			end
+		end
+	end
+
 	-- Its clip only where clips play (Tune.ANIMATION_DISTANCE): the snarl above is heard from anywhere.
 	if not isAnimated[instanceId] then return end
 	local model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel?
-	local attack = if enemyData then enemyData.Attacks[attackIndex] else nil
 	local animation = if enemyData then EnemiesCore.GetClips(enemyData).Attacks[attackIndex] else nil
 	if not model or not attack or not animation then return end
 

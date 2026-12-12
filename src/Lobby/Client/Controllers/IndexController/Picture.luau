@@ -1,8 +1,10 @@
 --!nonstrict
--- An enemy drawn as its own rig, standing, three quarters on, with its shadow under it like a gun's (GunPicture): a
--- ViewportFrame per layer holding a copy each, one lit, one a flat silhouette, so an unknown enemy shows only its shape
--- and a discovery can burn the shape white and come through it, and one drawn black and dropped for the shadow. Each
--- copy stands in a WorldModel, which a skinned body needs to deform and an Animator needs to play.
+-- An enemy on the Index, standing mid stride, three quarters on, with its shadow under it like a gun's (GunPicture):
+-- the Index draws it rendered (Still: TEnemy.IndexIcon over its silhouette, no ViewportFrame), so an unknown enemy
+-- shows only its shape and a discovery burns the shape white and comes through it. Build draws it live, for those
+-- renders (Assets/ui/rendered/live): a ViewportFrame per layer holding a copy each, one lit, one a flat silhouette, one
+-- drawn black and dropped for the shadow, each copy in a WorldModel, which a skinned body needs to deform and an
+-- Animator needs to play.
 --
 -- The rigs are ReplicatedStorage.Models.Enemies, the clips ReplicatedStorage.Animations.Enemies, as in the Game place;
 -- a place without them draws nothing and holds still.
@@ -11,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -51,24 +54,26 @@ local LOOK_AT = 0.5
 local SPAN = 1.16
 -- A body too wide or long for the zombies' framing, by its ModelName: its turn at rest (degrees, in place of
 -- REST_YAW), how much further back the camera stands than for a body of its height (Fit), how far the point looked at
--- moves in the camera's right and up (Look, shares of its height), and how much of the stage's sway it takes (Sway).
+-- moves in the camera's right and up (Look, shares of its height).
 -- Measured off its rest pose and walk in its .blend (Assets/models/Bosses/TRex/anim/index_fit.py,
 -- Assets/models/Bosses/Spider/anim/index_fit.py) so that through every frame of it, the sway and a card's turn to face
 -- you, it stays inside the zombies' air, centred at rest, its feet on their line, the stage's floor. A new body this
--- shape is measured the same way: framed by its height, a spider's legs run off the card. The T-Rex at -21 already
--- fills the box's width, so it holds still: any sway off it shrinks it.
-type TFraming = { Yaw: number, Fit: number, Look: Vector2, Sway: number }
+-- shape is measured the same way: framed by its height, a spider's legs run off the card.
+type TFraming = { Yaw: number, Fit: number, Look: Vector2 }
 local FRAMINGS: { [string]: TFraming } = table.freeze({
-	TRex = table.freeze({ Yaw = -21, Fit = 1.26, Look = Vector2.new(-0.12, -0.04), Sway = 0 }),
-	SpiderQueen = table.freeze({ Yaw = REST_YAW, Fit = 1.65, Look = Vector2.new(-0.07, 0.13), Sway = 1 }),
-	SpiderEggSac = table.freeze({ Yaw = REST_YAW, Fit = 1.11, Look = Vector2.new(0, -0.04), Sway = 1 }),
-	Spiderling = table.freeze({ Yaw = REST_YAW, Fit = 2.71, Look = Vector2.new(-0.04, 0.51), Sway = 1 }),
+	TRex = table.freeze({ Yaw = -21, Fit = 1.26, Look = Vector2.new(-0.12, -0.04) }),
+	SpiderQueen = table.freeze({ Yaw = REST_YAW, Fit = 1.65, Look = Vector2.new(-0.07, 0.13) }),
+	SpiderEggSac = table.freeze({ Yaw = REST_YAW, Fit = 1.11, Look = Vector2.new(0, -0.04) }),
+	Spiderling = table.freeze({ Yaw = REST_YAW, Fit = 2.71, Look = Vector2.new(-0.04, 0.51) }),
 })
 -- A guard's glow (TEnemy.Glow) is its in-game Highlight's fill at this transparency: BossesCore.GLOW_TRANSPARENCY, a
 -- Game-place module.
 local GLOW_TRANSPARENCY = 0.55
 
 local Picture = {}
+
+-- Where in its walk a still body stands, in seconds (what its render is captured at: Assets/ui/rendered/live).
+Picture.POSE_SECONDS = POSE_SECONDS
 
 local warned: { [string]: boolean } = {}
 
@@ -86,12 +91,6 @@ function Picture.Rig(enemy: TData.TEnemy): Model?
 	if rig and rig:IsA("Model") then return rig end
 	warnOnce(enemy.ModelName, `[IndexController] no rig ReplicatedStorage.Models.Enemies.{enemy.ModelName}`)
 	return nil
-end
-
--- How much of the stage's sway `enemy` takes: all of it, or none for a body that fills the box at rest (FRAMINGS).
-function Picture.SwayShare(enemy: TData.TEnemy?): number
-	local framing = if enemy then FRAMINGS[enemy.ModelName] else nil
-	return if framing then framing.Sway else 1
 end
 
 -- `enemy`'s clip called `name` from its set, or nil.
@@ -460,6 +459,51 @@ function Picture.Build(enemy: () -> TData.TEnemy?, spec: { [any]: any }, props: 
 		litLayer.View,
 		glowLayer.View,
 		props,
+	}) :: Frame
+end
+
+-- `enemy()`'s picture as Build draws it standing at rest, rendered (TEnemy.IndexIcon, and its white silhouette
+-- TEnemy.IndexSilhouette: no ViewportFrame, Assets/ui/rendered/live). `spec` is Build's Lit, Burned and Transparency,
+-- each optional: the silhouette, tinted as Build's is, fades in as the lit picture fades out. Under the hand, a poke or
+-- a drag it stays still. `props` are the box's own.
+function Picture.Still(enemy: () -> TData.TEnemy?, spec: { [any]: any }, props: { [any]: any }): Frame
+	local faded = spec.Transparency or function()
+		return 0
+	end
+	local lit = spec.Lit or function()
+		return 1
+	end
+	local burned = spec.Burned
+
+	return create("Frame")({
+		BackgroundTransparency = 1,
+		props,
+		Components.Picture(function()
+			local shown = enemy()
+			return if shown then shown.IndexIcon else nil
+		end, {
+			Name = "Lit",
+			Size = UDim2.fromScale(1, 1),
+			ImageTransparency = function()
+				return 1 - lit() * (1 - faded())
+			end,
+		}),
+		-- Only a picture that can be unknown has a silhouette.
+		if spec.Lit
+			then Components.Picture(function()
+				local shown = enemy()
+				return if shown then shown.IndexSilhouette else nil
+			end, {
+				Name = "Silhouette",
+				Size = UDim2.fromScale(1, 1),
+				ImageColor3 = function()
+					return Parts.SILHOUETTE:Lerp(Palette.White, if burned then burned() else 0)
+				end,
+				ImageTransparency = function()
+					return 1 - (1 - lit()) * (1 - faded())
+				end,
+			})
+			else nil,
 	}) :: Frame
 end
 

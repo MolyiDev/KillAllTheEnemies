@@ -1,4 +1,4 @@
--- The treasure hunt's panel (TreasureHuntController.Bar, fed by HudController's updateHunt): the hunt has no bar of its
+-- The treasure hunt's panel (EventsController.Hunt.Bar, fed by HudController's updateHunt): the hunt has no bar of its
 -- own (the user, 2026-12-10: "no need to have a healthbar on this one, just a custom announcement with the piles of dirt
 -- that are left and the timer"), so its panel (EventPanel) stays up for the whole hunt. It holds a chest for each one
 -- buried (lit as it is dug out), the dirt piles still to dig and the time left, and at the end stamps how it went.
@@ -185,7 +185,9 @@ function HuntPanel.Build(
 	local time = EventPanel.Column(2, {
 		EventPanel.Number({
 			Name = "Seconds",
-			Position = UDim2.fromOffset(2, Shared.COUNT_TOP),
+			-- Anchored at its middle, so the last seconds' punch grows it about its centre.
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 1, 0, Shared.COUNT_TOP + Shared.COUNT_SIZE / 2),
 			Size = UDim2.new(1, -2, 0, Shared.COUNT_SIZE),
 			TextColor3 = function()
 				return if isHurry() then HURRY else Palette.White
@@ -208,7 +210,7 @@ function HuntPanel.Build(
 		Name = "HuntPanel",
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
-		Picture = EIcons.TreasureChest,
+		Picture = EIcons.TreasureHunt,
 		Title = "TREASURE HUNT",
 		Accent = accent,
 		Word = function()
@@ -224,7 +226,8 @@ function HuntPanel.Build(
 			local found = Motion.Fade(foundAge(), 0, Timing.FOUND_FLASH)
 			return 0.4 * found * found
 		end,
-		Children = { chests, piles, time },
+		Children = { chests },
+		Columns = { piles, time },
 	}, clocks)
 end
 

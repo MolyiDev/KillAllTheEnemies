@@ -11,7 +11,7 @@ local data: TData.TUpgrade = {
 	Enabled = true,
 	Icon = EIcons.UpgradeGreed,
 	Value = 0.1,
-	MaxLevel = 5,
+	MaxLevel = 2,
 	Description = "+%d%% gold",
 	PercentScale = 100,
 }

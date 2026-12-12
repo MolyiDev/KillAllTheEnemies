@@ -61,6 +61,13 @@ export type TSpec = {
 	Hold: (isHeld: boolean) -> (),
 }
 
+-- Where a prompt's plate stands: under the thing the prompt is for on the screen, and kept inside the screen however
+-- close or tilted the camera is (first person stands over the thing, and a plate over it went off the top). `Around` is
+-- the thing's half height round its middle; `Centre` its middle in the space of the part the prompt hangs on (an
+-- Attachment's part, the part itself, a Model's pivot), nil for the prompt's own point. A prompt's point is where its
+-- reach is measured from, which need not be the thing's middle (a turret's seat).
+export type TPlacement = { Around: number, Centre: Vector3? }
+
 local WorldPrompt = {}
 
 local WHITE = Palette.White
@@ -92,8 +99,9 @@ local Layout = table.freeze({
 	CORNER = 5,
 	-- The fade group's room round the plate, for its echoes, its thump and its sparks.
 	ROOM = 110,
-	-- How far over its part the plate stands.
-	LIFT = Vector3.new(0, 7.5, 0),
+	-- A plate's top this far under its thing's drawn foot (TPlacement), and never nearer the screen's edge than EDGE.
+	UNDER_GAP = 12,
+	EDGE = 16,
 	-- What a word measures when TextService cannot say, as a share of its size a letter.
 	ADVANCE = 0.72,
 })
@@ -857,12 +865,23 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 	}) :: TextButton
 end
 
--- Draws `prompt`'s plate over its part, with `picture` (an EIcons name) if it gives one. Yields while it measures the
--- words. Returns the function that takes it down. It is a ScreenGui placed over the part each frame, not a
--- BillboardGui: always-on-top billboards are drawn nearest last, so a player's head tag in front of the prompt's part
--- covered it, and a ScreenGui is drawn over every billboard.
-function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?): () -> ()
+-- Draws `prompt`'s plate under its thing by `placement` (nil: under the prompt's own point), with `picture` (an EIcons
+-- name) if it gives one. Yields while it measures the words. Returns the function that takes it down. It is a
+-- ScreenGui placed under the thing each frame, not a BillboardGui: always-on-top billboards are drawn nearest last, so a
+-- player's head tag in front of the prompt's part covered it, and a ScreenGui is drawn over every billboard.
+function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: TPlacement?): () -> ()
 	local wordsWidth = WorldPrompt.Measure(prompt.ActionText, prompt.ObjectText)
+	local around = if placement then placement.Around else 0
+	local centre = if placement then placement.Centre else nil
+	local offset = centre or Vector3.zero
+	-- The plate's half size in design px, for keeping it inside the screen.
+	local half = Vector2.new(
+		Layout.WORDS_LEFT
+			+ wordsWidth
+			+ Layout.WORDS_RIGHT
+			+ (if picture then Layout.PICTURE - Layout.PICTURE_OVER else 0),
+		Layout.HEIGHT
+	) / 2
 	local now = source(UiClock.Now())
 	local stir = UiClock.Motion(now)
 	local tl = WorldPrompt.Timeline(now, stir)
@@ -875,17 +894,23 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?): () -> ()
 	local maxDistance = prompt.MaxActivationDistance
 		+ math.max(prompt.MaxActivationDistance * 2, Players.LocalPlayer.CameraMaxZoomDistance)
 
-	-- Where Roblox puts a prompt, by what it sits on (decided once: a prompt's parent does not change while it shows).
+	-- The thing's middle, by what the prompt sits on (decided once: a prompt's parent does not change while it shows).
 	local host = prompt.Parent
-	local hostPosition: () -> Vector3? = if host and host:IsA("Attachment")
+	local hostPart = if host and host:IsA("Attachment") then host.Parent else host
+	-- The part `centre` is given in, when it is.
+	local centrePart: BasePart? = if centre and hostPart and hostPart:IsA("BasePart") then hostPart else nil
+	local middleOf: () -> Vector3? = if centrePart
 		then function()
+			return centrePart.CFrame * offset
+		end
+		elseif host and host:IsA("Attachment") then function()
 			return host.WorldPosition
 		end
 		elseif host and host:IsA("BasePart") then function()
 			return host.Position
 		end
 		elseif host and host:IsA("Model") then function()
-			return host:GetPivot().Position
+			return host:GetPivot() * offset
 		end
 		else function()
 			return nil
@@ -938,16 +963,31 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?): () -> ()
 	local stepName = `WorldPrompt{renderSteps}`
 	RunService:BindToRenderStep(stepName, Enum.RenderPriority.Camera.Value + 2, function()
 		local camera = Workspace.CurrentCamera
-		local base = hostPosition()
-		if not base then
+		local middle = middleOf()
+		if not middle then
 			isOnScreen(false)
 			return
 		end
-		local screen = camera:WorldToViewportPoint(base + Layout.LIFT)
-		-- Only behind the camera hides it: a plate half past the screen's edge is still drawn, as a billboard's is.
-		local isDrawn = screen.Z > 0 and (camera.CFrame.Position - base).Magnitude <= maxDistance
+		-- Under the thing's drawn foot, whatever the camera, and inside the screen. Only the thing's middle behind the
+		-- camera hides it; a foot behind it (looking up at the thing from beside it) puts the plate at the screen's foot.
+		local shown = camera:WorldToViewportPoint(middle)
+		local isDrawn = shown.Z > 0 and (camera.CFrame.Position - middle).Magnitude <= maxDistance
 		isOnScreen(isDrawn)
-		if isDrawn then at(UDim2.fromOffset(screen.X, screen.Y)) end
+		if isDrawn then
+			local foot = camera:WorldToViewportPoint(middle - Vector3.yAxis * around)
+			local size = scale()
+			local view = camera.ViewportSize
+			-- The plate's middle stays this far from each edge, so all of it is inside the screen.
+			local rim = half * size + Vector2.one * (Layout.EDGE * size)
+			local isFootAhead = foot.Z > 0
+			local x = math.clamp(if isFootAhead then foot.X else shown.X, rim.X, math.max(view.X - rim.X, rim.X))
+			local y = math.clamp(
+				if isFootAhead then foot.Y + (Layout.UNDER_GAP + half.Y) * size else view.Y,
+				rim.Y,
+				math.max(view.Y - rim.Y, rim.Y)
+			)
+			at(UDim2.fromOffset(math.round(x), math.round(y)))
+		end
 
 		local t = UiClock.Now()
 		local sheenAt = sheenStartOf(tl, t)
@@ -956,7 +996,7 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?): () -> ()
 		local tick = math.floor(WorldPrompt.Fill(tl, t) * Timing.TICKS)
 		if tick <= ticks then return end
 		ticks = tick
-		if tick < Timing.TICKS then SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", 1 + Timing.TICK_PITCH * tick) end
+		if tick < Timing.TICKS then SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Timing.TICK_PITCH * tick) end
 	end)
 
 	local holdBegan = prompt.PromptButtonHoldBegan:Connect(function()

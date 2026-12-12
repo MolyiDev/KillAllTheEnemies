@@ -7,9 +7,10 @@
 -- floor: the body goes on riding the floor under its legs, and each blade the clip has near the floor is kept as
 -- far over the real floor as the clip has it over the flat one, by the least change to the clip's pose.
 --
--- Bones (Models.md section 16): `Thorax` > `Coxa{n}_{side}` > `Femur` > `Tibia` > `Metatarsus` > `Tarsus` > `Tip`, every
--- rest rotation the identity, so a bone's Transform is a turn in Root's axes about its own pivot. A leg is solved as
--- the clip tools solve it (Assets/models/Bosses/Spider/anim/spider_death.py, solve_leg): the coxa yaws it toward its
+-- Bones (Models.md section 16): `Thorax` > `Coxa{n}_{side}` > `Femur` > `Tibia` > `Tarsus` (the blade), every rest
+-- rotation the identity, so a bone's Transform is a turn in Root's axes about its own pivot. A blade's point is no
+-- bone: it never moves on its blade, so it is a spot on the `Tarsus` (TIP_AT, BladePoint). A leg is solved as the
+-- clip tools solve it (Assets/models/Bosses/Spider/anim/spider_death.py, solve_leg): the coxa yaws it toward its
 -- target, the knee bends on the law of cosines between the femur and the rigid lower leg (tibia to tip at rest), the
 -- femur aims the chain.
 local Workspace = game:GetService("Workspace")
@@ -58,7 +59,22 @@ local SIDES = { "L", "R" }
 -- The two groups: legs 1 and 3 of one side with 2 and 4 of the other.
 local GROUP_OF = { L = { 1, 2, 1, 2 }, R = { 2, 1, 2, 1 } }
 -- A leg's joints in TLeg.Joints, hip to blade.
-local COXA, FEMUR, TIBIA, METATARSUS, TARSUS = 1, 2, 3, 4, 5
+local COXA, FEMUR, TIBIA, TARSUS = 1, 2, 3, 4
+-- A blade's point from its `Tarsus` pivot at the rig's own size, legs 1 to 4 of the left side (the right's X is the
+-- other way): measured off the rig's file (Assets/models/Bosses/Spider/Spider.blend), which had a bone there until
+-- the rig was cut to 49 bones.
+local TIP_AT = table.freeze({
+	Vector3.new(-0.2611, -4.8664, 1.4072),
+	Vector3.new(0.0851, -5.916, -0.1791),
+	Vector3.new(0.0304, -6.7024, -0.7158),
+	Vector3.new(-1.3267, -6.1151, 0.503),
+})
+-- The same points by the names the cut `Tip` bones had (`Tip1_L`), each with the bone it is a spot on.
+local BLADE_POINTS: { [string]: { Bone: string, At: Vector3 } } = {}
+for n, at in TIP_AT do
+	BLADE_POINTS[`Tip{n}_L`] = { Bone = `Tarsus{n}_L`, At = at }
+	BLADE_POINTS[`Tip{n}_R`] = { Bone = `Tarsus{n}_R`, At = Vector3.new(-at.X, at.Y, at.Z) }
+end
 -- Nowhere: a floor not looked for yet.
 local UNPROBED = Vector3.new(math.huge, math.huge, math.huge)
 
@@ -81,7 +97,6 @@ type TLeg = {
 	CoxaAt: Vector3,
 	FemurAt: Vector3,
 	TibiaAt: Vector3,
-	MetatarsusAt: Vector3,
 	TarsusAt: Vector3,
 	TipAt: Vector3,
 	-- Where its blade is (world), how far it trails its spot (startSteps), and its step when in the air.
@@ -239,11 +254,20 @@ local function child(parent: Instance, name: string): Bone?
 	return if found and found:IsA("Bone") then found else nil
 end
 
+-- A blade's point asked for by the name the rig's old `Tip` bones had (`Tip1_L`): the bone it is a spot on and
+-- where from that bone's pivot, at the rig's own size (times the model's scale in the game). Nil for any other name.
+function spiderLegs.BladePoint(name: string): (string?, Vector3?)
+	local found = BLADE_POINTS[name]
+	if not found then return nil, nil end
+	return found.Bone, found.At
+end
+
 -- The legs of `model`, or nil when it is not a spider rig.
 function spiderLegs.New(model: Model, mesh: BasePart, root: Bone): TLegs?
 	local thorax = child(root, "Thorax")
 	if not thorax then return nil end
 	local thoraxAt = thorax.CFrame.Position
+	local scale = model:GetScale()
 	local legs: { TLeg } = {}
 	local minX, maxX, minZ, maxZ = math.huge, -math.huge, math.huge, -math.huge
 	for _, side in SIDES do
@@ -251,22 +275,20 @@ function spiderLegs.New(model: Model, mesh: BasePart, root: Bone): TLegs?
 			local coxa = child(thorax, `Coxa{n}_{side}`)
 			local femur = coxa and child(coxa, `Femur{n}_{side}`)
 			local tibia = femur and child(femur, `Tibia{n}_{side}`)
-			local metatarsus = tibia and child(tibia, `Metatarsus{n}_{side}`)
-			local tarsus = metatarsus and child(metatarsus, `Tarsus{n}_{side}`)
-			local tip = tarsus and child(tarsus, `Tip{n}_{side}`)
-			if not coxa or not femur or not tibia or not metatarsus or not tarsus or not tip then return nil end
+			local tarsus = tibia and child(tibia, `Tarsus{n}_{side}`)
+			if not coxa or not femur or not tibia or not tarsus then return nil end
 			local coxaAt, femurAt, tibiaAt = coxa.CFrame.Position, femur.CFrame.Position, tibia.CFrame.Position
-			local metatarsusAt, tarsusAt = metatarsus.CFrame.Position, tarsus.CFrame.Position
+			local tarsusAt, bladeAt = tarsus.CFrame.Position, BLADE_POINTS[`Tip{n}_{side}`].At * scale
 			local C = thoraxAt + coxaAt
 			local F = C + femurAt
 			local K = F + tibiaAt
-			local tipAt = K + metatarsusAt + tarsusAt + tip.CFrame.Position
+			local tipAt = K + tarsusAt + bladeAt
 			minX, maxX = math.min(minX, tipAt.X), math.max(maxX, tipAt.X)
 			minZ, maxZ = math.min(minZ, tipAt.Z), math.max(maxZ, tipAt.Z)
 			table.insert(legs, {
-				Joints = { coxa, femur, tibia, metatarsus, tarsus },
+				Joints = { coxa, femur, tibia, tarsus },
 				Written = {},
-				Poses = table.create(5, CFrame.identity),
+				Poses = table.create(4, CFrame.identity),
 				Group = GROUP_OF[side][n],
 				IsFront = n <= 2,
 				Side = if side == "L" then 1 else -1,
@@ -278,9 +300,8 @@ function spiderLegs.New(model: Model, mesh: BasePart, root: Bone): TLegs?
 				CoxaAt = coxaAt,
 				FemurAt = femurAt,
 				TibiaAt = tibiaAt,
-				MetatarsusAt = metatarsusAt,
 				TarsusAt = tarsusAt,
-				TipAt = tip.CFrame.Position,
+				TipAt = bladeAt,
 				Foot = Vector3.zero,
 				Trail = 0,
 				IsStepping = false,
@@ -307,7 +328,7 @@ function spiderLegs.New(model: Model, mesh: BasePart, root: Bone): TLegs?
 		Thorax = thorax,
 		ThoraxRest = CFrame.new(thoraxAt),
 		Legs = legs,
-		Scale = model:GetScale(),
+		Scale = scale,
 		Length = math.max(maxZ - minZ, 1e-3),
 		Width = math.max(maxX - minX, 1e-3),
 		Clock = 0,
@@ -450,9 +471,7 @@ local function readClip(rig: TLegs, rootWorld: CFrame, clipFrame: CFrame, dt: nu
 	for _, leg in rig.Legs do
 		local femurFrame = (poseOf(leg, COXA) + leg.CoxaAt) * (poseOf(leg, FEMUR) + leg.FemurAt)
 		local tibiaFrame = femurFrame * (poseOf(leg, TIBIA) + leg.TibiaAt)
-		local tarsusFrame = tibiaFrame
-			* (poseOf(leg, METATARSUS) + leg.MetatarsusAt)
-			* (poseOf(leg, TARSUS) + leg.TarsusAt)
+		local tarsusFrame = tibiaFrame * (poseOf(leg, TARSUS) + leg.TarsusAt)
 		local tip = tarsusFrame * leg.TipAt
 		local flat = clipFrame * tip
 		leg.FemurFrame = femurFrame
@@ -513,9 +532,8 @@ local function walkLegs(rig: TLegs, deform: CFrame)
 		joints[COXA].Transform = coxa
 		joints[FEMUR].Transform = femur
 		joints[TIBIA].Transform = tibia
-		joints[METATARSUS].Transform = CFrame.identity
 		joints[TARSUS].Transform = CFrame.identity
-		-- No clip's pose was read under these (five reads a leg, every frame of the walk), so they are not kept as
+		-- No clip's pose was read under these (four reads a leg, every frame of the walk), so they are not kept as
 		-- writes over one: the Idle rewrites every joint before a clip's first frame reads them.
 		table.clear(leg.Written)
 	end
@@ -557,7 +575,6 @@ local function blendLegs(rig: TLegs, frame: CFrame, deform: CFrame, weight: numb
 		write(leg, COXA, poses[COXA]:Lerp(coxa, weight))
 		write(leg, FEMUR, femur:Lerp(walkFemur, weight))
 		write(leg, TIBIA, tibia:Lerp(walkTibia, weight))
-		write(leg, METATARSUS, poses[METATARSUS]:Lerp(CFrame.identity, weight))
 		write(leg, TARSUS, poses[TARSUS]:Lerp(CFrame.identity, weight))
 	end
 end

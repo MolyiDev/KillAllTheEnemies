@@ -3,13 +3,19 @@
 How a run stops feeling the same twice: the run upgrade picked from a pod that lands in the fight instead of a hand
 that stops the match, a roulette of modifiers every 5 waves, a wheel for each boss, events with goals on the map,
 shrines that trade risk for reward, rare kill drops, and what makes each run different from its start. Planned
-2026-12-08 from the user's brief and a study of other games. **Built: the treasure bodies** (section 6, 2026-12-10:
+2026-12-08 from the user's brief and a study of other games. **Built:** the chests on the map bought with Gold and the
+bosses' chests by damage share (section 12, 2026-12-12: `ChestsService`, Architecture.md, VFX.md 98), and the treasure bodies** (section 6, 2026-12-10:
 the Gold Zombie and Gem Zombie, `EventsService`, Architecture.md) and **the Cursed Totem** (section 6, item 14, the
-same day: `EventsService/Totem`) and **the Treasure Hunt** (section 6, item 17, the same day: `EventsService/Hunt`,
-with the Wooden Chest in the game, Models.md 77) and **the Meteor Rain** (section 6, item 7, the same day:
-`EventsService/Meteor`, its meteor and its crystal the uploaded models of Models.md 79 and 78, VFX.md 87) and **the
-upgrade pod** (section 3, 2026-12-11: `UpgradesService`, Architecture.md, VFX.md 88), which replaced the hand that paused
-the match. The rest is not.
+same day: `EventsService/Kinds/Totem`) and **the Treasure Hunt** (section 6, item 17, the same day:
+`EventsService/Kinds/Hunt`, with the Wooden Chest in the game, Models.md 77) and **the Meteor Rain** (section 6, item 7,
+the same day: `EventsService/Kinds/Meteor`, its meteor and its crystal the uploaded models of Models.md 79 and 78,
+VFX.md 87) and **the upgrade pod** (section 3, 2026-12-11: `UpgradesService`, Architecture.md, VFX.md 88), which
+replaced the hand that paused the match, and **the Gem Drill** (section 6, item 18, the same day:
+`EventsService/Kinds/Drill`, VFX.md 90), and **the Hot Potato** (section 6, item 19, the same day:
+`EventsService/Kinds/Potato`, VFX.md 91), and **the Boulder Run** (section 6, item 20, the same day:
+`EventsService/Kinds/Boulder`, VFX.md 92), and **the Crystal Siege** (section 6, item 21, the same day:
+`EventsService/Kinds/Siege`, its pieces of Parts, VFX.md "the Crystal Siege"), and **the Crusher** (section 6, item
+22, the same day: `EventsService/Kinds/Crusher`, its model uploaded the same day, VFX.md 93). The rest is not.
 
 ## 1. The user's rules
 
@@ -18,8 +24,8 @@ the match. The rest is not.
 - **A HUD strip of cards was tried and dropped** for the controller: a pick took two presses and a borrowed d-pad
   (mock-ups in `Assets/ui/upgradepick/preview/strip/`, story `tools/uimatt/UpgradeStrip.story.luau`).
 - **The upgrade comes in a pod that lands on the map**; a pick is one held prompt, the same on every device.
-- **One pod for the whole party, each player sees their own cards.** It lands between the players, leaning toward
-  where most of them stand.
+- **One pod for the whole party, each player sees their own cards.** It lands at random anywhere on the map a player
+  can walk to (the user's, 2026-12-11: "not always close to a player").
 - **The prompt is ours** (`PromptController` / `UI/WorldPrompt`), never Roblox's.
 - **The pod's shape is judged on the model**: a square pod (three cards and a reroll face) may look strange, so it is
   rendered before it is picked.
@@ -56,7 +62,9 @@ Sources: Risk of Rain 2 ([shrines](https://riskofrain2.wiki.gg/wiki/Shrines),
 finished wave, make it on each 3 waves finished ... The model is not done right now so make one with parts"; the look
 after a reference clip's drop pod, VFX.md 88). As built: every wave still owes a hand; the pod comes every 3 waves with
 all of them, picked one after another (x3), so as many cards come as before (`tools/lune/run.luau`: the bosses' fights
-with the average hand move by seconds). A square pod of Parts, three card faces and a reroll die's face; F or a pad's
+with the average hand move by seconds). **Changed later that day** (the user's): two hands every 5 waves, each card
+2.5 times as strong and each upgrade to level 2, and no event while a pod is out or due nor a pod while an event runs
+(Architecture.md, UpgradesService). A square pod of Parts, three card faces and a reroll die's face; F or a pad's
 L3, held 0.25 s; hot 12 s (a rarity up), the rest picked for its player at 40 s. **Its own model is made and in
 Blockbench, round 2, not uploaded** (2026-12-11: `Assets/models/Events/UpgradePod`, Models.md section 81: the Parts
 pod's own pieces and colours as a pixel-painted pod of 1,344 triangles on 7 bones, its doors falling into ramps
@@ -101,7 +109,7 @@ harder pair paying more Gems.
 - **Just silly**: Balloon Monsters (shot ones swell and pop), Tiny Terror (shrink as shot), Giant Mode (bigger,
   slower).
 
-## 5. The boss wheel, every 15th wave
+## 5. The boss wheel, every 20th wave
 
 Twin Bosses (two at once, each about 60% health), Enraged (faster, bigger, pays double), Bodyguards (an elite pack),
 Golden Boss (every hit spills Gold), Shielded (shield towers to destroy first), Giant (1.5 times the size and health,
@@ -121,7 +129,8 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
 3. **Nest**: an egg nest to destroy within 30 s or it hatches a wave (the EggSac enemy).
 4. **Rift**: touched, a growing circle pours monsters for 20 s; every kill fills the reward.
 5. **Altar**: kills inside its ring charge it; it pays the fuller it is.
-6. **Hold the Zone**: stand in a ring 25 s while the crowd presses in.
+6. **Hold the Zone**: dropped (2026-12-11) for the Crystal Siege (item 21), a ring to stand in with a reason to stay;
+   the Gem Drill overlapped it too.
 7. **Meteor Rain** (built 2026-12-10 as the meteor shower, Architecture.md; its fall after a reference clip's meteor
    strike in the house look, VFX.md 87; the user's: "a meteorite rain that leave crystals on the floor and on shooted
    they give gems and coins ... the player needs to be aware to not step on where the meteorites fall and then go
@@ -155,14 +164,14 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
 8. **Rescue**: a caged survivor walked to the aircraft for Gems.
 9. **Bounty**: an elite with a crown; its killer gets a prize.
 10. **Golden Monster**: one in the crowd turns gold and runs; killed, a jackpot (built as item 2).
-11. **Stampede**: a wall of monsters charges across the map in a line.
+11. **Stampede**: became the Boulder Run (item 20, 2026-12-11), a thing that charges the party and helps it too.
 12. **Encircle**: a ring of tough monsters closes round the team.
 13. **Kill Quota**: 100 kills in 30 s for a chest (section 12).
 14. **Cursed Totem** (built 2026-12-10, the user's version: "it can come up from the sky and land on the floor, make a
    crater and then it spawns enemies that are stronger, those enemies should not give gold nor any reward"): warned on
    the floor, it falls near the party into a crater and stands 18 studs tall in a crimson magic circle, then raises a
    few of the wave's monsters round it every 4.5 s, stronger than the wave's, until it is broken (its monsters crumble
-   with it), 60 s pass or a boss comes (it sinks). Nothing it brings pays anything (`Tags.Cursed`), but **breaking it
+   with it), or 60 s pass (it sinks; a boss due waits for it). Nothing it brings pays anything (`Tags.Cursed`), but **breaking it
    pays a prize** (the user's, 2026-12-10: "break the totem to receive a chest ... we will add the chests later"): the
    Gold Zombie's jackpot, split by damage, with the seconds before it sinks and YOUR LOOT on its bar as the treasure
    bodies have. **When chests come (section 12), its prize becomes a chest** (an Epic, the treasure bodies' row). It
@@ -181,6 +190,209 @@ One every 2 or 3 waves, never the same twice in a row, each with a banner, a mar
    dug only from within 24 studs, a step a quarter, the chest coming up through the dirt and opening with the Gold
    Zombie's jackpot split over the chests and a few Gems, split by digging (Architecture.md, EventsService). Its chests are the Wooden one; when the rarer chests come (section 12) it
    may hide a rarer one now and then. Its sounds are shipped, all twelve (`Assets/sounds/Review/Hunt`); the mounds and the chest sink shaking their way down, a dug mound plays no gore (`IsBloodless`), and the chest is shown from the second step (`REVEAL_STAGE`).
+
+18. **Gem Drill** (built 2026-12-11, picked by the user from the new events: "I Like the gem drill, build it with
+   prototype models, I will make them later. Make sure its the most satisfying and juicier it can be"): the one event
+   that asks the party to **defend a thing**. A drill dropped from orbit anywhere on the map (the pod's fall) braces and
+   digs 42 s, striking four veins on the way down, each paying every player Gold and Gems at once, the last its
+   jackpot (40% of its pay; all told the Gold Zombie's jackpot and 60% of a Gem Zombie's). Its noise draws the crowd:
+   it is a ward monsters bite (`DefenseService.SetPull`), jammed and slowed while bitten, and broken it pays nothing
+   more. Built on the wards the abilities stand, so it takes no slot of the cap. Its own panel (depth with its veins,
+   health, JAMMED!). Never with the upgrade pod (the user's pick): none starts while a pod is out or due, a pod due
+   while it digs waits for it (a dome over it was a free jackpot, and a squad had to choose between it and its picks).
+   **Its own model is uploaded and in the Game place** (2026-12-11: `Assets/models/Events/GemDrill`, Models.md section
+   84: the Parts drill's pieces and colours as a pixel-painted rig of 1,184 triangles on 8 bones, its bit hung in an
+   open cage, its motor riding down a gantry as it digs, a tank on each wall filling a vein at a time); the drill of
+   Parts is gone, `Client/Utils/gemDrillPieces` builds it from the model (VFX.md 90).
+   Open: its alarm's tick (the one sound still to pick, `Assets/sounds/Review/Drill`: the other eighteen shipped
+   2026-12-11), its icon
+   (the Gem's now), and a playtest of its health and pull against a real crowd. Hold the Zone (item 6), which it
+   overlapped, is dropped.
+
+**Planned 2026-12-11** (items 19 to 22): picked by the user from a second list of new events, each asking for
+something no built event does (chase, break, search, greed against a fuse and defend were taken). None starts during a
+boss's wave, with the pod out or due, or right after another of the four.
+
+19. **Hot Potato** (built 2026-12-11, the user's: "Make the Hot Potato event. Use prototype models made with parts for it.
+   Make sure its the most satisfying and juicier it can be"; Architecture.md, EventsService; VFX.md 91; the bomb of
+   Parts in `potatoPieces`; the user's first ask: "a good viral moment"): **only with two or more players standing**. A ticking bomb
+   falls onto a random standing player and floats over their head; walking into a teammate passes it (about 1 s
+   before it can come straight back, never to a downed player). It goes off somewhere in a 15 to 25 s window, beeping
+   faster toward the end with no seconds shown; in its last 1.5 s its blast is warned on the floor under the holder and
+   moves with them, and a pass inside the warning still counts (the last-moment pass is the clip).
+   - **The blast kills its holder** (the user's: only hurting "would not be that good"; a down is not serious, as the
+     players stand again at the next wave, and no event runs with a boss) and every monster in it, its kills paying the
+     party. The holder gets a SACRIFICE prize in Gems, paid while down, so carrying it into the crowd is worth dying
+     for.
+   - **Never the last one up**: with one player standing when it goes off, it blasts the monsters and spares them (a
+     wipe on a joke would end the match).
+   - The bomb rides the root, drawn outside the character (its glow blinks: CLAUDE.md, What a client draws).
+   - **As built**: a pass within 4.5 studs, never straight back for 1 s; a fuse of 15 to 25 s, beeps every 0.11 of
+     the seconds left; an 18-stud blast; its kills' Gold split over the whole party; the SACRIFICE prize half a Gem
+     Zombie's pot for one player, up to one and a half with its first 30 kills. Its panel says who holds it and flashes
+     with every beep, a mark over the bomb shows where it is through walls, its holder's screen edge throbs red.
+   - **Its own model is uploaded and in the Game place** (2026-12-11: `Assets/models/Events/HotPotato`,
+     Models.md section 89: the Parts bomb's pieces and colours as a pixel-painted bomb of 340 triangles on 3 bones, eight
+     lamps round its belt in two meshes that can flash by turns, its fuse a ball in a socket so it can whip, a star
+     for its spark, its shell heating through vents and seams); `potatoPieces` draws it, its fuse whipping, its spark
+     twirling, its belts running by turns, a defused bomb dropping off the head (VFX.md 91), and its icon is rendered
+     from it (`EIcons.HotPotato`).
+   - Its sounds shipped 2026-12-12 (`Assets/sounds/Review/Potato`, eleven cues). Open: a playtest with a real squad
+     (the pass reach against latency, the prize, the blast's reach, the sounds heard in a fight).
+20. **Boulder Run** (built 2026-12-11, the user's: "Make the Boulder event. Use prototype models made with parts for
+   it. Make sure its the most satisfying and juicier it can be"; Architecture.md, VFX.md 92; the Stampede's place; the
+   user's: "the player needs to always drift and escape the boulder that
+   has a somewhat sentient boulder movement but it also helps the player kill enemies"): a boulder hunts one player at
+   a time for about 30 s, along that player's flowfield (`NavService`), so it goes round walls, never through.
+   - **Slower than a player at first, it builds speed on a straight until it outruns one, and every turn costs it speed
+     by the angle turned** (the user's; replaced 2026-12-12 by round 2 below: turns are free, walls stop it).
+     Steered with momentum, never turned standing.
+   - **It helps**: every monster in its way is flattened and grows it a step (to a cap), a bigger one reaching wider
+     and losing more on each turn. Its kills pay the player it chases, so being the bait is worth it.
+   - It changes target every ~8 s, or when its target gets well ahead, with a mark over the new one.
+   - A hit takes a big bite of health and throws the player, **never kills**: chased 30 s, a death would feel unfair
+     (the Hot Potato's is chosen).
+   - At the end it cracks and bursts into Gold and Gems, more the bigger it grew.
+   - **As built** (Architecture.md "The Boulder Run" has the numbers): it heaves up out of the floor 34 to 70 studs'
+     walk from a random player, rolls 30 s and bursts; 13 to 36 studs a second (a player walks 22), each rad turned
+     past 0.4 rad a second keeping exp(-0.5) of its speed; in `tools/lune/boulder.luau` a player running straight or
+     weaving lazily is caught in about 5 s and one zigzagging 45 degrees or circling never is. Played once in Studio
+     (2026-12-11, wave 6): it rose, hunted, flattened 132, cracked and burst for 220 Gold and 9 Gems, but crowd
+     slowdown and paying for its path's wiggles held it under 18 and it never caught a running player: both dropped.
+     A step every 10 flattened, 9 steps (radius 3.5 to 6.65; 8 until 2026-12-12);
+     a hit 45% of max health, never the last point; its burst 35% to all of the Gold Zombie's jackpot and 60% of a
+     Gem Zombie's, by its size, to every player. Its sentience is a face slid over the rock (eyes on its target,
+     squinting on a skid, roaring) and a molten core glowing hotter with its speed.
+   - **Its own model is uploaded and in the game** (2026-12-11, the user's: "Upload the new boulder model for the
+     boulder event and add everything with it. Make sure its the most satisfying and juicier it can be";
+     `Assets/models/Events/BoulderRun`, Models.md section 87: the Parts boulder's pieces as a pixel-painted rock of 19
+     stones round a molten heart, three pools of it showing, under a mask of darker rock with brows that tip, eyes of
+     gold that slide and a fanged jaw that drops on a maw alight; 717 triangles in 30 meshes, every stone a piece
+     that is pushed out as it cracks and thrown as it bursts). Its stones now move in the game (VFX.md 92): loose as
+     it comes up, shut with a flare as it roars, rattling with its speed, gulping on a squash, bulging as it grows,
+     knocked loose by a wall or a player and split open on a quickening beat as it cracks, the face riding forward
+     clear of them; played once in Studio with it (it rose, rolled, cracked and threw its 19 stones, no error).
+   - Open: a playtest of its speeds, turning and hit on real maps with a squad (the numbers are the sim's), hearing its
+     sounds in a match (thirteen cues shipped 2026-12-12, `Review/BoulderRun`), its icon. Its mark's five cues shipped the same day (`Review/BoulderMark`).
+   - **Round 2: escaped by walls, not turns** (2026-12-12, the user's: "The boulder event is too easy, you just go
+     around the boulder ... make the boulder don't have the problem of the turns, but instead the player needs to make
+     it slam into walls or props to make him stop / slow down", and "the max grow size should be 10 not 9"; "look in
+     the web how to make a good big boulder movement"). Researched: Monster Hunter's Diablos (lured into a wall as it
+     charges, its horns stuck and open a few seconds; never once enraged), the boulder chase's last-moment dodge, and
+     game-feel notes (anticipation before a big move, a short violent shake, momentum kept on purpose). Built: turns
+     cost it nothing, but it turns wide at speed and drifts round only past 2 rad, so a late sidestep lets it charge
+     past (clear at every size 0.55 to 0.9 s before it arrives, `tools/lune/boulder.luau`); striking a wall hard and
+     square on slams it (stunned 1.8 to 3.2 s, the monsters round the point flattened), short of that it grinds along;
+     after a stun it is enraged 4 s, when no wall stuns it (the Diablos rule: baiting at one wall had kept it stunned
+     20 s of 30). Ten sizes (9 steps, radius 3.5 to 6.65). Filmed (`preview.sh slam`); run once in a Studio playtest from the server on the Baseplate (it chased, ground along walls, slammed twice for 1.9 and 2.2 s and burst, no error), not yet played by a person. Open:
+     a cue of its own for the slam and the stun (now `BoulderBump` under `BoulderHit`, the stun silent), props on the
+     maps to slam it into (the Baseplate has its edges and a few props), a playtest of the numbers.
+   - **Its mark is a model of its own** (2026-12-12, the user's "make it an actual model with our style ... the most
+     satisfying and juicier it can be"; Models.md 91, VFX.md 92): a stone arrowhead cut from the boulder, scowling
+     down with its gold eyes, spat from its mouth at its prey, beating faster the nearer the boulder is, broken as the
+     hunt ends. Played once in Studio (it rose, the mark hung over the player and was freed at the end, no error).
+21. **Crystal Siege** (the user's design, from a mounted gun; banner DEFEND THE CRYSTAL): turrets round a crystal
+   against a rush without end, in Hold the Zone's place. **Built 2026-12-11** (the user's: "Make the Crystal Siege
+   event. Use prototype models made with parts for it. Make sure its the most satisfying and juicier it can be"), as
+   planned below with these choices (Architecture.md, "The Crystal Siege"): from wave 6; its group is the other three
+   picked's ("Picked"), so the "never right after the drill" rule is not held yet (one group a kind); a turret is
+   mounted with F or a pad's L3 held 0.25 s and the view is locked over the shoulder (the crystal fades out of a
+   gunner's view); solo the turret rides round the crystal on its collar after the aim, its gunner with it; the rush
+   is the wave's draw at 1 to 1.6 times its health, scratched at 15% by anything but a turret; round 2 (the user's,
+   the same day: "the crystal and the turret to be bigger, I want the player to feel tiny at the side of them", "a big
+   dome around it so the player has a little bit of time to go into the turret", and overrun manning a turret): about
+   twice the size (the crystal 17 studs tall, the turrets twin guns 14 studs out (24 since 2026-12-12, for a third-person view behind the gunner: "I should see my character"), the gunner riding a handlebar behind
+   the gun), the upgrade pod's dome over it for 8 s from its landing (round 3: 46 studs, twice the barrels' reach, and
+   its spot an open space: round 4, no wall within 25 studs, measured to a wall's footprint, a wall rising 3 studs and 6
+   long, never a thin pillar or a crate, found by a scan of the map in the background and drawn near the squad; the
+   monsters under it at its landing flung out past its wall; souls counted only to a turret's gunner). Played in
+   Studio on the Baseplate (2026-12-11): it lands in the open, the dome keeps the crowd out, a turret is mounted with
+   F and fires, souls and steps count (no monster in, nothing fired out; it bursts as the
+   rush begins), and the turret's gun at 40 damage (from 18) with pierce 3 and a small burst; the prize steps are
+   Gold and Gems (0.35 to 2 of a player's part of the Gold Zombie's jackpot, 60% of a Gem Zombie's in Gems) at 0, 12,
+   28, 50 and 80 souls until the chests come; recalled (`event clear`) it pays by the souls so far. Not playtested: its
+   counts, the crystal's health (1,400 times the wave's damage scale), the rush's pace and the damage share are set
+   by play. **Its own models are uploaded and in the game** (2026-12-11:
+   `Assets/models/Events/CrystalSiege`, Models.md section 88: the Parts' pieces and colours as two pixel-painted
+   models from one generator. The crystal, 983 triangles on 8 bones: a great cut gem with smaller ones grown out of
+   it, hovering over a stone dais in four steel claws that are shut on it as it falls and open once it is down, a
+   collar that turns round the dais, four arrows up each claw that light as the souls come in, and a hurt and a
+   prize map beside its teal one. The turret, 934 triangles on 7 bones (822 without its solo fork): a twin gun on a
+   mast in the gap between its two receivers, its barrels kicking back by turns in their jackets, a drum turning on
+   each side, a low shield with wings, all of its pedestal inside the circle its gunner walks. Solo, a fork from the
+   pedestal is clamped on the collar, which turns with it); `siegePieces` draws them, every bone on a Motor6D and
+   every light its own mesh, turning gold as it pays (VFX.md 94, Models.md 88's "In the game"). Its own sounds shipped 2026-12-12 (`Assets/sounds/Review/Siege`: seventeen moments and the turret gun's shot and release),
+   its mount (fixed in round 4) and its hurt pulse (round 3) the same day. Open: its icon (the prism core's), and chests for its steps.
+   - **Where**: an open spot of floor on one layer about 25 studs across, nothing blocking the arcs; a map without one
+     never gets it.
+   - **The landing**: the crystal falls (the pod's fall) with one turret a player standing at its start round it. On
+     landing it tints the world a little in its colour and sends a shockwave pulling every monster on the map to it
+     (`DefenseService.SetPull`).
+   - **The turrets**: a held prompt mounts one (F, a pad's L3), a jump gets off; the gunner stands with both hands on
+     its grips, the camera behind the barrel. A gun from data (`TGun`, its look from `gunFx.KitFor`). A turret left
+     empty (its gunner down) fires on its own at half rate.
+   - **Each turret owns a slice of the ground round the crystal** (the user's arcs, the shared room made equal): 2
+     players face apart with 225° each, 3 in a triangle with 165°, 4 in a plus with 135°, the same 22.5° shared past
+     each border (360 / n + 45; five would be 117° in a pentagon). **The slice is measured round the crystal, not the
+     turret**: measured from the turret, the seam between two turrets was blind next to the crystal (15 to 20 studs out
+     with turrets 6 studs off it) and monsters would walk up it unseen. Round the crystal, a barrel may turn past its
+     nominal arc near it, which nobody sees. The slice's edges are drawn on the floor out from the crystal (the house
+     look's squares). 2026-12-12: every gun turns all the way round (bodies got behind a turret and nothing could shoot
+     them); the slice only places its rush and its own fire, and its edges are gone from the floor. The same day: no kill
+     pays while it stands (souls into the crystal, the wave's kill Gold a pot split by souls at its end), its prize
+     steps past Gold are the Wooden, Rare, Epic and Legendary Chests each with a relic, and it can be lost (its gun
+     one body a shot, the held rush heavier: Balance.md). Round after (the same day): no wave opens or is skipped while
+     it stands; its turrets' feet are walls the crowd walks round; its prize chests come up beside each turret, facing
+     its seat; its burst throws the crowd off them, dazed, as a chest coming out of a hunt's mound does; the gunner's
+     view sits higher (the crosshair was on the gun) and their gun turns after the aim instead of snapping.
+     Then: a gunner may fire under the dome (each shot stops on its wall), the rush is a swarm of packs (200 or more
+     on the map solo, weak bites; a side nobody holds bites for nothing) and rises with no effect, far off (70 to 95
+     studs out), each body taking 2 to 3 shots.
+   - **Solo**: one turret with the whole circle, **standing on the crystal**. The turret is two pieces, gun and base;
+     alone, its base is the crystal (one more piece, not another model). The rush is smaller, nobody covering its back.
+   - **The siege**, about 45 s: after the shockwave, extra monsters rise round it without end, faster and stronger the
+     longer it goes. **They are not the wave's** (the user's): no Gold, no ultimate meter, not on the wave's or the
+     boss strip's bar (`Tags.Cursed`), each from a slot `RoundService.MakeRoom` frees. **The players' own guns barely
+     scratch them** (a share of the damage, set by play): the turrets kill them. Every turret kill sends a soul flying
+     into the crystal and counts to its gunner; the wave's own bodies a turret kills pay as always and send theirs too.
+   - **The pay**: when the time is up the crystal breaks open and reveals each player's prize by their souls: Gold, a
+     Wooden, a Rare, an Epic or a Legendary chest (section 12; until the chests, Gold and Gems in steps), landing in
+     front of its player's turret. The same breaking sends a second shockwave that kills every extra monster (they
+     crumble, paying nothing, as the totem's brood does). The souls a step needs come from counts made in play; each
+     gunner's share of the rush is scaled so 135° sees as many as the whole circle alone.
+   - **The crystal can be bitten**: broken before the time, the event ends and every player gets the Gold step (a
+     proposal, not the user's).
+   - **Not the Gem Drill** (the rule on distinct mechanics): the drill is defended on foot and pays as it digs; here
+     each player holds a slice from a gun and the pay comes at the end, by souls. Never right after it.
+   - Open: the counts, the extra monsters' strength and damage share, the turret's gun, the crystal's health, its
+     models (crystal, turret, base) and sounds.
+22. **Crusher** (the user's: "a big thing coming from space just to crush the enemies and collect things"): a press
+   falls from space, its plate warned on the floor.
+   - **Charged by itself, slammed by a shot**: it charges in about 5 s (a gauge on its side), then the button on its
+     top lights and shooting it slams. Left unshot about 6 s it slams on its own, so it never stalls.
+   - **The more under it at once, the more each pays**: five pay a little, thirty a lot, squeezed out as Gold and Gems
+     flying to the party. Luring the crowd onto the plate and picking the moment is the game; no pull of its own.
+   - About 4 slams, then it lifts back off.
+   - A player under it loses about half their health and is pancaked for a second (a flattened pose drawn on the
+     clients only, never the server's scale), **never killed**: a teammate could squash a friend on purpose every slam.
+   - **Built 2026-12-11 of Parts** (the user's: "Make the Crusher event. Use prototype models made with parts for it.
+     Make sure its the most satisfying and juicier it can be"; `EventsService/Kinds/Crusher`, Architecture.md, VFX.md
+     93): a 20 x 20 plate under a hull hovering on four thrusters, landing plate first (a crush that pays nothing),
+     then four slams of charge 5 s, armed 6 s, a 0.3 s wind-up. The button is on a mast over the hull, a prop body whose
+     only aim piece is up there (from the floor it shows from about 17 studs off). A slam's kills are its shooter's;
+     its pay goes to every player alike, a quarter of the Gold Zombie's jackpot and of 60% of a Gem Zombie's at 30 under
+     it, by (count / 30) ^ 1.6 up to 1.6 times (`Shared/Utils/crusherTune`). The count under its plate shows over it and
+     on its panel. A player under it is hurt half their max health, never the last point, and lies flat 1.1 s.
+   - Playtested once (2026-12-11, wave 5, Architecture.md): every beat works; up to 75 bodies stood under its plate as
+     the crowd flowed through, so a slam at the right moment pays its most (1.6 times a full one) often.
+   - **Its own model is uploaded and in the game** (2026-12-11: `Assets/models/Events/Crusher`,
+     Models.md section 86: the Parts press's pieces and colours as a pixel-painted press of 1,138 triangles on 4
+     bones, designed from under it: a sole of anvil tiles whose seams heat, the gauge on a chin turned to the floor,
+     a ram of three real tubes, four lamps on the plate's corners in place of the hull's two beacons), drawn by
+     `crusherPieces` with its glows driven (VFX.md 93).
+   - Open: whether FULL (30) should be higher for dense late waves, the button's reach on real maps, an area blow
+     that reaches the lit button slamming it (kept: it is a blow on the button), its twenty sounds and its icon (the
+     Gold coin's now).
 
 ## 7. Shrines (a player chooses the risk)
 
@@ -229,11 +441,12 @@ on the lobby's leaderboards.
 1. ~~The pod (section 3)~~ (built, of Parts: its model is made, Models.md 81, and waits for a pick and its upload).
 2. The roulette with about 12 pairs (section 4), its wheel mocked up in rur first.
 3. The boss wheel's Twin, Enraged and Golden (section 5).
-4. ~~The Thief~~, ~~the Cursed Totem~~ and ~~the Treasure Hunt~~ (built), ~~the Meteor~~ (built), the Supply Crate (section 6), and the kill drops
+4. ~~The Thief~~, ~~the Cursed Totem~~ and ~~the Treasure Hunt~~ (built), ~~the Meteor~~ (built), ~~the Gem Drill~~ (built, its model uploaded: Models.md 84), the Supply Crate (section 6), and the kill drops
    (section 8).
 5. The chests (section 12): the four models rendered offline first (shut and open, side by side), then the items.
 
-Then the rest of section 6, the shrines and section 9.
+Then the four picked on 2026-12-11 (section 6, items 19 to 22: the Hot Potato, the Boulder Run and the Crystal Siege
+built), the rest of section 6, the shrines and section 9.
 
 ## 12. Chests and items
 
@@ -265,7 +478,9 @@ Gold and Gems bursting out) and a study of Ballarc, Megabonk and GoNext!. Not bu
    to the treasure bodies' rule (Balance.md section 9): no gun step more than about a wave early.
 3. At the top tier only, maybe a special weapon for a few waves (event 16).
 
-**The items are effects, never a stat**: the run cards already are the stats (Damage, Fire Rate, Armor and the rest,
+**The items are now RELICS (PlanRelics.md, 2026-12-11), and any stat may be one** (the user: a player wants damage
+from a relic too); what follows is the first thought, kept for its list. **The items are effects, never a stat**: the
+run cards already are the stats (Damage, Fire Rate, Armor and the rest,
 with rarity), and a stat item would be a fourth card (the rule on distinct mechanics). Each adds into the one passive
 sum (`TPassive`, the server's `Utils/passives`) where it can, and is measured with `tools/lune/run.luau`. A first list,
 each on a system the game has:
@@ -286,7 +501,7 @@ first idea, judged on the renders.
 | Chest | Its model (first idea) | Items at | From |
 | --- | --- | --- | --- |
 | Wooden (free) | a plain wooden box, iron bands | Common | the Supply Crate, rare kill drops |
-| Rare | iron-bound, a padlock, violet trim | Rare | events done well (Kill Quota, Hold the Zone, Nest) |
+| Rare | iron-bound, a padlock, violet trim | Rare | events done well (Kill Quota, Nest), the Crystal Siege's steps |
 | Epic | bigger, crystals set in it, pink light at the seams | Epic | elites, shrines, the treasure bodies, the Cursed Totem (its Gold prize until then) |
 | Legendary | 1.5x, gold, crowned lid, glowing from inside | Legendary | bosses |
 
@@ -304,6 +519,13 @@ first idea, judged on the renders.
   the Cursed Totem's bone, the seam between lid and body alight all the way round, a cluster of three crystals on each
   end arch, bone ribs and spikes over the lid, a claw out of each foot, and for its lock the game's horned skull with
   a crystal alight in each socket. Rose velvet in its lid, six Gems more than the Wooden Chest's heap.
+- **The Legendary chest's model is in Blockbench, round 2, not uploaded** (2026-12-11:
+  `Assets/models/Events/LegendaryChest`, Models.md section 83): the same box at 1.7 on the same six bones and poses,
+  every frame in gold on royal blue enamel (the Gems' colour: it is made of what it pays). Its lid is a crown: a blue
+  cap quartered by gold, a crown holding a great Gem where the strap and the ridge cross, a fleur of three blades on
+  each end arch, small Gems set round its band. Its lock is a sun of gold with the keyhole alight in its middle. Blue
+  velvet in its lid with the sun's beams worked on it in gold, nine Gems more than the Wooden Chest's heap. 1,779
+  triangles after a pass for faces that showed a strip and did nothing (round 1 was 1,959).
 - **Four models, each with a lid that opens** (the stud style, Models.md; a placed prop, so its glow is free of the
   avatar rules). The level road's chests (PlanLevels.md section 5, a lobby system of skins) can use the same four.
 - **Opening never stops the game** (section 1) **and has no reveal** (section 1, 2026-12-10): a held prompt
@@ -314,6 +536,18 @@ first idea, judged on the renders.
   a sink for the Gold that outlasts the gun ladder (19,400 by wave 30, Balance.md section 9).
 - **No Robux buys a chest or its odds**, so Roblox's paid random items rules do not apply; if Gems ever buy chest luck,
   they do (PlanLevels.md, "Paid random items").
+
+**Built 2026-12-12: chests on the map and the bosses'** (the user's: SAMM's chests that turn up round the map, stand
+a while and cost money, in a big stream of light to find them by; and "make the bosses spawn a chest for each player
+depending on their contribution just like the chests of the crystal siege"; Architecture.md, ChestsService). A chest
+for sale (the Wooden, a Rare one in seven) comes every 30 to 50 s from wave 3, stands 75 s and sinks unbought; its
+price is 1.5 waves of a player's Gold, each player's own, 12% dearer for every chest they opened, so it competes with
+the abilities' climbing casts for the Gold past the gun ladder. A boss leaves each player a chest round where it fell,
+its grade by their share of its damage against a fair one (solo, the Legendary), only theirs to open, opening itself
+after 45 s. The Epic and Legendary come only from events and bosses. Its rarity is never written on a screen (the
+user: the model, light and sounds tell it, and the player learns it). Open: a playtest of the prices, how many stand at
+once, the boss grades in a squad, and a sound round. The Merchant (event 15) overlaps the chest for sale: dropped or
+folded into it when it comes up.
 
 **Open**: effect items or plain stats (effects recommended); the four chests or a Mythic boss chest as a fifth (the
 rarity colours go to red); how many items each chest gives; the models first or the items first.

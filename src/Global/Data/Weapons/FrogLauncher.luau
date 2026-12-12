@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Frog Launcher",
 	Enabled = true,
 	ModelName = "FrogLauncher",
+	Icon = EIcons.WeaponFrogLauncher,
 	Rarity = "Mythic",
 	Tier = 2,
 	-- Its worth in the tier's order, over the Dice Cup, its Gems twin: the Mandrake bundle is the only way to it.

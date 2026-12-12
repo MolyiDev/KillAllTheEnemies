@@ -232,7 +232,7 @@ end
 -- The doll of `source`, parked out of sight: every part anchored and out of every query. A copied avatar keeps its
 -- parts' own Material and Reflectance: the engine paints the face and the clothes onto a body through its Humanoid
 -- only while the parts are as the avatar loaded them, and a head repainted shows its face's texture black. It is the
--- avatar alone, as on the Decoy's card (AbilityPicture.Doll).
+-- avatar alone, its worn pieces stripped.
 local function buildDoll(source: Model?): TDoll
 	local copy = if source then copyCharacter(source) else nil
 	if copy then equipmentPieces.Strip(copy) end

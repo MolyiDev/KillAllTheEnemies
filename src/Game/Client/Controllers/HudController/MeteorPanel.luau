@@ -1,4 +1,4 @@
--- The meteor shower's panel (MeteorController.Bar, fed by HudController's syncMeteor): up for the whole shower
+-- The meteor shower's panel (EventsController.Meteor.Bar, fed by HudController's syncMeteor): up for the whole shower
 -- (EventPanel), as the treasure hunt's is. The meteor streaks into its corner, and every meteor that comes down after
 -- thumps the panel and its count. Its row holds a crystal for each one the shower brings: a silhouette while it is
 -- still in the sky, punched in lit as it comes up, beating faster and faster over its fuse (drawn under it, running
@@ -21,7 +21,8 @@ local Progress = Motion.Progress
 local Lerp = Motion.Lerp
 local Shared = EventPanel.Layout
 
--- How a crystal's place stands: MeteorController.ESlot, not required here so the HUD's story builds this offline.
+-- How a crystal's place stands: EventsController.Meteor.ESlot, not required here so the HUD's story builds this
+-- offline.
 local ESlot = table.freeze({
 	Sky = 0,
 	Standing = 1,
@@ -116,7 +117,7 @@ local FUSE_BACK = Color3.fromRGB(40, 32, 66)
 
 local MeteorPanel = {}
 
--- How many crystals it has room for (EventsService/Meteor's CRYSTALS_MOST).
+-- How many crystals it has room for (EventsService/Kinds/Meteor's CRYSTALS_MOST).
 MeteorPanel.SLOTS = 6
 -- The fuse is written in this many steps (whole px of its bar).
 MeteorPanel.FUSE_STEPS = Layout.FUSE_WIDTH
@@ -432,7 +433,7 @@ function MeteorPanel.Build(
 		Name = "MeteorPanel",
 		BarBottom = barBottom,
 		ClearOfSquare = clearOfSquare,
-		Picture = EIcons.Meteor,
+		Picture = EIcons.MeteorShower,
 		Title = "METEOR SHOWER",
 		Accent = accent,
 		Word = function()
@@ -461,7 +462,8 @@ function MeteorPanel.Build(
 		FlashColor = function()
 			return if shower.LostAt() > shower.MinedAt() then HURRY else Palette.Gold
 		end,
-		Children = { ghosts, crystals, incomingColumn, goldColumn },
+		Children = { ghosts, crystals },
+		Columns = { incomingColumn, goldColumn },
 	}, clocks)
 end
 

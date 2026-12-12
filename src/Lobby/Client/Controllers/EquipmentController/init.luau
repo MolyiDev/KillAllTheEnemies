@@ -266,8 +266,17 @@ local function show(dress: TDress, kind: TKind, slot: string, lookId: number, is
 end
 
 -- Wears `dress` as change `kind` (show), the look it replaces kept for UNDO. `isDone` false is a drag's step: shown,
--- not sent, the history taking the look the drag started from once it ends.
+-- not sent, the history taking the look the drag started from once it ends. A look it no longer draws forgets its
+-- paint, as the server's save does (EquipmentCore.Wear): put on again, it comes in its own colours.
 local function wear(dress: TDress, kind: TKind, slot: string, lookId: number, isDone: boolean?)
+	local drawn: { [number]: true } = {}
+	for _, look in EquipmentCore.DressLooks(dress) do
+		drawn[look.Id] = true
+	end
+	for paintedId in dress.Paints do
+		if not drawn[paintedId] then dress.Paints[paintedId] = nil end
+	end
+
 	if not dragFrom then dragFrom = state.Dress() end
 	local isFinal = isDone ~= false
 	if isFinal then

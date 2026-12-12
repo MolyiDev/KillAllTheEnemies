@@ -26,6 +26,8 @@ export type TLook = {
 	Rarity: TData.TRarity,
 	-- "" for an aura or a movement, which have no model of their own (TCosmetic.Picture is the card's).
 	ModelName: string,
+	-- Its render (TEquipment.Icon, TCosmetic.Icon), what a card draws: nil for an aura or a movement with no prop.
+	Icon: string?,
 	-- The piece it is the look of, or the cosmetic it is: one of the two.
 	Piece: TEquipment?,
 	Cosmetic: TData.TCosmetic?,
@@ -159,6 +161,7 @@ for _, item in DataCore.Equipment.Every do
 		Place = PLACE_OF_PIECE[item.Slot],
 		Rarity = item.Rarity,
 		ModelName = item.ModelName,
+		Icon = item.Icon,
 		Piece = item,
 	})
 	EquipmentCore.LookById[look.Id] = look
@@ -183,6 +186,7 @@ for _, cosmetic in DataCore.Cosmetics.Every do
 		Place = cosmetic.Place,
 		Rarity = cosmetic.Rarity,
 		ModelName = cosmetic.ModelName or "",
+		Icon = cosmetic.Icon,
 		Cosmetic = cosmetic,
 	})
 	EquipmentCore.LookById[look.Id] = look
@@ -555,6 +559,26 @@ function EquipmentCore.UnpackDress(bytes: { number }, at: number): (TDress, numb
 	return dress, at
 end
 
+-- Drops the paint of every look `save` no longer draws (Wear's rule, for a change made without a dress: a piece
+-- equipped where its look follows it). Returns whether any went.
+function EquipmentCore.ForgetUndrawn(save: TSave): boolean
+	local colors = save.Colors
+	if not colors then return false end
+	local drawn: { [string]: true } = {}
+	for _, look in EquipmentCore.DrawnList(EquipmentCore.DrawnOf(save)) do
+		drawn[look.Name] = true
+	end
+
+	local isForgotten = false
+	for name in colors do
+		if drawn[name] then continue end
+		colors[name] = nil
+		isForgotten = true
+	end
+	if not next(colors) then save.Colors = nil end
+	return isForgotten
+end
+
 -- What `save` draws as a dress: each slot's look (LookIn, a followed piece's too) and how each is painted and moved.
 function EquipmentCore.DressOf(save: TSave): TDress
 	local dress: TDress = { Slots = {}, Paints = {}, Adjusts = {} }
@@ -601,7 +625,8 @@ function EquipmentCore.CanWear(save: TSave, dress: TDress, hasPass: boolean): bo
 end
 
 -- Writes `dress` into `save` (checked first: CanWear): every slot set by hand from now on, and each look it draws
--- painted and moved as it says (its own colours and its rest kept as no entry).
+-- painted and moved as it says (its own colours and its rest kept as no entry). Its paints are the only ones kept: a
+-- look taken off forgets its colours (ForgetUndrawn), so only a worn look's card is ever drawn painted, live.
 function EquipmentCore.Wear(save: TSave, dress: TDress)
 	local names = {}
 	for _, slot in EquipmentCore.LOOK_SLOTS do
@@ -610,14 +635,10 @@ function EquipmentCore.Wear(save: TSave, dress: TDress)
 	end
 	save.Looks = names
 
-	local colors = save.Colors or {}
-	for lookId, paints in dress.Paints do
-		local look = EquipmentCore.LookById[lookId]
-		if not look then continue end
-		if ColorsCore.IsAllOwn(paints) then
-			colors[look.Name] = nil
-			continue
-		end
+	local colors = {}
+	for _, look in EquipmentCore.DressLooks(dress) do
+		local paints = dress.Paints[look.Id]
+		if not paints or ColorsCore.IsAllOwn(paints) then continue end
 		local codes = table.create(#paints)
 		for index, paint in paints do
 			codes[index] = ColorsCore.Encode(paint)

@@ -14,6 +14,7 @@ return table.freeze({
 	CursedTotem = 11,
 	DirtMound = 12,
 	MeteorCrystal = 13,
+	CrusherButton = 20,
 	TRex = 101,
 	SpiderQueen = 102,
 })

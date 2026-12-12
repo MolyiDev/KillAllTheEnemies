@@ -10,7 +10,7 @@ local data: TData.TUpgrade = {
 	Enabled = true,
 	Icon = EIcons.UpgradeArmor,
 	Value = 0.06,
-	MaxLevel = 5,
+	MaxLevel = 2,
 	Description = "Take %d%% less damage",
 	PercentScale = 100,
 }

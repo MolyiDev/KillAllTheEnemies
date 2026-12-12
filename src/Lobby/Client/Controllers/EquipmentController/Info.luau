@@ -247,12 +247,12 @@ local function preview(state: Types.TEquipmentState, item: () -> any, sway: () -
 			Tint = function()
 				return if isOwned() then Palette.White else Parts.LOCKED_TINT
 			end,
-			-- Its own look's (a piece's Id is its look's), painted as it is saved.
+			-- Its own look's (a piece's Id is its look's), painted as it is worn.
 			Paint = Parts.PaintOf(function()
 				local current = item()
 				return if current then current.Id else 0
 			end, function(lookId: number)
-				return state.SavedPaints()[lookId]
+				return state.Saved().Paints[lookId]
 			end),
 			Yaw = function()
 				return Timing.SWAY_DEG * math.sin(2 * math.pi * sway() / Timing.SWAY)

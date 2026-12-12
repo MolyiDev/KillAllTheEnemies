@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Minigun",
 	Enabled = true,
 	ModelName = "4",
+	Icon = EIcons.WeaponStarterSmg,
 	Rarity = "Common",
 	Tier = 4,
 	Price = 0,
@@ -36,6 +38,7 @@ local data: TData.TGun = {
 		{
 			Name = "Stylized",
 			ModelName = "HeavyMinigun",
+			Icon = EIcons.WeaponHeavyMinigun,
 			Hands = { Right = Vector2.new(0.054, 0.767), Left = Vector2.new(0.245, 0.888) },
 			Barrel = 0.52,
 			-- Its barrels' ring is smaller and its feeder's outer face further in (HeavyMinigun/roblox/bake.json,

@@ -10,6 +10,7 @@ local AbilityService = require(ServerScriptService.GlobalServer.Services.Ability
 local BossIntroService = require(script.Parent.BossIntroService)
 local BossService = require(script.Parent.BossService)
 local CharacterService = require(script.Parent.CharacterService)
+local ChestsService = require(script.Parent.ChestsService)
 local DebuffsService = require(script.Parent.DebuffsService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -17,6 +18,7 @@ local EventsService = require(script.Parent.EventsService)
 local MatchService = require(script.Parent.MatchService)
 local NavService = require(script.Parent.NavService)
 local QuestProgressService = require(script.Parent.QuestProgressService)
+local RelicsService = require(script.Parent.RelicsService)
 local RestService = require(script.Parent.RestService)
 local RoundService = require(script.Parent.RoundService)
 local TimeService = require(script.Parent.TimeService)
@@ -25,10 +27,11 @@ local WeaponService = require(script.Parent.WeaponService)
 local navDebug = require(script.Parent.Parent.Utils.navDebug)
 local passives = require(script.Parent.Parent.Utils.passives)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
-local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
+local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -39,6 +42,7 @@ local getCharacterEntityFromPlayer =
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
+local ERelicsIds = require(ReplicatedStorage.Types.Enums.Data.ERelicsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -52,6 +56,65 @@ local SPAWN_SPREAD_STUDS = 12
 local RANDOM_SPAWN_TRIES = 40
 local NAV_DEFAULT_RADIUS = 24
 local NAV_MAX_RADIUS = 60
+-- The console's word for each event: its kind (EventsService's Kinds), the variant picked (Treasure: the enemy's data
+-- id), and what the console says when it came or why it might not have.
+local EVENT_WORDS: { [string]: { Kind: string, Choice: number?, Came: string, Refused: string } } = {
+	gold = {
+		Kind = "Treasure",
+		Choice = EEnemiesIds.GoldZombie,
+		Came = "Gold Enemy on.",
+		Refused = "an event is running, the arena is full, or nobody is standing.",
+	},
+	gem = {
+		Kind = "Treasure",
+		Choice = EEnemiesIds.GemZombie,
+		Came = "Gem Enemy on.",
+		Refused = "an event is running, the arena is full, or nobody is standing.",
+	},
+	totem = {
+		Kind = "Totem",
+		Came = "Cursed Totem falling.",
+		Refused = "an event is running, nobody is standing, or no floor was found.",
+	},
+	hunt = {
+		Kind = "Hunt",
+		Came = "Treasure hunt on.",
+		Refused = "an event is running, nobody is standing, or too little floor was found.",
+	},
+	meteor = {
+		Kind = "Meteor",
+		Came = "Meteor shower on.",
+		Refused = "an event is running, or nobody is standing.",
+	},
+	siege = {
+		Kind = "Siege",
+		Came = "Crystal Siege falling.",
+		Refused = "an event or the upgrade pod is out (or due), nobody stands, the map is still being scanned for open "
+			.. "floor (try again in a moment), or no open spot is free.",
+	},
+	drill = {
+		Kind = "Drill",
+		Came = "Gem Drill falling.",
+		Refused = "an event or the upgrade pod is out (or due), nobody stands, or no floor was found.",
+	},
+	-- Its Choice lets it come for one player alone (a wave's needs two standing), so it can be tested solo.
+	potato = {
+		Kind = "Potato",
+		Choice = 1,
+		Came = "Hot Potato falling.",
+		Refused = "an event or the upgrade pod is out (or due), or nobody stands.",
+	},
+	boulder = {
+		Kind = "Boulder",
+		Came = "Boulder heaving up.",
+		Refused = "an event or the upgrade pod is out (or due), nobody stands, or no open floor was found.",
+	},
+	crusher = {
+		Kind = "Crusher",
+		Came = "Crusher falling.",
+		Refused = "an event or the upgrade pod is out (or due), nobody stands, or no open floor was found.",
+	},
+}
 
 local function getContextPlayer(): Player?
 	return (Conch.get_command_context() :: any).executor.player
@@ -391,53 +454,73 @@ end
 
 -- Any of the run's events now, as a wave brings it (EventsService): one command for them all, the kind named. A Gold or
 -- Gem Zombie near the party with its loot for the wave, the Cursed Totem warned on the floor near it, the treasure
--- hunt's mounds rising round it, or the meteor shower falling on it.
+-- hunt's mounds rising round it, the meteor shower falling on it, the Gem Drill dropped near it, the Crusher, or the
+-- Boulder Run.
 local function registerEvent()
 	Conch.register("event", {
 		permissions = { PERMISSION_DEV },
-		description = "Start one of the run's events now, as a wave brings it: gold, gem, totem, hunt or meteor.",
+		description = "Start one of the run's events now, as a wave brings it: gold, gem, totem, hunt, meteor, drill, potato, crusher, boulder or siege; clear ends the one running.",
 		arguments = function()
-			return CommandTypes.eventKind("kind", "gold, gem, totem, hunt or meteor.")
+			return CommandTypes.eventKind(
+				"kind",
+				"gold, gem, totem, hunt, meteor, drill, potato, crusher, boulder or siege; clear ends the one running."
+			)
 		end,
-		callback = function(kind: string)
-			if kind == "meteor" then
-				if not EventsService.StartMeteor() then
-					Conch.log("error", "None came: an event is running, or nobody is standing.")
-					return
-				end
-				Conch.log("normal", "Meteor shower on.")
+		callback = function(word: string)
+			if word == "clear" then
+				local cleared = EventsService.Clear()
+				Conch.log("normal", if cleared then `{cleared} event ended.` else "No event was running.")
+				return
+			end
+			local event = EVENT_WORDS[word]
+			if not event then return end
+			local isStarted, why = EventsService.Start(event.Kind, event.Choice)
+			if not isStarted then
+				Conch.log("error", `None came: {why or event.Refused}`)
 				return
 			end
 
-			if kind == "hunt" then
-				if not EventsService.StartHunt() then
-					Conch.log(
-						"error",
-						"None came: an event is running, nobody is standing, or too little floor was found."
-					)
-					return
-				end
-				Conch.log("normal", "Treasure hunt on.")
+			Conch.log("normal", event.Came)
+		end,
+	})
+end
+
+local function registerSiege()
+	Conch.register("siege", {
+		permissions = { PERMISSION_DEV },
+		description = "Give yourself this many souls in the Crystal Siege standing and end it now as held: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary.",
+		arguments = function()
+			return args.number("souls", "Your souls (12 Wooden, 28 Rare, 50 Epic, 80 Legendary).")
+		end,
+		callback = function(souls: number)
+			local player = getContextPlayer()
+			if not player then return end
+			if not EventsService.WinSiege(player, math.max(math.floor(souls), 0)) then
+				Conch.log("error", "No Crystal Siege is standing (event siege brings one).")
 				return
 			end
+			Conch.log("normal", `Crystal Siege held with {math.floor(souls)} souls.`)
+		end,
+	})
+end
 
-			if kind == "totem" then
-				if not EventsService.StartTotem() then
-					Conch.log("error", "None came: an event is running, nobody is standing, or no floor was found.")
-					return
-				end
-				Conch.log("normal", "Cursed Totem falling.")
+local function registerChest()
+	Conch.register("chest", {
+		permissions = { PERMISSION_DEV },
+		description = "Put a chest for sale on the map now (1 Wooden, 2 Rare, 3 Epic, 4 Legendary; none rolls it), in front of you or somewhere on the map.",
+		arguments = function()
+			return args.optional(args.number("grade", "1 Wooden, 2 Rare, 3 Epic, 4 Legendary (default: rolled).")),
+				args.optional(args.boolean("here", "In front of you instead of somewhere on the map."))
+		end,
+		callback = function(grade: number?, isHere: boolean?)
+			local player = getContextPlayer()
+			if not player then return end
+			local picked = if grade then math.clamp(math.floor(grade), 1, 4) else nil
+			if not ChestsService.Place(picked, if isHere then player else nil) then
+				Conch.log("error", "No floor was found for a chest (or you are down).")
 				return
 			end
-
-			local dataId = if kind == "gem" then EEnemiesIds.GemZombie else EEnemiesIds.GoldZombie
-			local enemyData = DataCore.Enemies.ById[dataId]
-			if not enemyData or not EventsService.StartTreasure(enemyData) then
-				Conch.log("error", "None came: an event is running, the arena is full, or nobody is standing.")
-				return
-			end
-
-			Conch.log("normal", `{enemyData.Name} on.`)
+			Conch.log("normal", "Chest placed.")
 		end,
 	})
 end
@@ -555,6 +638,21 @@ end
 
 -- A hand of upgrade cards without clearing a wave, for seeing the pick: the upgrade pod is called for it at once (or
 -- takes it if one is open). Only during a run.
+-- The upgrade pod out or due cleared at once (its hands picked at random, as its time running out does), so an event
+-- that cannot share the match with it can be started.
+local function registerPod()
+	Conch.register("pod", {
+		permissions = { PERMISSION_DEV },
+		description = "Clear the upgrade pod: pick the hands on it at random, send it off, and call no pod due.",
+		arguments = function()
+			return args.literal("clear")
+		end,
+		callback = function()
+			Conch.log("normal", if UpgradesService.PickAll() then "Upgrade pod cleared." else "No pod was out or due.")
+		end,
+	})
+end
+
 local function registerUpgrade()
 	Conch.register("upgrade", {
 		permissions = { PERMISSION_DEV },
@@ -563,8 +661,92 @@ local function registerUpgrade()
 		callback = function()
 			local player = getContextPlayer()
 			if not player then return end
-			UpgradesService.Grant(player, 0)
+			UpgradesService.Grant(player, 1)
 			Conch.log("normal", "A hand of upgrades is owed: the upgrade pod is on its way (or holds it, if open).")
+		end,
+	})
+end
+
+-- Relics given, taken or cleared by hand (PlanRelics.md), each given one flying out over its player as a found one does,
+-- so its show is seen. `random` rolls one as the treasure hunt's chest does.
+local function registerRelic()
+	Conch.register("relic", {
+		permissions = { PERMISSION_DEV },
+		description = "Give, take or clear run relics.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Give copies of a relic (or a random one, as the hunt's chest rolls)",
+					arguments = {
+						args.literal("give"),
+						CommandTypes.relicOrRandom("name", "The relic, or random."),
+						args.optional(args.number("copies", "How many copies (default 1).")),
+						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+					},
+				},
+				{
+					description = "Take every copy of a relic",
+					arguments = {
+						args.literal("take"),
+						CommandTypes.relicName("name", "The relic."),
+						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+					},
+				},
+				{
+					description = "Take every relic",
+					arguments = {
+						args.literal("clear"),
+						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+					},
+				},
+			})
+		end,
+		callback = function(action: string, nameOrWho: string?, copiesOrWho: any?, who: string?)
+			if action == "clear" then
+				local targets = getTargets(nameOrWho)
+				for _, player in targets do
+					for _, relic in DataCore.Relics.Every do
+						RelicsService.Take(player, relic)
+					end
+				end
+				Conch.log("normal", `Cleared the relics of {#targets} player(s).`)
+				return
+			end
+
+			local isRandom = nameOrWho == "random"
+			local relicId = if isRandom then nil else getIdByName(ERelicsIds, nameOrWho :: string)
+			local named = if relicId then DataCore.Relics.ById[relicId] else nil
+			if not isRandom and not named then
+				Conch.log("error", `Unknown relic: {nameOrWho}`)
+				return
+			end
+			if action == "take" then
+				local targets = getTargets(if type(copiesOrWho) == "string" then copiesOrWho else nil)
+				for _, player in targets do
+					RelicsService.Take(player, named :: TData.TRelic)
+				end
+				Conch.log("normal", `Took {nameOrWho} from {#targets} player(s).`)
+				return
+			end
+
+			local copies = math.clamp(math.floor(if type(copiesOrWho) == "number" then copiesOrWho else 1), 1, 50)
+			local targets = getTargets(who)
+			local given = 0
+			for _, player in targets do
+				local characterEntity = getCharacterEntityFromPlayer(player)
+				local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
+				local from = if root then root.Position + Vector3.new(0, 4, 0) else nil
+				for _ = 1, copies do
+					local relic = if named
+						then if RelicsService.Grant(player, named, RelicsCore.HOW.Console, from) then named else nil
+						else RelicsService.GrantRolled(player, RelicsCore.HUNT_ODDS, RelicsCore.HOW.Console, from)
+					if relic then
+						given += 1
+					end
+				end
+			end
+
+			Conch.log("normal", `Gave {given} relic(s) to {#targets} player(s).`)
 		end,
 	})
 end
@@ -911,10 +1093,14 @@ CommandsService.OnStart = function()
 	registerGold()
 	registerGoldPack()
 	registerEvent()
+	registerSiege()
+	registerChest()
 	registerUlt()
 	registerGod()
 	registerHeal()
 	registerUpgrade()
+	registerPod()
+	registerRelic()
 	registerStat()
 	registerQuest()
 	registerKill()

@@ -13,6 +13,7 @@ local Corpses = require(script.Parent.Parent.Corpses)
 local Doomed = require(script.Parent.Parent.Doomed)
 local Field = require(script.Parent.Parent.Field)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
@@ -162,10 +163,12 @@ local function findPrey(hand: THand, origin: Vector3, seconds: number): Vector3?
 	local bossDistance2 = math.huge
 	local count = 0
 
+	local shelter = if domes.IsAny() then domes.Around(origin) else nil
 	field.Bodies(origin, ability.Range, candidates)
 	for _, body in candidates do
 		local position = field.Feet(body)
 		if not position or not field.IsLiving(body) then continue end
+		if shelter and not domes.Holds(shelter, position) then continue end
 		if field.IsBoss(body) then
 			local distance2 = flatDistance2(position, here)
 			if distance2 < bossDistance2 then
@@ -357,6 +360,13 @@ local function travel(hand: THand, root: BasePart, now: number, dt: number)
 	local speed = (ability.Speed or 0) * pace
 	local reach = reachOf(hand, pace)
 	local at, way = LichCore.GraspSteer(hand.At, hand.Way, prey, reach, speed * dt, math.rad(GraspTune.TURN_DEG) * dt)
+	local shelter = if domes.IsAny() then domes.Around(root.Position) else nil
+	if shelter and not domes.Holds(shelter, at) then
+		hand.At = onFloor(domes.ClipTo(shelter, hand.At, at, 0.5) :: any + Vector3.yAxis)
+		hand.Way = way
+		bringDown(hand, now, 0)
+		return
+	end
 	hand.At = onFloor(at + Vector3.yAxis)
 	hand.Way = way
 	plough(hand)

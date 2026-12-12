@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Double Axe",
 	Enabled = true,
 	ModelName = "DoubleAxe",
+	Icon = EIcons.WeaponDoubleAxe,
 	Rarity = "Mythic",
 	Tier = 4,
 	-- Its worth in the tier's order: the Minotaur bundle is the only way to get it (PlanEquipment.md section 6).

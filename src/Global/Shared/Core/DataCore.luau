@@ -56,5 +56,7 @@ DataCore.Upgrades = collect(ReplicatedStorage.Data.Upgrades, true) :: TCollectio
 DataCore.Equipment = collect(ReplicatedStorage.Data.Equipment, true) :: TCollection<TData.TEquipment>
 DataCore.Cosmetics = collect(ReplicatedStorage.Data.Cosmetics, true) :: TCollection<TData.TCosmetic>
 DataCore.Potions = collect(ReplicatedStorage.Data.Potions, true) :: TCollection<TData.TPotion>
+DataCore.Events = collect(ReplicatedStorage.Data.Events, true) :: TCollection<TData.TEvent>
+DataCore.Relics = collect(ReplicatedStorage.Data.Relics, true) :: TCollection<TData.TRelic>
 
 return table.freeze(DataCore)

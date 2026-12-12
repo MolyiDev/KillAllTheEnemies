@@ -31,6 +31,14 @@ local SWAPS = {
 	[Icons.Pictures.AuraLichWhite.Image] = RENDERED .. "Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = RENDERED .. "Pictures9.png",
 	[Icons.Pictures.MeteorCrystal.Image] = RENDERED .. "Pictures10.png",
+	[Icons.Pictures.RelicGolemPebble.Image] = RENDERED .. "Pictures11.png",
+	[Icons.Pictures.RelicHuntersTally.Image] = RENDERED .. "Pictures12.png",
+	[Icons.Pictures.WeaponBoombox.Image] = RENDERED .. "Pictures13.png",
+	[Icons.Pictures.WeaponLaserCannon.Image] = RENDERED .. "Pictures14.png",
+	[Icons.Pictures.WeaponUmp45.Image] = RENDERED .. "Pictures15.png",
+	[Icons.Pictures.PassiveSceneStoneHeart.Image] = RENDERED .. "Pictures16.png",
+	[Icons.Pictures.EnemySlammerSilhouette.Image] = RENDERED .. "Pictures17.png",
+	[Icons.Pictures.LookWitchHat.Image] = RENDERED .. "Pictures18.png",
 }
 local MOMENT_AT = 0.2
 -- The phone the story stands for, in its own px, and its jump button (TouchJump, a short side of 500 or less).

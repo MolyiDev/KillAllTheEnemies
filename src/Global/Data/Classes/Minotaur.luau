@@ -22,6 +22,7 @@ local data: TData.TClass = {
 		Description = "Shove aside every monster you walk into.",
 		Icon = EIcons.PassiveHorns,
 		Kind = "Horns",
+		Scene = EIcons.PassiveSceneHorns,
 	},
 	Looks = { "Horns", "Bull Tail" },
 	BodySize = 1.12,

@@ -1,0 +1,33 @@
+import "../Types/Player.blink"
+import "../Types/Vec.blink"
+
+-- The run's chests that are no event's (Game/Server/Services/ChestsService, PlanEvents.md section 12): bought on the
+-- map with run Gold, or a boss's left to each player by their share of its damage.
+
+-- To everybody (and to a player who comes in, each still shut): chest (id) of (grade: 1 the Wooden up to 4 the
+-- Legendary) came on (wave: its price is ChestsCore.Price of it), whose (owner: a boss's chest, only theirs to open; nil
+-- for one to buy), standing at (feet) turned (yaw, rad), with (game seconds) left before it sinks or opens itself, and
+-- whether it comes up now (false: already standing, drawn at rest and silently).
+event ChestPlaced {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, u8, u16, Player.Type?, Vec.Type, f32, f32, boolean)
+}
+
+-- To everybody: chest (id) is opened by (who), popping in (game seconds); (their chests opened this run, this one with
+-- them: their next prices), and the (Gold) and (Gems) it throws them as it pops, already credited.
+event ChestOpened {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u16, Player.Type, f32, u8, u16, u16)
+}
+
+-- To everybody: chest (id) sinks away unopened (its time up, or the run over).
+event ChestGone {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u16
+}

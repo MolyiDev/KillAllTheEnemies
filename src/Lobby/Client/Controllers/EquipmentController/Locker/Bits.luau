@@ -10,12 +10,10 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
-local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
--- By the PlayerScripts path: it reaches GraphicsQualityController (fxBudget), which a second copy would register twice.
-local witchFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.witchFx)
+-- By the PlayerScripts path: a second copy of a controller would register twice.
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Parts = require(script.Parent.Parent.Parts)
@@ -123,10 +121,6 @@ local Field = table.freeze({
 -- What the pad's Y sends home on the field it is on (Bits.ResetPicked), by the field's box.
 local fieldResets: { [Instance]: () -> () } = setmetatable({}, { __mode = "k" }) :: any
 
--- A movement's prop shown on its card in place of a model of its own (Broom Ride's broom: rideFx's model).
-local PROPS = table.freeze({ BroomRide = "Broom" })
-local propPictures: { [string]: any } = {}
-
 function Bits.Label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
 		BackgroundTransparency = 1,
@@ -186,18 +180,6 @@ local function nonePicture(box: number, transparency: () -> number): Frame
 	})
 end
 
--- A movement's prop model's picture (PROPS), made once.
-local function propPicture(movement: string): any
-	local name = PROPS[movement]
-	if not name then return nil end
-	local cached = propPictures[name]
-	if cached ~= nil then return cached or nil end
-	local model = witchFx.Model(name)
-	local picture = if model then GunPicture.FromModel(model:Clone(), 200, 14) else false
-	propPictures[name] = picture
-	return picture or nil
-end
-
 -- The look whose model draws `look` on a card: a movement's brought look (Wing Flight's wings), else itself.
 local function shownLook(look: EquipmentCore.TLook): EquipmentCore.TLook
 	local brings = if look.Cosmetic then look.Cosmetic.Brings else nil
@@ -205,8 +187,8 @@ local function shownLook(look: EquipmentCore.TLook): EquipmentCore.TLook
 end
 
 -- The picture of look `lookId` (a source; 0 is NONE, or `noneWord` WALK's mark), `box` px, in `paints` (a source of
--- its paints, nil for its own colours), dimmed while `isLocked`. A model's look is its model (Parts.Picture), a
--- movement its prop or its brought look or its mark.
+-- its paints, nil for its own colours), dimmed while `isLocked`. A look is its render, or painted its model
+-- (Parts.Picture); a movement its prop's render (the broom), its brought look's or its mark.
 function Bits.Picture(
 	lookId: () -> number,
 	box: number,
@@ -215,7 +197,7 @@ function Bits.Picture(
 	transparency: (() -> number)?,
 	noneWord: string?
 ): Frame
-	-- Only MOVEMENT (whose NONE is WALK) draws props and marks: every other card would carry an empty viewport.
+	-- Only MOVEMENT (whose NONE is WALK) draws marks.
 	local isMovement = noneWord == "WALK"
 	local locked = isLocked or function()
 		return false
@@ -239,8 +221,11 @@ function Bits.Picture(
 	end)
 	local modelId = function(): number
 		local current = look()
-		if not current or (movement() and not (current.Cosmetic and current.Cosmetic.Brings)) then return 0 end
-		return shownLook(current).Id
+		if not current then return 0 end
+		local shown = shownLook(current)
+		-- A movement with no prop or look to show (the glide) is its mark.
+		if movement() and not shown.Icon then return 0 end
+		return shown.Id
 	end
 
 	return create("Frame")({
@@ -267,44 +252,27 @@ function Bits.Picture(
 				return modelId() ~= 0
 			end,
 		}),
-		-- A movement's prop or its mark (MOVEMENT's cards and slot only), or NONE's ring.
+		-- A movement's mark (MOVEMENT's cards and slot only), or NONE's ring.
 		if isMovement
-			then {
-				GunPicture.Build(function()
-					local current = movement()
-					return if current then propPicture(current) else nil
-				end, { Tint = tint, Transparency = alpha }, {
-					Name = "Prop",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromScale(1, 1),
-					Visible = function()
-						local current = movement()
-						return current ~= nil and PROPS[current] ~= nil
-					end,
-				}),
-				Components.Picture(function()
+			then Components.Picture(function()
+				local current = look()
+				local cosmetic = if current then current.Cosmetic else nil
+				return if cosmetic and cosmetic.Picture then cosmetic.Picture else EIcons.Player
+			end, {
+				Name = "Mark",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = UDim2.fromScale(0.8, 0.8),
+				ImageColor3 = tint,
+				ImageTransparency = alpha,
+				Visible = function()
 					local current = look()
-					local cosmetic = if current then current.Cosmetic else nil
-					return if cosmetic and cosmetic.Picture then cosmetic.Picture else EIcons.Player
-				end, {
-					Name = "Mark",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = UDim2.fromScale(0.8, 0.8),
-					ImageColor3 = tint,
-					ImageTransparency = alpha,
-					Visible = function()
-						local current = look()
-						-- WALK, the movement with no look: the player's mark.
-						if not current then return true end
-						local name = movement()
-						local cosmetic = current.Cosmetic
-						return name ~= nil and not PROPS[name] and not (cosmetic and cosmetic.Brings)
-					end,
-					ZIndex = 5,
-				}),
-			}
+					-- WALK, the movement with no look: the player's mark.
+					if not current then return true end
+					return movement() ~= nil and not shownLook(current).Icon
+				end,
+				ZIndex = 5,
+			})
 			else create("Frame")({
 				Name = "NoneBox",
 				BackgroundTransparency = 1,

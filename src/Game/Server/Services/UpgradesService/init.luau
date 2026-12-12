@@ -1,16 +1,18 @@
--- The run upgrades: every wave's worth of kills (RoundService.OnRoundKilled) owes each player a hand of three cards
--- (UpgradesCore.Deal), one of which they keep for the run, and every few waves (UpgradesCore.WAVES_PER_POD) a pod lands
--- among the players with every hand owed (Pod: where, and its landing's blast). As its power comes on it raises a dome
--- (UpgradesCore.POD_DOME_RADIUS, GlobalShared/Utils/domes) that no monster comes into and whose inside is out of the
--- fight both ways, so a pick costs fight time and never health. The game never stops for it: a player walks to a face
--- of it and holds its prompt, a hand at a time; picked within its first seconds (while it is hot) every
+-- The run upgrades: every few waves' worth of kills (RoundService.OnRoundKilled, UpgradesCore.WAVES_PER_POD) owes each
+-- player a few hands of three cards (UpgradesCore.HANDS_PER_POD, UpgradesCore.Deal), one card of each kept for the run,
+-- and a pod lands among the players with every hand owed (Pod: where, and its landing's blast). As its power comes on
+-- it raises a dome (UpgradesCore.POD_DOME_RADIUS, GlobalShared/Utils/domes) that no monster comes into and whose inside
+-- is out of the fight both ways, so a pick costs fight time and never health. The game never stops for it: a player
+-- walks to a face of it and holds its prompt, a hand at a time; picked within its first seconds (while it is hot) every
 -- card is one rarity higher, and whatever is still owed when its time is up is picked for its player, so no upgrade is
 -- ever lost to the timer. What the picks add up to is in Utils/upgradeStats, read by the services whose numbers they
 -- change.
 --
 -- No pod comes while a boss is coming or up (RoundService.IsBossTime): one out as it comes takes off with every hand on
--- it still owed (a hand dealt stays as it was), and a pod brings them once the boss's fall has been seen. Every time of
--- the pod is on the game clock, which a stopped match holds.
+-- it still owed (a hand dealt stays as it was), and a pod brings them once the boss's fall has been seen. Nor while an
+-- event runs (EventsService holds it, and starts no event while one is out or due): one thing happens at a time, so a
+-- pick is never cut into by an event (the user, 2026-12-11). Every time of the pod is on the game clock, which a
+-- stopped match holds.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -60,6 +62,13 @@ type TPod = {
 	Yaw: number,
 	-- Game clock it lands at.
 	LandsAt: number,
+	-- Game seconds from its landing each player's picks are hot: one standing at it (BaseHot: UpgradesCore.HotSeconds
+	-- of the most hands any one player had on it as it was called) and their walk to it as it was called
+	-- (Pod.WalkSeconds), so whoever runs at once is as hot on arrival wherever it fell.
+	Hot: { [Player]: number },
+	BaseHot: number,
+	-- Game seconds from its landing to the rest being picked: the longest heat and POD_COOL_SECONDS.
+	Seconds: number,
 	IsLanded: boolean,
 	IsDomed: boolean,
 	IsOpen: boolean,
@@ -103,6 +112,8 @@ local isPodWanted = false
 local wasBossTime = false
 local resumeAt = 0
 local retryAt = 0
+-- An event is running or has just ended (HoldForEvent): a pod wanted waits.
+local isEventHolding = false
 
 -- Every hand `run` still has on the pod: the one dealt and the ones owed.
 local function heldOf(run: TRun): number
@@ -141,13 +152,12 @@ local function dealNext(player: Player, run: TRun)
 	offer(player, run, dealt, false)
 end
 
--- Owes `player` one more hand (a wave's kills, or the console's), and a pod comes for it.
-function UpgradesService.Grant(player: Player, round: number)
+-- Owes `player` `hands` more hands (a pod's waves' kills, or the console's one), and a pod comes for them.
+function UpgradesService.Grant(player: Player, hands: number)
 	local run = runs[player]
 	if not run then return end
-	run.Owed += 1
-	-- The console's hand calls a pod at once; a wave's waits for the pod's wave.
-	if round == 0 then isPodWanted = true end
+	run.Owed += hands
+	isPodWanted = true
 	-- A pod already open takes it too: the player sees the count go up.
 	local current = pod
 	if current and current.IsOpen then dealNext(player, run) end
@@ -159,6 +169,17 @@ end
 function UpgradesService.SetStat(player: Player, upgradeId: number, amount: number)
 	upgradeStats.Set(player, upgradeId, amount)
 	ServerNetworkUpgrades.Stat.Fire(player, upgradeId, amount)
+end
+
+-- Whether a pod is out or due (the waves it brings were killed and it waits to come): no event starts.
+function UpgradesService.IsPodDue(): boolean
+	return pod ~= nil or isPodWanted
+end
+
+-- An event running, or the quiet after one, holds a pod not yet called (EventsService). One out already stays (no
+-- event starts with one out).
+function UpgradesService.HoldForEvent(isHeld: boolean)
+	isEventHolding = isHeld
 end
 
 -- NUKE ALL was set off: no pod is called until it has played out. One already out stays.
@@ -210,6 +231,29 @@ local function pick(player: Player, run: TRun, hand: THand, index: number, rarit
 	dealNext(player, run)
 end
 
+-- The console's `pod clear`: the pod out ends now as its time running out does (once open, every hand it holds picked
+-- for its player at random) and takes off, and a pod due is not called (its hands stay owed
+-- for the next). Returns whether there was a pod out or due.
+function UpgradesService.PickAll(): boolean
+	local current = pod
+	local wasDue = isPodWanted
+	isPodWanted = false
+	if not current then return wasDue end
+	if current.IsOpen then
+		for player, run in runs do
+			local hand = run.Hand
+			-- Each hand picked in turn: a pick deals the next.
+			while hand do
+				local index = random:NextInteger(1, #hand.Cards)
+				pick(player, run, hand, index, hand.Cards[index].Rarity, true)
+				hand = run.Hand
+			end
+		end
+	end
+	sendAway()
+	return true
+end
+
 -- Whether `player` stands where they can pick at `current`: up, and within its reach.
 local function isAtPod(player: Player, current: TPod): boolean
 	if not current.IsOpen or not CharacterService.IsStanding(player) then return false end
@@ -224,11 +268,11 @@ end
 
 -- Calls the pod down among the players, if anybody is owed a hand and a floor is found for it.
 local function call(now: number)
-	local isOwed = false
+	local hands = 0
 	for _, run in runs do
-		if heldOf(run) > 0 then isOwed = true end
+		hands = math.max(hands, heldOf(run))
 	end
-	if not isOwed then
+	if hands == 0 then
 		isPodWanted = false
 		return
 	end
@@ -240,10 +284,23 @@ local function call(now: number)
 		return
 	end
 	isPodWanted = false
-	pod = {
+	local baseHot = UpgradesCore.HotSeconds(hands)
+	local hot: { [Player]: number } = {}
+	local longest = baseHot
+	for player in runs do
+		local characterEntity = getCharacterEntityFromPlayer(player)
+		local characterId = if characterEntity then World:get(characterEntity, Components.InstanceId) else nil
+		local seconds = baseHot + (if characterId then Pod.WalkSeconds(at, characterId) else 0)
+		hot[player] = seconds
+		longest = math.max(longest, seconds)
+	end
+	local current: TPod = {
 		At = at,
 		Yaw = yaw,
 		LandsAt = TimeCore.GameClock + UpgradesCore.POD_FALL_SECONDS,
+		Hot = hot,
+		BaseHot = baseHot,
+		Seconds = longest + UpgradesCore.POD_COOL_SECONDS,
 		IsLanded = false,
 		IsDomed = false,
 		IsOpen = false,
@@ -251,7 +308,17 @@ local function call(now: number)
 		DomeNodes = {},
 		LeaveAt = nil,
 	}
-	ServerNetworkUpgrades.PodCalled.FireAll(at :: any, yaw, UpgradesCore.POD_FALL_SECONDS)
+	pod = current
+	for player, seconds in hot do
+		ServerNetworkUpgrades.PodCalled.Fire(
+			player,
+			at :: any,
+			yaw,
+			UpgradesCore.POD_FALL_SECONDS,
+			seconds,
+			current.Seconds
+		)
+	end
 end
 
 -- One frame of the pod out, at `gameNow`: its landing, its dome, its doors opening (the hands dealt), the time running
@@ -280,7 +347,7 @@ local function stepPod(current: TPod, gameNow: number)
 		end
 	end
 
-	if age >= UpgradesCore.POD_SECONDS then
+	if age >= current.Seconds then
 		for player, run in runs do
 			local hand = run.Hand
 			-- Each hand picked in turn: a pick deals the next, which is picked on the next pass.
@@ -316,10 +383,10 @@ end
 
 -- On the kill count reaching the round, not its clear: which bodies fell does not matter.
 RoundService.OnRoundKilled:Connect(function(round: number)
+	if round % UpgradesCore.WAVES_PER_POD ~= 0 then return end
 	for _, player in Players:GetPlayers() do
-		UpgradesService.Grant(player, round)
+		UpgradesService.Grant(player, UpgradesCore.HANDS_PER_POD)
 	end
-	if round % UpgradesCore.WAVES_PER_POD == 0 then isPodWanted = true end
 end)
 
 -- Lifesteal: a kill of his own heals the killer.
@@ -335,11 +402,14 @@ UpgradesService.OnPlayerConnected = function(player: Player)
 	runs[player] = { Levels = {}, Owed = 0, Hand = nil }
 	local current = pod
 	if current then
+		current.Hot[player] = current.BaseHot
 		ServerNetworkUpgrades.PodCalled.Fire(
 			player,
 			current.At :: any,
 			current.Yaw,
-			current.LandsAt - TimeCore.GameClock
+			current.LandsAt - TimeCore.GameClock,
+			current.BaseHot,
+			current.Seconds
 		)
 	end
 end :: TPlayerEvents.OnPlayerConnected
@@ -359,7 +429,8 @@ ClientNetworkUpgrades.Pick.On(function(player: Player, index: number)
 	if not run or not hand or not hand.Cards[index] or not current then return end
 	if not isAtPod(player, current) then return end
 	local age = TimeCore.GameClock - current.LandsAt - Tune.HOT_GRACE
-	pick(player, run, hand, index, UpgradesCore.RarityAt(hand.Cards[index].Rarity, age), false)
+	local rarity = UpgradesCore.RarityAt(hand.Cards[index].Rarity, age, current.Hot[player] or current.BaseHot)
+	pick(player, run, hand, index, rarity, false)
 end)
 
 -- The guards are the pod's, the hand's and the purse's: at the pod, a hand up, and the Gold its next redeal costs,
@@ -398,7 +469,7 @@ RunService.Heartbeat:Connect(function()
 	local current = pod
 	if current then
 		stepPod(current, TimeCore.GameClock)
-	elseif isPodWanted and not isBossTime and resumeAt == 0 then
+	elseif isPodWanted and not isBossTime and resumeAt == 0 and not isEventHolding then
 		call(now)
 	end
 end)

@@ -1,16 +1,19 @@
 --!nonstrict
 -- A gun drawn as its own model with its shadow under it: two ViewportFrames holding a copy each, framed side on with
 -- the barrel to the right, the lower one drawn black. One frame draws its contents once, so the shadow has to be a
--- second frame. The hotbar draws the gun in hand this way, the weapon card the gun on offer.
+-- second frame. A gun or a look shown still is its render instead (Gun: TGun.Icon, Look: TLook.Icon, no
+-- ViewportFrame), at the size this framing gives it; the live picture is for what is painted.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
 local lookPaint = require(script.Parent.Parent.Utils.lookPaint)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local Palette = Theme.Palette
@@ -59,22 +62,18 @@ GunPicture.CARD_TILT = -18
 GunPicture.SHADOW_DROP = SHADOW_DROP
 GunPicture.SHADOW_TRANSPARENCY = SHADOW_TRANSPARENCY
 
--- By gun Id and look, as Id * LOOKS + look.
-local LOOKS = 256
-local fromGunCache: { [number]: TPicture | false } = {}
+-- By gun record (a look's is its own: GunsCore.Look).
+local gunCache: { [TData.TGun]: TPicture | false } = {}
 
--- The picture of gun `gunId`'s model in its look number `look` (GunsCore.Look; its own without one), or nil when the
--- place has no model for it.
-function GunPicture.FromGun(gunId: number, look: number?): TPicture?
-	local key = gunId * LOOKS + (look or 0)
-	local cached = fromGunCache[key]
+-- The picture of `gun`'s model (a record in its look, as GunsCore.Look gives it), or nil when the place has no model
+-- for it.
+function GunPicture.OfGun(gun: TData.TGun): TPicture?
+	local cached = gunCache[gun]
 	if cached ~= nil then return cached or nil end
 
-	local base = GUNS[gunId]
-	local gun = if base then GunsCore.Look(base, look or 0) else nil
-	local model = if gun then GunsCore.GetModel(gun) else nil
+	local model = GunsCore.GetModel(gun)
 	local picture: TPicture | false = false
-	if gun and model then
+	if model then
 		local view = gun.PictureView
 		if view then
 			picture = GunPicture.FromModel(model, view.YawDeg, view.PitchDeg, view.RollDeg)
@@ -93,8 +92,15 @@ function GunPicture.FromGun(gunId: number, look: number?): TPicture?
 		end
 	end
 
-	fromGunCache[key] = picture
+	gunCache[gun] = picture
 	return picture or nil
+end
+
+-- The picture of gun `gunId`'s model in its look number `look` (GunsCore.Look; its own without one), or nil when the
+-- place has no model for it.
+function GunPicture.FromGun(gunId: number, look: number?): TPicture?
+	local base = GUNS[gunId]
+	return if base then GunPicture.OfGun(GunsCore.Look(base, look or 0)) else nil
 end
 
 -- The picture of `model`, one built with its front to +Z, looked at from `yawDeg` round it from its front and
@@ -185,16 +191,21 @@ end
 -- together are centred, not the gun. With `aspect` (the box's width over its height) the gun is fitted inside the box
 -- both ways instead of to its height alone. `drop` lowers the picture by that share of the box (the camera rises),
 -- for a box with more room under its middle than over it. Also returns the point a turn of the camera goes round.
-local function stand(picture: TPicture, leanDeg: number, aspect: number?, drop: number?): (CFrame, Vector3)
+local function framing(picture: TPicture, leanDeg: number, aspect: number?): (Vector3, Vector3, number, Vector3)
 	local lean = math.rad(leanDeg)
 	local barrel, up, origin, model = picture.Barrel, picture.Up, picture.Origin, picture.Model
 	local right = barrel * math.cos(lean) - up * math.sin(lean)
 	local top = barrel * math.sin(lean) + up * math.cos(lean)
 	local leftX, rightX = reach(model, origin, right)
 	local downY, upY = reach(model, origin, top)
-	-- The box's side in studs: the gun's width, or its height and the shadow's drop under it (a share of this side).
+	-- The box's height in studs: the gun's width, or its height and the shadow's drop under it (a share of this side).
 	local span = math.max((rightX - leftX) / (aspect or 1), (upY - downY) / (1 - SHADOW_DROP * MARGIN)) * MARGIN
 	local center = origin + right * (leftX + rightX) / 2 + top * ((downY + upY) / 2 - SHADOW_DROP * span / 2)
+	return right, top, span, center
+end
+
+local function stand(picture: TPicture, leanDeg: number, aspect: number?, drop: number?): (CFrame, Vector3)
+	local right, top, span, center = framing(picture, leanDeg, aspect)
 	local distance = span / 2 / math.tan(math.rad(FOV / 2))
 	local eye = center + top * (drop or 0) * span + right:Cross(top) * distance
 	return CFrame.fromMatrix(eye, right, top), center
@@ -334,6 +345,79 @@ function GunPicture.Build(picture: () -> TPicture?, spec: { [any]: any }, props:
 		shadow,
 		art,
 		props,
+	}) :: Frame
+end
+
+-- The side of a still gun's render (its level picture in a square box) as a share of the box's height, for the gun
+-- drawn as Build would fit it at `leanDeg` in a box `aspect` times as wide as tall: the two framings' spans compared.
+local function stillSize(picture: TPicture?, leanDeg: number, aspect: number?): number
+	if not picture then return 1 end
+	local _, _, level = framing(picture, 0)
+	local _, _, leaned = framing(picture, leanDeg, aspect)
+	return level / leaned
+end
+
+-- The gun `gun()` returns (a record in its look, GunsCore.Look; nil draws nothing) as its render (TGun.Icon: no
+-- ViewportFrame), the size Build fits its live picture to and turned by its lean: the render is the level picture of a
+-- square box, so it is drawn as big as the leaned fit makes the gun, measured from the model's parts (no camera, no
+-- copy). `spec` is Build's: Lean, Fit, and the sources Rotation, Transparency and Tint; Yaw and Pitch turn nothing
+-- (the render is still). `props` are the box's own.
+function GunPicture.Gun(gun: () -> TData.TGun?, spec: { [any]: any }, props: { [any]: any }): Frame
+	local leanDeg = spec.Lean or 0
+	local aspect = if spec.Fit then spec.Fit.X / spec.Fit.Y else nil
+	local rotation = spec.Rotation
+	-- Level in a square box it is the render as it was taken; anything else is measured off the gun's parts.
+	local size = if leanDeg == 0 and aspect == nil
+		then UDim2.fromScale(1, 1)
+		else function(): UDim2
+			local current = gun()
+			local scale = if current then stillSize(GunPicture.OfGun(current), leanDeg, aspect) else 1
+			return UDim2.fromScale(scale, scale)
+		end
+
+	return create("Frame")({
+		BackgroundTransparency = 1,
+		props,
+		Components.Picture(function()
+			local current = gun()
+			return if current then current.Icon else nil
+		end, {
+			Name = "Render",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			-- As Build's camera: the box's height sets the scale.
+			SizeConstraint = Enum.SizeConstraint.RelativeYY,
+			Size = size,
+			Rotation = if type(rotation) == "function"
+				then function(): number
+					return rotation() - leanDeg
+				end
+				else (rotation or 0) - leanDeg,
+			ImageTransparency = spec.Transparency,
+			ImageColor3 = spec.Tint,
+		}),
+	}) :: Frame
+end
+
+-- The equipment look `lookId()` returns (EquipmentCore.TLook's Id; 0 draws nothing) as its render (TLook.Icon: no
+-- ViewportFrame), as Build drew FromEquipment in a square box, its shadow in it. `spec` takes the sources Rotation,
+-- Transparency and Tint. `props` are the box's own (square).
+function GunPicture.Look(lookId: () -> number, spec: { [any]: any }, props: { [any]: any }): Frame
+	return create("Frame")({
+		BackgroundTransparency = 1,
+		props,
+		Components.Picture(function()
+			local look = EquipmentCore.LookById[lookId()]
+			return if look then look.Icon else nil
+		end, {
+			Name = "Render",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(1, 1),
+			Rotation = spec.Rotation,
+			ImageTransparency = spec.Transparency,
+			ImageColor3 = spec.Tint,
+		}),
 	}) :: Frame
 end
 

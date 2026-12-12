@@ -18,6 +18,7 @@ local MatchController = require(script.Parent.MatchController)
 local upgradeCard = require(script.Parent.Parent.Utils.upgradeCard)
 local upgradePodPieces = require(script.Parent.Parent.Utils.upgradePodPieces)
 local upgradePodShow = require(script.Parent.Parent.Utils.upgradePodShow)
+local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -28,6 +29,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -168,6 +170,7 @@ UpgradePickController.OnStart = function()
 		local characterEntity = getCharacterEntityFromPlayer(player)
 		return if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
 	end
+	domeFx.Warm()
 	local pod = upgradePodShow.Init(onTriggered)
 
 	local marker = upgradePodShow.Marker
@@ -209,16 +212,30 @@ UpgradePickController.OnStart = function()
 				IsInk = true,
 				Height = 34,
 			}, { LayoutOrder = 1 }),
+			-- Hot: the flame and the seconds it stays hot, punched white on each of its last; cooled, the seconds left.
 			UiComponents.Tag({
 				Text = function()
-					return if marker.IsHot() then `HOT {marker.Seconds()}` else `{marker.Seconds()}s`
+					return `HOT {marker.Seconds()}`
 				end,
-				Accent = function()
-					return if marker.IsHot() then upgradePodPieces.Palette.Hot else Theme.Palette.Grey
+				Icon = EIcons.Hot,
+				Accent = upgradePodPieces.Palette.Hot,
+				IsInk = false,
+				Height = 28,
+				Flash = marker.Punch,
+			}, { LayoutOrder = 2, Visible = marker.IsHot }),
+			UiComponents.Tag({
+				Text = function()
+					return `{marker.Seconds()}s`
 				end,
+				Accent = Theme.Palette.Grey,
 				IsInk = true,
 				Height = 28,
-			}, { LayoutOrder = 2 }),
+			}, {
+				LayoutOrder = 3,
+				Visible = function()
+					return not marker.IsHot()
+				end,
+			}),
 		})
 
 		return guis

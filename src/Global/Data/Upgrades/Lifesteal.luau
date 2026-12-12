@@ -10,7 +10,7 @@ local data: TData.TUpgrade = {
 	Enabled = true,
 	Icon = EIcons.UpgradeLifesteal,
 	Value = 2,
-	MaxLevel = 4,
+	MaxLevel = 2,
 	Description = "Every kill heals %d health",
 	PercentScale = 1,
 }

@@ -1,0 +1,19 @@
+import "../Types/Vec.blink"
+
+-- The Crystal Siege (EventsService/Kinds/Siege): mounts turret `n` (1 up) with a held prompt, or leaves the one manned
+-- with 0 (a jump).
+event SiegeMount {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- While a turret is manned, about fifteen times a second: where the crosshair is, and whether the trigger is held. Its
+-- turret fires on the server's clock only while these keep coming.
+event SiegeAim {
+	from: Client,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (Vec.Type, boolean)
+}

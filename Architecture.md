@@ -5,6 +5,38 @@ system stay in CLAUDE.md. Headings match CLAUDE.md's, so "Architecture.md, The r
 
 ## Architecture
 
+### Where a kind lives (events, abilities, spells)
+
+The user's rule, 2026-12-11, after comparing this game's events with Ballarc's quests: **the Services and Controllers
+folders hold only systems.** A family of things one system runs (the run's events, the classes' abilities, the spell
+guns) is that system's kinds, in its own folder, never a Service or Controller each:
+
+```
+Services/EventsService/init.luau, Types.luau, Shares.luau, Kinds/Treasure.luau, Totem.luau, ...
+Controllers/EventsController/init.luau, Types.luau, Kinds/Treasure.luau, Totem.luau, ...
+Services/AbilityService/init.luau, Types.luau, Kinds/BullRush.luau, ...
+Controllers/AbilityController/init.luau, Types.luau, Kinds/BullRush.luau, ...
+Services/WeaponService/init.luau, Spells/Eye.luau, Frog.luau, ...
+Services/RelicsService/init.luau, Types.luau, Kinds/Shared.luau, Kinds/Proc.luau, Arc.luau, ...
+```
+
+- **Why nested, not a top-level folder per family** (Ballarc's `Server/Quests/MeteorShowerServer.luau` beside
+  `Services/`): everything about a system is in one folder, its contract (`Types.luau`) beside the kinds that answer it;
+  the path says who runs a kind (`EventsService/Kinds/Meteor`), so no `Server` / `Client` suffix is needed; and the top
+  level keeps listing systems, not content. Ballarc spreads one system over four places (the service, `Quests/`,
+  `QuestsCore` and data records naming module paths); ours is one folder a side.
+- **The contract decides what `init.luau` may name.** `init.luau` loops over its `KINDS` table and never calls a kind
+  by name for a lifecycle, a step or a rule (`Totem.Sink()`, `Hunt.Step(now)`, an `isAnyRunning()` listing each one).
+  A rule that only some kinds need is a field of the contract (`Group`, `FirstRound`), not an `if kind == "Drill"`.
+- **A kind is one file**, its look and pieces excepted: a client kind's effects and models stay in `Client/Utils`
+  (`meteorFx`, `huntPieces`), which the offline films (`Assets/effects/*/preview.sh`) load whole.
+- **What two kinds both do is a leaf beside them** (`EventsService/Shares`, `AbilityController/Local`), never copied
+  into each: the events had `playerOf` four times and the damage-share bar twice before 2026-12-11.
+- **The HUD reads a kind through its system** (`EventsController.Meteor.Bar`), never by requiring a kind's file.
+- **When a second member of a family is added as its own system, stop and make the family kinds first.** That is how
+  the events went wrong: the treasure in `init.luau`, then the Totem, the hunt, the shower and the drill each as a new
+  Controller and one more line in every `init.luau` list.
+
 ### The run (Game place)
 
 #### MatchService and RoundService
@@ -18,8 +50,27 @@ system stay in CLAUDE.md. Headings match CLAUDE.md's, so "Architecture.md, The r
 #### EventsService (the run's events)
 
 PlanEvents.md section 6. Today the **treasure bodies** (`TEnemy.Treasure`: the Gold Zombie, the Gem Zombie), the
-plan's Thief and Golden Monster in one, and the **Cursed Totem** (`EventsService/Totem`, below). One event at a time,
-never the same kind twice in a row (`init.luau`'s `startNext`: the totem from its `FIRST_ROUND`, 6).
+plan's Thief and Golden Monster in one, the **Cursed Totem**, the **treasure hunt**, the **meteor shower** and the **Gem
+Drill**, each below. One event at a time, never one of the last one's group twice in a row (`init.luau`'s `startNext`).
+
+- **Its layout** (2026-12-11, after the five events had grown as five Controllers and a treasure inlined in
+  `init.luau`; "Where a kind lives" below): each event is a kind on both sides.
+  - Server: `EventsService/Kinds/{Treasure,Totem,Hunt,Meteor,Drill}.luau` answer `EventsService/Types.luau`'s
+    `TEventKind`: `Name` (the console's `event` word picks it), `Group` (the hunt and the shower are both "Dig"),
+    `FirstRound`, `Start(complete, round, choice?)`, `Running()` (the `Data/Events` id it runs,
+    nil when none), `SendState`, `Step(now, dt)`, `Sink()` (the console's `event clear`; a boss due waits for the event instead: `RoundService.HoldBossArrival`), `Stop()` (the run ended).
+  - `init.luau` keeps only what every event shares: `KINDS` (drawn in its order, the first, the treasure, coming when
+    no other may yet), when one comes, one at a time, the boss and pod rules, the index's `OnEventMet` /
+    `OnEventCompleted`, and one Heartbeat stepping every kind. `EventsService.Start(name, choice?)` is the one way in
+    (the console's `event gold|gem|totem|hunt|meteor|drill`, CommandsService's `EVENT_WORDS`). What kinds share is the
+    leaf `EventsService/Shares` (the player behind a blow, the damage-share bar's top two, the jackpot split).
+  - Client: `EventsController/Kinds/*` answer `EventsController/Types.luau` (`Step`, nothing else: each connects its
+    own network events and `targetHits` as it loads, and reads this player's root off the character entity when it
+    needs it); `init.luau` owns the Ignis lifecycle and one PreRender step, and hands each kind to the HUD by name
+    (`EventsController.Meteor.Bar`, `EventsController.Totem.OnEnded`). Each kind's look stays in `Client/Utils`
+    (`meteorFx`, `huntPieces`, `gemDrillShow`, ...): the offline films load that folder whole.
+  - **A new event** is a kind on each side, a line in both `KINDS` tables, a `Data/Events` record and a console word.
+    Nothing else in `init.luau` changes; if it has to, the change is to the contract, made for every kind.
 
 - **Room at the cap** (PlanEvents.md section 10): every event body asks `RoundService.MakeRoom(count)` before it
   spawns. Past the cap it takes wave bodies out with no death (`EnemiesService.Remove`: no pay, no kill counted) and
@@ -30,7 +81,7 @@ never the same kind twice in a row (`init.luau`'s `startNext`: the totem from it
 
 - **When**: from wave 4, every 2 or 3 waves, 6 to 11 game seconds into the wave; a Gem Zombie one time in four from
   its `IntroRound` (6). One at a time (`StartTreasure` refuses a second). Console: `event gold|gem`
-  (`EventsService.StartTreasure`).
+  (`EventsService.Start`).
 - **Never with a boss** (it is drawn on the boss's bar): none starts in a boss's wave or with a boss coming or up; one
   running digs the moment a boss's wave starts (its boss comes only once that wave's bodies are down, long after the
   2.4 s dig), and if a boss comes anyway (`RoundService.IsBossTime`) it is gone that frame.
@@ -55,16 +106,20 @@ never the same kind twice in a row (`init.luau`'s `startNext`: the totem from it
 - **Its bar** (`Events.TreasureShares`, to each player at most ten times a second while blows land): its health, the
   two who took the most (share of its max health and cut so far) and the player's own. A cut is the spills paid plus
   the jackpot's part by that share, read before any spill so it only climbs; the kill sends the split as paid.
-  `TreasureController.Bar` keeps it, and the HUD draws it on the boss's bar in the boss's place
+  `EventsController.Treasure.Bar` keeps it, and the HUD draws it on the boss's bar in the boss's place
   (`HudController/BossBar`, UI.md "A treasure body on the boss bar").
-- **The client** (`TreasureController`, look in `Client/Utils/treasureFx`): glints and a light on the body, a burst and
-  the loot thrown at its taker each spill (`CoinsController.Throw`, the Wooden Chest's coins or Gems, Models.md 77, a
-  teammate's flying into them), the dig (its set's Slam looped, a crater of floor chunks, the body driven under), the
-  jackpot (VFX.md 84) and the banner's moments under the bar (`Announce`'s `GoldOn`, `GoldDown` counting this player's
-  share, `GoldNone` for a player who never hit it, `GoldAway`, and the Gem ones).
+- **The client** (`EventsController.Treasure`, look in `Client/Utils/treasureFx`): glints and a light on the body, a
+  burst and the loot thrown at its taker each spill (`CoinsController.Throw`, the Wooden Chest's coins or Gems,
+  Models.md 77, a teammate's flying into them), the dig (its set's Slam looped, a crater of floor chunks, the body
+  driven under), the jackpot (VFX.md 84) and the banner's moments under the bar (`Announce`'s `GoldOn`, `GoldDown`
+  counting this player's share, `GoldNone` for a player who never hit it, `GoldAway`, and the Gem ones).
+- **Its mark on the screen** (`EdgeMarkController`, added by the kind as it starts): over its head while it is on
+  screen, pinned to the screen's edge and pointing at it while it is not; jolted at each spill,
+  ticking red over the last 5 s before it digs, shaking while it digs, bursting when killed, greying and sinking when it
+  gets away. UI.md, "Edge marks".
 
-**The Cursed Totem** (`EventsService/Totem.luau`, the user's 2026-12-10: "it can come up from the sky and land on the
-floor, make a crater and then it spawns enemies that are stronger, those enemies should not give gold nor any reward
+**The Cursed Totem** (`EventsService/Kinds/Totem.luau`, the user's 2026-12-10: "it can come up from the sky and land on
+the floor, make a crater and then it spawns enemies that are stronger, those enemies should not give gold nor any reward
 ... so the player cannot abuse it in any shape or form"):
 
 - **Nothing it brings pays** (`Tags.Cursed`, on the totem and every body it raises): `EnemiesService.Kill` and
@@ -75,7 +130,7 @@ floor, make a crater and then it spawns enemies that are stronger, those enemies
   two signals or that count, or it must check `Tags.Cursed` itself.
 - **Its prize** (the user's, 2026-12-10: "break the totem to receive a chest ... we will add the chests later"): the
   Gold Zombie's jackpot for its wave and party (`RoundCore.GetTreasurePot`, set as it lands), paid once when it breaks,
-  split by the damage each player dealt it (`EventsService/Split`, the treasure's own split; the breaking blow's
+  split by the damage each player dealt it (`EventsService/Shares`, the treasure's own split; the breaking blow's
   player, from `OnEventHit`'s `isKilled`, takes what health it had left and the rounding). Paid by the event, never by
   its kill (`EconomyService.AddGold`, `Events.TotemEnded`'s amount to each player), so `Tags.Cursed` still holds. To be
   swapped for a chest (PlanEvents.md section 12).
@@ -83,41 +138,41 @@ floor, make a crater and then it spawns enemies that are stronger, those enemies
   5.25 x 18 hitbox from its `CollisionSize`, the height its model is grown to), so every gun and ability hits it; `Tags.Rooted` keeps Push, Carry, Toss
   and Slow off it, and its step pins it where it fell. Its foot (a 3-stud circle) is a wall on the nav grid while it
   stands (`NavService.SetBlocked`, nodes a ward already walls left to the ward), so every field routes round it. Kept out of the lobby's index (its kill is never counted).
-- **Its life**: it lands 22 to 34 studs from a standing player and 15 from every one, warned on the floor for 2.4 s
+- **Its life**: it lands 22 to 34 studs from a standing player and 15 from every one, with nothing of the map in an
+  8 x 18 x 8 box over its floor (`Server/Utils/mapRoom`), warned on the floor for 2.4 s
   (`Events.TotemFalling`); the landing hurts a standing player within 11 studs (24 times the wave's damage scale, no
   enemy as its source) and throws the monsters within 18 out and up. Then a raise 2.2 s after landing and every 4.5 s:
   2 of the wave's draw (+1 a player) on its own floor 7 to 13 studs round it (inside its magic circle), at 1.6 times the wave's health, 1.4 its
   damage and 1.15 its speed, while fewer than 6 (+2 a player) stand. Full, it holds uncharged (`TotemRaised` with no
   bodies and a negative time, so no client draws a charge, breath or cue toward a raise that will not come) until one of
   them goes, then charges a whole 4.5 s; each shown to everyone (`ShowBodyToEveryone`) and
-  out of the cap. Broken, sunk after 60 s, or sunk as a boss's wave starts or a boss comes: its monsters crumble
+  out of the cap. Broken, sunk after 60 s, or sunk by `event clear`: its monsters crumble
   nearest first over 0.3 s (killed by nobody, overkill). Console: `event totem`.
-- **The client** (`TotemController`, look in `Client/Utils/totemFx`, VFX.md 85): its model from
+- **The client** (`EventsController.Totem`, look in `Client/Utils/totemFx`, VFX.md 85): its model from
   `ReplicatedStorage.Models.Events.CursedTotem` (Studio-owned, Models.md 76; stood on the bottom of its bounds and
   grown to its data's height, facing -Z; a plain block when missing), welded to one root, its Neon parts a steady
   crimson brightening toward a raise, its crystal and shards floating, turned to face this client's player as it
   falls, standing in a magic circle (VFX.md 85); a raised body glows and is outlined in the curse (`EnemiesController.SetGlow`, per body, on
-  its own Highlight); its bar (`Events.TotemShares`, `TotemController.Bar`) on the boss's bar in the boss's place with
-  the tag CURSE, then BROKEN! or SANK (`Types.TEventLook`), drawn with a treasure's seconds (before it sinks), cuts and
-  YOUR LOOT for its prize; its Gold thrown out of it as a treasure's jackpot is (`CoinsController.Throw`); and the
+  its own Highlight); its bar (`Events.TotemShares`, `EventsController.Totem.Bar`) on the boss's bar in the boss's place
+  with the tag CURSE, then BROKEN! or SANK (`Types.TEventLook`), drawn with a treasure's seconds (before it sinks), cuts
+  and YOUR LOOT for its prize; its Gold thrown out of it as a treasure's jackpot is (`CoinsController.Throw`); and the
   banners `TotemOn`, `TotemDown` (its Gold counted), `TotemNone`, `TotemGone`. Its
   cues under `Sounds.Events` (`TotemWarn`, `TotemFall`, `TotemLand`, `TotemHum` (looped, swelling and rising toward a
   raise), `TotemGather`, `TotemRaise`, `TotemCrack`, `TotemBreak`, `TotemSink`, `TotemCursePop`, and its data's own
   `TotemHit` in place of the zombies' hit) shipped (`Assets/sounds/Review/Totem`, every d).
 
-**The treasure hunt** (`EventsService/Hunt.luau`, the user's 2026-12-10: "dirt piles are stacked in the ground and the
-player needs to find the ones with chests ... 1 chest per player ... shooting a dirt pile makes its health go down and
-make it tinier until its cleared and reveals the chest ... The player needs to be at a certain distance"):
+**The treasure hunt** (`EventsService/Kinds/Hunt.luau`, the user's 2026-12-10: "dirt piles are stacked in the ground and
+the player needs to find the ones with chests ... 1 chest per player ... shooting a dirt pile makes its health go down
+and make it tinier until its cleared and reveals the chest ... The player needs to be at a certain distance"):
 
 - **When**: one of the three kinds `startNext` draws (never the last one's), from its `FIRST_ROUND` (5). Console:
-  `event hunt` (`EventsService.StartHunt`).
+  `event hunt` (`EventsService.Start`).
 - **Its mounds**: 3 and 3 a player (at most 21), a Wooden Chest under one a player (shuffled), **scattered over the
   whole map** (the user, 2026-12-10: "it should feel like a treasure hunt, right now I don't need to find anything"):
   each spot the farthest from those already picked of 12 nav nodes drawn at random (best-candidate sampling), on a
   floor some player's field reaches, level 5.5 studs every way, with nothing of the map in a 13 x 5 x 13 box over it
-  (a wall thinner than a nav cell falls between the grid's rays: a mound rose inside one), 16 from each other and from
-  every player; off a nav
-  grid, on a ring 16 to 60 studs round a player. They rise **one every 0.4 s** (a hunt builds up instead of landing at
+  (`Server/Utils/mapRoom`: a wall thinner than a nav cell falls between the grid's rays, and a mound rose inside one),
+  16 from each other and from every player; off a nav grid, on a ring 16 to 60 studs round a player. They rise **one every 0.4 s** (a hunt builds up instead of landing at
   once). Each is an enemy with no rig (`TEnemy.IsProp`: DirtMound's data, 170
   health on a boss summon's scale, a 9 x 6.5 hitbox), `Tags.Cursed` (its kill pays nothing) and `Tags.Rooted`, shown
   to everyone, out of the wave's budget. Its foot (a 4.5-stud circle, `Server/Utils/navFoot`) is a wall on the nav grid
@@ -133,17 +188,23 @@ make it tinier until its cleared and reveals the chest ... The player needs to b
   dug out (its kill, `Events.HuntDug`), its chest opens 1.3 s later and pays (`Events.HuntOpened`, already credited):
   one player's part of the Gold Zombie's jackpot for the wave and party (`RoundCore.GetTreasurePot` over the chests)
   and half a Gem Zombie's in Gems (`AddGameplayGems`), each split by the damage dealt that mound (`Split.ByDamage`).
-- **Its end** (`Events.HuntEnded`, each player's Gold and Gems from it): every chest found and opened, 90 s from its
-  start, a boss's wave or a boss coming (the mounds left sink), or the run ending (gone; a chest already dug still
+  A chest coming up throws the monsters within 16 studs of it out past 20 and up (`CHEST_THROW`, through
+  `EventsService/Shockwave` as the Crystal Siege's burst does), walking at 35% of their speed for 2.5 s: its finder has
+  its opening to themselves (the user, 2026-12-12); `huntFx.Shock` draws it (a square ring of dust and a skirt of puffs
+  out along the floor).
+- **Its end** (`Events.HuntEnded`, each player's Gold and Gems from it): every chest found and opened, 60 s from its
+  start (90 until the user's 2026-12-11), `event clear` (the mounds left sink), or the run ending (gone; a chest already dug still
   pays).
 - **Coins while digging** (the user, 2026-12-10: "so the players still feel rewarded for clearing a full pile and they
   don't leave it mid-way"): each step and the digging out throw 1 to 3 coins (at random) to the player whose blow made
-  it, each a basic zombie's kill Gold at the wave (`RoundCore.GetKillGold`), credited at once (`Events.HuntCoins`,
-  drawn as a handful off the mound's top, `CoinsController.Throw`'s count): about 8 coins a mound.
+  it, credited at once (`Events.HuntCoins`, drawn as a handful off the mound's top, `CoinsController.Throw`'s count):
+  about 8 coins a mound. The coins of the mounds a hunt is expected to dig pay `COIN_SHARE` (35%) of its jackpot and its
+  chests the rest (2026-12-11: at a Basic's kill Gold a coin, a solo hunt paid about 1.6 jackpots; Balance.md section
+  9).
 - **Multiplayer**: every player digs every mound the whole hunt, one who already has a chest too; each chest's loot is
   split by the damage dealt its own mound, so a fast player can take more than one and a player who dug none gets
   nothing (`HuntNone`).
-- **The client** (`TreasureHuntController`; the mounds, patches and chests are `Client/Utils/huntPieces`, the effects
+- **The client** (`EventsController.Hunt`; the mounds, patches and chests are `Client/Utils/huntPieces`, the effects
   `huntFx`, filmed by `Assets/effects/hunt/preview.sh`): each mound stud Parts (the plaza's stud Texture, greyed
   browns: the arena's ColorCorrection saturates) in a low, wide heap of lumps off each other's middles and tipped every
   way, clods and two stones round its foot (five centred tiers read as dung, the user), standing on a patch of dug earth
@@ -154,22 +215,23 @@ make it tinier until its cleared and reveals the chest ... The player needs to b
   a bone turned by `Transform`) buried under it, its gold light leaking out at the first step it is told, up a notch at
   each, whole once dug, rattling, then popping open on the chest film's springs with its Gold and Gems fountaining to
   each taker (`CoinsController.Throw`) and their figures over it, standing 3.4 s and sinking. A blow from too far shows
-  `DamageNumbersController.ShowWord` (TOO FAR! / GET CLOSER! / MOVE IN!) and flashes its reach as a gold square on the
-  floor (never the warnings' pink); an empty mound says EMPTY!. **No bar** (the user: "no need to have a healthbar on
+  `DamageNumbersController.ShowWord` (TOO FAR! / GET CLOSER! / MOVE IN!), a grey dud where it landed and the stretch
+  of its reach's edge nearest the player lit in gold on the floor (`Client/Utils/reachFx`, VFX.md 96; never the
+  warnings' pink); an empty mound says EMPTY!. **No bar** (the user: "no need to have a healthbar on
   this one, just a custom announcement with the piles of dirt that are left and the timer"): its own panel
-  (`HudController/HuntPanel`, from `TreasureHuntController.Bar`) stands in the banners' place the whole hunt, a chest
+  (`HudController/HuntPanel`, from `EventsController.Hunt.Bar`) stands in the banners' place the whole hunt, a chest
   each lit as found, PILES LEFT and TIME LEFT (red and ticking over the last 10 s); at the end it stamps ALL FOUND! or
   TIME UP and leaves, and the closing banner (`HuntDone` with its Gold counted, `HuntNone`, `HuntGone`) lands where it
   stood. Its cues under `Sounds.Events` (`HuntRise`,
   `MoundHit` (its data's), `HuntStep`, `HuntReveal`, `HuntChestRise`, `HuntDig`, `HuntEmpty`, `HuntChestOpen`,
   `HuntTooFar`, `HuntSink`) are silent until a sound round ships them.
 
-**The meteor shower** (`EventsService/Meteor.luau`, PlanEvents.md section 6 item 7, the user's 2026-12-10: "a meteorite
-rain that leave crystals on the floor and on shooted they give gems and coins ... the crystals also start shining a lot
-and then they explode and damage"; its fall after a reference clip's meteor strike, in the house look):
+**The meteor shower** (`EventsService/Kinds/Meteor.luau`, PlanEvents.md section 6 item 7, the user's 2026-12-10: "a
+meteorite rain that leave crystals on the floor and on shooted they give gems and coins ... the crystals also start
+shining a lot and then they explode and damage"; its fall after a reference clip's meteor strike, in the house look):
 
 - **When**: one of the kinds `startNext` draws, from its `FIRST_ROUND` (5); **it and the hunt count as one kind** for
-  "never twice in a row" (both a walk out to dig at something). Console: `event meteor` (`EventsService.StartMeteor`).
+  "never twice in a row" (both a walk out to dig at something). Console: `event meteor` (`EventsService.Start`).
 - **Its meteors**: 9 and 3 a player (at most 22), one every 0.5 to 1.05 s, all out of one side of the sky
   (`Events.MeteorStarted`'s yaw; each client draws each meteor's path from its id, so all draw it alike). Each is warned
   on the floor 1.8 s (`Events.MeteorFalling`: the enemies' warning, the hitbox); 55% land within 6 studs of a standing
@@ -179,13 +241,14 @@ and then they explode and damage"; its fall after a reference clip's meteor stri
   meteor with no crystal needs no slot.
 - **Its crystals**: 2 and 1 a player (at most 6), spread through the shower (never the first), each on a spot 14 to 40
   studs from a standing player, 11 from every one and 18 from the other crystals, on floor some player's field reaches
-  and level 4 studs round; no spot found, it lands plain. Each is an enemy with no rig (`TEnemy.IsProp`: MeteorCrystal's
+  and level 4 studs round, with nothing of the map in a 10 x 8 x 10 box over it (`mapRoom`); no spot found, it lands
+  plain. Each is an enemy with no rig (`TEnemy.IsProp`: MeteorCrystal's
   data, 210 health on a boss summon's scale, a 6 x 8 hitbox), `Tags.Cursed` (its kill pays nothing) and `Tags.Rooted`,
   shown to everyone, its slot taken by `RoundService.MakeRoom(1)` (PlanEvents.md section 10), pinned where it came
   down (`Events.MeteorCrystal`). Its foot (a 3-stud circle, `Server/Utils/navFoot`) is a wall on the nav grid while it
   stands, after its landing has thrown out who stood there.
 - **Mined only from within its burst** (`TEnemy.HitReach` 15, the burst's radius: mining it is standing where it will
-  burst), told when too far (`Events.MeteorTooFar`). A crystal is worth the Gold Zombie's jackpot for the wave and party
+  burst), told when too far (`Events.MeteorTooFar`: the hunt's dud and reach edge, in cyan). A crystal is worth the Gold Zombie's jackpot for the wave and party
   over the crystals (`RoundCore.GetTreasurePot`) and half a Gem Zombie's in Gems (the hunt's measure). It is mined in
   five steps of its health: 60% of its Gold is paid over the first four to whoever's blow crossed each
   (`Events.MeteorStep`, credited; a blow from nobody pays nothing and the next player's takes the steps), its Gems
@@ -194,9 +257,9 @@ and then they explode and damage"; its fall after a reference clip's meteor stri
 - **Its fuse**: 13 s from its landing it bursts (`Events.MeteorBurst`): a standing player within 15 studs is hurt for 28
   times the wave's damage scale, the monsters there take 110 times its health scale, and what was not mined is lost.
 - **Its end** (`Events.MeteorEnded`, each player's Gold and Gems from it): every meteor down and every crystal mined or
-  burst; a boss's wave or a boss coming (its crystals fizzle, its meteors still falling burn up, unharmed); or the run
+  burst; `event clear` (its crystals fizzle, its meteors still falling burn up, unharmed); or the run
   ending (gone).
-- **The client** (`MeteorController`; the meteors and the crystals (the uploaded models, Models.md 79 and 78) are
+- **The client** (`EventsController.Meteor`; the meteors and the crystals (the uploaded models, Models.md 79 and 78) are
   `Client/Utils/meteorPieces`, the effects `meteorFx`, VFX.md 87, filmed by `Assets/effects/meteor/preview.sh`): each meteor's
   warning; the meteor (a heart alight in plates of dark rock that open on a quickening beat; a plain one fire, one
   carrying a crystal that crystal's colourway with its prisms in its breaks, both picked from the meteor's id) seen for its last 1.25 s tumbling down a straight path at about 38 degrees on its fire, sparks, ribbon and black smoke
@@ -207,47 +270,567 @@ and then they explode and damage"; its fall after a reference clip's meteor stri
   its edge in at each step with its
   coins and Gems spilling to the miner (`CoinsController.Throw`), shatters mined out with its bonus fountaining; over its
   fuse it shines brighter on a faster beat, then over its last 2 s flashes white and shakes with its burst warned on the
-  floor (the hitbox). **No opening banner**: its own panel (`HudController/MeteorPanel`, from `MeteorController.Bar`,
-  built by `EventPanel` as the hunt's is) stands in the banners' place the whole shower: the meteor streaking in, a
-  crystal for each the shower brings (a silhouette in the sky, punched in lit as it comes up, beating faster over its
-  fuse drawn under it, a gold check when mined out, burnt red when it bursts), INCOMING (punched, and the panel dropped,
-  at every landing) and GOLD MINED (this player's, rolled up at each pay). At the end it stamps ALL MINED! or SHOWER
-  OVER and leaves, and the closing banner (`MeteorDone` with its Gold counted, `MeteorNone`) lands where it stood.
+  floor (the hitbox). **No opening banner**: its own panel (`HudController/MeteorPanel`, from
+  `EventsController.Meteor.Bar`, built by `EventPanel` as the hunt's is) stands in the banners' place the whole shower:
+  the meteor streaking in, a crystal for each the shower brings (a silhouette in the sky, punched in lit as it comes up,
+  beating faster over its fuse drawn under it, a gold check when mined out, burnt red when it bursts), INCOMING
+  (punched, and the panel dropped, at every landing) and GOLD MINED (this player's, rolled up at each pay). At the end
+  it stamps ALL MINED! or SHOWER OVER and leaves, and the closing banner (`MeteorDone` with its Gold counted,
+  `MeteorNone`) lands where it stood.
   `MeteorStarted` carries how far it has gone (meteors down, crystals mined and burst) for a player who comes in, and a
   crystal that finds no room to come down is taken off the count. Its cues under `Sounds.Events` (`MeteorWarn`, `MeteorFall`, `MeteorLand`, `CrystalGrow`, `CrystalHit` (its
   data's), `CrystalStep`, `CrystalMined`, `CrystalFuse`, `CrystalBurst`, `CrystalFizzle`, `CrystalTooFar`) are silent
   until a sound round ships them.
+
+**The Gem Drill** (`EventsService/Kinds/Drill.luau`, PlanEvents.md section 6 item 18, built 2026-12-11 from the user's
+pick of the new events: a drill to defend, its model uploaded the same day, Models.md 84):
+
+- **When**: one of the kinds `startNext` draws (never twice in a row), from its `FIRST_ROUND` (5). Console: `event
+  drill` (`EventsService.Start`).
+- **Never with the upgrade pod**, as no event is (UpgradesService, "Owed and called"): a pod's dome over it kept
+  every monster off it (a free jackpot), and a squad could not both guard it and pick. No hand is lost, the pod just
+  comes later. Its spot is also never in or beside a dome (`domes`).
+- **Its size**: drawn 11 / 8 times its file (`Shared/Utils/drillTune`'s `SCALE`, 2026-12-12: "too tiny"), so 20
+  studs tall and 9 across its skid; its file is painted at 11 a stud for the game's 8 as drawn (Models.md 90). Every
+  size either side works with is the file's times `SCALE` (the server's `Tune`, `gemDrillPieces`' `Size`, the show's
+  and its effects' lengths), but `HALF`, set to the nav's cells.
+- **It is a ward, not a body** (`DefenseService.HoldWard` / `PlaceWard`, as the Gargoyle's statues are): no enemy, no
+  slot out of the cap, no Highlight. Its spot is held from its call (`WardSpot`: a flat plinth of whole nav cells,
+  `HALF` 5: the nodes to 5 studs out each way blocked, so the biters' ring stands just off its skid, and its braced
+  legs' 7-stud outline clear of every other ward), on a random nav node anywhere on the map (200 drawn), 12.4 studs
+  from every player, on floor some player's field reaches, nothing of the map inside its outline 12.4 studs up
+  (`mapRoom`), turned a quarter turn at a time toward the nearest
+  player. It lands 2.6 s after its gold zone (`Events.DrillFalling`; a gift's warning, its landing hurts nobody) and
+  throws the monsters within 19 studs out and up (`Toss`, `Push`).
+- **Its noise draws the crowd** (`DefenseService.SetPull`, 0.2): `enemiesUpdate` weighs its path cost to a barricade by
+  the barricade's pull against its cost to a player (`TTick.BarricadePulls`, 1 a plain wall), so a monster about five
+  times as far from it as from a player still goes to bite it (it lands anywhere on the map). Bites and blasts on it go through `OnBitten` as on any ward.
+- **Its dig** (`Events.DrillLanded`, then `DrillProgress` at most ten times a second while its pace or health changes):
+  it braces 2.4 s, then digs 42 s unbitten; bitten in the last 0.9 s it is jammed, digging at 40% of its pace. Its
+  health is 800 times the wave's damage scale (about a hundred bites of a Basic), half again for each player past the
+  first. Broken, it ends (`DrillEnded` 1) with what it paid kept.
+- **Its pay**: the Gold Zombie's jackpot for the wave and party (`RoundCore.GetTreasurePot`) and 60% of a Gem Zombie's
+  in Gems, over four veins evenly down its dig: the first three 20% each, the last (its jackpot) 40%. Every vein pays
+  every player in the run their even part at once (`Events.DrillVein`, credited), defending being the party's work, not
+  one player's. `event clear` recalls it (`DrillEnded` 2) with what it paid kept.
+- **The client** (`EventsController.Drill` feeds `Client/Utils/gemDrillShow`, which draws it; the drill is
+  `gemDrillPieces`, a copy of `ReplicatedStorage.Models.Events.GemDrill` (Studio-owned in the Game place, preloaded by
+  the loading screen) on one anchored heart, its legs, head, string and flywheels on Motor6D `Transform`, its lights
+  its meshes' appearances; its own effects `gemDrillFx`; the zone, fall, crater and lift-off are the pod's and the
+  meteor's; VFX.md 90, filmed by `Assets/effects/gemdrill/preview.sh`): its fall from orbit, its bit glowing from it,
+  and landing; its legs swinging down corner to opposite corner and stomping in; its beacon and motor coming on;
+  breaking the ground; digging (its string spinning, its head riding down its columns as deep as it has dug, its
+  flywheels turning, its bit's flutes heating as they grind, the next vein's cells filling on every tank, a judder,
+  dirt fanned out round its skid, a puff out of a stack and a shudder of the head on each chug, glints out of the hole,
+  its motor's loop rising with its spin); a bite's white flash (the yellow paint's glow), sparks and clank; JAMMED!
+  over it as a jam starts, slower, juddering harder and its bit white hot; black smoke from 60% of its health and a red
+  blinking alarm with a tick under 35%; a vein's flash, geyser of gems out of its hole, its cells lit on all four
+  tanks, its head kicked up its columns, and the Gold and Gems thrown to every player; its jackpot in gold; done or
+  recalled its head winds back up, it folds its legs and lifts off on its fire; broken it blows apart in the meteor's
+  blast, its legs, head, string, flywheels and beacon thrown, its charred husk knocked over, smoking, sinking into its
+  crater. While it digs the players' health bar, painted as the drill (its navy steel, its paint's gold souring to
+its alarm red: `HealthBar.TLook`), stands over its crown, easing in and out (`DrillPanel.Overhead`, through
+`Overhead.Over`'s ShownAt / HiddenAt, off `gemDrillShow.Bar.Heart`); players walk round its collider, shots pass it. Its own panel
+  (`HudController/DrillPanel`, built by `EventPanel`): the depth bar with a gem for each vein, punched in as it is
+  struck (the last gold), the health bar under it the players' bar in the drill's paint (`HealthBar.Draw`: ten cells, the bite left
+white, chips off its cut, chased by `BarJuice` in `syncDrill`), JAMMED! blinking by its name,
+  GEMS and GOLD rolled up; at the end JACKPOT!, DRILL DESTROYED or DRILL RECALLED, and the closing banner (`DrillDone`,
+  `DrillBroken`, `DrillNone`, `DrillGone`) lands where it stood. Its cues are borrowed (the pod's, the shower's, the
+  hunt's, the treasure bodies', a brick impact, the rocket's blast) until a sound round gives it its own.
+
+**The Hot Potato** (`EventsService/Kinds/Potato.luau`, PlanEvents.md section 6 item 19, built 2026-12-11 from the user's
+pick of the new events, a prototype of Parts for its bomb):
+
+- **When**: one of the kinds `startNext` draws, from its `FIRST_ROUND` (5), **only with two or more players standing**
+  (`Start` refuses otherwise and the next frame draws again). Its `Group` is `"Picked"`, shared by the four events
+  picked on 2026-12-11, so none of them comes right after another. Console: `event potato`.
+- **The bomb** falls onto a random standing player 1.6 s after it is let go (`Events.PotatoStarted`: its holder, when
+  it lands, when it goes off, its passes, its reach) and goes off 15 to 25 s after landing, the moment told only to the
+  clients drawing its beeps (they quicken toward it, so it is felt, never read). Its first holder down before it lands:
+  it falls onto the nearest one standing instead.
+- **A pass**: its holder's root within 4.5 studs (flat, 5 up or down) of a standing teammate's passes it to the nearest
+  (`Events.PotatoPassed`), never back to whoever gave it for 1 s, and never on within 0.3 s of getting it (its hop).
+  A holder who goes down or leaves throws it to the nearest one standing (a hop: no pass counted).
+- **The blast**, over its holder's feet: told first (`Events.PotatoBlast`, so every client's blast is up before the
+  kills it throws arrive, `blasts.Add`), then every monster within 18 studs (flat, 8 up or down; never an event's body
+  or a boss) killed by nobody with a blow past its health (each blown apart), the ones within 8 more thrown out and up,
+  then **its holder downed** (`CharacterService.Kill`, no source: no boss finishes them; they stand again at the wave's
+  end as any downed player does) **unless they are the last one up** (spared: a wipe on a joke would end the match).
+- **Its pay**: the Gold its kills are worth (`RoundCore.GetKillGold`, a cursed body's nothing) split evenly over the
+  whole party, what rounding leaves to its holder (a kill by nobody pays no killer: `RoundService` pays only a
+  killer); its holder's **SACRIFICE** prize in Gems, paid while down: half a Gem Zombie's pot for one player of the
+  wave, up to one and a half with its first 30 kills (carried into the crowd, it is worth dying for). Spared, no
+  prize. `event clear` defuses it (`PotatoEnded` 2): nothing goes off.
+- **The client** (`EventsController.Potato` feeds `Client/Utils/potatoShow`, which draws it; the bomb is `potatoPieces`,
+  the uploaded model on one Heart (Models.md 89), its own effects `potatoFx`, its blast the meteor's landing and the
+  slam's shockwave; VFX.md 91, filmed by `Assets/effects/hotpotato/preview.sh`): its fall tumbling and smoking onto a
+  head with a bonk; riding the head on a Motor6D off its holder's root (its pose the joint's `Transform`, in the root's
+  own space: bobbing, trailing a run a few tenths of a stud, leaning into it); its beeps (every 0.11 of the seconds
+  left, 0.075 to 0.9 s apart: the belt lit, a swell, a red square ring and pixels, the cue higher as its end nears);
+  heating red over its last 6 s, shaking and spinning faster, white-hot over its last 1.5 s with its blast's reach
+  warned on the floor under its holder, moving with them; a pass's puff, its arc spinning and streaking to the next head
+  and a bonk (YOU HAVE IT! over this player's head, PASSED! over the giver's); its blast (the meteor's fire, smoke, rock
+  and crater, a white flash, rays, embers, the slam's square shockwave out to its reach, a shake and lens punch by
+  distance, SACRIFICE! or SPARED!, the Gold and Gems thrown out of it); defused, its spark snuffed in a puff and the
+  bomb dropped off the head, cooling and bouncing, gone in a puff. Its fuse whips on a spring off the bomb's own
+  acceleration and spin, its spark twirls and crackles, its two belts of lamps run by turns over its last 1.5 s. Its
+  panel (`HudController/PotatoPanel`, built by `EventPanel`, synced by `PotatoPanel.Sync`): who holds it (YOU HAVE IT!
+  PASS IT! in red for its holder), a fuse strip flashing on every beep and warming with its heat, the glyph thumping and
+  the face flashing red harder as it heats, PASSES punched in and KILLED rolled up at the blast; at the end BOOM!,
+  SPARED! or DEFUSED, and the closing banner (`PotatoSacrifice` with its holder's Gems, `PotatoBoom` / `PotatoSpared`
+  with the kills, `PotatoDefused`) lands where it stood. Its mark over the bomb (`PotatoPanel.Marker`, through
+  `Overhead.Over`): the bomb thumping with its beeps over its holder's name, through walls, for everybody but its
+  holder. Its holder's screen edge throbs red on each beep (HudController's vignette). Its cues under `Sounds.Events`
+  (`PotatoStart` flat, `PotatoFall`, `PotatoBonk`, `PotatoCatch`, `PotatoBeep`, `PotatoPass`, `PotatoWarn`,
+  `PotatoBlast`, `PotatoFizzle`, `PotatoPoof`, the looped `PotatoFuse` on its spark; `Assets/sounds/Review/Potato`).
+  The fall, a pass and the warning ride the bomb (the warning built to land on the blast); the fuse's Volume and speed
+  follow its heat (`FUSE_QUIET`, `FUSE_RISE`), and a defuse cuts it.
+
+**The Boulder Run** (`EventsService/Kinds/Boulder.luau`, PlanEvents.md section 6 item 20, built 2026-12-11 from the
+user's pick of the new events; its boulder the uploaded model since the same day, Models.md 87):
+
+- **When**: one of the kinds `startNext` draws (group `Picked`, never right after another of the four picked that day),
+  from its `FIRST_ROUND` (5). Console: `event boulder`.
+- **Where**: a random standing player is its first target; it heaves up on open floor (every way round the node
+  walkable) that player walks 34 to 70 studs to, 20 studs from every player (`pickSpot`, 300 nodes drawn). It rises
+  2.4 s (`Events.BoulderRise`), rolls 30 s, cracks 1.8 s and bursts. It adds no body: nothing of it counts against the
+  cap or carries a Highlight.
+- **Its rolling** (`Shared/Core/BoulderRunCore`, `tools/lune/boulder.luau` runs it against a player in the open and
+  round walls, `tools/lune/boulder_map.luau` runs the real kind on the Baseplate from a saved Game place and reports
+  every second it stands; redesigned 2026-12-12, the user's: "too easy, you just go around the boulder ... make the boulder don't
+  have the problem of the turns, but instead the player needs to make it slam into walls or props"): it sets off at 13
+  studs a second and builds 8 a second up to 36 (a player walks 22), and **a turn costs it nothing**; its heading turns
+  at most 3.4 rad a second slow and 0.7 at full speed (an arc 51 studs round), so a player stepping aside 0.55 to 0.9 s
+  before it arrives (20 to 32 studs) is clear of it at every size, and only once its prey is more than 2 rad off its way
+  does it drift round (braking 2.5 a second, exp, so it turns tighter) to charge again. In the open it runs a player
+  over every few seconds; walls are the escape. It steers down its target's flowfield (`NavService.CharacterFields`) up
+  to 12 nodes ahead, aimed at the farthest it rolls to in a straight line (string-pulled), and straight at their feet
+  (0.25 s ahead of their run) when they are within 40 studs on its floor with a clear line. It rolls on nav floor only
+  (`StepTarget`, a ward's node a wall), and **what it strikes is felt at its edge** (`Contact`: 0.95 of its radius
+  ahead and 0.55 rad either side, each judged by rolling out to it from its middle a step at a time, so a stair is never
+  a wall however far its edge reaches; the wall's face read off the floor round the point; a wall a side probe only
+  grazes, its face along its way, is rolled past, never struck): struck at 20 studs a second or
+  more into it and at least 0.55 square on (`Strike`), **it slams** (`Events.BoulderSlam`): stunned 1.8 s, 3.2 at full
+  speed square on, thrown back off the wall at 10 braking 6 a second, hurting nobody, then waking at 13 and **enraged 4
+  s** (no wall stuns it: a player baiting it at one wall kept it stunned 20 s of 30 in the sim), and every monster
+  within 1.6 of its radius round the point struck is flattened. Short of a slam it **grinds** along the wall
+  (`Grind`: the way into it taken out of its heading, 0.55 of its speed kept struck square on), `Events.BoulderBump`
+  past 10 studs a second, at most every 0.2 s; a passage narrower than it is squeezed through at 15 at most, its middle slid along a corner
+  it cannot roll past; hunting and never 3 studs from where it was 0.75 s before, it feels walls only round its middle
+  for 1 s and squeezes on (the Baseplate's terraces, crates and pit stood it for good before, 2026-12-12); a ledge is
+  fallen off.
+- **What it does**: every monster under it (its radius and 1.5 more, at its height; never a boss, a prop or a treasure)
+  is killed in its current target's name (`EnemiesService.KillMultiple`: their kill and Gold, never an overkill),
+  never slowing it (a crowd that did kept it under a player's speed in a playtest); `Events.BoulderSquash` goes ahead
+  of the kills so each client throws the bodies away from it whole (`launches.Landed`). Every 10 flattened it grows a
+  step, 9 at most: radius 3.5 up by 0.35 a step (a wave 6 crowd gave it 130 in its 30 s). A standing player under it (radius and 0.8) loses 45% of their max health, never their last
+  point (`CharacterService.Damage`), and is thrown along its way and out from its line (`Bosses.Knocked`), once every
+  4 s each; it keeps 80% of its speed, and its own target run over, it rolls on with nobody for 3 s (at 1.6 and 1.6 a
+  playtest's lone player was run over every 2 to 3 s, pinned at their last points).
+- **Who it hunts** (`Events.BoulderTarget`): the standing player nearest it by path but the one it hunts (or just ran
+  over), them again with nobody else; again every 8 s, when its target falls or walks 70 studs ahead of it, never
+  sooner than 2.5 s after it picked nor while it is stunned. Its kills pay whoever it hunts (the last it hunted while it coasts).
+- **Its pay**: burst, every player in the run gets their even part of the Gold Zombie's jackpot and 60% of a Gem
+  Zombie's for the wave and party (`RoundCore.GetTreasurePot`), 35% of it at size 0 and all of it at its biggest
+  (`Events.BoulderEnded` 0, credited). `event clear` crumbles it, paying nothing more
+  (`BoulderEnded` 1). Its position goes to everybody 20 times a second while it rolls (`Events.BoulderMove`,
+  unreliable, its feet and velocity).
+- **The client** (`EventsController.Boulder` feeds `Client/Utils/boulderRunShow`, which draws it; the boulder is
+  `boulderRunPieces`, a copy of `ReplicatedStorage.Models.Events.BoulderRun` moved by the generated
+  `boulderRunShape`; its own effects `boulderRunFx`; the thrown stones
+  are `meteorFx.ThrowPlate`'s, its burst's geyser `gemDrillFx.Vein`'s; VFX.md 92, filmed by
+  `Assets/effects/boulderrun/preview.sh`): the floor trembling and breaking open in a ring of slabs where it heaves
+  up, its eyes coming on and its mouth roaring; rolling as the server streams it (carried on 0.25 s at most and eased
+  in), its rock turned about the axis across its way as far as it rolled, under a face that is not part of the rock
+  (slid over its front the way it rolls, its eyes looking at who it hunts, squinting on a skid, startled on a new
+  target, its mouth opening on a squash and a roar); its molten core glowing through its stones hotter the faster it
+  goes, white-hot as it cracks; dust and chips off the floor, stud bricks of stone kicked up behind it, embers at
+  speed; a spray of dust and grit off its outer side on a hard turn; a puff, grit and a splat at its front and SPLAT
+  xN over it as it flattens three or more; rock pulled in to its skin and a pop as it grows (BIGGER!, MAX SIZE!); a
+  crash of grit, sparks and chunks on a wall or a player (SQUASHED!, the victim's screen shaken hard); a slam (held
+  0.09 s on the blow, a crash off the wall, the wall's stone thrown back, the floor at its foot broken open, its face
+  knocked round to look out, CRASH! then STUNNED!), stunned (swaying, its eyes rolling, its jaw hanging, its heart gone
+  cold, golden pixels circling over it), waking 0.75 s before its end (the pixels shaken off, a roar, turned on its
+  prey, its rock spun in place throwing dust off its heel) and launching, red-eyed and hot while enraged; a mark of
+  glowing bricks bobbing over its target, RUN! over this player as it turns to them; the ground shaking near it at
+  speed; at its end it shakes white-hot, smoking, mouth wide, and bursts: its stones thrown, the drill's jackpot
+  geyser of gems and gold out of its heart, every player's Gold and Gems thrown to them. Its panel
+  (`HudController/BoulderPanel`, built by `EventPanel`, synced by `BoulderPanel.Sync`): who it hunts (IT'S AFTER YOU!
+  RUN! in red, throbbing, the face flashing red as it turns to this player; IT'S STUNNED! in gold, flashed gold, while a
+  slam has it), the seconds before it cracks, its size
+  steps lit one by one (the last gold), FLATTENED rolled up and SIZE; at the end IT BURST! or IT CRUMBLED, and the
+  closing banner (`BoulderBurst` with this player's Gems, `BoulderCrumbled`) lands where it stood. Its cues under
+  `Sounds.Events` (`Review/BoulderRun`, shipped 2026-12-12): `BoulderStart` flat, `BoulderRumble`, `BoulderRise`,
+  `BoulderRoar`, the looped `BoulderRoll` (louder and higher with its speed, lower the bigger it is), `BoulderSkid`,
+  `BoulderGrow`, `BoulderTarget`, `BoulderHit`, `BoulderBump`, `BoulderCrack` (cut to end on the burst, started late
+  for a player who comes in on a crack), `BoulderBurst`, `BoulderCrumble`. A squash has no cue of its own: the kills'
+  sounds voice it (the user's call). Its slam and stun (`Review/BoulderSlam`, shipped 2026-12-12): `BoulderSlam` at
+  the point struck, the looped `BoulderDizzy` over its head from STUNNED! (faded over 0.25 s as it wakes or cracks),
+  `BoulderRev` at the wake (built to peak on the launch), `BoulderLaunch` at the launch; a cue missing from the bank
+  falls back to its stand-in (the bump under the hit, the roar, the skid).
+
+**The Crystal Siege** (`EventsService/Kinds/Siege.luau`, PlanEvents.md section 6 item 21, built 2026-12-11, the
+user's design, on its uploaded models since that evening (Models.md 88); banner DEFEND THE CRYSTAL; started in a
+playtest from the server, not yet played through by a person):
+
+- **When**: one of the kinds `startNext` draws, from its `FIRST_ROUND` (6), in the "Picked" group with the Hot Potato,
+  the Boulder Run and the Crusher. Console: `event siege`
+  (`EventsService.Start`).
+- **Where**: an open space, never by a wall (the user's, 2026-12-11). The map is scanned once a match in the background
+  (`scanMap`, from its first step: 300 nodes a frame) on a lattice of every third nav cell: open when rings at 8, 14, 20
+  and 26 studs, sixteen points each, are floor on its own layer (within 1.6 of its height; six may miss, for a pillar
+  or a crate), no wall stands within 25 studs (its barrels reach 23.2) and nothing at all in its plinth (9). A wall is
+  `mapRoom.NearestWall`'s: a part rising 3 studs over the floor, within 12, and 6 long one way from above, so thin
+  pillars, lone crates and hurdles never count (round 4: a box test took the Baseplate's props for walls and found
+  no spot in its open middle). As it is let go, one of the 6 open spots nearest a standing player that some player's
+  field reaches, 10 studs from every player and under no dome, turned (12 ways) so no turret or gunner's seat stands on
+  a prop. Until the scan is done, or with no spot free, it waits 2 s before the next look. A map with none never gets it; a failed look waits
+  2 s before the next (`startNext` asks every frame). The first turret faces the nearest player.
+- **The layout** (`Shared/Core/SiegeCore`, both sides), about twice an avatar's size (the user's, 2026-12-11: "I want
+  the player to feel tiny at the side of them"): one turret a player standing as it falls, at least 4 and at most 8
+  (`LEAST_TURRETS`, `MOST_TURRETS`: solo, the player picks the side they defend and the other three fire on their own;
+  the user, 2026-12-12, after a single turret riding round the crystal after the aim "feels horrible"; a turret past
+  the players' is dealt to them in turn), turret `i` facing out at `yaw + (i - 1) * 2pi / n`, standing still and
+  turning only its gun, pivoting 24 studs out (14 until 2026-12-12: no room for the gunner's view behind the body) and 4.8 up, its gunner's root 3.6 behind the pivot along the gun's way
+  (on its handlebar, swung round with it as it turns; `SiegeCore.Seat`). Each owns a slice measured round the crystal
+  (`HalfArc`: 360 / n + 45 degrees) where its rush rises and its own fire picks the crowd, but every gun turns all the
+  way round its pivot (the user, 2026-12-12: held to its slice, the bodies that got behind a turret could never be shot;
+  the slices' edges on the floor went with it): `Clamp` only holds an aim past its muzzles (`AIM_NEAR`, 10.2 studs off
+  the pivot), on both sides alike. Its gun
+  is `SiegeCore.GUN`, a TGun outside Data (never a player's), 0.085 s, pierce 1, no burst, a shove, dealing what
+  kills the toughest body of the wave's draw in one shot (the rush takes more: below), worked out as it lands (the user, 2026-12-12: "the turrets should obliterate enemies"; at 40 times the wave's scale a solo
+  player at wave 12 was overrun manning it). Once its dome is down each turret's foot is walled on the nav grid
+  (`TURRET_WALL`, 4.5 studs round the pivot's floor, `navFoot`), so the crowd walks round a turret and its gunner, never
+  through them (the user, 2026-12-12: a body inside the gun could not be aimed at); freed as it ends.
+- **The crystal is a ward** (`DefenseService.HoldWard` / `PlaceWard`, a 12 x 12 plinth), so it takes no slot of the
+  cap. Its landing (2.8 s after its zone) raises its dome, flings the monsters under it out past its wall
+  (`EventsService/Shockwave`, the kinds' leaf: carried along an eased path over 0.6 s, `EnemyMovementService.Carry`: a
+  push was spent on the crowd long before it crossed 56 studs, and the playtest left a few under it), lurches every other
+  within 160 toward it (`EnemyMovementService.Push`) and sets its pull (`SetPull`, 0: every monster on the map goes
+  for it and for no player, the user's, 2026-12-12: the worst a siege may do is lose the event).
+- **Its dome** (the user's, 2026-12-11: the crowd from everywhere got there before the player could man a turret): the
+  upgrade pod's (`GlobalShared/Utils/domes` under "CrystalSiege", its floor walled on every field with
+  `Server/Utils/navFoot`; `domeFx` on the client), 56 studs round it (23 past its barrels' 33-stud reach: at 23 studs the guns
+  poked out of it, round 3; it moved out with the turrets) for `SiegeCore`'s DOME_SECONDS (8) from the landing:
+  no monster walks in, nobody inside is hurt, and nothing fires out: a gunner may fire under it (the user, 2026-12-12:
+  "let the player shoot even before the dome has fallen"), each shot stopping on its inner wall (the server clips the
+  shot, `domes.ClipTo`; every client draws it there and strikes the wall, `domeFx.StrikeDome`), and an empty turret
+  waits for it to fall. The crowd
+  the shockwave drew piles up on it, and it bursts as the rush begins; the siege's 45 s run from then. A gunner's panel
+  counts it down (SHIELD DROPS IN 5). Its health
+  is 1,100 times the wave's damage scale, as much again for each player past the first; a bite of the wave's crowd
+  lands 70% of itself (`CROWD_BITE`: its ward callback is handed the biter, a slam's or blast's too, through
+  `DefenseService.Damage`'s `attacker`), one of the rush on a held side 16% (`RUSH_BITE`: a swarm of weak biters), one
+  on a side nobody holds nothing. Broken, it ends (`SiegeEnded` 1) and every player gets
+  the first step.
+- **The waves wait for it** (the user, 2026-12-12: "a lot of waves went through because of that event"): from its
+  landing to its end `RoundService.HoldWaves(EndsAt)` keeps any wave from being skipped (votes and auto-skip refused,
+  the HUD's SKIP WAVE held as for a boss: `HudController` reads `EventsController.Siege.Bar`) and a countdown that
+  starts or runs meanwhile runs to its end and then its own 5 s (`Rounds.Preparing` sent again with the longer time; the
+  tick sounds only its last 5); let go early (broken, recalled), the countdown is cut back to 5 s. The wave in play
+  still pours in and can be cleared.
+- **Held sides** (the user, 2026-12-12: with every empty turret firing on its own the siege was won from anywhere):
+  each player holds one side, the turret they man, else the one dealt to them as it fell (`SideOf`), worked out each
+  frame (`markHeld`). A held side never fires on its own (left empty, it is silent) and raises the heavy rush; every
+  other turret fires on its own, slower than a gunner (every 0.2 s against 0.085), at the crowd in its quarter first
+  (it bites) and then its own rush (which bites nothing), so its swarm stands round it. Tuned with
+  `tools/lune/siege.luau` (Balance.md section 9).
+- **The rush is a swarm** (the user, 2026-12-12: "it should feel like a swarm, hitting the 200 count or more"): from
+  the dome's burst and for 45 s, each slice raises packs of 3 within 4 studs of one spot (one `RoundService.MakeRoom`
+  a pack) until it has its most standing, swelling as the siege goes: a held side a pack every 1.4 s down to 0.5 s, up
+  to 40 rising to 110 standing (as many as its gunner lets stand: about 58 round a slow one, 32 round a quick one);
+  every other side a pack every 0.45 s down to 0.3, 35 rising to 60, its turret firing every 0.35 s; the cap (255)
+  holds the rest, so solo the map carries 200 or more. Each is the wave's draw (`RoundCore.GetPool`) **70 to 95 studs
+  out** in the slice's middle 80% on its own layer (far from the turrets, the user's: "they should have a lot of space
+  in between"; with no floor that far each try comes nearer, down to 60, just outside the dome), rising with no effect
+  of its own, taking **2 to 3 of the turret's shots** as the siege goes on (its health set from the gun's blow, whatever
+  the monster: "make them have more life to get more closer"), at 1 to 1.3 times the wave's damage and 1.05 to 1.35 its
+  speed. Each is `Tags.Cursed` (pays nothing) and has
+  `Components.HitShare` 0.15: every blow on it is scaled by that in `EnemiesService`'s `scaleOf` unless dealt inside
+  `EnemiesService.FullShare(true)` / `(false)`, which only the turrets' shots are. Over, the rush crumbles from it
+  outward over 0.7 s (the totem's way). **Its burst throws the crowd off its
+  prizes** (the user, 2026-12-12: "so the player has some time to appreciate their rewards"): as clients draw it
+  (`SHUDDER` after it is over, at once broken) every monster within 57 studs is tossed up and carried out past 63
+  (`END_THROW`, `Shockwave`), then walks at 30% of its speed for 3 s.
+- **Mounting** (`Siege.SiegeMount`, client): a turret's prompt (`SiegeTurret<n>`, F or a pad's L3, 0.25 s; drawn by
+  `PromptController`) asks for it; the server mounts a free turret for a standing player within 9 studs of its seat (0
+  gets off); `SiegeGunners` tells everybody who mans what. A gunner downed, gone or more than 7 studs off their distance
+  from the pivot (1.2 s after mounting: their client moves them on only once told) is let go, and the turret fires on
+  its own. **A gunner takes no blow** (a `CharacterService.AddGuard` guard that answers 0 for anyone manning a turret):
+  getting on the big gun never costs a player their life.
+- **Firing**: the gunner's client sends its crosshair and trigger about fifteen times a second (`Siege.SiegeAim`,
+  unreliable); a manned turret fires on the server's clock while the trigger is held and an aim came within 0.4 s, one
+  no player holds every 0.2 s at the nearest of the crowd in its own quarter within 70 studs (else its own rush, never
+  a held side's or a boss), picked again the moment it falls, and only at a body its shot can reach (past `AIM_NEAR`
+  and the muzzle: one at the crystal's foot held an empty turret's aim for good), so a side no player holds is never
+  the one lost (the user's, 2026-12-12).
+  Each shot is `WeaponService.ShootFrom` (the gun code's own `shoot`, its pellets, pierce, burst, shove and relics) from
+  the muzzle 9.2 studs along the barrel, in the name of its credited player (its gunner, its last, or the one it was dealt
+  to). Its gun hits one body a shot (pierce 1, no burst: with pierce 3 and a burst one shot cleared a line of the rush,
+  and once every gun turned all the way round a held side could not be lost). `SiegeShots` (unreliable) and `SiegeAims`
+  (10 a second) draw the others.
+- **No kill pays while it stands** (the user, 2026-12-12: coins flying in all through it, the rush charging the
+  ultimate): it takes every kill (`EnemiesService.AddKillTaker`: a taken kill pays as a cursed one, no `OnEnemyDied`,
+  no `OnEnemyKilled`, so no kill Gold, no coins, no ultimate's charge, no kill counted), a turret's or a player's own.
+  Each is a **soul**: `SiegeSouls` flies it into the crystal on every client, counted to a turret's gunner or the player
+  whose gun made it (an empty turret's fills the crystal but earns nobody a step: credited to the player it was dealt
+  to, the first playtest reached EPIC without manning it), and the Gold a wave's body would have paid goes into its
+  **pot**. `SiegeProgress` sends each their own souls and the party's.
+- **The pay**, all at its end: over its time (`SiegeEnded` 0), recalled by `event clear` (2) or broken (1). Each player gets
+  the pot's share of their souls among the players there (lost when none has any; paid when broken too: it is the
+  wave's own Gold) and their step's pay: their souls' step (`SiegeCore.STEPS`: 0, 12, 28, 50, 80; GOLD, WOODEN, RARE,
+  EPIC, LEGENDARY; broken, GOLD) paying 0.35, 0.7, 1, 1.4 and 2 times a player's part of the Gold Zombie's jackpot and
+  of 60% of a Gem Zombie's in Gems. Each step past GOLD is a **chest** (`SiegeCore.CHESTS`: the Wooden, Rare, Epic and
+  Legendary Chests, not when broken) that comes up out of the floor at their prize (`SiegeCore.PrizeAt`: beside their
+  turret, 9.5 studs to its gunner's right and 1.5 nearer the crystal than its pivot, facing its seat; in front of it,
+  the barrels stood over it), rattles and pops open `CHEST_OPENS[step]` after it (1.3, 1.6, 2.1 and 2.7 s: a rarer chest
+  builds longer, each over its `chestFx` grade's Build), their Gold and Gems flying out of its
+  mouth, and its relic (`RelicsCore.CHEST_ODDS`: Wooden 90% Common 10% Rare, Rare 85% Rare 15% Epic, Epic 85% Epic 15%
+  Legendary, Legendary all Legendary) granted by the server as it opens, out of the same mouth (`Shared/Utils/
+  chestShapes`). Both sides time the prizes alike (`SiegeCore`'s SHUDDER, PRIZE_FROM, PRIZE_EVERY, `PrizeOrder`: lowest
+  step first, the list's order within a step). The chests are drawn by `huntPieces.NewChest(..., name)`, the hunt's,
+  each opening by its rarity's grade (`Client/Utils/chestFx`, VFX.md 97). The
+  console's `siege <souls>` ends one standing as held with that many souls (`EventsService.WinSiege`).
+- **The client** (`EventsController.Siege` feeds `Client/Utils/siegeShow`; pieces `siegePieces`, copies of
+  `ReplicatedStorage.Models.Events.CrystalSiege` on a heart each, every bone a Motor6D, every light a mesh; effects `siegeFx`; the fall, crater and blaze are the pod's and the meteor's; filmed by
+  `Assets/effects/siege/preview.sh`): see VFX.md, "the Crystal Siege". Mounted, this player's body is held at its
+  seat (put back before the physics step and before it is drawn), `WeaponController.IsMounted` keeps its own gun from
+  firing or turning the body, the view is held in third person behind the body whatever the player's zoom
+  (`CameraController.Seat`: 4 studs over the root of the seat the look puts the body at, right and up of it, 11 studs
+  back, never within 8.5 of the crystal's line; Halo's stationary turrets; at 2.5 up the crosshair sat on the gun;
+  first person comes back on getting off), its held gun is hidden (`LocalTransparencyModifier` over
+  `wornLooks.ToolDescendants`, for every gunner on every client) and `BodyPoseController.GripOf` puts both hands on the
+  turret's grips; the trigger is `WeaponController.IsTriggerHeld`, the aim `AimOnBody` or the crosshair's ray on the
+  arena, and its shots are drawn at once on this client (`siegeShow.Own`, through `WeaponController.ShowShot`), the
+  server's own ignored for its turret. Its gun (and the body on its handlebar) turns after the aim round its pivot,
+  eased fast (`OWN_AIM_RATE` 22, `turnAim`): the crosshair's point jumps as it passes on and off a body nearer than the
+  floor behind it, and drawn as it came the gun snapped round. Over, every gun droops straight out as its power goes. A jump gets off. Its panel (`HudController/SiegePanel`, in `EventPanels`): the
+  time draining, the crystal's health in the players' bar (teal souring to amber), GET ON A TURRET! while this player mans none, SOULS rolled up
+  and the PRIZE step punched in its colour; closing banners `SiegeDone`, `SiegeBroken`, `SiegeGone`. Its cues are
+  borrowed (`siegeShow`'s `Cue`) until a sound round.
 
 #### UpgradesService (the run upgrades and the upgrade pod)
 
 PlanEvents.md section 3, built 2026-12-11. **The game never stops for an upgrade**: no pause, no held countdown, no
 untouchable picker (the old `Tags.Picking`, `TimeService.SetHeld` and `RoundService.HoldNextPrepare` are gone).
 
-- **Owed and called**: every wave's kills owe each player a hand of three cards (`RoundService.OnRoundKilled`); every
-  `UpgradesCore.WAVES_PER_POD` (3) waves a pod is called with every hand owed, picked one after another at it (the HUD
-  marker says x3). Never while a boss is coming or up: one out takes off with its hands still owed (a dealt hand stays
-  as it was), and a pod brings them `AFTER_BOSS_SECONDS` after the fall. The console's `upgrade` owes a hand and calls
+- **Owed and called**: every `UpgradesCore.WAVES_PER_POD` (5) waves' kills owe each player `HANDS_PER_POD` (2) hands
+  of three cards (`RoundService.OnRoundKilled`; the user, 2026-12-11, before a hand every wave and a pod every 3) and a
+  pod is called with every hand owed, picked one after another at it (the HUD marker says x2). A card adds
+  `UpgradesCore.PICK_SCALE` (2.5) times its upgrade's `Value` and each upgrade goes to level 2, so the run's cards add
+  up to what a hand a wave did (Balance.md section 9). Never while a boss is coming or up: one out takes off with its
+  hands still owed (a dealt hand stays as it was), and a pod brings them `AFTER_BOSS_SECONDS` after the fall. **Never
+  with an event** (the user, 2026-12-11: one thing at a time, so a pick is never cut into): a pod due waits for the
+  event running (`HoldForEvent`), and one out or due keeps every event from starting (EventsService retries it once
+  the pod has gone). **And a quiet between them** (the user, 2026-12-12: always having one thing to do was
+  overwhelming): after an event or the pod ends, neither comes for `EventsService`'s `QUIET_SECONDS` (12), and an event
+  starts no sooner than `EVENT_GAP_SECONDS` (45) after the last one ended, so skipped waves never bring them faster;
+  EventsService holds the pod through its quiet (`HoldForEvent`). A boss is never held. The console's `upgrade` owes a
+  hand and calls
   a pod at once (or adds it to the one open). A pod with no floor found (a party still on the helipad) is looked for
   again every 0.5 s.
-- **Where** (`UpgradesService/Pod`): the plain average of the standing players' feet, then rings 4 studs apart out to
-  48 for the nearest nav floor some player's field reaches, unwalled, level within 1 stud under its 5-stud foot and 8
-  studs clear of every player. The middle card's face (the second) looks at the nearest player.
-- **Its times** (`UpgradesCore`, on the game clock, so both sides agree without being told): called 2.6 s before it
-  lands (its gold zone on the floor), the doors open 2.2 s after (hands dealt), the rest picked for whoever has not by
-  40 s, hot for its first 12 s (every card shown and given one rarity higher, `UpgradesCore.RarityAt`; the server
-  allows 0.3 s past it for a press in flight), off 1.6 s after the last hand is picked. Its landing throws the
+- **Where** (`UpgradesService/Pod`): a random nav node 25 to 80 studs by path from the nearest standing player (200
+  drawn; the user, 2026-12-12: across the map it was a race nobody could win) some player's field reaches, unwalled, level within 1 stud under its 5-stud foot and 8 studs clear of every player, with a floor some field
+  reaches 10 studs out in front of every face, and nothing of the map (`Server/Utils/mapRoom`) in its body (9 x 13.5 x
+  9) or in a lane 6 wide and 5 tall through each pair of facing faces out to 13 studs (the user, 2026-12-11: it landed
+  in a maze wall, hiding a card and the die; the nav grid alone misses a wall thinner than its 2-stud cell, 8% of its
+  spots on the test map); with none found, rings 4 studs apart out to 48 round the average of the standing players'
+  feet, and with none there a node anywhere. The middle card's face (the second) looks at the nearest player.
+- **Its times** (`UpgradesCore`, on the game clock; `PodCalled` carries each player's own heat and the pod's whole
+  time): called 2.6 s before it lands (its gold zone on the floor), the doors open 2.2 s after (hands dealt), hot for
+  its first 3 s + 4 s a hand (the most any one player had on it as it was called, counted to 12: 11 s for the usual
+  two; `UpgradesCore.HotSeconds`; every card shown and given one rarity higher, `RarityAt`; the server allows 0.3 s
+  past it for a press in flight) **plus each player's own walk to it** as it was called (`Pod.WalkSeconds`: their
+  field's path at 22 studs a second; the user, 2026-12-12: a far landing made the hot pick luck, not reaction), so
+  whoever runs at once arrives with the same heat left wherever it fell; a player who came in later gets the bare heat.
+  The rest is picked for whoever has not 25 s after the longest heat, off 1.6 s after the last hand is picked. Its landing throws the
   monsters within 11 studs (a Basic's health by nobody, then tossed and pushed) and walls its foot on the nav grid
   (`Server/Utils/navFoot`) while it stands; it hurts no player.
 - **A pick** (`Upgrades.Pick`): the face's place in the hand, taken only standing within `POD_REACH` (14 flat, 10 up or
   down); `Picked` goes to everybody (who, the face, the rarity taken at, auto), so each client flies the card to its
   taker. `Upgrades.Reroll` at the die's face, same guards, priced as before.
+- **Its dome** (`GlobalShared/Utils/domes`, `GlobalClient/Utils/domeFx`, VFX.md 89): raised at `POD_DOME_SECONDS`
+  (1.35 s, when power turns on) at `POD_DOME_RADIUS` (28 studs, in the pod's telegraph gold, using the bosses'
+  `Bosses.TRex` `ShieldUp` / `ShieldHit` / `ShieldBreak` cues) so a player at the open ramps and their third-person
+  camera fit comfortably inside, shoving monsters out (`Pod.RaiseDome`) and walling its floor (`navFoot.Wall`). Inside it players take no damage (`CharacterService`), while waves still spawn around them (`NavService.Flood` expands out of a blocked source onto the open rim before clearing blocked nodes back to INF) and monsters still target them and punch the dome's wall (`EnemyMovementService` / `enemiesUpdate`, rippling it in `EnemiesController`). Outgoing shots and abilities collide with the inner wall
+  on both sides (`sightCast` + `domes.Exit` / `domes.ClipTo` in `WeaponService`, `WeaponController`, `AbilityService`,
+  `AbilityController`, `abilitiesArena`, `Spells/Eye`, `Frog`, `Skulls`, `Kinds/CorpseLance`, `OrbitalCannon`,
+  `GraveGrasp`) and deal no damage or blast shove to bodies outside (`EnemiesService`, `WeaponService`), rippling the
+  dome on hit (`domeFx.StrikePart` / `StrikeDome`). When the pod leaves, the dome bursts outward (`domeFx.Burst`,
+  `Pod.BurstDome`), shoving nearby monsters back.
 - **The client** (`UpgradePickController`: network, stats, the cards' SurfaceGuis and the marker;
-  `Client/Utils/upgradePodShow` draws it all, `upgradePodPieces` is the pod built from Parts until its model is made,
-  `upgradePodFx` its own effects over meteorFx's fall and landing, `upgradeCard` the designer's card on each face).
+  `Client/Utils/upgradePodShow` draws it all, `upgradePodPieces` clones `ReplicatedStorage.Models.Events.UpgradePod`
+  (Models.md 81, with a plain Parts fallback), `upgradePodFx` its own effects over meteorFx's fall and landing,
+  `upgradeCard` the designer's card on each face, `GlobalClient/Utils/domeFx` the scalable UV-scrolling dome).
+  Each card out turns toward this player; while hot the pod burns out of its roof vents, its hull's seams glow
+  through the Body's glow map, and each card shows HOT +1 and a fuse, doused one after another as it cools (VFX.md 88).
   Each player sees their own cards; a player with nothing on it sees its doors shut. Prompts are made on the client
   (`UpgradePod1`-`4`, house look through `PromptController.Draw`): F, a pad's L3 (X and the face buttons are abilities
   and the jump), held 0.25 s, 6.5 studs, line of sight on (the pod's parts take no ray). The reroll face's die is the
-  Dice Cup's own (`Die1` of its model, squared by `diceFx.CUBES`, grown to 2.3 studs). Filmed offline by `Assets/effects/upgradepod/preview.sh`; VFX.md 88.
+  Dice Cup's own (`Die1` of its model, squared by `diceFx.CUBES`, grown to 2.3 studs). Filmed offline by `Assets/effects/upgradepod/preview.sh`; VFX.md 88 and 89.
+
+#### ChestsService (the chests on the map and the bosses')
+
+PlanEvents.md section 12, built 2026-12-12 (the user's: SAMM's chests that turn up round the map, stand a while and
+cost money, "and make the bosses spawn a chest for each player depending on their contribution just like the chests of
+the crystal siege", each with SAMM's stream of light "to find them across the map"). Not an event: the one-at-a-time
+rule of events and the pod leaves it alone. Numbers in `Shared/Core/ChestsCore` (both sides); network `Chests`
+(`ChestPlaced`, `ChestOpened`, `ChestGone`, `OpenChest`).
+
+- **On the map**: from wave 3 (12 game s into it), one every 30 to 50 game s while fewer than 2 + one every 2 players
+  stand for sale, none in a boss's wave or with a boss coming or up; it stays 75 s (its last 10 warned) and sinks
+  unbought. Its floor: of up to 10 floors some player's field reaches (level 3.5 studs round, an 8 x 5 x 8 box of the
+  map clear, `mapRoom`), the one farthest from the chests standing, 40 studs from each and 24 from every player. A Rare
+  Chest 15% of the time, else the Wooden: told apart by its model, light and sounds, **never named on a screen** (the
+  user, 2026-12-12: the player learns it playing).
+- **Its price** (`ChestsCore.Price`): 1.5 waves of one player's Gold at the wave it came on (a Gold Zombie's pot for one
+  player over 0.7), times 1, 2.2, 4, 7 by grade, 12% more for each chest its buyer opened this run, rounded to 5 (120
+  at wave 3, 375 at 10, 900 at 20 for a first Wooden). Each player's own: the client works it out from its wave and
+  their count (`ChestOpened` carries the opener's).
+- **A boss's**: as it falls (`OnEnemyDied`, `EnemiesService.BossDamage`, the bar's parts), each player's grade from
+  their share of its damage against a fair share (1 / players: a fair share or more Legendary, 0.6 of one Epic, 0.3
+  Rare, else the Wooden; solo always the Legendary), coming up 2.4 game s later (after its slow motion) on a ring 15
+  studs round where it fell (nearer or farther with no floor there, at the player's feet with none), each facing its
+  player. Only its player opens it; one still shut after 45 s opens itself for them wherever they are. It throws 0.7,
+  1, 1.4, 2 times a player's part of the Gold Zombie's pot and of 60% of a Gem Zombie's in Gems.
+- **Opening** (`OpenChest`): a standing player within 11 studs (flat, 2 of slack) and level; for sale, paid now
+  (`TrySpendGold`, refused on the client first with NOT ENOUGH GOLD). It pops `ChestsCore.OpensIn` later (0.6 s of its
+  Gold flying in, then the siege's 1.3 / 1.6 / 2.1 / 2.7 by grade): its relic granted out of its mouth
+  (`RelicsCore.CHEST_ODDS[grade]`, `RelicsService.GrantRolled`), the crowd within 15 studs thrown out and dazed
+  (`EventsService/Shockwave`, the hunt's throw).
+- **The client** (`ChestsController`): the chest is `huntPieces.NewChest` (its moves by grade, chestFx), its light
+  `Client/Utils/chestBeam` (VFX.md 98). One for sale strikes down out of the sky and the chest comes up through the
+  floor, nudges every 3 to 6 s (`huntPieces.Nudge`), flickers its last 10 s and sinks with its light pulled up
+  (`huntPieces.SinkAway`); bought, coins fly out of its buyer into its mouth, its light surges, it rattles (its grade's
+  `BuildCue` timed to land on the pop) and pops as its light falls into it. **Its tag** is plain words in the display
+  face with a dark outline, no plate (SAMM's): the coin and its price (gold, grey while this player is short, flushed
+  red on a refused press) or YOURS / its player's name, and its seconds when warned. It stands over the chest on the
+  screen at any camera tilt: hung on the chest's middle, `StudsOffset` (the camera's up) its round reach, `SizeOffset`
+  0.5 so its foot is there; it fades in within 34 studs of this player (its prompt reaches 11). Prompt `ChestOpen` (F,
+  a pad's L3, held 0.25 s), OPEN and its price. The console's `chest [grade] [here]` puts one for sale now.
+- Not playtested by a person: a map chest came up on its own in a Studio playtest (2026-12-12, wave 3) with its light
+  and tag drawn and no error; buying and a boss's chests are unplayed.
+
+#### RelicsService (the run's relics)
+
+**The Crusher** (`EventsService/Kinds/Crusher.luau`, PlanEvents.md section 6 item 22, built 2026-12-11 of Parts from
+the user's "a big thing coming from space just to crush the enemies and collect things"). Its numbers both sides read
+are `Shared/Utils/crusherTune` (sizes, beats, the pay curve and its words):
+
+- **When**: one of the kinds `startNext` draws, from its `FIRST_ROUND` (5), group `Picked` (never right after another of
+  the four picked that day). Console: `event crusher`.
+- **Its size**: drawn 11 / 8 times its file (`crusherTune.SCALE`, 2026-12-12, for the fantasy), every size in
+  `crusherTune.Size` the file's times it, `CrusherButton`'s aim piece too (written out: Data cannot read a Game
+  module); its file is painted at 11 a stud for the game's 8 as drawn (Models.md 90). A plate 27.5 studs across, the
+  whole press 52 tall.
+- **Where**: 25 to 52 studs from a random standing player, its whole 27.5 x 27.5 plate (sampled every 2.5 studs) on
+  floor some player's field reaches and level within 1.6, every player 4 studs outside its square, nothing of the map
+  in it 52 studs up (`mapRoom`). Square to the world, so its square is a flat test. The crowd walks under its plate:
+  it blocks no nav node.
+- **Its loop** (`Events.CrusherFalling`, `CrusherCycle`, `CrusherTrigger`, `CrusherImpact`): it lands 2.8 s after its
+  warning, plate first (a crush that pays nothing); then each cycle holds 0.55 s, rises 1.5 s, charges 5 s and is armed,
+  slamming 0.3 s after its button is struck or on its own 6 s later; four slams, then it lifts off (`CrusherEnded`).
+  The bodies under its plate are counted for the clients at most five times a second while it hovers (`CrusherCount`).
+- **Its button is a prop body** (`Data/Enemies/CrusherButton`: `IsProp`, `Tags.Cursed`, `Tags.Rooted`, one slot out of
+  the cap through `RoundService.MakeRoom`, shown to everyone). Its feet are at the plate's middle and tiny (the crowd
+  walks through them), but its one aim piece (`AimPieces`) is up on the press's mast, so every gun and ability hits it
+  there and a shot at the crowd under the plate never meets it. Immune (`Components.Immunity` at `math.huge`) until
+  armed; the first blow on it while armed (`EnemiesService.OnEventHit`) slams the press and gives its health back. An
+  area blow that reaches it while armed slams it too. With no room for it, the press only slams on its own.
+- **Armed, its button is an aim magnet** (`TEnemy.IsAimMagnet`): the client's Crusher kind lists it in
+  `WeaponController.Magnets` with `crusherShow.Blocks` (inside the hull or plate, from crusherTune's sizes: its parts
+  cannot be raycast), so a crosshair on it or near its edge (`MAGNET_PULL`) aims at its middle ahead of every monster,
+  and the server's `shootMagnet` puts any bullet aimed into its piece (`GunsCore.InPiece`, `MAGNET_SLACK`) into it
+  whatever is in the way (flying and lobbed ones when they get there, no blast). The shot is drawn curving round the
+  press (`magnetCurve`, gunFx's `arrive`). Spells and abilities still fly straight at it.
+- **A crush**: every wave body under its plate (its square 0.5 wider, from 3 under its floor to 12 over it; never a
+  boss, a prop or a treasure) is killed as an overkill by the shooter's character (`KillMultiple`: their kill Gold and
+  ultimate meter; nobody's on its own or on landing). A standing player under it loses half their max health, never
+  the last point, and is pancaked on every client (`BodyPoseController.Flatten`: laid flat on their front, limbs
+  splayed, 1.1 s; the body itself never changes).
+- **Its pay**, every slam to every player alike (`CrusherImpact`, credited): a quarter of the Gold Zombie's jackpot for
+  the wave and party and of 60% of a Gem Zombie's in Gems, times `crusherTune.Share(count)`: (count / FULL) ^ 1.6, at
+  most 1.6. `FULL` grows with the plate's area (30 x `SCALE`^2, 57), so a crowd as thick pays as it did under the
+  20-stud plate: ten under it pay about a twentieth of a full slam, 28 a third, 57 all of it.
+- **Drawn** by `Client/Utils/crusherShow` (`crusherPieces` the uploaded press at `ReplicatedStorage.Models.Events.Crusher`,
+  Models.md 86; `crusherFx` its effects; VFX.md 93), its
+  panel `HudController/CrusherPanel` (charge bar, SHOOT IT!, a pip a slam, the count under it, Gold and Gems), its
+  closing banners `CrusherDone`, `CrusherNone`, `CrusherGone`. HudController reaches every event panel through
+  `HudController/EventPanels` (its main chunk is at the 200-local limit): a new panel goes there, never in a local, its
+  state under the same name (`BossBar` tucks the NEXT BOSS strip away while any of them is up: UI.md, Every event panel).
+- Its cues under `Sounds.Events` (shipped 2026-12-12, `Assets/sounds/Review/Crusher/`): `CrusherStart` (flat),
+  `CrusherFall`, `CrusherBrake`, `CrusherLand`, `CrusherHum` (Looped, fading over the lift-off), `CrusherRise`,
+  `CrusherTick` (12% higher a cell, the last on the frame it arms), `CrusherArmed`, `CrusherBeep`, `CrusherButtonHit`
+  (its data's, on Crowd), `CrusherButtonPress`, `CrusherAuto`, `CrusherCock`, `CrusherSlam`, `CrusherMiss`,
+  `CrusherPay` (8% higher a tier), `CrusherRetract`, `CrusherLift`. A crush and a pancaked player have no cue of their
+  own: the kills' overkill and mass-kill sounds voice the crush, the player's own hurt the pancake.
+- Playtested 2026-12-11 (one run, wave 5, one player, a server probe starting it and filling its plate): the landing
+  crushed the 14 put under it; four slams, two shot by the player's own gun and two on their own, caught 25, 31, 17
+  and 31 and paid 13, 18, 7 and 18 Gold (56 and 3 Gems in all); it ended on time. The crowd flows under its plate in
+  waves as it chases (0 to 75 under it within two seconds and back), so picking the moment is real. A second run put
+  the player under a slam the probe shot: 88 health to 28 (half of 120), named among the pancaked, 26 crushed; laid
+  flat as drawn. Its count over it hid behind the HUD's top panels up close, so it stands in the gap between hull and
+  plate (`crusherShow`'s `LABEL_AT`); not yet seen there, as Studio's `screen_capture` draws no BillboardGui.
+
+**RelicsService** + **RelicsCore** (PlanRelics.md): the run's items, found in a run (for now one out of each treasure
+hunt chest, `EventsService/Kinds/Hunt`'s `relicTaker`: Common, a 10% Rare), kept for the run, every copy stacking
+(`RelicsCore.Amount`: a value, so much more a copy, a cap), an Ammo relic held one at a time. Data in `Data/Relics`
+(`TData.TRelic`, ids `ERelicsIds`): `Stats` (passives) and/or a `Kind` with its `Numbers`.
+
+- **Stats** go into the one passive sum: `Utils/relicsHeld` (the server's leaf, the cards' `upgradeStats` twin) is read
+  by `Utils/passives` (`Get` and `Shape`) and by CharacterService's armour (one cap with the cards'). The client sums
+  the same copies (`RelicsController` hands them to `wornEquipment.SetRelics`), so walk speed, fire rate, haste and a
+  weapon's shape (crit chance) are worked out alike. A Frog Heart's max health is followed on the standing body
+  (`CharacterService.AddMaxHealth`); `RelicsService.ResetRun` runs before CharacterService's.
+- **Kinds** (`RelicsService/Kinds/*`, contract `Types.luau`): `Hit`, `Killed`, `Guard`, `Cast`, `WaveCleared`, `Laid`,
+  `Afflicted`, `Exploded`, `Step`, `Changed`, `Clear`, called only for players holding a relic of that kind (`hooks`,
+  rebuilt on every change). `Kinds/Shared` deals their blows (a burst, by share of health, an arc's leap drawn as a
+  shock's) in the holder's name and tells clients (`Relics.Proc`, throttled). The hooks: `WeaponService/Hit` and the
+  abilities' field call `RelicsService.Hit` (so a tick, a debuff's burst, a trick or a relic's own blow never sets a
+  relic off); `EnemiesService.OnEnemyDied`; `CharacterService.AddGuard` (each kind's `GuardOrder`: Shell, Thorns, then Candle);
+  `RoundService.OnRoundCleared`; `AbilityService.OnCast` (a Cast that answers seconds starts a Blood Moon's boost:
+  every other relic one copy more, `relicsHeld.SetBoost`, told with the booster's id); `DebuffsService.OnLaid` and
+  `OnAfflictedDied`. What only some kinds need is the contract's (`GuardOrder`) or the record's (`Recharges`: the HUD
+  shades a card for its deed's seconds), never a kind's name in `init.luau` or the HUD.
+- **Passives only relics feed so far**: `DefenseHealth` (statues and pods, where each is put down), `FreshDamage`
+  (EnemiesService's `scaleOf`, a body at full health), `PoisonRamp` (DebuffsService's poison tick by how long it stood).
+- **A deed's damage waits a step** where it answers a kill or a blow (Bomb, Fleas, Thorns, Candle's throw, Keg): never
+  inside the blow or kill that set it off.
+- **A find in the world** (`Client/Utils/relicShow`, played by `RelicsController` for every player's find from a place,
+  VFX.md 95): the relic's own model thrown up out of where it was found, hanging in a shaft of its rarity's colour with
+  streams, rays and orbiting pixels, then pulled into its taker (upgradeFx's rings on the body). `RelicsController.OnFound`
+  fires as it lands, so the HUD's card and toast come only then; a sync or a find from nowhere fires at once.
+- **The HUD** (`HudController/Relics`, 2026-12-12, the user: as Survive a Million Monkeys' contraband): **relics are
+  drawn only on the squad screen**, never on the fight's HUD. Each player's row holds a card a relic, 56 px (its model
+  laid over the row's CanvasGroup, as a ViewportFrame draws nothing inside one), eight a line; a row is two lines tall
+  at most, and past sixteen the lines run on and the strip scrolls sideways under a bar in the row's colour
+  (`Scrollbar.Build`'s `IsAcross`; the models' strip moved by the same scroll), as Survive a Million Monkeys'
+  contraband does (2026-12-12, the user: the cards were "so tiny"). The strip's clip reaches a little past the cards
+  each side, the models' strip is moved by the scroll in design px (CanvasPosition over the window's drawn width), a
+  row that scrolls is taller by its bar's room, and a card has no glow at rest (the clip cut a row's glow off in one
+  straight line); a card lands, punches, bumps on each deed, shades through a recharge and
+  reddens through a boost, on `state.Relics.Clock` (run while the screen is drawn: `relicCards.Wake` as it opens). The
+  column's words say how many the local player holds and how to drop one (HOVER, TAP or SELECT by
+  `UserInputService.PreferredInput`). A card under the hand (or the pad's selection) shows the tip (`Relics.Tip`: name,
+  rarity, line at its copies, STACK, and DROP on one's own); a press or tap pins it until a press elsewhere; a card
+  under the tip itself never takes it (its hover is deferred a frame). The toast (`HudController/Toast`) is the fight
+  HUD's one announcement card, for a find, a drop and a weapon upgrade bought, told in turn (`toasts` in init: a run of
+  finds waits its turn, each staying less long while more wait, never cut short by another find; a weapon upgrade goes
+  first, cuts a relic's short in `Toast.CUT` and is not followed by it again, and a buy over a buy keeps the card up
+  with the new gun), fading whole (its group has room for the card's glow, its well fades inside it). Benches: `tools/uimatt/Hud.story.luau` (Squad, SquadTip, SquadTipMate, SquadDrop) and `Relics.story.luau`
+  (the toasts, Weapon and Cut included, and tips). Console: `relic give|take|clear`.
+- **Dropped and picked up** (`Relics.DropRelic` / `GrabRelic`, client to server): DROP throws one copy of one's own
+  (never a boost's) on the floor 3 studs in front, or round the body clear of the others, never down a ledge; it lies
+  there for anyone in the run until the run ends (`Relics.Dropped` / `Taken`, synced to a late joiner). The server
+  takes a grab from within `RelicsCore.GRAB_REACH` + 4 of a standing player; a grab is no find (the Index counted it
+  once). Drawn by `Client/Utils/relicDrops` (thrown on an arc, its model hanging over a short shaft of its rarity's
+  light, a GRAB prompt on F / L3 in the house look) with the tip over it (`Relics.NearTip`: DROPPED BY). As in Survive a
+  Million Monkeys the relic stands between them: the tip just over its drawn top, the plate just under its foot
+  (`PromptController.Draw`'s placement, `WorldPrompt.TPlacement`), both kept inside the screen, so a camera close and
+  tilted down (first person) still shows them (2026-12-12, the user: over the relic they went off the top). A grab
+  flies to its taker through `relicShow.Play(..., quick)`. A Turtle Shell keeps its recharge while dropped, so a drop
+  and a grab back never readies it sooner. Played 2026-12-12 in the Game place by network requests (drop, the floor
+  relic and its prompt, the tip, a grab and its toast); the buttons themselves were not pressed.
 
 #### BossService (executions)
 
@@ -427,7 +1010,10 @@ aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and 
   new behaviour is a new kind, a module on each side, its line in both `KINDS` tables, and its family in
   `GlobalClient/Utils/warmAssets`, which fetches a class's models, clips, kits and sounds as it becomes someone's, and
   every player's guns (a clip played before it is fetched stands still for about a second; PreloadAsync skips a
-  SurfaceAppearance and may drop what is not in the scene, so each model also gets a copy put in the scene, parked).
+  SurfaceAppearance and may drop what is not in the scene, so each model also gets a copy put in the scene, parked;
+  it fails on audio, so each Sound is started muted where it stands: Sounds.md, "A sound is fetched by playing it").
+  It also fetches what each place plays anyone (`PLACES`), each worn trick's sounds and kits, and the next boss's bank
+  and kits, and fetches again what has been let go at each wave's countdown (`Refresh`).
   One that only changes numbers is a data file. A class passive that does something is a kind too
   (`TClassPassive.Kind`, `Passives/` on both sides).
 - **The Human's**: a Decoy is a lure (`EnemyMovementService.SetLure`: a target with its own flowfield that bodies in its
@@ -592,7 +1178,10 @@ Brood) adds its own stats, or ties its pieces' tricks together, once one of its 
 - `TCosmetic.Colors` or a piece's `TEquipment.Colors` names its colour slots, each painted its own colour, any colour or
   **a two-stop gradient** (`ColorsCore.TPaint`: Top, Bottom, Middle, Blend; saved as a code a slot,
   `ColorsCore.Encode`, 9 bytes on the wire), the gradient mixed in OKLab by each pixel's height over its slot's own
-  height range.
+  height range. **Only a worn look keeps its paint**: a look taken off forgets it (`EquipmentCore.Wear` keeps the
+  dress's paints alone, `ForgetUndrawn` after a piece's change and on load, the locker as it wears), so put on again
+  it comes in its own colours and only a worn look's card is drawn painted, live (UI.md, "No live model"); a saved
+  outfit keeps its own.
 - **An aura has no texture: each of its slots is one colour family of its kit**, keyed on the family's own colour and
   moved by `fxPaint` (`GlobalClient/Utils/auraPaint`; a colour goes with the family whose hue is nearest; a gradient
   fades the family's particles over their life). A card whose picture is the aura's own colour shows a white copy
@@ -701,7 +1290,12 @@ The rules are in CLAUDE.md; this is the detail behind them.
 - **NavService** floods one flowfield per living character plus one for all barricades (Dial's algorithm, at most one
   flood a frame). "Nearest" is path cost, so a player on a deck reached by stairs is as far as the stairs make them.
   `enemiesUpdate` steers down the field, refuses any step onto no standable floor, and goes straight when point-blank on
-  the same level.
+  the same level. A lower cell its route does not go down into is a wall while nothing shoves it (so a stair's open side
+  never sheds its climbers), but a diagonal step down with open floor on both sides of it is inside the floor and open:
+  walled, its corner and a stair's side wedged a Heavy walking down beside the side for good, and the crowd behind it
+  (2026-12-12, `tools/lune/stairs.luau` on the Baseplate's tower stairs). A body standing on others' heads walks off
+  them, away from their middles (a quarter turn or back where that way is walled): dropped off a stair's side onto the
+  crowd round a player, it stood there for good, out of reach of everybody.
 - **The stream**: `Enemies.Positions` carries an `EnemyPacker` buffer, reliable and whole (an unreliable event's
   ~1,000-byte payload limit would force chunking): a 9-byte absolute record or a 6-byte delta from the last position
   sent, at most 2,299 bytes at 255. Both ends keep that last position per id (the server's per-player `sentQ` in
@@ -748,6 +1342,20 @@ The rules are in CLAUDE.md; this is the detail behind them.
   on, or put there by PLAY) is its host and picks size, map and access in the party menu; the rest join until it is
   full, when the countdown drops to `PadsCore.FULL_COUNTDOWN_SECONDS`. A player on a pad is anchored there until EXIT.
   The pads' rim and glow are built on each client (`LobbyController/PadArt`).
+- **The index** (`IndexController`, the lobby's `IndexService`): MONSTERS, BOSSES, EVENTS, POTIONS and RELICS. A run's event
+  (`Data/Events`, one record each, the Gold and Gem Zombies as events, not monsters) is met by everybody in the run as
+  it starts or as they come in on it running (`EventsService.OnEventMet`), and completed by each player it pays as it
+  ends in the run (`OnEventCompleted`: each event module's `Start(complete)` calls it, never when the run ended with
+  it), both recorded by the Game place's `IndexService` in `TProfile.Events`, sent by `Index.EventsSync` and revealed
+  like an enemy (`Index.EventsSeen`). A new event needs its record, a `meet` where it starts and its `complete`: the
+  page deals it. Its picture is its own models rendered (`TEvent.Icon`, `Assets/ui/rendered/events/`; the models are
+  `ReplicatedStorage.Models.Events`, Studio-owned in all three places: a changed model is copied from the Game place
+  into the Lobby and AFK with `tools/studio_copy.py`); the treasure bodies have none and show their marks. A relic is
+  found by a player each time a run gives them a copy (`RelicsService.OnFound`), recorded in `TProfile.Relics`, sent by
+  `Index.RelicsSync`, revealed the same way (`Index.RelicsSeen`) and drawn as its model rendered (`TRelic.Icon`). An
+  enemy is its rig rendered standing mid stride, over its silhouette (`TEnemy.IndexIcon`, `IndexSilhouette`;
+  `IndexController/Picture.Still`): no picture on the Index is a ViewportFrame (UI.md, "No live model where a picture
+  will do").
 
 #### The leaderboards
 
@@ -885,6 +1493,31 @@ guns, abilities and dummies, every screen, the pads, the player list and head ta
   when their blow lands, one hit-stop a blow, smoothness measured with `smooth.py`, staging faults with `staging.py`: a
   hero never idle while its summons work, every summon with its own crowd, no crowd walking off) and the engine facts;
   `Assets/ui/shop/show/README.md` the tools.
+- **Edge marks** (`EdgeMarkController`, Game place): one ScreenGui every system shares for a thing the squad must find.
+  A system calls `Add(key, { Picture, Accent, Where, Alarm? })`, `Hit(key)` and `End(key, "Done" | "Lost" | "Gone")`;
+  the controller projects `Where()` after the camera's step (Camera + 2, bound only while a mark is up), stands the mark
+  over its thing on screen, pins it to a box clear of the HUD's columns, top strip and bottom quarter off it (behind the
+  camera, on the side the thing is on), and folds it away while its thing is on screen (its foot, for a tall one:
+  `Height`) nearer than its `ShowFrom` (18 studs unless it says), or while its `IsWanted` says no; folded, it comes
+  back arriving again. `Mark` draws it; `Stories/EdgeMark.story.luau` benches it. Every event but the treasure hunt
+  adds one from its client kind, each with its own rule (UI.md, "Edge marks", has the table).
+- **The screen's edge** (`HudController/Overlays`, read in `updateHealth`, Game place): one wash of colour over the
+  world, under every screen-space layer (DisplayOrder -5, the shock's dim -6), reaching 45% of the screen's height in
+  from every side on the reference's measured falloff (a bright rim, a long soft tail; `EDGE_FALLOFF`). Its sources:
+  the player's own kills white (`EnemiesController.OwnKillAt`, any blow they dealt; a volley no brighter than one kill,
+  or a crowd keeps the edge bright all wave; set a little under the reference: brighter, the user found, bothers),
+  a hit red by its share of max health (`HealthController.HurtShare`), a heal green (`Characters.Healed`, sent by
+  `CharacterService.Heal` to the healed player alone, so regeneration, which rises on `Health`, never flashes), low
+  health, the potato's beeps, a wave done, going down. `Overlays.EdgeMix` weighs their colours by strength squared: the
+  strongest holds the colour, a fading one hands it on without a jump, a blow over a kill's white reads pink-red.
+  Measured off Survive a Million Monkeys (2026-12-12: a kill 0.25 of white at the rim, gone in a straight line over
+  0.7 s; a hit gone in 0.25 s; a heal held green); benched over its frames in `Stories/EdgeFlash.story.luau`
+  (`Assets/ui/edgeflash`, the reference's flashes beside ours in `preview/`).
+- **A camera shake swings** (`CameraController.Shake`, every caller): from rest it is shoved one way at full speed,
+  back past rest and out again, each swing smaller, rising at both ends as a pendulum and tipping with it, each new
+  shake starting roughly opposite the last. Its first swing reaches where the Perlin noise it replaced peaked on a
+  strong draw (0.54-0.66 of a magnitude, where the noise ranged 0.25-0.58 by luck) at about the same energy, so the
+  magnitudes and swing counts tuned for the noise hold.
 - **TopbarPlus** (`GlobalShared.TopbarPlus`) is vendored v3 with local changes (Butler instead of Janitor, a `PixelSkin`
   feature, its own pad feature off): update it by hand, never from Wally.
 - **The controller** (UI.md, "Kill All The Monsters: controller support"): `GamepadController` owns the pad's selection,
@@ -952,6 +1585,8 @@ CLAUDE.md keeps the short rules; this is the lore behind them.
   copies), triggered from `execute_luau` through a BindableEvent in `ServerStorage`, printing tagged lines; it lives
   only in the playtest. Instance reads and network fires work from `execute_luau` as they are. `execute_luau` runs on
   Studio's main thread and freezes it until it yields: keep waits short and yield (`task.wait()`) in long work.
+- **Studio's `screen_capture` draws no BillboardGui** (2026-12-11: a plain red test board, in Workspace or PlayerGui,
+  never showed): judge a billboard in a ror film, a rur render or the user's eye, never from a capture.
 - **A probe reads the world mid-frame**: a body's parts are moved in the simulation step (an arm posed at
   PreSimulation), bones and effects in PreRender, and a probe's `task.wait` resumes after both, so it pairs this frame's
   parts with last frame's bones, a pair never drawn (2026-12-03: it put a whip's lash 4.8 studs under a floor it never
@@ -978,6 +1613,10 @@ CLAUDE.md keeps the short rules; this is the lore behind them.
   `UpgradesService.ResetRun()`, then spawn. Log blows by wrapping `CharacterService.Damage` (health before and after: a
   blow the hurt window took reads 0). A blow dealt before the run begins leaves its window on the old clock
   (`TimeCore.Reset` starts it again at 0): test once `RoundService.Round` is 1 or more.
+- **An event started from a probe** (`EventsService.Start(name)` in a probe Script): `false` with no reason is a kind
+  that found no spot (the Crusher wants open level floor round a standing player: stand the body on open floor first),
+  and a player left alone in the waves goes down and ends the match, whose clock then stops at 0 and freezes every
+  event mid-beat (2026-12-11): turn god mode on first (`CharacterService.ToggleGod`).
 - **Tricks**: in the lobby they play only inside the range (`RangeCore.IsInside`), the console's too: stand the body at
   a booth first; the range's lane dummies all stand 27 studs or more from a booth. A piece put on through the client's
   `Equipment.Equip` can still be drawn as something else: what is drawn is the look slots' (`TEquipmentSave.Looks`), and

@@ -53,6 +53,9 @@ local Components = {
 	-- What every blow on the body is multiplied by for its debuffs (DebuffsService: a curse, chilled through). Removed
 	-- when none is left.
 	Vulnerable = jecs.component() :: jecs.Id<number>,
+	-- The share of a blow a body takes from anything but a blow dealt at full share (EnemiesService.FullShare): the
+	-- Crystal Siege's rush, which the players' own guns barely scratch and its turrets kill.
+	HitShare = jecs.component() :: jecs.Id<number>,
 	-- On a boss a wave brought (RoundService): the health scale its summons and young take, under its own
 	-- (RoundCore.GetSummonHealthScale). Without it they take the boss's.
 	SummonScale = jecs.component() :: jecs.Id<number>,

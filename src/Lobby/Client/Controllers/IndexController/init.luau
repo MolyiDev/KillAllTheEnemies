@@ -3,7 +3,9 @@
 -- what is found; the lobby's INDEX card opens it. While it is up the world behind is blurred and heard under water.
 --
 -- A type found in a run and not shown yet is held unknown (Hidden) until its page is on show, then revealed one after
--- another (RevealAt), each with its sound, and the server is told so it is not revealed again. The POTIONS page reads
+-- another (RevealAt), each with its sound, and the server is told so it is not revealed again. The run's events met (the
+-- EVENTS page) and the relics found (the RELICS page) are revealed the same way, an event on the stage in its own
+-- jackpot's sound. The POTIONS page reads
 -- the recipes found off MutationController, which owns Mutation.Sync; a recipe new there wears NEW once its page is on
 -- show, and the lab is told it has been seen.
 local Players = game:GetService("Players")
@@ -21,10 +23,13 @@ local MutationController = require(script.Parent.MutationController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
+local TData = require(ReplicatedStorage.Types.TData)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local ServerNetworkIndex = NetworkMeta.Server.Index
 local ClientNetworkIndex = NetworkMeta.Client.Index
@@ -32,6 +37,8 @@ local LocalPlayer = Players.LocalPlayer
 local source = vide.source
 local create = vide.create
 local ENEMIES = DataCore.Enemies.ById
+local EVENTS = DataCore.Events.ById
+local RELICS = DataCore.Relics.ById
 
 local Tune = table.freeze({
 	-- The screen is his 1920 x 1080, fitted inside the viewport whole.
@@ -55,6 +62,8 @@ local IndexController = {}
 
 local firstMonster = Parts.CATEGORIES[1].Enemies[1]
 local RECIPES = DataCore.Potions.All
+local EVENT_LIST = DataCore.Events.All
+local RELIC_LIST = Parts.CATEGORIES[Parts.RELICS].Relics :: { TData.TRelic }
 
 local state: Types.TIndexState = {
 	Scale = source(1),
@@ -74,6 +83,17 @@ local state: Types.TIndexState = {
 	Potions = source({} :: { [number]: Types.TFoundPotion }),
 	PotionsRevealAt = source({} :: { [number]: number }),
 	PotionsUnread = source({} :: { [number]: boolean }),
+	SelectedEvent = source(if EVENT_LIST[1] then EVENT_LIST[1].Id else 0),
+	EventsMet = source({} :: { [number]: number }),
+	EventsCompleted = source({} :: { [number]: number }),
+	EventsHidden = source({} :: { [number]: boolean }),
+	EventsRevealAt = source({} :: { [number]: number }),
+	EventsUnread = source({} :: { [number]: boolean }),
+	SelectedRelic = source(if RELIC_LIST[1] then RELIC_LIST[1].Id else 0),
+	RelicsFound = source({} :: { [number]: number }),
+	RelicsHidden = source({} :: { [number]: boolean }),
+	RelicsRevealAt = source({} :: { [number]: number }),
+	RelicsUnread = source({} :: { [number]: boolean }),
 }
 
 local stir = UiClock.Motion(state.Now)
@@ -85,11 +105,17 @@ function IndexController.IsOpen(): boolean
 	return state.IsOpen()
 end
 
--- How many types found in runs and recipes found in the lab are still to be shown found: the INDEX card wears the
--- count. Reads vide sources.
+-- How many types found in runs, events met, relics found and recipes found in the lab are still to be shown found: the INDEX card
+-- wears the count. Reads vide sources.
 function IndexController.NewCount(): number
 	local count = 0
 	for _ in state.Hidden() do
+		count += 1
+	end
+	for _ in state.EventsHidden() do
+		count += 1
+	end
+	for _ in state.RelicsHidden() do
 		count += 1
 	end
 	for _, found in MutationController.Found() do
@@ -180,6 +206,114 @@ local function revealPage()
 	ClientNetworkIndex.Seen.Fire(ids)
 end
 
+-- The first event still to be shown met, or nil.
+local function firstHiddenEvent(): TData.TEvent?
+	local hidden = state.EventsHidden()
+	for _, event in EVENT_LIST do
+		if hidden[event.Id] then return event end
+	end
+
+	return nil
+end
+
+-- Puts `eventId` on the stage without a sound.
+local function chooseEvent(eventId: number)
+	if state.SelectedEvent() == eventId then return end
+	vide.batch(function()
+		state.SelectedEvent(eventId)
+		stamp(state.SelectedAt, UiClock.Now())
+	end)
+end
+
+-- With the EVENTS page on show, its events met and not shown yet are revealed as revealPage reveals enemies (a rare one
+-- sounds as a boss does), and the one on the stage sounds its own jackpot as it comes through.
+local function revealEvents()
+	if not state.IsOpen() or state.Category() ~= Parts.EVENTS then return end
+	local hidden = table.clone(state.EventsHidden())
+	local revealAt = table.clone(state.EventsRevealAt())
+	local unread = table.clone(state.EventsUnread())
+	local start = revealStart()
+	local selected = state.SelectedEvent()
+	local ids = {}
+	local count = 0
+	for _, event in EVENT_LIST do
+		local id = event.Id
+		if not hidden[id] then continue end
+		local sound = if event.Rarity == "Rare" then "RevealLegendary" else "RevealEpic"
+		revealAt[id] = queueReveal(start, count, sound)
+		if id == selected then
+			local sounds = event.Sounds
+			table.insert(
+				dueSounds,
+				{ At = revealAt[id] + Parts.REVEAL_LIT, Group = sounds.Group, Name = sounds.Reveal }
+			)
+		end
+		hidden[id] = nil
+		unread[id] = true
+		count += 1
+		ids[count] = id
+	end
+	if count == 0 then return end
+
+	vide.batch(function()
+		state.EventsHidden(hidden)
+		state.EventsRevealAt(revealAt)
+		state.EventsUnread(unread)
+	end)
+	stir(start + Tune.REVEAL_STAGGER * count + Parts.REVEAL_SECONDS + Tune.MOTION_SECONDS)
+	ClientNetworkIndex.EventsSeen.Fire(ids)
+end
+
+-- The first relic still to be shown found, or nil.
+local function firstHiddenRelic(): TData.TRelic?
+	local hidden = state.RelicsHidden()
+	for _, relic in RELIC_LIST do
+		if hidden[relic.Id] then return relic end
+	end
+
+	return nil
+end
+
+-- Puts `relicId` on the stage without a sound.
+local function chooseRelic(relicId: number)
+	if state.SelectedRelic() == relicId then return end
+	vide.batch(function()
+		state.SelectedRelic(relicId)
+		stamp(state.SelectedAt, UiClock.Now())
+	end)
+end
+
+-- With the RELICS page on show, its relics found and not shown yet are revealed as revealPage reveals enemies (a
+-- Legendary one sounds as a boss does).
+local function revealRelics()
+	if not state.IsOpen() or state.Category() ~= Parts.RELICS then return end
+	local hidden = table.clone(state.RelicsHidden())
+	local revealAt = table.clone(state.RelicsRevealAt())
+	local unread = table.clone(state.RelicsUnread())
+	local start = revealStart()
+	local ids = {}
+	local count = 0
+	for _, relic in RELIC_LIST do
+		local id = relic.Id
+		if not hidden[id] then continue end
+		local sound = if relic.Rarity == ERarities.Legendary then "RevealLegendary" else "RevealEpic"
+		revealAt[id] = queueReveal(start, count, sound)
+		hidden[id] = nil
+		unread[id] = true
+		count += 1
+		ids[count] = id
+	end
+	if count == 0 then return end
+
+	vide.batch(function()
+		state.RelicsHidden(hidden)
+		state.RelicsRevealAt(revealAt)
+		state.RelicsUnread(unread)
+	end)
+	stir(start + Tune.REVEAL_STAGGER * count + Parts.REVEAL_SECONDS + Tune.MOTION_SECONDS)
+	ClientNetworkIndex.RelicsSeen.Fire(ids)
+end
+
 -- The first recipe the lab calls new, or nil.
 local function firstNewPotion()
 	local found = state.Potions()
@@ -242,10 +376,22 @@ local function pickCategory(key: number)
 			if recipe then choosePotion(recipe.Id) end
 			return
 		end
+		if key == Parts.EVENTS then
+			local event = firstHiddenEvent() or EVENT_LIST[1]
+			if event then chooseEvent(event.Id) end
+			return
+		end
+		if key == Parts.RELICS then
+			local relic = firstHiddenRelic() or RELIC_LIST[1]
+			if relic then chooseRelic(relic.Id) end
+			return
+		end
 		local enemy = firstHidden(key) or Parts.CATEGORIES[key].Enemies[1]
 		if enemy then choose(enemy.Id) end
 	end)
 	revealPage()
+	revealEvents()
+	revealRelics()
 	revealPotions()
 end
 
@@ -271,6 +417,20 @@ function IndexController.Open()
 			hasHidden = true
 			break
 		end
+		local event = if hasHidden then nil else firstHiddenEvent()
+		if event then
+			state.Category(Parts.EVENTS)
+			state.CategoryAt(UiClock.Now())
+			chooseEvent(event.Id)
+			hasHidden = true
+		end
+		local relic = if hasHidden then nil else firstHiddenRelic()
+		if relic then
+			state.Category(Parts.RELICS)
+			state.CategoryAt(UiClock.Now())
+			chooseRelic(relic.Id)
+			hasHidden = true
+		end
 		local recipe = if hasHidden then nil else firstNewPotion()
 		if recipe then
 			state.Category(Parts.POTIONS)
@@ -279,6 +439,8 @@ function IndexController.Open()
 		end
 	end)
 	revealPage()
+	revealEvents()
+	revealRelics()
 	revealPotions()
 	SoundsCore.SetMuffled("Index", true)
 	BlurController.SetBlurred("Index", true)
@@ -315,6 +477,26 @@ local actions: Types.TIndexActions = {
 		SoundsCore.PlayClick()
 		if isFound(enemyId) then voice(enemyId, "Idle") end
 	end,
+	SelectEvent = function(eventId: number)
+		if state.EventsUnread()[eventId] then
+			local unread = table.clone(state.EventsUnread())
+			unread[eventId] = nil
+			state.EventsUnread(unread)
+		end
+		if state.SelectedEvent() == eventId then return end
+		chooseEvent(eventId)
+		SoundsCore.PlayClick()
+	end,
+	SelectRelic = function(relicId: number)
+		if state.RelicsUnread()[relicId] then
+			local unread = table.clone(state.RelicsUnread())
+			unread[relicId] = nil
+			state.RelicsUnread(unread)
+		end
+		if state.SelectedRelic() == relicId then return end
+		chooseRelic(relicId)
+		SoundsCore.PlayClick()
+	end,
 	SelectPotion = function(recipeId: number)
 		if state.PotionsUnread()[recipeId] then
 			local unread = table.clone(state.PotionsUnread())
@@ -330,6 +512,26 @@ local actions: Types.TIndexActions = {
 		if state.Category() == Parts.POTIONS then
 			if Parts.IsPotionShown(state, state.SelectedPotion()) then
 				SoundsCore.PlayClick()
+			else
+				SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+			end
+			return
+		end
+		if state.Category() == Parts.RELICS then
+			-- A found one answers in its rarity's pick, as it did when it was found in the run.
+			local relic = RELICS[state.SelectedRelic()]
+			if relic and Parts.IsRelicShown(state, relic.Id) then
+				local look = Theme.RaritiesByNumber[relic.Rarity] or Theme.Rarities.Common
+				SoundsCore.PlayUINamed("UI.UpgradePick", look.Pick)
+			else
+				SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+			end
+			return
+		end
+		if state.Category() == Parts.EVENTS then
+			local event = EVENTS[state.SelectedEvent()]
+			if event and Parts.IsEventShown(state, event.Id) then
+				SoundsCore.PlayUINamed(event.Sounds.Group, event.Sounds.Poke)
 			else
 				SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 			end
@@ -444,7 +646,8 @@ ServerNetworkIndex.Sync.On(function(enemyIds: { number }, kills: { number }, isN
 	local byId, hidden = {}, {}
 	local revealAt, unread = table.clone(state.RevealAt()), table.clone(state.Unread())
 	for index, enemyId in enemyIds do
-		if not ENEMIES[enemyId] then continue end
+		-- One the index does not show (a treasure body, shown as its event) is never held for a reveal.
+		if not ENEMIES[enemyId] or not Parts.IsShown(enemyId) then continue end
 		byId[enemyId] = kills[index]
 		if not isNew[index] then continue end
 		hidden[enemyId] = true
@@ -459,6 +662,54 @@ ServerNetworkIndex.Sync.On(function(enemyIds: { number }, kills: { number }, isN
 		state.Unread(unread)
 	end)
 	revealPage()
+end)
+
+-- The server's word on the run's events met, as Sync's on the enemies.
+ServerNetworkIndex.EventsSync.On(
+	function(eventIds: { number }, met: { number }, completed: { number }, isNew: { boolean })
+		local byId, completedById, hidden = {}, {}, {}
+		local revealAt, unread = table.clone(state.EventsRevealAt()), table.clone(state.EventsUnread())
+		for index, eventId in eventIds do
+			if not EVENTS[eventId] then continue end
+			byId[eventId] = met[index]
+			completedById[eventId] = completed[index]
+			if not isNew[index] then continue end
+			hidden[eventId] = true
+			revealAt[eventId] = nil
+			unread[eventId] = nil
+		end
+
+		vide.batch(function()
+			state.EventsMet(byId)
+			state.EventsCompleted(completedById)
+			state.EventsHidden(hidden)
+			state.EventsRevealAt(revealAt)
+			state.EventsUnread(unread)
+		end)
+		revealEvents()
+	end
+)
+
+-- The server's word on the relics found, as Sync's on the enemies.
+ServerNetworkIndex.RelicsSync.On(function(relicIds: { number }, found: { number }, isNew: { boolean })
+	local byId, hidden = {}, {}
+	local revealAt, unread = table.clone(state.RelicsRevealAt()), table.clone(state.RelicsUnread())
+	for index, relicId in relicIds do
+		if not RELICS[relicId] then continue end
+		byId[relicId] = found[index]
+		if not isNew[index] then continue end
+		hidden[relicId] = true
+		revealAt[relicId] = nil
+		unread[relicId] = nil
+	end
+
+	vide.batch(function()
+		state.RelicsFound(byId)
+		state.RelicsHidden(hidden)
+		state.RelicsRevealAt(revealAt)
+		state.RelicsUnread(unread)
+	end)
+	revealRelics()
 end)
 
 return Ignis.Register(IndexController)

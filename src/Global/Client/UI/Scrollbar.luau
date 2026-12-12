@@ -143,11 +143,28 @@ export type TSpec = {
 	-- the bar and 0 without, gliding between while the screen is in (placed while it is not, so a screen opens where it
 	-- lands). The bar unrolls into the room once it is opening and rolls up before it closes.
 	Room: ((number) -> ())?,
+	-- A bar across under a window that scrolls sideways (a squad row's relics): the same bar laid along X, `Length` its
+	-- width.
+	IsAcross: boolean?,
 }
 
--- The bar for `frame`, sized `Tune.GRAB` x `spec.Length`: `props` places it (AnchorPoint, Position, ZIndex).
+-- The bar for `frame`, sized `Tune.GRAB` x `spec.Length` (`spec.Length` x `Tune.GRAB` across): `props` places it
+-- (AnchorPoint, Position, ZIndex).
 function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any }): TextButton
 	local accent = spec.Accent or Palette.Pink
+	-- The axis it runs along: Y down a window, X across one.
+	local isAcross = spec.IsAcross == true
+	local function axis(value: Vector2): number
+		return if isAcross then value.X else value.Y
+	end
+	local function axisOf(value: UDim2): UDim
+		return if isAcross then value.X else value.Y
+	end
+	-- A UDim2 of `long` along the bar and `thick` across it.
+	local function rect(longScale: number, long: number, thickScale: number, thick: number): UDim2
+		if isAcross then return UDim2.new(longScale, long, thickScale, thick) end
+		return UDim2.new(thickScale, thick, longScale, long)
+	end
 	local given = spec.Length
 	local length = if type(given) == "function"
 		then given
@@ -169,13 +186,13 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 	end
 	-- Everything read before anything is written, for the same reason: the sources' effects write the bar.
 	local function measure()
-		local canvas = frame.CanvasSize.Y.Offset
-		local window = frame.Size.Y.Offset
-		if frame.Size.Y.Scale ~= 0 then
-			local absoluteCanvas = frame.AbsoluteCanvasSize.Y
-			window = if absoluteCanvas > 0 then canvas * frame.AbsoluteWindowSize.Y / absoluteCanvas else 0
+		local canvas = axisOf(frame.CanvasSize).Offset
+		local window = axisOf(frame.Size).Offset
+		if axisOf(frame.Size).Scale ~= 0 then
+			local absoluteCanvas = axis(frame.AbsoluteCanvasSize)
+			window = if absoluteCanvas > 0 then canvas * axis(frame.AbsoluteWindowSize) / absoluteCanvas else 0
 		end
-		local y = frame.CanvasPosition.Y / units()
+		local y = axis(frame.CanvasPosition) / units()
 		vide.batch(function()
 			canvasUnits(canvas)
 			windowUnits(window)
@@ -288,7 +305,7 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 	end)
 
 	local function onScrolled()
-		local y = frame.CanvasPosition.Y / units()
+		local y = axis(frame.CanvasPosition) / units()
 		scrolled(y)
 		local most = range()
 		local atEnd = if most <= 0 then 0 elseif y <= 0.5 then -1 elseif y >= most - 0.5 then 1 else 0
@@ -321,15 +338,18 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 	local grabOffset = 0
 	local dragConnections: { RBXScriptConnection } = {}
 	local function along(input: InputObject): number
-		local scale = bar.AbsoluteSize.Y / length()
+		local scale = axis(bar.AbsoluteSize) / length()
 		if scale <= 0 then return 0 end
-		return (input.Position.Y - bar.AbsolutePosition.Y) / scale
+		local at = Vector2.new(input.Position.X, input.Position.Y)
+		return (axis(at) - axis(bar.AbsolutePosition)) / scale
 	end
 	local function dragTo(input: InputObject)
 		local room = length() - thumbLength()
 		if room <= 0 then return end
 		local share = math.clamp((along(input) - grabOffset) / room, 0, 1)
-		frame.CanvasPosition = Vector2.new(frame.CanvasPosition.X, share * range() * Scrollbar.Units(frame))
+		local to = share * range() * (if isAcross then units() else Scrollbar.Units(frame))
+		local position = frame.CanvasPosition
+		frame.CanvasPosition = if isAcross then Vector2.new(to, position.Y) else Vector2.new(position.X, to)
 	end
 	local function release()
 		for _, connection in dragConnections do
@@ -393,7 +413,7 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
 		Size = function()
-			return UDim2.new(0, Tune.GROOVE, unrolled(), 0)
+			return rect(unrolled(), 0, 0, Tune.GROOVE)
 		end,
 		BackgroundColor3 = GROOVE_COLOR,
 		BackgroundTransparency = function()
@@ -412,16 +432,17 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 
 	local thumb = create("Frame")({
 		Name = "Thumb",
-		AnchorPoint = Vector2.new(0.5, 0),
+		AnchorPoint = if isAcross then Vector2.new(0, 0.5) else Vector2.new(0.5, 0),
 		-- It rides the groove as it unrolls: its place and length taken into the share drawn, round the middle.
 		Position = function()
 			local offset = if squashEnd > 0 then squashPx() else 0
 			local share = unrolled()
-			return UDim2.new(0.5, 0, 0, math.round(length() * (1 - share) / 2 + (top() + offset) * share))
+			local at = math.round(length() * (1 - share) / 2 + (top() + offset) * share)
+			return if isAcross then UDim2.new(0, at, 0.5, 0) else UDim2.new(0.5, 0, 0, at)
 		end,
 		Size = function()
 			local long = math.max(size() - math.abs(squashPx()), 8) * unrolled()
-			return UDim2.fromOffset(math.round(width()), math.round(long))
+			return rect(0, math.round(long), 0, math.round(width()))
 		end,
 		BackgroundColor3 = function()
 			return accent:Lerp(Palette.White, 0.2 * light() + 0.5 * arrive())
@@ -432,8 +453,9 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 		BorderSizePixel = 0,
 		ZIndex = 2,
 		create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
-		-- Lit down its left, as his slabs are lit from the upper left.
+		-- Lit down its left (across, along its top), as his slabs are lit from the upper left.
 		create("UIGradient")({
+			Rotation = if isAcross then 90 else 0,
 			Color = ColorSequence.new({
 				ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
 				ColorSequenceKeypoint.new(0.45, Color3.new(0.92, 0.92, 0.92)),
@@ -456,7 +478,7 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 	bar = create("TextButton")({
 		Name = "Scrollbar",
 		Size = function()
-			return UDim2.fromOffset(Tune.GRAB, length())
+			return rect(0, length(), 0, Tune.GRAB)
 		end,
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,

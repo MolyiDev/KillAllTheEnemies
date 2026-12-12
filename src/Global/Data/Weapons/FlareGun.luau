@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -7,6 +8,7 @@ local data: TData.TGun = {
 	Name = "Flare Gun",
 	Enabled = true,
 	ModelName = "FlareGun",
+	Icon = EIcons.WeaponFlareGun,
 	Rarity = "Epic",
 	Tier = 1,
 	-- Free to Roblox Plus members (PlanWeapons.md section 3): its Price is only its worth and its levels' costs, between

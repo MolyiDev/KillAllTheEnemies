@@ -261,6 +261,42 @@ said not to let any icon escape, even ones left flat "on purpose":
   three in `src/Lobby/Client/Stories`).
 - **A boss's own picture is its head rendered from its mesh** (`Assets/ui/rendered/heads/`, named by
   `TEnemyBoss.Icon`), not a generated take. A new boss needs one.
+- **An event's mark is its own models rendered as the index draws them** (`Assets/ui/rendered/events/`: posed, glowing
+  and seen as `IndexController/EventPicture` shows them, laid on the canvas with the heads' shadow and glow), on its
+  panel, its banners and wherever `TEvent.Icon` goes; the meteor panel's meteor and crystal and the hunt panel's chest
+  too. The treasure bodies, whose body will be any enemy, are drawn as what they spill: the game's own pixel coin and
+  Gem (`ReplicatedStorage.Models.Coin` / `.Gem`, the user's call 2026-12-12). A new event, or a changed model or
+  pose, needs `render.py` and `build.py --upload` again.
+- **No live model where a picture will do, in the match or the lobby** (the user, 2026-12-12: ViewportFrames are dear
+  on a phone, the Index's drag and click on the models were never needed, and a shot mid animation is enough). Each is
+  its live picture rendered by the game's own picture code (`Assets/ui/rendered/live/capture.py` runs
+  `Capture.story.luau` in rur and keeps each 1024 canvas, so the render in the same box draws what the box drew, its
+  shadow included; a Pixelated map is swapped for an 8x nearest-neighbour copy, since ror draws maps smooth):
+  - **Guns**: `TGun.Icon`, level in a square box; every still gun is `GunPicture.Gun`, which sizes the render to the
+    fit Build would give it (a lean, a wide `Fit`, from the model's own parts) and turns it by the lean. The hotbar,
+    the weapon card and its flight, the weapons screen, the shop's cards and receipt, the daily and free rewards, the
+    range's strip. A turn on hover or in a showcase is gone; a claim's spin and the receipt's sway turn in the plane.
+  - **Abilities and passives**: `TAbility.Icon` (`AbilityPicture.Icon`, at the kind's zoom) on the match's column, the
+    range's and the classes screen; a passive drawn as a scene has `TClassPassive.Scene`. **The Decoy's card is a
+    plain body** in the doll's pose (the doll thrown is the player's own).
+  - **The health kit** (`EIcons.HealthKit`), **relics** (`TRelic.Icon`, `Assets/models/Relics/icons.py`: the squad
+    screen, the toast, the Index) and **events** (`TEvent.Icon`, `Assets/ui/rendered/events/`) everywhere.
+  - **The Index's enemies**: `TEnemy.IndexIcon`, standing mid stride as a card at rest drew it, over its white
+    silhouette `TEnemy.IndexSilhouette` (`IndexController/Picture.Still`: the silhouette tinted and burned as before,
+    crossfading as it is discovered); the Mutation Lab's soul cards and picks draw the same renders. Their rigs and clips live in the places: `Assets/models/Enemies/index_export/`
+    exports them from the Lobby's Studio (`export.py`), and the story poses each from its walk's keyframes (rur steps
+    no Animator, and sends ror a bone's CFrame but not its Transform).
+  - **Equipment and cosmetics**: `TEquipment.Icon`, `TCosmetic.Icon` (`TLook.Icon`; the Broom Ride's is its broom),
+    as their cards drew them (`GunPicture.Look`): the equipment grid, its details and slots, the locker's cards and
+    slots, the boss bar's drops, the drop card (swung in and rocked in its plane) and the shop's receipts. **Only a
+    worn look keeps a paint** (the user, 2026-12-12, after Just Volleyball: a look taken off forgets its colours,
+    `EquipmentCore.Wear` and `ForgetUndrawn`; a saved outfit keeps its own), and only a painted worn look is drawn live
+    (`Parts.Picture`), so a screen holds at most a live picture a worn slot.
+  - A picture inside a CanvasGroup is drawn, where a ViewportFrame draws nothing: the squad screen's relic cards hold
+    their pictures again.
+  - A new gun, skin, ability, passive scene, Index enemy, piece or cosmetic, or a changed model or view, needs
+    `capture.py` (and `export.py` for an enemy) and `build.py --upload`. **Still live**: the results' avatar and the
+    classes screen's, the dressing room, the outfits, a painted worn look and the shop's theatre.
 
 ### Notices: what waits behind a button (2026-11-23)
 
@@ -327,6 +363,16 @@ enemies and recipes) and the lobby HUD's rail. Four near-copies had drifted ("al
 
 ### Motion in this style
 
+- **Nothing that grows is left on the default anchor.** A `UIScale` scales its frame about its `AnchorPoint`, and so
+  does a function `Size`: on the default (0, 0) a punch, pop or swell grows right and down and reads as sliding, and
+  the user reads it as the tell of a piece made without care ("the top left gives the AI look"; again on 2026-12-12,
+  the treasure hunt's TIME LEFT and the siege's PRIZE punching from their corners). Anchor it at its middle (0.5, 0.5),
+  or its left or right middle when it is aligned that way, and place it by that point (Position = old corner + half
+  its size, so it rests where it did). Top-left only where growing from the corner is the point: a bar's fill growing
+  from its left edge, a root filling its parent whose UIScale is a layout scale, a list stacking down from its top. A
+  piece a UIListLayout places ignores its AnchorPoint: a centred row already grows from its middle, otherwise the
+  scale goes on a child anchored in the slot. Before calling a piece done, read the AnchorPoint of every element
+  with a UIScale or a function `Size` in it.
 - **One ring.** A shockwave is a single outline growing by pixels at one weight; the two-ring echo described for Last
   Wave is not used. A shape that is not round throws itself: a star lit throws one echo of the star (the user: "the
   echo should have the same star shape as the star"; `LevelStars`).
@@ -463,6 +509,10 @@ VFX.md 88), the designer's card (`Client/Utils/upgradeCard`) on a SurfaceGui eac
 - **Two SurfaceGuis a card, one on each side of its part** (`upgradeCard.Front` on the Front, `upgradeCard.Back` on the
   Back): a SurfaceGui is drawn only from its own side, so with one the card was see-through from behind whenever it
   turned. It comes up face down and turns over, and a redeal swaps the new card in while the back is to the eye.
+- **A card out turns toward its player** (`upgradePodShow`'s `aimCard`, VFX.md 88): one standing at the middle card
+  reads the side ones too. The turn rides the card's own joint (`upgradePodPieces.Item`'s `turn`), never the canvas.
+- **While its pod is hot a card says so on its face** (`TCardState.Heat`): HOT +1 with the flame, a fuse along its foot,
+  its glow in the heat's orange; the heat is written in fuse-px steps (300), as each write lays the card out again.
 - **Filming it offline**: `Assets/effects/upgradepod/preview.sh` with `ROR_RUR` set (and `ROR_NO_GUIS=screen`), through
   the real modules.
 
@@ -1075,8 +1125,8 @@ a time, once Roblox's dialog has closed and the lobby is not showing the last ru
 
 ### A treasure body on the boss bar (2026-12-10, rendered in rur, played in the Game place)
 
-`HudController/BossBar`, fed by `TreasureController.Bar` (Architecture.md, EventsService). The user: the damage share
-"like the boss healthbar that says how much each player did and how much they are receiving in real time so its a
+`HudController/BossBar`, fed by `EventsController.Treasure.Bar` (Architecture.md, EventsService). The user: the damage
+share "like the boss healthbar that says how much each player did and how much they are receiving in real time so its a
 little more competitive", and the bars never colliding. Moments `Treasure*` in `tools/uimatt/Hud.story.luau`, filmed by
 `Assets/ui/treasure_bar/render.sh` (on the arena's sand, cropped to the top).
 
@@ -1099,7 +1149,7 @@ little more competitive", and the bars never colliding. Moments `Treasure*` in `
   a treasure's last split arrives in the same frame as its end, so for a treasure it keeps reading.
 - A picture whose icon changes after mount is not swapped for its local file by the story (the Gem came out blank in
   rur); in game it loads from its id.
-- **Another event's body takes the same bar** (the Cursed Totem, 2026-12-10, `TotemController.Bar`): a
+- **Another event's body takes the same bar** (the Cursed Totem, 2026-12-10, `EventsController.Totem.Bar`): a
   `Types.TEventLook` (its colour, the tag CURSE, then BROKEN! or SANK) with the damage share and no drops, silent. Its
   prize is drawn as a treasure's loot (it sets the Gold look too: the seconds before it sinks, each line's cut, YOUR
   LOOT), the event's tag and colour taking precedence over the treasure's.
@@ -1126,7 +1176,7 @@ little more competitive", and the bars never colliding. Moments `Treasure*` in `
 
 ### The treasure hunt's panel, no bar (2026-12-10, rendered in rur, played in the Game place)
 
-`HudController/HuntPanel`, fed by `TreasureHuntController.Bar` through `updateHunt`. The user: "There is no need to
+`HudController/HuntPanel`, fed by `EventsController.Hunt.Bar` through `updateHunt`. The user: "There is no need to
 have a healthbar on this one, just a custom announcement with the piles of dirt that are left and the timer." Moments
 `Hunt`, `HuntHurry` and `HuntFound` in `tools/uimatt/Hud.story.luau`, filmed by `Assets/ui/hunt_panel/render.sh`.
 
@@ -1145,13 +1195,18 @@ have a healthbar on this one, just a custom announcement with the piles of dirt 
 
 ### The meteor shower's panel (2026-12-11, rendered in rur, not played)
 
-`HudController/MeteorPanel`, fed by `MeteorController.Bar` through `syncMeteor`. The user: "remove the announcement,
-it should stay for the whole event, just like the one of the treasure hunt. Make sure it's the most satisfying and
-juicier it can be." Moments `Meteor`, `MeteorFuse` and `MeteorMined` in `tools/uimatt/Hud.story.luau`.
+`HudController/MeteorPanel`, fed by `EventsController.Meteor.Bar` through `syncMeteor`. The user: "remove the
+announcement, it should stay for the whole event, just like the one of the treasure hunt. Make sure it's the most
+satisfying and juicier it can be." Moments `Meteor`, `MeteorFuse` and `MeteorMined` in `tools/uimatt/Hud.story.luau`.
 
 - **Every event panel is one part**: `HudController/EventPanel` builds the shell (landing, ring, glyph, title, word
   stamped at the end, flash, sheen, leaving) and the columns; `HuntPanel` moved onto it unchanged (its films matched
   pixel for pixel). A new event without a bar is a spec and its own row and columns.
+- **A panel takes the NEXT BOSS strip's place** (the user, 2026-12-12: "the boss progress card is not really needed"
+  while an event runs): the strip tucks up behind the wave plate as the panel lands where its top was, the closing
+  banner lands there too, and the strip drops back in once that banner has gone. Its tuck is timed by the panel, not the
+  phase (`BossBar`'s `away`), so a countdown ending under a panel does not bring the strip in again. `BossBar` finds every
+  panel's state by its name in `EventPanels`. Moments `Drill` and `DrillJackpot` with `"Phase": "Fighting"` show it.
 - **The glyph lands as what it is**: the meteor streaks in from the upper right with two ghosts, then the landing's
   punch; every meteor down after thumps the panel 4 px, punches the glyph and the INCOMING count.
 - **The row tells each crystal's whole life**: a grey silhouette in the sky, punched in lit from 1.8x with a violet ring
@@ -1165,6 +1220,75 @@ juicier it can be." Moments `Meteor`, `MeteorFuse` and `MeteorMined` in `tools/u
 - The panel lives in `HudLive` (its beat writes every frame while a crystal stands, on `state.Breath`).
 - New pictures `Meteor` and `MeteorCrystal` (`Assets/ui/rendered/STYLE.md`, take 1 of each), the closing banners'
   icon too.
+
+### Event panels: no word leaves its space (2026-12-12, rendered in rur, not played)
+
+The user: "Most of the texts of the events in their custom announcement ui go out of their space into the space of
+other things, for example the crusher one when it shows 'crusher recalled' it goes into the gold section ... when it
+shows 'crusher recalled' it doesn't even should show the coins and gems". The end word had the row's 252 px between the
+name and the columns; CRUSHER RECALLED needs about 380. Filmed by `Assets/ui/event_panels/render.sh` (every panel's
+moments, `before/` is the old look), new Moment `CrusherRecalled` in `tools/uimatt/Hud.story.luau`.
+
+- **At the end the columns go, then the word comes**: as an event ends its face flashes and its two columns (the
+  spec's `Columns`, apart from `Children`) lift a touch and shrink to nothing over 0.2 s (InBack, about their middle);
+  only then is the word stamped in, with the row to the panel's right edge (508 px). The closing banner counts the pay,
+  so nothing is lost. A word stamped while the columns still stood covered them for a frame or two.
+- **A text that can be long is fitted, never left to spill** (`EventPanel.Fit` / `FitSize`, measured once a text in
+  GothamBlack, a little wider than the Heavy drawn): drawn smaller down to 18 px, never less. A player's name past that
+  is cut short with "..." inside its sentence (`EventPanel.Named`: WOLFIETHEMIGHTY... HAS IT), never the sentence's end.
+- **A punch or swell grows a word only as far as its space** (`EventPanel.MostScale`): the end word's stamp, the
+  Siege's prize word (WOODEN punched at 2x ran out of the panel), the Boulder's IT'S AFTER YOU! RUN! swell.
+- The title, the column labels and the Crusher's x33 UNDER (right of its pips, as many as it has slams) are fitted too.
+
+### Edge marks: where a thing to find is (2026-12-12, rendered in rur, played in the Game place)
+
+`EdgeMarkController` (init, `Mark`, `Types`), after Last Wave's off-screen indicator. The user: "sometimes the zombie
+gem spawns and I just don't really know where it is", "the most satisfying and juicier it can be in our style". Moments
+`Arrive`, `Calls`, `Hit`, `Hurry`, `Done`, `Lost` and `Orbit` in `src/Game/Client/Stories/EdgeMark.story.luau`, filmed
+by `Assets/ui/edge_mark/render.sh`.
+
+- **One element, never a swap**: on screen the mark stands over its thing, the pointer down at its head; as the thing
+  leaves the screen the same mark pins to the edge and the pointer turns toward it. Its spot is the projection, never
+  a second piece; pinned (or catching up after the thing crosses behind the camera) it follows on a 0.07 s ease, on
+  screen it is exact.
+- **Built from the house parts**: a 72 px `Components.Card` in the thing's colour holding its picture, its brackets
+  breathing (the focus marker's breath, UI.md 5m). **No distance on it** (the user, 2026-12-12: "the meters are
+  necessary? We can remove them?": the pointer and its tap say where). The pointer is a square turned so a corner
+  points the way, sunk behind the card's
+  edge, lit toward its tip by a gradient in its own space: any angle, never a picture turned (the rotation traps).
+- **Juice on our motion rules**: grows from nothing past its size (a card holding a picture never fades), born white,
+  one ring, the picture punched in, the brackets closing in from 12 px out while they light, the pointer sliding out
+  from behind the card, the light across it. Every 2.4 s it calls with the one move that says what it is: a tap toward
+  the thing, the pointer reaching and whitening, the glow lifting, the light across, and while pinned a ring. A spill
+  punches it, jolts it and flashes it in its colour; its last 5 s before it digs tick with a punch, a red ring and the
+  face flashed red (the bar's own tick); digging, it shakes and blinks white; killed, it swells with a white flash
+  and a lit ring of its colour and shrinks into nothing; escaped, it greys, holds, sinks and shrinks.
+- **It keeps out of the HUD**: pinned, its middle keeps its reach (64 px at 1080: the pointer's tip, tapping) inside a box clear of the columns
+  (300 px at the HUD's scale from the left, 370 from the right, measured off a playtest at the desk scale), the top
+  fifth and the bottom quarter. Its ScreenGui is full screen (`ScreenInsets = None`) so its px are the camera's, at
+  DisplayOrder -2, and off while no mark is up or the UI is faded for a scene.
+- **Shown only while it helps** (the user, 2026-12-12: "with the drill only when the player is far or not looking at
+  it, with the crystal siege only when the player is not on a turret"): each event's mark says when (`IsWanted`, and
+  `ShowFrom`: the studs from the camera's focus it must be to show while on screen, 6 more to come back). A tall
+  thing counts as on screen while its foot is (`Height`), so up close it folds instead of pinning to the top edge
+  pointing up (the totem did, 14 studs off, in the playtest). Folded, it shrinks to nothing over 0.2 s; it comes back
+  arriving again, whole entrance and all.
+
+| Event | Marks | Shown | Jolted | Ticks | Ends |
+| --- | --- | --- | --- | --- | --- |
+| Gold / Gem Zombie | the body | on screen from 18 studs | each spill | 5 s before it digs, shaking while it digs | killed: taken; dug out: lost |
+| Cursed Totem | the totem, from its fall | on screen from 40 | each crack | 5 s before it sinks | broken: taken; sank: lost |
+| Meteor shower | each crystal | on screen from 30 | each piece mined | its fuse's last 5 s | mined: taken; burst: lost; fizzled: gone |
+| Gem Drill | the drill, over its health bar | on screen from 60 (its bar shows nearer) | each jam | none | done: taken; broken: lost |
+| Crystal Siege | the crystal | manning no turret, on screen from 35 | each tenth of its health lost | none | held: taken; broken: lost |
+| Crusher | the press's top | on screen from 70 | as it arms | none | done: taken |
+| Boulder Run | the boulder | only to whoever it hunts, only off screen | none (being hunted brings it in) | none | burst: taken |
+| Hot Potato | the bomb | to all but its holder, only off screen (the mark over the bomb shows it in view) | each pass | none (its moment is felt, never read) | went off: taken |
+| Treasure hunt | nothing: finding the mounds is the event (the user, 2026-12-10) | | | | |
+- **Not checked yet**: the phone's layout against the box (its columns are measured on a PC only), a mark behind the
+  camera in a playtest (the story and the maths only), the Gem Zombie, and the events' rules past the totem, drill and
+  siege starting without an error (the meteor, crusher, boulder and potato marks are unplayed; the `Height` fix is
+  unplayed).
 
 ### The loading screen (2026-11-26, rendered in rur, played in the Game place)
 
@@ -6316,6 +6440,57 @@ A header count that counts nothing the player needs went too.
   the body jumps, all rises and fades as the silhouette burns. A locked card's padlock grows under the hand and
   rattles when pressed. Previews: `Assets/ui/index/preview/unlock`.
 
+### The EVENTS page: marks, not models, and loot that spills (2026-12-11, rendered in rur, played in the Lobby)
+
+Each run event was drawn by its rendered mark (the one its banners wear), since the lobby held none of the events'
+models; since 2026-12-12 only the treasure bodies are (below). A picture in colour cannot burn white, so an unknown mark is tinted dark, burns to a pale lilac and comes
+through in its own colours (`Parts.EventTint`). Unknown, nothing on the panel may give it away: the PAYS picture
+stays a coin until the event is met.
+
+- **On the stage the mark floats** (7 px over 2.6 s, 2.5 degrees over 3.7 s, two clocks so it never repeats a beat),
+  pops on a click in its own sound (`TEvent.Sounds`) and on its reveal with its own jackpot. A burst of its Gold and
+  Gems spilling on the stage was tried and sent back ("no need the gold and gems particles").
+- **Its numbers are an enemy's four rows**: SEEN, COMPLETED (the times it paid this player as it ended in the run: the
+  banners' "JACKPOT!" / "CURSE BROKEN" / "TREASURE FOUND!" / "CRYSTALS MINED!", never "NO HITS, NO LOOT"), PAYS and
+  RARITY on a three-cell bar.
+- **An offline story swaps images as they are set**, not only as instances are added: a pool built empty and given
+  its picture later kept the group-owned id, which 403s offline and drew nothing (`Index.story.luau`'s `swap`).
+
+### The EVENTS page: each event's own models (2026-12-12, rendered in rur, its code run in a Lobby playtest)
+
+Later the same day the Index draws each event's render instead (`TEvent.Icon`, no ViewportFrame: "No live model where
+a picture will do"); its turns and spins below are gone, the pose and light are the render's.
+
+The user's call: an event is drawn by its own models in ViewportFrames, as a relic is, except the treasure bodies (a
+treasure body will be any enemy, so no one body is its picture): those keep their marks (since 2026-12-12 the game's
+pixel coin and Gem rendered, as the rule "An event's mark" says). `IndexController/EventPicture`
+copies `TEvent.Picture`'s pieces from `ReplicatedStorage.Models.Events` into GunPicture's two frames; an event with no
+picture, or in a place without its models, draws its mark as before. Previews: `Assets/ui/index/preview/event-models/`
+(`stages.png`, `r3/cards.png`, `hover/`, `reveal/`, `stageclick/`).
+
+- **Pose and light it as a run shows it, at the moment it pays**: the saved models are rests with their lights off
+  (the pieces modules light them). A piece's `Glows` lights its named parts (EmissiveStrength, Color white, the
+  pieces modules' own "on" values); `Pose` names one of EventPicture's poses: the chest thrown open on its gold
+  (huntPieces' pop, settled), the meteor crystal's cluster and a meteor with its plates standing out (the generated
+  `meteorLayouts` / `meteorShapes`, moved to GlobalClient for this). Several pieces make one picture (the shower: the
+  crystal and a meteor coming down over it, `At`).
+- **Framed level, in an unseen room as wide as its widest turn** (the horizontal diagonal) and as tall as its pitched
+  view, then seen over by its pitch: every picture turns. The card's box is the card's picture room (184 x 150, not a
+  square: a wide body was shrunk to the square's side). Flat light, as the relics: the pixel paint carries the
+  shading, and the default light left them darker than the zombies' marks beside them.
+- **Under the hand it lifts, leans and turns round on its own** (`EventPicture.Turntable`: 80 degrees a second, wound
+  up at 5 a second; let go, it springs to the nearest whole turn, facing you). **A reveal whirls it one whole turn** as
+  it comes through, and on the stage a click hops, pops and spins it one turn, a drag turns it.
+- **A spin on a spring that homes to the nearest whole turn is a flick, not a moved target**: putting the yaw one turn
+  back left it already home and nothing moved. Flick it past half a turn (above about `180 * omega / 0.55` at damping
+  0.5: 3,000 degrees a second on the card's spring, 2,600 on the stage's) and the spring carries it on round.
+- **Unknown, it is the model tinted dark** (`Parts.EventTint`, the relics' way) under the padlock: its glows show
+  faintly through the dark, as a relic's do.
+- **The models are Studio-owned in all three places** (the Game place's are the source); a changed model goes into the
+  Lobby and AFK too: `python3 tools/studio_copy.py game lobby ReplicatedStorage.Models.Events.<Name>
+  ReplicatedStorage.Models.Events` (and `afk`), then save both. Offline, `Index.story.luau` (moment `EventModels`, the
+  stage's event by the `Event` control) draws them with each mapped to its `*_local.rbxmx` in a copy of the project.
+
 ## Kill All The Monsters: controller support (2026-11-29, linted, pad movement and lobby screens played by the user)
 
 | Owner | Does |
@@ -6588,10 +6763,13 @@ The AFK place runs the lobby's whole HUD, so its own UI is two pieces built from
   both until each piece lands. The line under the panel: gold for the idle move coming, pink for a move refused.
 - **The keeper's prompt** (`UI/WorldPrompt`, every Custom prompt's look): Roblox draws nothing for a Custom prompt, so
   its key, ActionText and ObjectText stand on a `DarkPlate` with a picture of what it gives off the far end
-  (`PromptController.Draw(name, EIcons.Gem)`). **A ScreenGui placed over the part each frame (after the camera's
-  step), never a BillboardGui**: always-on-top billboards are drawn nearest last, so a head tag between the camera and
+  (`PromptController.Draw(name, EIcons.Gem)`). **A ScreenGui placed under its thing each frame (after the camera's
+  step), centred on the thing and kept inside the screen, never a BillboardGui**: always-on-top billboards are drawn nearest last, so a head tag between the camera and
   the keeper covered it (2026-12-06). A new prompt is a Custom-style ProximityPrompt in Studio and one
-  `PromptController.Draw` from the system that answers it. **Roblox decides when a prompt shows** (the character's
+  `PromptController.Draw` from the system that answers it, with the thing's middle and half height
+  (`WorldPrompt.TPlacement`) when the prompt's point is not the thing's foot: over its part, first person stood over the
+  thing and the plate went off the top; a Siege turret's prompt at its seat drew the plate off to one side of the turret
+  (2026-12-12). **Roblox decides when a prompt shows** (the character's
   distance); the plate only hides from a camera farther off than the player's own zoom can take it (a scene's), never
   at 3 times the prompt's reach: a zoomed-out camera drew no plate on the upgrade pod's 6.5-stud prompts (2026-12-11).
 - **Its motion, the Plate look picked off a bench of five**: every frame a function of one timeline of stamps

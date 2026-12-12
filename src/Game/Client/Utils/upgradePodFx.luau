@@ -1,7 +1,9 @@
 -- The upgrade pod's look over what it borrows from the meteor shower (meteorFx: the fire it falls on, its landing and
 -- crater), in the house look (VFX.md 30, 51, 68): its landing zone marked on the floor in gold (a gift, not a blow:
 -- never the enemies' warning colour), the blaze round its heat shield and the shock rings it punches through the air
--- as it falls, steam off its vents as it cools (a burst as it lands and as it is cold), embers while it is hot, the
+-- as it falls, steam off its vents as it cools (a burst as it lands and as it is cold), while it is hot fire out of its
+-- four roof vents (over the cards, never in front of them), embers and a flickering orange glow on the floor (each card
+-- throwing embers and small flames off its top edge and doused in a puff of steam and ash as it cools), the
 -- cyan sparks and flash of its power coming on with a ring along the floor, dust where each door slams down, glints
 -- in a card's rarity as it comes up, and the orb a card taken flies to its taker as. Built in code from the house
 -- sprites, no place instance: `Assets/effects/upgradepod` films it through this module.
@@ -32,6 +34,29 @@ local Fire = table.freeze({
 	Deep = Color3.fromRGB(222, 62, 14),
 	Cool = Color3.fromRGB(92, 26, 10),
 })
+-- The house fire (the Fireball's and the Electric Guitar's, Assets/effects/fireball): square fire pixels born white-hot,
+-- through yellow and orange to a deep red while still solid, with an unlit dark twin on the same flight (VFX.md 68).
+local Flame = table.freeze({
+	Hot = Color3.fromRGB(255, 248, 215),
+	Yellow = Color3.fromRGB(255, 210, 66),
+	Amber = Color3.fromRGB(255, 166, 38),
+	Orange = Color3.fromRGB(246, 118, 24),
+	Red = Color3.fromRGB(216, 72, 22),
+	Deep = Color3.fromRGB(156, 38, 24),
+	Ember = Color3.fromRGB(92, 24, 22),
+	Soot = Color3.fromRGB(84, 70, 64),
+	SootPale = Color3.fromRGB(138, 128, 122),
+})
+local FIRE_RAMP = ColorSequence.new({
+	ColorSequenceKeypoint.new(0, Flame.Hot),
+	ColorSequenceKeypoint.new(0.06, Flame.Yellow),
+	ColorSequenceKeypoint.new(0.2, Flame.Amber),
+	ColorSequenceKeypoint.new(0.45, Flame.Orange),
+	ColorSequenceKeypoint.new(0.75, Flame.Red),
+	ColorSequenceKeypoint.new(1, Flame.Deep),
+})
+-- A shape that is half light (the kits' SHAPE_EMISSION): fire with a body, not a glow.
+local SHAPE_EMISSION = 0.5
 local GOLD = Color3.fromRGB(255, 190, 60)
 local Power = table.freeze({
 	Pale = Color3.fromRGB(214, 250, 255),
@@ -43,6 +68,11 @@ local Steam = table.freeze({
 	Grey = Color3.fromRGB(168, 172, 180),
 })
 local DUST = Color3.fromRGB(176, 166, 150)
+-- The smoke over its flames and the ash off a doused card: warm grey to near black, unlit as dark paint.
+local Smoke = table.freeze({
+	Warm = Color3.fromRGB(96, 74, 62),
+	Dark = Color3.fromRGB(36, 32, 34),
+})
 
 local Tune = table.freeze({
 	-- The blaze round its shield as it falls: puffs this big, this many a second.
@@ -61,6 +91,25 @@ local Tune = table.freeze({
 	GLINTS_STEP = 4,
 	-- Its take-off: steam and dust round its foot.
 	LIFT = table.freeze({ Steam = 22, Dust = 14, DustRing = 1 }),
+	-- While hot: fire out of each roof vent (a second, times its heat), soot over it, and its glow on the floor (a glow
+	-- that stays: 0.35 at most, VFX.md 86), flickering FLICKER_HZ times a second. A flare (a heat tick in its last
+	-- seconds) throws FLARE more fire pixels a vent; cooling, each vent snuffs in SNUFF puffs of soot. The vents stand
+	-- VENT_OUT from its middle and VENT_UP over its runner, on the roof over each door (pod.py's scoops): over the
+	-- cards, so the fire never stands in front of one as it turns to its player.
+	FLAME_RATE = 34,
+	SMOKE_RATE = 4,
+	VENT_OUT = 2.9,
+	VENT_UP = 10.7,
+	GLOW = 0.32,
+	GLOW_RANGE = 22,
+	FLICKER_HZ = 11,
+	FLARE = 7,
+	FLARE_EMBERS = 10,
+	SNUFF = 6,
+	-- A card while hot throws CARD_EMBERS a second (times its heat) off its top edge; doused, a puff of steam and ash.
+	CARD_EMBERS = 9,
+	CARD_FLAMES = 12,
+	QUENCH = table.freeze({ Steam = 7, Ash = 9 }),
 	-- An orb flying a card to its taker: this big, its trail this long.
 	ORB = 0.9,
 	ORB_TRAIL = 0.16,
@@ -70,8 +119,29 @@ local Tune = table.freeze({
 type TKit = { Anchor: Attachment, Bursts: { [string]: ParticleEmitter } }
 
 -- A runner: an unseen part placed each frame with running emitters (the blaze on the shield, the vents' steam and
--- embers at its foot).
-export type TRunner = { Part: Part, Emitters: { [string]: ParticleEmitter }, Frame: CFrame }
+-- embers at its foot, its roof vents' fire and soot) and its heat's glow on the floor.
+export type TRunner = {
+	Part: Part,
+	Emitters: { [string]: ParticleEmitter },
+	Flames: { ParticleEmitter },
+	Shades: { ParticleEmitter },
+	Smokes: { ParticleEmitter },
+	Glow: PointLight,
+	Frame: CFrame,
+	-- The heat its vents and glow were last written at, and the glow's last Brightness.
+	Heat: number,
+	Brightness: number,
+}
+
+-- What a card throws while hot (its embers off its top edge) and as it is doused (steam and ash at its middle).
+export type TCardHeat = {
+	Embers: ParticleEmitter,
+	Flames: ParticleEmitter,
+	Shade: ParticleEmitter,
+	Steam: ParticleEmitter,
+	Ash: ParticleEmitter,
+	Rate: number,
+}
 
 export type TWarning = { Flat: floorWarning.TFlat, Age: number, LandedAt: number? }
 
@@ -112,9 +182,92 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	emitter.Enabled = false
 	emitter.Rotation = NumberRange.new(0)
 	emitter.SpreadAngle = Vector2.new(180, 180)
+	-- The puff is four puffs on a 2x2 sheet (the kits' FLIPBOOK_GRID2X2): unset, every particle drew all four.
+	if texture == Sprites.PUFF then
+		emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
+		emitter.FlipbookMode = Enum.ParticleFlipbookMode.Loop
+		emitter.FlipbookFramerate = NumberRange.new(0)
+		emitter.FlipbookStartRandom = true
+	end
 	scaledEmitters.Add(particles, emitter)
 	emitter.Parent = parent
 	return emitter
+end
+
+-- A size over a particle's life, each key (time, size, envelope): a little apart in their sizes, so the fire is not
+-- a grid of one pixel.
+local function sized(points: { { number } }): NumberSequence
+	local keys = table.create(#points)
+	for i, point in points do
+		keys[i] = NumberSequenceKeypoint.new(point[1], point[2], point[3] or 0)
+	end
+	return NumberSequence.new(keys)
+end
+
+-- Tongues of the house fire on `parent`: fire pixels `size` big rising off it and cooling as they shrink away, and their
+-- unlit dark twin on the same flight, a little smaller and shorter lived. (the fire, its shade)
+local function fireOf(
+	name: string,
+	parent: Instance,
+	size: number,
+	life: NumberRange,
+	speed: NumberRange,
+	spread: number
+): (ParticleEmitter, ParticleEmitter)
+	local fire = newEmitter(name, Sprites.BLOCK, parent)
+	fire.EmissionDirection = Enum.NormalId.Top
+	fire.SpreadAngle = Vector2.new(spread, spread)
+	fire.Lifetime = life
+	fire.Speed = speed
+	fire.Drag = 2
+	fire.Acceleration = Vector3.new(0, 8, 0)
+	fire.Size = sized({
+		{ 0, size * 0.55, size * 0.15 },
+		{ 0.25, size, size * 0.2 },
+		{ 0.7, size * 0.7, size * 0.15 },
+		{ 1, 0 },
+	})
+	fire.Transparency = NumberSequence.new(0)
+	fire.Color = FIRE_RAMP
+	fire.LightEmission = SHAPE_EMISSION
+	fire.Brightness = 1.5
+	local shade = newEmitter(name .. "Shade", Sprites.BLOCK, parent)
+	shade.EmissionDirection = Enum.NormalId.Top
+	shade.SpreadAngle = Vector2.new(spread + 2, spread + 2)
+	shade.Lifetime = NumberRange.new(life.Min * 0.9, life.Max * 0.9)
+	shade.Speed = NumberRange.new(speed.Min * 0.9, speed.Max * 0.9)
+	shade.Drag = 2
+	shade.Acceleration = Vector3.new(0, 8, 0)
+	shade.Size = sized({
+		{ 0, size * 0.45, size * 0.12 },
+		{ 0.25, size * 0.8, size * 0.15 },
+		{ 0.7, size * 0.55, size * 0.1 },
+		{ 1, 0 },
+	})
+	shade.Transparency = numbers({ 0, 0, 0.85, 0, 1, 0.5 })
+	shade.Color = colors(Flame.Deep, Flame.Ember)
+	shade.LightEmission = 0
+	shade.Brightness = 1
+	shade.ZOffset = -0.05
+	return fire, shade
+end
+
+-- Soot over fire on `parent`: paint, not light, a warm dark grey (never black: a black cloud reads as a hole).
+local function sootOf(name: string, parent: Instance, size: number): ParticleEmitter
+	local soot = newEmitter(name, Sprites.PUFF, parent)
+	soot.EmissionDirection = Enum.NormalId.Top
+	soot.SpreadAngle = Vector2.new(20, 20)
+	soot.Lifetime = NumberRange.new(0.8, 1.2)
+	soot.Speed = NumberRange.new(5, 8)
+	soot.Drag = 1.5
+	soot.Acceleration = Vector3.new(0, 4, 0)
+	soot.Size = numbers({ 0, size * 0.35, 0.35, size * 0.8, 1, size * 1.15 })
+	soot.Transparency = numbers({ 0, 0.45, 0.5, 0.65, 1, 1 })
+	soot.RotSpeed = NumberRange.new(-40, 40)
+	soot.Color = colors(Flame.Soot, Flame.SootPale)
+	soot.LightEmission = 0.05
+	soot.ZOffset = -0.6
+	return soot
 end
 
 local function newPart(name: string, size: Vector3): Part
@@ -401,8 +554,37 @@ function upgradePodFx.NewRunner(): TRunner
 	vents.LightInfluence = 0.7
 	emitters.Vents = vents
 
+	-- Fire out of each roof vent while hot: the house fire, its dark twin and soot over it.
+	local flames, shades, smokes = table.create(4), table.create(4), table.create(4)
+	for k = 1, 4 do
+		local at = Instance.new("Attachment")
+		at.Name = `Vent{k}`
+		at.Position = CFrame.Angles(0, -(k - 1) * math.pi / 2, 0) * Vector3.new(0, Tune.VENT_UP, -Tune.VENT_OUT)
+		at.Parent = part
+		flames[k], shades[k] = fireOf("Flames", at, 1.5, NumberRange.new(0.38, 0.62), NumberRange.new(7, 12), 18)
+		smokes[k] = sootOf("Smoke", at, 3)
+	end
+
+	local glow = Instance.new("PointLight")
+	glow.Name = "HeatGlow"
+	glow.Color = Fire.Hue
+	glow.Range = Tune.GLOW_RANGE
+	glow.Brightness = 0
+	glow.Shadows = false
+	glow.Parent = part
+
 	part.Parent = upgradePodFx.Folder()
-	return { Part = part, Emitters = emitters, Frame = part.CFrame }
+	return {
+		Part = part,
+		Emitters = emitters,
+		Flames = flames,
+		Shades = shades,
+		Smokes = smokes,
+		Glow = glow,
+		Frame = part.CFrame,
+		Heat = -1,
+		Brightness = -1,
+	}
 end
 
 -- Its runner at `frame` (its shield's middle while it falls, its foot once down): the blaze on with `isBlazing`, its
@@ -429,6 +611,39 @@ function upgradePodFx.Run(runner: TRunner, frame: CFrame, isBlazing: boolean, he
 		emitters.Vents.Rate = vents
 		emitters.Vents.Enabled = vents > 0
 	end
+
+	-- Its vents' fire and soot, in steps of heat so a cooling pod writes a few times.
+	local fire = if isBlazing then 0 else math.round(heat * 20) / 20
+	if fire ~= runner.Heat then
+		runner.Heat = fire
+		local flame = math.round(Tune.FLAME_RATE * fire ^ 1.2 * scale)
+		local smoke = math.round(Tune.SMOKE_RATE * fire * scale)
+		for k, emitter in runner.Flames do
+			emitter.Rate = flame
+			emitter.Enabled = flame > 0
+			runner.Shades[k].Rate = flame
+			runner.Shades[k].Enabled = flame > 0
+			runner.Smokes[k].Rate = smoke
+			runner.Smokes[k].Enabled = smoke > 0
+		end
+	end
+	-- Its glow on the floor, flickering as fire does: a new value FLICKER_HZ times a second, in steps of 0.01.
+	local flicker = if fire > 0 then 0.82 + 0.18 * math.noise(math.floor(clock * Tune.FLICKER_HZ) * 0.37, 0.5) else 0
+	local brightness = math.round(Tune.GLOW * fire * flicker * 100) / 100
+	if brightness ~= runner.Brightness then
+		runner.Brightness = brightness
+		runner.Glow.Brightness = brightness
+		runner.Glow.Enabled = brightness > 0
+	end
+end
+
+-- A heat tick in its last seconds: its vents flare up and it throws embers.
+function upgradePodFx.Flare(runner: TRunner)
+	for k, emitter in runner.Flames do
+		fxBudget.Emit(emitter, Tune.FLARE)
+		fxBudget.Emit(runner.Shades[k], Tune.FLARE // 2)
+	end
+	fxBudget.Emit(runner.Emitters.Embers, Tune.FLARE_EMBERS)
 end
 
 -- ============================== Its moments
@@ -443,9 +658,92 @@ function upgradePodFx.Land(feet: Vector3)
 	emit("Steam", Tune.LAND_STEAM, feet + UP * 1.2)
 end
 
--- It has cooled at `feet`: a hiss of steam out of it.
-function upgradePodFx.Cool(feet: Vector3)
+-- It has cooled at `feet`: a hiss of steam out of it, and each vent's fire snuffed in a puff of soot.
+function upgradePodFx.Cool(runner: TRunner, feet: Vector3)
 	emit("Steam", Tune.COOL_STEAM, feet + UP * 1.5)
+	for _, smoke in runner.Smokes do
+		fxBudget.Emit(smoke, Tune.SNUFF)
+	end
+end
+
+-- ============================== A card's heat
+
+-- What card `item` throws while hot, its top edge `top` studs over its middle (the front of the card being -Z).
+function upgradePodFx.NewCardHeat(item: BasePart, top: number): TCardHeat
+	local edge = Instance.new("Attachment")
+	edge.Name = "HeatEdge"
+	edge.Position = Vector3.new(0, top, 0)
+	edge.Parent = item
+	local middle = Instance.new("Attachment")
+	middle.Name = "HeatMiddle"
+	middle.Position = Vector3.new(0, 0, -0.3)
+	middle.Parent = item
+
+	-- Embers drifting up off its top edge, hanging a moment, dark at their end.
+	local embers = newEmitter("CardEmbers", Sprites.BLOCK, edge)
+	embers.EmissionDirection = Enum.NormalId.Top
+	embers.SpreadAngle = Vector2.new(70, 20)
+	embers.Lifetime = NumberRange.new(0.7, 1.3)
+	embers.Speed = NumberRange.new(2.5, 5)
+	embers.Drag = 2
+	embers.Acceleration = Vector3.new(0, 2.5, 0)
+	embers.Size = numbers({ 0, 0.3, 0.6, 0.24, 1, 0.1 })
+	embers.Color = colors(Fire.Pale, Fire.Hue, Fire.Deep)
+	embers.LightEmission = 1
+	embers.Brightness = 1.6
+	-- Small tongues of the house fire licking up off the top edge, gone in a moment.
+	local flames, shade = fireOf("CardFlames", edge, 0.42, NumberRange.new(0.25, 0.4), NumberRange.new(2, 4), 70)
+	flames.SpreadAngle = Vector2.new(80, 8)
+	shade.SpreadAngle = Vector2.new(80, 8)
+
+	-- Doused: a puff of steam off its face and ash falling from it.
+	local steam = newEmitter("CardSteam", Sprites.PUFF, middle)
+	steam.EmissionDirection = Enum.NormalId.Front
+	steam.SpreadAngle = Vector2.new(60, 60)
+	steam.Lifetime = NumberRange.new(0.6, 1)
+	steam.Speed = NumberRange.new(4, 8)
+	steam.Drag = 3
+	steam.Acceleration = Vector3.new(0, 5, 0)
+	steam.Size = numbers({ 0, 1.2, 0.35, 2.6, 1, 3.6 })
+	steam.Transparency = numbers({ 0, 0.2, 0.5, 0.5, 1, 1 })
+	steam.Rotation = NumberRange.new(0, 360)
+	steam.RotSpeed = NumberRange.new(-40, 40)
+	steam.Color = colors(Steam.Pale, Steam.Grey)
+	steam.LightInfluence = 0.7
+	local ash = newEmitter("CardAsh", Sprites.BLOCK, middle)
+	ash.EmissionDirection = Enum.NormalId.Front
+	ash.SpreadAngle = Vector2.new(70, 70)
+	ash.Lifetime = NumberRange.new(0.5, 0.9)
+	ash.Speed = NumberRange.new(3, 7)
+	ash.Drag = 2
+	ash.Acceleration = Vector3.new(0, -18, 0)
+	ash.Size = numbers({ 0, 0.3, 1, 0.2 })
+	ash.Color = colors(Smoke.Warm, Smoke.Dark)
+	ash.LightInfluence = 0.6
+
+	return { Embers = embers, Flames = flames, Shade = shade, Steam = steam, Ash = ash, Rate = -1 }
+end
+
+-- Its embers and flames at `heat` (0 to 1: 0 stops them), each Rate written only when it changes.
+function upgradePodFx.CardHeat(heat: TCardHeat, share: number)
+	local stepped = math.round(share * 10) / 10
+	if stepped == heat.Rate then return end
+	heat.Rate = stepped
+	local scale = fxBudget.Scale()
+	local embers = math.round(Tune.CARD_EMBERS * stepped * scale)
+	local flames = math.round(Tune.CARD_FLAMES * stepped * scale)
+	heat.Embers.Rate = embers
+	heat.Embers.Enabled = embers > 0
+	heat.Flames.Rate = flames
+	heat.Flames.Enabled = flames > 0
+	heat.Shade.Rate = flames
+	heat.Shade.Enabled = flames > 0
+end
+
+-- The card doused: steam off its face and ash falling.
+function upgradePodFx.Quench(heat: TCardHeat)
+	fxBudget.Emit(heat.Steam, Tune.QUENCH.Steam)
+	fxBudget.Emit(heat.Ash, Tune.QUENCH.Ash)
 end
 
 -- A strip segment coming on at `at`.

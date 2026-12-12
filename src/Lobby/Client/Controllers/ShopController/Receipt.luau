@@ -313,13 +313,15 @@ local function flashLayer(amount: () -> number, zIndex: number): Frame
 	})
 end
 
-local function gunOf(name: string, yaw: () -> number, size: Vector2, props: { [any]: any }): Frame
-	return GunPicture.Build(function()
-		local data = LoadoutCore.ByName[name]
-		return if data then GunPicture.FromGun(data.Id) else nil
+-- Gun `name`'s render (no ViewportFrame), its barrel climbing as on its shop card and rocked `rock()` degrees more in
+-- its plane.
+local function gunOf(name: string, rock: () -> number, size: Vector2, props: { [any]: any }): Frame
+	return GunPicture.Gun(function()
+		return LoadoutCore.ByName[name]
 	end, {
-		Rotation = GunPicture.CARD_TILT,
-		Yaw = yaw,
+		Rotation = function(): number
+			return GunPicture.CARD_TILT + rock()
+		end,
 	}, {
 		Name = "Gun",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -503,20 +505,20 @@ local function card(view: TView): Frame
 
 	local lookId = receipt.Look
 	local gunName = receipt.Gun
-	-- A gun swings in on the landing and sways on the receipt's clock, its barrel climbing as on its shop card.
-	local gunYaw = derive(function(): number
+	-- A gun swings in on the landing and rocks on the receipt's clock (in its plane: a render cannot turn in depth).
+	local gunRock = derive(function(): number
 		local t = now()
-		return 18 * math.sin(t * 0.9) + 30 * (1 - artShown())
+		return 4 * math.sin(t * 0.9) + 12 * (1 - artShown())
 	end)
 	local shown = if gunName
-		then gunOf(gunName, gunYaw, Vector2.new(Layout.PICTURE * 2.1, Layout.PICTURE * 1.3), {
+		then gunOf(gunName, gunRock, Vector2.new(Layout.PICTURE * 2.1, Layout.PICTURE * 1.3), {
 			Name = "Picture",
 			Position = UDim2.fromOffset(center.X, center.Y),
 			ZIndex = 3,
 			create("UIScale")({ Scale = punch }),
 		})
-		elseif lookId then GunPicture.Build(function()
-			return GunPicture.FromEquipment(lookId)
+		elseif lookId then GunPicture.Look(function()
+			return lookId
 		end, {}, {
 			Name = "Picture",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -675,8 +677,8 @@ local function row(view: TView, data: Types.TReceiptRow, index: number): Frame
 			Position = UDim2.fromOffset(Layout.ICON_X, size.Y / 2),
 			ZIndex = 4,
 		})
-		elseif lookId then GunPicture.Build(function()
-			return GunPicture.FromEquipment(lookId)
+		elseif lookId then GunPicture.Look(function()
+			return lookId
 		end, {}, {
 			Name = "Icon",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -722,22 +724,31 @@ local function row(view: TView, data: Types.TReceiptRow, index: number): Frame
 					VerticalAlignment = Enum.VerticalAlignment.Center,
 					Padding = UDim.new(0, Layout.TEXT_GAP),
 				}),
-				Label({
-					Name = "Count",
+				-- The list places the slot; the punch is on the count inside it, so it never shoves the word.
+				create("Frame")({
+					Name = "CountSlot",
 					LayoutOrder = 1,
 					Size = function()
 						return UDim2.fromOffset(countWidth(), Layout.COUNT_TEXT)
 					end,
-					TextSize = Layout.COUNT_TEXT,
-					TextYAlignment = Enum.TextYAlignment.Center,
-					Text = function()
-						return countText(data, shownCount())
-					end,
+					BackgroundTransparency = 1,
 					ZIndex = 5,
-					create("UIScale")({
-						Scale = function()
-							return 1 + Look.COUNT_POP * pop()
+					Label({
+						Name = "Count",
+						AnchorPoint = Vector2.new(0, 0.5),
+						Position = UDim2.fromScale(0, 0.5),
+						Size = UDim2.fromScale(1, 1),
+						TextSize = Layout.COUNT_TEXT,
+						TextYAlignment = Enum.TextYAlignment.Center,
+						Text = function()
+							return countText(data, shownCount())
 						end,
+						ZIndex = 5,
+						create("UIScale")({
+							Scale = function()
+								return 1 + Look.COUNT_POP * pop()
+							end,
+						}),
 					}),
 				}),
 				Label({

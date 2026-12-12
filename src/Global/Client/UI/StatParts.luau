@@ -218,9 +218,9 @@ end
 -- A stat's row, ROW_HEIGHT high: its picture, caption and number, the next level's words after the number in green,
 -- and under them a level bar of `Cells` cells, or a line where `Cells` is nil. `spec` fields that may be sources: Icon
 -- (an EIcons picture, nil for none), Caption, Value (its words), Next (the words after it, "→ 270" or "+5.5"; nil or ""
--- for none), Color (the number's), Flash (0 to 1, the number lit green as a level lands), Punch (0 to 1, the picture
--- swelling as it lands), Accent (the bar's). Plain: Cells, and the bar's sources Fill, Ghost and Head (`bar`). `props`
--- places the row.
+-- for none), ValueText (the number's TextSize, nil for VALUE_TEXT: smaller for a long line of words), Color (the
+-- number's), Flash (0 to 1, the number lit green as a level lands), Punch (0 to 1, the picture swelling as it lands),
+-- Accent (the bar's). Plain: Cells, and the bar's sources Fill, Ghost and Head (`bar`). `props` places the row.
 function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 	local flash = spec.Flash or zero
 	local punch = spec.Punch or zero
@@ -272,7 +272,11 @@ function StatParts.Meter(spec: { [string]: any }, props: { [any]: any }): Frame
 				LayoutOrder = 1,
 				AutomaticSize = Enum.AutomaticSize.X,
 				Size = UDim2.fromOffset(0, Look.WORDS_HEIGHT),
-				TextSize = Look.VALUE_TEXT,
+				TextSize = if spec.ValueText ~= nil
+					then function()
+						return read(spec.ValueText) or Look.VALUE_TEXT
+					end
+					else Look.VALUE_TEXT,
 				TextColor3 = function()
 					return (read(spec.Color) or Palette.White):Lerp(Palette.Green, flash())
 				end,

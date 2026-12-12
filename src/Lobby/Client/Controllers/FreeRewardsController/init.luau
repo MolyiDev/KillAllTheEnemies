@@ -65,7 +65,7 @@ local Tune = table.freeze({
 	GIFT_HOP = 1.6,
 	GIFT_HOP_SECONDS = 0.5,
 	GIFT_HOP_TURN = 360,
-	-- While the screen is up the gift stands open (make_gift.py's OPEN pose, its units 2.75 a stud): the lid and its
+	-- While the screen is up the gift stands open (make_gift.py's OPEN pose, written in the 2.75 units a stud it was first drawn at): the lid and its
 	-- bow lifted and tipped about the lid's middle, the big Gem risen out of the box, turning. Eased toward it at
 	-- this rate a second, so it opens and shuts smoothly.
 	GIFT_LID_MOVE = Vector3.new(0, 4, -0.75) / 2.75,

@@ -113,11 +113,28 @@ end
 
 Harness.Random = Random
 
+-- A module (by its Roblox path, `ServerScriptService/Server/Services/RoundService`) or a service (`Players`) stood in
+-- for, so a module whose requires reach the engine or a whole service can be loaded with them faked.
+function Harness.Stub(path: string, value: any)
+	STUBS[path] = value
+end
+
+function Harness.StubService(name: string, value: any)
+	services[name] = value
+end
+
+-- A module's file in place of the one its path maps to (a before copy of it, for a before / after), by Roblox path.
+local REPLACED = {}
+
+function Harness.Replace(path: string, file: string)
+	REPLACED[path] = file
+end
+
 local function requireModule(proxy)
 	local path = rawget(proxy, "__path")
 	if STUBS[path] then return STUBS[path] end
 	if cache[path] ~= nil then return cache[path] end
-	local file = fileFor(path)
+	local file = REPLACED[path] or fileFor(path)
 	assert(file and fs.isFile(file), "cannot resolve " .. path)
 	local isInit = string.find(file, "/init%.luau?$") ~= nil
 	local env = setmetatable({

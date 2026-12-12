@@ -1,12 +1,14 @@
--- Where the results are shown: the elevator in the lobby's map (Workspace.Lobby.Map.ResultsElevator, far from the
--- plaza), its car going down a shaft that never ends. The car stands still; on this client only, the shaft is lifted
--- and wrapped every SHAFT_PERIOD studs so its landings and red lights keep sweeping past, the hoist turns, the arrow and
--- the warning lights pulse, the panel's buttons run and the lamps flicker. Everything moved is put back by End.
+-- Where the results are shown: the elevator, kept in ReplicatedStorage (its 180-stud shaft was seen from the plaza) and
+-- moved into the Workspace on this client from Begin to End, at the coordinates it was built at, far from the plaza.
+-- Its car goes down a shaft that never ends: the car stands still, the shaft is lifted and wrapped every SHAFT_PERIOD
+-- studs so its landings and red lights keep sweeping past, the hoist turns, the arrow and the warning lights pulse, the
+-- panel's buttons run and the lamps flicker. Everything moved is put back by End.
 --
 -- The camera is taken while it shows (written after CameraController, which only lays offsets on what it finds) and
 -- dollies in; the squad drop onto their spots one by one, each landing a bump of the camera, and every frame each head
 -- is projected to the screen for its tag (TMember.HeadAt).
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
@@ -14,8 +16,6 @@ local InertialBlend = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Uti
 local avatarClips = require(script.Parent.Parent.Parent.Utils.avatarClips)
 local classAvatar = require(script.Parent.Parent.Parent.Utils.classAvatar)
 local Types = require(script.Parent.Types)
-
-local LocalPlayer = Players.LocalPlayer
 
 local Tune = table.freeze({
 	-- The shaft's travel: how fast it goes by and the length of one of its repeats (studs).
@@ -66,7 +66,6 @@ local SPOTS = table.freeze({
 	CFrame.new(8, 0, -3) * CFrame.Angles(0, math.rad(-12), 0),
 	CFrame.new(-12, 0, 1) * CFrame.Angles(0, math.rad(18), 0),
 })
-local ELEVATOR_PATH = { "Lobby", "Map", "ResultsElevator" }
 
 type TGlow = { Part: BasePart, Transparency: number, Lights: { [Light]: number } }
 -- A body on the stage: where it stands and how far its pivot is over its feet, and its clips once it is in.
@@ -95,14 +94,6 @@ local bodies: { [Model]: TBody } = {}
 local turning: { { Part: BasePart, Rest: CFrame } } = {}
 local glows: { [string]: { TGlow } } = {}
 local dips: { [TGlow]: number } = {}
-
-local function findElevator(): Model?
-	local node: Instance? = Workspace
-	for _, name in ELEVATOR_PATH do
-		node = if node then node:FindFirstChild(name) else nil
-	end
-	return if node and node:IsA("Model") then node else nil
-end
 
 local function named(root: Instance, name: string): { BasePart }
 	local found = {}
@@ -306,16 +297,17 @@ local function placeBody(
 	return point
 end
 
--- Takes the camera into the elevator. False when the elevator is not in the map (or not streamed in yet).
+-- Brings the elevator in and takes the camera into it. False when the place has no elevator.
 function Stage.Begin(): boolean
 	Stage.End()
-	local model = findElevator()
+	local model = ReplicatedStorage:FindFirstChild("ResultsElevator")
 	local originPart = if model then model:FindFirstChild("Origin") else nil
-	if not model or not originPart or not originPart:IsA("BasePart") then
-		warn("[LobbyEnteringController] no ResultsElevator in Workspace.Lobby.Map: the squad has nowhere to stand")
+	if not model or not model:IsA("Model") or not originPart or not originPart:IsA("BasePart") then
+		warn("[LobbyEnteringController] no ResultsElevator in ReplicatedStorage: the squad has nowhere to stand")
 		return false
 	end
 
+	model.Parent = Workspace
 	elevator = model
 	origin = originPart.CFrame
 	local foundShaft = model:FindFirstChild("Shaft")
@@ -366,12 +358,15 @@ function Stage.Step(state: Types.TState, times: Types.TClock, dt: number, arrive
 	end
 end
 
--- Gives the camera back and puts the elevator as it was.
+-- Gives the camera back, puts the elevator as it was and takes it out of the world.
 function Stage.End()
 	if folder then folder:Destroy() end
 	folder = nil
 	table.clear(bodies)
-	if elevator then settle() end
+	if elevator then
+		settle()
+		elevator.Parent = ReplicatedStorage
+	end
 	elevator = nil
 	shaft = nil
 
@@ -381,15 +376,6 @@ function Stage.End()
 		camera.FieldOfView = saved.Fov
 		saved = nil
 	end
-end
-
--- Asks the engine for the elevator's parts, in case the place streams: they are far from where the player stands.
--- Yields.
-function Stage.StreamInAsync()
-	if not Workspace.StreamingEnabled then return end
-	local model = findElevator()
-	local at = if model then model:GetPivot().Position else nil
-	if at then pcall(LocalPlayer.RequestStreamAroundAsync, LocalPlayer, at) end
 end
 
 return Stage

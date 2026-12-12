@@ -1,4 +1,5 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -8,6 +9,7 @@ local data: TData.TGun = {
 	-- Out until Christmas (the user's, 2026-12-09): the console's `gun` still hands it out.
 	Enabled = true,
 	ModelName = "FreezeRay",
+	Icon = EIcons.WeaponFreezeRay,
 	Rarity = "Epic",
 	Tier = 3,
 	-- The Poison Flask's place on Gems since the flask went to the Witch: tier 3's Epic, its price.

@@ -12,6 +12,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -87,7 +88,7 @@ local function wallCast(origin: Vector3, direction: Vector3): number
 end
 
 -- Every body that could be reached by a hunt round `centre`, as SkullStaffCore.Plan reads them.
-local function gatherPrey(centre: Vector3, gun: TData.TGun)
+local function gatherPrey(centre: Vector3, gun: TData.TGun, shelter: domes.TDome?)
 	table.clear(candidates)
 	EnemiesSpatialHash:QueryRadiusAsPoints(centre.X, centre.Z, SkullStaffCore.HuntReach(gun) + MAX_BODY_RADIUS, collect)
 	local count = 0
@@ -96,6 +97,7 @@ local function gatherPrey(centre: Vector3, gun: TData.TGun)
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 		if not position or not enemyData then continue end
+		if shelter and not domes.Holds(shelter, position) then continue end
 		local aim = EnemiesCore.AimShape(enemyData)
 		count += 1
 		local body = prey[count]
@@ -129,7 +131,8 @@ local function hunt(
 	isCrit: boolean,
 	isSwarm: boolean
 )
-	gatherPrey(aim, gun)
+	local shelter = if domes.IsAny() then domes.Around(from) else nil
+	gatherPrey(aim, gun, shelter)
 	SkullStaffCore.Plan(prey, from, aim, skulls, lead, damage, gun, hunts)
 
 	for index, planned in hunts do

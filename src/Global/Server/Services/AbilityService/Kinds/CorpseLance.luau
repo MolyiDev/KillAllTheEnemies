@@ -11,6 +11,7 @@ local Corpses = require(script.Parent.Parent.Corpses)
 local Doomed = require(script.Parent.Parent.Doomed)
 local Field = require(script.Parent.Parent.Field)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
 
@@ -123,12 +124,15 @@ function CorpseLance.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vec
 		piles[count] = 0
 	end
 
+	local shelter = if domes.IsAny() then domes.Around(origin) else nil
 	table.clear(living)
 	table.clear(doomed)
 	table.clear(left)
 	field.Bodies(origin, ability.Range, candidates)
 	for _, body in candidates do
-		if not field.IsLiving(body) or not field.Feet(body) then continue end
+		local feet = field.Feet(body)
+		if not field.IsLiving(body) or not feet then continue end
+		if shelter and not domes.Holds(shelter, feet) then continue end
 		living[#living + 1] = body
 		left[body] = field.Health(body)
 		if Doomed.Is(body, now) then doomed[#doomed + 1] = body end
@@ -136,6 +140,7 @@ function CorpseLance.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vec
 
 	local idle =
 		vector.create(origin.X + look.X * Tune.IDLE_REACH, origin.Y - Tune.ROOT_UP, origin.Z + look.Z * Tune.IDLE_REACH)
+	if shelter then idle = domes.ClipTo(shelter, origin, idle, 0.5) end
 	local damage = ability.Damage or 0
 	local wireFroms = table.create(count)
 	local wireTargets = table.create(count)

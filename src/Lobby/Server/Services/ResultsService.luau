@@ -27,7 +27,7 @@ local SAMPLE_SQUAD = table.freeze({
 -- The Game place's figures (RoundCore), which the lobby does not load: Xp a cleared wave pays, and every how many
 -- waves a boss comes.
 local SAMPLE_XP_PER_WAVE = 4
-local SAMPLE_BOSS_EVERY = 15
+local SAMPLE_BOSS_EVERY = 20
 
 local ResultsService = {}
 

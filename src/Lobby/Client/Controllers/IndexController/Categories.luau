@@ -28,13 +28,13 @@ local Layout = table.freeze({
 	SIZE = Vector2.new(440, 850),
 	MARGIN = 48,
 	-- The panel's title and COMPLETION, a section of it (Heading): the title's top left, the count's right edge, the
-	-- rule; COMPLETION's sits COMPLETION_Y lower, his 336 plus a card step for the third page's card.
+	-- rule; COMPLETION's sits COMPLETION_Y lower, his 336 plus a card step for each page's card past his two.
 	TITLE = Vector2.new(24, 24),
 	COUNT_RIGHT = 416,
 	RULE = Vector2.new(24, 64),
 	RULE_WIDTH = 392,
-	COMPLETION_Y = 460,
-	BAR = Vector2.new(24, 546),
+	COMPLETION_Y = 708,
+	BAR = Vector2.new(24, 794),
 	BAR_SIZE = Vector2.new(392, 14),
 	-- The page cards: the first one's top left, the step down, their size; inside one the glyph's tile, the name, the
 	-- count and the NEW ribbon over the top right corner. 22 apart and 28 in from the panel's sides: a card's brackets
@@ -99,8 +99,16 @@ local function pageCard(
 		for _, enemy in category.Enemies do
 			if hidden[enemy.Id] or unread[enemy.Id] then return true end
 		end
+		local eventsHidden, eventsUnread = state.EventsHidden(), state.EventsUnread()
+		for _, event in category.Events or {} do
+			if eventsHidden[event.Id] or eventsUnread[event.Id] then return true end
+		end
 		for _, recipe in category.Potions or {} do
 			if Parts.IsPotionNew(state, recipe.Id) then return true end
+		end
+		local relicsHidden, relicsUnread = state.RelicsHidden(), state.RelicsUnread()
+		for _, relic in category.Relics or {} do
+			if relicsHidden[relic.Id] or relicsUnread[relic.Id] then return true end
 		end
 		return false
 	end)

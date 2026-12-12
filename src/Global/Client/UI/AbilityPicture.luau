@@ -1,18 +1,14 @@
 --!nonstrict
 -- An ability as it is drawn on its card, the same everywhere a card shows it (the run's ABILITIES column, the lobby's
--- classes screen): its model from ReplicatedStorage.Models.Abilities (Rojo's, made by Assets/models/Abilities), looked
--- at from its own angle through GunPicture. The Decoy is the player's own avatar in the doll's pose once there is a
--- copy of it (Doll), as the doll thrown in a run is. A scene of several of a class's models posed (the Minotaur's, the
--- Lich's, a passive's: AbilityScenes) is drawn the same way. A kind with no model draws its rendered icon when it has
--- one (an ability designed and not built yet, a passive with no scene), or nothing, as a gun with none does.
+-- classes screen): Icon, its card picture rendered (TAbility.Icon, no ViewportFrame). Build draws it live, for that
+-- render (Assets/ui/rendered/live): its model from ReplicatedStorage.Models.Abilities (Rojo's, made by
+-- Assets/models/Abilities), looked at from its own angle through GunPicture; the Decoy a body in the doll's pose; a
+-- scene of several of a class's models posed (the Minotaur's, the Lich's, a passive's: AbilityScenes) the same way.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityScenes = require(script.Parent.AbilityScenes)
-local AvatarPose = require(script.Parent.AvatarPose)
 local Components = require(script.Parent.Components)
 local GunPicture = require(script.Parent.GunPicture)
-local copyCharacter = require(script.Parent.Parent.Utils.copyCharacter)
-local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
 local BogCore = require(ReplicatedStorage.GlobalShared.Core.BogCore)
 local GargoyleCore = require(ReplicatedStorage.GlobalShared.Core.GargoyleCore)
 
@@ -177,17 +173,6 @@ local AbilityPicture = {}
 
 local pictures: { [string]: GunPicture.TPicture | false } = {}
 
--- A copy of `character` in the doll's pose, for the Decoy's picture, or nil when it cannot be copied. Copy it once its
--- clothes and hats are on. It is the avatar alone, as the thrown doll is: the equipment may or may not have arrived
--- on the body yet.
-function AbilityPicture.Doll(character: Model): Model?
-	local copy = copyCharacter(character, true)
-	if not copy then return nil end
-	equipmentPieces.Strip(copy)
-	AvatarPose.Apply(copy, AvatarPose.DOLL)
-	return copy
-end
-
 -- Whether `kind` (an ability's or a passive's) is drawn as a scene of its class's models (AbilityScenes) rather than
 -- one model or its icon, which a box sized for an icon would draw too small.
 function AbilityPicture.HasScene(kind: string): boolean
@@ -197,6 +182,12 @@ end
 -- How `kind`'s model or scene is looked at, or nil for a kind drawn as its icon.
 local function viewOf(kind: string): { [string]: number }?
 	return VIEWS[kind] or AbilityScenes.VIEWS[kind]
+end
+
+-- How much bigger than its box `kind`'s picture is drawn (its view's Zoom).
+function AbilityPicture.Zoom(kind: string): number
+	local view = viewOf(kind)
+	return if view and view.Zoom then view.Zoom else 1
 end
 
 -- The picture of the model of ability `kind`, or nil when the place has none.
@@ -221,7 +212,7 @@ local function pictureOf(kind: string): GunPicture.TPicture?
 	return picture or nil
 end
 
--- The picture of `avatar` (a Doll), looked at from its front (a character faces down its root's -Z) and from the side
+-- The picture of `avatar` (a body in the doll's pose), looked at from its front (a character faces down its root's -Z) and from the side
 -- of its right arm, the one that waves (AvatarPose), so the head never hides it.
 local function avatarPicture(avatar: Model): GunPicture.TPicture?
 	local root = avatar:FindFirstChild("HumanoidRootPart")
@@ -234,17 +225,39 @@ local function avatarPicture(avatar: Model): GunPicture.TPicture?
 	return { Model = avatar, Origin = avatar:GetBoundingBox().Position, Barrel = frame.XVector, Up = frame.YVector }
 end
 
--- Ability `kind`'s picture. `spec` holds sources, each optional: Rotation (a turn in the card's plane, deg),
+-- Ability `kind`'s card picture rendered (`spec.Icon`, TAbility.Icon), drawn where Build draws its model: the
+-- render holds what spills past the box at the kind's zoom, so it is drawn that much bigger. `spec` holds sources,
+-- each optional: Rotation, Transparency and Scale, as Build's. `props` are the box's own.
+function AbilityPicture.Icon(kind: string, spec: { [string]: any }, props: { [any]: any }): ImageLabel
+	local zoom = AbilityPicture.Zoom(kind)
+	return Components.Picture(spec.Icon, {
+		Name = "Picture",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Rotation = if spec.Rotation then derive(spec.Rotation) else 0,
+		ImageTransparency = spec.Transparency,
+		create("UIScale")({
+			Scale = if spec.Scale
+				then derive(function(): number
+					return zoom * spec.Scale()
+				end)
+				else zoom,
+		}),
+		props,
+	})
+end
+
+-- Ability `kind`'s picture drawn live. `spec` holds sources, each optional: Rotation (a turn in the card's plane, deg),
 -- Transparency, Scale and Turn (the camera swung round a model this many degrees, so a pick shows its depth; nothing
 -- on an icon); Drop, how far a model is lowered in its box (a share of it, as drawn: a card has more room under its
 -- picture's middle than over it, where its lit edge is); and Icon, the EIcons name drawn when the kind has no model.
--- `doll` is a source of the player's Doll, for the Decoy. `props` are the box's own (its place and size: the picture is fitted to it).
+-- `doll` is a source of the body drawn for the Decoy (a body in the doll's pose). `props` are the box's own (its place
+-- and size: the picture is fitted to it).
 function AbilityPicture.Build(
 	kind: string,
 	spec: { [string]: any },
 	doll: (() -> Model?)?,
 	props: { [any]: any }
-): Frame
+): GuiObject
 	local picture = pictureOf(kind)
 	local view = viewOf(kind)
 	-- Derived, so the frames a gesture is not running write nothing: a screen's clock may tick for other things, and
@@ -258,16 +271,7 @@ function AbilityPicture.Build(
 		end)
 		else zoom
 
-	if not picture and spec.Icon then
-		return Components.Picture(spec.Icon, {
-			Name = "Picture",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Rotation = rotation,
-			ImageTransparency = spec.Transparency,
-			create("UIScale")({ Scale = scale }),
-			props,
-		})
-	end
+	if not picture and spec.Icon then return AbilityPicture.Icon(kind, spec, props) end
 
 	return GunPicture.Build(function()
 		local copy = if doll and kind == "Decoy" then doll() else nil

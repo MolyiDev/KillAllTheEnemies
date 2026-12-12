@@ -112,8 +112,7 @@ local Timing = table.freeze({
 	DEAL_DROP = ScreenMotion.Timing.PIECE_DROP,
 	HOVER_PERIOD = 0.25,
 	GLINT = 0.55,
-	-- How far a gun on a card turns toward the viewer under the hand, in degrees, and how far a picture lifts.
-	HOVER_YAW = 28,
+	-- How far a picture lifts under the hand.
 	HOVER_LIFT = 8,
 	-- Once a card is first seen (its deal's start): as it lands its chips are lit one after another (the arsenal's cells
 	-- punched), a step of every screen's wave apart, from when the light starts across a landing piece (ScreenMotion).
@@ -372,16 +371,12 @@ local function gun(
 	zIndex: number,
 	leanDeg: number?
 ): Frame
-	return GunPicture.Build(function()
-		local data = LoadoutCore.ByName[gunName()]
-		return if data then GunPicture.FromGun(data.Id) else nil
+	return GunPicture.Gun(function()
+		return LoadoutCore.ByName[gunName()]
 	end, {
 		Rotation = if leanDeg then nil else GunPicture.CARD_TILT,
 		Lean = leanDeg,
 		Fit = if leanDeg then size else nil,
-		Yaw = function()
-			return Timing.HOVER_YAW * light()
-		end,
 	}, {
 		Name = "Gun",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1361,13 +1356,10 @@ function Cards.Plus(
 			}),
 		}),
 		chips(cheer, since, marksOf(data), Layout.WIDE_CHIPS),
-		GunPicture.Build(function()
-			return GunPicture.FromGun(gunId)
+		GunPicture.Gun(function()
+			return data
 		end, {
 			Rotation = GunPicture.CARD_TILT,
-			Yaw = function(): number
-				return Timing.HOVER_YAW * light() + 10 * math.sin(clock() * 0.9)
-			end,
 		}, {
 			Name = "Gun",
 			AnchorPoint = Vector2.new(0.5, 0.5),
