@@ -167,8 +167,8 @@ local Tune = table.freeze({
 	-- Its light: come up over SPREAD seconds, this bright, this far a stud of radius, breathing by BREATH at
 	-- BREATH_RATE.
 	SPREAD = 0.4,
-	LIGHT = 1.2,
-	LIGHT_RANGE = 1.4,
+	LIGHT = 0.25,
+	LIGHT_RANGE = 2.4,
 	LIGHT_BREATH = 0.35,
 	LIGHT_RATE = 1.1,
 })
@@ -523,7 +523,7 @@ local function lay(floor: Vector3, normal: Vector3, puddle: TData.TGunPuddle, po
 	local light = Instance.new("PointLight")
 	light.Color = COLORS[potion]
 	light.Brightness = 0
-	light.Range = radius * Tune.LIGHT_RANGE
+	light.Range = math.max(radius * Tune.LIGHT_RANGE, 12)
 	light.Shadows = false
 	light.Parent = core
 

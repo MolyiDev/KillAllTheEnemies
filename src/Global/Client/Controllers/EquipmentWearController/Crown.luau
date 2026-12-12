@@ -145,8 +145,8 @@ local Tune = table.freeze({
 	BREATH_HZ = 0.6,
 	FLARE_GLOW = 2.4,
 	GLOW_STEP = 0.02,
-	LIGHT = 0.25,
-	LIGHT_FLARE = 0.32,
+	LIGHT = 0.12,
+	LIGHT_FLARE = 0.15,
 	LIGHT_RANGE = 12,
 
 	-- What rides it, fed so many a second: each point's fire (its POINT_SHARE of it) and, blazing, its Blaze; a mote

@@ -97,9 +97,9 @@ local Tune = table.freeze({
 	HUSH_SHELL = Color3.fromRGB(30, 12, 70),
 	SHOT_WHITE = 0.06,
 	-- Its light: up to LIGHT bright and LIGHT_RANGE studs by the end of the charge, LIGHT_FIRED the frame it fires.
-	LIGHT = 0.52,
+	LIGHT = 0.23,
 	LIGHT_RANGE = 26,
-	LIGHT_FIRED = 0.8,
+	LIGHT_FIRED = 0.35,
 	-- The charge steps at these seconds: each opens the next circle across the aim.
 	NOTCHES = { 0.75, 1.3, 1.85 },
 	-- The circle under the Lich: FLOOR studs across from FLOOR_AT, a smaller one turning against it inside from
@@ -262,7 +262,7 @@ local Tune = table.freeze({
 	BRICKS = 4,
 	FOOT_EVERY = 0.14,
 	HIT_PROBE = 6,
-	HIT_LIGHT = 0.5,
+	HIT_LIGHT = 0.28,
 	HIT_LIGHT_RANGE = 30,
 	FLICKER = 0.25,
 	LAND = {
@@ -568,7 +568,7 @@ function doomRayFx.Charge(casterId: number, feet: Vector3, way: Vector3)
 	light.Color = lichFx.VIOLET
 	light.Shadows = false
 	light.Brightness = 0
-	light.Range = 8
+	light.Range = 12
 	light.Parent = heart
 	heart.Parent = lichFx.Folder()
 	shell.Parent = lichFx.Folder()
@@ -939,7 +939,7 @@ local function stepCharge(charge: TCharge, dt: number): boolean
 		charge,
 		size,
 		Tune.LIGHT * smooth(progress) * left * (1 - Tune.HUSH_DIM * hush),
-		8 + (Tune.LIGHT_RANGE - 8) * progress
+		12 + (Tune.LIGHT_RANGE - 12) * progress
 	)
 	stepSeals(
 		charge,

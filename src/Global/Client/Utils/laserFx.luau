@@ -153,10 +153,11 @@ local Tune = table.freeze({
 	}),
 	OFF = table.freeze({ Heart = NumberRange.new(1, 1), Pixels = NumberRange.new(6, 9) }),
 	VENT = table.freeze({ Steam = NumberRange.new(4, 6), Pixels = NumberRange.new(3, 5) }),
-	-- Lights, near the camera only, flickering: where it leaves and where it burns.
+	-- Lights, near the camera only, flickering: where it leaves and where it burns. They stay while it fires: each
+	-- peaks at 0.35 at the top of its flicker (VFX.md 86).
 	LIGHT_NEAR = 140,
-	MUZZLE_LIGHT = Vector2.new(0.3, 12),
-	IMPACT_LIGHT = Vector2.new(0.45, 24),
+	MUZZLE_LIGHT = Vector2.new(0.17, 18),
+	IMPACT_LIGHT = Vector2.new(0.26, 24),
 	FLICKER = 0.35,
 	-- Off a surface by this much, so nothing it throws is born inside it.
 	LIFT = 0.08,

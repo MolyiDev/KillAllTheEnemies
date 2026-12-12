@@ -63,11 +63,11 @@ local FLICKER_STEPS = 8
 local SCALE_STEP = 0.03
 local LEAN_STEP = 0.01
 -- Its lights: the belt's red at a beep's peak and its heat's glow (white-hot is 2), how far they reach; the spark's
--- (a beep's crackle peaks near 2.6). Each peaks at 0.35 with every flare added in (VFX.md 86).
+-- (a beep's crackle reaches 2.9 at the noise's top). Each peaks at 0.35 with every flare added in (VFX.md 86).
 local LIGHT_PEAK = 0.15
 local HEAT_LIGHT = 0.1
 local LIGHT_RANGE = 21
-local SPARK_LIGHT = 0.13
+local SPARK_LIGHT = 0.12
 local SPARK_RANGE = 12
 
 -- A part of the ball: its joint off the Heart, its size at rest and its middle off the Heart.

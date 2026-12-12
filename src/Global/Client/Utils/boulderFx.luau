@@ -130,7 +130,7 @@ local Tune = table.freeze({
 	GLINT = { Core = NumberRange.new(1, 1), Slit = NumberRange.new(3, 4), Rays = NumberRange.new(6, 8) },
 	GLINT_SIZE = 0.9,
 	BEAT_GLINT = { Slit = NumberRange.new(2, 2), Rays = NumberRange.new(3, 4) },
-	BEAT_LIGHT = 1,
+	BEAT_LIGHT = 0.15,
 	WINDOW_GLOW = 3.5,
 	WINDOW_BEAT = 4,
 	PERFECT = {
@@ -177,7 +177,7 @@ local Tune = table.freeze({
 		Chips = NumberRange.new(3, 5),
 	},
 	-- The held rock's light, this far a stud of its half width.
-	HELD_LIGHT = 0.3,
+	HELD_LIGHT = 0.1,
 	HELD_LIGHT_RANGE = 8,
 	-- Thrown: its leaving (the kit's ShardHit's chips and pixels along its way), its tumble (radians a second over a
 	-- stud of its half width), the drawn size grown to the world's over GROW_SECONDS (first person draws it smaller),
@@ -186,7 +186,7 @@ local Tune = table.freeze({
 	RELEASE = { Chips = NumberRange.new(4, 6), Pixels = NumberRange.new(4, 6) },
 	TUMBLE = 7,
 	GROW_SECONDS = 0.12,
-	FLIGHT_LIGHT = 0.43,
+	FLIGHT_LIGHT = 0.18,
 	-- Its ribbon is this share of its half width either side of its heart: as wide as the rock, it read as a beam.
 	RIBBON = 0.16,
 	FLIGHT_LIGHT_RANGE = 9,
@@ -1204,7 +1204,7 @@ local function stepGlow(found: THeld, rig: TRig, view: TView, radius: number, be
 	local glow = stageGlow * (1 + (Tune.GLOW_TIMED - 1) * math.min(timed, 1)) * lit
 	setGlow(rig, glow + flare + beat + Tune.PULSE_GLOW * pulse)
 	local light = rig.Light
-	light.Range = radius * Tune.HELD_LIGHT_RANGE
+	light.Range = math.max(radius * Tune.HELD_LIGHT_RANGE, 12)
 	light.Brightness = Tune.HELD_LIGHT * stageGlow / Tune.GLOW_MID * lit + Tune.BEAT_LIGHT * beat / Tune.WINDOW_GLOW
 	local color = if beat > 0 then HOT else AMBER
 	if light.Color ~= color then light.Color = color end
@@ -1405,7 +1405,7 @@ function boulderFx.Throw(key: any, throw: TThrow)
 	local stageGlow = Tune.GLOWS[BoulderCore.Stage(throw.Count)]
 	rig.Light.Brightness = Tune.FLIGHT_LIGHT * stageGlow / Tune.GLOW_MID
 	rig.Light.Color = AMBER
-	rig.Light.Range = radius * Tune.FLIGHT_LIGHT_RANGE
+	rig.Light.Range = math.max(radius * Tune.FLIGHT_LIGHT_RANGE, 12)
 	rig.TrailA.Position = Vector3.new(0, radius * Tune.RIBBON, 0)
 	rig.TrailB.Position = Vector3.new(0, -radius * Tune.RIBBON, 0)
 	local trail = rig.Trail

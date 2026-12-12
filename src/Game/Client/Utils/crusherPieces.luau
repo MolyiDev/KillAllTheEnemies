@@ -71,7 +71,7 @@ local Lights = table.freeze({
 	HEAT_RANGE = 22 * SCALE,
 	BUTTON = 0.23,
 	BUTTON_RANGE = 17.5 * SCALE,
-	THRUST = 0.22,
+	THRUST = 0.218,
 	THRUST_RANGE = 18 * SCALE,
 })
 -- How many steps each is written in.

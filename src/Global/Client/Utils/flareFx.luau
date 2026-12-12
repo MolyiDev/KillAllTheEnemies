@@ -117,7 +117,7 @@ local Tune = table.freeze({
 	STREAK_BRIGHTNESS = 2.4,
 	-- Its light in flight, and on it while it burns: this bright, this many studs; a burning one flickers by FLICKER
 	-- of it, a beat FLICKER_TIME long. Flares light what is round them: brighter, a flare dyed the crowd red.
-	FLIGHT_LIGHT = 0.43,
+	FLIGHT_LIGHT = 0.35,
 	FLIGHT_RANGE = 18,
 	BURN_LIGHT = 0.34,
 	BURN_RANGE = 14,

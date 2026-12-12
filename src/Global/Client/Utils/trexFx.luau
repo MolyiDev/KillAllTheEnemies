@@ -1002,6 +1002,8 @@ local function flashLight(at: Vector3, brightness: number, range: number, second
 	if not made or not holder or not near(at, Tune.LIGHT_REACH) then return end
 	holder.WorldPosition = at + UP * 3
 	made.Color = color or fxPaint.Color(Tune.LIGHT_COLOR, kit.Paint)
+	-- A flash: never over 0.8, however big a caller scales it (VFX.md 86).
+	brightness = math.min(brightness, 0.8)
 	made.Range = range
 	made.Brightness = brightness
 	made.Enabled = true

@@ -104,7 +104,7 @@ local Tune = table.freeze({
 		HUSH_SHRINK = 0.3,
 		PULSE = 0.1,
 		PULSE_HZ = 6,
-		LIGHT = 0.45,
+		LIGHT = 0.35,
 		LIGHT_RANGE = 24,
 		RATES = { Halo = 30, Crackle = 36, Drips = 6, Motes = 18 },
 		STREAK_FLIGHT = 0.32,
@@ -643,7 +643,7 @@ local function stepCharge(charge: TCharge, now: number): boolean
 		local light = charge.Light
 		if light then
 			light.Brightness = tune.LIGHT * filled
-			light.Range = tune.LIGHT_RANGE * (0.4 + 0.6 * filled)
+			light.Range = tune.LIGHT_RANGE * (0.5 + 0.5 * filled)
 		end
 		setRates(layers, 0.3 + 0.7 * filled)
 	end

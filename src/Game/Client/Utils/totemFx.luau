@@ -65,7 +65,7 @@ local Tune = table.freeze({
 	CARRIER_SIZE = Vector3.new(6.5, 16, 6.5),
 	LIGHT_RANGE = 26,
 	LIGHT_REST = 0.2,
-	LIGHT_CHARGED = 0.45,
+	LIGHT_CHARGED = 0.35,
 	-- Its landing: the statue's slam at this reach, the floor broken this far round and this many of its bricks thrown;
 	-- its own layers at the base.
 	LAND_CRATER = 10,

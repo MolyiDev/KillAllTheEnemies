@@ -62,8 +62,8 @@ local Tune = table.freeze({
 	CHARGE_EMPTY_COLOR = Color3.fromRGB(70, 100, 255),
 	-- Its light on the hands and the book, growing with it (range and brightness, empty to full); swallowed by the
 	-- shut book it keeps this share of its brightness.
-	CHARGE_LIGHT_RANGE = NumberRange.new(8, 14),
-	CHARGE_LIGHT_BRIGHTNESS = NumberRange.new(0.06, 0.3),
+	CHARGE_LIGHT_RANGE = NumberRange.new(12, 18),
+	CHARGE_LIGHT_BRIGHTNESS = NumberRange.new(0.05, 0.25),
 	CHARGE_LIGHT_SHUT = 0.6,
 	-- The hole (its beats and reach are EyeBookCore's): how big the cube is, and how long its tail outlasts the burst.
 	-- The templates are drawn to PULL_RADIUS and BURST_RADIUS (make_eyebook_effects_rbxmx.py) and grown down for a
@@ -121,7 +121,7 @@ local Tune = table.freeze({
 	IDLE_PULSE_FADE = 0.35,
 	IDLE_PULSE_SPARKS = NumberRange.new(5, 8),
 	IDLE_LIGHT_RANGE = 12,
-	IDLE_LIGHT_BRIGHTNESS = 0.15,
+	IDLE_LIGHT_BRIGHTNESS = 0.125,
 	IDLE_LIGHT_PULSE = 1.4,
 	-- Two lights circle it a little over its cover, round once in WISP_SECONDS, out this far along the book and
 	-- along its spine (the second a little wider, so the two never mirror), rising and dipping WISP_TILT a stud out

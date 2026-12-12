@@ -83,10 +83,10 @@ local Tune = table.freeze({
 	RAY_SPIN = 30,
 	RAY_SPIN_JITTER = 0.5,
 	RAY_TILT = 0.7,
-	-- Its light on the floor: GLOW at rest, FLASH as it lands, RANGE wide, easing back at DECAY.
-	GLOW = 0.7,
-	FLASH = 2.6,
-	RANGE = 9,
+	-- Its light on the floor: GLOW at rest, FLASH as it lands, RANGE wide, easing back at DECAY (VFX.md 86).
+	GLOW = 0.35,
+	FLASH = 0.45,
+	RANGE = 13.5,
 	DECAY = 3,
 	-- Its painted glow, so its own tell shines where it lies.
 	EMISSIVE = 1.2,

@@ -312,9 +312,9 @@ local Tune = table.freeze({
 	TREMBLE = 0.12,
 	ROLL_GROW = 0.06,
 	ROLL_GROW_RATE = 12,
-	DIE_LIGHT = 0.31,
+	DIE_LIGHT = 0.13,
 	DIE_LIGHT_RANGE = 14,
-	CHARGE_LIGHT = 0.52,
+	CHARGE_LIGHT = 0.22,
 	-- The gold ribbon behind a die: this wide (studs) in the air and as it rolls, its tail this long-lived (seconds); a
 	-- lucky die's wider and longer, white-hot at its head. From TRAIL_CLEAR studs out (first person further): born at
 	-- the mouth, anything laid along the way hung beside the cup after the dice had gone.
@@ -392,7 +392,7 @@ local Tune = table.freeze({
 	GIANT_PIXEL = 0.55,
 	SHADOW_SEE_THROUGH = 0.35,
 	-- Their lights: a blow's this bright, this far a stud of radius, fading over BLOW_LIGHT_SECONDS.
-	BLOW_LIGHT = 0.5,
+	BLOW_LIGHT = 0.4,
 	BLOW_LIGHT_RANGE = 5,
 	BLOW_LIGHT_SECONDS = 0.5,
 })
@@ -1526,7 +1526,7 @@ local function flashAt(at: Vector3, radius: number, brightness: number)
 	part.Size = Vector3.one * 0.2
 	part.CFrame = CFrame.new(at)
 	part.Parent = Workspace
-	local light = newLight(part, radius * Tune.BLOW_LIGHT_RANGE, brightness)
+	local light = newLight(part, math.max(radius * Tune.BLOW_LIGHT_RANGE, 12), brightness)
 	flashes[#flashes + 1] = { Part = part, Light = light, Age = 0, Brightness = brightness }
 end
 

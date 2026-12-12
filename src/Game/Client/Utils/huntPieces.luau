@@ -112,13 +112,14 @@ local Tune = table.freeze({
 	SINK_SETTLE = 0.3,
 	-- Its chest rises to these shares of its height out of the floor at each step, and whole once dug, on a spring this
 	-- stiff and damped (it overshoots, a pop up through the dirt). Its light comes on at the first step it is told
-	-- (EventsService/Kinds/Hunt's REVEAL_STAGE), this bright, and brightens as it rises.
+	-- (EventsService/Kinds/Hunt's REVEAL_STAGE), this bright, and brightens as it rises. RISEN with a knock's pulse
+	-- at its strongest (glow 1.15) peaks at 0.35, OPEN is a flash (VFX.md 86).
 	CHEST_RISE = table.freeze({ 0.3, 0.6, 0.85 }),
 	RISE_STIFFNESS = 240,
 	RISE_DAMPING = 15,
-	LIGHT_BURIED = 0.6,
-	LIGHT_RISEN = 1.1,
-	LIGHT_OPEN = 3.2,
+	LIGHT_BURIED = 0.14,
+	LIGHT_RISEN = 0.25,
+	LIGHT_OPEN = 0.5,
 	LIGHT_OPEN_DECAY = 1.6,
 	-- Its rattle builds over its grade's Build to its full beat (the chest's film, Models.md 77), full as it opens; in
 	-- the hush before it opens its light drops to this share of RISEN and it shivers HUSH_TREMBLE degrees about
@@ -1002,7 +1003,7 @@ function huntPieces.StepChest(chest: TChest, clock: number, dt: number): (boolea
 		* wobble
 		* chest.Turn
 		* CFrame.Angles(0, math.rad(twist), math.rad(roll))
-	local light = math.round(chest.Light * 20) / 20
+	local light = math.round(chest.Light * 80) / 80
 	if drawn.Light.Brightness ~= light then drawn.Light.Brightness = light end
 	return true, isSinkStart
 end

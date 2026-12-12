@@ -189,9 +189,9 @@ local Tune = table.freeze({
 	BEAT_FADE = 0.06,
 	-- The stack's light: from this bright to that, a beat kicking it, out to this many studs. Brighter, it dyed the
 	-- bodies round it orange.
-	LIGHT_FROM = 0.08,
-	LIGHT_TO = 0.3,
-	LIGHT_BEAT = 0.15,
+	LIGHT_FROM = 0.06,
+	LIGHT_TO = 0.23,
+	LIGHT_BEAT = 0.12,
 	LIGHT_RANGE = 12,
 	-- The fuse's sparks off each bolt's tail, a second: from the first to the last at the blow.
 	SPARKS_FROM = 6,
@@ -202,7 +202,7 @@ local Tune = table.freeze({
 	GLOWS_TO = 24,
 	-- The blow's light: this bright, this many radii out, fading over BLOW_LIGHT_SECONDS; the snap's, small and short.
 	BLOW_LIGHT = 0.74,
-	BLOW_LIGHT_REACH = 3,
+	BLOW_LIGHT_REACH = 3.5,
 	BLOW_LIGHT_SECONDS = 0.28,
 	SNAP_LIGHT = 0.4,
 	SNAP_LIGHT_RANGE = 12,

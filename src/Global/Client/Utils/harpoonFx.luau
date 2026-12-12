@@ -764,9 +764,11 @@ local function flash(at: Vector3, strength: number)
 	end
 	holder.WorldPosition = at + UP * Tune.LIGHT_UP
 	made.Range = Tune.LIGHT_RANGE
-	made.Brightness = Tune.LIGHT_BRIGHTNESS * strength
+	-- A flash: never over 0.8 however many bodies it carried (VFX.md 86).
+	local peak = math.min(Tune.LIGHT_BRIGHTNESS * strength, 0.8)
+	made.Brightness = peak
 	made.Enabled = true
-	lightFrom, lightPeak = os.clock(), Tune.LIGHT_BRIGHTNESS * strength
+	lightFrom, lightPeak = os.clock(), peak
 end
 
 -- The floor broken round the stop: a crater of its own chunks, and bricks thrown out of it, more for a bigger pile.

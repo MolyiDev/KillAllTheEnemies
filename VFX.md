@@ -3962,6 +3962,31 @@ to the floor, which a low Brightness leaves visible. Films: `Assets/effects/ligh
   12); the Crusher's sole heat 4, button 3 and thrust 2.2 -> 0.23, 0.23, 0.22 (each peaking at 0.35, the button's
   range 14 -> 17.5 x its scale); the Gem Drill's beacon 1.4 -> 0.35 (range 16 -> 17.5 x its scale); the Boulder Run's
   boulder 3 -> 0.35 (5 -> 6.5 radii) and its mark 2.2 -> 0.28 (peaking at 0.35 at heat 1.25, range 11 -> 16).
+  Every chest's own light (`huntPieces`: the hunt's, the siege's, those for sale and a boss's) was missed that day
+  and brought under it after: buried 0.6 -> 0.14, risen 1.1 -> 0.25 (a knock's pulse at its strongest, x1.4, peaked
+  at 1.54, now 0.35), its opening flash 3.2 -> 0.5, its ranges (22 to 36) kept; it had laid a flat gold disc on the
+  floor before the chest (`Assets/effects/chest/preview/light_before` and `light_after`); a chest for sale's stream
+  of light (`chestBeam`) adds to it in the same place, so it came down to 0.1 at rest and a 0.3 flash (0.8 -> 0.3:
+  the chest's 0.5 pop lands on the same frame).
+- **The sweep of every light in the code (2026-12-12)**, each peak worked out with its pulses, flares, stages and
+  callers' strengths, each kit keeping its order. A thing lit over a second, flying included, counts as one that
+  stays. Brought under: the totem's charge 0.45 -> 0.35; the relic drop (rest 0.7 -> 0.35, flash 2.6 -> 0.45, range 9
+  -> 13.5); the Laser Cannon's muzzle and impact (0.3 and 0.45 at a flicker of 1.35 -> 0.17 and 0.26, muzzle range 12
+  -> 18); the potato's spark 0.13 -> 0.12 (its crackle reaches 2.9 at the noise's top); the flask's puddle (1.2 at a
+  1.35 breath -> 0.25, range 1.4 -> 2.4 radii, at least 12); the fireball held and flying (0.35 and 0.42 at a 1.35
+  flicker -> 0.25 each); the Lich's aura 0.3 -> 0.28; the bolt stack's fuse (0.08 to 0.3 plus a 0.15 beat -> 0.06,
+  0.23, 0.12; its blow 3 -> 3.5 radii); the Lich Crown (0.25 x 1.25 plus 0.32 a flare up to 1.33 -> 0.12 and 0.15);
+  the eye book's charge (0.06 to 0.3 at a 1.4 throb -> 0.05 to 0.25, range 8-14 -> 12-18) and idle (0.15 -> 0.125);
+  the Freeze Ray's charge range (7.2 at its start -> 12); the flare in flight 0.43 -> 0.35; the dice (die 0.31, lucky
+  doubled, a charge 0.52 to 0.83 -> 0.13 and 0.22; blows 0.5, a jackpot doubled -> 0.4, at least 12 studs); the
+  champions' auras (Kills 0.25 + 0.45, Wave 0.3 + 0.35, Both 0.18 + 0.17 + 0.43 -> 0.125 + 0.225, 0.16 + 0.19, 0.1 +
+  0.1 + 0.25); the Boulder held (0.3 x up to 1.94 a stage plus a beat of 1 -> 0.1 and 0.15) and flying (0.43 x 1.94
+  -> 0.18; both ranges at least 12); the guitar (MOST 0.35 plus fire 0.13 at a 1.35 flicker -> 0.22 and 0.096, its
+  share 0.1 -> 0.063); the Doom Ray (charge and ray 0.52, fired 0.8 -> 0.23 and 0.35, its wall hit 0.5 at 1.25 ->
+  0.28, its first range 8 -> 12); the Giant Pod's sap ball (0.45 -> 0.35, range from 9.6 -> 12); the statue's heat
+  (0.14 a glow, 0.56 on a roar -> 0.0875); the Orbital beam (0.56, 0.8 landing -> 0.245, 0.35); the Crusher's thrust
+  0.22 -> 0.218. Capped at 0.8: the T-Rex's flashes (a stomp, shield up and break at x1.5 reached 1.2) and the
+  harpoon's slam (0.43 + 15% a body, Pierce uncapped). Gun lights at least 12 studs (the UZI's were 8.3).
 - Lights left alone, as the user asked: Pirate Cove's torches (1 over 8 to 25), the lobby's signs, planters and the
   elevator car's lamps, and the SHOP theatre's light (`showRoom` reads its brightness from the place's model).
 

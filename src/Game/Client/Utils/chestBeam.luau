@@ -135,9 +135,11 @@ local Tune = table.freeze({
 	LAND_PIXELS = 26,
 	POP_PIXELS = 18,
 	-- Its light on the floor: GLOW at rest, FLASH as it lands or pops, easing back at DECAY; RANGE wide (VFX.md 86).
+	-- It adds to its chest's own light (huntPieces: 0.25 risen, a 0.5 flash as it pops) in the same place: the two
+	-- rest at 0.35 and flash at 0.8 together.
 	LIGHT_AT = 2,
-	GLOW = 0.3,
-	FLASH = 0.8,
+	GLOW = 0.1,
+	FLASH = 0.3,
 	DECAY = 2.4,
 	RANGE = 18,
 })

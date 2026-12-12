@@ -1104,7 +1104,8 @@ local function newLight(color: Color3, range: number, parent: Instance): PointLi
 	local light = Instance.new("PointLight")
 	light.Name = "GunFxLight"
 	light.Color = color
-	light.Range = range
+	-- At least 12 studs, so a small gun's light still fades wide (VFX.md 86).
+	light.Range = math.max(range, 12)
 	light.Shadows = false
 	light.Enabled = false
 	light.Parent = parent

@@ -728,7 +728,7 @@ local function stepCharge(charge: TCharge, now: number, rateScale: number): bool
 	local light = charge.Carrier.Light
 	if light then
 		light.Brightness = Tune.LIGHT * share * (1 - Tune.HUSH_DIM * hush) * (if isClose then 0.5 else 1)
-		light.Range = Tune.LIGHT_RANGE * (0.4 + 0.6 * share)
+		light.Range = Tune.LIGHT_RANGE * (0.67 + 0.33 * share)
 	end
 	-- Its emitters' rates in fifths of the charge, written only when they step.
 	local rate = math.round((0.3 + 0.7 * share) * (1 - hush) * 5) / 5 * rateScale

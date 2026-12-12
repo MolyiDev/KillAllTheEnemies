@@ -97,7 +97,7 @@ local Tune = table.freeze({
 	GLOW_AWAKE = 3.2,
 	GLOW_ROAR = 5,
 	GLOW_STEP = 0.05,
-	HEAT_LIGHT = 0.14,
+	HEAT_LIGHT = 0.0875,
 	HEAT_RANGE = 22,
 	-- A Shatter in the air (awake, its clip its flight's): it hunches AIR_HUNCH radians forward and AIR_SINK studs down
 	-- as it gathers, and on Fire is kicked back AIR_KICK radians a second and up AIR_LIFT studs a second on springs of
