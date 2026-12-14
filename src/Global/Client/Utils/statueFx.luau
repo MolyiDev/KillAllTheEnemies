@@ -1,5 +1,5 @@
 -- The Gargoyle's statues as every client sees them (PlanAbilities.md, Gargoyle; Animations.md section 44): each is a
--- copy of ReplicatedStorage.Models.Gargoyle.Gargoyle, one skinned mesh on 18 bones, its clips its Animator's
+-- copy of ReplicatedStorage.Models.Gargoyle.Gargoyle, one skinned mesh on 17 bones, its clips its Animator's
 -- (GargoyleCore.CLIPS). It falls out of the sky holding its Land clip's first frame and slams down; stands as stone in
 -- one of four perched poses, laid on its bones' rest frames so every clip plays on top of it; is knocked by bites with
 -- chips flying off it, its stone darker the less health it has; gathers and throws itself open for a Shatter, its
@@ -126,7 +126,6 @@ local Tune = table.freeze({
 		"Head",
 		"Jaw",
 		"Tail1",
-		"Tail2",
 	},
 	AIR_GUST = 5,
 	AIR_SHOCK = 7,

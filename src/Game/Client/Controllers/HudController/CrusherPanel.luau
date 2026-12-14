@@ -178,9 +178,15 @@ function CrusherPanel.Started(state: Types.THudState, seen: TSeen, now: number)
 	panel.GemsAt(-math.huge)
 end
 
--- It ended as `outcome` says (`isGone`: the run ended under it, gone at once), paying this player `gold`: the
--- closing banner's kind and count (nil when gone).
-function CrusherPanel.Ended(state: Types.THudState, outcome: number, gold: number, now: number): (string?, number)
+-- It ended as `outcome` says (`isGone`: the run ended under it, gone at once), paying this player `gold` and
+-- `gems`: the closing banner's kind and its first count, the Gold (nil when gone).
+function CrusherPanel.Ended(
+	state: Types.THudState,
+	outcome: number,
+	gold: number,
+	gems: number,
+	now: number
+): (string?, number)
 	local panel = state.Crusher
 	local isGone = outcome == EOutcome.Gone
 	panel.Outcome(outcome)
@@ -188,7 +194,7 @@ function CrusherPanel.Ended(state: Types.THudState, outcome: number, gold: numbe
 	panel.EndedAt(if isGone then now - CrusherPanel.LEAVE_SECONDS else now)
 	if isGone then return nil, 0 end
 	if outcome == EOutcome.Recalled then return "CrusherGone", 0 end
-	return if gold > 0 then "CrusherDone" else "CrusherNone", gold
+	return if gold + gems > 0 then "CrusherDone" else "CrusherNone", gold
 end
 
 local function payText(amount: number): string
@@ -388,13 +394,19 @@ function CrusherPanel.Build(
 		end,
 	})
 
-	-- Right of the pips, drawn smaller for a big crowd rather than over them.
+	-- Right of the pips, drawn smaller for a big crowd rather than over them, and its punch (grown from its right edge,
+	-- toward the pips) only as far as its room.
 	local countText = derive(function(): string
 		return `\u{00D7}{crusher.Count()} UNDER`
 	end)
+	local countRoom = derive(function(): number
+		return width - crusher.SlamsTotal() * (Layout.PIP + Layout.PIP_GAP) - Layout.PIP_GAP
+	end)
 	local countSize = derive(function(): number
-		local room = width - crusher.SlamsTotal() * (Layout.PIP + Layout.PIP_GAP) - Layout.PIP_GAP
-		return EventPanel.FitSize(countText(), Layout.COUNT_SIZE, room)
+		return EventPanel.FitSize(countText(), Layout.COUNT_SIZE, countRoom())
+	end)
+	local countPunch = derive(function(): number
+		return math.min(Timing.COUNT_SCALE, EventPanel.MostScale(countText(), countSize(), countRoom()) - 1)
 	end)
 
 	local count = create("TextLabel")({
@@ -417,7 +429,7 @@ function CrusherPanel.Build(
 		end,
 		create("UIScale")({
 			Scale = function()
-				return 1 + Timing.COUNT_SCALE * Motion.Bump(Progress(countAge(), 0, Timing.COUNT))
+				return 1 + countPunch() * Motion.Bump(Progress(countAge(), 0, Timing.COUNT))
 			end,
 		}),
 	})

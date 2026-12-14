@@ -36,8 +36,7 @@ local BUY_TEXT_LEFT = 46
 local BUY_TEXT = 20
 -- Offered from this round on.
 local BUY_FROM_ROUND = 11
-local BUY_PRICE = "R$ 19"
-local BUY_TAG_WIDTH = 74
+local BUY_ROBUX = 19
 -- Room round the slab for its glow (about 40 px), brackets and tag while it fades in a group that clips, and its drop.
 local BUY_MARGIN = 52
 -- In and out of the way (before its round, once the meter is full or the beam is out): faded, grown from this and
@@ -163,7 +162,7 @@ local function chargeNow(state: Types.THudState, actions: Types.TActions, top: n
 				ZIndex = 3,
 				Text = "CHARGE NOW",
 			}),
-			Upgrades.PriceTag(BUY_TAG_WIDTH, BUY_PRICE),
+			Upgrades.PriceTag(BUY_ROBUX),
 		}),
 	})
 
@@ -188,7 +187,7 @@ export type TChargeFlight = {
 }
 
 -- The bolts land up the bar's well from where the fill stood to its top, one after another, so the bar climbs to full
--- as they arrive.
+-- as they arrive. No reward, so they fly with REWARD FLIGHTS off too.
 local function chargeFlight(state: Types.THudState, bolt: GuiObject, well: GuiObject): TChargeFlight
 	local fromShare = 0
 	local payout = GemPayout.Build(state.Scale, function(share: number): Vector2?
@@ -196,7 +195,7 @@ local function chargeFlight(state: Types.THudState, bolt: GuiObject, well: GuiOb
 		local head = fromShare + (1 - fromShare) * share
 		local at, size = well.AbsolutePosition, well.AbsoluteSize
 		return at + Vector2.new(size.X / 2, size.Y * (1 - head))
-	end, EIcons.EnergyBolt, "Reel")
+	end, EIcons.EnergyBolt, "Reel", true)
 
 	return {
 		Layer = payout.Layer,
@@ -211,9 +210,11 @@ local function chargeFlight(state: Types.THudState, bolt: GuiObject, well: GuiOb
 	}
 end
 
--- The column, and the flight a bought fill takes into the ULT card's bar (nil with no CHARGE NOW product).
-function Shop.Abilities(state: Types.THudState, actions: Types.TActions): (Frame, TChargeFlight?)
-	local pieces, well, ultTop = AbilityColumn.Build(state, actions)
+-- The column in two frames, the ability cards and the ultimate's card, charge bar and CHARGE NOW (HudController gives
+-- each a ScreenGui of its own: the ultimate animates every frame it is ready, and the cards would be laid out again
+-- with it), and the flight a bought fill takes into the ULT card's bar (nil with no CHARGE NOW product).
+function Shop.Abilities(state: Types.THudState, actions: Types.TActions): (Frame, Frame, TChargeFlight?)
+	local cards, ultimatePieces, well, ultTop = AbilityColumn.Build(state, actions)
 	local buy, flight = nil, nil
 	if state.Ultimate.CanBuy then
 		local bolt
@@ -221,18 +222,26 @@ function Shop.Abilities(state: Types.THudState, actions: Types.TActions): (Frame
 		flight = chargeFlight(state, bolt, well)
 	end
 
+	local function isShown(): boolean
+		return state.Phase() ~= "Ended"
+	end
 	local column = create("Frame")({
 		Name = "Abilities",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Visible = function()
-			return state.Phase() ~= "Ended"
-		end,
-		pieces,
+		Visible = isShown,
+		cards,
+	})
+	local ultimateColumn = create("Frame")({
+		Name = "Ultimate",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Visible = isShown,
+		ultimatePieces,
 		buy,
 	})
 
-	return column, flight
+	return column, ultimateColumn, flight
 end
 
 return Shop

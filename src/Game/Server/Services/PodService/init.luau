@@ -1,0 +1,264 @@
+-- The drop pods on the server (PodCore, PodController): everybody comes down in a pod of their own as a run starts,
+-- and at the rest after a boss a pod falls by each player and takes home whoever sits in it. The arrival and the
+-- lift-off are scenes that hold the match while they play (CutsceneService), drawn on every client with copies of the
+-- bodies in them, so the bodies themselves only have to stand where a scene leaves them. Between them a rest's pods
+-- stand in the world: a player's own is theirs to get into and out of (RestService asks), and a body in its seat is
+-- held there by its root.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
+local Network = require(ServerScriptService.GlobalServer.Network)
+local CutsceneService = require(script.Parent.CutsceneService)
+local Spots = require(script.Spots)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local getCharacterEntityFromPlayer =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
+local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+
+local ServerNetworkCutscenes = Network.Server.Cutscenes
+local ServerNetworkRest = Network.Server.Rest
+
+type TPod = {
+	Frame: CFrame,
+	-- TimeCore.GameClock it is down and open at.
+	LandsAt: number,
+	-- The root held in its seat; nil with nobody in it.
+	Seated: BasePart?,
+	-- TimeCore.GameClock the body getting out stands free at; nil with nobody getting out.
+	FreeAt: number?,
+	IsSentBack: boolean,
+}
+
+local PodService = {}
+
+-- (players), as the lift-off's scene lets the match go, run out or skipped: those of them still here.
+PodService.OnExtractionDone = Signal.new()
+
+-- A rest's pods, by their player.
+local pods: { [Player]: TPod } = {}
+-- The players the lift-off playing is for, and the pods they sit in; nil with none playing.
+local extracting: { Player }? = nil
+local liftingPods: { TPod } = {}
+local random = Random.new()
+
+-- The player's root while their body stands (not downed, loaded), or nil.
+local function standingRoot(player: Player): BasePart?
+	local entity = getCharacterEntityFromPlayer(player)
+	if not entity or not World:has(entity, Tags.Alive) then return nil end
+	return World:get(entity, Components.HumanoidRootPart)
+end
+
+local function podsOf(players: { Player }, frames: { CFrame }): { { At: Vector3, Yaw: number } }
+	local list = table.create(#players)
+	for i in players do
+		list[i] = { At = frames[i].Position, Yaw = PodCore.YawOf(frames[i]) }
+	end
+	return list
+end
+
+-- The body let go of its seat and stood at its ramp's foot.
+local function stand(pod: TPod)
+	local root = pod.Seated
+	pod.Seated = nil
+	pod.FreeAt = nil
+	if not root or not root.Parent then return end
+	root.CFrame = PodCore.FootRoot(pod.Frame)
+	root.Anchored = false
+end
+
+-- Brings `players` down (in their slots' order): each body is stood at its pod's ramp, where it steps out, and the
+-- arrival plays for everybody. False with nobody to bring: they spawn as they are.
+function PodService.Arrive(players: { Player }): boolean
+	local roots: { BasePart } = {}
+	local arriving: { Player } = {}
+	for _, player in players do
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		if not root or not root:IsA("BasePart") then continue end
+		arriving[#arriving + 1] = player
+		roots[#roots + 1] = root
+	end
+	local landing = Spots.Landing(roots)
+	if not landing or #arriving == 0 then return false end
+
+	local frames = Spots.Arc(landing, #arriving)
+	for i, root in roots do
+		-- The root's CFrame, never PivotTo: a body loaded from a description pivots on its Head.
+		root.CFrame = PodCore.FootRoot(frames[i])
+	end
+
+	ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, frames))
+	CutsceneService.Play(PodCore.ARRIVAL_SECONDS)
+	return true
+end
+
+-- A rest opens: a pod falls by each player standing, and everybody is told where.
+function PodService.OpenRest()
+	PodService.CloseRest()
+	local bodies: { Vector3 } = {}
+	local standing: { Player } = {}
+	for _, player in Players:GetPlayers() do
+		local root = standingRoot(player)
+		if not root then continue end
+		standing[#standing + 1] = player
+		bodies[#bodies + 1] = root.Position - Vector3.yAxis * PodCore.ROOT_HEIGHT
+	end
+
+	local frames: { CFrame } = {}
+	for i, player in standing do
+		local frame = Spots.Rest(bodies[i], frames, bodies, random)
+		frames[i] = frame
+		pods[player] = {
+			Frame = frame,
+			LandsAt = TimeCore.GameClock + PodCore.REST_FALL_SECONDS,
+			Seated = nil,
+			FreeAt = nil,
+			IsSentBack = false,
+		}
+	end
+	if #standing > 0 then ServerNetworkRest.Pods.FireAll(standing, podsOf(standing, frames)) end
+end
+
+-- The rest is over: whoever sits in a pod is let out of it, and the pods are forgotten.
+function PodService.CloseRest()
+	for _, pod in pods do
+		stand(pod)
+	end
+	table.clear(pods)
+end
+
+-- Whether `player` may get into their pod now: it is down, still here, and they stand at its door.
+function PodService.CanBoard(player: Player): boolean
+	local pod = pods[player]
+	if not pod or pod.IsSentBack or pod.Seated or TimeCore.GameClock < pod.LandsAt then return false end
+	local root = standingRoot(player)
+	if not root then return false end
+	local away = root.Position - PodCore.FootRoot(pod.Frame).Position
+	return away.Magnitude <= PodCore.BOARD_REACH
+end
+
+-- Sits `player` in their pod: the root is held in its seat (the clip carries the body there), so nothing pushes it
+-- out. False when they may not (CanBoard).
+function PodService.Board(player: Player): boolean
+	if not PodService.CanBoard(player) then return false end
+	local pod = pods[player]
+	local root = standingRoot(player)
+	if not pod or not root then return false end
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.CFrame = PodCore.SeatRoot(pod.Frame)
+	root.Anchored = true
+	pod.Seated = root
+	pod.FreeAt = nil
+	return true
+end
+
+-- `player` gets out of their pod: the root stays in the seat while the clip walks the body out, then stands free at
+-- the ramp's foot (Step).
+function PodService.Unboard(player: Player)
+	local pod = pods[player]
+	if not pod or not pod.Seated or pod.FreeAt then return end
+	pod.FreeAt = TimeCore.GameClock + PodCore.GET_OUT_DELAY + podClips.CLIPS.GetOut.Seconds
+end
+
+-- Whether a pod stands for `player` this rest (none fell for a body that was down).
+function PodService.HasPod(player: Player): boolean
+	return pods[player] ~= nil
+end
+
+function PodService.IsSeated(player: Player): boolean
+	local pod = pods[player]
+	return pod ~= nil and pod.Seated ~= nil and pod.FreeAt == nil
+end
+
+-- `player` sent their pod back empty: it is gone for this rest. False with none here to send.
+function PodService.SendBack(player: Player): boolean
+	local pod = pods[player]
+	if not pod or pod.IsSentBack or pod.Seated then return false end
+	pod.IsSentBack = true
+	return true
+end
+
+-- Lifts off with `players` (in their slots' order): the scene plays for everybody, and once it lets the match go
+-- OnExtractionDone tells who went. A player with no pod here (the console's `win`) gets one beside them.
+function PodService.Extract(players: { Player })
+	if #players == 0 then return end
+	local frames: { CFrame } = {}
+	local bodies: { Vector3 } = {}
+	table.clear(liftingPods)
+	for i, player in players do
+		local pod = pods[player]
+		if pod then
+			frames[i] = pod.Frame
+			liftingPods[#liftingPods + 1] = pod
+			pods[player] = nil
+			continue
+		end
+		local character = player.Character
+		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+		local feet = if root and root:IsA("BasePart")
+			then root.Position - Vector3.yAxis * PodCore.ROOT_HEIGHT
+			else Vector3.zero
+		frames[i] = Spots.Rest(feet, frames, bodies, random)
+	end
+
+	ServerNetworkCutscenes.Extraction.FireAll(players, podsOf(players, frames))
+	CutsceneService.Play(PodCore.EXTRACTION_SECONDS)
+	-- After Play: a scene it ended settles before this one is marked as playing.
+	extracting = players
+	-- The pods nobody sat in fly off empty on every client as the rest ends.
+	PodService.CloseRest()
+end
+
+-- A body getting out stands free once its clip is over. Called each frame while a rest is on (RestService).
+function PodService.Step()
+	local clock = TimeCore.GameClock
+	for _, pod in pods do
+		if pod.FreeAt and clock >= pod.FreeAt then stand(pod) end
+	end
+end
+
+-- A late joiner is told of the pods standing.
+PodService.OnPlayerConnected = function(player: Player)
+	local owners: { Player } = {}
+	local frames: { CFrame } = {}
+	for owner, pod in pods do
+		if pod.IsSentBack then continue end
+		owners[#owners + 1] = owner
+		frames[#frames + 1] = pod.Frame
+	end
+	if #owners > 0 then ServerNetworkRest.Pods.Fire(player, owners, podsOf(owners, frames)) end
+end :: TPlayerEvents.OnPlayerConnected
+
+PodService.OnPlayerDisconnected = function(player: Player)
+	pods[player] = nil
+	local list = extracting
+	if not list then return end
+	local index = table.find(list, player)
+	if index then table.remove(list, index) end
+end :: TPlayerEvents.OnPlayerDisconnected
+
+CutsceneService.OnEnded:Connect(function()
+	local list = extracting
+	if not list then return end
+	extracting = nil
+	-- A body that stays after all (Studio cannot teleport it home) is let go of its seat.
+	for _, pod in liftingPods do
+		stand(pod)
+	end
+	table.clear(liftingPods)
+	local here = table.create(#list)
+	for _, player in list do
+		if player.Parent == Players then here[#here + 1] = player end
+	end
+
+	PodService.OnExtractionDone:Fire(here)
+end)
+
+return Ignis.Register(PodService)

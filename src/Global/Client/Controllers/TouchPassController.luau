@@ -1,54 +1,109 @@
--- On a touch screen, a press on a button no longer keeps the finger from the thumbstick and the camera (a Gold pack
--- touched on the way to the stick held the player in place): every button in PlayerGui left at the default InputSink
--- (Activate) is set to None while the player's input is touch. A tap let go on the button still activates it (None
--- keeps Activated, measured in Studio with a mouse); a finger that slides off to move or look does not.
+-- On a touch screen a button never takes the finger from the thumbstick (the user's rule, from SAMM): a finger that
+-- lands on a button in the stick's area and moves is handed to the stick (its TakeTouch, added to the forked
+-- PlayerModule), centred where it landed; one that lifts without moving taps the button.
 --
--- Such a touch reaches UserInputService unprocessed, so a listener acting on the world at a touch checks for a button
--- at the point first (LobbyController's ghosts). Roblox's own touch controls (TouchGui) and a button that chose its own
--- sink (the fire button, whose drag is its own) are left as they are; so is every button under a mouse or a pad.
+-- Roblox marks a touch that starts on a button processed whatever its InputSink, and the sticks take only unprocessed
+-- ones; Active = false lets a touch through but never fires Activated (measured 2026-12-13, Studio's touch emulation).
+-- So the buttons under a handed-over touch are switched off until the frame after it lifts: the release fires nothing.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 
-local PlayerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
+-- The forked PlayerModule's, already loaded by PlayerScriptsLoader: the same instance.
+local controls =
+	require(LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"):WaitForChild("ControlModule"))
 
 local TouchPassController = {}
 
--- The buttons this lets touches through, weak so a destroyed one goes with its screen.
-local passed: { [GuiButton]: boolean } = setmetatable({}, { __mode = "k" }) :: any
-local isTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
+-- How far a finger moves, as a share of the screen's height, before it is a drag and not a tap.
+local SLOP_SHARE = 0.025
+-- A button this share of the screen both ways is a screen's dim.
+local SCREEN_SHARE = 0.9
 
-local function sinkFor(): Enum.InputSink
-	return if isTouch then Enum.InputSink.None else Enum.InputSink.Activate
+type TPending = { Start: Vector3, Buttons: { GuiButton } }
+
+local pending: { [InputObject]: TPending } = {}
+local muted: { [InputObject]: { GuiButton } } = {}
+
+-- The buttons a touch at `position` presses, or nil when what is there keeps the drag for itself: a piece sinking all
+-- input (the fire button, whose drag is its aim), a list that scrolls, Roblox's jump button, or a screen's dim
+-- (a button the size of the screen behind an open window).
+local function buttonsAt(position: Vector3): { GuiButton }?
+	local screen = Workspace.CurrentCamera.ViewportSize * SCREEN_SHARE
+	local buttons: { GuiButton } = {}
+	local count = 0
+	for _, object in PlayerGui:GetGuiObjectsAtPosition(position.X, position.Y) do
+		-- The list holds pieces of switched-off ScreenGuis too.
+		local layer = object:FindFirstAncestorWhichIsA("LayerCollector")
+		if not layer or not layer.Enabled then continue end
+		-- Its container covers the whole screen: only its buttons (jump) are a control.
+		if layer.Name == "TouchGui" then
+			if object:IsA("GuiButton") then return nil end
+			continue
+		end
+		if object.InputSink == Enum.InputSink.All then return nil end
+		if object:IsA("ScrollingFrame") and object.ScrollingEnabled then
+			local room = object.AbsoluteCanvasSize - object.AbsoluteWindowSize
+			if room.X > 0 or room.Y > 0 then return nil end
+		end
+		if object:IsA("GuiButton") and object.Active then
+			local size = object.AbsoluteSize
+			if size.X >= screen.X and size.Y >= screen.Y then return nil end
+			count += 1
+			buttons[count] = object
+		end
+	end
+
+	return if count > 0 then buttons else nil
 end
 
--- Decided once, on arrival: vide sets a button's own InputSink before the button reaches PlayerGui.
-local function track(instance: Instance)
-	if not instance:IsA("GuiButton") or passed[instance] then return end
-	if instance.InputSink ~= Enum.InputSink.Activate then return end
-	if instance:FindFirstAncestor("TouchGui") then return end
+local function onTouchStarted(input: InputObject, isProcessed: boolean)
+	-- Unprocessed, the stick already had its chance at it.
+	if not isProcessed then return end
+	local buttons = buttonsAt(input.Position)
+	if not buttons then return end
 
-	passed[instance] = true
-	if isTouch then instance.InputSink = Enum.InputSink.None end
+	pending[input] = { Start = input.Position, Buttons = buttons }
+end
+
+local function onTouchMoved(input: InputObject)
+	local touch = pending[input]
+	if not touch then return end
+	if (input.Position - touch.Start).Magnitude < Workspace.CurrentCamera.ViewportSize.Y * SLOP_SHARE then return end
+
+	pending[input] = nil
+	local stick = controls:GetActiveController()
+	if not stick or not stick.TakeTouch or not stick:TakeTouch(input, touch.Start) then return end
+
+	for _, button in touch.Buttons do
+		button.Active = false
+	end
+	muted[input] = touch.Buttons
+end
+
+local function onTouchEnded(input: InputObject)
+	pending[input] = nil
+	local buttons = muted[input]
+	if not buttons then return end
+
+	muted[input] = nil
+	-- After the release's own events, so it activates nothing.
+	RunService.Heartbeat:Once(function()
+		for _, button in buttons do
+			button.Active = true
+		end
+	end)
 end
 
 TouchPassController.OnStart = function()
-	PlayerGui.DescendantAdded:Connect(track)
-	for _, descendant in PlayerGui:GetDescendants() do
-		track(descendant)
-	end
-
-	-- A pad or a keyboard picked up on a touch device: the buttons sink again.
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-		local isNowTouch = UserInputService.PreferredInput == Enum.PreferredInput.Touch
-		if isNowTouch == isTouch then return end
-		isTouch = isNowTouch
-		local sink = sinkFor()
-		for button in passed do
-			button.InputSink = sink
-		end
-	end)
+	UserInputService.TouchStarted:Connect(onTouchStarted)
+	UserInputService.TouchMoved:Connect(onTouchMoved)
+	UserInputService.TouchEnded:Connect(onTouchEnded)
 end
 
 return Ignis.Register(TouchPassController)

@@ -85,6 +85,8 @@ MatchController.VotesNeeded = 0
 MatchController.Remaining = 0
 MatchController.Gold = 0
 MatchController.BossDataId = 0
+-- os.clock() the last boss went (its id to 0): the rest's cards wait for its bar to be read (RestController).
+MatchController.BossFellAt = -math.huge
 MatchController.BossHealth = 0
 MatchController.BossMaxHealth = 0
 -- The two who have taken the most health off it (UserId 0 for nobody) and how much.
@@ -149,6 +151,15 @@ function MatchController.WatchAd()
 	if not results or not results.CanWatchAd then return end
 	results.CanWatchAd = false
 	ClientNetworkGame.WatchAd.Fire()
+	MatchController.OnChanged:Fire()
+end
+
+-- The rest opened (RestController's Rest.Started): no countdown and no wave is up through it. One after a clear has
+-- neither already; the console's `rest` opens one over a countdown, which no Rounds event takes down.
+function MatchController.RestStarted()
+	if not MatchController.IsPreparing and MatchController.Remaining == 0 then return end
+	MatchController.IsPreparing = false
+	MatchController.Remaining = 0
 	MatchController.OnChanged:Fire()
 end
 
@@ -334,6 +345,7 @@ ServerNetworkEnemies.BossHealth.On(
 		secondId: number,
 		secondDamage: number
 	)
+		if dataId == 0 and MatchController.BossDataId ~= 0 then MatchController.BossFellAt = os.clock() end
 		MatchController.BossDataId = dataId
 		MatchController.BossHealth = health
 		MatchController.BossMaxHealth = maxHealth

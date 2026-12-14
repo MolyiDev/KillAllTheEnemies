@@ -1,0 +1,52 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local TData = require(ReplicatedStorage.Types.TData)
+
+-- A mummy in a blue robe with a staff of crystals (Models.md 94): from afar it lobs a curse onto where its target
+-- stands, its circle on the floor the whole way down (a Slam at the target), so the answer is to step out.
+local data: TData.TEnemy = {
+	Id = EEnemiesIds.CursedPriest,
+	Name = "Cursed Priest",
+	Enabled = true,
+	Description = "Keeps back behind the crowd and casts a cursed orb from its staff onto wherever you stand.",
+	ModelName = "MummyPriest",
+	IndexIcon = EIcons.EnemyCursedPriest,
+	IndexSilhouette = EIcons.EnemyCursedPriestSilhouette,
+	AnimationSet = "MummyPriest",
+	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
+	Colors = {
+		Skin = Color3.fromRGB(220, 198, 156),
+		Top = Color3.fromRGB(53, 68, 158),
+		Legs = Color3.fromRGB(42, 53, 122),
+	},
+	CollisionSize = Vector3.new(2, 6, 1.4),
+	Mass = 1,
+	BaseMaxHealth = 40,
+	BaseDamage = 14,
+	BaseMovementSpeed = 10,
+	StandOff = { Hold = 26, Back = 13 },
+	Attacks = {
+		{
+			Kind = "Slam",
+			Range = 30,
+			Delay = 1.8,
+			Cooldown = 3.5,
+			DamageScale = 1,
+			Radius = 6,
+			AtTarget = true,
+			AnimationName = "Cast",
+			-- The clip's thrust sends the orb, which flies the rest of the wind-up onto the circle.
+			ClipImpact = 0.9,
+			Thrown = "Orb",
+			ThrowShare = 0.5,
+		},
+	},
+	HitStunTime = 0.3,
+	RiseSeconds = 1.5,
+	IntroRound = 7,
+	SpawnWeight = 1.5,
+	GoldDrop = 4,
+}
+
+return table.freeze(data)

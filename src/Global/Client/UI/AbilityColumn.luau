@@ -77,11 +77,10 @@ local CANCEL_MARGIN = 0.15
 local HOLD_PERIOD = 0.12
 local HOLD_DAMPING = 0.8
 local CANCEL_RED = Color3.fromRGB(230, 60, 72)
--- A bolt landing whitens the bar's fill and its tag this much, falling off over LANDED_SECONDS: landings 30 to 70 ms
--- apart keep it hot for the whole stream, a colour and never a kick.
+-- A bolt landing whitens the bar's fill this much (its tag by the tag's own flash), falling off over LANDED_SECONDS:
+-- landings 30 to 70 ms apart keep it hot for the whole stream, a colour and never a kick.
 local LANDED_SECONDS = 0.22
 local LANDED_FILL = 0.75
-local LANDED_TAG = 0.55
 -- A refused click shakes the card this far to each side (Motion.Shake).
 local JOLT = 7
 local JOLT_SECONDS = 0.16
@@ -699,36 +698,30 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			well,
 		}),
-		create("Frame")({
-			Name = "Tag",
-			Size = UDim2.fromOffset(CHARGE_TAG.X, CHARGE_TAG.Y),
-			BackgroundColor3 = function()
-				return Palette.Gold:Lerp(Palette.White, LANDED_TAG * landed())
+		Components.Tag({
+			Accent = Palette.Gold,
+			IsInk = true,
+			Width = CHARGE_TAG.X,
+			Height = CHARGE_TAG.Y,
+			TextSize = CHARGE_TEXT,
+			Pad = 0,
+			AutoLocalize = false,
+			Flash = vide.derive(landed),
+			Text = function(): string
+				return tostring(math.floor(ult.Charge() * 100))
 			end,
-			BorderSizePixel = 0,
-			ZIndex = 2,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-			create("TextLabel")({
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				TextSize = CHARGE_TEXT,
-				TextColor3 = Palette.Ink,
-				AutoLocalize = false,
-				Text = function()
-					return tostring(math.floor(ult.Charge() * 100))
-				end,
-			}),
-		}),
+		}, { ZIndex = 2 }),
 	})
 
 	return { card, charge }, well
 end
 
--- The column's pieces, placed on a full-screen frame at 1080: the title, the abilities' cards, the ULT card and its
--- charge bar. Also the bar's well (where a bought fill's bolts land) and the ULT card's top, for what goes under it.
-function AbilityColumn.Build(state: TState, actions: TActions): ({ Instance }, Frame, number)
-	local pieces: { Instance } = {
+-- The column's pieces, placed on a full-screen frame at 1080, in two lists: the title and the abilities' cards, then
+-- the ULT card and its charge bar, which animate every frame the ultimate is ready or burning (a screen may give them
+-- a ScreenGui of their own, so the cards are not laid out again with them). Also the bar's well (where a bought fill's
+-- bolts land) and the ULT card's top, for what goes under it.
+function AbilityColumn.Build(state: TState, actions: TActions): ({ Instance }, { Frame }, Frame, number)
+	local cards: { Instance } = {
 		create("TextLabel")({
 			Name = "Title",
 			AnchorPoint = Vector2.new(1, 0),
@@ -744,16 +737,13 @@ function AbilityColumn.Build(state: TState, actions: TActions): ({ Instance }, F
 		}),
 	}
 	for index in state.Abilities do
-		table.insert(pieces, abilityCard(state, actions, index))
+		table.insert(cards, abilityCard(state, actions, index))
 	end
 
 	local ultTop = TOP + STEP * #state.Abilities
 	local ultimatePieces, well = ultimate(state, actions, ultTop)
-	for _, piece in ultimatePieces do
-		table.insert(pieces, piece)
-	end
 
-	return pieces, well, ultTop
+	return cards, ultimatePieces, well, ultTop
 end
 
 return AbilityColumn

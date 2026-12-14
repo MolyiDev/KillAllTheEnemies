@@ -1,25 +1,25 @@
 -- The Gargoyle's numbers, both sides (PlanAbilities.md, Gargoyle): its statue's clips and their beats
 -- (Assets/models/Abilities/Gargoyle/anim/clips.json, Animations.md section 44), the perched poses, how many statues a
--- player stands, and the timing of a drop, a Shatter and an Awakening's swoops. A statue is one skinned mesh on 18
+-- player stands, and the timing of a drop, a Shatter and an Awakening's swoops. A statue is one skinned mesh on 17
 -- bones facing its own +Z; its plinth is the Root bone's and stays where it landed, and an awake statue's flight is laid
 -- on its Body bone (the "air place": a point on the floor under it, about which every clip in the air is written).
 local GargoyleCore = {}
 
--- The statue's clips (uploaded by Assets/models/Abilities/Gargoyle/upload.py, ids in its fbx/ids.json).
+-- The statue's clips (uploaded by Assets/models/Abilities/Gargoyle/upload.py pixel, ids in its pixel/fbx/ids.json).
 GargoyleCore.CLIPS = table.freeze({
-	Land = 125827147559144,
-	Hit = 75923730189631,
-	HitLeft = 72641029814714,
-	HitRight = 138444680543147,
-	Shatter = 137212581258894,
-	Wake = 96696803918909,
-	Hover = 123956404945520,
-	Fly = 94318483447799,
-	SwoopLeft = 132100005299903,
-	SwoopRight = 89252112795419,
-	Settle = 101545321761419,
-	Crumble = 88120126212613,
-	CrumbleAir = 103548495525368,
+	Land = 86811432548828,
+	Hit = 90431274648681,
+	HitLeft = 98784466298343,
+	HitRight = 101772756006780,
+	Shatter = 97937444583460,
+	Wake = 110113281925461,
+	Hover = 103323429083534,
+	Fly = 130698140197934,
+	SwoopLeft = 87963085304535,
+	SwoopRight = 135224079322534,
+	Settle = 115289560679724,
+	Crumble = 110124321127660,
+	CrumbleAir = 126079802966997,
 }) :: { [string]: number }
 
 -- Each clip's length and beats, in its own seconds (clips.json).
@@ -106,7 +106,8 @@ GargoyleCore.TRAVEL = table.freeze({
 })
 
 -- The rest pose is the first perched pose; these are the other three, as each bone's Transform (its move and turn
--- against its parent about its own pivot: clips.json's poses). A bone left out rests.
+-- against its parent about its own pivot: clips.json's poses; the tail is one piece, its Tail1 turned as
+-- Assets/models/Abilities/Gargoyle/pixel/cut_bones.py's Cut.pose fits it). A bone left out rests.
 GargoyleCore.POSES = table.freeze({
 	table.freeze({}),
 	table.freeze({ -- PerchedB
@@ -125,8 +126,7 @@ GargoyleCore.POSES = table.freeze({
 		Shin_R = CFrame.new(0.0, 0.0, -0.0, 0.00781, -0.01544, 0.00199, 0.99985),
 		Wing_R = CFrame.new(0.0, 0.0, 0.0, 0.00558, -0.01319, -0.03838, 0.99916),
 		WingHand_R = CFrame.new(0.0, 0.0, 0.0, -0.03863, -0.00971, 0.05727, 0.99756),
-		Tail1 = CFrame.new(0.0, 0.0, 0.0, -0.0, 0.06012, 0.0106, 0.99813),
-		Tail2 = CFrame.new(0.0, 0.0, 0.0, 0.0, -0.07727, -0.01362, 0.99692),
+		Tail1 = CFrame.new(0.0, 0.0, 0.0, -0.00093, 0.00068, -0.0128, 0.99992),
 	}),
 	table.freeze({ -- PerchedC
 		Body = CFrame.new(0.0143, 0.0128, -0.0375, -0.01714, 0.01775, -0.01714, 0.99955),
@@ -144,8 +144,7 @@ GargoyleCore.POSES = table.freeze({
 		Shin_R = CFrame.new(0.0, -0.0, 0.0, -0.0172, 0.00584, -0.00845, 0.9998),
 		Wing_R = CFrame.new(0.0, 0.0, 0.0, -0.00548, -0.0229, 0.03824, 0.99899),
 		WingHand_R = CFrame.new(0.0, 0.0, 0.0, 0.03863, 0.00971, -0.05727, 0.99756),
-		Tail1 = CFrame.new(0.0, 0.0, 0.0, 0.0, -0.0687, -0.01211, 0.99756),
-		Tail2 = CFrame.new(0.0, 0.0, 0.0, 0.05214, -0.01062, 0.08651, 0.99483),
+		Tail1 = CFrame.new(0.0, 0.0, 0.0, 0.00013, -0.06598, 0.00744, 0.99779),
 	}),
 	table.freeze({ -- PerchedD
 		Body = CFrame.new(-0.0019, 0.0041, 0.0175, 0.01745, 0.02617, -0.00046, 0.99951),
@@ -163,8 +162,7 @@ GargoyleCore.POSES = table.freeze({
 		Shin_R = CFrame.new(0.0, 0.0, -0.0, -0.00261, 0.01521, 0.00104, 0.99988),
 		Wing_R = CFrame.new(0.0, 0.0, 0.0, 0.02508, -0.02008, -0.03517, 0.99886),
 		WingHand_R = CFrame.new(0.0, 0.0, 0.0, -0.03381, -0.0085, 0.05012, 0.99813),
-		Tail1 = CFrame.new(0.0, 0.0, 0.0, 0.03488, 0.03456, 0.00486, 0.99878),
-		Tail2 = CFrame.new(0.0, 0.0, 0.0, -0.05214, 0.08492, 0.01961, 0.99483),
+		Tail1 = CFrame.new(0.0, 0.0, 0.0, 0.02369, 0.10272, 0.04187, 0.99355),
 	}),
 }) :: { { [string]: CFrame } }
 
@@ -188,8 +186,7 @@ GargoyleCore.CARDS = table.freeze({
 		Shin_R = CFrame.new(0.0, -0.0, 0.0, -0.14585, -0.09552, -0.11351, 0.97812),
 		Wing_R = CFrame.new(0.0, 0.0, 0.0, -0.04689, 0.19431, 0.17011, 0.96494),
 		WingHand_R = CFrame.new(0.0, 0.0, 0.0, 0.41674, 0.10474, -0.61785, 0.6585),
-		Tail1 = CFrame.new(0.0, 0.0, 0.0, 0.28866, 0.0, 0.0, 0.95743),
-		Tail2 = CFrame.new(0.0, 0.0, 0.0, 0.20844, 0.00252, 0.07007, 0.97552),
+		Tail1 = CFrame.new(0.0, 0.0, 0.0, 0.32751, 0.01443, 0.00241, 0.94474),
 	}),
 	Awakening = table.freeze({
 		Body = CFrame.new(0.0, 5.8156, 0.6924, -0.0401, 0.00055, 0.01366, 0.9991),
@@ -207,8 +204,7 @@ GargoyleCore.CARDS = table.freeze({
 		Shin_R = CFrame.new(0.0, 0.0, -0.0, -0.25193, -0.48153, -0.20799, 0.81327),
 		Wing_R = CFrame.new(0.0, 0.0, 0.0, 0.04888, 0.19795, -0.02592, 0.97865),
 		WingHand_R = CFrame.new(0.0, 0.0, -0.0, 0.3901, 0.09804, -0.57835, 0.70973),
-		Tail1 = CFrame.new(0.0, 0.0, 0.0, 0.21317, -0.03668, 0.00148, 0.97633),
-		Tail2 = CFrame.new(0.0, 0.0, 0.0, 0.09071, -0.04213, 0.08378, 0.99145),
+		Tail1 = CFrame.new(0.0, 0.0, 0.0, 0.22343, -0.05899, 0.00201, 0.97293),
 	}),
 })
 

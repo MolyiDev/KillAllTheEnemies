@@ -1,0 +1,226 @@
+{
+ "label": "lobby-results-up-2",
+ "place": null,
+ "date": "2026-12-13T03:02:20",
+ "seconds": 16.5,
+ "device": {
+  "model": "SM-A135M",
+  "android": "14",
+  "soc": "exynos850",
+  "refreshHz": 60.0,
+  "gpu": "Mali-G52 1 cores r0p0 0x7212"
+ },
+ "frames": {
+  "frames": 227,
+  "fps": 15.151515151515152,
+  "p50": 66,
+  "p90": 66,
+  "p95": 66,
+  "p99": 66,
+  "max": 66,
+  "over20": 1.0,
+  "over34": 1.0,
+  "over50": 1.0,
+  "hitches100": 0
+ },
+ "bins": {
+  "66": 227
+ },
+ "threads": {
+  "RBX Worker C": 74.39362174618188,
+  "FunctionMarshal": 39.95100923716846,
+  "RBX Worker A": 15.556680869624689,
+  "RBX Worker B": 12.651152925103347,
+  "RBX Worker D": 6.961160700415717,
+  "binder:24006_4": 4.903078406379766,
+  "mali-cmar-backe": 4.7214829098471816,
+  "FMOD stream thr": 4.418823748959542,
+  "RBX Worker E": 4.237228252426958,
+  "FMOD mixer thre": 4.055632755894374,
+  "AAudio_2": 3.934569091539318,
+  "RBX IoEvLoop 0": 3.2687189375865104,
+  "RBX Worker F": 2.7239324479887586,
+  "RBX Worker G": 2.118614126213479,
+  "RBX Worker H": 1.4527639722606713,
+  "Thread-28": 1.1501048113730314,
+  "FMOD file threa": 0.8474456504853916,
+  "Main": 0.4842546574202238,
+  "mali-mem-purge": 0.4842546574202238,
+  "RtcNetworkThrea": 0.4237228252426958,
+  "binder:24006_5": 0.06053183217752797
+ },
+ "windows": [
+  {
+   "at": 5.1,
+   "frames": {
+    "frames": 75,
+    "fps": 15.151515151515152,
+    "p50": 66,
+    "p90": 66,
+    "p95": 66,
+    "p99": 66,
+    "max": 66,
+    "over20": 1.0,
+    "over34": 1.0,
+    "over50": 1.0,
+    "hitches100": 0
+   },
+   "temps": {
+    "AP": 37.1,
+    "BAT": 29.8,
+    "PA": 34.5,
+    "SKIN": 34.5,
+    "SUBBAT": 0.0,
+    "USB": 0.0
+   },
+   "thermalStatus": 0,
+   "memory": {
+    "pssMb": 736.7294921875,
+    "graphicsMb": 6.662109375
+   },
+   "cpuMhz": [
+    1053.0,
+    1053.0
+   ],
+   "gpuMhz": 377.0,
+   "gpuBusy": 39.75,
+   "threads": {
+    "Main": 0.5914976419520387,
+    "mali-mem-purge": 0.5914976419520387,
+    "mali-cmar-backe": 4.53481525496563,
+    "FunctionMarshal": 42.193498459245426,
+    "RBX Worker A": 17.350597497259802,
+    "RBX Worker B": 12.815782242294171,
+    "RBX Worker C": 78.47202049897047,
+    "RBX Worker D": 7.492303464725823,
+    "RBX Worker E": 4.3376493743149505,
+    "RBX Worker F": 3.154654090410873,
+    "RBX Worker G": 2.1688246871574752,
+    "RBX Worker H": 1.380161164554757,
+    "binder:24006_4": 1.774492925856116,
+    "FMOD stream thr": 4.53481525496563,
+    "RBX IoEvLoop 0": 3.548985851712232,
+    "FMOD file threa": 0.9858294032533977,
+    "RtcNetworkThrea": 0.3943317613013591,
+    "Thread-28": 1.380161164554757,
+    "FMOD mixer thre": 4.3376493743149505,
+    "AAudio_2": 4.140483493664271
+   }
+  },
+  {
+   "at": 10.9,
+   "frames": {
+    "frames": 86,
+    "fps": 15.151515151515152,
+    "p50": 66,
+    "p90": 66,
+    "p95": 66,
+    "p99": 66,
+    "max": 66,
+    "over20": 1.0,
+    "over34": 1.0,
+    "over50": 1.0,
+    "hitches100": 0
+   },
+   "temps": {
+    "AP": 37.1,
+    "BAT": 29.8,
+    "PA": 34.5,
+    "SKIN": 34.5,
+    "SUBBAT": 0.0,
+    "USB": 0.0
+   },
+   "thermalStatus": 0,
+   "memory": {
+    "pssMb": 737.0576171875,
+    "graphicsMb": 6.662109375
+   },
+   "cpuMhz": [
+    1053.0,
+    926.25
+   ],
+   "gpuMhz": 377.0,
+   "gpuBusy": 31.25,
+   "threads": {
+    "Main": 0.6862302176294403,
+    "mali-mem-purge": 0.5146726632220802,
+    "mali-cmar-backe": 5.318284186628162,
+    "FunctionMarshal": 42.717831047432654,
+    "RBX Worker A": 16.469525223106565,
+    "RBX Worker B": 13.724604352588804,
+    "RBX Worker C": 79.60270524501506,
+    "RBX Worker D": 7.033859730701763,
+    "RBX Worker E": 4.117381305776641,
+    "RBX Worker F": 3.088035979332481,
+    "RBX Worker G": 2.2302482072956806,
+    "RBX Worker H": 1.3724604352588805,
+    "binder:24006_4": 6.347629513072322,
+    "binder:24006_5": 0.17155755440736006,
+    "FMOD stream thr": 4.803611523406081,
+    "RBX IoEvLoop 0": 3.431151088147201,
+    "FMOD file threa": 0.8577877720368002,
+    "RtcNetworkThrea": 0.3431151088147201,
+    "Thread-28": 1.0293453264441603,
+    "FMOD mixer thre": 4.288938860184001,
+    "AAudio_2": 4.288938860184001
+   }
+  },
+  {
+   "at": 15.5,
+   "frames": {
+    "frames": 66,
+    "fps": 15.151515151515152,
+    "p50": 66,
+    "p90": 66,
+    "p95": 66,
+    "p99": 66,
+    "max": 66,
+    "over20": 1.0,
+    "over34": 1.0,
+    "over50": 1.0,
+    "hitches100": 0
+   },
+   "temps": {
+    "AP": 36.9,
+    "BAT": 29.8,
+    "PA": 34.5,
+    "SKIN": 34.5,
+    "SUBBAT": 0.0,
+    "USB": 0.0
+   },
+   "thermalStatus": 0,
+   "memory": {
+    "pssMb": 737.1279296875,
+    "graphicsMb": 6.662109375
+   },
+   "cpuMhz": [
+    1053.0,
+    1053.0
+   ],
+   "gpuMhz": 377.0,
+   "gpuBusy": 40.333333333333336,
+   "threads": {
+    "Main": 0.2189610944106862,
+    "mali-mem-purge": 0.4379221888213724,
+    "mali-cmar-backe": 5.255066265856469,
+    "FunctionMarshal": 43.135335598905186,
+    "RBX Worker A": 15.984159891980093,
+    "RBX Worker B": 14.013510042283917,
+    "RBX Worker C": 80.35872164872184,
+    "RBX Worker D": 7.882599398784704,
+    "RBX Worker E": 5.255066265856469,
+    "RBX Worker F": 2.408572038517548,
+    "RBX Worker G": 2.408572038517548,
+    "RBX Worker H": 1.970649849696176,
+    "binder:24006_4": 7.663638304374017,
+    "FMOD stream thr": 4.817144077035096,
+    "RBX IoEvLoop 0": 3.5033775105709792,
+    "FMOD file threa": 0.8758443776427448,
+    "RtcNetworkThrea": 0.6568832832320586,
+    "Thread-28": 1.3137665664641172,
+    "FMOD mixer thre": 4.379221888213724,
+    "AAudio_2": 4.160260793803038
+   }
+  }
+ ]
+}

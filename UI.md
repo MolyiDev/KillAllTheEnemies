@@ -152,11 +152,17 @@ all one bug:
   SQUAD's word and slides the skip block by `state.TopbarRight`).
 - **The Gold packs stay under the UPGRADES column on a touch screen** (the user's call; moving them beside it was sent
   back).
-- **A button never takes the finger from the stick** (the user's rule, from SAMM): `TouchPassController` sets every
-  PlayerGui button left at the default `InputSink` to `None` while input is touch, so the touch reaches the stick and
-  camera and a tap still activates. It leaves Roblox's TouchGui and any button that set its own sink (the fire
-  button's `All`). Such a touch reaches `UserInputService` unprocessed, so a world listener checks `isButtonAt` first.
-  A button whose drag is its own sets `InputSink` itself.
+- **A button never takes the finger from the stick** (the user's rule, from SAMM): a finger that lands on a button in
+  the stick's area and moves is the stick's, centred where it landed; one that lifts without moving taps the button.
+  Roblox marks a touch that starts on a button processed whatever its `InputSink` (`None` included; `Active = false`
+  lets it through but never fires `Activated`; measured 2026-12-13 in Studio's touch emulation), and the thumbsticks
+  take only unprocessed touches. So `TouchPassController` watches such a touch and, past a slop (2.5% of the screen's
+  height), hands it to the active stick's `TakeTouch` (added to the forked PlayerModule's `DynamicThumbstick` and
+  `TouchThumbstick`), switching the buttons under it to `Active = false` until the frame after the finger lifts, so the
+  release fires nothing (`Hand.Track` lets go of its press). It never takes a touch from a piece with `InputSink = All`
+  (the fire button: a button whose drag is its own sets that), a list that scrolls, Roblox's jump button or a screen's
+  dim (a button the size of the screen). Studio's phone simulator builds no touch stick while a gamepad is plugged in
+  (`PreferredInput` stays `Gamepad` until a touch).
 - **The fire button (`TouchFireController`)**:
   - **The lock is an offer for a finger holding still**: it waits for the finger (within 0.15 of the button's
     diameter) and the view (within 2 degrees) to hold 0.4 s, and goes down when either moves; a finger sliding toward
@@ -437,6 +443,7 @@ part, made once for every screen.
 | A stat, a bonus | `GlobalClient.UI.StatParts` | `Meter`, `Bonus` (`IsStacked`), `LevelRow` |
 | The way out | `Components.Exit` driven by `ScreenMotion.Gone` | one spot on every screen |
 | A countdown's words | `formatCountdown` (`GlobalShared.Utils.Functions`) | "6D 2H", "13H 24M", "45S" |
+| A word on colour (a header over a card's edge, a price, NEW BEST, a count) | `Components.Tag`; stamped on, `UI/Stamp` (`IsHeader` for a card's header) | the gloss plate CLAIMED and COMPLETE wear, never a flat Frame with a label |
 
 **The motion (`ScreenMotion`):**
 
@@ -732,6 +739,38 @@ might add modes":
   a header is dealt too: shown from the first frame it read as a mistake.
 - **Film a press's gesture with rur's `--actions`** (`{"type":"click","t":0.3,"node":"Hell"}`); `Activated:Fire()` does
   not exist in rur.
+
+### Baked faces (2026-12-13)
+
+The gloss faces (`Card`, `Slab`, `FlatSlab`, `DarkPlate`, `Panel`, `Plaque`) are drawn as one 9-slice picture each
+(`UI/Baked`), baked by `tools/uibake/bake.py` from the live components in rur. What the picture holds and why:
+
+- **The corner cells hold what is fixed in px** (the rounded corners, the rim and edge bands, the light along the top and
+  the shade along the bottom, a panel's inset line, a card's name plate and header); **the middle stretches both ways**
+  with the ramp and the glass, which are shares of the height. So one picture fits a look at any size, and its corners
+  scale with the UIScales over it as the live look's do (measured in Studio). The middle rows are squeezed to a strip
+  of 32 px: the 9-slice stretches them back.
+- **A look is keyed by its part and its fields** (`Baked.Fields`: the Luau that builds them), never its size. A field
+  that is a source with no end of values (a card's accent that animates) keeps the face live; a slab's `Kind` source
+  swaps pictures, every kind baked beside the one seen.
+- **Rendered 16x finer and averaged down** (premultiplied): where two layers round the same edge (the rim over the edge
+  band, a light's ends) each is blended alone by its coverage and the one under bleeds through the edge pixels, a
+  conflation artifact any anti-aliased renderer has. The user saw it on the live corners; the bake has none.
+- **2 px a design px**: pixel for pixel on a 4K screen; a phone draws the UI at 0.3-0.6 of it. All 123 looks fit on one
+  1024 page (one download, ~4 MB of texture), the middle rows squeezed to 32.
+- What stays live: the glow (`UIShadow`, under a see-through frame it still casts), sweeps and washes, a reflection
+  (laid over the picture: it changes across the width), and **the brackets**: baked, their 1.5 px line drew clearly
+  fainter in the game (the user, 2026-12-13). A stroke is drawn at the screen's own px (1.2 px at a 0.8 HUD lands as
+  one solid px); a picture is resampled and spreads it over two at part strength, and the brackets' 65% see-through
+  on top all but hid it. A face's thin edges sit against solid colour, so its bake reads the same. A thin line alone
+  over the world stays a stroke.
+- **The one approximation**: inside the top and bottom cells (6-14 px) the ramp is baked as it falls at the look's most
+  seen height, a px or so off on a much taller or shorter piece.
+
+Bake again after any change to the look's code: `bake.py build --upload` re-bakes every look at its height
+(`Assets/ui/baked/baked_at.json`); new looks come from `harvest` (every story) and `add <log>` (a Studio output with
+`[BAKE-MISS]` lines). `bake.py compare <Story> [viewport] [scale] [moment]` renders a story live and baked side by side
+from the local page and prints the difference (desktop 0.3-1.0/255, phone density 0.4-1.5).
 
 ### Buttons and cards, the gloss look (2026-11-30)
 
@@ -1285,6 +1324,12 @@ by `Assets/ui/edge_mark/render.sh`.
 | Boulder Run | the boulder | only to whoever it hunts, only off screen | none (being hunted brings it in) | none | burst: taken |
 | Hot Potato | the bomb | to all but its holder, only off screen (the mark over the bomb shows it in view) | each pass | none (its moment is felt, never read) | went off: taken |
 | Treasure hunt | nothing: finding the mounds is the event (the user, 2026-12-10) | | | | |
+| A rest's pod (`PodController`) | its door (the EXTRACT card's chest, green) and its lever (the KEEP GOING card's flag, pink) | while the choice is open and the player stands free, from any distance; each folds into its own prompt as that shows; the lever's only on screen (`IsPinnable = false`: it would pin on top of the door's) | none | none | sat in: the door's taken; sent back: the lever's taken; the other gone |
+- **The pod's marks** (2026-12-14, the user: players who did not find the prompts thought the rest was a bug): the
+  same picture and colour on the card at the top and over the pod say which card is chosen where, so the cards stay
+  read, never pressed. An ended mark plays its end whole even when what ended it also unwants it (`place`), or a pod
+  sat in folded its door's mark away under its "taken" flash. Played in the Game place (both marks over their spots,
+  the door's pinned off screen); its phone layout is unchecked.
 - **Not checked yet**: the phone's layout against the box (its columns are measured on a PC only), a mark behind the
   camera in a playtest (the story and the maths only), the Gem Zombie, and the events' rules past the totem, drill and
   siege starting without an error (the meteor, crusher, boulder and potato marks are unplayed; the `Height` fix is
@@ -1329,11 +1374,19 @@ Bench `tools/uimatt/Loading.story.luau`.
   aside while any screen, pad, invite or loading screen is up (`SetBlocked`). The receipt is for what the player is
   owed.
 - **The reference's size, measured, not the sibling's**: SAMM's prompt is 392 x 97, right edge 38 px in on 1080; ours
-  is 392 x 100 there, one line shrinking to fit before the X, a 72 px head with a green online dot, the X inside the
-  top right corner ("the 'x' should be inside the ui").
+  is 392 x 112 there (100 until its header stamp needed room over the line), one line shrinking to fit before the X, a
+  72 px head with a green online dot, the X inside the top right corner ("the 'x' should be inside the ui").
 - **An offer that is not always there gets taken**: it goes after 8 s (`Toast.LAPSE_SECONDS`), its time draining along
   its bottom (gold, warming to pink over the last 3 s). Running out is not a turn-down: the server is not told.
-- **A bar under a button stands clear of the button's brackets open under the hand**, not of the button.
+- **A toast's buttons wear no brackets, and its time drains along the card's own foot** (the user, 2026-12-14): the
+  bar runs inside the card's edge from side to side, its ends rounded as the face's corners, so it never reads as a
+  line joining the card's corner brackets, and a button's brackets never lie on the words over it. Its header word
+  (SURPRISE GIFT, NEW TITLE) is a header stamp (`UI/Stamp`, `IsHeader`) on the middle of the top edge, landing with
+  the card, never a flat tag over the top-left corner's bracket. On the title toast, +N MORE stands on WEAR's foot
+  line.
+- **A `UITextSizeConstraint`'s sizes are screen px, after every UIScale**: the line's `MinTextSize` 16 under a phone's
+  0.33 page drew it three times its 20 px box, cut off and over INVITE. A line that shrinks to fit is `TextScaled` in
+  a box its height, with no constraint of its own.
 - **An X is the one already in the UI** (`HudController/Squad`'s `closeButton`: pink slab, two thin bars turning a
   quarter under the hand). Look in the tree and its history before drawing a control that exists.
 - **Name one friend** (`ExperienceInviteOptions.InviteUser`): online now (`Player:GetFriendsOnline`) before the rest
@@ -1343,6 +1396,51 @@ Bench `tools/uimatt/Loading.story.luau`.
 - **A stamped reward on a small card**: the gem grows from nothing and the count stamps down from 1.7x in gold cooling
   to white, its own sound (`UI.InviteGift` `Stamp`) on the controller's clock. INVITE and X play only the universal
   button sounds.
+
+### Titles: words worn over the name (2026-12-13, rendered in rur, not playtested)
+
+The titles (Architecture.md, The lobby, Titles) after Survive a Million Monkeys' list. The words are the player's own
+flair, so they may be loud (a face of their own, ramps, glow, particles); the chrome round them stays his.
+
+- **One renderer for every place a title is drawn** (`UI/TitleText`): head tag, locker rows and the title over the
+  stage avatar's head, toast. A rarity says how much the words do: COMMON one flat colour, UNCOMMON a ramp that stands,
+  RARE a glow, EPIC a ramp that travels and a light through the letters, LEGENDARY a breathing glow and something in
+  the air, MYTHIC every letter its own (bobbing or stuttering). No two titles share a face and a ramp.
+- **A text glow is stacked strokes** (three, widest and faintest outside, the inner one toward white), each on a copy
+  whose text is clear: a stroke draws whatever its text's transparency (rur's text.md, measured on Studio). One wide
+  stroke read as a hard halo, a sticker's edge. UIShadow's Text mode is not on everywhere.
+- **A travelling ramp is a ColorSequence rebuilt each step** from the look's colours sampled round a loop (9 keys),
+  never a UIGradient's Offset slid past its ends (it clamps to the end colours).
+- **Blackletter is unreadable in capitals** (GrenzeGotisch's NECROMANCER read as noise): those looks are written in
+  title case. Judge every new face at its smallest size (the row's 30 px, the head tag's 40 drawn far off).
+- **A title moves only on a clock its owner writes while it is seen**: the head tag while near and drawn, the locker's
+  rows only while in the window, nothing on the Low tier; a clock that stands draws it still, so a story sets the
+  look at any moment.
+- **Long titles shrink to their box** (`TitleText.Width`, measured once a title and size), never wrap or clip.
+- **A list row whose Card colour is a source is drawn live** (`Components.Card` bakes only fixed fields): the rows keep
+  their rarity's colour fixed and say LOCKED by padlock and a dimmed title, so they are baked.
+- **The locker's TITLES has no WEAR foot and no preview card** (the user, 2026-12-13): a row pressed wears its title,
+  the title worn shows over the avatar's head on the stage (never one not owned, not even to look at), and the rows rise a quarter of a card's rise under the hand (a
+  card's took a row four cards wide out of the window). Its rows grow in as every list does, a wave from the first row
+  in the window, so a filter changed far down never shows rows waiting shrunk.
+- **A title's size is its rarity's, never its font's or its length's** (`TitleText.DrawnSize`): every title's letters are
+  drawn one height for its rarity (Common 0.82 to Mythic 1.2 of an Epic's), and a long one shrinks to a width cap, both
+  from its measured ink (`UI/TitleInk`, generated by `tools/uimatt/title_ink.py` off `TitleInk.story.luau`: run it after
+  adding a title or changing one's font or words). QUARTERMASTER (a long, wide Epic) read bigger than Warlord (a short
+  blackletter Legendary) when each was drawn at the caller's size (2026-12-13).
+- **A title is drawn the same everywhere, the shop's chips too** (`ShopController/Parts.TitlePair`: the title on an ink
+  plate in its rarity's edge, then TITLE quiet), never its name in plain words.
+- **A sparkle is the Gems counter's twinkle** (`UI/Twinkle`: a white cross whose arms taper at both ends and thin as
+  they shorten), never a sparkle of a title's own.
+- **Nothing a title draws ends in one frame**: every particle fades in and out with no speed at either end, and stays
+  within `TitleText.REACH` (0.4 of the text size) of the word's box, so a holder leaving that room never cuts one off;
+  a title that stops moving (a head tag the camera leaves, `IsAnimated` false) fades its light and particles out over
+  `LIVE_FADE` on the UI's clock. Warlord's embers vanished in a frame at 40 studs before this (2026-12-13).
+- **A card laid out for N chips does not take N + 1** (the Shark Launcher's three end level with its price): the title
+  went on its tag row instead.
+- Stories: `tools/uimatt/Titles.story.luau` (every title, All / Big / Still / Stop), `TitlesLocker` (the locker's section
+  alone, the head's title left of it; the classes screen's story waits offline in OUTFITS' requires), `TitleToast`, `HeadTag` (Title, TitleOff).
+  Renders in `Assets/ui/titles/preview/`.
 
 ### Superseded here
 
@@ -6590,7 +6688,7 @@ does, ending on a pose that plays on. The same beats play in the SHOP theatre's 
   effects modules and numbers), `Hero`, `Zombies`, `Keys` (keyed motion on a cubic), `Flight`, and the scene data
   (`<Class>.luau` for the card, `<Class>Case.luau` for the theatre). `Parts.SHOWS` lists the bundles with one.
 - **Live in the card** (`Parts.GAME_LOOKS.Hero = "Show"`): a ViewportFrame over the card's face, the player's own
-  avatar wearing the class's pieces, the lobby's zombie rigs and clips. A viewport draws no particles, Beams or lights
+  avatar wearing the class's pieces, the lobby's monster rigs and clip sets (the mummies' since 2026-12-14). A viewport draws no particles, Beams or lights
   but does draw parts, so the card draws every part an effect has: a `Silent` stand-in timing the effects' callbacks
   with each kind's exported part code (the Minotaur's), or for a class whose look is mostly parts fresh copies of its
   own effects modules pointed at the viewport (`LichCard`, `GargoyleCard`, `BogCard`, `WitchCard`: `SetWorld`,
@@ -6632,7 +6730,7 @@ Settled over the Minotaur's eight rounds and the Lich's, Gargoyle's, Mandrake's 
 12-09).
 
 **The game's own pieces, measured**
-- The game's effects modules and kits, the match's zombie rigs and clips, its ragdoll, blasts and corpse numbers, its
+- The game's effects modules and kits, the match's monster rigs and clip sets, its ragdoll, blasts and corpse numbers, its
   abilities' numbers, the boss scenes' camera path and shakes. Every piece written fresh came back.
 - **Measure frame by frame before showing** ("it's like you didn't even measure"): the probe logs each zombie's root,
   state and flash, the hero's parts, the weapon against the body, every summon's prey and blows. What it may still
@@ -6643,7 +6741,8 @@ Settled over the Minotaur's eight rounds and the Lich's, Gargoyle's, Mandrake's 
   (`BoulderCore.Blow` printed in lune).
 
 **Zombies: no zombie ever stands waiting** ("most of the zombies stay still and wait to be killed, I don't like that")
-- They face their own +Z, drop in near where they will stand as match spawns do (walked in from off the floor's
+- They face their own +Z, come in near where they will stand as match spawns do (up out of the floor on their Spawn
+  clip since 2026-12-14, started early so they stand when the old drop landed; walked in from off the floor's
   picture they read as floating), are thrown and tumble about their middle, and every one dies to some move.
 - A body chases the hero from where it lands (`Zombies.Chase`: to `near`, a creep into reach, swings on its own beat,
   its goal kept on where the hero is now) on a velocity eased toward its goal, its walk clip at its speed over its

@@ -1584,6 +1584,12 @@ through `execute_luau` on the Server.
   `BroodThread` to the spinnerets.
 - **Her young** (`Spiderling`) are their own rig with their own clips and no IK (Models.md section 16,
   `spiderling_clips.py`): a Walk whose feet are solved to the body's speed, a Bite landing at `ATTACK_CLIP_IMPACT`.
+  The game's rig has 16 of its 23 bones since 2026-12-13 (the lean painted one: no clip keys a `Tarsus`, and the
+  shell's 0.13 studs on the belly went with `Shell`; its four clips went up again without those tracks). The egg's
+  has 16 of 18: `Sac` held no skin, so the whole egg's sway is in each plate's own curves under `Root`, and the yolk
+  is still. **Its Idle was made again from a law of time, never edited**: `build_egg.moves(t, at)` gives each bone's
+  rigid move, the flat rig's `idle` keys from it, and `pixel/young/young.py` keys the cut rig from the same law
+  (Textures.md, "The young leaned for their paint").
 - **The Intro**: its shots (`BossesCore.INTRO_SHOTS.Spider`, framed with `intro_cam.py`) and beats
   (`BossIntroController`'s `SPIDER`): thread, touchdowns, sharpening sparks where the blades meet each frame, the
   coil, the screech (jolt, flash, the core flushed, a glint on each raised blade), the slam, the snap. Open: its
@@ -1608,8 +1614,7 @@ one player).
 
 Six clips of an R6 movement kit (run, land, fall, jump, crouch walk, idle) read out as body measures with a lune
 script, kept with the tools in `Assets/animations/R6Reference/` (its README has the commands). **Studied, not copied:
-no pose or timing of theirs is in our clips.** Roblox's own old R6 clips (run 180426354, fall 180436148, jump
-125750702) keep the torso within 3 degrees of upright and act with the limbs alone: not the look to match.
+no pose or timing of theirs is in our clips.**
 
 | Clip | Torso | Legs | Arms | Head |
 | --- | --- | --- | --- | --- |
@@ -2851,3 +2856,275 @@ down before any clip is authored; `rig.json` holds the same four poses the build
   starting again each knock; the beat drifts off even by a slow wander (three waves that never line up), as do a sway,
   a twist and the float's bob. Checked by a plot of the lid, roll and height a frame (`Assets/effects/chest/preview.sh
   trace`, its TRACE lines).
+
+## 55. The mummies' clips: nine sets on the R6 body, as controls, with slides (2026-12-13/14, four takes, the fourth "Good"; uploaded and in the game, Models.md 101)
+
+`Assets/models/Enemies/Mummy/`: asked for as "the animations for the mummies ... r6 and have their own style just as
+our references. Make sure its the most satisfying and juicier it can be." Section 20's way of moving, on the enemy rig:
+the torso acts (it drops, leans, twists, is carried ahead), a leg slides up into it for a knee, the two sides never
+mirror. So **these clips slide bones as well as turn them**: a set is its own body's (a unit is R6's stud times the
+body's size, read off the rig), and a heavy's set is the same file baked at 1.5.
+
+**Round 5 (2026-12-14, filmed, in Blockbench; uploaded after round 6 and built into the Game, Lobby and AFK places, not played in Studio): every clip the mummies' code already asked for.** The
+Falcon's flight, hover, Dive, Stun and TakeOff and a Spawn that goes up; the Guard's Charge, Run and Skid; the Priest's
+Cast with its throw at 0.9; the Colossus's Stomp; the Fossil Guard's own set at its 2x. Films in `preview/anim_<type>.mp4`
+and `preview/falcon_flight.mp4`. The Falcon's `Attack` left its set (no data plays it). Only the clips that changed went up again
+(the live copies downloaded and compared key by key first: the Falcon's Dive, Idle, Spawn and Walk, the Priest's Cast;
+the old ids in `fbx/ids_replaced.json`), each read back identical. Still to do: its rest pose as the flying one (a mesh
+rebuilt, its clips baked against the new rest).
+
+**Round 6, the user: "the legs go too much inside the torso ... move them forward, just like the r6 references"; "the
+staff just goes through the arm ... he launches it like a javelin, but it's a staff, he should use it like a mage"; "the
+dive of the falcon is like horizontally instead of diving full head on".**
+- **A raised knee is the leg LIFTED, upright, with its top carried ahead of the hip: never sunk into the torso, never
+  swung out ahead.** The Stomp's foot was a planted point lifted 1.5 (the leg slid 1.47 up into the stone); then a hung
+  leg swung 64 ahead ("extending the leg forward instead of rising it up"). It is lifted 0.8 up its length with its top
+  carried 0.8 ahead and turned only 12 (`pose_still.py` compared three tops from four sides first), so it rises in
+  front of the torso with the foot under the knee. A clip's sheet can miss its top: `peek` puts that moment on it. Read it as legs.py's `along` before looking (the reference walk 0.51, run 0.77,
+  idle 0.1): the kit's "slid" counts the top carried ahead too and does not tell. The same on the Falcon's tucks.
+- **A held type's arm rests already turned** (the Priest's is pitched about 50 ahead round its staff): `ra_p` -100 put
+  it straight up with the upright staff running through it. A staff is checked against the arms by points sampled
+  ALONG it (its vertices are only at its ends: a pole through an arm hit none). The Cast is a mage's: lifted before it,
+  driven ahead crystal first, never swung.
+- **The dive's pitch is the code's, along its real path** (`mummyMoves.Tilt`): the server carries it level at one
+  pace while its height falls as `1 - s^2`, so the old fixed 72 left the head above level all the way down. It is
+  aimed down the line to its mark now (40 to 75 under level), its corkscrew done by 0.8 of the way, its talons swung
+  under it from 0.82 (the clip throws the legs ahead and flares the wings there). `falcon_flight.py` mirrors it.
+
+### Before authoring an R6 enemy's clips: the order that would have saved three takes
+
+The user liked "the personality of each one" at the first showing and sent the motion back three times. Every fault
+was one of these, and each has a number to read before a film is made:
+
+1. **Read the reference's numbers first, on our body** (`Assets/animations/R6Reference/legs.py`, section 56's table):
+   the legs' swing, how far their tops leave the hips, the torso's lean and how far it sits BACK. Write the walk's
+   legs with `mummy_clips.stride` from those, never by aiming a leg from its foot at its hip.
+2. **Give each type one idea** (the table below) and keep it through every clip; that part was accepted as shown.
+3. **A curve passes through its keys** (`K`): no stretch eases from rest to rest unless a stop is meant. An ease of
+   its own is for a fall or a throw. A loop's keys are `K(..., True)`.
+4. **No two parts of a body on one number.** A blow's chest, each arm and the head read the same curve on their own
+   clocks (`together`), arriving as one on the blow; `SMOOTH` gives the rest of the overlap. Name what must stay
+   sharp in `raw` (a bird's head), and leave a thing with no joints unsmoothed.
+5. **Every rule is continuous**: a floor rule, a clamp, a landing's dip is a `max` or a `kick`, never an `if` on a
+   threshold or an `exp` that starts in a frame.
+6. **Read `measure` before looking**: the sharpest change of speed a frame (a walk under about 0.2 units, a blow's
+   landing under 1), under the floor (0 on a walk), "A LEG OUT OF THE TORSO" on a blow or a fold, the blow's time.
+7. **Check what is held against what is behind it** (a lid against the legs: `Body.lid_depth`), and a fist or a staff
+   against the floor.
+8. **Then film, and film it beside the reference** (`arczi_vs.py`); load it into the open Blockbench (below) and say
+   what was judged from sheets only.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=<1..5|embalmer|cat|croc|ushabti|guard|priest|falcon|colossus|fossil> python3 mummy_clips.py [measure] [sheet] [film] [bb] [game] [only=Walk,Attack]
+python3 falcon_flight.py [stills [window=a,b]]   # the Falcon as the game draws it: inside mummyMoves.Tilt, at flightLift's height
+MUMMY_DESIGN=<type> python3 pose_still.py out.png '{"la_o": 90}' ...   # poses from controls, four sides: which way a control turns
+lune run clips_to_rbxm.luau clips/<Set>.json     # clips/<Set>/<Clip>.rbxm: KeyframeSequences, 60 keys a second
+# after mummy.py writes a .bbmodel new, run `bb` again: the generator writes the file without its animations
+```
+
+| Set (`AnimationSet`) | Clips (blow at) | Its one idea |
+| --- | --- | --- |
+| `Mummy` (the five looks) | Idle, Walk, Attack (0.6), Spawn | lurches onto its left leg and drags the right; one arm reaching, one dead; an overhand chop out to the side and down |
+| `MummyEmbalmer` | Idle, Walk, Attack (0.6), Wrap, Spawn | hands always winding in front; the mask looks about in snaps; a backhand lash; `Wrap` is its loop over a fallen body |
+| `MummyCat` | Idle, Walk, Attack (0.6), Spawn | low and bounding, head up against a 42 degree lean; a pounce off the floor, both paws raking across |
+| `MummyCroc` | Idle, Walk, Slam (1.0), Spawn | wide and heavy, head locked; both fists out to the sides, over, and down, each under its shoulder; a roar on waking |
+| `MummyUshabti` | Idle, Walk, Fuse (1.2), Spawn | a statue has no joints: it walks by rocking edge to edge of its base (`legs_rigid`, `floor`); the Fuse prises its arms and head off the body |
+| `MummyGuard` | Idle, Walk, Attack (0.6), Spawn, Charge (0.6), Run, Skid | the lid is authored (`sh_t`, `sh_r`) and the arms solved onto its grips; the bash is the whole body behind it; the charge a bull's: down behind the lid, the back foot pawing at 0.3 (where `mummyMoves` kicks the dirt), its end the Run's first steps; the Skid braces, thumps the lid down, slumps on it heaving and looks back over its shoulder for who it missed |
+| `MummyPriest` | Idle, Walk, Cast (0.9), Spawn | the staff stays upright whatever the arm does (`st_r` is in the torso's frame) and its foot on the floor (`st_ground`); the Cast hauls it overhead with the free hand open on the other side, whips it over at 0.9 (the orb let go), points at the mark while the head follows the orb's arc, and closes a fist as it lands (1.8) |
+| `MummyFalcon` | Idle (a hover), Walk (its flight), Dive (1.2), Stun (loop), TakeOff, Spawn | its arms are wings that never stop beating (`wing`, `_tw` below); the game tilts and lifts it (`mummyMoves.Tilt`, `flightLift`), so it is judged in `falcon_flight.py`, never on its sheets alone |
+| `MummyColossus` | Idle, Walk, Slam (1.2), Spawn, Stomp (0.6) | stone moves late and stops hard: each footfall rings through it (`decay`); the Stomp a sumo's, the knee hauled up 1.5 over the standing leg |
+| `MummyFossil` | Idle, Walk, Attack (0.6), Spawn | a raptor of sandstone: hunched, arms held up, the head kept level and still while the body moves under it, turned in snaps (`raw`), the tail swung by the hips; a lunging bite; a screech on rising |
+
+- **`anim_kit.py`**: a clip is a function of time returning CONTROLS (its docstring lists them); `Body.pose` turns
+  them into each bone's turn and slide, `bake` runs springs and the floor rules, `measure` prints what to read first.
+- **A wing is an arm turned about its own length** (`la_tw`, `ra_tw`, 2026-12-14: applied before the arm's other turns,
+  so the feathers lie flat behind it at any height; `la_p` twists only a level arm). The Falcon's beat (`wing`): down
+  60% of it, the arm hanging at the top, pressed flat (`_tw` about -78) going down and edge on (about -25) going up,
+  swept forward near the foot, the right 0.035 behind, four beats of four sizes a loop, the body up a tenth after each
+  foot (Animations.md 46). Its spread display is `_o` 132, `_tw` -20 (a V of fanned gold); `_o` 158 read as hands up.
+- **A clip the game tilts is filmed tilted**: the Falcon's Stun and TakeOff first looked right on their sheets and were
+  wrong in the air (the server lifts it from the stun's last frame, so the push-off must be done by 0.3 s).
+- **Hung legs for a clip that runs into a run** (the Guard's Charge and Skid): `mix` cannot blend a planted foot
+  (`lf`) into a hung leg, so those clips hang theirs throughout (`guard_hung`, the tops sat 0.3 back as standing legs
+  are, or they stand 0.76 into the lid and push it off the hands).
+- **A planted foot is a point on the floor** (`lf`, `rf`, for idles, blows and spawns; a walk's legs are `stride`,
+  section 56): the leg stands from it, leaning only half of the way to the hip (`stand`), and on the edge of its sole.
+- **A leg slid up into a torso that leans another way comes out of its back.** First sheets had every deep fold (a
+  slam, a crawl out of the sand) with a leg standing through the spine. `over` carries the hips ahead until standing
+  legs lie along the lean; `measure` prints "A LEG OUT OF THE TORSO" (not for a Walk, whose legs leave the hips on purpose).
+- **A held type's turn is applied to the mesh as held** (the game's bones rest at identity): `Body.model` carries the
+  rest faces by `turn x held`, never mummy.py's `rig` (`held x turn`), which is right only for arms that hang.
+- **Blockbench's keys from a matrix** (`bb_keys`): the turn in Blockbench's axes (x and z flipped) is `Rz Ry Rx`, the
+  rotation key is (-x, -y, z) of it in degrees, the position key (-x, y, z) in pixels. Checked in the open Blockbench:
+  fifteen points of five clips, Guard's lid and Priest's staff among them, land where `Body.world` puts them to 0.01.
+- **Round 2, the user: "some steps read as a snap ... the mummy in a frame goes a little underground in a snap. Most
+  of the animations are robotic, they need to be smoother (I'm not talking about the snaps on purpose ...), the
+  smoothness of the 'coming back' ... the slam of the mummycroc that it moves the arms like linearly ... the legs of
+  the mummy guard are getting through the shield."** Each had a cause in the kit, none in a clip's idea:
+  - **Every key was a stop.** `K` eased each stretch from rest to rest, so a move of four keys was four moves. It is
+    now one curve through its keys (a stretch with no ease of its own is carried through at its neighbours' speed,
+    never past a key; `K(..., True)` joins a loop to itself); an ease is kept for what is meant (a fall, a throw).
+  - **A whole body on one number moves as one piece.** The slams drove torso, both arms and head off a single `up`:
+    lockstep. Each part now reads the same curve on its own clock (`together`: the chest first, one fist, the other,
+    the head last on the way up, as one on the blow), and every control runs through `SMOOTH`, a spring a part with
+    part of its lateness given back, so arms and head trail and overshoot a little and a blow still lands on time.
+    `raw` names what stays as written (the Falcon's head); the Exploding statue is left whole (`smooth=False`).
+  - **`draw` was `x^0.8`**: off at full speed, then a dead top ("linearly"). It starts from rest and slows to its top.
+  - **A swung foot left the floor from standing and its lift had no slope limit** (`sin^0.7`): `step` now leaves and
+    meets the floor at the floor's speed and rises from nothing. A landing's dip was an `exp` from one frame to the
+    next; it is `kick` (there in a few hundredths, never in a frame).
+  - **The frame underground**: the rule standing a leaning leg on the edge of its sole was switched off the frame the
+    foot left the floor. Rules like it are continuous (a `max`), never an `if`.
+  - **The Guard's lid at rest leans its foot in to 0.3 from the shins**: its Walk and Attack carry it top back, the
+    strides are shorter, and `bake` moves it ahead of any leg that would pass through it (`Body.lid_depth`).
+  - `measure` prints the sharpest change of speed a frame and when: a snap is a spike there (walks now 0.03 to 0.16
+    units, a blow's landing about 0.8). A fist that reaches the floor rides up its shoulder instead of going in.
+- **Round 3, the user: "the legs are a little back of the body, from the r6 references animations I see the legs
+  more like forward on run / walk."** Measured both: the front foot of the reference run reaches 1.24 units ahead of
+  the torso's middle (0.99 in its crouched walk); ours reached 0.2 to 0.5, because the lean and the hips' carry put
+  the torso ahead of a stride laid evenly round the Root. Every walk's `step` now reaches further ahead than behind
+  (front foot 0.6 to 0.9 ahead of the torso's middle). It was still not it: a longer stride of legs aimed at the
+  hip is the same wrong leg. Section 56 is what the legs needed, and replaced `step` in every walk.
+- **Into the user's open Blockbench:** `loadModelFile({path, content, name})` through the MCP's `risky_eval` for each
+  `.bbmodel`, then Animate mode and a clip selected; to load a new take, close each of those tabs that is `saved`
+  (`await project.close(true)`) and load it again, skipping any the user has changed. The MCP's tools drop out and
+  come back between calls: fetch `risky_eval` again with ToolSearch.
+- **In the game** (2026-12-14, Models.md 101): each set under `Animations.Enemies.<Set>`, named by
+  `TEnemy.AnimationSet`. A blow not at 0.6 says `ClipImpact` (the Croc's Slam 1.0, the statue's Fuse 1.2, the Priest's
+  Cast 0.9, the Falcon's Dive 1.2, the Colossus's Slam 1.2). The Spawn clip is the arrival (`TEnemy.RiseSeconds`, its
+  length: the server holds the body that long and the client plays it in place of the drop and fade). The Embalmer's
+  `Wrap` loops for its wind-up. **Still open**: the Colossus's slow walk reads as "stops" to `measure`, left as its
+  character; its headcloth's wing touches its shoulder at one key of the Walk (Models.md 99).
+
+## 56. How an R6 walk's LEGS move: hung ahead of the hip, straight, the back one trailing far (the arczi clips, 2026-12-14; the mummies' walks rebuilt on it, "Good")
+
+The user, of section 55's third take: "Still the legs are pretty strange compared to the good animations
+(`Assets/animations/R6Reference/arczi/preview/vs_colossus.mp4`). Study them thoroughly." The clips are
+`R6Reference/arczi/` (`walk_v1`, `walk_v2`, `run_v1`, `run_v2`, `idle`; `arczi_dump.luau`, `arczi_film.world` puts one
+on any of our bodies). Read as section 20 says, in the world, each leg as: its swing, its toe, how far its top is
+from the hip along its own length and ahead of the hip in the torso's frame, and where its sole is.
+
+| | walk_v1 (1.1 s) | run_v1 (0.6 s) | idle | ours before |
+| --- | --- | --- | --- | --- |
+| Leg ahead as it lands / behind as it leaves | 25 / 43, 49 leaving | 35 / 92, 100 kicked up | 4 to 6 | whatever aimed it at the hip |
+| Its top ahead of the hip: landing, trailing, carried through | +0.5, -0.4, +0.65 | +0.76, -0.35, +0.85 | +0.2 to +0.35 | 0, always |
+| Slid along its length: trailing, in the swing | -0.28 (pulled OUT), +0.5 | -0.38, +0.77 | +0.1 | only ever up |
+| Toe out, leg out to the side | 1 to 4, 0 | 2, 0 | 1 to 3, 2 to 3 | toes 6 to 22 out |
+| Sole against the floor | -0.16 to +0.17 | lifted 1.0 behind | -0.06 | on it |
+| Torso: lean, drop, carried, twist, roll | 6 to 11, 0.09 to 0.16, 0.1 to 0.19 BACK, 7 each way, 1 | 22 to 27, 0.16 to 0.31, 0.2 back, 20, 3 | 4 to 7, 0.1, 0.1 to 0.15 back | leaned and carried AHEAD |
+
+- **A leg is not aimed from its foot at its hip.** It hangs from a point that travels: ahead of the hip as it lands and
+  as it is carried through, behind it as it trails. That is why the legs read "forward": the torso sits back over them.
+  Aiming the leg at the hip (sections 55's first three takes) puts every leg under or behind the body.
+- **The back leg goes much further than the front one**, and is pulled a little out of its hip as it trails; the knee
+  is the slide UP in the swing, with the top carried ahead.
+- **Legs stay in the body's fore-and-aft plane.** No toe-out, no splay, on a walk (a dragged foot is the one exception
+  kept: the Mummy's right).
+- **As built:** `mummy_clips.stride` writes a walk's leg from those numbers (`front`, `back`, `kick`, `reach`, `trail`,
+  `carry`, `lift`, `pull`), each type its own; `anim_kit`'s hung leg takes `ll_z` / `ll_x` (its top off the hip) and
+  never goes into the floor. A PLANTED leg (idles, blows) now `stand`s: it leans only half of the way to the hip, so
+  the torso sinks and travels over a leg that stays nearly where it stood (at most 0.7 from the hip, 0.3 pulled out).
+  The Colossus's walk measured on the same table: swing -24 to +37, top +0.47 to -0.45, slid -0.26 to +0.42, toe 0.
+- **Check:** `MUMMY_DESIGN=<type> python3 legs.py` prints the reference on that body and `legs.py ours [Walk]` ours on
+  the same columns; `MUMMY_DESIGN=colossus python3 arczi_vs.py` films the two side by side. Accepted ("Good", 2026-12-14).
+- **Still ours to decide per type:** how much of the reference's stride a type gets (a statue's is short), and a blow's
+  stepping leg, which now stands while the hips pass it (its top shows 0.7 off the hip in the Mummy's and the Guard's).
+
+## 57. The drop pod's player clips: an R6 body whose root is held on the pod and whose Torso does all the travel (2026-12-14, filmed offline on a stand-in, uploaded; the first take sent back, the second not judged yet)
+
+Asked for as "change the helicopter in-game for the drop pod ... each player can have different random poses ... the
+poses should look cool and make the players 'aura farm', just like in samm ... make the new animations of going in,
+going out". Fourteen clips for a player's R6 character in the drop pod (Models.md 100), in `Assets/animations/Pod/`.
+
+```sh
+cd Assets/animations/Pod
+python3 pod_clips.py measure [Clip ...]   # read first: sharpest change of speed a frame, what the body is in, the seams, the joints
+python3 film.py poses [stills]            # preview/poses.png (the six, the lobby's view), poses_wide.png, poses_side.png, poses.mp4
+python3 film.py moves                     # preview/moves.mp4: GetIn, Seat, Launch, Ride, Impact, Seat, GetOut, front and side
+python3 film.py walks                     # preview/getout_getin_sides.mp4: both walks from the side, three quarters and above, then at half speed
+python3 film.py look <Clip>[@seconds]     # one moment from the front, three quarters and the side
+python3 film.py sheet <Clip> [n]          # n moments of a clip, front over side
+python3 pod_clips.py json && lune run clips_to_rbxm.luau   # clips/<Clip>.rbxm: KeyframeSequences, 60 keys a second, Action
+python3 upload.py [--go]                  # ids.json (permanent: a changed clip needs its name taken out first)
+python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.luau (ids, seconds, loops, events, POSES, OUTS)
+```
+
+- **The contract**: the HumanoidRootPart never moves. It is held at the pod's seat root, `CFrame.new(0, 3.5, -0.4)` in
+  the pod Model's frame (the door toward -Z), facing out of the door; every clip carries the Torso from there (the
+  RootJoint's Transform), 6 studs out to the ramp's foot for GetIn and GetOut. So a body is put in a pod by standing
+  its root on the pod and playing a clip, and one clip serves the lobby's real characters and the match's copies.
+- **The kit** (`pod_kit.py`): a clip is a function of time returning controls in body words (a point is P(x, y, f),
+  f studs out toward the door; a limb is a direction (out, up, fwd) and a slide off its joint, R6's elbow and knee; a
+  hand or a foot can be PUT at a point and its limb is solved to it). `K` is one curve through its keys. Legs keep to
+  the root's frame turned by the torso's yaw only, so a torso that leans back does not lift sat legs. `settle` turns
+  put hands and feet into numbers, so clips seam by `mix` (a one-shot's ends are carried into the clip it joins:
+  every seam reads 0.0000 off). `ground` slides a leg up by however much its sole's lowest corner is under the floor
+  it is over (the cabin 0.8, the ramp's slope, the ground 0): a `max`, never a switch.
+- **A limb pointing ahead shows its front to the sky** (`limb_turn`): a direction alone leaves the turn about the
+  limb's length open, and a sat leg must show its shin up as a hip turned 90 degrees does.
+- **`measure` knows the pod**: the seat's pieces, the pack, the step, the walls (they lean in), the ceiling and each
+  floor as boxes from `drop_pod.py`'s numbers, and the body's own head and torso. Read at first run: arms through the
+  walls in GetIn's turn (flung out a whole stud in a cabin 5.2 wide), folded arms in the arm rests, hands behind the
+  head in the pack, a hand put so near its shoulder that the arm flipped (the Impact, 124 degrees in a frame: a hand
+  put somewhere needs its shoulder kept over half a stud from it).
+- **The joints are the engine's own**: `transforms` writes each Transform as `C0^-1 * Part0^-1 * Part1 * C1` and
+  `parts_from` builds the parts back (0.00002 off); and in Studio (Edit, an unparented rig from
+  `CreateHumanoidModelFromDescription`, nothing added to the place) the rig's own C0 and C1 with the baked numbers put
+  GetIn's first key standing upright at the ramp's foot facing into the pod with its right arm on its right, and
+  Seat's on the cushion facing out with its legs ahead.
+
+| Clip | Seconds | Its idea | Events |
+| --- | --- | --- | --- |
+| `GetIn` | 3.26 | from the ramp's foot facing in: two strolled steps up the ramp at the reference's cadence, round on the spot over the next two (a pivot on the planted foot), the hips back and down into the seat, legs up one after the other, hands to the grips, a breath out | Step1 0.49, Step2 1.04, Step3 1.59, Step4 2.14, Sit 2.86, Grip 2.94 |
+| `Seat` | 4 loop | hands on the grips, legs together on the cushion, breathing, a look each way, a shift in the seat | |
+| `GetOut` | 2.85 | a breath, the weight ahead over the knees, hands off the grips one after the other, feet down in front of the step, up; three placements down the ramp (right, left past it, right beside it at the foot) with the reference's legs, twist and arm swing; the hips settle back over the feet | Rise 0.5, Step1 1.45, Step2 2, Land 2.55 |
+| `Ride` | 0.8 loop | pressed back and juddering: every part on its own whole number of waves over the loop (5 to 15), so nothing moves as one and it joins itself | |
+| `Impact` | 0.7 | from Ride: the hips squashed, the chest thrown at the grips, the head whipping down after it (48 degrees, 0.08 s late), the legs kicked up one after the other, back into Seat | Hit 0 |
+| `Launch` | 1 | from Seat: a beat of float (0.45 off the cushion, legs and head drifting up on their own clocks, the hands holding), slammed back, into Ride | Float 0.12, Slam 0.6 |
+| `PoseBoss` | 6 loop | sat back, arms folded, a leg thrown over the other, chin down; a slow look up at the lens | |
+| `PoseLounge` | 6 loop | slouched across the seat, a leg over an arm rest, an arm along the other, the head rolling back | |
+| `PoseLean` | 5.5 loop | on the seat's edge over its knees, feet planted wide on the floor, arms down between them, head up; cracks its neck | |
+| `PoseKick` | 6 loop | leaned right back, hands laced on the belly (a hand drums), legs out and crossed | |
+| `PoseDoor` | 5.5 loop | up out of the seat, a foot on the step and one at the door, a hand high on the door's post, hanging out and looking round | |
+| `PoseEdge` | 6 loop | sat on the cabin floor's edge, legs down the ramp, back on one hand, the other on a thigh | |
+| `PoseDoorOut`, `PoseEdgeOut` | 0.5 | those two are out of the seat (1.9 and 3 studs): a hop back into Seat, where an Animator's fade would slide the body | Sit 0.4 |
+
+- **The first take was sent back** (2026-12-14): "PoseKick has the arms too disconnected upwards from where the
+  shoulders should be"; "the getout and getin animation are too fast and not cool enough, the player seems in a
+  rush, he is extracting peacefully, he should be chill and cool just like the run / walk animations ... the
+  animations that you did don't even move the legs / arms or the whole body how it should and how the saved
+  animations references do". What it was: GetIn 1.4 s and GetOut 1.2 s of hand-keyed running hops, and two arms
+  stood straight up beside the head.
+- **A walk in a clip is the reference's walk, solved** (`pod_clips.Walk`): each leg is section 56's table by its
+  place in the cycle (swing, its top ahead of the hip, slid along itself: `REF_*`, at the reference's 1.1 s a cycle),
+  scaled by a gait that grows from a stand and closes to one; the hips are not keyed but carried over whichever
+  foot bears the weight (the two stance weights add to 1 and cross over 0.08 of a cycle), so a planted foot stays
+  put and a turn is a pivot on it; the hips' height is the weighted legs' need eased over 0.07 s, so a step up
+  the ramp is climbed, and a leg whose sole is under its floor takes it in its knee. `Walk.solve` finds the stride
+  that ends the walk where the contract says (GetOut 0.79 of the reference's stride, GetIn 0.52), and `straight`
+  starts it as far aside as it takes to end on the middle line. `swagger` is the body over the legs from the same
+  clip: 7 degrees of twist toward the landing leg, the head turned back against it, an arm 31 ahead and 11 behind
+  with its shoulder carried 0.36 with it, the left arm later and smaller than the right.
+- **Count the steps before picking the seconds.** 4.3 studs is two of the reference's strides: four placements made
+  them half size (mincing), three made them 0.79. A pivot of 180 degrees on two feet carries the hips about 1.3
+  studs back, so the walk in stops at 4.05 out and the turn brings the body to the seat.
+- **A raised arm on R6 reads as an arm come off**: its end stands over the shoulder beside the head. `measure`'s
+  solids do not see it; the number that does is the arm's top-face middle against the shoulder's top (0 hanging,
+  0.71 level, 1 straight up). PoseKick was 1.11 with 0.3 of slide outward, and is 0.36 folded onto the belly. Still
+  over 1: PoseBoss's folded arms (1.63, slid across the chest on purpose), Impact (1.45, a frame), GetOut (1.25,
+  hands on the grips as the chest comes ahead), PoseLounge (1.03), Launch (1.02); PoseDoor's arm is up on the post.
+- **Measured, second take** (the sharpest change of speed a frame): GetIn 0.070 and GetOut 0.063 studs (0.26 and
+  0.37 before); planted feet drift 0.02 to 0.09 studs a step walking out, 0.05 to 0.12 walking in and turning; soles
+  tip up to 0.36 through the ramp at toe and heel, as the reference's do on the flat (0.17 to 0.3). Cleared:
+  PoseLounge's leg in the wall, PoseDoor's foot in the pedestal. Left: an arm 0.2 to 0.4 into an arm rest's end
+  for under 0.5 s in the turn and in the first rise.
+- **Measured, the rest**: the loops under 0.01 studs but Ride (0.17, meant); Impact 0.12, Launch 0.06.
+- **Changed from the ask**: PoseDoor's hand is on the door's post at 5.8 up, not the doorway's head at 7.8 (a body on
+  the step cannot reach it: its shoulder is at 4.8 and an arm with its slide is 2.2). The seated poses keep their legs
+  together or crossed: the arm rests stand 1.05 from the middle, so sat legs cannot spread.
+- **Not done**: the films were read as frames every 0.1 to 0.2 s from the side, three quarters and above
+  (`film.py walks`, `preview/getout_getin_sides.mp4`), not watched at speed, and not played in the game; the biggest body (1.12) not drawn (a Transform's slide does not grow with the body, so the game must
+  place a bigger body's root itself); no avatar with accessories tried (a hat against the head rest, layered arms
+  folded); the squad's draw on leaving the pod is not in GetOut (it ends standing ready, arms down); the left wall
+  still holds the lever box, which no pose's arm checks against.

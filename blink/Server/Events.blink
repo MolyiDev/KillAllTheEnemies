@@ -3,7 +3,17 @@ import "../Types/DataId.blink"
 import "../Types/Player.blink"
 import "../Types/Vec.blink"
 
--- The run's events (Game/Server/Services/EventsService): a treasure body (TEnemy.Treasure) running from the party.
+-- The run's events (Game/Server/Services/EventsService): to everybody as it changes, and to a player who comes into a
+-- running match, the kinds whose assets a client holds (the kinds' Names): the one running and the one drawn to come
+-- next, so each is fetched well before it is seen (warmAssets.Events).
+event InPlay {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: string[]
+}
+
+-- A treasure body (TEnemy.Treasure) running from the party.
 
 -- To everybody, as it comes on and to a player who comes in while it runs (the body itself is shown to everyone):
 -- (enemy, dataId, game seconds left before it digs, what it carries for the party).

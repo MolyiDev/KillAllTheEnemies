@@ -28,6 +28,8 @@ TimeCore.IsPaused = false
 -- Held from the console: the whole match, or the enemies alone. They outlive a new run's Reset.
 TimeCore.IsManualPaused = false
 TimeCore.IsEnemiesManualPaused = false
+-- Held while the host has Roblox's menu open (PauseService), apart from the console's so neither lets go of the other.
+TimeCore.IsMenuPaused = false
 -- Held by a boss's intro (BossIntroService): stopped at once, since an ease would let a blow land, and no blow lands
 -- on a character until it lets go (CharacterService).
 TimeCore.IsCutscene = false
@@ -77,7 +79,8 @@ end
 
 -- Where the server's scale is headed: what it was asked for, unless a pause or a hold keeps it at 0.
 function TimeCore.GetTargetTimeScale(): number
-	return if TimeCore.IsManualPaused or TimeCore.IsCutscene then 0 else underlyingTimeScale * TimeCore.SlowScale
+	local isHeld = TimeCore.IsManualPaused or TimeCore.IsMenuPaused or TimeCore.IsCutscene
+	return if isHeld then 0 else underlyingTimeScale * TimeCore.SlowScale
 end
 
 function TimeCore.SetTimeScale(value: number)
@@ -87,6 +90,11 @@ end
 
 function TimeCore.SetManualPause(isPaused: boolean)
 	TimeCore.IsManualPaused = isPaused
+	TimeCore.TweenTimeScale(TimeCore.GetTargetTimeScale(), 0)
+end
+
+function TimeCore.SetMenuPause(isPaused: boolean)
+	TimeCore.IsMenuPaused = isPaused
 	TimeCore.TweenTimeScale(TimeCore.GetTargetTimeScale(), 0)
 end
 

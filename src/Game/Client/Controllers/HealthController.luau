@@ -36,6 +36,7 @@ local getPlayerFromCharacterEntity =
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkCharacters = Network.Server.Characters
 local ClientNetworkCharacters = Network.Client.Characters
@@ -216,7 +217,7 @@ HealthController.OnStart = function()
 		if isDown then HealthController.Upgrade() end
 	end)
 
-	RunService.PreRender:Connect(healthUpFx.Step)
+	RunService.PreRender:Connect(frameLabel("HealthController", healthUpFx.Step))
 end
 
 return Ignis.Register(HealthController)

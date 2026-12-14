@@ -239,6 +239,11 @@ export type TProfile = {
 	-- The lobby's surprise gift (InvitesService): whether a friend's join by an invite from its toast has paid it, and
 	-- how many times its toast was turned down. Nil until either.
 	InviteGift: TInviteGift?,
+	-- The titles (TitlesCore), by Name. Owned is worked out from the rest of the profile, never kept, except for one
+	-- given by hand (Granted: a console's, each true). Worn: the one over the name, nil for none. Seen: each owned one
+	-- the locker's TITLES has shown, true (an owned one not in it is NEW). Nil until the first wear or look, so adding
+	-- it needed no store wipe.
+	Titles: { Worn: string?, Seen: { [string]: boolean }?, Granted: { [string]: boolean }? }?,
 	-- The free rewards' steps claimed (FreeRewardsCore.STEPS' Keys, and Grand for the prize after them all), each true.
 	-- Nil until the first, so adding it needed no store wipe.
 	FreeRewards: { [string]: boolean }?,
@@ -280,6 +285,7 @@ export type TProfile = {
 		ShouldShowDamageNumbers: boolean?,
 		ShouldShowDebugInfo: boolean?,
 		ShouldShowHeadTags: boolean?,
+		ShouldShowRewardFlights: boolean?,
 		-- The player's key bindings (KeybindsCore), by list ("PC", "Gamepad") then EKeybinds name: only the actions
 		-- that differ from the defaults (0 is a slot left empty). Nil until the first, so adding it needed no store wipe.
 		Keybinds: { [string]: { [string]: TKeybind } }?,

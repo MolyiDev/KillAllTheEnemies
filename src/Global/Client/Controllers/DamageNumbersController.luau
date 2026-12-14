@@ -15,6 +15,7 @@ local WeaponController = require(script.Parent.WeaponController)
 local targetHits = require(script.Parent.Parent.Utils.targetHits)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local Camera = Workspace.CurrentCamera
@@ -24,6 +25,9 @@ local FONT = Font.new("rbxasset://fonts/families/Montserrat.json", Enum.FontWeig
 
 local Tune = table.freeze({
 	MAX_POPUPS = 48,
+	-- Below High the numbers are moved at most this often (a second), as the UI's gestures are (UiClock.SetRate):
+	-- every move writes their ScreenGui, which a phone lays out again each time (performance/phone).
+	LOW_STEP = 1 / 24,
 	-- New numbers a frame: a blast through a crowd shows the nearest few, and past that nobody could read which number
 	-- was whose.
 	MAX_OWN_SPAWNS_PER_FRAME = 10,
@@ -601,7 +605,14 @@ DamageNumbersController.OnStart = function()
 	screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 	refreshViewportScale()
 	Camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshViewportScale)
-	RunService.PreRender:Connect(update)
+	-- The time skipped is handed on whole, so a number rises and fades at its speed whatever the rate.
+	local skipped = 0
+	RunService.PreRender:Connect(frameLabel("DamageNumbersController", function(dt: number)
+		skipped += dt
+		if skipped < Tune.LOW_STEP and GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then return end
+		update(skipped)
+		skipped = 0
+	end))
 
 	-- The italic faces are downloaded, not shipped with the client: fetched now, the first kill is not drawn in the
 	-- fallback font.

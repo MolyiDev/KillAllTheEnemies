@@ -18,6 +18,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Toast = require(script.Toast)
 local Types = require(script.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkInvites = NetworkMeta.Server.Invites
 local ClientNetworkInvites = NetworkMeta.Client.Invites
@@ -227,12 +228,12 @@ InviteGiftController.OnStart = function()
 		return Toast.Build(state, actions)
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("InviteGiftController", function()
 		local now = UiClock.Now()
 		vide.batch(function()
 			step(now)
 		end)
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

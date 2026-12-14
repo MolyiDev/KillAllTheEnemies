@@ -4,23 +4,23 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- GDD 11, required: runs in and blows up. The fuse shows its blast circle on the ground for its whole length, and
+-- GDD 11, required: a red clay statue that runs in and blows up. The fuse shows its blast circle on the ground for its whole length, and
 -- killing it during the fuse cancels the blast (the GDD leaves the trigger open; proximity, cancellable, is the pick
 -- here). The blast hurts barricades too.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Exploding,
-	Name = "Exploding Zombie",
+	Name = "Exploding Statue",
 	Enabled = true,
-	Description = "Carries its own fuse. Once it gets close, it lights up and takes everything nearby with it.",
-	ModelName = "Bomber",
+	Description = "Red clay with fire in its cracks. Once it gets close, it bursts and takes everything nearby with it.",
+	ModelName = "MummyUshabti",
 	IndexIcon = EIcons.EnemyExploding,
 	IndexSilhouette = EIcons.EnemyExplodingSilhouette,
-	AnimationSet = "MonsterR6",
-	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
+	AnimationSet = "MummyUshabti",
+	Sounds = { Group = "Enemies.Zombie", Attack = "Attack", IsBloodless = true },
 	Colors = {
-		Skin = Color3.fromRGB(219, 221, 226),
-		Top = Color3.fromRGB(31, 49, 102),
-		Legs = Color3.fromRGB(17, 26, 55),
+		Skin = Color3.fromRGB(197, 58, 46),
+		Top = Color3.fromRGB(163, 42, 42),
+		Legs = Color3.fromRGB(124, 30, 42),
 	},
 	CollisionSize = Vector3.new(2.6, 5, 2),
 	Mass = 1.5,
@@ -36,13 +36,21 @@ local data: TData.TEnemy = {
 			DamageScale = 1,
 			Radius = 10,
 			AnimationName = "Fuse",
+			ClipImpact = 1.2,
 		},
 	},
 	HitStunTime = nil,
+	RiseSeconds = 1.3,
 	IntroRound = 4,
 	SpawnWeight = 2,
 	GoldDrop = 5,
-	Energy = { Upgrades = { EUpgradesIds.Damage }, Cost = 8, Chance = 0.05, Color = Color3.fromRGB(255, 46, 139) },
+	Energy = {
+		Upgrades = { EUpgradesIds.Damage },
+		Cost = 8,
+		Chance = 0.05,
+		Color = Color3.fromRGB(255, 46, 139),
+		Word = "STATUE",
+	},
 }
 
 return table.freeze(data)

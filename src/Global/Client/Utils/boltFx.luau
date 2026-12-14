@@ -544,6 +544,11 @@ local function loadOn(host: BasePart, size: number?): TLoad?
 	return made
 end
 
+-- Bolts in the air (the debug readout's).
+function boltFx.Flying(): number
+	return #flying
+end
+
 -- The snap at the bolt's point as the string lets go: the Release's flash, ring, pixels and puff along the shot, and
 -- a short light. The next bolt's Load is drawn on the Handle `muzzle` is on (the tool's, or first person's copy).
 function boltFx.Release(muzzle: Attachment, isClose: boolean)

@@ -15,6 +15,7 @@ local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.broke
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local fxPaint = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxPaint)
+local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local gargoyleFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.gargoyleFx)
 local reachFx = require(script.Parent.reachFx)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -75,7 +76,10 @@ local Tune = table.freeze({
 	LAND = table.freeze({
 		Core = 1,
 		Bars = 6,
-		Fireball = 12,
+		Fireball = 24,
+		FireShade = 11,
+		FireGlow = 1,
+		FirePops = 7,
 		Rays = 14,
 		Shade = 10,
 		Smoke = 6,
@@ -83,6 +87,8 @@ local Tune = table.freeze({
 		DustRing = 1,
 		Dust = 12,
 	}),
+	-- Its fireball's pixels fly out to about this far (houseFire.Body).
+	FIREBALL_RADIUS = 12,
 	-- A crystal meteor's landing adds its sparkle: what came down is worth going to.
 	LAND_CRYSTAL = table.freeze({ Glints = 18, CrystalRays = 8 }),
 	-- Stud chunks of its rock thrown as it lands (a few of them hot), out at OUT and up at LIFT studs a second: grit
@@ -129,13 +135,16 @@ local Tune = table.freeze({
 	-- A boss took it: it fizzles into the floor.
 	FIZZLE = table.freeze({ Glints = 8, Dust = 6 }),
 	-- A meteor still falling as a boss came burns up where it is.
-	BURN_UP = table.freeze({ Core = 1, Fireball = 6, Smoke = 4, Embers = 10 }),
+	BURN_UP = table.freeze({ Core = 1, Fireball = 6, FireShade = 3, Smoke = 4, Embers = 10 }),
 	-- Shards thrown off it: out at OUT and up at LIFT studs a second (a burst's twice as far out).
 	SHARD_OUT = NumberRange.new(9, 22),
 	SHARD_LIFT = NumberRange.new(16, 34),
 	-- The trail a meteor falls on: its ribbon's width, and its fire, smoke and sparks a second.
 	TRAIL_WIDTH = 4.6,
-	FIRE_RATE = 95,
+	-- Its tail: fire pixels this big at their fullest, this many a second (their dark twin half as many), scattered
+	-- enough to close the gaps a fall at 270 studs a second leaves between them (the ribbon draws the line itself).
+	TAIL_SIZE = 3.6,
+	FIRE_RATE = 130,
 	SMOKE_RATE = 42,
 	SPARK_RATE = 36,
 	-- The light it throws on the floor as it comes: a glow that stays, at most 0.35 (VFX.md 86), wide.
@@ -226,6 +235,8 @@ local random = Random.new()
 -- holds every particle it threw where it is.
 local clock = 0
 local lastStepAt = -1
+-- A scene that plays while the match is held runs these on real time (RunFree).
+local isFree = false
 local particles = scaledEmitters.New()
 -- A blow from too far: its dud in the rock's greys, its reach's edge in the crystal's cyan (light, never the warnings'
 -- pink-red: it says where to stand, it is not a hit).
@@ -270,6 +281,7 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	emitter.Enabled = false
 	emitter.Rotation = NumberRange.new(0)
 	emitter.SpreadAngle = Vector2.new(180, 180)
+	if texture == Sprites.PUFF then houseFire.Sheet(emitter) end
 	scaledEmitters.Add(particles, emitter)
 	emitter.Parent = parent
 	return emitter
@@ -326,22 +338,47 @@ local function buildFire(anchor: Attachment, bursts: { [string]: ParticleEmitter
 	bars.Brightness = 2
 	bursts.Bars = bars
 
-	-- The fireball: soft puffs thrown up and out, burning from pale through the hue to dark as they swell and slow.
-	local fireball = newEmitter("Fireball", Sprites.PUFF, anchor)
-	fireball.EmissionDirection = Enum.NormalId.Top
-	fireball.SpreadAngle = Vector2.new(70, 70)
-	fireball.Lifetime = NumberRange.new(0.35, 0.65)
-	fireball.Speed = NumberRange.new(8, 24)
-	fireball.Drag = 5
-	fireball.Acceleration = Vector3.new(0, 6, 0)
-	fireball.Size = numbers({ 0, 3.5, 0.3, 7.5, 1, 9.5 })
-	fireball.Transparency = numbers({ 0, 0, 0.55, 0.15, 1, 1 })
-	fireball.Rotation = NumberRange.new(0, 360)
-	fireball.RotSpeed = NumberRange.new(-60, 60)
-	fireball.Color = colors(Fire.Pale, Fire.Hue, Fire.Deep, Fire.Cool)
-	fireball.LightEmission = 0.8
-	fireball.Brightness = 1.6
+	-- The fireball: the house fire's ball of big pixels thrown up and out, solid as it cools to the ember, and its dark
+	-- twin among them (soft puffs tinted fire read as cartoon smoke).
+	local fireball = houseFire.Body(newEmitter("Fireball", Sprites.BLOCK, anchor), Tune.FIREBALL_RADIUS)
+	fireball.SpreadAngle = Vector2.new(75, 75)
 	bursts.Fireball = fireball
+	local fireShade = houseFire.BodyShade(newEmitter("FireShade", Sprites.BLOCK, anchor), Tune.FIREBALL_RADIUS)
+	fireShade.SpreadAngle = Vector2.new(80, 80)
+	bursts.FireShade = fireShade
+
+	-- The explosion's glow (VFX.md 51): the light the ball stands in after the flash, behind it, and pops thrown past
+	-- its edge that go off a beat later, so the blast rolls on round its rim after its heart is gone (the puff cloud
+	-- before it filled more of the sky than the ball alone).
+	local glow = newEmitter("FireGlow", Sprites.SOFT, anchor)
+	glow.Lifetime = NumberRange.new(0.42, 0.52)
+	glow.Speed = NumberRange.new(0)
+	glow.Size = numbers({ 0, 16, 1, 26 })
+	glow.Transparency = numbers({ 0, 0.45, 0.6, 0.65, 1, 1 })
+	glow.Color = colors(houseFire.Flame.Amber, houseFire.Flame.Orange, houseFire.Flame.Deep)
+	glow.LightEmission = 1
+	glow.ZOffset = -0.5
+	bursts.FireGlow = glow
+
+	local pops = newEmitter("FirePops", Sprites.BLOCK, anchor)
+	pops.EmissionDirection = Enum.NormalId.Top
+	pops.SpreadAngle = Vector2.new(85, 85)
+	pops.Lifetime = NumberRange.new(0.6, 0.8)
+	pops.Speed = NumberRange.new(34, 50)
+	pops.Drag = 5
+	pops.Acceleration = Vector3.new(0, 4, 0)
+	pops.Size = numbers({ 0, 0.1, 0.39, 0.1, 0.4, 3.2, 0.7, 2.5, 1, 0 })
+	pops.Transparency = numbers({ 0, 1, 0.39, 1, 0.4, 0, 1, 0 })
+	pops.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, houseFire.Flame.Hot),
+		ColorSequenceKeypoint.new(0.4, houseFire.Flame.Hot),
+		ColorSequenceKeypoint.new(0.45, houseFire.Flame.Yellow),
+		ColorSequenceKeypoint.new(0.62, houseFire.Flame.Orange),
+		ColorSequenceKeypoint.new(1, houseFire.Flame.Red),
+	})
+	pops.LightEmission = houseFire.SHAPE_EMISSION
+	pops.Brightness = 1.5
+	bursts.FirePops = pops
 
 	-- Bars of light thrown every way: they open, hold and die where they stop.
 	local rays = newEmitter("Rays", Sprites.BLOCK, anchor)
@@ -747,18 +784,19 @@ function meteorFx.NewCarrier(tint: Color3?): TCarrier
 	end
 	local part = newPart("MeteorCarrier", Vector3.one)
 
-	-- Fire puffs shed behind it as it flies: a stream of them is its burning tail.
-	local fire = newEmitter("Fire", Sprites.PUFF, part)
+	-- The house fire shed behind it as it flies, its dark twin among it: a stream of fire pixels is its burning tail.
+	local tail: houseFire.TFire = {
+		Size = Tune.TAIL_SIZE,
+		Life = NumberRange.new(0.25, 0.42),
+		Speed = NumberRange.new(2, 7),
+		Spread = 180,
+		Rise = 3,
+		Drag = 4,
+	}
+	local fire = houseFire.Tongue(newEmitter("Fire", Sprites.BLOCK, part), tail)
 	fire.Rate = Tune.FIRE_RATE
-	fire.Lifetime = NumberRange.new(0.22, 0.4)
-	fire.Speed = NumberRange.new(1, 5)
-	fire.Size = numbers({ 0, 3.4, 0.4, 4.4, 1, 2 })
-	fire.Transparency = numbers({ 0, 0, 0.6, 0.2, 1, 1 })
-	fire.Rotation = NumberRange.new(0, 360)
-	fire.RotSpeed = NumberRange.new(-90, 90)
-	fire.Color = colors(Fire.Pale, Fire.Hue, Fire.Deep, Fire.Cool)
-	fire.LightEmission = 0.9
-	fire.Brightness = 1.8
+	local fireShade = houseFire.Shade(newEmitter("FireShade", Sprites.BLOCK, part), tail)
+	fireShade.Rate = Tune.FIRE_RATE // 2
 
 	-- Black smoke left hanging in the sky along its path, swelling as it fades: the streak still there after it lands.
 	local smoke = newEmitter("Smoke", Sprites.PUFF, part)
@@ -812,7 +850,7 @@ function meteorFx.NewCarrier(tint: Color3?): TCarrier
 	light.Parent = part
 	part.Parent = meteorFx.Folder()
 
-	return { Part = part, Running = { fire, smoke, sparks }, Trail = trail, Light = light, Sparks = sparks }
+	return { Part = part, Running = { fire, fireShade, smoke, sparks }, Trail = trail, Light = light, Sparks = sparks }
 end
 
 -- Its fire, ribbon and light on (as it is let go, placed at `at`) or off (it landed: what it shed stays to fade).
@@ -1102,9 +1140,16 @@ local function stepScorches()
 	end
 end
 
+-- While `isOn`, every Step runs at full speed whatever scale it is handed: a scene that plays with the match held (the
+-- drop pods' arrival and lift-off) still has its fire and dust, though another system steps this at the held scale.
+function meteorFx.RunFree(isOn: boolean)
+	isFree = isOn
+end
+
 -- Once a frame, at `scale` (the match's clock): its own clock, its particles, its pieces and craters, its scorches and
 -- the statue's kit it borrows.
 function meteorFx.Step(scale: number)
+	if isFree then scale = 1 end
 	local now = os.clock()
 	if lastStepAt < 0 then lastStepAt = now end
 	local dt = math.min(now - lastStepAt, 1 / 20) * scale

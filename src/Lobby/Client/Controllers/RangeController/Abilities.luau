@@ -151,7 +151,7 @@ function Abilities.Build(column: AbilityColumn.TState, range: Types.TRangeState)
 		local top = range.BoardBottom() / math.max(range.Scale(), 0.01) + Tune.BOARD_GAP
 		return math.max(math.ceil(top - AbilityColumn.Card.TITLE_TOP), 0)
 	end)
-	local pieces = AbilityColumn.Build(column, { CastAbility = AbilityController.Cast })
+	local cards, ultimate = AbilityColumn.Build(column, { CastAbility = AbilityController.Cast })
 
 	return create("Frame")({
 		Name = "Abilities",
@@ -163,7 +163,8 @@ function Abilities.Build(column: AbilityColumn.TState, range: Types.TRangeState)
 		Position = function()
 			return UDim2.fromOffset(math.round(Tune.SLIDE * away()), drop())
 		end,
-		pieces,
+		cards,
+		ultimate,
 	})
 end
 

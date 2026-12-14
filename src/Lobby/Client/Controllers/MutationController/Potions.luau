@@ -551,7 +551,7 @@ local function potionCard(
 					Padding = UDim.new(0, 4),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Picture(EIcons.Soul, {
+				Components.Picture(EIcons.Shard, {
 					LayoutOrder = 1,
 					Size = Components.PictureBox(16),
 				}),
@@ -564,7 +564,7 @@ local function potionCard(
 					TextColor3 = Palette.Gold,
 					Text = function()
 						local held = potion()
-						return if held then `+{refundOf(held)} SOULS` else ""
+						return if held then `+{refundOf(held)} SHARDS` else ""
 					end,
 				}),
 			}),
@@ -737,7 +737,7 @@ local function action(
 					Padding = UDim.new(0, 6),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				Components.Picture(EIcons.Soul, {
+				Components.Picture(EIcons.Shard, {
 					LayoutOrder = 1,
 					Size = Components.PictureBox(20),
 					Visible = function()
@@ -787,7 +787,7 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 	local info = derive(function(): string
 		if state.IsDissolving() then
 			if picked() == 0 then return "PICK POTIONS TO DISSOLVE" end
-			return `+{pickedRefund(state)} SOULS BACK`
+			return `+{pickedRefund(state)} SHARDS BACK`
 		end
 		local count = #state.Potions()
 		return if count == 1 then "1 POTION" else `{count} POTIONS`

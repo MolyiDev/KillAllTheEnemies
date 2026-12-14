@@ -91,6 +91,14 @@ local FLEE_PANIC = 16
 local FLEE_PANIC_SQ = FLEE_PANIC * FLEE_PANIC
 local FLEE_PANIC_WEIGHT = 2.5
 local SAME_LEVEL = ArenaCore.MAX_STEP + 1
+-- A body keeping its distance (TEnemy.StandOff) holds only when the way to its target is about the straight line (its
+-- path cost at most this many times its Hold), so it never stands still behind a wall; it walks back at BACK_PACE.
+local STAND_OFF_CLEAR = 1.6
+local BACK_PACE = 0.6
+-- A body walking to its own spot (TTick.Goals) stops this near it.
+local GOAL_REACHED = 1.5
+-- A flier's own height (TEnemyFlight.Spread) from its id, by the golden angle so neighbours differ.
+local GOLDEN_ANGLE = 2.39996
 
 local SWING_UNDERREACH = 2
 -- Grid slack past a dome's circle: navFoot walls whole cells touching it, so a body pressed on its outer cell edge
@@ -133,6 +141,14 @@ export type TTick = {
 	-- to (Focuses) and turns away from a player who comes near, and goes for no barricade. With no spot, straight away
 	-- from the nearest player. Optional: a harness's tick leaves it out.
 	Flees: { [any]: boolean }?,
+	-- Bodies held where they stand facing a yaw of their own (a charge's run and the stand after its skid: its moves
+	-- carry it, never its walk), and starting nothing meanwhile. Optional: a harness's tick leaves it out.
+	Locks: { [any]: number }?,
+	-- Bodies walking to a spot of their own ahead of any target (an Embalmer to a grave), straight at it. Optional.
+	Goals: { [any]: vector }?,
+	-- Each flier's floor height at its last tick (TEnemy.Flight): its body is in the air, so its floor is looked up
+	-- from here, never from its height. Optional.
+	Floors: { [any]: number }?,
 	-- Barricades, parallel arrays: id, centre (feet level), half-size (x, height, z).
 	BarricadeIds: { number },
 	BarricadeCenters: { vector },
@@ -147,7 +163,7 @@ export type TTick = {
 	OutPositions: { vector },
 	OutYaws: { number },
 	OutViews: { vector },
-	-- Sent every tick whatever their distance from a camera (bosses: EnemyPacker's send tiers).
+	-- Sent every tick wherever they are, in a camera's view or not (bosses, treasure bodies: EnemyPacker.PackFiltered).
 	OutEveryTick: { boolean },
 	-- Deferred effects. A target id > 0 is a character, < 0 is -barricadeId.
 	OnAttackStarted: (
@@ -180,6 +196,8 @@ local cbWalkDirX, cbWalkDirZ = 0, 0
 local cbWalkVelX, cbWalkVelZ = 0, 0
 local cbSepX, cbSepZ = 0, 0
 local cbStandOn = 0
+-- A flier ignores bodies wholly below it: it neither stands on their heads nor shoves them.
+local cbIsFlier = false
 -- The ways off every body it stands on (flat, from each one's middle, summed as units): the way it walks off them.
 local cbStandX, cbStandZ = 0, 0
 
@@ -208,6 +226,7 @@ local function enemyCollisionCallback(neighbor: any)
 	local info = HashRecords[neighbor] :: SpatialHash.RecordAABB
 	if not info then return end
 	if info.y > cbPos.y + cbRadius * 2 then return end
+	if cbIsFlier and info.y + info.halfy * 2 < cbPos.y + 0.5 then return end
 	local dx = cbPos.x - info.x
 	local dz = cbPos.z - info.z
 	local dist2 = dx * dx + dz * dz
@@ -526,6 +545,41 @@ local function addStartWarning(isBoss: boolean, kind: number, center: vector, ya
 	warning.Width = width
 end
 
+-- A flier's feet's height over its floor this tick (TEnemy.Flight), and whether it lies stunned: its cruise height,
+-- higher through its Pounce's wind-up until it leaves (LeaveShare), then diving faster and faster onto the floor as the
+-- wind-up ends; on the floor for its StunSeconds after; on the floor while it climbs out of it on arrival.
+local function flightLift(
+	flight: TData.TEnemyFlight,
+	instanceId: number,
+	entity: any,
+	data: TData.TEnemy,
+	windingUp: TData.TEnemyAttack?,
+	attackWindup: number
+): (number, boolean)
+	local cruise = flight.Height + flight.Spread * math.sin(instanceId * GOLDEN_ANGLE)
+	if windingUp and windingUp.Kind == "Pounce" then
+		local delay = windingUp.Delay
+		local into = delay - attackWindup
+		local leave = delay * (windingUp.LeaveShare or 0.3)
+		if into < leave then
+			local t = into / leave
+			return cruise + flight.Rear * t * t * (3 - 2 * t), false
+		end
+		local s = clamp((into - leave) / max(delay - leave, 1e-3), 0, 1)
+		return (cruise + flight.Rear) * (1 - s * s), false
+	end
+
+	if attackWindup < 0 then
+		local last = data.Attacks[EnemyWorld:get(entity, Components.AttackIndex) or 0]
+		local stun = if last and last.Kind == "Pounce" then last.StunSeconds else nil
+		if stun and last.Cooldown + attackWindup < stun then return 0, true end
+	elseif attackWindup > 0 and not windingUp then
+		return 0, false
+	end
+
+	return cruise, false
+end
+
 local function bindNav()
 	nav = ArenaCore.Nav
 	local grid = nav
@@ -567,6 +621,9 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 	local slows = tick.Slows
 	local carries = tick.Carries
 	local flees = tick.Flees
+	local locks = tick.Locks
+	local goals = tick.Goals
+	local floors = tick.Floors
 	local hasFlees = flees ~= nil and next(flees) ~= nil
 	local barricadeCount = tick.BarricadeCount
 	local barricadeCenters = tick.BarricadeCenters
@@ -597,7 +654,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		enemyData
 	in query do
 		local data = enemyData :: TData.TEnemy
-		local node = if grid then floorNode(pos.x, pos.y, pos.z) else NO_NODE
+		local flight = data.Flight
+		-- A flier's feet are on its floor, its body in the air over them: every question of level asks its feet.
+		local levelY = if flight and floors then floors[entity] or pos.y else pos.y
+		local node = if grid then floorNode(pos.x, levelY, pos.z) else NO_NODE
 		-- On a walled cell (a footprint walled under it): it walks out before anything else, and no wall holds it in.
 		local isInside = node ~= NO_NODE and readu8(navBlocked, node) ~= 0
 
@@ -622,7 +682,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			end
 
 			local cost: number
-			if flatSq <= POINT_BLANK_SQ and abs(feet.y - pos.y) <= SAME_LEVEL then
+			if flatSq <= POINT_BLANK_SQ and abs(feet.y - levelY) <= SAME_LEVEL then
 				cost = sqrt(flatSq)
 			else
 				local field = characterFields[id]
@@ -704,7 +764,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			walkDirX, walkDirZ = math.sin(yaw), math.cos(yaw)
 		end
 
-		local isPointBlank = toLen <= POINT_BLANK and abs(targetY - pos.y) <= SAME_LEVEL
+		local isPointBlank = toLen <= POINT_BLANK and abs(targetY - levelY) <= SAME_LEVEL
 		-- The route's field and this node's cost on it, kept for the walls below even when walking straight.
 		local routeDist: buffer? = nil
 		local routeHere = NAV_INF
@@ -730,7 +790,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			local awayX, awayZ = pos.x - fbX, pos.z - fbZ
 			local awaySq = awayX * awayX + awayZ * awayZ
 			local hasSpot = focusFeet ~= nil
-			if awaySq > 1e-6 and (not hasSpot or awaySq < FLEE_PANIC_SQ and abs(fbY - pos.y) <= SAME_LEVEL) then
+			if awaySq > 1e-6 and (not hasSpot or awaySq < FLEE_PANIC_SQ and abs(fbY - levelY) <= SAME_LEVEL) then
 				local away = sqrt(awaySq)
 				local weight = if hasSpot then (FLEE_PANIC - away) / FLEE_PANIC * FLEE_PANIC_WEIGHT else 1
 				local keep = if hasSpot then 1 else 0
@@ -750,13 +810,68 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- A ground warning stays where it was shown, so a body winding one up holds still on it: no momentum, crowd,
 		-- wall or shove moves it, and it keeps the facing it aimed with.
 		local isHeld = windingUp ~= nil and windingUp.Kind ~= "Melee"
+		local lockedYaw = if locks then locks[entity] else nil
+		local lift, isStunned = 0, false
+		if flight then
+			lift, isStunned = flightLift(flight, instanceId, entity, data, windingUp, attackWindup)
+		end
+
+		-- Its own spot first (an Embalmer's grave), straight at it.
+		local goal = if goals and not isWindingUp then goals[entity] else nil
+		local isAtGoal = false
+		if goal then
+			local gx, gz = goal.x - pos.x, goal.z - pos.z
+			local goalLen = sqrt(gx * gx + gz * gz)
+			if goalLen > GOAL_REACHED then
+				walkDirX, walkDirZ = gx / goalLen, gz / goalLen
+			else
+				isAtGoal = true
+			end
+		end
+
+		-- Keeping its distance: still where the way is clear and near enough, walking back from one too near, its face on
+		-- its target throughout.
+		local standOff = data.StandOff
+		local pace = 1
+		local facesTarget = false
+		if
+			standOff
+			and not goal
+			and targetId > 0
+			and toLen > 1e-6
+			and toLen <= standOff.Hold
+			and abs(targetY - levelY) <= SAME_LEVEL
+			and bestScore <= standOff.Hold * STAND_OFF_CLEAR
+		then
+			facesTarget = true
+			if toLen < standOff.Back then
+				walkDirX, walkDirZ = -toX / toLen, -toZ / toLen
+				pace = BACK_PACE
+			else
+				pace = 0
+			end
+		end
+
+		-- A flier near its target circles it, drifting out to its Orbit, so it is seen flying and stays in reach to dive.
+		if flight and not isWindingUp and not isStunned and targetId ~= 0 and toLen > 1e-6 and toLen < flight.Orbit then
+			local sign = if instanceId % 2 == 0 then 1 else -1
+			local inX, inZ = toX / toLen, toZ / toLen
+			local out = (flight.Orbit - toLen) / flight.Orbit
+			local cx, cz = -inZ * sign - inX * out, inX * sign - inZ * out
+			local circle = sqrt(cx * cx + cz * cz)
+			if circle > 1e-6 then
+				walkDirX, walkDirZ = cx / circle, cz / circle
+			end
+		end
+
 		if isInside then
 			local outX, outZ = wayOut(pos.x, readf32(navHeights, node * 4), pos.z)
 			if outX ~= 0 or outZ ~= 0 then
 				walkDirX, walkDirZ = outX, outZ
 			end
 		end
-		local walkSpeed = if (hasTargets or isInside) and not isWindingUp then speed else 0
+		local isStill = isWindingUp or lockedYaw ~= nil or isStunned or isAtGoal
+		local walkSpeed = if (hasTargets or isInside) and not isStill then speed * pace else 0
 		local slow = if slows then slows[entity] else nil
 		if slow then
 			walkSpeed *= slow
@@ -798,12 +913,13 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		cbWalkVelX, cbWalkVelZ = walkVelX, walkVelZ
 		cbSepX, cbSepZ = 0, 0
 		cbStandOn = -math.huge
+		cbIsFlier = flight ~= nil
 		cbStandX, cbStandZ = 0, 0
 		-- Short of the separation ring's outer edge, where its push is weakest: reaching all of it cost 10% of the update
 		-- and moved the crowd's spacing by nothing measurable (tools/lune/sim.luau, 2026-10-24).
 		EnemiesSpatialHash:QueryRadius(pos.x, pos.z, (radius + CROWD_GAP) * SEP_RANGE, enemyCollisionCallback)
 		walkVelX, walkVelZ = cbWalkVelX, cbWalkVelZ
-		if cbStandOn ~= -math.huge and not bossKit and not isHeld then
+		if cbStandOn ~= -math.huge and not bossKit and not isHeld and not flight then
 			local offX, offZ = wayOffHeads(pos, radius, node, walkDirX, walkDirZ)
 			if offX ~= 0 or offZ ~= 0 then
 				walkDirX, walkDirZ = offX, offZ
@@ -910,7 +1026,8 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 			walkVelZ *= cap / mag
 		end
 
-		if isHeld then
+		-- A body carried through its wind-up (a crowd body's Pounce in the air) goes where it is taken.
+		if isHeld and not (carries and carries[entity]) then
 			walkVelX, walkVelZ = 0, 0
 		end
 
@@ -930,6 +1047,18 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		local newY = pos.y + vy * dt
 		if newY <= groundY then
 			newY = groundY
+			vy = 0
+		end
+		-- A flier rides its lift over its own floor, climbing at its Climb and dropping as fast as its dive goes; no
+		-- gravity, no heads.
+		if flight then
+			local floorY = if node ~= NO_NODE
+				then readf32(navHeights, node * 4)
+				elseif grid then levelY
+				else ArenaCore.FlatY
+			if floors then floors[entity] = floorY end
+			local wantY = floorY + lift
+			newY = if wantY > pos.y then min(wantY, pos.y + flight.Climb * dt) else wantY
 			vy = 0
 		end
 
@@ -984,15 +1113,16 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 					end
 				end
 
-				newWindup = -(if windingUp then windingUp.Cooldown else 1)
+				-- Nothing winding up was a body climbing out of the floor (TEnemy.RiseSeconds): it goes at once.
+				newWindup = if windingUp then -windingUp.Cooldown else 0
 			end
 		elseif attackWindup < 0 then
 			newWindup = min(attackWindup + dt, 0)
-		elseif targetId ~= 0 then
+		elseif targetId ~= 0 and not lockedYaw then
 			-- The next attack in the pattern whose condition holds now. Against a player inside a dome, only melee
 			-- swings fire (punching the dome's wall); area warnings stay off it.
 			local count = #attacks
-			local isSameLevel = abs(targetY - pos.y) <= SAME_LEVEL
+			local isSameLevel = abs(targetY - levelY) <= SAME_LEVEL
 			for offset = 0, count - 1 do
 				local index = (attackCount + offset) % count + 1
 				local attack = attacks[index]
@@ -1005,8 +1135,11 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 						)
 				elseif attack.Kind == "Melee" then
 					isReady = sweepSwing(tick, newPos, walkDirX, walkDirZ, halfExtents, attack.Range) > 0
+				elseif attack.Kind == "Wrap" then
+					-- Started by the graves it stands near, never by its target (EnemyAttacksService).
+					isReady = false
 				else
-					isReady = isSameLevel and toLen <= attack.Range
+					isReady = isSameLevel and toLen <= attack.Range and toLen >= (attack.MinRange or 0)
 				end
 				if not isReady then continue end
 				local center = if attack.AtTarget then vectorCreate(targetX, targetY, targetZ) else newPos
@@ -1040,7 +1173,11 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		end
 
 		-- Facing is where it WANTS to go, not its position delta: a knocked-back body keeps facing its target.
-		local newYaw = if isHeld or bossKit then turnedYaw else atan2(walkDirX, walkDirZ)
+		local newYaw = if lockedYaw
+			then lockedYaw
+			elseif isHeld or bossKit or isStunned then turnedYaw
+			elseif facesTarget then atan2(toX, toZ)
+			else atan2(walkDirX, walkDirZ)
 
 		EnemyWorld:set(entity, Components.Position, newPos)
 		EnemyWorld:set(entity, Components.Velocity, vectorCreate(walkVelX, vy, walkVelZ))
@@ -1054,7 +1191,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		outPositions[written] = newPos
 		outYaws[written] = newYaw
 		outViews[written] = viewSphereOf(data)
-		outEveryTick[written] = data.IsBoss == true or data.Boss ~= nil
+		outEveryTick[written] = data.IsBoss == true or data.Boss ~= nil or data.Treasure ~= nil
 	end
 
 	for i = 1, startCount do

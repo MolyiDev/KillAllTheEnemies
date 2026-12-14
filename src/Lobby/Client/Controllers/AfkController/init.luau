@@ -28,6 +28,7 @@ local Levitation = require(script.Levitation)
 local Panel = require(script.Panel)
 local Types = require(script.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkAfk = NetworkMeta.Server.Afk
 local ClientNetworkAfk = NetworkMeta.Client.Afk
@@ -332,7 +333,7 @@ AfkController.OnStart = function()
 			task.wait(1)
 		end
 	end)
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("AfkController", function()
 		local now = UiClock.Now()
 		vide.batch(function()
 			step(now)
@@ -348,7 +349,7 @@ AfkController.OnStart = function()
 		for _, floater in floaters do
 			Levitation.Step(floater, time, eye)
 		end
-	end)
+	end))
 end
 
 ServerNetworkAfk.Session.On(

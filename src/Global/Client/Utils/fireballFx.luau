@@ -557,6 +557,11 @@ local function newTail(from: Vector3, speed: number): (BasePart?, { ParticleEmit
 	return box, emitters
 end
 
+-- Balls in the air (the debug readout's).
+function fireballFx.Flying(): number
+	return #balls
+end
+
 -- The ball leaves the palm: `parts` are the held ball's drawn parts (copied to fly), `handle` the held tool's Handle
 -- and `drawn` where its Handle is drawn now (first person's copy, or the same), `ball` the ball's middle in the
 -- Handle's space. It flies straight from where it is drawn to `flight.Stop`, getting there in `flight.Seconds`.

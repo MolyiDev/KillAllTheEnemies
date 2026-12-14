@@ -10,6 +10,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local CameraController = require(script.Parent.CameraController)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local AnimationsFolder = ReplicatedStorage:WaitForChild("Animations")
 
@@ -233,13 +234,13 @@ MovementController.OnSelfCharacterAdded = function(character: TCharacter.TCharac
 	connections[2] = body:GetPropertyChangedSignal("WalkSpeed"):Connect(adjustSpeed)
 	-- Facing the aim or not turns which way the body faces without the move changing, so the walk is re-picked on
 	-- the frame that flips.
-	connections[3] = RunService.Heartbeat:Connect(function()
+	connections[3] = RunService.Heartbeat:Connect(frameLabel("MovementController", function()
 		sampleAnimateWalk()
 		local isFacingAim = CameraController.IsFacingAim
 		if isFacingAim == lastIsFacingAim then return end
 		lastIsFacingAim = isFacingAim
 		moveDirection()
-	end)
+	end))
 	connections[4] = animator.AnimationPlayed:Connect(onAnimationPlayed)
 end :: TCharacterEvents.OnCharacterAdded
 

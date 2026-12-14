@@ -1,6 +1,7 @@
 --!nonstrict
 -- What the shop's pieces share: the clock every entrance reads, his section headers, tags and "+ ITEM" chips, the Robux
--- price slab and the gift button beside it, and a card's cheer when what it sells becomes the player's.
+-- price slab and the gift button beside it, a bundle's title as the head tags draw it, and a card's cheer when what it
+-- sells becomes the player's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -12,7 +13,9 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local Types = require(script.Parent.Types)
 local BogMonsterShow = require(script.Parent.Stage.Show.BogMonster)
 local WitchShow = require(script.Parent.Stage.Show.Witch)
@@ -442,6 +445,68 @@ function Parts.Pair(
 		Pad = math.round(tall * 0.42),
 		Flash = light,
 	}, props)
+end
+
+-- A bundle's title as a chip: the title on an ink plate edged in its rarity, drawn as a head tag draws it (UI/TitleText,
+-- moving on `clock` while `isAnimated`), then TITLE quiet in the rarity, as Pair's two halves. `light` whitens the title; `height` as
+-- Pair's. The title's particles stay inside the plate's room (TitleText.REACH).
+function Parts.TitlePair(
+	entry: TitlesCore.TTitle,
+	light: () -> number,
+	clock: () -> number,
+	isAnimated: () -> boolean,
+	props: { [any]: any }?,
+	height: number?
+): Frame
+	local tall = height or 30
+	local rarity = Parts.RARITIES[entry.Rarity]
+	local textSize = math.round(tall * 0.7)
+	local pad = math.round(tall * 0.42)
+	local width = TitleText.Width(entry, textSize)
+	return create("Frame")({
+		Name = "TitlePair",
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, tall),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		create("Frame")({
+			Name = "Plate",
+			LayoutOrder = 1,
+			Size = function()
+				return UDim2.fromOffset(width() + 2 * pad, tall)
+			end,
+			BackgroundColor3 = Palette.Ink,
+			BorderSizePixel = 0,
+			ZIndex = 4,
+			create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+			Components.Border(4, { { Name = "Edge", Px = 2, Color = rarity.Accent } }, 6),
+			TitleText.Build({
+				Title = entry,
+				TextSize = textSize,
+				Clock = clock,
+				IsAnimated = isAnimated,
+				Flash = light,
+			}, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				ZIndex = 5,
+			}),
+		}),
+		Components.Tag({
+			Accent = rarity.Accent,
+			Text = "TITLE",
+			IsQuiet = true,
+			Height = tall,
+			TextSize = math.round(tall / 2),
+			Pad = pad,
+		}, { LayoutOrder = 2 }),
+		props,
+	})
 end
 
 -- A card's cheer, 0 to 1 as each part of it runs off the offer's granted stamp (the latest of several offers'): Flash

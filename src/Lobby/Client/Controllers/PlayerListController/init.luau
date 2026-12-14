@@ -19,10 +19,12 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local HeadTagController = require(script.Parent.HeadTagController)
 local LobbyController = require(script.Parent.LobbyController)
 local RangeController = require(script.Parent.RangeController)
+local TitleToastController = require(script.Parent.TitleToastController)
 local Board = require(script.Board)
 local Parts = require(script.Parts)
 local Types = require(script.Types)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local source = vide.source
@@ -39,7 +41,12 @@ local state: Types.TPlayerListState = {
 	EnteredAt = LobbyController.EnteredAt,
 	Away = LobbyController.Away,
 	Landing = LobbyController.Landing,
-	RightCardTop = LobbyController.RightCardTop,
+	-- The lobby's cards on the right, and a title won's toast, which stands where the gift's does.
+	RightCardTop = function(): number?
+		local top = LobbyController.RightCardTop()
+		if not TitleToastController.IsShowing() then return top end
+		return if top then math.min(top, TitleToastController.TOP) else TitleToastController.TOP
+	end,
 	RightMargin = LobbyController.RightMargin,
 	IsFolded = source(false),
 	FoldedAt = source(-math.huge),
@@ -371,7 +378,7 @@ PlayerListController.OnStart = function()
 		isFoldedForRange = false
 		actions.Fold()
 	end)
-	RunService.Heartbeat:Connect(step)
+	RunService.Heartbeat:Connect(frameLabel("PlayerListController", step))
 end
 
 return Ignis.Register(PlayerListController)

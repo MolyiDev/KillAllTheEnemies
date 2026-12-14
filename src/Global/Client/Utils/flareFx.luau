@@ -556,6 +556,11 @@ local function throwCase(source: BasePart, ratio: number, at: CFrame, back: Vect
 	if #cases > Tune.CASES then dropCase(table.remove(cases, 1) :: TCase) end
 end
 
+-- Flares in the air (the debug readout's).
+function flareFx.Flying(): number
+	return #flying
+end
+
 -- One flare of `gun` from `tool`, out of `muzzle` (the gun as it is drawn) at `from` to where the shot stops, `to`: in
 -- the body `entity`, on `wall`, or nowhere. Also the gun's own beats after it: the spent case thrown out of the open
 -- chamber and the next shell seating. False when the tool has no shell to draw.

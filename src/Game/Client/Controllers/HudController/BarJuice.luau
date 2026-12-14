@@ -13,6 +13,7 @@ local Types = require(script.Parent.Types)
 local create = vide.create
 local derive = vide.derive
 local source = vide.source
+local untrack = vide.untrack
 local Palette = Theme.Palette
 
 -- The springs' fixed step, so a long frame cannot throw one off.
@@ -213,10 +214,13 @@ end
 
 -- A blow's light, as two sources a bar reads wherever it likes: the white it washes over the fill (as strong as its
 -- bite) and the light on the cut (full on every blow), both gone inside a sixth of a second. Derived, so they are
--- worked out once a frame however many pieces read them, and settle at 0 without waking anything.
+-- worked out once a frame however many pieces read them, and settle at 0 without waking anything: gone, they stop
+-- reading the clock (looked at untracked) until the next blow.
 function BarJuice.Lights(state: Types.THudState, track: Types.TBarTrack): (() -> number, () -> number)
 	local flare = derive(function(): number
-		local k = Motion.Fade(state.Now(), track.HitAt(), FLASH_SECONDS)
+		local at = track.HitAt()
+		if untrack(state.Now) - at >= FLASH_SECONDS then return 0 end
+		local k = Motion.Fade(state.Now(), at, FLASH_SECONDS)
 		return k * k
 	end)
 
@@ -245,7 +249,8 @@ type TFlight = {
 -- The chips a bar's blows throw, over the bar (a Frame its size: a chip is placed by a share of its width). Each is
 -- a square of the bar's colour born on the bar's top or bottom edge at the cut, flying away from it under drag and
 -- a light gravity, shrinking and fading out; the gravity is low enough for its size that one thrown up never falls
--- back into the bar while it can be seen. A spent chip costs one comparison a frame: its age stays 1.
+-- back into the bar while it can be seen. A spent chip reads no clock (looked at untracked), so it costs nothing a
+-- frame until its blow slot is struck again.
 function BarJuice.Chips(state: Types.THudState, track: Types.TBarTrack, look: TChipLook): Frame
 	local chips = table.create(BarJuice.BLOWS * look.PerBlow)
 	local count = 0
@@ -281,7 +286,9 @@ function BarJuice.Chips(state: Types.THudState, track: Types.TBarTrack, look: TC
 			local age = derive(function(): number
 				local current = flight()
 				if not current then return 1 end
-				return math.clamp((state.Now() - blow.At()) / current.Life, 0, 1)
+				local at = blow.At()
+				if untrack(state.Now) - at >= current.Life then return 1 end
+				return math.clamp((state.Now() - at) / current.Life, 0, 1)
 			end)
 
 			count += 1

@@ -181,6 +181,12 @@ function RoundService.IsBossTime(): boolean
 	return false
 end
 
+-- A boss has fallen and its rest is owed or open (RestService's, its extraction included, until EndRest): no upgrade
+-- pod comes until the players have picked whether to go.
+function RoundService.IsRestTime(): boolean
+	return isRestOwed or RoundService.State == ERoundState.Resting
+end
+
 local function canSkip(): boolean
 	return RoundService.State == ERoundState.Fighting
 		and TimeCore.GameClock >= skipOpensAt
@@ -329,6 +335,35 @@ function RoundService.HoldWaves(untilAt: number)
 	ServerNetworkRounds.Preparing.FireAll(round, endsAt - now)
 end
 
+-- Nothing open and every wave before `round` counted as cleared (unpaid), its kills made on the way to the next boss:
+-- the run as it stands in front of `round`. The caller clears the bodies first (EnemiesService.ClearAll).
+local function resetTo(round: number)
+	RoundService.Stop()
+	RoundService.LastCleared = round - 1
+	local bossRound = RoundCore.BossRoundOf(round)
+	wayDoneRound = bossRound - RoundCore.BOSS_EVERY
+	local playerCount = #Players:GetPlayers()
+	for skipped = wayDoneRound + 1, round - 1 do
+		local size = RoundCore.GetCount(skipped, playerCount)
+		roundSizes[skipped] = size
+		wayKills[bossRound] = (wayKills[bossRound] or 0) + size
+	end
+end
+
+-- The console's `rest`: the rest after a boss opens now, as if one had just fallen and its wave was cleared, in front
+-- of the wave a countdown was running for or the one after the wave being fought. Nothing stays open: a wave still
+-- open would come back under its own number as the rest ends.
+function RoundService.Rest()
+	local state = RoundService.State
+	if state == ERoundState.Resting then return end
+	local round = if state == ERoundState.Preparing then RoundService.Round else RoundService.Round + 1
+	resetTo(round)
+	RoundService.Round = round
+	RoundService.State = ERoundState.Resting
+	spawnAccumulator = 0
+	RoundService.OnRestStarted:Fire(round)
+end
+
 -- The rest is over: the countdown before the round it opened in front of.
 function RoundService.EndRest()
 	if RoundService.State ~= ERoundState.Resting then return end
@@ -356,8 +391,7 @@ function RoundService.HoldBossArrival(isHeld: boolean)
 	end
 end
 
--- A boss up outside any round holds the run as a boss wave does: no bodies pour in and no wave is skipped until it
--- falls.
+-- A boss up outside any round holds the run: no bodies pour in and no wave is skipped until it falls.
 function RoundService.HoldForBoss(enemyEntity: jecs.Entity<any>)
 	loneBosses[enemyEntity] = true
 end
@@ -417,20 +451,9 @@ function RoundService.Stop()
 	setRestOwed(false)
 end
 
--- The console's `wave`: the run goes on from `round`'s countdown, every wave before it counted as cleared (unpaid) and
--- its kills made on the way to the next boss. The caller clears the bodies first (EnemiesService.ClearAll).
+-- The console's `wave`: the run goes on from `round`'s countdown (resetTo).
 function RoundService.JumpTo(round: number)
-	RoundService.Stop()
-	RoundService.LastCleared = round - 1
-	local bossRound = RoundCore.BossRoundOf(round)
-	wayDoneRound = bossRound - RoundCore.BOSS_EVERY
-	local playerCount = #Players:GetPlayers()
-	for skipped = wayDoneRound + 1, round - 1 do
-		local size = RoundCore.GetCount(skipped, playerCount)
-		roundSizes[skipped] = size
-		wayKills[bossRound] = (wayKills[bossRound] or 0) + size
-	end
-
+	resetTo(round)
 	RoundService.Prepare(round)
 end
 
@@ -791,7 +814,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	if state == ERoundState.Preparing then
 		-- A boss coming or up ends the countdown, which keeps the boss strip tucked away. The wave opened under it pours
-		-- in once it falls.
+		-- in beside it (beside a console boss, once it falls).
 		if TimeCore.GameClock >= prepareEndsAt or RoundService.IsBossTime() then
 			fight()
 			return
@@ -812,10 +835,10 @@ RunService.Heartbeat:Connect(function(dt: number)
 		return
 	end
 
-	-- Bodies stop pouring in once a boss is up, and pour again once it falls.
+	-- A round's boss up stops nothing: every open wave's bodies go on pouring in beside it.
 	if not RoundService.IsSpawningPaused and next(loneBosses) == nil then
 		spawnBosses()
-		if next(bosses) == nil then spawnBodies(dt) end
+		spawnBodies(dt)
 	end
 
 	local remaining = countRemaining()

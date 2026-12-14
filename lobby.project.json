@@ -31,7 +31,7 @@
             }
         },
         // The old Lobby place's lighting, which this map was built under: a sun straight overhead over a deep-space
-        // sky (the two Sky instances are in the place, not here), full ambient indoors, a strong bloom on the neon.
+        // sky (its one Sky, DeepSpace, is in the place, not here), full ambient indoors, a strong bloom on the neon.
         "Lighting": {
             "$className": "Lighting",
             "$ignoreUnknownInstances": true,
@@ -223,6 +223,13 @@
                 // (Assets/models/Equipment/build.sh, Models.md section 22). Rojo's too.
                 "Equipment": {
                     "$path": "Assets/models/Equipment/equipment_models.rbxm"
+                },
+                // Props built in Studio and saved with the place, as the Game place's folder of this name: the drop
+                // pod (`DropPod`, Assets/models/DropPod/put_pod.py, Models.md section 100). Rojo's live sync cannot
+                // set a MeshPart's mesh, so nothing here is mapped.
+                "Events": {
+                    "$className": "Folder",
+                    "$ignoreUnknownInstances": true
                 },
                 // The guns, for the weapons screen's cards and stage (as the Game place's, which says where they are
                 // made). Rojo's too.

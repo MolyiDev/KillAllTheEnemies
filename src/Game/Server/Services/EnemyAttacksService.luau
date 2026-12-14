@@ -1,10 +1,15 @@
 -- Every enemy attack that is not a plain swing (GDD 11, 14). enemiesUpdate decides when one starts (BossService for a
--- boss); this shows it and resolves it. A Charge's line only warns: the run does the hitting (BossService).
+-- boss); this shows it and resolves it. A Charge's line only warns: the run does the hitting (BossService, and
+-- EnemyMovementService for a crowd body's).
 --
 -- THE WARNING IS THE HITBOX: what resolves is exactly the shape sent as the ground warning, same centre, same size,
 -- same floor (TelegraphCore's footprint), same moment. Once shown it resolves on schedule even if its caster is
--- staggered, frozen, knocked away or killed (GDD 13), except an exploding zombie killed during its fuse and a boss,
+-- staggered, frozen, knocked away or killed (GDD 13), except an exploding body killed during its fuse and a boss,
 -- whose warnings are taken back: its moves stop with it (BossController lets their sounds and effects go).
+--
+-- A Wrap (the Embalmer's) has no warning: near the graves of fallen bodies it can raise it stops and winds them up,
+-- and they rise again unless it is killed first. Graves are where a player's kill fell (OnEnemyDied), so a body it
+-- raised, which pays nothing (Tags.Cursed), leaves none.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -14,6 +19,7 @@ local CharacterService = require(script.Parent.CharacterService)
 local DefenseService = require(script.Parent.DefenseService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TelegraphCore = require(ReplicatedStorage.Shared.Core.TelegraphCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -31,6 +37,10 @@ local ServerNetworkBosses = Network.Server.Bosses
 
 local CharactersQuery =
 	World:query(Components.HumanoidRootPart, Components.Humanoid):with(Tags.Character, Tags.Alive):cached()
+local WrappersQuery = EnemyWorld:query(Components.Position, Components.AttackWindup, Components.Data)
+	:with(Tags.Enemy)
+	:without(Tags.Submerged)
+	:cached()
 
 -- A defense is in a cone or a line when its centre is this close to it (a circle measures its footprint instead).
 local DEFENSE_REACH = 1.5
@@ -38,6 +48,21 @@ local DEFENSE_REACH = 1.5
 -- floor that leaves them standing reads as a miss.
 local DIVE_KNOCK_UP = 48
 local DIVE_KNOCK_OUT = 26
+-- A grave stays to be raised this long (enemy seconds), and at most this many are kept: the oldest go first.
+local GRAVE_SECONDS = 14
+local MAX_GRAVES = 48
+-- Wrappers look for graves this often (enemy seconds).
+local WRAP_SCAN_SECONDS = 0.25
+
+-- Each type some Wrap raises (TEnemyAttack.Raises): only their kills leave a grave.
+local RAISABLE: { [number]: boolean } = {}
+for _, enemyData in DataCore.Enemies.Every do
+	for _, attack in enemyData.Attacks do
+		for _, raised in attack.Raises or {} do
+			RAISABLE[raised] = true
+		end
+	end
+end
 
 type TPending = {
 	TelegraphId: number,
@@ -69,6 +94,13 @@ local pending: { TPending } = {}
 -- Each pending entry's Warning, at the same index: what enemiesUpdate keeps new warnings off.
 local warnings: { TelegraphCore.TWarning } = {}
 local rings: { TRing } = {}
+-- Where a raisable body fell, which type, until when it can rise, and whether a wrapper has it.
+type TGrave = { At: vector, DataId: number, Until: number, IsClaimed: boolean }
+local graves: { TGrave } = {}
+-- Each wrapper winding graves up: them, and the enemy clock they rise at.
+type TWrap = { Graves: { TGrave }, RiseAt: number }
+local wraps: { [any]: TWrap } = {}
+local wrapScanAt = 0
 local nextTelegraphId = 0
 local reusableDefenses: { number } = {}
 
@@ -108,6 +140,8 @@ function EnemyAttacksService.Telegraph(
 	local data = EnemyWorld:get(entity, Components.Data)
 	local isBoss = data ~= nil and data.IsBoss == true
 	if kind ~= ETelegraphs.Cone and kind ~= ETelegraphs.Line then yaw = 0 end
+	-- Who it is, so the client draws what its caster throws onto it or does along it (a cast orb, a dive, a charge).
+	local casterId = EnemyWorld:get(entity, Components.InstanceId) or 0
 
 	local footprint = {}
 	local floorY = TelegraphCore.Footprint(ArenaCore.Nav, kind, center, yaw, size, width, footprint)
@@ -124,7 +158,8 @@ function EnemyAttacksService.Telegraph(
 		delay,
 		attack.Speed or 0,
 		isBoss,
-		attack.Kind == "Explode"
+		attack.Kind == "Explode",
+		casterId
 	)
 	local warning: TelegraphCore.TWarning =
 		{ IsBoss = isBoss, Kind = kind, Center = center, Yaw = yaw, Size = size, Width = width }
@@ -139,6 +174,47 @@ function EnemyAttacksService.Telegraph(
 		ResolveAt = TimeCore.EnemyClock + delay,
 	})
 	return id
+end
+
+-- Whether feet at `feet` stand inside warning `telegraphId` while it is still up: a charge's run hits only what its line
+-- covers, as every warning does.
+function EnemyAttacksService.IsInsideWarning(telegraphId: number, feet: vector): boolean
+	for _, entry in pending do
+		if entry.TelegraphId ~= telegraphId then continue end
+		local warning = entry.Warning
+		return TelegraphCore.IsInside(
+			ArenaCore.Nav,
+			entry.Footprint,
+			warning.Kind,
+			warning.Center,
+			warning.Yaw,
+			warning.Size,
+			warning.Width,
+			feet
+		)
+	end
+
+	return false
+end
+
+function EnemyAttacksService.HasGraves(): boolean
+	return next(graves) ~= nil
+end
+
+-- The nearest unclaimed grave of one of `raises` within `range` flat studs of `at`, for a wrapper to walk to; nil for
+-- none.
+function EnemyAttacksService.NearestGrave(at: vector, raises: { number }, range: number): vector?
+	local best: vector? = nil
+	local bestSq = range * range
+	for _, grave in graves do
+		if grave.IsClaimed or not table.find(raises, grave.DataId) then continue end
+		local dx, dz = grave.At.x - at.x, grave.At.z - at.z
+		local sq = dx * dx + dz * dz
+		if sq >= bestSq then continue end
+		best, bestSq = grave.At, sq
+	end
+
+	return best
 end
 
 -- The warnings still winding up, for enemiesUpdate to keep new ones off. Read only.
@@ -158,6 +234,8 @@ function EnemyAttacksService.Reset()
 	table.clear(pending)
 	table.clear(warnings)
 	table.clear(rings)
+	table.clear(graves)
+	table.clear(wraps)
 end
 
 -- Everything inside a warning takes its damage: living characters and defenses.
@@ -166,16 +244,18 @@ local function hitArea(entry: TPending)
 	local warning = entry.Warning
 	local kind, center, yaw, size, width = warning.Kind, warning.Center, warning.Yaw, warning.Size, warning.Width
 	local isDive = entry.Attack.Kind == "Dive"
+	local knockUp = if isDive then DIVE_KNOCK_UP else entry.Attack.KnockUp
+	local knockOut = if isDive then DIVE_KNOCK_OUT else (knockUp or 0) * 0.5
 	for characterEntity, rootPart, humanoid in CharactersQuery do
 		local feet = getCharacterFeet(rootPart, humanoid, 0)
 		if not TelegraphCore.IsInside(nav, entry.Footprint, kind, center, yaw, size, width, feet) then continue end
 		CharacterService.Damage(characterEntity, entry.Damage, entry.Entity)
-		if not isDive then continue end
+		if not knockUp then continue end
 		local player = getPlayerFromCharacterEntity(characterEntity)
 		if not player then continue end
 		local out = vector.create(feet.x - center.x, 0, feet.z - center.z)
 		local away = if vector.magnitude(out) > 1e-3 then vector.normalize(out) else vector.zero
-		ServerNetworkBosses.Knocked.Fire(player, (away * DIVE_KNOCK_OUT + vector.create(0, DIVE_KNOCK_UP, 0)) :: any)
+		ServerNetworkBosses.Knocked.Fire(player, (away * knockOut + vector.create(0, knockUp, 0)) :: any)
 	end
 
 	local reach = if kind == ETelegraphs.Line then math.sqrt(size * size + width * width / 4) else size
@@ -220,8 +300,101 @@ local function resolve(entry: TPending)
 	ServerNetworkEnemies.TelegraphEnded.FireAll(entry.TelegraphId)
 end
 
--- Kill-to-cancel: a fuse or a boss whose body is gone takes its warnings back with it.
+-- `entity` stops to wind up to `attack.Count` of the unclaimed graves within `attack.Range` of `at`, if any: they are
+-- its until it is done or dead, and its clip (attack `index`) plays meanwhile.
+local function tryWrap(entity: any, at: vector, index: number, attack: TData.TEnemyAttack, now: number)
+	local raises = attack.Raises
+	if not raises then return end
+	local reachSq = attack.Range * attack.Range
+	local taken: { TGrave } = {}
+	for _, grave in graves do
+		if grave.IsClaimed or not table.find(raises, grave.DataId) then continue end
+		local dx, dz = grave.At.x - at.x, grave.At.z - at.z
+		if dx * dx + dz * dz > reachSq then continue end
+		table.insert(taken, grave)
+		if #taken >= (attack.Count or 1) then break end
+	end
+
+	if #taken == 0 then return end
+	for _, grave in taken do
+		grave.IsClaimed = true
+	end
+	wraps[entity] = { Graves = taken, RiseAt = now + attack.Delay }
+	EnemyWorld:set(entity, Components.AttackWindup, attack.Delay)
+	EnemyWorld:set(entity, Components.AttackIndex, index)
+	EnemiesService.SignalAttackStarted(entity, index)
+end
+
+-- Every free wrapper (nothing winding up or recovering) near graves starts on them.
+local function scanWrappers(now: number)
+	for entity, at, windup, data in WrappersQuery do
+		if windup ~= 0 or wraps[entity] then continue end
+		for index, attack in data.Attacks do
+			if attack.Kind ~= "Wrap" then continue end
+			tryWrap(entity, at, index, attack, now)
+			break
+		end
+	end
+end
+
+-- The wrapped graves rise as bodies of their own types, as strong as their wrapper (its wave's scaling), paying
+-- nothing.
+local function raise(entity: any, wrap: TWrap)
+	local maxHealth, damage, data = EnemyWorld:get(entity, Components.MaxHealth, Components.Damage, Components.Data)
+	local healthScale = if maxHealth and data then maxHealth / math.max(data.BaseMaxHealth, 1) else 1
+	local damageScale = if damage and data then damage / math.max(data.BaseDamage, 1) else 1
+	for _, grave in wrap.Graves do
+		local index = table.find(graves, grave)
+		if index then table.remove(graves, index) end
+		local _, raised = EnemiesService.Spawn(grave.DataId, grave.At, healthScale, damageScale)
+		if raised then EnemyWorld:add(raised, Tags.Cursed) end
+	end
+end
+
+local function stepWraps(now: number)
+	for entity, wrap in wraps do
+		if now < wrap.RiseAt then continue end
+		wraps[entity] = nil
+		raise(entity, wrap)
+	end
+
+	for i = #graves, 1, -1 do
+		local grave = graves[i]
+		if not grave.IsClaimed and now >= grave.Until then table.remove(graves, i) end
+	end
+
+	if next(graves) == nil or now < wrapScanAt then return end
+	wrapScanAt = now + WRAP_SCAN_SECONDS
+	scanWrappers(now)
+end
+
+-- A raisable body a player put down leaves a grave where it fell.
+EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.TEnemy)
+	if not RAISABLE[enemyData.Id] then return end
+	if #graves >= MAX_GRAVES then
+		for i, grave in graves do
+			if grave.IsClaimed then continue end
+			table.remove(graves, i)
+			break
+		end
+	end
+	table.insert(
+		graves,
+		{ At = position, DataId = enemyData.Id, Until = TimeCore.EnemyClock + GRAVE_SECONDS, IsClaimed = false }
+	)
+end)
+
+-- Kill-to-cancel: a fuse or a boss whose body is gone takes its warnings back with it, and a wrapper its graves, left
+-- for another to find.
 EnemiesService.OnEnemyRemoving:Connect(function(entity)
+	local wrap = wraps[entity]
+	if wrap then
+		wraps[entity] = nil
+		for _, grave in wrap.Graves do
+			grave.IsClaimed = false
+		end
+	end
+
 	for i = #pending, 1, -1 do
 		local entry = pending[i]
 		if entry.Entity ~= entity or (entry.Attack.Kind ~= "Explode" and not entry.Warning.IsBoss) then continue end
@@ -234,6 +407,7 @@ end)
 RunService.Heartbeat:Connect(function(dt: number)
 	if TimeCore.IsPaused then return end
 	local now = TimeCore.EnemyClock
+	if next(graves) ~= nil or next(wraps) ~= nil then stepWraps(now) end
 	for i = #pending, 1, -1 do
 		local entry = pending[i]
 		if now < entry.ResolveAt then continue end

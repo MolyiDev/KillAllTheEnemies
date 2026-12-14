@@ -45,6 +45,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = ROOT .. "rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = ROOT .. "rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = ROOT .. "rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = ROOT .. "rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }

@@ -1,0 +1,49 @@
+SPROF vide1 total 349.02 ms/s over 6 s
+SPROF vide1 self 40.380 total 78.270 Controllers.EnemiesController:? EnemiesRender
+SPROF vide1 self 14.891 total 23.094 Utils.inertialBlend:205 Step
+SPROF vide1 self 14.764 total 38.453 vide.graph:229 update_descendants
+SPROF vide1 self 13.128 total 13.128 [C]:? Bone.Transform
+SPROF vide1 self 12.848 total 12.848 [C]:? WorldRoot.BulkMoveTo
+SPROF vide1 entry 265.300 ?:? Client
+SPROF vide1 entry 117.687 ?:? Client > Controllers.EnemiesController:2340 ?
+SPROF vide1 entry 24.819 ?:? Client > Controllers.WeaponController:1576 step
+SPROF vide1 entry 23.940 ?:? UiClock
+SPROF vide1 entry 23.940 ?:? UiClock > UI.UiClock:67 ?
+SPROF vide1 callee 31.78 [C]:? pcall
+SPROF vide1 callee 1.00 vide.graph:94 flush_cleanups
+SPROF vide1 tree 31.78 vide.graph:149 evaluate_node > [C]:? pcall
+SPROF vide1 tree 1.29 vide.graph:149 evaluate_node > [C]:? pcall > HudController.BarJuice:281 ?
+SPROF vide1 tree 0.50 vide.graph:149 evaluate_node > [C]:? pcall > HudController.BarJuice:281 ? > vide.derive:12 ?
+SPROF vide1 tree 0.38 vide.graph:149 evaluate_node > [C]:? pcall > HudController.BarJuice:281 ? > vide.source:12 update_source
+SPROF vide1 tree 0.38 vide.graph:149 evaluate_node > [C]:? pcall > HudController.EventPanel:187 ?
+SPROF vide1 tree 0.33 vide.graph:149 evaluate_node > [C]:? pcall > HudController.EventPanel:187 ? > vide.source:12 update_source
+SPROF vide1 tree 0.58 vide.graph:149 evaluate_node > [C]:? pcall > HudController.Gold:522 ?
+SPROF vide1 tree 0.58 vide.graph:149 evaluate_node > [C]:? pcall > HudController.Gold:522 ? > vide.untrack:5 untrack
+SPROF vide1 tree 0.58 vide.graph:149 evaluate_node > [C]:? pcall > HudController.Gold:522 ? > vide.untrack:5 untrack > [C]:? xpcall
+SPROF vide1 tree 0.38 vide.graph:149 evaluate_node > [C]:? pcall > UI.AbilityColumn:561 Rotation
+SPROF vide1 tree 0.50 vide.graph:149 evaluate_node > [C]:? pcall > UI.AbilityPicture:240 ?
+SPROF vide1 tree 0.33 vide.graph:149 evaluate_node > [C]:? pcall > UI.Components:521 ?
+SPROF vide1 tree 0.38 vide.graph:149 evaluate_node > [C]:? pcall > UI.Components:711 ?
+SPROF vide1 tree 22.23 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect
+SPROF vide1 tree 0.33 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > Controllers.HeliController:602 Scale
+SPROF vide1 tree 0.54 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > Controllers.HeliController:643 Text
+SPROF vide1 tree 0.33 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > EdgeMarkController.Mark:206 ?
+SPROF vide1 tree 0.33 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > RestController.Panel:192 Scale
+SPROF vide1 tree 0.46 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.AbilityColumn:682 BackgroundColor3
+SPROF vide1 tree 0.38 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.Components:533 BackgroundTransparency
+SPROF vide1 tree 0.46 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.Components:546 Offset
+SPROF vide1 tree 0.38 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.Components:546 Offset > UI.Hand:321 ?
+SPROF vide1 tree 0.54 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.BackgroundColor3
+SPROF vide1 tree 1.25 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.BackgroundTransparency
+SPROF vide1 tree 1.04 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.Position
+SPROF vide1 tree 0.63 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.Rotation
+SPROF vide1 tree 0.50 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.Visible
+SPROF vide1 tree 0.67 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? TextLabel.Text
+SPROF vide1 tree 0.54 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? TextLabel.TextTransparency
+SPROF vide1 tree 0.46 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? UIGradient.Offset
+SPROF vide1 tree 1.79 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? UIScale.Scale
+SPROF vide1 tree 0.33 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? UIShadow.Transparency
+SPROF vide1 tree 0.46 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? UIStroke.Thickness
+SPROF vide1 tree 0.33 vide.graph:149 evaluate_node > [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? UIStroke.Transparency
+SPROF vide1 tree 1.00 vide.graph:149 evaluate_node > vide.graph:94 flush_cleanups
+SPROF vide1 DONE true nil

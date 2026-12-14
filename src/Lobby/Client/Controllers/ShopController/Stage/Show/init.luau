@@ -81,9 +81,11 @@ local GargoyleCard = require(script.GargoyleCard)
 local LichCard = require(script.LichCard)
 local Silent = require(script.Silent)
 local WitchCard = require(script.WitchCard)
+local Zombies = require(script.Zombies)
 local Backdrop = require(script.Parent.Parent.Backdrop)
 local Parts = require(script.Parent.Parent.Parts)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local effect = vide.effect
@@ -91,10 +93,8 @@ local cleanup = vide.cleanup
 
 local Show = {}
 
--- The clips the zombies play (ReplicatedStorage.Animations.Enemies' sets), and the rig standing in for a kind the
--- place has not got (Models.Enemies).
-local CLIP_SET = "MonsterR6"
-local STAND_IN = "Walker"
+-- The rig standing in for a model the place has not got (Models.Enemies), and its clip set (Animations.Enemies').
+local STAND_IN = "Mummy"
 
 -- Whether `offer` has a show.
 function Show.Has(offer: string): boolean
@@ -136,35 +136,37 @@ function Show.Dress(avatar: Model, worn: { string })
 	end
 end
 
--- The zombies' kit (Show/Zombies.TKit) from the place's rigs and clips; `extra` sets its other fields (the lobby's
--- theatre: flashed, falling in).
+-- The monsters' kit (Show/Zombies.TKit) from the place's rigs and clip sets; `extra` sets its other fields (the
+-- lobby's theatre: flashed, falling in). Their bodies and clips are fetched with the place (warmAssets' Lobby).
 function Show.Kit(extra: { [string]: any }?): any
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local enemies = if models then models:FindFirstChild("Enemies") else nil
 	local animations = ReplicatedStorage:FindFirstChild("Animations")
 	local sets = if animations then animations:FindFirstChild("Enemies") else nil
-	local set = if sets then sets:FindFirstChild(CLIP_SET) else nil
-	local clips = {}
-	for _, name in { "Idle", "Walk", "Attack" } do
-		local clip = if set then set:FindFirstChild(name) else nil
-		if clip and clip:IsA("Animation") then clips[name] = clip end
+	local bySet: { [string]: { [string]: Animation } } = {}
+	local function clipsOf(setName: string): { [string]: Animation }
+		local found = bySet[setName]
+		if found then return found end
+		local set = if sets then sets:FindFirstChild(setName) or sets:FindFirstChild(STAND_IN) else nil
+		found = Zombies.PickClips(function(name: string): Animation?
+			local clip = if set then set:FindFirstChild(name) else nil
+			return if clip and clip:IsA("Animation") then clip else nil
+		end)
+		bySet[setName] = found
+		return found
 	end
-	clips.Walk = clips.Walk or clips.Idle
-	clips.Attack = clips.Attack or clips.Idle
 	local made = {
-		Template = function(kind: string): Model
-			return (enemies:FindFirstChild(kind) or enemies:FindFirstChild(STAND_IN)) :: Model
+		Template = function(model: string): Model
+			return (enemies:FindFirstChild(model) or enemies:FindFirstChild(STAND_IN)) :: Model
 		end,
-		Clips = function()
-			return clips
-		end,
+		Clips = clipsOf,
 		Ragdoll = ragdoll,
 		Blasts = blasts.List(),
 		Gravity = Workspace.Gravity,
 		Rigs = {},
 		-- Highlights are the match's (its cap of bodies is theirs): a show's body has its flash unparented.
 		IsFlashed = false,
-		IsReady = enemies ~= nil and enemies:FindFirstChild(STAND_IN) ~= nil and clips.Idle ~= nil,
+		IsReady = enemies ~= nil and enemies:FindFirstChild(STAND_IN) ~= nil and clipsOf(STAND_IN).Idle ~= nil,
 	}
 	for key, value in extra or {} do
 		made[key] = value
@@ -489,7 +491,7 @@ function Show.Bundle(spec, props: { [any]: any }, avatar: () -> Model?): GuiObje
 		})
 		show = running
 		body:Destroy()
-		stepping = RunService.Heartbeat:Connect(step)
+		stepping = RunService.Heartbeat:Connect(frameLabel("ShopController.Stage.Show", step))
 	end
 
 	effect(function()

@@ -20,6 +20,8 @@ local DiceController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Co
 local EyeBookController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EyeBookController)
 local FireballController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FireballController)
 local FlaskController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FlaskController)
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local GuitarController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GuitarController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local SpatulaController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SpatulaController)
@@ -40,7 +42,10 @@ local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
+local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ClientNetworkWeapons = Network.Client.Weapons
 local ServerNetworkWeapons = Network.Server.Weapons
@@ -82,6 +87,15 @@ local selfHumanoid: Humanoid? = nil
 -- The last WeaponController.UpgradedAt celebrated.
 local celebratedAt = -math.huge
 local random = Random.new()
+-- Every player's ladder as the server sent it (Weapons.Ladder: each step's gun and the look it is held in), their
+-- character, and which step of it the Tool in its hands is; the guns warmed now, keyed `"<gunId> <look>"`.
+type TSentLadder = { Guns: { number }, Looks: { number } }
+type TWarmedGun = { Id: number, Look: number }
+local ladders: { [Player]: TSentLadder } = {}
+local characters: { [Player]: Model } = {}
+local heldSteps: { [Player]: number } = {}
+local warmed: { [string]: TWarmedGun } = {}
+local toolWatches: { [Model]: RBXScriptConnection } = {}
 
 -- Asks for the next step of the ladder. Refused here, for the HUD to show it, when there is none, the body is down or
 -- the Gold is short; the server checks them all again.
@@ -109,6 +123,46 @@ local function celebrate()
 	CameraController.AddRecoil(UPGRADE_KICK_IMPULSE, side)
 end
 
+-- Holds the guns each player draws next (warmAssets): the step in their hands and the one after it, letting go of the
+-- rest. Below High graphics (a phone) a teammate's next step is fetched as they take it up.
+local function warmLadders()
+	local wanted: { [string]: TWarmedGun } = {}
+	local isLean = GraphicsQualityController.Tier() < GraphicsQualityController.HIGH
+	for player, ladder in ladders do
+		local step = heldSteps[player] or 1
+		local last = math.min(if isLean and player ~= Players.LocalPlayer then step else step + 1, #ladder.Guns)
+		for index = step, last do
+			local gunId = ladder.Guns[index]
+			local look = ladder.Looks[index] or 0
+			wanted[`{gunId} {look}`] = { Id = gunId, Look = look }
+		end
+	end
+
+	for key, gun in warmed do
+		if not wanted[key] then warmAssets.ForgetGun(gun.Id, gun.Look) end
+	end
+	for _, gun in wanted do
+		warmAssets.Gun(gun.Id, gun.Look)
+	end
+	warmed = wanted
+end
+
+-- The step of `player`'s ladder `tool` is, nil when it is none of it (not a gun, a gun the console gave).
+local function stepOf(player: Player, tool: Instance): number?
+	if not tool:IsA("Tool") then return nil end
+	local gun = GunsCore.FromToolName(tool.Name)
+	local ladder = ladders[player]
+	return if gun and ladder then table.find(ladder.Guns, gun.Id) else nil
+end
+
+-- `tool` came into `player`'s hands: a step of their ladder held is the one to fetch past.
+local function held(player: Player, tool: Instance)
+	local step = stepOf(player, tool)
+	if not step or step == heldSteps[player] then return end
+	heldSteps[player] = step
+	warmLadders()
+end
+
 WeaponRunController.OnSelfCharacterAdded = function(character)
 	selfCharacter = character
 	selfHumanoid = character.Humanoid
@@ -119,7 +173,35 @@ WeaponRunController.OnSelfCharacterRemoving = function()
 	selfHumanoid = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
+WeaponRunController.OnCharacterAdded = function(character: TCharacter.TCharacter)
+	local player = Players:GetPlayerFromCharacter(character)
+	if not player then return end
+	characters[player] = character
+	local tool = character:FindFirstChildOfClass("Tool")
+	if tool then held(player, tool) end
+	toolWatches[character] = character.ChildAdded:Connect(function(child: Instance)
+		held(player, child)
+	end)
+end :: TCharacterEvents.OnCharacterAdded
+
+WeaponRunController.OnCharacterRemoving = function(character: TCharacter.TCharacter)
+	local watch = toolWatches[character]
+	if watch then watch:Disconnect() end
+	toolWatches[character] = nil
+	local player = Players:GetPlayerFromCharacter(character)
+	if player and characters[player] == character then characters[player] = nil end
+end :: TCharacterEvents.OnCharacterRemoving
+
+WeaponRunController.OnPlayerDisconnected = function(player: Player)
+	ladders[player] = nil
+	characters[player] = nil
+	heldSteps[player] = nil
+	warmLadders()
+end :: TPlayerEvents.OnPlayerDisconnected
+
 WeaponRunController.OnStart = function()
+	GraphicsQualityController.OnChanged:Connect(warmLadders)
+
 	-- The server takes no shot in a stopped match: a trigger held into it draws none either.
 	WeaponController.CanFire = function(): boolean
 		return not TimeCore.IsPaused
@@ -150,20 +232,24 @@ WeaponRunController.OnStart = function()
 
 	-- The step lands on Weapons.Equipped, which WeaponController hears; it is celebrated on the next frame.
 	celebratedAt = WeaponController.UpgradedAt
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("WeaponRunController", function()
 		if WeaponController.UpgradedAt == celebratedAt then return end
 		celebratedAt = WeaponController.UpgradedAt
 		celebrate()
-	end)
+	end))
 end
 
--- Every player's ladder: its guns fetched before any is first drawn; this player's own is the one climbed.
-ServerNetworkWeapons.Ladder.On(function(player: Player, gunIds: { number })
+-- Every player's ladder: the gun they hold and the next fetched before either is drawn; this player's own is the one
+-- climbed.
+ServerNetworkWeapons.Ladder.On(function(player: Player, gunIds: { number }, looks: { number })
 	if #gunIds ~= #GunsCore.LADDER_PRICES then return end
 
-	for _, gunId in gunIds do
-		warmAssets.Gun(gunId)
-	end
+	ladders[player] = { Guns = gunIds, Looks = looks }
+	local character = characters[player]
+	local tool = if character then character:FindFirstChildOfClass("Tool") else nil
+	local step = if tool then stepOf(player, tool) else nil
+	if step then heldSteps[player] = step end
+	warmLadders()
 
 	if player ~= Players.LocalPlayer then return end
 

@@ -31,6 +31,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkWeapons = Network.Server.Weapons
 local LocalPlayer = Players.LocalPlayer
@@ -314,7 +315,7 @@ SharkController.OnStart = function()
 	end)
 
 	-- After the camera's and WeaponController's PreRender: the view, the aim and the held gun are this frame's.
-	RunService.PreRender:Connect(render)
+	RunService.PreRender:Connect(frameLabel("SharkController", render))
 end
 
 return Ignis.Register(SharkController)

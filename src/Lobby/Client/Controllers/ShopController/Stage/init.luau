@@ -16,6 +16,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local Rig = require(script.Rig)
 local Show = require(script.Show)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local cleanup = vide.cleanup
@@ -431,9 +432,9 @@ function Stage.Bundle(spec: TBundleSpec, props: { [any]: any }): GuiObject
 		if spec.IsActive() then
 			if connection then return end
 			local started = UiClock.Now()
-			connection = RunService.Heartbeat:Connect(function()
+			connection = RunService.Heartbeat:Connect(frameLabel("ShopController.Stage", function()
 				step(UiClock.Now() - started)
-			end)
+			end))
 		elseif connection then
 			connection:Disconnect()
 			connection = nil

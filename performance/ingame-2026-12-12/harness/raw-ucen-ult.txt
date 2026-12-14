@@ -1,0 +1,65 @@
+UCEN ult billboards 0 added 0 over 120 frames
+UCEN ult HudItems shown 43 framesWritten 119 writes 784 Thicknessx238,Scalex238,Transparencyx119,Offsetx93
+UCEN ult   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Border.Rim.Thickness x119
+UCEN ult   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.UIScale.Scale x119
+UCEN ult   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.ImageLabel.UIScale.Scale x119
+UCEN ult   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Glow.Transparency x119
+UCEN ult   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Border.Edge.Thickness x119
+UCEN ult   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.SheenWindow.Sheen.BackgroundTransparency x93
+UCEN ult   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.SheenWindow.Sheen.UIGradient.Offset x93
+UCEN ult   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.TextLabel.UITextSizeConstraint.MaxTextSize x2
+UCEN ult HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave shown 62 framesWritten 60 writes 104 Sizex50,Transparencyx26,BackgroundTransparencyx11,Scalex11
+UCEN ult   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Skip.SkipWave.Face.Cooldown.Frame.Size x46
+UCEN ult   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Shockwave.UIStroke.Transparency x26
+UCEN ult   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Beat.BackgroundTransparency x11
+UCEN ult   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Number.UIScale.Scale x11
+UCEN ult   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Shockwave.Size x4
+UCEN ult   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Number.UITextSizeConstraint.MaxTextSize x4
+UCEN ult   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Number.ContentText x1
+UCEN ult   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Number.Text x1
+UCEN ult HudGold shown 31 framesWritten 119 writes 1052 Positionx400,Scalex135,BackgroundTransparencyx119,Offsetx119
+UCEN ult   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Band.UIGradient.Offset x119
+UCEN ult   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Band.BackgroundTransparency x119
+UCEN ult   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit4.Old.Position x111
+UCEN ult   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit4.New.Position x111
+UCEN ult   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Coin.UIScale.Scale x45
+UCEN ult   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.UIScale.Scale x45
+UCEN ult   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit3.New.Position x45
+UCEN ult   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Glow.Transparency x45
+UCEN ult FloatingNumbers shown 20 framesWritten 119 writes 3899 Scalex1034,Positionx784,Transparencyx575,TextTransparencyx575
+UCEN ult   FloatingNumbers.Number.UIScale.Scale x1034
+UCEN ult   FloatingNumbers.Number.Position x784
+UCEN ult   FloatingNumbers.Number.UIStroke.Transparency x575
+UCEN ult   FloatingNumbers.Number.TextTransparency x575
+UCEN ult   FloatingNumbers.Number.Rotation x473
+UCEN ult   FloatingNumbers.Number.UITextSizeConstraint.MaxTextSize x350
+UCEN ult   FloatingNumbers.Number.UIGradient.Enabled x27
+UCEN ult   FloatingNumbers.Number.Visible x27
+UCEN ult Vignette shown 6 framesWritten 119 writes 476 BackgroundTransparencyx476
+UCEN ult   Vignette.FadeStill.Fade.Frame.BackgroundTransparency x476
+UCEN ult HudUltimate shown 37 framesWritten 9 writes 23 Sizex9,Textx7,ContentTextx7
+UCEN ult DebugInfo shown 46 framesWritten 3 writes 22 ContentTextx9,Textx9,BackgroundColorx1,BackgroundColor3x1
+UCEN ult Mutation shown 14 framesWritten 5 writes 15 Thicknessx10,Scalex5
+UCEN ult HudSquad shown 3 framesWritten 17 writes 36 ContentTextx18,Textx18
+UCEN ult UpgradePodCard2 shown 0 framesWritten 0 writes 0 
+UCEN ult TopbarStandardClipped shown 6 framesWritten 0 writes 0 
+UCEN ult RelicNearTip shown 0 framesWritten 0 writes 0 
+UCEN ult UpgradePodCardBack3 shown 0 framesWritten 0 writes 0 
+UCEN ult CutsceneSkip shown 0 framesWritten 0 writes 0 
+UCEN ult FocusDim shown 0 framesWritten 0 writes 0 
+UCEN ult UpgradePodMarker shown 0 framesWritten 0 writes 0 
+UCEN ult Rest shown 0 framesWritten 0 writes 0 
+UCEN ult BossIntro shown 0 framesWritten 0 writes 0 
+UCEN ult DrillHealth shown 0 framesWritten 0 writes 0 
+UCEN ult UpgradePodCard3 shown 0 framesWritten 0 writes 0 
+UCEN ult HudAbilities shown 57 framesWritten 0 writes 0 
+UCEN ult HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.CrusherPanel shown 0 framesWritten 0 writes 0 
+UCEN ult Settings shown 0 framesWritten 0 writes 0 
+UCEN ult TopbarCentered shown 2 framesWritten 0 writes 0 
+UCEN ult HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.DrillPanel shown 0 framesWritten 0 writes 0 
+UCEN ult Freecam shown 0 framesWritten 0 writes 0 
+UCEN ult HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.PotatoPanel shown 0 framesWritten 0 writes 0 
+UCEN ult HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.SiegePanel shown 0 framesWritten 0 writes 0 
+UCEN ult PotatoMark shown 0 framesWritten 0 writes 0 
+UCEN ult HudTop shown 11 framesWritten 0 writes 0 
+UCEN ult DONE true nil

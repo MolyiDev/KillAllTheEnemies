@@ -31,6 +31,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local RELEASE = BoomboxCore.Tune.RELEASE
@@ -452,8 +453,8 @@ BoomboxController.OnStart = function()
 		struck(killerId, chest, true)
 	end)
 	-- After the camera's and WeaponController's PreRender: the view is this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("BoomboxController1", render))
+	RunService.PreSimulation:Connect(frameLabel("BoomboxController2", animate))
 end
 
 return Ignis.Register(BoomboxController)

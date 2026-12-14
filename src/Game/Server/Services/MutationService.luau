@@ -104,14 +104,14 @@ local function spendAll()
 	table.clear(unspent)
 end
 
-local function drop(player: Player, enemy: TData.TEnemy)
+local function drop(player: Player, enemy: TData.TEnemy, at: vector)
 	local counts = pending[player]
 	if not counts then
 		counts = {}
 		pending[player] = counts
 	end
 	counts[enemy.Name] = (counts[enemy.Name] or 0) + 1
-	ServerNetworkMutation.EnergyDropped.Fire(player, enemy.Id)
+	ServerNetworkMutation.EnergyDropped.Fire(player, enemy.Id, Vector3.new(at.x, at.y, at.z))
 end
 
 -- Kept when the profile is not open, so it goes in with the next flush.
@@ -149,16 +149,16 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 	if round > SPEND_AFTER_ROUNDS then spendAll() end
 end)
 
-EnemiesService.OnEnemyDied:Connect(function(_, enemy: TData.TEnemy, killer: Player?)
+EnemiesService.OnEnemyDied:Connect(function(position: vector, enemy: TData.TEnemy, killer: Player?)
 	local energy = enemy.Energy
 	if not energy then return end
 	if not enemy.IsBoss then
-		if killer and random:NextNumber() < energy.Chance then drop(killer, enemy) end
+		if killer and random:NextNumber() < energy.Chance then drop(killer, enemy, position) end
 		return
 	end
 
 	for _, player in Players:GetPlayers() do
-		if random:NextNumber() < energy.Chance then drop(player, enemy) end
+		if random:NextNumber() < energy.Chance then drop(player, enemy, position) end
 	end
 end)
 

@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.Juggernaut,
 	Name = "Juggernaut",
 	Enabled = true,
-	Energies = { EEnemiesIds.Exploding, EEnemiesIds.Heavy },
+	Energies = { EEnemiesIds.Exploding, EEnemiesIds.SarcophagusGuard },
 	Description = "Heavy as a brick. Hit harder, take less: walk straight through them.",
 }
 

@@ -110,3 +110,12 @@ event TimeScale {
 	call: SingleAsync,
 	data: (f32, f32, f32)
 }
+
+-- Who holds the match from Roblox's menu (Game/Server/Services/PauseService), to everybody whenever it changes and to a
+-- joiner: the host's UserId while they have it open, 0 for nobody.
+event MenuPaused {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: f64
+}

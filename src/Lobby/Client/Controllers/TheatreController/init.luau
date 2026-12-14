@@ -31,6 +31,7 @@ local UiClock = require(game:GetService("StarterPlayer").StarterPlayerScripts.Gl
 local Case = require(script.Case)
 local Screens = require(script.Screens)
 local SharkShow = require(script.SharkShow)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -44,6 +45,12 @@ local Tune = table.freeze({
 	-- the body still at the glass, and a show run on unseen cost 1.2 ms a frame (profiled 2026-12-08).
 	RUN_DISTANCE = 110,
 	STOP_DISTANCE = 130,
+	-- Nor while the case is off the screen for longer than this (seconds), and the hologram stands still: the lobby's
+	-- spawn faces away from the shop, 39 studs from it, and the two ran on behind the camera at 1 ms a frame in Studio
+	-- and most of the phone's 10 ms of client scripts (performance/phone). The grace keeps a look round from
+	-- restarting the show.
+	UNSEEN_GRACE = 1.5,
+	BOUNDS_SECONDS = 3,
 	-- A show that could not be set up (no body to copy yet, the zombies not in) is tried again this much later.
 	RETRY_SECONDS = 1,
 	-- The shark's show plays this long past its closing pose's start, then the next comes on; a class's show this long
@@ -126,6 +133,11 @@ local nextGroanAt, nextSnarlAt = 0, 0
 local voiceFrame, hitFrame, deathFrame = 0, -1, -1
 local phaseAt = 0
 local retryAt = 0
+-- The case's bounding sphere, when it is next measured, and when the case was last in the camera's view.
+local caseCentre = Vector3.zero
+local caseRadius = 0
+local boundsAt = 0
+local inViewAt = -math.huge
 
 -- The local body's copy as the scene's hero: the character as the lobby dresses it, less what it holds and wears
 -- from the equipment screen (ShopController's avatarCopy). None until the body's appearance is in: a copy taken just
@@ -394,13 +406,35 @@ local function groan(now: number)
 	end
 end
 
+-- Whether the case's bounding sphere is inside a cone round the camera's view. The sphere is measured again every
+-- BOUNDS_SECONDS: the case is still streaming in when it is set up, and its box then came out twice its size.
+local function isInView(camera: Camera, eye: Vector3, now: number): boolean
+	if now >= boundsAt and case then
+		boundsAt = now + Tune.BOUNDS_SECONDS
+		local box, size = case.Model:GetBoundingBox()
+		caseCentre, caseRadius = box.Position, size.Magnitude / 2
+	end
+	local offset = caseCentre - eye
+	local distance = offset.Magnitude
+	if distance <= caseRadius then return true end
+	local viewport = camera.ViewportSize
+	local tanY = math.tan(math.rad(camera.FieldOfView) / 2)
+	local tanX = tanY * viewport.X / math.max(viewport.Y, 1)
+	local reach = math.atan(math.sqrt(tanX * tanX + tanY * tanY)) + math.asin(caseRadius / distance)
+	return camera.CFrame.LookVector:Dot(offset / distance) >= math.cos(reach)
+end
+
 local function step()
 	local now = os.clock()
 	voiceFrame += 1
 
-	local distance = (Workspace.CurrentCamera.CFrame.Position - case.Stage.Position).Magnitude
-	local isNear = distance <= Tune.RUN_DISTANCE
-	local isSeen = distance <= Tune.STOP_DISTANCE
+	local camera = Workspace.CurrentCamera
+	local eye = camera.CFrame.Position
+	local distance = (eye - case.Stage.Position).Magnitude
+	if distance <= Tune.STOP_DISTANCE and isInView(camera, eye, now) then inViewAt = now end
+	local isLooked = now - inViewAt <= Tune.UNSEEN_GRACE
+	local isNear = distance <= Tune.RUN_DISTANCE and isLooked
+	local isSeen = distance <= Tune.STOP_DISTANCE and isLooked
 
 	if isNear ~= screens.IsActive() then screens.IsActive(isNear) end
 	Screens.Step(screens)
@@ -501,7 +535,7 @@ local function setUp(found: Model)
 	-- The lobby's effects find their floor through the range's params, made before the theatre streamed in: asked
 	-- again, the shared params take the SHOP's room in.
 	RangeCore.SightParams()
-	RunService.Heartbeat:Connect(step)
+	RunService.Heartbeat:Connect(frameLabel("TheatreController", step))
 end
 
 TheatreController.OnStart = function()

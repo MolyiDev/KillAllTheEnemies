@@ -1,7 +1,6 @@
 -- The rest after a boss (RestService, RestCore) on this client: what the server says of it kept as sources for the
--- panel (Panel), its countdown run on the game clock between the server's word, and a press turned into a request. KEEP
--- GOING is the run going on; every other card is one of the rest's options (Panel's OPTIONS: today EXTRACT). Picking a
--- card again takes the pick back. The server decides: a press only asks.
+-- panel (Panel) and its countdown run on the game clock between the server's word. The choice itself is made in the
+-- world, at the player's own drop pod (PodController): the panel only says what each choice pays and who chose it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,7 +10,6 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local MatchController = require(script.Parent.MatchController)
-local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
@@ -20,6 +18,7 @@ local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Panel = require(script.Panel)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkRest = Network.Server.Rest
 local ClientNetworkRest = Network.Client.Rest
@@ -38,12 +37,14 @@ local RestController = {}
 RestController.IsUp = source(false)
 RestController.SecondsShown = source(0)
 RestController.IsPaused = source(false)
+-- The bosses the run has beaten (what extracting pays by).
+RestController.Bosses = source(0)
 
 local now = source(0)
 local upAt = source(-math.huge)
 local downAt = source(-math.huge)
 local canPause = source(false)
-local bosses = source(0)
+local bosses = RestController.Bosses
 local myChoice = source(EChoices.None)
 local pickedAt = source(-math.huge)
 local counts = source({} :: { [number]: number })
@@ -91,15 +92,6 @@ local function recount()
 end
 
 local actions: Panel.TActions = {
-	-- The card pressed, or none if it was the one picked.
-	Pick = function(choice: number)
-		if not RestController.IsUp() then return end
-		local picked = if state.MyChoice() == choice then EChoices.None else choice
-		myChoice(picked)
-		pickedAt(UiClock.Now())
-		SoundsCore.PlayUINamed("UI.UpgradePick", if picked == EChoices.None then "Tick" else "Deal")
-		ClientNetworkRest.Choose.Fire(picked)
-	end,
 	Pause = function(shouldPause: boolean)
 		if not RestController.IsUp() then return end
 		ClientNetworkRest.Pause.Fire(shouldPause)
@@ -137,7 +129,6 @@ local function close()
 	if not RestController.IsUp() then return end
 	RestController.IsUp(false)
 	downAt(UiClock.Now())
-	CameraController.SetMouseFreed("Rest", false)
 end
 
 -- The countdown on the game clock, as the server's: an upgrade hand being picked holds it. The HUD's plate shows each
@@ -156,6 +147,7 @@ local function step(dt: number)
 end
 
 ServerNetworkRest.Started.On(function(seconds: number, beaten: number)
+	MatchController.RestStarted()
 	table.clear(choices)
 	secondsLeft = seconds
 	RestController.SecondsShown(math.ceil(seconds))
@@ -164,8 +156,7 @@ ServerNetworkRest.Started.On(function(seconds: number, beaten: number)
 	myChoice(EChoices.None)
 	recount()
 	RestController.IsUp(true)
-	upAt(UiClock.Now())
-	CameraController.SetMouseFreed("Rest", true)
+	upAt(math.max(UiClock.Now(), UiClock.FromOs(MatchController.BossFellAt) + Panel.Timing.AFTER_FALL))
 end)
 
 ServerNetworkRest.Timer.On(function(seconds: number, isHeld: boolean, hostUserId: number)
@@ -179,7 +170,11 @@ end)
 
 ServerNetworkRest.Choice.On(function(player: Player, choice: number)
 	choices[player] = if choice ~= EChoices.None then choice else nil
-	if player == LocalPlayer then myChoice(choice) end
+	if player == LocalPlayer then
+		myChoice(choice)
+		pickedAt(UiClock.Now())
+		SoundsCore.PlayUINamed("UI.UpgradePick", if choice == EChoices.None then "Tick" else "Deal")
+	end
 	recount()
 end)
 
@@ -195,7 +190,7 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 RestController.OnStart = function()
 	vide.mount(mount, LocalPlayer:WaitForChild("PlayerGui"))
-	RunService.PreRender:Connect(step)
+	RunService.PreRender:Connect(frameLabel("RestController", step))
 end
 
 return Ignis.Register(RestController)

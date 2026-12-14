@@ -11,8 +11,10 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local wornLooks = require(script.Parent.Parent.Parent.GlobalClient.Utils.wornLooks)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 
 local reviveFx = {}
 
@@ -64,6 +66,8 @@ local Tune = table.freeze({
 	HOT_GLOW = 0.4,
 	-- The longest frame the pile falls by: a hitch is not a leap.
 	STEP_MAX = 1 / 20,
+	-- A burst's copy goes this long after it was thrown: past its longest particle.
+	BURST_LIFE = 3,
 	-- Where a brick settles: the nearest spot within SPACE_SEARCH of where it came down whose floor it has to itself
 	-- (rings SPACE_STEP apart, SPACE_TURNS spots a ring, the first facing out of the pile); with none, on top of what
 	-- is there, a heap. Footprints are shrunk by SPACE_SLACK so bricks may touch edge to edge.
@@ -210,7 +214,7 @@ type TPile = {
 	-- How many of them are still falling, and those that have a resting place, whose footprints the rest keep off.
 	Falling: number,
 	Rested: { TBrick },
-	-- os.clock of the last brick heard landing.
+	-- The clock's time of the last brick heard landing.
 	LandHeardAt: number,
 	Center: Vector3,
 	FloorY: number,
@@ -219,6 +223,12 @@ type TPile = {
 
 local random = Random.new()
 local piles: { [Player]: TPile } = {}
+-- The match's clock as Step's seconds run it, every beat timed on it, and every copy's particles at its scale: a
+-- stopped match holds a down and a revive where they are.
+local clock = 0
+local particles = scaledEmitters.New()
+-- Bursts thrown (burst) and the clock's time each is spent at.
+local spentAt: { [Attachment]: number } = {}
 local folder: Folder? = nil
 -- What a brick's floor is looked for in: the arena, set again when it changes.
 local floorParams = RaycastParams.new()
@@ -257,11 +267,12 @@ local function burst(name: string, at: Vector3, counts: { [string]: number })
 	local attachment = template:Clone()
 	attachment.WorldCFrame = CFrame.new(at)
 	attachment.Parent = Workspace.Terrain
+	scaledEmitters.AddAll(particles, attachment)
 	for layer, count in counts do
 		local emitter = attachment:FindFirstChild(layer)
 		if emitter and emitter:IsA("ParticleEmitter") then fxBudget.Emit(emitter, count, at) end
 	end
-	task.delay(3, attachment.Destroy, attachment)
+	spentAt[attachment] = clock + Tune.BURST_LIFE
 end
 
 local function bricksFolder(): Folder
@@ -628,7 +639,7 @@ local function clearPile(pile: TPile)
 	if rebuild then
 		if rebuild.HiddenConnection then rebuild.HiddenConnection:Disconnect() end
 		if rebuild.WornConnection then rebuild.WornConnection:Disconnect() end
-		if rebuild.Swirl then rebuild.Swirl:Destroy() end
+		if rebuild.Swirl then scaledEmitters.Destroy(particles, rebuild.Swirl) end
 		if rebuild.Glow then rebuild.Glow:Destroy() end
 		for _, goal in rebuild.Goals do
 			goal.Brick.Part:Destroy()
@@ -661,7 +672,7 @@ local function brickOf(cell: TCell, cframe: CFrame, wear: { [BasePart]: { TLayer
 		Angle = 0,
 		Spin = 0,
 		Pose = cframe.Rotation,
-		Born = os.clock(),
+		Born = clock,
 		Floor = nil,
 		LookedAt = cframe.Position,
 		Bounces = 0,
@@ -805,7 +816,7 @@ function reviveFx.Rebuild(player: Player, character: Model, root: BasePart, onSt
 	local rebuild: TRebuild = {
 		Root = root,
 		Feet = Vector3.new(pile.Center.X, pile.FloorY, pile.Center.Z),
-		StartedAt = os.clock(),
+		StartedAt = clock,
 		Goals = {},
 		Leftovers = {},
 		Rows = 0,
@@ -880,6 +891,7 @@ function reviveFx.Rebuild(player: Player, character: Model, root: BasePart, onSt
 	if swirl then
 		swirl.WorldCFrame = CFrame.new(feet)
 		swirl.Parent = Workspace.Terrain
+		scaledEmitters.AddAll(particles, swirl)
 		local rise = swirl:FindFirstChild("Rise")
 		if rise and rise:IsA("ParticleEmitter") then
 			rise.Rate = Tune.SWIRL_RATE
@@ -1241,10 +1253,18 @@ local function stepRebuild(rebuild: TRebuild, now: number): boolean
 	return since >= Tune.MORPH_AT + math.max(Tune.MORPH, Tune.FLASH, Tune.LIGHT_OUT)
 end
 
--- Once a frame: the falling piles and the rebuilds.
+-- Once a frame, `dt` seconds on the match's clock: the bursts spent, the falling piles and the rebuilds.
 function reviveFx.Step(dt: number)
+	clock += dt
+	local now = clock
+	scaledEmitters.Set(particles, TimeCore.TimeScale)
+	for attachment, at in spentAt do
+		if now < at then continue end
+		spentAt[attachment] = nil
+		scaledEmitters.Destroy(particles, attachment)
+	end
+
 	if next(piles) == nil then return end
-	local now = os.clock()
 	local step = math.min(dt, Tune.STEP_MAX)
 	for player, pile in piles do
 		local rebuild = pile.Rebuild

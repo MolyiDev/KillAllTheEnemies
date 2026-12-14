@@ -25,9 +25,11 @@ local hiddenBodies = require(script.Parent.Parent.Utils.hiddenBodies)
 local roarPose = require(script.Parent.Parent.Utils.roarPose)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkWeapons = Network.Server.Weapons
 
@@ -396,6 +398,7 @@ local function render(dt: number)
 	local look = cameraFrame.LookVector
 	local camera = cameraFrame.Position
 	local now = os.clock()
+	local isStopped = TimeCore.IsPaused
 
 	for model, rig in rigs do
 		if rig.Humanoid.Health <= 0 or isUnseen(model, rig, camera) then continue end
@@ -410,6 +413,9 @@ local function render(dt: number)
 			if rig.IsShark then sharkAction.Hold(tool) end
 			if rig.IsFrog then frogAction.Hold(tool) end
 		end
+		-- A stopped match holds every pose as it stood: the C0s keep their last write, and the aim, the lean and
+		-- every spring wait.
+		if isStopped then continue end
 		rig.Raise = math.min(1, rig.Raise + dt / Tune.RAISE_TIME)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
 		Motion.Step(rig, dt)
@@ -489,7 +495,8 @@ end
 
 local function animate()
 	local localCharacter = LocalPlayer.Character
-	local target = BodyPoseController.Target
+	-- Stopped, the local gun holds the aim it had (the frozen Yaw and Pitch) instead of the live crosshair.
+	local target = if TimeCore.IsPaused then nil else BodyPoseController.Target
 	local isFirstPerson = BodyPoseController.IsFirstPerson
 	local camera = Workspace.CurrentCamera.CFrame.Position
 	for model, rig in rigs do
@@ -575,8 +582,8 @@ BodyPoseController.OnSelfCharacterRemoving = function()
 end :: TCharacterEvents.OnCharacterRemoving
 
 BodyPoseController.OnStart = function()
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("BodyPoseController1", render))
+	RunService.PreSimulation:Connect(frameLabel("BodyPoseController2", animate))
 end
 
 return Ignis.Register(BodyPoseController)

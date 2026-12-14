@@ -30,6 +30,7 @@ local Screen = require(script.Screen)
 local Types = require(script.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkIndex = NetworkMeta.Server.Index
 local ClientNetworkIndex = NetworkMeta.Client.Index
@@ -630,9 +631,9 @@ IndexController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("IndexController", function()
 		if #dueSounds > 0 then playDueSounds(UiClock.Now()) end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

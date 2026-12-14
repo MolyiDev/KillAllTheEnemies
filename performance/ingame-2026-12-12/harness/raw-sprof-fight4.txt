@@ -1,0 +1,92 @@
+SPROF fight4 total 279.51 ms/s over 5 s
+SPROF fight4 self 18.820 total 52.903 vide.graph:229 update_descendants
+SPROF fight4 self 16.116 total 16.116 [C]:? WorldRoot.BulkMoveTo
+SPROF fight4 self 11.313 total 25.392 Controllers.EnemiesController:? EnemiesRender
+SPROF fight4 self 8.105 total 66.313 vide.source:12 update_source
+SPROF fight4 self 6.406 total 6.406 vide.graph:252 push_scope_as_child_of
+SPROF fight4 self 5.558 total 10.063 Utils.thrownPieces:251 Step
+SPROF fight4 self 5.206 total 7.609 Utils.inertialBlend:205 Step
+SPROF fight4 self 4.905 total 25.676 Controllers.CoinsController:488 update
+SPROF fight4 self 4.556 total 4.806 Rodux.Store:99 ?
+SPROF fight4 self 4.303 total 47.395 vide.graph:149 evaluate_node
+SPROF fight4 self 4.117 total 5.268 Utils.ragdoll:183 Step
+SPROF fight4 self 3.953 total 3.953 [C]:? GuiBase2d.AbsolutePosition
+SPROF fight4 self 3.655 total 27.077 vide.implicit_effect:9 update_property_effect
+SPROF fight4 self 3.455 total 3.455 [C]:? WorldRoot.Raycast
+SPROF fight4 self 3.454 total 3.454 [C]:? Bone.Transform
+SPROF fight4 self 3.203 total 3.203 [C]:? UIScale.Scale
+SPROF fight4 self 2.453 total 2.453 [C]:? Instance.Parent
+SPROF fight4 self 2.452 total 2.452 [C]:? Sound.Play
+SPROF fight4 self 2.452 total 2.452 Utils.coinFlight:111 Step
+SPROF fight4 self 2.352 total 2.352 [C]:? WorldRoot.FindPartOnRayWithIgnoreList
+SPROF fight4 self 2.252 total 2.252 vide.graph:94 flush_cleanups
+SPROF fight4 self 2.102 total 2.102 ParticleEditor.ParticleEditor:241 ?
+SPROF fight4 self 1.954 total 6.459 Controllers.DamageNumbersController:500 update
+SPROF fight4 self 1.952 total 1.952 [C]:? Camera.CFrame
+SPROF fight4 self 1.902 total 1.902 [C]:? GuiObject.Position
+SPROF fight4 self 1.752 total 2.853 vide.derive:12 ?
+SPROF fight4 self 1.752 total 1.752 [C]:? Motor6D.Transform
+SPROF fight4 self 1.751 total 6.607 modules.loop:? ECS LOOP
+SPROF fight4 self 1.702 total 3.003 Controllers.WeaponController:654 gatherAim
+SPROF fight4 self 1.702 total 1.702 0.jecs:2883 world_set
+SPROF fight4 self 1.601 total 1.601 [C]:? BasePart.CFrame
+SPROF fight4 self 1.452 total 1.452 ParticleEditor.ParticleEditor:1599 ?
+SPROF fight4 self 1.452 total 1.452 [C]:? GuiObject.BackgroundTransparency
+SPROF fight4 self 1.451 total 14.764 vide.graph:212 flush_update_queue
+SPROF fight4 self 1.451 total 1.752 Utils.brokenFloor:317 Step
+SPROF fight4 self 1.352 total 4.204 Utils.upgradePodShow:946 stepFace
+SPROF fight4 self 1.352 total 1.352 server.scheduler:119 _mark_system_frame_end
+SPROF fight4 self 1.303 total 1.303 [C]:? Instance.FindFirstChild
+SPROF fight4 self 1.202 total 1.202 [C]:? TextLabel.Text
+SPROF fight4 self 1.201 total 1.201 Utils.ragdoll:110 updateFrame
+SPROF fight4 self 1.151 total 1.151 [C]:? Instance.Destroy
+SPROF fight4 self 1.051 total 1.401 BodyPoseController.Aim:179 Hold
+SPROF fight4 self 1.001 total 1.452 Controllers.TextSizeController:32 cap
+SPROF fight4 self 0.951 total 0.951 [C]:? Instance.Clone
+SPROF fight4 self 0.951 total 0.951 [C]:? Camera.WorldToViewportPoint
+SPROF fight4 entry 185.759 ?:? Client
+SPROF fight4 entry 43.565 ?:? Client > Controllers.EnemiesController:2337 ?
+SPROF fight4 entry 39.991 ?:? UiClock > UI.UiClock:67 ?
+SPROF fight4 entry 39.991 ?:? UiClock
+SPROF fight4 entry 28.324 ?:? Client > Controllers.HudController:2571 ?
+SPROF fight4 entry 25.676 ?:? Client > Controllers.CoinsController:488 update
+SPROF fight4 entry 11.214 ?:? Client > Controllers.WeaponController:1576 step
+SPROF fight4 entry 10.560 ?:? Client > Controllers.UpgradePickController:244 ?
+SPROF fight4 entry 8.912 ?:? CameraModule
+SPROF fight4 entry 8.912 ?:? CameraModule > PlayerModule.CameraModule:144 ?
+SPROF fight4 entry 7.356 ?:? Client > Controllers.ChestsController:658 step
+SPROF fight4 entry 7.058 ?:? server
+SPROF fight4 entry 7.058 ?:? server > modules.loop:76 ?
+SPROF fight4 entry 6.459 ?:? Client > Controllers.DamageNumbersController:500 update
+SPROF fight4 entry 5.806 ?:? Client > Controllers.AbilityController:308 step
+SPROF fight4 entry 5.406 ?:? ParticleEditor
+SPROF fight4 entry 5.056 ?:? Network
+SPROF fight4 entry 4.655 ?:? Client > Controllers.EventsController:32 step
+SPROF fight4 entry 4.204 ?:? Client > Controllers.RestController:145 step
+SPROF fight4 entry 4.102 ?:? Client > Controllers.HeliController:775 ?
+SPROF fight4 entry 3.755 ?:? CoreScripts/ExperienceChatMain
+SPROF fight4 entry 3.754 ?:? SchedulerHostConfig.default
+SPROF fight4 entry 3.455 ?:? CoreScripts/VoiceDefaultChannel
+SPROF fight4 entry 2.705 ?:? CoreScripts/VoiceDefaultChannel > VoiceChatCore.MicInputManager:410 ?
+SPROF fight4 entry 2.403 ?:? Network > Controllers.EnemiesController:2095 ?
+SPROF fight4 entry 2.352 ?:? Client > Controllers.BodyPoseController:389 render
+SPROF fight4 entry 2.203 ?:? Client > UI.PixelSnap:38 ?
+SPROF fight4 entry 2.201 ?:? ControlModule > PlayerModule.ControlModule:130 ?
+SPROF fight4 entry 2.201 ?:? ControlModule
+SPROF fight4 entry 2.102 ?:? Client > Controllers.BossController:1195 update
+SPROF fight4 entry 2.102 ?:? ParticleEditor > ParticleEditor.ParticleEditor:241 ?
+SPROF fight4 entry 2.052 ?:? Client > Controllers.BodyPoseController:490 animate
+SPROF fight4 entry 1.953 ?:? Client > Controllers.TextSizeController:78 ?
+SPROF fight4 entry 1.855 ?:? lib
+SPROF fight4 entry 1.751 ?:? SettingsHub
+SPROF fight4 entry 1.751 ?:? SettingsHub > Settings.SettingsHub:1556 ?
+SPROF fight4 entry 1.652 ?:? Client > Controllers.CutsceneController:140 step
+SPROF fight4 entry 1.452 ?:? ParticleEditor > ParticleEditor.ParticleEditor:1599 ?
+SPROF fight4 entry 1.402 ?:? SchedulerHostConfig.default > Rodux.Store:99 ?
+SPROF fight4 entry 1.352 ?:? CoreScripts/ExperienceChatMain > IntervalPerformanceTracker.IntervalPerformanceTracker:644 ?
+SPROF fight4 entry 1.201 ?:? SchedulerHostConfig.default > ReactUtils.useClock:11 ?
+SPROF fight4 entry 1.151 ?:? CoreScripts/ExperienceChatMain > Otter.createSingleMotor:68 ?
+SPROF fight4 entry 1.151 ?:? Client > Controllers.MutationController:387 ?
+SPROF fight4 entry 1.104 ?:? lib > vide.lib:31 step
+SPROF fight4 entry 1.102 ?:? TopbarPlus > 3.signal:66 yielder
+SPROF fight4 DONE true nil

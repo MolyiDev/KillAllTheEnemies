@@ -19,6 +19,8 @@ from studio_mcp import Studio, download_asset
 
 # The AFK world runs on a copy of the lobby's map: PREVIEW_PLACE=74888852793140 dumps its playtest instead.
 LOBBY_PLACE_ID = int(os.environ.get("PREVIEW_PLACE", "105859632802526"))
+# PREVIEW_SIDE=Client dumps what the playtest's client holds: what it builds itself (the pads' drop bays) is in it.
+SIDE = os.environ.get("PREVIEW_SIDE", "Server")
 ASSETS = os.path.abspath("research/LobbyAssets")
 SLICE = 60000
 CONTENT_KEYS = (
@@ -41,10 +43,10 @@ def dump(out):
     studio = Studio(LOBBY_PLACE_ID)
     if studio.mode() == "Edit":
         raise SystemExit("no playtest running in the Lobby's Studio: start one (F5) first")
-    total = studio.luau(open("tools/lobby/dump.luau").read(), "Server")
+    total = studio.luau(open("tools/lobby/dump.luau").read(), SIDE)
     pieces = []
     for start in range(1, total + 1, SLICE):
-        piece = studio.luau(f"return _G.dump and string.sub(_G.dump, {start}, {start + SLICE - 1})", "Server")
+        piece = studio.luau(f"return _G.dump and string.sub(_G.dump, {start}, {start + SLICE - 1})", SIDE)
         if piece is None:
             raise SystemExit("_G.dump is gone between calls: the playtest restarted, or execute_luau does not share _G")
         pieces.append(piece)

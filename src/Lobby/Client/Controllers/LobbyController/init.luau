@@ -82,6 +82,7 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkLobby = NetworkMeta.Server.Lobby
 local ClientNetworkLobby = NetworkMeta.Client.Lobby
@@ -369,6 +370,12 @@ local invitationQueue: { Types.TInvitation } = {}
 local nextInvitationCall = math.huge
 
 -- Whether the classes or weapons page is up: the pages that show a body on a stage, which the head tags make way for.
+-- Pad `index` as the server last described it (its phase, places and countdown as sources), or nil before the pads
+-- are in. DropBayController draws each pad's bay by it.
+function LobbyController.PadView(index: number): Types.TPadView?
+	return pads[index]
+end
+
 function LobbyController.IsPageOpen(): boolean
 	return state.IsClassesOpen() or isClassesCovered or WeaponsController.IsOpen()
 end
@@ -1025,7 +1032,7 @@ end
 -- Which pad each other player stands on, from their bodies, written only as it changes.
 local function lookOnPads()
 	local onPad: { [number]: number } = {}
-	local isOnPad = PadsCore.IsOnPad
+	local isOnPad = PadsCore.IsInParty
 	for model, root in bodies do
 		local player = Players:GetPlayerFromCharacter(model)
 		if not player or player == LocalPlayer then continue end
@@ -1433,7 +1440,7 @@ end
 -- party of n stands on the first n.
 local function placesOf(pad: Types.TPadView): number
 	if pad.Phase() ~= EPhase.Open then return 0 end
-	return bit32.lshift(1, math.min(pad.MaxPlayers(), #PadsCore.SPOTS)) - 1
+	return bit32.lshift(1, math.min(pad.MaxPlayers(), #PadsCore.PODS)) - 1
 end
 
 -- On a pad the camera holds a shot of the party (Shot), framed again as bodies are put on their spots or leave them.
@@ -1533,7 +1540,7 @@ local function updateGhosts(now: number)
 			hoveredGhost = nil
 			ghostPad = index
 			if pad then
-				for spot in PadsCore.SPOTS do
+				for spot in PadsCore.PODS do
 					local ghost = Ghosts.Build(pad.Part, spot, folder, layer)
 					ghost.Button.Activated:Connect(function()
 						if ghost.IsOpen then pressGhost(ghost) end
@@ -2400,7 +2407,7 @@ LobbyController.OnStart = function()
 		if input.UserInputType == Enum.UserInputType.MouseButton1 then
 			ghost = hoveredGhost
 		elseif input.UserInputType == Enum.UserInputType.Touch and ghostPad ~= 0 then
-			-- A touch on a button comes through unprocessed (TouchPassController): the button is its target.
+			-- A button switched off (Active = false) lets a touch through unprocessed: it is still the target.
 			local point = Vector2.new(input.Position.X, input.Position.Y)
 			if not isButtonAt(point) then
 				ghost = ghostAlong(Workspace.CurrentCamera:ScreenPointToRay(point.X, point.Y))
@@ -2639,9 +2646,9 @@ LobbyController.OnStart = function()
 		}
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(frameLabel("LobbyController", function()
 		vide.batch(update)
-	end)
+	end))
 end
 
 return Ignis.Register(LobbyController)

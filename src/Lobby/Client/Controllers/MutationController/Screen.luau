@@ -128,7 +128,7 @@ local function gained(state: Types.TLabState, shift: () -> number): Frame
 			Padding = UDim.new(0, 6),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
-		Components.Picture(EIcons.Soul, {
+		Components.Picture(EIcons.Shard, {
 			LayoutOrder = 1,
 			Size = Components.PictureBox(Layout.GAINED_TEXT + 4),
 			ImageTransparency = faded,

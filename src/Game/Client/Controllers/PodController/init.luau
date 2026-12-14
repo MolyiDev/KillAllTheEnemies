@@ -1,0 +1,1375 @@
+-- The drop pods of a run on this client (PodCore, PodService):
+--
+--   Arrival     as a run starts: a pod a player falls out of orbit on fire, they land one after another round one
+--               spot, cool, lift their visors and slam their ramps down; the squad, braced in its seats, gets up and
+--               strides out, and draws as the real bodies take over; the camera settles behind each player and hands
+--               back while the pods shut and lift off behind them.
+--   The rest    after a boss a pod falls by each player and stands open, its ring of lights the rest's timer. A
+--               player's own is theirs: EXTRACT at its door sits them in it (seen through its window), GET OUT lets
+--               them back out, SEND IT BACK on its lever sends it home empty. A pod nobody sits in leaves empty as the
+--               rest ends.
+--   Lift-off    for whoever sits in one as the rest ends: the pods light their bells and climb out of sight, and those
+--               they took get the EXTRACTED card with what the run paid them.
+--
+-- The scenes are drawn with copies of the bodies in them (Riders), the bodies themselves hidden on this client
+-- meanwhile. A scene runs off its own clock (real seconds since it began), so the camera, the pods and the squad agree,
+-- and a skip (CutsceneController) cuts to black and to the scene's end. The beats are Timeline's, the shots Shots', a
+-- pod's own moves dropPodShow's.
+local Lighting = game:GetService("Lighting")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local vide = require(ReplicatedStorage.Packages.vide)
+local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local CutsceneController = require(script.Parent.CutsceneController)
+local EdgeMarkController = require(script.Parent.EdgeMarkController)
+local MatchController = require(script.Parent.MatchController)
+local RestController = require(script.Parent.RestController)
+-- Through PlayerScripts, the copy that runs (see HudController).
+local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
+local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
+local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
+local Riders = require(script.Riders)
+local Shots = require(script.Shots)
+local Timeline = require(script.Timeline)
+local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
+local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
+local podGuide = require(script.Parent.Parent.Utils.podGuide)
+local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local cameraPath = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cameraPath)
+local dropPodRig = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.dropPodRig)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+
+local ServerNetworkCutscenes = Network.Server.Cutscenes
+local ServerNetworkRest = Network.Server.Rest
+local ClientNetworkRest = Network.Client.Rest
+
+local LocalPlayer = Players.LocalPlayer
+local create = vide.create
+local source = vide.source
+local Palette = Theme.Palette
+local Font = Theme.Font
+local ARRIVAL = Timeline.ARRIVAL
+local EXTRACTION = Timeline.EXTRACTION
+local EChoices = RestCore.EChoices
+local ease = Timeline.Ease
+local span = Timeline.Span
+local Colors = dropPodRig.Colors
+
+local Tune = table.freeze({
+	-- The black at a scene's start lifts over this long; a skip goes to black this fast (and the arrival's lifts off its
+	-- cut this fast), and the end's black lifts off the handed-back view over this long.
+	FADE_IN = 1,
+	SKIP_FADE = 0.3,
+	FADE_BACK = 0.8,
+	BARS = 0.11,
+	BARS_SECONDS = 0.6,
+	-- Jolts: a pod's landing sets it this high times its strength, it decays this much a second, a jolt of 1 kicks the
+	-- view this much.
+	JOLT = 1,
+	JOLT_DECAY = 1.8,
+	JOLT_FOV = 6,
+	HANDHELD_DEGREES = 0.5,
+	-- The view's buzz while the pods climb in the lift-off.
+	LIFT_SHAKE = 0.5,
+	-- The grade over a scene.
+	SATURATION = 0.1,
+	CONTRAST = 0.12,
+	TINT = Color3.fromRGB(255, 244, 230),
+	FOCUS_RADIUS = 14,
+	NEAR_BLUR = 0.2,
+	FAR_BLUR = 0.3,
+	-- The radio's line types out at this many letters a second and stays this long.
+	TYPE_RATE = 45,
+	LINE_HOLD = 2.6,
+	-- The black held over the world from the loading screen's lift until the arrival begins, at most this long.
+	HOLD_SECONDS = 12,
+	-- The EXTRACTED card: its title's punch, the Gems counting up after it.
+	CARD_IN = 0.6,
+	COUNT_AFTER = 0.7,
+	COUNT_SECONDS = 1.4,
+	COUNT_TICKS = 12,
+	-- A rest's pod: open this long after it lands; its prompts are held this long and reach this far; a landing
+	-- shakes the view within SHAKE_REACH of it.
+	REST_OPEN_AFTER = 0.9,
+	PROMPT_HOLD = 0.35,
+	PROMPT_REACH = 8,
+	SHAKE = 2,
+	SHAKE_SECONDS = 0.6,
+	SHAKE_NEAR = 18,
+	SHAKE_REACH = 120,
+	-- Sat in it, a pod shuts once the body is in its seat; getting out, the body gets up once the ramp is down; sent
+	-- back, it leaves this long after the lever.
+	SHUT_AFTER_SIT = 0.1,
+	LEAVE_AFTER_LEVER = 0.55,
+	LEVER_SECONDS = 0.22,
+	-- The seat's view: round the pod's window from this far.
+	SEAT_DISTANCE = 15,
+	-- Its last lights: the walls' strips go amber and it beeps.
+	LAST_LIGHTS = 3,
+	-- The marks over a rest's pod, in its frame: over the top of its door and over its lever. The door's counts as on
+	-- screen while the floor under it is (EdgeMarkController's Height).
+	DOOR_MARK = Vector3.new(0, 7.6, -4.4),
+	LEVER_MARK = Vector3.new(-4.6, 5.8, 0),
+	-- Where the way to it pours in: low in its doorway.
+	GUIDE_POUR = Vector3.new(0, 2.4, -3.6),
+	-- The way's light (podGuide), the EXTRACT card's green and its pale.
+	GUIDE_PALE = Color3.fromRGB(196, 255, 222),
+})
+
+-- The keys of the two marks over this player's own rest pod (one pod at a time).
+local Marks = table.freeze({
+	Door = "PodDoor",
+	Lever = "PodLever",
+})
+
+type TActor = {
+	Player: Player,
+	Pod: dropPodShow.TPod,
+	Rider: Riders.TRider?,
+	-- The arrival: when this one touches down, and whether its real body has taken over.
+	LandAt: number,
+	IsHandedOver: boolean,
+}
+
+type TScene = {
+	Kind: string,
+	Frame: CFrame,
+	StartedAt: number,
+	Length: number,
+	Clock: number,
+	Actors: { TActor },
+	Done: { [string]: boolean },
+	Jolt: number,
+	Grade: ColorCorrectionEffect,
+	Focus: DepthOfFieldEffect,
+	Path: cameraPath.TPath?,
+	Follow: cameraPath.TFollow?,
+	SkippedAt: number?,
+	-- os.clock a skipped arrival cut to its last beat at.
+	CutAt: number?,
+	IsEnding: boolean,
+	IsMine: boolean,
+	-- The shot the hand back blends from.
+	LastView: CFrame,
+	LastFov: number,
+}
+
+-- A rest's pod standing in the world.
+type TRestPod = {
+	Owner: Player,
+	Pod: dropPodShow.TPod,
+	Rider: Riders.TRider?,
+	IsBoarded: boolean,
+	-- os.clock a body getting out starts its clip at, and stands free at; nil with nobody getting out.
+	OutAt: number?,
+	FreeAt: number?,
+	-- os.clock its lever was pulled at; nil while it stays.
+	SentAt: number?,
+	Lit: number,
+	Anchor: Part?,
+	Lever: Part?,
+	ExtractPrompt: ProximityPrompt?,
+	OutPrompt: ProximityPrompt?,
+	SendPrompt: ProximityPrompt?,
+	-- Whether EXTRACT's and SEND IT BACK's prompts are on screen: each mark folds into its own.
+	IsExtractShown: boolean,
+	IsSendShown: boolean,
+	-- The way to it on the floor (this player's own only).
+	Guide: podGuide.TGuide?,
+}
+
+local PodController = {}
+
+-- A scene is on screen.
+PodController.IsPlaying = source(false)
+
+local playing: TScene? = nil
+-- The pods left behind by the arrival, leaving on their own after the hand back.
+local leaving: { dropPodShow.TPod } = {}
+local leavingSince = 0
+local restPods: { [Player]: TRestPod } = {}
+local isSeatHeld = false
+local selfRoot: BasePart? = nil
+-- What the overlay draws: the bars (0 to 1), the black (0 to 1), the radio's line and when it began, and the card.
+local bars = source(0)
+local black = source(0)
+local lineSpeaker = source("")
+local lineText = source("")
+local lineAt = source(-math.huge)
+local isOverlayUp = source(false)
+local endedAt = -math.huge
+-- Black over the world as the loading screen lifts, until the arrival takes it (or the hold runs out).
+local isHeld = source(false)
+local heldUntil = math.huge
+local isCardUp = source(false)
+local cardAt = source(-math.huge)
+local cardRunGems = source(0)
+local cardBonus = source(0)
+local cardShare = source(0)
+local now = source(0)
+-- The Gems the run pays this player for extracting, sent as the scene starts.
+local paid = { RunGems = 0, Bonus = 0, Share = 0 }
+
+-- ============================== The scenes
+
+local function due(scene: TScene, name: string, at: number): boolean
+	if scene.Done[name] or scene.Clock < at then return false end
+	scene.Done[name] = true
+	return true
+end
+
+local function say(speaker: string, text: string)
+	lineSpeaker(speaker)
+	lineText(text)
+	lineAt(os.clock())
+end
+
+local function lines(scene: TScene, list: { { any } })
+	for i, line in list do
+		if due(scene, `Line{i}`, line[1]) then say(line[2], line[3]) end
+	end
+end
+
+local function nameOf(player: Player): string
+	return player.DisplayName
+end
+
+-- The real body takes over where its copy stands, facing as it does, and draws its gun: the hand back shows the body
+-- the player will move, not a swap on its last frame.
+local function handOver(actor: TActor)
+	actor.IsHandedOver = true
+	local rider = actor.Rider
+	if not rider then return end
+	actor.Rider = nil
+	local body = rider.Body
+	-- This client moves its own body: stood at its ramp's foot facing out, as its copy ended. Another player's is
+	-- theirs to place.
+	local root = body:FindFirstChild("HumanoidRootPart")
+	if actor.Player == LocalPlayer and root and root:IsA("BasePart") then
+		root.CFrame = PodCore.FootRoot(actor.Pod.At)
+	end
+	Riders.Destroy(rider)
+	BodyPoseController.Draw(body)
+end
+
+-- The arrival at its clock: each pod down in its turn, open, its rider out; then the draw, and the pods shut and go.
+local function stepArrival(scene: TScene, dt: number)
+	local clock = scene.Clock
+	lines(scene, ARRIVAL.LINES)
+	local isDraw = due(scene, "Draw", ARRIVAL.DRAW)
+	for _, actor in scene.Actors do
+		local pod = actor.Pod
+		dropPodShow.Step(pod, clock, dt)
+		local rider = actor.Rider
+		if not rider or actor.IsHandedOver then continue end
+
+		local sinceLand = clock - actor.LandAt
+		if sinceLand < 0 then
+			Riders.Play(rider, "Ride")
+		elseif sinceLand < podClips.CLIPS.Impact.Seconds then
+			Riders.Play(rider, "Impact", sinceLand)
+		elseif sinceLand < ARRIVAL.OUT_AFTER then
+			Riders.Play(rider, "Seat")
+		else
+			Riders.Play(rider, "GetOut", sinceLand - ARRIVAL.OUT_AFTER)
+		end
+		Riders.Hide(rider, true)
+		-- Out of its seat it stands on the floor its pod stands on, whatever the pod does after.
+		Riders.Step(rider, PodCore.SeatRoot(if sinceLand < ARRIVAL.OUT_AFTER then pod.Frame else pod.At))
+		if isDraw or clock >= ARRIVAL.HAND_BACK then handOver(actor) end
+	end
+end
+
+-- The lift-off at its clock: the bells light, each pod leaves the floor in its turn, its rider braced.
+local function stepExtraction(scene: TScene, dt: number)
+	local clock = scene.Clock
+	lines(scene, EXTRACTION.LINES)
+	for _, actor in scene.Actors do
+		local pod = actor.Pod
+		dropPodShow.Step(pod, clock, dt)
+		local rider = actor.Rider
+		if not rider then continue end
+		Riders.Play(rider, if clock >= EXTRACTION.BRACE then "Ride" else "Seat")
+		Riders.Hide(rider, true)
+		Riders.Step(rider, PodCore.SeatRoot(pod.Frame))
+	end
+end
+
+local function freeScene(scene: TScene)
+	for _, actor in scene.Actors do
+		if actor.Rider then Riders.Destroy(actor.Rider) end
+		actor.Rider = nil
+	end
+	scene.Grade:Destroy()
+	scene.Focus:Destroy()
+end
+
+-- The match is held through a scene and a breath past it, and other systems step the pods' shared effects at the
+-- held scale: while a scene plays and its pods leave, they run on real time.
+local function runFree(isOn: boolean)
+	upgradePodFx.RunFree(isOn)
+	meteorFx.RunFree(isOn)
+end
+
+local function finish(scene: TScene)
+	playing = nil
+	-- Ended before the draw (another scene began): every body takes over where its pod leaves it.
+	if scene.Kind == "Arrival" then
+		for _, actor in scene.Actors do
+			if not actor.IsHandedOver then handOver(actor) end
+		end
+	end
+	freeScene(scene)
+	CutsceneController.End()
+	PodController.IsPlaying(false)
+	lineAt(-math.huge)
+
+	if scene.Kind == "Arrival" then
+		-- They leave on their own while the run begins, on the scene's clock carried on.
+		for _, pod in leaving do
+			dropPodShow.Destroy(pod)
+		end
+		table.clear(leaving)
+		leavingSince = scene.StartedAt
+		for _, actor in scene.Actors do
+			local pod = actor.Pod
+			if not pod.ShutAt then dropPodShow.Shut(pod, scene.Clock) end
+			if not pod.LiftAt then dropPodShow.Lift(pod, scene.Clock + 0.4) end
+			table.insert(leaving, pod)
+		end
+	else
+		runFree(false)
+		for _, actor in scene.Actors do
+			dropPodShow.Destroy(actor.Pod)
+		end
+	end
+
+	local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	local lookAt = if root and root:IsA("BasePart") then root.Position + scene.Frame.LookVector * 10 else nil
+	CameraController.Script(nil, lookAt)
+	UiFade.SetHidden(false)
+
+	if scene.Kind == "Extraction" and scene.IsMine then
+		-- The card stays over the black until this player is sent to the lobby.
+		cardRunGems(paid.RunGems)
+		cardBonus(paid.Bonus)
+		cardShare(paid.Share)
+		cardAt(os.clock())
+		isCardUp(true)
+		black(1)
+		bars(0)
+		return
+	end
+
+	endedAt = os.clock()
+	isOverlayUp(true)
+end
+
+-- The pods' middle as they are drawn now.
+local function middleOf(scene: TScene): Vector3
+	local sum = Vector3.zero
+	for _, actor in scene.Actors do
+		sum += actor.Pod.Frame.Position
+	end
+	return if #scene.Actors > 0 then sum / #scene.Actors else scene.Frame.Position
+end
+
+-- The pod the lift-off's window shot rides: this player's, else the first.
+local function starOf(scene: TScene): CFrame
+	for _, actor in scene.Actors do
+		if actor.Player == LocalPlayer then return actor.Pod.Frame end
+	end
+	local first = scene.Actors[1]
+	return if first then first.Pod.Frame else scene.Frame
+end
+
+-- A skipped arrival cuts, under its black, to its last beat rather than ending: every pod down and shut behind its
+-- player, the bodies drawn, the camera on the shot behind the squad as the pods lift off and then settling behind this
+-- player. Ending at the skip would hand the camera back behind a body at its ramp's foot: inside its pod, still down.
+local function cutToEnd(scene: TScene)
+	local to = math.max(scene.Clock, ARRIVAL.SKIP_TO)
+	scene.StartedAt = os.clock() - to
+	scene.SkippedAt = nil
+	scene.CutAt = os.clock()
+	scene.Jolt = 0
+	for i in ARRIVAL.LINES do
+		scene.Done[`Line{i}`] = true
+	end
+	for _, actor in scene.Actors do
+		if not actor.Pod.IsLifting then dropPodShow.Stand(actor.Pod, to) end
+	end
+	CutsceneController.End()
+end
+
+local function cameraStep(dt: number): (CFrame, number)
+	local scene = playing
+	local camera = Workspace.CurrentCamera
+	if not scene then return camera.CFrame, camera.FieldOfView end
+	local skippedAt = scene.SkippedAt
+	local skipFade = if skippedAt then math.clamp((os.clock() - skippedAt) / Tune.SKIP_FADE, 0, 1) else 0
+	-- Gone to black, a skipped arrival cuts to its end rather than ending.
+	if skipFade >= 1 and scene.Kind == "Arrival" then
+		cutToEnd(scene)
+		skipFade = 0
+	end
+	local elapsed = os.clock() - scene.StartedAt
+	scene.Clock = elapsed
+
+	if scene.Kind == "Arrival" then
+		stepArrival(scene, dt)
+	else
+		stepExtraction(scene, dt)
+	end
+	-- The match's clocks are held while a scene plays: its fire and dust run on real time.
+	upgradePodFx.Step(1)
+	meteorFx.Step(1)
+	scene.Jolt = math.max(scene.Jolt - dt * Tune.JOLT_DECAY, 0)
+
+	-- The black: lifting at the start and off a skipped arrival's cut, down for the lift-off's end or a skip.
+	local fade = 1 - math.clamp(elapsed / Tune.FADE_IN, 0, 1)
+	if scene.Kind == "Extraction" then
+		fade = math.max(fade, span(elapsed, EXTRACTION.FADE_OUT, scene.Length - EXTRACTION.FADE_OUT))
+	end
+	fade = math.max(fade, skipFade)
+	local cutAt = scene.CutAt
+	if cutAt then fade = math.max(fade, 1 - math.clamp((os.clock() - cutAt) / Tune.SKIP_FADE, 0, 1)) end
+	black(fade)
+	local barsIn = math.min(elapsed / Tune.BARS_SECONDS, 1)
+
+	local eye, look, fov
+	local path, follow = scene.Path, scene.Follow
+	if path and follow then
+		cameraPath.Step(path, follow, elapsed)
+		eye, look, fov = follow.Eye, follow.Look, follow.Fov
+	else
+		eye, look, fov = Shots.Extraction(scene.Frame, #scene.Actors, middleOf(scene), starOf(scene), elapsed)
+	end
+	scene.Focus.FocusDistance = (look - eye).Magnitude
+
+	local n = os.clock()
+	local wander = math.rad(Tune.HANDHELD_DEGREES)
+	local drift = CFrame.Angles(math.noise(n * 0.7, 1.3) * wander, math.noise(n * 0.6, 7.1) * wander, 0)
+	local shake = scene.Jolt * scene.Jolt
+	if scene.Kind == "Extraction" and elapsed >= EXTRACTION.LIFT then shake = math.max(shake, Tune.LIFT_SHAKE * 0.3) end
+	local kick = CFrame.new((math.random() - 0.5) * shake * 0.4, (math.random() - 0.5) * shake * 0.4, 0)
+		* CFrame.Angles((math.random() - 0.5) * shake * 0.04, (math.random() - 0.5) * shake * 0.04, 0)
+	local view = CFrame.lookAt(eye, look) * drift * kick
+	local viewFov = fov + scene.Jolt * Tune.JOLT_FOV
+
+	-- The arrival settles behind this player: from its last shot to where their own camera will take over.
+	if scene.Kind == "Arrival" and elapsed >= ARRIVAL.HAND_BACK then
+		local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		local lookAt = if root and root:IsA("BasePart") then root.Position + scene.Frame.LookVector * 10 else nil
+		local pose, poseFov = CameraController.ReturnPose(lookAt)
+		local u = ease(span(elapsed, ARRIVAL.HAND_BACK, scene.Length - ARRIVAL.HAND_BACK))
+		barsIn = math.min(barsIn, 1 - u)
+		if pose then
+			view = scene.LastView:Lerp(pose, u)
+			viewFov = scene.LastFov + (poseFov - scene.LastFov) * u
+		end
+	else
+		scene.LastView = view
+		scene.LastFov = viewFov
+	end
+	bars(barsIn)
+
+	local isOver = elapsed >= scene.Length or skipFade >= 1
+	if isOver and not scene.IsEnding then
+		scene.IsEnding = true
+		task.defer(finish, scene)
+	end
+	return view, viewFov
+end
+
+-- The letterbox's bars as drawn, each a share of the screen's height (the skip plate rides the bottom one).
+local function barShare(): number
+	return Tune.BARS * (1 - (1 - bars()) ^ 3)
+end
+
+-- ============================== A rest's pods
+
+-- The view's answer to a pod's landing or lift-off in the world, by how near the camera is.
+local function feel(at: Vector3, strength: number)
+	local camera = Workspace.CurrentCamera
+	if not camera then return end
+	local distance = (camera.CFrame.Position - at).Magnitude
+	local share = 1 - math.clamp((distance - Tune.SHAKE_NEAR) / (Tune.SHAKE_REACH - Tune.SHAKE_NEAR), 0, 1)
+	if share > 0 then CameraController.Shake(Tune.SHAKE * strength * share, 0.4, Tune.SHAKE_SECONDS) end
+end
+
+local function newPrompt(name: string, text: string, parent: Instance): ProximityPrompt
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = name
+	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt.ActionText = text
+	prompt.ObjectText = ""
+	prompt.KeyboardKeyCode = Enum.KeyCode.F
+	-- X and the face buttons are abilities and the jump; the stick's press is free.
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonL3
+	prompt.HoldDuration = Tune.PROMPT_HOLD
+	prompt.MaxActivationDistance = Tune.PROMPT_REACH
+	-- The pod's own parts take no ray (CanQuery off), so they never hide its prompts.
+	prompt.RequiresLineOfSight = false
+	prompt.Exclusivity = Enum.ProximityPromptExclusivity.OneGlobally
+	prompt.Enabled = false
+	prompt.Parent = parent
+	return prompt
+end
+
+local function anchorAt(name: string, at: Vector3): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Size = Vector3.one
+	part.Transparency = 1
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CFrame = CFrame.new(at)
+	part.Parent = Workspace
+	return part
+end
+
+-- This player's own pod's prompts: EXTRACT and GET OUT at its door, SEND IT BACK on its lever.
+local function addPrompts(rest: TRestPod)
+	local frame = rest.Pod.At
+	local door = anchorAt("PodDoorPrompt", frame * dropPodRig.Points.DoorPrompt)
+	local lever = anchorAt("PodLeverPrompt", frame * dropPodRig.Points.LeverPrompt)
+	rest.Anchor, rest.Lever = door, lever
+	local bonus = math.floor(RestCore.ExtractBonus(RestController.Bosses()) * 100 + 0.5)
+	local extractText = if bonus > 0 then `EXTRACT  +{bonus}% GEMS` else "EXTRACT  NO BONUS GEMS"
+	local extract = newPrompt(PodCore.PROMPT_EXTRACT, extractText, door)
+	local out = newPrompt(PodCore.PROMPT_GET_OUT, "GET OUT", door)
+	local send = newPrompt(PodCore.PROMPT_SEND_BACK, "SEND IT BACK", lever)
+	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = extract, out, send
+	extract.Triggered:Connect(function()
+		ClientNetworkRest.Choose.Fire(EChoices.Extract)
+	end)
+	out.Triggered:Connect(function()
+		ClientNetworkRest.Choose.Fire(EChoices.None)
+	end)
+	send.Triggered:Connect(function()
+		ClientNetworkRest.Choose.Fire(EChoices.Continue)
+	end)
+	extract.PromptShown:Connect(function()
+		rest.IsExtractShown = true
+	end)
+	extract.PromptHidden:Connect(function()
+		rest.IsExtractShown = false
+	end)
+	send.PromptShown:Connect(function()
+		rest.IsSendShown = true
+	end)
+	send.PromptHidden:Connect(function()
+		rest.IsSendShown = false
+	end)
+end
+
+local function removePrompts(rest: TRestPod)
+	if rest.Anchor then rest.Anchor:Destroy() end
+	if rest.Lever then rest.Lever:Destroy() end
+	rest.Anchor, rest.Lever = nil, nil
+	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = nil, nil, nil
+	rest.IsExtractShown, rest.IsSendShown = false, false
+end
+
+-- Whether this player stands free by their open pod with the choice still theirs to make.
+local function isChoosing(rest: TRestPod): boolean
+	if rest.IsBoarded or rest.SentAt or rest.Rider then return false end
+	return RestController.IsUp() and dropPodShow.IsOpenAt(rest.Pod, os.clock())
+end
+
+-- A mark over its door (EXTRACT, the card's green and picture) and one over its lever (SEND IT BACK, the KEEP GOING
+-- card's pink and picture), so the cards at the top point at where they are chosen. Each shows while the choice is
+-- open and folds into its own prompt as that comes up; only the door's pins to the screen's edge (the lever's would
+-- pin on top of it).
+local function addMarks(rest: TRestPod)
+	local pod = rest.Pod
+	EdgeMarkController.Add(Marks.Door, {
+		Picture = EIcons.GemChest,
+		Accent = Palette.Green,
+		Where = function(): Vector3?
+			return pod.At * Tune.DOOR_MARK
+		end,
+		IsWanted = function(): boolean
+			return isChoosing(rest) and not rest.IsExtractShown
+		end,
+		ShowFrom = 0,
+		Height = Tune.DOOR_MARK.Y,
+	})
+	EdgeMarkController.Add(Marks.Lever, {
+		Picture = EIcons.WaveFlag,
+		Accent = Palette.Pink,
+		Where = function(): Vector3?
+			return pod.At * Tune.LEVER_MARK
+		end,
+		IsWanted = function(): boolean
+			return isChoosing(rest) and not rest.IsSendShown
+		end,
+		ShowFrom = 0,
+		IsPinnable = false,
+	})
+end
+
+-- The marks and the way end as the choice went (`chosen` a Marks key; nil: the rest is over): the mark chosen taken
+-- (its flash and ring), the other simply gone; sat in, the way pours in at the door and is kept for getting out again.
+local function endChoice(rest: TRestPod, chosen: string?)
+	if rest.Owner ~= LocalPlayer then return end
+	EdgeMarkController.End(Marks.Door, if chosen == Marks.Door then "Done" else "Gone")
+	EdgeMarkController.End(Marks.Lever, if chosen == Marks.Lever then "Done" else "Gone")
+	local guide = rest.Guide
+	if not guide then return end
+	if chosen == Marks.Door then
+		podGuide.Pour(guide)
+		return
+	end
+	podGuide.Destroy(guide)
+	rest.Guide = nil
+end
+
+local function selfFeet(): Vector3?
+	local root = selfRoot
+	return if root then root.Position else nil
+end
+
+-- This player's view and gun while they sit in their pod, or given back.
+local function holdSeat(rest: TRestPod?)
+	local isSeated = rest ~= nil
+	if isSeatHeld == isSeated then return end
+	isSeatHeld = isSeated
+	WeaponController.IsMounted = isSeated
+	if not rest then
+		CameraController.Seat(nil)
+		return
+	end
+	local focus = rest.Pod.At * dropPodRig.Points.Window
+	CameraController.Seat({
+		Focus = function(): Vector3
+			return focus
+		end,
+		Offset = Vector3.zero,
+		Distance = Tune.SEAT_DISTANCE,
+	})
+end
+
+local function freeRest(rest: TRestPod, shouldKeepPod: boolean)
+	if rest.Owner == LocalPlayer then holdSeat(nil) end
+	endChoice(rest, nil)
+	removePrompts(rest)
+	if rest.Rider then Riders.Destroy(rest.Rider) end
+	rest.Rider = nil
+	if not shouldKeepPod then dropPodShow.Destroy(rest.Pod) end
+	restPods[rest.Owner] = nil
+end
+
+local function clearRest()
+	for _, rest in restPods do
+		freeRest(rest, false)
+	end
+end
+
+-- `rest`'s owner sits in it: their copy runs up the ramp and drops into the seat, and the pod shuts on them.
+local function board(rest: TRestPod)
+	if rest.IsBoarded then return end
+	rest.IsBoarded = true
+	rest.OutAt, rest.FreeAt = nil, nil
+	local clock = os.clock()
+	local body = rest.Owner.Character
+	if body and not rest.Rider then rest.Rider = Riders.Build(rest.Owner, body, PodCore.SeatRoot(rest.Pod.At)) end
+	local rider = rest.Rider
+	if rider then
+		Riders.Warm(rider, { "Seat", "GetOut", "Ride" })
+		Riders.Hide(rider, true)
+		rider.Clip = nil
+		Riders.Play(rider, "GetIn")
+	end
+	dropPodShow.Shut(rest.Pod, clock + podClips.CLIPS.GetIn.Seconds + Tune.SHUT_AFTER_SIT)
+	if rest.Owner == LocalPlayer then holdSeat(rest) end
+	endChoice(rest, Marks.Door)
+end
+
+-- `rest`'s owner gets out again: the pod opens, their copy walks out, and their own body takes over at the ramp's foot.
+local function unboard(rest: TRestPod)
+	if not rest.IsBoarded then return end
+	rest.IsBoarded = false
+	local clock = os.clock()
+	dropPodShow.Open(rest.Pod, clock)
+	rest.OutAt = clock + PodCore.GET_OUT_DELAY
+	rest.FreeAt = rest.OutAt + podClips.CLIPS.GetOut.Seconds
+	-- Back to choosing: the marks come again once they stand free (isChoosing).
+	if rest.Owner == LocalPlayer then addMarks(rest) end
+end
+
+-- `rest` is sent back empty: its lever pulled, it shuts and leaves.
+local function sendBack(rest: TRestPod)
+	if rest.SentAt then return end
+	local clock = os.clock()
+	rest.SentAt = clock
+	dropPodShow.Shut(rest.Pod, clock + Tune.LEVER_SECONDS)
+	dropPodShow.Lift(rest.Pod, clock + Tune.LEAVE_AFTER_LEVER)
+	SoundsCore.PlayWorldNamed("Events", "PodUnlatch", rest.Pod.At * dropPodRig.Points.LeverPrompt)
+	removePrompts(rest)
+	endChoice(rest, Marks.Lever)
+end
+
+-- A pod falls for `owner` at `frame`.
+local function addRest(owner: Player, frame: CFrame, landAt: number)
+	local old = restPods[owner]
+	if old then freeRest(old, false) end
+	local pod = dropPodShow.New(frame, landAt, nameOf(owner))
+	if not pod then return end
+	pod.Feel = feel
+	dropPodShow.Open(pod, math.max(landAt, os.clock()) + Tune.REST_OPEN_AFTER)
+	local rest: TRestPod = {
+		Owner = owner,
+		Pod = pod,
+		Rider = nil,
+		IsBoarded = false,
+		OutAt = nil,
+		FreeAt = nil,
+		SentAt = nil,
+		Lit = -1,
+		Anchor = nil,
+		Lever = nil,
+		ExtractPrompt = nil,
+		OutPrompt = nil,
+		SendPrompt = nil,
+		IsExtractShown = false,
+		IsSendShown = false,
+		Guide = nil,
+	}
+	restPods[owner] = rest
+	if owner ~= LocalPlayer then return end
+
+	addPrompts(rest)
+	addMarks(rest)
+	rest.Guide = podGuide.New(pod.At, pod.At * Tune.GUIDE_POUR, Palette.Green, Tune.GUIDE_PALE, selfFeet)
+end
+
+-- One frame of a rest's pod: its moves, its lights as the rest's timer, its rider and its prompts.
+local function stepRest(rest: TRestPod, clock: number, dt: number)
+	local pod = rest.Pod
+	dropPodShow.Step(pod, clock, dt)
+	if pod.IsGone then
+		freeRest(rest, false)
+		return
+	end
+
+	-- Its ring of lights is the rest's timer; its walls say what it holds.
+	local isOpen = pod.IsLanded and pod.OpenAt ~= nil and clock >= pod.OpenAt
+	if isOpen and not pod.LiftAt then
+		local lit = if RestController.IsUp()
+			then PodCore.LightsLit(RestController.SecondsShown(), RestCore.SECONDS)
+			else 0
+		local slit = if rest.IsBoarded
+			then Colors.Boarded
+			elseif lit <= Tune.LAST_LIGHTS then Colors.Leaving
+			else Colors.Ready
+		dropPodShow.Timer(pod, lit, slit)
+		if rest.Lit > lit and rest.Owner == LocalPlayer then
+			-- A light goes out: lower each time, as the strips climb coming on.
+			SoundsCore.PlayWorldClimb("Events", "PodCharge", pod.At * dropPodRig.Points.Middle, 0.7 + 0.04 * lit)
+		end
+		rest.Lit = lit
+	end
+	if rest.SentAt then dropPodRig.Lever(pod.Rig, span(clock, rest.SentAt, Tune.LEVER_SECONDS)) end
+
+	local rider = rest.Rider
+	if rider then
+		if rest.IsBoarded then
+			if rider.Clip == "GetIn" and Riders.IsDone(rider) then Riders.Play(rider, "Seat") end
+		elseif rest.OutAt and clock >= rest.OutAt then
+			Riders.Play(rider, "GetOut")
+		end
+		Riders.Step(rider, PodCore.SeatRoot(pod.Frame))
+		if rest.FreeAt and clock >= rest.FreeAt then
+			rest.Rider = nil
+			rest.OutAt, rest.FreeAt = nil, nil
+			local body = rider.Body
+			Riders.Destroy(rider)
+			BodyPoseController.Draw(body)
+			if rest.Owner == LocalPlayer then holdSeat(nil) end
+		end
+	end
+
+	if rest.Owner ~= LocalPlayer or not rest.ExtractPrompt then return end
+	local guide = rest.Guide
+	if guide then podGuide.SetShown(guide, selfRoot ~= nil and isChoosing(rest)) end
+	local canUse = dropPodShow.IsOpenAt(pod, clock) and RestController.IsUp() and not rest.SentAt
+	local isOut = not rest.IsBoarded and rest.Rider == nil
+	local extract, out, send = rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt
+	if extract and extract.Enabled ~= (canUse and isOut) then extract.Enabled = canUse and isOut end
+	if send and send.Enabled ~= (canUse and isOut) then send.Enabled = canUse and isOut end
+	-- Shut on them, the door's prompt lets them out.
+	local canLeave = rest.IsBoarded and RestController.IsUp() and rider ~= nil and rider.Clip == "Seat"
+	if out and out.Enabled ~= canLeave then out.Enabled = canLeave end
+end
+
+-- ============================== Starting a scene
+
+local function newScene(kind: string, frame: CFrame, length: number, isMine: boolean): TScene
+	local grade = Instance.new("ColorCorrectionEffect")
+	grade.Name = "PodGrade"
+	grade.Saturation = Tune.SATURATION
+	grade.Contrast = Tune.CONTRAST
+	grade.TintColor = Tune.TINT
+	grade.Parent = Lighting
+	local focus = Instance.new("DepthOfFieldEffect")
+	focus.Name = "PodFocus"
+	focus.InFocusRadius = Tune.FOCUS_RADIUS
+	focus.NearIntensity = Tune.NEAR_BLUR
+	focus.FarIntensity = Tune.FAR_BLUR
+	focus.Parent = Lighting
+
+	return {
+		Kind = kind,
+		Frame = frame,
+		StartedAt = os.clock(),
+		Length = length,
+		Clock = 0,
+		Actors = {},
+		Done = {},
+		Jolt = 0,
+		Grade = grade,
+		Focus = focus,
+		Path = nil,
+		Follow = nil,
+		SkippedAt = nil,
+		CutAt = nil,
+		IsEnding = false,
+		IsMine = isMine,
+		LastView = Workspace.CurrentCamera.CFrame,
+		LastFov = Workspace.CurrentCamera.FieldOfView,
+	}
+end
+
+local function start(scene: TScene)
+	playing = scene
+	runFree(true)
+	black(1)
+	isHeld(false)
+	isOverlayUp(false)
+	isCardUp(false)
+	PodController.IsPlaying(true)
+	CutsceneController.Begin(barShare)
+	UiFade.SetHidden(true)
+	CameraController.Script(cameraStep)
+end
+
+local function framesOf(pods: { { At: Vector3, Yaw: number } }): { CFrame }
+	local frames = table.create(#pods)
+	for i, pod in pods do
+		frames[i] = PodCore.Frame(pod.At, pod.Yaw)
+	end
+	return frames
+end
+
+local function beginArrival(players: { Player }, pods: { { At: Vector3, Yaw: number } })
+	if playing then finish(playing) end
+	for _, pod in leaving do
+		dropPodShow.Destroy(pod)
+	end
+	table.clear(leaving)
+	clearRest()
+
+	local frames = framesOf(pods)
+	local scene =
+		newScene("Arrival", Shots.Frame(frames), PodCore.ARRIVAL_SECONDS, table.find(players, LocalPlayer) ~= nil)
+	local jolt = function(_: Vector3, strength: number)
+		scene.Jolt = math.max(scene.Jolt, Tune.JOLT * strength)
+	end
+	for i, player in players do
+		local frame = frames[i]
+		if not frame then continue end
+		local landAt = Timeline.LandAt(i, #players)
+		local pod = dropPodShow.New(frame, landAt, nameOf(player))
+		if not pod then continue end
+		pod.Feel = jolt
+		dropPodShow.Open(pod, landAt + ARRIVAL.OPEN_AFTER)
+		dropPodShow.Timer(pod, PodCore.LIGHTS, Colors.Ready)
+		dropPodShow.Shut(pod, ARRIVAL.SHUT)
+		dropPodShow.Lift(pod, ARRIVAL.LIFT + (i - 1) * 0.12)
+		local body = player.Character
+		local rider = if body then Riders.Build(player, body, PodCore.SeatRoot(frame)) else nil
+		if rider then Riders.Warm(rider, { "Ride", "Impact", "Seat", "GetOut" }) end
+		table.insert(scene.Actors, {
+			Player = player,
+			Pod = pod,
+			Rider = rider,
+			LandAt = landAt,
+			IsHandedOver = false,
+		})
+	end
+
+	scene.Path = Shots.Arrival(scene.Frame, #scene.Actors)
+	local first = scene.Path.Shots[1]
+	scene.Follow = cameraPath.From(first.Eye.Values[1], first.Look.Values[1], first.Fov.Values[1], 0)
+	start(scene)
+end
+
+local function beginExtraction(players: { Player }, pods: { { At: Vector3, Yaw: number } })
+	if playing then finish(playing) end
+	local frames = framesOf(pods)
+	local scene =
+		newScene("Extraction", Shots.Frame(frames), PodCore.EXTRACTION_SECONDS, table.find(players, LocalPlayer) ~= nil)
+	local jolt = function(_: Vector3, strength: number)
+		scene.Jolt = math.max(scene.Jolt, Tune.JOLT * strength)
+	end
+	-- A scene's clock starts at 0: a pod that stood in the world is one that has always stood here.
+	for i, player in players do
+		local frame = frames[i]
+		if not frame then continue end
+		local rest = restPods[player]
+		local rider = if rest then rest.Rider else nil
+		if rest then
+			rest.Rider = nil
+			freeRest(rest, false)
+		end
+		local pod = dropPodShow.New(frame, -math.huge, nameOf(player))
+		if not pod then
+			if rider then Riders.Destroy(rider) end
+			continue
+		end
+		pod.Feel = jolt
+		pod.LightsShown = PodCore.LIGHTS
+		dropPodShow.Timer(pod, PodCore.LIGHTS, Colors.Boarded)
+		dropPodShow.Lift(pod, EXTRACTION.LIFT + (i - 1) * EXTRACTION.STAGGER, EXTRACTION.LIFT_ACCEL, math.huge)
+		local body = player.Character
+		if not rider and body then rider = Riders.Build(player, body, PodCore.SeatRoot(frame)) end
+		table.insert(scene.Actors, {
+			Player = player,
+			Pod = pod,
+			Rider = rider,
+			LandAt = -math.huge,
+			IsHandedOver = false,
+		})
+	end
+	start(scene)
+end
+
+-- After the arrival: the pods shut, lift off and leave while the run begins.
+local function stepLeaving(dt: number)
+	if #leaving == 0 then return end
+	local clock = os.clock() - leavingSince
+	for index = #leaving, 1, -1 do
+		local pod = leaving[index]
+		dropPodShow.Step(pod, clock, dt)
+		if pod.IsGone then
+			dropPodShow.Destroy(pod)
+			table.remove(leaving, index)
+		end
+	end
+	if #leaving == 0 and not playing then runFree(false) end
+	upgradePodFx.Step(TimeCore.TimeScale)
+	meteorFx.Step(TimeCore.TimeScale)
+end
+
+local function stepRests(dt: number)
+	if next(restPods) == nil then return end
+	local clock = os.clock()
+	for _, rest in table.clone(restPods) do
+		stepRest(rest, clock, dt)
+	end
+	upgradePodFx.Step(TimeCore.TimeScale)
+	meteorFx.Step(TimeCore.TimeScale)
+end
+
+-- The hold over with no arrival (a scene that never came): the black lifts as after a scene.
+local function release()
+	if not isHeld() then return end
+	isHeld(false)
+	if playing then return end
+	endedAt = os.clock()
+	isOverlayUp(true)
+	UiFade.SetHidden(false)
+end
+
+-- After a scene: the black lifts off the player's own view and the bars slide away.
+local function stepAfter()
+	if not isOverlayUp() then return end
+	local u = (os.clock() - endedAt) / Tune.FADE_BACK
+	if u >= 1 then
+		black(0)
+		bars(0)
+		isOverlayUp(false)
+		return
+	end
+	black(math.min(black(), 1 - u))
+	bars(math.min(bars(), 1 - u))
+end
+
+-- ============================== The overlay ==============================
+
+local function label(props: { [any]: any }): TextLabel
+	return create("TextLabel")({
+		BackgroundTransparency = 1,
+		FontFace = Font.Display,
+		TextColor3 = Palette.White,
+		props,
+	})
+end
+
+-- The radio's line under the picture: the speaker's tag and the words typing out. Faded whole through a FadeGroup:
+-- the tag's baked face takes no transparency of its own. `now` ticks every frame: the derives pass on only a change.
+local function subtitle()
+	local shown = vide.derive(function(): number
+		local age = now() - lineAt()
+		if age < 0 then return 0 end
+		local typed = string.len(lineText()) / Tune.TYPE_RATE
+		return math.clamp(age / 0.2, 0, 1) * (1 - math.clamp((age - typed - Tune.LINE_HOLD) / 0.4, 0, 1))
+	end)
+	local letters = vide.derive(function(): number
+		return math.clamp(math.floor((now() - lineAt()) * Tune.TYPE_RATE), 0, string.len(lineText()))
+	end)
+
+	return create("Frame")({
+		Name = "Line",
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -40),
+		Size = UDim2.fromOffset(1100, 56),
+		BackgroundTransparency = 1,
+		ZIndex = 9,
+		Visible = function()
+			return shown() > 0
+		end,
+		-- Room round the line for the tag's glow (its blur and drop), which the group would clip while fading.
+		Components.FadeGroup("Line", shown, {
+			Position = UDim2.fromOffset(-28, -28),
+			Size = UDim2.new(1, 56, 1, 56),
+		}, {
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 14),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			Components.Slab({ Kind = "Steel" }, {
+				Name = "Speaker",
+				LayoutOrder = 1,
+				Size = UDim2.fromOffset(110, 40),
+				label({
+					Size = UDim2.fromScale(1, 1),
+					TextSize = 22,
+					TextColor3 = Palette.Ink,
+					Text = lineSpeaker,
+					ZIndex = 5,
+				}),
+			}),
+			label({
+				Name = "Words",
+				LayoutOrder = 2,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, 40),
+				FontFace = Font.Bold,
+				TextSize = 30,
+				Text = lineText,
+				MaxVisibleGraphemes = letters,
+				ZIndex = 9,
+				create("UIStroke")({ Color = Palette.Ink, Thickness = 2 }),
+			}),
+		}),
+	})
+end
+
+-- EXTRACTED: the title punching down, then the run's Gems and the bonus counting up into what was paid.
+local function card()
+	local age = function(): number
+		return now() - cardAt()
+	end
+	local titleIn = function(): number
+		return Motion.Progress(now(), cardAt(), Tune.CARD_IN)
+	end
+	local counted = function(): number
+		return Motion.Out(Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, Tune.COUNT_SECONDS))
+	end
+
+	local function row(order: number, text: () -> string, color: Color3, size: number, delay: number)
+		return label({
+			Name = `Row{order}`,
+			LayoutOrder = order,
+			Size = UDim2.fromOffset(900, size + 8),
+			TextSize = size,
+			TextColor3 = color,
+			Text = text,
+			TextTransparency = function()
+				return 1 - Motion.Progress(now(), cardAt() + delay, 0.35)
+			end,
+			create("UIStroke")({ Color = Palette.Ink, Thickness = 3 }),
+		})
+	end
+
+	return create("Frame")({
+		Name = "Card",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromOffset(900, 420),
+		BackgroundTransparency = 1,
+		ZIndex = 11,
+		Visible = isCardUp,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Vertical,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, 10),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		label({
+			Name = "Title",
+			LayoutOrder = 1,
+			Size = UDim2.fromOffset(900, 120),
+			TextSize = 104,
+			Text = "EXTRACTED",
+			TextTransparency = function()
+				return 1 - titleIn()
+			end,
+			create("UIScale")({
+				Scale = function()
+					return 1.35 - 0.35 * Motion.Out(titleIn())
+				end,
+			}),
+			create("UIStroke")({ Color = Palette.GoBottom, Thickness = 4 }),
+			create("UIGradient")({
+				Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, Palette.Green),
+					ColorSequenceKeypoint.new(0.5, Palette.Green:Lerp(Palette.White, 0.85)),
+					ColorSequenceKeypoint.new(1, Palette.Green),
+				}),
+				Offset = function()
+					return Vector2.new(-1 + 2 * Motion.Out(math.clamp(age() / 2.2, 0, 1)), 0)
+				end,
+			}),
+		}),
+		create("Frame")({
+			Name = "Total",
+			LayoutOrder = 2,
+			Size = UDim2.fromOffset(900, 80),
+			BackgroundTransparency = 1,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, 12),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			Components.Picture(EIcons.GemHeap, {
+				LayoutOrder = 1,
+				Size = Components.PictureBox(76),
+				ImageTransparency = function()
+					return 1 - Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, 0.3)
+				end,
+			}),
+			label({
+				LayoutOrder = 2,
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, 80),
+				TextSize = 72,
+				TextColor3 = Theme.Color.Gem,
+				Text = function()
+					local total = cardRunGems() + cardBonus()
+					return `+{Components.Commas(math.floor(total * counted() + 0.5))}`
+				end,
+				TextTransparency = function()
+					return 1 - Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, 0.3)
+				end,
+				create("UIStroke")({ Color = Palette.Ink, Thickness = 3 }),
+			}),
+		}),
+		row(3, function()
+			return `RUN GEMS  {Components.Commas(cardRunGems())}`
+		end, Palette.White, 30, Tune.COUNT_AFTER + 0.2),
+		row(4, function()
+			return `EXTRACTION BONUS +{math.floor(cardShare() * 100 + 0.5)}%  +{Components.Commas(cardBonus())}`
+		end, Palette.Gold, 30, Tune.COUNT_AFTER + 0.45),
+	})
+end
+
+local function overlay()
+	local function bar(isTop: boolean)
+		return create("Frame")({
+			Name = if isTop then "Top" else "Bottom",
+			AnchorPoint = Vector2.new(0, if isTop then 0 else 1),
+			Position = UDim2.fromScale(0, if isTop then 0 else 1),
+			Size = function()
+				return UDim2.fromScale(1, barShare())
+			end,
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BorderSizePixel = 0,
+			ZIndex = 8,
+		})
+	end
+
+	-- Laid out at 1080 and scaled to the screen about its middle.
+	local scale = create("UIScale")({ Scale = 1 })
+	local scaled = create("Frame")({
+		Name = "Scaled",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		ZIndex = 9,
+		scale,
+		subtitle(),
+		card(),
+	})
+	local function fit()
+		local s = Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y)
+		scale.Scale = s
+		scaled.Size = UDim2.fromScale(1 / s, 1 / s)
+	end
+	fit()
+	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit)
+
+	return create("ScreenGui")({
+		Name = "PodScene",
+		ResetOnSpawn = false,
+		ScreenInsets = Enum.ScreenInsets.None,
+		DisplayOrder = 50,
+		Enabled = function()
+			return PodController.IsPlaying() or isOverlayUp() or isCardUp() or isHeld()
+		end,
+		bar(true),
+		bar(false),
+		create("Frame")({
+			Name = "Black",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundColor3 = Color3.new(0, 0, 0),
+			BackgroundTransparency = function()
+				return 1 - black()
+			end,
+			BorderSizePixel = 0,
+			ZIndex = 10,
+		}),
+		scaled,
+	})
+end
+
+-- The card's Gems tick up as they count.
+local lastTick = -1
+local function stepCard()
+	if not isCardUp() then return end
+	local u = Motion.Progress(os.clock(), cardAt() + Tune.COUNT_AFTER, Tune.COUNT_SECONDS)
+	local tick = math.floor(u * Tune.COUNT_TICKS)
+	if tick ~= lastTick and tick > 0 and tick <= Tune.COUNT_TICKS and u < 1 then
+		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + 0.05 * tick)
+	end
+	lastTick = tick
+end
+
+ServerNetworkCutscenes.Arrival.On(beginArrival)
+
+ServerNetworkCutscenes.Extraction.On(beginExtraction)
+
+ServerNetworkCutscenes.Extracted.On(function(runGems: number, bonus: number, share: number)
+	paid.RunGems = runGems
+	paid.Bonus = bonus
+	paid.Share = share
+end)
+
+ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Yaw: number } })
+	local landAt = os.clock() + PodCore.REST_FALL_SECONDS
+	for i, player in players do
+		local pod = pods[i]
+		if pod then addRest(player, PodCore.Frame(pod.At, pod.Yaw), landAt) end
+	end
+end)
+
+ServerNetworkRest.Choice.On(function(player: Player, choice: number)
+	local rest = restPods[player]
+	if not rest then return end
+	if choice == EChoices.Extract then
+		board(rest)
+	elseif choice == EChoices.None then
+		unboard(rest)
+	elseif choice == EChoices.Continue then
+		sendBack(rest)
+	end
+end)
+
+-- The rest is over: a pod nobody sits in shuts and leaves empty. The full ones wait for the lift-off's scene.
+ServerNetworkRest.Ended.On(function()
+	local clock = os.clock()
+	for _, rest in restPods do
+		removePrompts(rest)
+		endChoice(rest, nil)
+		if rest.IsBoarded or rest.SentAt then continue end
+		rest.SentAt = clock
+		dropPodShow.Shut(rest.Pod, clock)
+		dropPodShow.Lift(rest.Pod, clock + 0.45)
+	end
+end)
+
+-- A new run (Studio's loop after everybody extracted) takes the card and every pod down.
+MatchController.OnMatchStarted:Connect(function()
+	isCardUp(false)
+	if not isHeld() then black(0) end
+	clearRest()
+end)
+
+CutsceneController.OnSkipped:Connect(function()
+	local scene = playing
+	if not scene or scene.SkippedAt or scene.CutAt then return end
+	-- An arrival already at its last beat is what a skip would cut to: it runs on.
+	if scene.Kind == "Arrival" and scene.Clock >= ARRIVAL.SKIP_TO then
+		CutsceneController.End()
+		return
+	end
+	scene.SkippedAt = os.clock()
+	lineAt(-math.huge)
+end)
+
+PodController.OnPlayerDisconnected = function(player: Player)
+	local rest = restPods[player]
+	if rest then freeRest(rest, false) end
+end :: TPlayerEvents.OnPlayerDisconnected
+
+PodController.OnSelfCharacterAdded = function(character)
+	selfRoot = character.HumanoidRootPart
+end :: TCharacterEvents.OnCharacterAdded
+
+PodController.OnSelfCharacterRemoving = function()
+	selfRoot = nil
+end
+
+PodController.OnStart = function()
+	-- Under the loading screen, so it lifts onto black and the arrival fades in from it.
+	isHeld(true)
+	black(1)
+	UiFade.SetHidden(true)
+	LoadingGate.OnLifted(function()
+		heldUntil = os.clock() + Tune.HOLD_SECONDS
+	end)
+	PromptController.Draw(PodCore.PROMPT_EXTRACT, EIcons.GemChest)
+	PromptController.Draw(PodCore.PROMPT_GET_OUT)
+	PromptController.Draw(PodCore.PROMPT_SEND_BACK, EIcons.WaveFlag)
+	vide.mount(overlay, LocalPlayer:WaitForChild("PlayerGui"))
+	RunService.PreRender:Connect(frameLabel("PodController", function(dt: number)
+		-- os.clock, as the scenes' own: they run while the match's clocks are held.
+		now(os.clock())
+		if isHeld() and os.clock() >= heldUntil then release() end
+		stepLeaving(dt)
+		stepRests(dt)
+		stepAfter()
+		stepCard()
+	end))
+end
+
+return Ignis.Register(PodController)

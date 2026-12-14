@@ -5,6 +5,10 @@
 --
 -- Real time stays on os.clock(): a countdown, an expiry, a window against another system's stamp. This clock falls
 -- behind it by every hitch, so the two are never compared.
+--
+-- The gestures are stepped at most SetRate's times a second (GraphicsQualityController sets it by tier): every step
+-- writes its ScreenGui, and a phone lays out each ScreenGui written in a frame again (performance/phone: 9 a frame in
+-- a fight, ~1 ms each). Now() still moves every frame.
 local RunService = game:GetService("RunService")
 
 local UiClock = {}
@@ -22,9 +26,30 @@ local now = lastFrame
 local steppers: { [(number) -> boolean]: boolean } = {}
 local woken: { [(number) -> boolean]: boolean } = {}
 local isStepping = false
+-- Seconds between two steps (0: every frame), how much of the next has gone by, the slowest rate a low frame rate may
+-- take it to (nil: it never follows the frame rate), and the frame time smoothed.
+local interval = 0
+local sinceStep = math.huge
+local floorRate: number? = nil
+local frameTime = 1 / 60
+local hasStepped = true
 
 function UiClock.Now(): number
 	return now
+end
+
+-- Steps the gestures at most `hz` times a second; 0 steps them every frame. With `floorHz`, a frame rate under twice
+-- `hz` steps them at half of it, never under `floorHz` (60 fps: 24 a second; 30 fps: 15; 20 fps: 10; 15 and 10 fps:
+-- 8).
+function UiClock.SetRate(hz: number, floorHz: number?)
+	interval = if hz > 0 then 1 / hz else 0
+	floorRate = floorHz
+end
+
+-- Whether the last PreRender stepped the gestures: a writer run every frame outside them (the HUD's update) writes
+-- only then, to keep to the same rate.
+function UiClock.HasStepped(): boolean
+	return hasStepped
 end
 
 -- Another system's os.clock() stamp on this clock, to be drawn against a UI clock: exact for a stamp since the last
@@ -72,6 +97,16 @@ RunService.PreRender:Connect(function()
 		lost += gap - UiClock.MAX_STEP
 	end
 	now = frame - lost
+
+	-- The time left over carries, so 24 a second at 60 fps steps every 2 or 3 frames, never drifting.
+	local step = math.min(gap, UiClock.MAX_STEP)
+	frameTime += (step - frameTime) * 0.1
+	local wait = interval
+	if floorRate then wait = math.max(wait, math.min(frameTime * 2, 1 / floorRate)) end
+	sinceStep += step
+	hasStepped = sinceStep >= wait * 0.95
+	if not hasStepped then return end
+	sinceStep = if wait > 0 then math.min(math.max(sinceStep - wait, 0), wait) else 0
 
 	isStepping = true
 	for stepper in steppers do

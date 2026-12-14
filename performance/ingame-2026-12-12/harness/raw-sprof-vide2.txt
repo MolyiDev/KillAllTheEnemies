@@ -1,0 +1,88 @@
+SPROF vide2 total 355.64 ms/s over 6 s
+SPROF vide2 self 40.783 total 79.318 Controllers.EnemiesController:? EnemiesRender
+SPROF vide2 self 18.425 total 50.626 vide.graph:229 update_descendants
+SPROF vide2 self 14.604 total 21.278 Utils.inertialBlend:205 Step
+SPROF vide2 self 13.304 total 13.304 [C]:? WorldRoot.BulkMoveTo
+SPROF vide2 self 12.870 total 12.870 [C]:? Bone.Transform
+SPROF vide2 entry 266.170 ?:? Client
+SPROF vide2 entry 116.363 ?:? Client > Controllers.EnemiesController:2340 ?
+SPROF vide2 entry 37.030 ?:? UiClock
+SPROF vide2 entry 37.030 ?:? UiClock > UI.UiClock:67 ?
+SPROF vide2 entry 25.566 ?:? Client > Controllers.WeaponController:1576 step
+SPROF vide2 callee 22.86 vide.implicit_effect:9 update_property_effect
+SPROF vide2 callee 4.30 HudController.BarJuice:281 ?
+SPROF vide2 callee 0.88 HudController.Gold:535 ?
+SPROF vide2 callee 0.79 HudController.Gold:522 ?
+SPROF vide2 callee 0.67 UI.AbilityPicture:240 ?
+SPROF vide2 callee 0.50 HudController.EventPanel:187 ?
+SPROF vide2 callee 0.42 UI.AbilityColumn:561 Rotation
+SPROF vide2 callee 0.29 HudController.BossBar:1221 ?
+SPROF vide2 callee 0.29 HudController.BossBar:699 ?
+SPROF vide2 callee 0.25 HudController.EventPanel:184 ?
+SPROF vide2 callee 0.25 UI.Components:447 ?
+SPROF vide2 callee 0.21 HudController.BossBar:787 ?
+SPROF vide2 callee 0.21 HudController.DrillPanel:231 ?
+SPROF vide2 callee 0.21 HudController.Gold:596 ?
+SPROF vide2 callee 0.21 Controllers.MutationController:214 ?
+SPROF vide2 callee 0.21 HudController.BossBar:1899 ?
+SPROF vide2 callee 0.17 HudController.EventPanel:192 ?
+SPROF vide2 callee 0.17 HudController.BarJuice:218 ?
+SPROF vide2 callee 0.17 HudController.CrusherPanel:281 ?
+SPROF vide2 callee 0.17 UI.Components:869 ?
+SPROF vide2 callee 0.17 HudController.Gold:669 ?
+SPROF vide2 callee 0.17 HudController.BossBar:863 ?
+SPROF vide2 callee 0.17 Controllers.CutsceneController:167 ?
+SPROF vide2 callee 0.13 HudController.Gold:653 ?
+SPROF vide2 callee 0.13 HudController.CrusherPanel:333 ?
+SPROF vide2 callee 0.13 HudController.Gold:689 ?
+SPROF vide2 callee 0.13 HudController.PotatoPanel:254 ?
+SPROF vide2 callee 0.13 HudController.MeteorPanel:154 ?
+SPROF vide2 callee 0.12 HudController.BossBar:1794 ?
+SPROF vide2 callee 0.12 HudController.Announce:581 ?
+SPROF vide2 callee 0.12 UI.Components:822 ?
+SPROF vide2 callee 0.12 CrosshairController.Crosshair:166 ?
+SPROF vide2 callee 0.08 HudController.Gold:679 ?
+SPROF vide2 callee 0.08 HudController.BossBar:1228 ?
+SPROF vide2 callee 0.08 HudController.Gold:686 ?
+SPROF vide2 callee 0.08 HudController.BoulderPanel:243 ?
+SPROF vide2 callee 0.08 CrosshairController.Crosshair:170 ?
+SPROF vide2 callee 0.08 HudController.BossBar:1977 ?
+SPROF vide2 callee 0.08 HudController.HuntPanel:85 ?
+SPROF vide2 callee 0.08 Controllers.MutationController:138 ?
+SPROF vide2 tree 4.30 [C]:? pcall > HudController.BarJuice:281 ?
+SPROF vide2 tree 1.59 [C]:? pcall > HudController.BarJuice:281 ? > vide.derive:12 ?
+SPROF vide2 tree 0.42 [C]:? pcall > HudController.BarJuice:281 ? > vide.derive:12 ? > vide.graph:252 push_scope_as_child_of
+SPROF vide2 tree 1.33 [C]:? pcall > HudController.BarJuice:281 ? > vide.source:12 update_source
+SPROF vide2 tree 0.88 [C]:? pcall > HudController.BarJuice:281 ? > vide.source:12 update_source > vide.graph:252 push_scope_as_child_of
+SPROF vide2 tree 0.50 [C]:? pcall > HudController.EventPanel:187 ?
+SPROF vide2 tree 0.38 [C]:? pcall > HudController.EventPanel:187 ? > vide.source:12 update_source
+SPROF vide2 tree 0.79 [C]:? pcall > HudController.Gold:522 ?
+SPROF vide2 tree 0.79 [C]:? pcall > HudController.Gold:522 ? > vide.untrack:5 untrack
+SPROF vide2 tree 0.75 [C]:? pcall > HudController.Gold:522 ? > vide.untrack:5 untrack > [C]:? xpcall
+SPROF vide2 tree 0.75 [C]:? pcall > HudController.Gold:522 ? > vide.untrack:5 untrack > [C]:? xpcall > HudController.Gold:524 ?
+SPROF vide2 tree 0.88 [C]:? pcall > HudController.Gold:535 ?
+SPROF vide2 tree 0.54 [C]:? pcall > HudController.Gold:535 ? > vide.source:12 update_source
+SPROF vide2 tree 0.42 [C]:? pcall > UI.AbilityColumn:561 Rotation
+SPROF vide2 tree 0.67 [C]:? pcall > UI.AbilityPicture:240 ?
+SPROF vide2 tree 22.86 [C]:? pcall > vide.implicit_effect:9 update_property_effect
+SPROF vide2 tree 0.50 [C]:? pcall > vide.implicit_effect:9 update_property_effect > Controllers.HeliController:643 Text
+SPROF vide2 tree 0.46 [C]:? pcall > vide.implicit_effect:9 update_property_effect > HudController.Gold:545 Position
+SPROF vide2 tree 0.33 [C]:? pcall > vide.implicit_effect:9 update_property_effect > HudController.Items:124 Scale
+SPROF vide2 tree 0.33 [C]:? pcall > vide.implicit_effect:9 update_property_effect > RestController.Panel:150 Size
+SPROF vide2 tree 0.38 [C]:? pcall > vide.implicit_effect:9 update_property_effect > RestController.Panel:333 Scale
+SPROF vide2 tree 0.38 [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.AbilityColumn:536 GlowTransparency
+SPROF vide2 tree 0.33 [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.AbilityColumn:625 BackgroundTransparency
+SPROF vide2 tree 0.50 [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.AbilityColumn:682 BackgroundColor3
+SPROF vide2 tree 0.42 [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.Components:533 BackgroundTransparency
+SPROF vide2 tree 0.58 [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.Components:546 Offset
+SPROF vide2 tree 0.33 [C]:? pcall > vide.implicit_effect:9 update_property_effect > UI.Components:546 Offset > UI.Hand:321 ?
+SPROF vide2 tree 0.67 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.BackgroundColor3
+SPROF vide2 tree 1.13 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.BackgroundTransparency
+SPROF vide2 tree 1.21 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.Position
+SPROF vide2 tree 0.54 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.Size
+SPROF vide2 tree 1.04 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? TextLabel.Text
+SPROF vide2 tree 0.38 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? TextLabel.TextTransparency
+SPROF vide2 tree 0.42 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? UIGradient.Offset
+SPROF vide2 tree 1.63 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? UIScale.Scale
+SPROF vide2 tree 0.33 [C]:? pcall > vide.implicit_effect:9 update_property_effect > [C]:? UIShadow.Transparency
+SPROF vide2 DONE true nil

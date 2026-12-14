@@ -15,6 +15,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -63,8 +64,9 @@ local Layout = table.freeze({
 	AVATAR_SIZE = 252,
 	AVATAR_YAW = -24,
 	AVATAR_PITCH = 4,
-	BEST = Vector2.new(203, 262),
-	BEST_TAG = Vector2.new(114, 32),
+	-- NEW BEST's holder, its tag's size (as wide as its word, measured in rur), where its motes start from.
+	BEST = Vector2.new(195, 262),
+	BEST_TAG = Vector2.new(130, 32),
 	BEST_TEXT = 20,
 	-- The two stats under the wave: their corners, and inside each the glyph's middle, the caption and the number.
 	KILLS = Vector2.new(24, 316),
@@ -127,7 +129,8 @@ local Layout = table.freeze({
 	REVIVE_SIZE = Vector2.new(341, 114),
 
 	UPGRADES = Vector2.new(58, 746),
-	UPGRADES_TAG = Vector2.new(244, 42),
+	-- Its tag's size: as wide as its picture and word (Components.Tag sizes itself; measured in rur).
+	UPGRADES_TAG = Vector2.new(305, 42),
 	UPGRADES_TEXT = 21,
 
 	-- The room round a piece inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
@@ -366,9 +369,13 @@ local function flightAt(flight: TFlight, t: number, from: Vector2, to: Vector2):
 end
 
 -- The share of a batch of `count` flights that has landed `t` seconds in, and how hard they are landing right now
--- (each landing adds 1 and dies away).
+-- (each landing adds 1 and dies away). With the settings' REWARD FLIGHTS off nothing flies: all of it is in at once.
 local function landed(t: number, count: number): (number, number)
 	if count <= 0 then return 1, 0 end
+	if not rewardFlights.IsShown then
+		if t < 0 then return 0, 0 end
+		return 1, math.exp(-t / Timing.LAND_DECAY)
+	end
 	local down, rate = 0, 0
 	for index = 1, count do
 		local since = t - FLIGHTS[index].LandAt
@@ -810,33 +817,23 @@ local function newBest(state: Types.THudState, clock: TClock): Frame
 			BackgroundTransparency = 1,
 			motes,
 		}),
-		create("Frame")({
-			Name = "Tag",
+		Components.Tag({
+			Accent = Palette.Gold,
+			IsInk = true,
+			Text = "NEW BEST",
+			Height = Layout.BEST_TAG.Y,
+			TextSize = Layout.BEST_TEXT,
+			Flash = derive(flash),
+			Transparency = derive(function(): number
+				return 1 - there()
+			end),
+		}, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromScale(0.5, 0.5),
-			Size = UDim2.fromScale(1, 1),
-			BorderSizePixel = 0,
-			BackgroundColor3 = function()
-				return Palette.Gold:Lerp(Palette.White, flash())
-			end,
-			BackgroundTransparency = function()
-				return 1 - there()
-			end,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			create("UIScale")({
 				Scale = function()
 					return 1 + Timing.BEST_SCALE * (1 - stamped())
 				end,
-			}),
-			label({
-				Size = UDim2.fromScale(1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextSize = Layout.BEST_TEXT,
-				TextColor3 = Palette.Ink,
-				TextTransparency = function()
-					return 1 - there()
-				end,
-				Text = "NEW BEST",
 			}),
 		}),
 	})
@@ -996,7 +993,7 @@ local function gemsMaths(state: Types.THudState, clock: TClock): TGems
 		return function(): number
 			local flying = count()
 			if flying == 0 then return 0 end
-			local since = at() - LAST_LANDING[flying]
+			local since = at() - (if rewardFlights.IsShown then LAST_LANDING[flying] else 0)
 			if since < 0 then return 0 end
 			local left = math.clamp(1 - since / Timing.LAND_FLASH, 0, 1)
 			return left * left
@@ -1134,20 +1131,15 @@ local function doubleCard(state: Types.THudState, actions: Types.TActions): Fram
 		Name = "Double",
 		Size = UDim2.fromScale(1, 1),
 		cardBrackets(),
-		create("Frame")({
+		Components.Tag({
+			Accent = Colors.BONUS,
+			Text = "BONUS",
+			Height = Layout.BONUS_TAG.Y,
+			TextSize = Layout.BONUS_TEXT,
+		}, {
 			Name = "Bonus",
 			Position = UDim2.fromOffset(Layout.BONUS.X, Layout.BONUS.Y),
-			Size = UDim2.fromOffset(Layout.BONUS_TAG.X, Layout.BONUS_TAG.Y),
-			BackgroundColor3 = Colors.BONUS,
-			BorderSizePixel = 0,
 			ZIndex = 2,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-			label({
-				Size = UDim2.fromScale(1, 1),
-				TextXAlignment = Enum.TextXAlignment.Center,
-				TextSize = Layout.BONUS_TEXT,
-				Text = "BONUS",
-			}),
 		}),
 		label({
 			Position = UDim2.fromOffset(Layout.DOUBLE_LABEL.X, Layout.DOUBLE_LABEL.Y),
@@ -1276,6 +1268,7 @@ local function lobbyButton(actions: Types.TActions): TextButton
 		create("UIScale")({ Scale = scale }),
 		Components.Panel({
 			Brackets = true,
+			HasInsetLine = false,
 			Stroke = function()
 				return Palette.EdgePink:Lerp(Palette.Pink, 0.7 * hover())
 			end,
@@ -1296,7 +1289,7 @@ end
 -- The PLAY AGAIN count: his dark plate. The number swells as it changes.
 local function votes(state: Types.THudState): Frame
 	local results = state.Results
-	return Components.Panel({ Brackets = true }, {
+	return Components.Panel({ Brackets = true, HasInsetLine = false }, {
 		Name = "Votes",
 		Size = UDim2.fromScale(1, 1),
 		label({
@@ -1332,7 +1325,7 @@ local function flights(gems: TGems): Frame
 	local function batch(at: () -> number, from: Vector2, to: Vector2)
 		for index, flight in FLIGHTS do
 			local where = derive(function()
-				if index > gems.Count() then return { At = from, There = 0 } end
+				if index > gems.Count() or not rewardFlights.IsShown then return { At = from, There = 0 } end
 				local point, there = flightAt(flight, at(), from, to)
 				return { At = point, There = there }
 			end)
@@ -1530,20 +1523,14 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 				Layout.UPGRADES,
 				Layout.UPGRADES_TAG,
 				Timing.UPGRADES_DELAY,
-				create("Frame")({
-					Name = "Upgrades",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundColor3 = Palette.Gold,
-					BorderSizePixel = 0,
-					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-					label({
-						Position = UDim2.fromOffset(14, 0),
-						Size = UDim2.new(1, -14, 1, 0),
-						TextSize = Layout.UPGRADES_TEXT,
-						TextColor3 = Palette.Ink,
-						Text = "UPGRADES AVAILABLE",
-					}),
-				})
+				Components.Tag({
+					Accent = Palette.Gold,
+					IsInk = true,
+					Icon = EIcons.UpArrow,
+					Text = "UPGRADES AVAILABLE",
+					Height = Layout.UPGRADES_TAG.Y,
+					TextSize = Layout.UPGRADES_TEXT,
+				}, { Name = "Upgrades" })
 			),
 			flights(gems),
 		}),

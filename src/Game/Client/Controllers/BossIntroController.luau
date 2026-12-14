@@ -34,6 +34,7 @@ local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkBosses = Network.Server.Bosses
 
@@ -987,6 +988,11 @@ local function cameraStep(dt: number): (CFrame, number)
 	return cframe, fov + intro.Jolt * Tune.JOLT_FOV
 end
 
+-- The letterbox's bars as drawn, each a share of the screen's height (the skip plate rides the bottom one).
+local function barShare(): number
+	return Tune.BARS * (1 - (1 - bars()) ^ 3)
+end
+
 -- `startedAt`: when the server's hold began, as near as this side knows (the event's arrival), so the view is handed
 -- back as the match lets go even when the rig was late.
 local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame, startedAt: number)
@@ -1054,7 +1060,7 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 		{ Fade = 0, IsUnscaled = true, Priority = Enum.AnimationPriority.Action4 }
 	)
 	BossIntroController.IsPlaying(true)
-	CutsceneController.Begin()
+	CutsceneController.Begin(barShare)
 	-- Every screen's UI fades out as the bars slide in.
 	UiFade.SetHidden(true)
 	CameraController.Script(cameraStep)
@@ -1073,8 +1079,7 @@ local function overlay()
 			AnchorPoint = Vector2.new(0, if isTop then 0 else 1),
 			Position = UDim2.fromScale(0, if isTop then 0 else 1),
 			Size = function()
-				local u = bars()
-				return UDim2.fromScale(1, Tune.BARS * (1 - (1 - u) ^ 3))
+				return UDim2.fromScale(1, barShare())
 			end,
 			BackgroundColor3 = Color3.new(0, 0, 0),
 			BorderSizePixel = 0,
@@ -1202,12 +1207,12 @@ ServerNetworkBosses.Intro.On(function(instanceId: number, dataId: number, positi
 	-- Its rig comes off the renderer's queue within a frame or two of its arrival.
 	local waitedFrom = os.clock()
 	local connection: RBXScriptConnection
-	connection = RunService.PreRender:Connect(function()
+	connection = RunService.PreRender:Connect(frameLabel("BossIntroController1", function()
 		local hasRig = EnemiesController.GetModel(instanceId) ~= nil
 		if not hasRig and os.clock() - waitedFrom < Tune.RIG_WAIT then return end
 		connection:Disconnect()
 		begin(instanceId, enemyData, stage, waitedFrom)
-	end)
+	end))
 end)
 
 CutsceneController.OnSkipped:Connect(function()
@@ -1245,7 +1250,7 @@ end
 
 BossIntroController.OnStart = function()
 	vide.mount(overlay, LocalPlayer:WaitForChild("PlayerGui"))
-	RunService.PreRender:Connect(stepAfter)
+	RunService.PreRender:Connect(frameLabel("BossIntroController2", stepAfter))
 	MatchController.OnChanged:Connect(warmNextBoss)
 	warmNextBoss()
 end

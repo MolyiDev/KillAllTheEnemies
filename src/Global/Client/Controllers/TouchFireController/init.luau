@@ -24,6 +24,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local FireButton = require(script.FireButton)
 local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -338,9 +339,9 @@ TouchFireController.OnStart = function()
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if input == touch then release(UiClock.Now()) end
 	end)
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("TouchFireController", function()
 		vide.batch(updateFrame)
-	end)
+	end))
 end
 
 return Ignis.Register(TouchFireController)

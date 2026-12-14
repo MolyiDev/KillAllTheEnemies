@@ -20,6 +20,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkDailyRewards = NetworkMeta.Server.DailyRewards
 local ClientNetworkDailyRewards = NetworkMeta.Client.DailyRewards
@@ -319,7 +320,7 @@ local function updateScale()
 end
 
 DailyRewardsController.OnStart = function()
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("DailyRewardsController", function()
 		local now = UiClock.Now()
 		if now >= releaseAt then release(now) end
 		if now >= impactAt then
@@ -350,7 +351,7 @@ DailyRewardsController.OnStart = function()
 			shownAt = math.huge
 			claimsShown(claimsShown() + 1)
 		end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

@@ -297,7 +297,7 @@ function SiegePanel.Build(
 
 	local soulsColumn = EventPanel.Column(1, {
 		EventPanel.Count(
-			Components.Picture(EIcons.Soul, {
+			Components.Picture(EIcons.Shard, {
 				LayoutOrder = 1,
 				Size = Components.PictureBox(Shared.COUNT_ICON),
 				create("UIScale")({
@@ -324,7 +324,7 @@ function SiegePanel.Build(
 				}),
 			})
 		),
-		EventPanel.Label("SOULS"),
+		EventPanel.Label("CRYSTALS"),
 	})
 
 	local stepName = derive(function(): string

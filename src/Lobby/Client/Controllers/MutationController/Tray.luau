@@ -153,9 +153,9 @@ end
 -- The souls' header while the tray is up: what is brewing, then what was brewed; and how many have opened.
 function Tray.Title(state: Types.TLabState, soulsShown: () -> number): () -> string
 	return derive(function(): string
-		if soulsShown() > 0.5 then return "SELECT SOULS" end
+		if soulsShown() > 0.5 then return "SELECT SHARDS" end
 		local times = Brew.Times(state)
-		if not times then return "SELECT SOULS" end
+		if not times then return "SELECT SHARDS" end
 		local count = countOf(state, times)
 		if not times.Cards or state.Now() < times.LandAt then return `BREWING {count} POTIONS` end
 		return `{count} POTIONS BREWED`

@@ -9,9 +9,11 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local stepFx = require(script.Parent.Parent.Utils.stepFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local AnimationsFolder = ReplicatedStorage:WaitForChild("Animations")
 
@@ -420,6 +422,9 @@ local function onMoveDirection(state: TFootsteps)
 	local previous = state.LastMoveDirection
 	local current = state.Humanoid.MoveDirection
 	state.LastMoveDirection = current
+	-- A stopped match holds the body, so a key pressed meanwhile scuffs nothing. The way is still kept above: the
+	-- match running again throws nothing either.
+	if TimeCore.IsPaused then return end
 
 	local now = os.clock()
 	local velocity = state.Root.AssemblyLinearVelocity
@@ -523,13 +528,13 @@ FootstepsController.OnStart = function()
 		gaitsByMaterial[material] = gaits
 	end
 
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(frameLabel("FootstepsController", function()
 		stepFx.BeginFrame()
 		for _, state in footsteps do
 			stepBackwards(state)
 			if state.IsInAir then state.PeakY = math.max(state.PeakY, state.Root.Position.Y) end
 		end
-	end)
+	end))
 end
 
 FootstepsController.OnCharacterAdded = function(character: TCharacter.TCharacter)

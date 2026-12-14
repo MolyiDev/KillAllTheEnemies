@@ -29,6 +29,7 @@ local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkWeapons = Network.Server.Weapons
 local LocalPlayer = Players.LocalPlayer
@@ -218,7 +219,7 @@ HarpoonController.OnStart = function()
 	)
 
 	-- After the camera's and WeaponController's PreRender: the view, the aim and the held gun are this frame's.
-	RunService.PreRender:Connect(render)
+	RunService.PreRender:Connect(frameLabel("HarpoonController", render))
 end
 
 return Ignis.Register(HarpoonController)

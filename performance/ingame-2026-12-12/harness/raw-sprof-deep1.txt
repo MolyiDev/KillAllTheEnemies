@@ -1,0 +1,102 @@
+SPROF deep1 total 367.36 ms/s over 6 s
+SPROF deep1 self 42.980 total 83.013 Controllers.EnemiesController:? EnemiesRender
+SPROF deep1 self 20.937 total 58.480 vide.graph:229 update_descendants
+SPROF deep1 self 17.060 total 25.110 Utils.inertialBlend:205 Step
+SPROF deep1 self 13.203 total 13.203 [C]:? Bone.Transform
+SPROF deep1 self 13.137 total 13.137 [C]:? WorldRoot.BulkMoveTo
+SPROF deep1 self 10.066 total 10.066 0.jecs:2883 world_set
+SPROF deep1 self 7.549 total 9.009 Utils.ragdoll:183 Step
+SPROF deep1 self 7.511 total 12.892 Utils.thrownPieces:251 Step
+SPROF deep1 self 7.340 total 71.078 vide.source:12 update_source
+SPROF deep1 self 7.256 total 11.176 Controllers.WeaponController:654 gatherAim
+SPROF deep1 self 6.635 total 6.635 vide.graph:252 push_scope_as_child_of
+SPROF deep1 self 4.297 total 4.338 Rodux.Store:99 ?
+SPROF deep1 self 4.296 total 4.296 [C]:? UIScale.Scale
+SPROF deep1 self 4.212 total 12.136 Controllers.DamageNumbersController:500 update
+SPROF deep1 self 4.128 total 47.762 vide.graph:149 evaluate_node
+SPROF deep1 self 4.088 total 4.088 [C]:? BasePart.CFrame
+SPROF deep1 self 3.837 total 3.837 [C]:? WorldRoot.Raycast
+SPROF deep1 self 3.836 total 3.836 Controllers.EnemiesController:1730 isVisible
+SPROF deep1 self 3.714 total 3.714 [C]:? Instance.Parent
+SPROF deep1 self 3.713 total 20.439 Controllers.CoinsController:488 update
+SPROF deep1 self 3.669 total 3.669 0.jecs:2136 world_query_iter_next
+SPROF deep1 self 3.461 total 3.461 [C]:? Instance.Destroy
+SPROF deep1 self 2.961 total 2.961 [C]:? Sound.Play
+SPROF deep1 self 2.919 total 2.919 [C]:? WorldRoot.FindPartOnRayWithIgnoreList
+SPROF deep1 self 2.753 total 25.073 vide.implicit_effect:9 update_property_effect
+SPROF deep1 self 2.753 total 2.753 Core.GunsCore:475 rayCylinder
+SPROF deep1 self 2.335 total 2.335 [C]:? BasePart.Transparency
+SPROF deep1 self 2.212 total 3.588 vide.derive:12 ?
+SPROF deep1 self 2.043 total 2.043 vide.graph:94 flush_cleanups
+SPROF deep1 self 1.960 total 1.960 [C]:? Motor6D.Transform
+SPROF deep1 entry 267.492 ?:? Client
+SPROF deep1 entry 124.768 ?:? Client > Controllers.EnemiesController:2340 ?
+SPROF deep1 entry 46.258 ?:? UiClock > UI.UiClock:67 ?
+SPROF deep1 entry 46.258 ?:? UiClock
+SPROF deep1 entry 24.981 ?:? Client > Controllers.WeaponController:1576 step
+SPROF deep1 entry 22.434 ?:? Client > Controllers.HudController:2572 ?
+SPROF deep1 entry 20.439 ?:? Client > Controllers.CoinsController:488 update
+SPROF deep1 entry 12.136 ?:? Client > Controllers.DamageNumbersController:500 update
+SPROF deep1 entry 8.341 ?:? CameraModule > PlayerModule.CameraModule:144 ?
+SPROF deep1 entry 8.341 ?:? CameraModule
+SPROF deep1 entry 7.842 ?:? Network
+SPROF deep1 entry 7.302 ?:? server
+SPROF deep1 entry 7.302 ?:? server > modules.loop:76 ?
+SPROF deep1 entry 6.883 ?:? Client > Controllers.AbilityController:308 step
+SPROF deep1 entry 4.505 ?:? Network > Controllers.EnemiesController:2098 ?
+SPROF deep1 entry 4.463 ?:? ParticleEditor
+SPROF deep1 entry 4.420 ?:? Client > Controllers.BodyPoseController:389 render
+SPROF deep1 entry 4.392 ?:? ToggleMic
+SPROF deep1 entry 4.171 ?:? Client > Controllers.RestController:145 step
+SPROF deep1 entry 4.128 ?:? Client > Controllers.EventsController:32 step
+SPROF deep1 entry 4.088 ?:? Client > Controllers.TextSizeController:78 ?
+SPROF deep1 entry 3.880 ?:? Client > Controllers.ChestsController:658 step
+SPROF deep1 entry 3.671 ?:? SchedulerHostConfig.default
+SPROF deep1 entry 3.671 ?:? Client > Controllers.HeliController:775 ?
+SPROF deep1 entry 3.547 ?:? Client > Controllers.BodyPoseController:490 animate
+SPROF deep1 entry 3.211 ?:? ToggleMic > VoiceChatCore.MicInputManager:410 ?
+SPROF deep1 entry 2.669 ?:? Client > UI.PixelSnap:38 ?
+SPROF deep1 entry 2.085 ?:? ControlModule > PlayerModule.ControlModule:130 ?
+SPROF deep1 entry 2.085 ?:? ControlModule
+SPROF deep1 entry 1.668 ?:? CoreScripts/ExperienceChatMain
+SPROF deep1 tree 0.33 Controllers.CoinsController:488 update > Controllers.CoinsController:425 retireCoin
+SPROF deep1 tree 1.00 Controllers.CoinsController:488 update > Controllers.CoinsController:438 returnRetired
+SPROF deep1 tree 0.58 Controllers.CoinsController:488 update > Controllers.CoinsController:438 returnRetired > Utils.ObjectPooler:102 Return
+SPROF deep1 tree 0.58 Controllers.CoinsController:488 update > Controllers.CoinsController:438 returnRetired > Utils.ObjectPooler:102 Return > Utils.ObjectPooler:? Pool Return
+SPROF deep1 tree 0.46 Controllers.CoinsController:488 update > Controllers.CoinsController:438 returnRetired > Utils.ObjectPooler:102 Return > Utils.ObjectPooler:? Pool Return > Utils.ObjectPooler:46 ReturnCF
+SPROF deep1 tree 0.96 Controllers.CoinsController:488 update > Controllers.CoinsController:472 onLanded
+SPROF deep1 tree 0.96 Controllers.CoinsController:488 update > Controllers.CoinsController:472 onLanded > Core.SoundsCore:313 PlayPooledRandom
+SPROF deep1 tree 0.88 Controllers.CoinsController:488 update > Controllers.CoinsController:472 onLanded > Core.SoundsCore:313 PlayPooledRandom > [C]:? Sound.Play
+SPROF deep1 tree 1.09 Controllers.CoinsController:488 update > Utils.coinFlight:111 Step
+SPROF deep1 tree 13.14 Controllers.CoinsController:488 update > [C]:? WorldRoot.BulkMoveTo
+SPROF deep1 tree 1.00 Controllers.DamageNumbersController:500 update > Controllers.CharacterController:25 GetLocalCharacterId
+SPROF deep1 tree 0.88 Controllers.DamageNumbersController:500 update > Controllers.CharacterController:25 GetLocalCharacterId > Functions.getCharacterEntityFromPlayer:9 ?
+SPROF deep1 tree 0.42 Controllers.DamageNumbersController:500 update > Controllers.CharacterController:25 GetLocalCharacterId > Functions.getCharacterEntityFromPlayer:9 ? > 0.jecs:1848 query_iter
+SPROF deep1 tree 0.33 Controllers.DamageNumbersController:500 update > Controllers.CharacterController:25 GetLocalCharacterId > Functions.getCharacterEntityFromPlayer:9 ? > 0.jecs:1848 query_iter > 0.jecs:1341 query_iter_init
+SPROF deep1 tree 1.88 Controllers.DamageNumbersController:500 update > [C]:? Camera.WorldToViewportPoint
+SPROF deep1 tree 0.79 Controllers.DamageNumbersController:500 update > [C]:? GuiObject.Position
+SPROF deep1 tree 0.58 Controllers.DamageNumbersController:500 update > [C]:? TextLabel.TextTransparency
+SPROF deep1 tree 0.46 Controllers.DamageNumbersController:500 update > [C]:? UIGradient.Enabled
+SPROF deep1 tree 2.29 Controllers.DamageNumbersController:500 update > [C]:? UIScale.Scale
+SPROF deep1 tree 0.54 Controllers.DamageNumbersController:500 update > [C]:? UIStroke.Transparency
+SPROF deep1 tree 3.09 Controllers.WeaponController:1576 step > Controllers.WeaponController:1449 faceAim
+SPROF deep1 tree 2.71 Controllers.WeaponController:1576 step > Controllers.WeaponController:1449 faceAim > [C]:? BasePart.CFrame
+SPROF deep1 tree 1.88 Controllers.WeaponController:1576 step > Controllers.WeaponController:1498 stepEffects
+SPROF deep1 tree 0.46 Controllers.WeaponController:1576 step > Controllers.WeaponController:1498 stepEffects > Utils.gunFx:1945 Step
+SPROF deep1 tree 19.14 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim
+SPROF deep1 tree 11.18 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Controllers.WeaponController:654 gatherAim
+SPROF deep1 tree 1.08 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Controllers.WeaponController:654 gatherAim > 0.jecs:2061 world_query_iter_next
+SPROF deep1 tree 0.79 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Controllers.WeaponController:654 gatherAim > Controllers.WeaponController:629 rankCandidate
+SPROF deep1 tree 1.75 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Controllers.WeaponController:654 gatherAim > Core.GunsCore:594 AddBody
+SPROF deep1 tree 0.50 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Controllers.WeaponController:708 findSighted
+SPROF deep1 tree 0.46 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Controllers.WeaponController:708 findSighted > Utils.sightCast:30 sightCast
+SPROF deep1 tree 0.38 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Controllers.WeaponController:708 findSighted > Utils.sightCast:30 sightCast > [C]:? WorldRoot.Raycast
+SPROF deep1 tree 3.54 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Core.GunsCore:645 CastBodies
+SPROF deep1 tree 2.75 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Core.GunsCore:645 CastBodies > Core.GunsCore:475 rayCylinder
+SPROF deep1 tree 3.67 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Utils.sightCast:30 sightCast
+SPROF deep1 tree 2.92 Controllers.WeaponController:1576 step > Controllers.WeaponController:741 findAim > Utils.sightCast:30 sightCast > [C]:? WorldRoot.Raycast
+SPROF deep1 tree 45.72 UI.UiClock:67 ? > UI.UiClock:55 step
+SPROF deep1 tree 45.67 UI.UiClock:67 ? > UI.UiClock:55 step > vide.source:12 update_source
+SPROF deep1 tree 45.63 UI.UiClock:67 ? > UI.UiClock:55 step > vide.source:12 update_source > vide.graph:229 update_descendants
+SPROF deep1 tree 30.03 UI.UiClock:67 ? > UI.UiClock:55 step > vide.source:12 update_source > vide.graph:229 update_descendants > vide.graph:149 evaluate_node
+SPROF deep1 DONE true nil

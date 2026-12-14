@@ -4,21 +4,23 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- GDD 11: runs at the nearest player or barricade and hits at melee range. The main horde unit.
+-- GDD 11: runs at the nearest player or barricade and hits at melee range. The main horde unit, in five looks
+-- (Models.md 93), on the mummies' own clips (Animations.md 55).
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Basic,
-	Name = "Basic Zombie",
+	Name = "Mummy",
 	Enabled = true,
-	Description = "The bulk of every horde. Weak alone, but they never stop coming.",
-	ModelName = "Walker",
+	Description = "The tomb's dead, wound in linen and gold. Weak alone, but they never stop coming.",
+	ModelName = "Mummy",
+	Looks = { "Mummy", "Mummy2", "Mummy3", "Mummy4", "Mummy5" },
 	IndexIcon = EIcons.EnemyBasic,
 	IndexSilhouette = EIcons.EnemyBasicSilhouette,
-	AnimationSet = "MonsterR6",
+	AnimationSet = "Mummy",
 	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
-		Skin = Color3.fromRGB(127, 127, 127),
-		Top = Color3.fromRGB(116, 107, 100),
-		Legs = Color3.fromRGB(77, 67, 61),
+		Skin = Color3.fromRGB(220, 198, 156),
+		Top = Color3.fromRGB(196, 170, 136),
+		Legs = Color3.fromRGB(160, 134, 116),
 	},
 	CollisionSize = Vector3.new(2, 5, 1.4),
 	Mass = 1,
@@ -29,6 +31,7 @@ local data: TData.TEnemy = {
 		{ Kind = "Melee", Range = 2, Delay = 0.6, Cooldown = 1, DamageScale = 1 },
 	},
 	HitStunTime = 0.3,
+	RiseSeconds = 1.6,
 	IntroRound = 1,
 	SpawnWeight = 10,
 	GoldDrop = 3,

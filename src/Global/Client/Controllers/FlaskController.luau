@@ -34,6 +34,7 @@ local getCharacterEntityFromPlayer =
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local MotionTune = flaskMotion.Tune
@@ -507,8 +508,8 @@ FlaskController.OnStart = function()
 	flaskFx.OnBroke = broke
 	flaskFx.OnCorkLanded = corkLanded
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("FlaskController1", render))
+	RunService.PreSimulation:Connect(frameLabel("FlaskController2", animate))
 end
 
 return Ignis.Register(FlaskController)

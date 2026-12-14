@@ -14,6 +14,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local source = vide.source
@@ -1160,9 +1161,9 @@ function Backdrop.Build(spec: TSpec): { Instance }
 		if spec.IsActive() then
 			if connection then return end
 			local started = UiClock.Now() - now()
-			connection = RunService.Heartbeat:Connect(function()
+			connection = RunService.Heartbeat:Connect(frameLabel("ShopController.Backdrop", function()
 				now(UiClock.Now() - started)
-			end)
+			end))
 		elseif connection then
 			connection:Disconnect()
 			connection = nil

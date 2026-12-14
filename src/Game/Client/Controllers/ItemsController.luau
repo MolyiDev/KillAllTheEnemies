@@ -25,6 +25,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ItemsController = {}
 
@@ -168,12 +169,12 @@ ItemsController.OnCharacterAdded = function(character: TCharacter.TCharacter)
 end :: TCharacterEvents.OnCharacterAdded
 
 ItemsController.OnStart = function()
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("ItemsController", function()
 		nukeFx.Step(TimeCore.TimeScale)
 		healFx.Step()
 		goldFx.Step()
 		stepWash()
-	end)
+	end))
 end
 
 return Ignis.Register(ItemsController)

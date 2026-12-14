@@ -1,0 +1,63 @@
+UCEN hud2 billboards 0 added 0 over 120 frames
+UCEN hud2 HudLive shown 231 framesWritten 119 writes 2508 Positionx583,Scalex456,Thicknessx288,Transparencyx263
+UCEN hud2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit6.Old.Position x148
+UCEN hud2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit6.New.Position x148
+UCEN hud2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Ultimate.Card.Picture.Rotation x119
+UCEN hud2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Ultimate.Card.Picture.UIScale.Scale x119
+UCEN hud2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Charge.Bar.Well.Fill.BackgroundColor x119
+UCEN hud2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Band.UIGradient.Offset x119
+UCEN hud2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Border.Rim.Thickness x119
+UCEN hud2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.ImageLabel.UIScale.Scale x119
+UCEN hud2 FloatingNumbers shown 10 framesWritten 119 writes 2694 Scalex876,Positionx524,Transparencyx453,TextTransparencyx453
+UCEN hud2   FloatingNumbers.Number.UIScale.Scale x876
+UCEN hud2   FloatingNumbers.Number.Position x524
+UCEN hud2   FloatingNumbers.Number.UIStroke.Transparency x453
+UCEN hud2   FloatingNumbers.Number.TextTransparency x453
+UCEN hud2   FloatingNumbers.Number.Rotation x186
+UCEN hud2   FloatingNumbers.Number.UITextSizeConstraint.MaxTextSize x170
+UCEN hud2   FloatingNumbers.Number.Visible x11
+UCEN hud2   FloatingNumbers.Number.UIGradient.Enabled x9
+UCEN hud2 Vignette shown 6 framesWritten 119 writes 476 BackgroundTransparencyx476
+UCEN hud2   Vignette.FadeStill.Fade.Frame.BackgroundTransparency x476
+UCEN hud2 DebugInfo shown 46 framesWritten 3 writes 22 ContentTextx11,Textx11
+UCEN hud2   DebugInfo.FadeStill.Fade.Root.Column.PARTICLES.Window.Words.Value.ContentText x3
+UCEN hud2   DebugInfo.FadeStill.Fade.Root.Column.PARTICLES.Window.Words.Value.Text x3
+UCEN hud2   DebugInfo.FadeStill.Fade.Root.Column.FPS.Window.Words.Value.ContentText x2
+UCEN hud2   DebugInfo.FadeStill.Fade.Root.Column.FPS.Window.Words.Value.Text x2
+UCEN hud2   DebugInfo.FadeStill.Fade.Root.Column.COINS.Window.Words.Value.Text x2
+UCEN hud2   DebugInfo.FadeStill.Fade.Root.Column.PING.Window.Words.Value.ContentText x2
+UCEN hud2   DebugInfo.FadeStill.Fade.Root.Column.ENEMIES.Window.Words.Value.ContentText x2
+UCEN hud2   DebugInfo.FadeStill.Fade.Root.Column.ENEMIES.Window.Words.Value.Text x2
+UCEN hud2 HudSquad shown 3 framesWritten 30 writes 66 ContentTextx33,Textx33
+UCEN hud2   HudSquad.FadeStill.Fade.Root.Squad.Window.Rows.Row1.Group.Face.Band.Cash.Text x29
+UCEN hud2   HudSquad.FadeStill.Fade.Root.Squad.Window.Rows.Row1.Group.Face.Band.Cash.ContentText x29
+UCEN hud2   HudSquad.FadeStill.Fade.Root.Squad.Window.Rows.Row1.Group.Face.Band.Kills.Text x3
+UCEN hud2   HudSquad.FadeStill.Fade.Root.Squad.Window.Rows.Row1.Group.Face.Band.Kills.ContentText x3
+UCEN hud2   HudSquad.FadeStill.Fade.Root.Squad.Window.Chrome.Panel.Header.Words.Title.TextLabel.ContentText x1
+UCEN hud2   HudSquad.FadeStill.Fade.Root.Squad.Window.Chrome.Panel.Header.Words.Title.TextLabel.Text x1
+UCEN hud2 RelicNearTip shown 0 framesWritten 0 writes 0 
+UCEN hud2 Mutation shown 3 framesWritten 0 writes 0 
+UCEN hud2 UpgradePodCardBack3 shown 0 framesWritten 0 writes 0 
+UCEN hud2 Command Executor shown 0 framesWritten 0 writes 0 
+UCEN hud2 Crosshair shown 33 framesWritten 0 writes 0 
+UCEN hud2 EquipmentDrop shown 0 framesWritten 0 writes 0 
+UCEN hud2 BossIntro shown 0 framesWritten 0 writes 0 
+UCEN hud2 Hud shown 113 framesWritten 0 writes 0 
+UCEN hud2 Shock shown 0 framesWritten 0 writes 0 
+UCEN hud2 TopbarStandard shown 50 framesWritten 0 writes 0 
+UCEN hud2 EdgeMarks shown 0 framesWritten 0 writes 0 
+UCEN hud2 HudTop shown 11 framesWritten 0 writes 0 
+UCEN hud2 UpgradePodCard3 shown 0 framesWritten 0 writes 0 
+UCEN hud2 ChestTag1 shown 0 framesWritten 0 writes 0 
+UCEN hud2 HeliScene shown 0 framesWritten 0 writes 0 
+UCEN hud2 Freecam shown 0 framesWritten 0 writes 0 
+UCEN hud2 PotatoMark shown 0 framesWritten 0 writes 0 
+UCEN hud2 CutsceneSkip shown 0 framesWritten 0 writes 0 
+UCEN hud2 TopbarCenteredClipped shown 1 framesWritten 0 writes 0 
+UCEN hud2 FocusDim shown 0 framesWritten 0 writes 0 
+UCEN hud2 UpgradePodCardBack1 shown 0 framesWritten 0 writes 0 
+UCEN hud2 PadMarker shown 0 framesWritten 0 writes 0 
+UCEN hud2 UpgradePodCardBack2 shown 0 framesWritten 0 writes 0 
+UCEN hud2 UpgradePodCard1 shown 0 framesWritten 0 writes 0 
+UCEN hud2 Settings shown 0 framesWritten 0 writes 0 
+UCEN hud2 DONE true nil

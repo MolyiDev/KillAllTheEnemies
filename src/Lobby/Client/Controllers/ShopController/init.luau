@@ -19,6 +19,8 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
@@ -40,6 +42,7 @@ local Receipts = require(script.Receipts)
 local Screen = require(script.Screen)
 local Stage = require(script.Stage)
 local Types = require(script.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkShop = NetworkMeta.Server.Shop
 local ClientNetworkShop = NetworkMeta.Client.Shop
@@ -130,6 +133,8 @@ local state: Types.TShopState = {
 	PopupAt = source(-math.huge),
 	PopupOpenedAt = source(-math.huge),
 	PopupClock = source(UiClock.Now()),
+	TitleClock = source(0),
+	IsTitleMoving = source(false),
 	IsPlusMember = source(false),
 }
 
@@ -732,6 +737,11 @@ local function step(now: number)
 	-- left. Its beats: the card landing with its reveal, the buttons dealt in under it.
 	local key = state.Popup()
 	if key then state.PopupClock(now) end
+	-- The titles move at the UI's rate, only while seen.
+	local isTitleMoving = (state.IsOpen() or key ~= nil)
+		and GraphicsQualityController.Tier() > GraphicsQualityController.LOW
+	state.IsTitleMoving(isTitleMoving)
+	if isTitleMoving and UiClock.HasStepped() then state.TitleClock(now) end
 	if state.IsPopupUp() then
 		local since = now - state.PopupAt()
 		if not popupPlayed.Land and since >= Popup.LAND_AT then
@@ -1044,7 +1054,7 @@ ShopController.OnStart = function()
 		}
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("ShopController", function()
 		local now = UiClock.Now()
 		vide.batch(function()
 			step(now)
@@ -1054,7 +1064,7 @@ ShopController.OnStart = function()
 		local isBusy = current ~= nil and current.Step(now)
 		if isBusy ~= isPayingOut() then isPayingOut(isBusy) end
 		if not isBusy and isLandingGems() then isLandingGems(false) end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

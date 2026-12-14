@@ -1,0 +1,92 @@
+SPROF q1 total 326.95 ms/s over 6 s
+SPROF q1 self 37.250 total 75.115 Controllers.EnemiesController:? EnemiesRender
+SPROF q1 self 18.349 total 18.349 [C]:? WorldRoot.BulkMoveTo
+SPROF q1 self 12.595 total 34.324 vide.graph:229 update_descendants
+SPROF q1 self 12.013 total 15.893 Utils.inertialBlend:205 Step
+SPROF q1 self 8.885 total 8.885 [C]:? Bone.Transform
+SPROF q1 self 8.877 total 11.212 Utils.ragdoll:183 Step
+SPROF q1 self 7.464 total 7.464 0.jecs:2883 world_set
+SPROF q1 self 7.215 total 13.889 Utils.thrownPieces:251 Step
+SPROF q1 self 6.382 total 10.178 Controllers.WeaponController:654 gatherAim
+SPROF q1 self 6.173 total 16.474 Controllers.DamageNumbersController:500 update
+SPROF q1 self 5.672 total 28.943 Controllers.CoinsController:488 update
+SPROF q1 self 5.422 total 5.422 [C]:? UIScale.Scale
+SPROF q1 self 5.381 total 42.875 vide.source:12 update_source
+SPROF q1 self 4.462 total 4.462 [C]:? Sound.Play
+SPROF q1 self 4.088 total 4.088 [C]:? Instance.Destroy
+SPROF q1 self 3.921 total 3.921 [C]:? Instance.Parent
+SPROF q1 self 3.795 total 3.795 vide.graph:252 push_scope_as_child_of
+SPROF q1 self 3.587 total 3.837 Rodux.Store:99 ?
+SPROF q1 self 2.836 total 2.836 [C]:? Instance.Clone
+SPROF q1 self 2.794 total 2.794 0.jecs:2136 world_query_iter_next
+SPROF q1 self 2.753 total 32.857 vide.graph:149 evaluate_node
+SPROF q1 self 2.493 total 19.345 vide.implicit_effect:9 update_property_effect
+SPROF q1 self 2.461 total 2.461 Utils.coinFlight:111 Step
+SPROF q1 self 2.378 total 4.964 Controllers.TextSizeController:78 ?
+SPROF q1 self 2.377 total 2.377 [C]:? WorldRoot.FindPartOnRayWithIgnoreList
+SPROF q1 self 2.337 total 2.337 [C]:? WorldRoot.Raycast
+SPROF q1 self 2.336 total 2.336 Controllers.EnemiesController:1729 isVisible
+SPROF q1 self 2.336 total 2.336 Utils.ragdoll:110 updateFrame
+SPROF q1 self 2.335 total 2.335 [C]:? Motor6D.Transform
+SPROF q1 self 2.252 total 2.252 [C]:? Camera.WorldToViewportPoint
+SPROF q1 self 2.252 total 2.252 [C]:? GuiObject.Position
+SPROF q1 self 2.086 total 2.086 [C]:? BasePart.CFrame
+SPROF q1 self 2.003 total 2.003 [C]:? BasePart.Transparency
+SPROF q1 self 1.836 total 1.836 Core.GunsCore:475 rayCylinder
+SPROF q1 self 1.543 total 1.543 Utils.ragdoll:291 LimbFrame
+SPROF q1 self 1.502 total 2.127 vide.derive:12 ?
+SPROF q1 self 1.460 total 1.460 Core.GunsCore:594 AddBody
+SPROF q1 self 1.376 total 5.596 modules.loop:? ECS LOOP
+SPROF q1 self 1.335 total 2.503 Controllers.TextSizeController:32 cap
+SPROF q1 self 1.293 total 12.422 vide.graph:212 flush_update_queue
+SPROF q1 self 1.292 total 1.292 vide.graph:94 flush_cleanups
+SPROF q1 self 1.252 total 1.252 0.jecs:2061 world_query_iter_next
+SPROF q1 self 1.210 total 1.210 [C]:? TextLabel.Text
+SPROF q1 self 1.133 total 1.133 server.scheduler:119 _mark_system_frame_end
+SPROF q1 self 1.085 total 1.085 [C]:? Instance.FindFirstChild
+SPROF q1 entry 255.327 ?:? Client
+SPROF q1 entry 108.441 ?:? Client > Controllers.EnemiesController:2339 ?
+SPROF q1 entry 28.943 ?:? Client > Controllers.CoinsController:488 update
+SPROF q1 entry 22.272 ?:? UiClock
+SPROF q1 entry 22.272 ?:? UiClock > UI.UiClock:67 ?
+SPROF q1 entry 22.221 ?:? Client > Controllers.HudController:2571 ?
+SPROF q1 entry 17.771 ?:? Client > Controllers.WeaponController:1576 step
+SPROF q1 entry 16.474 ?:? Client > Controllers.DamageNumbersController:500 update
+SPROF q1 entry 9.636 ?:? Network
+SPROF q1 entry 7.967 ?:? CameraModule
+SPROF q1 entry 7.967 ?:? CameraModule > PlayerModule.CameraModule:144 ?
+SPROF q1 entry 7.467 ?:? Client > Controllers.TelegraphController:920 ?
+SPROF q1 entry 6.131 ?:? Client > Controllers.ChestsController:658 step
+SPROF q1 entry 5.972 ?:? server > modules.loop:76 ?
+SPROF q1 entry 5.972 ?:? server
+SPROF q1 entry 5.798 ?:? Client > Controllers.AbilityController:308 step
+SPROF q1 entry 5.466 ?:? Network > Controllers.EnemiesController:2097 ?
+SPROF q1 entry 4.964 ?:? Client > Controllers.TextSizeController:78 ?
+SPROF q1 entry 3.670 ?:? Client > Controllers.RestController:145 step
+SPROF q1 entry 3.546 ?:? ParticleEditor
+SPROF q1 entry 3.420 ?:? Client > Controllers.HeliController:775 ?
+SPROF q1 entry 3.127 ?:? CoreScripts/VoiceDefaultChannel
+SPROF q1 entry 3.086 ?:? Client > Controllers.EventsController:32 step
+SPROF q1 entry 2.795 ?:? SchedulerHostConfig.default
+SPROF q1 entry 2.420 ?:? TopbarPlus
+SPROF q1 entry 2.420 ?:? TopbarPlus > 3.signal:66 yielder
+SPROF q1 entry 2.418 ?:? CoreScripts/VoiceDefaultChannel > VoiceChatCore.MicInputManager:410 ?
+SPROF q1 entry 2.168 ?:? Client > Controllers.BodyPoseController:389 render
+SPROF q1 entry 1.918 ?:? ControlModule > PlayerModule.ControlModule:130 ?
+SPROF q1 entry 1.918 ?:? ControlModule
+SPROF q1 entry 1.835 ?:? Client > Controllers.BodyPoseController:490 animate
+SPROF q1 entry 1.668 ?:? Client > UI.PixelSnap:38 ?
+SPROF q1 entry 1.543 ?:? Client > Controllers.CutsceneController:140 step
+SPROF q1 entry 1.460 ?:? CoreScripts/ExperienceChatMain
+SPROF q1 entry 1.418 ?:? SettingsHub
+SPROF q1 entry 1.418 ?:? SettingsHub > Settings.SettingsHub:1556 ?
+SPROF q1 entry 1.376 ?:? Client > Core.SoundsCore:336 ?
+SPROF q1 entry 1.251 ?:? Client > Controllers.EquipmentTricksController:71 frame
+SPROF q1 entry 1.209 ?:? Network > Controllers.EnemiesController:2171 ?
+SPROF q1 entry 1.168 ?:? Client > Controllers.CameraController:853 update
+SPROF q1 entry 1.043 ?:? ParticleEditor > ParticleEditor.ParticleEditor:241 ?
+SPROF q1 entry 1.043 ?:? ParticleEditor > ParticleEditor.ParticleEditor:1599 ?
+SPROF q1 entry 1.043 ?:? StarterScript
+SPROF q1 entry 1.042 ?:? Client > Controllers.BossController:1195 update
+SPROF q1 entry 0.959 ?:? SchedulerHostConfig.default > ReactUtils.useClock:11 ?
+SPROF q1 DONE true nil

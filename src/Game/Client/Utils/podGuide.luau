@@ -1,0 +1,671 @@
+-- The way to this player's own pod in a rest (PodController): arrows on the floor from their feet to the foot of its
+-- ramp, round the pod when it stands in the way, each one picture in the ground warnings' language
+-- (Assets/effects/podguide/guide_arrow.py, VFX.md 100) laid as one Texture on one flat part. Each arrow keeps its
+-- distance along the way from the ramp, so the trail stays put while it is walked: arrows passed are picked up with a
+-- tick a whole tone higher each, new ones come in at the far end, and a light runs down it toward the pod. Taken in
+-- (the player sits in it), what is left pours in at its door; let go, it fades where it lies. Local to this client.
+-- On os.clock, as the rest's pods: it runs while the match is held.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+-- Through PlayerScripts, the copy that runs: fxBudget requires a controller.
+local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+
+local podGuide = {}
+
+-- The arrow's picture (guide_arrow.py's numbers): its image and its size in studs.
+local ARROW = table.freeze({
+	IMAGE = "rbxassetid://97160171812538",
+	WIDTH = 4.2,
+	DEPTH = 3.75,
+})
+-- The house sprite (Assets/effects/pistol/images.json, VFX.md 30).
+local BLOCK = "rbxassetid://89149759592651"
+local SOUNDS = "UI.UpgradePick"
+local WHITE = Color3.new(1, 1, 1)
+local UP = Vector3.yAxis
+local PARKED = CFrame.new(0, -500, 0)
+-- A whole tone (Sounds: progress climbs a whole tone a step).
+local TONE = 2 ^ (2 / 12)
+
+local Tune = table.freeze({
+	-- The way, in the pod's flat frame (its door along its LookVector): it ends RAMP_END studs in front of the pod's
+	-- middle (the ramp's foot, dropPodRig's RampFoot 5.6, and a step), and goes round on a circle of that radius when
+	-- the straight line from the player would come within BODY of the middle.
+	RAMP_END = 7,
+	BODY = 5.4,
+	-- An arrow every SPACING studs along it, at most MAX of them (the nearest to the player); the nearest is at least
+	-- AHEAD in front of them, one nearer is picked up. The arrow at the ramp's end turns to face the door, the ones
+	-- within TURN_STUDS of it part way.
+	SPACING = 3.4,
+	MAX = 10,
+	AHEAD = 2.2,
+	TURN_STUDS = 5,
+	-- Each lies LIFT over the floor found under it (searched from FLOOR_FROM over the higher of the player and the pod,
+	-- FLOOR_SEARCH down), THICKNESS thick; it moves to a new spot on an ease (FOLLOW seconds to close two thirds) and
+	-- is cast again once its spot has moved RECAST studs.
+	LIFT = 0.07,
+	THICKNESS = 0.1,
+	FLOOR_FROM = 8,
+	FLOOR_SEARCH = 30,
+	FOLLOW = 0.08,
+	RECAST = 0.3,
+	-- Within SETTLED studs of its spot it stands on it, so an arrow at rest is written no more.
+	SETTLED = 0.02,
+	-- Dealt in from the player's end one after another, DEAL_EVERY apart, each landing as a warning does: POP its size
+	-- and white-hot at POP_AT, settling by SETTLE into its hue. Its colour is GLOW past 1 at rest (a Texture's colour
+	-- glows past 1, VFX.md 33), GLOW_POP on its pop.
+	DEAL_EVERY = 0.05,
+	POP = 1.3,
+	POP_AT = 0.08,
+	SETTLE = 0.26,
+	TINT_SETTLE = 0.34,
+	GLOW = 1.35,
+	GLOW_POP = 2.4,
+	DEAL_PITCH = 0.9,
+	DEAL_STEP = 0.05,
+	-- The light down the trail: one pass every WAVE seconds, each arrow WAVE_LAG of a pass after the one behind it, lit
+	-- for LIT_SHARE of a pass, hopping HOP studs up, swelling by SWELL, whitening by LIT_TINT and glowing to GLOW_LIT.
+	WAVE = 1.15,
+	WAVE_LAG = 0.085,
+	LIT_SHARE = 0.3,
+	HOP = 0.45,
+	SWELL = 0.16,
+	LIT_TINT = 0.65,
+	GLOW_LIT = 2.1,
+	-- Picked up: up PICK_RISE, swelling by PICK_SWELL, white, gone in PICK seconds, throwing PICK_PIXELS glowing pixels.
+	-- A run of pickups climbs a whole tone each from PICK_PITCH, back to it after a COMBO_RESET pause, COMBO_MAX steps
+	-- at most.
+	PICK = 0.32,
+	PICK_RISE = 2.2,
+	PICK_SWELL = 0.45,
+	PICK_PIXELS = 6,
+	PICK_PITCH = 1,
+	COMBO_RESET = 1.4,
+	COMBO_MAX = 8,
+	-- Poured in at the door when the player sits: the arrows nearest it first, RUSH_EVERY apart, each pulled in over
+	-- RUSH accelerating and lifted to the door, whitening from RUSH_TINT; each lands with a tick a whole tone higher
+	-- than the last from POUR_PITCH, the last with POUR_PIXELS pixels.
+	RUSH = 0.4,
+	RUSH_EVERY = 0.045,
+	RUSH_TINT = 0.4,
+	POUR_PITCH = 1.12,
+	POUR_PIXELS = 10,
+	-- Let go: shrinking to FADE_SCALE and gone in FADE seconds.
+	FADE = 0.25,
+	FADE_SCALE = 0.55,
+	-- Written only when a value moves a step: size in hundredths, colour and see-through in STEPS.
+	STEPS = 32,
+	-- A frame's step is taken as at most this long (a hitch).
+	MAX_STEP = 0.1,
+})
+
+type TLeave = "Pick" | "Rush" | "Fade"
+
+-- A pooled arrow, with what it last drew: a write at rest is a write for nothing.
+type TArrow = {
+	Part: Part,
+	Texture: Texture,
+	Frame: CFrame,
+	Scale: number,
+	Color: Color3,
+	Transparency: number,
+}
+
+-- One place on the trail, `Index` spacings out from the ramp's end.
+type TSlot = {
+	Index: number,
+	Arrow: TArrow,
+	-- os.clock it starts to come in (dealt in turn), and the pitch of the tick it lands with (nil: none).
+	ArriveAt: number,
+	DealPitch: number?,
+	Leave: TLeave?,
+	LeaveAt: number,
+	-- Where it is drawn and faces (eased toward its spot on the way), the floor under it, and where that was cast.
+	At: Vector3?,
+	Forward: Vector3,
+	Floor: Vector3,
+	Normal: Vector3,
+	CastAt: Vector3?,
+	-- What it last drew, for leaving from there.
+	Lit: number,
+}
+
+-- The way as it stands this frame: the pod's middle, its door's way and its side, where the player stands, the arc
+-- round the pod (Sign the side it goes round, ArcLength how far along it, 0: none) and the straight line on from its
+-- end to the player (flat, at the pod's middle's height).
+type TPath = {
+	Middle: Vector3,
+	Front: Vector3,
+	Side: Vector3,
+	Sign: number,
+	ArcLength: number,
+	From: Vector3,
+	LineStart: Vector3,
+	LineUnit: Vector3,
+	Length: number,
+}
+
+export type TGuide = {
+	Door: Vector3,
+	Color: Color3,
+	Pale: Color3,
+	GetFrom: () -> Vector3?,
+	IsShown: boolean,
+	IsDestroyed: boolean,
+	Slots: { [number]: TSlot },
+	Leaving: { TSlot },
+	Path: TPath,
+	Combo: number,
+	LastPickAt: number,
+}
+
+local guides: { TGuide } = {}
+local spare: { TArrow } = {}
+local folder: Folder? = nil
+local pixels: { Attachment } = {}
+local pixelEmitters: { ParticleEmitter } = {}
+local nextPixels = 1
+local connection: RBXScriptConnection? = nil
+local lastStep = os.clock()
+-- Refilled each step: the parts moved and their CFrames.
+local movedParts: { BasePart } = {}
+local movedFrames: { CFrame } = {}
+
+-- Where the arrows live: outside Workspace.Arena (nothing aims at or lands on them).
+local function folderOf(): Folder
+	local found = folder
+	if found and found.Parent then return found end
+	local made = Instance.new("Folder")
+	made.Name = "PodGuide"
+	made.Parent = Workspace
+	folder = made
+	return made
+end
+
+local function newArrow(): TArrow
+	local part = Instance.new("Part")
+	part.Name = "GuideArrow"
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Size = Vector3.new(ARROW.WIDTH, Tune.THICKNESS, ARROW.DEPTH)
+	part.CFrame = PARKED
+	local texture = Instance.new("Texture")
+	texture.Face = Enum.NormalId.Top
+	texture.Texture = ARROW.IMAGE
+	texture.StudsPerTileU = ARROW.WIDTH
+	texture.StudsPerTileV = ARROW.DEPTH
+	texture.Transparency = 1
+	texture.Parent = part
+	part.Parent = folderOf()
+	return { Part = part, Texture = texture, Frame = PARKED, Scale = 1, Color = texture.Color3, Transparency = 1 }
+end
+
+local function park(arrow: TArrow)
+	arrow.Transparency = 1
+	arrow.Texture.Transparency = 1
+	arrow.Frame = PARKED
+	arrow.Part.CFrame = PARKED
+	table.insert(spare, arrow)
+end
+
+-- A point throwing glowing pixels up off the floor, never turned (VFX.md 30).
+local function newPixels(index: number)
+	local point = Instance.new("Attachment")
+	point.Name = `PodGuidePixels{index}`
+	point.Parent = Workspace.Terrain
+	local emitter = Instance.new("ParticleEmitter")
+	emitter.Texture = BLOCK
+	emitter.Rate = 0
+	emitter.Enabled = false
+	emitter.LightInfluence = 0
+	emitter.LightEmission = 1
+	emitter.Brightness = 1.6
+	emitter.Rotation = NumberRange.new(0)
+	emitter.EmissionDirection = Enum.NormalId.Top
+	emitter.SpreadAngle = Vector2.new(40, 40)
+	emitter.Speed = NumberRange.new(6, 12)
+	emitter.Drag = 5
+	emitter.Acceleration = Vector3.new(0, 4, 0)
+	emitter.Lifetime = NumberRange.new(0.35, 0.6)
+	emitter.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.18),
+		NumberSequenceKeypoint.new(0.25, 0.32),
+		NumberSequenceKeypoint.new(0.75, 0.24),
+		NumberSequenceKeypoint.new(1, 0),
+	})
+	emitter.Parent = point
+	pixels[index] = point
+	pixelEmitters[index] = emitter
+end
+
+-- Glowing pixels thrown up at `at`: two points taken in turn, as an emitter moved and fired twice in one frame draws
+-- one burst.
+local function throwPixels(at: Vector3, color: Color3, count: number)
+	if #pixels == 0 then
+		newPixels(1)
+		newPixels(2)
+	end
+	local index = nextPixels
+	nextPixels = nextPixels % #pixels + 1
+	local emitter = pixelEmitters[index]
+	pixels[index].WorldPosition = at
+	emitter.Color = ColorSequence.new(WHITE, color)
+	fxBudget.Emit(emitter, count, at)
+end
+
+local function follow(dt: number, seconds: number): number
+	return 1 - math.exp(-dt / seconds)
+end
+
+local function stepped(value: number): number
+	return math.round(value * Tune.STEPS) / Tune.STEPS
+end
+
+local function glowing(color: Color3, glow: number): Color3
+	return Color3.new(color.R * glow, color.G * glow, color.B * glow)
+end
+
+-- ===== The way
+
+-- The way from the ramp's end to the player at `from`: straight when that clears the pod, else round it on the side
+-- the player is on to where a straight line leaves the circle for them (its tangent, or straight out from a player
+-- inside it).
+local function plan(guide: TGuide, from: Vector3)
+	local path = guide.Path
+	local middle, front, side = path.Middle, path.Front, path.Side
+	local radius = Tune.RAMP_END
+	local finish = middle + front * radius
+	local flatFrom = Vector3.new(from.X, middle.Y, from.Z)
+	path.From = from
+
+	-- The nearest the straight line comes to the pod's middle.
+	local line = flatFrom - finish
+	local length = line.Magnitude
+	local t = if length > 1e-3 then math.clamp((middle - finish):Dot(line) / (length * length), 0, 1) else 0
+	local isClear = (finish + line * t - middle).Magnitude >= Tune.BODY
+	if isClear or length < 1e-3 then
+		path.ArcLength = 0
+		path.LineStart = finish
+		path.LineUnit = if length > 1e-3 then line / length else front
+		path.Length = length
+		return
+	end
+
+	local offset = flatFrom - middle
+	local distance = offset.Magnitude
+	local angle = math.atan2(offset:Dot(side), offset:Dot(front))
+	local sign = if angle >= 0 then 1 else -1
+	local tangent = if distance > radius then math.acos(radius / distance) else 0
+	local arc = math.max(math.abs(angle) - tangent, 0)
+	local leave = middle + (front * math.cos(sign * arc) + side * math.sin(sign * arc)) * radius
+	local rest = flatFrom - leave
+	local restLength = rest.Magnitude
+	path.Sign, path.ArcLength = sign, arc * radius
+	path.LineStart = leave
+	path.LineUnit = if restLength > 1e-3 then rest / restLength else (leave - middle).Unit
+	path.Length = path.ArcLength + restLength
+end
+
+-- The point `along` studs out from the ramp's end and the way toward the pod there (flat, at the pod's middle's
+-- height): the first stretch turned to face the door.
+local function pointAt(guide: TGuide, along: number): (Vector3, Vector3)
+	local path = guide.Path
+	local at, forward
+	if along <= path.ArcLength then
+		local angle = path.Sign * along / Tune.RAMP_END
+		local cosA, sinA = math.cos(angle), math.sin(angle)
+		at = path.Middle + (path.Front * cosA + path.Side * sinA) * Tune.RAMP_END
+		-- Back along the circle, toward the ramp's end.
+		forward = (path.Front * sinA - path.Side * cosA) * path.Sign
+	else
+		at = path.LineStart + path.LineUnit * (along - path.ArcLength)
+		forward = -path.LineUnit
+	end
+
+	local turn = 1 - math.clamp(along / Tune.TURN_STUDS, 0, 1)
+	if turn > 0 then
+		local blended = forward:Lerp(-path.Front, turn)
+		if blended.Magnitude > 1e-3 then forward = blended.Unit end
+	end
+
+	return at, forward
+end
+
+-- The floor under `at`, and its normal.
+local function floorUnder(guide: TGuide, at: Vector3): (Vector3, Vector3)
+	local top = math.max(guide.Path.Middle.Y, guide.Path.From.Y) + Tune.FLOOR_FROM
+	local hit = sightCast(Vector3.new(at.X, top, at.Z), Vector3.new(0, -Tune.FLOOR_SEARCH, 0))
+	if not hit then return Vector3.new(at.X, guide.Path.Middle.Y, at.Z), UP end
+	return hit.Position, if hit.Normal.Y > 0.3 then hit.Normal else UP
+end
+
+-- ===== The slots
+
+-- Takes `slot` off the trail to leave as `kind` from `at`. Returns whether it leaves on screen: one still waiting to
+-- come in was never drawn, so it goes back to the spares.
+local function release(guide: TGuide, slot: TSlot, kind: TLeave, at: number): boolean
+	guide.Slots[slot.Index] = nil
+	if os.clock() < slot.ArriveAt or not slot.At then
+		park(slot.Arrow)
+		return false
+	end
+	slot.Leave = kind
+	slot.LeaveAt = at
+	table.insert(guide.Leaving, slot)
+	return true
+end
+
+-- A pickup's tick, a whole tone higher than the last while they come in a run, and its pixels.
+local function picked(guide: TGuide, slot: TSlot)
+	local now = os.clock()
+	guide.Combo = if now - guide.LastPickAt < Tune.COMBO_RESET then math.min(guide.Combo + 1, Tune.COMBO_MAX) else 0
+	guide.LastPickAt = now
+	SoundsCore.PlayUIClimb(SOUNDS, "Tick", Tune.PICK_PITCH * TONE ^ guide.Combo)
+	throwPixels(slot.Floor + UP * 0.4, guide.Color, Tune.PICK_PIXELS)
+end
+
+-- Which slots the trail wants for where the player stands now: the nearest MAX between them and the ramp's end. New
+-- ones come in; ones passed are picked up and ones past the far end fade. `isDeal` deals every new one in turn from
+-- the player's end (the trail coming out), with a climbing tick, instead of one at a time as it is walked.
+local function place(guide: TGuide, isDeal: boolean)
+	local from = guide.GetFrom()
+	if not from then return end
+	plan(guide, from)
+	local reach = guide.Path.Length - Tune.AHEAD
+	local top = if reach >= 0 then math.floor(reach / Tune.SPACING) + 1 else 0
+	local bottom = math.max(1, top - Tune.MAX + 1)
+	local now = os.clock()
+	for index, slot in guide.Slots do
+		if index > top then
+			if release(guide, slot, "Pick", now) then picked(guide, slot) end
+		elseif index < bottom then
+			release(guide, slot, "Fade", now)
+		end
+	end
+
+	local dealt = 0
+	for index = top, bottom, -1 do
+		if guide.Slots[index] then continue end
+		local delay = if isDeal then dealt * Tune.DEAL_EVERY else 0
+		guide.Slots[index] = {
+			Index = index,
+			Arrow = table.remove(spare) or newArrow(),
+			ArriveAt = now + delay,
+			DealPitch = if isDeal then Tune.DEAL_PITCH + dealt * Tune.DEAL_STEP else nil,
+			Leave = nil,
+			LeaveAt = 0,
+			At = nil,
+			Forward = -guide.Path.Front,
+			Floor = Vector3.zero,
+			Normal = UP,
+			CastAt = nil,
+			Lit = 0,
+		}
+		dealt += 1
+	end
+end
+
+-- Writes `arrow` as asked, each value only when it moved a step.
+local function draw(arrow: TArrow, frame: CFrame, scale: number, color: Color3, transparency: number)
+	local size = math.round(math.max(scale, 0.01) * 100) / 100
+	if size ~= arrow.Scale then
+		arrow.Scale = size
+		arrow.Part.Size = Vector3.new(ARROW.WIDTH * size, Tune.THICKNESS, ARROW.DEPTH * size)
+		arrow.Texture.StudsPerTileU = ARROW.WIDTH * size
+		arrow.Texture.StudsPerTileV = ARROW.DEPTH * size
+	end
+	if color ~= arrow.Color then
+		arrow.Color = color
+		arrow.Texture.Color3 = color
+	end
+	local clear = stepped(transparency)
+	if clear ~= arrow.Transparency then
+		arrow.Transparency = clear
+		arrow.Texture.Transparency = clear
+	end
+	if frame == arrow.Frame then return end
+	arrow.Frame = frame
+	local count = #movedParts + 1
+	movedParts[count] = arrow.Part
+	movedFrames[count] = frame
+end
+
+local function frameOf(at: Vector3, normal: Vector3, forward: Vector3, lift: number): CFrame
+	local along = forward - normal * forward:Dot(normal)
+	along = if along.Magnitude > 1e-3 then along.Unit else forward
+	-- +Z toward the pod: the picture's top row lies at +Z.
+	return CFrame.fromMatrix(at + normal * (Tune.LIFT + Tune.THICKNESS / 2 + lift), normal:Cross(along), normal)
+end
+
+-- The slots on the trail: coming in as a warning lands, easing to their spots, the light running down them.
+local function stepSlots(guide: TGuide, now: number, dt: number)
+	local wave = now / Tune.WAVE
+	local ease = follow(dt, Tune.FOLLOW)
+	for index, slot in guide.Slots do
+		local age = now - slot.ArriveAt
+		if age < 0 then continue end
+		-- Easing to its spot as the way swings, standing on it once there; its first frame lands on it with its tick.
+		local spot, forward = pointAt(guide, (index - 1) * Tune.SPACING)
+		local at = spot
+		local last = slot.At
+		if last then
+			if (spot - last).Magnitude > Tune.SETTLED then at = last:Lerp(spot, ease) end
+			local turned = slot.Forward:Lerp(forward, ease)
+			if (forward - slot.Forward).Magnitude > Tune.SETTLED and turned.Magnitude > 1e-3 then
+				forward = turned.Unit
+			end
+		elseif slot.DealPitch then
+			SoundsCore.PlayUIClimb(SOUNDS, "Deal", slot.DealPitch)
+		end
+		slot.At, slot.Forward = at, forward
+		local castAt = slot.CastAt
+		if not castAt or (castAt - at).Magnitude > Tune.RECAST then
+			slot.CastAt = at
+			slot.Floor, slot.Normal = floorUnder(guide, at)
+		end
+
+		-- Coming in: past its size and white-hot, settling into its hue.
+		local scale, tint, glow = 1, 0, Tune.GLOW
+		if age < Tune.POP_AT then
+			local t = age / Tune.POP_AT
+			scale = Tune.POP * (1 - (1 - t) * (1 - t))
+			tint, glow = 1, Tune.GLOW_POP
+		elseif age < Tune.SETTLE then
+			local t = (age - Tune.POP_AT) / (Tune.SETTLE - Tune.POP_AT)
+			scale = Tune.POP + (1 - Tune.POP) * (1 - (1 - t) * (1 - t))
+		end
+		if age < Tune.TINT_SETTLE then
+			local t = math.clamp((age - Tune.POP_AT) / (Tune.TINT_SETTLE - Tune.POP_AT), 0, 1)
+			tint = 1 - t
+			glow = Tune.GLOW_POP + (Tune.GLOW - Tune.GLOW_POP) * t
+		end
+
+		-- The light passing: a sharp lift falling off over its share of the pass.
+		local phase = (wave + index * Tune.WAVE_LAG) % 1
+		local lit = if phase < Tune.LIT_SHARE then 1 - phase / Tune.LIT_SHARE else 0
+		lit = stepped(lit * lit)
+		slot.Lit = lit
+		scale *= 1 + Tune.SWELL * lit
+		tint = math.max(tint, Tune.LIT_TINT * lit)
+		glow = math.max(glow, Tune.GLOW + (Tune.GLOW_LIT - Tune.GLOW) * lit)
+		local hue = if tint >= 0.5
+			then guide.Pale:Lerp(WHITE, stepped((tint - 0.5) * 2))
+			else guide.Color:Lerp(guide.Pale, stepped(tint * 2))
+		draw(slot.Arrow, frameOf(slot.Floor, slot.Normal, forward, Tune.HOP * lit), scale, glowing(hue, glow), 0)
+	end
+end
+
+-- The slots leaving: picked up (up, swelling, white, gone), poured (pulled in at the door), faded (shrunk where they
+-- lay). Each done goes back to the spares.
+local function stepLeaving(guide: TGuide, now: number)
+	local leaving = guide.Leaving
+	for position = #leaving, 1, -1 do
+		local slot = leaving[position]
+		local elapsed = now - slot.LeaveAt
+		if elapsed < 0 then continue end
+		local kind = slot.Leave
+		local seconds = if kind == "Rush" then Tune.RUSH elseif kind == "Pick" then Tune.PICK else Tune.FADE
+		local share = math.min(1, elapsed / seconds)
+		local floor, normal, forward = slot.Floor, slot.Normal, slot.Forward
+		local frame
+		local scale, color, transparency
+		if kind == "Rush" then
+			-- Accelerating in and lifted to the door, shrinking only at the end so it reads as going INTO it.
+			local pull = share * share
+			local at = floor:Lerp(guide.Door, pull)
+			local toward = guide.Door - floor
+			if toward.Magnitude > 1e-3 then forward = toward.Unit end
+			frame = frameOf(at, normal, forward, 0)
+			scale = 1 - pull * pull * pull
+			color =
+				glowing(guide.Pale:Lerp(WHITE, stepped(Tune.RUSH_TINT + (1 - Tune.RUSH_TINT) * share)), Tune.GLOW_POP)
+			transparency = 0
+		elseif kind == "Pick" then
+			local rise = 1 - (1 - share) ^ 3
+			frame = frameOf(floor, normal, forward, Tune.HOP * slot.Lit + Tune.PICK_RISE * rise)
+			scale = (1 + Tune.PICK_SWELL * rise) * (if share > 0.7 then 1 - (share - 0.7) / 0.3 else 1)
+			color = glowing(WHITE, Tune.GLOW_POP)
+			transparency = share * share
+		else
+			frame = frameOf(floor, normal, forward, Tune.HOP * slot.Lit * (1 - share))
+			scale = 1 + (Tune.FADE_SCALE - 1) * share
+			color = glowing(guide.Color, Tune.GLOW)
+			transparency = share
+		end
+		draw(slot.Arrow, frame, scale, color, transparency)
+		if share < 1 then continue end
+
+		park(slot.Arrow)
+		leaving[position] = leaving[#leaving]
+		leaving[#leaving] = nil
+		if kind == "Rush" then
+			SoundsCore.PlayUIClimb(SOUNDS, "Tick", Tune.POUR_PITCH * TONE ^ math.min(slot.Index - 1, Tune.COMBO_MAX))
+			if #leaving == 0 then throwPixels(guide.Door, guide.Color, Tune.POUR_PIXELS) end
+		end
+	end
+end
+
+-- Every guide's frame, only while one has something to draw or a trail to keep.
+local function step()
+	local now = os.clock()
+	local dt = math.min(now - lastStep, Tune.MAX_STEP)
+	lastStep = now
+	local isBusy = false
+	for position = #guides, 1, -1 do
+		local guide = guides[position]
+		if guide.IsShown then place(guide, false) end
+		stepSlots(guide, now, dt)
+		stepLeaving(guide, now)
+		if guide.IsShown or next(guide.Slots) or #guide.Leaving > 0 then
+			isBusy = true
+		elseif guide.IsDestroyed then
+			-- Hidden with nothing left: kept only while it may be shown again.
+			guides[position] = guides[#guides]
+			guides[#guides] = nil
+		end
+	end
+	if #movedParts > 0 then
+		Workspace:BulkMoveTo(movedParts, movedFrames, Enum.BulkMoveMode.FireCFrameChanged)
+		table.clear(movedParts)
+		table.clear(movedFrames)
+	end
+
+	if isBusy or not connection then return end
+	connection:Disconnect()
+	connection = nil
+end
+
+local function wake()
+	if connection then return end
+	lastStep = os.clock()
+	connection = RunService.PreRender:Connect(frameLabel("podGuide", step))
+end
+
+-- ===== API
+
+-- A guide to the pod standing at `pod` (its door along its LookVector) in `color` (`pale` its light), from where
+-- `getFrom` says the player stands (read every frame; nil: nowhere). Pours in at `door`. Hidden until SetShown.
+function podGuide.New(pod: CFrame, door: Vector3, color: Color3, pale: Color3, getFrom: () -> Vector3?): TGuide
+	local front = Vector3.new(pod.LookVector.X, 0, pod.LookVector.Z)
+	front = if front.Magnitude > 1e-3 then front.Unit else Vector3.zAxis
+	local guide: TGuide = {
+		Door = door,
+		Color = color,
+		Pale = pale,
+		GetFrom = getFrom,
+		IsShown = false,
+		IsDestroyed = false,
+		Slots = {},
+		Leaving = {},
+		Path = {
+			Middle = pod.Position,
+			Front = front,
+			Side = UP:Cross(front),
+			Sign = 1,
+			ArcLength = 0,
+			From = pod.Position,
+			LineStart = pod.Position,
+			LineUnit = front,
+			Length = 0,
+		},
+		Combo = 0,
+		LastPickAt = -math.huge,
+	}
+	table.insert(guides, guide)
+	return guide
+end
+
+-- Shows the trail (dealt out from the player's end), or lets it go where it lies.
+function podGuide.SetShown(guide: TGuide, isShown: boolean)
+	if guide.IsDestroyed or isShown == guide.IsShown then return end
+	guide.IsShown = isShown
+	wake()
+	if isShown then
+		place(guide, true)
+		return
+	end
+
+	local now = os.clock()
+	for _, slot in guide.Slots do
+		release(guide, slot, "Fade", now)
+	end
+end
+
+-- The player sat in the pod: what is left of the trail pours in at its door, nearest first.
+function podGuide.Pour(guide: TGuide)
+	if guide.IsDestroyed then return end
+	guide.IsShown = false
+	wake()
+	local order: { TSlot } = {}
+	for _, slot in guide.Slots do
+		table.insert(order, slot)
+	end
+	table.sort(order, function(a: TSlot, b: TSlot): boolean
+		return a.Index < b.Index
+	end)
+	local now = os.clock()
+	local poured = 0
+	for _, slot in order do
+		if release(guide, slot, "Rush", now + poured * Tune.RUSH_EVERY) then
+			poured += 1
+		end
+	end
+end
+
+-- Done with: what is left fades where it lies, then its arrows go back to the spares.
+function podGuide.Destroy(guide: TGuide)
+	if guide.IsDestroyed then return end
+	podGuide.SetShown(guide, false)
+	guide.IsDestroyed = true
+	wake()
+end
+
+return podGuide

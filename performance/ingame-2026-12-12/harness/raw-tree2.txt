@@ -1,0 +1,3 @@
+started
+PROF tree2 frames 236 mean 8.39 median 8.20 p90 9.64 p99 10.79 max 11.63
+PROF tree2 DONE true nil

@@ -32,6 +32,7 @@ local getCharacterEntityFromPlayer =
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkUpgrades = Network.Server.Upgrades
 local ClientNetworkUpgrades = Network.Client.Upgrades
@@ -241,14 +242,14 @@ UpgradePickController.OnStart = function()
 		return guis
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("UpgradePickController", function()
 		local now = os.clock()
 		local dt = now - lastFrameAt
 		lastFrameAt = now
 		vide.batch(function()
 			upgradePodShow.Step(dt)
 		end)
-	end)
+	end))
 end
 
 return Ignis.Register(UpgradePickController)

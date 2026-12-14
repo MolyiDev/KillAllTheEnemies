@@ -26,6 +26,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkRelics = Network.Server.Relics
 local ClientNetworkRelics = Network.Client.Relics
@@ -148,12 +149,12 @@ RelicsController.OnStart = function()
 	-- Million Monkeys, so both stay in view with the camera close or tilted down.
 	PromptController.Draw(relicDrops.PROMPT, nil, { Around = relicDrops.AROUND })
 	local lastFrameAt = os.clock()
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("RelicsController", function()
 		local now = os.clock()
 		relicShow.Step(now - lastFrameAt, TimeCore.TimeScale)
 		relicDrops.Step(now - lastFrameAt, TimeCore.TimeScale)
 		lastFrameAt = now
-	end)
+	end))
 end
 
 RelicsController.OnPlayerDisconnected = function(player: Player)

@@ -1,0 +1,111 @@
+PROF before2 frames 240 mean 7.69 median 6.65 p90 14.26 p99 18.73 max 19.23
+PROF before2 self 0.655 incl 0.997 n 0.1  RBX Main|FastCluster::updateGeometry
+PROF before2 self 0.594 incl 0.859 n 56.5  RBX Main|Script_Client
+PROF before2 self 0.494 incl 0.567 n 5.0  RBX Main|Prepare2dWindow
+PROF before2 self 0.391 incl 0.465 n 6.0  RBX Main|fillGuiVertices
+PROF before2 self 0.374 incl 2.300 n 1.0  RBX Main|Prepare
+PROF before2 self 0.374 incl 0.450 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF before2 self 0.240 incl 0.286 n 0.1  RBX Main|upload
+PROF before2 self 0.225 incl 0.246 n 2.0  RBX Main|Script_UiClock
+PROF before2 self 0.189 incl 0.189 n 1.0  RBX Main|Emitter estimated boundings
+PROF before2 self 0.180 incl 0.180 n 1.0  RBX Main|FastClusters
+PROF before2 self 0.178 incl 0.178 n 1.0  RBX Main|queuePresent
+PROF before2 self 0.169 incl 0.170 n 2.0  RBX Main|UI
+PROF before2 self 0.146 incl 0.312 n 3.1  RBX Main|Layout
+PROF before2 self 0.143 incl 0.144 n 182.8  RBX Main|$newindex
+PROF before2 self 0.116 incl 0.117 n 5.0  RBX Main|Scene2D
+PROF before2 self 0.113 incl 0.142 n 67.2  RBX Main|$namecall
+PROF before2 self 0.111 incl 0.141 n 0.3  RBX Worker A|EnemiesRender
+PROF before2 self 0.108 incl 0.110 n 1.0  RBX Main|updateRenderQueue
+PROF before2 self 0.106 incl 0.106 n 159.1  RBX Main|TextRender::render
+PROF before2 self 0.104 incl 0.137 n 3.0  RBX Worker B|task()
+PROF before2 self 0.104 incl 0.133 n 2.1  RBX Worker E|task()
+PROF before2 self 0.103 incl 0.146 n 2.6  RBX Worker D|task()
+PROF before2 self 0.102 incl 0.102 n 0.0  RBX Worker C|EnemiesUpdate
+PROF before2 self 0.097 incl 0.097 n 1.3  RBX Worker B|queryOcclusion
+PROF before2 self 0.094 incl 0.105 n 1.5  RBX Worker F|task()
+PROF before2 self 0.092 incl 0.092 n 1.3  RBX Worker C|queryOcclusion
+PROF before2 self 0.090 incl 0.090 n 1.0  RBX Main|FrameCheck
+PROF before2 self 0.089 incl 0.089 n 1.3 HttpClient|WsClient::workerThreadProcess
+PROF before2 self 0.088 incl 0.116 n 3.6  RBX Worker A|task()
+PROF before2 self 0.084 incl 0.085 n 1.0  RBX Main|Id_Transparent
+PROF before2 self 0.084 incl 0.087 n 1.2  RBX Worker G|task()
+PROF before2 self 0.083 incl 0.083 n 3.0  RBX Main|Fill tiled casters
+PROF before2 self 0.081 incl 0.081 n 1.0  RBX Main|updatePlaneEffect
+PROF before2 self 0.079 incl 0.079 n 0.8  RBX Worker D|queryOcclusion
+PROF before2 self 0.078 incl 0.078 n 229.3  RBX Main|Process GuiEffect
+PROF before2 self 0.078 incl 0.086 n 1.0  RBX Main|updateParticles
+PROF before2 self 0.074 incl 0.075 n 1.2  RBX Worker H|task()
+PROF before2 self 0.070 incl 0.070 n 0.6  RBX Worker A|queryOcclusion
+PROF before2 self 0.068 incl 0.068 n 3.1  RBX Main|Post-Layout Event Dispatch
+PROF before2 self 0.068 incl 0.077 n 1.0  RBX Main|Id_Opaque
+PROF before2 self 0.068 incl 0.249 n 6.5  RBX Worker A|Script_Client
+PROF before2 self 0.066 incl 0.066 n 0.7  RBX Worker A|MpDataUpdate
+PROF before2 self 0.065 incl 0.065 n 1.2  RBX Worker I|task()
+PROF before2 self 0.062 incl 0.067 n 1.4  RBX Worker A|updateFmod
+PROF before2 self 0.061 incl 0.363 n 1.0  RBX Main|Present
+PROF before2 incl 7.560 self 0.022 n 1.6  RBX Main|$Event
+PROF before2 incl 4.092 self 0.010 n 1.0  RBX Main|PrepareBound
+PROF before2 incl 2.575 self 0.022 n 1.0  RBX Main|Perform
+PROF before2 incl 2.300 self 0.374 n 1.0  RBX Main|Prepare
+PROF before2 incl 1.818 self 0.007 n 2.0  RBX Main|PreRender
+PROF before2 incl 1.502 self 0.039 n 6.0  RBX Main|Scene
+PROF before2 incl 1.370 self 0.003 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF before2 incl 1.370 self 0.018 n 18.4  RBX Worker A|Thread (FG)
+PROF before2 incl 1.215 self 0.033 n 51.8  RBX Worker A|TS::JobStep
+PROF before2 incl 1.185 self 0.057 n 4.0  RBX Main|deferredThreads
+PROF before2 incl 1.141 self 0.006 n 7.9  RBX Worker A|TS::ArbiterStep
+PROF before2 incl 1.051 self 0.002 n 1.0  RBX Main|updateInvalidatedFastClusters
+PROF before2 incl 1.049 self 0.005 n 1.5  RBX Main|FastCluster::updateEntity
+PROF before2 incl 1.019 self 0.050 n 17.7  RBX Worker B|Thread (FG)
+PROF before2 incl 0.997 self 0.655 n 0.1  RBX Main|FastCluster::updateGeometry
+PROF before2 incl 0.934 self 0.050 n 12.8  RBX Worker C|Thread (FG)
+PROF before2 incl 0.859 self 0.594 n 56.5  RBX Main|Script_Client
+PROF before2 incl 0.808 self 0.026 n 51.6  RBX Worker B|TS::JobStep
+PROF before2 incl 0.749 self 0.017 n 36.3  RBX Worker C|TS::JobStep
+PROF before2 incl 0.736 self 0.006 n 6.5  RBX Worker B|TS::ArbiterStep
+PROF before2 incl 0.716 self 0.004 n 4.6  RBX Worker C|TS::ArbiterStep
+PROF before2 incl 0.629 self 0.027 n 12.2  RBX Worker D|Thread (FG)
+PROF before2 incl 0.619 self 0.014 n 1.0  RBX Main|PrepareStandalone
+PROF before2 incl 0.567 self 0.494 n 5.0  RBX Main|Prepare2dWindow
+PROF before2 incl 0.496 self 0.009 n 20.4  RBX Worker D|TS::JobStep
+PROF before2 incl 0.491 self 0.004 n 1.0  RBX Main|UpdateView
+PROF before2 incl 0.476 self 0.000 n 1.0  RBX Main|Pass2d
+PROF before2 incl 0.467 self 0.009 n 1.0  RBX Main|RenderView
+PROF before2 incl 0.465 self 0.391 n 6.0  RBX Main|fillGuiVertices
+PROF before2 incl 0.450 self 0.374 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF before2 incl 0.444 self 0.002 n 4.4  RBX Worker D|TS::ArbiterStep
+PROF before2 incl 0.437 self 0.054 n 4.8  RBX Worker A|deferredThreads
+PROF before2 incl 0.435 self 0.001 n 5.7  RBX Worker A|Simulation(Simulation;Game)
+PROF before2 incl 0.434 self 0.004 n 5.7  RBX Worker A|Simulation
+PROF before2 incl 0.379 self 0.010 n 8.2  RBX Worker E|Thread (FG)
+PROF before2 incl 0.376 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF before2 incl 0.373 self 0.043 n 2.0  RBX Main|UpdateUILayouts
+PROF before2 incl 0.363 self 0.061 n 1.0  RBX Main|Present
+PROF before2 incl 0.339 self 0.005 n 11.1  RBX Worker E|TS::JobStep
+PROF before2 incl 0.336 self 0.050 n 4.4  RBX Worker C|deferredThreads
+PROF before2 incl 0.312 self 0.001 n 0.7  RBX Worker A|gameStepped
+PROF before2 incl 0.312 self 0.146 n 3.1  RBX Main|Layout
+PROF before2 incl 0.294 self 0.000 n 5.0  RBX Worker B|Simulation(Simulation;Game)
+PROF before2 incl 0.294 self 0.002 n 5.0  RBX Worker B|Simulation
+PROF before2 incl 0.293 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF before2 DONE true nil
+REB before2r frames 212 rebuildFrames 23 rebuildMs 199.1
+REB before2r 7.7ms -AnimationControllerx1,-Animatorx1,transparencyx3 | 3:+AnimationControllerx2,+Animatorx2,transparencyx3 | 7.1ms transparencyx3 | 8.0ms -AnimationControllerx1,-Animatorx1,transparencyx3 | 6:transparencyx3 | 7:transparencyx3 | 8:transparencyx3 | 9:transparencyx3 | 10:transparencyx3 | 11:R1/7.1ms transparencyx3 | 12:R1/6.9ms transparencyx3 | 13:transparencyx3
+REB before2r 14:transparencyx3 | 15:-AnimationControllerx1,-Animatorx1,transparencyx3 | 16:transparencyx3 | 17:transparencyx3 | 18:transparencyx3 | 19:transparencyx3 | 20:transparencyx3 | 21:transparencyx3 | 22:transparencyx3 | 23:transparencyx3 | 24:transparencyx3 | 25:transparencyx3
+REB before2r 26:transparencyx3 | 27:transparencyx3 | 28:transparencyx3 | 29:-AnimationControllerx1,-Animatorx1,transparencyx3 | 30:transparencyx3 | 31:transparencyx3 | 32:transparencyx3 | 33:transparencyx3 | 34:transparencyx3 | 35:transparencyx3 | 36:transparencyx3 | 37:transparencyx3
+REB before2r 38:transparencyx3 | 39:transparencyx3 | 40:transparencyx3 | 41:+AnimationControllerx1,+Animatorx1,-AnimationControllerx1,-Animatorx1,transparencyx3 | 42:transparencyx3 | 43:transparencyx2 | 44:transparencyx1 | 45:transparencyx1 | 46:transparencyx1 | 47:transparencyx1 | 48:transparencyx1 | 49:transparencyx1
+REB before2r 50:transparencyx1 | 51:R1/6.9ms transparencyx1 | 52:R1/7.1ms transparencyx1 | 53:transparencyx1 | 54:transparencyx1 | 55:transparencyx1 | 56:transparencyx1 | 57:transparencyx1 | 58:transparencyx1 | 59:transparencyx1 | 60:transparencyx1 | 61:transparencyx1
+REB before2r 62:transparencyx1 | 63:+AnimationControllerx1,+Animatorx1 | 65:+AnimationControllerx1,+Animatorx1 | 71:R1/7.3ms  | 75:transparencyx1 | 76:transparencyx1 | 77:transparencyx1 | 78:transparencyx1 | 79:transparencyx1 | 80:transparencyx1 | 81:transparencyx1 | 82:transparencyx1
+REB before2r 83:transparencyx1 | 84:R1/10.7ms +AnimationControllerx1,+Animatorx1,transparencyx1 | 85:R1/10.7ms -AnimationControllerx1,-Animatorx1,transparencyx2 | 86:transparencyx2 | 87:transparencyx2 | 88:transparencyx2 | 89:transparencyx2 | 90:transparencyx2 | 91:transparencyx2 | 92:transparencyx2 | 93:transparencyx2 | 94:R1/10.3ms -AnimationControllerx1,-Animatorx1,transparencyx2
+REB before2r 95:R1/11.3ms transparencyx2 | 96:transparencyx2 | 97:transparencyx2 | 98:transparencyx2 | 99:transparencyx2 | 100:transparencyx2 | 101:transparencyx2 | 102:transparencyx2 | 103:transparencyx2 | 104:transparencyx2 | 105:transparencyx2 | 106:transparencyx2
+REB before2r 107:-AnimationControllerx1,-Animatorx1,transparencyx2 | 108:transparencyx2 | 109:transparencyx2 | 110:transparencyx2 | 111:transparencyx2 | 112:transparencyx2 | 113:transparencyx2 | 114:transparencyx2 | 115:transparencyx2 | 116:transparencyx2 | 117:transparencyx2 | 118:transparencyx2
+REB before2r 119:transparencyx2 | 120:transparencyx2 | 121:-AnimationControllerx1,-Animatorx1,transparencyx3 | 122:transparencyx3 | 123:+AnimationControllerx1,+Animatorx1,transparencyx3 | 124:transparencyx3 | 125:transparencyx3 | 126:transparencyx3 | 127:transparencyx3 | 128:+AnimationControllerx1,+Animatorx1,transparencyx3 | 129:transparencyx3 | 130:R1/6.2ms transparencyx3
+REB before2r 131:R1/6.6ms transparencyx3 | 132:-AnimationControllerx1,-Animatorx1,transparencyx3 | 133:transparencyx3 | 134:transparencyx3 | 135:transparencyx3 | 136:transparencyx3 | 137:transparencyx3 | 138:transparencyx3 | 139:transparencyx3 | 140:transparencyx3 | 141:+AnimationControllerx1,+Animatorx1,transparencyx3 | 142:transparencyx3
+REB before2r 143:transparencyx3 | 144:transparencyx2 | 145:-AnimationControllerx1,-Animatorx1,transparencyx3 | 146:+AnimationControllerx1,+Animatorx1,transparencyx3 | 147:+AnimationControllerx1,+Animatorx1,transparencyx3 | 148:transparencyx3 | 149:transparencyx3 | 150:transparencyx3 | 151:+AnimationControllerx2,+Animatorx2,transparencyx2 | 152:R1/10.0ms -AnimationControllerx1,-Animatorx1,transparencyx3 | 153:transparencyx3 | 154:R1/11.1ms transparencyx3
+REB before2r 155:R1/11.8ms transparencyx3 | 156:transparencyx3 | 157:transparencyx3 | 158:transparencyx3 | 159:R1/10.5ms transparencyx3 | 160:transparencyx3 | 161:R1/6.6ms -AnimationControllerx1,-Animatorx1,transparencyx3 | 162:R1/7.0ms transparencyx3 | 163:transparencyx3 | 164:transparencyx3 | 165:transparencyx3 | 166:transparencyx3
+REB before2r 167:transparencyx3 | 168:transparencyx3 | 169:transparencyx3 | 170:transparencyx3 | 171:transparencyx3 | 172:transparencyx3 | 173:transparencyx3 | 174:transparencyx4 | 175:transparencyx4 | 176:transparencyx4 | 177:transparencyx4 | 178:transparencyx4
+REB before2r 179:transparencyx4 | 180:transparencyx4 | 181:transparencyx4 | 182:transparencyx3 | 183:R1/10.4ms -AnimationControllerx1,-Animatorx1,transparencyx3 | 184:R1/10.6ms transparencyx3 | 185:transparencyx3 | 186:transparencyx3 | 187:transparencyx3 | 188:transparencyx3 | 189:transparencyx3 | 190:R1/7.2ms transparencyx3
+REB before2r 191:transparencyx3 | 192:transparencyx3 | 193:transparencyx3 | 194:transparencyx3 | 195:-AnimationControllerx1,-Animatorx1,transparencyx3 | 196:transparencyx3 | 197:transparencyx3 | 198:transparencyx3 | 199:+AnimationControllerx1,+Animatorx1,transparencyx3 | 200:transparencyx3 | 201:transparencyx3 | 202:transparencyx3
+REB before2r 203:transparencyx3 | 204:transparencyx3 | 205:transparencyx3 | 206:transparencyx3 | 207:transparencyx3 | 208:-AnimationControllerx1,-Animatorx1,transparencyx3 | 209:transparencyx3 | 210:transparencyx3 | 211:transparencyx3 | 212:transparencyx3
+REB before2r DONE true nil

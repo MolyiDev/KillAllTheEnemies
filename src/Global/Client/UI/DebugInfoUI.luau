@@ -34,8 +34,9 @@ export type TDebugInfoState = {
 	IsShown: Source<boolean>,
 	-- os.clock the column was last shown or hidden.
 	ToggledAt: Source<number>,
-	-- Design px the column stands higher than its place: over a phone's jump button.
-	Lift: Source<number>,
+	-- Design px off the screen's right edge the column's right edge stands at least: left of a phone's jump button, in
+	-- the room beside it under the fire button.
+	Beside: Source<number>,
 	-- Design px off the screen's right edge that a place keeps for its own corner (the match's ability column and
 	-- CHARGE NOW): the column stands left of it.
 	Clear: Source<number>,
@@ -94,26 +95,11 @@ function DebugInfoUI.LeaveSeconds(count: number): number
 	return Timing.LEAVE_TICK_DELAY + Timing.LEAVE_STAGGER * count + Timing.LEAVE_TICK
 end
 
--- Design px from the screen's right edge to the column's, with `clear` px kept for the place's corner (state.Clear).
-function DebugInfoUI.Right(clear: number): number
-	return if clear > 0 then clear + Layout.CLEAR_GAP else Layout.RIGHT
-end
-
--- Design px the column must rise, `gap` over it, to clear something whose top is at `top` and right edge at `right`
--- (screen px from its top left), drawn at `scale` in a `viewport` with `clear` kept (state.Clear): 0 when it ends left
--- of the column or under it.
-function DebugInfoUI.LiftOver(
-	top: number,
-	right: number,
-	viewport: Vector2,
-	scale: number,
-	gap: number,
-	clear: number
-): number
-	local columnLeft = viewport.X - (DebugInfoUI.Right(clear) + Layout.WIDTH) * scale
-	local columnBottom = viewport.Y - Layout.BOTTOM * scale
-	if right <= columnLeft or top >= columnBottom then return 0 end
-	return math.round((columnBottom - top) / scale + gap)
+-- Design px from the screen's right edge to the column's, with `clear` px kept for the place's corner (state.Clear)
+-- and at least `beside` (state.Beside).
+function DebugInfoUI.Right(clear: number, beside: number): number
+	local right = if clear > 0 then clear + Layout.CLEAR_GAP else Layout.RIGHT
+	return math.max(right, beside)
 end
 
 -- One line, `rank` lines from the bottom and `fromTop` from the top among the drawn ones.
@@ -269,7 +255,7 @@ function DebugInfoUI.Build(state: TDebugInfoState): Frame
 		Name = "Column",
 		AnchorPoint = Vector2.new(1, 1),
 		Position = function()
-			return UDim2.new(1, -DebugInfoUI.Right(state.Clear()), 1, -(Layout.BOTTOM + math.round(state.Lift())))
+			return UDim2.new(1, -DebugInfoUI.Right(state.Clear(), state.Beside()), 1, -Layout.BOTTOM)
 		end,
 		Size = UDim2.fromOffset(Layout.WIDTH, count * (Layout.LINE + Layout.GAP)),
 		BackgroundTransparency = 1,

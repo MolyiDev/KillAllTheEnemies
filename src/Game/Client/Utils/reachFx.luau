@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
@@ -158,6 +159,7 @@ local function newEmitter(kit: TKit, name: string, texture: string, parent: Inst
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
+	if texture == Sprites.PUFF then houseFire.Sheet(emitter) end
 	emitter.LightInfluence = 0
 	emitter.Rate = 0
 	emitter.Enabled = false

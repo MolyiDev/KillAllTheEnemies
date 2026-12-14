@@ -296,8 +296,19 @@ score landing) stays under the enemy hit.
 
 - **The bank** is `tools/sounds/Sounds.txt`, one Sound a line (`path|SoundId|Volume|PlaybackSpeed|bus|flags`, flags
   `Looped`, `PlayOnRemove`, `RollOff=<mode>`, `Min=`, `Max=`), built by `lune run tools/sounds/build.luau "$PWD"` into
-  `sounds/Sounds.rbxmx` (Rojo's `ReplicatedStorage.Sounds`). A folder of Sounds is a bag of takes; `SoundsCore` rolls
-  one per play. The file is not sorted: add lines without reordering it.
+  `sounds/Sounds.rbxmx` (Rojo's `ReplicatedStorage.Sounds`) and `src/Global/Shared/Utils/soundIds.luau`. A folder of
+  Sounds is a bag of takes; `SoundsCore` rolls one per play. The file is not sorted: add lines without reordering it.
+- **Every Sound in the tree comes with no SoundId**: a Sound in the DataModel fetches its audio on its own, so with ids
+  every client downloaded all 2,397 at the join (performance/load-2026-12-13). `soundIds` holds each one's id by its
+  path, and `SoundsCore` fills it in on the client as the Sound is warmed (`warmAssets`), looked up (`FindNamed`,
+  `FindTakes`, `CreatePool`) or played. So a cue is only ever reached through `SoundsCore`: never read a Sound's
+  `SoundId` or clone one out of `ReplicatedStorage.Sounds` by hand, and rebuild after any change to `Sounds.txt`.
+- **A take that is another played faster or slower is that take's id at its own PlaybackSpeed**, not an upload of its
+  own: most bags are one take and copies a few percent off it, and each upload is one more download. `python3 -I
+  tools/sounds/speed_copies.py "$PWD"` lists the bags whose every take matches the first resampled (correlation 0.97 or
+  better) and identical audio under two ids; `--write` points them at the first in `Sounds.txt` (2026-12-13: 200 lines,
+  2,345 -> 2,145 ids, 218 s of audio). Run it after adding a bag, then rebuild; code that sets a cue's PlaybackSpeed
+  multiplies the take's own (`source.PlaybackSpeed * x`), never replaces it.
 - **A level is a line, not an upload**: change Volume in `Sounds.txt`, then rebuild. Say so when handing over, so
   "louder" and "quieter" are asked for freely.
 - **Uploads**: `python3 tools/sounds/upload.py <files>` as group 34796361 (ids in `Assets/sounds/asset_ids.json`, keyed
@@ -312,9 +323,10 @@ score landing) stays under the enemy hit.
 - **A sound is fetched by playing it, and the first play waits for it**: a cue the client has not played yet starts
   0.4 s late in Studio (about a second live), and PreloadAsync does not fetch audio (`Failure` on 13 of 13 takes, one
   at a time too, 2026-12-11). `GlobalClient/Utils/warmAssets` starts each Sound where it stands, muted and stopped in
-  the frame: the Game place's folders as the loading screen's assets are in, a class's, a gun's, a worn trick's and
-  the next boss's bank as they become someone's, and again each wave's countdown (`warmAssets.Refresh`), since the
-  client lets go of what it fetched a minute or more ago. A new cue in a new folder joins its `PLACES` list or a family.
+  the frame: the Game place's folders as the loading screen's assets are in, a class's, a gun's, a worn trick's, an
+  event's and the next boss's bank as they become someone's or come into play, and again each wave's countdown
+  (`warmAssets.Refresh`), since the client lets go of what it fetched a minute or more ago. A new cue in a new folder
+  joins its `PLACES` list or a family; a new event's cues are its prefixes in `EVENTS`.
 - **Every cue has a rank**: Focus or Crowd, a loop on Effects, a Sound made in code given its bus, an ally's copy under
   the player's own ("What is heard first"). Level it against the gun bed (`mix.py beds`) and the music.
 - **Guns**: a gun with no `Sound` in its data fires silently until its round. The user wants no starter's sound
@@ -1337,7 +1349,8 @@ wrapping its fx modules to print each cue).
 - **A turret's shots are a gun's**: its held trigger at -17.5, the mounted one's on Focus, every other turret's on Crowd as
   an ally's (`WeaponController.ShowShot`'s `isAlly`). Four guns through the scene pool on Focus would stand level with
   the player's own and duck the crowd for the whole siege.
-- A gun that is no player's is fetched with its place (`warmAssets`' `PLACES.Game.Fetched`): no loadout warms it.
+- A gun that is no player's is fetched with what plays it (the siege's turrets: `warmAssets`' `EVENTS.Siege`): no
+  loadout warms it.
 - **"Ends in a snap" is a late transient in a layer, found layer by layer**: a fade only turns down what a cut keeps.
   The mount's bolt held its forward slam after the pull and its power-up a tick 0.3 s past its peak; both left at
   -20 to -40 dB were heard as a snap in every merge holding them. Before a round goes out, list each take's rises past

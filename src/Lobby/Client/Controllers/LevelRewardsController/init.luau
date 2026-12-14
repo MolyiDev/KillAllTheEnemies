@@ -30,6 +30,7 @@ local Card = require(script.Card)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkLevelRewards = NetworkMeta.Server.LevelRewards
 local ClientNetworkLevelRewards = NetworkMeta.Client.LevelRewards
@@ -545,7 +546,7 @@ LevelRewardsController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function(dt: number)
+	RunService.PreRender:Connect(frameLabel("LevelRewardsController", function(dt: number)
 		local now = UiClock.Now()
 		follow(now, dt)
 		while bursts[1] and now >= bursts[1].At do
@@ -570,7 +571,7 @@ LevelRewardsController.OnStart = function()
 			if payout.Step(now) then isBusy = true end
 		end
 		if isBusy ~= isPayingOut() then isPayingOut(isBusy) end
-	end)
+	end))
 
 	ProfileController.OnChanged:Connect(readProfile)
 	readProfile()

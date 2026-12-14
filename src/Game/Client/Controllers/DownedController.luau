@@ -17,7 +17,7 @@ local HealthController = require(script.Parent.HealthController)
 local MatchController = require(script.Parent.MatchController)
 local BossController = require(script.Parent.BossController)
 local BossIntroController = require(script.Parent.BossIntroController)
-local HeliController = require(script.Parent.HeliController)
+local PodController = require(script.Parent.PodController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local reviveFx = require(script.Parent.Parent.Utils.reviveFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -28,6 +28,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkCharacters = Network.Server.Characters
 local LocalPlayer = Players.LocalPlayer
@@ -114,19 +115,35 @@ local returnLook = Vector3.zero
 -- REVIVED_WITHIN (a revive whose body never came must not turn a later fresh one into a rebuild).
 local revived: { [Player]: number } = {}
 
+local function isMate(player: Player): boolean
+	return player ~= LocalPlayer
+		and not HealthController.IsPlayerDown(player)
+		and getCharacterEntityFromPlayer(player) ~= nil
+end
+
 -- The squadmates standing, in a stable order (the arrows step through it).
 function DownedController.Mates(): { Player }
 	local mates = {}
 	for _, player in Players:GetPlayers() do
-		if player == LocalPlayer or HealthController.IsPlayerDown(player) then continue end
-		if not getCharacterEntityFromPlayer(player) then continue end
-		table.insert(mates, player)
+		if isMate(player) then table.insert(mates, player) end
 	end
 	table.sort(mates, function(a, b)
 		return a.UserId < b.UserId
 	end)
 
 	return mates
+end
+
+-- How many Mates() would list, without building and sorting it: the HUD reads it every frame while down.
+function DownedController.MateCount(): number
+	local count = 0
+	for _, player in Players:GetPlayers() do
+		if isMate(player) then
+			count += 1
+		end
+	end
+
+	return count
 end
 
 -- How shocked the player still is by going down at `now`, 0 to 1 (the HUD's dim and the world's blur).
@@ -151,7 +168,10 @@ function DownedController.Spectate(step: number)
 	local mates = DownedController.Mates()
 	if #mates == 0 then return end
 	local index = table.find(mates, DownedController.Watched :: Player) or 0
-	DownedController.Watched = mates[(index - 1 + step) % #mates + 1]
+	local nextMate = mates[(index - 1 + step) % #mates + 1]
+	-- A lone squadmate steps onto themselves: no switch to play.
+	if nextMate == DownedController.Watched then return end
+	DownedController.Watched = nextMate
 	DownedController.SwitchedAt = os.clock()
 end
 
@@ -222,7 +242,7 @@ end
 
 -- A scene holds the camera: a boss's intro or execution, or the aircraft's.
 local function isSceneUp(): boolean
-	return BossIntroController.IsPlaying() or BossController.IsExecutionOn() or HeliController.IsPlaying()
+	return BossIntroController.IsPlaying() or BossController.IsExecutionOn() or PodController.IsPlaying()
 end
 
 -- This client's player just went down.
@@ -406,7 +426,7 @@ DownedController.OnPlayerDisconnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 DownedController.OnStart = function()
-	RunService.PreRender:Connect(step)
+	RunService.PreRender:Connect(frameLabel("DownedController", step))
 end
 
 return Ignis.Register(DownedController)

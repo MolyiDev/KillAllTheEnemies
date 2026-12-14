@@ -20,6 +20,7 @@ local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade
 local Crosshair = require(script.Crosshair)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -118,14 +119,15 @@ end
 -- Run inside a batch: the sources are written together, and only those that changed redraw anything.
 local function updateFrame()
 	local now = UiClock.Now()
-	-- A screen that freed the mouse has Roblox's pointer on it instead.
+	-- A screen that freed the mouse has Roblox's pointer on it instead. A touch screen draws no crosshair, though its
+	-- aim still goes through the middle.
 	local isVisible = isShown
 		and not CameraController.IsMouseFreed()
+		and not CameraController.IsTouchAim()
 		and (
 			UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter
 			or UserInputService.MouseEnabled
 			or CameraController.IsPadAim()
-			or CameraController.IsTouchAim()
 		)
 	state.IsVisible(isVisible)
 	local focus = WeaponController.Focus
@@ -273,9 +275,9 @@ CrosshairController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("CrosshairController", function()
 		vide.batch(updateFrame)
-	end)
+	end))
 end
 
 return Ignis.Register(CrosshairController)

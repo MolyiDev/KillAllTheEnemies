@@ -12,10 +12,10 @@
 local V = Vector3.new
 
 local KINDS = {
-	Walker = "Basic",
-	Runner = "Fast",
-	Brute = "Heavy",
-	Bomber = "Exploding",
+	Mummy = "Basic",
+	Cat = "Fast",
+	Croc = "Slammer",
+	Statue = "Exploding",
 }
 -- The case's hatches on the stage (tools/lobby/theatre.py's HATCHES, turned into the stage's frame).
 local HATCHES = { V(15, 0, -3), V(-15, 0, -3), V(0, 0, -5.5) }
@@ -35,7 +35,7 @@ local RIDE_HEIGHT = 7
 local FRONT = V(0, 0, 3)
 local GLASS_WAY = V(0, 0, 1)
 
--- A zombie dropped through hatch `hatch` at `delay`, coming at the Witch at `speed` (to `goal` first when one is
+-- A monster dropped through hatch `hatch` at `delay`, coming at the Witch at `speed` (to `goal` first when one is
 -- given); `isStill`: it does not go after the Witch until `chaseAt`.
 local function zombie(
 	kind: string,
@@ -73,7 +73,7 @@ return {
 	Weapon = "PoisonFlask",
 	Worn = { "WitchHat" },
 	Hero = { At = HOME, Way = ACROSS, Scale = 1 },
-	Health = { Walker = 22, Runner = 16, Bomber = 30, Brute = 160 },
+	Health = { Mummy = 22, Cat = 16, Statue = 30, Croc = 160 },
 	-- The case's own floor (its middle is the stage's origin); the theatre draws no stage of its own.
 	Floor = {
 		Middle = V(0, 0, 0),
@@ -87,44 +87,44 @@ return {
 	-- through the blow meant for it when that blow comes.
 	Zombies = {
 		-- The flasks' crowds.
-		zombie("Walker", 3, nil, 2.4, 1.4),
-		zombie("Walker", 1, V(8, 0, 1), 3, 1.55),
-		zombie("Runner", 3, nil, 3, 1.7),
-		zombie("Walker", 1, V(6, 0, -4), 3, 1.85),
-		zombie("Bomber", 3, nil, 2.4, 2.0),
-		zombie("Walker", 1, V(9, 0, -1), 3, 2.15),
+		zombie("Mummy", 3, nil, 2.4, 1.4),
+		zombie("Mummy", 1, V(8, 0, 1), 3, 1.55),
+		zombie("Cat", 3, nil, 3, 1.7),
+		zombie("Mummy", 1, V(6, 0, -4), 3, 1.85),
+		zombie("Statue", 3, nil, 2.4, 2.0),
+		zombie("Mummy", 1, V(9, 0, -1), 3, 2.15),
 		-- The bottle's and the big potion's: packed in the right of the case.
-		zombie("Walker", 1, V(8, 0, -2), 3, 4.4),
-		zombie("Walker", 1, V(10, 0, 1), 3, 4.55),
-		zombie("Runner", 1, V(9, 0, -5), 3.5, 4.7),
-		zombie("Brute", 1, V(11, 0, -1), 2.5, 4.85),
-		zombie("Walker", 3, V(-3, 0, -3), 3, 5.0),
-		zombie("Walker", 1, V(12, 0, -3), 3, 5.15),
+		zombie("Mummy", 1, V(8, 0, -2), 3, 4.4),
+		zombie("Mummy", 1, V(10, 0, 1), 3, 4.55),
+		zombie("Cat", 1, V(9, 0, -5), 3.5, 4.7),
+		zombie("Croc", 1, V(11, 0, -1), 2.5, 4.85),
+		zombie("Mummy", 3, V(-3, 0, -3), 3, 5.0),
+		zombie("Mummy", 1, V(12, 0, -3), 3, 5.15),
 		-- Into the Cauldron's ring.
-		zombie("Walker", 1, V(10, 0, -4), 3, 8.4),
-		zombie("Walker", 1, V(8, 0, -1), 3, 8.55),
-		zombie("Brute", 1, V(11, 0, -2), 2.4, 8.7),
-		zombie("Runner", 3, V(-2, 0, -4), 3.5, 8.85),
-		zombie("Walker", 1, nil, 3, 10.2),
-		zombie("Walker", 1, nil, 3, 10.9),
-		zombie("Bomber", 1, nil, 3, 11.6),
+		zombie("Mummy", 1, V(10, 0, -4), 3, 8.4),
+		zombie("Mummy", 1, V(8, 0, -1), 3, 8.55),
+		zombie("Croc", 1, V(11, 0, -2), 2.4, 8.7),
+		zombie("Cat", 3, V(-2, 0, -4), 3.5, 8.85),
+		zombie("Mummy", 1, nil, 3, 10.2),
+		zombie("Mummy", 1, nil, 3, 10.9),
+		zombie("Statue", 1, nil, 3, 11.6),
 		-- The ride's: all over the case under her circle.
-		zombie("Walker", 3, V(-2, 0, -7), 2.4, 12.4, true, nil, 18.5),
-		zombie("Walker", 3, V(-3, 0, -7), 2.4, 12.55, true, nil, 18.5),
-		zombie("Runner", 1, V(10, 0, 4), 3, 12.7, true, nil, 18.5),
-		zombie("Walker", 1, V(12, 0, -5), 2.4, 12.85, true, nil, 18.5),
-		zombie("Walker", 3, V(-7, 0, -8), 2.4, 13.0, true, nil, 18.5),
-		zombie("Walker", 1, V(9, 0, 0), 2.4, 13.15, true, nil, 18.5),
-		zombie("Walker", 3, V(1, 0, -3), 2.4, 13.3, true, nil, 18.5),
-		zombie("Walker", 3, V(-4, 0, 4), 2.4, 13.45, true, nil, 18.5),
-		zombie("Bomber", 3, V(6, 0, -9), 2.4, 13.6, true, nil, 18.5),
+		zombie("Mummy", 3, V(-2, 0, -7), 2.4, 12.4, true, nil, 18.5),
+		zombie("Mummy", 3, V(-3, 0, -7), 2.4, 12.55, true, nil, 18.5),
+		zombie("Cat", 1, V(10, 0, 4), 3, 12.7, true, nil, 18.5),
+		zombie("Mummy", 1, V(12, 0, -5), 2.4, 12.85, true, nil, 18.5),
+		zombie("Mummy", 3, V(-7, 0, -8), 2.4, 13.0, true, nil, 18.5),
+		zombie("Mummy", 1, V(9, 0, 0), 2.4, 13.15, true, nil, 18.5),
+		zombie("Mummy", 3, V(1, 0, -3), 2.4, 13.3, true, nil, 18.5),
+		zombie("Mummy", 3, V(-4, 0, 4), 2.4, 13.45, true, nil, 18.5),
+		zombie("Statue", 3, V(6, 0, -9), 2.4, 13.6, true, nil, 18.5),
 		-- Still dropping in under the ride, so its bottles never fall on an empty case.
-		zombie("Walker", 1, V(8, 0, -6), 2.4, 14.8, true, nil, 18.5),
-		zombie("Walker", 3, V(-5, 0, -6), 2.4, 15.1, true, nil, 18.5),
-		zombie("Runner", 1, V(11, 0, 2), 3, 15.4, true, nil, 18.5),
-		zombie("Walker", 3, V(2, 0, -8), 2.4, 15.7, true, nil, 18.5),
-		zombie("Walker", 1, V(6, 0, 1), 2.4, 16.0, true, nil, 18.5),
-		zombie("Walker", 3, V(-8, 0, -7), 2.4, 16.3, true, nil, 18.5),
+		zombie("Mummy", 1, V(8, 0, -6), 2.4, 14.8, true, nil, 18.5),
+		zombie("Mummy", 3, V(-5, 0, -6), 2.4, 15.1, true, nil, 18.5),
+		zombie("Cat", 1, V(11, 0, 2), 3, 15.4, true, nil, 18.5),
+		zombie("Mummy", 3, V(2, 0, -8), 2.4, 15.7, true, nil, 18.5),
+		zombie("Mummy", 1, V(6, 0, 1), 2.4, 16.0, true, nil, 18.5),
+		zombie("Mummy", 3, V(-8, 0, -7), 2.4, 16.3, true, nil, 18.5),
 	},
 	Beats = {
 		{ Move = "Hover", At = 0 },
@@ -137,7 +137,7 @@ return {
 		{ Move = "Flask", At = 5.0, Aim = V(2, 0, 0) },
 		{ Move = "Toss", At = 5.9, Spot = V(8, 0, -2) },
 		{ Move = "Flask", At = 6.6, Aim = V(7, 0, -3) },
-		-- At the Walker come through the middle hatch alone (its goal): aimed at the crowd, a pick that went the crowd's way
+		-- At the Mummy come through the middle hatch alone (its goal): aimed at the crowd, a pick that went the crowd's way
 		-- once the bodies kept apart left it to walk up to her and swing at her for two seconds.
 		{ Move = "Flask", At = 7.2, Aim = V(-3, 0, -3) },
 		{ Move = "Flask", At = 8.0, Aim = V(6, 0, -2) },

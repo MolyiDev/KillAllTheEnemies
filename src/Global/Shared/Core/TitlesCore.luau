@@ -1,0 +1,591 @@
+-- The titles (the cosmetics locker's TITLES, worn over the name on the lobby's head tags), the same on both sides:
+-- each one's words, look and goal, and how far a profile has got toward it. A title is owned once its goal is met
+-- (worked out from what the profile already keeps: kills by enemy, best waves, bosses fought, events completed, relics,
+-- ability levels, a bundle's pass), or once it was given by hand (TProfile.Titles.Granted). Nothing counts toward a
+-- title on its own, so a title added later is owned at once by everybody who already met it.
+--
+-- Saved by Name (the worn one, the seen ones): changing a Name renames it in every save. Id is the wire's, never
+-- reused.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local TData = require(ReplicatedStorage.Types.TData)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
+
+-- What a goal counts. Of names the boss (Boss), the class (ClassMax) or the shop offer (Bundle).
+export type TGoalKind =
+	"Level"
+	| "Kills"
+	| "Wave"
+	| "Boss"
+	| "Bosses"
+	| "Events"
+	| "Index"
+	| "Relics"
+	| "ClassMax"
+	| "Trophies"
+	| "Deaths"
+	| "Friends"
+	| "Equipment"
+	| "Bundle"
+
+export type TGoal = {
+	Kind: TGoalKind,
+	-- Nil for Index, Relics, ClassMax and Bundle, whose target is worked out (TitlesCore.TargetOf).
+	Target: number?,
+	Of: string?,
+}
+
+-- How the words are drawn (GlobalClient/UI/TitleText). Colors: one is a flat colour, more a ramp left to right.
+-- Flow: seconds the ramp takes to travel once across the word (nil: it stands). Shine: a light runs through the
+-- letters now and then. Glow: a soft light round the letters, breathing with Pulse. Wave: the letters bob one after
+-- another; Flicker: they stutter like a failing sign (both draw each letter on its own, its colour off the ramp).
+-- Particles: what drifts round the word. Ink: the line round each letter (a dark of the first colour if nil).
+-- IsTitleCase: written as its Name is, never in capitals (a blackletter face cannot be read in capitals).
+export type TParticles = "Sparkle" | "Embers" | "Bubbles" | "Wisps"
+
+export type TLook = {
+	Font: string,
+	-- An Enum.FontWeight's name, Bold if nil.
+	Weight: string?,
+	Colors: { Color3 },
+	Ink: Color3?,
+	Flow: number?,
+	Shine: boolean?,
+	Glow: Color3?,
+	Pulse: boolean?,
+	Wave: boolean?,
+	Flicker: boolean?,
+	Particles: TParticles?,
+	IsTitleCase: boolean?,
+}
+
+export type TTitle = {
+	Id: number,
+	Name: string,
+	Rarity: TData.TRarity,
+	Goal: TGoal,
+	Look: TLook,
+	-- What the locker's row says it takes, worked out from the goal (TitlesCore.DescriptionOf) unless written here.
+	Description: string?,
+}
+
+local TitlesCore = {}
+
+local rgb = Color3.fromRGB
+-- Enum.FontWeight's names: a Core makes no engine object at load (the headless tools load it with no engine).
+local heavy = "Heavy"
+local bold = "Bold"
+
+local function title(
+	id: number,
+	name: string,
+	rarity: TData.TRarity,
+	goal: TGoal,
+	look: TLook,
+	description: string?
+): TTitle
+	return table.freeze({
+		Id = id,
+		Name = name,
+		Rarity = rarity,
+		Goal = table.freeze(goal),
+		Look = table.freeze(look),
+		Description = description,
+	})
+end
+
+-- In the order the locker lists them: by rarity, the bundles' last. Ids are the wire's: append, never reuse.
+TitlesCore.TITLES = table.freeze({
+	-- COMMON: one flat colour.
+	title(1, "Fresh Meat", "Common", { Kind = "Level", Target = 5 }, {
+		Font = "Montserrat",
+		Weight = heavy,
+		Colors = { rgb(214, 224, 240) },
+	}),
+	title(2, "Exterminator", "Common", { Kind = "Kills", Target = 1000 }, {
+		Font = "Oswald",
+		Weight = bold,
+		Colors = { rgb(140, 230, 120) },
+	}),
+	title(3, "Survivor", "Common", { Kind = "Wave", Target = 10 }, {
+		Font = "Montserrat",
+		Weight = heavy,
+		Colors = { rgb(244, 216, 156) },
+	}),
+	title(4, "Cannon Fodder", "Common", { Kind = "Deaths", Target = 50 }, {
+		Font = "Bangers",
+		Colors = { rgb(255, 156, 92) },
+	}),
+	-- UNCOMMON: a ramp that stands.
+	title(5, "Seasoned", "Uncommon", { Kind = "Level", Target = 25 }, {
+		Font = "Michroma",
+		Colors = { rgb(255, 255, 255), rgb(140, 182, 232) },
+	}),
+	title(6, "Horde Breaker", "Uncommon", { Kind = "Kills", Target = 10000 }, {
+		Font = "Oswald",
+		Weight = bold,
+		Colors = { rgb(214, 255, 110), rgb(52, 196, 104) },
+	}),
+	title(7, "Diehard", "Uncommon", { Kind = "Wave", Target = 25 }, {
+		Font = "TitilliumWeb",
+		Weight = bold,
+		Colors = { rgb(255, 222, 92), rgb(255, 128, 48) },
+	}),
+	title(8, "Recruiter", "Uncommon", { Kind = "Friends", Target = 3 }, {
+		Font = "FredokaOne",
+		Colors = { rgb(120, 220, 255), rgb(60, 220, 190) },
+	}),
+	title(9, "Thrill Seeker", "Uncommon", { Kind = "Events", Target = 25 }, {
+		Font = "Montserrat",
+		Weight = heavy,
+		Colors = { rgb(255, 120, 196), rgb(255, 196, 92) },
+	}),
+	title(10, "Collector", "Uncommon", { Kind = "Equipment", Target = 6 }, {
+		Font = "JosefinSans",
+		Weight = bold,
+		Colors = { rgb(196, 168, 255), rgb(120, 156, 255) },
+	}),
+	-- RARE: a ramp with a glow.
+	title(11, "Monster Hunter", "Rare", { Kind = "Kills", Target = 50000 }, {
+		Font = "Sarpanch",
+		Weight = heavy,
+		Colors = { rgb(186, 120, 255), rgb(255, 92, 176) },
+		Glow = rgb(170, 90, 255),
+	}),
+	title(12, "Last Line", "Rare", { Kind = "Wave", Target = 50 }, {
+		Font = "Michroma",
+		Colors = { rgb(140, 246, 255), rgb(64, 132, 255) },
+		Glow = rgb(60, 170, 255),
+	}),
+	title(13, "Big Game Hunter", "Rare", { Kind = "Bosses", Target = 10 }, {
+		Font = "Oswald",
+		Weight = bold,
+		Colors = { rgb(255, 196, 96), rgb(232, 64, 56) },
+		Glow = rgb(255, 96, 48),
+	}),
+	title(14, "Record Breaker", "Rare", { Kind = "Trophies", Target = 25 }, {
+		Font = "Jura",
+		Weight = bold,
+		Colors = { rgb(255, 255, 255), rgb(255, 200, 70) },
+		Glow = rgb(255, 190, 60),
+	}),
+	title(15, "Relic Hunter", "Rare", { Kind = "Relics" }, {
+		Font = "Fondamento",
+		Colors = { rgb(120, 240, 214), rgb(255, 214, 110) },
+		Glow = rgb(90, 220, 190),
+	}),
+	-- EPIC: a ramp that travels, a glow and a light through the letters.
+	title(16, "Curator", "Epic", { Kind = "Index" }, {
+		Font = "Merriweather",
+		Weight = bold,
+		Colors = { rgb(255, 236, 196), rgb(214, 160, 96), rgb(255, 236, 196) },
+		Glow = rgb(230, 170, 90),
+		Flow = 3.5,
+		Shine = true,
+	}),
+	title(17, "Commando", "Epic", { Kind = "ClassMax", Of = "Human" }, {
+		Font = "Oswald",
+		Weight = bold,
+		Colors = { rgb(196, 230, 140), rgb(96, 150, 72), rgb(214, 196, 120) },
+		Glow = rgb(140, 200, 90),
+		Flow = 4,
+		Shine = true,
+	}),
+	title(18, "Spellbinder", "Epic", { Kind = "ClassMax", Of = "Witch" }, {
+		Font = "Fondamento",
+		Colors = { rgb(214, 140, 255), rgb(255, 120, 214), rgb(140, 120, 255) },
+		Glow = rgb(190, 100, 255),
+		Flow = 3,
+		Shine = true,
+	}),
+	title(19, "Green Thumb", "Epic", { Kind = "ClassMax", Of = "Mandrake" }, {
+		Font = "Kalam",
+		Weight = bold,
+		Colors = { rgb(190, 255, 120), rgb(60, 196, 96), rgb(255, 214, 120) },
+		Glow = rgb(110, 230, 100),
+		Flow = 3.5,
+		Shine = true,
+	}),
+	title(20, "Granite", "Epic", { Kind = "ClassMax", Of = "Gargoyle" }, {
+		Font = "RomanAntique",
+		Colors = { rgb(214, 214, 226), rgb(130, 136, 156), rgb(255, 186, 96) },
+		Glow = rgb(255, 170, 80),
+		Flow = 4,
+		Shine = true,
+	}),
+	title(21, "Bulldozer", "Epic", { Kind = "ClassMax", Of = "Minotaur" }, {
+		Font = "LuckiestGuy",
+		Colors = { rgb(255, 196, 120), rgb(214, 92, 48), rgb(255, 150, 80) },
+		Glow = rgb(255, 110, 50),
+		Flow = 2.5,
+		Shine = true,
+	}),
+	title(22, "Necromancer", "Epic", { Kind = "ClassMax", Of = "Lich" }, {
+		Font = "GrenzeGotisch",
+		Weight = heavy,
+		IsTitleCase = true,
+		Colors = { rgb(170, 255, 196), rgb(60, 214, 150), rgb(120, 140, 255) },
+		Glow = rgb(80, 255, 170),
+		Flow = 3,
+		Shine = true,
+	}),
+	title(23, "Fossil Hunter", "Epic", { Kind = "Boss", Of = "Skeleton T-Rex", Target = 25 }, {
+		Font = "LuckiestGuy",
+		Colors = { rgb(255, 248, 228), rgb(232, 196, 140), rgb(255, 150, 70) },
+		Glow = rgb(255, 160, 80),
+		Flow = 3,
+		Shine = true,
+	}),
+	title(24, "Queenslayer", "Epic", { Kind = "Boss", Of = "Spider Queen", Target = 25 }, {
+		Font = "GrenzeGotisch",
+		Weight = heavy,
+		IsTitleCase = true,
+		Colors = { rgb(255, 120, 200), rgb(150, 70, 255), rgb(255, 80, 120) },
+		Glow = rgb(230, 70, 200),
+		Flow = 3,
+		Shine = true,
+	}),
+	-- LEGENDARY: travelling, a breathing glow, the light and something in the air.
+	title(25, "Legend", "Legendary", { Kind = "Level", Target = 100 }, {
+		Font = "Montserrat",
+		Weight = heavy,
+		Colors = { rgb(255, 246, 196), rgb(255, 196, 56), rgb(255, 150, 40), rgb(255, 230, 140) },
+		Glow = rgb(255, 190, 60),
+		Flow = 2.5,
+		Shine = true,
+		Pulse = true,
+		Particles = "Sparkle",
+	}),
+	title(26, "Army Of One", "Legendary", { Kind = "Kills", Target = 250000 }, {
+		Font = "Oswald",
+		Weight = bold,
+		Colors = { rgb(255, 230, 120), rgb(255, 96, 48), rgb(200, 30, 60) },
+		Glow = rgb(255, 80, 40),
+		Flow = 2,
+		Shine = true,
+		Pulse = true,
+		Particles = "Embers",
+	}),
+	title(27, "Unbreakable", "Legendary", { Kind = "Wave", Target = 100 }, {
+		Font = "Michroma",
+		Colors = { rgb(255, 255, 255), rgb(150, 230, 255), rgb(90, 150, 255), rgb(200, 245, 255) },
+		Glow = rgb(110, 200, 255),
+		Flow = 2.5,
+		Shine = true,
+		Pulse = true,
+		Particles = "Sparkle",
+	}),
+	title(28, "Titan Slayer", "Legendary", { Kind = "Bosses", Target = 100 }, {
+		Font = "GrenzeGotisch",
+		Weight = heavy,
+		IsTitleCase = true,
+		Colors = { rgb(255, 214, 120), rgb(220, 40, 60), rgb(255, 170, 70) },
+		Glow = rgb(255, 70, 50),
+		Flow = 2.5,
+		Shine = true,
+		Pulse = true,
+		Particles = "Embers",
+	}),
+	-- MYTHIC: every letter its own, alive.
+	title(29, "Apocalypse", "Mythic", { Kind = "Kills", Target = 1000000 }, {
+		Font = "Creepster",
+		Colors = { rgb(255, 240, 150), rgb(255, 140, 40), rgb(230, 30, 40), rgb(255, 90, 30) },
+		Ink = rgb(40, 6, 10),
+		Glow = rgb(255, 70, 30),
+		Flow = 1.6,
+		Shine = true,
+		Pulse = true,
+		Flicker = true,
+		Particles = "Embers",
+	}),
+	title(30, "Endless", "Mythic", { Kind = "Wave", Target = 150 }, {
+		Font = "Michroma",
+		Colors = {
+			rgb(255, 110, 140),
+			rgb(255, 210, 110),
+			rgb(120, 255, 170),
+			rgb(110, 200, 255),
+			rgb(200, 130, 255),
+		},
+		Glow = rgb(200, 160, 255),
+		Flow = 2.2,
+		Shine = true,
+		Pulse = true,
+		Wave = true,
+		Particles = "Sparkle",
+	}),
+	-- The bundles' (ShopCore.OFFERS): owned with the offer, so whoever bought it before has it too.
+	title(31, "Quartermaster", "Epic", { Kind = "Bundle", Of = "ArsenalBundle" }, {
+		Font = "Michroma",
+		Colors = { rgb(214, 226, 240), rgb(255, 200, 80), rgb(150, 170, 196) },
+		Glow = rgb(255, 196, 80),
+		Flow = 3,
+		Shine = true,
+	}),
+	title(32, "Hexmaster", "Legendary", { Kind = "Bundle", Of = "WitchBundle" }, {
+		Font = "Fondamento",
+		Weight = bold,
+		Colors = { rgb(255, 150, 230), rgb(170, 90, 255), rgb(110, 255, 200), rgb(200, 120, 255) },
+		Glow = rgb(190, 90, 255),
+		Flow = 2.2,
+		Shine = true,
+		Pulse = true,
+		Particles = "Sparkle",
+	}),
+	title(33, "Swamp King", "Legendary", { Kind = "Bundle", Of = "BogMonsterBundle" }, {
+		Font = "Kalam",
+		Weight = bold,
+		Colors = { rgb(214, 255, 110), rgb(70, 170, 70), rgb(150, 110, 60), rgb(160, 240, 90) },
+		Glow = rgb(140, 230, 70),
+		Flow = 2.6,
+		Shine = true,
+		Pulse = true,
+		Particles = "Bubbles",
+	}),
+	title(34, "Stoneheart", "Legendary", { Kind = "Bundle", Of = "GargoyleBundle" }, {
+		Font = "RomanAntique",
+		Colors = { rgb(230, 230, 240), rgb(140, 146, 166), rgb(255, 170, 70), rgb(200, 204, 220) },
+		Glow = rgb(255, 160, 60),
+		Flow = 2.8,
+		Shine = true,
+		Pulse = true,
+		Particles = "Sparkle",
+	}),
+	title(35, "Warlord", "Legendary", { Kind = "Bundle", Of = "MinotaurBundle" }, {
+		Font = "GrenzeGotisch",
+		Weight = heavy,
+		IsTitleCase = true,
+		Colors = { rgb(255, 214, 140), rgb(196, 110, 50), rgb(220, 40, 40), rgb(255, 180, 90) },
+		Glow = rgb(255, 90, 40),
+		Flow = 2.2,
+		Shine = true,
+		Pulse = true,
+		Particles = "Embers",
+	}),
+	title(36, "Deathless", "Mythic", { Kind = "Bundle", Of = "LichBundle" }, {
+		Font = "GrenzeGotisch",
+		Weight = heavy,
+		IsTitleCase = true,
+		Colors = { rgb(200, 255, 220), rgb(60, 255, 160), rgb(40, 150, 140), rgb(150, 255, 120) },
+		Ink = rgb(4, 28, 22),
+		Glow = rgb(60, 255, 150),
+		Flow = 1.8,
+		Shine = true,
+		Pulse = true,
+		Flicker = true,
+		Particles = "Wisps",
+	}),
+	title(37, "Riptide", "Mythic", { Kind = "Bundle", Of = "SharkLauncher" }, {
+		Font = "LuckiestGuy",
+		Colors = { rgb(200, 250, 255), rgb(60, 200, 255), rgb(30, 90, 220), rgb(120, 230, 255) },
+		Ink = rgb(4, 18, 50),
+		Glow = rgb(60, 180, 255),
+		Flow = 1.8,
+		Shine = true,
+		Pulse = true,
+		Wave = true,
+		Particles = "Bubbles",
+	}),
+} :: { TTitle })
+
+TitlesCore.ById = {} :: { [number]: TTitle }
+TitlesCore.ByName = {} :: { [string]: TTitle }
+for _, entry in TitlesCore.TITLES do
+	assert(not TitlesCore.ById[entry.Id], `TitlesCore: two titles with Id {entry.Id}`)
+	assert(not TitlesCore.ByName[entry.Name], `TitlesCore: two titles named {entry.Name}`)
+	TitlesCore.ById[entry.Id] = entry
+	TitlesCore.ByName[entry.Name] = entry
+end
+table.freeze(TitlesCore.ById)
+table.freeze(TitlesCore.ByName)
+
+-- The enemies the Index lists (IndexController/Parts' rule): every one but an event's prop and a treasure body.
+local INDEXED = (function()
+	local names: { string } = {}
+	for _, enemy in DataCore.Enemies.All do
+		if not enemy.IsProp and not enemy.Treasure then table.insert(names, enemy.Name) end
+	end
+	return table.freeze(names)
+end)()
+
+local classesByName: { [string]: TData.TClass } = {}
+for _, class in DataCore.Classes.Every do
+	classesByName[class.Name] = class
+end
+
+local function commas(value: number): string
+	local text = tostring(math.floor(value))
+	while true do
+		local next, count = string.gsub(text, "^(-?%d+)(%d%d%d)", "%1,%2")
+		text = next
+		if count == 0 then return text end
+	end
+end
+
+-- The title shop offer `offerName` comes with, nil for none.
+function TitlesCore.OfBundle(offerName: string): TTitle?
+	for _, entry in TitlesCore.TITLES do
+		if entry.Goal.Kind == "Bundle" and entry.Goal.Of == offerName then return entry end
+	end
+
+	return nil
+end
+
+-- What a goal's count must reach.
+function TitlesCore.TargetOf(entry: TTitle): number
+	local goal = entry.Goal
+	if goal.Target then return goal.Target end
+	if goal.Kind == "Index" then return #INDEXED end
+	if goal.Kind == "Relics" then return #DataCore.Relics.All end
+	if goal.Kind == "ClassMax" then
+		local class = classesByName[goal.Of or ""]
+		if not class then return 1 end
+		return (#class.Abilities + 1) * (AbilitiesCore.MAX_LEVEL - 1)
+	end
+
+	return 1
+end
+
+-- What the locker's row says the title takes.
+function TitlesCore.DescriptionOf(entry: TTitle): string
+	if entry.Description then return entry.Description end
+	local goal = entry.Goal
+	local kind = goal.Kind
+	local target = commas(TitlesCore.TargetOf(entry))
+	if kind == "Level" then return `Reach level {target}` end
+	if kind == "Kills" then return `Defeat {target} monsters` end
+	if kind == "Wave" then return `Reach wave {target} on any map` end
+	if kind == "Boss" then return `Defeat the {goal.Of} {target} times` end
+	if kind == "Bosses" then return `Defeat {target} bosses` end
+	if kind == "Events" then return `Complete {target} run events` end
+	if kind == "Index" then return "Discover every monster in the Index" end
+	if kind == "Relics" then return "Find every relic" end
+	if kind == "ClassMax" then return `Max out the {goal.Of}'s abilities` end
+	if kind == "Trophies" then return `Set {target} new best waves` end
+	if kind == "Deaths" then return `Go down {target} times` end
+	if kind == "Friends" then return `Invite {target} friends who join` end
+	if kind == "Equipment" then return `Own {target} pieces of equipment` end
+	-- A bundle: its card's words (MANDRAKE BUNDLE), each word capitalised.
+	local offer = ShopCore.ByName[goal.Of or ""]
+	local words = if offer then string.lower(ShopCore.FullTitle(offer)) else "a bundle"
+	-- Each word's first letter (the frontier where a letter follows a non-letter) in capitals.
+	local capitalised = string.gsub(words, "%f[%a]%a", string.upper)
+	return `Comes with the {capitalised}`
+end
+
+local function sum(entries: { [string]: any }?, field: string): number
+	if not entries then return 0 end
+	local total = 0
+	for _, entry in entries do
+		total += entry[field] or 0
+	end
+
+	return total
+end
+
+local function count(entries: { [string]: any }?): number
+	if not entries then return 0 end
+	local total = 0
+	for _ in entries do
+		total += 1
+	end
+
+	return total
+end
+
+-- Every monster `profile` has killed (the index's count of each kind).
+function TitlesCore.TotalKills(profile: TProfile.TProfile): number
+	return sum(profile.Index, "Kills")
+end
+
+-- The highest wave `profile` has reached on any map.
+function TitlesCore.BestWave(profile: TProfile.TProfile): number
+	local best = 0
+	for _, record in profile.Records do
+		best = math.max(best, record.HighestReached)
+	end
+
+	return best
+end
+
+-- How far `profile` has got toward `entry`'s goal, held to its target (a bundle's: 1 once bought).
+function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TTitle): number
+	local goal = entry.Goal
+	local kind = goal.Kind
+	local value = 0
+	if kind == "Level" then
+		value = profile.Level
+	elseif kind == "Kills" then
+		value = TitlesCore.TotalKills(profile)
+	elseif kind == "Wave" then
+		value = TitlesCore.BestWave(profile)
+	elseif kind == "Boss" then
+		local fights = profile.BossFights
+		value = if fights then fights[goal.Of or ""] or 0 else 0
+	elseif kind == "Bosses" then
+		local fights = profile.BossFights
+		if fights then
+			for _, times in fights do
+				value += times
+			end
+		end
+	elseif kind == "Events" then
+		value = sum(profile.Events, "Completed")
+	elseif kind == "Index" then
+		local index = profile.Index
+		if index then
+			for _, name in INDEXED do
+				if index[name] then
+					value += 1
+				end
+			end
+		end
+	elseif kind == "Relics" then
+		local found = profile.Relics
+		if found then
+			for _, relic in DataCore.Relics.All do
+				if found[relic.Name] then
+					value += 1
+				end
+			end
+		end
+	elseif kind == "ClassMax" then
+		local class = classesByName[goal.Of or ""]
+		if class then
+			for _, level in AbilitiesCore.SlotLevels(profile.AbilityLevels, class) do
+				value += level - 1
+			end
+		end
+	elseif kind == "Trophies" then
+		value = if profile.Stats then profile.Stats.Trophies else 0
+	elseif kind == "Deaths" then
+		value = if profile.Stats then profile.Stats.Deaths else 0
+	elseif kind == "Friends" then
+		value = if profile.InvitedFriends then #profile.InvitedFriends else 0
+	elseif kind == "Equipment" then
+		value = if profile.Equipment then count(profile.Equipment.Owned) else 0
+	elseif kind == "Bundle" then
+		value = if profile.Entitlements[goal.Of or ""] then 1 else 0
+	end
+
+	return math.clamp(value, 0, TitlesCore.TargetOf(entry))
+end
+
+-- Whether `profile` owns `entry`: its goal met, or given by hand. `progress` is its ProgressOf where already worked out.
+function TitlesCore.Owns(profile: TProfile.TProfile, entry: TTitle, progress: number?): boolean
+	local titles = profile.Titles
+	if titles and titles.Granted and titles.Granted[entry.Name] then return true end
+	return (progress or TitlesCore.ProgressOf(profile, entry)) >= TitlesCore.TargetOf(entry)
+end
+
+-- The title `profile` wears, nil for none or one no longer owned.
+function TitlesCore.WornOf(profile: TProfile.TProfile): TTitle?
+	local titles = profile.Titles
+	local entry = if titles and titles.Worn then TitlesCore.ByName[titles.Worn] else nil
+	if not entry or not TitlesCore.Owns(profile, entry) then return nil end
+	return entry
+end
+
+return table.freeze(TitlesCore)

@@ -20,6 +20,7 @@ local staffMotion = require(script.Parent.Parent.Utils.staffMotion)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -274,8 +275,8 @@ StaffController.OnStart = function()
 	WeaponController.ShotKicks.Staff = kick
 	ViewmodelController.Posers.Staff = pose
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("StaffController1", render))
+	RunService.PreSimulation:Connect(frameLabel("StaffController2", animate))
 end
 
 return Ignis.Register(StaffController)

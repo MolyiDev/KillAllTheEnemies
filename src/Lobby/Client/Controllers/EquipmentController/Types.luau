@@ -19,8 +19,9 @@ export type TMode = "Equipment" | "Cosmetics"
 -- What a press on EQUIPMENT is waiting on the server for: a piece put in its slot or taken out.
 export type TRequest = "Equip" | "Unequip"
 
--- The locker's rail, by place on the body: each section's look places (EquipmentCore.PLACES), OUTFITS none.
-export type TSection = "Head" | "Body" | "Extras" | "Aura" | "Movement" | "Outfits"
+-- The locker's rail, by place on the body: each section's look places (EquipmentCore.PLACES); TITLES (the words over
+-- the name, Locker/Titles) and OUTFITS none.
+export type TSection = "Head" | "Body" | "Extras" | "Aura" | "Movement" | "Titles" | "Outfits"
 
 -- The locker panel's tabs under the slot row: what is worn in the picked slot, how it is painted, where it sits.
 export type TTab = "Items" | "Colors" | "Adjust"
@@ -173,6 +174,8 @@ export type TEquipmentActions = {
 	RandomColors: () -> (),
 	ResetColors: () -> (),
 	BuyPass: () -> (),
+	-- TITLES: a bundle's title not owned shows the bundle's offer card.
+	ShowOffer: (name: string) -> (),
 	-- ADJUST: one value (an index of EquipmentCore.ADJUSTS, 0 to 100) as a slider moves it (`isDone` false while
 	-- dragged), and every value back at rest.
 	SetAdjust: (index: number, value: number, isDone: boolean) -> (),

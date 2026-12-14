@@ -7,6 +7,7 @@
 -- own, destroyed when they are spent.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 
 local healthUpFx = {}
 
@@ -44,6 +45,9 @@ local random = Random.new()
 local kit: TKit? = nil
 local hasWarned = false
 local bursts: { TBurst } = {}
+-- The copies' particles, and the clock every beat is timed on (scaledEmitters.Tick): a stopped match holds them where
+-- they are, beats and all.
+local particles = scaledEmitters.New()
 
 -- The kit's templates; nil (said once) while they are not in the place, when a level draws nothing. A miss is asked
 -- again, so templates that reach the client late are still found.
@@ -89,6 +93,8 @@ function healthUpFx.Cast(root: BasePart)
 	feet.Parent = root
 	local chest = found.Chest:Clone()
 	chest.Parent = root
+	scaledEmitters.AddAll(particles, feet)
+	scaledEmitters.AddAll(particles, chest)
 	emit(feet, "Wash", 1)
 	emit(feet, "Frame", 1)
 	emit(feet, "Surge", 1)
@@ -97,7 +103,7 @@ function healthUpFx.Cast(root: BasePart)
 	emit(chest, "Fountain", random:NextInteger(Tune.FOUNTAIN.Min, Tune.FOUNTAIN.Max))
 	emit(chest, "Flecks", random:NextInteger(Tune.FLECKS.Min, Tune.FLECKS.Max))
 
-	local now = os.clock()
+	local now = particles.Clock
 	bursts[#bursts + 1] = {
 		Root = root,
 		Feet = feet,
@@ -110,15 +116,16 @@ end
 
 -- Once a frame: the halo of each body whose beat has come, and the copies of one whose burst is spent.
 function healthUpFx.Step()
+	local now = scaledEmitters.Tick(particles)
 	if #bursts == 0 then return end
 
-	local now = os.clock()
 	for index = #bursts, 1, -1 do
 		local burst = bursts[index]
 		if not burst.Crown and now >= burst.CrownAt and kit then
 			local crown = kit.Crown:Clone()
 			crown.CFrame = CFrame.new(0, Tune.HEAD_TOP, 0)
 			crown.Parent = burst.Root
+			scaledEmitters.AddAll(particles, crown)
 			emit(crown, "Halo", 1)
 			emit(crown, "Core", 1)
 			emit(crown, "Sparks", random:NextInteger(Tune.SPARKS.Min, Tune.SPARKS.Max))
@@ -127,9 +134,9 @@ function healthUpFx.Step()
 
 		if now < burst.EndsAt then continue end
 		-- A body that left took its copies with it: destroying them again is harmless.
-		burst.Feet:Destroy()
-		burst.Chest:Destroy()
-		if burst.Crown then burst.Crown:Destroy() end
+		scaledEmitters.Destroy(particles, burst.Feet)
+		scaledEmitters.Destroy(particles, burst.Chest)
+		if burst.Crown then scaledEmitters.Destroy(particles, burst.Crown) end
 		bursts[index] = bursts[#bursts]
 		bursts[#bursts] = nil
 	end

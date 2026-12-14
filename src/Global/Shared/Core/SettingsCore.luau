@@ -52,6 +52,11 @@ SettingsCore.Toggles = table.freeze({
 		Key = "ShouldShowHeadTags",
 		Default = true,
 	}),
+	[ESettings.ShouldShowRewardFlights] = table.freeze({
+		Id = ESettings.ShouldShowRewardFlights,
+		Key = "ShouldShowRewardFlights",
+		Default = true,
+	}),
 }) :: { [number]: TToggle }
 
 return table.freeze(SettingsCore)

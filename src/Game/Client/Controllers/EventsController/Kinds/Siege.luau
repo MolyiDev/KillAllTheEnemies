@@ -32,6 +32,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkEvents = Network.Server.Events
 local ClientNetworkSiege = Network.Client.Siege
@@ -209,7 +210,9 @@ local function mount(index: number)
 			end,
 		})
 	end
-	if not seatConnection then seatConnection = RunService.PreSimulation:Connect(holdSeat) end
+	if not seatConnection then
+		seatConnection = RunService.PreSimulation:Connect(frameLabel("EventsController.Kinds.Siege", holdSeat))
+	end
 	holdSeat()
 end
 
@@ -346,8 +349,11 @@ function Siege.Step()
 			dismount()
 		else
 			holdSeat()
-			local isFiring = WeaponController.IsTriggerHeld()
-			local aim = siegeShow.Own(aimPoint(), isFiring)
+			-- The phone's fire lock fires the turret as it does the gun: its target is set only with a body in sight,
+			-- so it holds over an empty field.
+			local autoTarget = WeaponController.AutoTarget
+			local isFiring = autoTarget ~= nil or WeaponController.IsTriggerHeld()
+			local aim = siegeShow.Own(autoTarget or aimPoint(), isFiring)
 			aimAccumulator += dt
 			if aimAccumulator >= Tune.AIM_SECONDS or isFiring ~= wasFiring then
 				aimAccumulator = 0

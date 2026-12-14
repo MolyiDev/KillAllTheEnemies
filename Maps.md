@@ -4,9 +4,10 @@ How this game's maps and the lobby's world are built. Sections 1 to 7 are the ar
 map, whose generator `tools/arena/` is in neither repo now: the rules carry over, the procedure does not). Maps are
 stud-style (LEGO-like bricks at real scale), never pixel art or anime.
 
-Sections 8 to 14 are this game's lobby: the shooting range, the order of work for anything in the lobby, the AFK
-place's map, the leaderboards room, the dressing room, the armoury and the SHOP's theatre. Read section 9 before
-changing anything under `Workspace.Lobby.Map`, section 10 before changing the AFK place's.
+Sections 8 to 16 are this game's lobby: the shooting range, the order of work for anything in the lobby, the AFK
+place's map, the leaderboards room, the dressing room, the armoury, the SHOP's theatre, the PLAY hall's drop bays and
+the map's audit. Read section 9 before changing anything under `Workspace.Lobby.Map`, section 10 before changing the
+AFK place's, and run section 16's audit after any change to either.
 
 ## 1. Where a map lives
 
@@ -189,9 +190,9 @@ python3 tools/lobby/range_hordes.py [lobby|afk] | --check         # the back hor
 - **When building**: every parent is named uniquely (a path finds the first child of a name); build the new piece
   beside the old one and swap it in at the end.
 - **The lobby's Lighting is the old Lobby place's** (`lobby.project.json`): noon, latitude 0, Ambient 250,
-  OutdoorAmbient (10, 7, 34), bloom 1 / 24 / 2, and its two Sky instances in the place in their old order
-  (`Afternoon Sky`, then `DeepSpace`; which one the engine picks has not been checked by eye). Rojo's plugin does not
-  write `LightingStyle`: set it in Studio.
+  OutdoorAmbient (10, 7, 34), bloom 1 / 24 / 2, and one Sky in the place, `DeepSpace` (the AFK place's too). Never
+  a second Sky: with two, Studio's editor drew one and a playtest the other (the old `Afternoon Sky`, taken out
+  2026-12-14). Rojo's plugin does not write `LightingStyle`: set it in Studio.
 
 ## 9. Building anything in the lobby: the order that saves the rounds
 
@@ -521,3 +522,110 @@ sh Assets/models/Lobby/Theatre/film.sh front|plaza|side [seconds]   # a scene fi
 - **A show runs only while the camera is near** (starts within 110 studs, taken down past 130), never the body: a
   screen's show room takes the camera 4,000 studs off while the player stands at the glass, and a show run on unseen
   cost 1.2 ms a frame (profiled 2026-12-08). A show taken down comes back from its start, behind the frost.
+
+## 15. The PLAY hall's drop bays
+
+Behind each queue pad, four drop pods stand on hatches that open onto the planet (the user's, 2026-12-14: "the pods
+... already built in studio", "the floor below the pods doesn't open", "the planet CAN be built in studio", "the 4
+pods ... too close to the other 4 pods", "too close to the center fountain", no gantry: "only the pods and the door
+below"; round 2: holes onto the planet along the walls, the rim's corners not square, the door too small for the
+legs). `Workspace.Lobby.DropBays` and the planet are generated; the hall's own pieces are moved, never rebuilt.
+
+```
+python3 tools/lobby/preview.py dump <dump.json>                     # a Lobby playtest (PREVIEW_PLACE for the AFK's)
+python3 tools/lobby/drop_bays.py plan <dump.json> <out> [--afk]     # the report, <out>/preview.json, <out>/bays.luau
+python3 tools/lobby/drop_bays.py redo <dump.json> <out> [--afk] [--from ROUND_n]   # onto a place a round built
+python3 tools/lobby/preview.py render <out>/preview.json <renders> --cameras '[...]'   # before Studio is touched
+python3 tools/lobby/drop_bays.py push <out> [lobby|afk]             # Edit, no playtest; then save the place
+python3 Assets/models/Lobby/Planet/put_planet.py <lobby|afk> <x> <y> <z>   # the planet's centre: 1,684 under the floor
+```
+
+- **The hall was made longer by pushing its end wall back** (the user's way to get room: 48 studs, x -314 to -362):
+  every piece between the mouth and the end wall is stretched along x by 1.4 (a piece over 30 long and every floor
+  overlay resized, a lamp, a planter, the fountain and anything turned moved whole), the end wall and its PLAY screens
+  moved whole. The plan is made from the dump taken before any bay (the round-1 dumps are kept for it) and finds every
+  piece by its path and place before changing any: on a place in another state it stops at the first piece. Each
+  round's numbers are a table in the script's head (`ROUND_1`, `ROUND_2`): `redo` puts back everything the earlier
+  round cut and builds the new one.
+- **The base slab stops 6 studs short of the side walls**, where plates and neon lines lie with 0.44-stud slits
+  between them: with nothing under the station they showed nothing, with the planet under it they showed the planet.
+  The slab's edge pieces now reach the walls (`SLAB_EDGES`).
+- **A Part cannot have a hole**: each floor Part a hatch passes through (the slab and the overlay plates) is replaced
+  by the rectangles round the holes, cloned from it with its own turn, their top and bottom stud Textures offset so
+  the studs carry on. A face's studs count from its top-left corner (on Top: u along the part's -X, v along its -Z;
+  ror's calibration against a client), so a piece's offset is the part's plus how far the piece's +X and +Z edges sit
+  in from the part's. Round 1 counted from the other corner, dropped the turn of the two plates and showed a seam.
+- **The numbers** (`drop_bays.py`'s head and `PadsCore.PODS`, changed together): a pod's folded legs reach 5.26 studs
+  out along both of its axes (at its corners), so a hatch is 10.7 square (0.09 to spare) and pods stand 11.3 apart
+  (a 0.6 strip of floor between hatches), a bay 45.8 long. Lobby: pads 31 from the hall's axis and 55.7 apart, pods in
+  a straight row 21 behind the pad's middle, 9.9 between the two bays of a side, each bay 1.84 inside the green floor
+  rectangle's lines. The middle ground's blue lines moved out to 37.5 (they ran under the pads' front edges).
+- **What the code finds by name** (`DropBayController/Bay`): `DropBays.<Pad>.Hatch<n>.LeafLeft` / `LeafRight`
+  (hinged along the edge away from the hole's middle), `Pod<n>` (taken out on the client for its rig), and
+  `Workspace.Planet.Clouds`. `PodWall<n>` (invisible, collides) keeps bodies out of a pod and off an open hatch.
+- **The AFK world** gets the same bays with `--afk`: no stretch; its pads (and their `AfkWorld.<n>` spot and zone)
+  move to 47.8 apart about the middle of the plaza's free run (`AFK_RUN`: the range's wall to the blocker), 2 studs
+  between bays and 1.95 to each end. `tools/afk/build.py` replaces `Workspace.Lobby`, so they are built again after it
+  (`plan`, not `redo`, on a dump of the fresh map).
+- **The stretch keeps what touched**: a short piece is moved by its middle and a long one stretched end to end, so a
+  line meeting a short crossing line stopped 0.4 of its width short (the rectangles' corners): a stretched end that
+  touched a moved piece is put back on it (`snap`), and a short piece against the mouth's frame or the end wall stays
+  on it (round 3's border plate moved 0.2 off the sill and opened a slit). Rounds 3 and 4 also close the hall's floor
+  lines' breaks (1 stud by the mouth and the end wall in the place as it came), hairline slits between floor Parts
+  (the PLAY porch's two slabs, 0.034 apart under the building's label), and set the arrow strips.
+- **The arrow strips are Beams** (`Floor.Arrows`, `PLAY.Building.floor.Arrows`: the far end is `Attachment1`), each
+  lying 0.03 over its floor from one edge of it to the other, never on the steep ramps ("they should not be in the
+  stairs"), but on the landing between them ("not actually a stair, it has some space": a flat strip and a tilted
+  `BeamSlope` on the even slope after it), one strip a floor, never two end to end ("you can just make one large
+  trail"). Along the lane (`Map.Floor.stairs`' middle mesh, z -17.6 to -8.4): the
+  plaza's to the ramp's rise at -110.95, narrowing from 10 to 8 so its edges stay off the side kerbs; the landing's
+  -119 to -123.75 and the slope's to -132; the flat's -137.5 to the porch's step at -157.5; one from the step along
+  the lane's floor (`Map.Floor.Part`, -362.15 to -157.5) through a lane cut in the mouth's sill to under the fountain
+  (the hall's own from the mouth switched off); the end wall's in under the fountain from the other side.
+- **Floors are level with what is round them** (round 6, "no need ... more higher up than the floors around them"):
+  the sill's pieces and the porch slab beside the lane stand at 9.1 like the floors either side (they stood 0.1 and
+  0.07 proud), and that slab reaches the sill over the 0.8 strip that filled the space between them ("sizing it a
+  little bit more to take that space"). The PLAY hall's overlay plates lie 0.1 over its base slab by design. Round 5 (`TOUCH`) also keeps a line meeting another end-on
+  at a corner on it (the green rectangles' short sides ran 0.08 past their long sides).
+- **An edit made in Studio is kept by the plan** (`kept_edits`, found where the place has it): the end wall's foot
+  under the PLAY screens reaches down to 8.5 (a slot under it showed the planet). A build that finds a piece moved
+  stops before changing anything: read the piece, keep the edit in the plan, build again.
+- **`preview.json` carries a resized piece's size twice** (`s` and `Size`: `place.luau` sets `Size` after `s`): a
+  preview that changed only `s` drew every stretched piece at its old size (an open corner, a "seam" that was not in
+  the place).
+- **The planet** (`Assets/models/Lobby/Planet`): a 1,968-stud globe painted in pixels (6 studs a pixel under the
+  station), a cloud shell (`AlphaMode` Transparency) and two inside-out Neon shells as its rim; its poles lie on the
+  horizon, so the clouds turn about the part's own X.
+
+## 16. The map's audit
+
+The user found, round after round, what a render from a few cameras missed: slits onto the planet, a glow running past
+its plate, a line stopping short of the line it meets, arrows floating on ramps ("check all these errors in the entire
+map of the lobby and afk"). `tools/lobby/audit.luau` checks the whole place in its Studio (Edit, every part made
+queryable for the run and put back):
+
+```
+python3 tools/lobby/audit.py lobby|afk      # counts, then the first 60 of each kind
+```
+
+- **SLIT**: a floor's edge with another floor within 2 studs across at its level and nothing under it for 400 studs
+  (seen through to the planet), any width: it walks every floor Part's four edges every 0.25. **VOID**: such an edge
+  with nothing across, under a roof. An edge with something standing on it (a wall's foot) is hidden and skipped.
+- **OVERHANG**: a thin neon piece (meshes and turned parts too, by rays on its own shape) with points where nothing
+  holds its underside within 0.05.
+- **CUT / SHORT / OVERRUN**: plain neon line Parts of one colour: a break under 3 studs on one axis, an end short of a
+  crossing line, an end past its far edge, the crossing line across its band or ending on its edge (an L corner).
+- **BEAM**: an enabled arrow strip floating over its floor or sunk under it, sampled along and across.
+- **LIP**: a floor block standing 0.02-0.25 over the floor beside it, which goes on at that lower level, its bottom
+  below that floor's top (a plate lying on a lower floor is an overlay, meant). **FILLER**: a strip 1.5 or narrower
+  along the whole edge of a floor at its level, which that floor could reach over. **JOIN**: two arrow strips end to
+  end on one line.
+- **What it reports that is meant** (2026-12-14): the plaza floor's back edge at z 68 beside the SHOP's body and the
+  outer pillars (their bounding boxes, behind buildings); the floor's edge at x -167 under the PLAY porch; the end
+  wall's corners at x -362.15 (inside the walls); the AFK map's rim; the plaza strips starting under the ring's rim and
+  the SHOP's ending in its step; the hall's two strips under the fountain; the leaderboards' #1 plinth's glow 0.12
+  inside its rings; a statue's torso in the AFK world. Anything else is a fault.
+- **It sees collision, not the picture**: a mesh's rays meet its collision geometry, and "occupied" reads bounding
+  boxes, so a mesh wall's bevelled foot is judged by its box. Look at walls' feet in ror (a level ray at z -13 slips
+  through the end wall's alcove mesh where its two halves meet; nothing shows there).
+

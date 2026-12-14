@@ -1,8 +1,10 @@
 -- The physical lobby (GDD 3, start-game area): queue pads that fill up, count down and teleport their party into a
 -- match together. The first player on an empty pad is its host and picks the party (size, map, access); the Play
--- button puts a player on a free pad as host, or into an open party. Joining puts the body on its spot at once
--- (PadsCore.SPOTS: the host in the middle, the rest at the sides), held there (its root anchored) until Exit, so a step
--- aside cannot drop anyone out of a party that is about to leave. A party with room can invite anyone in the server, and
+-- button puts a player on a free pad as host, or into an open party. Joining sits the body in a drop pod of the
+-- pad's bay at once (PadsCore.PODS: the host's in the middle, the rest outside), its root held in the seat (anchored)
+-- and its body in a pose of its own (podClips.POSES, no two alike in a party) until Exit, so a step aside cannot drop
+-- anyone out of a party that is about to leave. As the countdown ends the pods fall (PadsCore.LAUNCH_SECONDS,
+-- DropBayController draws it) and the teleport follows. A party with room can invite anyone in the server, and
 -- JOIN on the invite puts them on its pad from wherever they stand.
 --
 -- The client only carries a one-time token (GlobalServer.Utils.JoinData), so nothing it can edit reaches the match.
@@ -20,6 +22,7 @@ local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
+local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
@@ -42,10 +45,11 @@ local Tune = table.freeze({
 	-- is on the pad: its client stops it (the controls go off with PadJoined), and the old position can still arrive
 	-- for a moment.
 	ARRIVAL_GRACE_SECONDS = 1,
-	-- Under this speed (studs a second) and within this of standing height it has come to rest: the top of a jump
-	-- is slow too.
-	SETTLED_SPEED = 0.5,
-	SETTLED_HEIGHT = 0.5,
+	-- A pose fades in over this long; the launch's clips change over this fast.
+	POSE_FADE = 0.3,
+	LAUNCH_FADE = 0.15,
+	-- Into the launch the pods shut for this long before the floor goes (DropBayController's DROP_AT).
+	LAUNCH_DROP_AT = 1,
 	-- A standing body's root over the floor under its feet.
 	STAND_HEIGHT = 3,
 	-- Where Exit puts him: this far out from the pad's +Z side, so every pad is turned with its +Z to the way out.
@@ -71,7 +75,7 @@ type TPad = {
 	-- The first member; whoever picked the party, or took it over when the host left.
 	Host: Player?,
 	Members: { Player },
-	-- Each member's index into PadsCore.SPOTS, kept while they stay: a leaver's spot goes to the next to join.
+	-- Each member's index into PadsCore.PODS, kept while they stay: a leaver's spot goes to the next to join.
 	Spots: { [Player]: number },
 	MaxPlayers: number,
 	Map: MapsCore.TMap,
@@ -99,6 +103,10 @@ local pads: { TPad } = {}
 local padOfPlayer: { [Player]: TPad } = {}
 -- The root anchored while its player is on a pad, once it has come to rest there.
 local heldRoot: { [Player]: BasePart } = {}
+-- Each seated member's pose (a podClips.POSES name), and the clips loaded on their body by name.
+type TSeated = { Pose: string, Tracks: { [string]: AnimationTrack }, Playing: AnimationTrack? }
+local seated: { [Player]: TSeated } = {}
+local random = Random.new()
 -- os.clock() until which a player who joined a pad is neither anchored while still moving nor taken off it for
 -- standing elsewhere.
 local arrivingUntil: { [Player]: number } = {}
@@ -285,20 +293,64 @@ local function standingAt(pad: TPad, rootPart: BasePart, x: number, z: number): 
 	return CFrame.new(position) * rootPart.CFrame.Rotation
 end
 
-local function isAtRest(pad: TPad, rootPart: BasePart): boolean
-	if rootPart.AssemblyLinearVelocity.Magnitude >= Tune.SETTLED_SPEED then return false end
-	local height = pad.Part.CFrame:PointToObjectSpace(rootPart.Position).Y - pad.Part.Size.Y / 2
-	return math.abs(height - Tune.STAND_HEIGHT) < Tune.SETTLED_HEIGHT
+-- The root in the member's pod's seat, facing out of its door.
+local function standingOnSpot(pad: TPad, spot: number): CFrame
+	return PadsCore.SeatAt(pad.Part, spot)
 end
 
--- The root standing on the member's spot, facing the front.
-local function standingOnSpot(pad: TPad, spot: number): CFrame
-	return PadsCore.SpotAt(pad.Part, spot) * CFrame.new(0, Tune.STAND_HEIGHT, 0)
+-- Plays the clip `name` (podClips) on `player`'s body from the server, so every client sees it, taking over from the
+-- one playing over `fade` seconds.
+local function playClip(player: Player, name: string, fade: number)
+	local seat = seated[player]
+	local clip = podClips.CLIPS[name]
+	local character = player.Character
+	local humanoid = if character then character:FindFirstChildOfClass("Humanoid") else nil
+	local animator = if humanoid then humanoid:FindFirstChildOfClass("Animator") else nil
+	if not seat or not clip or not animator then return end
+	local track = seat.Tracks[name]
+	if not track or track.Parent == nil then
+		local animation = Instance.new("Animation")
+		animation.AnimationId = clip.Id
+		track = animator:LoadAnimation(animation)
+		track.Priority = Enum.AnimationPriority.Action
+		track.Looped = clip.IsLooped
+		seat.Tracks[name] = track
+	end
+	if seat.Playing == track and track.IsPlaying then return end
+	if seat.Playing then seat.Playing:Stop(fade) end
+	track:Play(fade)
+	seat.Playing = track
+end
+
+-- Sits `player` in their pose: one no other member of `pad` holds, drawn at random.
+local function sit(player: Player, pad: TPad)
+	local seat = seated[player]
+	if not seat then
+		local free = table.clone(podClips.POSES)
+		for _, member in pad.Members do
+			local other = seated[member]
+			local index = if other then table.find(free, other.Pose) else nil
+			if index then table.remove(free, index) end
+		end
+		local pose = if #free > 0 then free[random:NextInteger(1, #free)] else podClips.POSES[1]
+		seat = { Pose = pose, Tracks = {}, Playing = nil }
+		seated[player] = seat
+	end
+	playClip(player, seat.Pose, Tune.POSE_FADE)
+end
+
+local function unsit(player: Player)
+	local seat = seated[player]
+	seated[player] = nil
+	if not seat then return end
+	for _, track in seat.Tracks do
+		track:Stop(Tune.LAUNCH_FADE)
+	end
 end
 
 -- The lowest spot no member stands on.
 local function freeSpot(pad: TPad): number
-	for index in PadsCore.SPOTS do
+	for index in PadsCore.PODS do
 		local isTaken = false
 		for _, taken in pad.Spots do
 			if taken == index then
@@ -312,23 +364,26 @@ local function freeSpot(pad: TPad): number
 	return 1
 end
 
--- Anchored on its spot, so nobody can push it off a party that is about to leave. Only once at rest: anchored while
--- walking, the walk clip never hears the body stop and plays for as long as it is held. Stood on the spot again
--- first, in case the client's old position arrived after Join put it there.
+-- Anchored in its seat, so nobody can push it out of a party that is about to leave, and posed. Put in the seat again
+-- first, in case the client's old position arrived after Join put it there. The pose's clip covers every joint, so a
+-- walk clip the anchoring cut short is never seen under it.
 local function hold(player: Player, pad: TPad, rootPart: BasePart)
 	local spot = pad.Spots[player]
 	if spot then rootPart.CFrame = standingOnSpot(pad, spot) end
+	rootPart.AssemblyLinearVelocity = Vector3.zero
 	rootPart.Anchored = true
 	heldRoot[player] = rootPart
+	sit(player, pad)
 end
 
--- Free to walk again, and off the pad in front of it if it still stands there (a respawn's new body does not).
+-- Free to walk again, and off the pad in front of it if it still sits in its bay (a respawn's new body does not).
 local function release(player: Player, pad: TPad)
 	local held = heldRoot[player]
 	heldRoot[player] = nil
+	unsit(player)
 	if held then held.Anchored = false end
 	local rootPart = getRoot(player)
-	if not rootPart or not PadsCore.IsOnPad(pad.Part, rootPart.Position) then return end
+	if not rootPart or not PadsCore.IsInParty(pad.Part, rootPart.Position) then return end
 	rootPart.CFrame = standingAt(pad, rootPart, 0, pad.Part.Size.Z / 2 + Tune.EXIT_STUDS)
 end
 
@@ -348,12 +403,9 @@ function LobbyService.Join(player: Player, pad: TPad, isInvited: boolean?)
 	padOfPlayer[player] = pad
 	arrivingUntil[player] = os.clock() + Tune.ARRIVAL_GRACE_SECONDS
 
-	-- Stood on the spot at once, and still, so the first poll finds it at rest and anchors it there.
+	-- Sat in its pod at once; a body still loading is held by the first poll that finds its root.
 	local rootPart = getRoot(player)
-	if rootPart then
-		rootPart.AssemblyLinearVelocity = Vector3.zero
-		rootPart.CFrame = standingOnSpot(pad, spot)
-	end
+	if rootPart then hold(player, pad, rootPart) end
 
 	if pad.Phase == EPhase.Empty then
 		pad.Phase = EPhase.Choosing
@@ -428,8 +480,33 @@ end
 local function startTeleport(pad: TPad)
 	pad.Phase = EPhase.Teleporting
 	pad.EndsAt = nil
+	sendState(pad)
 
-	-- Read everything before the first yield: a member leaving mid-teleport can empty the pad.
+	-- The launch: every member braces as its pod shuts, the floor goes, and they ride it down.
+	local run = pad.Run
+	-- A pose far from the seat has a clip of its own back into it; the rest fade there.
+	for _, member in pad.Members do
+		local seat = seated[member]
+		local out = if seat then podClips.OUTS[seat.Pose] else nil
+		playClip(member, out or "Seat", if out then Tune.LAUNCH_FADE else Tune.POSE_FADE)
+	end
+	task.wait(podClips.CLIPS.PoseDoorOut.Seconds - 0.05)
+	for _, member in pad.Members do
+		playClip(member, "Seat", Tune.LAUNCH_FADE)
+	end
+	task.wait(Tune.LAUNCH_DROP_AT - podClips.CLIPS.PoseDoorOut.Seconds + 0.05)
+	for _, member in pad.Members do
+		playClip(member, "Launch", Tune.LAUNCH_FADE)
+	end
+	task.wait(podClips.CLIPS.Launch.Seconds - 0.05)
+	for _, member in pad.Members do
+		playClip(member, "Ride", Tune.LAUNCH_FADE)
+	end
+	task.wait(math.max(PadsCore.LAUNCH_SECONDS - Tune.LAUNCH_DROP_AT - podClips.CLIPS.Launch.Seconds + 0.05, 0))
+	-- Emptied or started over while its pods fell.
+	if pad.Phase ~= EPhase.Teleporting or pad.Run ~= run or #pad.Members == 0 then return end
+
+	-- Read everything before the next yield: a member leaving mid-teleport can empty the pad.
 	local players = table.clone(pad.Members)
 	local message: TJoinData.TMessage = {
 		SupposedPlayers = #players,
@@ -440,7 +517,6 @@ local function startTeleport(pad: TPad)
 	}
 	local placeId = EPlaceIds.Game
 	local reservedCode = pad.ReservedCode
-	sendState(pad)
 
 	local ok, err = pcall(function()
 		if RunService:IsStudio() then error("Studio cannot teleport: play the lobby in a live server", 0) end
@@ -470,6 +546,11 @@ local function startTeleport(pad: TPad)
 	else
 		pad.Phase = EPhase.Open
 		pad.EndsAt = os.clock() + PadsCore.COUNTDOWN_SECONDS
+		-- Back in the bay: each in its pose again.
+		for _, member in pad.Members do
+			local seat = seated[member]
+			if seat then playClip(member, seat.Pose, Tune.POSE_FADE) end
+		end
 	end
 
 	sendState(pad)
@@ -496,12 +577,10 @@ local function poll()
 
 		local current = padOfPlayer[player]
 		local isArriving = (arrivingUntil[player] or 0) > now
-		if current and rootPart and not heldRoot[player] then
-			if not isArriving or isAtRest(current, rootPart) then hold(player, current, rootPart) end
-		end
+		if current and rootPart and heldRoot[player] ~= rootPart then hold(player, current, rootPart) end
 
-		-- Held, he cannot walk off; off his pad all the same means he died or respawned.
-		if current and not isArriving and (not position or not PadsCore.IsOnPad(current.Part, position)) then
+		-- Held, he cannot walk off; out of his bay all the same means he died or respawned.
+		if current and not isArriving and (not position or not PadsCore.IsInParty(current.Part, position)) then
 			if current.Phase ~= EPhase.Teleporting then LobbyService.Leave(player) end
 			continue
 		end

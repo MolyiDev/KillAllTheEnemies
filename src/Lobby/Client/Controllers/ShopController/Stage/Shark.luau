@@ -19,6 +19,7 @@ local sharkAction = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local cleanup = vide.cleanup
@@ -585,13 +586,13 @@ function Shark.Build(spec: TSpec, props: { [any]: any }): ViewportFrame
 		if spec.IsActive() then
 			if connection then return end
 			local last = UiClock.Now()
-			connection = RunService.Heartbeat:Connect(function()
+			connection = RunService.Heartbeat:Connect(frameLabel("ShopController.Stage.Shark", function()
 				local now = UiClock.Now()
 				-- A hitch is not played through: a shot is never skipped over.
 				clock += math.min(now - last, 0.1)
 				last = now
 				step(clock)
-			end)
+			end))
 		elseif connection then
 			connection:Disconnect()
 			connection = nil

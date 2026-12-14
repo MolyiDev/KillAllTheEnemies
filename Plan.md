@@ -8,11 +8,12 @@ ahead. Started 2026-11-20, brought up to date 2026-12-10.
 
 *Survive a Million Monkeys* with more enemy types (`../Ballarc/PlanTutorial.md` section 2 studies its first session
 second by second; its bounty clips are in `samm/`). Built: counted waves with the designer's HUD (WAVE, NEXT WAVE IN),
-run Gold and a hand of upgrade cards each wave (brought by a pod every 3), classes and the weapon ladder bought with Gems, the aircraft bringing
+run Gold and a hand of upgrade cards each wave (brought by a pod every 3), classes and the weapon ladder bought with Gems, the drop pods bringing
 the squad in, results, daily rewards, the free rewards gift (like, favorite, notifications, group). Still to do from it:
 
 - **The tutorial**: a guide portrait with two lines at the bottom centre, one lit button, no menu before the fun
-  (`TProfile.Tutorial` is saved, nothing reads it yet; memory: onboarding is action first).
+  (`TProfile.Tutorial` is saved, nothing reads it yet; memory: onboarding is action first). Proposed in
+  PlanTutorial.md ("The Commander Goes Down": the player as the commander who hears squad Bravo go dark and drops alone; the Decoy out of the pod, the survivor and the minigun hold, the first of four rescues, the T-Rex stopped by the Orbital Cannon and the escape by pod, on the first map, the fossil dig, whose goal is bringing Bravo home).
 - **A wave goal with a count** ("SURVIVE WAVES 0/5") and a final timed wave.
 - **The upgrade pod** in place of the hand that pauses the match: PlanEvents.md section 3.
 
@@ -21,27 +22,45 @@ the squad in, results, daily rewards, the free rewards gift (like, favorite, not
 - **Anime effects**: the coin sprites (`CoinsController`'s `Sprites`) and the white-hot damage numbers
   (`DamageNumbersController`) are still to redo in the house look (VFX.md section 30).
 - **Zombie enemies** (`Data/Enemies/*` names, the `ZombieNormal` model, `ZombieR6` clips, `tools/rig`'s painting):
-  new monsters with a stud look; the R6 skinned contract (Models.md 7-8) and the clip set stay.
+  new monsters with a stud look; the R6 skinned contract (Models.md 7-8) and the clip set stay. The normal zombie's
+  new look is R6 made a zombie (the full-size bevelled parts, the round head with a sculpted brow and jaws, clothes
+  a step proud, a real hole in the chest with its ribs and crystals, a bone arm, no claws or toes; about 900 triangles of the
+  1,000 allowed), generated and in Blockbench for review, round 5: five whole designs in the one style (831 to 971
+  triangles each), which the user means to use as variants of the one zombie, so the game will need to give a
+  spawned Basic one of five models (`preview/designs.png`, `parts.png`; Models.md 92, 2026-12-13): not uploaded,
+  not in the game. The user's decisions (2026-12-13): a variant is a look of its type, never a type of its own; the
+  Index keeps one entry per type and its picture changes look with two arrows at its sides and a dot a look under it.
+  A special type differs from the Basic in two of size and shape, colour and motion (the Heavy fat, the AoE
+  muscled, the Exploder red). The mummies (Models.md 93) are their own type, the T-Rex's.
+- **The mummies replaced the zombies in the game** (2026-12-14, Models.md 101): every model and clip uploaded, built
+  into the Game, Lobby and AFK places, the range's dummies the Mummy's looks and the Stone Colossus. Since the same
+  day no zombie rig is left in any place (and no MonsterR6 clip set): the shop's bundle shows and the theatre cast
+  the Mummy's looks, the Tomb Cat, the Croc Brute and the Exploding Statue, and the Fossil Guard is a Mummy in its
+  five looks, told by its glow and beam. Left: the Heavy form (each look at 1.5x; the Heavy record is off and names
+  the Mummy until then), the mummies' own voices (they groan with the zombies' and the troll's for now; the statues
+  are bloodless), the generated icons that draw zombie heads (the Index's MONSTERS tab, Exterminator, Demolition, Road Block), the Index's arrows
+  and dots for the Mummy's looks, and a Curse on the player for the Priest's blow (PlanEnemies.md 4: there is no
+  player debuff yet, so its lob is a Slam at a distance).
 
 ## More enemy types, same cap
+
+**The families, their types and looks are planned in `PlanEnemies.md`** (2026-12-13): a family a boss (mummies for
+the T-Rex, the Infested for the Spider Queen, scarecrows for the Gardener), each with the four base types in its
+own look and uniques of its own, any type able to come heavy (its own design built 1.5x, more health and damage), a basic's
+designs as looks of the one type, the Index's arrows and dots.
 
 "More enemies" is variety, never count: the cap stays at 255 alive (one hit-flash Highlight a body). Waves escalate by
 health, damage and the mix of types. A type is data (`Data/Enemies`, `TData.TEnemy`); a new behaviour is a new attack
 kind in `enemiesUpdate` / `EnemyAttacksService`. `Enemies.MaxAlive` in `MainConfig.json` lowers the cap live.
 
-**To make: bodies climb out of the ground instead of fading in** (the user's, 2026-12-07). Today an arriving body
-drops 6 studs over `EnemiesController` `Tune.ARRIVAL_TIME` (0.5 s) while its mesh fades from Transparency 1 to 0, and
-every write of an enemy mesh's Transparency rebuilds the crowd's FastCluster (measured 2026-12-07 on 60 rigs: 12 of 12
-writes of 1 -> 0.5 rebuilt, about 3-4 ms each; VFX.md 76): while any body arrives, the crowd is rebuilt every frame.
-Rising through the floor, a body is hidden by the floor itself. What it needs:
-
-- The rise moved by code as the drop is now (`Root.Transform`, a negative `ARRIVAL_HEIGHT`), a climb-out clip on the
-  shared set (rotations only; MonsterR6 has a `Spawn` clip, not looked at yet) and a burst of the floor's own colour as
-  it breaks through (`brokenFloor`'s chunks or a small kit).
-- A spot whose floor is the lowest there (the layered grid knows): a body rising under a deck is seen from below, so
-  such a spot keeps the short drop.
-- The fade code removed (`arrivalEndsAt`, the `Transparency = 1` before parenting, the kill-mid-arrival reset). Reused
-  rigs (`retireRig`) are already in the world, so with the fade gone an arrival rebuilds nothing.
+**Bodies climb out of the ground** (the user's, 2026-12-07; done 2026-12-14): every mummy type, the treasure mummies
+and the Fossil Guards climb out on their own `Spawn` clip over their `TEnemy.RiseSeconds` (the server holds their
+walk and attacks that long), with a burst of sand (`mummyFx.Rise`). The drop and fade-in are gone from
+`EnemiesController` (`arrivalEndsAt`, `Tune.ARRIVAL_*`, every arrival's Transparency write): a body with no Spawn
+clip (a spiderling out of its sac, a sac the Spider Queen spits) comes with what brings it. Every enemy's body is
+staged in the scene from the match's start and every clip fetched (`warmAssets`' Game place), and each look's
+template is built one a frame ahead, so the first of a type never comes in untextured or stands up straight while its
+Spawn clip loads. Still open: a spot under a deck, where a body rising is seen from below.
 
 ## Before it plays end to end
 
@@ -71,7 +90,8 @@ Game 104435679031452 and the old lobby (`LobbyOld.rbxl`) hold an earlier version
   target), kill streaks, stuck-body culling with requeue, congestion cost in the flowfields, danger lighting. Run
   modifiers are PlanEvents.md.
 - **Lobby** (Review-Lobby): "quest progress = stat now minus stat at roll", settings stored only when not default.
-  Dropped: Black Market, crafting, materials, tokens, crystals, Workshop, the like pad, the server browser.
+  Dropped: the old Black Market (a new one is PlanBlackMarket.md), crafting, materials, tokens, crystals,
+  Workshop, the like pad, the server browser.
 - **Game passes** on the old universe (still on it): 2X SPINS 2037986450, 2X XP 2037002480, 2X CASH 2036078508, VIP
   2036606478.
 
@@ -115,6 +135,10 @@ One line each; the doc pointer has the rest.
 - **Cosmetics** (PlanCosmetics.md section 5): the painting budget and triangles in a full lobby with every slot worn;
   the wings' folded pose with the plain walk; the rail and locker on a pad; `paint_map.py`'s second axis (a gradient
   along a wing or tail); the user's review of the build's own decisions; Stampede and Toad Ride (section 8).
+- **Titles** (Architecture.md, The lobby, Titles; UI.md, Titles): rendered in rur, not playtested. In Studio: wear one
+  from the locker and from the toast and see it on another client's head tag; a run that earns one (the toast back in
+  the lobby); buying a bundle in the lobby (its title owned at once); the cost of a few animated head tags on a phone.
+  A launch title (DAY ONE's kind, given by date) and titles for the leaderboards' champions are not made.
 - **MISSIONS** (UI.md, MISSIONS): not playtested. In Studio: finish a mission in a match (it pays, the notice stamps),
   back in the lobby (the counter holds the Gems back, opening MISSIONS replays and lands them), a second open (nothing
   replays), a new day (Deal), a profile saved with a mission waiting to be claimed (paid on load). The shared prize
@@ -125,4 +149,5 @@ One line each; the doc pointer has the rest.
   boundary`); close up, a fire's big deep-red squares may read as flat blocks (the nuke, the rocket): look there first.
   The ideas not yet filmed are listed in VFX.md 68.
 - **AFK milestones**: PlanAfk.md. **Events, modifiers and the upgrade pod**: PlanEvents.md. **Level road chests**:
-  PlanLevels.md. **Equipment content, bundles and free twins**: PlanEquipment.md section 12.
+  PlanLevels.md. **Equipment content, bundles and free twins**: PlanEquipment.md section 12. **The black market**
+  (the Spider Queen's six cocoons for shards, restocked every 30 minutes): PlanBlackMarket.md.

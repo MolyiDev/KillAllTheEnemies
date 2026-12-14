@@ -13,6 +13,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 
 local action = vide.action
+local changed = vide.changed
 local create = vide.create
 local source = vide.source
 local spring = vide.spring
@@ -240,6 +241,10 @@ function Hand.Track(onEnter: (() -> ())?): ({ [any]: any }, () -> boolean, () ->
 			if input.UserInputType ~= Enum.UserInputType.Touch then return end
 			leave()
 		end,
+		-- Switched off under a finger that moved on to the thumbstick (TouchPassController): no longer pressed.
+		changed("Active", function(isActive: boolean)
+			if not isActive then leave() end
+		end),
 	}
 
 	return events, isHovered, isPressed

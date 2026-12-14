@@ -4,6 +4,8 @@
 	pile.py, doom.py under Assets/models/Abilities). Never edited by hand: change a generator and run it again.
 
 	The Lich's models (ReplicatedStorage.Models.Lich) as numbers, for the code that moves their MeshParts itself.
+	The hand is the painted one, cut to 13 pieces: a bone that went rides the one before it as it rests, and
+	Reach and Smash are fitted again to the bones that are left (Assets/models/Abilities/SkeletonHand/pixel/hand_cut.py).
 	Studs in each model's own axes, which are its parts' at rest: every bone rests unturned, and a part's `Pivot`
 	attachment is its bone's pivot. A pose is one turn a bone, in the order of Bones, relative to its parent's:
 
@@ -22,95 +24,67 @@ local lichRigs = {
 		Bones = {
 			{ Name = "Root", Parent = 0, Pivot = Vector3.new(0, 0, 0) },
 			{ Name = "Forearm", Parent = 1, Pivot = Vector3.new(0, 0.9, -1) },
-			{ Name = "Chain1", Parent = 2, Pivot = Vector3.new(-1.915989, 9.529566, -0.254818) },
-			{ Name = "Chain2", Parent = 3, Pivot = Vector3.new(-1.974382, 8.415357, -0.352433) },
 			{ Name = "Hand", Parent = 2, Pivot = Vector3.new(0.599573, 12.340539, 0.002291) },
-			{ Name = "IndexA", Parent = 5, Pivot = Vector3.new(2.286113, 16.123356, -0.181521) },
-			{ Name = "IndexB", Parent = 6, Pivot = Vector3.new(2.808488, 18.003596, -0.687563) },
-			{ Name = "IndexC", Parent = 7, Pivot = Vector3.new(3.075763, 19.134339, 0.079019) },
-			{ Name = "MiddleA", Parent = 5, Pivot = Vector3.new(1.073027, 16.330347, -0.600883) },
-			{ Name = "MiddleB", Parent = 9, Pivot = Vector3.new(1.180189, 18.445653, -1.411943) },
-			{ Name = "MiddleC", Parent = 10, Pivot = Vector3.new(1.221842, 19.786833, -0.604566) },
-			{ Name = "RingA", Parent = 5, Pivot = Vector3.new(-0.168618, 16.001839, -0.469685) },
-			{ Name = "RingB", Parent = 12, Pivot = Vector3.new(-0.577215, 17.988927, -1.012391) },
-			{ Name = "RingC", Parent = 13, Pivot = Vector3.new(-0.786532, 19.095914, -0.099557) },
-			{ Name = "LittleA", Parent = 5, Pivot = Vector3.new(-1.366235, 15.557498, -0.034224) },
-			{ Name = "LittleB", Parent = 15, Pivot = Vector3.new(-2.118379, 17.102718, -0.143121) },
-			{ Name = "LittleC", Parent = 16, Pivot = Vector3.new(-2.411709, 17.767223, 0.798214) },
-			{ Name = "ThumbM", Parent = 5, Pivot = Vector3.new(3.012964, 13.093186, 0.279176) },
-			{ Name = "ThumbA", Parent = 18, Pivot = Vector3.new(4.404015, 14.256474, 0.645562) },
-			{ Name = "ThumbB", Parent = 19, Pivot = Vector3.new(5.438432, 15.285113, 1.518423) },
-			{ Name = "Shard", Parent = 5, Pivot = Vector3.new(0.554329, 14.571905, -1.56674) },
+			{ Name = "IndexB", Parent = 3, Pivot = Vector3.new(2.808488, 18.003596, -0.687563) },
+			{ Name = "IndexC", Parent = 4, Pivot = Vector3.new(3.075763, 19.134339, 0.079019) },
+			{ Name = "MiddleB", Parent = 3, Pivot = Vector3.new(1.180189, 18.445653, -1.411943) },
+			{ Name = "MiddleC", Parent = 6, Pivot = Vector3.new(1.221842, 19.786833, -0.604566) },
+			{ Name = "RingB", Parent = 3, Pivot = Vector3.new(-0.577215, 17.988927, -1.012391) },
+			{ Name = "RingC", Parent = 8, Pivot = Vector3.new(-0.786532, 19.095914, -0.099557) },
+			{ Name = "LittleB", Parent = 3, Pivot = Vector3.new(-2.118379, 17.102718, -0.143121) },
+			{ Name = "LittleC", Parent = 10, Pivot = Vector3.new(-2.411709, 17.767223, 0.798214) },
+			{ Name = "ThumbM", Parent = 3, Pivot = Vector3.new(3.012964, 13.093186, 0.279176) },
+			{ Name = "ThumbA", Parent = 12, Pivot = Vector3.new(4.404015, 14.256474, 0.645562) },
+			{ Name = "ThumbB", Parent = 13, Pivot = Vector3.new(5.438432, 15.285113, 1.518423) },
 		} :: { TBone },
 		Poses = {
 			Claw = {
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Root
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Forearm
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Chain1
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Chain2
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Hand
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- IndexA
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- IndexB
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- IndexC
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- MiddleA
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- MiddleB
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- MiddleC
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- RingA
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- RingB
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- RingC
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- LittleA
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- LittleB
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- LittleC
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- ThumbM
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- ThumbA
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- ThumbB
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Shard
 			},
 			Reach = {
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Root
 				CFrame.new(0, 0, 0, -0.0348663, 0.0015223, 0.0087212, 0.9993528), -- Forearm
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Chain1
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Chain2
 				CFrame.new(0, 0, 0, -0.1390711, -0.0008878, -0.0180629, 0.9901172), -- Hand
-				CFrame.new(0, 0, 0, 0.0173911, -0.0081199, -0.0339677, 0.9992386), -- IndexA
-				CFrame.new(0, 0, 0, -0.2822911, 0.0751018, -0.0123555, 0.9563048), -- IndexB
-				CFrame.new(0, 0, 0, -0.217195, 0.0577834, -0.0095063, 0.9743701), -- IndexC
-				CFrame.new(0, 0, 0, 0.0175379, -0.0022651, -0.0082466, 0.9998096), -- MiddleA
-				CFrame.new(0, 0, 0, -0.3416364, 0.0147015, -0.0067965, 0.9396926), -- MiddleB
-				CFrame.new(0, 0, 0, -0.2585287, 0.0111251, -0.0051432, 0.9659258), -- MiddleC
-				CFrame.new(0, 0, 0, -0.0000841, 0.0010647, 0.0086609, 0.9999619), -- RingA
-				CFrame.new(0, 0, 0, -0.335244, -0.0675553, 0.0050508, 0.9396926), -- RingB
-				CFrame.new(0, 0, 0, -0.2536913, -0.0511216, 0.0038221, 0.9659258), -- RingC
-				CFrame.new(0, 0, 0, -0.0149954, -0.0068424, 0.0353626, 0.9992386), -- LittleA
-				CFrame.new(0, 0, 0, -0.2928684, -0.1419261, 0.0089274, 0.9455186), -- LittleB
-				CFrame.new(0, 0, 0, -0.2176235, -0.1054619, 0.0066337, 0.9702957), -- LittleC
+				CFrame.new(0, 0, 0, -0.2346398, 0.0837009, -0.0910028, 0.9641871), -- IndexB
+				CFrame.new(0, 0, 0, -0.251068, 0.0308819, 0.021368, 0.9672407), -- IndexC
+				CFrame.new(0, 0, 0, -0.3015124, 0.0168311, -0.0265978, 0.9529426), -- MiddleB
+				CFrame.new(0, 0, 0, -0.2835192, 0.0034096, 0.0027198, 0.9589566), -- MiddleC
+				CFrame.new(0, 0, 0, -0.3336849, -0.0733886, 0.0253262, 0.9394823), -- RingB
+				CFrame.new(0, 0, 0, -0.2558071, -0.0412867, -0.003442, 0.9658397), -- RingC
+				CFrame.new(0, 0, 0, -0.3078808, -0.1917929, 0.0845179, 0.9280526), -- LittleB
+				CFrame.new(0, 0, 0, -0.2159776, -0.0549203, -0.0132561, 0.9747624), -- LittleC
 				CFrame.new(0, 0, 0, -0.0338789, 0.0837752, -0.1146876, 0.9892829), -- ThumbM
 				CFrame.new(0, 0, 0, -0.0826132, 0.1080616, -0.0294433, 0.9902681), -- ThumbA
 				CFrame.new(0, 0, 0, -0.0928595, 0.1214643, -0.0330951, 0.9876883), -- ThumbB
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Shard
 			},
 			Smash = {
 				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Root
 				CFrame.new(0, 0, 0, 0.3823192, -0.0166924, 0.0080623, 0.9238444), -- Forearm
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Chain1
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Chain2
 				CFrame.new(0, 0, 0, 0.4226202, 0.0086404, -0.0131877, 0.9061698), -- Hand
-				CFrame.new(0, 0, 0, 0.0339789, -0.0121301, -0.0245085, 0.9990484), -- IndexA
-				CFrame.new(0, 0, 0, -0.2661337, 0.0708033, -0.0116483, 0.9612617), -- IndexB
-				CFrame.new(0, 0, 0, -0.2007432, 0.0534065, -0.0087862, 0.9781476), -- IndexC
-				CFrame.new(0, 0, 0, 0.0349578, -0.0031647, -0.0078723, 0.9993528), -- MiddleA
-				CFrame.new(0, 0, 0, -0.3252029, 0.0139943, -0.0064696, 0.9455186), -- MiddleB
-				CFrame.new(0, 0, 0, -0.2416505, 0.0103988, -0.0048074, 0.9702957), -- MiddleC
-				CFrame.new(0, 0, 0, 0.0169918, 0.0046597, 0.0083834, 0.9998096), -- RingA
-				CFrame.new(0, 0, 0, -0.319118, -0.0643058, 0.0048078, 0.9455186), -- RingB
-				CFrame.new(0, 0, 0, -0.2371289, -0.0477841, 0.0035726, 0.9702957), -- RingC
-				CFrame.new(0, 0, 0, 0.0003215, 0.0009818, 0.0261566, 0.9996573), -- LittleA
-				CFrame.new(0, 0, 0, -0.2779796, -0.1347109, 0.0084735, 0.9510565), -- LittleB
-				CFrame.new(0, 0, 0, -0.2176235, -0.1054619, 0.0066337, 0.9702957), -- LittleC
+				CFrame.new(0, 0, 0, -0.183748, 0.0643294, -0.0678864, 0.9785141), -- IndexB
+				CFrame.new(0, 0, 0, -0.254151, 0.0417052, 0.0126189, 0.9661826), -- IndexC
+				CFrame.new(0, 0, 0, -0.2461487, 0.0143001, -0.0252458, 0.9687977), -- MiddleB
+				CFrame.new(0, 0, 0, -0.2901539, 0.0040385, 0.0023366, 0.9569686), -- MiddleC
+				CFrame.new(0, 0, 0, -0.2792843, -0.0622517, 0.024284, 0.9578806), -- RingB
+				CFrame.new(0, 0, 0, -0.2630588, -0.043106, -0.0032102, 0.963811), -- RingC
+				CFrame.new(0, 0, 0, -0.2638005, -0.1591102, 0.0638802, 0.9492168), -- LittleB
+				CFrame.new(0, 0, 0, -0.2324621, -0.0759486, -0.0074192, 0.9696072), -- LittleC
 				CFrame.new(0, 0, 0, -0.0407959, 0.087437, -0.0807843, 0.9920506), -- ThumbM
 				CFrame.new(0, 0, 0, -0.0723416, 0.094626, -0.0257826, 0.9925462), -- ThumbA
 				CFrame.new(0, 0, 0, -0.0826132, 0.1080616, -0.0294433, 0.9902681), -- ThumbB
-				CFrame.new(0, 0, 0, 0, 0, 0, 1), -- Shard
 			},
 		},
 		-- The elbow's end (the Forearm's pivot): every pose leans about it, and the footprints below are about it.

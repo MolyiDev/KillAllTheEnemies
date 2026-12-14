@@ -1,0 +1,95 @@
+PROF wave_after frames 240 mean 4.24 median 4.21 p90 4.73 p99 5.20 max 5.42
+PROF wave_after self 0.423 incl 0.486 n 5.0  RBX Main|Prepare2dWindow
+PROF wave_after self 0.416 incl 0.416 n 1.2  RBX Worker A|queryOcclusion
+PROF wave_after self 0.400 incl 0.530 n 46.1  RBX Main|Script_Client
+PROF wave_after self 0.364 incl 0.698 n 1.0  RBX Main|Prepare
+PROF wave_after self 0.235 incl 0.235 n 1.1  RBX Worker B|queryOcclusion
+PROF wave_after self 0.177 incl 0.195 n 6.0  RBX Main|fillGuiVertices
+PROF wave_after self 0.159 incl 0.465 n 19.4  RBX Worker E|Thread (FG)
+PROF wave_after self 0.159 incl 0.159 n 1.0  RBX Main|queuePresent
+PROF wave_after self 0.150 incl 0.150 n 3.0  RBX Worker A|Apply Joint Transforms
+PROF wave_after self 0.148 incl 0.148 n 1.0  RBX Worker E|queryOcclusion
+PROF wave_after self 0.145 incl 0.152 n 1.0  RBX Main|updateParticles
+PROF wave_after self 0.110 incl 0.111 n 5.0  RBX Main|Scene2D
+PROF wave_after self 0.106 incl 0.106 n 3.5  RBX Worker B|Apply Joint Transforms
+PROF wave_after self 0.100 incl 0.100 n 3.0  RBX Main|Fill tiled casters
+PROF wave_after self 0.100 incl 0.102 n 1.0  RBX Main|updateRenderQueue
+PROF wave_after self 0.096 incl 0.535 n 22.8  RBX Worker D|Thread (FG)
+PROF wave_after self 0.093 incl 0.093 n 36.0  RBX Main|uploadBufferData
+PROF wave_after self 0.091 incl 0.091 n 1.0  RBX Worker C|queryOcclusion
+PROF wave_after self 0.084 incl 0.084 n 3.9  RBX Main|VisibleQuery
+PROF wave_after self 0.082 incl 0.082 n 1.0  RBX Main|FrameCheck
+PROF wave_after self 0.081 incl 0.081 n 0.8  RBX Worker A|MpDataUpdate
+PROF wave_after self 0.068 incl 0.644 n 21.2  RBX Worker C|Thread (FG)
+PROF wave_after self 0.065 incl 0.065 n 2.6  RBX Worker D|Apply Joint Transforms
+PROF wave_after self 0.065 incl 0.082 n 6.8  RBX Worker A|task()
+PROF wave_after self 0.065 incl 0.065 n 1.0  RBX Worker D|queryOcclusion
+PROF wave_after self 0.065 incl 0.093 n 6.4  RBX Worker B|task()
+PROF wave_after self 0.063 incl 0.063 n 114.0  RBX Main|TextRender::render
+PROF wave_after self 0.062 incl 0.063 n 127.0  RBX Main|$newindex
+PROF wave_after self 0.058 incl 0.058 n 17.8  RBX Main|task()
+PROF wave_after self 0.056 incl 0.056 n 2.9  RBX Worker C|Apply Joint Transforms
+PROF wave_after self 0.056 incl 0.875 n 27.7  RBX Worker B|Thread (FG)
+PROF wave_after self 0.053 incl 0.053 n 1.0  RBX Main|StandardAdorns
+PROF wave_after self 0.050 incl 0.081 n 6.1  RBX Worker D|task()
+PROF wave_after self 0.050 incl 0.050 n 0.8 HttpClient|WsClient::workerThreadProcess
+PROF wave_after self 0.049 incl 0.067 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF wave_after self 0.049 incl 0.083 n 1.0  RBX Main|Id_Opaque
+PROF wave_after self 0.048 incl 0.048 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF wave_after self 0.047 incl 0.048 n 2.0  RBX Main|Id_Transparent
+PROF wave_after self 0.046 incl 0.046 n 34.1  RBX Main|$namecall
+PROF wave_after self 0.046 incl 0.057 n 1.5  RBX Worker A|RunService.Heartbeat
+PROF wave_after self 0.045 incl 0.114 n 3.8  RBX Worker A|deferredThreads
+PROF wave_after self 0.044 incl 0.173 n 11.9  RBX Worker F|Thread (FG)
+PROF wave_after self 0.044 incl 0.044 n 1.0  RBX Main|updateInvalidParts
+PROF wave_after self 0.042 incl 0.042 n 0.3  RBX Worker F|queryOcclusion
+PROF wave_after self 0.042 incl 0.527 n 4.0  RBX Main|deferredThreads
+PROF wave_after incl 4.160 self 0.017 n 1.3  RBX Main|$Event
+PROF wave_after incl 1.903 self 0.029 n 1.0  RBX Main|Perform
+PROF wave_after incl 1.446 self 0.009 n 1.0  RBX Main|PrepareBound
+PROF wave_after incl 1.379 self 0.036 n 26.6  RBX Worker A|Thread (FG)
+PROF wave_after incl 1.226 self 0.032 n 6.0  RBX Main|Scene
+PROF wave_after incl 0.875 self 0.056 n 27.7  RBX Worker B|Thread (FG)
+PROF wave_after incl 0.769 self 0.006 n 2.0  RBX Main|PreRender
+PROF wave_after incl 0.723 self 0.032 n 54.7  RBX Worker A|TS::JobStep
+PROF wave_after incl 0.698 self 0.364 n 1.0  RBX Main|Prepare
+PROF wave_after incl 0.668 self 0.005 n 7.0  RBX Worker A|TS::ArbiterStep
+PROF wave_after incl 0.644 self 0.068 n 21.2  RBX Worker C|Thread (FG)
+PROF wave_after incl 0.535 self 0.096 n 22.8  RBX Worker D|Thread (FG)
+PROF wave_after incl 0.530 self 0.400 n 46.1  RBX Main|Script_Client
+PROF wave_after incl 0.530 self 0.012 n 1.0  RBX Main|PrepareStandalone
+PROF wave_after incl 0.527 self 0.042 n 4.0  RBX Main|deferredThreads
+PROF wave_after incl 0.486 self 0.423 n 5.0  RBX Main|Prepare2dWindow
+PROF wave_after incl 0.465 self 0.159 n 19.4  RBX Worker E|Thread (FG)
+PROF wave_after incl 0.449 self 0.001 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF wave_after incl 0.426 self 0.024 n 60.9  RBX Worker B|TS::JobStep
+PROF wave_after incl 0.426 self 0.000 n 1.2  RBX Worker A|CullJob
+PROF wave_after incl 0.422 self 0.007 n 1.2  RBX Worker A|VisibleQuery
+PROF wave_after incl 0.416 self 0.416 n 1.2  RBX Worker A|queryOcclusion
+PROF wave_after incl 0.391 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF wave_after incl 0.387 self 0.017 n 43.2  RBX Worker C|TS::JobStep
+PROF wave_after incl 0.370 self 0.006 n 6.2  RBX Worker B|TS::ArbiterStep
+PROF wave_after incl 0.369 self 0.004 n 3.9  RBX Worker C|TS::ArbiterStep
+PROF wave_after incl 0.335 self 0.020 n 1.0  RBX Main|RenderView
+PROF wave_after incl 0.289 self 0.034 n 1.0  RBX Main|Present
+PROF wave_after incl 0.288 self 0.003 n 1.0  RBX Main|UpdateView
+PROF wave_after incl 0.283 self 0.011 n 27.2  RBX Worker D|TS::JobStep
+PROF wave_after incl 0.272 self 0.004 n 1.0  RBX Main|drawFrustums
+PROF wave_after incl 0.255 self 0.002 n 5.2  RBX Worker D|TS::ArbiterStep
+PROF wave_after incl 0.248 self 0.000 n 1.1  RBX Worker B|CullJob
+PROF wave_after incl 0.243 self 0.008 n 1.1  RBX Worker B|VisibleQuery
+PROF wave_after incl 0.235 self 0.003 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF wave_after incl 0.235 self 0.235 n 1.1  RBX Worker B|queryOcclusion
+PROF wave_after incl 0.224 self 0.007 n 2.1  RBX Worker A|RenderJob(PostRender;Game)
+PROF wave_after incl 0.206 self 0.001 n 1.6  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF wave_after incl 0.205 self 0.002 n 1.6  RBX Worker A|Heartbeat
+PROF wave_after incl 0.195 self 0.177 n 6.0  RBX Main|fillGuiVertices
+PROF wave_after incl 0.183 self 0.024 n 1.0  RBX Main|DefaultPass
+PROF wave_after incl 0.173 self 0.044 n 11.9  RBX Worker F|Thread (FG)
+PROF wave_after incl 0.170 self 0.001 n 8.0  RBX Main|waitOnGpu
+PROF wave_after incl 0.159 self 0.159 n 1.0  RBX Main|queuePresent
+PROF wave_after incl 0.152 self 0.145 n 1.0  RBX Main|updateParticles
+PROF wave_after frames 240 mean 4.24 median 4.21 p90 4.73 p99 5.20 max 5.42
+PROF wave_after DONE true nil
+REB wave_afterr frames 212 rebuildFrames 0 rebuildMs 0.0
+REB wave_afterr DONE true nil

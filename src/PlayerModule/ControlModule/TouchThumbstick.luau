@@ -76,6 +76,26 @@ function TouchThumbstick:OnInputEnded()
 	self.thumbstickFrame.Position = self.screenPos
 	self.moveTouchObject = nil
 end
+-- Kill All The Monsters: takes a touch the GUI processed (one that landed on a button, which the frame's InputBegan
+-- below never sees) once it has moved, the stick recentred where it landed. False when the stick is off, busy, or the
+-- touch landed outside it. onTouchMovedConn and onTouchEndedConn read every touch, so they carry it from here.
+function TouchThumbstick:TakeTouch(inputObject: InputObject, startPosition: Vector3): boolean
+	if not self.enabled or self.moveTouchObject then return false end
+	local corner = self.thumbstickFrame.AbsolutePosition
+	local far = corner + self.thumbstickFrame.AbsoluteSize
+	if startPosition.X < corner.X or startPosition.Y < corner.Y then return false end
+	if startPosition.X > far.X or startPosition.Y > far.Y then return false end
+
+	self.moveTouchObject = inputObject
+	self.thumbstickFrame.Position = UDim2.new(
+		0,
+		startPosition.X - self.thumbstickFrame.Size.X.Offset / 2,
+		0,
+		startPosition.Y - self.thumbstickFrame.Size.Y.Offset / 2
+	)
+
+	return true
+end
 function TouchThumbstick:Create(parentFrame)
 	if self.thumbstickFrame then
 		self.thumbstickFrame:Destroy()

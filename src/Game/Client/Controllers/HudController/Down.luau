@@ -638,13 +638,14 @@ end
 
 -- ============================== Spectating ==============================
 
--- An arrow either side of the card: his violet slab and the arrow picture. Pressed only by hand: no key steps through
--- the squad.
+-- An arrow either side of the card: his violet slab and the arrow picture, only while there is another squadmate to
+-- step to. Pressed only by hand: no key steps through the squad.
 local function arrowButton(
 	actions: Types.TActions,
 	isLeft: boolean,
 	dealt: () -> number,
-	isLive: () -> boolean
+	isLive: () -> boolean,
+	hasChoice: () -> boolean
 ): TextButton
 	local hand = Hand.React("Operate")
 	local size = Layout.ARROW_SIZE
@@ -658,6 +659,8 @@ local function arrowButton(
 		Size = UDim2.fromOffset(size, size),
 		BackgroundTransparency = 1,
 		Interactable = isLive,
+		-- Hidden, it takes no press either.
+		Visible = hasChoice,
 		Activated = function()
 			hand.Commit()
 			actions.Spectate(step)
@@ -698,6 +701,9 @@ local function spectateCard(state: Types.THudState, actions: Types.TActions): Fr
 	end)
 	local isUp = derive(function(): boolean
 		return state.IsDown() and not down.IsRebuilding() and down.Watched() ~= ""
+	end)
+	local hasChoice = derive(function(): boolean
+		return down.Mates() > 1
 	end)
 	-- In once the camera has lifted off the body (or as a squadmate first stands to be watched), out as it goes.
 	local shown = Hand.Spring(function()
@@ -823,8 +829,8 @@ local function spectateCard(state: Types.THudState, actions: Types.TActions): Fr
 				}),
 				flash(cardFlash, 9),
 			}),
-			arrowButton(actions, true, leftDealt, isUp),
-			arrowButton(actions, false, rightDealt, isUp),
+			arrowButton(actions, true, leftDealt, isUp, hasChoice),
+			arrowButton(actions, false, rightDealt, isUp, hasChoice),
 		}),
 	})
 end

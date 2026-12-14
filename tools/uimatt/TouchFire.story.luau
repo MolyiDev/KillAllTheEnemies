@@ -39,6 +39,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = RENDERED .. "Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = RENDERED .. "Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = RENDERED .. "Pictures18.png",
+	[Icons.Pictures.Shard.Image] = RENDERED .. "Pictures19.png",
 }
 local MOMENT_AT = 0.2
 -- The phone the story stands for, in its own px, and its jump button (TouchJump, a short side of 500 or less).

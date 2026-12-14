@@ -1,0 +1,303 @@
+PROF ue_stand frames 180 mean 5.38 median 5.31 p90 6.09 p99 6.59 max 6.62
+PROF ue_stand self 0.459 incl 0.603 n 48.4  RBX Main|Script_Client
+PROF ue_stand self 0.441 incl 0.508 n 5.0  RBX Main|Prepare2dWindow
+PROF ue_stand self 0.402 incl 0.446 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF ue_stand self 0.370 incl 1.077 n 1.0  RBX Main|Prepare
+PROF ue_stand self 0.360 incl 0.418 n 6.0  RBX Main|fillGuiVertices
+PROF ue_stand self 0.251 incl 0.264 n 2.0  RBX Main|Script_UiClock
+PROF ue_stand self 0.163 incl 0.163 n 1.0  RBX Main|queuePresent
+PROF ue_stand self 0.162 incl 0.163 n 2.0  RBX Main|UI
+PROF ue_stand self 0.147 incl 0.151 n 1.0  RBX Main|updateRenderQueue
+PROF ue_stand self 0.133 incl 0.133 n 1.0  RBX Worker A|queryOcclusion
+PROF ue_stand self 0.128 incl 0.140 n 5.4  RBX Worker B|task()
+PROF ue_stand self 0.127 incl 0.145 n 5.7  RBX Worker A|task()
+PROF ue_stand self 0.120 incl 0.163 n 4.9  RBX Worker D|task()
+PROF ue_stand self 0.116 incl 0.117 n 5.0  RBX Main|Scene2D
+PROF ue_stand self 0.115 incl 0.115 n 1.3  RBX Worker B|queryOcclusion
+PROF ue_stand self 0.100 incl 0.105 n 4.0  RBX Worker E|task()
+PROF ue_stand self 0.098 incl 0.099 n 149.0  RBX Main|$newindex
+PROF ue_stand self 0.097 incl 0.097 n 163.3  RBX Main|TextRender::render
+PROF ue_stand self 0.095 incl 0.095 n 3.0  RBX Main|Fill tiled casters
+PROF ue_stand self 0.085 incl 0.181 n 2.0  RBX Main|Layout
+PROF ue_stand self 0.084 incl 0.087 n 2.6  RBX Worker F|task()
+PROF ue_stand self 0.070 incl 0.070 n 1.5  RBX Worker C|queryOcclusion
+PROF ue_stand self 0.069 incl 0.070 n 1.9  RBX Worker G|task()
+PROF ue_stand self 0.068 incl 0.081 n 1.0  RBX Main|Id_Opaque
+PROF ue_stand self 0.068 incl 0.068 n 0.1  RBX Worker C|EnemiesUpdate
+PROF ue_stand self 0.067 incl 0.067 n 0.8  RBX Worker A|MpDataUpdate
+PROF ue_stand self 0.064 incl 0.174 n 7.7  RBX Worker A|Script_Client
+PROF ue_stand self 0.063 incl 0.063 n 17.3  RBX Main|task()
+PROF ue_stand self 0.063 incl 0.077 n 0.4  RBX Worker A|EnemiesRender
+PROF ue_stand self 0.061 incl 0.061 n 1.3  RBX Worker H|task()
+PROF ue_stand self 0.061 incl 0.081 n 6.2  RBX Worker C|task()
+PROF ue_stand self 0.059 incl 0.059 n 1.0  RBX Main|FrameCheck
+PROF ue_stand self 0.057 incl 0.057 n 169.6  RBX Main|Process GuiEffect
+PROF ue_stand self 0.055 incl 0.055 n 4.0  RBX Main|VisibleQuery
+PROF ue_stand self 0.054 incl 0.074 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF ue_stand self 0.054 incl 0.054 n 1.0  RBX Main|StandardAdorns
+PROF ue_stand self 0.053 incl 0.053 n 1.2  RBX Worker I|task()
+PROF ue_stand self 0.052 incl 0.289 n 4.2  RBX Worker A|deferredThreads
+PROF ue_stand self 0.048 incl 0.048 n 29.3  RBX Main|uploadBufferData
+PROF ue_stand self 0.048 incl 0.061 n 1.6  RBX Worker A|RunService.Heartbeat
+PROF ue_stand self 0.047 incl 0.047 n 0.9  RBX Worker D|queryOcclusion
+PROF ue_stand self 0.047 incl 0.934 n 4.0  RBX Main|deferredThreads
+PROF ue_stand self 0.045 incl 0.252 n 5.3  RBX Worker C|deferredThreads
+PROF ue_stand self 0.045 incl 0.760 n 22.1  RBX Worker C|Thread (FG)
+PROF ue_stand self 0.044 incl 0.044 n 181.2  RBX Main|$index
+PROF ue_stand self 0.043 incl 0.043 n 1.2  RBX Worker J|task()
+PROF ue_stand self 0.043 incl 0.043 n 0.8  RBX Worker D|GC
+PROF ue_stand self 0.042 incl 0.279 n 1.0  RBX Main|Present
+PROF ue_stand self 0.042 incl 0.042 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF ue_stand self 0.042 incl 0.044 n 1.3  RBX Worker A|updateFmod
+PROF ue_stand self 0.042 incl 0.050 n 2.0  RBX Main|Layout Viewport
+PROF ue_stand self 0.041 incl 0.061 n 9.5  RBX Worker A|Script_SchedulerHostConfig.default
+PROF ue_stand self 0.039 incl 0.039 n 1.0  RBX Main|sleep
+PROF ue_stand self 0.037 incl 0.037 n 0.6  RBX Worker E|queryOcclusion
+PROF ue_stand self 0.037 incl 0.037 n 0.8  RBX Worker A|ThreadLoop
+PROF ue_stand self 0.037 incl 1.152 n 6.0  RBX Main|Scene
+PROF ue_stand self 0.036 incl 0.036 n 117.6  RBX Worker A|$newindex
+PROF ue_stand self 0.036 incl 1.005 n 55.2  RBX Worker A|TS::JobStep
+PROF ue_stand self 0.036 incl 0.570 n 21.1  RBX Worker D|Thread (FG)
+PROF ue_stand self 0.036 incl 0.036 n 1.2  RBX Worker K|task()
+PROF ue_stand self 0.034 incl 0.772 n 23.9  RBX Worker B|Thread (FG)
+PROF ue_stand self 0.033 incl 0.034 n 31.8  RBX Worker A|Sched
+PROF ue_stand self 0.033 incl 0.300 n 15.5  RBX Worker E|Thread (FG)
+PROF ue_stand self 0.033 incl 0.033 n 6.9 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF ue_stand self 0.032 incl 0.063 n 57.9  RBX Main|$namecall
+PROF ue_stand self 0.032 incl 0.040 n 1.0  RBX Worker C|updateFmod
+PROF ue_stand self 0.031 incl 0.031 n 0.9  RBX Worker F|lightingUpdateChunkGlobal
+PROF ue_stand self 0.031 incl 0.032 n 30.0  RBX Worker B|Sched
+PROF ue_stand self 0.031 incl 0.031 n 6.5  RBX Main|updateFrustumRenderQueue
+PROF ue_stand self 0.031 incl 0.031 n 1.0  RBX Main|HbaoRenderCompute
+PROF ue_stand self 0.030 incl 0.032 n 0.8  RBX Worker A|perfdata_v2
+PROF ue_stand self 0.030 incl 0.037 n 1.0  RBX Main|updateParticles
+PROF ue_stand self 0.029 incl 0.029 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF ue_stand self 0.028 incl 0.075 n 3.5  RBX Worker B|Script_Client
+PROF ue_stand self 0.028 incl 0.028 n 2.0  RBX Main|Post-Layout Event Dispatch
+PROF ue_stand self 0.028 incl 0.028 n 1.0  RBX Worker L|task()
+PROF ue_stand self 0.028 incl 0.028 n 0.8  RBX Worker G|lightingUpdateChunkGlobal
+PROF ue_stand self 0.028 incl 0.028 n 5.2  RBX Main|RaycastBroadphase
+PROF ue_stand self 0.027 incl 0.027 n 1.5  RBX Worker A|updateBones
+PROF ue_stand self 0.026 incl 0.036 n 0.8  RBX Worker B|RunService.Heartbeat
+PROF ue_stand self 0.026 incl 0.032 n 0.2  RBX Worker B|EnemiesRender
+PROF ue_stand self 0.025 incl 0.548 n 57.7  RBX Worker B|TS::JobStep
+PROF ue_stand self 0.025 incl 0.209 n 2.0  RBX Main|UpdateUILayouts
+PROF ue_stand self 0.024 incl 0.024 n 0.8  RBX Worker A|CPUFreq
+PROF ue_stand self 0.024 incl 0.025 n 23.7  RBX Worker C|Sched
+PROF ue_stand self 0.024 incl 0.068 n 1.0  RBX Main|Script_CameraModule
+PROF ue_stand self 0.024 incl 0.025 n 1.1  RBX Worker C|RunService.Heartbeat
+PROF ue_stand self 0.023 incl 0.033 n 4.9  RBX Worker B|Script_SchedulerHostConfig.default
+PROF ue_stand self 0.023 incl 0.024 n 0.8  RBX Worker D|updateFmod
+PROF ue_stand self 0.023 incl 1.231 n 24.4  RBX Worker A|Thread (FG)
+PROF ue_stand self 0.023 incl 0.023 n 0.6  RBX Worker A|HumanoidParallelManager::stepAll::syncQueue
+PROF ue_stand self 0.023 incl 0.026 n 20.3  RBX Worker D|Sched
+PROF ue_stand self 0.023 incl 0.032 n 2.0  RBX Main|ProcessInput
+PROF ue_stand self 0.023 incl 0.080 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF ue_stand self 0.022 incl 0.022 n 2.0  RBX Main|RenderSteppedInternal
+PROF ue_stand self 0.022 incl 0.022 n 0.3 FMOD mixer thread|FMOD::Output::mix
+PROF ue_stand self 0.022 incl 0.130 n 2.2  RBX Worker B|deferredThreads
+PROF ue_stand self 0.022 incl 0.176 n 1.0  RBX Main|DefaultPass
+PROF ue_stand self 0.021 incl 0.021 n 0.2  RBX Worker B|MpDataUpdate
+PROF ue_stand self 0.021 incl 0.021 n 33.2  RBX Worker A|Script_RobloxReactProfiling
+PROF ue_stand self 0.021 incl 0.022 n 19.0  RBX Worker E|Sched
+PROF ue_stand self 0.021 incl 0.023 n 0.7  RBX Worker B|updateFmod
+PROF ue_stand self 0.021 incl 0.021 n 0.9  RBX Worker M|task()
+PROF ue_stand self 0.021 incl 0.026 n 0.1  RBX Worker D|EnemiesRender
+PROF ue_stand self 0.020 incl 0.020 n 2.0  RBX Main|RunService.PreRender
+PROF ue_stand self 0.020 incl 0.020 n 3.5  RBX Worker A|Apply Joint Transforms
+PROF ue_stand self 0.020 incl 0.020 n 1.0  RBX Main|updateEffectBoundings
+PROF ue_stand self 0.019 incl 0.058 n 2.5  RBX Worker D|Script_Client
+PROF ue_stand self 0.019 incl 0.041 n 4.3  RBX Main|ShadowMap::Id_Opaque
+PROF ue_stand self 0.018 incl 0.028 n 4.0  RBX Main|lightingUploadChunk
+PROF ue_stand self 0.018 incl 0.018 n 89.5  RBX Worker A|$index
+PROF ue_stand self 0.018 incl 5.282 n 1.4  RBX Main|$Event
+PROF ue_stand self 0.018 incl 0.111 n 2.0  RBX Main|depthPass
+PROF ue_stand self 0.017 incl 0.576 n 43.5  RBX Worker C|TS::JobStep
+PROF ue_stand self 0.017 incl 0.017 n 3.3  RBX Worker C|Apply Joint Transforms
+PROF ue_stand self 0.017 incl 0.018 n 1.0  RBX Main|EphemeralCounter::send
+PROF ue_stand self 0.017 incl 0.017 n 11.2  RBX Worker C|Spawn (FG)
+PROF ue_stand self 0.017 incl 0.017 n 11.8  RBX Worker B|Spawn (FG)
+PROF ue_stand self 0.017 incl 0.017 n 53.0  RBX Worker B|$newindex
+PROF ue_stand self 0.017 incl 0.017 n 1.0  RBX Main|Id_Transparent
+PROF ue_stand self 0.016 incl 2.034 n 1.0  RBX Main|Perform
+PROF ue_stand self 0.016 incl 0.016 n 2.9  RBX Worker B|Apply Joint Transforms
+PROF ue_stand self 0.016 incl 0.016 n 0.8  RBX Worker A|sessionTracking_v2
+PROF ue_stand self 0.016 incl 0.058 n 0.8  RBX Worker D|Sound
+PROF ue_stand self 0.016 incl 0.016 n 9.5  RBX Worker D|Spawn (FG)
+PROF ue_stand self 0.016 incl 0.016 n 0.4  RBX Worker H|lightingUpdateChunkGlobal
+PROF ue_stand self 0.016 incl 0.016 n 13.2  RBX Worker F|Sched
+PROF ue_stand self 0.016 incl 0.017 n 2.0  RBX Main|RunService.RenderStepped
+PROF ue_stand self 0.016 incl 0.016 n 0.8  RBX Worker B|updateBones
+PROF ue_stand self 0.015 incl 0.104 n 2.3  RBX Worker D|deferredThreads
+PROF ue_stand self 0.015 incl 0.016 n 0.3  RBX Main|UI Task Run
+PROF ue_stand self 0.015 incl 0.015 n 11.8  RBX Worker A|Spawn (FG)
+PROF ue_stand self 0.015 incl 0.015 n 0.8  RBX Worker N|task()
+PROF ue_stand self 0.015 incl 0.015 n 0.4  RBX Worker D|lightingUpdateChunkGlobal
+PROF ue_stand self 0.014 incl 0.014 n 0.4  RBX Worker A|lightingUpdateChunkGlobal
+PROF ue_stand self 0.014 incl 0.014 n 5.1  RBX Main|UIQuadTree::processUpdateList
+PROF ue_stand self 0.014 incl 0.014 n 9.0  RBX Main|sortObjects
+PROF ue_stand self 0.013 incl 0.013 n 1.0  RBX Main|updateInvalidParts
+PROF ue_stand self 0.013 incl 0.013 n 12.3  RBX Main|hb_shape
+PROF ue_stand self 0.013 incl 0.013 n 1.1  RBX Worker C|updateBones
+PROF ue_stand self 0.013 incl 0.013 n 0.1  RBX Worker F|queryOcclusion
+PROF ue_stand self 0.013 incl 0.013 n 2.0  RBX Main|horizontalBlur
+PROF ue_stand self 0.013 incl 0.013 n 1.0  RBX Worker A|Data Senders
+PROF ue_stand self 0.013 incl 0.013 n 31.3  RBX Worker D|$newindex
+PROF ue_stand self 0.012 incl 0.450 n 28.6  RBX Worker D|TS::JobStep
+PROF ue_stand self 0.012 incl 0.554 n 1.0  RBX Main|PrepareStandalone
+PROF ue_stand self 0.012 incl 0.012 n 6.7  RBX Worker E|Spawn (FG)
+PROF ue_stand self 0.012 incl 0.012 n 0.3  RBX Worker B|lightingUpdateChunkGlobal
+PROF ue_stand self 0.012 incl 0.012 n 9.1  RBX Worker G|Sched
+PROF ue_stand self 0.012 incl 0.012 n 0.5 FMOD stream thread|FMOD::updateStreams
+PROF ue_stand incl 5.282 self 0.018 n 1.4  RBX Main|$Event
+PROF ue_stand incl 2.419 self 0.009 n 1.0  RBX Main|PrepareBound
+PROF ue_stand incl 2.034 self 0.016 n 1.0  RBX Main|Perform
+PROF ue_stand incl 1.364 self 0.006 n 2.0  RBX Main|PreRender
+PROF ue_stand incl 1.231 self 0.023 n 24.4  RBX Worker A|Thread (FG)
+PROF ue_stand incl 1.152 self 0.037 n 6.0  RBX Main|Scene
+PROF ue_stand incl 1.077 self 0.370 n 1.0  RBX Main|Prepare
+PROF ue_stand incl 1.005 self 0.036 n 55.2  RBX Worker A|TS::JobStep
+PROF ue_stand incl 0.934 self 0.047 n 4.0  RBX Main|deferredThreads
+PROF ue_stand incl 0.896 self 0.006 n 7.4  RBX Worker A|TS::ArbiterStep
+PROF ue_stand incl 0.772 self 0.034 n 23.9  RBX Worker B|Thread (FG)
+PROF ue_stand incl 0.760 self 0.045 n 22.1  RBX Worker C|Thread (FG)
+PROF ue_stand incl 0.603 self 0.459 n 48.4  RBX Main|Script_Client
+PROF ue_stand incl 0.576 self 0.017 n 43.5  RBX Worker C|TS::JobStep
+PROF ue_stand incl 0.570 self 0.036 n 21.1  RBX Worker D|Thread (FG)
+PROF ue_stand incl 0.554 self 0.012 n 1.0  RBX Main|PrepareStandalone
+PROF ue_stand incl 0.548 self 0.025 n 57.7  RBX Worker B|TS::JobStep
+PROF ue_stand incl 0.542 self 0.004 n 4.1  RBX Worker C|TS::ArbiterStep
+PROF ue_stand incl 0.508 self 0.441 n 5.0  RBX Main|Prepare2dWindow
+PROF ue_stand incl 0.473 self 0.000 n 1.0  RBX Main|Pass2d
+PROF ue_stand incl 0.450 self 0.012 n 28.6  RBX Worker D|TS::JobStep
+PROF ue_stand incl 0.446 self 0.402 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF ue_stand incl 0.440 self 0.006 n 5.1  RBX Worker B|TS::ArbiterStep
+PROF ue_stand incl 0.420 self 0.003 n 5.3  RBX Worker D|TS::ArbiterStep
+PROF ue_stand incl 0.418 self 0.360 n 6.0  RBX Main|fillGuiVertices
+PROF ue_stand incl 0.404 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF ue_stand incl 0.369 self 0.008 n 1.0  RBX Main|RenderView
+PROF ue_stand incl 0.313 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF ue_stand incl 0.305 self 0.000 n 5.2  RBX Worker A|Simulation(Simulation;Game)
+PROF ue_stand incl 0.304 self 0.003 n 5.2  RBX Worker A|Simulation
+PROF ue_stand incl 0.300 self 0.033 n 15.5  RBX Worker E|Thread (FG)
+PROF ue_stand incl 0.289 self 0.052 n 4.2  RBX Worker A|deferredThreads
+PROF ue_stand incl 0.279 self 0.042 n 1.0  RBX Main|Present
+PROF ue_stand incl 0.264 self 0.251 n 2.0  RBX Main|Script_UiClock
+PROF ue_stand incl 0.252 self 0.045 n 5.3  RBX Worker C|deferredThreads
+PROF ue_stand incl 0.239 self 0.001 n 1.2  RBX Worker C|Heartbeat(Heartbeat;Game)
+PROF ue_stand incl 0.238 self 0.002 n 1.2  RBX Worker C|Heartbeat
+PROF ue_stand incl 0.226 self 0.001 n 0.6  RBX Worker A|gameStepped
+PROF ue_stand incl 0.222 self 0.001 n 1.6  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF ue_stand incl 0.221 self 0.002 n 1.6  RBX Worker A|Heartbeat
+PROF ue_stand incl 0.219 self 0.000 n 4.1  RBX Worker D|Simulation(Simulation;Game)
+PROF ue_stand incl 0.219 self 0.002 n 4.1  RBX Worker D|Simulation
+PROF ue_stand incl 0.215 self 0.003 n 1.0  RBX Main|UpdateView
+PROF ue_stand incl 0.212 self 0.003 n 10.7  RBX Worker E|TS::JobStep
+PROF ue_stand incl 0.209 self 0.025 n 2.0  RBX Main|UpdateUILayouts
+PROF ue_stand incl 0.204 self 0.008 n 2.0  RBX Worker A|RenderJob(PostRender;Game)
+PROF ue_stand incl 0.197 self 0.004 n 1.0  RBX Main|drawFrustums
+PROF ue_stand incl 0.187 self 0.010 n 10.4  RBX Worker F|Thread (FG)
+PROF ue_stand incl 0.183 self 0.003 n 1.6  RBX Worker D|gameStepped
+PROF ue_stand incl 0.181 self 0.085 n 2.0  RBX Main|Layout
+PROF ue_stand incl 0.176 self 0.022 n 1.0  RBX Main|DefaultPass
+PROF ue_stand incl 0.175 self 0.001 n 8.0  RBX Main|waitOnGpu
+PROF ue_stand incl 0.174 self 0.064 n 7.7  RBX Worker A|Script_Client
+PROF ue_stand incl 0.166 self 0.003 n 8.3  RBX Worker D|process
+PROF ue_stand incl 0.163 self 0.163 n 1.0  RBX Main|queuePresent
+PROF ue_stand incl 0.163 self 0.120 n 4.9  RBX Worker D|task()
+PROF ue_stand incl 0.163 self 0.162 n 2.0  RBX Main|UI
+PROF ue_stand incl 0.161 self 0.003 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF ue_stand incl 0.152 self 0.000 n 3.9  RBX Worker B|Simulation(Simulation;Game)
+PROF ue_stand incl 0.152 self 0.002 n 3.9  RBX Worker B|Simulation
+PROF ue_stand incl 0.151 self 0.001 n 6.2  RBX Worker F|TS::JobStep
+PROF ue_stand incl 0.151 self 0.147 n 1.0  RBX Main|updateRenderQueue
+PROF ue_stand incl 0.148 self 0.000 n 3.8  RBX Worker C|Simulation(Simulation;Game)
+PROF ue_stand incl 0.148 self 0.003 n 16.5  RBX Worker A|process
+PROF ue_stand incl 0.147 self 0.006 n 3.8  RBX Worker C|Simulation
+PROF ue_stand incl 0.145 self 0.127 n 5.7  RBX Worker A|task()
+PROF ue_stand incl 0.144 self 0.004 n 34.7  RBX Worker B|process
+PROF ue_stand incl 0.140 self 0.128 n 5.4  RBX Worker B|task()
+PROF ue_stand incl 0.137 self 0.000 n 1.0  RBX Worker A|CullJob
+PROF ue_stand incl 0.135 self 0.002 n 1.0  RBX Worker A|VisibleQuery
+PROF ue_stand incl 0.133 self 0.133 n 1.0  RBX Worker A|queryOcclusion
+PROF ue_stand incl 0.132 self 0.000 n 1.3  RBX Worker B|CullJob
+PROF ue_stand incl 0.130 self 0.022 n 2.2  RBX Worker B|deferredThreads
+PROF ue_stand incl 0.124 self 0.000 n 2.0  RBX Worker D|waitUntilEmpty
+PROF ue_stand incl 0.123 self 0.008 n 1.3  RBX Worker B|VisibleQuery
+PROF ue_stand incl 0.122 self 0.003 n 7.2  RBX Worker G|Thread (FG)
+PROF ue_stand incl 0.120 self 0.000 n 2.4  RBX Worker E|TS::ArbiterStep
+PROF ue_stand incl 0.118 self 0.000 n 0.8  RBX Worker B|Heartbeat(Heartbeat;Game)
+PROF ue_stand incl 0.118 self 0.010 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF ue_stand incl 0.117 self 0.001 n 0.8  RBX Worker B|Heartbeat
+PROF ue_stand incl 0.117 self 0.116 n 5.0  RBX Main|Scene2D
+PROF ue_stand incl 0.115 self 0.115 n 1.3  RBX Worker B|queryOcclusion
+PROF ue_stand incl 0.114 self 0.001 n 1.0  RBX Main|buildFrustums
+PROF ue_stand incl 0.112 self 0.008 n 1.0  RBX Main|ShadowObjectDirectional
+PROF ue_stand incl 0.111 self 0.018 n 2.0  RBX Main|depthPass
+PROF ue_stand incl 0.107 self 0.002 n 6.0  RBX Worker E|process
+PROF ue_stand incl 0.106 self 0.001 n 0.4  RBX Worker B|gameStepped
+PROF ue_stand incl 0.106 self 0.001 n 4.2  RBX Worker G|TS::JobStep
+PROF ue_stand incl 0.105 self 0.000 n 2.0  RBX Main|waitUntilEmpty
+PROF ue_stand incl 0.105 self 0.100 n 4.0  RBX Worker E|task()
+PROF ue_stand incl 0.104 self 0.015 n 2.3  RBX Worker D|deferredThreads
+PROF ue_stand incl 0.099 self 0.000 n 1.0  RBX Main|SceneUpdater::updateDynamicParts
+PROF ue_stand incl 0.099 self 0.098 n 149.0  RBX Main|$newindex
+PROF ue_stand incl 0.097 self 0.097 n 163.3  RBX Main|TextRender::render
+PROF ue_stand incl 0.095 self 0.095 n 3.0  RBX Main|Fill tiled casters
+PROF ue_stand incl 0.095 self 0.001 n 1.0  RBX Main|Parallel FastClusters
+PROF ue_stand incl 0.092 self 0.000 n 1.6  RBX Worker D|stepAnimation
+PROF ue_stand incl 0.092 self 0.003 n 1.6  RBX Worker D|AnimatorParallelManager::stepAll
+PROF ue_stand incl 0.090 self 0.001 n 4.8  RBX Worker H|Thread (FG)
+PROF ue_stand incl 0.090 self 0.000 n 1.5  RBX Worker C|CullJob
+PROF ue_stand incl 0.088 self 0.002 n 4.2  RBX Worker F|process
+PROF ue_stand incl 0.087 self 0.084 n 2.6  RBX Worker F|task()
+PROF ue_stand incl 0.087 self 0.002 n 3.7  RBX Worker I|Thread (FG)
+PROF ue_stand incl 0.084 self 0.003 n 5.3  RBX Worker B|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF ue_stand incl 0.084 self 0.002 n 2.5  RBX Worker E|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF ue_stand incl 0.084 self 0.001 n 2.7  RBX Worker H|TS::JobStep
+PROF ue_stand incl 0.083 self 0.003 n 10.5  RBX Worker C|process
+PROF ue_stand incl 0.082 self 0.002 n 2.7  RBX Worker F|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF ue_stand incl 0.081 self 0.068 n 1.0  RBX Main|Id_Opaque
+PROF ue_stand incl 0.081 self 0.061 n 6.2  RBX Worker C|task()
+PROF ue_stand incl 0.081 self 0.001 n 3.2  RBX Worker J|Thread (FG)
+PROF ue_stand incl 0.080 self 0.001 n 2.2  RBX Worker I|TS::JobStep
+PROF ue_stand incl 0.080 self 0.023 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF ue_stand incl 0.079 self 0.009 n 1.5  RBX Worker C|VisibleQuery
+PROF ue_stand incl 0.077 self 0.063 n 0.4  RBX Worker A|EnemiesRender
+PROF ue_stand incl 0.075 self 0.028 n 3.5  RBX Worker B|Script_Client
+PROF ue_stand incl 0.074 self 0.054 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF ue_stand incl 0.074 self 0.002 n 3.0  RBX Worker A|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF ue_stand incl 0.074 self 0.001 n 2.0  RBX Worker J|TS::JobStep
+PROF ue_stand incl 0.073 self 0.004 n 2.6  RBX Worker G|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF ue_stand incl 0.073 self 0.000 n 2.3  RBX Worker E|Simulation(Simulation;Game)
+PROF ue_stand incl 0.073 self 0.000 n 2.3  RBX Worker E|Simulation
+PROF ue_stand incl 0.072 self 0.004 n 0.8  RBX Worker C|Script_EnemyMovementService
+PROF ue_stand incl 0.071 self 0.001 n 3.1  RBX Worker G|process
+PROF ue_stand incl 0.070 self 0.069 n 1.9  RBX Worker G|task()
+PROF ue_stand incl 0.070 self 0.070 n 1.5  RBX Worker C|queryOcclusion
+PROF ue_stand incl 0.068 self 0.000 n 1.4  RBX Worker F|TS::ArbiterStep
+PROF ue_stand incl 0.068 self 0.024 n 1.0  RBX Main|Script_CameraModule
+PROF ue_stand incl 0.068 self 0.068 n 0.1  RBX Worker C|EnemiesUpdate
+PROF ue_stand incl 0.067 self 0.067 n 0.8  RBX Worker A|MpDataUpdate
+PROF ue_stand incl 0.067 self 0.001 n 1.0  RBX Main|Pass3dAdorn
+PROF ue_stand incl 0.066 self 0.003 n 2.0  RBX Main|process
+PROF ue_stand incl 0.066 self 0.003 n 0.4  RBX Worker B|RenderJob(PostRender;Game)
+PROF ue_stand incl 0.064 self 0.002 n 2.5  RBX Worker H|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF ue_stand incl 0.063 self 0.063 n 17.3  RBX Main|task()
+PROF ue_stand incl 0.063 self 0.032 n 57.9  RBX Main|$namecall
+PROF ue_stand incl 0.062 self 0.001 n 2.2  RBX Worker H|process
+PROF ue_stand incl 0.061 self 0.041 n 9.5  RBX Worker A|Script_SchedulerHostConfig.default
+PROF ue_stand incl 0.061 self 0.061 n 1.3  RBX Worker H|task()
+PROF ue_stand incl 0.061 self 0.048 n 1.6  RBX Worker A|RunService.Heartbeat
+PROF ue_stand incl 0.060 self 0.000 n 1.0  RBX Main|RenderWorkspaceAdorns
+PROF ue_stand incl 0.059 self 0.059 n 1.0  RBX Main|FrameCheck
+PROF ue_stand incl 0.059 self 0.000 n 0.8  RBX Worker D|Sound(Default;Game)
+PROF ue_stand incl 0.058 self 0.019 n 2.5  RBX Worker D|Script_Client
+PROF ue_stand incl 0.058 self 0.016 n 0.8  RBX Worker D|Sound
+PROF ue_stand incl 0.057 self 0.057 n 169.6  RBX Main|Process GuiEffect
+PROF ue_stand incl 0.057 self 0.000 n 1.3  RBX Worker A|Sound(Default;Game)
+PROF ue_stand incl 0.056 self 0.002 n 2.6  RBX Worker I|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF ue_stand incl 0.056 self 0.010 n 4.3  RBX Main|renderShadowQueue
+PROF ue_stand incl 0.056 self 0.007 n 1.3  RBX Worker A|Sound
+PROF ue_stand frames 180 mean 5.38 median 5.31 p90 6.09 p99 6.59 max 6.62
+PROF ue_stand DONE true nil

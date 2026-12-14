@@ -57,6 +57,7 @@ local ServerNetworkAbilities = Network.Server.Abilities
 local ClientNetworkAbilities = Network.Client.Abilities
 -- The PlayerModule's controls say where the keys point while an ability runs the body (Steer.Keys).
 local PlayerModule = require(Players.LocalPlayer.PlayerScripts:WaitForChild("PlayerModule") :: ModuleScript) :: any
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 -- The client side of each TAbilityKind: a new kind is a module in Kinds/ and its line here (and in AbilityService's).
 local KINDS: { [TData.TAbilityKind]: Types.TKind } = table.freeze({
@@ -424,7 +425,7 @@ AbilityController.OnStart = function()
 	end)
 
 	-- After WeaponController's PreRender, so the aim is the view as shown.
-	RunService.PreRender:Connect(step)
+	RunService.PreRender:Connect(frameLabel("AbilityController", step))
 end
 
 return Ignis.Register(AbilityController)

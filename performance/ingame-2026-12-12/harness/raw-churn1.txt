@@ -1,0 +1,138 @@
+started
+PROF churn1 frames 196 mean 15.02 median 17.98 p90 20.52 p99 24.02 max 28.04
+PROF churn1 self 3.969 incl 5.689 n 0.6  RBX Main|FastCluster::updateGeometry
+PROF churn1 self 1.141 incl 1.400 n 0.6  RBX Main|upload
+PROF churn1 self 0.866 incl 1.496 n 65.8  RBX Main|Script_Client
+PROF churn1 self 0.536 incl 0.668 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF churn1 self 0.527 incl 0.602 n 5.0  RBX Main|Prepare2dWindow
+PROF churn1 self 0.458 incl 0.556 n 6.0  RBX Main|fillGuiVertices
+PROF churn1 self 0.409 incl 7.451 n 1.0  RBX Main|Prepare
+PROF churn1 self 0.331 incl 0.341 n 405.0  RBX Main|$newindex
+PROF churn1 self 0.317 incl 0.684 n 4.6  RBX Main|Layout
+PROF churn1 self 0.292 incl 0.321 n 2.0  RBX Main|Script_UiClock
+PROF churn1 self 0.289 incl 0.289 n 80.9  RBX Main|GeometryGenerator::fetchResources
+PROF churn1 self 0.258 incl 0.258 n 0.6  RBX Main|fast cluster UV density
+PROF churn1 self 0.253 incl 0.253 n 1.0  RBX Main|Emitter estimated boundings
+PROF churn1 self 0.205 incl 0.210 n 1.0  RBX Main|updateRenderQueue
+PROF churn1 self 0.201 incl 0.201 n 1.0  RBX Main|queuePresent
+PROF churn1 self 0.192 incl 0.192 n 0.1  RBX Worker C|EnemiesUpdate
+PROF churn1 self 0.183 incl 0.183 n 1.0  RBX Main|FastClusters
+PROF churn1 self 0.181 incl 0.182 n 2.0  RBX Main|UI
+PROF churn1 self 0.179 incl 0.293 n 102.1  RBX Main|$namecall
+PROF churn1 self 0.163 incl 0.163 n 4.6  RBX Main|Post-Layout Event Dispatch
+PROF churn1 self 0.161 incl 0.171 n 1.0  RBX Main|updateParticles
+PROF churn1 self 0.151 incl 0.153 n 1.0  RBX Main|Id_Transparent
+PROF churn1 self 0.146 incl 0.146 n 1.1  RBX Worker A|queryOcclusion
+PROF churn1 self 0.142 incl 0.142 n 193.7  RBX Main|TextRender::render
+PROF churn1 self 0.140 incl 0.181 n 0.3  RBX Worker A|EnemiesRender
+PROF churn1 self 0.138 incl 0.504 n 1.0  RBX Main|Present
+PROF churn1 self 0.131 incl 0.144 n 4.6  RBX Main|Layout Viewport
+PROF churn1 self 0.125 incl 0.125 n 0.7 FMOD mixer thread|FMOD::Output::mix
+PROF churn1 self 0.122 incl 0.177 n 2.3  RBX Worker D|task()
+PROF churn1 self 0.121 incl 0.121 n 1.2  RBX Worker B|queryOcclusion
+PROF churn1 self 0.119 incl 0.119 n 1.8 HttpClient|WsClient::workerThreadProcess
+PROF churn1 self 0.119 incl 0.119 n 5.0  RBX Main|Scene2D
+PROF churn1 self 0.119 incl 0.119 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF churn1 self 0.117 incl 0.153 n 2.0  RBX Worker E|task()
+PROF churn1 self 0.113 incl 0.124 n 1.3  RBX Worker F|task()
+PROF churn1 self 0.107 incl 0.107 n 18.9 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF churn1 self 0.104 incl 0.106 n 1.1  RBX Worker G|task()
+PROF churn1 self 0.104 incl 0.104 n 1.0  RBX Main|updatePlaneEffect
+PROF churn1 self 0.103 incl 0.150 n 3.0  RBX Worker B|task()
+PROF churn1 self 0.103 incl 0.103 n 351.6  RBX Main|Process GuiEffect
+PROF churn1 self 0.100 incl 0.150 n 3.5  RBX Worker C|task()
+PROF churn1 self 0.097 incl 0.097 n 0.0  RBX Worker A|EnemiesUpdate
+PROF churn1 self 0.096 incl 0.098 n 1.4  RBX Worker H|task()
+PROF churn1 self 0.096 incl 0.125 n 0.2  RBX Worker B|EnemiesRender
+PROF churn1 self 0.093 incl 0.093 n 10.4  RBX Main|RaycastBroadphase
+PROF churn1 incl 14.824 self 0.031 n 2.1  RBX Main|$Event
+PROF churn1 incl 10.446 self 0.012 n 1.0  RBX Main|PrepareBound
+PROF churn1 incl 7.451 self 0.409 n 1.0  RBX Main|Prepare
+PROF churn1 incl 6.234 self 0.004 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF churn1 incl 5.764 self 0.002 n 1.0  RBX Main|updateInvalidatedFastClusters
+PROF churn1 incl 5.762 self 0.010 n 1.1  RBX Main|FastCluster::updateEntity
+PROF churn1 incl 5.689 self 3.969 n 0.6  RBX Main|FastCluster::updateGeometry
+PROF churn1 incl 3.390 self 0.030 n 1.0  RBX Main|Perform
+PROF churn1 incl 3.032 self 0.009 n 2.0  RBX Main|PreRender
+PROF churn1 incl 1.998 self 0.044 n 6.0  RBX Main|Scene
+PROF churn1 incl 1.918 self 0.068 n 4.0  RBX Main|deferredThreads
+PROF churn1 incl 1.763 self 0.029 n 17.8  RBX Worker A|Thread (FG)
+PROF churn1 incl 1.543 self 0.040 n 16.0  RBX Worker B|Thread (FG)
+PROF churn1 incl 1.496 self 0.866 n 65.8  RBX Main|Script_Client
+PROF churn1 incl 1.483 self 0.033 n 48.8  RBX Worker A|TS::JobStep
+PROF churn1 incl 1.400 self 1.141 n 0.6  RBX Main|upload
+PROF churn1 incl 1.381 self 0.007 n 6.8  RBX Worker A|TS::ArbiterStep
+PROF churn1 incl 1.282 self 0.038 n 45.6  RBX Worker B|TS::JobStep
+PROF churn1 incl 1.230 self 0.042 n 12.3  RBX Worker C|Thread (FG)
+PROF churn1 incl 1.211 self 0.007 n 5.9  RBX Worker B|TS::ArbiterStep
+PROF churn1 incl 1.041 self 0.020 n 34.3  RBX Worker C|TS::JobStep
+PROF churn1 incl 0.982 self 0.005 n 4.5  RBX Worker C|TS::ArbiterStep
+PROF churn1 incl 0.832 self 0.042 n 11.4  RBX Worker D|Thread (FG)
+PROF churn1 incl 0.769 self 0.004 n 1.0  RBX Main|UpdateView
+PROF churn1 incl 0.717 self 0.070 n 2.0  RBX Main|UpdateUILayouts
+PROF churn1 incl 0.702 self 0.012 n 21.8  RBX Worker D|TS::JobStep
+PROF churn1 incl 0.698 self 0.000 n 1.0  RBX Main|Pass2d
+PROF churn1 incl 0.684 self 0.317 n 4.6  RBX Main|Layout
+PROF churn1 incl 0.675 self 0.017 n 1.0  RBX Main|PrepareStandalone
+PROF churn1 incl 0.668 self 0.536 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF churn1 incl 0.641 self 0.003 n 4.1  RBX Worker D|TS::ArbiterStep
+PROF churn1 incl 0.631 self 0.035 n 9.2  RBX Worker E|Thread (FG)
+PROF churn1 incl 0.602 self 0.527 n 5.0  RBX Main|Prepare2dWindow
+PROF churn1 incl 0.591 self 0.063 n 4.9  RBX Worker A|deferredThreads
+PROF churn1 incl 0.583 self 0.011 n 1.0  RBX Main|RenderView
+PROF churn1 incl 0.568 self 0.001 n 5.0  RBX Worker A|Simulation(Simulation;Game)
+PROF churn1 incl 0.567 self 0.005 n 5.0  RBX Worker A|Simulation
+PROF churn1 incl 0.556 self 0.458 n 6.0  RBX Main|fillGuiVertices
+PROF churn1 incl 0.525 self 0.008 n 14.5  RBX Worker E|TS::JobStep
+PROF churn1 incl 0.504 self 0.138 n 1.0  RBX Main|Present
+PROF churn1 incl 0.481 self 0.046 n 4.4  RBX Worker C|deferredThreads
+PROF churn1 incl 0.468 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF churn1 incl 0.452 self 0.000 n 4.3  RBX Worker B|Simulation(Simulation;Game)
+PROF churn1 incl 0.452 self 0.004 n 4.3  RBX Worker B|Simulation
+PROF churn1 incl 0.450 self 0.002 n 3.0  RBX Worker E|TS::ArbiterStep
+PROF churn1 edge 10.368  RBX Main|$Event > PrepareBound
+PROF churn1 edge 6.234  RBX Main|Prepare > SceneUpdater::UpdatePrepare
+PROF churn1 edge 3.372  RBX Main|$Event > Perform
+PROF churn1 edge 1.917  RBX Main|PreRender > deferredThreads
+PROF churn1 edge 1.486  RBX Main|deferredThreads > Script_Client
+PROF churn1 edge 0.717  RBX Main|PreRender > UpdateUILayouts
+PROF churn1 edge 0.698  RBX Main|Prepare > Pass2d
+PROF churn1 edge 0.672  RBX Main|$Event > PrepareStandalone
+PROF churn1 edge 0.629  RBX Main|UpdateUILayouts > Layout
+PROF churn1 edge 0.333  RBX Main|$Event > WaitForLock
+PROF churn1 edge 0.321  RBX Main|deferredThreads > Script_UiClock
+PROF churn1 edge 0.308  RBX Worker A|deferredThreads > Script_Client
+PROF churn1 edge 0.292  RBX Main|Script_Client > $newindex
+PROF churn1 edge 0.247  RBX Main|PreRender > fireBindToRenderStepCallbacks
+PROF churn1 edge 0.228  RBX Main|Script_Client > $namecall
+PROF churn1 edge 0.220  RBX Worker B|deferredThreads > Script_Client
+PROF churn1 edge 0.199  RBX Worker C|deferredThreads > Script_EnemyMovementService
+PROF churn1 edge 0.181  RBX Worker A|Script_Client > EnemiesRender
+PROF churn1 edge 0.163  RBX Main|Layout > Post-Layout Event Dispatch
+PROF churn1 edge 0.144  RBX Main|Layout > Layout Viewport
+PROF churn1 edge 0.125  RBX Worker B|Script_Client > EnemiesRender
+PROF churn1 edge 0.116  RBX Worker C|deferredThreads > Script_Client
+PROF churn1 edge 0.106  RBX Main|Script_Client > $index
+PROF churn1 edge 0.101  RBX Worker A|deferredThreads > Script_EnemyMovementService
+PROF churn1 edge 0.100  RBX Main|Prepare > Pass3dAdorn
+PROF churn1 edge 0.070  RBX Worker B|deferredThreads > Script_EnemyMovementService
+PROF churn1 edge 0.068  RBX Worker C|Script_Client > EnemiesRender
+PROF churn1 edge 0.068  RBX Worker D|deferredThreads > Script_Client
+PROF churn1 edge 0.066  RBX Worker F|deferredThreads > Script_Client
+PROF churn1 edge 0.060  RBX Main|Layout > Text Shaping+Layout
+PROF churn1 edge 0.057  RBX Worker E|deferredThreads > Script_Client
+PROF churn1 edge 0.056  RBX Worker D|deferredThreads > Script_Network
+PROF churn1 edge 0.052  RBX Worker G|deferredThreads > Script_Client
+PROF churn1 edge 0.051  RBX Main|PreRender > ProcessInput
+PROF churn1 edge 0.049  RBX Worker D|deferredThreads > Script_EnemyMovementService
+PROF churn1 edge 0.048  RBX Main|$Event > UI Task Run
+PROF churn1 edge 0.038  RBX Worker D|Script_Client > EnemiesRender
+PROF churn1 edge 0.038  RBX Worker F|Script_Client > EnemiesRender
+PROF churn1 edge 0.035  RBX Worker P|deferredThreads > Script_Client
+PROF churn1 edge 0.033  RBX Main|PreRender > RenderSteppedInternal
+PROF churn1 edge 0.033  RBX Worker O|deferredThreads > Script_Client
+PROF churn1 edge 0.032  RBX Worker E|deferredThreads > Script_EnemyMovementService
+PROF churn1 edge 0.031  RBX Worker B|deferredThreads > Script_Network
+PROF churn1 edge 0.031  RBX Worker E|deferredThreads > Script_Network
+PROF churn1 edge 0.030  RBX Worker C|deferredThreads > Script_server
+PROF churn1 DONE true nil

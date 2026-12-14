@@ -13,14 +13,14 @@
 local V = Vector3.new
 
 local KINDS = {
-	Walker = "Basic",
-	Runner = "Fast",
-	Brute = "Heavy",
-	Bomber = "Exploding",
+	Mummy = "Basic",
+	Cat = "Fast",
+	Croc = "Slammer",
+	Statue = "Exploding",
 }
--- A zombie of the match dropping in at `at` at `delay` and coming at the hero at `speed` (to `goal` first, when given),
--- walking to `near` short of it before it creeps into reach; `isStill`: it keeps off the hero (marching to its goal)
--- until `chaseAt`.
+-- A monster of the match climbing out of the floor at `at` at `delay` and coming at the hero at `speed` (to `goal`
+-- first, when given), walking to `near` short of it before it creeps into reach; `isStill`: it keeps off the hero
+-- (marching to its goal) until `chaseAt`.
 local function zombie(
 	kind: string,
 	at: Vector3,
@@ -85,7 +85,7 @@ return {
 	-- ArmsIn: its arms slid in against the torso's sides when opened (Hero's armIn).
 	Hero = { At = V(-16, 0, -14), Way = V(0.75, 0, 0.66).Unit, Scale = 1, Glide = true, ArmsIn = true },
 	-- The brute the Doom marks stands a few spikes.
-	Health = { Brute = 700 },
+	Health = { Croc = 700 },
 	Floor = {
 		-- Every body drops in on the opaque middle of the floor's picture (its middle 40% each way): walking in past its
 		-- fade, they read as floating.
@@ -99,62 +99,62 @@ return {
 	Zombies = {
 		-- The crowd the staff hunts, the brute among them (the Doom's), slow and off to the back, so the hand's path
 		-- misses it and it lives for the spikes.
-		zombie("Brute", ahead(40, -8), nil, 3.2, 0.1),
-		zombie("Walker", ahead(36, -4), nil, 6, 0.2),
-		zombie("Runner", ahead(42, 6), nil, 9, 0.25),
-		zombie("Walker", ahead(38, 1), nil, 6, 0.3),
-		zombie("Walker", ahead(40, 8), nil, 6, 0.35),
-		zombie("Bomber", ahead(44, 3), nil, 6, 0.4),
-		zombie("Walker", ahead(44, -6), nil, 6, 0.45),
+		zombie("Croc", ahead(40, -8), nil, 3.2, 0.1),
+		zombie("Mummy", ahead(36, -4), nil, 6, 0.2),
+		zombie("Cat", ahead(42, 6), nil, 9, 0.25),
+		zombie("Mummy", ahead(38, 1), nil, 6, 0.3),
+		zombie("Mummy", ahead(40, 8), nil, 6, 0.35),
+		zombie("Statue", ahead(44, 3), nil, 6, 0.4),
+		zombie("Mummy", ahead(44, -6), nil, 6, 0.45),
 		-- The line the Death's Head chomps down, coming up it.
-		zombie("Walker", line(40, 0.5), nil, 6, 0.9),
-		zombie("Runner", line(46, -0.8), nil, 8, 1.0),
-		zombie("Walker", line(48, 1), nil, 6, 1.1),
-		zombie("Brute", line(52, -1.2), nil, 4.5, 1.2),
-		zombie("Walker", line(54, 0.4), nil, 6, 1.3),
+		zombie("Mummy", line(40, 0.5), nil, 6, 0.9),
+		zombie("Cat", line(46, -0.8), nil, 8, 1.0),
+		zombie("Mummy", line(48, 1), nil, 6, 1.1),
+		zombie("Croc", line(52, -1.2), nil, 4.5, 1.2),
+		zombie("Mummy", line(54, 0.4), nil, 6, 1.3),
 		-- Round where it bursts, one for each of its swarm's skulls (with fewer, they reached the Grasp's crowd).
-		zombie("Walker", line(52, 7), nil, 5, 2.6),
-		zombie("Runner", line(56, -8), nil, 7, 2.7),
-		zombie("Walker", line(56, 3), nil, 5, 2.8),
-		zombie("Walker", line(55, -3), nil, 5, 2.85),
-		zombie("Bomber", line(58, 9), nil, 5, 2.9),
-		zombie("Walker", line(60, -6), nil, 5, 2.95),
-		zombie("Walker", line(53, 12), nil, 5, 3.0),
-		zombie("Runner", line(59, 1), nil, 7, 3.05),
+		zombie("Mummy", line(52, 7), nil, 5, 2.6),
+		zombie("Cat", line(56, -8), nil, 7, 2.7),
+		zombie("Mummy", line(56, 3), nil, 5, 2.8),
+		zombie("Mummy", line(55, -3), nil, 5, 2.85),
+		zombie("Statue", line(58, 9), nil, 5, 2.9),
+		zombie("Mummy", line(60, -6), nil, 5, 2.95),
+		zombie("Mummy", line(53, 12), nil, 5, 3.0),
+		zombie("Cat", line(59, 1), nil, 7, 3.05),
 		-- The crowd the Grasp comes down on, in once the swarm is spent, and stragglers ahead of it its forearm ploughs.
-		zombie("Walker", PALM * (40 / 25) + V(1, 0, 1), nil, 5, 5.1),
-		zombie("Brute", PALM * (41 / 25) + V(-2, 0, -1.5), nil, 4, 5.15),
-		zombie("Walker", PALM * (42 / 25) + V(2.5, 0, -2), nil, 5, 5.2),
-		zombie("Runner", PALM * (45 / 25) + V(-1, 0, 2.5), nil, 7, 5.25),
-		zombie("Bomber", PALM * (41 / 25) + V(3, 0, 2), nil, 5, 5.3),
-		zombie("Walker", PALM * (40 / 25) + V(-3, 0, 1), nil, 5, 5.35),
-		zombie("Walker", PALM * (43 / 25) + V(0.5, 0, -3.5), nil, 5, 5.4),
-		zombie("Walker", PALM * (24 / 25), nil, 7, 5.2),
-		zombie("Runner", PALM * (27 / 25) + V(0, 0, 1.5), nil, 8, 5.3),
+		zombie("Mummy", PALM * (40 / 25) + V(1, 0, 1), nil, 5, 5.1),
+		zombie("Croc", PALM * (41 / 25) + V(-2, 0, -1.5), nil, 4, 5.15),
+		zombie("Mummy", PALM * (42 / 25) + V(2.5, 0, -2), nil, 5, 5.2),
+		zombie("Cat", PALM * (45 / 25) + V(-1, 0, 2.5), nil, 7, 5.25),
+		zombie("Statue", PALM * (41 / 25) + V(3, 0, 2), nil, 5, 5.3),
+		zombie("Mummy", PALM * (40 / 25) + V(-3, 0, 1), nil, 5, 5.35),
+		zombie("Mummy", PALM * (43 / 25) + V(0.5, 0, -3.5), nil, 5, 5.4),
+		zombie("Mummy", PALM * (24 / 25), nil, 7, 5.2),
+		zombie("Cat", PALM * (27 / 25) + V(0, 0, 1.5), nil, 8, 5.3),
 		-- The crowd the spikes dive through, in as the hand goes down.
-		zombie("Walker", ahead(38, 6), nil, 6, 6.4),
-		zombie("Runner", ahead(44, 10), nil, 8, 6.5),
-		zombie("Walker", ahead(40, 2), nil, 6, 6.6),
-		zombie("Bomber", ahead(42, 11), nil, 6, 6.7),
-		zombie("Walker", ahead(39, -7), nil, 6, 6.8),
-		zombie("Walker", ahead(43, -11), nil, 6, 6.9),
+		zombie("Mummy", ahead(38, 6), nil, 6, 6.4),
+		zombie("Cat", ahead(44, 10), nil, 8, 6.5),
+		zombie("Mummy", ahead(40, 2), nil, 6, 6.6),
+		zombie("Statue", ahead(42, 11), nil, 6, 6.7),
+		zombie("Mummy", ahead(39, -7), nil, 6, 6.8),
+		zombie("Mummy", ahead(43, -11), nil, 6, 6.9),
 		-- The last crowd, back in the field and coming the Lich's way (marching off along the back read as lost, the
 		-- user's, 2026-12-09), so the fight and the guards' deaths stay out of the ending's close shot: a file marching
 		-- across the ray's line from the right (burned as it crosses), and a group on each side coming in at the Lich
 		-- slowly, stopping well short of it (Near), each the hunt of the guard on its side.
-		zombie("Walker", deep(32, 12), deep(28, -28), 3.4, 7.60, nil, true, 16.4),
-		zombie("Bomber", deep(36, 16), deep(32, -24), 3.4, 7.65, nil, true, 16.4),
-		zombie("Walker", deep(30, 20), deep(26, -20), 3.4, 7.70, nil, true, 16.4),
-		zombie("Runner", deep(38, 24), deep(34, -16), 4.2, 7.75, nil, true, 16.4),
-		zombie("Walker", deep(30, 22), nil, 2.2, 7.80, 20),
-		zombie("Brute", deep(34, 26), nil, 2.2, 7.85, 20),
-		zombie("Walker", deep(28, 30), nil, 2.2, 7.90, 20),
-		zombie("Runner", deep(36, 32), nil, 2.8, 7.95, 20),
-		zombie("Walker", deep(32, 36), nil, 2.2, 8.00, 20),
-		zombie("Walker", deep(38, -30), nil, 2.2, 8.05, 20),
-		zombie("Brute", deep(42, -34), nil, 2.2, 8.10, 20),
-		zombie("Walker", deep(36, -38), nil, 2.2, 8.15, 20),
-		zombie("Walker", deep(44, -30), nil, 2.2, 8.20, 20),
+		zombie("Mummy", deep(32, 12), deep(28, -28), 3.4, 7.60, nil, true, 16.4),
+		zombie("Statue", deep(36, 16), deep(32, -24), 3.4, 7.65, nil, true, 16.4),
+		zombie("Mummy", deep(30, 20), deep(26, -20), 3.4, 7.70, nil, true, 16.4),
+		zombie("Cat", deep(38, 24), deep(34, -16), 4.2, 7.75, nil, true, 16.4),
+		zombie("Mummy", deep(30, 22), nil, 2.2, 7.80, 20),
+		zombie("Croc", deep(34, 26), nil, 2.2, 7.85, 20),
+		zombie("Mummy", deep(28, 30), nil, 2.2, 7.90, 20),
+		zombie("Cat", deep(36, 32), nil, 2.8, 7.95, 20),
+		zombie("Mummy", deep(32, 36), nil, 2.2, 8.00, 20),
+		zombie("Mummy", deep(38, -30), nil, 2.2, 8.05, 20),
+		zombie("Croc", deep(42, -34), nil, 2.2, 8.10, 20),
+		zombie("Mummy", deep(36, -38), nil, 2.2, 8.15, 20),
+		zombie("Mummy", deep(44, -30), nil, 2.2, 8.20, 20),
 	},
 	Beats = {
 		{ Move = "Glide", At = 0.2, Seconds = 1.6, To = HOME, Face = AHEAD },

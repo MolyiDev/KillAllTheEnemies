@@ -30,6 +30,10 @@ EnemiesCore.EnemiesSpatialHash = SpatialHash.new()
 -- clip at ATTACK_CLIP_IMPACT / Delay speed, so the swing meets the server's wind-up whatever the attack's Delay.
 EnemiesCore.ATTACK_CLIP_IMPACT = 0.6
 
+-- A blow counts as from in front of a body that guards its front (TEnemy.FrontGuard) when the way to whoever dealt it
+-- is within this cosine of the way it faces: 60 degrees either side, the lid's width held out ahead.
+EnemiesCore.FRONT_GUARD_COS = 0.5
+
 -- The Nuke All blast: it rolls out from where it was set off at this many studs a second, killing what it reaches, and
 -- after this long everything still alive goes with it. The server kills by them and the client draws its front by them.
 EnemiesCore.NUKE_SPEED = 110
@@ -75,6 +79,12 @@ function EnemiesCore.GetModel(enemyData: TData.TEnemy): TData.TEnemyModel
 	assert(model, `[EnemiesCore] no rig ReplicatedStorage.Models.Enemies.{enemyData.ModelName}`)
 	models[enemyData.Id] = model :: any
 	return model :: any
+end
+
+-- A rig under ReplicatedStorage.Models.Enemies by its name (one of a type's looks, TEnemy.Looks); nil when it is not in
+-- the place.
+function EnemiesCore.GetModelNamed(name: string): TData.TEnemyModel?
+	return EnemyModelsFolder:FindFirstChild(name) :: any
 end
 
 function EnemiesCore.HasModel(enemyData: TData.TEnemy): boolean

@@ -30,6 +30,8 @@ local ReelMotion = require(script.ReelMotion)
 local Screen = require(script.Screen)
 local Shape = require(script.Shape)
 local Types = require(script.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 
 local ServerNetworkSpins = NetworkMeta.Server.Spins
 local ClientNetworkSpins = NetworkMeta.Client.Spins
@@ -453,6 +455,8 @@ local function pay(spins: { Types.TSpin }, now: number)
 		local pieces = spin.Pieces
 		if not prize or not payAt or not pieces then continue end
 		local landed = piecesLanded[index] or 0
+		-- With the settings' REWARD FLIGHTS off nothing flies (Payout): the whole prize is in as it pays.
+		if not rewardFlights.IsShown and now >= payAt then landed = pieces end
 		while now >= payAt and landed < pieces and now - payAt >= Payout.ArriveAt(landed + 1, pieces) do
 			landed += 1
 		end
@@ -597,13 +601,13 @@ SpinsController.OnStart = function()
 		updateMode()
 	end)
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("SpinsController", function()
 		vide.batch(function()
 			stepSpin(UiClock.Now())
 			updateSecondsLeft(os.clock())
 			if awaitedSpins > 0 then spinBought(os.clock()) end
 		end)
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

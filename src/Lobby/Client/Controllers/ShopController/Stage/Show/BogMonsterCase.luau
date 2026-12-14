@@ -13,10 +13,10 @@
 local V = Vector3.new
 
 local KINDS = {
-	Walker = "Basic",
-	Runner = "Fast",
-	Brute = "Heavy",
-	Bomber = "Exploding",
+	Mummy = "Basic",
+	Cat = "Fast",
+	Croc = "Slammer",
+	Statue = "Exploding",
 }
 -- The case's hatches on the stage (tools/lobby/theatre.py's HATCHES, turned into the stage's frame).
 local HATCHES = { V(15, 0, -3), V(-15, 0, -3), V(0, 0, -5.5) }
@@ -35,7 +35,7 @@ local FRONT = V(0, 0, 4)
 local GLASS_WAY = V(0, 0, 1)
 local SKY = FRONT + V(-6, 7.5, 12)
 
--- A zombie dropped through hatch `hatch` at `delay`, coming at the Mandrake at `speed` (to `goal` first when one is
+-- A monster dropped through hatch `hatch` at `delay`, coming at the Mandrake at `speed` (to `goal` first when one is
 -- given); `isStill`: it does not go after the Mandrake (one walking off along the back of the case) until `chaseAt`.
 local function zombie(
 	kind: string,
@@ -74,7 +74,7 @@ return {
 	Worn = { "SpitterShoulders" },
 	Hero = { At = HOME, Way = ACROSS, Scale = 1 },
 	-- A later wave's: the pods reach the whole case, and the bodies a move is staged for must live until it comes.
-	Health = { Walker = 70, Runner = 45, Bomber = 90, Brute = 420 },
+	Health = { Mummy = 70, Cat = 45, Statue = 90, Croc = 420 },
 	-- The case's own floor (its middle is the stage's origin); the theatre draws no stage of its own.
 	Floor = {
 		Middle = V(0, 0, 0),
@@ -88,39 +88,39 @@ return {
 	-- through the blow meant for it when that blow comes; those that pass a pod stop to bite it.
 	Zombies = {
 		-- The crowds the pods come up among.
-		zombie("Walker", 3, nil, 4, 1.3),
-		zombie("Runner", 3, nil, 5, 1.45),
-		zombie("Walker", 1, nil, 4, 1.6),
-		zombie("Brute", 1, nil, 3, 1.75),
-		zombie("Walker", 1, nil, 4, 1.9),
-		zombie("Bomber", 3, nil, 4, 2.05),
+		zombie("Mummy", 3, nil, 4, 1.3),
+		zombie("Cat", 3, nil, 5, 1.45),
+		zombie("Mummy", 1, nil, 4, 1.6),
+		zombie("Croc", 1, nil, 3, 1.75),
+		zombie("Mummy", 1, nil, 4, 1.9),
+		zombie("Statue", 3, nil, 4, 2.05),
 		-- The launcher's: packed tight in the right of the case (its toads' hops short, inside the walls).
-		zombie("Walker", 1, V(8, 0, -2), 3, 3.6),
-		zombie("Walker", 1, V(10, 0, 1), 3, 3.75),
-		zombie("Runner", 1, V(9, 0, -5), 3.5, 3.9),
-		zombie("Walker", 1, V(12, 0, -1), 3, 4.05),
-		zombie("Brute", 1, V(11, 0, 3), 2.5, 4.2),
-		zombie("Walker", 1, V(13, 0, -4), 3, 4.35),
-		zombie("Walker", 3, V(6, 0, -6), 3, 6.0),
-		zombie("Bomber", 3, V(8, 0, -7), 3, 6.15),
-		zombie("Walker", 1, V(10, 0, -6), 3, 6.3),
-		zombie("Walker", 1, V(12, 0, -8), 3, 6.45),
+		zombie("Mummy", 1, V(8, 0, -2), 3, 3.6),
+		zombie("Mummy", 1, V(10, 0, 1), 3, 3.75),
+		zombie("Cat", 1, V(9, 0, -5), 3.5, 3.9),
+		zombie("Mummy", 1, V(12, 0, -1), 3, 4.05),
+		zombie("Croc", 1, V(11, 0, 3), 2.5, 4.2),
+		zombie("Mummy", 1, V(13, 0, -4), 3, 4.35),
+		zombie("Mummy", 3, V(6, 0, -6), 3, 6.0),
+		zombie("Statue", 3, V(8, 0, -7), 3, 6.15),
+		zombie("Mummy", 1, V(10, 0, -6), 3, 6.3),
+		zombie("Mummy", 1, V(12, 0, -8), 3, 6.45),
 		-- Big Bite's: along the back wall, never at the Mandrake until the jaws have been.
-		zombie("Walker", 3, V(4, 0, -9), 2.4, 9.2, true, nil, 13),
-		zombie("Walker", 3, V(8, 0, -9.5), 2.4, 9.3, true, nil, 13),
-		zombie("Brute", 1, V(10, 0, -8), 2, 9.4, true, nil, 13),
-		zombie("Runner", 3, V(6, 0, -8), 3, 9.5, true, nil, 13),
-		zombie("Walker", 1, V(12, 0, -9), 2.4, 9.6, true, nil, 13),
-		zombie("Walker", 1, V(7, 0, -6), 2.4, 9.7, true, nil, 13),
-		zombie("Bomber", 3, V(3, 0, -7), 2.4, 9.8, true, nil, 13),
+		zombie("Mummy", 3, V(4, 0, -9), 2.4, 9.2, true, nil, 13),
+		zombie("Mummy", 3, V(8, 0, -9.5), 2.4, 9.3, true, nil, 13),
+		zombie("Croc", 1, V(10, 0, -8), 2, 9.4, true, nil, 13),
+		zombie("Cat", 3, V(6, 0, -8), 3, 9.5, true, nil, 13),
+		zombie("Mummy", 1, V(12, 0, -9), 2.4, 9.6, true, nil, 13),
+		zombie("Mummy", 1, V(7, 0, -6), 2.4, 9.7, true, nil, 13),
+		zombie("Statue", 3, V(3, 0, -7), 2.4, 9.8, true, nil, 13),
 		-- The last wave round where the Giant Pod comes up, in once the jaws are gone.
-		zombie("Walker", 1, V(14, 0, 2), 2.4, 13.0, true, nil, 16.5),
-		zombie("Walker", 1, V(17, 0, -6), 2.4, 13.15, true, nil, 16.5),
-		zombie("Brute", 1, V(12, 0, -2), 2, 13.3, true, nil, 16.5),
-		zombie("Runner", 1, V(18, 0, 3), 3, 13.45, true, nil, 16.5),
-		zombie("Walker", 3, V(9, 0, -6), 2.4, 13.6, true, nil, 16.5),
-		zombie("Walker", 1, V(16, 0, 5), 2.4, 13.75, true, nil, 16.5),
-		zombie("Bomber", 3, V(6, 0, -3), 2.4, 13.9, true, nil, 16.5),
+		zombie("Mummy", 1, V(14, 0, 2), 2.4, 13.0, true, nil, 16.5),
+		zombie("Mummy", 1, V(17, 0, -6), 2.4, 13.15, true, nil, 16.5),
+		zombie("Croc", 1, V(12, 0, -2), 2, 13.3, true, nil, 16.5),
+		zombie("Cat", 1, V(18, 0, 3), 3, 13.45, true, nil, 16.5),
+		zombie("Mummy", 3, V(9, 0, -6), 2.4, 13.6, true, nil, 16.5),
+		zombie("Mummy", 1, V(16, 0, 5), 2.4, 13.75, true, nil, 16.5),
+		zombie("Statue", 3, V(6, 0, -3), 2.4, 13.9, true, nil, 16.5),
 	},
 	Beats = {
 		{ Move = "Pods", At = 0 },

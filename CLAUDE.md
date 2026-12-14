@@ -82,12 +82,20 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   runs no GC: judge allocation-bound work by `--profile alloc`. The `studio_*_bench.py` ones were written for the
   retired Tripwire daemon: port them to `tools/studio_mcp.py` first. **What a write costs the renderer** (a FastCluster
   rebuild) is counted with `performance/scripts/fastcluster-probe.luau` (its header lists the traps); `performance/17`.
+- **On the phone** (the user's Android over USB, any Roblox game, ours or another of the genre): `tools/phone/bench.py
+  <s> <label>` (real frame times, clocks, temperatures, threads), `mp.py <label> [frames]` (the MicroProfiler dump
+  over USB in seconds), `mpread.py <dump> [--under=TIMER] [--parents=TIMER]` (any dump summed per timer, through
+  LibMP), `restart.py` (every server onto the latest publish). With the settings' DEBUG INFO on, the client prints
+  `[perf]` counts to `adb logcat`. `performance/phone/README.md` opens with where the work stands and what is next,
+  then the setup and the traps: a frame rounds up to the next refresh, Studio at 240 fps understates per-event work.
 - **Maps:** built in Studio, saved with the Game place under `ServerStorage.Maps` (a Model per `MapsCore.LIST` name),
   never mapped in Rojo; optional `Blockers` (invisible walls: never floor) and `Backdrop` (scenery moved out before the
   bake); no spawn parts. `Maps.md`; the rule that matters most: **no player may stand where enemies cannot follow**.
 - **The lobby's world:** `Workspace.Lobby.Map`, built in Studio and saved with the Lobby place; `tools/lobby/` reads,
   renders and rebuilds it offline (`preview.py dump` / `render`, the range's, the leaderboards room's and the show
-  rooms' generators). Read `Maps.md` section 9 before changing anything there.
+  rooms' generators). Read `Maps.md` section 9 before changing anything there, and after any change run the audit
+  on the Lobby and the AFK place (`tools/lobby/audit.py lobby|afk`, Maps.md 16: slits onto the planet, glows past
+  their plates, lines short of their corners, arrows off their floors; the user finds the rest by eye).
 - **The old places, offline:** `research/OldGame` and `research/OldLobby` (gitignored) dump the user's saved copies
   (`GameOld.rbxl`, `LobbyOld.rbxl` in Vinegar's `Documents/KillAllTheMonsters`: every script as a file, `_tree.txt`,
   `_assets.txt`): grep them instead of reading scripts through the Studio MCP; regenerate with
@@ -110,7 +118,20 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   - **A body that travels is filmed with the camera carried with it** (`--camera-track` keys from a first film:
     `Assets/effects/gargoyle/preview_flight.sh follow`). **A drawn reach is filmed from straight above with the dealt
     reach drawn on, counting lit pixels along the axes** (VFX.md 62: a template's own numbers were off by a third).
-- **Models** (each kind's section is the method: read it first). Enemy rigs: `tools/rig/`, Models.md 7-8. Blockbench:
+- **Models** (each kind's section is the method: read it first). Enemy rigs: `tools/rig/`, Models.md 7-8; **a
+  horde enemy is R6's parts at R6's size as R6 has them (bevels, the round head), sculpted where its design has a
+  thing (a brow and jaws on the head, cloth proud of the flesh, a hole with what is in it), the paint restrained, no
+  spikes or claws** (Models.md 92, whose method comes first, and Textures.md 4, "An R6 horde enemy": never
+  a body of its own, never bare boxes or a face of paint alone, never limbs thinned to fit under cloth; up to 1,000
+  triangles). A new one starts from `Assets/models/Enemies/Zombie/zombie.py`, whose head, jaw, torso, arms and legs
+  swap (`DESIGNS`); **"variants" asked for are whole different designs, each finished as if it ships**; before one
+  is shown: every build check, `cross`, `unseen.py`, the FBX read back, and each new piece seen in Blockbench from
+  over and under it (it and the game draw one side of a face, the offline renders both). **How its pieces MEET is
+  judged piece by piece in Blockbench** (Models.md 93, "Before building the next one", from the mummy, whose folder
+  is the newest kit to copy: a loose end, a knot, a beard is its source's own mesh carried on at its thickness, never
+  a block of its own; a band or a collar goes all round the part at its full width; nothing passes through anything;
+  few named pieces), and **"the most optimized" is three lists, not the camera survey alone** (93, step 10: a face
+  under half a pixel is triangles for nothing). Blockbench:
   `Assets/models/GunSources/StarterMinigun/bbrender.py` draws a `.bbmodel` offline, the Blockbench MCP edits the user's
   open tab (`blockbench_load.js`), Models.md 18; **Blockbench turns a mesh about Z first and a cube about X first**
   (compare each mesh's bounds in the tab after the first load, Models.md 59). Guns: `GunSources/BlockyPack/`
@@ -128,6 +149,10 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   **A painted model's pixel is measured, never taken from its docstring** (`tools/pixel_density.py`, with the scale
   the game draws it at: a `ScaleTo`, a `CollisionSize` it is grown to): 8 a stud in the game, never finer because the
   model is big (Models.md 90).
+  **An R6 enemy's clips** (a horde type's Idle, Walk, blows, Spawn): Animations.md 55's "Before authoring" list first,
+  then its legs from section 56's table (`Assets/animations/R6Reference/legs.py`): **a walk's leg hangs ahead of and
+  behind the hip, straight, never aimed from its foot at its hip**; curves pass through their keys, no two parts of a
+  body on one number, no rule that switches in a frame. The kit is `Assets/models/Enemies/Mummy/anim_kit.py`.
   **A creature's blow**: look the real move up first (Animations.md 35, "Before authoring a creature's blow"). A
   reference animation the user sends is rendered from every side and above first (`tools/reference/render_motion.py`,
   Animations.md 46).
@@ -218,10 +243,17 @@ Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
 
 Who owns what (Architecture.md, The run, has each one's detail):
 
+- **PodService** + **PodCore** (the drop pods: everybody comes down in a pod of their own as a run starts, and at
+  the rest after a boss a pod falls by each player; **sitting in it is extracting, leaving it is the run going on**,
+  never a button: `RestService` asks, `PodController` draws; PlanTutorial.md 4b). Every body in a pod is a copy
+  playing a `podClips` clip with its root held in the seat (`PodController/Riders`); the pod is `dropPodRig`
+  (global, the lobby's too) moved by `dropPodShow`.
 - **MatchService** (arrival, setup, the wipe, revives), **RoundService** + **RoundCore** (waves, the boss, rewards paid
   once per clear, kill Gold), **BossService** (executions: a player killed while a boss is up is finished in a scene
   every client plays; PlanBosses.md). A scene camera sees past what stands in it (`Client/Utils/clearView`, which
   writes `LocalTransparencyModifier`, never `Transparency`); a new scene camera steps a view of its own.
+- **PauseService**: the host's Roblox menu holds the match (`TimeCore.IsMenuPaused`, apart from the console's pause);
+  `PauseController` greys the world and shows PAUSED. Anybody else's menu holds nothing.
 - **UpgradesService**: two hands of three cards owed every 5 waves, brought by the upgrade pod
   (`UpgradesCore.WAVES_PER_POD`, `HANDS_PER_POD`) and picked at its faces with a held prompt; **the game never stops for a pick** (no
   pause, no held countdown, no untouchable picker). `Client/Utils/upgradePodShow` draws the pod (VFX.md 88).
@@ -316,9 +348,17 @@ This is the part that makes the game: keep its rules when the enemies change. Ar
   Highlight, and the engine draws at most 255 Highlights. **Nothing else may use a Highlight.** The game grows by enemy
   TYPES (behaviours, attacks, elites, bosses) and by health / damage / mix per wave, never by more bodies. Reserves are
   unparented clones (their Highlights take no slot).
+- **An enemy's model has no emissive map** (the user's, 2026-12-13: a write to `EmissiveStrength` or `EmissiveTint`
+  on a skinned mesh in a crowd rebuilds its whole cluster, performance/17, so a glow there can never move, and a
+  map nothing may write is an image a variant for nothing). What is "alight" on an enemy (eyes, a stone, a crystal)
+  is its bright tones in the colour map; a hit is its Highlight. A generator writes no `_emissive.png` for one.
 - **A rig done with its body is parked and reused, never destroyed while it can be** (`EnemiesController`'s
-  `retireRig`): destroying or parenting a rig rebuilds the crowd's shared FastCluster. **Never write an enemy mesh's
+  `retireRig`): destroying or parenting a rig rebuilds its FastCluster. **Never write an enemy mesh's
   `Transparency` or `Size`** in the scene (every write rebuilds it): a look changes through its Highlight.
+- **Skinned meshes anchored near each other are one FastCluster**, whatever their bones draw: every rig is anchored at
+  a home 1024 studs from the others, 16 a home (`homeRig`), and **every `Root.Transform` written adds the rig's
+  `rootShifts` entry, every one read takes it off**. All 255 at the origin rebuilt together, 8-9 ms a change
+  (performance/ingame-2026-12-12).
 - **The rig** is an R6 shape as ONE skinned MeshPart (Models.md section 7), Root.Transform carrying the world CFrame.
   **Every body is drawn up to the cap at once, so every triangle is paid that many times**; enemies cast no shadow.
   Clips are a shared set, rotations only so they play at any size; each attack clip lands its blow at
@@ -357,6 +397,22 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   (`GlobalClient/Utils/wornLooks`), so **anything that hides, fades or copies a body covers `wornLooks.Parts` too**, and
   anything that looks into a held Tool asks `wornLooks.ModelOf` / `ToolDescendants` / `CloneTool`, never `tool.Model` or
   `tool:Clone()` (Architecture.md, What a client draws). The glows are kept: never drop one to save the rebuild.
+- **A Sound under `ReplicatedStorage.Sounds` comes with no `SoundId`** (a Sound in the DataModel fetches its audio on
+  its own: every client downloaded all 2,397 at the join, performance/load-2026-12-13): `SoundsCore` fills it in from
+  `GlobalShared.Utils.soundIds` as it is warmed, looked up or played, so a cue is reached only through `SoundsCore`, and
+  `warmAssets` fetches only what comes next (the held and next ladder gun, the events in play, the next boss).
+- **Every client per-frame hook carries its own MicroProfiler label**: `RunService.X:Connect(frameLabel("Name", fn))`
+  (`GlobalClient/Utils/frameLabel`), or a phone's dump shows all our code as one `Script_Client`.
+- **UI gestures step at `UiClock`'s rate** (`SetRate`, set by tier: 24 a second below High, slower with a low frame
+  rate, never under 8; 60 on High): a new UI clock is a `UiClock.Motion`, never a PreRender of its own writing a
+  ScreenGui every frame; the HUD's whole update runs on its steps (`UiClock.HasStepped`). **`UiClock` is required by
+  `StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock` everywhere**: each require path is a copy of its own at
+  run time, and the rate `GraphicsQualityController` once set on its own copy stepped nothing else (performance/phone,
+  round 13).
+- **A stream of world cues plays on kept voices** (`SoundsCore`: a Crowd clip's one-shots, `crowdVoice`; pools for
+  what fires many times a frame), never a Sound cloned and played each time: on a phone each fresh clone loads its
+  audio again, and the engine's sound step went 5-6 ms -> 0.4 ms (performance/phone). Below High the Crowd bus is held
+  to a few voices at once (`SetCrowdVoices`).
 - **Every particle burst goes through `fxBudget.Emit(emitter, count, at?)`**, never `emitter:Emit`: scaled by tier,
   thinned with distance from the camera's focus (none behind it), spent from one estimate of live burst particles.
   Ground warnings (`telegraphFx`) stay out: a warning is the hitbox. VFX.md section 5.
@@ -379,7 +435,9 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   VFX.md 68 and 69), filmed before and after (`Assets/effects/vfxpacks/sweep/pair.sh`); a beat that waits is
   `delay=` in the template or `Client/Utils/fxLater`, never `task.delay`; **a streak flies thick and glowing and is gone
   before it settles or points down** (69); a new boss's kit follows section 44 (no Neon lines on the floor), an
-  explosion the shared glow layers (51). **A light is a soft glow, never a full disc** (86): a PointLight that stays
+  explosion the shared glow layers (51). **Fire is the house fire** (`GlobalClient/Utils/houseFire`: square pixels
+  cooling while solid, an unlit twin, soot), never a coloured puff or soft glow, and every emitter of the `puff` sprite
+  takes its 2x2 sheet (`houseFire.Sheet`; VFX.md 101). **A light is a soft glow, never a full disc** (86): a PointLight that stays
   peaks at 0.35 with every pulse and flash added in, a flash at 0.8, Range at least 12; past it the light washes its
   own model's paint flat. A preview whose log says `yielded` or `script error` drew nothing.
 - The measurements behind all of it, the harnesses to re-run, and how far ree / rur / ror match Studio:
@@ -387,7 +445,11 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 
 ### The lobby
 
-`LobbyService` owns the pads; Architecture.md, The lobby, has the rest (leaderboards and champions' crowns, the range's
+`LobbyService` owns the pads and sits each party member in a drop pod of the pad's bay (`PadsCore.PODS`), posed by a
+`podClips.POSES` clip the server plays; the bays are built into the place (`Workspace.Lobby.DropBays`, `tools/lobby/drop_bays.py`,
+Maps.md 15) and `DropBayController` draws their pods and plays the launch
+(`PadsCore.LAUNCH_SECONDS`, the pods falling through their hatches before the teleport). Architecture.md, The lobby,
+has the rest (leaderboards and champions' crowns, the range's
 dummies, the SHOP's theatre, the offer card, MISSIONS, the free rewards).
 
 - **The lobby has no `Workspace.Arena`**, and `sightCast` with no params casts at the arena: a client that needs the
@@ -395,6 +457,10 @@ dummies, the SHOP's theatre, the offer card, MISSIONS, the free rewards).
   `RangeCore.SightParams`).
 - The lobby's screens are one up at a time: opening one over another goes through `LobbyController`'s `swapTo`, and a
   new screen joins `isPlayerScreenUp` and `closeScreens` (UI.md, "A screen's life").
+- **Titles are worked out from the profile, never granted** (`TitlesCore.ProgressOf`: a new title is owned at once
+  by whoever already met it), and **every title is drawn through `GlobalClient/UI/TitleText`** on a clock its owner
+  writes only while it is seen. **`LobbyController`'s main chunk is at the 200-local limit**: a lobby piece that
+  needs its state requires it (as `TitleToastController` does), never the other way.
 
 ### The AFK world (AFK place)
 
@@ -419,6 +485,12 @@ never from Wally.
   picture, `DarkPlate` for anything not picked, `Panel` for a window): a light is an inner `UIStroke` on the face
   (`Components.RimLight`), never an extra frame. UI.md, "Buttons and cards, the gloss look"; check on
   `tools/uimatt/Buttons.story.luau` at `--scale 4`.
+- **The gloss faces are drawn baked** (`UI/Baked`, `UI/BakedLooks`): one 9-slice picture per look on one atlas page,
+  where the live face is ~18 objects (performance/phone, round 10). A look with no picture is drawn live and Studio
+  prints `[BAKE-MISS] <key>@<height>`. **After changing the look's code (Components' `Look`, `GLOSS`, a face's
+  layers) or adding a colour or field, bake again** (`tools/uibake/bake.py harvest`, `add <Studio log>`, `build
+  --upload`): a stale picture shows the old look with no error. Check with `bake.py compare <Story>` (UI.md, "Baked
+  faces").
 - **Nothing that grows sits on the default top-left anchor**: a `UIScale` (a punch, pop, swell) or a function `Size`
   grows its frame from its `AnchorPoint`, so on (0, 0) it grows right and down, and the user reads that as a piece made
   without care. Anchor it at its middle (or left / right middle when aligned that way) and place it by that point, at
@@ -437,8 +509,8 @@ never from Wally.
   size): `TextSizeController` caps each PlayerGui label at `TextSize x` its UIScales, a text measure asks for
   `size - TextSizeBoost()`, a full-screen overlay sets `ScreenInsets = None` (never `IgnoreGuiInset` alone), and the top
   bar's icons keep their size, so a piece in the top band must clear them at phone scale. A button never takes the
-  finger from the thumbstick (`TouchPassController`: touch passes through, a tap still activates), so a listener acting
-  on the world at a touch checks for a button at the point first. Render a UI change at the phone's density too
+  finger from the thumbstick (`TouchPassController`: a touch landing on one in the stick's area is handed to the stick
+  once it moves; a tap still activates). Render a UI change at the phone's density too
   (`--viewport 2400x1080 --scale 0.566`): UI.md, "Phones".
 - **One bigger layout for PC and phone**, held to the user's phone and Survive a Million Monkeys' screenshots (`ui/`,
   `ui/SAMM/`): no word under 20 px at 1080, a word never touching its stroke, every lobby panel under Roblox's top bar,
@@ -466,9 +538,11 @@ never from Wally.
   thing the prompt is for (`WorldPrompt.TPlacement`: its middle and half height), centred on it and kept inside the
   screen, so first person still shows it.
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
-  (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD is three
-  ScreenGuis by how often they are written (`HudController`'s `hudRoot`: calm `Hud`, `HudLive` for Wave, Items and Down,
-  `HudTop` for flights, banners and screens): a piece that moves every frame goes in `HudLive`. An idle loop gets its
+  (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD's ScreenGuis
+  are split by how often they are written (`HudController`'s `hudRoot`: calm `Hud`; `HudLive` for the wave, the event
+  panels and Down; `HudItems`, `HudAbilities`, `HudUltimate` and `HudGold`, each animating on its own condition;
+  `HudTop` for flights, banners and screens): a piece that moves every frame never goes in `Hud`, and one that
+  animates on a condition of its own gets a root of its own (performance/ingame-2026-12-12). An idle loop gets its
   own clock (`state.Breath`, not `state.Now`), a spring that can go back to 0 is a `Hand.Spring` (a bare vide spring
   heading to 0 never settles), a number label rewritten most frames has `AutoLocalize = false`, and a ScreenGui with
   nothing showing is switched off. Check a change's cost with the census probe

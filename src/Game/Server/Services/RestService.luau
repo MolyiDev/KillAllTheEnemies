@@ -1,9 +1,9 @@
--- The rest after each boss (RestCore): a breather before the next countdown, with a timer any player can pause, in which
--- each player picks what they do next. KEEP GOING is the run going on; the rest's other options take the player out of
--- it (today only EXTRACT: the aircraft lands and takes them home with a bonus on the run's Gems). It ends when its timer
--- runs out (whoever has not picked keeps going) or as soon as everybody has picked. A player can extract alone: the
--- aircraft takes whoever picked it, and the run goes on for the rest. Only the host pauses it: the party's host from the
--- lobby's pad, or with them gone (or no pad, Studio), whoever has been in the match longest.
+-- The rest after each boss (RestCore): a breather before the next countdown, with a timer the host can pause, in which
+-- a drop pod falls by each player (PodService). Sitting in it is extracting (home with a bonus on the run's Gems);
+-- leaving it alone is the run going on, and so is sending it back, which only says so sooner. It ends when its timer
+-- runs out or as soon as everybody has chosen (sat in a pod, or sent theirs back): the full pods lift off, the run goes
+-- on for the rest. A player can extract alone. Only the host pauses it: the party's host from the lobby's pad, or with
+-- them gone (or no pad, Studio), whoever has been in the match longest.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -11,7 +11,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
-local HeliService = require(script.Parent.HeliService)
+local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
@@ -25,7 +25,7 @@ local EChoices = RestCore.EChoices
 
 local RestService = {}
 
--- (players, bossesBeaten), as the aircraft comes for the players extracting: the run pays them now, so the scene can
+-- (players, bossesBeaten), as the pods lift off with the players extracting: the run pays them now, so the scene can
 -- show it.
 RestService.OnExtract = Signal.new()
 
@@ -33,20 +33,23 @@ local isResting = false
 -- Game seconds left and whether it is paused.
 local secondsLeft = 0
 local isPaused = false
+-- The seconds the rest had left when everybody having chosen cut it short; nil while it runs its own length.
+local cutFrom: number? = nil
 -- The pad's host, and everybody here oldest first (who hosts in their stead).
 local hostUserId = 0
 local arrivals: { Player } = {}
 local bossesBeaten = 0
 local choices: { [Player]: number } = {}
--- The players the aircraft is taking out; nil with no extraction on.
+-- The players the pods are taking home; nil with no extraction on.
 local extracting: { Player }? = nil
 
 function RestService.IsResting(): boolean
 	return isResting or extracting ~= nil
 end
 
--- Who may pause: the pad's host while here, else whoever has been here longest.
-local function getHost(): Player?
+-- Who may pause, the rest's timer and the whole match from Roblox's menu (PauseService): the pad's host while here,
+-- else whoever has been here longest.
+function RestService.GetHost(): Player?
 	for _, player in arrivals do
 		if player.UserId == hostUserId then return player end
 	end
@@ -55,7 +58,7 @@ end
 
 local function sendTimer(player: Player?)
 	local left = math.max(secondsLeft, 0)
-	local host = getHost()
+	local host = RestService.GetHost()
 	local hostId = if host then host.UserId else 0
 	if player then
 		ServerNetworkRest.Timer.Fire(player, left, isPaused, hostId)
@@ -70,7 +73,7 @@ function RestService.SetHost(userId: number)
 	if isResting then sendTimer() end
 end
 
--- The run goes on for everybody here who is not leaving with the aircraft.
+-- The run goes on for everybody here who is not leaving in a pod.
 local function resume(gone: { Player })
 	for _, player in Players:GetPlayers() do
 		if not table.find(gone, player) then
@@ -93,13 +96,14 @@ local function finish()
 	end
 	table.clear(choices)
 	if #leaving == 0 then
+		PodService.CloseRest()
 		RoundService.EndRest()
 		return
 	end
 
 	extracting = leaving
 	RestService.OnExtract:Fire(leaving, bossesBeaten)
-	HeliService.Extract(leaving)
+	PodService.Extract(leaving)
 end
 
 -- The console's `win`: everybody here is taken out now, as if all had picked EXTRACT, paid for the bosses beaten so
@@ -115,30 +119,49 @@ function RestService.ExtractAll(): boolean
 	bossesBeaten = RestCore.BossesBeaten(RoundService.LastCleared, RoundCore.BOSS_EVERY)
 	extracting = players
 	RestService.OnExtract:Fire(players, bossesBeaten)
-	HeliService.Extract(players)
+	PodService.Extract(players)
 	return true
 end
 
--- Ends the rest once everybody here has picked.
-local function checkChoices()
-	if not isResting then return end
-	local players = Players:GetPlayers()
-	if #players == 0 then return end
-	for _, player in players do
-		if (choices[player] or EChoices.None) == EChoices.None then return end
+-- Whether everybody a pod fell for has chosen. Never with no pod standing: the timer runs out then.
+local function hasEverybodyChosen(): boolean
+	local asked = 0
+	for _, player in Players:GetPlayers() do
+		if not PodService.HasPod(player) then continue end
+		if (choices[player] or EChoices.None) == EChoices.None then return false end
+		asked += 1
 	end
+	return asked > 0
+end
 
-	finish()
+-- Everybody has chosen: the rest runs down to its last RestCore.CHOSEN_SECONDS, and ends there if they still have.
+local function checkChoices()
+	if not isResting or not hasEverybodyChosen() then return end
+	if secondsLeft <= RestCore.CHOSEN_SECONDS then return end
+	cutFrom = secondsLeft
+	secondsLeft = RestCore.CHOSEN_SECONDS
+	sendTimer()
+end
+
+-- Somebody took their choice back in those last seconds: the rest runs on from where it was cut.
+local function restoreTimer()
+	local from = cutFrom
+	if not from then return end
+	cutFrom = nil
+	secondsLeft = math.max(from - (RestCore.CHOSEN_SECONDS - secondsLeft), secondsLeft)
+	sendTimer()
 end
 
 local function start()
 	isResting = true
+	cutFrom = nil
 	secondsLeft = RestCore.SECONDS
 	isPaused = false
 	table.clear(choices)
 	bossesBeaten = RestCore.BossesBeaten(RoundService.LastCleared, RoundCore.BOSS_EVERY)
 	ServerNetworkRest.Started.FireAll(secondsLeft, bossesBeaten)
 	sendTimer()
+	PodService.OpenRest()
 end
 
 -- A run reset mid-rest (PLAY AGAIN, Studio's loop) starts with none.
@@ -146,6 +169,7 @@ function RestService.Reset()
 	isResting = false
 	extracting = nil
 	table.clear(choices)
+	PodService.CloseRest()
 end
 
 RestService.OnPlayerConnected = function(player: Player)
@@ -160,7 +184,7 @@ end :: TPlayerEvents.OnPlayerConnected
 
 RestService.OnPlayerDisconnected = function(player: Player)
 	choices[player] = nil
-	local wasHost = getHost() == player
+	local wasHost = RestService.GetHost() == player
 	local index = table.find(arrivals, player)
 	if index then table.remove(arrivals, index) end
 	-- The next host may pause or let go.
@@ -171,16 +195,28 @@ end :: TPlayerEvents.OnPlayerDisconnected
 
 RoundService.OnRestStarted:Connect(start)
 
-HeliService.OnExtractionDone:Connect(function(gone: { Player })
+PodService.OnExtractionDone:Connect(function(gone: { Player })
 	extracting = nil
 	resume(gone)
 end)
 
--- Needs no character: a downed player picks too. Every pick can change until the rest ends.
+-- A choice is made at the player's own pod: Extract is sitting in it (they must stand at its door), None is getting
+-- out again, Continue is sending it back empty, which cannot be taken back (the pod is gone).
 ClientNetworkRest.Choose.On(function(player: Player, choice: number)
 	if not isResting then return end
-	if choice ~= EChoices.None and choice ~= EChoices.Continue and choice ~= EChoices.Extract then return end
-	if (choices[player] or EChoices.None) == choice then return end
+	local current = choices[player] or EChoices.None
+	if current == choice or current == EChoices.Continue then return end
+	if choice == EChoices.Extract then
+		if not PodService.Board(player) then return end
+	elseif choice == EChoices.None then
+		if not PodService.IsSeated(player) then return end
+		PodService.Unboard(player)
+		restoreTimer()
+	elseif choice == EChoices.Continue then
+		if current ~= EChoices.None or not PodService.SendBack(player) then return end
+	else
+		return
+	end
 	choices[player] = choice
 	ServerNetworkRest.Choice.FireAll(player, choice)
 	checkChoices()
@@ -189,14 +225,16 @@ end)
 -- Only the host pauses it and lets it go.
 ClientNetworkRest.Pause.On(function(player: Player, shouldPause: boolean)
 	if not isResting or isPaused == shouldPause then return end
-	if getHost() ~= player then return end
+	if RestService.GetHost() ~= player then return end
 	isPaused = shouldPause
 	sendTimer()
 end)
 
 -- On the game clock: an upgrade hand being picked holds it with the rest of the match.
 RunService.Heartbeat:Connect(function(dt: number)
-	if not isResting or isPaused then return end
+	if not isResting then return end
+	PodService.Step()
+	if isPaused then return end
 	secondsLeft -= TimeCore.GetDeltaTime(dt)
 	if secondsLeft <= 0 then finish() end
 end)

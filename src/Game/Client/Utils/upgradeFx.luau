@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 
 local upgradeFx = {}
 
@@ -55,6 +56,9 @@ local random = Random.new()
 local kits: { [number]: TKit } = {}
 local hasWarned = false
 local bursts: { TBurst } = {}
+-- The copies' particles, and the clock every beat is timed on (scaledEmitters.Tick): a stopped match holds them where
+-- they are, beats and all.
+local particles = scaledEmitters.New()
 
 -- A rarity's templates; nil (said once) while they are not in the place, when a pick draws nothing. A miss is asked
 -- again, so templates that reach the client late are still found.
@@ -107,6 +111,8 @@ function upgradeFx.Cast(root: BasePart, rarity: number)
 	feet.Parent = root
 	local chest = found.Chest:Clone()
 	chest.Parent = root
+	scaledEmitters.AddAll(particles, feet)
+	scaledEmitters.AddAll(particles, chest)
 	emit(feet, "Wash", 1)
 	emit(feet, "Frame", 1)
 	emit(feet, "Climb", 1)
@@ -119,7 +125,7 @@ function upgradeFx.Cast(root: BasePart, rarity: number)
 		Root = root,
 		Kit = found,
 		Scale = scale,
-		StartedAt = os.clock(),
+		StartedAt = particles.Clock,
 		Feet = feet,
 		Chest = chest,
 		Crown = nil,
@@ -128,10 +134,11 @@ function upgradeFx.Cast(root: BasePart, rarity: number)
 end
 
 -- Once a frame: each body's next ring and its halo when their beats come, and the copies of one whose show is spent.
+-- Stepping it again in a frame is harmless.
 function upgradeFx.Step()
+	local now = scaledEmitters.Tick(particles)
 	if #bursts == 0 then return end
 
-	local now = os.clock()
 	for index = #bursts, 1, -1 do
 		local burst = bursts[index]
 		local since = now - burst.StartedAt
@@ -143,6 +150,7 @@ function upgradeFx.Step()
 			local crown = burst.Kit.Crown:Clone()
 			crown.CFrame = CFrame.new(0, Tune.HEAD_TOP, 0)
 			crown.Parent = burst.Root
+			scaledEmitters.AddAll(particles, crown)
 			emit(crown, "Halo", 1)
 			emit(crown, "Core", 1)
 			emit(crown, "Spout", count(Tune.SPOUT, burst.Scale))
@@ -152,9 +160,9 @@ function upgradeFx.Step()
 
 		if since < Tune.LIFE then continue end
 		-- A body that left took its copies with it: destroying them again is harmless.
-		burst.Feet:Destroy()
-		burst.Chest:Destroy()
-		if burst.Crown then burst.Crown:Destroy() end
+		scaledEmitters.Destroy(particles, burst.Feet)
+		scaledEmitters.Destroy(particles, burst.Chest)
+		if burst.Crown then scaledEmitters.Destroy(particles, burst.Crown) end
 		bursts[index] = bursts[#bursts]
 		bursts[#bursts] = nil
 	end

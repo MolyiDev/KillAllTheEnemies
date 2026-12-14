@@ -1,7 +1,9 @@
 --!strict
 -- Every screen's UI giving way to a cutscene as one (a boss's intro): `Shown` runs from 1 (up) to 0 (gone) while
 -- `SetHidden(true)` holds, and back after. Each ScreenGui wraps its content in `Group`, so nothing is drawn through a
--- CanvasGroup at rest, and takes `IsUp` as its Enabled.
+-- CanvasGroup at rest, and takes `IsUp` as its Enabled. Roblox's own stick and jump button cannot fade: they go and come
+-- back halfway through.
+local GuiService = game:GetService("GuiService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -39,6 +41,8 @@ local function step(dt: number)
 
 	local isUp = progress > 0
 	if isUp ~= UiFade.IsUp() then UiFade.IsUp(isUp) end
+	local hasTouchControls = progress > 0.5
+	if hasTouchControls ~= GuiService.TouchControlsEnabled then GuiService.TouchControlsEnabled = hasTouchControls end
 	local isSettled = if isHidden then progress <= 0 else progress >= 1
 	if isSettled and connection then
 		connection:Disconnect()

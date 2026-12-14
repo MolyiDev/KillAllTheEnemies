@@ -1,0 +1,55 @@
+UCEN fight2 billboards 0 added 0 over 120 frames
+UCEN fight2 HudLive shown 219 framesWritten 119 writes 3184 Positionx722,Thicknessx574,Scalex497,Sizex404
+UCEN fight2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.SiegePanel.Banner.Frame.Health.Well.Track.Line.Frame.Size x180
+UCEN fight2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit7.New.Position x131
+UCEN fight2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit7.Old.Position x131
+UCEN fight2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.BossWindow.Boss.Bar.Segments.Segment.Fill.Size x119
+UCEN fight2   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Band.BackgroundTransparency x119
+UCEN fight2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Glow.Transparency x119
+UCEN fight2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.UIScale.Scale x119
+UCEN fight2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Border.Rim.Thickness x119
+UCEN fight2 Hud shown 192 framesWritten 119 writes 595 Rotationx119,BackgroundColorx119,Scalex119,Transparencyx119
+UCEN fight2   Hud.FadeStill.Fade.Root.LowerStill.Lower.Abilities.Charge.Bar.Well.Fill.BackgroundColor x119
+UCEN fight2   Hud.FadeStill.Fade.Root.LowerStill.Lower.Abilities.Ultimate.Card.Picture.Rotation x119
+UCEN fight2   Hud.FadeStill.Fade.Root.LowerStill.Lower.Abilities.Ultimate.Card.Glow.Transparency x119
+UCEN fight2   Hud.FadeStill.Fade.Root.LowerStill.Lower.Abilities.Charge.Bar.Well.Fill.BackgroundColor3 x119
+UCEN fight2   Hud.FadeStill.Fade.Root.LowerStill.Lower.Abilities.Ultimate.Card.Picture.UIScale.Scale x119
+UCEN fight2 FloatingNumbers shown 21 framesWritten 119 writes 5095 Scalex1704,Positionx1344,Transparencyx491,TextTransparencyx491
+UCEN fight2   FloatingNumbers.Number.UIScale.Scale x1704
+UCEN fight2   FloatingNumbers.Number.Position x1344
+UCEN fight2   FloatingNumbers.Number.UIStroke.Transparency x491
+UCEN fight2   FloatingNumbers.Number.TextTransparency x491
+UCEN fight2   FloatingNumbers.Number.Rotation x491
+UCEN fight2   FloatingNumbers.Number.UITextSizeConstraint.MaxTextSize x422
+UCEN fight2   FloatingNumbers.Number.UIGradient.Enabled x43
+UCEN fight2   FloatingNumbers.Number.Visible x33
+UCEN fight2 Crosshair shown 33 framesWritten 46 writes 46 Positionx46
+UCEN fight2   Crosshair.FadeStill.Fade.Crosshair.Position x46
+UCEN fight2 Vignette shown 6 framesWritten 119 writes 476 BackgroundTransparencyx476
+UCEN fight2   Vignette.FadeStill.Fade.Frame.BackgroundTransparency x476
+UCEN fight2 DebugInfo shown 46 framesWritten 5 writes 38 ContentTextx19,Textx19
+UCEN fight2 Mutation shown 14 framesWritten 12 writes 77 Thicknessx26,Scalex13,Positionx11,GroupTransparencyx11
+UCEN fight2 HudSquad shown 3 framesWritten 36 writes 78 ContentTextx39,Textx39
+UCEN fight2 EdgeMarks shown 22 framesWritten 1 writes 1 Enabledx1
+UCEN fight2 HudTop shown 11 framesWritten 1 writes 3 Positionx3
+UCEN fight2 TopbarStandard shown 50 framesWritten 0 writes 0 
+UCEN fight2 Freecam shown 0 framesWritten 0 writes 0 
+UCEN fight2 TopbarCenteredClipped shown 1 framesWritten 0 writes 0 
+UCEN fight2 DrillHealth shown 0 framesWritten 0 writes 0 
+UCEN fight2 TopbarCentered shown 2 framesWritten 0 writes 0 
+UCEN fight2 EquipmentDrop shown 0 framesWritten 0 writes 0 
+UCEN fight2 PotatoMark shown 0 framesWritten 0 writes 0 
+UCEN fight2 RelicNearTip shown 0 framesWritten 0 writes 0 
+UCEN fight2 FocusDim shown 0 framesWritten 0 writes 0 
+UCEN fight2 UpgradePodCardBack1 shown 0 framesWritten 0 writes 0 
+UCEN fight2 CutsceneSkip shown 0 framesWritten 0 writes 0 
+UCEN fight2 BossIntro shown 0 framesWritten 0 writes 0 
+UCEN fight2 Rest shown 0 framesWritten 0 writes 0 
+UCEN fight2 ChestTag4 shown 0 framesWritten 1 writes 2 ContentTextx1,Textx1
+UCEN fight2 ChestTag1 shown 0 framesWritten 0 writes 0 
+UCEN fight2 UpgradePodCardBack3 shown 0 framesWritten 0 writes 0 
+UCEN fight2 Command Executor shown 0 framesWritten 0 writes 0 
+UCEN fight2 UpgradePodCardBack2 shown 0 framesWritten 0 writes 0 
+UCEN fight2 Settings shown 0 framesWritten 0 writes 0 
+UCEN fight2 TopbarStandardClipped shown 6 framesWritten 0 writes 0 
+UCEN fight2 DONE true nil

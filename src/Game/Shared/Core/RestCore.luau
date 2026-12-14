@@ -4,6 +4,9 @@ local RestCore = {}
 
 -- Game seconds the rest lasts unless everybody has chosen sooner. A pause stops it.
 RestCore.SECONDS = 45
+-- Once everybody has chosen, the rest ends this many game seconds later: the last one to sit is seen to walk in, sit
+-- and have the door shut on them (podClips' GetIn is 3.3 s), and may still get out.
+RestCore.CHOSEN_SECONDS = 5
 -- Each boss beaten adds this share of the run's Gems on top when the run is extracted. Paid only by extracting: a squad
 -- that falls keeps what it earned and no more, so each boss pushed past is a bigger prize and a bigger risk.
 RestCore.EXTRACT_BONUS_PER_BOSS = 0.2

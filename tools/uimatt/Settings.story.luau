@@ -44,6 +44,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -175,6 +176,7 @@ return {
 				toggle(5, 2, "DRAG FIRE TO AIM", "Drag the fire button to look around", true),
 				toggle(6, 3, "DAMAGE NUMBERS", "Show the damage each hit deals", true, true),
 				toggle(7, 3, "DEBUG INFO", "FPS, ping, enemies and more in the corner", true),
+				toggle(9, 3, "REWARD FLIGHTS", "Coins and Gems flying to you; you get them anyway", false, true),
 				toggle(8, 3, "HEAD TAGS", "Names and levels over players in the lobby", true, true),
 			},
 			Keybinds = {

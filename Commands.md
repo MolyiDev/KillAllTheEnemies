@@ -3,7 +3,7 @@
 Open the console with the backquote key (`` ` ``). `who` means: a player's name, `all`, or you if left out.
 
 **Using a server command takes your run off the leaderboards** (no kills or wave posted, no record, trophy or NEW
-BEST). Commands aimed at other players take their runs off too. `imacheater`, `kick` and `nav` don't count.
+BEST). Commands aimed at other players take their runs off too. `imacheater`, `kick`, `nav` and `titles` don't count.
 `imacheater` lets your run count anyway.
 
 ## Everywhere
@@ -34,6 +34,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `wave <n>` | Jump to wave n |
 | `nextwave` | Open the next wave now |
 | `win` | Extract the whole squad now |
+| `rest` | Open the rest after a boss now (a drop pod by each player) |
 | `pause enemies\|spawns\|all\|reset` | Toggle a pause |
 | `timescale <scale>` / `timescale reset` | Speed the match up or down |
 | `boss <name>` | Bring a boss on |
@@ -48,7 +49,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `goldpack <amount>` | Get a Gold pack with its show |
 | `event gold\|gem\|totem\|hunt\|meteor\|drill\|potato\|boulder\|siege\|crusher` | Start a run event now, as a wave brings it: a Gold or Gem Enemy, the Cursed Totem, the treasure hunt, the meteor shower, the Gem Drill, the Hot Potato (from the console it comes for one player too: its blast then spares them), the Boulder Run, the Crystal Siege, or the Crusher. A refusal says why (an event running, the pod, too few standing) |
 | `event clear` | End the event running now, as a boss's wave does (what it paid is kept), so another can be started |
-| `siege <souls>` | Give yourself this many souls in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
+| `siege <crystals>` | Give yourself this many crystals in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
 | `chest [grade] [here]` | Put a chest for sale on the map now (1 Wooden, 2 Rare, 3 Epic, 4 Legendary; none rolls it as the map does), somewhere on the map or, with `here`, in front of you (ChestsService) |
 | `ult` | Fill your ultimate |
 | `god` | Toggle god mode |
@@ -81,10 +82,12 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `levels set <level>` | Set your level |
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |
+| `titles give <title\|all>` | Own a title without its goal (its name without spaces: `armyofone`) |
+| `titles new` / `titles clear` | Make every owned title NEW again (its toast plays next visit) / take back every title given, seen and worn |
 | `index discover\|forget <name\|enemies\|potions\|events\|relics\|all>` | Discover or forget index entries (an event: met; a relic: found once) |
 | `index replay` | Replay the reveals |
 | `index kills <enemy> <amount>` | Set an enemy's kills |
-| `potions energy <amount> [kind]` | Give energy |
+| `potions shards <amount> [kind]` | Give shards (the lab's and the black market's currency) |
 | `potions give <potion\|all> [rarity] [count]` | Give potions |
 | `potions brews` / `potions slot` / `potions clear` | Today's brews, the Gems slot, empty the lab |
 | `invite friend\|gift <userId>` | Fake a friend joining by invite |

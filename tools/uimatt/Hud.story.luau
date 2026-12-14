@@ -18,8 +18,8 @@
 -- bar: Boss (up mid-fight, still), BossArrive, BossFight (a stream of hits that empties a segment, then a big one),
 -- BossShare (the damage share from nobody: a squadmate comes onto it, then the local player, who streams hits past
 -- them, then lands a big one, 0.2 s in),
--- BossFall (the Knight Shoulders won half a second after it, the Hip Pack missed), BossOwned (still, the shoulders
--- owned already), BossShield (its guards' shield up, one of four down), Way (kills streaming onto the way to the next boss,
+-- BossFall (the Knight Shoulders won half a second after it, the Hip Pack missed), BossOwned (still, its second
+-- drop owned already), BossShield (its guards' shield up, one of four down), Way (kills streaming onto the way to the next boss,
 -- completing its second segment), WayFull (the last kills fill it, it charges, and the boss comes on); the player's:
 -- Hurt, Heal. They run through BossBar.Update and BarJuice.Step as the HUD does, off a scripted
 -- server. A treasure body on the same bar (EventsController.Treasure.Bar): Treasure (the Gold Zombie's banner, flying
@@ -174,6 +174,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -414,6 +415,7 @@ local function state(phase: string, moment: string)
 			Kind = source(""),
 			Name = source(""),
 			Count = source(0),
+			Second = source(0),
 			At = source(-math.huge),
 			LeftAt = source(-math.huge),
 			FromBar = source(false),
@@ -891,6 +893,7 @@ return {
 					hudState.Announce.Kind("HuntDone")
 					hudState.Announce.Name("TREASURE HUNT")
 					hudState.Announce.Count(486)
+					hudState.Announce.Second(24)
 					hudState.Announce.At(os.clock() + HuntPanel.LEAVE_SECONDS)
 				end)
 			end
@@ -1006,6 +1009,7 @@ return {
 						hudState.Announce.Kind("MeteorDone")
 						hudState.Announce.Name("METEOR SHOWER")
 						hudState.Announce.Count(shower.Gold())
+						hudState.Announce.Second(12)
 						hudState.Announce.At(os.clock() + MeteorPanel.LEAVE_SECONDS)
 					end)
 				end
@@ -1096,6 +1100,7 @@ return {
 					hudState.Announce.Kind(if isRecalled then "CrusherGone" else "CrusherDone")
 					hudState.Announce.Name("CRUSHER")
 					hudState.Announce.Count(if isRecalled then 0 else crusher.Gold())
+					hudState.Announce.Second(if isRecalled then 0 else crusher.Gems())
 					hudState.Announce.At(os.clock() + CrusherPanel.LEAVE_SECONDS)
 				end)
 			end
@@ -1178,7 +1183,8 @@ return {
 					drill.EndedAt(os.clock())
 					hudState.Announce.Kind("DrillDone")
 					hudState.Announce.Name("GEM DRILL")
-					hudState.Announce.Count(drill.Gems())
+					hudState.Announce.Count(drill.Gold())
+					hudState.Announce.Second(drill.Gems())
 					hudState.Announce.At(os.clock() + DrillPanel.LEAVE_SECONDS)
 				end)
 			end
@@ -1223,6 +1229,7 @@ return {
 					hudState.Announce.Kind(kind or "SiegeDone")
 					hudState.Announce.Name("CRYSTAL SIEGE")
 					hudState.Announce.Count(count)
+					hudState.Announce.Second(9)
 					hudState.Announce.At(os.clock() + SiegePanel.LEAVE_SECONDS)
 				end)
 			end
@@ -1275,7 +1282,8 @@ return {
 					potato.EndedAt(os.clock())
 					hudState.Announce.Kind("PotatoSacrifice")
 					hudState.Announce.Name("HOT POTATO")
-					hudState.Announce.Count(18)
+					hudState.Announce.Count(120)
+					hudState.Announce.Second(18)
 					hudState.Announce.At(os.clock() + PotatoPanel.LEAVE_SECONDS)
 				end)
 			end
@@ -1334,7 +1342,8 @@ return {
 					boulder.EndedAt(os.clock())
 					hudState.Announce.Kind("BoulderBurst")
 					hudState.Announce.Name("BOULDER RUN")
-					hudState.Announce.Count(26)
+					hudState.Announce.Count(340)
+					hudState.Announce.Second(26)
 					hudState.Announce.At(os.clock() + BoulderPanel.LEAVE_SECONDS)
 				end)
 			end
@@ -1669,13 +1678,14 @@ return {
 			Drops = {},
 			WonAt = {},
 		}
-		-- The T-Rex's real drops; the shoulders owned in BossOwned, and won half a second after the fall in BossFall.
+		-- The T-Rex's real drops; the second owned in BossOwned, and the shoulders won half a second after the fall in
+		-- BossFall.
 		for index, item in EquipmentCore.DropsOf(EEnemiesIds.TRex) do
 			local drop = item.Drop :: any
 			seen.Drops[index] = {
 				Id = item.Id,
 				Chance = drop.Chance,
-				IsOwned = moment == "BossOwned" and item.Id == EEquipmentIds.KnightShoulders,
+				IsOwned = moment == "BossOwned" and index == 2,
 			}
 		end
 		-- A stand-in third piece, so the bench shows a list as long as the reference's.
@@ -1907,7 +1917,7 @@ return {
 			)
 		end, clearOfSquare)
 		local upgrades = Upgrades.Build(hudState, ACTIONS)
-		local abilities, flight = Shop.Abilities(hudState, ACTIONS)
+		local abilities, ultimate, flight = Shop.Abilities(hudState, ACTIONS)
 		chargeFlight = flight
 		local hotbar = Hotbar.Build(hudState)
 		local weaponUpgrade =
@@ -1933,8 +1943,8 @@ return {
 			Name = "Root",
 			BackgroundTransparency = 1,
 			Size = UDim2.fromScale(1, 1),
-			layer(1, { upgrades, abilities, hotbar, healthBar }),
-			layer(2, { wave, items, Gold.Build(hudState) }),
+			layer(1, { upgrades, hotbar, healthBar }),
+			layer(2, { wave, items, abilities, ultimate, Gold.Build(hudState) }),
 			layer(3, {
 				huntPanel,
 				meteorPanel,

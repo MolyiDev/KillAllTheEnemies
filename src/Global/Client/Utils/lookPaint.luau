@@ -12,8 +12,10 @@
 local AssetService = game:GetService("AssetService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
-local UiClock = require(script.Parent.Parent.UI.UiClock)
+-- The UI's own copy (the path every UI module requires it by): its stamps are compared with theirs.
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
 local paintMaps = script.Parent.paintMaps
 

@@ -25,6 +25,7 @@ local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local MotionTune = fireballMotion.Tune
@@ -493,8 +494,8 @@ FireballController.OnStart = function()
 	ViewmodelController.Posers.Cast = pose
 	fireballFx.OnBurst = burst
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("FireballController1", render))
+	RunService.PreSimulation:Connect(frameLabel("FireballController2", animate))
 end
 
 return Ignis.Register(FireballController)

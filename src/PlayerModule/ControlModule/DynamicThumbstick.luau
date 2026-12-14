@@ -183,10 +183,9 @@ function DynamicThumbstick:FadeThumbstickFrame(fadeDuration: number, fadeRatio: 
 	self.tweenInAlphaStart = tick()
 end
 
-function DynamicThumbstick:InputInFrame(inputObject: InputObject)
+function DynamicThumbstick:InputInFrame(inputPosition: Vector3)
 	local frameCornerTopLeft: Vector2 = self.thumbstickFrame.AbsolutePosition
 	local frameCornerBottomRight = frameCornerTopLeft + self.thumbstickFrame.AbsoluteSize
-	local inputPosition = inputObject.Position
 	if inputPosition.X >= frameCornerTopLeft.X and inputPosition.Y >= frameCornerTopLeft.Y then
 		if inputPosition.X <= frameCornerBottomRight.X and inputPosition.Y <= frameCornerBottomRight.Y then
 			return true
@@ -277,25 +276,9 @@ function DynamicThumbstick:BindContextActions()
 	local function inputBegan(inputObject)
 		if self.moveTouchObject then return Enum.ContextActionResult.Pass end
 
-		if not self:InputInFrame(inputObject) then return Enum.ContextActionResult.Pass end
+		if not self:InputInFrame(inputObject.Position) then return Enum.ContextActionResult.Pass end
 
-		if self.isFirstTouch then
-			self.isFirstTouch = false
-			local tweenInfo = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0)
-			TweenService:Create(self.startImage, tweenInfo, { Size = UDim2.new(0, 0, 0, 0) }):Play()
-			TweenService:Create(
-				self.endImage,
-				tweenInfo,
-				{ Size = UDim2.new(0, self.thumbstickSize, 0, self.thumbstickSize), ImageColor3 = Color3.new(0, 0, 0) }
-			):Play()
-		end
-
-		self.moveTouchLockedIn = false
-		self.moveTouchObject = inputObject
-		self.moveTouchStartPosition = inputObject.Position
-		self.moveTouchFirstChanged = true
-
-		if FADE_IN_OUT_BACKGROUND then self:DoFadeInBackground() end
+		self:BeginMoveTouch(inputObject, inputObject.Position)
 
 		return Enum.ContextActionResult.Pass
 	end
@@ -370,6 +353,40 @@ function DynamicThumbstick:BindContextActions()
 			inputChanged(inputObject)
 		end
 	)
+	self.moveTouchChanged = inputChanged
+end
+
+function DynamicThumbstick:BeginMoveTouch(inputObject: InputObject, startPosition: Vector3)
+	if self.isFirstTouch then
+		self.isFirstTouch = false
+		local tweenInfo = TweenInfo.new(0.5, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, false, 0)
+		TweenService:Create(self.startImage, tweenInfo, { Size = UDim2.new(0, 0, 0, 0) }):Play()
+		TweenService:Create(
+			self.endImage,
+			tweenInfo,
+			{ Size = UDim2.new(0, self.thumbstickSize, 0, self.thumbstickSize), ImageColor3 = Color3.new(0, 0, 0) }
+		):Play()
+	end
+
+	self.moveTouchLockedIn = false
+	self.moveTouchObject = inputObject
+	self.moveTouchStartPosition = startPosition
+	self.moveTouchFirstChanged = true
+
+	if FADE_IN_OUT_BACKGROUND then self:DoFadeInBackground() end
+end
+
+-- Kill All The Monsters: takes a touch the GUI processed (one that landed on a button, which the action above never
+-- sees) once it has moved, the stick centred where it landed. False when the stick is off, busy, or the touch landed
+-- outside its area. Its end comes through onTouchEndedConn, which reads every touch.
+function DynamicThumbstick:TakeTouch(inputObject: InputObject, startPosition: Vector3): boolean
+	if not self.enabled or self.moveTouchObject then return false end
+	if not self:InputInFrame(startPosition) then return false end
+
+	self:BeginMoveTouch(inputObject, startPosition)
+	self.moveTouchChanged(inputObject)
+
+	return true
 end
 
 function DynamicThumbstick:UnbindContextActions()

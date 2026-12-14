@@ -73,6 +73,7 @@ local Biters = require(script.Biters)
 local Rigs = require(script.Rigs)
 local Strip = require(script.Strip)
 local Types = require(script.Types)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkRange = Network.Server.Range
 local ClientNetworkRange = Network.Client.Range
@@ -145,7 +146,9 @@ type TBody = {
 	Dummy: RangeCore.TDummy,
 	Entity: jecs.Entity<any>,
 	Look: TData.TEnemy,
-	-- The rig it is drawn as: out of the place from a kill until it arrives back (its corpse is the old one).
+	-- What its rigs are made from (one of its monster's looks, picked as it is gathered), and the rig it is drawn as:
+	-- out of the place from a kill until it arrives back (its corpse is the old one).
+	Kit: Rigs.TKit,
 	Rig: Rigs.TRig,
 	FlashEndsAt: number,
 	-- The Flash is lit, so the frame fades it rather than reading it back off the Highlight.
@@ -201,9 +204,9 @@ local debuffsOn: { [number]: { [TData.TDebuff]: number } } = {}
 -- Each chilled dummy's level as last told (DebuffsCore.ChillLevel, THROUGH frozen), for its tint.
 local chillLevels: { [number]: number } = {}
 local nextDebuffCheckAt = 0
--- What the rigs are made from (nil until the stand-in's rig is in the place), the dummies killed into ragdolls, whether
--- the range is drawn (its rigs' clips play), and when the last frame was.
-local kit: Rigs.TKit? = nil
+-- What the rigs are made from, a kit a look (each built as a dummy first wears it), the dummies killed into ragdolls,
+-- whether the range is drawn (its rigs' clips play), and when the last frame was.
+local kits: { [string]: Rigs.TKit } = {}
 local corpses: { Rigs.TCorpse } = {}
 local isDrawingBodies = false
 local lastFrameAt = os.clock()
@@ -373,14 +376,29 @@ local function chestOf(index: number): lightningFx.TPointOf
 	end
 end
 
+-- The kit of a look of `enemy`: one of its looks at random (TEnemy.Looks), each client its own pick, as the dummies
+-- are made; nil until that rig is in the place.
+local function kitFor(enemy: TData.TEnemy): Rigs.TKit?
+	local looks = enemy.Looks
+	local look = if looks then looks[math.random(#looks)] else enemy.ModelName
+	local made = kits[look] or Rigs.Kit(enemy, look)
+	if made then kits[look] = made end
+	return made
+end
+
 local function gather()
 	local dummies = RangeCore.GatherDummies()
 	if not next(dummies) then return end
-	local made = kit or Rigs.Kit()
-	if not made then return end
-	kit = made
+	-- Every rig in the place first, or none: a range half drawn is worse than one drawn a beat later.
+	local picked: { [number]: Rigs.TKit } = {}
+	for index, dummy in dummies do
+		local made = kitFor(dummy.Enemy)
+		if not made then return end
+		picked[index] = made
+	end
 
-	for _, dummy in dummies do
+	for index, dummy in dummies do
+		local made = picked[index]
 		local rig = Rigs.New(made)
 		Rigs.Place(made, rig, dummy.Home)
 		Rigs.Show(made, rig, isDrawingBodies)
@@ -395,7 +413,8 @@ local function gather()
 		bodies[dummy.Index] = {
 			Dummy = dummy,
 			Entity = entity,
-			Look = RangeCore.STAND_IN,
+			Look = dummy.Enemy,
+			Kit = made,
 			Rig = rig,
 			FlashEndsAt = -math.huge,
 			IsFlashing = false,
@@ -494,7 +513,7 @@ local function arrivalOf(body: TBody, now: number): (boolean, number)
 	return true, 0
 end
 
-local function drawBodies(now: number, made: Rigs.TKit)
+local function drawBodies(now: number)
 	local serverTime = Workspace:GetServerTimeNow()
 	local count = 0
 	for _, body in bodies do
@@ -541,6 +560,7 @@ local function drawBodies(now: number, made: Rigs.TKit)
 		end
 
 		if not isDrawn then continue end
+		local made = body.Kit
 		if not rig.IsShown then Rigs.Show(made, rig, isDrawingBodies) end
 		Rigs.Fade(rig, left)
 		local frame = if over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0) else upright
@@ -558,9 +578,10 @@ local function drawBodies(now: number, made: Rigs.TKit)
 end
 
 -- The corpses falling, lying and sinking.
-local function stepCorpses(dt: number, made: Rigs.TKit)
+local function stepCorpses(dt: number)
 	for index = #corpses, 1, -1 do
-		if not Rigs.StepCorpse(made, corpses[index], dt) then continue end
+		local corpse = corpses[index]
+		if not Rigs.StepCorpse(corpse.Kit, corpse, dt) then continue end
 		corpses[index] = corpses[#corpses]
 		corpses[#corpses] = nil
 	end
@@ -654,18 +675,17 @@ local function frame()
 		anyBody = next(bodies)
 	end
 	local camera = Workspace.CurrentCamera
-	local made = kit
 	local isDrawing = anyBody ~= nil
 		and (camera.CFrame.Position - bodies[anyBody].Dummy.Home.Position).Magnitude < Tune.DRAW_DISTANCE
 	setDrawing(isDrawing)
-	if made and isDrawing then drawBodies(now, made) end
+	if isDrawing then drawBodies(now) end
 	if next(debuffsOn) and now >= nextDebuffCheckAt then
 		nextDebuffCheckAt = now + Tune.DEBUFF_CHECK_SECONDS
 		for index in debuffsOn do
 			refreshTint(index, now)
 		end
 	end
-	if made then stepCorpses(dt, made) end
+	if next(corpses) then stepCorpses(dt) end
 
 	-- The view pushes in while the aim is held and on each heavy shot (WeaponController's focus and ShotFov), and out on
 	-- an ability's punch (fovPunch): nothing else in the lobby writes it.
@@ -790,10 +810,10 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	-- One killed frozen through comes apart in ice, however light the blow (freezeFx).
 	local isShattered = not launch and freezeFx.IsFrozen(index, TimeCore.EnemyClock)
 	local isOverkill = (outcome == 2 or isShattered) and not launch
-	local made = kit
+	local made = body.Kit
 	local rig = body.Rig
 	bodyDown(index, body, feet.Position)
-	if made and rig.IsShown then
+	if rig.IsShown then
 		if isOverkill then
 			Rigs.Destroy(rig)
 		else
@@ -909,8 +929,6 @@ end :: TCharacterEvents.OnCharacterRemoving
 -- The head of the corpse whose torso is nearest `at` (a body's feet as the server had them), within TAKE_REACH, taken
 -- off it to be eaten (the Queen's Fangs: EquipmentTricksController) as a match's is; nil when none is near.
 local function takeHead(at: Vector3)
-	local made = kit
-	if not made then return nil end
 	local reach = Tune.TAKE_REACH
 	local best, found = reach * reach, nil
 	for _, corpse in corpses do
@@ -922,7 +940,7 @@ local function takeHead(at: Vector3)
 	end
 	if not found then return nil end
 
-	return Rigs.Behead(made, found)
+	return Rigs.Behead(found.Kit, found)
 end
 
 RangeController.OnStart = function()
@@ -998,7 +1016,17 @@ RangeController.OnStart = function()
 
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	updateScale()
-	RunService.PreRender:Connect(frame)
+	RunService.PreRender:Connect(frameLabel("RangeController", frame))
+	-- The rigs' Roots last, after the Animator (Rigs.Hold), as a match writes its enemies' (EnemiesController).
+	RunService.PreSimulation:Connect(frameLabel("RangeRigs", function()
+		if not isDrawingBodies then return end
+		for _, body in bodies do
+			local rig = body.Rig
+			if not rig.IsShown then continue end
+			Rigs.Hold(body.Kit, rig)
+			if rig.IsIdleOwed then Rigs.Settle(rig) end
+		end
+	end))
 end
 
 return Ignis.Register(RangeController)

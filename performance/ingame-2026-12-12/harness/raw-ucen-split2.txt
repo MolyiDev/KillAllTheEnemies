@@ -1,0 +1,69 @@
+UCEN split2 billboards 0 added 0 over 120 frames
+UCEN split2 HudAbilities shown 88 framesWritten 119 writes 595 Rotationx119,BackgroundColorx119,Scalex119,Transparencyx119
+UCEN split2   HudAbilities.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Ultimate.Card.Picture.Rotation x119
+UCEN split2   HudAbilities.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Charge.Bar.Well.Fill.BackgroundColor x119
+UCEN split2   HudAbilities.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Ultimate.Card.Glow.Transparency x119
+UCEN split2   HudAbilities.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Charge.Bar.Well.Fill.BackgroundColor3 x119
+UCEN split2   HudAbilities.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Ultimate.Card.Picture.UIScale.Scale x119
+UCEN split2 HudItems shown 42 framesWritten 119 writes 788 Thicknessx238,Scalex238,Transparencyx119,BackgroundTransparencyx95
+UCEN split2   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Border.Rim.Thickness x119
+UCEN split2   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.UIScale.Scale x119
+UCEN split2   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.ImageLabel.UIScale.Scale x119
+UCEN split2   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Glow.Transparency x119
+UCEN split2   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Border.Edge.Thickness x119
+UCEN split2   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.SheenWindow.Sheen.BackgroundTransparency x95
+UCEN split2   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.SheenWindow.Sheen.UIGradient.Offset x95
+UCEN split2   HudItems.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.TextLabel.UITextSizeConstraint.MaxTextSize x2
+UCEN split2 HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave shown 62 framesWritten 70 writes 144 Sizex54,Transparencyx37,BackgroundTransparencyx21,Scalex21
+UCEN split2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Skip.SkipWave.Face.Cooldown.Frame.Size x48
+UCEN split2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Shockwave.UIStroke.Transparency x37
+UCEN split2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Number.UIScale.Scale x21
+UCEN split2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Beat.BackgroundTransparency x21
+UCEN split2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Number.UITextSizeConstraint.MaxTextSize x9
+UCEN split2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Shockwave.Size x6
+UCEN split2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Number.ContentText x1
+UCEN split2   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Wave.Countdown.Number.Text x1
+UCEN split2 HudGold shown 34 framesWritten 119 writes 1381 Positionx595,MaxTextSizex176,Offsetx119,BackgroundTransparencyx119
+UCEN split2   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit6.New.Position x145
+UCEN split2   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit6.Old.Position x145
+UCEN split2   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Band.UIGradient.Offset x119
+UCEN split2   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Band.BackgroundTransparency x119
+UCEN split2   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit5.Old.Position x75
+UCEN split2   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit5.New.Position x75
+UCEN split2   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Glow.Transparency x31
+UCEN split2   HudGold.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Coin.UIScale.Scale x31
+UCEN split2 FloatingNumbers shown 25 framesWritten 119 writes 5004 Scalex1517,Positionx987,TextTransparencyx702,Transparencyx702
+UCEN split2   FloatingNumbers.Number.UIScale.Scale x1517
+UCEN split2   FloatingNumbers.Number.Position x987
+UCEN split2   FloatingNumbers.Number.UIStroke.Transparency x702
+UCEN split2   FloatingNumbers.Number.TextTransparency x702
+UCEN split2   FloatingNumbers.Number.Rotation x574
+UCEN split2   FloatingNumbers.Number.UITextSizeConstraint.MaxTextSize x405
+UCEN split2   FloatingNumbers.Number.UIGradient.Enabled x33
+UCEN split2   FloatingNumbers.Number.Visible x32
+UCEN split2 Vignette shown 6 framesWritten 119 writes 476 BackgroundTransparencyx476
+UCEN split2 Mutation shown 14 framesWritten 24 writes 92 Thicknessx48,Scalex24,GroupTransparencyx16,Positionx4
+UCEN split2 DebugInfo shown 46 framesWritten 4 writes 26 ContentTextx13,Textx13
+UCEN split2 HudSquad shown 3 framesWritten 33 writes 66 ContentTextx33,Textx33
+UCEN split2 PotatoMark shown 0 framesWritten 0 writes 0 
+UCEN split2 HeliScene shown 0 framesWritten 0 writes 0 
+UCEN split2 UpgradePodCardBack1 shown 0 framesWritten 0 writes 0 
+UCEN split2 Command Executor shown 0 framesWritten 0 writes 0 
+UCEN split2 UpgradePodCardBack3 shown 0 framesWritten 0 writes 0 
+UCEN split2 TopbarCenteredClipped shown 1 framesWritten 0 writes 0 
+UCEN split2 Hud shown 109 framesWritten 0 writes 0 
+UCEN split2 Rest shown 0 framesWritten 0 writes 0 
+UCEN split2 TopbarStandard shown 50 framesWritten 0 writes 0 
+UCEN split2 EquipmentDrop shown 0 framesWritten 0 writes 0 
+UCEN split2 CutsceneSkip shown 0 framesWritten 0 writes 0 
+UCEN split2 Crosshair shown 33 framesWritten 0 writes 0 
+UCEN split2 RelicNearTip shown 0 framesWritten 0 writes 0 
+UCEN split2 HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.CrusherPanel shown 0 framesWritten 0 writes 0 
+UCEN split2 TopbarCentered shown 2 framesWritten 0 writes 0 
+UCEN split2 PadMarker shown 0 framesWritten 0 writes 0 
+UCEN split2 HudLive shown 69 framesWritten 0 writes 0 
+UCEN split2 Settings shown 0 framesWritten 0 writes 0 
+UCEN split2 HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.BoulderPanel shown 0 framesWritten 0 writes 0 
+UCEN split2 FocusDim shown 0 framesWritten 0 writes 0 
+UCEN split2 HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.SiegePanel shown 0 framesWritten 0 writes 0 
+UCEN split2 DONE true nil

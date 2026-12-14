@@ -40,7 +40,7 @@ local PRICE_TEXT = Card.PRICE_TEXT
 local BAND = Card.BAND
 local NAME = Card.NAME
 local NAME_TEXT = Card.NAME_TEXT
--- The packs: his gold slabs, the gold pack picture and the value on them, the green price tag over the top-right corner.
+-- The packs: his gold slabs, the gold pack picture and the value on them, the green price tag over the top edge.
 local PACK_LEFT = 39
 local PACK_TOP = TOP + STEP + CARD + 30
 local PACK = Vector2.new(242, 78)
@@ -50,12 +50,12 @@ local PACK_COINS = Vector2.new(35, 34)
 local PACK_COINS_SIZE = 40
 local PACK_VALUE = 61
 local PACK_TEXT = 32
+-- The price tag: 12 px over the slab's top, its right end inside the slab's top-right bracket (its leg reaches 14 px
+-- in, and the tag would lie on it under the hand).
 local TAG_TOP = -12
-local TAG_RIGHT = -3
+local TAG_RIGHT = 22
 local TAG_HEIGHT = 30
 local TAG_TEXT = 20
-local TAG_PAD = 10
-local TAG_COLOR = Color3.fromRGB(15, 158, 99)
 
 -- The weapon card's gun, where his shotgun glyph sits and leaning as it does. As the next step deals in, the gun
 -- rises DEAL_RISE into place and its price and name half that; what was bought fades up LEAVE_RISE as it goes.
@@ -77,8 +77,8 @@ local JOLT = 7
 local PICTURE_RISE = 0.08
 
 local PACKS = table.freeze({
-	{ Value = "+$99,999", Amount = 99999, Price = "R$ 367", TagWidth = 85, ProductId = EProducts.GoldPackLarge },
-	{ Value = "+$1,000", Amount = 1000, Price = "R$ 67", TagWidth = 74, ProductId = EProducts.GoldPackSmall },
+	{ Value = "+$99,999", Amount = 99999, Robux = 367, ProductId = EProducts.GoldPackLarge },
+	{ Value = "+$1,000", Amount = 1000, Robux = 67, ProductId = EProducts.GoldPackSmall },
 })
 -- A pack as it is bought (state.GoldPack): its slab swells and goes white, and a light crosses it.
 local BOUGHT_SECONDS = 0.5
@@ -92,30 +92,21 @@ local Upgrades = {}
 -- The HUD's card, for what is laid out by it (Items).
 Upgrades.Card = Card
 
--- A Robux buy's green price tag over the top-right corner of the slab it is put in, as the packs wear theirs.
-function Upgrades.PriceTag(width: number, price: string): Frame
-	return create("Frame")({
+-- A Robux buy's price over the top edge of the slab it is put in, as the packs wear theirs: a green word tag
+-- (Components.Tag) with Roblox's glyph.
+function Upgrades.PriceTag(robux: number): Frame
+	return Components.Tag({
+		Accent = Palette.Green,
+		Icon = "Robux",
+		Text = Components.Commas(robux),
+		Height = TAG_HEIGHT,
+		TextSize = TAG_TEXT,
+	}, {
 		Name = "Price",
 		AnchorPoint = Vector2.new(1, 0),
 		Position = UDim2.new(1, -TAG_RIGHT, 0, TAG_TOP),
-		Size = UDim2.fromOffset(width, TAG_HEIGHT),
-		BackgroundColor3 = TAG_COLOR,
-		BorderSizePixel = 0,
 		ZIndex = 4,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("TextLabel")({
-			Position = UDim2.fromOffset(TAG_PAD, 0),
-			Size = UDim2.new(1, -TAG_PAD, 1, 0),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextColor3 = Palette.White,
-			TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextSize = TAG_TEXT,
-			ZIndex = 3,
-			Text = price,
-		}),
-	}) :: Frame
+	})
 end
 
 -- The weapon card's picture: its centre on the screen, its side and its lean, for the bought gun's flight to start
@@ -528,7 +519,7 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 				TextSize = PACK_TEXT,
 				Text = product.Value,
 			}),
-			Upgrades.PriceTag(product.TagWidth, product.Price),
+			Upgrades.PriceTag(product.Robux),
 		}),
 	})
 end

@@ -82,8 +82,11 @@ local Stage = {}
 
 local elevator: Model? = nil
 local origin = CFrame.identity
-local shaft: Model? = nil
-local shaftRest = CFrame.identity
+-- The part the shaft rides (weldShaft) and where it rests.
+local shaftRoot: BasePart? = nil
+local shaftRootRest = CFrame.identity
+-- Each shaft already welded, with the part it rides: the elevator is kept between shows, so this is done once.
+local welded: { [Model]: BasePart } = {}
 local travelled = 0
 local clock = 0
 local kick = 0
@@ -113,6 +116,30 @@ local function glowing(parts: { BasePart }): { TGlow }
 		list[index] = { Part = part, Transparency = part.Transparency, Lights = lights }
 	end
 	return list
+end
+
+-- The shaft is lifted every frame, and PivotTo on its 381 anchored parts cost 0.45 ms a frame in Studio and most of
+-- the stage's 22 ms on the phone (performance/phone): they ride one anchored part on welds (0.1 ms), and only it is
+-- placed. Welded on this client only, once.
+local function weldShaft(model: Model): BasePart?
+	local root = welded[model]
+	if root then return root end
+
+	for _, item in model:GetDescendants() do
+		if not item:IsA("BasePart") then continue end
+		if not root then
+			root = item
+			continue
+		end
+		local weld = Instance.new("WeldConstraint")
+		weld.Part0 = root
+		weld.Part1 = item
+		weld.Parent = item
+		item.Anchored = false
+	end
+	if root then welded[model] = root end
+
+	return root
 end
 
 -- A glowing part at level 1 is as it was, at 0 as dim as `low` lets it get.
@@ -189,7 +216,7 @@ local function settle()
 			shine(entry, 1, 0)
 		end
 	end
-	if shaft then shaft:PivotTo(shaftRest) end
+	if shaftRoot then shaftRoot.CFrame = shaftRootRest end
 	table.clear(turning)
 	table.clear(glows)
 	table.clear(dips)
@@ -307,12 +334,13 @@ function Stage.Begin(): boolean
 		return false
 	end
 
+	-- Welded before it enters the Workspace, where each joint made would rebuild the shaft's assembly.
+	local foundShaft = model:FindFirstChild("Shaft")
+	shaftRoot = if foundShaft and foundShaft:IsA("Model") then weldShaft(foundShaft) else nil
+	shaftRootRest = if shaftRoot then shaftRoot.CFrame else CFrame.identity
 	model.Parent = Workspace
 	elevator = model
 	origin = originPart.CFrame
-	local foundShaft = model:FindFirstChild("Shaft")
-	shaft = if foundShaft and foundShaft:IsA("Model") then foundShaft else nil
-	shaftRest = if shaft then shaft:GetPivot() else CFrame.identity
 	travelled = 0
 	clock = 0
 	kick = 0
@@ -335,7 +363,7 @@ function Stage.Step(state: Types.TState, times: Types.TClock, dt: number, arrive
 	if not elevator then return end
 	clock += dt
 	travelled = (travelled + Tune.SHAFT_SPEED * dt) % Tune.SHAFT_PERIOD
-	if shaft then shaft:PivotTo(shaftRest + Vector3.new(0, travelled, 0)) end
+	if shaftRoot then shaftRoot.CFrame = shaftRootRest + Vector3.new(0, travelled, 0) end
 	animateCar(dt)
 
 	local camera = Workspace.CurrentCamera
@@ -368,7 +396,7 @@ function Stage.End()
 		elevator.Parent = ReplicatedStorage
 	end
 	elevator = nil
-	shaft = nil
+	shaftRoot = nil
 
 	if saved then
 		local camera = Workspace.CurrentCamera

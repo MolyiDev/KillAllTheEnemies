@@ -34,6 +34,7 @@ local Potions = require(script.Potions)
 local Screen = require(script.Screen)
 local Tray = require(script.Tray)
 local Types = require(script.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkMutation = NetworkMeta.Server.Mutation
 local ClientNetworkMutation = NetworkMeta.Client.Mutation
@@ -345,7 +346,7 @@ local function dissolvePicked()
 			local _, kind = Parts.Energy(recipe.Energies[index])
 			for _ = 1, math.min(amount, Tune.SOULS_PER_KIND) do
 				table.insert(looks, {
-					Picture = EIcons.Soul,
+					Picture = EIcons.Shard,
 					Color = kind.Color,
 					Size = Tune.SOUL_SIZE,
 					Tab = 1,
@@ -368,7 +369,7 @@ local function dissolvePicked()
 		state.IsDissolving(false)
 		state.DissolveAt(now)
 		state.DissolvePicks({})
-		state.Gained(`+{total} SOULS`)
+		state.Gained(`+{total} SHARDS`)
 		state.GainedAt(lastLanding)
 	end)
 	stir(lastLanding + 2)
@@ -772,7 +773,7 @@ MutationController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("MutationController", function()
 		local now = UiClock.Now()
 		local realNow = os.clock()
 		-- While BREW can go, the light crosses it now and then: its clock wakes for the crossing.
@@ -791,7 +792,7 @@ MutationController.OnStart = function()
 			nextClockAt = realNow + 1
 			state.Clock(os.time())
 		end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
@@ -871,7 +872,7 @@ ServerNetworkMutation.Brewed.On(function(potionIds: { number })
 	end
 	if #batch == 0 then
 		settleBrew()
-		if #potionIds == 0 then refuse("Brew", "THE BREW FIZZLED: CHECK YOUR SOULS AND BREWS") end
+		if #potionIds == 0 then refuse("Brew", "THE BREW FIZZLED: CHECK YOUR SHARDS AND BREWS") end
 		return
 	end
 

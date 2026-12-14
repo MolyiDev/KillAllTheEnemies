@@ -1,0 +1,57 @@
+UCEN split billboards 0 added 2 over 120 frames
+UCEN split FloatingNumbers shown 12 framesWritten 119 writes 2773 Scalex723,Positionx537,Transparencyx432,TextTransparencyx432
+UCEN split   FloatingNumbers.Number.UIScale.Scale x723
+UCEN split   FloatingNumbers.Number.Position x537
+UCEN split   FloatingNumbers.Number.UIStroke.Transparency x432
+UCEN split   FloatingNumbers.Number.TextTransparency x432
+UCEN split   FloatingNumbers.Number.Rotation x296
+UCEN split   FloatingNumbers.Number.UITextSizeConstraint.MaxTextSize x228
+UCEN split   FloatingNumbers.Number.UIGradient.Enabled x26
+UCEN split   FloatingNumbers.Number.Visible x23
+UCEN split HeliScene shown 4 framesWritten 33 writes 101 Sizex66,BackgroundTransparencyx34,Enabledx1
+UCEN split   HeliScene.Black.BackgroundTransparency x34
+UCEN split   HeliScene.Top.Size x33
+UCEN split   HeliScene.Bottom.Size x33
+UCEN split   HeliScene.Enabled x1
+UCEN split TopbarStandard shown 3 framesWritten 20 writes 124 Thicknessx56,Scalex40,MaxTextSizex16,Positionx10
+UCEN split   TopbarStandard.Holders.Left.Squad.IconButton.UIScale.Scale x20
+UCEN split   TopbarStandard.Holders.Right.Settings.IconButton.UIScale.Scale x20
+UCEN split   TopbarStandard.Holders.Right.Settings.IconButton.Skin.Body.Face.Border.Edge.Thickness x14
+UCEN split   TopbarStandard.Holders.Left.Squad.IconButton.Skin.Body.Face.Border.Edge.Thickness x14
+UCEN split   TopbarStandard.Holders.Left.Squad.IconButton.Skin.Body.Face.Border.Rim.Thickness x14
+UCEN split   TopbarStandard.Holders.Right.Settings.IconButton.Skin.Body.Face.Border.Rim.Thickness x14
+UCEN split   TopbarStandard.Holders.Right.Settings.IconButton.Position x5
+UCEN split   TopbarStandard.Holders.Right.Settings.IconButton.Menu.IconSpot.Contents.IconLabelContainer.IconLabel.UITextSizeConstraint.MaxTextSize x5
+UCEN split TopbarStandardClipped shown 1 framesWritten 9 writes 9 Positionx8,Visiblex1
+UCEN split   TopbarStandardClipped.ClippedContainer.Caption.Position x8
+UCEN split   TopbarStandardClipped.ClippedContainer.Caption.Visible x1
+UCEN split PotatoMark shown 0 framesWritten 22 writes 24 GroupTransparencyx22,Visiblex1,Parentx1
+UCEN split   PotatoMark.FadeFading.GroupTransparency x22
+UCEN split   PotatoMark.FadeFading.Visible x1
+UCEN split   PotatoMark.FadeFading.Fade.Parent x1
+UCEN split UpgradePodCardBack3 shown 0 framesWritten 0 writes 0 
+UCEN split Command Executor shown 0 framesWritten 0 writes 0 
+UCEN split UpgradePodCardBack1 shown 0 framesWritten 0 writes 0 
+UCEN split Mutation shown 0 framesWritten 22 writes 25 GroupTransparencyx22,Visiblex1,Enabledx1,Parentx1
+UCEN split TopbarCenteredClipped shown 1 framesWritten 0 writes 0 
+UCEN split Settings shown 0 framesWritten 0 writes 0 
+UCEN split RelicNearTip shown 0 framesWritten 0 writes 0 
+UCEN split Hud shown 0 framesWritten 36 writes 850 BackgroundColor3x168,BackgroundColorx168,Thicknessx150,Scalex66
+UCEN split Rest shown 0 framesWritten 22 writes 24 GroupTransparencyx22,Visiblex1,Parentx1
+UCEN split HudLive shown 0 framesWritten 36 writes 1000 MaxTextSizex142,Transparencyx140,Sizex129,Scalex96
+UCEN split EquipmentDrop shown 0 framesWritten 0 writes 0 
+UCEN split CutsceneSkip shown 0 framesWritten 1 writes 4 Enabledx2,Positionx2
+UCEN split Crosshair shown 0 framesWritten 22 writes 25 GroupTransparencyx22,Visiblex1,Enabledx1,Parentx1
+UCEN split HudSquad shown 0 framesWritten 61 writes 140 ContentTextx43,Textx43,GroupTransparencyx22,Sizex14
+UCEN split DebugInfo shown 0 framesWritten 25 writes 59 GroupTransparencyx22,Textx15,ContentTextx15,BackgroundColor3x1
+UCEN split PadMarker shown 0 framesWritten 0 writes 0 
+UCEN split HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.CrusherPanel shown 0 framesWritten 1 writes 1 Positionx1
+UCEN split TopbarCentered shown 2 framesWritten 0 writes 0 
+UCEN split FocusDim shown 0 framesWritten 0 writes 0 
+UCEN split HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.BoulderPanel shown 0 framesWritten 1 writes 1 Positionx1
+UCEN split Vignette shown 0 framesWritten 114 writes 1173 BackgroundTransparencyx456,BackgroundColor3x344,BackgroundColorx344,GroupTransparencyx22
+UCEN split DrillHealth shown 0 framesWritten 0 writes 0 
+UCEN split Shock shown 0 framesWritten 22 writes 24 GroupTransparencyx22,Visiblex1,Parentx1
+UCEN split HudTop shown 0 framesWritten 109 writes 482 GroupTransparencyx103,BackgroundTransparencyx97,Offsetx90,Scalex69
+UCEN split HudItems shown 0 framesWritten 22 writes 26 GroupTransparencyx22,Visiblex2,Enabledx1,Parentx1
+UCEN split DONE true nil

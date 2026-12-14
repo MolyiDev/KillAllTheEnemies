@@ -1,8 +1,9 @@
 --!nonstrict
 -- The surprise gift's toast on the right of the lobby (the HUD's rail has the left), a sibling of a party's invite
 -- card: a green card under SURPRISE GIFT, the friend's head and name, INVITE and what their first join pays, and an X
--- on its corner. It slides in from the right edge with one flash and one ring, its pieces dealt onto it, the Gems
--- stamping down last; while it waits the light crosses INVITE and its time drains along its bottom. INVITE lifts it
+-- on its corner. It slides in from the right edge with one flash and one ring as SURPRISE GIFT stamps onto its top
+-- edge, its pieces dealt onto it, the Gems stamping down last; while it waits the light crosses INVITE and its time
+-- drains along its foot. INVITE lifts it
 -- away with a flash, swelling as it fades; the X, its time running out and standing aside slide it back out. Nothing is
 -- decided here: the controller sends the invite.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -28,38 +30,36 @@ local BAR_TRACK = Color3.fromRGB(58, 50, 86)
 -- middle), on the right: the lobby's rail has the left.
 local Layout = table.freeze({
 	CARD = Vector2.new(38, 530),
-	SIZE = Vector2.new(392, 100),
-	-- SURPRISE GIFT, his flat tag over the top edge.
-	TAG = Vector2.new(12, -12),
-	TAG_HEIGHT = 24,
-	TAG_TEXT = 20,
-	TAG_PAD = 10,
-	HEAD = Vector2.new(14, 14),
+	SIZE = Vector2.new(392, 112),
+	-- SURPRISE GIFT, a header stamp (UI/Stamp) on the middle of the top edge: clear of the card's corner brackets, the
+	-- X and the line under it.
+	TAG = Vector2.new(196, 0),
+	HEAD = Vector2.new(14, 20),
 	HEAD_SIZE = 72,
 	-- The gift's own picture stands in for a head when no friend is named. A friend online now wears a green dot on the
 	-- head's bottom right corner, as the reference's does.
 	GIFT_PICTURE = 64,
 	ONLINE = 14,
-	-- "Invite @name to play!", shrinking to fit before the X.
-	LINE = Vector2.new(98, 16),
+	-- "Invite @name to play!", shrinking to fit before the X: TextScaled in its box, never a UITextSizeConstraint, whose
+	-- sizes are screen px (a phone's 0.3 drew a 16 px floor three times the box and over INVITE).
+	LINE = Vector2.new(98, 22),
 	LINE_TEXT = 20,
-	LINE_MIN_TEXT = 16,
-	INVITE = Vector2.new(98, 48),
+	INVITE = Vector2.new(98, 56),
 	INVITE_SIZE = Vector2.new(116, 34),
 	-- On a pad, INVITE's button on its top right corner: sized to the slab (34 tall), so its picture (a third bigger)
 	-- stays under the line above it (its bottom at 33) and clear of the gem.
 	PAD_KEY = 20,
 	BUTTON_TEXT = 20,
 	ARROW = 14,
-	-- What it pays, after INVITE (19 px clear of its brackets under the hand): the gem's middle and longest side, then
-	-- the count.
-	GEM = Vector2.new(248, 65),
+	-- What it pays, after INVITE: the gem's middle and longest side, then the count.
+	GEM = Vector2.new(248, 73),
 	GEM_SIZE = 30,
-	COUNT = Vector2.new(268, 65),
+	COUNT = Vector2.new(268, 73),
 	COUNT_TEXT = 24,
-	-- Its time, draining along the bottom under INVITE: clear of INVITE's brackets at a press (82 + 9 + 2 = 93).
-	BAR = Vector2.new(14, 93),
-	BAR_SIZE = Vector2.new(364, 3),
+	-- Its time, draining along the foot of the face from one side to the other, inside the card's edge (its rim and
+	-- edge, 4 px), its ends rounded as the face's corners are.
+	BAR_INSET = 4,
+	BAR_HEIGHT = 4,
 	-- The X inside the card's top right corner, the squad screen's at the toast's size: each bar's length and weight.
 	CLOSE = Vector2.new(368, 24),
 	CLOSE_SIZE = 28,
@@ -68,18 +68,23 @@ local Layout = table.freeze({
 	MARGIN = 60,
 })
 
+-- The card lands this long after it starts coming in: its flash, its ring and its header's stamp.
+local LAND_SECONDS = 0.3
+
 local Gesture = table.freeze({
 	-- In: from TRAVEL px out to the right, decelerating, then one flash and one ring as it lands; the head, the words
 	-- and INVITE dealt onto it growing from FROM; the Gems last: the gem grows in from nothing and the count stamps down
 	-- from STAMP_FROM, both punched as it lands.
 	IN = 0.42,
 	TRAVEL = 140,
-	LAND = 0.3,
+	LAND = LAND_SECONDS,
 	FLASH = 0.2,
 	FLASH_PEAK = 0.6,
 	RING = 0.5,
 	RING_GROW = 26,
 	HEAD_DELAY = 0.12,
+	-- SURPRISE GIFT lands with the card, its flash and ring.
+	TAG_DELAY = LAND_SECONDS - Stamp.LANDS_AFTER,
 	WORDS_DELAY = 0.18,
 	INVITE_DELAY = 0.28,
 	GEMS_DELAY = 0.42,
@@ -117,7 +122,7 @@ Toast.STAMP_SECONDS = Gesture.GEMS_DELAY + Gesture.STAMP
 Toast.LAPSE_SECONDS = Gesture.LAPSE
 -- The highest the toast reaches on the 1080 page (its ring as it lands, its tag over its top), for what shares the
 -- right of the screen with it (the player list).
-Toast.TOP = math.min(Layout.CARD.Y - Gesture.RING_GROW, Layout.CARD.Y + Layout.TAG.Y)
+Toast.TOP = Layout.CARD.Y - math.max(Gesture.RING_GROW, Stamp.Timing.FROM * Stamp.HeaderLook.HEIGHT / 2 - Layout.TAG.Y)
 -- The pad's button for INVITE while it is up: one the lobby's HUD leaves free (its own INVITE is X).
 Toast.PAD_KEY = Enum.KeyCode.ButtonL2
 
@@ -219,7 +224,6 @@ local function inviteButton(state: Types.TToastState, actions: Types.TToastActio
 		}),
 		Components.Slab({
 			Kind = "Go",
-			Brackets = hand.Rise,
 			GlowTransparency = function()
 				return 0.6 - 0.3 * math.max(hand.Light(), Motion.Bump(call()))
 			end,
@@ -262,16 +266,17 @@ local function inviteButton(state: Types.TToastState, actions: Types.TToastActio
 	}) :: TextButton
 end
 
--- Its time left, draining along the bottom: the party invite card's bar, gold warming to pink at the end.
+-- Its time left, draining along the foot: the party invite card's bar, gold warming to pink at the end.
 local function timeBar(elapsed: () -> number): Frame
-	local size = Layout.BAR_SIZE
+	local inset = Layout.BAR_INSET
+	local size = Vector2.new(Layout.SIZE.X - 2 * inset, Layout.BAR_HEIGHT)
 	local left = derive(function(): number
 		return math.clamp(1 - elapsed() / Gesture.LAPSE, 0, 1)
 	end)
 
 	return create("Frame")({
 		Name = "Track",
-		Position = UDim2.fromOffset(Layout.BAR.X, Layout.BAR.Y),
+		Position = UDim2.fromOffset(inset, Layout.SIZE.Y - inset - size.Y),
 		Size = UDim2.fromOffset(size.X, size.Y),
 		BackgroundColor3 = BAR_TRACK,
 		BorderSizePixel = 0,
@@ -382,7 +387,9 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 	local friend = state.Friend
 	local size = Layout.SIZE
 	local margin = Layout.MARGIN
-	local tagWidth = vide.source(0)
+	local tagFall, tagStruck = Stamp.FromMoment(elapsed, function(): number?
+		return Gesture.TAG_DELAY
+	end)
 	local headDealt = dealtOf(elapsed, Gesture.HEAD_DELAY)
 	local wordsDealt = dealtOf(elapsed, Gesture.WORDS_DELAY)
 
@@ -398,34 +405,16 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 		Position = UDim2.fromOffset(margin, margin),
 		Size = UDim2.fromOffset(size.X, size.Y),
 		ZIndex = 3,
-		-- SURPRISE GIFT: his flat tag in the accent, over the top edge, ink on the green.
-		create("Frame")({
-			Name = "Tag",
-			AnchorPoint = Vector2.new(0, 0.5),
-			Position = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y + Layout.TAG_HEIGHT / 2),
-			Size = function()
-				return UDim2.fromOffset(tagWidth() + 2 * Layout.TAG_PAD, Layout.TAG_HEIGHT)
-			end,
-			BackgroundColor3 = Palette.Green,
-			BorderSizePixel = 0,
-			ZIndex = 6,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-			create("UIScale")({ Scale = headDealt }),
-			label({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0.5, 1),
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.TAG_TEXT),
-				TextSize = Layout.TAG_TEXT,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				TextColor3 = Palette.Ink,
-				ZIndex = 7,
-				Text = "SURPRISE GIFT",
-				-- TextBounds is in screen px, under the root's UIScale; the width is in design px.
-				vide.changed("TextBounds", function(bounds: Vector2)
-					tagWidth(math.ceil(bounds.X / math.max(vide.untrack(state.Scale), 0.01)))
-				end),
-			}),
+		Stamp.Build({
+			IsHeader = true,
+			Accent = Palette.Green,
+			IsInk = true,
+			Text = "SURPRISE GIFT",
+			Fall = tagFall,
+			Struck = tagStruck,
+			ZIndex = 7,
+		}, {
+			Position = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y),
 		}),
 		plaque(Palette.Green, {
 			Name = "Head",
@@ -497,10 +486,6 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 					local current = friend()
 					return if current then `Invite @{current.Username} to play!` else "Invite a friend to play!"
 				end,
-				create("UITextSizeConstraint")({
-					MaxTextSize = Layout.LINE_TEXT,
-					MinTextSize = Layout.LINE_MIN_TEXT,
-				}),
 			}),
 		}),
 		inviteButton(state, actions, elapsed, isUp),
@@ -539,7 +524,6 @@ function Toast.Build(state: Types.TToastState, actions: Types.TToastActions): Sc
 				local t = stamp()
 				return if t < 0 then 1 else 1 - math.min(t / Gesture.STAMP_FADE, 1)
 			end,
-			create("UITextSizeConstraint")({ MaxTextSize = Layout.COUNT_TEXT }),
 			create("UIScale")({
 				Scale = function()
 					local t = stamp()

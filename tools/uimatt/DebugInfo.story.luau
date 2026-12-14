@@ -44,7 +44,7 @@ return {
 			Now = source(if isMoving then os.clock() else math.huge),
 			IsShown = source(moment ~= "Show"),
 			ToggledAt = source(-math.huge),
-			Lift = source(0),
+			Beside = source(0),
 			Clear = source(0),
 			Lines = {
 				line("ENEMIES", "212", nil, not isLobby),

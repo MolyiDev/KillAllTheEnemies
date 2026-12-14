@@ -28,6 +28,7 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -540,8 +541,8 @@ DiceController.OnStart = function()
 	diceFx.OnTick = tick
 	diceFx.OnFuse = fuse
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("DiceController1", render))
+	RunService.PreSimulation:Connect(frameLabel("DiceController2", animate))
 end
 
 return Ignis.Register(DiceController)

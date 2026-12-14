@@ -1,0 +1,60 @@
+UCEN pieces billboards 0 added 0 over 120 frames
+UCEN pieces HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities shown 82 framesWritten 119 writes 595 Rotationx119,BackgroundColorx119,Scalex119,Transparencyx119
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Charge.Bar.Well.Fill.BackgroundColor x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Charge.Bar.Well.Fill.BackgroundColor3 x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Ultimate.Card.Picture.UIScale.Scale x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Ultimate.Card.Picture.Rotation x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Abilities.Ultimate.Card.Glow.Transparency x119
+UCEN pieces HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items shown 39 framesWritten 119 writes 597 Scalex238,Thicknessx238,Transparencyx119,MaxTextSizex2
+UCEN pieces   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.ImageLabel.UIScale.Scale x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.UIScale.Scale x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Glow.Transparency x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Border.Edge.Thickness x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.Face.Border.Rim.Thickness x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.Items.NukeAll.TextLabel.UITextSizeConstraint.MaxTextSize x2
+UCEN pieces HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold shown 29 framesWritten 119 writes 4135 BackgroundTransparencyx1118,Positionx937,Rotationx890,Scalex276
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Chip.BackgroundTransparency x890
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Chip.Rotation x890
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Chip.Position x451
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Band.UIGradient.Offset x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Band.BackgroundTransparency x119
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit6.Old.Position x118
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Count.Digit6.New.Position x118
+UCEN pieces   HudLive.FadeStill.Fade.Root.LowerLiveStill.LowerLive.Gold.Slab.Coin.Twinkle.Frame.Size x112
+UCEN pieces FloatingNumbers shown 16 framesWritten 119 writes 4072 Scalex1147,Positionx1133,TextTransparencyx464,Transparencyx464
+UCEN pieces   FloatingNumbers.Number.UIScale.Scale x1147
+UCEN pieces   FloatingNumbers.Number.Position x1133
+UCEN pieces   FloatingNumbers.Number.UIStroke.Transparency x464
+UCEN pieces   FloatingNumbers.Number.TextTransparency x464
+UCEN pieces   FloatingNumbers.Number.Rotation x433
+UCEN pieces   FloatingNumbers.Number.UITextSizeConstraint.MaxTextSize x337
+UCEN pieces   FloatingNumbers.Number.UIGradient.Enabled x27
+UCEN pieces   FloatingNumbers.Number.Visible x23
+UCEN pieces Vignette shown 6 framesWritten 119 writes 476 BackgroundTransparencyx476
+UCEN pieces   Vignette.FadeStill.Fade.Frame.BackgroundTransparency x476
+UCEN pieces DebugInfo shown 46 framesWritten 4 writes 26 ContentTextx13,Textx13
+UCEN pieces HudSquad shown 3 framesWritten 27 writes 56 ContentTextx28,Textx28
+UCEN pieces HudLive shown 418 framesWritten 0 writes 0 
+UCEN pieces PotatoMark shown 0 framesWritten 0 writes 0 
+UCEN pieces RelicNearTip shown 0 framesWritten 0 writes 0 
+UCEN pieces Mutation shown 3 framesWritten 0 writes 0 
+UCEN pieces Freecam shown 0 framesWritten 0 writes 0 
+UCEN pieces HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.MeteorPanel shown 0 framesWritten 0 writes 0 
+UCEN pieces Shock shown 0 framesWritten 0 writes 0 
+UCEN pieces UpgradePodCard1 shown 0 framesWritten 0 writes 0 
+UCEN pieces HudTop shown 11 framesWritten 0 writes 0 
+UCEN pieces EdgeMarks shown 0 framesWritten 0 writes 0 
+UCEN pieces PadMarker shown 0 framesWritten 0 writes 0 
+UCEN pieces TopbarStandardClipped shown 6 framesWritten 0 writes 0 
+UCEN pieces UpgradePodCardBack1 shown 0 framesWritten 0 writes 0 
+UCEN pieces OwnHealth shown 83 framesWritten 0 writes 0 
+UCEN pieces UpgradePodCard3 shown 0 framesWritten 0 writes 0 
+UCEN pieces HeliScene shown 0 framesWritten 0 writes 0 
+UCEN pieces HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.SiegePanel shown 0 framesWritten 0 writes 0 
+UCEN pieces UpgradePodCard2 shown 0 framesWritten 0 writes 0 
+UCEN pieces TopbarCentered shown 2 framesWritten 0 writes 0 
+UCEN pieces ChestTag1 shown 0 framesWritten 0 writes 0 
+UCEN pieces TopbarStandard shown 50 framesWritten 0 writes 0 
+UCEN pieces HudLive.FadeStill.Fade.Root.Fight.FightStill.Fight.CrusherPanel shown 0 framesWritten 0 writes 0 
+UCEN pieces CutsceneSkip shown 0 framesWritten 0 writes 0 
+UCEN pieces DONE true nil

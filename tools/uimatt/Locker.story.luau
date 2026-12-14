@@ -119,6 +119,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = REPO .. "Assets/ui/rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = REPO .. "Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = REPO .. "Assets/ui/rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = REPO .. "Assets/ui/rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",

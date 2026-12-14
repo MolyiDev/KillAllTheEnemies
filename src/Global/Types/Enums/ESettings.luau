@@ -8,4 +8,5 @@ return table.freeze({
 	ShouldShowDamageNumbers = 6,
 	ShouldShowDebugInfo = 7,
 	ShouldShowHeadTags = 8,
+	ShouldShowRewardFlights = 9,
 })

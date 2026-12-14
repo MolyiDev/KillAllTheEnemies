@@ -65,6 +65,12 @@ local FRAMINGS: { [string]: TFraming } = table.freeze({
 	SpiderQueen = table.freeze({ Yaw = REST_YAW, Fit = 1.65, Look = Vector2.new(-0.07, 0.13) }),
 	SpiderEggSac = table.freeze({ Yaw = REST_YAW, Fit = 1.11, Look = Vector2.new(0, -0.04) }),
 	Spiderling = table.freeze({ Yaw = REST_YAW, Fit = 2.71, Look = Vector2.new(-0.04, 0.51) }),
+	-- The Tomb Cat bounds leaning 42 degrees, so mid stride it is far ahead of its rest box; the Falcon Diver's wing
+	-- reaches past its side; the Fossil Guard walks hunched, its feet thrown ahead of its rest box. Each measured on its
+	-- capture (Assets/ui/rendered/live): inside the box, centred.
+	MummyCat = table.freeze({ Yaw = REST_YAW, Fit = 1.02, Look = Vector2.new(-0.15, 0.01) }),
+	MummyFalcon = table.freeze({ Yaw = REST_YAW, Fit = 1.21, Look = Vector2.new(0.11, 0) }),
+	MummyFossil = table.freeze({ Yaw = REST_YAW, Fit = 1.04, Look = Vector2.new(-0.03, -0.055) }),
 })
 -- A guard's glow (TEnemy.Glow) is its in-game Highlight's fill at this transparency: BossesCore.GLOW_TRANSPARENCY, a
 -- Game-place module.

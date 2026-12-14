@@ -119,6 +119,11 @@ an option for a player's body. Moving what glows out of the model is.
   132 frames with bodies dying and none arriving read 0 rebuilds.
 - A parked rig keeps its Highlight, so it holds one of the 255 slots and gives way first.
 
+- **Why one rig's write rebuilt the whole crowd (2026-12-12, [ingame-2026-12-12](ingame-2026-12-12/RESULTS.md))**:
+  skinned meshes are clustered by where their part is anchored, and every rig was anchored at the origin. A rig 1024
+  studs from the others rebuilt in 0.13 ms; in a Model or Folder of its own at the same spot it still rebuilt all.
+  Rigs now stand at homes 1024 studs apart, 16 a home.
+
 ## A fight, Game place (the T-Rex, ~160 bodies, the Gargoyle's abilities)
 
 - No glow, colour or tint write rebuilt anything.

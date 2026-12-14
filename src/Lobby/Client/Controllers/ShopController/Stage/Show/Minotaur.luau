@@ -9,12 +9,12 @@
 -- studs on the floor (the lens looks from +Z toward -Z, so +X is the card's right); times are seconds of the scene.
 local V = Vector3.new
 
--- A zombie of the match: its rig (zombies/fetch.py's: Walker, Runner, Brute, Bomber) and its enemy data's file.
+-- A monster of the match: its kind in the scene and its enemy data's file (which names its model and clips).
 local KINDS = {
-	Walker = "Basic",
-	Runner = "Fast",
-	Brute = "Heavy",
-	Bomber = "Exploding",
+	Mummy = "Basic",
+	Cat = "Fast",
+	Croc = "Slammer",
+	Statue = "Exploding",
 }
 -- Once at its goal it goes after the hero, as a match's zombie goes after its player, unless `isStill`; `near` is how
 -- far short of the hero it walks before it creeps on into reach (a crowd a blow is to come down on).
@@ -79,35 +79,35 @@ return {
 	},
 	Zombies = {
 		-- The line the charge runs through, coming at him along its path.
-		zombie("Walker", V(15, 0, -7.6), nil, 5, nil, V(1, 0, -0.35)),
-		zombie("Runner", V(12, 0, -6.7), nil, 7, nil, V(1, 0, -0.35)),
-		zombie("Walker", V(9.5, 0, -5.8), nil, 5, nil, V(1, 0, -0.35)),
-		zombie("Brute", V(7, 0, -4.9), nil, 4, nil, V(1, 0, -0.35)),
+		zombie("Mummy", V(15, 0, -7.6), nil, 5, nil, V(1, 0, -0.35)),
+		zombie("Cat", V(12, 0, -6.7), nil, 7, nil, V(1, 0, -0.35)),
+		zombie("Mummy", V(9.5, 0, -5.8), nil, 5, nil, V(1, 0, -0.35)),
+		zombie("Croc", V(7, 0, -4.9), nil, 4, nil, V(1, 0, -0.35)),
 		-- In from the right behind the charge, walking into the axe's combo.
-		zombie("Runner", V(34, 0, -6), V(13, 0, -4), 10, 1.0),
-		zombie("Walker", V(36, 0, -1), V(15, 0, 0), 9, 1.1),
-		zombie("Bomber", V(38, 0, -10), V(17, 0, -8), 9, 1.2),
-		zombie("Walker", V(40, 0, 3), V(18, 0, 4), 9, 1.3),
-		zombie("Brute", V(40, 0, -4), V(20, 0, -3), 8, 1.4),
-		zombie("Walker", V(42, 0, -14), V(21, 0, -12), 9, 1.5),
+		zombie("Cat", V(34, 0, -6), V(13, 0, -4), 10, 1.0),
+		zombie("Mummy", V(36, 0, -1), V(15, 0, 0), 9, 1.1),
+		zombie("Statue", V(38, 0, -10), V(17, 0, -8), 9, 1.2),
+		zombie("Mummy", V(40, 0, 3), V(18, 0, 4), 9, 1.3),
+		zombie("Croc", V(40, 0, -4), V(20, 0, -3), 8, 1.4),
+		zombie("Mummy", V(42, 0, -14), V(21, 0, -12), 9, 1.5),
 		-- The crowd back on the right where the ghost axe comes down (its blades face the lens as it falls away from
 		-- it), dropping in once the combo's blows are over and waiting 9 studs off the hero, inside its rectangle; on
 		-- the right so the card's picture holds them with the hero (on the left they stood under the card's words).
-		zombie("Walker", V(20, 0, -16), V(8, 0, -10), 8, 4.6, nil, nil, 9),
-		zombie("Runner", V(23, 0, -21), V(11, 0, -15), 9, 4.65, nil, nil, 9),
-		zombie("Walker", V(26, 0, -25), V(14, 0, -19), 8, 4.7, nil, nil, 9),
-		zombie("Bomber", V(29, 0, -30), V(17, 0, -24), 8, 4.75, nil, nil, 9),
-		zombie("Walker", V(24, 0, -29), V(16, 0, -25), 8, 4.8, nil, nil, 9),
-		zombie("Brute", V(18, 0, -22), V(6, 0, -16), 7, 4.85, nil, nil, 9),
-		zombie("Walker", V(27, 0, -18), V(15, 0, -12), 8, 4.9, nil, nil, 9),
+		zombie("Mummy", V(20, 0, -16), V(8, 0, -10), 8, 4.6, nil, nil, 9),
+		zombie("Cat", V(23, 0, -21), V(11, 0, -15), 9, 4.65, nil, nil, 9),
+		zombie("Mummy", V(26, 0, -25), V(14, 0, -19), 8, 4.7, nil, nil, 9),
+		zombie("Statue", V(29, 0, -30), V(17, 0, -24), 8, 4.75, nil, nil, 9),
+		zombie("Mummy", V(24, 0, -29), V(16, 0, -25), 8, 4.8, nil, nil, 9),
+		zombie("Croc", V(18, 0, -22), V(6, 0, -16), 7, 4.85, nil, nil, 9),
+		zombie("Mummy", V(27, 0, -18), V(15, 0, -12), 8, 4.9, nil, nil, 9),
 		-- Round the middle for the giant's landing, dropping in once the ghost axe has come down (so it does not take
 		-- them on their way), from the right and the front.
-		zombie("Walker", V(14, 0, -12), V(-3, 0, -3), 9, 6.5),
-		zombie("Runner", V(18, 0, -6), V(5, 0, -2), 11, 6.5),
-		zombie("Walker", V(20, 0, 2), V(8, 0, 3), 9, 6.55),
-		zombie("Brute", V(-14, 0, 10), V(-6, 0, 4), 8, 6.55),
-		zombie("Walker", V(16, 0, -16), V(10, 0, -4), 9, 6.6),
-		zombie("Walker", V(-12, 0, 6), V(-4, 0, 0), 9, 6.6),
+		zombie("Mummy", V(14, 0, -12), V(-3, 0, -3), 9, 6.5),
+		zombie("Cat", V(18, 0, -6), V(5, 0, -2), 11, 6.5),
+		zombie("Mummy", V(20, 0, 2), V(8, 0, 3), 9, 6.55),
+		zombie("Croc", V(-14, 0, 10), V(-6, 0, 4), 8, 6.55),
+		zombie("Mummy", V(16, 0, -16), V(10, 0, -4), 9, 6.6),
+		zombie("Mummy", V(-12, 0, 6), V(-4, 0, 0), 9, 6.6),
 	},
 	Beats = {
 		{ Move = "Rush", At = 0.8, Seconds = 1.1, From = RUSH_FROM, To = RUSH_TO, Roar = 0.85 },

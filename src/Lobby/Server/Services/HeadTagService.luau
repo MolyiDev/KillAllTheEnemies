@@ -1,18 +1,20 @@
 -- The head tags' and the player list's figures (HeadTagController, PlayerListController): each player's level, class,
--- trophies, deaths and Gems to everybody (Profile.Public), as their profile loads and when one of those changes, and everybody else's to a player who just
--- loaded. Only the lobby draws head tags, so only the lobby sends them: a client queues an event nothing listens to.
+-- kills, best wave, Gems and the title they wear to everybody (Profile.Public), as their profile loads and when one of
+-- those changes, and everybody else's to a player who just loaded. Only the lobby draws head tags, so only the lobby
+-- sends them: a client queues an event nothing listens to.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkProfile = NetworkMeta.Server.Profile
 
-type TPublic = { Level: number, ClassId: number, Trophies: number, Deaths: number, Gems: number }
+type TPublic = { Level: number, ClassId: number, Kills: number, BestWave: number, Gems: number, Title: number }
 
 local HeadTagService = {}
 
@@ -26,9 +28,10 @@ local function fire(target: Player?, player: Player, public: TPublic)
 			player,
 			public.Level,
 			public.ClassId,
-			public.Trophies,
-			public.Deaths,
-			public.Gems
+			public.Kills,
+			public.BestWave,
+			public.Gems,
+			public.Title
 		)
 		return
 	end
@@ -37,29 +40,32 @@ local function fire(target: Player?, player: Player, public: TPublic)
 		player,
 		public.Level,
 		public.ClassId,
-		public.Trophies,
-		public.Deaths,
-		public.Gems
+		public.Kills,
+		public.BestWave,
+		public.Gems,
+		public.Title
 	)
 end
 
 local function broadcast(player: Player, profile: TProfile.TProfile)
-	local stats = profile.Stats
+	local worn = TitlesCore.WornOf(profile)
 	local public = {
 		Level = profile.Level,
 		ClassId = profile.SelectedClass,
-		Trophies = if stats then stats.Trophies else 0,
-		Deaths = if stats then stats.Deaths else 0,
+		Kills = TitlesCore.TotalKills(profile),
+		BestWave = math.min(TitlesCore.BestWave(profile), 65535),
 		Gems = profile.Gems,
+		Title = if worn then worn.Id else 0,
 	}
 	local last = sent[player]
 	if
 		last
 		and last.Level == public.Level
 		and last.ClassId == public.ClassId
-		and last.Trophies == public.Trophies
-		and last.Deaths == public.Deaths
+		and last.Kills == public.Kills
+		and last.BestWave == public.BestWave
 		and last.Gems == public.Gems
+		and last.Title == public.Title
 	then
 		return
 	end

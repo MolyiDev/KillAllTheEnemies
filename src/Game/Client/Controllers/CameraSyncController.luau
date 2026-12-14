@@ -12,6 +12,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ClientPlayerSync = Network.Client.PlayerSync
 
@@ -29,7 +30,7 @@ local elapsed = 0
 local selfHead: BasePart? = nil
 
 CameraSyncController.OnStart = function()
-	RunService.PreRender:Connect(function(dt: number)
+	RunService.PreRender:Connect(frameLabel("CameraSyncController", function(dt: number)
 		elapsed += dt
 		if elapsed < CAMERA_SYNC_INTERVAL then return end
 		elapsed %= CAMERA_SYNC_INTERVAL
@@ -55,7 +56,7 @@ CameraSyncController.OnStart = function()
 			math.floor(pitch * INV_HALF_PI * 32767 + 0.5),
 			math.floor(threshold * 65535 + 0.5)
 		)
-	end)
+	end))
 end
 
 CameraSyncController.OnSelfCharacterAdded = function(character)

@@ -49,6 +49,7 @@ local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkEquipment = NetworkMeta.Server.Equipment
 local LocalPlayer = Players.LocalPlayer
@@ -1032,7 +1033,7 @@ EquipmentWearController.OnStart = function()
 	GargoyleTail.GlowOf = function(character: Model): ColorsCore.TPaint?
 		return EquipmentWearController.LookGlowOf(character, "GargoyleTail")
 	end
-	RunService.PreRender:Connect(frame)
+	RunService.PreRender:Connect(frameLabel("EquipmentWearController", frame))
 	targetHits.Killed:Connect(function(_, killerId: number, _, _, at: Vector3?)
 		killed(killerId, at)
 	end)

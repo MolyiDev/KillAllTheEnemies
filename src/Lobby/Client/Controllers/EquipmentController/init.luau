@@ -758,6 +758,9 @@ local actions: Types.TEquipmentActions = {
 	BuyPass = function()
 		ShopController.ShowOffer(ColorsCore.PASS)
 	end,
+	ShowOffer = function(name: string)
+		ShopController.ShowOffer(name)
+	end,
 	SetAdjust = function(index: number, value: number, isDone: boolean)
 		local look = slotLook()
 		if not look or not EquipmentCore.CanAdjust(look) then return end

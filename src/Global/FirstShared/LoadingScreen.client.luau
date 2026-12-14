@@ -48,6 +48,8 @@ local Icons = require(UI:WaitForChild("Icons"))
 local LoadingGate = require(UI:WaitForChild("LoadingGate"))
 local LoadingScreen = require(UI:WaitForChild("LoadingScreen"))
 local preloadAssets = require(UI.Parent:WaitForChild("Utils"):WaitForChild("preloadAssets"))
+local SoundsCore =
+	require(ReplicatedStorage:WaitForChild("GlobalShared"):WaitForChild("Core"):WaitForChild("SoundsCore"))
 local EPlaceIds = require(ReplicatedStorage:WaitForChild("Types"):WaitForChild("Enums"):WaitForChild("EPlaceIds"))
 
 -- Only a cover's copy is an arrival; the plain base a teleport carries when it left first is the first cover's colour.
@@ -69,7 +71,7 @@ if arriving and not isArrival then arriving:Destroy() end
 screen.SetPhase("LOADING", 0, ASSETS_SHARE)
 
 -- Every image the UI draws from (Icons' atlases, the panel texture and the showcase art), and the UI's sounds and the
--- music.
+-- music, woken (their Sounds come with no id: SoundsCore).
 local assets: { Instance } = {}
 local seen: { [string]: boolean } = {}
 
@@ -94,17 +96,19 @@ for _, name in { "UI", "Music" } do
 	local folder = sounds:FindFirstChild(name)
 	if not folder then continue end
 	for _, sound in folder:GetDescendants() do
-		if sound:IsA("Sound") then table.insert(assets, sound) end
+		if not sound:IsA("Sound") then continue end
+		SoundsCore.Wake(sound)
+		table.insert(assets, sound)
 	end
 end
 
--- Preload the dome, upgrade pod and Gem Drill meshes/textures (and the boss dome effects/sounds they share) so the
--- dome's pixelated tiles appear immediately on its first rise, and a pod or drill falls drawn, instead of streaming in
--- late.
+-- Preload the dome and upgrade pod meshes/textures (and the boss dome effects/sounds they share) so the dome's
+-- pixelated tiles appear immediately on its first rise, and a pod falls drawn, instead of streaming in late. An
+-- event's own models come with it, a wave or more ahead (warmAssets.Events).
 local models = ReplicatedStorage:FindFirstChild("Models")
 local events = if models then models:FindFirstChild("Events") else nil
 if events then
-	for _, name in { "Dome", "UpgradePod", "GemDrill" } do
+	for _, name in { "Dome", "UpgradePod" } do
 		local entry = events:FindFirstChild(name)
 		if not entry then continue end
 		table.insert(assets, entry)
@@ -121,7 +125,13 @@ local trexSounds = if bossesSounds then bossesSounds:FindFirstChild("TRex") else
 if trexSounds then
 	for _, name in { "ShieldUp", "ShieldHit", "ShieldBreak" } do
 		local cue = trexSounds:FindFirstChild(name)
-		if cue then table.insert(assets, cue) end
+		if not cue then continue end
+		table.insert(assets, cue)
+		-- A clip, or a bag of takes (ShieldHit).
+		SoundsCore.Wake(cue)
+		for _, take in cue:GetChildren() do
+			SoundsCore.Wake(take)
+		end
 	end
 end
 

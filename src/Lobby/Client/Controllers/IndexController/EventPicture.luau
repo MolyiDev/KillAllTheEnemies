@@ -13,6 +13,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local meteorLayouts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.meteorLayouts)
 local meteorShapes = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.meteorShapes)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local source = vide.source
 
@@ -301,7 +302,9 @@ function EventPicture.Turntable(isSpinning: () -> boolean, isWhirling: () -> boo
 		yaw(yawDeg)
 	end
 	local function stir()
-		if not stepper then stepper = RunService.RenderStepped:Connect(step) end
+		if not stepper then
+			stepper = RunService.RenderStepped:Connect(frameLabel("IndexController.EventPicture", step))
+		end
 	end
 
 	vide.effect(function()

@@ -109,12 +109,13 @@ EnemiesService.OnOutOfReach = Signal.new()
 -- no component and no branch in the movement update. A ground warning is never dropped: EnemyAttacksService resolves
 -- it anyway, so its caster stays on it rather than walking away from where it lands.
 local function stagger(enemyEntity: jecs.Entity<any>, enemyData: TData.TEnemy)
-	if enemyData.IsBoss then return end
+	if enemyData.IsBoss or enemyData.IsUnstoppable then return end
 	local windup = EnemyWorld:get(enemyEntity, Components.AttackWindup)
 	if not windup then return end
 	if windup > 0 then
 		local windingUp = enemyData.Attacks[EnemyWorld:get(enemyEntity, Components.AttackIndex) :: number]
-		if windingUp and windingUp.Kind ~= "Melee" then return end
+		-- Nothing winding up is a body climbing out of the floor (Spawn's RiseSeconds): its clip plays through.
+		if not windingUp or windingUp.Kind ~= "Melee" then return end
 	end
 
 	local stunTime = enemyData.HitStunTime
@@ -174,6 +175,28 @@ local function isOutOfReach(inflictorEntity: jecs.Entity<any>?, enemyEntity: jec
 	return true
 end
 
+-- Where the blow's player stands (a gun's, an ability's, a turret's in its owner's name), for a body that guards its
+-- front (TEnemy.FrontGuard); nil for a blow from nobody.
+local function fromOf(inflictorEntity: jecs.Entity<any>?): vector?
+	if not inflictorEntity or not World:contains(inflictorEntity) then return nil end
+	local root = World:get(inflictorEntity, Components.HumanoidRootPart)
+	return if root then root.Position :: any else nil
+end
+
+-- What a body that guards its front takes of a blow from `from`: its FrontGuard share when `from` is ahead of it
+-- (EnemiesCore.FRONT_GUARD_COS), all of it otherwise.
+local function guardOf(enemyEntity: jecs.Entity<any>, guard: number, from: vector?): number
+	if not from then return 1 end
+	local position = EnemyWorld:get(enemyEntity, Components.Position)
+	local yaw = EnemyWorld:get(enemyEntity, Components.Yaw)
+	if not position or not yaw then return 1 end
+	local dx, dz = from.x - position.x, from.z - position.z
+	local length = math.sqrt(dx * dx + dz * dz)
+	if length < 1e-3 then return 1 end
+	local facing = (math.sin(yaw) * dx + math.cos(yaw) * dz) / length
+	return if facing >= EnemiesCore.FRONT_GUARD_COS then guard else 1
+end
+
 -- The dome the blow's player stands in, if any: from inside one, a blow lands on no body outside it (domes).
 local function shelterOf(inflictorEntity: jecs.Entity<any>?): domes.TDome?
 	if not inflictorEntity or not domes.IsAny() or not World:contains(inflictorEntity) then return nil end
@@ -188,18 +211,23 @@ local function isWalledOff(shelter: domes.TDome, enemyEntity: jecs.Entity<any>):
 end
 
 -- What a blow on this body is multiplied by: set in foam (Brittle), its debuffs (Vulnerable), its share of a blow
--- (HitShare) unless the blow is dealt at full share (FullShare), on a boss `bossScale`, and at full health (`health`
--- its health now) `freshScale`.
+-- (HitShare) unless the blow is dealt at full share (FullShare), its guarded front against a blow from `from`
+-- (FrontGuard), on a boss `bossScale`, and at full health (`health` its health now) `freshScale`.
 local function scaleOf(
 	enemyEntity: jecs.Entity<any>,
 	enemyData: TData.TEnemy,
 	bossScale: number,
 	freshScale: number,
-	health: number
+	health: number,
+	from: vector?
 ): number
 	local brittle, vulnerable, share =
 		EnemyWorld:get(enemyEntity, Components.Brittle, Components.Vulnerable, Components.HitShare)
 	local scale = (brittle or 1) * (vulnerable or 1)
+	local guard = enemyData.FrontGuard
+	if guard then
+		scale *= guardOf(enemyEntity, guard, from)
+	end
 	if share and fullShareDepth == 0 then
 		scale *= share
 	end
@@ -297,6 +325,9 @@ function EnemiesService.Spawn(
 	local halfExtents = vector.create(collisionSize.X / 2, collisionSize.Y / 2, collisionSize.Z / 2)
 	local maxHealth = enemyData.BaseMaxHealth * (healthScale or 1)
 	local enemy = EnemyWorldRef:EntityRef(instanceId)
+	-- A body that climbs out of the floor winds up nothing for its rise (attack 0): it stands, unstaggered, and starts
+	-- no attack until its Spawn clip is through (enemiesUpdate holds a wind-up's walk; stagger skips it).
+	local rise = enemyData.RiseSeconds
 
 	-- Every enemy carries the same set, so the whole crowd shares one archetype and every per-tick write in the
 	-- movement update is a plain column store. Immunity leaves on its own timer; Boss is set once at spawn.
@@ -329,8 +360,8 @@ function EnemiesService.Spawn(
 		halfExtents,
 		EnemiesCore.AimShape(enemyData),
 		enemyData.Mass,
-		0,
-		1,
+		rise or 0,
+		if rise then 0 else 1,
 		0,
 		maxHealth,
 		maxHealth,
@@ -569,7 +600,14 @@ function EnemiesService.Damage(
 	if shelter and isWalledOff(shelter, enemyEntity) then return nil end
 
 	local damageScale, bossScale, freshScale = scalesOf(inflictorEntity)
-	damage *= damageScale * scaleOf(enemyEntity, enemyData, bossScale, freshScale, currentHealth)
+	damage *= damageScale * scaleOf(
+		enemyEntity,
+		enemyData,
+		bossScale,
+		freshScale,
+		currentHealth,
+		fromOf(inflictorEntity)
+	)
 	if enemyData.IsBoss then creditBoss(inflictorEntity, math.min(damage, currentHealth)) end
 	currentHealth -= damage
 	if currentHealth <= 0 then
@@ -608,6 +646,7 @@ local function damageBatch(
 	table.clear(reusableKilledEntities)
 	table.clear(reusableDamagedIds)
 	local shelter = shelterOf(inflictorEntity)
+	local from = if scaled then fromOf(inflictorEntity) else nil
 
 	for _, enemyEntity in enemyEntities do
 		if not EnemyWorld:contains(enemyEntity) then continue end
@@ -622,7 +661,7 @@ local function damageBatch(
 		if not currentHealth or not enemyData then continue end
 		local reach = enemyData.HitReach
 		if reach and isOutOfReach(inflictorEntity, enemyEntity, reach) then continue end
-		local scale = if scaled then scaleOf(enemyEntity, enemyData, bossScale, freshScale, currentHealth) else 1
+		local scale = if scaled then scaleOf(enemyEntity, enemyData, bossScale, freshScale, currentHealth, from) else 1
 		if scale ~= 1 and scaled then
 			local list = scaled[scale]
 			if not list then

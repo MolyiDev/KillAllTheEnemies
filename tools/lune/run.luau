@@ -141,7 +141,8 @@ local function mixOf(round: number): (number, number)
 	for _, enemyData in pool do
 		local share = enemyData.SpawnWeight / weight
 		gold += RoundCore.GetKillGold(enemyData, round) * share * JACKPOT_FACTOR
-		health += enemyData.BaseMaxHealth * healthScale * share
+		-- A guard's front takes its share of each blow (TEnemy.FrontGuard), as crowd.luau's standing player meets it.
+		health += enemyData.BaseMaxHealth * healthScale * share / (enemyData.FrontGuard or 1)
 	end
 
 	return gold, health

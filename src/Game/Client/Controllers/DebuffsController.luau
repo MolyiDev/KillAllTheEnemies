@@ -20,6 +20,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local EnemyWorldRef = require(ReplicatedStorage.GlobalShared.ECS.References.EnemyWorldRef)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkEnemies = Network.Server.Enemies
 
@@ -128,7 +129,7 @@ ServerNetworkEnemies.DebuffBurst.On(function(debuffId: number, fromId: number, i
 	end
 end)
 
-RunService.Heartbeat:Connect(function()
+RunService.Heartbeat:Connect(frameLabel("DebuffsController", function()
 	local now = TimeCore.EnemyClock
 	if now < nextCheckAt and nextCheckAt - now <= CHECK_SECONDS then return end
 	nextCheckAt = now + CHECK_SECONDS
@@ -140,6 +141,6 @@ RunService.Heartbeat:Connect(function()
 		shownTint[instanceId] = nil
 		shownFill[instanceId] = nil
 	end
-end)
+end))
 
 return Ignis.Register(DebuffsController)

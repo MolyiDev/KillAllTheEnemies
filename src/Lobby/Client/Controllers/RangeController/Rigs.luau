@@ -1,5 +1,5 @@
--- The range's dummies drawn as a match draws its zombies: the stand-in monster's own skinned rig
--- (ReplicatedStorage.Models.Enemies, RangeCore.STAND_IN's ModelName) placed by its Root bone, playing its set's Idle and
+-- The range's dummies drawn as a match draws its monsters: the stand-in monster's own skinned rig, one of its looks
+-- (ReplicatedStorage.Models.Enemies; RangeCore.TDummy.Enemy) placed by its Root bone, playing its set's Idle and
 -- Attack clips, and killed into a ragdoll (GlobalClient.Utils.ragdoll) that falls, lies and sinks with a match corpse's
 -- numbers (EnemiesController's Tune: copy a change made there). A corpse's head can be taken to be eaten (the Queen's
 -- Fangs), as EnemiesController.TakeHead takes a match's.
@@ -11,11 +11,14 @@ local Ragdoll = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rag
 local blasts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.blasts)
 local launches = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.launches)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local Tune = table.freeze({
 	-- Where every enemy attack clip lands its blow (EnemiesCore.ATTACK_CLIP_IMPACT), and how long a clip switch blends.
 	CLIP_IMPACT = 0.6,
 	BLEND = 0.2,
+	-- Each rig plays its idle this share faster or slower than its speed, its own, so the dummies drift apart.
+	IDLE_SPEED_SPREAD = 0.1,
 	-- A ragdoll falls under this share of the place's gravity.
 	GRAVITY_SCALE = 0.6,
 	-- Knocked away from the killer at this speed (a share of it at the hips, the rest at the shoulders), turned off
@@ -47,8 +50,10 @@ local Tune = table.freeze({
 	SKIN = Color3.fromRGB(120, 150, 95),
 })
 
--- What every rig is made from: the template, its ragdoll measure, its clips, and where the rigs go.
+-- What every rig of one look is made from: the monster, the template, its ragdoll measure, its clips, and where the
+-- rigs go.
 export type TKit = {
+	Enemy: TData.TEnemy,
 	Template: Model,
 	Skin: Ragdoll.TSkinRig,
 	-- Where its head is at rest, in the rest space the ragdoll's frames map from.
@@ -71,10 +76,17 @@ export type TRig = {
 	Attack: AnimationTrack?,
 	Blend: InertialBlend.TInertialBlend?,
 	IsShown: boolean,
+	-- Where in its idle it starts (a share of the clip) and the speed it plays it at, its own; and whether the start is
+	-- still owed (a clip still loading reports a length of 0, so it is set once known: Rigs.Settle).
+	IdleShare: number,
+	IdlePace: number,
+	IsIdleOwed: boolean,
 }
 
 export type TCorpse = {
 	Rig: TRig,
+	-- What its rig was made from (its ragdoll measure, its monster's skin).
+	Kit: TKit,
 	Limbs: { Bone },
 	Body: Ragdoll.TBody,
 	Gravity: number?,
@@ -101,12 +113,13 @@ local FACE_TURN = CFrame.Angles(0, math.pi, 0)
 local floorParams = RaycastParams.new()
 floorParams.FilterType = Enum.RaycastFilterType.Include
 
--- The kit, or nil until the stand-in's rig is in the place.
-function Rigs.Kit(): TKit?
-	local stand = RangeCore.STAND_IN
+-- The kit of `enemy`'s look `look` (its ModelName when nil), or nil until that rig is in the place. Each call builds
+-- one: the caller keeps it.
+function Rigs.Kit(enemy: TData.TEnemy, look: string?): TKit?
+	local stand = enemy
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local enemies = if models then models:FindFirstChild("Enemies") else nil
-	local template = if enemies then enemies:FindFirstChild(stand.ModelName) else nil
+	local template = if enemies then enemies:FindFirstChild(look or stand.ModelName) else nil
 	if not template or not template:IsA("Model") then return nil end
 	local skin = Ragdoll.MeasureRig(template)
 	if not skin then return nil end
@@ -123,16 +136,21 @@ function Rigs.Kit(): TKit?
 		return if clip and clip:IsA("Animation") then clip else nil
 	end
 
-	local folder = Instance.new("Folder")
-	folder.Name = "RangeBodies"
-	folder.Parent = Workspace
+	-- One folder for every look's rigs.
+	local folder = Workspace:FindFirstChild("RangeBodies") :: Folder?
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "RangeBodies"
+		folder.Parent = Workspace
+	end
 	return {
+		Enemy = stand,
 		Template = template,
 		Skin = skin,
 		HeadRest = headRest,
 		Idle = find("Idle"),
 		Attack = find("Attack"),
-		Folder = folder,
+		Folder = folder :: Folder,
 	}
 end
 
@@ -163,6 +181,9 @@ function Rigs.New(kit: TKit): TRig
 		Attack = nil,
 		Blend = nil,
 		IsShown = false,
+		IdleShare = math.random(),
+		IdlePace = 1 + Tune.IDLE_SPEED_SPREAD * (math.random() * 2 - 1),
+		IsIdleOwed = false,
 	}
 end
 
@@ -171,6 +192,12 @@ function Rigs.Place(kit: TKit, rig: TRig, feet: CFrame)
 	local turned = feet * FACE_TURN
 	rig.Placed = turned
 	rig.Root.Transform = kit.Skin.rootRestInverse * turned
+end
+
+-- Its Root written again where Place last put it, after the Animator has run (PreSimulation): a clip that keys Root
+-- (the mummies' sets do, at weight 0) puts it back at rest after PreRender, where Place runs.
+function Rigs.Hold(kit: TKit, rig: TRig)
+	rig.Root.Transform = kit.Skin.rootRestInverse * rig.Placed
 end
 
 -- Into the place, its idle playing while `isAnimated`.
@@ -204,9 +231,18 @@ function Rigs.Animate(rig: TRig, isAnimated: boolean)
 		idle:Stop(0)
 		return
 	end
-	idle:Play(0)
-	-- Out of step with the others.
-	idle.TimePosition = math.random() * math.max(idle.Length, 0)
+	-- Out of step with the others: its own point and pace.
+	idle:Play(0, nil, rig.IdlePace)
+	rig.IsIdleOwed = idle.Length <= 0
+	if not rig.IsIdleOwed then idle.TimePosition = rig.IdleShare * idle.Length end
+end
+
+-- Its idle's start point, once the clip has loaded (Animate).
+function Rigs.Settle(rig: TRig)
+	local idle = rig.Idle
+	if not rig.IsIdleOwed or not idle or idle.Length <= 0 then return end
+	rig.IsIdleOwed = false
+	if idle.IsPlaying then idle.TimePosition = rig.IdleShare * idle.Length end
 end
 
 -- Its attack clip, its blow landing `toBlow` seconds from now, blended in from the pose on screen and out of its end.
@@ -297,6 +333,7 @@ function Rigs.Fall(kit: TKit, rig: TRig, from: Vector3?, feet: CFrame, launch: l
 	rig.Flash.FillTransparency = 0
 	local corpse: TCorpse = {
 		Rig = rig,
+		Kit = kit,
 		Limbs = limbs,
 		Body = body,
 		Gravity = if launch then launch.Flight.Gravity else nil,
@@ -394,7 +431,7 @@ function Rigs.Behead(kit: TKit, corpse: TCorpse): { At: Vector3, Color: Color3 }
 	-- The template's head, never posed, mapped by the ragdoll's own frame: the rig's bones may not be written yet.
 	return {
 		At = Ragdoll.TorsoFrame(corpse.Body) * kit.HeadRest,
-		Color = if RangeCore.STAND_IN.Colors then RangeCore.STAND_IN.Colors.Skin else Tune.SKIN,
+		Color = if kit.Enemy.Colors then kit.Enemy.Colors.Skin else Tune.SKIN,
 	}
 end
 

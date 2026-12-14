@@ -4,15 +4,24 @@
 --
 -- A folder of Sounds is a bag of takes, and one is rolled per play. A Sound's level is its Volume in the tree, so the
 -- mix is tuned there.
+--
+-- Every Sound in the tree comes with no SoundId (a Sound in the DataModel fetches its audio on its own, so a client took
+-- all of them at the join: performance/load-2026-12-13). A client fills a Sound's id in from soundIds as it is woken:
+-- warmed (warmAssets), looked up (FindNamed, FindTakes, CreatePool: what a caller holds may be played or cloned any
+-- time) or played here. The server never plays one, so it never writes one, which would replicate.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
+local soundIds = require(ReplicatedStorage.GlobalShared.Utils.soundIds)
 local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
 
 local SoundsFolder = ReplicatedStorage:WaitForChild("Sounds")
+
+-- A Crowd clip with no length yet (not loaded) is counted as playing this long (admits).
+local CROWD_UNKNOWN_SECONDS = 0.6
 
 -- The bus of each top folder; anything else is a world cue, routed by busFor. A model file cannot point at a SoundGroup
 -- outside itself, so the buses are set here rather than in the tree.
@@ -76,6 +85,8 @@ export type TSoundPool = {
 local SoundsCore = {}
 
 local soundsById: { [number]: Sound } = {}
+-- Client only: the id of every Sound in the tree not woken yet.
+local dormantIds: { [Instance]: string } = {}
 -- Hits only, both: a folder or take added later starts working the moment it is there, and one that exists is
 -- walked once for the session.
 local groupFolders: { [string]: Instance } = {}
@@ -117,18 +128,24 @@ do
 		if child:IsA("SoundGroup") then buses[child.Name] = child end
 	end
 
+	-- Only a client wakes a Sound (the server's id would replicate), so only it keeps their ids.
+	local isClient = RunService:IsClient()
 	for _, child in SoundsFolder:GetDescendants() do
 		if not child:IsA("Sound") then continue end
 		local top = child
 		local second: Instance? = nil
+		local path = child.Name
 		while top.Parent ~= SoundsFolder do
 			second = top
 			top = top.Parent :: Instance
+			path = `{top.Name}/{path}`
 		end
 
 		child.SoundGroup = buses[busFor(child, top, second)] or buses[ESoundGroups.Effects]
 		local id = (ESoundsIds :: { [string]: number })[child.Name]
 		if id then soundsById[id] = child end
+		local assetId = if isClient and child.SoundId == "" then soundIds[path] else nil
+		if assetId then dormantIds[child] = `rbxassetid://{assetId}` end
 	end
 
 	-- Client only: the server hears nothing, and an effect it made would replicate beside the client's.
@@ -144,6 +161,22 @@ do
 		duck.Parent = crowd
 	end
 end
+
+-- The bus a stream of cues plays on (busFor): the one the voice cap and the kept voices are for.
+local crowdBus: SoundGroup? = buses[ESoundGroups.Crowd]
+
+-- ============================== Waking ==============================
+-- Fills in `instance`'s SoundId when it is one of the tree's Sounds not woken yet: it starts fetching its audio then.
+-- Anything else is left be, so a caller may hand it every descendant of a folder.
+local function wake(instance: Instance)
+	local id = dormantIds[instance]
+	if not id then return end
+	dormantIds[instance] = nil
+	(instance :: Sound).SoundId = id
+end
+
+-- For a fetch ahead of any play (warmAssets, the loading screen).
+SoundsCore.Wake = wake
 
 -- ============================== Lookup ==============================
 local function resolveGroup(group: string): Instance?
@@ -161,7 +194,7 @@ local function resolveGroup(group: string): Instance?
 	return node
 end
 
--- The Sounds directly under a bag, or nil when it has none.
+-- The Sounds directly under a bag, or nil when it has none. Woken together the first time: any of them may be rolled.
 local function getTakes(bag: Instance): { Sound }?
 	local cached = bagTakes[bag]
 	if cached then return cached end
@@ -172,6 +205,7 @@ local function getTakes(bag: Instance): { Sound }?
 		if not child:IsA("Sound") then continue end
 		count += 1
 		takes[count] = child
+		wake(child)
 	end
 	if count == 0 then return nil end
 
@@ -217,6 +251,35 @@ local function rollIndex(bag: { any }): number
 	return picked
 end
 
+-- ============================== Crowd voices ==============================
+-- The Crowd voices allowed at once (SetCrowdVoices: below High) and when each playing one ends. A fight on a phone had
+-- 21-57 sounds playing, most of them coins, casings, debris and hits, and FMOD's mixer took 6.4 ms a frame of its own
+-- thread; held to 10, 4.3 (performance/phone, rounds 6-8). A moment (Focus), the UI and music always play.
+local crowdVoices = math.huge
+local crowdEnds: { number } = {}
+
+-- Whether `sound` may start now: anything off the Crowd bus may; a Crowd one while fewer than crowdVoices play, and it
+-- is then counted until its clip ends (a clip not loaded yet, its length 0, counts for CROWD_UNKNOWN_SECONDS).
+local function admits(sound: Sound, playbackSpeed: number?): boolean
+	if crowdVoices == math.huge or sound.SoundGroup ~= crowdBus then return true end
+	local now = os.clock()
+	local live = 0
+	for index = #crowdEnds, 1, -1 do
+		if crowdEnds[index] <= now then
+			table.remove(crowdEnds, index)
+		else
+			live += 1
+		end
+	end
+	if live >= crowdVoices then return false end
+
+	local length = sound.TimeLength
+	local speed = sound.PlaybackSpeed * (playbackSpeed or 1)
+	local seconds = if length > 0 and speed > 0 then length / speed else CROWD_UNKNOWN_SECONDS
+	table.insert(crowdEnds, now + seconds)
+	return true
+end
+
 -- ============================== Merging ==============================
 -- Whether a play of `cue` this far from the camera is heard (MERGE_SECONDS). A nearer one still plays inside the
 -- window, so a far body's cue never swallows the one at the player's feet.
@@ -239,7 +302,9 @@ end
 function SoundsCore.FindNamed(group: string, name: string): Sound?
 	local folder = resolveGroup(group)
 	local source = if folder then folder:FindFirstChild(name) else nil
-	return if source and source:IsA("Sound") then source else nil
+	if not source or not source:IsA("Sound") then return nil end
+	wake(source)
+	return source
 end
 
 -- The takes of a bag folder, for a caller that resolves its bags once and rolls with RollTake. nil for a single clip,
@@ -267,6 +332,7 @@ end
 -- limit: the next overlapping play restarts the oldest voice rather than stacking a wall of one clip. `bus` moves the
 -- voices off the clip's own bus (ESoundGroups: a teammate's gun is Crowd, the player's own is Focus).
 function SoundsCore.CreatePool(source: Sound, size: number, bus: string?): TSoundPool
+	wake(source)
 	local group = if bus then buses[bus] else nil
 	local sounds: { Sound } = table.create(size)
 	for i = 1, size do
@@ -304,6 +370,7 @@ end
 function SoundsCore.PlayPooled(pool: TSoundPool, position: Vector3, playbackSpeed: number?)
 	local distSq = distSqFromCamera(position)
 	if distSq > POOLED_MAX_DIST_SQ or not claim(pool, distSq) then return end
+	if not admits(pool.Sounds[1], playbackSpeed) then return end
 
 	playVoice(pool, distSq, playbackSpeed)
 end
@@ -319,13 +386,65 @@ function SoundsCore.PlayPooledRandom(
 	if #pools == 0 then return end
 	local distSq = distSqFromCamera(position)
 	if distSq > POOLED_MAX_DIST_SQ or not claim(pools, distSq) then return end
+	local pool = pools[rollIndex(pools)]
+	if not admits(pool.Sounds[1], playbackSpeed) then return end
 
-	playVoice(pools[rollIndex(pools)], distSq, playbackSpeed, volumeScale)
+	playVoice(pool, distSq, playbackSpeed, volumeScale)
 end
 
 -- ============================== One-shots ==============================
--- A positional one-shot at a fixed point, panned and attenuated, on a throwaway Attachment that goes when it ends.
+-- The voices each Crowd clip plays its one-shots on, kept and placed again rather than cloned for every play: a Sound
+-- made and played at once loads its audio afresh, and on a phone, which keeps little audio loaded, a fight made 4 new
+-- channels a frame, and the engine's sound step took 5-6 ms of it, 0.4 ms after (performance/phone). A voice is taken again only once it
+-- has stopped; at CROWD_VOICES_EACH all playing, the oldest starts over.
+local CROWD_VOICES_EACH = 3
+local crowdVoicesOf: { [Sound]: { Sound } } = {}
+
+local function crowdVoice(source: Sound): Sound
+	local voices = crowdVoicesOf[source]
+	if not voices then
+		voices = {}
+		crowdVoicesOf[source] = voices
+	end
+	for index = #voices, 1, -1 do
+		local voice = voices[index]
+		if not voice.Parent or not voice.Parent.Parent then
+			table.remove(voices, index)
+		elseif not voice.IsPlaying then
+			return voice
+		end
+	end
+	if #voices >= CROWD_VOICES_EACH then
+		local oldest = table.remove(voices, 1) :: Sound
+		table.insert(voices, oldest)
+		return oldest
+	end
+
+	local attachment = Instance.new("Attachment")
+	attachment.Name = "CrowdVoice"
+	attachment.Parent = Workspace.Terrain
+	local voice = source:Clone()
+	voice.Parent = attachment
+	table.insert(voices, voice)
+	return voice
+end
+
+-- A positional one-shot at a fixed point, panned and attenuated, on a throwaway Attachment that goes when it ends; a
+-- Crowd clip's on one of its kept voices (crowdVoice).
 function SoundsCore.PlayWorldSound(source: Sound, position: Vector3, volumeScale: number?): Sound
+	wake(source)
+	if crowdBus and source.SoundGroup == crowdBus and not source.Looped then
+		local voice = crowdVoice(source)
+		local holder = voice.Parent :: Attachment
+		holder.WorldPosition = position
+		-- A kept voice carries the last play's level and pitch, and a voice taken while still playing starts over.
+		voice.Volume = source.Volume * (volumeScale or 1)
+		voice.PlaybackSpeed = source.PlaybackSpeed
+		voice.TimePosition = 0
+		voice:Play()
+		return voice
+	end
+
 	local attachment = Instance.new("Attachment")
 	attachment.Parent = Workspace.Terrain
 	attachment.WorldPosition = position
@@ -343,6 +462,7 @@ end
 -- A clone of `source` played once under `parent` and destroyed when it ends: positional under a part, flat under
 -- SoundService.
 local function playClone(source: Sound, parent: Instance, volumeScale: number?, playbackSpeed: number?): Sound
+	wake(source)
 	local sound = source:Clone()
 	sound.Volume = source.Volume * (volumeScale or 1)
 	sound.PlaybackSpeed = source.PlaybackSpeed * (playbackSpeed or 1)
@@ -366,7 +486,10 @@ local function resolveNamed(group: string, name: string): (Sound?, Instance?)
 	local folder = resolveGroup(group)
 	local node = if folder then folder:FindFirstChild(name) else nil
 	if not node then return nil, nil end
-	if node:IsA("Sound") then return node, node end
+	if node:IsA("Sound") then
+		wake(node)
+		return node, node
+	end
 	local takes = getTakes(node)
 	if not takes then return nil, nil end
 
@@ -380,7 +503,10 @@ local function resolveRunTake(group: string, name: string): (Sound?, Instance?)
 	local folder = resolveGroup(group)
 	local node = if folder then folder:FindFirstChild(name) else nil
 	if not node then return nil, nil end
-	if node:IsA("Sound") then return node, node end
+	if node:IsA("Sound") then
+		wake(node)
+		return node, node
+	end
 	local cached = runTakes[node]
 	if cached then return cached, node end
 	local takes = getTakes(node)
@@ -405,7 +531,7 @@ function SoundsCore.PlayWorldNamed(
 ): (boolean, Sound?)
 	local source, node = resolveNamed(group, name)
 	if not source then return false, nil end
-	if not claim(node, distSqFromCamera(position)) then return true, nil end
+	if not claim(node, distSqFromCamera(position)) or not admits(source) then return true, nil end
 
 	return true, SoundsCore.PlayWorldSound(source, position, volumeScale)
 end
@@ -414,7 +540,7 @@ end
 -- same take so the steps are heard.
 function SoundsCore.PlayWorldClimb(group: string, name: string, position: Vector3, playbackSpeed: number)
 	local source, node = resolveRunTake(group, name)
-	if not source or not claim(node, distSqFromCamera(position)) then return end
+	if not source or not claim(node, distSqFromCamera(position)) or not admits(source, playbackSpeed) then return end
 
 	local sound = SoundsCore.PlayWorldSound(source, position)
 	sound.PlaybackSpeed *= playbackSpeed
@@ -424,7 +550,7 @@ end
 -- heard from").
 function SoundsCore.PlayNamedOnPart(group: string, name: string, part: BasePart)
 	local source, node = resolveNamed(group, name)
-	if not source or not claim(node, distSqFromCamera(part.Position)) then return end
+	if not source or not claim(node, distSqFromCamera(part.Position)) or not admits(source) then return end
 
 	playClone(source, part)
 end
@@ -444,19 +570,22 @@ function SoundsCore.PlayWorldRandom(group: string, node: string, position: Vecto
 	local bag = if folder then folder:FindFirstChild(node) else nil
 	local takes = if bag then getTakes(bag) else nil
 	if not takes or not claim(takes, distSqFromCamera(position)) then return end
+	local take = takes[rollIndex(takes)]
+	if not admits(take) then return end
 
-	SoundsCore.PlayWorldSound(takes[rollIndex(takes)], position)
+	SoundsCore.PlayWorldSound(take, position)
 end
 
 function SoundsCore.PlayRandomOnPart(group: string, node: string, part: BasePart)
 	local source = SoundsCore.FindRandom(group, node)
-	if source then SoundsCore.PlaySoundOnPart(source, part) end
+	if source and admits(source) then SoundsCore.PlaySoundOnPart(source, part) end
 end
 
 -- ============================== UI ==============================
 -- Flat, on the UI bus. Never played: every UI clip is authored PlayOnRemove, so parenting the clone and destroying it
 -- IS the play, and nothing is left to clean up.
 local function playFlat(source: Sound, playbackSpeed: number?)
+	wake(source)
 	local sound = source:Clone()
 	if playbackSpeed then sound.PlaybackSpeed = source.PlaybackSpeed * playbackSpeed end
 	sound.Parent = SoundService
@@ -539,6 +668,12 @@ end
 -- ============================== Dull ==============================
 -- The world's buses dulled by `share` (0 clear, 1 DULLED), every frame of an ease of the match's slow motion
 -- (TimeController): an equalizer of their own beside the muffle's, so neither undoes the other. Client only.
+-- At most `count` Crowd voices at once (math.huge: no limit). Set by the client's graphics tier
+-- (GraphicsQualityController).
+function SoundsCore.SetCrowdVoices(count: number)
+	crowdVoices = count
+end
+
 function SoundsCore.SetDulled(share: number)
 	if share == dulledShare then return end
 	dulledShare = share

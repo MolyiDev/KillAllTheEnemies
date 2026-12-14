@@ -49,6 +49,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -251,6 +252,8 @@ return {
 			PopupAt = source(openedAt),
 			PopupOpenedAt = source(openedAt),
 			PopupClock = source(now),
+			TitleClock = source(now),
+			IsTitleMoving = source(true),
 			IsPlusMember = source(moment == "Member"),
 		}
 
@@ -260,6 +263,7 @@ return {
 			local clock = os.clock()
 			state.Now(clock)
 			state.PopupClock(clock)
+			state.TitleClock(clock)
 			if clock >= leaveAt then
 				leaveAt = math.huge
 				state.IsPopupUp(false)

@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.VaultGuard,
 	Name = "Vault Guard",
 	Enabled = true,
-	Energies = { EEnemiesIds.Heavy, EEnemiesIds.TRex },
+	Energies = { EEnemiesIds.SarcophagusGuard, EEnemiesIds.TRex },
 	Description = "Tastes of old coins. Armored up, a bigger cut of every kill, and a quicker ultimate.",
 }
 

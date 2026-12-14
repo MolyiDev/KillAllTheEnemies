@@ -28,6 +28,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local fitBodyAsync = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBodyAsync)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkResults = NetworkMeta.Server.Results
 local ClientNetworkResults = NetworkMeta.Client.Results
@@ -321,9 +322,9 @@ LobbyEnteringController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(frameLabel("LobbyEnteringController", function()
 		vide.batch(update)
-	end)
+	end))
 end
 
 return Ignis.Register(LobbyEnteringController)

@@ -1,8 +1,9 @@
--- The queue pads, as both sides see them. A pad is a Part under Workspace.Lobby.Pads, a Model whose
+-- The queue pads and their drop bays, as both sides see them. A pad is a Part under Workspace.Lobby.Pads, a Model whose
 -- ModelStreamingMode is Persistent (set in Studio): the lobby streams, and a client must hold every pad all the time,
 -- to light it, hang its board and know which one it stands on. The first player on an empty pad is its host and
--- picks the party (size, map, difficulty, access); the rest who step on are its party, and when its countdown runs out
--- the party is teleported into a match together.
+-- picks the party (size, map, difficulty, access); the rest who step on are its party. Each member is sat in a drop pod in the bay behind the
+-- pad, and when its countdown runs out the pods fall through their hatches and the party is teleported into a match
+-- together.
 --
 -- Pads are numbered by NAME ORDER on both sides, which is what lets the network name a pad with one byte.
 local RunService = game:GetService("RunService")
@@ -64,16 +65,31 @@ PadsCore.FULL_COUNTDOWN_SECONDS = 3
 -- How tall the zone above a pad's top face is.
 PadsCore.ZONE_HEIGHT = 8
 
--- Where a party stands, in pad space on its top face, by the order its members took them: the first in the middle, the
--- rest out to the sides, each a little further back. One per player (MAX_PLAYERS). Everyone is turned toward a point
--- AUDIENCE studs out in front (+Z, the way out), where the camera frames them.
-PadsCore.SPOTS = table.freeze({
-	Vector3.new(0, 0, 0.5),
-	Vector3.new(-4.5, 0, -0.3),
-	Vector3.new(4.5, 0, -0.3),
-	Vector3.new(-9, 0, -1.2),
+-- Behind each pad stands its drop bay: a pod a place, side by side, each standing on the hatch it falls through as the
+-- party leaves. The bays are built into the place (Workspace.Lobby.DropBays, tools/lobby/drop_bays.py, which cuts the
+-- hatches where these say: change both together). Each pod's frame in pad space on the pad's top face (its floor
+-- under its middle, level with the hall's; the pad's +Z is the way out, and a pod's door looks along its own -Z, so
+-- each is turned half round), by the order members take them: the host's two in the middle, the rest outside. A pod
+-- stands POD_PITCH from the next: a hatch wide enough for its folded legs (5.26 studs out at its corners) and a strip of
+-- floor between two hatches.
+local POD_PITCH = 11.3
+local POD_BACK = -21
+local POD_DROP = -0.4
+local FACING = CFrame.Angles(0, math.pi, 0)
+PadsCore.PODS = table.freeze({
+	CFrame.new(-POD_PITCH / 2, POD_DROP, POD_BACK) * FACING,
+	CFrame.new(POD_PITCH / 2, POD_DROP, POD_BACK) * FACING,
+	CFrame.new(-POD_PITCH * 1.5, POD_DROP, POD_BACK) * FACING,
+	CFrame.new(POD_PITCH * 1.5, POD_DROP, POD_BACK) * FACING,
 })
-PadsCore.AUDIENCE = 24
+-- A member's root in its pod's frame (podClips.SEAT_ROOT): the pose's clip carries the body from there.
+PadsCore.SEAT = CFrame.new(0, 3.5, -0.4)
+-- The bay's box in pad space, from the pad's top face up: half its width, how far back and forward of the pad's
+-- middle it reaches, and its height. A body in it belongs to the pad's party.
+PadsCore.BAY = table.freeze({ HalfX = 23.25, Back = -27, Front = -14, Height = 14 })
+-- Seconds from the countdown's end to the teleport: the pods shut, the hatches open and they fall (DropBayController
+-- plays it, LobbyService waits it out).
+PadsCore.LAUNCH_SECONDS = 3.2
 
 type TZone = {
 	-- World to the pad's own space.
@@ -137,12 +153,24 @@ function PadsCore.IsOnPad(pad: BasePart, point: Vector3, slack: number?): boolea
 	return localPoint.Y >= zone.Bottom - reach and localPoint.Y <= zone.Top + reach
 end
 
--- Spot `index` on the pad's top face, facing the front.
-function PadsCore.SpotAt(pad: BasePart, index: number): CFrame
-	local top = Vector3.new(0, pad.Size.Y / 2, 0)
-	local feet = pad.CFrame:PointToWorldSpace(PadsCore.SPOTS[index] + top)
-	local audience = pad.CFrame:PointToWorldSpace(Vector3.new(0, pad.Size.Y / 2, PadsCore.AUDIENCE))
-	return CFrame.lookAt(feet, audience)
+-- Whether a point is the pad's party's: on the pad, or in its drop bay behind it (a member sits in a pod there).
+function PadsCore.IsInParty(pad: BasePart, point: Vector3): boolean
+	if PadsCore.IsOnPad(pad, point) then return true end
+	local zone = zones[pad]
+	local bay = PadsCore.BAY
+	local localPoint = zone.ToPad * point
+	if math.abs(localPoint.X) > bay.HalfX or localPoint.Z < bay.Back or localPoint.Z > bay.Front then return false end
+	return localPoint.Y >= zone.Bottom - 1 and localPoint.Y <= zone.Bottom + 1 + bay.Height
+end
+
+-- Place `index`'s pod in the world: the floor under its middle, its door toward the pad's front.
+function PadsCore.PodAt(pad: BasePart, index: number): CFrame
+	return pad.CFrame * CFrame.new(0, pad.Size.Y / 2, 0) * PadsCore.PODS[index]
+end
+
+-- Where place `index`'s member's root is held: in its pod's seat, facing out of its door.
+function PadsCore.SeatAt(pad: BasePart, index: number): CFrame
+	return PadsCore.PodAt(pad, index) * PadsCore.SEAT
 end
 
 return PadsCore

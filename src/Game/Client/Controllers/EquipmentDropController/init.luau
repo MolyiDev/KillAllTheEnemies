@@ -18,6 +18,7 @@ local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Uti
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Card = require(script.Card)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkEquipment = NetworkMeta.Server.Equipment
 local LocalPlayer = Players.LocalPlayer
@@ -79,7 +80,7 @@ EquipmentDropController.OnStart = function()
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
 	-- Between drops, the next one is looked for each frame (a table read).
-	RunService.PreRender:Connect(showNext)
+	RunService.PreRender:Connect(frameLabel("EquipmentDropController", showNext))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

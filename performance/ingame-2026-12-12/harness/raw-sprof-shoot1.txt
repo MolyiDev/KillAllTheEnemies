@@ -1,0 +1,52 @@
+SPROF shoot1 total 363.15 ms/s over 5 s
+SPROF shoot1 self 30.140 total 67.371 Controllers.EnemiesController:? EnemiesRender
+SPROF shoot1 self 23.674 total 67.023 vide.graph:229 update_descendants
+SPROF shoot1 self 17.720 total 17.720 [C]:? WorldRoot.BulkMoveTo
+SPROF shoot1 self 8.558 total 10.510 Utils.ragdoll:183 Step
+SPROF shoot1 self 8.118 total 8.118 [C]:? UIScale.Scale
+SPROF shoot1 self 8.109 total 20.173 Utils.thrownPieces:251 Step
+SPROF shoot1 self 7.208 total 7.208 [C]:? WorldRoot.Raycast
+SPROF shoot1 self 7.157 total 7.157 vide.graph:252 push_scope_as_child_of
+SPROF shoot1 self 7.057 total 7.057 [C]:? Bone.Transform
+SPROF shoot1 self 6.157 total 78.735 vide.source:12 update_source
+SPROF shoot1 self 5.855 total 17.828 Controllers.DamageNumbersController:500 update
+SPROF shoot1 self 5.807 total 5.807 [C]:? Instance.Parent
+SPROF shoot1 self 5.656 total 5.656 0.jecs:2883 world_set
+SPROF shoot1 self 5.607 total 27.531 Controllers.CoinsController:488 update
+SPROF shoot1 self 5.456 total 5.456 [C]:? Sound.Play
+SPROF shoot1 self 5.454 total 5.454 [C]:? BasePart.CFrame
+SPROF shoot1 self 4.906 total 54.660 vide.graph:149 evaluate_node
+SPROF shoot1 self 4.304 total 6.606 Controllers.WeaponController:654 gatherAim
+SPROF shoot1 self 4.103 total 7.156 Controllers.TextSizeController:78 ?
+SPROF shoot1 self 3.829 total 5.731 Utils.inertialBlend:205 Step
+SPROF shoot1 self 3.505 total 3.505 [C]:? GuiObject.Position
+SPROF shoot1 self 3.504 total 26.982 vide.implicit_effect:9 update_property_effect
+SPROF shoot1 self 3.403 total 3.403 [C]:? JointInstance.C0
+SPROF shoot1 self 3.204 total 4.806 vide.derive:12 ?
+SPROF shoot1 self 2.954 total 2.954 [C]:? Motor6D.Transform
+SPROF shoot1 entry 254.151 ?:? Client
+SPROF shoot1 entry 87.520 ?:? Client > Controllers.EnemiesController:2340 ?
+SPROF shoot1 entry 56.860 ?:? UiClock
+SPROF shoot1 entry 56.860 ?:? UiClock > UI.UiClock:67 ?
+SPROF shoot1 entry 30.630 ?:? Client > Controllers.WeaponController:1576 step
+SPROF shoot1 entry 27.531 ?:? Client > Controllers.CoinsController:488 update
+SPROF shoot1 entry 19.668 ?:? Client > Controllers.HudController:2572 ?
+SPROF shoot1 entry 17.828 ?:? Client > Controllers.DamageNumbersController:500 update
+SPROF shoot1 entry 10.095 ?:? Network
+SPROF shoot1 entry 9.207 ?:? CameraModule > PlayerModule.CameraModule:144 ?
+SPROF shoot1 entry 9.207 ?:? CameraModule
+SPROF shoot1 entry 8.658 ?:? Client > Controllers.TelegraphController:920 ?
+SPROF shoot1 entry 7.208 ?:? Client > Controllers.EventsController:32 step
+SPROF shoot1 entry 7.156 ?:? Client > Controllers.TextSizeController:78 ?
+SPROF shoot1 entry 5.305 ?:? Client > Controllers.AbilityController:308 step
+SPROF shoot1 entry 4.857 ?:? server
+SPROF shoot1 entry 4.857 ?:? server > modules.loop:76 ?
+SPROF shoot1 entry 4.604 ?:? Client > Controllers.ChestsController:658 step
+SPROF shoot1 entry 3.804 ?:? ParticleEditor
+SPROF shoot1 entry 3.638 ?:? Network > Controllers.EnemiesController:2098 ?
+SPROF shoot1 entry 3.552 ?:? Client > Controllers.BodyPoseController:389 render
+SPROF shoot1 entry 3.452 ?:? Client > Controllers.RestController:145 step
+SPROF shoot1 entry 3.303 ?:? TopbarPlus
+SPROF shoot1 entry 3.303 ?:? TopbarPlus > 3.signal:66 yielder
+SPROF shoot1 entry 3.204 ?:? Client > Controllers.BodyPoseController:490 animate
+SPROF shoot1 DONE true nil

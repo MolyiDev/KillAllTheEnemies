@@ -19,6 +19,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Twinkle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Twinkle)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -1179,43 +1180,11 @@ end
 
 -- ============================== The Gems counter ==============================
 
--- The light catching the gem: a four-point twinkle at its top right, `amount` 0 to 1. Its arms taper to nothing at both
--- ends and thin as they shorten, so it goes out as a line and never as a dot.
+-- The light catching the gem: a twinkle at its top right (UI/Twinkle, the titles' sparkle too), `amount` 0 to 1.
 local function twinkle(amount: () -> number): Frame
-	local taper = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 1),
-		NumberSequenceKeypoint.new(0.5, 0),
-		NumberSequenceKeypoint.new(1, 1),
-	})
-	local arms = table.create(2)
-	for index = 1, 2 do
-		local isAcross = index == 1
-		arms[index] = create("Frame")({
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			Size = function()
-				local shown = amount()
-				local length = math.round(Counter.TWINKLE_ARM * shown)
-				local width = math.max(1, math.round(Counter.TWINKLE_WIDTH * shown))
-				return if isAcross then UDim2.fromOffset(length, width) else UDim2.fromOffset(width, length)
-			end,
-			BackgroundColor3 = Palette.White,
-			BorderSizePixel = 0,
-			create("UIGradient")({ Rotation = if isAcross then 0 else 90, Transparency = taper }),
-		})
-	end
-
-	return create("Frame")({
-		Name = "Twinkle",
-		AnchorPoint = Vector2.new(0.5, 0.5),
+	return Twinkle.Build(amount, Counter.TWINKLE_ARM, Counter.TWINKLE_WIDTH, {
 		Position = UDim2.fromScale(Counter.TWINKLE_AT.X, Counter.TWINKLE_AT.Y),
-		Size = UDim2.fromOffset(Counter.TWINKLE_ARM, Counter.TWINKLE_ARM),
-		BackgroundTransparency = 1,
-		Visible = function()
-			return amount() > 0
-		end,
 		ZIndex = 2,
-		arms,
 	})
 end
 

@@ -171,6 +171,17 @@ local function buildPlate(statue: TStatue, plate: BasePart): SurfaceGui
 	}) :: SurfaceGui
 end
 
+-- A champion rides its anchored HumanoidRootPart (the PrimaryPart) on its joints: placing that part alone cost
+-- 16 us a frame against PivotTo's 42 in Studio, every frame for each statue.
+local function place(model: Model, at: CFrame)
+	local root = model.PrimaryPart
+	if root and root.Anchored then
+		root.CFrame = at * root.PivotOffset:Inverse()
+	else
+		model:PivotTo(at)
+	end
+end
+
 local function undress(statue: TStatue)
 	if statue.Crown then
 		Crown.Destroy(statue.Crown)
@@ -211,7 +222,7 @@ local function take(statue: TStatue, model: Model)
 	local drop, fall = fallOf(statue)
 	statue.LandAt = os.clock() + Tune.SINK_SECONDS * 0.4 + fall
 	statue.HasLanded = false
-	model:PivotTo(statue.Spot + UP * drop)
+	place(model, statue.Spot + UP * drop)
 end
 
 local function leave(statue: TStatue, model: Model)
@@ -376,7 +387,7 @@ function Statue.Step(statue: TStatue, now: number, dt: number, isNear: boolean)
 			statue.LeftAt[model] = nil
 			statue.LeftFrom[model] = nil
 		else
-			model:PivotTo(statue.LeftFrom[model] - UP * (Tune.SINK * Motion.Accelerate(t)))
+			place(model, statue.LeftFrom[model] - UP * (Tune.SINK * Motion.Accelerate(t)))
 		end
 	end
 
@@ -399,7 +410,7 @@ function Statue.Step(statue: TStatue, now: number, dt: number, isNear: boolean)
 	if not statue.HasLanded then
 		local drop, fall = fallOf(statue)
 		local t = 1 - math.clamp((statue.LandAt - now) / fall, 0, 1)
-		model:PivotTo(statue.Spot + UP * (drop * (1 - Motion.Accelerate(t))))
+		place(model, statue.Spot + UP * (drop * (1 - Motion.Accelerate(t))))
 		if t >= 1 then land(statue, model, now, isNear) end
 		return
 	end
@@ -408,7 +419,7 @@ function Statue.Step(statue: TStatue, now: number, dt: number, isNear: boolean)
 	-- Up off the plinth after landing, then a slow bob.
 	local risen = Motion.Decelerate(math.clamp((now - statue.LandAt) / Tune.RISE, 0, 1))
 	local bob = Tune.BOB * math.sin(now * 2 * math.pi / Tune.BOB_SECONDS) * risen
-	model:PivotTo(statue.Spot + UP * ((Tune.HOVER * risen + bob) * statue.Scale))
+	place(model, statue.Spot + UP * ((Tune.HOVER * risen + bob) * statue.Scale))
 
 	local kind = statue.Kind
 	local cue, seconds = Pose.Cue(kind)

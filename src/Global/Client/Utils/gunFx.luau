@@ -1492,6 +1492,17 @@ local function takeMovers(shape: TBullet): { motorParts.TMover }?
 	return movers
 end
 
+-- Bullets and lobs still on their way (the debug readout's): a landed one's streak closing is no longer in flight.
+function gunFx.Flying(): number
+	local count = 0
+	for _, flight in flights do
+		if not flight.HasLanded then
+			count += 1
+		end
+	end
+	return count
+end
+
 -- One bullet from `from` to `to`: its parts and streak, a ring at each of `passes` (where it goes on through a body,
 -- nearest first) as it gets there, and when it lands, an impact on `wall` (the ray's result on the arena; nil when it
 -- ends on a body or at the end of its range), a burst on a body (and a boss's own light for `bossHit`, and the shove

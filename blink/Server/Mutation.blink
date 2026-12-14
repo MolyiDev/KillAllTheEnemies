@@ -1,4 +1,5 @@
 import "../Types/DataId.blink"
+import "../Types/Vec.blink"
 
 -- Everything the lab and the index's potions page show of one player's lab (PotionsCore), in arrays read side by side.
 struct Lab {
@@ -56,12 +57,13 @@ event Dissolved {
 	data: u16[]
 }
 
--- To one player in a match: a kill dropped energy for them. (enemy data Id)
+-- To one player in a match: a kill dropped a shard for them. (enemy data Id, where the body died: the shard flies
+-- from it into the HUD's chip)
 event EnergyDropped {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: DataId.Type
+	data: (DataId.Type, Vec.Type)
 }
 
 -- To one player as a match starts: the potions they drank for it. (potion data Ids, their rarities)

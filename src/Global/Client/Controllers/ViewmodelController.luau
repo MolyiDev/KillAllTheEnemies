@@ -23,6 +23,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SharkCore = require(ReplicatedStorage.GlobalShared.Core.SharkCore)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 -- Holds whose tool poses itself (Posers).
 local POSED_HOLDS: { [TData.TGunHold]: true } = table.freeze({
@@ -1432,7 +1433,7 @@ end :: TCharacterEvents.OnCharacterRemoving
 ViewmodelController.OnStart = function()
 	-- After CameraController, which is bound to the render step and so runs before every PreRender: the gun rides
 	-- the view as shown, shake and recoil included.
-	RunService.PreRender:Connect(step)
+	RunService.PreRender:Connect(frameLabel("ViewmodelController", step))
 end
 
 return Ignis.Register(ViewmodelController)

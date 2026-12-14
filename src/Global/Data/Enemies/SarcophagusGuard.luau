@@ -1,0 +1,62 @@
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local TData = require(ReplicatedStorage.Types.TData)
+
+-- A mummy behind its coffin's lid (Models.md 94), held out ahead on a bone of its own: a blow from in front takes
+-- little of it (FrontGuard), so the answer is its side or its back. The waves' slow, tough body (the Heavy's place,
+-- numbers and Gold), as tough from the front as the Heavy was and weaker from anywhere else.
+local data: TData.TEnemy = {
+	Id = EEnemiesIds.SarcophagusGuard,
+	Name = "Sarcophagus Guard",
+	Enabled = true,
+	Description = "Charges behind its coffin's lid, held out as a shield. Bullets from the front barely scratch it.",
+	ModelName = "MummyGuard",
+	IndexIcon = EIcons.EnemySarcophagusGuard,
+	IndexSilhouette = EIcons.EnemySarcophagusGuardSilhouette,
+	AnimationSet = "MummyGuard",
+	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
+	Colors = {
+		Skin = Color3.fromRGB(220, 198, 156),
+		Top = Color3.fromRGB(186, 122, 30),
+		Legs = Color3.fromRGB(104, 62, 30),
+	},
+	CollisionSize = Vector3.new(2.6, 5, 2),
+	Mass = 3,
+	BaseMaxHealth = 70,
+	BaseDamage = 20,
+	BaseMovementSpeed = 8,
+	Attacks = {
+		{ Kind = "Melee", Range = 3, Delay = 1, Cooldown = 1.6, DamageScale = 1 },
+		{
+			Kind = "Charge",
+			Range = 24,
+			MinRange = 7,
+			Delay = 0.9,
+			-- From the wind-up's end: past the run (Radius / Speed), its skid and its HoldSeconds.
+			Cooldown = 4,
+			DamageScale = 1.4,
+			Radius = 26,
+			Width = 5,
+			Speed = 26,
+			HoldSeconds = 1.3,
+			AnimationName = "Charge",
+		},
+	},
+	HitStunTime = 0.2,
+	FrontGuard = 0.35,
+	RiseSeconds = 1.5,
+	IntroRound = 5,
+	SpawnWeight = 2,
+	GoldDrop = 10,
+	Energy = {
+		Upgrades = { EUpgradesIds.Armor },
+		Cost = 4,
+		Chance = 0.05,
+		Color = Color3.fromRGB(158, 186, 217),
+		Word = "GUARD",
+	},
+}
+
+return table.freeze(data)

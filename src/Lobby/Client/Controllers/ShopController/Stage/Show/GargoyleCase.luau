@@ -14,10 +14,10 @@
 local V = Vector3.new
 
 local KINDS = {
-	Walker = "Basic",
-	Runner = "Fast",
-	Brute = "Heavy",
-	Bomber = "Exploding",
+	Mummy = "Basic",
+	Cat = "Fast",
+	Croc = "Slammer",
+	Statue = "Exploding",
 }
 -- The case's hatches on the stage (tools/lobby/theatre.py's HATCHES, turned into the stage's frame).
 local HATCHES = { V(15, 0, -3), V(-15, 0, -3), V(0, 0, -5.5) }
@@ -28,7 +28,7 @@ local HOME = V(-14, 0, -1)
 local ACROSS = V(1, 0, 0)
 local GLASS_WAY = V(0, 0, 1)
 
--- A zombie dropped through hatch `hatch` at `delay`, coming at the Gargoyle at `speed` (to `goal` first when one is
+-- A monster dropped through hatch `hatch` at `delay`, coming at the Gargoyle at `speed` (to `goal` first when one is
 -- given); `isStill`: it does not go after the Gargoyle (one walking off along the back of the case) until `chaseAt`.
 local function zombie(
 	kind: string,
@@ -75,53 +75,55 @@ return {
 	},
 	Hatches = HATCHES,
 	Fall = FALL,
+	-- The Croc Brute stands the blows the Heavy it replaced did.
+	Health = { Croc = 198 },
 	-- Every body comes at the Gargoyle from the hatch it drops through (none stands waiting), timed to be on its way
 	-- through the blow meant for it when that blow comes; those that pass a statue stop to bite it.
 	Zombies = {
 		-- The crowds the two statues land among.
-		zombie("Walker", 3, nil, 4, 1.2),
-		zombie("Runner", 3, nil, 5, 1.35),
-		zombie("Walker", 3, nil, 4, 1.5),
-		zombie("Walker", 1, nil, 4, 1.7),
-		zombie("Brute", 1, nil, 3, 1.85),
-		zombie("Walker", 1, nil, 4, 2.0),
-		zombie("Bomber", 1, nil, 4, 2.15),
+		zombie("Mummy", 3, nil, 4, 1.2),
+		zombie("Cat", 3, nil, 5, 1.35),
+		zombie("Mummy", 3, nil, 4, 1.5),
+		zombie("Mummy", 1, nil, 4, 1.7),
+		zombie("Croc", 1, nil, 3, 1.85),
+		zombie("Mummy", 1, nil, 4, 2.0),
+		zombie("Statue", 1, nil, 4, 2.15),
 		-- The Boulder's three lines, each in once the throw before it has burst.
-		zombie("Walker", 1, V(10, 0, 1), 4, 3.2),
-		zombie("Runner", 1, V(12, 0, 3), 5, 3.35),
-		zombie("Walker", 1, V(13, 0, -1), 4, 3.5),
-		zombie("Walker", 1, V(17, 0, 4), 4, 4.9),
-		zombie("Bomber", 1, V(18, 0, -6), 4, 5.05),
-		zombie("Walker", 1, V(16, 0, -8), 4, 5.2),
-		zombie("Brute", 1, V(19, 0, 2), 3, 6.2),
-		zombie("Walker", 1, V(20, 0, -4), 4, 6.35),
-		zombie("Runner", 1, V(18, 0, 6), 5, 6.5),
+		zombie("Mummy", 1, V(10, 0, 1), 4, 3.2),
+		zombie("Cat", 1, V(12, 0, 3), 5, 3.35),
+		zombie("Mummy", 1, V(13, 0, -1), 4, 3.5),
+		zombie("Mummy", 1, V(17, 0, 4), 4, 4.9),
+		zombie("Statue", 1, V(18, 0, -6), 4, 5.05),
+		zombie("Mummy", 1, V(16, 0, -8), 4, 5.2),
+		zombie("Croc", 1, V(19, 0, 2), 3, 6.2),
+		zombie("Mummy", 1, V(20, 0, -4), 4, 6.35),
+		zombie("Cat", 1, V(18, 0, 6), 5, 6.5),
 		-- The biters on both statues, Shatter's shards' as it bursts.
-		zombie("Walker", 3, nil, 3.5, 7.4),
-		zombie("Walker", 3, nil, 3.5, 7.55),
-		zombie("Runner", 3, nil, 4, 7.7),
-		zombie("Walker", 1, nil, 3.5, 8.4),
-		zombie("Bomber", 1, nil, 3.5, 8.55),
-		zombie("Walker", 1, nil, 3.5, 8.7),
+		zombie("Mummy", 3, nil, 3.5, 7.4),
+		zombie("Mummy", 3, nil, 3.5, 7.55),
+		zombie("Cat", 3, nil, 4, 7.7),
+		zombie("Mummy", 1, nil, 3.5, 8.4),
+		zombie("Statue", 1, nil, 3.5, 8.55),
+		zombie("Mummy", 1, nil, 3.5, 8.7),
 		-- Through the middle hatch: the left one is over the Gargoyle, and its body walked into it and swung.
-		zombie("Walker", 3, nil, 3.5, 8.0),
+		zombie("Mummy", 3, nil, 3.5, 8.0),
 		-- The crowds the awake statues swoop on, never at the Gargoyle until they are home: along the back of the case.
-		zombie("Walker", 1, V(8, 0, -8), 2.4, 11.0, true, nil, 17.6),
-		zombie("Walker", 1, V(11, 0, -10), 2.4, 11.15, true, nil, 17.6),
-		zombie("Brute", 1, V(13, 0, -9), 2, 11.3, true, nil, 17.6),
-		zombie("Walker", 3, V(-3, 0, -9), 2.4, 11.2, true, nil, 17.6),
-		zombie("Runner", 3, V(-1, 0, -9.5), 3, 11.35, true, nil, 17.6),
-		zombie("Walker", 3, V(-7, 0, -6), 2.4, 11.5, true, nil, 17.6),
-		zombie("Walker", 1, V(18, 0, 5), 2.4, 14.0, true, nil, 17.6),
-		zombie("Bomber", 1, V(14, 0, 6), 2.4, 14.15, true, nil, 17.6),
-		zombie("Walker", 3, V(4, 0, 2), 2.4, 14.3, true, nil, 17.6),
-		zombie("Walker", 3, V(-2, 0, 4), 2.4, 14.45, true, nil, 17.6),
+		zombie("Mummy", 1, V(8, 0, -8), 2.4, 11.0, true, nil, 17.6),
+		zombie("Mummy", 1, V(11, 0, -10), 2.4, 11.15, true, nil, 17.6),
+		zombie("Croc", 1, V(13, 0, -9), 2, 11.3, true, nil, 17.6),
+		zombie("Mummy", 3, V(-3, 0, -9), 2.4, 11.2, true, nil, 17.6),
+		zombie("Cat", 3, V(-1, 0, -9.5), 3, 11.35, true, nil, 17.6),
+		zombie("Mummy", 3, V(-7, 0, -6), 2.4, 11.5, true, nil, 17.6),
+		zombie("Mummy", 1, V(18, 0, 5), 2.4, 14.0, true, nil, 17.6),
+		zombie("Statue", 1, V(14, 0, 6), 2.4, 14.15, true, nil, 17.6),
+		zombie("Mummy", 3, V(4, 0, 2), 2.4, 14.3, true, nil, 17.6),
+		zombie("Mummy", 3, V(-2, 0, 4), 2.4, 14.45, true, nil, 17.6),
 		-- A third wave for the statues' second swoops: with none left they went home early (the user's, 2026-12-09).
-		zombie("Walker", 1, V(11, 0, -7), 2.4, 15.0, true, nil, 17.6),
-		zombie("Runner", 1, V(16, 0, -8), 3, 15.1, true, nil, 17.6),
-		zombie("Walker", 3, V(-5, 0, -8), 2.4, 15.2, true, nil, 17.6),
-		zombie("Walker", 3, V(-8, 0, -6), 2.4, 15.3, true, nil, 17.6),
-		zombie("Bomber", 1, V(13, 0, 3), 2.4, 15.4, true, nil, 17.6),
+		zombie("Mummy", 1, V(11, 0, -7), 2.4, 15.0, true, nil, 17.6),
+		zombie("Cat", 1, V(16, 0, -8), 3, 15.1, true, nil, 17.6),
+		zombie("Mummy", 3, V(-5, 0, -8), 2.4, 15.2, true, nil, 17.6),
+		zombie("Mummy", 3, V(-8, 0, -6), 2.4, 15.3, true, nil, 17.6),
+		zombie("Statue", 1, V(13, 0, 3), 2.4, 15.4, true, nil, 17.6),
 	},
 	Beats = {
 		{ Move = "Statues", At = 0 },

@@ -1,0 +1,100 @@
+PROF before3 frames 240 mean 5.08 median 4.75 p90 5.60 p99 14.65 max 15.78
+PROF before3 self 0.515 incl 0.704 n 51.5  RBX Main|Script_Client
+PROF before3 self 0.438 incl 0.504 n 5.0  RBX Main|Prepare2dWindow
+PROF before3 self 0.373 incl 1.126 n 1.0  RBX Main|Prepare
+PROF before3 self 0.233 incl 0.269 n 6.0  RBX Main|fillGuiVertices
+PROF before3 self 0.193 incl 0.285 n 0.0  RBX Main|FastCluster::updateGeometry
+PROF before3 self 0.169 incl 0.176 n 1.0  RBX Main|updateParticles
+PROF before3 self 0.164 incl 0.164 n 1.0  RBX Main|queuePresent
+PROF before3 self 0.157 incl 0.157 n 1.0  RBX Main|FastClusters
+PROF before3 self 0.132 incl 0.132 n 1.0  RBX Worker B|queryOcclusion
+PROF before3 self 0.123 incl 0.123 n 1.1  RBX Worker C|queryOcclusion
+PROF before3 self 0.111 incl 0.112 n 5.0  RBX Main|Scene2D
+PROF before3 self 0.111 incl 0.111 n 1.0  RBX Main|FrameCheck
+PROF before3 self 0.107 incl 0.138 n 0.4  RBX Worker A|EnemiesRender
+PROF before3 self 0.102 incl 0.103 n 201.6  RBX Main|$newindex
+PROF before3 self 0.099 incl 0.119 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF before3 self 0.097 incl 0.099 n 1.0  RBX Main|updateRenderQueue
+PROF before3 self 0.095 incl 0.145 n 2.5  RBX Worker D|task()
+PROF before3 self 0.093 incl 0.126 n 2.9  RBX Worker B|task()
+PROF before3 self 0.093 incl 0.286 n 8.1  RBX Worker A|Script_Client
+PROF before3 self 0.092 incl 0.092 n 3.0  RBX Main|Fill tiled casters
+PROF before3 self 0.088 incl 0.114 n 3.6  RBX Worker A|task()
+PROF before3 self 0.088 incl 0.104 n 1.7  RBX Worker E|task()
+PROF before3 self 0.086 incl 0.086 n 1.3 HttpClient|WsClient::workerThreadProcess
+PROF before3 self 0.085 incl 0.143 n 2.5  RBX Main|Layout
+PROF before3 self 0.079 incl 0.085 n 1.4  RBX Worker F|task()
+PROF before3 self 0.078 incl 0.078 n 126.3  RBX Main|TextRender::render
+PROF before3 self 0.067 incl 0.067 n 59.0  RBX Main|$namecall
+PROF before3 self 0.066 incl 0.089 n 3.6  RBX Worker C|task()
+PROF before3 self 0.066 incl 0.068 n 1.3  RBX Worker G|task()
+PROF before3 self 0.061 incl 0.061 n 217.6  RBX Worker A|$newindex
+PROF before3 self 0.060 incl 0.061 n 1.3  RBX Worker H|task()
+PROF before3 self 0.058 incl 0.072 n 0.0  RBX Main|upload
+PROF before3 self 0.055 incl 0.055 n 0.4  RBX Worker A|queryOcclusion
+PROF before3 self 0.055 incl 0.547 n 11.6  RBX Worker D|Thread (FG)
+PROF before3 self 0.052 incl 0.052 n 25.0  RBX Main|uploadBufferData
+PROF before3 self 0.051 incl 0.060 n 1.0  RBX Main|Id_Opaque
+PROF before3 self 0.050 incl 0.051 n 2.0  RBX Main|GuiScene
+PROF before3 self 0.050 incl 0.050 n 1.2  RBX Worker I|task()
+PROF before3 self 0.049 incl 0.715 n 12.5  RBX Worker C|Thread (FG)
+PROF before3 self 0.048 incl 0.398 n 4.4  RBX Worker A|deferredThreads
+PROF before3 self 0.048 incl 0.048 n 0.6  RBX Worker D|queryOcclusion
+PROF before3 self 0.048 incl 0.049 n 2.0  RBX Main|UI
+PROF before3 self 0.048 incl 0.817 n 4.0  RBX Main|deferredThreads
+PROF before3 self 0.048 incl 0.048 n 1.0  RBX Main|StandardAdorns
+PROF before3 self 0.048 incl 0.051 n 1.3  RBX Worker A|updateFmod
+PROF before3 incl 4.988 self 0.018 n 1.4  RBX Main|$Event
+PROF before3 incl 2.296 self 0.010 n 1.0  RBX Main|PrepareBound
+PROF before3 incl 1.939 self 0.022 n 1.0  RBX Main|Perform
+PROF before3 incl 1.191 self 0.006 n 2.0  RBX Main|PreRender
+PROF before3 incl 1.164 self 0.019 n 19.0  RBX Worker A|Thread (FG)
+PROF before3 incl 1.126 self 0.373 n 1.0  RBX Main|Prepare
+PROF before3 incl 1.072 self 0.033 n 6.0  RBX Main|Scene
+PROF before3 incl 1.027 self 0.035 n 51.0  RBX Worker A|TS::JobStep
+PROF before3 incl 0.960 self 0.005 n 8.2  RBX Worker A|TS::ArbiterStep
+PROF before3 incl 0.833 self 0.024 n 16.1  RBX Worker B|Thread (FG)
+PROF before3 incl 0.817 self 0.048 n 4.0  RBX Main|deferredThreads
+PROF before3 incl 0.715 self 0.049 n 12.5  RBX Worker C|Thread (FG)
+PROF before3 incl 0.704 self 0.515 n 51.5  RBX Main|Script_Client
+PROF before3 incl 0.616 self 0.025 n 54.9  RBX Worker B|TS::JobStep
+PROF before3 incl 0.569 self 0.006 n 6.3  RBX Worker B|TS::ArbiterStep
+PROF before3 incl 0.550 self 0.012 n 1.0  RBX Main|PrepareStandalone
+PROF before3 incl 0.547 self 0.055 n 11.6  RBX Worker D|Thread (FG)
+PROF before3 incl 0.544 self 0.006 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF before3 incl 0.504 self 0.438 n 5.0  RBX Main|Prepare2dWindow
+PROF before3 incl 0.499 self 0.015 n 38.2  RBX Worker C|TS::JobStep
+PROF before3 incl 0.456 self 0.004 n 4.3  RBX Worker C|TS::ArbiterStep
+PROF before3 incl 0.421 self 0.000 n 6.0  RBX Worker A|Simulation(Simulation;Game)
+PROF before3 incl 0.420 self 0.004 n 6.0  RBX Worker A|Simulation
+PROF before3 incl 0.420 self 0.009 n 21.1  RBX Worker D|TS::JobStep
+PROF before3 incl 0.398 self 0.048 n 4.4  RBX Worker A|deferredThreads
+PROF before3 incl 0.380 self 0.002 n 4.3  RBX Worker D|TS::ArbiterStep
+PROF before3 incl 0.356 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF before3 incl 0.334 self 0.043 n 1.0  RBX Main|Present
+PROF before3 incl 0.333 self 0.001 n 0.8  RBX Worker A|gameStepped
+PROF before3 incl 0.300 self 0.003 n 1.0  RBX Main|UpdateView
+PROF before3 incl 0.290 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF before3 incl 0.288 self 0.001 n 1.0  RBX Main|updateInvalidatedFastClusters
+PROF before3 incl 0.288 self 0.000 n 0.0  RBX Main|FastCluster::updateEntity
+PROF before3 incl 0.286 self 0.093 n 8.1  RBX Worker A|Script_Client
+PROF before3 incl 0.285 self 0.193 n 0.0  RBX Main|FastCluster::updateGeometry
+PROF before3 incl 0.269 self 0.233 n 6.0  RBX Main|fillGuiVertices
+PROF before3 incl 0.260 self 0.008 n 1.0  RBX Main|RenderView
+PROF before3 incl 0.252 self 0.007 n 6.7  RBX Worker E|Thread (FG)
+PROF before3 incl 0.238 self 0.000 n 5.0  RBX Worker B|Simulation(Simulation;Game)
+PROF before3 incl 0.237 self 0.002 n 5.0  RBX Worker B|Simulation
+PROF before3 incl 0.227 self 0.004 n 8.8  RBX Worker E|TS::JobStep
+PROF before3 incl 0.209 self 0.001 n 1.6  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF before3 incl 0.208 self 0.002 n 1.5  RBX Worker A|Heartbeat
+PROF before3 incl 0.195 self 0.001 n 1.0  RBX Main|SceneUpdater::updateDynamicParts
+PROF before3 incl 0.190 self 0.028 n 3.0  RBX Worker B|deferredThreads
+PROF before3 frames 240 mean 5.08 median 4.75 p90 5.60 p99 14.65 max 15.78
+PROF before3 DONE true nil
+REB before3r frames 212 rebuildFrames 37 rebuildMs 303.4
+REB before3r 2:transparencyx2 | 5:transparencyx2 | 10:transparencyx2 | 11:R3/7.5ms  | 14:R1/8.4ms  | 15:R1/7.5ms  | 16:transparencyx2 | 19:R1/8.5ms  | 23:transparencyx2 | 25:R1/8.3ms  | 29:transparencyx2 | 32:R1/7.0ms 
+REB before3r 33:R1/8.9ms  | 35:transparencyx2 | 38:R1/8.2ms  | 39:R1/7.8ms  | 40:transparencyx2 | 44:R1/8.9ms  | 46:transparencyx2 | 49:R1/8.9ms  | 51:transparencyx2 | 55:R1/7.4ms  | 56:R1/9.3ms  | 59:transparencyx2
+REB before3r 60:R1/8.4ms  | 61:R1/7.8ms  | 68:R1/7.3ms transparencyx2 | 69:R1/8.6ms  | 77:R1/7.8ms  | 78:transparencyx2 | 86:transparencyx2 | 87:R1/8.7ms  | 88:R1/8.1ms  | 95:R1/8.5ms  | 96:transparencyx2 | 105:R1/8.7ms 
+REB before3r 106:transparencyx2 | 115:R1/8.7ms  | 116:transparencyx2 | 125:R1/7.3ms  | 126:R1/9.7ms transparencyx2 | 135:R1/7.2ms  | 137:transparencyx2 | 146:R1/8.6ms  | 147:R1/7.9ms transparencyx2 | 156:R1/7.6ms  | 157:R1/9.0ms transparencyx1 | 166:R1/7.4ms 
+REB before3r 169:transparencyx1 | 178:R1/7.7ms  | 180:transparencyx2 | 189:R1/8.4ms  | 190:R1/7.8ms transparencyx2 | 199:R1/8.6ms  | 201:transparencyx2 | 210:R1/7.6ms transparencyx2 | 211:R1/9.4ms 
+REB before3r DONE true nil

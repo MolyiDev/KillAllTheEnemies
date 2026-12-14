@@ -7,12 +7,14 @@
 -- (SpinsController's Payout): plain pieces, as many as the amount calls for, each landing on its own spot.
 --
 -- Drawn in screen px on a full-screen layer with no scale of its own, since both ends are measured off the screen
--- (the card's gem, the pill's glyph). A fixed pool, stepped by the controller every frame while it is busy.
+-- (the card's gem, the pill's glyph). A fixed pool, stepped by the controller every frame while it is busy. With the
+-- settings' REWARD FLIGHTS off a reward's payout flies nothing and hands the whole amount over on its next step.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
+local rewardFlights = require(script.Parent.Parent.Utils.rewardFlights)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -106,12 +108,14 @@ end
 
 -- `scale` is the screen's px per design px; `target` where they land now, in screen px (nil while there is none: they
 -- land where it was last seen). `picture` is what flies, the gem unless said. In the "Reel" look the pieces land in
--- order along a line, from `target(0)` to `target(1)` for the last.
+-- order along a line, from `target(0)` to `target(1)` for the last. `shouldAlwaysFly` is for what is no reward (a bought
+-- charge's bolts), which flies whatever REWARD FLIGHTS says.
 function GemPayout.Build(
 	scale: () -> number,
 	target: (share: number) -> Vector2?,
 	picture: string?,
-	look: ("Burst" | "Reel")?
+	look: ("Burst" | "Reel")?,
+	shouldAlwaysFly: boolean?
 ): TPayout
 	local isReel = look == "Reel"
 	-- The numbers both looks have, by the same names.
@@ -189,6 +193,13 @@ function GemPayout.Build(
 		table.clear(pieces)
 
 		amount, landed, land = total, 0, onLand
+		-- Nothing flies: one landing, already past the deadline, so the next step hands it all over. Never on this call:
+		-- a caller still writes what it holds after it.
+		if not shouldAlwaysFly and not rewardFlights.IsShown then
+			count = 1
+			burstAt = now - Tune.DEADLINE
+			return
+		end
 		count = if isReel then math.clamp(math.round(4 + math.sqrt(total)), Reel.MIN, Reel.MAX) else Tune.COUNT
 		burstAt = now
 		lastNow = now
@@ -285,6 +296,8 @@ function GemPayout.Build(
 	local function step(now: number): boolean
 		if not land and #pieces == 0 then return false end
 		local age = now - burstAt
+		-- Switched off with pieces in the air: they are in at once.
+		if not shouldAlwaysFly and not rewardFlights.IsShown then age = math.max(age, Tune.DEADLINE) end
 		if age >= Tune.DEADLINE then payTo(count) end
 
 		local dt = math.max(now - lastNow, 1 / 240)

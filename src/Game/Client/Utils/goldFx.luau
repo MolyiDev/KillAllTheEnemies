@@ -10,6 +10,8 @@ local Workspace = game:GetService("Workspace")
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local CoinFlight = require(script.Parent.coinFlight)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 
 local goldFx = {}
 
@@ -48,7 +50,8 @@ local Tune = table.freeze({
 	LIFE = CoinFlight.Shower.LAST + 1.4,
 })
 
--- One purchase being drawn: the buyer's copies of the templates and the beats still to come (os.clock, 0 once done).
+-- One purchase being drawn: the buyer's copies of the templates and the beats still to come (on particles.Clock, 0
+-- once done).
 type TCast = {
 	Feet: Attachment,
 	Heart: Attachment,
@@ -68,6 +71,9 @@ pieces.Landed = thrownPieces.BrickLanded
 local kit: TKit? = nil
 local hasWarned = false
 local casts: { TCast } = {}
+-- The copies' particles, and the clock every beat is timed on (scaledEmitters.Tick): a stopped match holds them where
+-- they are, beats and all.
+local particles = scaledEmitters.New()
 
 -- The kit's templates; nil (said once) while they are not in the place, when a pack draws nothing here. A miss is
 -- asked again, so templates that reach the client late are still found.
@@ -142,6 +148,8 @@ function goldFx.Cast(root: BasePart, isBig: boolean)
 	local heart = found.Heart:Clone()
 	heart.CFrame = CFrame.new(Tune.CHEST)
 	heart.Parent = root
+	scaledEmitters.AddAll(particles, feet)
+	scaledEmitters.AddAll(particles, heart)
 	emit(feet, "Wash", 1)
 	emit(feet, if isBig then "ShockBig" else "Shock", 1)
 	emit(heart, "Bloom", 1)
@@ -150,7 +158,7 @@ function goldFx.Cast(root: BasePart, isBig: boolean)
 	emit(heart, "Flecks", roll(if isBig then Tune.FLECKS_BIG else Tune.FLECKS))
 	throwBricks(found, root, isBig)
 
-	local now = os.clock()
+	local now = particles.Clock
 	local light: PointLight? = nil
 	if (Workspace.CurrentCamera.CFrame.Position - root.Position).Magnitude <= Tune.LIGHT_REACH then
 		local made = Instance.new("PointLight")
@@ -176,10 +184,10 @@ end
 
 -- Once a frame: the bricks in the air, each purchase's beats as they come, and the copies of one that is spent.
 function goldFx.Step()
-	thrownPieces.Step(pieces)
+	local now = scaledEmitters.Tick(particles)
+	thrownPieces.Step(pieces, TimeCore.TimeScale)
 	if #casts == 0 then return end
 
-	local now = os.clock()
 	for index = #casts, 1, -1 do
 		local cast = casts[index]
 		local light = cast.Light
@@ -202,8 +210,8 @@ function goldFx.Step()
 
 		if now < cast.EndsAt then continue end
 		-- A body that left took its copies with it: destroying them again is harmless.
-		cast.Feet:Destroy()
-		cast.Heart:Destroy()
+		scaledEmitters.Destroy(particles, cast.Feet)
+		scaledEmitters.Destroy(particles, cast.Heart)
 		casts[index] = casts[#casts]
 		casts[#casts] = nil
 	end

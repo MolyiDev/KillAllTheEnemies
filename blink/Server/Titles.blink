@@ -1,0 +1,9 @@
+-- To one player, in the lobby (TitlesService): their titles, once their profile loads and after every change to what
+-- they own, wear, have seen or how far each goal has got. (the title worn, 0 for none; the owned titles' Ids; the
+-- owned ones already shown in the list; then how far each goal has got, in TitlesCore.TITLES' order)
+event Sync {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8[], u8[], u32[])
+}

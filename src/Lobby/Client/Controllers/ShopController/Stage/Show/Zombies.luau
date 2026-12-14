@@ -1,24 +1,26 @@
--- The match's zombies in a show (Director's): the match's rigs placed as EnemiesController places them (on their
--- feet, the rig facing its own +Z), on the match's clips (Idle, Walk, Attack), each with the Highlight a body flashes in
--- when hit. A kill falls as a match corpse does: the game's own ragdoll thrown by the nearest blast a move laid or
--- knocked off its killer, on EnemiesController's numbers (Corpse below), flashing white, going to ash, lying a moment
--- and sinking. A move hits them through Hit, Kill, Burst and Carry; everything else they do is stepped here. What
--- they are made of comes in a kit (TKit): the shop's live scene and the offline film each give their own.
+-- The match's monsters in a show (Director's): the match's rigs placed as EnemiesController places them (on their
+-- feet, the rig facing its own +Z), each on its own type's clips (Idle, Walk, Attack, Spawn), each with the Highlight a
+-- body flashes in when hit. One coming in climbs out of the floor on its Spawn clip, as a match's does. A kill falls as
+-- a match corpse does: the game's own ragdoll thrown by the nearest blast a move laid or knocked off its killer, on
+-- EnemiesController's numbers (Corpse below), flashing white, going to ash, lying a moment and sinking. A move hits
+-- them through Hit, Kill, Burst and Carry; everything else they do is stepped here. What they are made of comes in a
+-- kit (TKit): the shop's live scene and the offline film each give their own.
 local Zombies = {}
 
--- Where the bodies come from: a kind's rig (a template, cloned), the clips every kind plays, the ragdoll module
+-- Where the bodies come from: a model's rig (a template, cloned, by its data's ModelName or one of its Looks), a clip
+-- set's clips by the names a show plays (its data's AnimationSet: Idle, Walk, Attack, Spawn), the ragdoll module
 -- (GlobalClient/Utils/ragdoll), the scene's blasts (blasts.List's), the gravity they fall under; Rigs is filled here.
 export type TKit = {
-	Template: (kind: string) -> Model,
-	Clips: () -> { [string]: Animation },
+	Template: (model: string) -> Model,
+	Clips: (set: string) -> { [string]: Animation },
 	Ragdoll: any,
 	Blasts: { Near: (Vector3) -> (Vector3?, number, any) },
 	Gravity: number,
 	Rigs: { [string]: any },
 	-- False: the flash's Highlight is left out of the world (the shop's: Highlights are the match's bodies').
 	IsFlashed: boolean?,
-	-- A body coming in falls this far instead (the lobby's theatre: out of a hatch in its case's ceiling), under
-	-- gravity and never faded (a fade writes the mesh's Transparency every frame), and Landed is told as it lands.
+	-- A body coming in falls this far instead of climbing out of the floor (the lobby's theatre: out of a hatch in its
+	-- case's ceiling), under gravity, and Landed is told as it lands (or once it is out of the floor).
 	Fall: number?,
 	Landed: ((zombie: any) -> ())?,
 	-- Told of every blow a body takes, and whether it killed (a world show's hit and kill sounds).
@@ -30,11 +32,14 @@ export type TKit = {
 }
 
 local UP = Vector3.yAxis
--- The hit flash: white at once, fading in FLASH seconds; a body coming in drops ARRIVAL_HEIGHT onto its feet and fades
--- in over ARRIVAL_TIME (EnemiesController.Tune's).
+-- The hit flash: white at once, fading in FLASH seconds (EnemiesController.Tune's).
 local FLASH = 0.12
-local ARRIVAL_HEIGHT = 6
-local ARRIVAL_TIME = 0.5
+-- A body coming in climbs out of the floor over its data's RiseSeconds, or this long with none.
+local RISE = 1.5
+-- A body coming in stands this long after its scene's Delay (the 0.5 s drop the scenes were timed by): one climbing
+-- out of the floor before then came in early only to be seen climbing, and is not in the scene yet for what a move
+-- does or the crowd's spacing (a crowd's earlier blow killed one, half out, that the drop had not brought yet).
+Zombies.LANDED_AFTER = 0.5
 -- EnemiesController.Tune's corpse numbers.
 local Corpse = table.freeze({
 	KNOCK_SPEED = 12,
@@ -82,7 +87,9 @@ local Walk = table.freeze({
 export type TZombie = {
 	Kit: TKit,
 	Model: Model,
+	-- Its kind in its scene (Mummy, Cat, Croc, Statue: what a scene's Health is keyed by) and the model it is drawn as.
 	Kind: string,
+	Rig: string,
 	Root: Bone,
 	Highlight: Highlight,
 	Data: any,
@@ -109,6 +116,8 @@ export type TZombie = {
 	Owed: number,
 	Arrived: number,
 	IsLanded: boolean,
+	-- How long it takes to climb out of the floor coming in (0: it falls in, or was there from the first frame).
+	RiseSeconds: number,
 	-- How far over the floor its feet are as it comes in (0 once down): the crowd's spacing takes it in near the floor.
 	Over: number,
 	-- Its body id in the show (Director's), and the health a move has left it (LichMoves': nil until first struck).
@@ -137,8 +146,25 @@ export type TZombie = {
 	IsThrown: boolean?,
 }
 
+-- The clips a show plays from a set, by `find` (a clip of the set by name, or nil): its blow is whichever its type has
+-- (a Croc Brute's is its Slam, a statue's its Fuse), a walk or blow it lacks its Idle.
+local BLOWS = table.freeze({ "Attack", "Slam", "Fuse", "Cast" })
+function Zombies.PickClips(find: (name: string) -> Animation?): { [string]: Animation }
+	local clips = {}
+	clips.Idle = find("Idle")
+	clips.Walk = find("Walk") or clips.Idle
+	clips.Spawn = find("Spawn")
+	for _, name in BLOWS do
+		clips.Attack = clips.Attack or find(name)
+	end
+	clips.Attack = clips.Attack or clips.Idle
+	return clips
+end
+
 local function play(zombie: TZombie, name: string, fade: number?)
 	if zombie.Playing == name then return end
+	-- Climbing out of the floor plays through: what it does next starts once it is out (Step).
+	if zombie.Playing == "Spawn" and not zombie.IsLanded then return end
 	if zombie.Playing then zombie.Tracks[zombie.Playing]:Stop(fade or 0.2) end
 	zombie.Playing = name
 	-- Played at its own speed: the walk's written speed starts again from it.
@@ -146,17 +172,17 @@ local function play(zombie: TZombie, name: string, fade: number?)
 	if name == "Walk" then zombie.WalkRate = 1 end
 end
 
--- Each kind's rest shape for the ragdoll, measured off its template once.
-local function rigOf(kit: TKit, kind: string)
-	local rig = kit.Rigs[kind]
+-- Each model's rest shape for the ragdoll, measured off its template once.
+local function rigOf(kit: TKit, model: string)
+	local rig = kit.Rigs[model]
 	if rig then return rig end
-	local template = kit.Template(kind)
+	local template = kit.Template(model)
 	local body = template:FindFirstChildWhichIsA("MeshPart") :: MeshPart
 	template.PrimaryPart = body
 	rig = kit.Ragdoll.MeasureRig(template)
 	-- The rig's top over its torso's middle, from the upright MeshPart's height: ree swaps the extents MeasureRig reads.
 	rig.shape.HeadTop = body.Size.Y - 3 * rig.scale
-	kit.Rigs[kind] = rig
+	kit.Rigs[model] = rig
 	return rig
 end
 
@@ -170,22 +196,23 @@ Zombies.GroundFrame = groundFrame
 -- ree (as the engine) gives an animated rig's bones back their clip's pose every frame, so every body is written
 -- every frame, and what it was placed at is kept here rather than read back off the bone.
 local function place(zombie: TZombie, placed: CFrame)
-	local rig = rigOf(zombie.Kit, zombie.Kind)
+	local rig = rigOf(zombie.Kit, zombie.Rig)
 	zombie.Placed = placed
 	zombie.Root.Transform = rig.rootRestInverse * placed * rig.rootRest
 end
 
 -- Rest -> world for a body standing on `ground` (its feet at the frame's origin), turned `tumble` about its middle.
 local function onGround(zombie: TZombie, ground: CFrame, tumble: CFrame): CFrame
-	local rig = rigOf(zombie.Kit, zombie.Kind)
+	local rig = rigOf(zombie.Kit, zombie.Rig)
 	local feet = rig.rootRest.Position
 	local middle = CFrame.new(0, zombie.Height / 2, 0)
 	return ground * middle * tumble * middle:Inverse() * CFrame.new(-feet)
 end
 
--- A zombie of the kind `kind` (Walker, Runner, Brute, Bomber: its kit's rig), standing at `feet` facing `facing`,
--- walking to `goal` at `speed` if one is given. `data` is its enemy data (for its hit bursts). `isArriving`: it drops
--- in as a match's spawn does (one there from the first frame is just standing).
+-- A body of the kind `kind` (its scene's word for it), drawn as its enemy data `data` names (its model, or one of its
+-- Looks picked by where it stands, so a film is the same each time; its clip set), standing at `feet` facing
+-- `facing`, walking to `goal` at `speed` if one is given. `isArriving`: it climbs out of the floor as a match's spawn
+-- does, or falls in from the kit's Fall (one there from the first frame is just standing).
 function Zombies.New(
 	kit: TKit,
 	parent: Instance,
@@ -197,8 +224,13 @@ function Zombies.New(
 	speed: number?,
 	isArriving: boolean?
 ): TZombie
-	rigOf(kit, kind)
-	local model = kit.Template(kind):Clone()
+	local looks = if data then data.Looks else nil
+	local rigName = if looks
+		then looks[math.floor(math.abs(feet.X * 3.1 + feet.Z * 1.7)) % #looks + 1]
+		elseif data then data.ModelName
+		else kind
+	rigOf(kit, rigName)
+	local model = kit.Template(rigName):Clone()
 	local body = model:FindFirstChildWhichIsA("MeshPart") :: MeshPart
 	model.PrimaryPart = body
 	body.CastShadow = false
@@ -212,18 +244,21 @@ function Zombies.New(
 	model.Parent = parent
 	local animator = model:FindFirstChildOfClass("AnimationController"):FindFirstChildOfClass("Animator")
 	local tracks = {}
-	for name, animation in kit.Clips() do
+	for name, animation in kit.Clips(if data and data.AnimationSet then data.AnimationSet else rigName) do
 		local track = animator:LoadAnimation(animation)
-		track.Looped = name ~= "Attack"
-		track.Priority = if name == "Attack" then Enum.AnimationPriority.Action else Enum.AnimationPriority.Movement
+		local isOnce = name == "Attack" or name == "Spawn"
+		track.Looped = not isOnce
+		track.Priority = if isOnce then Enum.AnimationPriority.Action else Enum.AnimationPriority.Movement
 		tracks[name] = track
 	end
+	local isRising = isArriving == true and not kit.Fall and (tracks.Spawn :: AnimationTrack?) ~= nil
 	-- The engine reads its height off the rig's extents; ree swaps them, so the one upright MeshPart's Size stands in.
 	local height = body.Size.Y
 	local zombie: TZombie = {
 		Kit = kit,
 		Model = model,
 		Kind = kind,
+		Rig = rigName,
 		Root = body:FindFirstChild("Root", true) :: Bone,
 		Highlight = highlight,
 		Data = data,
@@ -247,6 +282,7 @@ function Zombies.New(
 		Owed = 0,
 		Arrived = if isArriving then 0 else math.huge,
 		IsLanded = not isArriving,
+		RiseSeconds = if isRising then (if data and data.RiseSeconds then data.RiseSeconds else RISE) else 0,
 		Over = 0,
 		Sunk = 0,
 		SinkDepth = -1,
@@ -261,9 +297,17 @@ function Zombies.New(
 		-- Each body swings on its own beat, so a crowd round the hero never swings as one.
 		SwingEvery = 1.05 + (feet.X * 0.37 + feet.Z * 0.23) % 0.6,
 	}
-	play(zombie, if goal then "Walk" else "Idle", 0)
+	play(zombie, if isRising then "Spawn" elseif goal then "Walk" else "Idle", 0)
 	place(zombie, onGround(zombie, groundFrame(feet, zombie.Facing), CFrame.identity))
 	return zombie
+end
+
+-- Already `age` seconds into climbing out of the floor (one coming in before its scene's first frame could show it).
+function Zombies.Risen(zombie: TZombie, age: number)
+	if zombie.RiseSeconds <= 0 or age <= 0 then return end
+	zombie.Arrived = age
+	local spawn = zombie.Tracks.Spawn
+	if spawn and spawn.Length > 0 then spawn.TimePosition = math.min(age, spawn.Length) end
 end
 
 -- Where its chest is (a blow's burst is drawn there).
@@ -277,7 +321,9 @@ function Zombies.Aim(zombie: TZombie): vector
 end
 
 function Zombies.IsUp(zombie: TZombie): boolean
-	return zombie.State == "Walk" or zombie.State == "Idle" or zombie.State == "Attack"
+	local state = zombie.State
+	if state ~= "Walk" and state ~= "Idle" and state ~= "Attack" then return false end
+	return zombie.IsLanded or zombie.Arrived >= zombie.RiseSeconds - Zombies.LANDED_AFTER
 end
 
 -- Still there to be hit: standing or carried, not yet dead.
@@ -297,7 +343,7 @@ end
 function Zombies.Kill(zombie: TZombie, killer: Vector3?, launch: Vector3?)
 	if not Zombies.IsAlive(zombie) then return end
 	if zombie.Kit.Struck then zombie.Kit.Struck(zombie, true) end
-	local rig = rigOf(zombie.Kit, zombie.Kind)
+	local rig = rigOf(zombie.Kit, zombie.Rig)
 	local root = zombie.Root
 	local torso = root:FindFirstChild("Torso") :: Bone
 	local limbs = table.create(4)
@@ -317,7 +363,6 @@ function Zombies.Kill(zombie: TZombie, killer: Vector3?, launch: Vector3?)
 		track:Stop(0)
 	end
 	torso.Transform = CFrame.identity
-	zombie.Model.PrimaryPart.Transparency = 0
 
 	local center = torsoFrame * rig.shape.TorsoCenter
 	local blastAt, closeness = zombie.Kit.Blasts.Near(center)
@@ -407,7 +452,7 @@ end
 
 -- Turns it to face `point` and makes it swing at it.
 function Zombies.Attack(zombie: TZombie, point: Vector3)
-	if not Zombies.IsUp(zombie) then return end
+	if not Zombies.IsUp(zombie) or not zombie.IsLanded then return end
 	local flat = (point - zombie.Feet) * Vector3.new(1, 0, 1)
 	if flat.Magnitude > 1e-3 then zombie.Facing = flat.Unit end
 	zombie.State = "Attack"
@@ -448,7 +493,7 @@ end
 -- A corpse a frame on, as EnemiesController steps one: falling until it settles, lying SINK_DELAY, then going under;
 -- its flash spent into ash.
 local function stepCorpse(zombie: TZombie, dt: number)
-	local rig = rigOf(zombie.Kit, zombie.Kind)
+	local rig = rigOf(zombie.Kit, zombie.Rig)
 	zombie.Dead += dt
 	local highlight = zombie.Highlight
 	local remaining = Corpse.FLASH_TIME - zombie.Dead
@@ -594,26 +639,22 @@ function Zombies.Step(zombie: TZombie, dt: number, clock: number)
 		play(zombie, "Idle")
 	end
 
-	-- Placed as EnemiesController places it: on its ground frame, standing on its feet; coming in, dropped onto them
-	-- and faded in, eased on the share left so it comes to rest instead of landing with a jolt.
+	-- Placed as EnemiesController places it: on its ground frame, standing on its feet; coming in, it climbs out of the
+	-- floor on its Spawn clip (the clip carries it up), or falls in from the kit's Fall.
 	zombie.Arrived += dt
 	local kit = zombie.Kit
 	local height = 0
-	if kit.Fall then
+	if kit.Fall and not zombie.IsLanded then
 		-- Dropped from rest: the fall's whole time is how long gravity takes over it.
 		local seconds = math.sqrt(2 * kit.Fall / kit.Gravity)
 		local share = math.min(zombie.Arrived / seconds, 1)
 		height = kit.Fall * (1 - share * share)
-	elseif zombie.Arrived < ARRIVAL_TIME then
-		local left = 1 - zombie.Arrived / ARRIVAL_TIME
-		zombie.Model.PrimaryPart.Transparency = left
-		height = ARRIVAL_HEIGHT * left * left
-	elseif not zombie.IsLanded then
-		zombie.Model.PrimaryPart.Transparency = 0
 	end
 	zombie.Over = height
-	if height <= 0 and not zombie.IsLanded then
+	if height <= 0 and zombie.Arrived >= zombie.RiseSeconds and not zombie.IsLanded then
 		zombie.IsLanded = true
+		-- Out of the floor: on to what it was sent to do meanwhile.
+		if zombie.Playing == "Spawn" then play(zombie, if zombie.State == "Walk" then "Walk" else "Idle", 0.25) end
 		if kit.Landed then kit.Landed(zombie) end
 	end
 	if state == "Carried" then

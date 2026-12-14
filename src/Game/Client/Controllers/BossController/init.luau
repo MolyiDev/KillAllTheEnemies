@@ -37,6 +37,7 @@ local EBossMoves = require(ReplicatedStorage.Types.Enums.EBossMoves)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkBosses = Network.Server.Bosses
 
@@ -185,12 +186,15 @@ local Tune = table.freeze({
 	-- The beams from each guard's chest to the boss's: thin at the guard, wider at the boss, their width shivering
 	-- this much at this rate.
 	BEAM_WIDTH = 0.9,
-	-- A spider's silk to its sacs: this wide, from this high on a sac.
-	SILK_WIDTH = 0.3,
-	SAC_TOP = 4.6,
 	BEAM_SHIVER = 0.3,
 	BEAM_SHIVER_RATE = 9,
-	GUARD_CHEST = 3.5,
+	-- Where a beam leaves its guard: the Fossil Guard's chest stone in its own frame, off its feet, as its hunched Idle
+	-- and Walk carry it (measured through the clips with anim_kit; the rest pose's 5.95 up is above the chest).
+	GUARD_STONE = Vector3.new(0, 4.85, -1.8),
+	-- A spider's silk to its sacs: this wide, from this high on a sac; a fallen sac bursts this high.
+	SILK_WIDTH = 0.3,
+	SAC_TOP = 4.6,
+	SAC_CHEST = 3.5,
 	BOSS_CHEST = 8.75,
 	-- Its head this high over its root, for a voice while the rig is missing.
 	HEAD_HEIGHT = 8,
@@ -1001,7 +1005,7 @@ local function setBeams(boss: TBoss, guardIds: { number })
 		local at = if here then here.Position else entry.At
 		if isSilk and not at then spiderFx.SacGone(guardId) end
 		if not at then continue end
-		local chest = at + UP * Tune.GUARD_CHEST
+		local chest = at + UP * (if isSilk then Tune.SAC_CHEST else Tune.GUARD_STONE.Y)
 		if not isSilk then trexSounds.Play("BeamSnap", chest) end
 		if isSilk then
 			Spider.OnSacGone(guardId, chest)
@@ -1098,7 +1102,7 @@ local function stepShield(boss: TBoss, dt: number, now: number)
 		beam.Enabled = guard ~= nil
 		if not guard then continue end
 		entry.At = guard.Position
-		local from = guard.Position + UP * Tune.GUARD_CHEST
+		local from = guard:PointToWorldSpace(Tune.GUARD_STONE)
 		entry.From.WorldPosition = from
 		entry.Phase += dt
 		beam.Width0 = Tune.BEAM_WIDTH * (1 + Tune.BEAM_SHIVER * math.sin(now * Tune.BEAM_SHIVER_RATE + entry.Phase * 7))
@@ -1426,8 +1430,8 @@ end)
 
 BossController.OnStart = function()
 	DebugInfoController.Track("PROJECTILES", trexFx.SpinesInAir)
-	RunService.PreRender:Connect(update)
-	RunService.PreSimulation:Connect(poseHurts)
+	RunService.PreRender:Connect(frameLabel("BossController1", update))
+	RunService.PreSimulation:Connect(frameLabel("BossController2", poseHurts))
 end
 
 BossController.OnCharacterAdded = function(character)

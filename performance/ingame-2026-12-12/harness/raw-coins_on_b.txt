@@ -1,0 +1,803 @@
+PROF coins_on_b frames 240 mean 5.23 median 5.08 p90 6.04 p99 7.23 max 7.73
+PROF coins_on_b self 0.516 incl 0.792 n 59.2  RBX Main|Script_Client
+PROF coins_on_b self 0.431 incl 0.495 n 5.0  RBX Main|Prepare2dWindow
+PROF coins_on_b self 0.424 incl 0.424 n 1.4  RBX Worker A|queryOcclusion
+PROF coins_on_b self 0.373 incl 0.805 n 1.0  RBX Main|Prepare
+PROF coins_on_b self 0.217 incl 0.234 n 2.0  RBX Main|Script_UiClock
+PROF coins_on_b self 0.217 incl 0.225 n 1.0  RBX Main|updateParticles
+PROF coins_on_b self 0.214 incl 0.242 n 6.0  RBX Main|fillGuiVertices
+PROF coins_on_b self 0.192 incl 0.192 n 1.1  RBX Worker B|queryOcclusion
+PROF coins_on_b self 0.163 incl 0.163 n 1.0  RBX Main|queuePresent
+PROF coins_on_b self 0.130 incl 0.130 n 198.7  RBX Main|$newindex
+PROF coins_on_b self 0.120 incl 0.122 n 1.0  RBX Main|updateRenderQueue
+PROF coins_on_b self 0.115 incl 0.629 n 24.2  RBX Worker D|Thread (FG)
+PROF coins_on_b self 0.111 incl 0.112 n 5.0  RBX Main|Scene2D
+PROF coins_on_b self 0.104 incl 0.104 n 36.0  RBX Main|uploadBufferData
+PROF coins_on_b self 0.101 incl 0.101 n 1.0  RBX Main|FrameCheck
+PROF coins_on_b self 0.101 incl 0.101 n 3.0  RBX Main|Fill tiled casters
+PROF coins_on_b self 0.094 incl 0.398 n 20.1  RBX Worker E|Thread (FG)
+PROF coins_on_b self 0.092 incl 0.092 n 1.0  RBX Worker C|queryOcclusion
+PROF coins_on_b self 0.090 incl 0.090 n 1.1  RBX Worker D|queryOcclusion
+PROF coins_on_b self 0.086 incl 0.098 n 6.4  RBX Worker A|task()
+PROF coins_on_b self 0.082 incl 0.152 n 2.0  RBX Main|Layout
+PROF coins_on_b self 0.081 incl 0.093 n 5.9  RBX Worker B|task()
+PROF coins_on_b self 0.081 incl 0.800 n 20.3  RBX Worker C|Thread (FG)
+PROF coins_on_b self 0.079 incl 0.079 n 4.0  RBX Main|VisibleQuery
+PROF coins_on_b self 0.076 incl 0.898 n 24.6  RBX Worker B|Thread (FG)
+PROF coins_on_b self 0.075 incl 0.075 n 0.8  RBX Worker A|MpDataUpdate
+PROF coins_on_b self 0.074 incl 0.074 n 126.8  RBX Main|TextRender::render
+PROF coins_on_b self 0.072 incl 0.072 n 0.9  RBX Worker E|queryOcclusion
+PROF coins_on_b self 0.071 incl 0.071 n 2.1  RBX Worker B|Apply Joint Transforms
+PROF coins_on_b self 0.069 incl 0.069 n 3.1  RBX Worker C|Apply Joint Transforms
+PROF coins_on_b self 0.067 incl 0.067 n 17.0  RBX Main|task()
+PROF coins_on_b self 0.066 incl 0.066 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF coins_on_b self 0.066 incl 0.102 n 1.0  RBX Main|Id_Opaque
+PROF coins_on_b self 0.064 incl 0.082 n 7.0  RBX Worker D|task()
+PROF coins_on_b self 0.058 incl 0.058 n 47.4  RBX Main|$namecall
+PROF coins_on_b self 0.057 incl 0.057 n 1.0  RBX Main|StandardAdorns
+PROF coins_on_b self 0.057 incl 0.079 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF coins_on_b self 0.056 incl 1.319 n 24.6  RBX Worker A|Thread (FG)
+PROF coins_on_b self 0.054 incl 0.054 n 2.4  RBX Worker D|Apply Joint Transforms
+PROF coins_on_b self 0.054 incl 1.023 n 4.0  RBX Main|deferredThreads
+PROF coins_on_b self 0.052 incl 0.053 n 2.0  RBX Main|Id_Transparent
+PROF coins_on_b self 0.049 incl 0.052 n 1.3  RBX Worker A|updateFmod
+PROF coins_on_b self 0.049 incl 0.157 n 5.5  RBX Worker C|deferredThreads
+PROF coins_on_b self 0.047 incl 0.052 n 5.6  RBX Worker E|task()
+PROF coins_on_b self 0.046 incl 0.046 n 0.4  RBX Worker F|queryOcclusion
+PROF coins_on_b self 0.045 incl 0.045 n 0.7 HttpClient|WsClient::workerThreadProcess
+PROF coins_on_b self 0.045 incl 0.045 n 1.7  RBX Worker A|Apply Joint Transforms
+PROF coins_on_b self 0.045 incl 0.070 n 6.6  RBX Worker C|task()
+PROF coins_on_b self 0.042 incl 0.241 n 14.4  RBX Worker F|Thread (FG)
+PROF coins_on_b self 0.042 incl 0.055 n 1.3  RBX Worker A|RunService.Heartbeat
+PROF coins_on_b self 0.042 incl 0.051 n 2.0  RBX Main|ProcessInput
+PROF coins_on_b self 0.041 incl 0.041 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF coins_on_b self 0.041 incl 0.041 n 7.1  RBX Main|updateFrustumRenderQueue
+PROF coins_on_b self 0.041 incl 0.041 n 2.0  RBX Main|DOF
+PROF coins_on_b self 0.041 incl 0.041 n 2.2  RBX Worker E|Apply Joint Transforms
+PROF coins_on_b self 0.040 incl 0.056 n 1.0  RBX Worker C|updateFmod
+PROF coins_on_b self 0.039 incl 0.059 n 7.4  RBX Worker A|Script_SchedulerHostConfig.default
+PROF coins_on_b self 0.039 incl 0.318 n 1.0  RBX Main|Present
+PROF coins_on_b self 0.039 incl 0.117 n 3.7  RBX Worker A|deferredThreads
+PROF coins_on_b self 0.038 incl 0.038 n 1.1  RBX Main|sleep
+PROF coins_on_b self 0.038 incl 0.113 n 162.8  RBX Main|$index
+PROF coins_on_b self 0.038 incl 0.058 n 0.1  RBX Main|FastCluster::updateGeometry
+PROF coins_on_b self 0.036 incl 0.036 n 1.0  RBX Main|Trails
+PROF coins_on_b self 0.036 incl 0.036 n 1.0  RBX Worker E|lightingUpdateChunkGlobal
+PROF coins_on_b self 0.035 incl 0.035 n 0.2 FMOD mixer thread|FMOD::Output::mix
+PROF coins_on_b self 0.035 incl 0.738 n 57.5  RBX Worker A|TS::JobStep
+PROF coins_on_b self 0.034 incl 0.034 n 0.8  RBX Worker A|ThreadLoop
+PROF coins_on_b self 0.034 incl 0.035 n 32.5  RBX Worker A|Sched
+PROF coins_on_b self 0.034 incl 0.034 n 0.9  RBX Worker C|lightingUpdateChunkGlobal
+PROF coins_on_b self 0.033 incl 1.393 n 6.0  RBX Main|Scene
+PROF coins_on_b self 0.033 incl 0.033 n 2.0  RBX Main|Layout Viewport
+PROF coins_on_b self 0.033 incl 0.049 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF coins_on_b self 0.033 incl 2.169 n 1.0  RBX Main|Perform
+PROF coins_on_b self 0.032 incl 0.033 n 29.4  RBX Worker B|Sched
+PROF coins_on_b self 0.032 incl 0.032 n 1.0  RBX Main|HbaoRenderCompute
+PROF coins_on_b self 0.032 incl 0.033 n 0.8  RBX Worker A|perfdata_v2
+PROF coins_on_b self 0.031 incl 0.088 n 5.0  RBX Main|ShadowMap::Id_Opaque
+PROF coins_on_b self 0.031 incl 0.031 n 7.0 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF coins_on_b self 0.030 incl 0.031 n 0.8  RBX Worker B|updateFmod
+PROF coins_on_b self 0.030 incl 0.033 n 3.9  RBX Worker F|task()
+PROF coins_on_b self 0.030 incl 0.108 n 2.6  RBX Worker B|deferredThreads
+PROF coins_on_b self 0.029 incl 0.029 n 0.8  RBX Worker D|lightingUpdateChunkGlobal
+PROF coins_on_b self 0.028 incl 0.028 n 103.2  RBX Main|Process GuiEffect
+PROF coins_on_b self 0.027 incl 0.027 n 1.8  RBX Worker F|Apply Joint Transforms
+PROF coins_on_b self 0.027 incl 0.029 n 1.2  RBX Worker C|RunService.Heartbeat
+PROF coins_on_b self 0.025 incl 0.505 n 58.2  RBX Worker B|TS::JobStep
+PROF coins_on_b self 0.025 incl 0.032 n 0.8  RBX Worker B|RunService.Heartbeat
+PROF coins_on_b self 0.025 incl 0.025 n 0.8  RBX Worker A|CPUFreq
+PROF coins_on_b self 0.024 incl 0.025 n 2.0  RBX Main|UI
+PROF coins_on_b self 0.024 incl 0.213 n 1.0  RBX Main|DefaultPass
+PROF coins_on_b self 0.024 incl 0.024 n 22.1  RBX Worker E|Sched
+PROF coins_on_b self 0.024 incl 0.024 n 21.9  RBX Worker C|Sched
+PROF coins_on_b self 0.024 incl 0.027 n 22.6  RBX Worker D|Sched
+PROF coins_on_b self 0.023 incl 0.023 n 5.0  RBX Main|Sort
+PROF coins_on_b self 0.023 incl 0.023 n 0.2  RBX Worker B|MpDataUpdate
+PROF coins_on_b self 0.022 incl 0.022 n 2.0  RBX Main|RenderSteppedInternal
+PROF coins_on_b self 0.022 incl 0.022 n 2.0  RBX Main|Post-Layout Event Dispatch
+PROF coins_on_b self 0.022 incl 0.184 n 2.0  RBX Main|depthPass
+PROF coins_on_b self 0.021 incl 0.021 n 0.6  RBX Worker F|lightingUpdateChunkGlobal
+PROF coins_on_b self 0.020 incl 0.020 n 1.0  RBX Main|updateEffectBoundings
+PROF coins_on_b self 0.020 incl 0.029 n 4.9  RBX Worker B|Script_SchedulerHostConfig.default
+PROF coins_on_b self 0.020 incl 0.022 n 0.6  RBX Worker D|updateFmod
+PROF coins_on_b self 0.020 incl 0.020 n 1.0  RBX Main|renderHighlightIdPass
+PROF coins_on_b self 0.020 incl 0.020 n 16.9  RBX Worker F|Sched
+PROF coins_on_b self 0.020 incl 0.020 n 1.1  RBX Worker C|Data Senders
+PROF coins_on_b self 0.019 incl 0.019 n 0.0  RBX IO|IO::Request
+PROF coins_on_b self 0.019 incl 0.375 n 1.0  RBX Main|RenderView
+PROF coins_on_b self 0.019 incl 0.019 n 9.0  RBX Main|sortObjects
+PROF coins_on_b self 0.019 incl 0.019 n 30.3  RBX Worker A|Script_RobloxReactProfiling
+PROF coins_on_b self 0.019 incl 5.146 n 1.4  RBX Main|$Event
+PROF coins_on_b self 0.018 incl 0.018 n 2.0  RBX Main|RunService.PreRender
+PROF coins_on_b self 0.018 incl 0.018 n 11.8  RBX Worker B|Spawn (FG)
+PROF coins_on_b self 0.018 incl 0.018 n 10.6  RBX Worker D|Spawn (FG)
+PROF coins_on_b self 0.018 incl 0.018 n 0.5  RBX Worker F|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b self 0.018 incl 0.520 n 44.4  RBX Worker C|TS::JobStep
+PROF coins_on_b self 0.017 incl 0.018 n 2.8  RBX Worker G|task()
+PROF coins_on_b self 0.017 incl 0.094 n 2.0  RBX Main|UpdateUILayouts
+PROF coins_on_b self 0.017 incl 0.077 n 1.9  RBX Worker D|deferredThreads
+PROF coins_on_b self 0.017 incl 0.017 n 0.3  RBX Worker E|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b self 0.017 incl 0.017 n 1.0  RBX Worker C|updateMaxAudible
+PROF coins_on_b self 0.017 incl 0.017 n 0.8  RBX Worker A|sessionTracking_v2
+PROF coins_on_b self 0.017 incl 0.017 n 0.3  RBX Worker B|notifyVisuallyMovingPrimitives
+PROF coins_on_b self 0.016 incl 0.034 n 4.6  RBX Worker A|Script_Client
+PROF coins_on_b self 0.016 incl 0.016 n 9.8  RBX Worker C|Spawn (FG)
+PROF coins_on_b self 0.016 incl 0.023 n 4.0  RBX Main|lightingUploadChunk
+PROF coins_on_b self 0.016 incl 0.016 n 12.0  RBX Worker G|Sched
+PROF coins_on_b self 0.016 incl 0.016 n 0.9  RBX Worker C|notifyVisuallyMovingPrimitives
+PROF coins_on_b self 0.016 incl 0.058 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF coins_on_b self 0.016 incl 0.032 n 4.4  RBX Worker B|Script_Client
+PROF coins_on_b self 0.015 incl 0.015 n 0.1  RBX Worker G|queryOcclusion
+PROF coins_on_b self 0.015 incl 0.015 n 8.7  RBX Worker E|Spawn (FG)
+PROF coins_on_b self 0.015 incl 0.016 n 0.4  RBX Main|UI Task Run
+PROF coins_on_b self 0.015 incl 0.016 n 2.0  RBX Main|RunService.RenderStepped
+PROF coins_on_b self 0.015 incl 0.015 n 11.8  RBX Worker A|Spawn (FG)
+PROF coins_on_b self 0.015 incl 0.015 n 1.5  RBX Worker D|GC
+PROF coins_on_b self 0.014 incl 0.015 n 1.0  RBX Main|EphemeralCounter::send
+PROF coins_on_b self 0.014 incl 0.014 n 0.3  RBX Worker D|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b self 0.014 incl 0.014 n 0.3  RBX Worker C|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b self 0.014 incl 0.106 n 5.0  RBX Main|renderShadowQueue
+PROF coins_on_b self 0.013 incl 0.013 n 0.2  RBX Worker D|notifyVisuallyMovingPrimitives
+PROF coins_on_b self 0.013 incl 0.019 n 1.0  RBX Main|Id_Decals
+PROF coins_on_b self 0.013 incl 0.013 n 0.5 FMOD stream thread|FMOD::updateStreams
+PROF coins_on_b self 0.013 incl 0.013 n 9.2  RBX Worker H|Sched
+PROF coins_on_b self 0.013 incl 0.015 n 1.0  RBX Main|CopyTexture::Skylight
+PROF coins_on_b self 0.013 incl 0.013 n 26.9  RBX Worker A|$newindex
+PROF coins_on_b self 0.013 incl 0.015 n 0.1  RBX Main|upload
+PROF coins_on_b self 0.012 incl 0.540 n 1.0  RBX Main|PrepareStandalone
+PROF coins_on_b self 0.012 incl 0.012 n 2.0  RBX Main|horizontalBlur
+PROF coins_on_b self 0.012 incl 0.012 n 0.6  RBX Worker D|stepInstances
+PROF coins_on_b self 0.012 incl 0.012 n 0.1  RBX Worker E|notifyVisuallyMovingPrimitives
+PROF coins_on_b self 0.012 incl 0.012 n 6.4  RBX Worker F|Spawn (FG)
+PROF coins_on_b self 0.012 incl 0.012 n 0.6  RBX Worker G|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b self 0.012 incl 0.012 n 19.1  RBX Worker B|$newindex
+PROF coins_on_b self 0.011 incl 0.341 n 27.7  RBX Worker D|TS::JobStep
+PROF coins_on_b self 0.011 incl 0.011 n 10.0  RBX Main|Script_ParticleEditor
+PROF coins_on_b self 0.011 incl 0.089 n 9.6  RBX Worker G|Thread (FG)
+PROF coins_on_b self 0.011 incl 0.043 n 1.0  RBX Worker C|ECS LOOP
+PROF coins_on_b self 0.011 incl 0.011 n 1.0  RBX Worker A|GC
+PROF coins_on_b self 0.011 incl 0.011 n 0.2  RBX Worker A|notifyVisuallyMovingPrimitives
+PROF coins_on_b self 0.010 incl 0.011 n 6.8  RBX Worker I|Sched
+PROF coins_on_b self 0.010 incl 0.054 n 0.6  RBX Worker D|Sound
+PROF coins_on_b self 0.010 incl 0.022 n 3.3  RBX Worker D|Script_Client
+PROF coins_on_b self 0.010 incl 0.010 n 0.9  RBX Worker B|GC
+PROF coins_on_b self 0.010 incl 0.010 n 1.0  RBX Worker C|Net PacketReceive
+PROF coins_on_b self 0.010 incl 0.010 n 6.0  RBX Main|acquireFramebuffer
+PROF coins_on_b self 0.010 incl 0.010 n 0.3  RBX Worker G|lightingUpdateChunkGlobal
+PROF coins_on_b self 0.010 incl 0.130 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF coins_on_b self 0.010 incl 0.024 n 2.2  RBX Worker A|Thread (BG)
+PROF coins_on_b self 0.010 incl 0.010 n 0.2  RBX Worker B|ThreadLoop
+PROF coins_on_b self 0.010 incl 0.012 n 0.3  RBX Worker D|RunService.Heartbeat
+PROF coins_on_b self 0.010 incl 0.010 n 15.0  RBX Worker B|Script_RobloxReactProfiling
+PROF coins_on_b self 0.010 incl 0.032 n 2.8  RBX Worker B|Thread (BG)
+PROF coins_on_b self 0.010 incl 0.011 n 1.0  RBX Main|Script_SettingsHub
+PROF coins_on_b self 0.009 incl 0.040 n 0.8  RBX Worker E|deferredThreads
+PROF coins_on_b self 0.009 incl 0.009 n 1.0  RBX Main|updateParticleBoundings
+PROF coins_on_b self 0.009 incl 0.010 n 3.0  RBX Main|Script_CoreScripts/ExperienceChatMain
+PROF coins_on_b self 0.009 incl 0.009 n 0.2  RBX Worker B|perfdata_v2
+PROF coins_on_b self 0.009 incl 0.020 n 2.9  RBX Worker C|Script_Client
+PROF coins_on_b self 0.009 incl 0.012 n 1.0  RBX Worker C|AnimatorParallelManager::stepAll
+PROF coins_on_b self 0.009 incl 2.149 n 1.0  RBX Main|PrepareBound
+PROF coins_on_b self 0.009 incl 0.010 n 1.0  RBX Main|UITextureRenderer::compositeUITextures
+PROF coins_on_b self 0.009 incl 0.009 n 1.0  RBX Main|cullLights
+PROF coins_on_b self 0.009 incl 0.009 n 0.8  RBX Worker A|Net PacketReceive
+PROF coins_on_b self 0.009 incl 0.009 n 2.0  RBX Main|verticalBlur
+PROF coins_on_b self 0.009 incl 0.009 n 3.3  RBX Main|TS::Reschedule
+PROF coins_on_b self 0.009 incl 0.432 n 1.4  RBX Worker A|VisibleQuery
+PROF coins_on_b self 0.008 incl 0.008 n 4.4  RBX Worker G|Spawn (FG)
+PROF coins_on_b self 0.008 incl 0.008 n 0.9  RBX Worker C|ping
+PROF coins_on_b self 0.008 incl 0.023 n 1.4  RBX Worker A|heartbeatInternal
+PROF coins_on_b self 0.008 incl 0.200 n 1.1  RBX Worker B|VisibleQuery
+PROF coins_on_b self 0.008 incl 0.008 n 11.0  RBX Worker D|$newindex
+PROF coins_on_b self 0.008 incl 0.008 n 5.1  RBX Worker J|Sched
+PROF coins_on_b self 0.008 incl 0.008 n 0.2  RBX Worker B|CPUFreq
+PROF coins_on_b self 0.008 incl 0.008 n 0.8  RBX Worker H|Apply Joint Transforms
+PROF coins_on_b self 0.008 incl 0.008 n 1.2  RBX Worker G|Apply Joint Transforms
+PROF coins_on_b self 0.008 incl 0.008 n 2.2  RBX Main|hb_shape
+PROF coins_on_b self 0.008 incl 0.010 n 3.0  RBX Worker D|$namecall
+PROF coins_on_b self 0.008 incl 0.014 n 1.0  RBX Main|Script_ControlModule
+PROF coins_on_b self 0.008 incl 0.008 n 0.8  RBX Worker B|stepInstances
+PROF coins_on_b self 0.008 incl 0.008 n 0.4  RBX Worker D|update3dListenerAttributes
+PROF coins_on_b self 0.008 incl 0.068 n 1.3  RBX Worker A|Sound
+PROF coins_on_b self 0.008 incl 0.115 n 1.0  RBX Main|ShadowObjectDirectional
+PROF coins_on_b self 0.008 incl 0.010 n 3.9  RBX Worker B|$namecall
+PROF coins_on_b self 0.008 incl 0.008 n 0.0  RBX Worker I|queryOcclusion
+PROF coins_on_b self 0.008 incl 0.008 n 0.8  RBX Worker D|Net PacketReceive
+PROF coins_on_b self 0.008 incl 0.022 n 1.2  RBX Worker C|heartbeatInternal
+PROF coins_on_b self 0.008 incl 0.008 n 1.9  RBX Worker H|task()
+PROF coins_on_b self 0.008 incl 0.008 n 1.0  RBX Worker E|lightingUpdateChunkSkylight
+PROF coins_on_b self 0.008 incl 0.008 n 1.0  RBX Main|ParticleLighting
+PROF coins_on_b self 0.007 incl 0.007 n 0.1  RBX Worker H|queryOcclusion
+PROF coins_on_b self 0.007 incl 0.007 n 0.1  RBX Worker F|notifyVisuallyMovingPrimitives
+PROF coins_on_b self 0.007 incl 0.007 n 22.3  RBX Worker B|Yield (FG)
+PROF coins_on_b self 0.007 incl 0.053 n 0.8  RBX Worker B|Sound
+PROF coins_on_b self 0.007 incl 0.007 n 1.0  RBX Main|updateInvalidParts
+PROF coins_on_b self 0.007 incl 0.007 n 0.9  RBX Worker C|lightingUpdateChunkSkylight
+PROF coins_on_b self 0.007 incl 0.007 n 11.8  RBX Worker A|Close (FG)
+PROF coins_on_b self 0.007 incl 0.007 n 0.8  RBX Worker A|Data Senders
+PROF coins_on_b self 0.007 incl 0.007 n 0.2  RBX Worker A|lightingUpdateChunkGlobal
+PROF coins_on_b self 0.007 incl 0.007 n 20.8  RBX Worker D|Yield (FG)
+PROF coins_on_b self 0.007 incl 0.041 n 9.0  RBX Worker C|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b self 0.007 incl 0.014 n 2.3  RBX Worker E|Script_Client
+PROF coins_on_b self 0.007 incl 0.007 n 0.7  RBX Worker A|Replicator GC Job
+PROF coins_on_b self 0.007 incl 0.009 n 3.7  RBX Worker A|$namecall
+PROF coins_on_b self 0.007 incl 0.007 n 3.4  RBX Worker H|Spawn (FG)
+PROF coins_on_b self 0.007 incl 0.007 n 10.1  RBX Worker C|Script_RobloxReactProfiling
+PROF coins_on_b self 0.007 incl 0.007 n 2.0  RBX Main|makeCommandBuffer
+PROF coins_on_b self 0.007 incl 0.007 n 20.7  RBX Worker A|Yield (FG)
+PROF coins_on_b self 0.007 incl 0.007 n 4.0  RBX Main|copySkylight
+PROF coins_on_b self 0.007 incl 0.007 n 0.6  RBX Worker H|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b self 0.007 incl 0.051 n 9.5  RBX Worker B|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b self 0.007 incl 0.008 n 2.7  RBX Worker C|Script_SchedulerHostConfig.default
+PROF coins_on_b self 0.006 incl 0.158 n 3.8  RBX Worker C|Simulation
+PROF coins_on_b self 0.006 incl 0.028 n 0.5  RBX Worker F|deferredThreads
+PROF coins_on_b self 0.006 incl 0.006 n 0.8  RBX Worker A|Accumulate
+PROF coins_on_b self 0.006 incl 1.366 n 2.0  RBX Main|PreRender
+PROF coins_on_b self 0.006 incl 0.006 n 1.0  RBX Main|DownSample
+PROF coins_on_b self 0.006 incl 0.019 n 2.3  RBX Worker A|Write Marshalled
+PROF coins_on_b self 0.006 incl 0.051 n 3.5  RBX Worker C|physicsStepped
+PROF coins_on_b self 0.006 incl 0.006 n 19.1  RBX Worker C|Yield (FG)
+PROF coins_on_b self 0.006 incl 0.031 n 8.3  RBX Worker D|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b self 0.006 incl 0.006 n 3.5  RBX Worker K|Sched
+PROF coins_on_b self 0.006 incl 0.006 n 1.0  RBX Main|updateControllers
+PROF coins_on_b self 0.006 incl 0.660 n 5.8  RBX Worker A|TS::ArbiterStep
+PROF coins_on_b self 0.006 incl 0.058 n 7.5  RBX Worker H|Thread (FG)
+PROF coins_on_b self 0.006 incl 0.007 n 0.2  RBX Worker E|RunService.Heartbeat
+PROF coins_on_b self 0.006 incl 0.035 n 4.7  RBX Worker I|Thread (FG)
+PROF coins_on_b self 0.006 incl 0.006 n 0.2  RBX Worker B|lightingUpdateChunkGlobal
+PROF coins_on_b self 0.006 incl 0.006 n 11.6  RBX Worker B|Close (FG)
+PROF coins_on_b self 0.006 incl 0.006 n 0.8  RBX Worker D|lightingUpdateChunkSkylight
+PROF coins_on_b self 0.006 incl 0.006 n 8.2  RBX Worker C|$newindex
+PROF coins_on_b self 0.006 incl 0.006 n 1.0  RBX Main|LightGridCPU::updatePrepare
+PROF coins_on_b self 0.006 incl 0.098 n 1.0  RBX Worker C|VisibleQuery
+PROF coins_on_b self 0.006 incl 0.014 n 2.2  RBX Main|Typesetter::shape
+PROF coins_on_b self 0.006 incl 0.445 n 4.7  RBX Worker B|TS::ArbiterStep
+PROF coins_on_b self 0.006 incl 0.006 n 0.1  RBX Worker E|updateFmod
+PROF coins_on_b self 0.006 incl 0.007 n 2.5  RBX Worker C|$namecall
+PROF coins_on_b self 0.006 incl 0.006 n 17.6  RBX Worker E|Yield (FG)
+PROF coins_on_b self 0.006 incl 0.007 n 2.3  RBX Worker D|Script_SchedulerHostConfig.default
+PROF coins_on_b self 0.005 incl 0.012 n 1.7  RBX Worker F|Script_Client
+PROF coins_on_b self 0.005 incl 0.005 n 14.8  RBX Worker A|Yield (BG)
+PROF coins_on_b self 0.005 incl 0.005 n 14.3  RBX Worker B|Yield (BG)
+PROF coins_on_b self 0.005 incl 0.018 n 0.8  RBX Worker B|heartbeatInternal
+PROF coins_on_b self 0.005 incl 0.009 n 0.1  RBX Worker C|Script_PerfDriver
+PROF coins_on_b self 0.005 incl 0.005 n 1.0  RBX Worker C|stepInstances
+PROF coins_on_b self 0.005 incl 0.005 n 9.8  RBX Worker C|Close (FG)
+PROF coins_on_b self 0.005 incl 0.058 n 7.1  RBX Worker A|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b self 0.005 incl 0.021 n 6.8  RBX Worker E|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b self 0.005 incl 0.005 n 8.3  RBX Worker A|$index
+PROF coins_on_b self 0.005 incl 0.005 n 0.5  RBX Worker B|Replicator GC Job
+PROF coins_on_b self 0.005 incl 0.067 n 0.4  RBX Worker B|RenderJob(PostRender;Game)
+PROF coins_on_b self 0.005 incl 0.005 n 0.9  RBX Worker C|replicate_registry
+PROF coins_on_b self 0.005 incl 0.005 n 0.2  RBX Worker B|sessionTracking_v2
+PROF coins_on_b self 0.005 incl 0.005 n 0.6  RBX Worker F|lightingUpdateChunkSkylight
+PROF coins_on_b self 0.005 incl 0.005 n 1.0  RBX Main|GeometryGenerator::fetchResources
+PROF coins_on_b self 0.005 incl 0.005 n 3.0  RBX Main|Script_SchedulerHostConfig.default
+PROF coins_on_b self 0.005 incl 0.025 n 0.5  RBX Worker D|Script_Network
+PROF coins_on_b self 0.005 incl 0.005 n 2.5  RBX Worker L|Sched
+PROF coins_on_b self 0.005 incl 0.068 n 1.2  RBX Worker C|Thread (BG)
+PROF coins_on_b self 0.005 incl 0.005 n 1.3  RBX Worker A|stepInstances
+PROF coins_on_b self 0.005 incl 0.005 n 3.1  RBX Main|UIQuadTree::processUpdateList
+PROF coins_on_b self 0.005 incl 0.208 n 1.9  RBX Worker A|RenderJob(PostRender;Game)
+PROF coins_on_b self 0.005 incl 0.005 n 8.8  RBX Worker B|$index
+PROF coins_on_b self 0.005 incl 0.005 n 0.3  RBX Worker B|RaycastBroadphase
+PROF coins_on_b self 0.004 incl 0.497 n 4.0  RBX Worker C|TS::ArbiterStep
+PROF coins_on_b self 0.004 incl 0.004 n 13.1  RBX Worker F|Yield (FG)
+PROF coins_on_b self 0.004 incl 0.004 n 0.5  RBX Worker B|Data Senders
+PROF coins_on_b self 0.004 incl 0.012 n 0.3  RBX Worker B|LightGridCPU::updateChunksAsyncTask
+PROF coins_on_b self 0.004 incl 0.004 n 9.5  RBX Worker D|Close (FG)
+PROF coins_on_b self 0.004 incl 0.004 n 0.9  RBX Worker C|entity
+PROF coins_on_b self 0.004 incl 0.004 n 0.2  RBX Worker B|update3dListenerAttributes
+PROF coins_on_b self 0.004 incl 0.010 n 5.6  RBX Worker C|parallelFor
+PROF coins_on_b self 0.004 incl 0.012 n 5.6  RBX Worker F|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b self 0.004 incl 0.005 n 0.7  RBX Worker B|perfdata_v2_sendphase
+PROF coins_on_b self 0.004 incl 0.302 n 1.0  RBX Main|drawFrustums
+PROF coins_on_b self 0.004 incl 0.004 n 2.1  RBX Worker I|Spawn (FG)
+PROF coins_on_b self 0.004 incl 0.004 n 0.5  RBX Worker I|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b self 0.004 incl 0.098 n 34.3  RBX Worker B|process
+PROF coins_on_b self 0.004 incl 0.004 n 0.3  RBX Worker D|Data Senders
+PROF coins_on_b self 0.004 incl 0.004 n 0.9  RBX Worker C|replicate_system_watch
+PROF coins_on_b self 0.004 incl 0.004 n 0.4  RBX Worker D|RaycastBatched
+PROF coins_on_b self 0.004 incl 0.005 n 1.8  RBX Worker E|Script_SchedulerHostConfig.default
+PROF coins_on_b self 0.004 incl 0.004 n 0.4  RBX Worker B|Net PacketReceive
+PROF coins_on_b self 0.004 incl 0.004 n 1.0  RBX Main|releaseResources
+PROF coins_on_b self 0.004 incl 0.004 n 1.0  RBX Main|AdvSky
+PROF coins_on_b self 0.004 incl 0.004 n 0.3  RBX Worker C|RaycastBroadphase
+PROF coins_on_b self 0.004 incl 0.004 n 2.1  RBX Worker B|TS::Step
+PROF coins_on_b self 0.004 incl 0.006 n 1.0  RBX Main|updateTerrainPrepare
+PROF coins_on_b self 0.004 incl 0.004 n 8.9  RBX Worker E|Close (FG)
+PROF coins_on_b self 0.004 incl 0.004 n 10.9  RBX Worker D|Yield (BG)
+PROF coins_on_b self 0.004 incl 0.004 n 1.0  RBX Main|processGizmos
+PROF coins_on_b self 0.004 incl 0.004 n 1.0  RBX Main|updateWaterMaterialConstants
+PROF coins_on_b self 0.004 incl 0.004 n 9.8  RBX Worker E|Yield (BG)
+PROF coins_on_b self 0.004 incl 0.005 n 0.2  RBX Worker B|EnemiesRender
+PROF coins_on_b self 0.004 incl 0.004 n 1.0  RBX Main|MaterialGenerator::garbageCollectIncremental
+PROF coins_on_b self 0.004 incl 0.032 n 6.5  RBX Worker B|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b self 0.004 incl 0.004 n 3.4  RBX Worker D|parallelFor
+PROF coins_on_b self 0.004 incl 0.034 n 5.4  RBX Worker A|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b self 0.004 incl 0.005 n 3.2  RBX Worker B|parallelFor
+PROF coins_on_b self 0.004 incl 0.004 n 0.9  RBX Worker C|replicate_scheduler
+PROF coins_on_b self 0.004 incl 0.004 n 0.2  RBX Worker A|EnemiesRender
+PROF coins_on_b self 0.004 incl 0.086 n 9.5  RBX Worker D|process
+PROF coins_on_b self 0.004 incl 0.004 n 0.3  RBX Worker C|Replicator GC Job
+PROF coins_on_b self 0.004 incl 0.004 n 0.9  RBX Worker C|replicate_core
+PROF coins_on_b self 0.004 incl 0.004 n 3.0  RBX Worker E|parallelFor
+PROF coins_on_b self 0.004 incl 0.004 n 9.6  RBX Worker C|Yield (BG)
+PROF coins_on_b self 0.004 incl 0.019 n 1.0  RBX Main|Pass2d/SoftwareCursor
+PROF coins_on_b self 0.004 incl 0.101 n 21.2  RBX Worker A|process
+PROF coins_on_b self 0.004 incl 0.004 n 1.0  RBX Main|Pass2d/CoreGui
+PROF coins_on_b self 0.004 incl 0.174 n 13.2  RBX Worker E|TS::JobStep
+PROF coins_on_b self 0.004 incl 0.004 n 1.7  RBX Worker D|TS::Step
+PROF coins_on_b self 0.004 incl 0.004 n 1.8  RBX Worker A|RenderJob
+PROF coins_on_b self 0.004 incl 0.067 n 1.0  RBX Worker C|Sound
+PROF coins_on_b self 0.004 incl 0.011 n 2.0  RBX Main|depthCachePass
+PROF coins_on_b self 0.003 incl 0.058 n 0.8  RBX Worker D|Thread (BG)
+PROF coins_on_b self 0.003 incl 0.003 n 0.2  RBX Worker B|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b self 0.003 incl 0.003 n 3.0  RBX Main|Octree::maintenance
+PROF coins_on_b self 0.003 incl 0.003 n 14.0  RBX Main|VertexStreamer::renderPrepare
+PROF coins_on_b self 0.003 incl 0.004 n 0.1  RBX Worker F|RunService.Heartbeat
+PROF coins_on_b self 0.003 incl 0.003 n 0.0  RBX Worker P|queryOcclusion
+PROF coins_on_b self 0.003 incl 0.004 n 1.8  RBX Worker E|$namecall
+PROF coins_on_b self 0.003 incl 0.047 n 0.1  RBX Worker E|updateLightingAsyncTask
+PROF coins_on_b self 0.003 incl 0.003 n 0.2  RBX Worker D|RaycastBroadphase
+PROF coins_on_b self 0.003 incl 0.045 n 0.1  RBX Worker C|updateLightingAsyncTask
+PROF coins_on_b self 0.003 incl 0.005 n 0.3  RBX Worker A|stepIK
+PROF coins_on_b self 0.003 incl 0.056 n 7.8  RBX Worker E|process
+PROF coins_on_b self 0.003 incl 0.003 n 1.0  RBX Main|SunRaysCompute
+PROF coins_on_b self 0.003 incl 0.003 n 6.3  RBX Worker E|$newindex
+PROF coins_on_b self 0.003 incl 0.003 n 0.4  RBX Worker C|GC
+PROF coins_on_b self 0.003 incl 0.003 n 1.6  RBX Worker C|Script_Server
+PROF coins_on_b self 0.003 incl 0.003 n 4.0  RBX Main|queryExtents
+PROF coins_on_b self 0.003 incl 0.003 n 0.4  RBX Worker D|postParallelBroadphase
+PROF coins_on_b self 0.003 incl 0.004 n 0.7  RBX Worker I|task()
+PROF coins_on_b self 0.003 incl 0.003 n 6.7  RBX Worker D|$index
+PROF coins_on_b self 0.003 incl 0.003 n 0.1  RBX Worker F|updateFmod
+PROF coins_on_b self 0.003 incl 0.003 n 0.3  RBX Worker B|queryFrustumOrdered
+PROF coins_on_b self 0.003 incl 0.023 n 3.3  RBX Worker A|Write Marshalled(NotOrderDependent;Game)
+PROF coins_on_b self 0.003 incl 0.003 n 1.3  RBX Worker A|updateMaxAudible
+PROF coins_on_b self 0.003 incl 0.032 n 4.0  RBX Worker E|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b self 0.003 incl 0.003 n 1.0  RBX Main|ColorCorrection
+PROF coins_on_b self 0.003 incl 0.013 n 7.6  RBX Worker D|TS::Reschedule
+PROF coins_on_b self 0.003 incl 0.003 n 6.7  RBX Worker F|Close (FG)
+PROF coins_on_b self 0.003 incl 0.003 n 2.4  RBX Worker F|parallelFor
+PROF coins_on_b self 0.003 incl 0.012 n 0.3  RBX Worker B|ECS LOOP
+PROF coins_on_b self 0.003 incl 0.003 n 1.6  RBX Worker M|Sched
+PROF coins_on_b self 0.003 incl 0.067 n 0.9  RBX Worker E|Thread (BG)
+PROF coins_on_b self 0.003 incl 0.003 n 4.0  RBX Main|ShadowMap::Id_Transparent
+PROF coins_on_b self 0.003 incl 0.003 n 8.9  RBX Worker G|Yield (FG)
+PROF coins_on_b self 0.003 incl 0.003 n 0.3  RBX Worker A|queryFrustumOrdered
+PROF coins_on_b self 0.003 incl 0.026 n 3.7  RBX Worker F|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b self 0.003 incl 0.003 n 0.2  RBX Worker A|RaycastBroadphase
+PROF coins_on_b self 0.003 incl 0.003 n 0.3  RBX Worker E|GC
+PROF coins_on_b self 0.003 incl 0.073 n 10.5  RBX Worker C|process
+PROF coins_on_b self 0.003 incl 0.010 n 1.3  RBX Worker A|workspaceOnHeartbeat
+PROF coins_on_b self 0.003 incl 0.006 n 3.2  RBX Worker G|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b self 0.003 incl 0.034 n 1.3  RBX Worker A|delayedThreads
+PROF coins_on_b self 0.003 incl 0.372 n 1.0  RBX Main|UpdateView
+PROF coins_on_b self 0.003 incl 0.003 n 1.5  RBX Worker A|TS::Step
+PROF coins_on_b self 0.003 incl 0.003 n 0.2  RBX Worker E|RaycastBroadphase
+PROF coins_on_b self 0.003 incl 0.003 n 7.3  RBX Worker F|Yield (BG)
+PROF coins_on_b self 0.003 incl 0.003 n 1.0  RBX Main|UpSample
+PROF coins_on_b self 0.003 incl 0.003 n 0.3  RBX Worker A|RunService.PreSimulation
+PROF coins_on_b self 0.003 incl 0.036 n 1.1  RBX Worker C|Allocate Bandwidth and Run Senders
+PROF coins_on_b self 0.003 incl 0.003 n 0.9  RBX Worker C|mouse_pointer
+PROF coins_on_b self 0.003 incl 0.053 n 1.0  RBX Worker C|RunService.PostSimulation
+PROF coins_on_b self 0.003 incl 0.003 n 0.2  RBX Worker E|Data Senders
+PROF coins_on_b self 0.003 incl 0.003 n 0.1  RBX Worker E|stepInstances
+PROF coins_on_b self 0.003 incl 0.285 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF coins_on_b self 0.003 incl 0.003 n 1.0  RBX Main|SunRaysDownSample
+PROF coins_on_b self 0.003 incl 0.008 n 0.5  RBX Worker D|HumanoidParallelManager::stepAll::clear
+PROF coins_on_b self 0.003 incl 0.003 n 5.2  RBX Worker C|$index
+PROF coins_on_b self 0.003 incl 0.069 n 2.0  RBX Main|process
+PROF coins_on_b self 0.003 incl 0.003 n 1.0  RBX Main|Perform culling
+PROF coins_on_b self 0.003 incl 0.003 n 1.5  RBX Worker J|Spawn (FG)
+PROF coins_on_b self 0.003 incl 0.003 n 1.0  RBX Main|SunRaysBlur
+PROF coins_on_b self 0.003 incl 0.011 n 0.2  RBX Worker A|ECS LOOP
+PROF coins_on_b self 0.003 incl 0.004 n 2.7  RBX Worker A|parallelFor
+PROF coins_on_b self 0.003 incl 0.038 n 0.1  RBX Worker D|updateLightingAsyncTask
+PROF coins_on_b self 0.003 incl 0.009 n 0.8  RBX Worker B|workspaceOnHeartbeat
+PROF coins_on_b self 0.003 incl 0.015 n 0.4  RBX Worker B|Script_Network
+PROF coins_on_b self 0.003 incl 0.003 n 0.2  RBX Worker D|Replicator GC Job
+PROF coins_on_b incl 5.146 self 0.019 n 1.4  RBX Main|$Event
+PROF coins_on_b incl 2.169 self 0.033 n 1.0  RBX Main|Perform
+PROF coins_on_b incl 2.149 self 0.009 n 1.0  RBX Main|PrepareBound
+PROF coins_on_b incl 1.393 self 0.033 n 6.0  RBX Main|Scene
+PROF coins_on_b incl 1.366 self 0.006 n 2.0  RBX Main|PreRender
+PROF coins_on_b incl 1.319 self 0.056 n 24.6  RBX Worker A|Thread (FG)
+PROF coins_on_b incl 1.023 self 0.054 n 4.0  RBX Main|deferredThreads
+PROF coins_on_b incl 0.898 self 0.076 n 24.6  RBX Worker B|Thread (FG)
+PROF coins_on_b incl 0.805 self 0.373 n 1.0  RBX Main|Prepare
+PROF coins_on_b incl 0.800 self 0.081 n 20.3  RBX Worker C|Thread (FG)
+PROF coins_on_b incl 0.792 self 0.516 n 59.2  RBX Main|Script_Client
+PROF coins_on_b incl 0.738 self 0.035 n 57.5  RBX Worker A|TS::JobStep
+PROF coins_on_b incl 0.660 self 0.006 n 5.8  RBX Worker A|TS::ArbiterStep
+PROF coins_on_b incl 0.629 self 0.115 n 24.2  RBX Worker D|Thread (FG)
+PROF coins_on_b incl 0.540 self 0.012 n 1.0  RBX Main|PrepareStandalone
+PROF coins_on_b incl 0.520 self 0.018 n 44.4  RBX Worker C|TS::JobStep
+PROF coins_on_b incl 0.505 self 0.025 n 58.2  RBX Worker B|TS::JobStep
+PROF coins_on_b incl 0.497 self 0.004 n 4.0  RBX Worker C|TS::ArbiterStep
+PROF coins_on_b incl 0.495 self 0.431 n 5.0  RBX Main|Prepare2dWindow
+PROF coins_on_b incl 0.490 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF coins_on_b incl 0.445 self 0.006 n 4.7  RBX Worker B|TS::ArbiterStep
+PROF coins_on_b incl 0.436 self 0.000 n 1.4  RBX Worker A|CullJob
+PROF coins_on_b incl 0.432 self 0.009 n 1.4  RBX Worker A|VisibleQuery
+PROF coins_on_b incl 0.424 self 0.424 n 1.4  RBX Worker A|queryOcclusion
+PROF coins_on_b incl 0.422 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF coins_on_b incl 0.398 self 0.094 n 20.1  RBX Worker E|Thread (FG)
+PROF coins_on_b incl 0.375 self 0.019 n 1.0  RBX Main|RenderView
+PROF coins_on_b incl 0.372 self 0.003 n 1.0  RBX Main|UpdateView
+PROF coins_on_b incl 0.341 self 0.011 n 27.7  RBX Worker D|TS::JobStep
+PROF coins_on_b incl 0.318 self 0.039 n 1.0  RBX Main|Present
+PROF coins_on_b incl 0.306 self 0.002 n 5.7  RBX Worker D|TS::ArbiterStep
+PROF coins_on_b incl 0.302 self 0.004 n 1.0  RBX Main|drawFrustums
+PROF coins_on_b incl 0.285 self 0.003 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF coins_on_b incl 0.242 self 0.214 n 6.0  RBX Main|fillGuiVertices
+PROF coins_on_b incl 0.241 self 0.042 n 14.4  RBX Worker F|Thread (FG)
+PROF coins_on_b incl 0.234 self 0.217 n 2.0  RBX Main|Script_UiClock
+PROF coins_on_b incl 0.225 self 0.217 n 1.0  RBX Main|updateParticles
+PROF coins_on_b incl 0.213 self 0.024 n 1.0  RBX Main|DefaultPass
+PROF coins_on_b incl 0.208 self 0.005 n 1.9  RBX Worker A|RenderJob(PostRender;Game)
+PROF coins_on_b incl 0.204 self 0.000 n 1.1  RBX Worker B|CullJob
+PROF coins_on_b incl 0.200 self 0.008 n 1.1  RBX Worker B|VisibleQuery
+PROF coins_on_b incl 0.192 self 0.192 n 1.1  RBX Worker B|queryOcclusion
+PROF coins_on_b incl 0.184 self 0.022 n 2.0  RBX Main|depthPass
+PROF coins_on_b incl 0.181 self 0.001 n 1.5  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF coins_on_b incl 0.180 self 0.002 n 1.5  RBX Worker A|Heartbeat
+PROF coins_on_b incl 0.175 self 0.001 n 8.0  RBX Main|waitOnGpu
+PROF coins_on_b incl 0.174 self 0.004 n 13.2  RBX Worker E|TS::JobStep
+PROF coins_on_b incl 0.163 self 0.163 n 1.0  RBX Main|queuePresent
+PROF coins_on_b incl 0.159 self 0.000 n 3.8  RBX Worker C|Simulation(Simulation;Game)
+PROF coins_on_b incl 0.158 self 0.006 n 3.8  RBX Worker C|Simulation
+PROF coins_on_b incl 0.158 self 0.001 n 1.2  RBX Worker C|Heartbeat(Heartbeat;Game)
+PROF coins_on_b incl 0.157 self 0.049 n 5.5  RBX Worker C|deferredThreads
+PROF coins_on_b incl 0.157 self 0.002 n 1.2  RBX Worker C|Heartbeat
+PROF coins_on_b incl 0.152 self 0.082 n 2.0  RBX Main|Layout
+PROF coins_on_b incl 0.134 self 0.001 n 1.0  RBX Main|SceneUpdater::updateDynamicParts
+PROF coins_on_b incl 0.131 self 0.001 n 2.9  RBX Worker E|TS::ArbiterStep
+PROF coins_on_b incl 0.130 self 0.010 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF coins_on_b incl 0.130 self 0.130 n 198.7  RBX Main|$newindex
+PROF coins_on_b incl 0.123 self 0.000 n 3.4  RBX Worker B|Simulation(Simulation;Game)
+PROF coins_on_b incl 0.122 self 0.002 n 3.4  RBX Worker B|Simulation
+PROF coins_on_b incl 0.122 self 0.120 n 1.0  RBX Main|updateRenderQueue
+PROF coins_on_b incl 0.120 self 0.000 n 0.8  RBX Worker B|Heartbeat(Heartbeat;Game)
+PROF coins_on_b incl 0.120 self 0.001 n 0.8  RBX Worker B|Heartbeat
+PROF coins_on_b incl 0.118 self 0.000 n 1.0  RBX Main|buildFrustums
+PROF coins_on_b incl 0.117 self 0.039 n 3.7  RBX Worker A|deferredThreads
+PROF coins_on_b incl 0.117 self 0.000 n 3.6  RBX Worker D|Simulation(Simulation;Game)
+PROF coins_on_b incl 0.117 self 0.001 n 3.6  RBX Worker D|Simulation
+PROF coins_on_b incl 0.115 self 0.008 n 1.0  RBX Main|ShadowObjectDirectional
+PROF coins_on_b incl 0.113 self 0.038 n 162.8  RBX Main|$index
+PROF coins_on_b incl 0.113 self 0.003 n 9.2  RBX Worker F|TS::JobStep
+PROF coins_on_b incl 0.112 self 0.111 n 5.0  RBX Main|Scene2D
+PROF coins_on_b incl 0.108 self 0.030 n 2.6  RBX Worker B|deferredThreads
+PROF coins_on_b incl 0.108 self 0.000 n 2.0  RBX Main|waitUntilEmpty
+PROF coins_on_b incl 0.106 self 0.014 n 5.0  RBX Main|renderShadowQueue
+PROF coins_on_b incl 0.105 self 0.000 n 3.3  RBX Worker A|Simulation(Simulation;Game)
+PROF coins_on_b incl 0.105 self 0.003 n 3.3  RBX Worker A|Simulation
+PROF coins_on_b incl 0.104 self 0.104 n 36.0  RBX Main|uploadBufferData
+PROF coins_on_b incl 0.102 self 0.066 n 1.0  RBX Main|Id_Opaque
+PROF coins_on_b incl 0.101 self 0.004 n 21.2  RBX Worker A|process
+PROF coins_on_b incl 0.101 self 0.101 n 1.0  RBX Main|FrameCheck
+PROF coins_on_b incl 0.101 self 0.101 n 3.0  RBX Main|Fill tiled casters
+PROF coins_on_b incl 0.100 self 0.000 n 1.0  RBX Worker C|CullJob
+PROF coins_on_b incl 0.098 self 0.006 n 1.0  RBX Worker C|VisibleQuery
+PROF coins_on_b incl 0.098 self 0.086 n 6.4  RBX Worker A|task()
+PROF coins_on_b incl 0.098 self 0.004 n 34.3  RBX Worker B|process
+PROF coins_on_b incl 0.095 self 0.001 n 1.0  RBX Main|Parallel FastClusters
+PROF coins_on_b incl 0.094 self 0.017 n 2.0  RBX Main|UpdateUILayouts
+PROF coins_on_b incl 0.093 self 0.081 n 5.9  RBX Worker B|task()
+PROF coins_on_b incl 0.092 self 0.000 n 1.1  RBX Worker D|CullJob
+PROF coins_on_b incl 0.092 self 0.092 n 1.0  RBX Worker C|queryOcclusion
+PROF coins_on_b incl 0.091 self 0.002 n 1.1  RBX Worker D|VisibleQuery
+PROF coins_on_b incl 0.090 self 0.090 n 1.1  RBX Worker D|queryOcclusion
+PROF coins_on_b incl 0.089 self 0.011 n 9.6  RBX Worker G|Thread (FG)
+PROF coins_on_b incl 0.088 self 0.031 n 5.0  RBX Main|ShadowMap::Id_Opaque
+PROF coins_on_b incl 0.086 self 0.004 n 9.5  RBX Worker D|process
+PROF coins_on_b incl 0.085 self 0.000 n 2.2  RBX Worker F|TS::ArbiterStep
+PROF coins_on_b incl 0.082 self 0.064 n 7.0  RBX Worker D|task()
+PROF coins_on_b incl 0.079 self 0.079 n 4.0  RBX Main|VisibleQuery
+PROF coins_on_b incl 0.079 self 0.057 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF coins_on_b incl 0.077 self 0.017 n 1.9  RBX Worker D|deferredThreads
+PROF coins_on_b incl 0.075 self 0.075 n 0.8  RBX Worker A|MpDataUpdate
+PROF coins_on_b incl 0.074 self 0.074 n 126.8  RBX Main|TextRender::render
+PROF coins_on_b incl 0.074 self 0.000 n 0.9  RBX Worker E|CullJob
+PROF coins_on_b incl 0.073 self 0.003 n 10.5  RBX Worker C|process
+PROF coins_on_b incl 0.073 self 0.001 n 0.9  RBX Worker E|VisibleQuery
+PROF coins_on_b incl 0.072 self 0.002 n 1.0  RBX Worker D|gameStepped
+PROF coins_on_b incl 0.072 self 0.072 n 0.9  RBX Worker E|queryOcclusion
+PROF coins_on_b incl 0.072 self 0.000 n 1.0  RBX Main|Pass2d
+PROF coins_on_b incl 0.071 self 0.071 n 2.1  RBX Worker B|Apply Joint Transforms
+PROF coins_on_b incl 0.070 self 0.045 n 6.6  RBX Worker C|task()
+PROF coins_on_b incl 0.069 self 0.003 n 2.0  RBX Main|process
+PROF coins_on_b incl 0.069 self 0.069 n 3.1  RBX Worker C|Apply Joint Transforms
+PROF coins_on_b incl 0.069 self 0.001 n 0.7  RBX Worker B|gameStepped
+PROF coins_on_b incl 0.069 self 0.000 n 1.3  RBX Worker A|Sound(Default;Game)
+PROF coins_on_b incl 0.068 self 0.001 n 1.0  RBX Main|Pass3dAdorn
+PROF coins_on_b incl 0.068 self 0.005 n 1.2  RBX Worker C|Thread (BG)
+PROF coins_on_b incl 0.068 self 0.008 n 1.3  RBX Worker A|Sound
+PROF coins_on_b incl 0.067 self 0.003 n 0.9  RBX Worker E|Thread (BG)
+PROF coins_on_b incl 0.067 self 0.000 n 1.0  RBX Worker C|Sound(Default;Game)
+PROF coins_on_b incl 0.067 self 0.067 n 17.0  RBX Main|task()
+PROF coins_on_b incl 0.067 self 0.005 n 0.4  RBX Worker B|RenderJob(PostRender;Game)
+PROF coins_on_b incl 0.067 self 0.004 n 1.0  RBX Worker C|Sound
+PROF coins_on_b incl 0.066 self 0.066 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF coins_on_b incl 0.063 self 0.000 n 1.0  RBX Main|RenderWorkspaceAdorns
+PROF coins_on_b incl 0.063 self 0.000 n 2.8  RBX Worker E|Simulation(Simulation;Game)
+PROF coins_on_b incl 0.062 self 0.001 n 2.8  RBX Worker E|Simulation
+PROF coins_on_b incl 0.061 self 0.001 n 0.6  RBX Worker A|gameStepped
+PROF coins_on_b incl 0.059 self 0.000 n 1.0  RBX Main|updateInvalidatedFastClusters
+PROF coins_on_b incl 0.059 self 0.039 n 7.4  RBX Worker A|Script_SchedulerHostConfig.default
+PROF coins_on_b incl 0.059 self 0.000 n 0.1  RBX Main|FastCluster::updateEntity
+PROF coins_on_b incl 0.058 self 0.058 n 47.4  RBX Main|$namecall
+PROF coins_on_b incl 0.058 self 0.005 n 7.1  RBX Worker A|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b incl 0.058 self 0.016 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF coins_on_b incl 0.058 self 0.003 n 0.8  RBX Worker D|Thread (BG)
+PROF coins_on_b incl 0.058 self 0.038 n 0.1  RBX Main|FastCluster::updateGeometry
+PROF coins_on_b incl 0.058 self 0.006 n 7.5  RBX Worker H|Thread (FG)
+PROF coins_on_b incl 0.058 self 0.000 n 0.4  RBX Worker D|Heartbeat(Heartbeat;Game)
+PROF coins_on_b incl 0.057 self 0.001 n 0.4  RBX Worker D|Heartbeat
+PROF coins_on_b incl 0.057 self 0.057 n 1.0  RBX Main|StandardAdorns
+PROF coins_on_b incl 0.056 self 0.040 n 1.0  RBX Worker C|updateFmod
+PROF coins_on_b incl 0.056 self 0.003 n 7.8  RBX Worker E|process
+PROF coins_on_b incl 0.055 self 0.042 n 1.3  RBX Worker A|RunService.Heartbeat
+PROF coins_on_b incl 0.054 self 0.000 n 0.6  RBX Worker D|Sound(Default;Game)
+PROF coins_on_b incl 0.054 self 0.054 n 2.4  RBX Worker D|Apply Joint Transforms
+PROF coins_on_b incl 0.054 self 0.010 n 0.6  RBX Worker D|Sound
+PROF coins_on_b incl 0.053 self 0.003 n 1.0  RBX Worker C|RunService.PostSimulation
+PROF coins_on_b incl 0.053 self 0.052 n 2.0  RBX Main|Id_Transparent
+PROF coins_on_b incl 0.053 self 0.000 n 0.8  RBX Worker B|Sound(Default;Game)
+PROF coins_on_b incl 0.053 self 0.007 n 0.8  RBX Worker B|Sound
+PROF coins_on_b incl 0.052 self 0.049 n 1.3  RBX Worker A|updateFmod
+PROF coins_on_b incl 0.052 self 0.047 n 5.6  RBX Worker E|task()
+PROF coins_on_b incl 0.052 self 0.000 n 3.5  RBX Worker C|physicsSteppedTotal
+PROF coins_on_b incl 0.051 self 0.042 n 2.0  RBX Main|ProcessInput
+PROF coins_on_b incl 0.051 self 0.006 n 3.5  RBX Worker C|physicsStepped
+PROF coins_on_b incl 0.051 self 0.007 n 9.5  RBX Worker B|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b incl 0.049 self 0.002 n 0.8  RBX Worker F|Thread (BG)
+PROF coins_on_b incl 0.049 self 0.033 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF coins_on_b incl 0.048 self 0.002 n 5.8  RBX Worker G|TS::JobStep
+PROF coins_on_b incl 0.047 self 0.000 n 0.4  RBX Worker F|CullJob
+PROF coins_on_b incl 0.047 self 0.003 n 0.3  RBX Worker C|LightGridCPU::updateChunksAsyncTask
+PROF coins_on_b incl 0.047 self 0.001 n 0.4  RBX Worker F|VisibleQuery
+PROF coins_on_b incl 0.047 self 0.000 n 0.1  RBX Worker E|LightGridCPU::updateChunksAsyncTask
+PROF coins_on_b incl 0.047 self 0.003 n 0.1  RBX Worker E|updateLightingAsyncTask
+PROF coins_on_b incl 0.046 self 0.046 n 0.4  RBX Worker F|queryOcclusion
+PROF coins_on_b incl 0.045 self 0.000 n 2.2  RBX Worker F|Simulation(Simulation;Game)
+PROF coins_on_b incl 0.045 self 0.000 n 2.2  RBX Worker F|Simulation
+PROF coins_on_b incl 0.045 self 0.045 n 0.7 HttpClient|WsClient::workerThreadProcess
+PROF coins_on_b incl 0.045 self 0.002 n 1.0  RBX Worker C|Script_server
+PROF coins_on_b incl 0.045 self 0.045 n 1.7  RBX Worker A|Apply Joint Transforms
+PROF coins_on_b incl 0.045 self 0.003 n 0.1  RBX Worker C|updateLightingAsyncTask
+PROF coins_on_b incl 0.044 self 0.002 n 1.0  RBX Worker C|gameStepped
+PROF coins_on_b incl 0.043 self 0.011 n 1.0  RBX Worker C|ECS LOOP
+PROF coins_on_b incl 0.042 self 0.000 n 2.5  RBX Worker D|waitUntilEmpty
+PROF coins_on_b incl 0.041 self 0.041 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF coins_on_b incl 0.041 self 0.041 n 7.1  RBX Main|updateFrustumRenderQueue
+PROF coins_on_b incl 0.041 self 0.041 n 2.0  RBX Main|DOF
+PROF coins_on_b incl 0.041 self 0.007 n 9.0  RBX Worker C|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b incl 0.041 self 0.041 n 2.2  RBX Worker E|Apply Joint Transforms
+PROF coins_on_b incl 0.040 self 0.009 n 0.8  RBX Worker E|deferredThreads
+PROF coins_on_b incl 0.039 self 0.001 n 0.2  RBX Worker D|LightGridCPU::updateChunksAsyncTask
+PROF coins_on_b incl 0.038 self 0.000 n 0.2  RBX Worker E|Heartbeat(Heartbeat;Game)
+PROF coins_on_b incl 0.038 self 0.000 n 0.2  RBX Worker E|Heartbeat
+PROF coins_on_b incl 0.038 self 0.038 n 1.1  RBX Main|sleep
+PROF coins_on_b incl 0.038 self 0.003 n 0.1  RBX Worker D|updateLightingAsyncTask
+PROF coins_on_b incl 0.037 self 0.000 n 1.1  RBX Worker C|Allocate Bandwidth and Run Senders(Network_MegaOutgoing;Game)
+PROF coins_on_b incl 0.036 self 0.003 n 1.1  RBX Worker C|Allocate Bandwidth and Run Senders
+PROF coins_on_b incl 0.036 self 0.036 n 1.0  RBX Main|Trails
+PROF coins_on_b incl 0.036 self 0.036 n 1.0  RBX Worker E|lightingUpdateChunkGlobal
+PROF coins_on_b incl 0.035 self 0.003 n 5.5  RBX Worker F|process
+PROF coins_on_b incl 0.035 self 0.000 n 2.4  RBX Worker B|physicsSteppedTotal
+PROF coins_on_b incl 0.035 self 0.002 n 2.4  RBX Worker B|physicsStepped
+PROF coins_on_b incl 0.035 self 0.035 n 0.2 FMOD mixer thread|FMOD::Output::mix
+PROF coins_on_b incl 0.035 self 0.034 n 32.5  RBX Worker A|Sched
+PROF coins_on_b incl 0.035 self 0.006 n 4.7  RBX Worker I|Thread (FG)
+PROF coins_on_b incl 0.034 self 0.034 n 0.8  RBX Worker A|ThreadLoop
+PROF coins_on_b incl 0.034 self 0.003 n 1.3  RBX Worker A|delayedThreads
+PROF coins_on_b incl 0.034 self 0.004 n 5.4  RBX Worker A|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b incl 0.034 self 0.016 n 4.6  RBX Worker A|Script_Client
+PROF coins_on_b incl 0.034 self 0.034 n 0.9  RBX Worker C|lightingUpdateChunkGlobal
+PROF coins_on_b incl 0.033 self 0.032 n 0.8  RBX Worker A|perfdata_v2
+PROF coins_on_b incl 0.033 self 0.032 n 29.4  RBX Worker B|Sched
+PROF coins_on_b incl 0.033 self 0.033 n 2.0  RBX Main|Layout Viewport
+PROF coins_on_b incl 0.033 self 0.002 n 8.4  RBX Worker A|TS::Reschedule
+PROF coins_on_b incl 0.033 self 0.030 n 3.9  RBX Worker F|task()
+PROF coins_on_b incl 0.032 self 0.004 n 6.5  RBX Worker B|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b incl 0.032 self 0.003 n 4.0  RBX Worker E|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b incl 0.032 self 0.016 n 4.4  RBX Worker B|Script_Client
+PROF coins_on_b incl 0.032 self 0.010 n 2.8  RBX Worker B|Thread (BG)
+PROF coins_on_b incl 0.032 self 0.025 n 0.8  RBX Worker B|RunService.Heartbeat
+PROF coins_on_b incl 0.032 self 0.032 n 1.0  RBX Main|HbaoRenderCompute
+PROF coins_on_b incl 0.031 self 0.030 n 0.8  RBX Worker B|updateFmod
+PROF coins_on_b incl 0.031 self 0.006 n 8.3  RBX Worker D|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b incl 0.031 self 0.031 n 7.0 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF coins_on_b incl 0.030 self 0.000 n 5.2  RBX Worker C|waitUntilEmpty
+PROF coins_on_b incl 0.030 self 0.001 n 4.2  RBX Worker H|TS::JobStep
+PROF coins_on_b incl 0.030 self 0.000 n 2.7  RBX Worker D|physicsSteppedTotal
+PROF coins_on_b incl 0.030 self 0.001 n 2.7  RBX Worker D|physicsStepped
+PROF coins_on_b incl 0.029 self 0.000 n 1.4  RBX Worker G|TS::ArbiterStep
+PROF coins_on_b incl 0.029 self 0.027 n 1.2  RBX Worker C|RunService.Heartbeat
+PROF coins_on_b incl 0.029 self 0.029 n 0.8  RBX Worker D|lightingUpdateChunkGlobal
+PROF coins_on_b incl 0.029 self 0.020 n 4.9  RBX Worker B|Script_SchedulerHostConfig.default
+PROF coins_on_b incl 0.029 self 0.001 n 0.3  RBX Worker E|gameStepped
+PROF coins_on_b incl 0.028 self 0.000 n 0.1  RBX Worker F|LightGridCPU::updateChunksAsyncTask
+PROF coins_on_b incl 0.028 self 0.006 n 0.5  RBX Worker F|deferredThreads
+PROF coins_on_b incl 0.028 self 0.002 n 0.1  RBX Worker F|updateLightingAsyncTask
+PROF coins_on_b incl 0.028 self 0.028 n 103.2  RBX Main|Process GuiEffect
+PROF coins_on_b incl 0.027 self 0.027 n 1.8  RBX Worker F|Apply Joint Transforms
+PROF coins_on_b incl 0.027 self 0.002 n 0.7  RBX Worker G|Thread (BG)
+PROF coins_on_b incl 0.027 self 0.024 n 22.6  RBX Worker D|Sched
+PROF coins_on_b incl 0.027 self 0.000 n 1.0  RBX Worker D|stepAnimation
+PROF coins_on_b incl 0.026 self 0.002 n 1.0  RBX Worker D|AnimatorParallelManager::stepAll
+PROF coins_on_b incl 0.026 self 0.003 n 3.7  RBX Worker F|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b incl 0.026 self 0.000 n 2.0  RBX Worker A|physicsSteppedTotal
+PROF coins_on_b incl 0.025 self 0.002 n 2.0  RBX Worker A|physicsStepped
+PROF coins_on_b incl 0.025 self 0.005 n 0.5  RBX Worker D|Script_Network
+PROF coins_on_b incl 0.025 self 0.025 n 0.8  RBX Worker A|CPUFreq
+PROF coins_on_b incl 0.025 self 0.024 n 2.0  RBX Main|UI
+PROF coins_on_b incl 0.024 self 0.024 n 22.1  RBX Worker E|Sched
+PROF coins_on_b incl 0.024 self 0.000 n 2.5  RBX Worker E|physicsSteppedTotal
+PROF coins_on_b incl 0.024 self 0.024 n 21.9  RBX Worker C|Sched
+PROF coins_on_b incl 0.024 self 0.001 n 2.5  RBX Worker E|physicsStepped
+PROF coins_on_b incl 0.024 self 0.010 n 2.2  RBX Worker A|Thread (BG)
+PROF coins_on_b incl 0.023 self 0.023 n 5.0  RBX Main|Sort
+PROF coins_on_b incl 0.023 self 0.003 n 3.3  RBX Worker A|Write Marshalled(NotOrderDependent;Game)
+PROF coins_on_b incl 0.023 self 0.008 n 1.4  RBX Worker A|heartbeatInternal
+PROF coins_on_b incl 0.023 self 0.023 n 0.2  RBX Worker B|MpDataUpdate
+PROF coins_on_b incl 0.023 self 0.016 n 4.0  RBX Main|lightingUploadChunk
+PROF coins_on_b incl 0.023 self 0.002 n 3.2  RBX Worker D|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b incl 0.022 self 0.000 n 0.2  RBX Worker F|gameStepped
+PROF coins_on_b incl 0.022 self 0.022 n 2.0  RBX Main|RenderSteppedInternal
+PROF coins_on_b incl 0.022 self 0.000 n 1.0  RBX Main|SceneUpdater::preparePerformUpdateCoordinateFrame
+PROF coins_on_b incl 0.022 self 0.000 n 0.1  RBX Worker F|Heartbeat(Heartbeat;Game)
+PROF coins_on_b incl 0.022 self 0.010 n 3.3  RBX Worker D|Script_Client
+PROF coins_on_b incl 0.022 self 0.000 n 0.1  RBX Worker F|Heartbeat
+PROF coins_on_b incl 0.022 self 0.022 n 2.0  RBX Main|Post-Layout Event Dispatch
+PROF coins_on_b incl 0.022 self 0.020 n 0.6  RBX Worker D|updateFmod
+PROF coins_on_b incl 0.022 self 0.008 n 1.2  RBX Worker C|heartbeatInternal
+PROF coins_on_b incl 0.021 self 0.000 n 1.1  RBX Worker C|Dispatch Data Senders
+PROF coins_on_b incl 0.021 self 0.000 n 2.5  RBX Worker B|waitUntilEmpty
+PROF coins_on_b incl 0.021 self 0.005 n 6.8  RBX Worker E|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b incl 0.021 self 0.021 n 0.6  RBX Worker F|lightingUpdateChunkGlobal
+PROF coins_on_b incl 0.021 self 0.000 n 0.9  RBX Worker H|TS::ArbiterStep
+PROF coins_on_b incl 0.021 self 0.002 n 0.8  RBX Worker B|delayedThreads
+PROF coins_on_b incl 0.020 self 0.009 n 2.9  RBX Worker C|Script_Client
+PROF coins_on_b incl 0.020 self 0.002 n 3.7  RBX Worker G|process
+PROF coins_on_b incl 0.020 self 0.020 n 1.0  RBX Main|updateEffectBoundings
+PROF coins_on_b incl 0.020 self 0.020 n 16.9  RBX Worker F|Sched
+PROF coins_on_b incl 0.020 self 0.002 n 8.2  RBX Worker B|TS::Reschedule
+PROF coins_on_b incl 0.020 self 0.020 n 1.0  RBX Main|renderHighlightIdPass
+PROF coins_on_b incl 0.020 self 0.020 n 1.1  RBX Worker C|Data Senders
+PROF coins_on_b incl 0.019 self 0.000 n 0.0  RBX IO|Thread (BG)
+PROF coins_on_b incl 0.019 self 0.019 n 0.0  RBX IO|IO::Request
+PROF coins_on_b incl 0.019 self 0.019 n 9.0  RBX Main|sortObjects
+PROF coins_on_b incl 0.019 self 0.013 n 1.0  RBX Main|Id_Decals
+PROF coins_on_b incl 0.019 self 0.019 n 30.3  RBX Worker A|Script_RobloxReactProfiling
+PROF coins_on_b incl 0.019 self 0.006 n 2.3  RBX Worker A|Write Marshalled
+PROF coins_on_b incl 0.019 self 0.004 n 1.0  RBX Main|Pass2d/SoftwareCursor
+PROF coins_on_b incl 0.019 self 0.003 n 3.4  RBX Worker G|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b incl 0.019 self 0.002 n 1.2  RBX Worker C|delayedThreads
+PROF coins_on_b incl 0.018 self 0.017 n 2.8  RBX Worker G|task()
+PROF coins_on_b incl 0.018 self 0.018 n 2.0  RBX Main|RunService.PreRender
+PROF coins_on_b incl 0.018 self 0.000 n 2.9  RBX Worker A|waitUntilEmpty
+PROF coins_on_b incl 0.018 self 0.018 n 11.8  RBX Worker B|Spawn (FG)
+PROF coins_on_b incl 0.018 self 0.018 n 10.6  RBX Worker D|Spawn (FG)
+PROF coins_on_b incl 0.018 self 0.005 n 0.8  RBX Worker B|heartbeatInternal
+PROF coins_on_b incl 0.018 self 0.018 n 0.5  RBX Worker F|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b incl 0.018 self 0.001 n 0.9  RBX Worker C|notifyMovingAssembliesAndPrimMovementCallbacks
+PROF coins_on_b incl 0.018 self 0.000 n 1.7  RBX Worker D|LuaGc(Default;Game)
+PROF coins_on_b incl 0.017 self 0.000 n 0.3  RBX Worker B|notifyMovingAssembliesAndPrimMovementCallbacks
+PROF coins_on_b incl 0.017 self 0.017 n 0.3  RBX Worker E|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b incl 0.017 self 0.017 n 1.0  RBX Worker C|updateMaxAudible
+PROF coins_on_b incl 0.017 self 0.000 n 2.0  RBX Worker F|physicsSteppedTotal
+PROF coins_on_b incl 0.017 self 0.017 n 0.8  RBX Worker A|sessionTracking_v2
+PROF coins_on_b incl 0.017 self 0.001 n 2.0  RBX Worker F|physicsStepped
+PROF coins_on_b incl 0.017 self 0.017 n 0.3  RBX Worker B|notifyVisuallyMovingPrimitives
+PROF coins_on_b incl 0.016 self 0.000 n 0.8  RBX Worker A|Allocate Bandwidth and Run Senders(Network_MegaOutgoing;Game)
+PROF coins_on_b incl 0.016 self 0.015 n 2.0  RBX Main|RunService.RenderStepped
+PROF coins_on_b incl 0.016 self 0.016 n 9.8  RBX Worker C|Spawn (FG)
+PROF coins_on_b incl 0.016 self 0.016 n 12.0  RBX Worker G|Sched
+PROF coins_on_b incl 0.016 self 0.015 n 0.4  RBX Main|UI Task Run
+PROF coins_on_b incl 0.016 self 0.002 n 0.8  RBX Worker A|Allocate Bandwidth and Run Senders
+PROF coins_on_b incl 0.016 self 0.000 n 0.7  RBX Worker B|stepAnimation
+PROF coins_on_b incl 0.016 self 0.002 n 0.7  RBX Worker B|AnimatorParallelManager::stepAll
+PROF coins_on_b incl 0.016 self 0.016 n 0.9  RBX Worker C|notifyVisuallyMovingPrimitives
+PROF coins_on_b incl 0.016 self 0.001 n 2.2  RBX Main|Text Shaping+Layout
+PROF coins_on_b incl 0.015 self 0.000 n 0.1  RBX Worker G|CullJob
+PROF coins_on_b incl 0.015 self 0.000 n 0.1  RBX Worker G|VisibleQuery
+PROF coins_on_b incl 0.015 self 0.003 n 0.4  RBX Worker B|Script_Network
+PROF coins_on_b incl 0.015 self 0.014 n 1.0  RBX Main|EphemeralCounter::send
+PROF coins_on_b incl 0.015 self 0.015 n 0.1  RBX Worker G|queryOcclusion
+PROF coins_on_b incl 0.015 self 0.015 n 8.7  RBX Worker E|Spawn (FG)
+PROF coins_on_b incl 0.015 self 0.013 n 0.1  RBX Main|upload
+PROF coins_on_b incl 0.015 self 0.015 n 11.8  RBX Worker A|Spawn (FG)
+PROF coins_on_b incl 0.015 self 0.013 n 1.0  RBX Main|CopyTexture::Skylight
+PROF coins_on_b incl 0.015 self 0.001 n 0.3  RBX Worker B|RunService.PostSimulation
+PROF coins_on_b incl 0.015 self 0.015 n 1.5  RBX Worker D|GC
+PROF coins_on_b incl 0.015 self 0.000 n 1.4  RBX Worker G|Simulation(Simulation;Game)
+PROF coins_on_b incl 0.015 self 0.000 n 1.9  RBX Worker K|Thread (FG)
+PROF coins_on_b incl 0.015 self 0.000 n 1.4  RBX Worker G|Simulation
+PROF coins_on_b incl 0.014 self 0.008 n 1.0  RBX Main|Script_ControlModule
+PROF coins_on_b incl 0.014 self 0.001 n 2.7  RBX Worker I|TS::JobStep
+PROF coins_on_b incl 0.014 self 0.006 n 2.2  RBX Main|Typesetter::shape
+PROF coins_on_b incl 0.014 self 0.014 n 0.3  RBX Worker D|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b incl 0.014 self 0.014 n 0.3  RBX Worker C|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b incl 0.014 self 0.001 n 0.2  RBX Worker A|RunService.PostSimulation
+PROF coins_on_b incl 0.014 self 0.007 n 2.3  RBX Worker E|Script_Client
+PROF coins_on_b incl 0.014 self 0.000 n 0.1  RBX Worker E|Sound(Default;Game)
+PROF coins_on_b incl 0.014 self 0.002 n 0.1  RBX Worker E|Sound
+PROF coins_on_b incl 0.014 self 0.000 n 0.2  RBX Worker D|notifyMovingAssembliesAndPrimMovementCallbacks
+PROF coins_on_b incl 0.013 self 0.000 n 1.5  RBX Worker A|LuaGc(Default;Game)
+PROF coins_on_b incl 0.013 self 0.000 n 0.1  RBX Worker G|LightGridCPU::updateChunksAsyncTask
+PROF coins_on_b incl 0.013 self 0.001 n 0.1  RBX Worker G|updateLightingAsyncTask
+PROF coins_on_b incl 0.013 self 0.000 n 0.9  RBX Worker H|Simulation(Simulation;Game)
+PROF coins_on_b incl 0.013 self 0.013 n 0.2  RBX Worker D|notifyVisuallyMovingPrimitives
+PROF coins_on_b incl 0.013 self 0.000 n 0.9  RBX Worker H|Simulation
+PROF coins_on_b incl 0.013 self 0.013 n 0.5 FMOD stream thread|FMOD::updateStreams
+PROF coins_on_b incl 0.013 self 0.000 n 0.3  RBX Worker B|Script_server
+PROF coins_on_b incl 0.013 self 0.013 n 9.2  RBX Worker H|Sched
+PROF coins_on_b incl 0.013 self 0.001 n 3.5  RBX Worker C|applyJointTransforms
+PROF coins_on_b incl 0.013 self 0.003 n 7.6  RBX Worker D|TS::Reschedule
+PROF coins_on_b incl 0.013 self 0.013 n 26.9  RBX Worker A|$newindex
+PROF coins_on_b incl 0.013 self 0.002 n 1.9  RBX Worker C|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b incl 0.012 self 0.000 n 0.1  RBX Worker E|notifyMovingAssembliesAndPrimMovementCallbacks
+PROF coins_on_b incl 0.012 self 0.004 n 0.3  RBX Worker B|LightGridCPU::updateChunksAsyncTask
+PROF coins_on_b incl 0.012 self 0.003 n 0.3  RBX Worker B|ECS LOOP
+PROF coins_on_b incl 0.012 self 0.001 n 0.2  RBX Worker D|RunService.PostSimulation
+PROF coins_on_b incl 0.012 self 0.012 n 2.0  RBX Main|horizontalBlur
+PROF coins_on_b incl 0.012 self 0.012 n 19.1  RBX Worker B|$newindex
+PROF coins_on_b incl 0.012 self 0.012 n 0.6  RBX Worker D|stepInstances
+PROF coins_on_b incl 0.012 self 0.000 n 1.0  RBX Worker C|stepAnimation
+PROF coins_on_b incl 0.012 self 0.012 n 0.1  RBX Worker E|notifyVisuallyMovingPrimitives
+PROF coins_on_b incl 0.012 self 0.005 n 1.7  RBX Worker F|Script_Client
+PROF coins_on_b incl 0.012 self 0.000 n 0.2  RBX Worker A|Script_server
+PROF coins_on_b incl 0.012 self 0.012 n 6.4  RBX Worker F|Spawn (FG)
+PROF coins_on_b incl 0.012 self 0.009 n 1.0  RBX Worker C|AnimatorParallelManager::stepAll
+PROF coins_on_b incl 0.012 self 0.012 n 0.6  RBX Worker G|LightGridCPU::updateChunkOccupancy
+PROF coins_on_b incl 0.012 self 0.010 n 0.3  RBX Worker D|RunService.Heartbeat
+PROF coins_on_b incl 0.012 self 0.001 n 1.1  RBX Worker K|TS::JobStep
+PROF coins_on_b incl 0.012 self 0.004 n 5.6  RBX Worker F|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF coins_on_b incl 0.011 self 0.004 n 2.0  RBX Main|depthCachePass
+PROF coins_on_b incl 0.011 self 0.002 n 0.7  RBX Worker H|Thread (BG)
+PROF coins_on_b incl 0.011 self 0.003 n 0.2  RBX Worker A|ECS LOOP
+PROF coins_on_b incl 0.011 self 0.000 n 0.2  RBX Worker A|notifyMovingAssembliesAndPrimMovementCallbacks
+PROF coins_on_b incl 0.011 self 0.011 n 10.0  RBX Main|Script_ParticleEditor
+PROF coins_on_b incl 0.011 self 0.002 n 3.3  RBX Worker H|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF coins_on_b incl 0.011 self 0.002 n 0.1  RBX Worker A|LightGridCPU::updateChunksAsyncTask
+PROF coins_on_b incl 0.011 self 0.000 n 1.0  RBX Worker C|Net PacketReceive(Network_ReceiveIncoming;Game)
+PROF coins_on_b incl 0.011 self 0.000 n 0.2  RBX Worker K|TS::ArbiterStep
+PROF coins_on_b incl 0.011 self 0.000 n 0.2  RBX Worker D|Script_server
+PROF coins_on_b incl 0.011 self 0.011 n 1.0  RBX Worker A|GC
+PROF coins_on_b incl 0.011 self 0.011 n 0.2  RBX Worker A|notifyVisuallyMovingPrimitives
+PROF coins_on_b incl 0.011 self 0.010 n 1.0  RBX Main|Script_SettingsHub
+PROF coins_on_b incl 0.011 self 0.001 n 7.0  RBX Worker E|TS::Reschedule
+PROF coins_on_b incl 0.011 self 0.010 n 6.8  RBX Worker I|Sched
+PROF coins_on_b incl 0.010 self 0.009 n 3.0  RBX Main|Script_CoreScripts/ExperienceChatMain
+PROF coins_on_b incl 0.010 self 0.008 n 3.0  RBX Worker D|$namecall
+PROF coins_on_b incl 0.010 self 0.002 n 0.3  RBX Worker D|heartbeatInternal
+PROF coins_on_b incl 0.010 self 0.000 n 0.6  RBX Worker I|TS::ArbiterStep
+PROF coins_on_b incl 0.010 self 0.003 n 0.2  RBX Worker D|ECS LOOP
+PROF coins_on_b incl 0.010 self 0.010 n 0.9  RBX Worker B|GC
+PROF coins_on_b incl 0.010 self 0.010 n 1.0  RBX Worker C|Net PacketReceive
+PROF coins_on_b incl 0.010 self 0.008 n 3.9  RBX Worker B|$namecall
+PROF coins_on_b incl 0.010 self 0.010 n 6.0  RBX Main|acquireFramebuffer
+PROF coins_on_b incl 0.010 self 0.010 n 0.3  RBX Worker G|lightingUpdateChunkGlobal
+PROF coins_on_b incl 0.010 self 0.000 n 1.1  RBX Worker E|waitUntilEmpty
+PROF coins_on_b incl 0.010 self 0.009 n 1.0  RBX Main|UITextureRenderer::compositeUITextures
+PROF coins_on_b incl 0.010 self 0.000 n 0.5  RBX Worker B|Allocate Bandwidth and Run Senders(Network_MegaOutgoing;Game)
+PROF coins_on_b incl 0.010 self 0.010 n 0.2  RBX Worker B|ThreadLoop
+PROF coins_on_b incl 0.010 self 0.003 n 1.3  RBX Worker A|workspaceOnHeartbeat
+PROF coins_on_b incl 0.010 self 0.004 n 5.6  RBX Worker C|parallelFor
+PROF coins_on_b incl 0.010 self 0.010 n 15.0  RBX Worker B|Script_RobloxReactProfiling
+PROF coins_on_b incl 0.010 self 0.001 n 0.3  RBX Worker D|delayedThreads
+PROF coins_on_b incl 0.010 self 0.001 n 1.0  RBX Main|Glow
+PROF coins_on_b incl 0.010 self 0.000 n 1.1  RBX Worker L|Thread (FG)
+PROF coins_on_b incl 0.010 self 0.001 n 5.8  RBX Worker C|TS::Reschedule
+PROF coins_on_b incl 0.010 self 0.001 n 0.5  RBX Worker B|Allocate Bandwidth and Run Senders
+PROF coins_on_b incl 0.010 self 0.001 n 1.0  RBX Main|SunRays
+PROF coins_on_b incl 0.009 self 0.003 n 1.2  RBX Worker C|workspaceOnHeartbeat
+PROF coins_on_b incl 0.009 self 0.002 n 3.0  RBX Worker H|process
+PROF coins_on_b incl 0.009 self 0.001 n 0.0  RBX Worker A|updateLightingAsyncTask
+PROF coins_on_b frames 240 mean 5.23 median 5.08 p90 6.04 p99 7.23 max 7.73
+PROF coins_on_b DONE true nil

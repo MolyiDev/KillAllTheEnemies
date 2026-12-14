@@ -1,9 +1,9 @@
--- Three head tags with fixed figures, for rur to render beside the designer's Player Head Tag render
--- (Assets/ui/UIMatt/renders/13_Player_Head_Tag.png, the same renderer and background), at his places and size:
+-- Three head tags with fixed figures, for rur, side by side at their size in px:
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/HeadTag.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 --dir <out>
--- Moment: Rest, Arrive (each dealt in, counting up), LevelUp, Trophy, Death, Vip (the middle one buys it), Sweep (the
--- light at rest); each plays MOMENT_AT seconds in, on every tag.
+-- Moment: Rest, Arrive (each dealt in, counting up), LevelUp, Kills (a run's kills added), Wave (a new best wave), Vip
+-- (the middle one buys it), Sweep (the light at rest), Title (each puts on another title), TitleOff (the first takes
+-- its title off); each plays MOMENT_AT seconds in, on every tag.
 -- In the game each is drawn in a BillboardGui, scaled to it. The group-owned images 403 offline, so they are swapped
 -- for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local RunService = game:GetService("RunService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Tag = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.HeadTagController.Tag)
 
 local source = vide.source
@@ -38,14 +39,28 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
--- His three tags' corners, and their figures.
+-- The gloss faces' baked atlas pages.
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
+
+-- The three tags' middles, and their figures.
 local TAGS = {
-	{ At = Vector2.new(156, 296), Name = "Renkamens", Level = 9, Trophies = 21, Deaths = 7 },
-	{ At = Vector2.new(736, 296), Name = "TurboTaco", Level = 24, Trophies = 88, Deaths = 31 },
-	{ At = Vector2.new(1316, 296), Name = "NitroNana", Level = 57, Trophies = 240, Deaths = 64 },
+	{ At = Vector2.new(330, 400), Name = "Renkamens", Level = 9, Kills = 2140, BestWave = 23, Title = 2, Next = 16 },
+	{ At = Vector2.new(960, 400), Name = "TurboTaco", Level = 24, Kills = 48210, BestWave = 61, Title = 35, Next = 31 },
+	{
+		At = Vector2.new(1590, 400),
+		Name = "NitroNana",
+		Level = 57,
+		Kills = 1250400,
+		BestWave = 152,
+		Title = 36,
+		Next = 0,
+	},
 }
 
 local function swapImages(root: Instance)
@@ -65,26 +80,33 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Arrive", "LevelUp", "Trophy", "Death", "Vip", "Sweep" },
+		Moment = { "Rest", "Arrive", "LevelUp", "Kills", "Wave", "Vip", "Sweep", "Title", "TitleOff" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
-		local room = (Tag.BOX.X - 448) / 2
+		local clock = source(0)
+		local clockStart = os.clock()
+		local ticking = RunService.Heartbeat:Connect(function()
+			clock(os.clock() - clockStart)
+		end)
+		local live = source(true)
 		local tags = {}
 		local frames = {}
 		for index, spec in TAGS do
 			local public = source({
 				Level = spec.Level,
 				ClassId = 1,
-				Trophies = spec.Trophies,
-				Deaths = spec.Deaths,
+				Kills = spec.Kills,
+				BestWave = spec.BestWave,
 				Gems = 0,
+				Title = spec.Title,
 			})
 			local isVip = source(index == 1)
-			local tag = Tag.Build(spec.Name, public, isVip)
+			local tag = Tag.Build(spec.Name, public, isVip, clock, live)
 			tags[index] = { Tag = tag, Public = public, IsVip = isVip }
 			frames[index] = create("Frame")({
-				Position = UDim2.fromOffset(spec.At.X - room, spec.At.Y - room),
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(spec.At.X, spec.At.Y),
 				Size = UDim2.fromOffset(Tag.BOX.X, Tag.BOX.Y),
 				BackgroundTransparency = 1,
 				tag.Frame,
@@ -117,11 +139,11 @@ return {
 			LevelUp = function()
 				change("Level", 1)
 			end,
-			Trophy = function()
-				change("Trophies", 1)
+			Kills = function()
+				change("Kills", 1340)
 			end,
-			Death = function()
-				change("Deaths", 1)
+			Wave = function()
+				change("BestWave", 4)
 			end,
 			Vip = function()
 				tags[2].IsVip(true)
@@ -130,6 +152,18 @@ return {
 				for _, entry in tags do
 					entry.Tag.Sweep()
 				end
+			end,
+			Title = function()
+				for index, entry in tags do
+					local figures = table.clone(entry.Public())
+					figures.Title = TAGS[index].Next
+					entry.Public(figures)
+				end
+			end,
+			TitleOff = function()
+				local figures = table.clone(tags[1].Public())
+				figures.Title = 0
+				tags[1].Public(figures)
 			end,
 		}
 		local step = steps[moment]
@@ -144,6 +178,9 @@ return {
 		end)
 
 		swapImages(root)
+		root.Destroying:Connect(function()
+			ticking:Disconnect()
+		end)
 		return root
 	end,
 }

@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 
@@ -34,29 +35,6 @@ local Fire = table.freeze({
 	Deep = Color3.fromRGB(222, 62, 14),
 	Cool = Color3.fromRGB(92, 26, 10),
 })
--- The house fire (the Fireball's and the Electric Guitar's, Assets/effects/fireball): square fire pixels born white-hot,
--- through yellow and orange to a deep red while still solid, with an unlit dark twin on the same flight (VFX.md 68).
-local Flame = table.freeze({
-	Hot = Color3.fromRGB(255, 248, 215),
-	Yellow = Color3.fromRGB(255, 210, 66),
-	Amber = Color3.fromRGB(255, 166, 38),
-	Orange = Color3.fromRGB(246, 118, 24),
-	Red = Color3.fromRGB(216, 72, 22),
-	Deep = Color3.fromRGB(156, 38, 24),
-	Ember = Color3.fromRGB(92, 24, 22),
-	Soot = Color3.fromRGB(84, 70, 64),
-	SootPale = Color3.fromRGB(138, 128, 122),
-})
-local FIRE_RAMP = ColorSequence.new({
-	ColorSequenceKeypoint.new(0, Flame.Hot),
-	ColorSequenceKeypoint.new(0.06, Flame.Yellow),
-	ColorSequenceKeypoint.new(0.2, Flame.Amber),
-	ColorSequenceKeypoint.new(0.45, Flame.Orange),
-	ColorSequenceKeypoint.new(0.75, Flame.Red),
-	ColorSequenceKeypoint.new(1, Flame.Deep),
-})
--- A shape that is half light (the kits' SHAPE_EMISSION): fire with a body, not a glow.
-local SHAPE_EMISSION = 0.5
 local GOLD = Color3.fromRGB(255, 190, 60)
 local Power = table.freeze({
 	Pale = Color3.fromRGB(214, 250, 255),
@@ -75,7 +53,8 @@ local Smoke = table.freeze({
 })
 
 local Tune = table.freeze({
-	-- The blaze round its shield as it falls: puffs this big, this many a second.
+	-- The blaze round its shield as it falls: fire pixels this big, this many a second (its dark twin half as many).
+	BLAZE_SIZE = 3.2,
 	BLAZE_RATE = 70,
 	-- Embers off it while hot, at most this many a second (times its heat), and steam off its vents.
 	EMBER_RATE = 14,
@@ -152,6 +131,8 @@ local folder: Folder? = nil
 local particles = scaledEmitters.New()
 local clock = 0
 local lastStepAt = -1
+-- A scene that plays while the match is held runs these on real time (RunFree).
+local isFree = false
 -- Glints by rarity colour, made once each (an emitter's Color repaints what it already threw).
 local glintsByColor: { [string]: ParticleEmitter } = {}
 local freeOrbs: { TOrb } = {}
@@ -182,30 +163,13 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	emitter.Enabled = false
 	emitter.Rotation = NumberRange.new(0)
 	emitter.SpreadAngle = Vector2.new(180, 180)
-	-- The puff is four puffs on a 2x2 sheet (the kits' FLIPBOOK_GRID2X2): unset, every particle drew all four.
-	if texture == Sprites.PUFF then
-		emitter.FlipbookLayout = Enum.ParticleFlipbookLayout.Grid2x2
-		emitter.FlipbookMode = Enum.ParticleFlipbookMode.Loop
-		emitter.FlipbookFramerate = NumberRange.new(0)
-		emitter.FlipbookStartRandom = true
-	end
+	if texture == Sprites.PUFF then houseFire.Sheet(emitter) end
 	scaledEmitters.Add(particles, emitter)
 	emitter.Parent = parent
 	return emitter
 end
 
--- A size over a particle's life, each key (time, size, envelope): a little apart in their sizes, so the fire is not
--- a grid of one pixel.
-local function sized(points: { { number } }): NumberSequence
-	local keys = table.create(#points)
-	for i, point in points do
-		keys[i] = NumberSequenceKeypoint.new(point[1], point[2], point[3] or 0)
-	end
-	return NumberSequence.new(keys)
-end
-
--- Tongues of the house fire on `parent`: fire pixels `size` big rising off it and cooling as they shrink away, and their
--- unlit dark twin on the same flight, a little smaller and shorter lived. (the fire, its shade)
+-- Tongues of the house fire on `parent` and their unlit dark twin. (the fire, its shade)
 local function fireOf(
 	name: string,
 	parent: Instance,
@@ -214,60 +178,14 @@ local function fireOf(
 	speed: NumberRange,
 	spread: number
 ): (ParticleEmitter, ParticleEmitter)
-	local fire = newEmitter(name, Sprites.BLOCK, parent)
-	fire.EmissionDirection = Enum.NormalId.Top
-	fire.SpreadAngle = Vector2.new(spread, spread)
-	fire.Lifetime = life
-	fire.Speed = speed
-	fire.Drag = 2
-	fire.Acceleration = Vector3.new(0, 8, 0)
-	fire.Size = sized({
-		{ 0, size * 0.55, size * 0.15 },
-		{ 0.25, size, size * 0.2 },
-		{ 0.7, size * 0.7, size * 0.15 },
-		{ 1, 0 },
-	})
-	fire.Transparency = NumberSequence.new(0)
-	fire.Color = FIRE_RAMP
-	fire.LightEmission = SHAPE_EMISSION
-	fire.Brightness = 1.5
-	local shade = newEmitter(name .. "Shade", Sprites.BLOCK, parent)
-	shade.EmissionDirection = Enum.NormalId.Top
-	shade.SpreadAngle = Vector2.new(spread + 2, spread + 2)
-	shade.Lifetime = NumberRange.new(life.Min * 0.9, life.Max * 0.9)
-	shade.Speed = NumberRange.new(speed.Min * 0.9, speed.Max * 0.9)
-	shade.Drag = 2
-	shade.Acceleration = Vector3.new(0, 8, 0)
-	shade.Size = sized({
-		{ 0, size * 0.45, size * 0.12 },
-		{ 0.25, size * 0.8, size * 0.15 },
-		{ 0.7, size * 0.55, size * 0.1 },
-		{ 1, 0 },
-	})
-	shade.Transparency = numbers({ 0, 0, 0.85, 0, 1, 0.5 })
-	shade.Color = colors(Flame.Deep, Flame.Ember)
-	shade.LightEmission = 0
-	shade.Brightness = 1
-	shade.ZOffset = -0.05
-	return fire, shade
+	local fire: houseFire.TFire = { Size = size, Life = life, Speed = speed, Spread = spread }
+	return houseFire.Tongue(newEmitter(name, Sprites.BLOCK, parent), fire),
+		houseFire.Shade(newEmitter(name .. "Shade", Sprites.BLOCK, parent), fire)
 end
 
--- Soot over fire on `parent`: paint, not light, a warm dark grey (never black: a black cloud reads as a hole).
+-- Soot over fire on `parent`.
 local function sootOf(name: string, parent: Instance, size: number): ParticleEmitter
-	local soot = newEmitter(name, Sprites.PUFF, parent)
-	soot.EmissionDirection = Enum.NormalId.Top
-	soot.SpreadAngle = Vector2.new(20, 20)
-	soot.Lifetime = NumberRange.new(0.8, 1.2)
-	soot.Speed = NumberRange.new(5, 8)
-	soot.Drag = 1.5
-	soot.Acceleration = Vector3.new(0, 4, 0)
-	soot.Size = numbers({ 0, size * 0.35, 0.35, size * 0.8, 1, size * 1.15 })
-	soot.Transparency = numbers({ 0, 0.45, 0.5, 0.65, 1, 1 })
-	soot.RotSpeed = NumberRange.new(-40, 40)
-	soot.Color = colors(Flame.Soot, Flame.SootPale)
-	soot.LightEmission = 0.05
-	soot.ZOffset = -0.6
-	return soot
+	return houseFire.Soot(newEmitter(name, Sprites.PUFF, parent), size)
 end
 
 local function newPart(name: string, size: Vector3): Part
@@ -502,25 +420,28 @@ end
 
 -- ============================== What runs on it
 
--- The blaze round its shield (on while it falls), its embers and its vents' steam (driven by its heat).
+-- The blaze off its shield (on while it falls or climbs), its embers and its vents' steam (driven by its heat).
 function upgradePodFx.NewRunner(): TRunner
 	local part = newPart("UpgradePodRunner", Vector3.new(8, 1, 8))
 	local emitters: { [string]: ParticleEmitter } = {}
 
-	-- Flame petals round the shield: big fire puffs peeling off backwards, white-hot at its nose.
-	local blaze = newEmitter("Blaze", Sprites.PUFF, part)
+	-- The house fire peeling off the shield backwards (its frame's Top is the way back up its fall) and its dark twin:
+	-- big fire pixels born over the whole shield, white-hot only at their birth (white stacked over the shield burned it
+	-- white), cooling to deep red as they fall behind.
+	local blazeFire: houseFire.TFire = {
+		Size = Tune.BLAZE_SIZE,
+		Life = NumberRange.new(0.2, 0.34),
+		Speed = NumberRange.new(5, 14),
+		Spread = 55,
+		Rise = 0,
+		Drag = 3,
+	}
+	local blaze = houseFire.Tongue(newEmitter("Blaze", Sprites.BLOCK, part), blazeFire)
 	blaze.Shape = Enum.ParticleEmitterShape.Box
-	blaze.Lifetime = NumberRange.new(0.14, 0.26)
-	blaze.Speed = NumberRange.new(2, 8)
-	blaze.Size = numbers({ 0, 4.5, 0.35, 6.5, 1, 3 })
-	blaze.Transparency = numbers({ 0, 0.05, 0.6, 0.2, 1, 1 })
-	blaze.Rotation = NumberRange.new(0, 360)
-	blaze.RotSpeed = NumberRange.new(-120, 120)
-	-- Pale only at its birth: a white puff stacked additively burned the whole shield white.
-	blaze.Color = colors(Fire.Pale, Fire.Hue, Fire.Deep, Fire.Cool)
-	blaze.LightEmission = 0.6
-	blaze.Brightness = 1.3
 	emitters.Blaze = blaze
+	local blazeShade = houseFire.Shade(newEmitter("BlazeShade", Sprites.BLOCK, part), blazeFire)
+	blazeShade.Shape = Enum.ParticleEmitterShape.Box
+	emitters.BlazeShade = blazeShade
 
 	-- Embers drifting up off it while it is hot.
 	local embers = newEmitter("Embers", Sprites.BLOCK, part)
@@ -602,6 +523,8 @@ function upgradePodFx.Run(runner: TRunner, frame: CFrame, isBlazing: boolean, he
 	if emitters.Blaze.Rate ~= blaze then
 		emitters.Blaze.Rate = blaze
 		emitters.Blaze.Enabled = blaze > 0
+		emitters.BlazeShade.Rate = blaze // 2
+		emitters.BlazeShade.Enabled = blaze > 0
 	end
 	if emitters.Embers.Rate ~= embers then
 		emitters.Embers.Rate = embers
@@ -851,8 +774,15 @@ end
 
 -- ============================== The frame
 
+-- While `isOn`, every Step runs at full speed whatever scale it is handed: a scene that plays with the match held (the
+-- drop pods' arrival and lift-off) still has its fire and dust, though another system steps this at the held scale.
+function upgradePodFx.RunFree(isOn: boolean)
+	isFree = isOn
+end
+
 -- Once a frame, at `scale` (the match's clock): its own clock and its particles.
 function upgradePodFx.Step(scale: number)
+	if isFree then scale = 1 end
 	local now = os.clock()
 	if lastStepAt < 0 then lastStepAt = now end
 	local dt = math.min(now - lastStepAt, 1 / 20) * scale

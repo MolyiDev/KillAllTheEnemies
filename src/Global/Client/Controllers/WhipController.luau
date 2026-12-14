@@ -31,6 +31,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local WhipTune = WhipCore.Tune
@@ -537,8 +538,8 @@ WhipController.OnStart = function()
 	ViewmodelController.Posers.Whip = pose
 	ViewmodelController.Benders.Whip = bend
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("WhipController1", render))
+	RunService.PreSimulation:Connect(frameLabel("WhipController2", animate))
 end
 
 return Ignis.Register(WhipController)

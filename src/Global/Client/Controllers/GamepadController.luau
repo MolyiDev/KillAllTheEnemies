@@ -20,6 +20,7 @@ local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local Pad = require(script.Parent.Parent.UI.Pad)
 local PadMarker = require(script.Parent.Parent.UI.PadMarker)
 local Scrollbar = require(script.Parent.Parent.UI.Scrollbar)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -1012,13 +1013,13 @@ GamepadController.OnStart = function()
 	-- Picking up the pad puts the selection back where it is wanted; putting it down takes it away.
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyFocus)
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(placeStickers)
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(frameLabel("GamepadController1", function()
 		if #stickers == 0 then return end
 		local now = os.clock()
 		if now < stickerPollAt then return end
 		stickerPollAt = now + Sticker.POLL_SECONDS
 		placeStickers()
-	end)
+	end))
 
 	UserInputService.InputBegan:Connect(function(input: InputObject)
 		-- Every worn picture answers its button's press, whatever the press does (a tab turned, a window shut).
@@ -1046,7 +1047,7 @@ GamepadController.OnStart = function()
 		if not list then return end
 		task.defer(scrollToSelection, selected, list, list.CanvasPosition.Y / Scrollbar.Units(list))
 	end)
-	RunService.PreRender:Connect(stepStick)
+	RunService.PreRender:Connect(frameLabel("GamepadController2", stepStick))
 end
 
 return Ignis.Register(GamepadController)

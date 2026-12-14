@@ -32,6 +32,16 @@ export type TEnemyModel = Model & {
 --   Brood   hauls itself up out of reach on a web line and hangs there while Count bodies of Summons lie round the
 --           arena; any still standing after ShieldSeconds hatch Hatch bodies of HatchType each, then it drops back down
 --           onto its belly in a circle of Radius.
+-- A crowd body's own besides:
+--   Pounce  (a crowd body's) leaps from where it stands onto the circle of Radius round where its target stood, landing
+--           as the wind-up ends: the flight is carried by the server from LeaveShare of Delay on (EnemyMovementService).
+--           A flier's dives from the air onto it and lies there StunSeconds.
+--   Charge  (a crowd body's) runs down its warning's line (Radius long at most, cut short by a wall) at Speed once its
+--           Delay is up, throwing whoever in the line it runs into and shoving the crowd out of its lane, then skids
+--           and stands HoldSeconds with its back turned (EnemyMovementService).
+--   Wrap    never started by its target: standing near the graves of fallen bodies of Raises (within Range of it), it
+--           stops and winds them back up for Delay, and up to Count of them rise again, paying nothing
+--           (EnemyAttacksService). Killed before the end, none rise.
 export type TEnemyAttackKind =
 	"Melee"
 	| "Explode"
@@ -42,6 +52,7 @@ export type TEnemyAttackKind =
 	| "Summon"
 	| "Pounce"
 	| "Brood"
+	| "Wrap"
 
 -- Where a boss's close attack reaches round its body; it is taken only on a target it would catch (BossService).
 --   Front   whoever is in the front arc (BossesCore's arcs), its head turned onto them.
@@ -79,7 +90,7 @@ export type TEnemyAttack = {
 	AnimationName: string?,
 
 	-- A boss's (BossService), each nil for none:
-	-- Where its target must stand, and how far at least (flat studs).
+	-- Where its target must stand, and how far at least (flat studs). MinRange holds for a crowd body's too.
 	Facing: TEnemyAttackFacing?,
 	MinRange: number?,
 	-- Taken only while the boss's health share is under / over these.
@@ -129,6 +140,41 @@ export type TEnemyAttack = {
 	HatchType: number?,
 	-- Brood: the webs it throws at the players while it hangs; nil for none.
 	Web: TEnemyWeb?,
+	-- A crowd body's Pounce: the share of Delay it is still on its feet before it leaves the floor (its clip's take-off
+	-- over its blow).
+	LeaveShare: number?,
+	-- Wrap: the types whose fallen bodies it winds back up (EEnemiesIds values).
+	Raises: { number }?,
+	-- A flier's Pounce (TEnemy.Flight): seconds it lies stunned on the floor where it slammed down, before it flies up.
+	StunSeconds: number?,
+	-- Whoever its warning catches is thrown up at this many studs a second, and out from its middle at half that.
+	KnockUp: number?,
+	-- A crowd body's Charge: seconds it stands where its skid left it after the run, facing the way it ran, its back
+	-- to whoever it missed.
+	HoldSeconds: number?,
+	-- What flies from its caster onto its warning, drawn by the client (EnemiesController, mummyFx): "Orb", a cursed
+	-- orb from a staff. It leaves at ThrowShare of Delay, when its clip's blow (ClipImpact) lands, and lands at Delay.
+	Thrown: "Orb"?,
+	ThrowShare: number?,
+}
+
+-- A crowd body that flies (TEnemy.Flight): it walks the ground's paths with its feet this high over the floor, every
+-- body a little higher or lower by its id (Spread), climbs back up at Climb studs a second after a landing, rises Rear
+-- studs more as it winds up its Pounce (diving from there onto its warning), and circles its target at Orbit studs
+-- rather than hovering over them.
+export type TEnemyFlight = {
+	Height: number,
+	Spread: number,
+	Climb: number,
+	Rear: number,
+	Orbit: number,
+}
+
+-- A crowd body that keeps its distance (TEnemy.StandOff): it comes no nearer its target than Hold flat studs when
+-- nothing is in the way, and walks back from one nearer than Back.
+export type TEnemyStandOff = {
+	Hold: number,
+	Back: number,
 }
 
 -- What a Brood throws from its line: one web at one standing player in turn, every Every seconds from First after its
@@ -171,6 +217,10 @@ export type TEnemy = {
 	-- Rig under ReplicatedStorage.Models.Enemies. A name rather than the instance, so the data loads before the
 	-- model has been put in the place (EnemiesCore.GetModel resolves it).
 	ModelName: string,
+	-- The type's looks (PlanEnemies.md 2): rigs under the same folder, one drawn for each body by its instance id (id mod
+	-- the count, so every player sees the same one and nothing more is sent). ModelName is the first, and what is
+	-- measured (aim, view) and shown in the Index. nil: ModelName alone.
+	Looks: { string }?,
 
 	-- The collision box the movement update is tuned against. The aim point is measured off the rig instead
 	-- (EnemiesCore.AimShape), because a hand-typed box drifts from the model it describes.
@@ -185,6 +235,18 @@ export type TEnemy = {
 	Attacks: { TEnemyAttack },
 	-- Seconds a surviving hit holds the next attack off. nil only cancels the pending one; a boss is never staggered.
 	HitStunTime: number?,
+	-- Never staggered, shoved, carried or thrown, as a boss is not (the Stone Colossus): every blow only takes health.
+	IsUnstoppable: boolean?,
+	-- The share of a blow it takes when it comes from in front of it (EnemiesCore.FRONT_GUARD_COS): a shield held out
+	-- ahead (the Sarcophagus Guard). nil: all of it from everywhere.
+	FrontGuard: number?,
+	-- It flies (the Falcon Diver): its Position is in the air, so shots, aim and drawing all find it there.
+	Flight: TEnemyFlight?,
+	-- It keeps its distance (the Cursed Priest, the Embalmer).
+	StandOff: TEnemyStandOff?,
+	-- It climbs out of the floor as it arrives: its set's Spawn clip plays and it stands this long, unstaggered,
+	-- before it walks or attacks (EnemiesService.Spawn). nil: it drops in.
+	RiseSeconds: number?,
 
 	-- Rounds (RoundCore): first round it can appear in and how often it is drawn against the others. A boss is never
 	-- drawn: RoundCore adds it to every BOSS_EVERY-th round.

@@ -33,6 +33,8 @@ local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 local Types = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 
 local ServerNetworkSettings = NetworkMeta.Server.Settings
 local ClientNetworkSettings = NetworkMeta.Client.Settings
@@ -146,6 +148,12 @@ local function toggleRows(): { Types.TToggleRow }
 		toggleRow(ESettings.IsCameraShakeReduced, 2, "REDUCE CAMERA SHAKE", "No camera shake; weapon kick stays"),
 		toggleRow(ESettings.ShouldShowDamageNumbers, 3, "DAMAGE NUMBERS", "Show the damage each hit deals"),
 		toggleRow(ESettings.ShouldShowDebugInfo, 3, "DEBUG INFO", "FPS, ping, enemies and more in the corner"),
+		toggleRow(
+			ESettings.ShouldShowRewardFlights,
+			3,
+			"REWARD FLIGHTS",
+			"Coins and Gems flying to you; you get them anyway"
+		),
 	}
 	if game.PlaceId ~= EPlaceIds.Game then
 		table.insert(
@@ -316,6 +324,8 @@ local function applyToggle(row: Types.TToggleRow)
 		TouchFireController.IsDragToAim = row.IsOn()
 	elseif row.Id == ESettings.ShouldShowHeadTags then
 		SettingsController.ShouldShowHeadTags = row.IsOn()
+	elseif row.Id == ESettings.ShouldShowRewardFlights then
+		rewardFlights.IsShown = row.IsOn()
 	end
 end
 
@@ -630,7 +640,7 @@ SettingsController.OnStart = function()
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
 	-- The pad's held step repeats on real time.
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("SettingsController", function()
 		local now = os.clock()
 		stepNudge(now)
 		local wait = listening
@@ -640,7 +650,7 @@ SettingsController.OnStart = function()
 		if wait.Platform == EKeybindsPlatform.Gamepad and now - wait.StartedAt > Tune.PAD_LISTEN_SECONDS then
 			stopListening()
 		end
-	end)
+	end))
 
 	-- On a pad the selection comes onto the first row and walks whole rows, B shuts the screen (or the confirm over it
 	-- first), left and right move the row's control, A flips a switch and Y sends the row home.
@@ -730,7 +740,8 @@ ServerNetworkSettings.Sync.On(
 		isDragFire: boolean,
 		shouldShowDamage: boolean,
 		shouldShowDebug: boolean,
-		shouldShowHeadTags: boolean
+		shouldShowHeadTags: boolean,
+		shouldShowRewardFlights: boolean
 	)
 		local volumes = { music, effects, menu }
 		local toggles = {
@@ -739,6 +750,7 @@ ServerNetworkSettings.Sync.On(
 			[ESettings.ShouldShowDamageNumbers] = shouldShowDamage,
 			[ESettings.ShouldShowDebugInfo] = shouldShowDebug,
 			[ESettings.ShouldShowHeadTags] = shouldShowHeadTags,
+			[ESettings.ShouldShowRewardFlights] = shouldShowRewardFlights,
 		}
 		vide.batch(function()
 			for index, row in state.Volumes do

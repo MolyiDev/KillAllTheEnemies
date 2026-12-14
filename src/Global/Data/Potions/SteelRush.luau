@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.SteelRush,
 	Name = "Steel Rush",
 	Enabled = true,
-	Energies = { EEnemiesIds.Fast, EEnemiesIds.Heavy },
+	Energies = { EEnemiesIds.Fast, EEnemiesIds.SarcophagusGuard },
 	Description = "Cold and quick. Run faster while your skin turns to plate.",
 }
 

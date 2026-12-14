@@ -53,8 +53,8 @@ end
 -- cam*: camera world position (cone origin). look*: unit camera forward. thresholdSq: cos^2(FOV/2), negative to
 -- skip the cone. apexShiftPerRadius: 1 / sin(FOV/2) (AOIService's isInView has the why). sentAt: the clock each id
 -- was last sent to this player at, and sentQ their baseline (CreateBaseline), both read and written here; everyTick:
--- the bodies sent every tick whatever their distance (bosses). Returns nil when nothing passes, so the caller never
--- fires an empty packet.
+-- the bodies sent every tick wherever they are, in view or not (bosses, and treasure bodies, whose edge mark points at
+-- them behind the camera). Returns nil when nothing passes, so the caller never fires an empty packet.
 function EnemyPacker.PackFiltered(
 	instanceIds: { number },
 	positions: { vector },
@@ -95,20 +95,23 @@ function EnemyPacker.PackFiltered(
 		local vy = pos.y + view.x - camY
 		local vz = pos.z - camZ
 		local distSq = vx * vx + vy * vy + vz * vz
-		if distSq > renderDistanceSq then continue end
-		if not noFrustum and distSq >= radius * radius then
-			local shift = radius * apexShiftPerRadius
-			vx += lookX * shift
-			vy += lookY * shift
-			vz += lookZ * shift
-			local dot = vx * lookX + vy * lookY + vz * lookZ
-			if dot <= 0 then continue end
-			if dot * dot <= thresholdSq * (vx * vx + vy * vy + vz * vz) then continue end
+		local isEveryTick = everyTick[i]
+		if not isEveryTick then
+			if distSq > renderDistanceSq then continue end
+			if not noFrustum and distSq >= radius * radius then
+				local shift = radius * apexShiftPerRadius
+				vx += lookX * shift
+				vy += lookY * shift
+				vz += lookZ * shift
+				local dot = vx * lookX + vy * lookY + vz * lookZ
+				if dot <= 0 then continue end
+				if dot * dot <= thresholdSq * (vx * vx + vy * vy + vz * vz) then continue end
+			end
 		end
 
 		local id = instanceIds[i]
 		local lastSent = sentAt[id]
-		if lastSent and distSq > NEAR_SEND_DISTANCE_SQ and not everyTick[i] then
+		if lastSent and not isEveryTick and distSq > NEAR_SEND_DISTANCE_SQ then
 			local interval = if distSq > FAR_SEND_DISTANCE_SQ then FAR_SEND_INTERVAL else MID_SEND_INTERVAL
 			if now - lastSent < interval then continue end
 		end

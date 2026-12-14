@@ -1,7 +1,6 @@
 -- The debug readout's numbers (UI/DebugInfoUI), in both places, up while the settings' DEBUG INFO is on: FPS, ping,
--- the body's speed, tracers and particles here, and whatever a place counts of its own (Track). Sampled a few times a
+-- the body's speed, shots in flight and particles here, and whatever a place counts of its own (Track). Sampled a few times a
 -- second while it is up and not at all while it is down; a value that shows the same is not written again.
-local GuiService = game:GetService("GuiService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -10,13 +9,18 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
+local boltFx = require(script.Parent.Parent.Utils.boltFx)
+local fireballFx = require(script.Parent.Parent.Utils.fireballFx)
+local flareFx = require(script.Parent.Parent.Utils.flareFx)
 local fxBudget = require(script.Parent.Parent.Utils.fxBudget)
+local gunFx = require(script.Parent.Parent.Utils.gunFx)
 local tracers = require(script.Parent.Parent.Utils.tracers)
 local DebugInfoUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DebugInfoUI)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local source = vide.source
@@ -33,8 +37,10 @@ local Tune = table.freeze({
 	OKAY_PING_MS = 250,
 	-- Under every other gui, the floating numbers (-3) included: anything else drawn there covers it.
 	DISPLAY_ORDER = -4,
-	-- Design px the column keeps over a phone's jump button.
-	JUMP_GAP = 10,
+	-- Design px the column keeps left of a phone's jump button.
+	JUMP_GAP = 16,
+	-- While it is up, a line of counts it does not draw goes to the output this often (logCounts).
+	LOG_SECONDS = 5,
 })
 local BAD = Color3.fromRGB(230, 60, 72)
 
@@ -92,7 +98,7 @@ local state: DebugInfoUI.TDebugInfoState = {
 	Now = source(UiClock.Now()),
 	IsShown = source(false),
 	ToggledAt = source(-math.huge),
-	Lift = source(0),
+	Beside = source(0),
 	Clear = source(0),
 	Lines = lines,
 }
@@ -100,12 +106,15 @@ local state: DebugInfoUI.TDebugInfoState = {
 local isShown = false
 local stir = UiClock.Motion(state.Now)
 local nextSampleAt = -math.huge
+local nextLogAt = -math.huge
 -- Frames counted since fpsFrom, and the last whole count's rate. Counted while the column is down too (one add a
 -- frame), so it shows a real number the moment it is up.
 local frames = 0
 local fpsFrom = os.clock()
 local fps = 0
 local selfRoot: BasePart? = nil
+-- The readout's ScreenGui, inside the device's safe insets: the column's right edge is measured from its own.
+local gui: ScreenGui? = nil
 -- A place's own screen over the world that every UI gives way to (the match's upgrade cards).
 local isCovered = source(false)
 
@@ -142,20 +151,17 @@ function DebugInfoController.SetCovered(covered: boolean)
 	isCovered(covered)
 end
 
--- Design px the column must rise to stand over the jump button, 0 with none in its way.
-local function jumpLift(): number
+-- Design px off the gui's right edge for the column to stand beside the jump button, at the bottom where the fire
+-- button leaves room (TouchFireController puts it up and to the left): 0 with none.
+local function jumpBeside(): number
 	if not UserInputService.TouchEnabled then return 0 end
 	local touchGui = LocalPlayer.PlayerGui:FindFirstChild("TouchGui") :: ScreenGui?
 	if not touchGui or not touchGui.Enabled then return 0 end
 	local jump = touchGui:FindFirstChild("JumpButton", true) :: GuiObject?
-	if not jump or not jump.Visible then return 0 end
+	if not jump or not jump.Visible or not gui then return 0 end
 
-	local scale = state.Scale()
-	local viewport = Workspace.CurrentCamera.ViewportSize
-	local inset = if touchGui.IgnoreGuiInset then 0 else GuiService:GetGuiInset().Y
-	local jumpTop = jump.AbsolutePosition.Y + inset
-	local jumpRight = jump.AbsolutePosition.X + jump.AbsoluteSize.X
-	return DebugInfoUI.LiftOver(jumpTop, jumpRight, viewport, scale, Tune.JUMP_GAP, state.Clear())
+	local guiRight = gui.AbsolutePosition.X + gui.AbsoluteSize.X
+	return math.round((guiRight - jump.AbsolutePosition.X) / state.Scale() + Tune.JUMP_GAP)
 end
 
 local function sample()
@@ -171,8 +177,74 @@ local function sample()
 			data.Value(if spec.IsTenths then string.format("%.1f", value) else tostring(math.round(value)))
 			if spec.Grade then data.Color(spec.Grade(value)) end
 		end
-		state.Lift(jumpLift())
+		state.Beside(jumpBeside())
 	end)
+end
+
+-- The sounds playing and loaded and the GUI drawn, which a MicroProfiler dump times but cannot count. On a phone the
+-- output reaches Android's log (adb logcat, FLog::Output), where tools/phone reads it (performance/phone). Walks the
+-- places sounds live in and the PlayerGui each time: only while the readout is up.
+-- Sounds made in the world since the last line, by name: a fresh Sound played loads its audio again, and the engine's
+-- sound step followed them on the phone (performance/phone, rounds 7 and 11). Counted only while the readout is up.
+local madeNames: { [string]: number } = {}
+local madeConnections: { RBXScriptConnection } = {}
+
+local function countMade(item: Instance)
+	if item:IsA("Sound") then madeNames[item.Name] = (madeNames[item.Name] or 0) + 1 end
+end
+
+local function logCounts()
+	if #madeConnections == 0 then
+		madeConnections[1] = Workspace.DescendantAdded:Connect(countMade)
+		madeConnections[2] = game:GetService("SoundService").DescendantAdded:Connect(countMade)
+	end
+	local total, withId, loaded, playing, looped = 0, 0, 0, 0, 0
+	local playingNames: { [string]: number } = {}
+	for _, service in { Workspace, game:GetService("SoundService"), ReplicatedStorage, LocalPlayer.PlayerGui } do
+		for _, item in service:GetDescendants() do
+			if not item:IsA("Sound") then continue end
+			total += 1
+			if item.SoundId ~= "" then
+				withId += 1
+			end
+			if item.IsLoaded then
+				loaded += 1
+			end
+			if not item.IsPlaying then continue end
+			playing += 1
+			if item.Looped then
+				looped += 1
+			end
+			playingNames[item.Name] = (playingNames[item.Name] or 0) + 1
+		end
+	end
+	local layers, guiObjects = 0, 0
+	for _, layer in LocalPlayer.PlayerGui:GetChildren() do
+		if not layer:IsA("LayerCollector") or not layer.Enabled then continue end
+		layers += 1
+		for _, item in layer:GetDescendants() do
+			if item:IsA("GuiObject") then
+				guiObjects += 1
+			end
+		end
+	end
+	local most = {}
+	for name, count in playingNames do
+		table.insert(most, `{name}x{count}`)
+	end
+	table.sort(most)
+	local made, madeTotal = {}, 0
+	for name, count in madeNames do
+		madeTotal += count
+		table.insert(made, `{name}x{count}`)
+	end
+	table.sort(made)
+	table.clear(madeNames)
+	print(
+		`[perf] fps {math.round(fps)} sounds {total} ids {withId} loaded {loaded} playing {playing} looped {looped}`
+			.. ` guis {layers} objects {guiObjects} | {table.concat(most, " ")}`
+			.. ` | made {madeTotal}: {table.concat(made, " ")}`
+	)
 end
 
 local function update()
@@ -186,6 +258,16 @@ local function update()
 		fpsFrom = now
 	end
 
+	if isShown and now >= nextLogAt then
+		nextLogAt = now + Tune.LOG_SECONDS
+		logCounts()
+	elseif not isShown and #madeConnections > 0 then
+		for _, connection in madeConnections do
+			connection:Disconnect()
+		end
+		table.clear(madeConnections)
+		table.clear(madeNames)
+	end
 	if not isShown or isCovered() or now < nextSampleAt then return end
 	nextSampleAt = now + Tune.SAMPLE_SECONDS
 	sample()
@@ -213,7 +295,12 @@ DebugInfoController.OnStart = function()
 		return LocalPlayer:GetNetworkPing() * 1000
 	end)
 	DebugInfoController.Track("SPEED", readSpeed)
+	-- Each shot is flown by one of these, so each adds its own (tracers only for a gun whose kit is not in the place).
+	DebugInfoController.Track("PROJECTILES", gunFx.Flying)
 	DebugInfoController.Track("PROJECTILES", tracers.Flying)
+	DebugInfoController.Track("PROJECTILES", boltFx.Flying)
+	DebugInfoController.Track("PROJECTILES", flareFx.Flying)
+	DebugInfoController.Track("PROJECTILES", fireballFx.Flying)
 	DebugInfoController.Track("PARTICLES", fxBudget.Alive)
 
 	vide.mount(function()
@@ -224,7 +311,7 @@ DebugInfoController.OnStart = function()
 			return state.IsShown() or state.Now() < state.ToggledAt() + DebugInfoUI.LeaveSeconds(#lines)
 		end)
 
-		return create("ScreenGui")({
+		gui = create("ScreenGui")({
 			Name = "DebugInfo",
 			ResetOnSpawn = false,
 			IgnoreGuiInset = true,
@@ -245,9 +332,10 @@ DebugInfoController.OnStart = function()
 				}),
 			}),
 		})
+		return gui
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.Heartbeat:Connect(update)
+	RunService.Heartbeat:Connect(frameLabel("DebugInfoController", update))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

@@ -19,6 +19,7 @@ local DailyRewardsController = require(script.Parent.DailyRewardsController)
 local SpinsController = require(script.Parent.SpinsController)
 local Shell = require(script.Shell)
 local Types = require(script.Types)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local source = vide.source
@@ -276,7 +277,7 @@ DailyController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("DailyController", function()
 		local now = UiClock.Now()
 		if state.IsOpen() and now >= nextCall then
 			nextCall = now + Tune.CALL_EVERY
@@ -286,7 +287,7 @@ DailyController.OnStart = function()
 				stir(now + Shell.CALL_SECONDS)
 			end
 		end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

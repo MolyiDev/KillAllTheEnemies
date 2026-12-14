@@ -30,6 +30,7 @@ local Motes = require(script.Parent.Motes)
 local Parts = require(script.Parent.Parts)
 local Receipts = require(script.Parent.Receipts)
 local Types = require(script.Parent.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local derive = vide.derive
@@ -963,9 +964,9 @@ function Receipt.Build(state: Types.TShopState, receipt: Types.TReceipt, actions
 	-- The particles' clock: UiClock time every frame while the receipt is built, as the light behind turns. The
 	-- field's runs on ahead in a rush as the card lands and on the finale.
 	local clock = source(UiClock.Now())
-	local connection = RunService.Heartbeat:Connect(function()
+	local connection = RunService.Heartbeat:Connect(frameLabel("ShopController.Receipt", function()
 		clock(UiClock.Now())
-	end)
+	end))
 	vide.cleanup(function()
 		connection:Disconnect()
 	end)

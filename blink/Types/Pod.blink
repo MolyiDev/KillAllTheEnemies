@@ -1,0 +1,7 @@
+import "./Vec.blink"
+
+-- A drop pod as it stands: on the floor at At, its door toward Yaw (PodCore.Frame).
+struct Type {
+	At: Vec.Type,
+	Yaw: f32
+}

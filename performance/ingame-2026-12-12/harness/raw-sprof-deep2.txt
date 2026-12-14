@@ -1,0 +1,64 @@
+SPROF deep2 total 352.72 ms/s over 6 s
+SPROF deep2 self 41.231 total 79.360 Controllers.EnemiesController:? EnemiesRender
+SPROF deep2 self 16.347 total 44.249 vide.graph:229 update_descendants
+SPROF deep2 self 15.098 total 21.021 Utils.inertialBlend:205 Step
+SPROF deep2 self 13.892 total 13.892 [C]:? WorldRoot.BulkMoveTo
+SPROF deep2 self 11.218 total 11.218 [C]:? Bone.Transform
+SPROF deep2 self 9.426 total 9.426 0.jecs:2883 world_set
+SPROF deep2 self 7.841 total 14.181 Utils.thrownPieces:251 Step
+SPROF deep2 self 6.886 total 8.763 Utils.ragdoll:183 Step
+SPROF deep2 self 6.715 total 11.513 Controllers.WeaponController:654 gatherAim
+SPROF deep2 self 5.798 total 54.468 vide.source:12 update_source
+SPROF deep2 entry 267.270 ?:? Client
+SPROF deep2 entry 117.278 ?:? Client > Controllers.EnemiesController:2340 ?
+SPROF deep2 entry 32.157 ?:? UiClock > UI.UiClock:67 ?
+SPROF deep2 entry 32.157 ?:? UiClock
+SPROF deep2 entry 25.985 ?:? Client > Controllers.WeaponController:1576 step
+SPROF deep2 entry 22.518 ?:? Client > Controllers.HudController:2572 ?
+SPROF deep2 entry 21.692 ?:? Client > Controllers.CoinsController:488 update
+SPROF deep2 entry 14.142 ?:? Client > Controllers.DamageNumbersController:500 update
+SPROF deep2 entry 10.136 ?:? CameraModule > PlayerModule.CameraModule:144 ?
+SPROF deep2 entry 10.136 ?:? CameraModule
+SPROF deep2 tree 1.96 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1108 drainRigQueue
+SPROF deep2 tree 1.88 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1108 drainRigQueue > Controllers.EnemiesController:1046 attachRig
+SPROF deep2 tree 0.58 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1108 drainRigQueue > Controllers.EnemiesController:1046 attachRig > [C]:? Animator.LoadAnimation
+SPROF deep2 tree 0.67 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1108 drainRigQueue > Controllers.EnemiesController:1046 attachRig > [C]:? Instance.Parent
+SPROF deep2 tree 1.83 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1159 refillReserves
+SPROF deep2 tree 1.38 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1159 refillReserves > [C]:? Instance.Clone
+SPROF deep2 tree 79.49 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update
+SPROF deep2 tree 79.36 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender
+SPROF deep2 tree 3.84 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > 0.jecs:2136 world_query_iter_next
+SPROF deep2 tree 9.38 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > 0.jecs:2883 world_set
+SPROF deep2 tree 0.67 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Controllers.EnemiesController:1329 stepCorpseHighlight
+SPROF deep2 tree 2.46 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Controllers.EnemiesController:1730 isVisible
+SPROF deep2 tree 0.50 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Controllers.EnemiesController:713 play
+SPROF deep2 tree 0.96 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Controllers.EnemiesController:932 retireRig
+SPROF deep2 tree 0.75 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Controllers.EnemiesController:932 retireRig > [C]:? Instance.Destroy
+SPROF deep2 tree 8.76 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Utils.ragdoll:183 Step
+SPROF deep2 tree 1.88 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Utils.ragdoll:183 Step > Utils.ragdoll:110 updateFrame
+SPROF deep2 tree 0.33 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Utils.ragdoll:286 TorsoFrame
+SPROF deep2 tree 1.25 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > Utils.ragdoll:291 LimbFrame
+SPROF deep2 tree 1.84 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > [C]:? BasePart.Transparency
+SPROF deep2 tree 6.92 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > [C]:? Bone.Transform
+SPROF deep2 tree 0.42 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:1779 update > Controllers.EnemiesController:? EnemiesRender > [C]:? Model.PrimaryPart
+SPROF deep2 tree 22.31 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:2270 stepBlends
+SPROF deep2 tree 0.38 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:2270 stepBlends > Utils.inertialBlend:134 IsActive
+SPROF deep2 tree 21.02 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:2270 stepBlends > Utils.inertialBlend:205 Step
+SPROF deep2 tree 1.00 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:2270 stepBlends > Utils.inertialBlend:205 Step > Utils.inertialBlend:169 capture
+SPROF deep2 tree 4.09 Controllers.EnemiesController:2340 ? > Controllers.EnemiesController:2270 stepBlends > Utils.inertialBlend:205 Step > [C]:? Bone.Transform
+SPROF deep2 tree 11.18 Controllers.EnemiesController:2340 ? > Utils.enemyImpacts:962 BeginFrame
+SPROF deep2 tree 10.80 Controllers.EnemiesController:2340 ? > Utils.enemyImpacts:962 BeginFrame > Utils.thrownPieces:251 Step
+SPROF deep2 tree 3.05 Controllers.EnemiesController:2340 ? > Utils.enemyImpacts:962 BeginFrame > Utils.thrownPieces:251 Step > Utils.thrownPieces:130 BrickLanded
+SPROF deep2 tree 2.96 Controllers.EnemiesController:2340 ? > Utils.enemyImpacts:962 BeginFrame > Utils.thrownPieces:251 Step > Utils.thrownPieces:130 BrickLanded > Core.SoundsCore:442 PlayWorldRandom
+SPROF deep2 tree 0.92 Controllers.EnemiesController:2340 ? > Utils.enemyImpacts:962 BeginFrame > Utils.thrownPieces:251 Step > Utils.thrownPieces:233 touchDown
+SPROF deep2 tree 0.79 Controllers.EnemiesController:2340 ? > Utils.enemyImpacts:962 BeginFrame > Utils.thrownPieces:251 Step > Utils.thrownPieces:233 touchDown > Utils.thrownPieces:138 FloorUnder
+SPROF deep2 tree 1.63 Controllers.EnemiesController:2340 ? > Utils.enemyImpacts:962 BeginFrame > Utils.thrownPieces:251 Step > [C]:? Motor6D.Transform
+SPROF deep2 tree 22.52 Controllers.HudController:2572 ? > vide.batch:4 batch
+SPROF deep2 tree 11.26 Controllers.HudController:2572 ? > vide.batch:4 batch > [C]:? xpcall
+SPROF deep2 tree 11.26 Controllers.HudController:2572 ? > vide.batch:4 batch > [C]:? xpcall > Controllers.HudController:1719 updateFrame
+SPROF deep2 tree 11.22 Controllers.HudController:2572 ? > vide.batch:4 batch > [C]:? xpcall > Controllers.HudController:1719 updateFrame > Controllers.HudController:1663 update
+SPROF deep2 tree 11.22 Controllers.HudController:2572 ? > vide.batch:4 batch > vide.graph:212 flush_update_queue
+SPROF deep2 tree 10.38 Controllers.HudController:2572 ? > vide.batch:4 batch > vide.graph:212 flush_update_queue > vide.graph:149 evaluate_node
+SPROF deep2 tree 9.34 Controllers.HudController:2572 ? > vide.batch:4 batch > vide.graph:212 flush_update_queue > vide.graph:149 evaluate_node > [C]:? pcall
+SPROF deep2 tree 0.33 Controllers.HudController:2572 ? > vide.batch:4 batch > vide.graph:212 flush_update_queue > vide.graph:149 evaluate_node > vide.graph:94 flush_cleanups
+SPROF deep2 DONE true nil

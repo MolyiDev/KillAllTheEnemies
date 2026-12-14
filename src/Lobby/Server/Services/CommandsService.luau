@@ -17,6 +17,7 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
@@ -568,6 +569,81 @@ local function registerLevels()
 	})
 end
 
+-- A title by its Name written any way (case and spaces aside: armyofone), nil for none.
+local function titleNamed(written: string): TitlesCore.TTitle?
+	local wanted = string.gsub(string.lower(written), "%s", "")
+	for _, entry in TitlesCore.TITLES do
+		if string.gsub(string.lower(entry.Name), "%s", "") == wanted then return entry end
+	end
+
+	return nil
+end
+
+-- `titles give <title|all>` owns a title without its goal (TProfile.Titles.Granted), `titles new` makes every owned one
+-- NEW again (its toast plays on the next visit), `titles clear` takes back what was given, seen and worn.
+local function registerTitles()
+	Conch.register("titles", {
+		permissions = { PERMISSION_DEV },
+		description = "Test the titles: give one or all, make the owned ones NEW again, or clear them back.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Own a title (its Name without spaces), or all",
+					arguments = { args.literal("give"), args.string("title", "The title, or all.") },
+				},
+				{
+					description = "Make every owned title NEW again",
+					arguments = { args.literal("new") },
+				},
+				{
+					description = "Take back every title given, seen and worn",
+					arguments = { args.literal("clear") },
+				},
+			})
+		end,
+		callback = function(action: string, written: string?)
+			if action == "clear" then
+				if commit(function(profile)
+					profile.Titles = nil
+				end) then
+					Conch.log("normal", "Titles cleared.")
+				end
+				return
+			end
+			if action == "new" then
+				if commit(function(profile)
+					if profile.Titles then profile.Titles.Seen = nil end
+				end) then
+					Conch.log("normal", "Every owned title is NEW again.")
+				end
+				return
+			end
+
+			local isAll = written ~= nil and string.lower(written) == ALL
+			local entry = if written and not isAll then titleNamed(written) else nil
+			if not isAll and not entry then
+				Conch.log("error", `No title {written}.`)
+				return
+			end
+			local given = 0
+			local isDone = commit(function(profile)
+				local titles: { Worn: string?, Seen: { [string]: boolean }?, Granted: { [string]: boolean }? } = profile.Titles
+					or {}
+				local granted = titles.Granted or {}
+				for _, each in TitlesCore.TITLES do
+					if (isAll or each == entry) and not granted[each.Name] then
+						granted[each.Name] = true
+						given += 1
+					end
+				end
+				titles.Granted = granted
+				profile.Titles = titles
+			end)
+			if isDone then Conch.log("normal", `Gave {given} title(s).`) end
+		end,
+	})
+end
+
 CommandsService.OnStart = function()
 	registerGems()
 	registerWeapon()
@@ -576,6 +652,7 @@ CommandsService.OnStart = function()
 	registerQuest()
 	registerMaps()
 	registerLevels()
+	registerTitles()
 end
 
 return Ignis.Register(CommandsService)

@@ -30,6 +30,7 @@ local Screen = require(script.Screen)
 local Types = require(script.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local NetworkMetaTypes = require(ReplicatedStorage.Types.NetworkMetaTypes)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkQuests = NetworkMeta.Server.Quests
 local ClientNetworkQuests = NetworkMeta.Client.Quests
@@ -534,7 +535,7 @@ QuestsController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("QuestsController", function()
 		local now = UiClock.Now()
 		if jobs[1] then playJobs(now) end
 		if state.IsOpen() then
@@ -552,7 +553,7 @@ QuestsController.OnStart = function()
 		local isBusy = isGemsBusy or isXpBusy
 		if isBusy ~= isPayingOut() then isPayingOut(isBusy) end
 		if isGemsBusy ~= isLanding() then isLanding(isGemsBusy) end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

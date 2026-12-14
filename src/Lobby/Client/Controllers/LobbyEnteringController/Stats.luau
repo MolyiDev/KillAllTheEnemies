@@ -47,8 +47,10 @@ local Layout = table.freeze({
 	SUB_RIGHT = 21,
 	GLYPH = Vector2.new(345, 66),
 	GLYPH_SIZE = 62,
-	BEST = Vector2.new(279, -12),
-	BEST_SIZE = Vector2.new(102, 24),
+	-- NEW BEST on the top edge, as wide as its word, its right end this far in from the card's: 14 px clear of the
+	-- top-right bracket's leg (which reaches 14 in).
+	BEST_RIGHT = 28,
+	BEST_HEIGHT = 30,
 	BEST_TEXT = 20,
 	LOBBY_Y = 905,
 	LOBBY_HEIGHT = 113,
@@ -293,34 +295,27 @@ local function newBest(state: Types.TState, clock: Types.TClock, accent: Color3,
 		return left * left
 	end
 
-	return create("Frame")({
-		Name = "NewBest",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.BEST.X + Layout.BEST_SIZE.X / 2, Layout.BEST.Y + Layout.BEST_SIZE.Y / 2),
-		Size = UDim2.fromOffset(Layout.BEST_SIZE.X, Layout.BEST_SIZE.Y),
-		BorderSizePixel = 0,
-		ZIndex = 6,
-		BackgroundColor3 = function()
-			return accent:Lerp(Palette.White, flash())
-		end,
-		BackgroundTransparency = function()
+	return Components.Tag({
+		Accent = accent,
+		-- Ink on a light accent (the Gems' gold), white on the rest, as every strong tag.
+		IsInk = accent.R * 0.3 + accent.G * 0.59 + accent.B * 0.11 > 0.6,
+		Text = "NEW BEST",
+		Height = Layout.BEST_HEIGHT,
+		TextSize = Layout.BEST_TEXT,
+		Flash = vide.derive(flash),
+		Transparency = vide.derive(function(): number
 			return 1 - Motion.Out(clock.Since(at, Timing.BEST * 0.6))
-		end,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+		end),
+	}, {
+		Name = "NewBest",
+		-- By its right end, where it is placed: a word's width is the tag's.
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.fromOffset(Layout.WIDTH - Layout.BEST_RIGHT, 0),
+		ZIndex = 6,
 		create("UIScale")({
 			Scale = function()
 				return 1 + Timing.BEST_SCALE * (1 - stamped())
 			end,
-		}),
-		label({
-			Size = UDim2.fromScale(1, 1),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = Layout.BEST_TEXT,
-			TextColor3 = Palette.Ink,
-			TextTransparency = function()
-				return 1 - Motion.Out(clock.Since(at, Timing.BEST * 0.6))
-			end,
-			Text = "NEW BEST",
 		}),
 	})
 end

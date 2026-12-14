@@ -41,6 +41,12 @@ function TimeService.SetManualPause(isPaused: boolean)
 	sync(0)
 end
 
+function TimeService.SetMenuPause(isPaused: boolean)
+	if TimeCore.IsMenuPaused == isPaused then return end
+	TimeCore.SetMenuPause(isPaused)
+	sync(0)
+end
+
 function TimeService.SetEnemiesPaused(isPaused: boolean)
 	TimeCore.SetEnemiesPaused(isPaused)
 	sync(0)

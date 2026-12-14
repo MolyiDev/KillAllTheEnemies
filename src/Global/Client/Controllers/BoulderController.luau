@@ -28,6 +28,7 @@ local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local MotionTune = boulderMotion.Tune
@@ -455,8 +456,8 @@ BoulderController.OnStart = function()
 	boulderFx.OnPlough = plough
 	boulderFx.OnCue = boulderSounds.Cue
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("BoulderController1", render))
+	RunService.PreSimulation:Connect(frameLabel("BoulderController2", animate))
 end
 
 return Ignis.Register(BoulderController)

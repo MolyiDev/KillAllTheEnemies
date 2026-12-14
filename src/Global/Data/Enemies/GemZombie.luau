@@ -2,8 +2,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- The Gems event (EventsService), rarer than the Gold one: a Stalker's body grown into blue crystal, tougher and
--- quicker than the Gold Zombie, spilling Gems (kept for good) as it is hurt. Never drawn into a wave; its health is a
+-- The Gems event (EventsService), rarer than the Gold one: a mummy wound in crystal (mummy.py's Gem look), tougher
+-- and quicker than the Gold Enemy, spilling Gems (kept for good) as it is hurt. Never drawn into a wave; its health is a
 -- boss summon's (the wave's and the party's), its loot RoundCore.GetTreasurePot.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.GemZombie,
@@ -11,13 +11,13 @@ local data: TData.TEnemy = {
 	Enabled = true,
 	Description = "Grown out of gems. It runs from you, sheds Gems with every hit and digs away if you are too slow.",
 	IndexTags = { "RUNS AWAY", "DROPS GEMS" },
-	ModelName = "GemZombie",
-	AnimationSet = "MonsterR6",
+	ModelName = "MummyGem",
+	AnimationSet = "Mummy",
 	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Death = "Death" },
 	Colors = {
-		Skin = Color3.fromRGB(110, 225, 255),
-		Top = Color3.fromRGB(40, 150, 255),
-		Legs = Color3.fromRGB(30, 95, 210),
+		Skin = Color3.fromRGB(166, 230, 255),
+		Top = Color3.fromRGB(78, 168, 230),
+		Legs = Color3.fromRGB(54, 128, 200),
 	},
 	Glow = Color3.fromRGB(80, 205, 255),
 	CollisionSize = Vector3.new(2, 5, 1.4),
@@ -26,6 +26,8 @@ local data: TData.TEnemy = {
 	BaseDamage = 0,
 	BaseMovementSpeed = 20,
 	Attacks = {},
+	-- Climbs out of the sand on the Mummy's Spawn clip, then runs.
+	RiseSeconds = 1.6,
 	IntroRound = 6,
 	SpawnWeight = 0,
 	GoldDrop = 0,

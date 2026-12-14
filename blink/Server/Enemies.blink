@@ -66,12 +66,12 @@ event AttackStarted {
 
 -- A ground warning, to everybody (EnemyAttacksService). The area drawn is exactly the area that hurts.
 -- (telegraphId, ETelegraphs kind, centre on the floor, yaw, size, width, wind-up seconds, ring speed or 0, a boss's,
--- an explosion's); size and width as TelegraphCore.Distance takes them.
+-- an explosion's, the caster's InstanceId or 0); size and width as TelegraphCore.Distance takes them.
 event Telegraph {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u16, u8, Vec.Type, f32, f32, f32, f32, f32, boolean, boolean)
+	data: (u16, u8, Vec.Type, f32, f32, f32, f32, f32, boolean, boolean, u16)
 }
 
 -- The warning resolved, or was taken back (its exploder died). (telegraphId)

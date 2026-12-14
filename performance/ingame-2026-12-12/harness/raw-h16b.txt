@@ -1,0 +1,853 @@
+PROF h16b frames 240 mean 5.11 median 5.06 p90 5.69 p99 6.67 max 7.45
+PROF h16b self 0.562 incl 0.779 n 54.9  RBX Main|Script_Client
+PROF h16b self 0.451 incl 0.516 n 5.0  RBX Main|Prepare2dWindow
+PROF h16b self 0.373 incl 0.818 n 1.0  RBX Main|Prepare
+PROF h16b self 0.233 incl 0.241 n 1.0  RBX Main|updateParticles
+PROF h16b self 0.232 incl 0.275 n 6.0  RBX Main|fillGuiVertices
+PROF h16b self 0.166 incl 0.166 n 1.0  RBX Main|queuePresent
+PROF h16b self 0.132 incl 0.133 n 254.3  RBX Main|$newindex
+PROF h16b self 0.129 incl 0.129 n 1.0  RBX Worker A|queryOcclusion
+PROF h16b self 0.126 incl 0.126 n 1.5  RBX Worker B|queryOcclusion
+PROF h16b self 0.124 incl 0.144 n 6.2  RBX Worker A|task()
+PROF h16b self 0.121 incl 0.124 n 1.0  RBX Main|updateRenderQueue
+PROF h16b self 0.116 incl 0.116 n 1.0  RBX Main|FrameCheck
+PROF h16b self 0.116 incl 0.142 n 6.1  RBX Worker B|task()
+PROF h16b self 0.114 incl 0.114 n 5.0  RBX Main|Scene2D
+PROF h16b self 0.109 incl 0.187 n 4.6  RBX Worker D|task()
+PROF h16b self 0.105 incl 0.136 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF h16b self 0.103 incl 0.183 n 3.9  RBX Main|Layout
+PROF h16b self 0.102 incl 0.102 n 3.0  RBX Main|Fill tiled casters
+PROF h16b self 0.099 incl 0.264 n 7.1  RBX Worker A|Script_Client
+PROF h16b self 0.094 incl 0.094 n 1.4  RBX Worker C|queryOcclusion
+PROF h16b self 0.086 incl 0.101 n 3.5  RBX Worker E|task()
+PROF h16b self 0.084 incl 0.084 n 132.9  RBX Main|TextRender::render
+PROF h16b self 0.083 incl 0.110 n 0.3  RBX Worker A|EnemiesRender
+PROF h16b self 0.078 incl 0.099 n 6.6  RBX Worker C|task()
+PROF h16b self 0.075 incl 0.075 n 0.8  RBX Worker D|GC
+PROF h16b self 0.070 incl 0.071 n 2.3  RBX Worker F|task()
+PROF h16b self 0.069 incl 0.069 n 64.4  RBX Main|$namecall
+PROF h16b self 0.062 incl 0.062 n 1.7  RBX Worker G|task()
+PROF h16b self 0.059 incl 0.059 n 17.0  RBX Main|task()
+PROF h16b self 0.056 incl 0.056 n 202.6  RBX Worker A|$newindex
+PROF h16b self 0.054 incl 0.055 n 1.4  RBX Worker H|task()
+PROF h16b self 0.054 incl 0.054 n 25.5  RBX Main|uploadBufferData
+PROF h16b self 0.053 incl 0.063 n 1.0  RBX Main|Id_Opaque
+PROF h16b self 0.052 incl 0.052 n 0.9  RBX Worker D|queryOcclusion
+PROF h16b self 0.051 incl 0.899 n 4.0  RBX Main|deferredThreads
+PROF h16b self 0.051 incl 0.375 n 3.9  RBX Worker A|deferredThreads
+PROF h16b self 0.050 incl 0.051 n 1.0  RBX Main|StandardAdorns
+PROF h16b self 0.050 incl 0.050 n 4.0  RBX Main|VisibleQuery
+PROF h16b self 0.050 incl 0.050 n 2.0  RBX Main|GuiScene
+PROF h16b self 0.049 incl 0.671 n 19.5  RBX Worker D|Thread (FG)
+PROF h16b self 0.048 incl 0.048 n 219.7  RBX Main|$index
+PROF h16b self 0.048 incl 0.048 n 174.9  RBX Main|Process GuiEffect
+PROF h16b self 0.047 incl 0.067 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF h16b self 0.047 incl 0.127 n 3.7  RBX Worker B|Script_Client
+PROF h16b self 0.046 incl 0.224 n 5.4  RBX Worker C|deferredThreads
+PROF h16b self 0.046 incl 0.046 n 1.3  RBX Worker I|task()
+PROF h16b self 0.046 incl 0.059 n 1.5  RBX Worker A|RunService.Heartbeat
+PROF h16b self 0.045 incl 0.045 n 0.5  RBX Worker E|queryOcclusion
+PROF h16b self 0.044 incl 0.047 n 1.2  RBX Worker A|updateFmod
+PROF h16b self 0.043 incl 0.800 n 21.9  RBX Worker C|Thread (FG)
+PROF h16b self 0.042 incl 0.043 n 2.0  RBX Main|UI
+PROF h16b self 0.041 incl 0.339 n 1.0  RBX Main|Present
+PROF h16b self 0.041 incl 0.041 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF h16b self 0.040 incl 1.040 n 56.8  RBX Worker A|TS::JobStep
+PROF h16b self 0.040 incl 0.052 n 0.1  RBX Worker B|EnemiesRender
+PROF h16b self 0.040 incl 0.057 n 8.9  RBX Worker A|Script_SchedulerHostConfig.default
+PROF h16b self 0.039 incl 0.039 n 0.8  RBX Worker A|ThreadLoop
+PROF h16b self 0.038 incl 0.058 n 1.0  RBX Worker C|updateFmod
+PROF h16b self 0.038 incl 0.038 n 1.1  RBX Worker J|task()
+PROF h16b self 0.037 incl 0.038 n 1.0  RBX Main|Id_Transparent
+PROF h16b self 0.037 incl 0.047 n 1.0  RBX Main|Script_Network
+PROF h16b self 0.036 incl 0.322 n 14.6  RBX Worker E|Thread (FG)
+PROF h16b self 0.036 incl 0.100 n 2.9  RBX Worker D|Script_Client
+PROF h16b self 0.036 incl 0.036 n 1.0  RBX Main|Trails
+PROF h16b self 0.035 incl 0.860 n 25.5  RBX Worker B|Thread (FG)
+PROF h16b self 0.035 incl 0.035 n 1.0  RBX Worker F|lightingUpdateChunkGlobal
+PROF h16b self 0.035 incl 0.035 n 1.0  RBX Main|sleep
+PROF h16b self 0.034 incl 1.214 n 6.0  RBX Main|Scene
+PROF h16b self 0.034 incl 0.091 n 2.6  RBX Worker C|Script_Client
+PROF h16b self 0.034 incl 0.034 n 1.4  RBX Worker A|updateBones
+PROF h16b self 0.034 incl 0.034 n 0.2 FMOD mixer thread|FMOD::Output::mix
+PROF h16b self 0.033 incl 0.033 n 3.9  RBX Main|Layout Viewport
+PROF h16b self 0.033 incl 0.033 n 1.0  RBX Main|HbaoRenderCompute
+PROF h16b self 0.032 incl 0.033 n 31.7  RBX Worker A|Sched
+PROF h16b self 0.032 incl 0.225 n 2.0  RBX Main|UpdateUILayouts
+PROF h16b self 0.032 incl 0.033 n 0.8  RBX Worker A|perfdata_v2
+PROF h16b self 0.031 incl 0.032 n 30.2  RBX Worker B|Sched
+PROF h16b self 0.031 incl 0.041 n 0.1  RBX Worker D|EnemiesRender
+PROF h16b self 0.031 incl 0.032 n 1.1  RBX Worker K|task()
+PROF h16b self 0.030 incl 0.035 n 2.0  RBX Main|Script_UiClock
+PROF h16b self 0.029 incl 0.029 n 8.0  RBX Main|updateFrustumRenderQueue
+PROF h16b self 0.029 incl 0.029 n 5.8 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF h16b self 0.029 incl 0.030 n 0.7  RBX Worker B|updateFmod
+PROF h16b self 0.029 incl 0.029 n 146.8  RBX Worker A|$index
+PROF h16b self 0.029 incl 0.199 n 2.4  RBX Worker B|deferredThreads
+PROF h16b self 0.028 incl 0.037 n 0.1  RBX Worker C|EnemiesRender
+PROF h16b self 0.028 incl 0.029 n 95.4  RBX Worker B|$newindex
+PROF h16b self 0.028 incl 0.028 n 0.8  RBX Worker E|lightingUpdateChunkGlobal
+PROF h16b self 0.027 incl 0.630 n 56.3  RBX Worker B|TS::JobStep
+PROF h16b self 0.027 incl 0.027 n 3.9  RBX Main|Post-Layout Event Dispatch
+PROF h16b self 0.027 incl 0.028 n 1.1  RBX Worker C|RunService.Heartbeat
+PROF h16b self 0.026 incl 0.026 n 0.8  RBX Worker A|CPUFreq
+PROF h16b self 0.026 incl 0.033 n 0.8  RBX Worker B|RunService.Heartbeat
+PROF h16b self 0.026 incl 0.026 n 23.5  RBX Worker C|Sched
+PROF h16b self 0.025 incl 0.025 n 1.1  RBX Worker L|task()
+PROF h16b self 0.025 incl 0.025 n 0.6  RBX Worker D|update3dListenerAttributes
+PROF h16b self 0.025 incl 0.025 n 1.0  RBX Worker B|GC
+PROF h16b self 0.025 incl 0.025 n 0.8  RBX Worker B|updateBones
+PROF h16b self 0.025 incl 0.025 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF h16b self 0.024 incl 0.024 n 0.7  RBX Worker D|stepInstances
+PROF h16b self 0.023 incl 0.023 n 4.2  RBX Worker A|Apply Joint Transforms
+PROF h16b self 0.023 incl 0.025 n 0.7  RBX Worker D|updateFmod
+PROF h16b self 0.023 incl 1.265 n 26.8  RBX Worker A|Thread (FG)
+PROF h16b self 0.023 incl 0.032 n 2.0  RBX Main|ProcessInput
+PROF h16b self 0.023 incl 0.029 n 1.2  RBX Main|RenderingEngine::dispatchOffscreen
+PROF h16b self 0.022 incl 0.032 n 5.4  RBX Worker B|Script_SchedulerHostConfig.default
+PROF h16b self 0.022 incl 0.023 n 71.8  RBX Worker D|$newindex
+PROF h16b self 0.022 incl 0.022 n 2.0  RBX Main|RenderSteppedInternal
+PROF h16b self 0.022 incl 0.022 n 0.6  RBX Worker D|lightingUpdateChunkGlobal
+PROF h16b self 0.022 incl 0.032 n 0.0  RBX Main|FastCluster::updateGeometry
+PROF h16b self 0.021 incl 0.024 n 19.8  RBX Worker D|Sched
+PROF h16b self 0.021 incl 0.021 n 1.2  RBX Main|UITextureRenderer::renderJob
+PROF h16b self 0.021 incl 0.111 n 2.0  RBX Main|depthPass
+PROF h16b self 0.021 incl 0.021 n 1.0  RBX Main|updateEffectBoundings
+PROF h16b self 0.020 incl 2.132 n 1.0  RBX Main|Perform
+PROF h16b self 0.020 incl 0.021 n 17.6  RBX Worker E|Sched
+PROF h16b self 0.020 incl 0.020 n 1.0  RBX Worker C|updateMaxAudible
+PROF h16b self 0.020 incl 0.020 n 29.8  RBX Worker A|Script_RobloxReactProfiling
+PROF h16b self 0.020 incl 0.020 n 1.4  RBX Worker A|GC
+PROF h16b self 0.020 incl 0.020 n 1.0  RBX Main|renderHighlightIdPass
+PROF h16b self 0.020 incl 0.063 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF h16b self 0.019 incl 0.049 n 4.6  RBX Main|ShadowMap::Id_Opaque
+PROF h16b self 0.019 incl 0.019 n 1.0  RBX Main|updateParticleBoundings
+PROF h16b self 0.019 incl 0.019 n 65.2  RBX Worker C|$newindex
+PROF h16b self 0.019 incl 0.019 n 1.0  RBX Worker M|task()
+PROF h16b self 0.018 incl 0.018 n 3.4  RBX Worker B|Apply Joint Transforms
+PROF h16b self 0.018 incl 0.018 n 2.0  RBX Main|RunService.PreRender
+PROF h16b self 0.018 incl 5.025 n 1.4  RBX Main|$Event
+PROF h16b self 0.018 incl 0.611 n 44.3  RBX Worker C|TS::JobStep
+PROF h16b self 0.018 incl 0.050 n 1.3  RBX Worker E|Script_Client
+PROF h16b self 0.018 incl 0.018 n 0.8  RBX Worker A|sessionTracking_v2
+PROF h16b self 0.018 incl 0.018 n 12.4  RBX Worker B|Spawn (FG)
+PROF h16b self 0.017 incl 0.017 n 10.7  RBX Worker C|Spawn (FG)
+PROF h16b self 0.017 incl 0.017 n 13.0  RBX Main|sortObjects
+PROF h16b self 0.016 incl 0.180 n 1.0  RBX Main|DefaultPass
+PROF h16b self 0.016 incl 0.016 n 13.3  RBX Worker A|Spawn (FG)
+PROF h16b self 0.016 incl 0.016 n 0.4  RBX Worker G|lightingUpdateChunkGlobal
+PROF h16b self 0.016 incl 0.016 n 0.4  RBX Worker C|lightingUpdateChunkGlobal
+PROF h16b self 0.016 incl 0.016 n 1.1  RBX Worker C|updateBones
+PROF h16b self 0.016 incl 0.017 n 1.0  RBX Main|EphemeralCounter::send
+PROF h16b self 0.016 incl 0.022 n 4.0  RBX Main|lightingUploadChunk
+PROF h16b self 0.015 incl 0.015 n 5.4  RBX Main|hb_shape
+PROF h16b self 0.015 incl 0.016 n 0.3  RBX Main|UI Task Run
+PROF h16b self 0.015 incl 0.020 n 0.1  RBX Worker E|EnemiesRender
+PROF h16b self 0.015 incl 0.016 n 2.0  RBX Main|RunService.RenderStepped
+PROF h16b self 0.015 incl 0.146 n 2.2  RBX Worker D|deferredThreads
+PROF h16b self 0.015 incl 0.015 n 0.2  RBX Worker E|GC
+PROF h16b self 0.014 incl 0.092 n 0.7  RBX Worker D|Sound
+PROF h16b self 0.014 incl 0.014 n 69.3  RBX Worker B|$index
+PROF h16b self 0.014 incl 0.014 n 11.4  RBX Worker F|Sched
+PROF h16b self 0.014 incl 0.014 n 8.7  RBX Worker D|Spawn (FG)
+PROF h16b self 0.014 incl 0.014 n 0.1  RBX Worker F|queryOcclusion
+PROF h16b self 0.013 incl 0.023 n 1.0  RBX Main|Script_PadMarker
+PROF h16b self 0.013 incl 0.013 n 0.8  RBX Worker N|task()
+PROF h16b self 0.013 incl 0.013 n 1.0  RBX Worker C|GC
+PROF h16b self 0.013 incl 0.013 n 0.6  RBX Worker A|HumanoidParallelManager::stepAll::syncQueue
+PROF h16b self 0.013 incl 0.013 n 0.2  RBX Worker D|updateBones
+PROF h16b self 0.013 incl 0.013 n 0.5 FMOD stream thread|FMOD::updateStreams
+PROF h16b self 0.012 incl 0.012 n 2.0  RBX Main|horizontalBlur
+PROF h16b self 0.012 incl 0.012 n 1.1  RBX Worker C|Data Senders
+PROF h16b self 0.012 incl 0.562 n 1.0  RBX Main|PrepareStandalone
+PROF h16b self 0.012 incl 0.012 n 4.6  RBX Main|Sort
+PROF h16b self 0.012 incl 0.012 n 2.9  RBX Worker C|Apply Joint Transforms
+PROF h16b self 0.012 incl 0.536 n 26.0  RBX Worker D|TS::JobStep
+PROF h16b self 0.012 incl 0.012 n 0.7  RBX Worker D|Net PacketReceive
+PROF h16b self 0.012 incl 0.154 n 8.7  RBX Worker F|Thread (FG)
+PROF h16b self 0.011 incl 0.011 n 36.2  RBX Worker E|$newindex
+PROF h16b self 0.011 incl 0.011 n 8.0  RBX Worker G|Sched
+PROF h16b self 0.011 incl 0.104 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF h16b self 0.011 incl 0.040 n 0.9  RBX Worker C|ECS LOOP
+PROF h16b self 0.011 incl 0.011 n 10.0  RBX Main|Script_ParticleEditor
+PROF h16b self 0.011 incl 0.011 n 0.7  RBX Worker O|task()
+PROF h16b self 0.011 incl 0.011 n 0.2  RBX Worker B|ThreadLoop
+PROF h16b self 0.011 incl 0.011 n 54.6  RBX Worker D|$index
+PROF h16b self 0.011 incl 0.011 n 6.3  RBX Worker E|Spawn (FG)
+PROF h16b self 0.011 incl 0.011 n 15.2  RBX Worker B|Script_RobloxReactProfiling
+PROF h16b self 0.010 incl 0.012 n 1.0  RBX Main|CopyTexture::Skylight
+PROF h16b self 0.010 incl 0.010 n 49.7  RBX Worker C|$index
+PROF h16b self 0.010 incl 0.010 n 1.0  RBX Worker A|Data Senders
+PROF h16b self 0.010 incl 0.010 n 6.0  RBX Main|acquireFramebuffer
+PROF h16b self 0.010 incl 0.010 n 0.5  RBX Worker F|LightGridCPU::updateChunkOccupancy
+PROF h16b self 0.010 incl 0.011 n 1.0  RBX Main|Script_SettingsHub
+PROF h16b self 0.010 incl 0.026 n 5.4  RBX Main|Typesetter::shape
+PROF h16b self 0.009 incl 0.028 n 1.5  RBX Worker A|heartbeatInternal
+PROF h16b self 0.009 incl 0.009 n 1.0  RBX Worker C|Net PacketReceive
+PROF h16b self 0.009 incl 0.009 n 0.2  RBX Worker A|lightingUpdateChunkGlobal
+PROF h16b self 0.009 incl 0.012 n 2.9  RBX Worker D|$namecall
+PROF h16b self 0.009 incl 0.009 n 0.9  RBX Worker A|Replicator GC Job
+PROF h16b self 0.009 incl 0.009 n 1.0  RBX Main|updateInvalidParts
+PROF h16b self 0.009 incl 0.009 n 0.5  RBX Worker E|LightGridCPU::updateChunkOccupancy
+PROF h16b self 0.009 incl 0.010 n 2.6  RBX Main|Script_CoreScripts/ExperienceChatMain
+PROF h16b self 0.009 incl 2.123 n 1.0  RBX Main|PrepareBound
+PROF h16b self 0.009 incl 0.009 n 6.1  RBX Worker H|Sched
+PROF h16b self 0.009 incl 0.023 n 0.6  RBX Worker H|Script_Client
+PROF h16b self 0.009 incl 0.009 n 0.5  RBX Worker D|LightGridCPU::updateChunkOccupancy
+PROF h16b self 0.009 incl 0.009 n 2.0  RBX Main|verticalBlur
+PROF h16b self 0.008 incl 0.009 n 0.2  RBX Worker B|perfdata_v2
+PROF h16b self 0.008 incl 0.019 n 1.0  RBX Main|Id_Decals
+PROF h16b self 0.008 incl 0.025 n 0.6  RBX Worker O|Script_Client
+PROF h16b self 0.008 incl 0.011 n 5.8  RBX Worker A|$namecall
+PROF h16b self 0.008 incl 0.030 n 2.7  RBX Worker B|Thread (BG)
+PROF h16b self 0.008 incl 0.008 n 3.3  RBX Main|TS::Reschedule
+PROF h16b self 0.008 incl 0.008 n 2.2  RBX Worker D|Apply Joint Transforms
+PROF h16b self 0.008 incl 0.275 n 1.0  RBX Main|RenderView
+PROF h16b self 0.008 incl 0.011 n 0.1  RBX Worker C|Script_PerfDriver
+PROF h16b self 0.008 incl 0.008 n 0.2  RBX Worker B|lightingUpdateChunkGlobal
+PROF h16b self 0.008 incl 0.008 n 0.9  RBX Worker C|ping
+PROF h16b self 0.008 incl 0.011 n 0.0  RBX Worker O|EnemiesRender
+PROF h16b self 0.008 incl 0.008 n 0.7  RBX Worker A|Net PacketReceive
+PROF h16b self 0.008 incl 0.008 n 5.1  RBX Worker I|Sched
+PROF h16b self 0.008 incl 0.118 n 1.0  RBX Main|ShadowObjectDirectional
+PROF h16b self 0.008 incl 0.020 n 0.7  RBX Worker G|Script_Client
+PROF h16b self 0.008 incl 0.014 n 1.0  RBX Main|Script_ControlModule
+PROF h16b self 0.008 incl 0.008 n 1.0  RBX Main|ParticleLighting
+PROF h16b self 0.008 incl 0.008 n 0.2  RBX Worker B|CPUFreq
+PROF h16b self 0.007 incl 0.010 n 0.0  RBX Worker H|EnemiesRender
+PROF h16b self 0.007 incl 0.007 n 23.4  RBX Worker A|Yield (FG)
+PROF h16b self 0.007 incl 0.007 n 13.2  RBX Worker A|Close (FG)
+PROF h16b self 0.007 incl 0.063 n 1.2  RBX Worker A|Sound
+PROF h16b self 0.007 incl 0.007 n 23.6  RBX Worker B|Yield (FG)
+PROF h16b self 0.007 incl 0.007 n 0.3  RBX Worker A|notifyVisuallyMovingPrimitives
+PROF h16b self 0.007 incl 0.007 n 1.0  RBX Worker F|lightingUpdateChunkSkylight
+PROF h16b self 0.007 incl 0.007 n 1.0  RBX Main|DownSample
+PROF h16b self 0.007 incl 0.064 n 1.0  RBX Main|UITextureRenderer::compositeUITextures
+PROF h16b self 0.007 incl 0.007 n 2.0  RBX Main|makeCommandBuffer
+PROF h16b self 0.007 incl 0.018 n 1.2  RBX Worker C|heartbeatInternal
+PROF h16b self 0.007 incl 0.007 n 0.5  RBX Worker G|LightGridCPU::updateChunkOccupancy
+PROF h16b self 0.007 incl 0.007 n 0.7  RBX Worker B|stepInstances
+PROF h16b self 0.007 incl 0.007 n 4.0  RBX Worker F|Spawn (FG)
+PROF h16b self 0.007 incl 0.007 n 0.8  RBX Worker A|Accumulate
+PROF h16b self 0.007 incl 0.007 n 0.5  RBX Worker C|LightGridCPU::updateChunkOccupancy
+PROF h16b self 0.007 incl 0.007 n 0.4  RBX Worker P|task()
+PROF h16b self 0.007 incl 0.009 n 3.5  RBX Worker B|$namecall
+PROF h16b self 0.007 incl 0.015 n 0.9  RBX Worker C|AnimatorParallelManager::stepAll
+PROF h16b self 0.007 incl 0.018 n 0.4  RBX Worker I|Script_Client
+PROF h16b self 0.007 incl 0.042 n 9.8  RBX Worker B|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b self 0.007 incl 0.007 n 0.2  RBX Main|Rebuild Z-order list
+PROF h16b self 0.007 incl 0.007 n 4.4  RBX Worker J|Sched
+PROF h16b self 0.007 incl 0.007 n 1.0  RBX Main|AdvSky
+PROF h16b self 0.007 incl 0.007 n 20.7  RBX Worker C|Yield (FG)
+PROF h16b self 0.007 incl 0.007 n 0.2  RBX Worker J|lightingUpdateChunkGlobal
+PROF h16b self 0.007 incl 0.007 n 11.6  RBX Main|UIQuadTree::processUpdateList
+PROF h16b self 0.007 incl 0.007 n 0.0  RBX Worker G|queryOcclusion
+PROF h16b self 0.007 incl 0.007 n 4.0  RBX Main|copySkylight
+PROF h16b self 0.007 incl 0.218 n 4.2  RBX Worker C|Simulation
+PROF h16b self 0.007 incl 0.033 n 9.2  RBX Worker C|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b self 0.007 incl 0.216 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF h16b self 0.006 incl 0.017 n 0.6  RBX Worker F|Script_Client
+PROF h16b self 0.006 incl 0.018 n 0.4  RBX Worker M|Script_Client
+PROF h16b self 0.006 incl 0.007 n 0.2  RBX Worker D|RunService.Heartbeat
+PROF h16b self 0.006 incl 0.006 n 1.0  RBX Main|cullLights
+PROF h16b self 0.006 incl 0.006 n 0.1  RBX Worker E|updateBones
+PROF h16b self 0.006 incl 0.006 n 9.3  RBX Worker C|Script_RobloxReactProfiling
+PROF h16b self 0.006 incl 0.017 n 0.4  RBX Worker P|Script_Client
+PROF h16b self 0.006 incl 0.006 n 1.0  RBX Worker C|stepInstances
+PROF h16b self 0.006 incl 0.006 n 4.0  RBX Main|queryExtents
+PROF h16b self 0.006 incl 0.153 n 2.1  RBX Worker A|RenderJob(PostRender;Game)
+PROF h16b self 0.006 incl 0.006 n 0.4  RBX Worker B|HumanoidParallelManager::stepAll::syncQueue
+PROF h16b self 0.006 incl 0.006 n 0.2  RBX Worker I|lightingUpdateChunkGlobal
+PROF h16b self 0.006 incl 0.006 n 0.5  RBX Worker A|RaycastBroadphase
+PROF h16b self 0.006 incl 1.327 n 2.0  RBX Main|PreRender
+PROF h16b self 0.006 incl 0.008 n 0.0  RBX Worker I|EnemiesRender
+PROF h16b self 0.006 incl 0.006 n 0.5  RBX Worker B|Data Senders
+PROF h16b self 0.006 incl 0.006 n 17.2  RBX Worker D|Yield (FG)
+PROF h16b self 0.006 incl 0.006 n 1.0  RBX Main|LightGridCPU::updatePrepare
+PROF h16b self 0.006 incl 0.006 n 0.4  RBX Worker B|queryFrustumOrdered
+PROF h16b self 0.006 incl 0.006 n 0.8  RBX Worker E|lightingUpdateChunkSkylight
+PROF h16b self 0.006 incl 0.007 n 0.0  RBX Main|upload
+PROF h16b self 0.006 incl 0.026 n 1.6  RBX Worker A|Thread (BG)
+PROF h16b self 0.006 incl 0.006 n 12.4  RBX Worker B|Close (FG)
+PROF h16b self 0.006 incl 0.006 n 3.6  RBX Worker K|Sched
+PROF h16b self 0.006 incl 0.006 n 10.4  RBX Worker C|Close (FG)
+PROF h16b self 0.006 incl 0.008 n 0.0  RBX Worker G|EnemiesRender
+PROF h16b self 0.006 incl 0.006 n 1.0  RBX Main|updateControllers
+PROF h16b self 0.006 incl 0.537 n 5.6  RBX Worker B|TS::ArbiterStep
+PROF h16b self 0.006 incl 0.008 n 0.0  RBX Worker M|EnemiesRender
+PROF h16b self 0.006 incl 0.042 n 3.9  RBX Worker C|physicsStepped
+PROF h16b self 0.006 incl 0.932 n 8.1  RBX Worker A|TS::ArbiterStep
+PROF h16b self 0.006 incl 0.048 n 0.7  RBX Worker B|Sound
+PROF h16b self 0.006 incl 0.006 n 0.5  RBX Worker B|Replicator GC Job
+PROF h16b self 0.006 incl 0.006 n 0.2  RBX Worker B|notifyVisuallyMovingPrimitives
+PROF h16b self 0.006 incl 0.131 n 1.5  RBX Worker B|VisibleQuery
+PROF h16b self 0.006 incl 0.006 n 2.5  RBX Main|UITextureJob::updateAndGetFramebuffer
+PROF h16b self 0.006 incl 0.006 n 19.9  RBX Worker O|$newindex
+PROF h16b self 0.006 incl 0.006 n 5.1  RBX Worker A|parallelFor
+PROF h16b self 0.006 incl 0.007 n 0.0  RBX Worker P|EnemiesRender
+PROF h16b self 0.006 incl 0.006 n 14.8  RBX Worker A|Yield (BG)
+PROF h16b self 0.006 incl 0.018 n 0.8  RBX Worker B|heartbeatInternal
+PROF h16b self 0.005 incl 0.024 n 7.5  RBX Worker D|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b self 0.005 incl 0.050 n 7.2  RBX Worker A|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b self 0.005 incl 0.005 n 14.7  RBX Worker B|Yield (BG)
+PROF h16b self 0.005 incl 0.005 n 3.2  RBX Worker L|Sched
+PROF h16b self 0.005 incl 0.006 n 2.2  RBX Worker C|Script_SchedulerHostConfig.default
+PROF h16b self 0.005 incl 0.007 n 0.0  RBX Worker F|EnemiesRender
+PROF h16b self 0.005 incl 0.005 n 0.5  RBX Worker B|Net PacketReceive
+PROF h16b self 0.005 incl 0.005 n 27.4  RBX Worker E|$index
+PROF h16b self 0.005 incl 0.005 n 0.5  RBX Worker H|LightGridCPU::updateChunkOccupancy
+PROF h16b self 0.005 incl 0.017 n 0.3  RBX Worker A|LightGridCPU::updateChunksAsyncTask
+PROF h16b self 0.005 incl 0.005 n 0.1  RBX Worker E|updateFmod
+PROF h16b self 0.005 incl 0.005 n 1.2  RBX Worker A|stepInstances
+PROF h16b self 0.005 incl 0.005 n 0.9  RBX Worker D|HumanoidParallelManager::stepAll::syncQueue
+PROF h16b self 0.005 incl 0.005 n 2.7  RBX Worker N|Sched
+PROF h16b self 0.005 incl 0.005 n 2.7  RBX Worker G|Spawn (FG)
+PROF h16b self 0.005 incl 0.013 n 6.8  RBX Worker E|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b self 0.005 incl 0.005 n 17.7  RBX Worker H|$newindex
+PROF h16b self 0.005 incl 0.013 n 0.3  RBX Worker N|Script_Client
+PROF h16b self 0.005 incl 0.005 n 0.1  RBX Worker H|lightingUpdateChunkGlobal
+PROF h16b self 0.005 incl 0.005 n 3.0  RBX Worker M|Sched
+PROF h16b self 0.005 incl 0.005 n 0.1  RBX Worker E|stepInstances
+PROF h16b self 0.005 incl 0.005 n 0.1  RBX Worker F|updateBones
+PROF h16b self 0.005 incl 0.005 n 4.0  RBX Worker B|parallelFor
+PROF h16b self 0.005 incl 0.005 n 2.5  RBX Worker O|Sched
+PROF h16b self 0.005 incl 0.005 n 0.2  RBX Worker B|sessionTracking_v2
+PROF h16b self 0.005 incl 0.067 n 0.5  RBX Worker E|deferredThreads
+PROF h16b self 0.005 incl 0.018 n 0.4  RBX Worker A|ECS LOOP
+PROF h16b self 0.005 incl 0.006 n 2.1  RBX Worker C|$namecall
+PROF h16b self 0.004 incl 0.004 n 0.6  RBX Worker D|lightingUpdateChunkSkylight
+PROF h16b self 0.004 incl 0.012 n 0.3  RBX Worker J|Script_Client
+PROF h16b self 0.004 incl 0.553 n 4.3  RBX Worker C|TS::ArbiterStep
+PROF h16b self 0.004 incl 0.021 n 1.0  RBX Main|Pass2d/SoftwareCursor
+PROF h16b self 0.004 incl 0.196 n 1.0  RBX Main|drawFrustums
+PROF h16b self 0.004 incl 0.012 n 1.4  RBX Worker A|workspaceOnHeartbeat
+PROF h16b self 0.004 incl 0.004 n 0.3  RBX Worker B|RaycastBroadphase
+PROF h16b self 0.004 incl 0.004 n 12.9  RBX Worker E|Yield (FG)
+PROF h16b self 0.004 incl 0.004 n 0.1  RBX Worker E|update3dListenerAttributes
+PROF h16b self 0.004 incl 0.004 n 0.3  RBX Worker C|queryFrustumOrdered
+PROF h16b self 0.004 incl 0.004 n 1.0  RBX Main|processGizmos
+PROF h16b self 0.004 incl 0.004 n 1.7  RBX Worker C|HumanoidParallelManager::stepAll::syncQueue
+PROF h16b self 0.004 incl 0.004 n 0.4  RBX Worker A|postParallelBroadphase
+PROF h16b self 0.004 incl 0.004 n 0.9  RBX Worker C|replicate_registry
+PROF h16b self 0.004 incl 0.015 n 2.2  RBX Worker A|Write Marshalled
+PROF h16b self 0.004 incl 0.004 n 4.8  RBX Worker C|parallelFor
+PROF h16b self 0.004 incl 0.004 n 2.0  RBX Worker B|TS::Step
+PROF h16b self 0.004 incl 0.005 n 0.0  RBX Worker N|EnemiesRender
+PROF h16b self 0.004 incl 0.098 n 1.4  RBX Worker C|VisibleQuery
+PROF h16b self 0.004 incl 0.005 n 0.0  RBX Worker J|EnemiesRender
+PROF h16b self 0.004 incl 0.004 n 0.9  RBX Worker C|entity
+PROF h16b self 0.004 incl 0.004 n 0.1  RBX Worker G|updateBones
+PROF h16b self 0.004 incl 0.004 n 0.7  RBX Worker B|perfdata_v2_sendphase
+PROF h16b self 0.004 incl 0.004 n 10.4  RBX Worker C|Yield (BG)
+PROF h16b self 0.004 incl 0.004 n 15.4  RBX Worker G|$newindex
+PROF h16b self 0.004 incl 0.004 n 1.0  RBX Main|updateWaterMaterialConstants
+PROF h16b self 0.004 incl 0.004 n 1.0  RBX Main|releaseResources
+PROF h16b self 0.004 incl 0.004 n 0.2  RBX Worker C|notifyVisuallyMovingPrimitives
+PROF h16b self 0.004 incl 0.006 n 1.0  RBX Main|updateTerrainPrepare
+PROF h16b self 0.004 incl 0.004 n 0.1  RBX Worker B|update3dListenerAttributes
+PROF h16b self 0.004 incl 0.004 n 9.6  RBX Worker D|Yield (BG)
+PROF h16b self 0.004 incl 0.004 n 14.7  RBX Worker M|$newindex
+PROF h16b self 0.004 incl 0.004 n 0.2  RBX Worker D|Data Senders
+PROF h16b self 0.004 incl 0.004 n 2.1  RBX Worker P|Sched
+PROF h16b self 0.004 incl 0.004 n 0.3  RBX Worker B|LightGridCPU::updateChunkOccupancy
+PROF h16b self 0.004 incl 0.004 n 3.0  RBX Main|Script_SchedulerHostConfig.default
+PROF h16b self 0.004 incl 0.004 n 12.9  RBX Worker F|$newindex
+PROF h16b self 0.004 incl 0.004 n 0.9  RBX Worker C|replicate_system_watch
+PROF h16b self 0.004 incl 0.051 n 0.9  RBX Worker C|RunService.PostSimulation
+PROF h16b self 0.004 incl 0.004 n 2.0  RBX Worker H|Spawn (FG)
+PROF h16b self 0.004 incl 0.004 n 0.4  RBX Worker A|RunService.PreSimulation
+PROF h16b self 0.004 incl 0.004 n 1.0  RBX Main|Pass2d/CoreGui
+PROF h16b self 0.004 incl 0.004 n 4.0  RBX Main|ShadowMap::Id_Transparent
+PROF h16b self 0.004 incl 0.005 n 0.4  RBX Worker A|stepIK
+PROF h16b self 0.004 incl 0.070 n 1.0  RBX Worker C|Sound
+PROF h16b self 0.004 incl 0.004 n 12.6  RBX Worker I|$newindex
+PROF h16b self 0.004 incl 0.145 n 32.0  RBX Worker B|process
+PROF h16b self 0.004 incl 0.004 n 7.6  RBX Worker D|Close (FG)
+PROF h16b self 0.004 incl 0.039 n 1.4  RBX Worker A|delayedThreads
+PROF h16b self 0.004 incl 0.004 n 6.5  RBX Worker E|Close (FG)
+PROF h16b self 0.004 incl 0.004 n 1.0  RBX Main|ColorCorrection
+PROF h16b self 0.004 incl 0.004 n 0.4  RBX Worker A|ping
+PROF h16b self 0.004 incl 0.005 n 1.2  RBX Worker E|$namecall
+PROF h16b self 0.004 incl 0.004 n 1.8  RBX Worker I|Spawn (FG)
+PROF h16b self 0.004 incl 0.004 n 0.9  RBX Worker C|replicate_core
+PROF h16b self 0.003 incl 0.003 n 1.7  RBX Worker D|TS::Step
+PROF h16b self 0.003 incl 0.032 n 1.1  RBX Worker C|Thread (BG)
+PROF h16b self 0.003 incl 0.003 n 0.3  RBX Worker C|Replicator GC Job
+PROF h16b self 0.003 incl 0.003 n 0.9  RBX Worker C|replicate_scheduler
+PROF h16b self 0.003 incl 0.226 n 10.7  RBX Worker E|TS::JobStep
+PROF h16b self 0.003 incl 0.003 n 12.3  RBX Worker P|$newindex
+PROF h16b self 0.003 incl 0.003 n 1.8  RBX Worker A|RenderJob
+PROF h16b self 0.003 incl 0.003 n 0.4  RBX Worker C|lightingUpdateChunkSkylight
+PROF h16b self 0.003 incl 0.003 n 0.1  RBX Worker D|notifyVisuallyMovingPrimitives
+PROF h16b self 0.003 incl 0.003 n 1.0  RBX Main|Beams
+PROF h16b self 0.003 incl 0.044 n 0.4  RBX Worker B|RenderJob(PostRender;Game)
+PROF h16b self 0.003 incl 0.007 n 4.4  RBX Worker F|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b self 0.003 incl 0.021 n 0.4  RBX Worker D|Script_Network
+PROF h16b self 0.003 incl 0.003 n 0.7  RBX Main|GeometryGenerator::fetchResources
+PROF h16b self 0.003 incl 0.045 n 0.2  RBX Worker F|updateLightingAsyncTask
+PROF h16b self 0.003 incl 0.003 n 2.6  RBX Worker D|parallelFor
+PROF h16b self 0.003 incl 0.003 n 0.3  RBX Worker B|postParallelBroadphase
+PROF h16b self 0.003 incl 0.012 n 0.3  RBX Worker B|ECS LOOP
+PROF h16b self 0.003 incl 0.003 n 7.9  RBX Worker E|Yield (BG)
+PROF h16b self 0.003 incl 0.003 n 0.1  RBX Worker A|update3dListenerAttributes
+PROF h16b self 0.003 incl 0.003 n 1.0  RBX Main|MaterialGenerator::garbageCollectIncremental
+PROF h16b self 0.003 incl 0.003 n 14.0  RBX Main|VertexStreamer::renderPrepare
+PROF h16b self 0.003 incl 0.062 n 2.0  RBX Main|process
+PROF h16b self 0.003 incl 0.050 n 0.9  RBX Worker E|Thread (BG)
+PROF h16b self 0.003 incl 0.147 n 19.1  RBX Worker A|process
+PROF h16b self 0.003 incl 0.003 n 1.6  RBX Worker E|Apply Joint Transforms
+PROF h16b self 0.003 incl 0.003 n 0.4  RBX Worker I|LightGridCPU::updateChunkOccupancy
+PROF h16b self 0.003 incl 0.003 n 0.4  RBX Worker G|lightingUpdateChunkSkylight
+PROF h16b self 0.003 incl 0.003 n 3.0  RBX Main|Octree::maintenance
+PROF h16b incl 5.025 self 0.018 n 1.4  RBX Main|$Event
+PROF h16b incl 2.132 self 0.020 n 1.0  RBX Main|Perform
+PROF h16b incl 2.123 self 0.009 n 1.0  RBX Main|PrepareBound
+PROF h16b incl 1.327 self 0.006 n 2.0  RBX Main|PreRender
+PROF h16b incl 1.265 self 0.023 n 26.8  RBX Worker A|Thread (FG)
+PROF h16b incl 1.214 self 0.034 n 6.0  RBX Main|Scene
+PROF h16b incl 1.040 self 0.040 n 56.8  RBX Worker A|TS::JobStep
+PROF h16b incl 0.932 self 0.006 n 8.1  RBX Worker A|TS::ArbiterStep
+PROF h16b incl 0.899 self 0.051 n 4.0  RBX Main|deferredThreads
+PROF h16b incl 0.860 self 0.035 n 25.5  RBX Worker B|Thread (FG)
+PROF h16b incl 0.818 self 0.373 n 1.0  RBX Main|Prepare
+PROF h16b incl 0.800 self 0.043 n 21.9  RBX Worker C|Thread (FG)
+PROF h16b incl 0.779 self 0.562 n 54.9  RBX Main|Script_Client
+PROF h16b incl 0.671 self 0.049 n 19.5  RBX Worker D|Thread (FG)
+PROF h16b incl 0.630 self 0.027 n 56.3  RBX Worker B|TS::JobStep
+PROF h16b incl 0.611 self 0.018 n 44.3  RBX Worker C|TS::JobStep
+PROF h16b incl 0.562 self 0.012 n 1.0  RBX Main|PrepareStandalone
+PROF h16b incl 0.553 self 0.004 n 4.3  RBX Worker C|TS::ArbiterStep
+PROF h16b incl 0.537 self 0.006 n 5.6  RBX Worker B|TS::ArbiterStep
+PROF h16b incl 0.536 self 0.012 n 26.0  RBX Worker D|TS::JobStep
+PROF h16b incl 0.516 self 0.451 n 5.0  RBX Main|Prepare2dWindow
+PROF h16b incl 0.502 self 0.003 n 5.0  RBX Worker D|TS::ArbiterStep
+PROF h16b incl 0.390 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF h16b incl 0.389 self 0.003 n 1.0  RBX Main|UpdateView
+PROF h16b incl 0.389 self 0.000 n 5.8  RBX Worker A|Simulation(Simulation;Game)
+PROF h16b incl 0.388 self 0.003 n 5.8  RBX Worker A|Simulation
+PROF h16b incl 0.375 self 0.051 n 3.9  RBX Worker A|deferredThreads
+PROF h16b incl 0.339 self 0.041 n 1.0  RBX Main|Present
+PROF h16b incl 0.322 self 0.036 n 14.6  RBX Worker E|Thread (FG)
+PROF h16b incl 0.318 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF h16b incl 0.301 self 0.001 n 0.6  RBX Worker A|gameStepped
+PROF h16b incl 0.275 self 0.008 n 1.0  RBX Main|RenderView
+PROF h16b incl 0.275 self 0.232 n 6.0  RBX Main|fillGuiVertices
+PROF h16b incl 0.264 self 0.099 n 7.1  RBX Worker A|Script_Client
+PROF h16b incl 0.241 self 0.233 n 1.0  RBX Main|updateParticles
+PROF h16b incl 0.226 self 0.003 n 10.7  RBX Worker E|TS::JobStep
+PROF h16b incl 0.226 self 0.000 n 3.6  RBX Worker D|Simulation(Simulation;Game)
+PROF h16b incl 0.225 self 0.001 n 3.6  RBX Worker D|Simulation
+PROF h16b incl 0.225 self 0.032 n 2.0  RBX Main|UpdateUILayouts
+PROF h16b incl 0.224 self 0.046 n 5.4  RBX Worker C|deferredThreads
+PROF h16b incl 0.220 self 0.000 n 4.5  RBX Worker B|Simulation(Simulation;Game)
+PROF h16b incl 0.219 self 0.002 n 4.5  RBX Worker B|Simulation
+PROF h16b incl 0.219 self 0.000 n 4.2  RBX Worker C|Simulation(Simulation;Game)
+PROF h16b incl 0.218 self 0.007 n 4.2  RBX Worker C|Simulation
+PROF h16b incl 0.216 self 0.007 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF h16b incl 0.215 self 0.001 n 1.5  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF h16b incl 0.214 self 0.002 n 1.5  RBX Worker A|Heartbeat
+PROF h16b incl 0.199 self 0.029 n 2.4  RBX Worker B|deferredThreads
+PROF h16b incl 0.196 self 0.004 n 1.0  RBX Main|drawFrustums
+PROF h16b incl 0.189 self 0.003 n 7.9  RBX Worker D|process
+PROF h16b incl 0.188 self 0.001 n 1.4  RBX Worker D|gameStepped
+PROF h16b incl 0.187 self 0.109 n 4.6  RBX Worker D|task()
+PROF h16b incl 0.183 self 0.103 n 3.9  RBX Main|Layout
+PROF h16b incl 0.180 self 0.016 n 1.0  RBX Main|DefaultPass
+PROF h16b incl 0.178 self 0.001 n 8.0  RBX Main|waitOnGpu
+PROF h16b incl 0.166 self 0.166 n 1.0  RBX Main|queuePresent
+PROF h16b incl 0.161 self 0.000 n 1.0  RBX Main|Pass2d
+PROF h16b incl 0.157 self 0.000 n 0.5  RBX Worker B|gameStepped
+PROF h16b incl 0.154 self 0.012 n 8.7  RBX Worker F|Thread (FG)
+PROF h16b incl 0.153 self 0.006 n 2.1  RBX Worker A|RenderJob(PostRender;Game)
+PROF h16b incl 0.152 self 0.000 n 2.0  RBX Worker E|TS::ArbiterStep
+PROF h16b incl 0.150 self 0.001 n 1.2  RBX Worker C|Heartbeat(Heartbeat;Game)
+PROF h16b incl 0.149 self 0.002 n 1.2  RBX Worker C|Heartbeat
+PROF h16b incl 0.147 self 0.003 n 19.1  RBX Worker A|process
+PROF h16b incl 0.146 self 0.015 n 2.2  RBX Worker D|deferredThreads
+PROF h16b incl 0.145 self 0.000 n 1.9  RBX Worker D|waitUntilEmpty
+PROF h16b incl 0.145 self 0.004 n 32.0  RBX Worker B|process
+PROF h16b incl 0.144 self 0.124 n 6.2  RBX Worker A|task()
+PROF h16b incl 0.142 self 0.116 n 6.1  RBX Worker B|task()
+PROF h16b incl 0.138 self 0.000 n 1.5  RBX Worker B|CullJob
+PROF h16b incl 0.136 self 0.105 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF h16b incl 0.135 self 0.000 n 1.0  RBX Worker A|CullJob
+PROF h16b incl 0.133 self 0.132 n 254.3  RBX Main|$newindex
+PROF h16b incl 0.132 self 0.003 n 1.0  RBX Worker A|VisibleQuery
+PROF h16b incl 0.131 self 0.006 n 1.5  RBX Worker B|VisibleQuery
+PROF h16b incl 0.129 self 0.129 n 1.0  RBX Worker A|queryOcclusion
+PROF h16b incl 0.127 self 0.047 n 3.7  RBX Worker B|Script_Client
+PROF h16b incl 0.126 self 0.000 n 1.0  RBX Main|SceneUpdater::updateDynamicParts
+PROF h16b incl 0.126 self 0.002 n 6.0  RBX Worker G|Thread (FG)
+PROF h16b incl 0.126 self 0.126 n 1.5  RBX Worker B|queryOcclusion
+PROF h16b incl 0.125 self 0.000 n 0.8  RBX Worker B|Heartbeat(Heartbeat;Game)
+PROF h16b incl 0.125 self 0.001 n 0.8  RBX Worker B|Heartbeat
+PROF h16b incl 0.124 self 0.121 n 1.0  RBX Main|updateRenderQueue
+PROF h16b incl 0.121 self 0.001 n 5.2  RBX Worker F|TS::JobStep
+PROF h16b incl 0.120 self 0.001 n 1.0  RBX Main|buildFrustums
+PROF h16b incl 0.118 self 0.008 n 1.0  RBX Main|ShadowObjectDirectional
+PROF h16b incl 0.116 self 0.116 n 1.0  RBX Main|FrameCheck
+PROF h16b incl 0.115 self 0.001 n 0.9  RBX Worker C|gameStepped
+PROF h16b incl 0.114 self 0.114 n 5.0  RBX Main|Scene2D
+PROF h16b incl 0.111 self 0.021 n 2.0  RBX Main|depthPass
+PROF h16b incl 0.111 self 0.001 n 3.8  RBX Worker G|TS::JobStep
+PROF h16b incl 0.110 self 0.083 n 0.3  RBX Worker A|EnemiesRender
+PROF h16b incl 0.104 self 0.011 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF h16b incl 0.103 self 0.002 n 5.8  RBX Worker E|process
+PROF h16b incl 0.103 self 0.000 n 1.4  RBX Worker C|CullJob
+PROF h16b incl 0.103 self 0.002 n 4.7  RBX Worker H|Thread (FG)
+PROF h16b incl 0.102 self 0.003 n 10.2  RBX Worker C|process
+PROF h16b incl 0.102 self 0.102 n 3.0  RBX Main|Fill tiled casters
+PROF h16b incl 0.101 self 0.086 n 3.5  RBX Worker E|task()
+PROF h16b incl 0.100 self 0.036 n 2.9  RBX Worker D|Script_Client
+PROF h16b incl 0.099 self 0.078 n 6.6  RBX Worker C|task()
+PROF h16b incl 0.098 self 0.004 n 1.4  RBX Worker C|VisibleQuery
+PROF h16b incl 0.097 self 0.000 n 2.0  RBX Main|waitUntilEmpty
+PROF h16b incl 0.094 self 0.094 n 1.4  RBX Worker C|queryOcclusion
+PROF h16b incl 0.092 self 0.001 n 2.9  RBX Worker H|TS::JobStep
+PROF h16b incl 0.092 self 0.000 n 0.7  RBX Worker D|Sound(Default;Game)
+PROF h16b incl 0.092 self 0.014 n 0.7  RBX Worker D|Sound
+PROF h16b incl 0.091 self 0.034 n 2.6  RBX Worker C|Script_Client
+PROF h16b incl 0.087 self 0.001 n 1.0  RBX Main|Parallel FastClusters
+PROF h16b incl 0.086 self 0.000 n 1.9  RBX Worker E|Simulation(Simulation;Game)
+PROF h16b incl 0.086 self 0.000 n 1.9  RBX Worker E|Simulation
+PROF h16b incl 0.084 self 0.084 n 132.9  RBX Main|TextRender::render
+PROF h16b incl 0.078 self 0.001 n 3.9  RBX Worker I|Thread (FG)
+PROF h16b incl 0.078 self 0.000 n 1.2  RBX Worker D|LuaGc(Default;Game)
+PROF h16b incl 0.077 self 0.002 n 3.3  RBX Worker A|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.077 self 0.000 n 1.4  RBX Worker D|stepAnimation
+PROF h16b incl 0.077 self 0.003 n 1.4  RBX Worker D|AnimatorParallelManager::stepAll
+PROF h16b incl 0.075 self 0.075 n 0.8  RBX Worker D|GC
+PROF h16b incl 0.073 self 0.001 n 2.3  RBX Worker I|TS::JobStep
+PROF h16b incl 0.073 self 0.002 n 3.7  RBX Worker F|process
+PROF h16b incl 0.072 self 0.002 n 4.8  RBX Worker B|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.071 self 0.070 n 2.3  RBX Worker F|task()
+PROF h16b incl 0.071 self 0.000 n 1.0  RBX Worker C|Sound(Default;Game)
+PROF h16b incl 0.070 self 0.002 n 2.4  RBX Worker F|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.070 self 0.002 n 2.2  RBX Worker E|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.070 self 0.004 n 1.0  RBX Worker C|Sound
+PROF h16b incl 0.069 self 0.069 n 64.4  RBX Main|$namecall
+PROF h16b incl 0.069 self 0.000 n 0.3  RBX Worker E|gameStepped
+PROF h16b incl 0.067 self 0.005 n 0.5  RBX Worker E|deferredThreads
+PROF h16b incl 0.067 self 0.047 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF h16b incl 0.064 self 0.002 n 2.5  RBX Worker G|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.064 self 0.000 n 1.2  RBX Worker A|Sound(Default;Game)
+PROF h16b incl 0.064 self 0.007 n 1.0  RBX Main|UITextureRenderer::compositeUITextures
+PROF h16b incl 0.063 self 0.001 n 2.8  RBX Worker G|process
+PROF h16b incl 0.063 self 0.007 n 1.2  RBX Worker A|Sound
+PROF h16b incl 0.063 self 0.020 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF h16b incl 0.063 self 0.053 n 1.0  RBX Main|Id_Opaque
+PROF h16b incl 0.062 self 0.003 n 2.0  RBX Main|process
+PROF h16b incl 0.062 self 0.062 n 1.7  RBX Worker G|task()
+PROF h16b incl 0.062 self 0.001 n 3.5  RBX Worker J|Thread (FG)
+PROF h16b incl 0.062 self 0.001 n 1.0  RBX Main|Pass3dAdorn
+PROF h16b incl 0.060 self 0.000 n 4.7  RBX Worker A|physicsSteppedTotal
+PROF h16b incl 0.060 self 0.003 n 4.7  RBX Worker A|physicsStepped
+PROF h16b incl 0.059 self 0.059 n 17.0  RBX Main|task()
+PROF h16b incl 0.059 self 0.046 n 1.5  RBX Worker A|RunService.Heartbeat
+PROF h16b incl 0.058 self 0.002 n 0.9  RBX Worker F|Thread (BG)
+PROF h16b incl 0.058 self 0.038 n 1.0  RBX Worker C|updateFmod
+PROF h16b incl 0.057 self 0.002 n 2.5  RBX Worker H|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.057 self 0.040 n 8.9  RBX Worker A|Script_SchedulerHostConfig.default
+PROF h16b incl 0.057 self 0.000 n 1.0  RBX Main|RenderWorkspaceAdorns
+PROF h16b incl 0.056 self 0.056 n 202.6  RBX Worker A|$newindex
+PROF h16b incl 0.056 self 0.001 n 2.4  RBX Worker H|process
+PROF h16b incl 0.056 self 0.001 n 2.0  RBX Worker J|TS::JobStep
+PROF h16b incl 0.055 self 0.001 n 4.6  RBX Main|renderShadowQueue
+PROF h16b incl 0.055 self 0.054 n 1.4  RBX Worker H|task()
+PROF h16b incl 0.055 self 0.001 n 3.0  RBX Worker K|Thread (FG)
+PROF h16b incl 0.054 self 0.054 n 25.5  RBX Main|uploadBufferData
+PROF h16b incl 0.053 self 0.000 n 0.9  RBX Worker D|CullJob
+PROF h16b incl 0.053 self 0.001 n 0.9  RBX Worker D|VisibleQuery
+PROF h16b incl 0.052 self 0.002 n 1.9  RBX Worker C|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.052 self 0.052 n 0.9  RBX Worker D|queryOcclusion
+PROF h16b incl 0.052 self 0.040 n 0.1  RBX Worker B|EnemiesRender
+PROF h16b incl 0.051 self 0.004 n 0.9  RBX Worker C|RunService.PostSimulation
+PROF h16b incl 0.051 self 0.002 n 2.9  RBX Worker M|Thread (FG)
+PROF h16b incl 0.051 self 0.050 n 1.0  RBX Main|StandardAdorns
+PROF h16b incl 0.050 self 0.050 n 2.0  RBX Main|GuiScene
+PROF h16b incl 0.050 self 0.003 n 0.9  RBX Worker E|Thread (BG)
+PROF h16b incl 0.050 self 0.002 n 2.6  RBX Worker I|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.050 self 0.018 n 1.3  RBX Worker E|Script_Client
+PROF h16b incl 0.050 self 0.005 n 7.2  RBX Worker A|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b incl 0.050 self 0.050 n 4.0  RBX Main|VisibleQuery
+PROF h16b incl 0.049 self 0.000 n 0.8  RBX Worker F|TS::ArbiterStep
+PROF h16b incl 0.049 self 0.019 n 4.6  RBX Main|ShadowMap::Id_Opaque
+PROF h16b incl 0.049 self 0.002 n 2.3  RBX Worker O|Thread (FG)
+PROF h16b incl 0.048 self 0.048 n 219.7  RBX Main|$index
+PROF h16b incl 0.048 self 0.048 n 174.9  RBX Main|Process GuiEffect
+PROF h16b incl 0.048 self 0.000 n 0.4  RBX Worker G|TS::ArbiterStep
+PROF h16b incl 0.048 self 0.000 n 0.7  RBX Worker B|Sound(Default;Game)
+PROF h16b incl 0.048 self 0.001 n 2.1  RBX Worker K|TS::JobStep
+PROF h16b incl 0.048 self 0.006 n 0.7  RBX Worker B|Sound
+PROF h16b incl 0.047 self 0.001 n 1.9  RBX Worker I|process
+PROF h16b incl 0.047 self 0.044 n 1.2  RBX Worker A|updateFmod
+PROF h16b incl 0.047 self 0.037 n 1.0  RBX Main|Script_Network
+PROF h16b incl 0.046 self 0.046 n 1.3  RBX Worker I|task()
+PROF h16b incl 0.046 self 0.000 n 0.2  RBX Worker F|LightGridCPU::updateChunksAsyncTask
+PROF h16b incl 0.045 self 0.003 n 0.2  RBX Worker F|updateLightingAsyncTask
+PROF h16b incl 0.045 self 0.000 n 0.5  RBX Worker E|CullJob
+PROF h16b incl 0.045 self 0.000 n 0.5  RBX Worker E|VisibleQuery
+PROF h16b incl 0.045 self 0.045 n 0.5  RBX Worker E|queryOcclusion
+PROF h16b incl 0.044 self 0.001 n 3.1  RBX Worker L|Thread (FG)
+PROF h16b incl 0.044 self 0.001 n 1.9  RBX Worker M|TS::JobStep
+PROF h16b incl 0.044 self 0.000 n 3.7  RBX Worker B|physicsSteppedTotal
+PROF h16b incl 0.044 self 0.002 n 3.7  RBX Worker B|physicsStepped
+PROF h16b incl 0.044 self 0.003 n 0.4  RBX Worker B|RenderJob(PostRender;Game)
+PROF h16b incl 0.043 self 0.042 n 2.0  RBX Main|UI
+PROF h16b incl 0.043 self 0.000 n 3.9  RBX Worker C|physicsSteppedTotal
+PROF h16b incl 0.042 self 0.006 n 3.9  RBX Worker C|physicsStepped
+PROF h16b incl 0.042 self 0.007 n 9.8  RBX Worker B|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b incl 0.042 self 0.001 n 0.9  RBX Worker C|Script_server
+PROF h16b incl 0.041 self 0.000 n 1.3  RBX Worker O|TS::JobStep
+PROF h16b incl 0.041 self 0.003 n 0.8  RBX Worker D|Thread (BG)
+PROF h16b incl 0.041 self 0.041 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF h16b incl 0.041 self 0.002 n 2.5  RBX Worker J|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.041 self 0.031 n 0.1  RBX Worker D|EnemiesRender
+PROF h16b incl 0.040 self 0.011 n 0.9  RBX Worker C|ECS LOOP
+PROF h16b incl 0.039 self 0.000 n 0.2  RBX Worker D|Heartbeat(Heartbeat;Game)
+PROF h16b incl 0.039 self 0.000 n 1.9  RBX Worker B|waitUntilEmpty
+PROF h16b incl 0.039 self 0.000 n 0.2  RBX Worker D|Heartbeat
+PROF h16b incl 0.039 self 0.039 n 0.8  RBX Worker A|ThreadLoop
+PROF h16b incl 0.039 self 0.004 n 1.4  RBX Worker A|delayedThreads
+PROF h16b incl 0.039 self 0.001 n 1.7  RBX Worker J|process
+PROF h16b incl 0.038 self 0.001 n 1.9  RBX Worker L|TS::JobStep
+PROF h16b incl 0.038 self 0.038 n 1.1  RBX Worker J|task()
+PROF h16b incl 0.038 self 0.037 n 1.0  RBX Main|Id_Transparent
+PROF h16b incl 0.037 self 0.028 n 0.1  RBX Worker C|EnemiesRender
+PROF h16b incl 0.037 self 0.000 n 0.2  RBX Worker H|TS::ArbiterStep
+PROF h16b incl 0.037 self 0.000 n 0.1  RBX Worker E|LightGridCPU::updateChunksAsyncTask
+PROF h16b incl 0.037 self 0.001 n 2.6  RBX Worker N|Thread (FG)
+PROF h16b incl 0.037 self 0.003 n 0.1  RBX Worker E|updateLightingAsyncTask
+PROF h16b incl 0.036 self 0.036 n 1.0  RBX Main|Trails
+PROF h16b incl 0.035 self 0.030 n 2.0  RBX Main|Script_UiClock
+PROF h16b incl 0.035 self 0.035 n 1.0  RBX Worker F|lightingUpdateChunkGlobal
+PROF h16b incl 0.035 self 0.035 n 1.0  RBX Main|sleep
+PROF h16b incl 0.034 self 0.034 n 1.4  RBX Worker A|updateBones
+PROF h16b incl 0.034 self 0.034 n 0.2 FMOD mixer thread|FMOD::Output::mix
+PROF h16b incl 0.034 self 0.002 n 2.4  RBX Worker K|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.033 self 0.007 n 9.2  RBX Worker C|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b incl 0.033 self 0.000 n 1.0  RBX Main|updateInvalidatedFastClusters
+PROF h16b incl 0.033 self 0.026 n 0.8  RBX Worker B|RunService.Heartbeat
+PROF h16b incl 0.033 self 0.033 n 3.9  RBX Main|Layout Viewport
+PROF h16b incl 0.033 self 0.033 n 1.0  RBX Main|HbaoRenderCompute
+PROF h16b incl 0.033 self 0.000 n 0.0  RBX Main|FastCluster::updateEntity
+PROF h16b incl 0.033 self 0.032 n 0.8  RBX Worker A|perfdata_v2
+PROF h16b incl 0.033 self 0.032 n 31.7  RBX Worker A|Sched
+PROF h16b incl 0.033 self 0.001 n 1.5  RBX Worker K|process
+PROF h16b incl 0.032 self 0.022 n 0.0  RBX Main|FastCluster::updateGeometry
+PROF h16b incl 0.032 self 0.003 n 1.1  RBX Worker C|Thread (BG)
+PROF h16b incl 0.032 self 0.001 n 1.6  RBX Worker N|TS::JobStep
+PROF h16b incl 0.032 self 0.023 n 2.0  RBX Main|ProcessInput
+PROF h16b incl 0.032 self 0.031 n 30.2  RBX Worker B|Sched
+PROF h16b incl 0.032 self 0.022 n 5.4  RBX Worker B|Script_SchedulerHostConfig.default
+PROF h16b incl 0.032 self 0.031 n 1.1  RBX Worker K|task()
+PROF h16b incl 0.032 self 0.001 n 1.8  RBX Worker P|Thread (FG)
+PROF h16b incl 0.031 self 0.000 n 0.4  RBX Worker G|Simulation(Simulation;Game)
+PROF h16b incl 0.031 self 0.000 n 0.4  RBX Worker G|Simulation
+PROF h16b incl 0.031 self 0.000 n 0.8  RBX Worker F|Simulation(Simulation;Game)
+PROF h16b incl 0.031 self 0.000 n 0.8  RBX Worker F|Simulation
+PROF h16b incl 0.030 self 0.008 n 2.7  RBX Worker B|Thread (BG)
+PROF h16b incl 0.030 self 0.029 n 0.7  RBX Worker B|updateFmod
+PROF h16b incl 0.030 self 0.000 n 0.1  RBX Worker O|TS::ArbiterStep
+PROF h16b incl 0.030 self 0.002 n 0.8  RBX Worker G|Thread (BG)
+PROF h16b incl 0.029 self 0.000 n 1.1  RBX Worker C|Allocate Bandwidth and Run Senders(Network_MegaOutgoing;Game)
+PROF h16b incl 0.029 self 0.000 n 0.2  RBX Worker H|Simulation(Simulation;Game)
+PROF h16b incl 0.029 self 0.000 n 0.2  RBX Worker H|Simulation
+PROF h16b incl 0.029 self 0.028 n 95.4  RBX Worker B|$newindex
+PROF h16b incl 0.029 self 0.029 n 8.0  RBX Main|updateFrustumRenderQueue
+PROF h16b incl 0.029 self 0.000 n 0.1  RBX Worker D|LightGridCPU::updateChunksAsyncTask
+PROF h16b incl 0.029 self 0.029 n 5.8 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF h16b incl 0.029 self 0.029 n 146.8  RBX Worker A|$index
+PROF h16b incl 0.029 self 0.023 n 1.2  RBX Main|RenderingEngine::dispatchOffscreen
+PROF h16b incl 0.029 self 0.002 n 2.4  RBX Worker L|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.029 self 0.002 n 0.1  RBX Worker D|updateLightingAsyncTask
+PROF h16b incl 0.029 self 0.001 n 5.4  RBX Main|Text Shaping+Layout
+PROF h16b incl 0.029 self 0.003 n 1.1  RBX Worker C|Allocate Bandwidth and Run Senders
+PROF h16b incl 0.029 self 0.000 n 0.1  RBX Worker O|Simulation(Simulation;Game)
+PROF h16b incl 0.029 self 0.000 n 0.1  RBX Worker O|Simulation
+PROF h16b incl 0.028 self 0.009 n 1.5  RBX Worker A|heartbeatInternal
+PROF h16b incl 0.028 self 0.000 n 1.0  RBX Worker P|TS::JobStep
+PROF h16b incl 0.028 self 0.000 n 0.5  RBX Worker E|waitUntilEmpty
+PROF h16b incl 0.028 self 0.000 n 0.0  RBX Worker O|gameStepped
+PROF h16b incl 0.028 self 0.027 n 1.1  RBX Worker C|RunService.Heartbeat
+PROF h16b incl 0.028 self 0.001 n 1.2  RBX Worker D|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.028 self 0.028 n 0.8  RBX Worker E|lightingUpdateChunkGlobal
+PROF h16b incl 0.028 self 0.000 n 3.1  RBX Worker A|waitUntilEmpty
+PROF h16b incl 0.027 self 0.000 n 4.8  RBX Worker C|waitUntilEmpty
+PROF h16b incl 0.027 self 0.027 n 3.9  RBX Main|Post-Layout Event Dispatch
+PROF h16b incl 0.027 self 0.002 n 7.3  RBX Worker A|TS::Reschedule
+PROF h16b incl 0.026 self 0.026 n 0.8  RBX Worker A|CPUFreq
+PROF h16b incl 0.026 self 0.001 n 1.5  RBX Worker L|process
+PROF h16b incl 0.026 self 0.000 n 0.0  RBX Worker H|gameStepped
+PROF h16b incl 0.026 self 0.002 n 0.2  RBX Worker G|deferredThreads
+PROF h16b incl 0.026 self 0.001 n 0.1  RBX Worker H|deferredThreads
+PROF h16b incl 0.026 self 0.026 n 23.5  RBX Worker C|Sched
+PROF h16b incl 0.026 self 0.006 n 1.6  RBX Worker A|Thread (BG)
+PROF h16b incl 0.026 self 0.010 n 5.4  RBX Main|Typesetter::shape
+PROF h16b incl 0.026 self 0.000 n 0.8  RBX Worker B|LuaGc(Default;Game)
+PROF h16b incl 0.025 self 0.025 n 1.1  RBX Worker L|task()
+PROF h16b incl 0.025 self 0.000 n 0.1  RBX Worker O|deferredThreads
+PROF h16b incl 0.025 self 0.025 n 0.6  RBX Worker D|update3dListenerAttributes
+PROF h16b incl 0.025 self 0.025 n 1.0  RBX Worker B|GC
+PROF h16b incl 0.025 self 0.025 n 0.8  RBX Worker B|updateBones
+PROF h16b incl 0.025 self 0.023 n 0.7  RBX Worker D|updateFmod
+PROF h16b incl 0.025 self 0.000 n 0.1  RBX Worker I|TS::ArbiterStep
+PROF h16b incl 0.025 self 0.000 n 2.4  RBX Worker D|physicsSteppedTotal
+PROF h16b incl 0.025 self 0.008 n 0.6  RBX Worker O|Script_Client
+PROF h16b incl 0.025 self 0.001 n 2.4  RBX Worker D|physicsStepped
+PROF h16b incl 0.025 self 0.025 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF h16b incl 0.025 self 0.000 n 0.1  RBX Worker M|TS::ArbiterStep
+PROF h16b incl 0.025 self 0.003 n 0.2  RBX Worker F|deferredThreads
+PROF h16b incl 0.024 self 0.005 n 7.5  RBX Worker D|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF h16b incl 0.024 self 0.021 n 19.8  RBX Worker D|Sched
+PROF h16b incl 0.024 self 0.024 n 0.7  RBX Worker D|stepInstances
+PROF h16b incl 0.023 self 0.023 n 4.2  RBX Worker A|Apply Joint Transforms
+PROF h16b incl 0.023 self 0.009 n 0.6  RBX Worker H|Script_Client
+PROF h16b incl 0.023 self 0.000 n 1.2  RBX Worker A|LuaGc(Default;Game)
+PROF h16b incl 0.023 self 0.013 n 1.0  RBX Main|Script_PadMarker
+PROF h16b incl 0.023 self 0.022 n 71.8  RBX Worker D|$newindex
+PROF h16b incl 0.022 self 0.000 n 0.6  RBX Worker A|stepAnimation
+PROF h16b incl 0.022 self 0.000 n 0.5  RBX Worker B|stepAnimation
+PROF h16b incl 0.022 self 0.002 n 0.6  RBX Worker A|AnimatorParallelManager::stepAll
+PROF h16b incl 0.022 self 0.001 n 0.5  RBX Worker B|AnimatorParallelManager::stepAll
+PROF h16b incl 0.022 self 0.016 n 4.0  RBX Main|lightingUploadChunk
+PROF h16b incl 0.022 self 0.002 n 0.8  RBX Worker B|delayedThreads
+PROF h16b incl 0.022 self 0.022 n 2.0  RBX Main|RenderSteppedInternal
+PROF h16b incl 0.022 self 0.022 n 0.6  RBX Worker D|lightingUpdateChunkGlobal
+PROF h16b incl 0.022 self 0.002 n 2.2  RBX Worker M|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.022 self 0.000 n 0.1  RBX Worker M|Simulation(Simulation;Game)
+PROF h16b incl 0.022 self 0.000 n 0.1  RBX Worker M|Simulation
+PROF h16b incl 0.021 self 0.001 n 0.1  RBX Worker C|LightGridCPU::updateChunksAsyncTask
+PROF h16b incl 0.021 self 0.000 n 0.0  RBX Worker G|gameStepped
+PROF h16b incl 0.021 self 0.001 n 0.4  RBX Worker A|RunService.PostSimulation
+PROF h16b incl 0.021 self 0.000 n 0.1  RBX Worker I|Simulation(Simulation;Game)
+PROF h16b incl 0.021 self 0.000 n 0.1  RBX Worker I|Simulation
+PROF h16b incl 0.021 self 0.000 n 1.0  RBX Worker A|Allocate Bandwidth and Run Senders(Network_MegaOutgoing;Game)
+PROF h16b incl 0.021 self 0.000 n 0.0  RBX Worker M|gameStepped
+PROF h16b incl 0.021 self 0.004 n 1.0  RBX Main|Pass2d/SoftwareCursor
+PROF h16b incl 0.021 self 0.021 n 1.2  RBX Main|UITextureRenderer::renderJob
+PROF h16b incl 0.021 self 0.000 n 0.0  RBX Worker P|TS::ArbiterStep
+PROF h16b incl 0.021 self 0.021 n 1.0  RBX Main|updateEffectBoundings
+PROF h16b incl 0.021 self 0.020 n 17.6  RBX Worker E|Sched
+PROF h16b incl 0.021 self 0.000 n 0.1  RBX Worker G|LightGridCPU::updateChunksAsyncTask
+PROF h16b incl 0.021 self 0.003 n 0.4  RBX Worker D|Script_Network
+PROF h16b incl 0.020 self 0.002 n 0.1  RBX Worker G|updateLightingAsyncTask
+PROF h16b incl 0.020 self 0.001 n 0.1  RBX Worker C|updateLightingAsyncTask
+PROF h16b incl 0.020 self 0.000 n 0.0  RBX Worker I|gameStepped
+PROF h16b incl 0.020 self 0.003 n 1.0  RBX Worker A|Allocate Bandwidth and Run Senders
+PROF h16b incl 0.020 self 0.020 n 1.0  RBX Worker C|updateMaxAudible
+PROF h16b incl 0.020 self 0.020 n 29.8  RBX Worker A|Script_RobloxReactProfiling
+PROF h16b incl 0.020 self 0.020 n 1.4  RBX Worker A|GC
+PROF h16b incl 0.020 self 0.000 n 0.0  RBX Worker P|Simulation(Simulation;Game)
+PROF h16b incl 0.020 self 0.000 n 0.0  RBX Worker P|Simulation
+PROF h16b incl 0.020 self 0.020 n 1.0  RBX Main|renderHighlightIdPass
+PROF h16b incl 0.020 self 0.000 n 1.0  RBX Main|SceneUpdater::preparePerformUpdateCoordinateFrame
+PROF h16b incl 0.020 self 0.015 n 0.1  RBX Worker E|EnemiesRender
+PROF h16b incl 0.020 self 0.008 n 0.7  RBX Worker G|Script_Client
+PROF h16b incl 0.020 self 0.000 n 0.0  RBX Worker P|gameStepped
+PROF h16b incl 0.019 self 0.008 n 1.0  RBX Main|Id_Decals
+PROF h16b incl 0.019 self 0.019 n 65.2  RBX Worker C|$newindex
+PROF h16b incl 0.019 self 0.001 n 1.5  RBX Worker M|process
+PROF h16b incl 0.019 self 0.000 n 0.0  RBX Worker F|gameStepped
+PROF h16b incl 0.019 self 0.019 n 1.0  RBX Main|updateParticleBoundings
+PROF h16b incl 0.019 self 0.001 n 1.1  RBX Worker C|delayedThreads
+PROF h16b incl 0.019 self 0.019 n 1.0  RBX Worker M|task()
+PROF h16b incl 0.019 self 0.000 n 0.1  RBX Worker I|deferredThreads
+PROF h16b incl 0.019 self 0.003 n 3.2  RBX Worker A|Write Marshalled(NotOrderDependent;Game)
+PROF h16b incl 0.019 self 0.001 n 0.1  RBX Worker M|deferredThreads
+PROF h16b incl 0.018 self 0.018 n 3.4  RBX Worker B|Apply Joint Transforms
+PROF h16b incl 0.018 self 0.018 n 2.0  RBX Main|RunService.PreRender
+PROF h16b incl 0.018 self 0.001 n 0.4  RBX Worker A|Script_server
+PROF h16b incl 0.018 self 0.007 n 0.4  RBX Worker I|Script_Client
+PROF h16b incl 0.018 self 0.001 n 7.1  RBX Worker B|TS::Reschedule
+PROF h16b incl 0.018 self 0.000 n 0.1  RBX Worker N|TS::ArbiterStep
+PROF h16b incl 0.018 self 0.006 n 0.8  RBX Worker B|heartbeatInternal
+PROF h16b incl 0.018 self 0.007 n 1.2  RBX Worker C|heartbeatInternal
+PROF h16b incl 0.018 self 0.000 n 0.1  RBX Worker E|Sound(Default;Game)
+PROF h16b incl 0.018 self 0.003 n 0.1  RBX Worker E|Sound
+PROF h16b incl 0.018 self 0.006 n 0.4  RBX Worker M|Script_Client
+PROF h16b incl 0.018 self 0.000 n 0.0  RBX Worker P|deferredThreads
+PROF h16b incl 0.018 self 0.005 n 0.4  RBX Worker A|ECS LOOP
+PROF h16b incl 0.018 self 0.018 n 0.8  RBX Worker A|sessionTracking_v2
+PROF h16b incl 0.018 self 0.018 n 12.4  RBX Worker B|Spawn (FG)
+PROF h16b incl 0.017 self 0.006 n 0.4  RBX Worker P|Script_Client
+PROF h16b incl 0.017 self 0.005 n 0.3  RBX Worker A|LightGridCPU::updateChunksAsyncTask
+PROF h16b incl 0.017 self 0.006 n 0.6  RBX Worker F|Script_Client
+PROF h16b incl 0.017 self 0.017 n 10.7  RBX Worker C|Spawn (FG)
+PROF h16b incl 0.017 self 0.017 n 13.0  RBX Main|sortObjects
+PROF h16b incl 0.017 self 0.000 n 0.1  RBX Worker J|TS::ArbiterStep
+PROF h16b incl 0.017 self 0.000 n 0.1  RBX Worker K|TS::ArbiterStep
+PROF h16b incl 0.017 self 0.016 n 1.0  RBX Main|EphemeralCounter::send
+PROF h16b incl 0.016 self 0.000 n 1.0  RBX Worker C|LuaGc(Default;Game)
+PROF h16b incl 0.016 self 0.016 n 13.3  RBX Worker A|Spawn (FG)
+PROF h16b incl 0.016 self 0.015 n 2.0  RBX Main|RunService.RenderStepped
+PROF h16b incl 0.016 self 0.015 n 0.3  RBX Main|UI Task Run
+PROF h16b incl 0.016 self 0.016 n 0.4  RBX Worker G|lightingUpdateChunkGlobal
+PROF h16b incl 0.016 self 0.016 n 0.4  RBX Worker C|lightingUpdateChunkGlobal
+PROF h16b incl 0.016 self 0.002 n 1.9  RBX Worker N|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF h16b incl 0.016 self 0.016 n 1.1  RBX Worker C|updateBones
+PROF h16b incl 0.016 self 0.000 n 0.3  RBX Worker E|stepAnimation
+PROF h16b incl 0.016 self 0.001 n 0.3  RBX Worker E|AnimatorParallelManager::stepAll
+PROF h16b incl 0.016 self 0.000 n 0.1  RBX Worker E|Heartbeat(Heartbeat;Game)
+PROF h16b incl 0.015 self 0.000 n 0.1  RBX Worker E|Heartbeat
+PROF h16b incl 0.015 self 0.000 n 0.1  RBX Worker N|Simulation(Simulation;Game)
+PROF h16b incl 0.015 self 0.000 n 0.1  RBX Worker N|Simulation
+PROF h16b incl 0.015 self 0.015 n 5.4  RBX Main|hb_shape
+PROF h16b incl 0.015 self 0.000 n 0.2  RBX Worker E|LuaGc(Default;Game)
+PROF h16b incl 0.015 self 0.004 n 2.2  RBX Worker A|Write Marshalled
+PROF h16b incl 0.015 self 0.000 n 0.9  RBX Worker C|stepAnimation
+PROF h16b incl 0.015 self 0.007 n 0.9  RBX Worker C|AnimatorParallelManager::stepAll
+PROF h16b incl 0.015 self 0.001 n 0.3  RBX Worker B|RunService.PostSimulation
+PROF h16b incl 0.015 self 0.000 n 0.0  RBX Worker N|gameStepped
+PROF h16b edge 2.123  RBX Main|$Event > Perform
+PROF h16b edge 2.115  RBX Main|$Event > PrepareBound
+PROF h16b edge 1.294  RBX Main|PrepareBound > PreRender
+PROF h16b edge 1.214  RBX Main|Perform > Scene
+PROF h16b edge 0.818  RBX Main|PrepareBound > Prepare
+PROF h16b edge 0.559  RBX Main|$Event > PrepareStandalone
+PROF h16b edge 0.339  RBX Main|Perform > Present
+PROF h16b edge 0.275  RBX Main|Perform > fillGuiVertices
+PROF h16b edge 0.216  RBX Main|Prepare > SceneUpdater::UpdatePrepare
+PROF h16b edge 0.193  RBX Main|$Event > WaitForLock
+PROF h16b edge 0.161  RBX Main|Prepare > Pass2d
+PROF h16b edge 0.067  RBX Main|Perform > SceneUpdater::performUpdateCoordinateFrame
+PROF h16b edge 0.064  RBX Main|Perform > UITextureRenderer::compositeUITextures
+PROF h16b edge 0.062  RBX Main|Prepare > Pass3dAdorn
+PROF h16b edge 0.050  RBX Main|Perform > GuiScene
+PROF h16b edge 0.041  RBX Main|Perform > TextureManager2::processPendingRequests
+PROF h16b edge 0.021  RBX Main|Perform > updateEffectBoundings
+PROF h16b edge 0.019  RBX Main|Perform > updateParticleBoundings
+PROF h16b edge 0.016  RBX Main|$Event > UI Task Run
+PROF h16b edge 0.008  RBX Main|Perform > updateTerrainPerform
+PROF h16b edge 0.004  RBX Main|Perform > makeCommandBuffer
+PROF h16b edge 0.003  RBX Main|Perform > MeshManager::processPendingRequests
+PROF h16b edge 0.003  RBX Main|Perform > MaterialGenerator::garbageCollectIncremental
+PROF h16b edge 0.002  RBX Main|Perform > SpawnCullJobs
+PROF h16b edge 0.002  RBX Main|PrepareBound > TS::Reschedule
+PROF h16b edge 0.002  RBX Main|Prepare > ProfilerAdorn
+PROF h16b edge 0.002  RBX Main|Perform > TextureAtlas::upload
+PROF h16b edge 0.002  RBX Main|Prepare > TextureCompositor::update
+PROF h16b edge 0.001  RBX Main|Prepare > FrameRateManager::submitCurrentFrame
+PROF h16b edge 0.001  RBX Main|Prepare > update GlyphRenderer list
+PROF h16b edge 0.001  RBX Main|Perform > SlimLoadBalancerCommonImpl::perform
+PROF h16b edge 0.001  RBX Main|PrepareBound > updateVR
+PROF h16b edge 0.000  RBX Main|Prepare > EditableMeshUpdateQueue::flushUpdates
+PROF h16b edge 0.000  RBX Main|Perform > DynamicTextureManager::garbageCollectIncremental
+PROF h16b edge 0.000  RBX Main|Prepare > updateAvatarMemoryTracking
+PROF h16b edge 0.000  RBX Main|$Event > EphemeralStat::send
+PROF h16b edge 0.000  RBX Main|Prepare > UploadingMeshTimeToServeTelemetry
+PROF h16b edge 0.000  RBX Main|Perform > DynamicGeometryManager::garbageCollectIncremental
+PROF h16b edge 0.000  RBX Main|Perform > garbageCollectIncremental
+PROF h16b edge 0.000  RBX Main|Perform > TextureCompositor::render
+PROF h16b edge 0.000  RBX Main|Perform > processPendingRequests
+PROF h16b edge 0.000  RBX Main|Perform > DynamicGeometryManager::processPendingRequests
+PROF h16b edge 0.000  RBX Main|$Event > Event
+PROF h16b edge 0.000  RBX Main|Perform > SlimLoaderImpl::updatePerform
+PROF h16b frames 240 mean 5.11 median 5.06 p90 5.69 p99 6.67 max 7.45
+PROF h16b DONE true nil
+REB h16br frames 212 rebuildFrames 20 rebuildMs 22.9
+REB h16br 2:transparencyx1 | 5:transparencyx2 | 10:transparencyx2 | 11:R1/0.7ms  | 14:R2/1.6ms  | 16:transparencyx1 | 19:R2/1.5ms  | 24:transparencyx1 | 25:R1/0.6ms  | 31:transparencyx1 | 33:R1/0.8ms  | 38:transparencyx1
+REB h16br 40:R1/1.0ms  | 44:transparencyx2 | 47:R1/0.6ms  | 51:transparencyx2 | 57:transparencyx1 | 60:R2/1.5ms  | 66:R1/1.0ms  | 68:transparencyx1 | 77:R1/0.9ms  | 80:transparencyx2 | 89:R2/1.5ms  | 91:transparencyx2
+REB h16br 100:R2/1.4ms  | 101:transparencyx2 | 110:R2/1.6ms  | 111:transparencyx2 | 120:R2/1.5ms  | 122:transparencyx2 | 134:transparencyx2 | 143:R2/1.5ms  | 146:transparencyx2 | 155:R2/1.7ms  | 156:transparencyx2 | 165:R2/1.6ms 
+REB h16br 169:transparencyx2 | 178:R1/0.7ms  | 182:transparencyx1 | 191:R1/0.7ms  | 195:transparencyx1 | 204:R1/0.7ms  | 207:transparencyx2
+REB h16br DONE true nil

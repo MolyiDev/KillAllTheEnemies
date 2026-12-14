@@ -23,6 +23,7 @@ local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gem
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Types = require(script.CodesUI.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkCodes = NetworkMeta.Server.Codes
 local ClientNetworkCodes = NetworkMeta.Client.Codes
@@ -453,7 +454,7 @@ CodesController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("CodesController", function()
 		local now = UiClock.Now()
 		vide.batch(function()
 			step(now)
@@ -465,7 +466,7 @@ CodesController.OnStart = function()
 		local isBusy = isGemsBusy or isXpBusy
 		if isBusy ~= isPayingOut() then isPayingOut(isBusy) end
 		if not isGemsBusy and isLandingGems() then isLandingGems(false) end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

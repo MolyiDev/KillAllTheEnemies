@@ -21,6 +21,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local Backdrop = require(script.Parent.Backdrop)
 local Film = require(script.Parent.Film)
 local Parts = require(script.Parent.Parts)
@@ -533,12 +534,21 @@ function Cards.Buy(
 	}
 end
 
--- What an offer gives, one line each, in the order it lists them: a gun or a piece with its rarity, a class, its Gems,
--- spins, brews and outfit slots. `isRestricted`: spins and brews are counted into the Gems, as ShopService pays them.
+-- What an offer gives, one line each, in the order it lists them: a gun or a piece with its rarity, a class, its title
+-- (TitlesCore.OfBundle, before the Gems), its Gems, spins, brews and outfit slots. `isRestricted`: spins and brews are counted into the Gems, as ShopService pays them.
 local function contents(
 	offer: ShopCore.TOffer,
 	isRestricted: boolean?
-): { { Text: string, Kind: string, Color: Color3, IsInk: boolean, IsExclusive: boolean? } }
+): {
+	{
+		Text: string,
+		Kind: string,
+		Color: Color3,
+		IsInk: boolean,
+		IsExclusive: boolean?,
+		Title: TitlesCore.TTitle?,
+	}
+}
 	local randomGems = 0
 	if isRestricted then
 		for _, content in offer.Contents do
@@ -552,6 +562,20 @@ local function contents(
 	local listed: { [string]: true } = {}
 	for _, content in offer.Contents do
 		if content.Name then listed[content.Name :: string] = true end
+	end
+
+	-- A bundle's title is no prize of its own (owned with the offer): listed before the Gems, or last.
+	local title = TitlesCore.OfBundle(offer.Name)
+	local function titleItem(entry: TitlesCore.TTitle)
+		local rarity = Parts.RARITIES[entry.Rarity]
+		return {
+			Text = `+ {string.upper(entry.Name)}`,
+			Kind = `{rarity.Text} TITLE`,
+			Color = rarity.Accent,
+			IsInk = rarity.IsInk,
+			IsExclusive = true,
+			Title = entry,
+		}
 	end
 
 	local items = {}
@@ -600,6 +624,10 @@ local function contents(
 				IsExclusive = true,
 			})
 		elseif content.Kind == "Gems" then
+			if title then
+				table.insert(items, titleItem(title))
+				title = nil
+			end
 			table.insert(items, {
 				Text = `+{Components.Commas(content.Amount :: number + randomGems)}`,
 				Kind = "GEMS",
@@ -623,14 +651,17 @@ local function contents(
 			})
 		end
 	end
+	if title then table.insert(items, titleItem(title)) end
 
 	return items
 end
 
 -- A column of what an offer gives from `top`, lit one after another as the card (or its page) comes on show (`since`)
--- and again as it cheers. What only a bundle gives has a red EXCLUSIVE tag after its chip. `chip` and `step`: each
--- chip's height and the step down to the next (px).
+-- and again as it cheers. What only a bundle gives has a red EXCLUSIVE tag after its chip; a title is drawn as the head
+-- tags draw it (Parts.TitlePair, on the state's title clock). `chip` and `step`: each chip's height and the step down
+-- to the next (px).
 local function chips(
+	state: Types.TShopState,
 	cheer,
 	since: () -> number,
 	items: { any },
@@ -651,15 +682,12 @@ local function chips(
 			return peak * peak
 		end)
 		local place = UDim2.fromOffset(Layout.LEFT, top + (step or Layout.CHIP_STEP) * (index - 1) + tall / 2)
-		local pair = Parts.Pair(
-			item.Text,
-			item.Kind,
-			item.Color,
-			item.IsInk,
-			light,
-			if item.IsExclusive then { LayoutOrder = 1 } else { AnchorPoint = Vector2.new(0, 0.5), Position = place },
-			tall
-		)
+		local props = if item.IsExclusive
+			then { LayoutOrder = 1 }
+			else { AnchorPoint = Vector2.new(0, 0.5), Position = place }
+		local pair = if item.Title
+			then Parts.TitlePair(item.Title, light, state.TitleClock, state.IsTitleMoving, props, tall)
+			else Parts.Pair(item.Text, item.Kind, item.Color, item.IsInk, light, props, tall)
 		if not item.IsExclusive then
 			built[index] = pair
 			continue
@@ -945,7 +973,7 @@ local function bundlePage(
 				Layout.TAG
 			),
 			titleLine(offer.Title, offer.Subtitle or "", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, page.Shift),
-			chips(cheer, page.Since, items, HERO_CHIPS_Y, HERO_CHIP, HERO_STEP),
+			chips(state, cheer, page.Since, items, HERO_CHIPS_Y, HERO_CHIP, HERO_STEP),
 			if shown
 				then shown
 				elseif hasShow then Stage.Bundle({
@@ -1355,7 +1383,7 @@ function Cards.Plus(
 				Pad = math.round(Layout.TAG * 0.4),
 			}),
 		}),
-		chips(cheer, since, marksOf(data), Layout.WIDE_CHIPS),
+		chips(state, cheer, since, marksOf(data), Layout.WIDE_CHIPS),
 		GunPicture.Gun(function()
 			return data
 		end, {
@@ -1793,6 +1821,15 @@ function Cards.Shark(state: Types.TShopState, actions: Types.TShopActions, spec:
 			IsInk = rarity.IsInk,
 		},
 	}
+	-- Its title, on the tag row beside the gun's kind: the card's chips end level with the price, three at most.
+	local kindTags = { kindTag(rarity, `T{data.Tier} WEAPON`, cheer.Flash) }
+	local sharkTitle = TitlesCore.OfBundle(offer.Name)
+	if sharkTitle then
+		table.insert(
+			kindTags,
+			Parts.TitlePair(sharkTitle, cheer.Flash, state.TitleClock, state.IsTitleMoving, nil, Layout.TAG)
+		)
+	end
 	for _, content in offer.Contents do
 		if content.Kind == "Gems" then
 			table.insert(items, {
@@ -1827,10 +1864,8 @@ function Cards.Shark(state: Types.TShopState, actions: Types.TShopActions, spec:
 			Parts.Tag("GAMEPASS", accent, isInk, false, nil, Layout.TAG),
 		}),
 		title("SHARK", "LAUNCHER", accent, Layout.WIDE_TITLE, Layout.BIG_TITLE, shift),
-		tagRow(Layout.LEFT, Layout.WIDE_TAGS, {
-			kindTag(rarity, `T{data.Tier} WEAPON`, cheer.Flash),
-		}),
-		chips(cardCheer, since, items, Layout.WIDE_CHIPS),
+		tagRow(Layout.LEFT, Layout.WIDE_TAGS, kindTags),
+		chips(state, cardCheer, since, items, Layout.WIDE_CHIPS),
 		overPrice(size, "WORTH", `{Components.Commas(ShopCore.GemsWorth(offer))} GEMS`),
 		if spec.IsBare then nil else buy(state, actions, offer, size, true, since, called),
 	})
@@ -1860,7 +1895,7 @@ function Cards.StarterPack(state: Types.TShopState, actions: Types.TShopActions,
 		}),
 		Parts.Tag("ONE TIME OFFER", accent, true, false, { Position = UDim2.fromOffset(Layout.LEFT, 36) }, Layout.TAG),
 		title("STARTER", "PACK", accent, 86, Layout.TITLE),
-		chips(cheer, since, contents(offer, state.IsRestricted()), 226),
+		chips(state, cheer, since, contents(offer, state.IsRestricted()), 226),
 		picture(look.Picture, center, 300, light, cheer),
 		if spec.IsBare then nil else buy(state, actions, offer, size, false, since),
 	})

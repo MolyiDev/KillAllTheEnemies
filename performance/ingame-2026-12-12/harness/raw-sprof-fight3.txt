@@ -1,0 +1,15 @@
+SPROF fight3 keys Categories:table,Version:number,SessionStartTime:number,Nodes:table,Functions:table,SessionEndTime:number
+SPROF fight3 cat1 {"Name":"Ended","NodeId":108}
+SPROF fight3 node1 {"TotalDuration":34543,"NodeIds":[474,2,344,173,297,1255,734],"FunctionIds":[352,1,5,136,232,107,510]}
+SPROF fight3 total 112.64 ms/s over 2 s
+SPROF fight3 self 16.599 total 61.020 vide.graph:149 evaluate_node
+SPROF fight3 self 6.382 total 19.647 Utils.ragdoll:286 TorsoFrame
+SPROF fight3 self 6.005 total 67.775 vide.source:12 update_source
+SPROF fight3 self 4.504 total 9.759 Utils.motorParts:128 Release
+SPROF fight3 self 4.380 total 5.756 Utils.ragdoll:110 updateFrame
+SPROF fight3 entry 128.143 Controllers.BossController:1195 update
+SPROF fight3 entry 42.044 Controllers.TimeController:58 stepBody
+SPROF fight3 entry 38.875 UI.UiClock:67 ? > UI.UiClock:55 step
+SPROF fight3 entry 38.875 UI.UiClock:67 ?
+SPROF fight3 entry 37.170 Controllers.BossController:1195 update > vide.batch:4 batch
+SPROF fight3 DONE true nil

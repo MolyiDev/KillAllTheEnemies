@@ -253,7 +253,8 @@ return function(H)
 	end
 
 	function Crowd.NewBody(enemyData, healthScale, speedScale, x, z)
-		local health = enemyData.BaseMaxHealth * healthScale
+		-- A player standing still shoots a guard's front (TEnemy.FrontGuard): it takes that share of each blow.
+		local health = enemyData.BaseMaxHealth * healthScale / (enemyData.FrontGuard or 1)
 		return {
 			x = x,
 			z = z,

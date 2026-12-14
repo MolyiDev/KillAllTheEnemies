@@ -19,6 +19,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Parts = require(script.Parent.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local derive = vide.derive
@@ -33,13 +34,15 @@ local Bits = {}
 -- His mock's rects in px at 1080: the rail from the page's left, the panel's contents from its top left (its foot from
 -- its bottom: the panel grows up under the top bar, panelTop), the stage's buttons across the page.
 Bits.Layout = table.freeze({
-	-- The rail: six cards 28 apart from under Roblox's top-left buttons down to the panels' bottom (a Take card 120
-	-- tall needs 22, UI.md "Brackets, picked and side by side").
+	-- The rail: seven lines (ItemCard's wide card: the mark at the left, the word beside it) 30 apart, centred on the
+	-- span from under Roblox's top-left buttons down to the panels' bottom. Seven cards with their words under their
+	-- marks, 104 tall and 22 apart, read as crammed (the user, 2026-12-13).
 	RAIL_X = 40,
 	RAIL_TOP = 180,
-	RAIL_CARD = Vector2.new(150, 120),
-	RAIL_STEP = 148,
-	RAIL_GLYPH = 52,
+	RAIL_SPAN = 860,
+	RAIL_CARD = Vector2.new(240, 74),
+	RAIL_STEP = 104,
+	RAIL_GLYPH = 46,
 	-- The stage's bar, centred under the avatar (its stage's middle: EquipmentController's LOCKER_CENTER) in three
 	-- groups: UNDO REDO, RANDOM RESET, FRONT. A plate with a word is its own width; one with only a mark is square.
 	-- Plates in a group stand 22 apart (their brackets at a press), groups farther, and the whole bar clear of the
@@ -476,7 +479,9 @@ function Bits.NumberField(
 			-- Left and right are the field's steps, never a walk off it.
 			SelectionGained = function()
 				isSelected(true)
-				if not stepping then stepping = RunService.Heartbeat:Connect(step) end
+				if not stepping then
+					stepping = RunService.Heartbeat:Connect(frameLabel("EquipmentController.Locker.Bits", step))
+				end
 			end,
 			SelectionLost = function()
 				isSelected(false)

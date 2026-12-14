@@ -30,7 +30,7 @@ local Crowd = table.freeze({
 	ABOVE = 0.8,
 	HERO = 2,
 	LIFTED = 2,
-	-- A body with no CollisionSize (the stand-in's data has one) is taken as a Walker's.
+	-- A body with no CollisionSize (the stand-in's data has one) is taken as a Mummy's.
 	WIDTH = 2,
 	DEPTH = 1.4,
 })
@@ -81,6 +81,7 @@ local function keepApart(zombies: { any }, feet: Vector3, scale: number, lift: n
 		-- One coming down a hatch is taken in once its feet are lower than it is tall: the one under it starts off
 		-- before it lands, as no two bodies of the match ever share a spot.
 		local isNear = zombie.IsLanded or zombie.Over < zombie.Height
+		-- One still climbing out of the floor is not up yet (Zombies.LANDED_AFTER).
 		if not isNear or zombie.Driver or not isUp(zombie) then continue end
 		count += 1
 		standing[count] = zombie
@@ -335,6 +336,18 @@ function Director.New(spec: TSpec): (any, Model, () -> ())
 		table.insert(beats, move(show, beat))
 	end
 	local entered = {}
+	-- When each body comes in and its data: one climbing out of the floor starts its climb early by all but
+	-- Zombies.LANDED_AFTER of it, so it is on its feet when the scene's moves were timed for (the 0.5 s drop it came
+	-- in by).
+	local enterAt, enemyData = {}, {}
+	for index, entry in scene.Zombies do
+		local data = spec.EnemyData(entry.Data or "Basic")
+		local delay = entry.Delay or 0
+		local rise = if delay > 0 and not spec.Kit.Fall then data.RiseSeconds else nil
+		local lead = if rise then math.max(rise - Zombies.LANDED_AFTER, 0) else 0
+		enemyData[index] = data
+		enterAt[index] = delay - lead
+	end
 	local isCleared = false
 
 	local keys = {}
@@ -372,21 +385,22 @@ function Director.New(spec: TSpec): (any, Model, () -> ())
 
 		-- The zombies enter when their time comes.
 		for index, entry in scene.Zombies do
-			if entered[index] or t < (entry.Delay or 0) then continue end
+			if entered[index] or t < enterAt[index] then continue end
 			entered[index] = true
-			local data = spec.EnemyData(entry.Data or "Basic")
 			local facing = entry.Face or ((entry.Goal or show.Feet) - entry.At)
 			local zombie = Zombies.New(
 				spec.Kit,
 				cast,
-				entry.Kind or "Walker",
-				data,
+				entry.Kind or "Mummy",
+				enemyData[index],
 				entry.At,
 				facing,
 				entry.Goal,
 				entry.Speed,
 				(entry.Delay or 0) > 0
 			)
+			-- One whose climb began before the scene did comes in that far through it.
+			Zombies.Risen(zombie, t - enterAt[index])
 			zombie.Id = show.BodyId(index)
 			show.Zombies[index] = zombie
 			show.ZombieOf[zombie.Id] = zombie

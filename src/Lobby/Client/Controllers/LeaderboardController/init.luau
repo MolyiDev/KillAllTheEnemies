@@ -23,6 +23,7 @@ local Board = require(script.Board)
 local Sign = require(script.Sign)
 local Statue = require(script.Statue)
 local Types = require(script.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkLeaderboards = NetworkMeta.Server.Leaderboards
 
@@ -360,7 +361,7 @@ LeaderboardController.OnStart = function()
 		end
 		local both = parts:WaitForChild("Both", Tune.FIND_WAIT)
 		if both then mountGrand(both) end
-		RunService.Heartbeat:Connect(step)
+		RunService.Heartbeat:Connect(frameLabel("LeaderboardController", step))
 	end)
 end
 

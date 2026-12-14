@@ -34,6 +34,8 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 
 local LocalPlayer = Players.LocalPlayer
 local ServerNetworkChests = Network.Server.Chests
@@ -235,8 +237,9 @@ local function putCoin(part: BasePart)
 	table.insert(coinParts, part)
 end
 
--- Its Gold flying out of its buyer into its mouth, a coin at a time.
+-- Its Gold flying out of its buyer into its mouth, a coin at a time: none with the settings' REWARD FLIGHTS off.
 local function throwCoins(chest: TShown, buyer: Player)
+	if not rewardFlights.IsShown then return end
 	local root = rootOf(buyer)
 	if not root then return end
 	local from = root.Position + UP
@@ -675,7 +678,7 @@ end
 ChestsController.OnStart = function()
 	playerGui = LocalPlayer:WaitForChild("PlayerGui") :: PlayerGui
 	PromptController.Draw(ChestsCore.PROMPT, EIcons.TreasureChest, { Around = 2.2 })
-	RunService.PreRender:Connect(step)
+	RunService.PreRender:Connect(frameLabel("ChestsController", step))
 end
 
 -- A run over again (PLAY AGAIN, Studio's loop): this player has opened none yet (their prices start over, as the

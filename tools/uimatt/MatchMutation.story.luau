@@ -1,6 +1,8 @@
--- The Mutation Lab's part of a match (Game MutationController: the potions drunk as the run starts, then the souls
--- kills drop), run whole on a loopback client while MatchMutation.harness.luau fires the real Mutation events from the
--- server, for Assets/ui/hud/preview/mutation:
+-- The Mutation Lab's part of a match (Game MutationController: the potions drunk as the run starts, then the shards
+-- kills drop, flying in), run whole on a loopback client while MatchMutation.harness.luau fires the real Mutation
+-- events from the server, for Assets/ui/hud/preview/mutation. It stops loading since the controller required
+-- SettingsController (by the PlayerScripts path, which pulls in most of the client): the shards' flight is filmed by
+-- Assets/ui/shardflight/film.py meanwhile.
 --   rur-native sequence --headless --offline --rojo <game.project.json without its comments> --mode play \
 --     --run-context loopback --server-harness tools/uimatt/MatchMutation.harness.luau --all-layers true \
 --     --story tools/uimatt/MatchMutation.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 \
@@ -34,6 +36,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = ROOT .. "rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = ROOT .. "rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = ROOT .. "rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = ROOT .. "rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }

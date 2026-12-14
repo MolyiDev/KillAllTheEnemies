@@ -1,0 +1,70 @@
+SPROF vide3 total 351.57 ms/s over 6 s
+SPROF vide3 self 40.322 total 78.879 Controllers.EnemiesController:? EnemiesRender
+SPROF vide3 self 15.099 total 39.749 vide.graph:229 update_descendants
+SPROF vide3 self 14.263 total 14.263 [C]:? WorldRoot.BulkMoveTo
+SPROF vide3 self 13.118 total 19.662 Utils.inertialBlend:205 Step
+SPROF vide3 self 12.177 total 12.177 [C]:? Bone.Transform
+SPROF vide3 entry 271.031 ?:? Client
+SPROF vide3 entry 115.197 ?:? Client > Controllers.EnemiesController:2340 ?
+SPROF vide3 entry 28.112 ?:? UiClock > UI.UiClock:67 ?
+SPROF vide3 entry 28.112 ?:? UiClock
+SPROF vide3 entry 25.189 ?:? Client > Controllers.HudController:2572 ?
+SPROF vide3 callee 1.75 [C]:? UIScale.Scale
+SPROF vide3 callee 1.21 [C]:? GuiObject.Position
+SPROF vide3 callee 1.08 [C]:? TextLabel.Text
+SPROF vide3 callee 1.00 [C]:? GuiObject.BackgroundTransparency
+SPROF vide3 callee 0.63 [C]:? GuiObject.Size
+SPROF vide3 callee 0.58 UI.Components:546 Offset
+SPROF vide3 callee 0.58 [C]:? UIStroke.Thickness
+SPROF vide3 callee 0.50 [C]:? UIGradient.Offset
+SPROF vide3 callee 0.46 [C]:? GuiObject.Visible
+SPROF vide3 callee 0.46 UI.AbilityColumn:682 BackgroundColor3
+SPROF vide3 callee 0.46 [C]:? UIShadow.Transparency
+SPROF vide3 callee 0.42 HudController.Items:124 Scale
+SPROF vide3 callee 0.42 HudController.Gold:325 Position
+SPROF vide3 callee 0.38 Controllers.HeliController:643 Text
+SPROF vide3 callee 0.38 UI.Components:533 BackgroundTransparency
+SPROF vide3 callee 0.33 [C]:? UIStroke.Transparency
+SPROF vide3 callee 0.29 HudController.Gold:545 Position
+SPROF vide3 callee 0.29 RestController.Panel:391 Scale
+SPROF vide3 callee 0.29 UI.AbilityColumn:625 BackgroundTransparency
+SPROF vide3 callee 0.25 RestController.Panel:150 Size
+SPROF vide3 callee 0.25 HudController.Squad:570 Text
+SPROF vide3 callee 0.21 [C]:? GuiObject.BackgroundColor3
+SPROF vide3 callee 0.21 UI.AbilityColumn:536 GlowTransparency
+SPROF vide3 callee 0.21 [C]:? TextLabel.TextColor3
+SPROF vide3 callee 0.21 UI.AbilityColumn:306 Position
+SPROF vide3 callee 0.17 HudController.Wave:375 Position
+SPROF vide3 callee 0.17 HudController.Wave:462 Visible
+SPROF vide3 callee 0.17 RestController.Panel:192 Scale
+SPROF vide3 callee 0.17 [C]:? GuiObject.Rotation
+SPROF vide3 callee 0.17 vide.derive:12 ?
+SPROF vide3 callee 0.17 Controllers.HeliController:570 TextTransparency
+SPROF vide3 callee 0.17 HudController.Items:165 Scale
+SPROF vide3 callee 0.17 Controllers.HeliController:542 Transparency
+SPROF vide3 callee 0.17 HudController.Gold:419 BackgroundTransparency
+SPROF vide3 callee 0.17 Controllers.CutsceneController:350 Size
+SPROF vide3 callee 0.17 RestController.Panel:333 Scale
+SPROF vide3 callee 0.17 RestController.Panel:176 Position
+SPROF vide3 callee 0.17 UI.AbilityColumn:310 Scale
+SPROF vide3 callee 0.17 UI.AbilityColumn:297 GlowTransparency
+SPROF vide3 callee 0.13 HudController.BossBar:1319 TextColor3
+SPROF vide3 tree 0.38 vide.implicit_effect:9 update_property_effect > Controllers.HeliController:643 Text
+SPROF vide3 tree 0.42 vide.implicit_effect:9 update_property_effect > HudController.Gold:325 Position
+SPROF vide3 tree 0.42 vide.implicit_effect:9 update_property_effect > HudController.Items:124 Scale
+SPROF vide3 tree 0.46 vide.implicit_effect:9 update_property_effect > UI.AbilityColumn:682 BackgroundColor3
+SPROF vide3 tree 0.38 vide.implicit_effect:9 update_property_effect > UI.Components:533 BackgroundTransparency
+SPROF vide3 tree 0.33 vide.implicit_effect:9 update_property_effect > UI.Components:533 BackgroundTransparency > UI.Hand:321 ?
+SPROF vide3 tree 0.58 vide.implicit_effect:9 update_property_effect > UI.Components:546 Offset
+SPROF vide3 tree 0.46 vide.implicit_effect:9 update_property_effect > UI.Components:546 Offset > UI.Hand:321 ?
+SPROF vide3 tree 1.00 vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.BackgroundTransparency
+SPROF vide3 tree 1.21 vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.Position
+SPROF vide3 tree 0.63 vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.Size
+SPROF vide3 tree 0.46 vide.implicit_effect:9 update_property_effect > [C]:? GuiObject.Visible
+SPROF vide3 tree 1.08 vide.implicit_effect:9 update_property_effect > [C]:? TextLabel.Text
+SPROF vide3 tree 0.50 vide.implicit_effect:9 update_property_effect > [C]:? UIGradient.Offset
+SPROF vide3 tree 1.75 vide.implicit_effect:9 update_property_effect > [C]:? UIScale.Scale
+SPROF vide3 tree 0.46 vide.implicit_effect:9 update_property_effect > [C]:? UIShadow.Transparency
+SPROF vide3 tree 0.58 vide.implicit_effect:9 update_property_effect > [C]:? UIStroke.Thickness
+SPROF vide3 tree 0.33 vide.implicit_effect:9 update_property_effect > [C]:? UIStroke.Transparency
+SPROF vide3 DONE true nil

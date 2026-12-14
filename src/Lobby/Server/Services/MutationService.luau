@@ -236,15 +236,15 @@ end
 local function registerPotions()
 	Conch.register("potions", {
 		permissions = { PERMISSION_DEV },
-		description = "Test the Mutation Lab: give energy, potions, today's brews or the Gems slot, or empty it.",
+		description = "Test the Mutation Lab: give shards, potions, today's brews or the Gems slot, or empty it.",
 		arguments = function()
 			return args.overload({
 				{
-					description = "Give energy of every kind, or of one",
+					description = "Give shards of every kind, or of one",
 					arguments = {
-						args.literal("energy"),
+						args.literal("shards"),
 						args.number("amount", "How much of each kind."),
-						args.optional(CommandTypes.enemyOrAll("kind", "The enemy whose energy, or all (default all).")),
+						args.optional(CommandTypes.enemyOrAll("kind", "The enemy whose shards, or all (default all).")),
 					},
 				},
 				{
@@ -282,7 +282,7 @@ local function registerPotions()
 				end
 				local mutation = profile.Mutation or PotionsCore.Empty()
 				profile.Mutation = mutation
-				if action == "energy" then
+				if action == "shards" then
 					local amount = math.max(math.floor(first or 0), 0)
 					local kinds = energiesNamed(second)
 					for _, enemy in kinds do

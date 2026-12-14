@@ -73,14 +73,14 @@ function Parts.Energy(enemyId: number): (TData.TEnemy, TData.TEnemyEnergy)
 	return enemy, enemy.Energy :: TData.TEnemyEnergy
 end
 
--- A kind of souls' word on its card.
+-- A kind of shards' word on its card.
 function Parts.EnergyWord(enemy: TData.TEnemy): string
-	return PotionsCore.SoulWord(enemy)
+	return PotionsCore.ShardWord(enemy)
 end
 
--- A kind of souls named in full: BASIC SOULS.
-function Parts.SoulsWord(enemy: TData.TEnemy): string
-	return `{Parts.EnergyWord(enemy)} SOULS`
+-- A kind of shards named in full: BASIC SHARDS.
+function Parts.ShardsWord(enemy: TData.TEnemy): string
+	return `{Parts.EnergyWord(enemy)} SHARDS`
 end
 
 -- A potion's effect lines at `rarity`.

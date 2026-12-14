@@ -14,6 +14,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local BossBar = require(script.Parent.BossBar)
+local EventPanel = require(script.Parent.EventPanel)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -24,8 +25,8 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 local Lerp = Motion.Lerp
 
--- In px at 1080: how far under the boss strip (or the bar it grew into) the banner stands, its size with and without
--- the kill count, and its pieces from its left edge.
+-- In px at 1080: how far under the boss strip (or the bar it grew into) the banner stands, its size and its pieces
+-- from its left edge. Its width is its words' and counts' own, between WIDTH_LEAST and WIDTH_MOST.
 local Layout = table.freeze({
 	-- Straight under it (the user, 2026-12-10: the banner and the bar are one thing, so the space between went): the
 	-- two sets of brackets (6 px out each) 12 px apart.
@@ -33,19 +34,25 @@ local Layout = table.freeze({
 	-- Its brackets' 6 px out, kept clear of the countdown's square as the bar's edge is (clearOfSquare).
 	BRACKETS = 6,
 	HEIGHT = 84,
-	WIDTH = 560,
-	WIDTH_COUNTED = 680,
+	-- The least keeps a short banner from looking stubby under its bar; the most keeps its brackets clear of the
+	-- ability column on a 4:3 screen, the narrowest (a longer line is cut short). Five digits of Gold and three of Gems
+	-- under the longest words come to about 686.
+	WIDTH_LEAST = 420,
+	WIDTH_MOST = 700,
 	-- Room round the banner inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
 	MARGIN = 64,
 	GLYPH = Vector2.new(50, 42),
 	PICTURE_SIZE = 56,
 	TEXT_LEFT = 96,
+	-- Between the longer line and the counts, or the right edge.
+	TEXT_RIGHT = 28,
 	NAME_TOP = 15,
 	NAME_SIZE = 20,
 	WORDS_TOP = 39,
 	WORDS_SIZE = 30,
-	-- The kill count: a column at the right end, behind a divider.
-	COUNT_WIDTH = 128,
+	-- Each count: a column at the right end, behind a divider, this much either side of its number at its swell or
+	-- its word, whichever is wider.
+	COUNT_PAD = 18,
 	COUNT_TOP = 14,
 	COUNT_SIZE = 36,
 	COUNT_LABEL_TOP = 53,
@@ -123,6 +130,9 @@ type TKind = {
 	IsCounted: boolean,
 	CountSeconds: number?,
 	CountLabel: string?,
+	-- A second count beside the first (an event that pays Gold and Gems both): the word under it. Either count at 0
+	-- is left out while the other is not.
+	SecondLabel: string?,
 	-- An event body's (a treasure, the Cursed Totem): drawn without the line inset round the face.
 	IsTreasure: boolean?,
 }
@@ -224,7 +234,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	-- The treasure hunt (EventsController.Hunt), landing where its panel (HuntPanel) stood: over with this player's
-	-- Gold from its chests counted up, over with none for them, or its time up with nothing dug for them.
+	-- Gold and Gems from its chests counted up, over with none for them, or its time up with nothing dug for them.
 	HuntDone = table.freeze({
 		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Gold,
@@ -232,6 +242,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	HuntNone = table.freeze({
@@ -249,7 +260,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	-- The meteor shower (EventsController.Meteor), landing where its panel (MeteorPanel) stood: over with this player's
-	-- Gold from its crystals counted up, or over with none mined by them.
+	-- Gold and Gems from its crystals counted up, or over with none mined by them.
 	MeteorDone = table.freeze({
 		Icon = EIcons.MeteorShower,
 		Accent = Palette.Violet,
@@ -257,6 +268,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	MeteorNone = table.freeze({
@@ -267,14 +279,15 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	-- The Gem Drill (EventsController.Drill), landing where its panel (DrillPanel) stood: dug to its jackpot with this
-	-- player's Gems counted up, broken with what it paid before or with nothing, or recalled as a boss came.
+	-- player's Gold and Gems counted up, broken with what it paid before or with nothing, or recalled as a boss came.
 	DrillDone = table.freeze({
 		Icon = EIcons.GemDrill,
 		Accent = GEM_ACCENT,
 		Words = "JACKPOT STRUCK!",
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GEMS",
+		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	DrillBroken = table.freeze({
@@ -283,7 +296,8 @@ local KINDS: { [string]: TKind } = table.freeze({
 		Words = "DRILL DESTROYED",
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GEMS",
+		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	DrillNone = table.freeze({
@@ -301,7 +315,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	-- The Crystal Siege (EventsController.Siege), landing where its panel (SiegePanel) stood: held to the end with this
-	-- player's prize Gold counted up, shattered by the crowd (every player the first step), or called off as a boss came.
+	-- player's prize Gold and Gems counted up, shattered by the crowd (every player the first step), or called off as a boss came.
 	SiegeDone = table.freeze({
 		Icon = EIcons.SiegeCrystal,
 		Accent = Color3.fromRGB(60, 255, 205),
@@ -309,6 +323,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	SiegeBroken = table.freeze({
@@ -318,6 +333,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	SiegeGone = table.freeze({
@@ -327,10 +343,11 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	-- The Crusher (EventsController.Crusher), landing where its panel (CrusherPanel) stood: its slams done with this
-	-- player's Gold from them counted up, done with nothing crushed, or recalled as a boss came.
+	-- player's Gold and Gems from them counted up, done with nothing crushed, or recalled as a boss came.
 	CrusherDone = table.freeze({
 		Icon = EIcons.Crusher,
 		Accent = Palette.Gold,
@@ -338,6 +355,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	CrusherNone = table.freeze({
@@ -355,7 +373,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	-- The Hot Potato (EventsController.Potato), landing where its panel (PotatoPanel) stood: its holder's SACRIFICE with
-	-- their Gems counted up, the blast's kills counted up for the rest (or for a holder it spared), or defused as a
+	-- their Gold and Gems counted up, the blast's kills and Gold counted up for the rest (or for a holder it spared), or defused as a
 	-- boss came.
 	PotatoSacrifice = table.freeze({
 		Icon = EIcons.HotPotato,
@@ -363,7 +381,8 @@ local KINDS: { [string]: TKind } = table.freeze({
 		Words = "SACRIFICE!",
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GEMS",
+		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	PotatoBoom = table.freeze({
@@ -373,6 +392,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "KILLED",
+		SecondLabel = "GOLD",
 		IsTreasure = true,
 	}),
 	PotatoSpared = table.freeze({
@@ -382,6 +402,7 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "KILLED",
+		SecondLabel = "GOLD",
 		IsTreasure = true,
 	}),
 	PotatoDefused = table.freeze({
@@ -392,14 +413,15 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsTreasure = true,
 	}),
 	-- The Boulder Run (EventsController.Boulder), landing where its panel (BoulderPanel) stood: burst with this player's
-	-- Gems counted up, or crumbled as a boss came.
+	-- Gold and Gems counted up, or crumbled as a boss came.
 	BoulderBurst = table.freeze({
 		Icon = EIcons.Boulder,
 		Accent = BOULDER_ACCENT,
 		Words = "THE BOULDER BURST!",
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
-		CountLabel = "GEMS",
+		CountLabel = "GOLD",
+		SecondLabel = "GEMS",
 		IsTreasure = true,
 	}),
 	BoulderCrumbled = table.freeze({
@@ -450,16 +472,20 @@ function Announce.FromBar(state: Types.THudState, kind: string, name: string, co
 	announce.Kind(kind)
 	announce.Name(name)
 	announce.Count(count)
+	announce.Second(0)
 	announce.At(at)
 	announce.LeftAt(-math.huge)
 	announce.FromBar(true)
 	return at
 end
 
-local function line(top: number, size: number, props: { [any]: any }): TextLabel
+-- One line of words, `right()` px short of the banner's right edge.
+local function line(top: number, size: number, right: () -> number, props: { [any]: any }): TextLabel
 	return create("TextLabel")({
 		Position = UDim2.fromOffset(Layout.TEXT_LEFT, top),
-		Size = UDim2.new(1, -Layout.TEXT_LEFT - 12, 0, size),
+		Size = function()
+			return UDim2.new(1, -Layout.TEXT_LEFT - right(), 0, size)
+		end,
 		BackgroundTransparency = 1,
 		FontFace = Font.Display,
 		TextSize = size,
@@ -667,7 +693,9 @@ local function flights(state: Types.THudState, kind: () -> TKind, bannerRect: ()
 	local function words(top: number, size: number, color: () -> Color3, text: () -> string): TextLabel
 		return create("TextLabel")({
 			Position = UDim2.fromOffset(Layout.TEXT_LEFT, top),
-			Size = UDim2.fromOffset(Layout.WIDTH - Layout.TEXT_LEFT - 12, size),
+			Size = function()
+				return UDim2.fromOffset(bannerRect().Size.X - Layout.TEXT_LEFT - Layout.TEXT_RIGHT, size)
+			end,
 			BackgroundTransparency = 1,
 			FontFace = Font.Display,
 			TextSize = size,
@@ -869,6 +897,13 @@ local function flights(state: Types.THudState, kind: () -> TKind, bannerRect: ()
 	})
 end
 
+-- How wide a count's column is for `total` under `label`. Every number it counts up through has at most its digits.
+local function countWidth(total: number, label: string): number
+	local number = EventPanel.Width(string.rep("0", #tostring(total)), Layout.COUNT_SIZE)
+	local widest = math.max(number * (1 + Timing.COUNT_PUNCH_SCALE), EventPanel.Width(label, Layout.COUNT_LABEL_SIZE))
+	return math.ceil(widest) + Layout.COUNT_PAD * 2
+end
+
 -- From Wave.Build: `barDrop` is how far an event's bar stands lowered (the flights go to and from it), `barBottom` the
 -- boss strip's or bar's bottom edge now and `clearOfSquare` the highest the countdown's square leaves free, so the
 -- banner stands straight under the strip and steps down with it, or out of the square's way while a countdown runs.
@@ -901,14 +936,39 @@ function Announce.Build(
 	local shown = function(): number
 		return 1 - Motion.Accelerate(Progress(elapsed(), Announce.SECONDS - Timing.OUT, Timing.OUT))
 	end
-	local width = function(): number
-		return if kind().IsCounted then Layout.WIDTH_COUNTED else Layout.WIDTH
+	-- A kind with a second count shows each that is not 0, and the first alone when both are. Its sizes are worked out
+	-- once a banner, not each frame it moves.
+	local secondShown = derive(function(): boolean
+		local look = kind()
+		return look.IsCounted and look.SecondLabel ~= nil and announce.Second() > 0
+	end)
+	local countShown = derive(function(): boolean
+		return kind().IsCounted and (announce.Count() > 0 or not secondShown())
+	end)
+	local firstLabel = function(): string
+		return kind().CountLabel or COUNT_LABEL
 	end
+	local secondLabel = function(): string
+		return kind().SecondLabel or ""
+	end
+	-- 0 for a count not shown.
+	local firstWidth = derive(function(): number
+		return if countShown() then countWidth(announce.Count(), firstLabel()) else 0
+	end)
+	local secondWidth = derive(function(): number
+		return if secondShown() then countWidth(announce.Second(), secondLabel()) else 0
+	end)
+	local textRight = derive(function(): number
+		return Layout.TEXT_RIGHT + firstWidth() + secondWidth()
+	end)
+	local width = derive(function(): number
+		local name = EventPanel.Width(string.upper(announce.Name()), Layout.NAME_SIZE)
+		local words = EventPanel.Width(kind().Words, Layout.WORDS_SIZE)
+		local fitted = Layout.TEXT_LEFT + math.ceil(math.max(name, words)) + textRight()
+		return math.clamp(fitted, Layout.WIDTH_LEAST, Layout.WIDTH_MOST)
+	end)
 	local countSeconds = function(): number
 		return kind().CountSeconds or COUNT_SECONDS
-	end
-	local counted = function(): number
-		return math.round(announce.Count() * Motion.Out(Progress(elapsed(), 0, countSeconds())))
 	end
 	-- Its middle: straight under the strip or the bar, and under the countdown's square while one runs.
 	local centreY = function(): number
@@ -920,6 +980,61 @@ function Announce.Build(
 	local bannerRect = function(): TRect
 		local y = if announce.LeftAt() >= announce.At() then leftFromY else centreY()
 		return { Centre = Vector2.new(0, y), Size = Vector2.new(width(), Layout.HEIGHT) }
+	end
+
+	-- One count's column, behind a divider: its number counted up and landing with a swell, the word under it.
+	local function countColumn(
+		order: number,
+		columnWidth: () -> number,
+		total: () -> number,
+		label: () -> string
+	): Frame
+		return create("Frame")({
+			Name = "Count",
+			LayoutOrder = order,
+			Size = function()
+				return UDim2.new(0, columnWidth(), 1, 0)
+			end,
+			BackgroundTransparency = 1,
+			Visible = function()
+				return columnWidth() > 0
+			end,
+			create("Frame")({
+				Name = "Divider",
+				Position = UDim2.fromOffset(0, 14),
+				Size = UDim2.new(0, 2, 1, -28),
+				BackgroundColor3 = accent,
+				BackgroundTransparency = 0.6,
+				BorderSizePixel = 0,
+			}),
+			create("TextLabel")({
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, 0, 0, Layout.COUNT_TOP + Layout.COUNT_SIZE / 2),
+				Size = UDim2.new(1, -8, 0, Layout.COUNT_SIZE),
+				BackgroundTransparency = 1,
+				FontFace = Font.Display,
+				TextSize = Layout.COUNT_SIZE,
+				TextColor3 = accent,
+				Text = function()
+					return tostring(math.round(total() * Motion.Out(Progress(elapsed(), 0, countSeconds()))))
+				end,
+				create("UIScale")({
+					Scale = function()
+						local landed = Progress(elapsed(), countSeconds(), Timing.COUNT_PUNCH)
+						return 1 + Timing.COUNT_PUNCH_SCALE * Motion.Bump(landed)
+					end,
+				}),
+			}),
+			create("TextLabel")({
+				Position = UDim2.fromOffset(0, Layout.COUNT_LABEL_TOP),
+				Size = UDim2.new(1, 0, 0, Layout.COUNT_LABEL_SIZE),
+				BackgroundTransparency = 1,
+				FontFace = Font.DisplayBold,
+				TextSize = Layout.COUNT_LABEL_SIZE,
+				TextColor3 = Palette.Lavender,
+				Text = label,
+			}),
+		})
 	end
 
 	local banner = create("Frame")({
@@ -1000,65 +1115,31 @@ function Announce.Build(
 						end,
 					}),
 				}),
-				line(Layout.NAME_TOP, Layout.NAME_SIZE, {
+				line(Layout.NAME_TOP, Layout.NAME_SIZE, textRight, {
 					TextColor3 = accent,
 					Text = function()
 						return string.upper(announce.Name())
 					end,
 				}),
-				line(Layout.WORDS_TOP, Layout.WORDS_SIZE, {
+				line(Layout.WORDS_TOP, Layout.WORDS_SIZE, textRight, {
 					TextColor3 = Palette.White,
 					Text = function()
 						return kind().Words
 					end,
 				}),
+				-- The counts at its right end, a hidden one taking no room.
 				create("Frame")({
-					Name = "Count",
-					AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.fromScale(1, 0),
-					Size = UDim2.new(0, Layout.COUNT_WIDTH, 1, 0),
+					Name = "Counts",
+					Size = UDim2.fromScale(1, 1),
 					BackgroundTransparency = 1,
 					ZIndex = 2,
-					Visible = function()
-						return kind().IsCounted
-					end,
-					create("Frame")({
-						Name = "Divider",
-						Position = UDim2.fromOffset(0, 14),
-						Size = UDim2.new(0, 2, 1, -28),
-						BackgroundColor3 = accent,
-						BackgroundTransparency = 0.6,
-						BorderSizePixel = 0,
+					create("UIListLayout")({
+						FillDirection = Enum.FillDirection.Horizontal,
+						HorizontalAlignment = Enum.HorizontalAlignment.Right,
+						SortOrder = Enum.SortOrder.LayoutOrder,
 					}),
-					create("TextLabel")({
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.new(0.5, 0, 0, Layout.COUNT_TOP + Layout.COUNT_SIZE / 2),
-						Size = UDim2.new(1, -8, 0, Layout.COUNT_SIZE),
-						BackgroundTransparency = 1,
-						FontFace = Font.Display,
-						TextSize = Layout.COUNT_SIZE,
-						TextColor3 = accent,
-						Text = function()
-							return tostring(counted())
-						end,
-						create("UIScale")({
-							Scale = function()
-								local landed = Progress(elapsed(), countSeconds(), Timing.COUNT_PUNCH)
-								return 1 + Timing.COUNT_PUNCH_SCALE * Motion.Bump(landed)
-							end,
-						}),
-					}),
-					create("TextLabel")({
-						Position = UDim2.fromOffset(0, Layout.COUNT_LABEL_TOP),
-						Size = UDim2.new(1, 0, 0, Layout.COUNT_LABEL_SIZE),
-						BackgroundTransparency = 1,
-						FontFace = Font.DisplayBold,
-						TextSize = Layout.COUNT_LABEL_SIZE,
-						TextColor3 = Palette.Lavender,
-						Text = function()
-							return kind().CountLabel or COUNT_LABEL
-						end,
-					}),
+					countColumn(1, firstWidth, announce.Count, firstLabel),
+					countColumn(2, secondWidth, announce.Second, secondLabel),
 				}),
 				-- Born white: the banner's own first frame is its brightest.
 				create("Frame")({

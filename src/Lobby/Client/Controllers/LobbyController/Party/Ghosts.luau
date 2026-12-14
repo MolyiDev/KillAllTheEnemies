@@ -1,7 +1,8 @@
--- The places still open in the party, as the players on its pad see them: a black R6 body on each free spot with a
--- white outline and a plus on its chest, which lights under the pointer and opens the invite list. Each rises in from
--- the pad as the party opens; a player arriving on its spot lifts it off in a white flash, as if they stepped into it.
--- Built on this client only, out of the server's sight, and drawn over the pad's rails so the whole body is a target.
+-- The places still open in the party, as the players on its pad see them: a black R6 body sat in each free place's
+-- drop pod, in one of the pods' poses (podClips.POSES, its root held in the seat as a member's is), with a white
+-- outline and a plus on its chest, which lights under the pointer and opens the invite list. Each fades in as the
+-- party opens; a player taking its place lifts it off in a white flash, as if they sat down into it.
+-- Built on this client only, out of the server's sight, and drawn over its pod so the whole body is a target.
 --
 -- A plain module: LobbyController keeps each ghost and steps it every frame while it is on show. The outline is a
 -- Highlight: the lobby has no enemies, so it takes nothing from the match's 255 (CLAUDE.md, "The cap is 255 alive").
@@ -11,37 +12,31 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
+local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 
 local Palette = Theme.Palette
 local Progress = Motion.Progress
 
 local Tune = table.freeze({
-	-- The body: an R6's parts in studs, feet on the spot. The arms hang a little out from the sides, so the silhouette
-	-- reads as a body waiting, not a mannequin.
-	ARM_FLARE = math.rad(7),
-	-- The box a press or the pointer must cross, in the spot's space: its middle's height and half its size.
-	HIT_MIDDLE = 2.6,
-	HIT_HALF = Vector3.new(1.8, 2.8, 0.9),
-	-- Rising in: from this far under its spot, over ARRIVE, each spot STAGGER after the one before.
+	-- The box a press or the pointer must cross, round its torso wherever its pose has carried it: half its size.
+	HIT_HALF = Vector3.new(2, 2.9, 1.6),
+	-- Coming in: settling this far down into its seat over ARRIVE, each spot STAGGER after the one before.
 	ARRIVE = 0.5,
 	ARRIVE_STAGGER = 0.09,
-	ARRIVE_DROP = 1.6,
+	ARRIVE_DROP = 0.3,
 	LEAVE = 0.22,
-	-- A player landing on its spot: a white flash that lifts off and fades.
+	-- A player taking its place: a white flash that lifts off and fades.
 	FILL = 0.42,
-	FILL_RISE = 2.2,
-	-- Standing: a slow breath up and down, each body out of step with the next.
-	BOB_STUDS = 0.07,
-	BOB_PERIOD = 2.8,
-	-- Under the pointer: lifted, its outline gold, its plus bigger. The light lands on the frame,
+	FILL_RISE = 0.7,
+	-- Under the pointer: lifted a little, its outline gold, its plus bigger. The light lands on the frame,
 	-- the lift a little behind it (UI.md 5f, "The rise and the light are two different speeds").
-	HOVER_LIFT = 0.32,
+	HOVER_LIFT = 0.12,
 	HOVER_PLUS = 0.18,
 	LIGHT_RATE = 30,
 	LIFT_RATE = 14,
 	-- A press: it sinks a little and comes back, the plus punches and the fill flashes.
 	PRESS = 0.32,
-	PRESS_DIP = 0.28,
+	PRESS_DIP = 0.1,
 	PRESS_PUNCH = 0.3,
 	PRESS_FLASH = 0.5,
 	-- The one ring the plus throws as it lands.
@@ -59,12 +54,62 @@ local Tune = table.freeze({
 
 -- Each way along an axis, for the hit box's eight corners.
 local SIGNS = table.freeze({ -1, 1 })
+-- Each place's pose: two sat back, two out at the door, so a row of open places reads as four different bodies.
+local POSES = table.freeze({ "PoseLean", "PoseDoor", "PoseBoss", "PoseEdge" })
+-- An R6's joints as Roblox builds them: the part, the part it hangs from, and the joint's two ends.
+local SIDE_RIGHT = CFrame.new(0, 0, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0)
+local SIDE_LEFT = CFrame.new(0, 0, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0)
+local UPRIGHT = CFrame.new(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0)
+local JOINTS = table.freeze({
+	{ Name = "RootJoint", Part = "Torso", From = "HumanoidRootPart", C0 = UPRIGHT, C1 = UPRIGHT },
+	{
+		Name = "Neck",
+		Part = "Head",
+		From = "Torso",
+		C0 = CFrame.new(0, 1, 0) * UPRIGHT,
+		C1 = CFrame.new(0, -0.5, 0) * UPRIGHT,
+	},
+	{
+		Name = "Right Shoulder",
+		Part = "Right Arm",
+		From = "Torso",
+		C0 = CFrame.new(1, 0.5, 0) * SIDE_RIGHT,
+		C1 = CFrame.new(-0.5, 0.5, 0) * SIDE_RIGHT,
+	},
+	{
+		Name = "Left Shoulder",
+		Part = "Left Arm",
+		From = "Torso",
+		C0 = CFrame.new(-1, 0.5, 0) * SIDE_LEFT,
+		C1 = CFrame.new(0.5, 0.5, 0) * SIDE_LEFT,
+	},
+	{
+		Name = "Right Hip",
+		Part = "Right Leg",
+		From = "Torso",
+		C0 = CFrame.new(1, -1, 0) * SIDE_RIGHT,
+		C1 = CFrame.new(0.5, 1, 0) * SIDE_RIGHT,
+	},
+	{
+		Name = "Left Hip",
+		Part = "Left Leg",
+		From = "Torso",
+		C0 = CFrame.new(-1, -1, 0) * SIDE_LEFT,
+		C1 = CFrame.new(-0.5, 1, 0) * SIDE_LEFT,
+	},
+})
 
 export type TGhost = {
 	Spot: number,
 	Model: Model,
-	-- The feet on the spot, facing the front.
+	-- Its root in its pod's seat, facing out of the door.
 	Base: CFrame,
+	Torso: BasePart,
+	-- Its pose, loaded the first time it is in the world (a track loaded on a rig outside it never moves it) and
+	-- played while it is there.
+	Animator: Animator,
+	Pose: Animation,
+	Track: AnimationTrack?,
 	Highlight: Highlight,
 	PlusScale: UIScale,
 	Ring: Frame,
@@ -80,6 +125,7 @@ export type TGhost = {
 	-- What was last written to the Highlight (how much is shown, lit and whitened), the plus's scale and its ring's
 	-- Visible, so a body standing still writes none of it again.
 	Shown: number,
+	Height: number,
 	Lit: number,
 	Whiten: number,
 	Scale: number,
@@ -97,7 +143,9 @@ local Ghosts = {}
 local function part(model: Model, name: string, size: Vector3, offset: CFrame, base: CFrame): BasePart
 	local piece = Instance.new("Part")
 	piece.Name = name
-	piece.Anchored = true
+	-- Only the root is held: the rest hangs off it by the body's joints, so the pose's clip moves it.
+	piece.Anchored = name == "HumanoidRootPart"
+	piece.Massless = true
 	piece.CanCollide = false
 	piece.CanQuery = false
 	piece.CanTouch = false
@@ -188,33 +236,44 @@ end
 -- The body for spot `spot` of `pad`, under `parent`, closed: it rises in once Open says so. Its pad button goes in
 -- `layer`.
 function Ghosts.Build(pad: BasePart, spot: number, parent: Instance, layer: ScreenGui): TGhost
-	local base = PadsCore.SpotAt(pad, spot)
+	local base = PadsCore.SeatAt(pad, spot)
 	local model = Instance.new("Model")
 	model.Name = `Spot{spot}`
 
-	part(model, "LeftLeg", Vector3.new(1, 2, 1), CFrame.new(-0.5, 1, 0), base)
-	part(model, "RightLeg", Vector3.new(1, 2, 1), CFrame.new(0.5, 1, 0), base)
-	local torso = part(model, "Torso", Vector3.new(2, 2, 1), CFrame.new(0, 3, 0), base)
-	part(
-		model,
-		"LeftArm",
-		Vector3.new(1, 2, 1),
-		CFrame.new(-1.5, 4, 0) * CFrame.Angles(0, 0, -Tune.ARM_FLARE) * CFrame.new(0, -1, 0),
-		base
-	)
-	part(
-		model,
-		"RightArm",
-		Vector3.new(1, 2, 1),
-		CFrame.new(1.5, 4, 0) * CFrame.Angles(0, 0, Tune.ARM_FLARE) * CFrame.new(0, -1, 0),
-		base
-	)
-	local head = part(model, "Head", Vector3.new(2, 1, 1), CFrame.new(0, 4.5, 0), base)
+	local pieces: { [string]: BasePart } = {}
+	local root = part(model, "HumanoidRootPart", Vector3.new(2, 2, 1), CFrame.identity, base)
+	root.Transparency = 1
+	pieces.HumanoidRootPart = root
+	pieces["Left Leg"] = part(model, "Left Leg", Vector3.new(1, 2, 1), CFrame.new(-0.5, -2, 0), base)
+	pieces["Right Leg"] = part(model, "Right Leg", Vector3.new(1, 2, 1), CFrame.new(0.5, -2, 0), base)
+	local torso = part(model, "Torso", Vector3.new(2, 2, 1), CFrame.identity, base)
+	pieces.Torso = torso
+	pieces["Left Arm"] = part(model, "Left Arm", Vector3.new(1, 2, 1), CFrame.new(-1.5, 0, 0), base)
+	pieces["Right Arm"] = part(model, "Right Arm", Vector3.new(1, 2, 1), CFrame.new(1.5, 0, 0), base)
+	local head = part(model, "Head", Vector3.new(2, 1, 1), CFrame.new(0, 1.5, 0), base)
+	pieces.Head = head
 	local mesh = Instance.new("SpecialMesh")
 	mesh.MeshType = Enum.MeshType.Head
 	mesh.Scale = Vector3.new(1.25, 1.25, 1.25)
 	mesh.Parent = head
-	model.WorldPivot = base
+	for _, joint in JOINTS do
+		local motor = Instance.new("Motor6D")
+		motor.Name = joint.Name
+		motor.Part0 = pieces[joint.From]
+		motor.Part1 = pieces[joint.Part]
+		motor.C0 = joint.C0
+		motor.C1 = joint.C1
+		motor.Parent = pieces[joint.From]
+	end
+	model.PrimaryPart = root
+
+	local controller = Instance.new("AnimationController")
+	local animator = Instance.new("Animator")
+	animator.Parent = controller
+	controller.Parent = model
+	local clip = podClips.CLIPS[POSES[(spot - 1) % #POSES + 1]]
+	local animation = Instance.new("Animation")
+	animation.AnimationId = clip.Id
 
 	-- Over the pad's rails and everything else, so the whole body stands out and is a target.
 	local highlight = Instance.new("Highlight")
@@ -230,6 +289,10 @@ function Ghosts.Build(pad: BasePart, spot: number, parent: Instance, layer: Scre
 		Spot = spot,
 		Model = model,
 		Base = base,
+		Torso = torso,
+		Animator = animator,
+		Pose = animation,
+		Track = nil,
 		Highlight = highlight,
 		IsOpen = false,
 		ChangedAt = -math.huge,
@@ -238,6 +301,7 @@ function Ghosts.Build(pad: BasePart, spot: number, parent: Instance, layer: Scre
 		Lift = 0,
 		PressedAt = -math.huge,
 		Shown = 0,
+		Height = math.huge,
 		Lit = 0,
 		Whiten = 0,
 		Scale = 0,
@@ -262,6 +326,16 @@ function Ghosts.Open(ghost: TGhost, isOpen: boolean, isFilled: boolean, now: num
 		ghost.IsGone = false
 		ghost.PressedAt = -math.huge
 		ghost.Model.Parent = ghost.Folder
+		-- A track stops with its rig out of the world: started again each time it comes in, each place out of step.
+		local track = ghost.Track
+		if not track then
+			track = ghost.Animator:LoadAnimation(ghost.Pose)
+			track.Looped = true
+			track.Priority = Enum.AnimationPriority.Action
+			ghost.Track = track
+		end
+		track:Play(0)
+		if track.Length > 0 then track.TimePosition = track.Length * ((ghost.Spot * 0.31) % 1) end
 	end
 end
 
@@ -270,11 +344,15 @@ function Ghosts.Press(ghost: TGhost, now: number)
 	ghost.PressedAt = now
 end
 
--- How far along `ray` it is hit (in studs), or nil: the box a body fills, in its spot's space. Only an open body is a
--- target.
+-- The box a body fills: round its torso, square to its pod.
+local function boxOf(ghost: TGhost): CFrame
+	return ghost.Base.Rotation + ghost.Torso.Position
+end
+
+-- How far along `ray` it is hit (in studs), or nil. Only an open body is a target.
 function Ghosts.Hit(ghost: TGhost, ray: Ray): number?
 	if not ghost.IsOpen then return nil end
-	local middle = ghost.Base * CFrame.new(0, Tune.HIT_MIDDLE, 0)
+	local middle = boxOf(ghost)
 	local origin = middle:PointToObjectSpace(ray.Origin)
 	local inverse = Vector3.one / middle:VectorToObjectSpace(ray.Direction)
 	-- The slab test on all three axes at once. A direction flat along an axis divides to an infinity, which keeps an
@@ -293,7 +371,7 @@ end
 function Ghosts.Place(ghost: TGhost, camera: Camera, isPad: boolean)
 	local box: Rect? = nil
 	if isPad and ghost.IsOpen then
-		local middle = ghost.Base * CFrame.new(0, Tune.HIT_MIDDLE, 0)
+		local middle = boxOf(ghost)
 		local half = Tune.HIT_HALF
 		local low, high = Vector2.new(math.huge, math.huge), Vector2.new(-math.huge, -math.huge)
 		local isSeen = true
@@ -307,7 +385,15 @@ function Ghosts.Place(ghost: TGhost, camera: Camera, isPad: boolean)
 				end
 			end
 		end
-		if isSeen then box = Rect.new(math.round(low.X), math.round(low.Y), math.round(high.X), math.round(high.Y)) end
+		-- In steps of 4 px: its pose breathes, and the button is not rewritten for that.
+		if isSeen then
+			box = Rect.new(
+				math.round(low.X / 4) * 4,
+				math.round(low.Y / 4) * 4,
+				math.round(high.X / 4) * 4,
+				math.round(high.Y / 4) * 4
+			)
+		end
 	end
 
 	local shown = ghost.ButtonBox
@@ -367,14 +453,17 @@ function Ghosts.Step(ghost: TGhost, now: number, dt: number, isHovered: boolean)
 	local lift = ease(ghost.Lift, goal, Tune.LIFT_RATE, dt)
 	ghost.Light, ghost.Lift = light, lift
 	local pressed = Motion.Bump(Progress(now, ghost.PressedAt, Tune.PRESS))
-	local bob = Tune.BOB_STUDS * math.sin(2 * math.pi * (now / Tune.BOB_PERIOD + ghost.Spot * 0.31))
 
 	-- Its one ring is thrown as it lands, its plus popping in with it.
 	local landed = Tune.ARRIVE + delay
 	local ring = if ghost.IsOpen then Progress(since, 0, Tune.RING, landed * 0.7) else 1
 
-	local height = -Tune.ARRIVE_DROP * (1 - risen) + bob + Tune.HOVER_LIFT * lift - Tune.PRESS_DIP * pressed + lifted
-	ghost.Model:PivotTo(ghost.Base * CFrame.new(0, height, 0))
+	-- Its pose is the clip's: the root is written only while something lifts or dips it.
+	local height = Tune.ARRIVE_DROP * (1 - risen) + Tune.HOVER_LIFT * lift - Tune.PRESS_DIP * pressed + lifted
+	if height ~= ghost.Height then
+		ghost.Height = height
+		ghost.Model:PivotTo(ghost.Base * CFrame.new(0, height, 0))
+	end
 
 	-- Every property write is an engine call, and a standing body changes nothing but its height: the rest is written
 	-- only while it moves.

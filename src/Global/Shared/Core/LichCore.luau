@@ -228,20 +228,21 @@ LichCore.Doomsday = table.freeze({
 	PILE_SECONDS = 16,
 })
 
--- The guard's clips as uploaded (Assets/models/Abilities/GiantSkeleton/fbx/ids.json, by group 34796361, the game's
--- own: an animation plays only in games its owner owns). A clip at 0 is not played.
+-- The guard's clips as uploaded (Assets/models/Abilities/GiantSkeleton/pixel/fbx/ids.json, by group 34796361, the
+-- game's own: an animation plays only in games its owner owns), for the painted rig's 37 bones. A clip at 0 is not
+-- played: the cut rig has no Collapse (it falls by its Death).
 LichCore.GUARD_CLIPS = table.freeze({
-	Idle = 103816268275866,
-	SwingLeft = 139947214632570,
-	SwingRight = 82347816892073,
-	Slam = 96436169821174,
-	Rise = 133572226978011,
-	Collapse = 132234571047920,
-	DeathLeft = 103653924174698,
-	DeathRight = 137615270688382,
-	Hit = 120221165415499,
-	HitLeft = 120958953242494,
-	HitRight = 95180369244468,
+	Idle = 100056304695753,
+	SwingLeft = 72496989745090,
+	SwingRight = 126171593455574,
+	Slam = 88431236394183,
+	Rise = 119276101911828,
+	Collapse = 0,
+	DeathLeft = 117197035435628,
+	DeathRight = 72264346199773,
+	Hit = 70497659806255,
+	HitLeft = 107132851798078,
+	HitRight = 139550962137173,
 }) :: { [string]: number }
 
 -- How a guard ends, in its clip's own seconds (Assets/models/Abilities/GiantSkeleton/anim/clips.json): the clip that

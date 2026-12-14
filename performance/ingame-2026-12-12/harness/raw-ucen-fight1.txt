@@ -1,0 +1,32 @@
+UCEN fight1 billboards 0 added 0 over 120 frames
+UCEN fight1 Hud shown 196 framesWritten 119 writes 595 Rotationx119,BackgroundColorx119,Scalex119,Transparencyx119
+UCEN fight1 HudLive shown 151 framesWritten 119 writes 3221 Positionx830,Thicknessx512,Scalex495,BackgroundTransparencyx249
+UCEN fight1 FloatingNumbers shown 19 framesWritten 119 writes 3844 Positionx997,Scalex899,Rotationx484,MaxTextSizex448
+UCEN fight1 Vignette shown 6 framesWritten 119 writes 476 BackgroundTransparencyx476
+UCEN fight1 Mutation shown 14 framesWritten 25 writes 84 Thicknessx50,Scalex25,MaxTextSizex3,ImageColor3x1
+UCEN fight1 DebugInfo shown 46 framesWritten 5 writes 34 ContentTextx17,Textx17
+UCEN fight1 HudSquad shown 3 framesWritten 45 writes 94 ContentTextx47,Textx47
+UCEN fight1 TopbarCentered shown 2 framesWritten 0 writes 0 
+UCEN fight1 TopbarStandardClipped shown 6 framesWritten 0 writes 0 
+UCEN fight1 UpgradePodCard1 shown 0 framesWritten 0 writes 0 
+UCEN fight1 DrillHealth shown 0 framesWritten 0 writes 0 
+UCEN fight1 Crosshair shown 33 framesWritten 0 writes 0 
+UCEN fight1 PadMarker shown 0 framesWritten 0 writes 0 
+UCEN fight1 HudTop shown 11 framesWritten 0 writes 0 
+UCEN fight1 Freecam shown 0 framesWritten 0 writes 0 
+UCEN fight1 ChestTag3 shown 0 framesWritten 0 writes 0 
+UCEN fight1 TopbarStandard shown 50 framesWritten 0 writes 0 
+UCEN fight1 RelicNearTip shown 0 framesWritten 0 writes 0 
+UCEN fight1 UpgradePodCard2 shown 0 framesWritten 0 writes 0 
+UCEN fight1 UpgradePodCardBack1 shown 0 framesWritten 0 writes 0 
+UCEN fight1 UpgradePodCard3 shown 0 framesWritten 0 writes 0 
+UCEN fight1 ChestTag2 shown 0 framesWritten 0 writes 0 
+UCEN fight1 EquipmentDrop shown 0 framesWritten 0 writes 0 
+UCEN fight1 PotatoMark shown 0 framesWritten 0 writes 0 
+UCEN fight1 ChestTag1 shown 0 framesWritten 0 writes 0 
+UCEN fight1 Shock shown 0 framesWritten 0 writes 0 
+UCEN fight1 UpgradePodMarker shown 0 framesWritten 0 writes 0 
+UCEN fight1 ChestTag4 shown 0 framesWritten 0 writes 0 
+UCEN fight1 FocusDim shown 0 framesWritten 0 writes 0 
+UCEN fight1 OwnHealth shown 83 framesWritten 0 writes 0 
+UCEN fight1 DONE true nil

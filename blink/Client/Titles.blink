@@ -1,0 +1,17 @@
+-- The cosmetics locker's TITLES (TitlesService): whether a title is owned is the server's.
+
+-- Wear an owned title over the name, 0 for none. (title Id, TitlesCore)
+event Wear {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- These owned titles have been shown in the locker's list, so they are no longer NEW. (title Ids)
+event Seen {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8[]
+}

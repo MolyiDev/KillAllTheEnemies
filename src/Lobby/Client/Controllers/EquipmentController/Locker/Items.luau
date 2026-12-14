@@ -300,7 +300,8 @@ local function foot(
 	end)
 	local isOn = function(): boolean
 		local section = Sections.Of(state.Section())
-		return section.Key ~= "Outfits" and (#section.Tabs == 0 or state.Tab() == "Items")
+		-- OUTFITS and TITLES have feet of their own.
+		return #section.Slots > 0 and (#section.Tabs == 0 or state.Tab() == "Items")
 	end
 
 	return Bits.Pressable({

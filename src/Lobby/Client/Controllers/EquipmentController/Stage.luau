@@ -38,6 +38,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local derive = vide.derive
@@ -58,9 +59,9 @@ local Layout = table.freeze({
 	INNER_RADIUS = 180,
 	SHOWCASE = 560,
 	-- What takes the hand over the body: the stage's own (avatarTurntable's), and on COSMETICS the room from the rail's
-	-- right to the panel's left round the body at x 682 (the rail ends at 190, the panel starts at 1180).
+	-- right to the panel's left round the body at x 682 (the rail ends at 280, the panel starts at 1180).
 	GRAB = 312,
-	LOCKER_GRAB = 880,
+	LOCKER_GRAB = 800,
 	FLOOR_SIZE = Vector2.new(440, 80),
 	EDGE = 2,
 	-- WEARING (a section title, Heading) over the grid's title row, as high as four slots need, its rule
@@ -297,7 +298,7 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 	local function move(entry: TDressed)
 		entry.At = UiClock.Now()
 		if not table.find(moving, entry) then table.insert(moving, entry) end
-		if not stepper then stepper = RunService.PreRender:Connect(frame) end
+		if not stepper then stepper = RunService.PreRender:Connect(frameLabel("EquipmentController.Stage", frame)) end
 	end
 
 	-- The knock of a look landing, on a look already on: paint thrown at it.

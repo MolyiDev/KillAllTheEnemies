@@ -1,0 +1,99 @@
+PROF coins_on frames 240 mean 4.73 median 4.62 p90 5.44 p99 6.32 max 7.70
+PROF coins_on self 0.516 incl 0.706 n 52.0  RBX Main|Script_Client
+PROF coins_on self 0.431 incl 0.495 n 5.0  RBX Main|Prepare2dWindow
+PROF coins_on self 0.363 incl 0.793 n 1.0  RBX Main|Prepare
+PROF coins_on self 0.229 incl 0.268 n 6.0  RBX Main|fillGuiVertices
+PROF coins_on self 0.170 incl 0.177 n 1.0  RBX Main|updateParticles
+PROF coins_on self 0.163 incl 0.163 n 1.0  RBX Main|queuePresent
+PROF coins_on self 0.121 incl 0.147 n 5.3  RBX Worker B|task()
+PROF coins_on self 0.120 incl 0.142 n 5.9  RBX Worker A|task()
+PROF coins_on self 0.114 incl 0.114 n 1.0  RBX Main|FrameCheck
+PROF coins_on self 0.112 incl 0.112 n 1.2  RBX Worker B|queryOcclusion
+PROF coins_on self 0.111 incl 0.112 n 5.0  RBX Main|Scene2D
+PROF coins_on self 0.111 incl 0.111 n 1.2  RBX Worker C|queryOcclusion
+PROF coins_on self 0.108 incl 0.180 n 5.1  RBX Worker D|task()
+PROF coins_on self 0.106 incl 0.106 n 207.4  RBX Main|$newindex
+PROF coins_on self 0.102 incl 0.102 n 3.0  RBX Main|Fill tiled casters
+PROF coins_on self 0.102 incl 0.126 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF coins_on self 0.100 incl 0.100 n 0.8  RBX Worker A|queryOcclusion
+PROF coins_on self 0.097 incl 0.099 n 1.0  RBX Main|updateRenderQueue
+PROF coins_on self 0.089 incl 0.103 n 4.2  RBX Worker E|task()
+PROF coins_on self 0.085 incl 0.145 n 2.9  RBX Main|Layout
+PROF coins_on self 0.081 incl 0.104 n 6.4  RBX Worker C|task()
+PROF coins_on self 0.081 incl 0.231 n 6.7  RBX Worker A|Script_Client
+PROF coins_on self 0.080 incl 0.080 n 129.3  RBX Main|TextRender::render
+PROF coins_on self 0.079 incl 0.102 n 0.3  RBX Worker A|EnemiesRender
+PROF coins_on self 0.073 incl 0.077 n 2.3  RBX Worker F|task()
+PROF coins_on self 0.070 incl 0.070 n 0.7  RBX Worker D|GC
+PROF coins_on self 0.067 incl 0.067 n 1.0 HttpClient|WsClient::workerThreadProcess
+PROF coins_on self 0.064 incl 0.064 n 57.9  RBX Main|$namecall
+PROF coins_on self 0.062 incl 0.063 n 1.6  RBX Worker G|task()
+PROF coins_on self 0.059 incl 0.059 n 17.4  RBX Main|task()
+PROF coins_on self 0.059 incl 0.059 n 0.6  RBX Worker D|queryOcclusion
+PROF coins_on self 0.058 incl 0.076 n 0.2  RBX Worker B|EnemiesRender
+PROF coins_on self 0.058 incl 0.168 n 4.8  RBX Worker B|Script_Client
+PROF coins_on self 0.053 incl 0.062 n 1.0  RBX Main|Id_Opaque
+PROF coins_on self 0.053 incl 0.053 n 1.4  RBX Worker H|task()
+PROF coins_on self 0.051 incl 0.051 n 192.4  RBX Worker A|$newindex
+PROF coins_on self 0.049 incl 0.066 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF coins_on self 0.048 incl 0.820 n 4.0  RBX Main|deferredThreads
+PROF coins_on self 0.048 incl 0.048 n 2.0  RBX Main|GuiScene
+PROF coins_on self 0.048 incl 0.048 n 1.0  RBX Main|StandardAdorns
+PROF coins_on self 0.047 incl 0.047 n 204.1  RBX Main|$index
+PROF coins_on self 0.047 incl 0.337 n 4.1  RBX Worker A|deferredThreads
+PROF coins_on self 0.046 incl 0.046 n 1.3  RBX Worker I|task()
+PROF coins_on self 0.046 incl 0.047 n 2.0  RBX Main|UI
+PROF coins_on self 0.046 incl 0.049 n 1.3  RBX Worker A|updateFmod
+PROF coins_on incl 4.636 self 0.018 n 1.4  RBX Main|$Event
+PROF coins_on incl 1.962 self 0.009 n 1.0  RBX Main|PrepareBound
+PROF coins_on incl 1.935 self 0.018 n 1.0  RBX Main|Perform
+PROF coins_on incl 1.190 self 0.006 n 2.0  RBX Main|PreRender
+PROF coins_on incl 1.161 self 0.024 n 26.2  RBX Worker A|Thread (FG)
+PROF coins_on incl 1.046 self 0.034 n 6.0  RBX Main|Scene
+PROF coins_on incl 0.971 self 0.037 n 57.0  RBX Worker A|TS::JobStep
+PROF coins_on incl 0.868 self 0.005 n 8.3  RBX Worker A|TS::ArbiterStep
+PROF coins_on incl 0.842 self 0.039 n 25.6  RBX Worker B|Thread (FG)
+PROF coins_on incl 0.820 self 0.048 n 4.0  RBX Main|deferredThreads
+PROF coins_on incl 0.793 self 0.363 n 1.0  RBX Main|Prepare
+PROF coins_on incl 0.739 self 0.045 n 21.5  RBX Worker C|Thread (FG)
+PROF coins_on incl 0.706 self 0.516 n 52.0  RBX Main|Script_Client
+PROF coins_on incl 0.629 self 0.024 n 58.3  RBX Worker B|TS::JobStep
+PROF coins_on incl 0.570 self 0.027 n 19.1  RBX Worker D|Thread (FG)
+PROF coins_on incl 0.539 self 0.012 n 1.0  RBX Main|PrepareStandalone
+PROF coins_on incl 0.538 self 0.017 n 43.0  RBX Worker C|TS::JobStep
+PROF coins_on incl 0.537 self 0.005 n 5.8  RBX Worker B|TS::ArbiterStep
+PROF coins_on incl 0.495 self 0.431 n 5.0  RBX Main|Prepare2dWindow
+PROF coins_on incl 0.476 self 0.004 n 4.4  RBX Worker C|TS::ArbiterStep
+PROF coins_on incl 0.457 self 0.010 n 25.8  RBX Worker D|TS::JobStep
+PROF coins_on incl 0.413 self 0.002 n 4.6  RBX Worker D|TS::ArbiterStep
+PROF coins_on incl 0.346 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF coins_on incl 0.345 self 0.001 n 6.0  RBX Worker A|Simulation(Simulation;Game)
+PROF coins_on incl 0.344 self 0.003 n 6.0  RBX Worker A|Simulation
+PROF coins_on incl 0.337 self 0.047 n 4.1  RBX Worker A|deferredThreads
+PROF coins_on incl 0.330 self 0.039 n 1.0  RBX Main|Present
+PROF coins_on incl 0.296 self 0.003 n 1.0  RBX Main|UpdateView
+PROF coins_on incl 0.283 self 0.010 n 13.6  RBX Worker E|Thread (FG)
+PROF coins_on incl 0.280 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF coins_on incl 0.268 self 0.229 n 6.0  RBX Main|fillGuiVertices
+PROF coins_on incl 0.267 self 0.000 n 4.6  RBX Worker B|Simulation(Simulation;Game)
+PROF coins_on incl 0.267 self 0.002 n 4.6  RBX Worker B|Simulation
+PROF coins_on incl 0.265 self 0.001 n 0.6  RBX Worker A|gameStepped
+PROF coins_on incl 0.250 self 0.004 n 12.6  RBX Worker E|TS::JobStep
+PROF coins_on incl 0.248 self 0.008 n 1.0  RBX Main|RenderView
+PROF coins_on incl 0.231 self 0.081 n 6.7  RBX Worker A|Script_Client
+PROF coins_on incl 0.226 self 0.024 n 2.4  RBX Worker B|deferredThreads
+PROF coins_on incl 0.214 self 0.006 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF coins_on incl 0.211 self 0.001 n 0.6  RBX Worker B|gameStepped
+PROF coins_on incl 0.205 self 0.001 n 1.6  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF coins_on incl 0.204 self 0.002 n 1.6  RBX Worker A|Heartbeat
+PROF coins_on incl 0.186 self 0.000 n 3.5  RBX Worker D|Simulation(Simulation;Game)
+PROF coins_on incl 0.185 self 0.002 n 3.5  RBX Worker D|Simulation
+PROF coins_on incl 0.183 self 0.003 n 8.1  RBX Worker D|process
+PROF coins_on frames 240 mean 4.73 median 4.62 p90 5.44 p99 6.32 max 7.70
+PROF coins_on DONE true nil
+REB coins_onr frames 212 rebuildFrames 18 rebuildMs 25.5
+REB coins_onr 3:transparencyx2 | 6:transparencyx2 | 11:transparencyx1 | 12:R2/1.8ms  | 15:R2/1.8ms  | 17:transparencyx1 | 20:R1/0.9ms  | 24:transparencyx2 | 26:R1/0.8ms  | 32:transparencyx1 | 33:R2/1.7ms  | 39:transparencyx1
+REB coins_onr 41:R1/0.9ms  | 46:transparencyx2 | 48:R1/0.8ms  | 53:transparencyx2 | 55:R2/1.8ms  | 60:transparencyx2 | 69:R2/1.9ms  | 70:transparencyx2 | 82:transparencyx1 | 91:R1/0.9ms  | 106:transparencyx1 | 115:R1/0.9ms 
+REB coins_onr 118:transparencyx2 | 127:R2/1.7ms  | 131:transparencyx2 | 140:R2/1.8ms  | 144:transparencyx2 | 153:R2/1.7ms  | 156:transparencyx2 | 165:R2/2.5ms  | 168:transparencyx1 | 177:R1/0.9ms  | 181:transparencyx1 | 190:R1/1.0ms 
+REB coins_onr 194:transparencyx2 | 203:R2/1.7ms  | 205:transparencyx2
+REB coins_onr DONE true nil

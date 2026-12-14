@@ -22,9 +22,10 @@ measured lessons still apply.
 - **Tripwire is retired.** Where a section says "upload through Tripwire", uploads and downloads now go through Open
   Cloud (`tools/studio_mcp.py`'s `upload_asset` / `download_asset`, or the folder's own `upload.py`), and edits in a
   place through Studio's MCP (Architecture.md, "Studio, playtests and probes").
-- Where to start: 18 (the blocky gun style and Blockbench method), 20 (a pack gun into the game), 21 (a gun of ours,
-  in colour, and what a change costs to upload), 22 (equipment on R6), 23 (the pack is few boxes; grips placed by the
-  game's hold code), 31 (round hollow things of meshes, cracks), 36 (equipment from a boss's body).
+- Where to start: 92 (an R6 horde enemy: its method first, then its generator), 18 (the blocky gun style and
+  Blockbench method), 20 (a pack gun into the game), 21 (a gun of ours, in colour, and what a change costs to
+  upload), 22 (equipment on R6), 23 (the pack is few boxes; grips placed by the game's hold code), 31 (round hollow
+  things of meshes, cracks), 36 (equipment from a boss's body).
 
 ## 1. The pipeline, in order
 
@@ -502,6 +503,16 @@ with no skin stretched (Animations.md section 18). `Spider/anim/rerig.py` did it
   bone) and **her young** (`build_spiderling.py`, `spiderling_clips.py`, `export_spiderling.py`, `Models.Enemies.
   Spiderling`: modelled at the queen's size and scaled by the exporter, clips' translations with it). Every piece is
   made from measures: a lifted, decimated Tripo skin had stray triangles and a leaning head.
+- **Both are the lean painted build since 2026-12-13** (Textures.md, "The young leaned for their paint"): the
+  Spiderling 816 triangles on 16 bones (`Root`, `Thorax`, `Head`, `Abdomen`, six `Femur`, six `Tibia`; its shell rides
+  the belly, its blades their shins), the egg 904 on 16 (`Root` with the nest and the yolk, `Cap`, twelve plates, two
+  `Peek`; no `Sac`, no `Core`), each with clips of its own.
+- **Both are painted since 2026-12-12** (`Spider/pixel/young/`; Textures.md, the young's sub-heading): each ONE
+  skinned MeshPart `Bone` under a SurfaceAppearance (no `Neon`, no `Stud` part or stud Texture, no `SkinJoint`), the
+  Spiderling on 17 bones (its six `Tarsus` gone: no clip moves them, the blades ride their shins), the egg on its
+  18, both playing the clips the flat rigs had. `young_pixel.py`, `export_game.py`, `fbx_check.py`, `upload.py --go`,
+  `anim/place_build.py egg spiderling`, then `tools/studio_copy.py game lobby|afk` and save each place. The bullet
+  above describes `Spider.blend`, still the source.
 - **Into the place by script** (`Spider/anim/place_build.py queen|egg|spiderling`): inserts an uploaded rig, rebuilds it
   into the contract and replaces the model of the same name only once the new one is whole. A bone added changes no
   other bone's rest, so every uploaded clip still plays. An inserted model carries its asset's display name: rename it
@@ -2204,6 +2215,11 @@ Numbers to change HERE if the motion should have more room; `anim/build_rig.py` 
 
 ### What is left
 
+- **A pixel-painted variant on 37 bones is shown, not uploaded, not in the game** (2026-12-12;
+  `pixel/skeleton_pixel.py`, the bosses' method on this generator's blocks at 8 a stud, then `pixel/cut.py` and
+  `pixel/clips.py`: 55 bones to 37 with every clip fitted again and the Death let fall again. Textures.md section 4,
+  the giant skeleton's sub-heading). No corner of the shape moved; this file's rig and `anim/` are the 55-bone
+  source still.
 - The bench (`HEADS`, `TEETH`, the slab hands, the other crowns) is the user's to drop; the bench files show the old
   crown until rerun.
 - Clips left: the rise out of the floor and the fall to a pile. A model change is `anim/build_rig.py` again, then the
@@ -2258,6 +2274,10 @@ The hand that claws out of the floor for the Grasp of the Grave. `Assets/models/
 section 42's kit and colour map (it imports `GiantSkeleton/skeleton.py` as it is on disk, so a kit change changes this
 model on its next build; the two share one texture). `hand.py preview` adds `SkeletonHandPoses.bbmodel` and
 `preview/*.png` (`views.py`); `HAND_POSE=Reach python3 hand.py` bakes another pose. In the game (section 48).
+**Painted in pixels** (`pixel/hand_pixel.py`, 2026-12-12, both hands open in Blockbench; cut from 20 pieces to 13
+and **put in the game** on 2026-12-13, `pixel/hand_cut.py`, Textures.md's sub-heading after that one; the game's hand
+is now the painter's build, read by `Lich/export.py`):
+Textures.md section 4, "A hand that is rigid pieces the game moves itself".
 
 ### What it is
 
@@ -2938,6 +2958,27 @@ amber, scalloped hems) is taken over whole; its joints are not.
   are kept: a sheet with no edge is open seen edge on.
 - **Left out, for the user to ask for: a fan that really folds.** On rigid pieces it is a bone a finger (24 bones, every
   clip authored again); skinned weights between `Wing` and `WingHand` would break "every piece rigid on one bone".
+
+### A pixel-painted variant, in the game since 2026-12-12
+
+`pixel/gargoyle_pixel.py` (run in Blender on `Gargoyle.blend`, which it never saves): the bosses' paint at 8 pixels
+a stud in the ramps the Gargoyle's worn wings, horns and tail already wear. First painted on the flat statue's own
+shape, 18 bones and 2,191 triangles (kept whole in `pixel/full/`), then, on the user's "optimize the gargoyle model
+the most you can and take out all the bones we don't really need that much", **leaned for its paint and cut: 1,847
+triangles on 17 bones, its map 128 x 212** where the flat one is 256 x 256.
+
+- **This file's `PAINTED` switch** (off, the flat statue builds as it always has) leaves out what stands a pixel of
+  the painted map or less proud, and hands the left-out blocks to the painter as `DECALS`: a niche's frame and dark
+  back, the eye sockets, the mouth's roof and floor are paint; the wing fingers lose their knuckle rings and their
+  claws' waists, the wrists their drawn-in ends, the plinth the notch over its moulding. `MERGE` gives a cut bone's
+  pieces to its host, so the faces between them are culled as one piece's.
+- **17 bones: the tail is one piece** (`pixel/cut_bones.py`), turned each frame about its joint to fit where its two
+  pieces were; the thirteen clips are made again from `anim/garg_clips.py`'s own poses, the two Crumbles simulated
+  again. No bone is free on this rig (every other piece moves 2 studs or more against its parent); the jaw is the
+  next cheapest and was kept, because it is the roar.
+
+`pixel/GargoylePixel.bbmodel` for Blockbench, `preview/pixel/` for the pictures and the films. Method, numbers,
+what was put back and the game step: Textures.md section 4's last two sub-headings.
 
 ### How it is built, and its checks
 
@@ -3866,6 +3907,25 @@ inner faces (none), a crack's sap (one triangle a stretch).
 - **Sized beside what it becomes**: the first build stood as wide as the level 1 pod's bulb.
 - **A thing's glow is checked from where its thrower stands** (`preview/thrown.png`): the bud is on the crown's side.
 
+### Its pixel variant (2026-12-13): uploaded and in the game
+
+`pixel/seed_pixel.py` (Textures.md section 4, "A thing 14 pixels tall"): the same 166 triangles painted at 8 pixels a
+stud on a 64 x 32 map of its own (`tools/pixel_density.py --units 4` reads 8.0; every face's corners checked equal to
+`SpitterSeed.bbmodel`'s). `SpitterSeedPixel.bbmodel` is a tab in the user's Blockbench; `preview/pixel/` (bbrender),
+`preview/pixel/game/pair_*.png` (ror under the game's Lighting, the flat seed on the left: `pixel/game_views.py`).
+
+- **The game step**: `SpitterPod/anim/build_props.py` builds `SpitterSeedPixel.fbx` from the painter (its map's width
+  and height apart: the map is not square), `upload.py --go` (Model 121495658283904, colour 104124660700999, glow
+  90983645542598; `SpitterSeed` stays in `fbx/ids.json` as the flat one's record), strip, `build_model.luau` (the Seed
+  wears its own pair `Pixelated`, glow 1 tinted white: tinted the sap's lime, the plum lips its cracks light went olive)
+  and `put_model.py lobby game` (both saved). The Seed is the same size, place and `Pivot` as before, so `bogFx` and
+  the shop's shows needed nothing. Read back in both Studios: 166 faces, both maps 64 x 32. **The AFK place was not
+  open: run `put_model.py afk` there.**
+- **Its card** (`ability_spitter_pod`): `effects/bog/make_bog_rig.py` now builds the painted seed (its maps blown up 8
+  times by nearest, as ror samples smooth), then the cards' `harness.py`, `live/capture.py Ability:SpitterPod` and
+  `build.py --upload` (Pictures15: Image 92941324229255; the page's other cells differ only in bled pixels under
+  transparency). Not playtested.
+
 ## 70. A root that hooks a monster, one rigid part that comes out of the floor whole (the Mandrake's roots): uploaded (section 71)
 
 What bursts up under a monster and hooks it for Big Bite: `Assets/models/Abilities/BogRoot/root.py` on the pod's kit,
@@ -3931,7 +3991,7 @@ Each look is a shape that comes out of the floor whole (`views.burst_of`):
 
 `ReplicatedStorage.Models.Bog` (`Assets/models/Abilities/bog_models.rbxm`, mapped in all three project files and put
 into each Studio by `SpitterPod/put_model.py`, as Rojo's live sync leaves a MeshPart blank): `Pod1` .. `Pod4` (one
-skinned MeshPart `Pod` on 7 unturned bones each, an Animator), `Seed` (the pod's maps), `Pod1Overgrown` ..
+skinned MeshPart `Pod` on 7 unturned bones each, an Animator), `Seed` (its own pixel maps since 2026-12-13, section 69), `Pod1Overgrown` ..
 `Pod4Overgrown` (the same rigs on `SpitterPod/overgrown.py`'s recoloured map: a fiery head, emerald stalk, golden
 leaves, gold thorns and sap glowing gold at 2.6; **built offline because a runtime SurfaceAppearance takes no asset
 id**: the ultimate's overgrown pods are these copies), `RootCrook`, `RootClaw`, each rigid part with a `Pivot`
@@ -6225,9 +6285,11 @@ TOTEM_PX=11 python3 <generator>.py     # an event model at the pixel it was firs
   (`os.environ.setdefault("TOTEM_PX", "11")` before the kit's import); the 8-a-stud files, export and ids are kept in
   each folder's `px8/`.
 - **Not this kind of texture, so not measured against this rule yet**: the enemies and bosses, and the ability models
-  with a flat or baked colour map (the Gargoyle's statue, the Spitter Pods and their seed, the Giant Pod, the bog
+  with a flat or baked colour map (the Gargoyle's statue, the Spitter Pods, the Giant Pod, the bog
   roots, the Lich's skeleton, hand, spikes, piles and skull): `pixel_density.py` says "not painted in pixels". They get
-  a pixel paint later (the user's, 2026-12-11), at this size.
+  a pixel paint later (the user's, 2026-12-11), at this size. The Spider Queen, her egg and her young and the T-Rex have theirs in the game, and the
+  giant skeleton's and the Gargoyle's statue's are shown (2026-12-12: Textures.md section 4's last five sub-headings),
+  and the Grasp's hand's is shown the same day (its own sub-heading there, the last).
 - **How a pixel looks on the screen** is its size over its distance: through the game's 70 degree lens on 1080 lines a
   pixel of `p` studs seen from `d` studs is `771 x p / d` screen pixels. A gun's at 2 studs is 20; an event model's at
   11 a stud was 1.2 to 2.8 from 60 to 25 studs, under what reads as pixel art. Film a comparison at the distance the
@@ -6378,3 +6440,1323 @@ python3 Assets/models/Events/BoulderRun/put_mark.py                # ReplicatedS
   (`put_mark.py`, saved); ror films (`Assets/effects/boulderrun/preview.sh mark`); a Studio playtest (`event
   boulder`: it hung over the player, lit, facing the camera, and was freed at the end, no error). Model
   72440900967519, colour 76025885229197, glow 87402270340957 (`mark_ids.json`).
+
+## 92. R6 made a zombie: the full-size bevelled parts, the round head with a sculpted face, clothes a step proud, a real hole with its ribs and crystals (the normal zombie): in Blockbench, round 5 (five designs, each a variant of the one zombie), not uploaded (2026-12-13)
+
+`Assets/models/Enemies/Zombie/`: the Basic enemy's new body, asked for as "the normal zombie enemy model for the game
+in our style ... the most satisfying and juicier it can be ... optimized because they are swarm enemies".
+
+### The method for the next R6 horde enemy (read this first; the rest of the section is why)
+
+1. **What the style is.** R6's six parts at R6's own size, 8 pixels a stud (a unit a pixel: the torso 16 x 16 x 8,
+   each limb 8 x 16 x 8, the round head 10 across: `TORSO`, `ARM`, `LEG`, `HEAD_ROWS`), every part's upright edges
+   cut one pixel wide (`bevels`), the head sixteen sides of two pixels with R6's measured four-step crown. On that
+   body, **what the design HAS is a piece**: a brow and jaws on the face, cloth standing 0.25 to 1 pixel proud of
+   the flesh, a hole that is a real hole with something in it, bone where the flesh is gone, chunky cut crystals,
+   hair in clumps, a cuff, a collar, a shoe. **The paint only finishes it** (Textures.md section 4, "An R6 horde
+   enemy"). It is never: a body of another shape, bare boxes, a face of paint alone, limbs thinned to fit under
+   cloth, a spike, a claw, fingers or toes as shape, a smooth cap for hair.
+2. **Open a boss's pixel render beside it before building and before showing**
+   (`Abilities/Gargoyle/preview/pixel/renders/pixel_hero.png`, `pixel_face.png`): the two must read as one game.
+   The Gargoyle is the measure: a brow over real eye slots, a mouth with depth, gems set in holes, one stone and
+   one neon.
+3. **Start from `Assets/models/Enemies/Zombie/zombie.py`.** Another zombie is a new entry in `DESIGNS` and, where it
+   needs one, a new builder in `TORSOS`, `ARMS`, `LEGS` or a branch of `head`. Another kind of enemy on the R6 body
+   is a copy of the folder with its own `LOOKS` (ramps), `DESIGNS` and builders; the rig (`PIVOTS`, `BONES`), the
+   helpers, the checks and the paint helpers stay as they are. It needs `clips.json` (the game's clips' keys:
+   `dump_clips.luau`) beside it. It reads the events' kit by path: `Events/UpgradePod/pod.py` (`pd`), which carries
+   `tp` (`CursedTotem/totem_pixel.py`: `Picture`, the ramps, the light), `tt` (`CursedTotem/totem.py`: `Sized`
+   frames, `part`, `stack`, the report) and `sk` (`Abilities/GiantSkeleton/skeleton.py`: `Piece`, `hull`,
+   `cull_hidden`, the Blockbench writer).
+4. **Coordinates**: pixels; x is the enemy's LEFT, y up, z its front; the floor is y = 0; a limb is written for its
+   own side (`sided`, `SIDES`: `s` 1 the left, -1 the right, `tag` "L" / "R"). The bones are the in-game rig's
+   (`Root` > `Torso` > `Head`, `ArmLeft`, `ArmRight`, `LegLeft`, `LegRight`), every piece rigid on one of them:
+   nothing gets a bone of its own, so the MonsterR6 clips and the ragdoll run it untouched.
+5. **Build a piece only with the helpers**, never from corners written by hand:
+   - any block: `one(piece, bone, ramp, solid(walls(box), bevels(part), torn(hem)), frame, kind)`. `piece` is its
+     Blockbench mesh, `kind` names its painter.
+   - cloth on a part: `grown(part, proud, s)` (never proud toward the body's middle); the flesh under it:
+     `flesh(part, s)`.
+   - a torn edge: `torn(lines)` (the piece is over each line: a V or a slant, never a notch up),
+     `torn(lines, under=True)` for a ragged top.
+   - on the head: `plate(sides, rows)` for a piece lying on its flats (brow, jaws), `stack(...)` of `round_ring`s
+     for a round thing (a beanie), leant blocks for hair (`HAIR_TUFTS`).
+   - `crystal(piece, bone, frame, at, (lean ahead, lean to its right), wide, tall, sink)`: `at` on or just inside
+     the face it comes out of, its foot `sink` inside. 12 triangles.
+   - `band` (a cuff, a wrap), `shoe` (a shoe, a boot), `sleeve`, `trouser`, `arm_flesh`, `leg_flesh`, `arm_bones`.
+6. **The numbers that stop two pieces flickering** (each was found by the build's flicker check; keep them):
+
+   | Where | Rule |
+   | --- | --- |
+   | A limb's cloth | not proud toward the body's middle: it stands flush on the next part, as R6's parts do |
+   | A limb's flesh | its inner wall 0.25 inside the part under a sleeve; flush (0) when the shoulder is bare |
+   | Two tops | never in one plane: a sleeve's top 0.3 over the garment's, a garment over bare flesh 0.15 over the flesh's, a garment under another 0.4 under it |
+   | Trousers | less proud (0.5) than the shirt that hangs over their waist (0.75); a jacket 1.0 over a tee 0.25 |
+   | Two pieces end to end | cut by ONE line, one over it and one under it; never overlapped |
+   | Inside a shoe, a boot, a cuff | WHOLLY inside: the inner walls of the two are the limb's own and MEET (the upper piece begins where the lower's wall ends), never overlap |
+   | A band on bare flesh (a wrap) | its inner wall 0.1 inside the limb's, so it is not in the flesh's plane |
+   | Hair over the brow | a clump leant its own way, so none of its faces is in the brow's plane |
+7. **What may be in what**: flesh and cloth of two bones may stand in each other up to 1.3 pixels (`too_deep`); a
+   hard piece (`HARD`: a crystal, a bone, a jaw, hair, a hat) stands in nothing of another bone's. A head piece is
+   never in the shirt at rest (the lower jaw is in front of the chin, over the shirt's top). A crystal stands on ONE
+   flat of its seat, inside that flat's edges (`off_flat`), its foot inside the seat (`check_seated`).
+8. **Asked for "variants", build whole different designs**, each from parts that swap (`DESIGNS`, `SLOTS`,
+   `ZOMBIE_PARTS`), and keep fixed across all of them whatever the user has said they like (here the eyes). Show
+   them on `designs.py`'s two sheets (a row a design; a row a part, each tile named as `ZOMBIE_PARTS` takes it) and
+   as a Blockbench tab each. **Every design shown is finished as if it ships**: the user kept all five.
+9. **Before showing anything, in this order** (a design is not shown on its build checks alone):
+   1. `ZOMBIE_DESIGN=N python3 zombie.py cross`: every check line reads "none" (through each other, flicker, feet
+      not in their seat, corners in a line, off its flat, lying on each other, not joined, too deep, folded), the
+      Walk's lowest point is no lower than -0.12 studs, the triangles are under the budget, and no crystal is over
+      0.1 studs into another bone's part in the clips.
+   2. `python3 designs.py`, then LOOK at each `preview/design_N.png` enlarged (crop a tile: the sheet is 3,290
+      wide), beside the boss render. What reads wrong at this size is wrong (a smooth hair cap read as a beret).
+   0. **No glow map** (section 93, the user's: an enemy is a skinned mesh in a crowd, and nothing may write its
+      glow): the generator writes the colour map only, the previews are drawn without it (`STRENGTH = 0`), and what
+      is alight is painted a tone brighter. The zombie's files still write one: it is not to be uploaded.
+   3. `python3 unseen.py faces` for each design (about 15 minutes for five at once): what nothing sees is a face
+      to take out or a piece to shape another way; what is seen as a strip is usually a piece not WHOLLY inside
+      another.
+   4. `ZOMBIE_DESIGN=N blender -b --factory-startup --python export.py` (the FBX, read back: the built triangles,
+      seven bones, 0 corners not on exactly one bone) and `tools/pixel_density.py --units 8 --scale 1` (8.0).
+   5. **Load each in Blockbench and look at every new piece from over it and from under it.** Blockbench and the
+      game draw ONE side of a face; `bbrender.py` draws both, so a face wound wrong or folded shows in no offline
+      render (the brow, below).
+10. **The budget**: up to 1,000 triangles a body (the user's), paid up to 255 times. The head is a quarter of it
+    (238) and stays: it is what a player looks at and the roundness asked for. A crystal is 12, a bevelled limb's
+    flesh 38, a sleeve 48, a trouser leg 32, a 16-sided ring of the head or a hat 32. Cut what nothing sees and
+    what is drawn whole for a strip; a face open to the air stays (the header's rule).
+11. **In Blockbench through the MCP** (section 18): a tab of mine is closed before its file is loaded again, since
+    `loadModelFile` on a path already open only switches to that tab (I renamed the user's tab so, once). A tab
+    marked unsaved is read first (`Undo.history`, `Undo.index`: index 0 means every step was undone) and left alone
+    if it holds anything. The model's front is toward -Z there: `Preview.selected.controls.target.set(0, 38.5, -2)`
+    and `camera.position.set(5, 49, -20)` look down on the face. Put the user's active tab back after.
+12. **Waiting on background work**: wait on the process ids (`while kill -0 $PID 2>/dev/null; do sleep 3; done`). A
+    loop on `pgrep -f "<the command>"` matches its own shell and never ends (three times now, the mummy's too).
+13. **Then read section 93's "Before building the next one"**: how pieces must MEET (a loose end is its source carried
+    on, few pieces, bands all round at full width, nothing through anything) and the lean pass past the camera
+    survey. The mummy's first showing passed every check above and was still sent back on those.
+
+**Five rounds, each kept whole** (generator, previews, `.bbmodel`, FBX):
+
+1. `round1/`: a body of my own in the bosses' cut blocks (364 triangles), built after reading "that zombie is bad,
+   you should not have the old zombies as examples" as "not R6". Sent back: "I Think you should go with the r6 style
+   like the zombies we already have in-game", with `/mnt/HDD/Assets/Models/Rigs/Blender R6.blend` (its `MBlocky`
+   parts are the classic body: torso 2 x 2 x 1, limbs 1 x 2 x 1, the round head 1.2 across).
+2. `round2/`: those boxes bare, no bevel, a ten-pixel head of three steps, and everything else paint (184
+   triangles). Sent back: "You went too hard with the r6 look and not at all. For example, the parts of the r6 has
+   bevels, the head is more rounded, the current one looks bad. You can make the clothes have depth, the same with
+   the crystal on the torso and other things ... Make it have the r6 body but with improvements that makes it look
+   like a zombie."
+3. `round3/`: bevels on the upright edges, a head of sixteen sides with a two-step crown, the cloth at R6's size and
+   the FLESH a pixel inside it (thin forearms and shins, a bone as thin as a stick), four-faced spikes for crystals
+   and for claws, the face still paint on a cylinder, held to 490 triangles. Sent back: "It looks ~bad, you can go
+   up to 1k triangles and only 6 bones (just like the r6). Also the claws like these don't really go with this."
+4. `round4/`. **For a horde enemy "our style" is the bosses' way of working put on R6: R6's parts at R6's size with
+   their bevels and the round head, then SCULPTED where the design has a thing (a brow, jaws, a hole with what is in
+   it, cloth over flesh), and the paint restrained** (the Gargoyle: a brow over real eye slots, a mouth with depth,
+   gems set in holes, one stone and one neon). A face painted on a cylinder and limbs thinned to fit under cloth are
+   neither R6 nor the house. Spikes are the bosses' horns and claws: on an R6 body they do not belong. It ended as
+   one body with six faces to choose from, of which the user kept the first ("I like the eyes of the default Zombie
+   go with those").
+5. This one: **five whole zombies in that one style, built of parts that swap**. The six faces were not what was
+   asked: "With variants I was refering you to make different models of the zombie maintaining the same style, this
+   way I can choose the parts I like the most from the zombies and unify them into the best zombie that we can do."
+   **"Variants" of a model to choose from are different whole designs, never one design with one part changed.**
+   On seeing them: "I'll probably use each one as a variant of the same zombie", so **all five are finished models**
+   (each its own `.bbmodel`, maps and FBX), not sketches to pick from.
+
+```sh
+cd Assets/models/Enemies/Zombie
+python3 zombie.py [preview [names]] [joins] [buried]   # Zombie.bbmodel, tex/, rig.json, its checks; preview/*.png (12 s)
+ZOMBIE_LOOK=Plague|Cadaver python3 zombie.py preview hero   # another colourway, written beside the first
+blender -b --factory-startup --python export.py        # fbx/Zombie.fbx (skinned), read back
+python3 designs.py [numbers]                            # every design built: preview/designs.png (a row a design), parts.png (a row a part)
+ZOMBIE_DESIGN=3 python3 zombie.py preview design        # one design (Zombie3.bbmodel); the first is Zombie.bbmodel
+ZOMBIE_PARTS="top=open,jaw=grin,torso=tie" python3 zombie.py   # parts of other designs on a design: ZombieMix.bbmodel
+python3 unseen.py [faces]                               # the faces no camera sees in any pose
+lune run dump_clips.luau ../../../animations/MonsterR6 clips.json   # the game's three clips' keys, for the checks
+python3 tools/pixel_density.py --units 8 --scale 1 Assets/models/Enemies/Zombie/Zombie.bbmodel   # 8.0 a stud
+```
+
+- **Every piece is a box cut by its part's planes** (`solid(walls(box), bevels(part), torn(hem))`: the corners where
+  three planes meet inside all the others; cached by its planes, since a pose builds every piece again). Two pieces
+  of one part then share its bevels and its hems to the number, and a part with a hole in it is the boxes left
+  round the hole, each cut by the part's own planes. This replaced lists of corners written by hand.
+- **Bevels** (`bevels`, `BEVEL`): every part's upright edges cut back 0.707 pixels each way, so the cut is exactly
+  one pixel wide in the paint (R6's own is 0.52), and the top edges of the torso, the shoulders, and the hands' and
+  feet's ends. The kit's `tone_of` paints a cut by where it looks, so each is a lit or a dark line by rule.
+- **The head** (`HEAD_ROWS`): R6's measured profile (`Equipment/blocky/bbfile.py`'s `HEAD_PROFILE`), which is a
+  wall five pixels tall and a crown of FOUR steps one pixel long each; sixteen sides two pixels wide, so the paint
+  runs round it on one grid (`column`, `strip`). Its chin is one step and a second that runs on down inside the
+  torso, so its foot cap is inside the torso in every pose and is left out (`always_within`). 238 triangles: a
+  quarter of the body, on the part a player looks at.
+- **The face is sculpted on the head's front** (`plate`: a piece lying on some of the head's sixteen flats, its own
+  flats parallel to them, so its pixels are the head's a little bigger): a brow on five flats, thick at its foot and
+  thin at its top, its foot lowest at the middle of the face (it scowls); the upper jaw on three, with the nose's
+  upper teeth, one row; the lower jaw on three, in a frame of its own that hangs a little open and askew, its teeth
+  along its top. **The eyes are the slot left between the brow and the upper jaw, the mouth the gap between the
+  jaws**: both are the head's own wall, the mouth painted dark. Nothing is cut into the round head. The brow stands
+  0.8 proud so a match's camera, which looks down, still sees the eyes under it. The wall's five rows are the
+  face's: the brow's foot, two of eyes (the nose's holes between their feet), the upper teeth, the mouth. **A plate
+  is a whole number of rows tall**: the upper jaw at 1.1 pixels put its teeth on a sliver a tenth of a pixel tall.
+- **The lower jaw is wholly over the shirt** (the user's, on the first showing of this round: "The 'Jaw' is inside
+  the shirt, you don't have to lower it that much"): it is in front of the chin, its hinge raised and its drop 9
+  degrees to 4. It is no longer in `tt.SEATED`, so the build fails if it is in the shirt at rest.
+- **Five designs, five slots** (`DESIGNS`, `SLOTS`, `PARTS`): a design names a part for its crown (`top`), its lower
+  jaw, its torso, its arms and its legs; `TORSOS`, `ARMS` and `LEGS` are tables of builders, the head's two are
+  branches of `head`. Every design has the first's eyes (slanted slits alight under the brow). All five pass every
+  build check; each is under 1,000 triangles (the counts after the lean pass below):
+  1. **The torn shirt** (886): the round 4 body. `bare` crown (the skull at the left temple, two crystals), `hang`
+     jaw, `hole` torso, `stump` arms (one bitten to the bone), `rags` legs.
+  2. **The office worker** (971): `hair` (six clumps, each a block leant its own way with its end torn to a point: a
+     mop, a lock over the left brow, one down each side and the nape, a tuft; the scalp shows between them), `grin`
+     (the upper jaw on five flats and the lower shut on it: two rows of teeth round to the cheeks), `tie` (a whole
+     shirt, a collar flap each side standing over the shoulders, a knot and a blade hung askew to a point, crystals
+     through the right shoulder and the back), `cuffs` (a sleeve rolled under a cuff band, a bite out of that forearm
+     to its two bones; the other sleeve long), `shoes` (long trousers with a crease, one shoe).
+  3. **The hollow one** (831): `open` (the head ends at its wall's top, which is the hollow's floor; what is left of
+     the crown is a broken rim of wedges, a flat of the head each, high on its right and gone on its left; three
+     crystals stand in it), `none` (no lower jaw: the upper teeth over the dark), `hollow` (bare; the chest ends
+     ragged at a point under the breastbone and hangs on a spine of a bar and three vertebrae and one strip of
+     flank, two ribs between them, crystals grown up from the hips' top; a shred of shirt over one shoulder),
+     `gone` (an arm torn off at the shoulder to a stub and the knob of its bone, the other bound in turns of
+     rag), `shorts` (one shin eaten to two bones on a foot of bone).
+  4. **The hoodie** (898): `beanie` (a rim and a slouched crown of rings, a crystal through it), `hang`, `jacket` (a
+     tee under a jacket a pixel proud that hangs open in a V, zip teeth down each edge, a sore alight on the tee
+     between them; its hood a wedge on the back), `floppy` (one sleeve hangs past the hand so no
+     arm shows; the other pushed up under a thick roll, the forearm's veins alight), `boots` (one leg tucked in with
+     a patch sewn on the knee as a piece, the other torn off over the knee).
+  5. **The overgrown** (882): `grown` (four crystals over the right of the crown), `glow` (the hanging jaw with the
+     mouth alight), `sash` (what is left of the shirt runs from the right shoulder to the left hip; the bare left
+     shoulder and chest have crystals out through them and specks of the infection in the skin round them),
+     `crystal` (the left forearm gone: three crystals grown down out of the elbow's flat end; two out of the other
+     arm's side), `shard` (two crystals out through the right thigh).
+- **What makes parts swap**:
+  - **The sleeves follow the torso** (`GARMENTS`, `garment(tag)`): its ramp and how far proud, or none on a bare
+    shoulder (the hollow one's both, the overgrown's left). Every arm builder takes that and builds with no sleeve
+    when there is none: the flesh then runs to the shoulder's top with its top edges cut, and **a bare arm stands
+    flush on a bare torso** (`flesh(..., 0.0)`, and `FLUSH`): the quarter pixel its inner wall is set in for a
+    sleeve left a gap, and the joins check failed the arm as loose.
+  - **What may stand in another bone's piece is decided by what it is, not by its name** (`HARD`, set in
+    `blocks_of`): flesh and cloth of two bones may (R6's parts are flush, so their clothes are in each other), a
+    crystal, a bone, a jaw, hair, a hat may not. `too_deep` then fails any flesh or cloth more than 1.3 pixels into
+    another bone's (the head left out). Round 4's list of named pairs could not cover twenty-odd parts.
+  - **A crystal's hole is painted on whatever it stands on** (`stones`, `burst` with no names: every crystal of the
+    picture's bone), so a crystal can be moved to another part with no painter changed.
+- **Things this round's checks found**:
+  - **A top that lies in another's plane flickers**: a garment over bare flesh has its top 0.15 over the flesh's
+    (the sash), one under another has its top under it (the tee, 0.4 under the jacket's).
+  - **Two pieces that meet end to end are cut by the one line**, one over it and one under it (`torn(..., under=True)`:
+    the flank under the chest's foot, a bitten hand's ragged top), never overlapped: their walls are one plane.
+  - **Hair is clumps, not a cap**: a smooth cap over the crown read as a beret, and cut to a hairline by a plane
+    its stretches' cut faces lay in one plane and flickered. Six blocks, each leant its own way with a torn end,
+    read as hair and cost 86 triangles where the cap cost 146.
+  - **A shoe's sole is cut at its edges** (`shoe`: `bevels(..., foot=True)`): standing 0.75 proud its square corner
+    was 0.148 studs under the floor at one key of the Walk; cut, 0.119.
+  - **A crystal near a garment's cut edge stands in two pieces** (`off_flat` now names the seat and the faces): the
+    overgrown's were moved off the sash's edge and lower than the top bevel.
+- **Clothes are proud of full-size R6 parts** (`grown`, `SHIRT` 0.75, `TROUSER` 0.5; round 3 had it the other way
+  and the limbs came out thin). The flesh under a hem is the R6 part itself. What stops the proud cloth of two
+  parts side by side from flickering: a limb's cloth is NOT proud toward the body's middle (it stands flush on the
+  next part as R6's parts do), a limb's flesh has its inner wall a quarter of a pixel in (`flesh`), a sleeve's top
+  is a third of a pixel over the shirt's (their top cuts would be one plane where they meet), and the trousers
+  stand less proud than the shirt that hangs over their waist. The build's flicker check found each of these.
+- **A hem is a V or a slant** (`torn`): the cloth is what is over each line, so a piece can end in a point down but
+  not a notch up; the notches are where two pieces meet. The shirt's hem is five lines over three pieces, torn high
+  over the right hip where the belly and the belt show. `hem` paints each column's last pixel a tone down.
+- **The hole in the chest is real** (`HOLE`, `HOLE_DEEP`): the shirt is five pieces (each side of it, over it,
+  under it, behind it), its sides painted cloth, then flesh, then dark as they go in (`paint_shirt`, by how deep a
+  pixel is), two ribs across it with their ends in its sides, and three crystals grown from its back, the biggest
+  out between the ribs past the shirt's front. Its back is lit round the crystals (the `pit` ramp glows a little).
+- **A crystal is a square bar cut to a point off its middle** (`crystal`, twelve triangles), as a quartz is: three
+  in the chest, three out of the back (one tall enough to show over the left shoulder from the front), two out of
+  the crown over the bare skull of the temple. `burst` paints what each tore **only on the face it stands on**,
+  asked under the face where the crystal goes through it; the skull cracks and does not tear (a dark rim only).
+  `off_flat` fails the build when one leaves its seat over a bevel or across two pieces (section 76's rule); the
+  round head is exempt.
+- **No claws and no toes** (the user's: "the claws like these don't really go with this", then of a block of toes
+  out of each leg's front, "Having toes doesn't really go with the style"). A limb ends as R6's does, its end
+  bevelled: the right arm's end is the hand, its fingers two rows of paint; a leg's end is the foot. The left arm
+  is bitten to the bone under a sleeve torn off at the shoulder: the flesh ends in a ragged V, its two bones bare,
+  a hand of bone with its finger gaps painted. **What R6 does not have (fingers, toes, claws) is not added as
+  shape.**
+- **The model's depth is painted from the model** (`shade`, the kit's `Picture.shade` asked half a pixel off the
+  face): a tone down beside another piece's foot, one for each of the two rows under whatever stands over them. So
+  each hem, the brow, the jaws, the ribs and the crystals darken what is under them by rule.
+- **A face with a corner INSIDE it folds over itself** (the user's, on the five: "The 'Brow' is broken on all of
+  them, it has some invisible faces on the top"; it had been so since round 4). A `plate` had a corner of its back
+  at every flat of the head. The hull's top and foot are flat, and the head's wall bows out past the chord between
+  the plate's two ends, so those back corners lay inside the top and the foot; the kit's `hull` keeps every point
+  that lies in a face, and a face is drawn as a fan from its first corner, so the fan doubled back and part of the
+  top was drawn from behind: not there in Blockbench or in the game. The offline renderer draws both sides of a
+  face, so no render showed it. A plate's back is now only at its two ends. **`folded` fails the build on any drawn
+  face that is not a convex ring wound one way**; it also found the upper and lower jaws' tops and feet. **Check a
+  hull-built model's faces by rule, and look at a new piece in Blockbench from over it, before showing it.**
+- **The lean pass, on all five** ("make sure this is the most optimized it can be"): the camera survey
+  (`unseen.py`, every design, 23 poses) found 4 drawn triangles nothing ever sees in the five together (the backs
+  of the first's two ribs), so what was left to cut was what is drawn whole for a strip of it:
+  - **A piece inside a shoe, a boot or a cuff must be WHOLLY inside it.** Their inner walls stood a tenth of a
+    pixel inside the limb's own to keep out of the trouser's or the sleeve's plane; a strip of the flesh's foot, a
+    tucked trouser leg's end and a rolled sleeve's end then stood out past that wall, and each whole end (6
+    triangles) was drawn for the strip. The inner wall is now the limb's own, and the piece over it BEGINS where
+    that wall ends (a trouser leg at or over the shoe's top less its cut edge, a sleeve ON its cuff's top), so
+    the two walls meet and never overlap. `band(..., inner=0)` for a cuff; a wrap on bare flesh keeps the tenth.
+  - **The jacket is a block each side of its middle**, its open edge cut IN toward the middle as it goes back
+    (`LAPEL_IN`), so the two close behind the tee and are one back. As two front panels on a two-piece back it
+    drew the back's front inside the body, and the panels' backs lay on it (`kissing`). 98 triangles to 74: one
+    half's wall on the middle is against the other half and behind the tee, the only face a second survey of the
+    trimmed five never saw, and is left out by `drop`.
+  - **Nothing is built that cannot show**: the tee's hem is under the trousers' waist all round, so the jacket
+    design has no belly (16); the tee's top edges are inside the jacket and are not cut (18).
+  - **Two bands a pixel apart are one band with the gap painted**: the wrap's ledges between its two turns were
+    28 triangles for one row of pixels.
+  - The first's ribs lie on the hole's back (4).
+  The five went 904, 997, 869, 978, 896 to **886, 971, 831, 898, 882**. What is left in the survey's list of
+  strips is open to the air and stays (the waist's ledge, a hem's underside, the scalp between clumps of hair).
+- **In the clips' keys** (`python3 zombie.py cross`: the hard pieces of one bone in any piece of another, every
+  third key): the jaw goes up to 0.24 studs into the chest in the Spawn's nod on every design (the clip's, as the
+  R6 head does today); every crystal is under 0.1 studs into another bone's part, after the ones over a shoulder,
+  on the jacket's back, by the overgrown's neck and on its thigh were moved.
+- **886 triangles of the 1,000 the user allowed** (design 1; today's R6 body: 352), one mesh, a 64 x 144 map. By
+  piece: head 238, brow 26, upper jaw 18, lower jaw 18, crown crystals 24; shirt 96, belly 10, waist 28, ribs 12,
+  chest crystals 36, back crystals 36; each sleeve 48, right arm 38, left stump 26, its bones 16, its hand 28; each
+  trouser leg 32, each leg 38.
+- **The bones are R6's six (torso, head, two arms, two legs) under the `Root` the game moves a body by**: the
+  in-game rig to the number (`tools/rig/r6_zombie.py`'s `pivots`), so the three MonsterR6 clips and the ragdoll are
+  untouched. Nothing got a bone of its own: the jaw is rigid on the head. The Walk's lowest point is 0.095 studs
+  under the floor (a toe). In the clips' keys the parts of two bones that cross are the ones every R6 clip crosses
+  (a limb against the torso, the head and jaw into the torso's top when it nods).
+- **`always_within` no longer builds the body for every pose**: a pose only turns bones, so a face's sample points
+  are carried to the pose by its bone's frame and back to the rest by each other bone's. The build went from two
+  minutes to twelve seconds.
+- **Shown, not picked**: three colourways (`preview/looks.png`): `Rot` (sage skin, lime fire, violet rags: the one
+  in Blockbench), `Plague` (pink fire, slate rags), `Cadaver` (grey-blue skin, brown rags).
+- **Checked, all five**: the build's checks (flicker, seats, off its flat, corners in a line, folded faces, joins,
+  flesh and cloth too deep in another bone, shape in poses, the floor in every key of the three clips, the budget);
+  the clips' crossings above; each one's FBX read back (`fbx/Zombie.fbx`, `Zombie2.fbx` .. `Zombie5.fbx`: the
+  built triangles, `Root` and the six bones, every corner whole on one bone, 520 to 619 corners); 8.0 pixels a
+  stud each (maps 64 x 144, the hoodie's 96 x 112); the camera survey; seen in the offline renders
+  (`preview/designs.png`, `parts.png`, each `design_N.png`) and in Blockbench (five tabs: `Zombie` for the first,
+  `Zombie2` .. `Zombie5`; the brow looked at from over it there). The survey run again on the trimmed five: nothing
+  drawn goes unseen. Not uploaded, not in the game.
+- **The game step, on the user's word** (no code or data changed). With five variants of one enemy the game also
+  needs a way to give a spawned Basic one of five models (today an enemy names one `ModelName`): to be designed
+  then. For each: `fbx/Zombie<N>.fbx` as a Model and the two maps as
+  images by group 34796361; the shipped shape of section 8 under `ReplicatedStorage.Models.Enemies` in the Game,
+  Lobby and AFK places with a SurfaceAppearance (`Pixelated`, and NO emissive mask: section 93's rule, which came after
+  these were built; its `tex/*_emissive.png` stay on disk and are not uploaded, and `zombie_views.py` still draws
+  them, so its previews are brighter than the game will be until `STRENGTH` is 0 there too);
+  `Basic.luau`'s `ModelName`; the Index's picture. `CollisionSize` 2 x 5 x 1.4 stands (the same body).
+
+## 93. The zombie's body made a mummy: wraps proud of the part, windings all round it, loose ends that are their winding carried on, mouths strapped shut, gold and scarabs (the mummy): in Blockbench, round 2 and its lean pass (five designs), uploaded and in the game (section 101, 2026-12-14)
+
+`Assets/models/Enemies/Mummy/`: asked for as "a mummy model in the style of the zombies models. Make 5 variants ...
+the most satisfying and juicier it can be". It is section 92's method to the letter (read that first): the folder is a
+copy of the zombie's with its own `LOOKS`, `DESIGNS`, builders and painters; the body, the rig, the helpers, the checks
+and the scripts are unchanged (`MUMMY_DESIGN`, `MUMMY_PARTS`, `MUMMY_LOOK` in place of the zombie's). `round1/` is the
+first showing, kept whole.
+
+```sh
+cd Assets/models/Enemies/Mummy
+python3 mummy.py [preview [names]] [cross] [joins] [buried]   # Mummy.bbmodel, tex/, rig.json, its checks
+python3 designs.py [numbers]                                   # all five: preview/designs.png, parts.png, Mummy2..5.bbmodel
+MUMMY_PARTS="top=nemes,torso=ribs" python3 mummy.py            # parts of other designs on a design: MummyMix.bbmodel
+python3 unseen.py [faces]                                      # the camera survey (about 12 minutes for the five at once)
+MUMMY_DESIGN=N blender -b --factory-startup --python export.py # fbx/Mummy<N>.fbx, read back
+```
+
+### Before building the next one (an enemy on this body, or anything dressed, wrapped or strapped)
+
+What the two rounds and the lean pass cost, as a list to work down BEFORE the first showing. The reasons are the two
+sections under it.
+
+1. **Start from a copy of the newest folder** (`Mummy/`, which has the zombie's kit plus `askew`, `wound`, `tail`,
+   `band_round`, `on_flat`, `gem`, `scarab`, `ends_square`). Change `LOOKS`, `DESIGNS`, the builders, the painters.
+2. **Name pieces by the THING, not by the block**: one piece name (one Blockbench mesh) for a thing and everything
+   that grows out of it (a band, its knot and its tail; a jaw and its beard; a hat, its brim and its badge). Count the
+   meshes `write` prints: the mummies are 21 to 24. Over about 25, look for parts that are one thing.
+3. **A loose end is `tail`**, never a block of its own: the source's piece name, its plane, its thickness (not more),
+   beginning where the source ends. Never lean it out of the plane.
+4. **What goes round a part goes ALL round it at the part's full width plus its own proud** (`grown`), also where a
+   limb hides it at rest. Under 1.3 proud on the torso (`SOFT_DEEP`), or the build fails it as too deep in a sleeve.
+5. **Nothing passes through anything the user can select**: two bands meet end to end (`band_round`, the touching
+   ends dropped) or one ends ON the other's edge (the sash under the collar: `top=`, `drop=`). A band never crosses a
+   face piece. Two that must cross (the chest's X) stand at two clear heights.
+6. **A thing that hangs begins ON what it hangs from** (under a hem's foot, on a belt), its back in it.
+7. **A round thing on the head follows the head** (plates on its flats, rings), never a box behind it.
+8. **Small props are few and shaped** (six scarabs with a domed shell, not eight boxes; no legs). If a prop needs a
+   second look to be read, it is wrong or too many.
+9. **Ask what the face does before designing five mouths**: the user wanted none ("strapped ... non-existent"). A
+   creature's defining feature (a mummy is bound) goes on the face too.
+10. **The lean pass is three lists, not one** (the survey alone was answered "this is the most optimized it can
+    be?" and 40 to 58 triangles a body were still there):
+    1. `python3 unseen.py faces`: what no camera sees in any pose. Cut those.
+    2. `python3 mummy.py buried`, reading only the faces whose piece and whose cover are on ONE bone, or whose area
+       is under about 2 square pixels: a face between two bones (a sleeve's inner wall, a trouser's top) is hidden
+       at rest and seen in a clip, and stays.
+    3. The by-piece line against what each piece shows: any stretch, wall or bevel under half a pixel tall or wide
+       is triangles for nothing. Found this way: a band stopping 0.15 short of the head's next ring (32), walls
+       0.45 tall under a scarab's slopes (12 each), walls 0.1 tall over a stone's setting (8 each), bevels 0.2
+       across on a beard (16), bevels on a collar's ends inside the sleeves (20).
+11. **No glow map on an enemy** ("you should not put emissive maps on the models of the enemies, mostly because its
+    not performant to change them in a skinned mesh"; performance/17: a shading write on a skinned mesh in a crowd
+    rebuilds the cluster, about 4 ms for 60 rigs). A mask never written measured free, so this is a rule against
+    ever animating it and against an image a variant for nothing. `write` saves the colour map alone, the previews
+    are drawn with `STRENGTH = 0`, and the eyes are painted a tone brighter (`fire` 1 and 2) to be their own light.
+12. **Reloading tabs in Blockbench**: read `ModelProject.all` before and after and report both; after
+    `tab.select()` wait and check `Project === tab` before `Project.close(true)` (close acts on whatever is
+    selected); render with a throwaway `THREE.WebGLRenderer` on `scene` to a PNG in the kit's `preview/` and put
+    the user's tab back.
+
+### The rules round 2 set (the user's, on the first showing; they hold for any wrapped or dressed model)
+
+The first showing was liked ("Good, but") and sent back on how its pieces met. The user opens each model in
+Blockbench, selects pieces by name and looks at each join.
+
+1. **A loose end is its source carried on, never a part of its own**: "The strips are good but I want them to be
+   extensions from the actual model and not individual parts, extensions with the same thickness and not more than
+   it." Round 1's strip was a block of its own, 1.2 thick, leant, stuck 0.6 up inside a band. `tail` builds it as
+   the SAME piece (one mesh) in the source's own layer: its outer face is the source's plane, its thickness the
+   source's proud less a twentieth of a pixel (so its back is never in the plane of what is under it), it begins
+   exactly where the source ends (at its foot, or under the one line of a torn hem: `roof`), and that touching end
+   is left out (`drop`). No lean out of the plane. 14 triangles.
+2. **A knot, a tail, a beard, a cobra is part of what it belongs to**: "the knot and tail of the head ... should be
+   one object connected to the head band, stop using too much different parts, it looks strange"; "'Beard' should
+   also be connected to Jaw"; "you can connect 'Uraeus' and Brow to it". One piece name each: `Head Band` (the brow,
+   the band round the head, its knot, its end), `Jaw` (the mask's chin and its beard), `Nemes` (cap, cloth, brow,
+   cobra). The five went from 25-28 pieces to 21-24.
+3. **A band, a sash, a collar goes ALL round the part at its full width**: "The bands of the torso don't have a
+   connection on the bottom part like its done on the top part"; "'Sash' doesn't go around the body only the front
+   and back"; "'Collar' ... don't fit the overall torso horizontally". Round 1 ended them at the torso's sides (x 8)
+   because the sleeves begin there; the wraps are 0.75 wider, so each read as a sticker on the front and one on the
+   back with a notch at the armpit. `wound` and the collars are now the torso's block proud all round (`grown`),
+   under 1.3 proud (what cloth of two bones may stand in each other): at rest their sides are in the sleeves, and a
+   swung arm shows them joined.
+4. **Two windings never pass through each other or through a face piece**: "the head bands go through them or
+   through the brow which looks ~bad". A winding round the head is now the brow carried on round it (`band_round`:
+   plates on the head's flats, their heights and thickness the brow's own at its ends, the touching ends left out),
+   so there is one band and nothing to cross. The queen's sash ends ON the collar's foot ("it overlaps with
+   'Collar'": it was inside it).
+5. **A thing that hangs starts on what it hangs from**: "'Apron' is a little floating" (it began under the belt's
+   top and stood half a pixel off it). It now begins on the wraps' hem's foot with its back in the belt.
+6. **A round thing on a round part follows it**: "'Nemes' is just a giant block on the back and two triangles on the
+   sides, the rounded top is good". The cloth is three plates round the back and sides of the head from the cap down
+   to over the shoulders, wider as they go down, open at the face.
+7. **The mouth is strapped shut**: "make them also have their mouth strapped, so their mouth is non-existent
+   because of their straps". Every design has a strap under the upper winding, over the wall's last row and the
+   chin's top (`STRAPS`: a wide one, a thick one, one that rises to the cheeks, a veil; the pharaoh's is his mask's
+   chin). No mouth, no teeth, no lower jaw hanging.
+8. **A beard hangs under the chin**: "'Beard' looks goofy, like a party popper in the mouth" (it stood forward out
+   of the mouth's height at 20 degrees). It hangs straight down from under the chin's jut, its front the chin's own,
+   its back clear of the collar, braided in the paint.
+9. **Fewer, better small props**: "I don't like the scarabs ... take out like 2 of them and make them better in
+   general, they don't need legs, the head is just a big square". Six, not eight; each a domed shell of six sides
+   (its back sloped in from its foot to a flat under half its size) and a small low head (26 triangles).
+
+### What it is
+
+- **The wraps** are the zombie's garments in linen: the torso's and the sleeves' 0.75 proud, the legs' 0.5, torn
+  hems, the dried flesh under them (hands, feet, a slit, a torn hip). A winding over them is the part's block cut
+  between two parallel planes (`askew(n, at, wide)`); two that cross stand at two heights (0.25 and 0.5 over the
+  wraps).
+- **The face is the zombie's**: the brow and the upper jaw are two windings, the eyes are the zombie's eyes in the
+  dark of the slot between them; the pharaoh's plates are his gold mask (`MASKED`).
+- **Grave goods**: `gem` (a cut stone, a lozenge, in a gold setting or bare; 28 triangles), `scarab`, a collar,
+  bracers, a headcloth, a crown. A hole is section 92's (`holed`), with ribs and a stone or a scarab in it.
+- **The five** (each passes every build check; triangles as built):
+  1. **The wrapped one** (948): the brow's winding right round the head, knotted behind the right ear with its end
+     hanging; two windings crossed over the chest and round the body, an amulet where they cross; a slit across
+     the belly; a winding's end trailing past the left hand, torn ends off the right elbow and the right hip.
+  2. **The pharaoh** (838): a gold mask and its beard under a striped headcloth with a cobra, a broad collar to a
+     point with a stone hung at it, gold over the shoulders, bracers, a pleated kilt with a blue apron, anklets.
+  3. **The unravelled** (914): the wraps gone from the left of its head (dried scalp, in the paint), the brow's
+     winding left round the right and the back with its end loose, a hole in the chest with three ribs and its heart
+     alight behind them, an arm and a shin to the bone, torn ends hanging.
+  4. **The scarab nest** (848): its skull open with a scarab in the hollow, its belly open with one in it and one
+     out onto the chest, one on each arm and a thigh; a winding across the chest.
+  5. **The queen** (856): a tall blue crown tipped back with a gold band and a stone, a collar, a blue sash round
+     her hip with a brooch and its end hanging, bangles, an armlet, a pleated skirt to gold hems.
+- **What the first renders changed** (my own, before round 1 was shown): the windings in the paint at a pixel down
+  every two across read as bricks (now one every four); linen two tones too dark read as sacking; a low wide crown
+  read as an officer's cap (taller, flared, tipped back 12 degrees, its band high); bare skull painted in bone could
+  not be told from linen (dried scalp instead).
+- **The lean pass** ("this is the most optimized it can be?", after round 2). The camera survey found nothing drawn
+  that goes unseen, and the answer was still no: the buried-face report and the by-piece counts showed triangles
+  drawn for slivers. Five cuts, none of which changes a pixel of what is seen:
+  - **The brow's top is over the head's next ring** (`BROW` 3.3 to 3.5): a band round the head left 0.15 of the
+    crown's first step showing over it, and that step's 32 triangles were drawn for the strip (22 on the unravelled,
+    10 on the queen).
+  - **A scarab's shell slopes from its foot** (no wall under the slopes: 12 triangles each for 0.45 of a pixel).
+  - **A set stone's facets begin inside its setting** (8 triangles each of wall 0.1 tall).
+  - **The beard is a plain block** (16 triangles of bevel 0.2 across).
+  - **A collar's ends are square** (`ends_square`: its end bevels are inside the sleeves; 20 and 24).
+  The five went 988, 890, 936, 906, 906 to **948, 838, 914, 848, 856**. What is left and was weighed: a limb band's
+  four corner cuts (8 each: they follow the limb's own bevels and show), a band's top and foot ledges (drawn whole:
+  open to the air), the crown band's two caps (28: the same), the head's 16 sides (the roundness asked for).
+- **In the clips** (`cross`): everything over 0.1 studs is in the Spawn's nod (the strap 0.17 to 0.19 into the
+  wraps, the pharaoh's headcloth 0.27 into his collar); in the Walk nothing is over 0.09.
+- **Checked, after the lean pass, all five**: the build's checks (through each other, flicker, corners in a line, folded faces,
+  faces lying on each other, joins, too deep, shape in poses, the floor in every key: the Walk's lowest point -0.095
+  studs, the budget); each FBX read back (the built triangles, `Root` and six bones, 0 corners not on exactly one
+  bone); 8.0 pixels a stud each; the colour map only, no glow map; the camera survey (nothing drawn goes unseen on any of the five; what it lists as
+  strips is ledges open to the air, which stay); seen offline (`preview/designs.png`, `parts.png`) and in Blockbench
+  from over and under (`preview/blockbench.png`; tabs `Mummy`, `Mummy2` .. `Mummy5`). A second colourway, `Curse`
+  (grey wraps, violet fire), is in `LOOKS` and was not rendered. Not uploaded, not in the game: no enemy data names
+  it.
+
+## 94. The mummies' other types, told from the basic by outline and colour: a coffin's lid held out as a shield on a bone of its own, a jackal's mask over a roll of linen, a robe under a cut stone with a staff of crystals in a bound hand (the Sarcophagus Guard, the Embalmer, the Cursed Priest): in Blockbench, round 2, uploaded and in the game (section 101, 2026-12-14)
+
+`Assets/models/Enemies/Mummy/`, in the mummy's own generator: asked for as "all the other types of the mummies models
+(without their variants, just one per type) ... the most satisfying and juicier it can be". PlanEnemies.md section 4 is
+what each does. They are three more entries of `DESIGNS`, named by a word (`guard`, `embalmer`, `priest`), each with
+parts of its own in `TORSOS`, `ARMS`, `LEGS`, branches of `head`, and what it holds in `EXTRAS`; the five looks of the
+basic build byte for byte as they did (compared before and after, both rounds). `round1_types/` is the first showing.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=guard|embalmer|priest python3 mummy.py [preview [names]] [buried]   # MummyGuard.bbmodel, tex/MummyGuard_color.png, rigGuard.json
+python3 type_sheet.py                                                 # the three built: preview/types.png (a row a type; the `type` view)
+MUMMY_DESIGN=guard python3 unseen.py faces                            # the camera survey (25 minutes for the three at once)
+MUMMY_DESIGN=guard blender -b --factory-startup --python export.py    # fbx/MummyGuard.fbx, read back
+```
+
+### What a type of a family is built from (read with sections 92 and 93, whose methods come first)
+
+1. **Two of outline, colour and motion, and the model owes the first two** (PlanEnemies.md section 1). Each type has
+   one big thing no basic has, seen from a match's camera at 30 studs (`preview/match_<type>.png` beside
+   `match.png`), and one colour that leads: the Guard a slab of gold as big as itself, the Embalmer a black head with
+   two ears and a pale roll across its back, the Priest a blue robe under a stone alight with a staff taller than it.
+2. **A thing a type HOLDS is held in its hands, out from the body, on a bone of its own** (the user's, round 2: the
+   Guard "should have the lid be the size of its body and he should be grabbing it with its hands ... like the
+   shielded zombie of BeACastleLord, probably the shield needs its own bone"; the Priest's staff "should also be
+   outside of the body, like the shield of the guard"). Round 1 had the lid lashed flat on the chest, no wider than
+   the gap between the arms, and the staff lying along the arm: both were things stuck ON the body. So:
+   - **the type is BUILT holding** (`HOLDS`: its arms turned to the thing in the rest pose itself, as BeACastleLord's
+     Shield zombie is modelled), since the user judges the rest pose in Blockbench;
+   - **the thing has a bone** (`Shield` under `Torso`, its pivot between the two hands' ends; `Staff` under
+     `ArmRight`, its pivot at the grip, so left alone it goes with the hand and a cast can turn it in the hand);
+   - **the hand's end is square on the thing** (the Guard's arms are 78 degrees ahead and its lid leans back the 12
+     left, so each hand's end lies flat on the lid's back; the Priest's arm is level and its staff upright);
+   - **the hold is a piece** (R6 has no fingers): a linen grip over each of the Guard's hands' ends and into the lid's
+     back, a loop of the Priest's binding round the staff. Soft pieces, on the THING's bone, so a hand is in them and
+     nothing hard is in another bone's piece.
+   - **Such a type does not run the shared MonsterR6 clips**: they are written for arms that hang, and the Walk's
+     lean puts a lid's or a staff's foot through the floor. It needs clips of its own, authored as BeACastleLord's
+     are (its Animations.md 14: author the held thing, solve the arms onto its grips). The build says so and skips
+     the shared clips' floor check for it (`HOLD`).
+3. **The body stays R6 at R6's size, and so does the type's size**: a type drawn bigger by a scale would be painted
+   coarser than 8 pixels a stud (section 90). The Guard's weight is its lid and its gold, not a bigger body.
+4. **What a type only wears rides an R6 bone and keeps the shared clips** (the Embalmer). Measure the clips before
+   placing it (`clips.json`: in the Walk the torso leans 20 to 26 degrees, each arm swings 52 ahead and 29 back, each
+   leg 45 ahead and 35 back): the roll is across the back between the arms' swing, the jar on the chest over the
+   legs' swing.
+5. **A carried thing is visibly held** (the fittings' rule): the roll by the strap that crosses the chest and goes
+   round the roll's middle, the jar ON the strap where it crosses the chest.
+6. **A type keeps the family's face**: the zombies' eyes in the dark slot, the mouth strapped. The jackal's eyes burn
+   in the black of its mask, and its muzzle has a winding round it. The Guard's eyes look over its lid's head.
+7. **Two of a thing are a pair, mirrored** (the user's, round 2): the jackal's ears had their gold on the same side of
+   each (painted by the picture's middle column; now by each ear's own middle, counted out from the head's), and the
+   stole's two ends had the same point and the same blue edge (`tail(..., flip=True)` and the painter by `tag`).
+8. **A stone that is part of a thing is that thing's piece** ("its lid stone should not be a separate object"), and
+   it stands clear of every other carving on the face (it was in the foot board).
+9. **A face a user can see from over it is not left out** ("the apron doesn't have a face on top"): the Embalmer's
+   apron keeps its top and begins a little IN the hem, since a strip of it is open in front of the wraps. (The
+   pharaoh's apron in section 93 has the same top left out; it was not asked about and is unchanged.)
+10. **A thing alight is built as the family's and the zombies' are** ("its staff crystal and disc should look better,
+    you can see other models with those things like the zombie"): the staff's head is three of the zombie's
+    crystals (`crystal`, ported from zombie.py with its painter: a tone a facet, deeper at the foot, white at the
+    point), the disc a round stone cut in eight facets from its girdle to a table each side, painted a tone a facet.
+    Round 1's were a bare `gem` on a post and a flat twelve-sided plate in one tone.
+
+### The three
+
+- **The Sarcophagus Guard** (`MummyGuard`, 930 triangles, 22 meshes, 8 bones): the first design's head (`wraps`,
+  `gag`), plain whole wraps (its back is its answer: flank it). `Lid`, on `Shield`: a coffin's lid in a man's shape,
+  35 wide at its shoulders and 20 at its foot, 34.2 tall (from 0.4 studs off the floor to under the eyes), 2.8 thick,
+  the dead king's head its top (his face a block on it), a foot board, and a stone set in its breast, all one piece;
+  `Lid Grips`: a linen grip a hand on its back. A gold plate over each shoulder, a bracer on each forearm that runs on into the grip, a greave
+  round each shin.
+- **The Embalmer** (`MummyEmbalmer`, 930 triangles, 20 meshes, the 7 bones): the head is a jackal's mask in `onyx` (a
+  new ramp), the brow a gold band, `Ears` two blocks narrowed to a blunt top and leant out (a mask's ears, never a
+  spike), `Snout` a block out of the face narrower and lower toward its nose with a winding round it, `Headcloth`
+  the pharaoh's lappets with the brow as its band. `Strap`: a leather winding from the right shoulder to the left
+  hip (`skin`'s ramp) and a ring of it round the roll; `Linen Roll`: a twelve-sided roll across the back (`hoop`),
+  its loose end its rearmost flat carried on down from that flat's lower edge; `Canopic Jar`: six sides, alabaster
+  under a black lid, on the strap at the chest (raised a pixel and a half in round 2). Sleeves torn off over the
+  elbows, the right hand wound in fresh linen whose end trails (the strip it wraps the fallen in), a wide winding on
+  the left forearm; a white kilt with a black apron and a gold belt.
+- **The Cursed Priest** (`MummyPriest`, 980 triangles, 23 meshes, 8 bones): the wraps' block as a blue robe (`Robe`,
+  `lapis`; the sleeves follow it through `GARMENTS`), the queen's collar with its two ends down the front as a stole
+  (`tail`s of `Collar`), `Pectoral` between them, the robe to the ankles with gold hems, a gold cuff at each wrist.
+  `Diadem`: the brow carried on round the head in gold, a cradle on the crown and two blunt prongs; `Curse Disc`:
+  the cut stone in the prongs. Its right arm is level and its hand is `Staff Binding`, a mitten of linen from the
+  hand's end up into the cuff (with flesh under it 38 triangles were drawn for two strips). `Staff`, on its bone: an
+  ebony post from 0.05 studs off the floor to over the head, a gold head, three crystals; the binding's loop round
+  it.
+- **In the paint** (Textures.md section 4): the lid's front is a broad collar of blue rows under the head, then rows
+  of blue dashes each side of a plain column; its face two long blue eyes and a mouth; the roll's turns are a row in
+  three and rings on its ends; the staff has a gold ring every sixth pixel.
+- **The lean pass** ("this is the most optimized it can be?", after round 2; section 93's three lists). The
+  buried list found the Guard's forearms: each one's flesh ran to the hand's end under the bracer, and its end and
+  that end's four cuts (18 triangles an arm, with what the bracer's shorter wall saved) were drawn for half a pixel
+  of hand between the bracer and the grip. The flesh is now only what shows between the bracer and the sleeve, and
+  the bracer runs on into the grip: 974 to **930**, and the half pixel of hand is gold. A script for the third list
+  (every drawn face under half a pixel wide: `MUMMY_DESIGN=guard python3 thin.py`, new) finds
+  2, 10 and 20 triangles, all a `tail`'s 0.45 edges (the stole's two ends, the hand's strip) and the brow's two
+  ends, as on the basics (12 on the first): a loose end is its source's thickness by the user's own rule, and its
+  edges are open to the air. Weighed and kept: the jackal's crown under its ears (12 triangles seen as slivers:
+  taking them out opens the head), the strap's ring round the roll (its two ends are 20 triangles for a ledge 0.4
+  wide, open to the air). What would save more changes the look and is the user's call: the roll and its ring at 8
+  sides for 12 (24), the Embalmer's bound hand as a mitten like the Priest's (about 10).
+- **Checked, all three**: every build check reads none (through each other, flicker, corners in a line, off its
+  flat, feet in their seat, folded faces, faces lying on each other, joins, too deep, shape in poses), under the
+  budget; the Embalmer's floor in every key of the shared clips (the Walk's lowest point -0.095 studs); each FBX read
+  back (the built triangles, `Root` and the bones above, 0 corners not on exactly one bone); 8.0 pixels a stud each
+  (maps 96 x 112, 64 x 192, 64 x 144), the colour map only; the camera survey on each final shape (nothing drawn goes unseen on any; what it lists as strips, 10 to 22 triangles a body, is a hem's or a
+  band's ledge open to the air, which stays); seen offline (`preview/types.png`,
+  `match_<type>.png`) and in Blockbench from over, under and the side (`preview/blockbench_<type>.png`; tabs
+  `MummyGuard`, `MummyEmbalmer`, `MummyPriest`). **The Guard and the Priest in motion: their clips came on 2026-12-14** (Animations.md 55; the Guard's lid is
+  kept off its legs in them, its rest pose leaving 0.3 studs between the lid's foot and the shins). Not uploaded, not in the game: no enemy data names them, each one's behaviour is new server code
+  (PlanEnemies.md), and the client's enemy rig takes seven bones today (an eighth is a change to it).
+
+## 95. A type of the tomb that is not a mummy: a statue cast in one skin, ears and a tail for its outline, gold kept few (the mummies' Fast, a bronze tomb cat): in Blockbench, round 3 and its lean pass, uploaded and in the game (section 101, 2026-12-14)
+
+`Assets/models/Enemies/Mummy/`, one more entry of `DESIGNS` (`cat`: `MummyCat.bbmodel`, `tex/MummyCat_color.png`,
+`rigCat.json`, `fbx/MummyCat.fbx`), asked for as "the fast mummy model ... the most satisfying and juicier it can be"
+from PlanEnemies.md section 4 ("small, a cat's head with tall ears sculpted on the round head, dark bronze gone green at
+its edges, one gold earring"). It replaces the plan's first Fast, a lean mummy in whiter linen (`fast`, still in the
+file: `MummyFast.bbmodel`), which was one more mummy in a crowd of mummies. Sections 92 to 94's methods come first.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=cat python3 mummy.py [preview small match clips] [cross] [buried]   # `small`: the views framed for the small body
+MUMMY_DESIGN=cat python3 unseen.py faces      # the camera survey (its cameras move to the small body: about 12 minutes)
+MUMMY_DESIGN=cat python3 thin.py
+MUMMY_DESIGN=cat blender -b --factory-startup --python export.py
+```
+
+- **The size is the Fast's own build** (`FAST`, now `fast` and `cat`): three quarters of R6, where every R6 size is a
+  whole number of pixels (12, 6, 3) and the head is twelve sides of two pixels. PlanEnemies.md's table says "about
+  0.85x": 0.875 would be 14, 7 and 3.5, a half pixel on every limb's depth. The user's to settle; the body is one
+  constant.
+- **A statue is one skin**: `Body`, the arms and the legs are each the R6 part half a pixel proud (`CAT`), with no hem,
+  no waist and no flesh under them, so the legs' fronts run on from the body's. `("Body", "Leg L")` is in `FLUSH`.
+- **Its outline is two things no mummy has**, both fixed pieces on an R6 bone: `Ears` (each a slab wide at its foot and
+  narrowed to a blunt top, leant out 10 degrees; the right one's tip broken off askew) and `Tail` (a square bar along
+  seven points, `CAT_TAIL`, each ring square to the way it runs; 50 triangles). At 30 studs beside a mummy and the Embalmer
+  (`preview/match_cat.png` against `match.png`, `match_embalmer.png`) it is the small dark one with ears and a tail.
+- **A tail leaves the back where the players' worn tails do** (the user's, round 1: "The tail is too up, look at where
+  is placed on the r6 character of the player the tails like the minotaur tail or the gargoyle tail"). Round 1's left
+  the small of the back a third of the way up the torso and rose. The Bull Tail's mount and the Stone Tail's root
+  (`Equipment/blocky/make_tail.py`, `make_gargoyle_tail.py`) are 1.9 and 2.4 pixels over the torso's foot on the big
+  body: 1.8 on this one. From there it falls behind the legs, clear of their swing back, and only its end sweeps out
+  and curls up; in the Walk's lean it streams out behind the runner (`preview/clips_cat.png`). **Before placing a
+  part a player's cosmetic already has (a tail, horns, wings), read where the cosmetic's generator puts it.**
+- **A piece that stands on the round head has its foot WHOLLY inside the head** (the user's, round 1: "The Ears are not
+  connected to the 'Head' or atleast going through the head, because there are gaps between the head and the ears, you
+  can check the MummyEmbalmer snout and ears"). The ears' feet were up in the crown (2.7 over the head's middle) and
+  3.6 wide where the crown is narrower, with the foot face left out by hand (`drop`): the outer end of each hung over
+  the head's side, open underneath. The foot is now on the wall's top (1.9 up, 1.9 off the middle, 3.2 wide), where
+  the head is wider than it all round, and nothing is dropped by hand: the build leaves out what is inside. **Never
+  `drop` a foot face unless every corner of it is inside its seat; the offline renders draw both sides and hide it.**
+- **The family's face, in bronze**: the brow, then `Muzzle` (the cheeks, a plate on the head's front as the mummies'
+  upper winding is, and a short muzzle out of them, two pixels wide at its end: one piece). The eyes are the family's,
+  in the dark of the slot between the two.
+- **The earring is a clip over the left ear's outer edge, half way up it** (the user's, round 2, with a picture of
+  one: "I think the thing on its ear would be better like this"). `EAR_RING`: a block a pixel tall that reaches 1.2
+  in over the ear from its edge and stands 0.35 proud of its front, its back and its edge, the edge's own slope
+  carried out. Before it: a disc hung from the edge (a tag), then a band ALL round the ear (a square frame on it; high
+  on the ear, a hat). **A small ornament on a thin part clips over ONE edge of it; "all round" is for a limb's band.**
+- **A hung stone's setting begins ON the point it hangs from** (the user's, round 2: "Pectoral is too up and overlaps
+  with Collar"): the lozenge's top corner is the collar's point, its middle (half the stone + its rim) x the square
+  root of 2 under it, worked out from `CAT_COLLAR_HEM`. A setting is wider than its stone by its rim, and turned 45
+  degrees its corner reaches 1.41 times as far: placing it by the stone's size put 1.2 pixels of it in the collar.
+  (The pharaoh's pectoral in section 93 is placed the same old way and was not asked about.)
+- **Its gold is three things**: `Collar` (the torso's block proud all round, to a point over the breastbone, section
+  93's), `Pectoral` (a `gem` under the point), a `Bracelet` round each wrist. Anklets too made it a gold thing at a
+  match's distance and were taken out.
+- **Tried and taken out**: a scarab on the crown between the ears (the knob of a pot's lid); the muzzle 1.9 long with a
+  gold nose over a dark mouth (a beak: 1.5 long, its nose its end's dark top row); the ears at the head's sides
+  (horns).
+- **The lean pass** ("Check this is the most optimized it can be", round 2; section 93's three lists). The survey:
+  nothing drawn goes unseen. The by-piece line found the tail: one of its eight points stood a quarter of a pixel
+  off the line between its neighbours, 8 triangles for nothing (626 to **618**). `thin.py`: 2 triangles, the stone's
+  table (every mummy's `gem`). The buried list, weighed and kept, each because it is between two bones or open in a
+  pose: the chin's 24 triangles in the body's top (out in a nod), the body's foot and the legs' tops (6 each, out as
+  a leg swings), the limbs' and the bracelets' inner walls, the collar's ends in the sleeves, 2 under the muzzle (a
+  strip a fifth of a pixel tall is open under it when the head tips back), 8 of the crown under the ears (each still
+  shows a sliver). What would save more changes the look and is the user's call: the head at 10 sides for 12 (about
+  24), the bracelets without their four corner cuts (16), the limbs' ends square (16).
+- **Checked, round 3**: every build check reads none; 618 triangles, 15 meshes, the 7 bones, so it runs the shared clips (the
+  Walk's lowest point -0.080 studs); in the clips the muzzle is in another bone's piece in the Spawn's nod (0.22
+  studs into the collar, as the mummies' strap) and the tail grazes the right leg at one key of the Walk (0.05 studs); `thin.py` 2 triangles (the stone's setting, as on every mummy); the
+  FBX read back (618 triangles, `Root` and six bones, 0 corners not on exactly one bone); 8.0 pixels a stud, a 64 x 80
+  colour map, no glow map; the camera survey (nothing drawn goes unseen; its one strip is the collar's foot, 4
+  triangles of ledge open to the air, as the pharaoh's); seen offline (`preview/small_cat.png`, `match_cat.png`) and in
+  Blockbench from over, under, behind and the side with a one-sided renderer (`preview/blockbench_cat.png`; tab
+  `MummyCat`). The other designs build byte for byte as before (`Mummy`, `MummyEmbalmer`, `MummyFast` compared). Not
+  uploaded, not in the game: no enemy data names it.
+
+## 96. The mummies' AoE, a crocodile brute built at one and a quarter of R6: a bound snout of two jaws, forearms that swell to gold bands over fists, scutes and a tail (the mummies' AoE): in Blockbench, round 3 and its lean pass, uploaded and in the game (section 101, 2026-12-14)
+
+`Assets/models/Enemies/Mummy/`: asked for as "the aoe mummy model ... the most satisfying and juicier it can be", from
+PlanEnemies.md section 4 (a crocodile brute: the jaw pieces carried forward into a long snout, teeth in low relief and
+paint, dark river-green scales with a cream belly, gold bands on its huge forearms, a linen kilt; the AoE's tell in
+every family: huge forearms and fists, shoulders up, hunched, bigger than a Basic and smaller than a heavy). Sections
+92 to 94 are the method; this is what a base type of another SIZE and another animal added.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=croc python3 mummy.py [preview [names]] [cross] [buried]   # MummyCroc.bbmodel, tex/MummyCroc_color.png, rigCroc.json
+python3 croc_sheet.py                                                  # preview/croc_sheet.png: six sides, the head close, keys of the clips
+MUMMY_DESIGN=croc python3 unseen.py faces                              # the camera survey (8 minutes)
+MUMMY_DESIGN=croc blender -b --factory-startup --python export.py      # fbx/MummyCroc.fbx, read back
+```
+
+- **Its parts and painters are a file of their own** (`croc.py`, put into mummy.py's tables by `croc.install(globals())`
+  at mummy.py's end when it is the design built). mummy.py holds only its `DESIGNS` line and its sizes (`BRUTE`).
+  Another session was building the Fast in mummy.py at the same minute: **a type added while somebody else is in the
+  generator goes in a module of its own**, and mummy.py is touched by a few one-line edits, never read whole and
+  written back (a script of mine that did so failed on a line the other session had just changed, and wrote nothing).
+  Its kinds are named `Croc...` so they never meet another type's (`Muzzle`, `Tail` were the cat's the same hour).
+- **One and a quarter of R6, built so** (`BRUTE`; PlanEnemies.md section 1: a bigger body is built at its size, never
+  scaled): 1.25 keeps every R6 size whole pixels (16, 8, 4 are 20, 10, 5) and sits between a Basic and a heavy's 1.5.
+  The head is TWENTY sides of two pixels (12.6 across), its wall six rows; the pivots are R6's times 1.25, so the
+  shared clips run it (rotations only). 5.7 x 6.3 x 4.0 studs. **`CollisionSize` and reach in its data grow with it.**
+- **Hunched without a bone**: the head is set half a pixel low and a pixel ahead (`HEAD_AT`), and the upper arms stand
+  two pixels over the torso's top (`SHOULDER`), so the head sits between the shoulders.
+- **The head's chin is ONE step down into the torso** (its `HEAD_ROWS`): R6's two-step chin was 40 triangles wholly
+  inside the torso and collar at rest (the buried list). One step to the same depth keeps its foot cap inside in
+  every pose (a shallower one, tried first, was drawn: 18 triangles).
+- **The snout is two jaws, and the teeth are the overbite** (`head_croc`): the upper jaw tapers from 4 pixels each way
+  at the head's wall to 2.8 at its end, 10.5 long, its top sloping down to a raised nose pad; the lower jaw, cream,
+  is half a pixel in from it all round and 0.8 short, so the upper's last row stands over it. That row is the teeth
+  in the paint (an ivory pixel, then the hide two tones down: ivory against black read as piano keys). The upper
+  jaw keeps its underside (dropped at first, it showed a hollow from under). A linen winding round it binds it shut,
+  the family's rule. Snout, nose and winding are one piece. **A pad on an end is set back from the end**: flush, its
+  front and the jaw's were one plane (the flicker check).
+- **A crocodile's eyes stand up out of its skull**: a blunt knob on the brow over each eye, its front sloped back
+  (16 triangles each). Without them the head read as a turtle's or a helmet; they are what makes it a crocodile from a
+  match's camera, which looks down on it. The brow is on seven flats of the twenty.
+- **The arm is one piece of three blocks end to end, and its gold band is a block between two of them** (`arms_fists`):
+  the upper arm; the forearm, half a pixel proud at the elbow and 2.2 at the wrist (three leaning planes and their
+  four corner cuts, never steps of boxes); the band, 2.65 proud; the fist, 2.0 proud with its foot's edges cut a
+  whole pixel, hanging to the knee (five pixels lower than R6's hand would at this size). Each ends ON the next, the
+  touching ends left out; none is proud toward the body's middle. `("Arm L", "Bracer L")` is in `FLUSH`.
+- **A loose end must end before what swells under it**: the arm band's end first hung past the elbow, where the
+  forearm stands out past the band's own layer, so its point was inside the forearm (found reading the survey's list,
+  not by a check). The band is higher and its end stops over the elbow.
+- **Scutes are keeled plates that run out to nothing at their top** (`SCUTES`: two each side of the spine, 1.3 proud at
+  the foot): with 0.35 left at the top each drew a ledge under half a pixel (8 triangles for nothing).
+- **The tail rides the torso's bone and leaves where a player's tail does** (`TAIL_AT`, `TAIL_TURN`: three rings, 38
+  degrees under level). Round 1 had it leave the back over the belt, at 28.6 of the torso's 20 to 40 ("The tail is too
+  up, look at where is placed on the r6 character of the player the tails like the minotaur tail or the gargoyle
+  tail"). Theirs: `Equipment/blocky/make_tail.py`'s mount is 16.1 to 19.7 of R6's 16 to 32, `make_gargoyle_tail.py`'s
+  root 18.4: just over the waist, already falling. Here that is 23: it comes out through the belt's back with its
+  underside on the legs' top. **Before placing a tail, a horn, a wing on an R6 enemy, read where the player's is.** Its
+  open surface is in no leg in any key of the Walk (measured on the points outside the body: the root inside the
+  torso meets the swung leg's top there, unseen). PlanEnemies.md does not ask for a tail; nobody objected to it.
+- **In the paint**: `croc` (a dark green going blue in its shade; the first, a tone lighter, read as emerald) and `sand`
+  (the belly, the lower jaw), both only in this design's ramps so every other design's map is what it was. Scales are
+  rows three tall, every other shifted two across, one pixel a tone down and one a tone up a scale; the belly's plates
+  a row in three; the kilt pleated; the belt and bands the family's gold with a blue row.
+- **Round 2 (the user's, on the first showing)**:
+  - **A band on the torso is not proud at its sides when the arms are bare**: "The 'Collar' has too much thickness on
+    all sides compared to something like 'Bracer' or 'Waist' ... it goes through the arms a little". It was the
+    mummies' collar (1.25 proud all round, section 93's rule for a body in wraps, whose sleeves are as proud). Here
+    it is 0.7 proud front and back (`COLLAR`) and its ends are a tenth INSIDE the hide's sides (in their plane they
+    flickered), so it stands flush on the arms as the torso does. The belt is the same: proud all round, its two
+    sides were wholly inside the fists at rest (the buried list had said so). `("Arm L", "Hide")` is in `FLUSH`.
+  - **A piece on the round head has its whole back INSIDE the head**: "The 'Snout' and 'Brow' is not connected to
+    the 'Head' ... there are gaps between the head and the snout / brow, you can check the MummyEmbalmer snout and
+    ears". The snout began 0.6 inside the wall's MIDDLE flat, as the jackal's does; the jackal's is 1.9 each way and
+    this one 4, and a round wall is 1.4 further back at 4 off its middle, so its back corners hung in the air. It
+    now begins 3 pixels inside. The eye knobs were wider and taller than the crown behind them (their outer back
+    corners out past it): now 1.6 to 4.2 across, 5.3 high, their backs at 2 from the head's middle. The joins check
+    passed both times (it asks for one point deep enough): **for anything on the round head, print each back
+    corner's depth in the head** (all four under 0).
+- **Round 3**: "Waist should be adapted to the Tail. Check this is the most optimized it can be."
+  - **A band a thing comes out through is made FOR that thing**: the belt was a plain box with the tail out through
+    its back as if through a wall. At its back it now becomes a gold cuff round the tail's root (`TAIL_CUFF`: the
+    tail's own rings 0.45 proud, from 3 inside the body to 2.9 along the tail, the belt's blue row round it), one
+    piece with the belt (`Waist`). The tail went up half a pixel so the cuff's underside is on the legs' top. The
+    cuff's inner end is wholly inside the body: begun 1.5 in, its top corner was out past the hide's back.
+  - **The lean pass** (section 93's three lists, on this shape), 962 with the cuff to **935**:
+    - the hide begins ON the belt's top (the belt IS the body at the waist, its ends the hide's sides carried down):
+      inside the belt its foot was drawn for a tenth of a pixel each side (6, and the belt's four corner cuts 8);
+    - no cut along the hide's top at each shoulder, where the collar is over it (the buried list: 8);
+    - the forearm grows out of the arm from nothing at the elbow (`SWELL`): its half-pixel ledge there was 6 an arm,
+      seen as a strip (12). Its faces then lean past what `way` calls a wall, so its scales have a painter of their
+      own (`paint_forearm`): they had gone plain;
+    - the loose end's back, a twentieth of a pixel off the bare arm: the only face no camera of the survey saw (3).
+    - **Tried and put back**: the brow run in under the head's skin at its top saved its top's 8 and uncovered 14 of
+      the crown's. **Count the whole body after a cut, not the piece.**
+    - **Weighed and kept**: the crown's two faces under each eye knob (4, seen 2 to 3%: a ring's faces go together);
+      the bands', the belt's and the collar's ledges and a hem's underside (open to the air); `thin.py`'s 12 (a
+      loose end's edges, the brow's two ends, a stone's table). What would save more changes the look and is the
+      user's call: the belt's stone (about 20), the linen band and its end (39), the scutes (32), the head at 16
+      sides for 20 (about 50, and its pixels would no longer be two a side).
+- **935 triangles** of 1,000, 19 meshes, the 7 bones, a 96 x 144 map. By piece: head 244, brow and knobs 62, snout 44;
+  hide 16, belt, cuff and stone 48, collar 20, belly 6, scutes 32, tail 38, apron 14; each arm 92, each band 28, the
+  linen band 39; each kilt leg 28, each shin 38. (Round 1's count by piece, for the record: each arm 98, each band 28, the
+  linen band 38; each kilt leg 28, each shin 38.)
+- **Checked**: every build check reads none (through each other, flicker, corners in a line, folded faces, faces lying
+  on each other, joins, too deep, shape in poses); the floor in every key of the shared clips (the Walk's lowest
+  point -0.112 studs, after the shins' foot edges were cut 1.1: at R6's cut the bigger foot was -0.123); `cross`:
+  everything is in the Spawn (the right arm 0.10 into a brow knob as it climbs out, the arms 0.05 into the scutes);
+  the FBX read back (935 triangles, `Root` and six bones, 0 corners not on exactly one bone); 8.0 pixels a stud; the
+  colour map only; the buried list (what is left is between two bones); `thin.py` (12 triangles: the loose end's
+  edges, a brow's two ends, a stone's rim); the camera survey on round 3's shape, before the last cut (3 triangles never seen, since cut; 58 seen as strips);
+  seen offline (`preview/croc_sheet.png`, `match_croc.png`) and in Blockbench from over, under and behind
+  (`preview/blockbench_croc.png`, round 2's; tab `MummyCroc`). **Not done: the survey again after the last cut (the loose end's back); beside the
+  zombies for its green (PlanEnemies.md section 6); a Slam clip on it** (the shared Attack was looked at, the game's
+  Slam was not). Not uploaded, not in the game.
+
+## 97. The mummies' Exploding, a red clay tomb statue whose charge is a crack: a real split in its chest with the fire in it, the headcloth sculpted with its lappets, two chips off it (the mummies' Exploding, a ushabti): in Blockbench, round 3 and its lean pass, uploaded and in the game (section 101, 2026-12-14)
+
+`Assets/models/Enemies/Mummy/`: asked for as "the exploding mummy model ... the most satisfying and juicier it can be",
+from PlanEnemies.md section 4 (smooth fired terracotta with no windings; the striped headcloth sculpted over the round
+head, its two lappets falling onto the chest as the same mesh; the clay cracked with fire showing through in bright
+orange-yellow paint, widest in one big crack on the chest, which is its charge; a gold collar and gold wrist bands;
+nothing on its back). Sections 92 to 96 are the method.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=ushabti python3 mummy.py [preview type design match clips] [cross] [buried]   # MummyUshabti.bbmodel, tex/MummyUshabti_color.png, rigUshabti.json
+MUMMY_DESIGN=ushabti python3 unseen.py faces     # the camera survey (about 12 minutes)
+MUMMY_DESIGN=ushabti python3 thin.py
+MUMMY_DESIGN=ushabti blender -b --factory-startup --python export.py   # fbx/MummyUshabti.fbx, read back
+```
+
+- **A module of its own** (`ushabti.py`, section 96's way: the Stone Colossus was being built in the generator the same
+  hour). mummy.py holds its `DESIGNS` line and its `install` hook; **its ramps are set in `install` too** (`terra`, and
+  this design's own `fire` and `pit`), which works for a type at R6's size: only a type of another SIZE needs lines
+  in mummy.py's sizes. Its kinds are named `Ush...`.
+- **Red is its material, and its fire is orange-yellow, never the family's turquoise**: `terra` is a red that goes plum
+  in its shade (never orange, so the fire stands off it), and `fire` is replaced for this design alone, so the
+  family's eyes (the same letters in the same slot) and every crack burn in the one colour. With no glow map the
+  fire is tones 0 to 3 of that ramp against clay two tones down at the crack's lip.
+- **The crack is shape, the hairlines are paint** (`CRACK`, `torso_clay`): the body is one slab behind (its front is
+  the crack's floor, 3 pixels in) and, in front of it, a piece over the crack, one under it, a pillar each side of
+  its widest, and between a pillar and the crack a piece a band, each cut by the crack's own edge (`edge`). The
+  edges are four bands of a zigzag (a bolt, 5 pixels at its widest), from a point under the collar to a point over
+  the hips. Every piece is `Body`, so the front is one picture. Its sides go scorched clay, deep orange, orange as
+  they go in; the floor is yellow down the crack's middle; the clay a pixel round it is hot. Hairlines run on from
+  its corners over the front, one down the back, one down an arm and up from the chipped toe (`vein`: a pixel wide,
+  yellow where they leave the crack and dying to two tones down).
+- **A cut stone in the crack read as a pendant** (the first build had the mummies' `gem` on the floor: a gold lozenge
+  on the chest at any distance). The fire is the floor itself.
+- **The first build's bands ran out to the body's sides**, and each side wall and its cut corner were drawn a band at
+  a time: the pillars took the body from 98 triangles to 74.
+- **The headcloth is one piece** (`Headcloth`): the brow as its band, the pharaoh's cap and cloth round the head
+  (`WING`), and a lappet each side: a block lying forward from the wing's foot over the collarbone and one falling
+  from it down the chest (`LAPPET`), three pixels wide. They are the HEAD's: a twentieth of a pixel over the collar's
+  top and in front of its face, so in the Walk (the head tips back 18 degrees) they swing clear, and only the Spawn's
+  nod puts them in the chest (0.31 studs, with the face's 0.19: the pharaoh's headcloth is 0.27 there). At 27 they
+  read as two fists under the chin; they end at 25.
+- **The face is carved, not strapped** (a statue has no mouth to strap): the cheeks and a shut chin are one piece
+  (`Face`), painted a tone or two up from the cloth so the face is not one more stripe; the mouth is a line.
+- **It is already breaking**: the left shoulder's outer front corner and the right foot's outer front toe are each cut
+  off by one plane (`chip`), the break raw clay round fire. From a match's camera the shoulder's is the second thing
+  seen after the crack.
+- **Its gold is two things**: a collar all round (the torso's block proud, a straight foot; the crack comes out from
+  under it) and a band round each wrist. A column of carved signs down each leg's front (`GLYPHS`, in a frame) is the
+  statue's spell, two tones down, not alight.
+- **Tried and taken out**: stripes over the cap's flat top (a round thing's top is cut into fans, and the stripes came
+  out broken); the cut stone above.
+- **Round 2 (the user's, on the first showing: "Good, but")**:
+  - **A piece that goes into another RISES into it, never ends as a slab in the open**: "the 'Headcloth' straps that go
+    into the torso cut out in a snap when they go into the neck". The block over the collarbone was a flat slab a
+    pixel thick that ended under the wing's foot, where the head's chin is narrower than its wall: its back end stood
+    in the air. Each lappet now bends at the chest's top and is one slope from its front's top up and back to
+    `LAPPET_IN`, where its back is inside the wing and the head; its stripes run on up the slope (`way` calls that
+    face a top: the painter asks its normal). The face went from five of the head's flats to three, as a mummy's
+    windings are: on five its ends were where the lappets come down (44 triangles to 36).
+  - **A pair's paint is mirrored by counting from each one's INNER edge in the face's own pixels**: "the legs art
+    should be different but mirrored ... in the left leg the art should be one pixel more to the left". The two
+    frames were laid by cells of x; a leg is half a pixel proud on its outer side only, so its face's pixels are not
+    on the mirror of the other's cells, and one frame stood a pixel off. `paint_limb` now counts columns from the
+    inner edge (`k_in`), so the frames and the signs in them are each other's mirror.
+- **Round 3**: "Still the straps of 'Headcloth' that are in the neck cut out ... also it doesn't blend correctly with the
+  actual helmet." Round 2's slope ran from the chest back INTO the wing: it came out through the wing's outer face,
+  and the block under it still showed below the wing's foot. **A thing that hangs from a shell is the shell's own END
+  carried on, never a block pushed into the shell's face**: each lappet now begins at the wing's front end (the end
+  face `band_round` leaves open at the face), between the wing's foot and `LAPPET_TOP` (under the eyes), at the
+  wing's own reach and thickness there, and is one hull from that end forward to a block over the chest's front
+  (`LAPPET_STEP` tall), then that block on down the chest. Its foot is a tenth under the wing's (in its plane the two
+  flickered); the hull takes only the block's front edge (its back corners lie a hair inside the hull's lines, and
+  a corner inside a face folds it). Nothing of it is under the wing's foot or outside the wing's face.
+- **The lean pass** ("this is the most optimized it can be?", after round 3; section 93's three lists), 668 to **632**,
+  neither cut changing what is seen (the head's close render before and after: the neck is in the chin's shadow):
+  - **the chin is ONE step down into the body** (the crocodile's cut, `head_ush`'s `rows`): R6's second step was 32
+    triangles wholly inside the body and the collar at rest. To the same depth, so its foot cap is still inside in
+    every pose. The head's stretches are then `FACE, CROWN = 1, 2` here;
+  - **each lappet's end in the wing is left out** (2 each): it begins a twentieth OVER the wing's foot, so every
+    corner of that end is inside the wing (a tenth under it, as first built, a strip of it was open).
+  - **Weighed and kept**: the cap's foot (14, seen 10%: the ledge over the brow and the wings, open to the air); the
+    wrist bands' top and foot (6 each for a ring 0.45 wide, open to the air) and their inner walls (2 each: 0.45
+    strips seen as an arm swings); the collar's foot (2); the body's sides and foot, the limbs' inner walls and tops,
+    the arms' inner top cuts (between two bones); `thin.py`'s 2 (the brow's two ends). What would save more changes
+    the look and is the user's call: the wrist bands without their four corner cuts (16), the limbs' ends square
+    (16 on the arms, 16 on the legs), the head and cap at 12 sides for 16 (about 60, and its pixels would no longer
+    be two a side), the two chips (about 8).
+- **632 triangles** of 1,000, 11 meshes, the 7 bones, a 96 x 80 map. By piece: body 74, collar 20, head 42, headcloth
+  188, face 36, left arm 64, right arm 60, each wrist band 28, left leg 44, right leg 48.
+- **The lean pass** (section 93's three lists): the buried list is what is between two bones (the body's sides and
+  foot, the limbs' inner walls and tops, the chin in the body's top) and ledges open to the air (the collar's foot,
+  the cap's foot); `thin.py`: 2 triangles (the brow's two ends, as on every mummy). Weighed and kept: the back of
+  each lappet's lying block (2 each, a strip seen under the wing).
+- **Checked**: every build check reads none (through each other, flicker, corners in a line, folded faces, faces lying
+  on each other, joins, too deep, shape in poses); the floor in every key of the shared clips (the Walk's lowest
+  point -0.097 studs); `cross`: everything is in the Spawn (the lappets and the face in the chest as it nods, the
+  arms by the headcloth as it climbs out); the FBX read back (632 triangles, `Root` and six bones, 0 corners not on
+  exactly one bone); 8.0 pixels a stud; the colour map only; the camera survey on the lean pass's shape (nothing drawn goes
+  unseen; 32 triangles seen as strips: the crack's floor, which is the fire, and ledges open to the air: the
+  collar's foot, the cap's foot, the wrist bands' ends); seen offline (`preview/type_ushabti.png`,
+  `design_ushabti.png`, `match_ushabti.png`, `clips_ushabti.png`) and in Blockbench with a one-sided renderer from
+  over, under, behind, the side and close on the head and the crack (`preview/blockbench_ushabti.png`, round 3's lappets `blockbench_ushabti_round3.png`, round 2's legs `blockbench_ushabti_round2.png`, the lean pass's `blockbench_ushabti_lean.png`; tab
+  `MummyUshabti`). **Not done: beside a crowd of mummies and beside the zombies' Exploding (red on red, if a map
+  mixes the families); its burst into shards (an effect, not this model).** Not uploaded, not in the game: no enemy
+  data names it.
+
+## 98. The mummies' Falcon Diver: a hooked beak of two bills cut by the one line of its gape, a gold wing of four feathers behind each arm, each feather a blade in a frame of its own, their roots in a covert plate (the mummies' Falcon Diver): in Blockbench, round 2 and its lean pass, uploaded and in the game (section 101, 2026-12-14)
+
+`Assets/models/Enemies/Mummy/falcon.py`: asked for as "the falcon diver mummy model ... the most satisfying and juicier
+it can be", from PlanEnemies.md section 4 ("a falcon's head and beak on the round head, gold wing pieces fixed along
+its arms (fixed pieces on the arm bones, no bones of their own)"). Sections 92 to 96 are the method; its parts and
+painters are a module of their own put into mummy.py's tables by `falcon.install(globals())`, as the crocodile's are
+(another session was building the Exploding statue in the same folder): mummy.py holds its `DESIGNS` line and the
+three lines that install it.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=falcon python3 mummy.py [preview [names]] [cross] [buried]   # MummyFalcon.bbmodel, tex/MummyFalcon_color.png, rigFalcon.json
+python3 falcon_sheet.py                                                  # preview/falcon_sheet.png: six sides, the head close, keys of the clips
+MUMMY_DESIGN=falcon python3 unseen.py faces                              # the camera survey (11 minutes)
+MUMMY_DESIGN=falcon blender -b --factory-startup --python export.py      # fbx/MummyFalcon.fbx, read back
+```
+
+- **R6 at R6's size on the six bones** (a unique, neither the Fast nor the AoE): it runs the shared clips. Its Dive is
+  a clip still to author; the wings are rigid on the arms, so arms raised to the sides spread them.
+- **Its tell is outline and colour**: a gold wing behind each arm and a tail of three feathers, and slate plumage
+  under a darker hood where every mummy is linen (`slate`, `down`: two ramps only on this design). At 30 studs
+  (`preview/match_falcon.png`) it is the grey one with gold wings.
+- **A feather is a flat blade in a frame of its OWN** (`feather`, `framed`): its frame's -y runs down the feather, so
+  its pixels run along it whatever way it is turned (the build's "pictures whose rows do not run level": none), and
+  its end is `tail`'s torn point. A wing is four of them fanned from the upper arm (70, 50, 32 and 16 degrees from
+  hanging, 8 to 17 long, 4 wide, a pixel thick), each 0.7 further across the wing than the next so no two faces share
+  a plane (`WING`: the shortest outermost, as a bird's coverts lie over its flight feathers).
+- **The wing's plane is turned OUT 65 degrees from straight back** (`WING_OUT`). At 35 the feathers were edge on from
+  the front and from behind and read as sticks; three wide ones read as planks or a second pair of arms; four that
+  overlap for most of their length and part only at their tips read as a wing.
+- **Every feather's root is WHOLLY inside the arm, the band or the covert plate** (`COVERT`: a gold plate out of the
+  upper arm's band in the wing's own plane, its lower outer corner cut away). Before it the two longest feathers had
+  root corners in the air behind the arm (1.0 and 1.5 pixels out: measured by asking each root corner's depth in its
+  seat, section 96's rule, since the joins check passes on one point deep enough). The plate is the wing's coverts
+  and one piece with the band and the feathers (`Wing L`, `Wing R`).
+- **The beak is two bills cut by ONE slanted line** (`GAPE`): the upper is over it, hooked (its front leans back as it
+  goes down to a foot lower than the gape), the lower under it and 0.45 in from it all round. Shut: no mouth, as the
+  family's rule has it, with no winding round it (it would hide a beak this short). Its back is a pixel inside the
+  wall; with the cheeks (a white plate on five flats) it is one piece, `Beak`.
+- **What is under a V is not one convex piece**: the breast's bib under the collar's pointed foot came out as a small
+  lozenge (`torn(..., under=True)` of two lines that meet is what is under BOTH). It is a half each side of the
+  middle, each under its own line, their walls on the middle left out.
+- **The body is the crocodile's build** (section 96 round 2): proud front and back only, begun ON the belt's top, the
+  belt and the collar not proud at their sides, so all three stand flush on the bare arms. A belt proud all round had
+  its foot in the plane of the arms' ends (the flicker check).
+- **The tail leaves the back just over the belt** (`TAIL_AT`, 20.9 of the torso's 16 to 32: the players' tails leave
+  at 18.4, which is inside this belt), three feathers 35 degrees under level, over the legs' swing back.
+- **Taken out after the first renders** (my own, before the showing): a gold bracer at each wrist and an anklet (with
+  the wing bands the limbs were gold stripes and the feet gold boots; the hands and feet are a falcon's yellow in the
+  paint instead); the falcon's dark stripe down from each eye (a row of teeth at this size); a nostril (a second
+  eye); the collar's two enamel rows on a slanted foot (a chequerboard: now one band).
+- **Round 2 (the user's, on the first showing): a piece that comes out of another comes out of its FACE, wholly
+  inside that face's outline.**
+  - "The 'Beak' goes on top of its own white part": the bill's top began at the cheeks' top and rose as it ran back
+    inside the wall, so it stood over the white plate into the eyes' slot. The plate is now the wall's last two rows
+    (-2.5 to -0.5) and the bill's top is 0.18 under the plate's top at its highest (`BEAK_TOP`, the box's own top).
+  - "The wings don't feel that connected to the wing ring ... a little corner of the wing square is out, it should
+    be inside so there are no hard edges": the covert plate ended a pixel inside the arm, and turned 65 degrees that
+    end's back corner was 0.2 out of the band's back, a second small edge beside the wing. It now runs 3.2 in
+    (`COVERT_IN`: all four corners of its inner end inside the arm, measured), stands a whole pixel inside the
+    band's top and foot (0.3 under the top, a sliver of the band's cut corner showed over it), and the two short
+    feathers are rooted lower so every feather leaves through the plate's outer end or foot, none over its top (the
+    shortest came out of the band over the plate as a nub). **The measure for anything turned in a box: every corner
+    of the buried end, not its middle.**
+  - The tab was marked unsaved by one "Move selection" on `Wing L` whose before and after were identical: read
+    first (the undo entry's two states compared), then reloaded.
+- **The lean pass** ("this is the most optimized it can be?", after round 2; section 93's three lists), 898 to
+  **854**, none of it changing a pixel that was seen at rest:
+  - the head's chin is ONE step down into the torso, as the crocodile's (the buried list: R6's second step was 32
+    triangles wholly inside the body and the collar). The throat under the wall is a little narrower for it, so the
+    lower bill's back went a pixel further in (its corners were 0.09 out of the narrower chin: measured);
+  - no cut along the body's top at each shoulder, where the collar is over it (the crocodile's again): 12 with the
+    faces that merged.
+  - **Weighed and kept**: the band's cut corner behind the covert plate (2 a wing, a square pixel of it shows over
+    and under the plate); the first feather's side and top inside the plate (a face is drawn whole); the body's and
+    the limbs' walls against each other (between two bones: out in a swing); `thin.py`'s 4 (a stone's table, the
+    brow's two ends, as on every mummy); the survey's strips, all ledges open to the air.
+- **854 triangles** of 1,000, 18 meshes, the 7 bones, a 64 x 176 map. By piece: head 196, brow 26, beak 44; body 16,
+  belt 12, collar 24, breast 12, stone 20, tail 42, apron 14; each arm 60, each wing 98; each kilt leg 28, each shin
+  38.
+- **Checked**: every build check reads none; the floor in every key of the shared clips (the Walk's lowest point
+  -0.095 studs); `cross`: the beak in the collar in the Spawn's nod (0.28 studs, as the cat's muzzle), nothing else;
+  each root's and each head piece's back corners inside their seat; the FBX read back (854 triangles after the lean pass, `Root` and six
+  bones, 0 corners not on exactly one bone); 8.0 pixels a stud, the colour map only; `thin.py` 4 triangles (a
+  stone's table, the brow's two ends, as on every mummy); the buried list (what is left is between two bones, and
+  the chin in the body's top, out in a nod); the camera survey (nothing drawn goes unseen; 32 triangles seen as
+  strips, all ledges open to the air: the collar's foot, a hem's underside, the band's and the plate's feet); seen
+  offline (`preview/falcon_sheet.png`, `match_falcon.png`) and in Blockbench with a one-sided renderer from over,
+  under, behind and the side (`preview/blockbench_falcon.png`, round 2's joins `blockbench_falcon_round2.png`; tab `MummyFalcon`). The camera
+  survey was run again on the lean pass's shape: nothing drawn goes unseen, 31 triangles seen as strips. **Not checked: the Dive** (no
+  clip yet). Not uploaded, not in the game: no enemy data names it. What would save more changes the look and is the
+  user's call: the wings at three feathers each (28), the covert plates gone with shorter roots (24), the tail (42).
+
+## 99. A unique built as a miniboss, at twice R6: a granite pharaoh under a gold-striped headcloth, a slab up its back, each foot on a broken piece of its plinth (the mummies' Stone Colossus): in Blockbench, round 1, uploaded and in the game (section 101, 2026-12-14)
+
+`Assets/models/Enemies/Mummy/`, a module of its own (`colossus.py`, put into mummy.py's tables by
+`colossus.install(globals())` as the croc's is; mummy.py holds its `DESIGNS` line, its sizes (`GIANT`) and its pivots'
+line): asked for as "the stone colossus mummy model ... the most satisfying and juicier it can be", from PlanEnemies.md
+section 4 ("a granite pharaoh statue, speckled grey-pink and cracked, under a gold-striped headcloth"). Sections 92 to
+96 are the method.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=colossus python3 mummy.py [cross] [buried]              # MummyColossus.bbmodel, tex/MummyColossus_color.png, rigColossus.json
+python3 colossus_sheet.py [match]                                   # preview/colossus_sheet.png; `match`: preview/match_colossus.png (20, 40, 80 studs)
+MUMMY_DESIGN=colossus python3 unseen.py faces                       # the camera survey (its cameras twice as far: about 12 minutes)
+MUMMY_DESIGN=colossus python3 thin.py
+MUMMY_DESIGN=colossus blender -b --factory-startup --python export.py   # fbx/MummyColossus.fbx, read back
+```
+
+- **Its size is the user's**: asked how big (the plan said R6's size for the family's types), "Should be bigger than a
+  heavy's size, we will treat it like a miniboss". So **twice R6, built so** (`GIANT`): 16, 8 and 4 are 32, 16 and 8,
+  the head THIRTY-TWO sides of two pixels (20.3 across), the pivots R6's times 2 so the shared clips run it. 8.4 x
+  10.6 x 3.7 studs. **Ask a unique's size before building it when its name says big**: the answer changed every
+  number. `CollisionSize`, reach and its data grow with it; its Heavy form would be 3x and is the user's to rule out.
+- **A miniboss has a budget of its own and is still built lean**: `BUDGET` 2,000 here (few alive at once); it came out
+  at 1,031, a horde body's count, because a statue is one skin.
+- **The floor check's limit is a share of the body's height** (`colossus.check_clips`): a clip only turns bones, so the
+  same toe dips twice as far on a body twice the size. -0.24 studs here for the horde's -0.12; the Walk's lowest point
+  is -0.204 (a plinth chunk's foot edge, cut 2.6 fore and aft so it is no lower than a plain foot's would be).
+- **What it is, by piece** (19 meshes, the 7 bones):
+  - `Head` (82): three stretches only: the chin's one step into the torso, the wall, the foot of the crown. The rest of
+    the crown is under the cap and was never built.
+  - `Nemes` (374): the cap (three stretches of thirty-two sides), the cloth round the back and the sides
+    (`band_round`: three plates, open at the face, 5 proud at its foot), the brow as its gold band, and the cobra (a
+    hood wider at its shoulders, leant back on the cap). One piece.
+  - `Face` (72): the cheeks on seven flats, a chin on three, a nose up between the eyes, the false beard hung from
+    under the chin with its end broken off askew. One piece. Each plate's back is 3.2 inside the wall (`sink`): the
+    chin's cone narrows under the wall, and at the kit's 0.8 a plate's back corners would hang outside it (section
+    96's rule, read off before the first showing this time). The mouth is a line in the paint: stone is shut.
+  - `Body` (16) on `Waist` (the belt IS the body at the waist, the croc's way; a gold cartouche on it, its four corners
+    cut: 34), `Collar` (carved stone 0.9 proud front and back, flush at its sides for bare arms, its foot a point: 24),
+    `Heart Stone` (the kit's `gem`, 5 wide, in the chest: what woke it; 20), `Back Pillar` (15), `Apron` (14).
+  - Each arm (76): the upper arm, a gold `Bracer` (28), a fist a pixel proud; each ends ON the next.
+  - Each leg: the kilt (`Trouser`, 28 and 32), the shin (16), `Plinth` (40).
+- **A statue was carved against a slab and stood on a base, and both are its outline here**: the back pillar (14 wide,
+  3 proud, from the hips to under the headcloth, signs down it in the paint) and a chunk of plinth under each foot
+  (`CHUNKS`: each a slab 4.5 tall wider than the foot, its outer corners and top edges cut by planes of its own, no
+  two alike). **The belt ends in the pillar's two sides**, as a real statue's does: stood on the belt's top the
+  pillar's foot lay on that top (`kissing`), and its foot is 0.3 over the belt's so the two are not one plane.
+- **Age is two things**: breaks that are SHAPE (a plane through a corner: the left shoulder, the pillar's upper corner,
+  the right kilt's outer hem, the beard's end, the chunks), each painted raw (`broken` marks the face by the way it
+  looks, `raw` paints it paler and pinker with a chipped edge); and cracks that are PAINT (`CRACKS`: lines by kind
+  and side, from the stone in the chest and to a face's edge). No fire in a crack: that is the Exploding statue's tell.
+- **In the paint** (two ramps only on it: `granite`, a grey going plum, and `rose`, its feldspar): every stone face
+  ends in `stone(p)`, which takes the model's shadows itself and THEN lays its flecks and inlays at the shadowed tone
+  (its kinds are in `BRIGHT` so `paint` does not shade twice): a fleck marked before the shade stayed bright in a
+  crease. The first paint (one pixel in four a fleck, cracks in the ramp's last tone, five on the chest) read as
+  static; now 4.5% pink, 9% a tone up or down, cracks three tones down, three on the chest. The headcloth's stripes
+  are gold inlaid in the stone (two columns in four up the cap, two rows in four round the cloth, 7% worn off in
+  2 x 2 patches), the collar's rows two of gold and one of enamel counted up from its foot, the beard's plaits gold
+  in turn. The eyes are the family's at twice the size, drawn again (`EYES`: 6 x 4 each), not the small ones enlarged.
+- **Tried and changed before showing**: the nose a tone up (a white bar between the eyes: now the cheeks' tone); the
+  cloth's foot a pixel over the shoulders (the Walk tips the head back 10 degrees and rolls it, and the cloth's wing
+  went 0.46 studs into the collar: raised 1.4, now 0.32 at one key, below).
+- **The lean pass** (section 93's three lists). The survey: nothing drawn goes unseen; 68 triangles are seen as strips,
+  all ledges open to the air (the cap's underside over the brow 30, the bracers' feet, the chunks' tops, the hems'
+  undersides, the belt's top). The buried list: what is left is between two bones (the chin's cone behind the face,
+  the kilts' tops, the chunks' walls on the middle). `thin.py`: 4 triangles, the brow's two ends as on every mummy,
+  after two walls of the right chunk 0.07 and 0.36 tall were cut away (6). What would save more changes the look
+  and is the user's call: the cap at two stretches (64), the head at 24 sides (about 110, and its pixels no longer
+  two a side), the cartouche (18), the heart stone's setting (8).
+- **Checked**: every build check reads none (through each other, flicker, corners in a line, off its flat, folded
+  faces, faces lying on each other, joins, too deep, shape in poses); the floor in every key (above); the FBX read
+  back (1,031 triangles, `Root` and six bones, 0 corners not on exactly one bone); 8.0 pixels a stud, a 96 x 464
+  colour map, no glow map; the survey, the buried list and `thin.py`; seen offline (`preview/colossus_sheet.png`,
+  `match_colossus.png`) and in Blockbench with a one-sided renderer from over, under, behind and close
+  (`preview/blockbench_colossus.png`, taken two sliver cuts before the last build; tab `MummyColossus`, the last
+  build). **Not right yet: in the shared clips the headcloth's wing is 0.32 studs in the shoulder at one key of the
+  Walk and the face 0.51 in the collar in the Spawn's nod.** A miniboss that "walks slowly" wants a walk of its own,
+  upright, which ends both. Not uploaded, not in the game: no enemy data names it, and "cannot be staggered or
+  knocked back" is new server code.
+
+## 100. The upgrade pod's make with a real room in it, a window, a seat and a door in two parts (the drop pod): round 2, uploaded and in the Game, Lobby and AFK places (2026-12-14)
+
+What every player comes down in and goes home in (PlanTutorial.md section 4b: the tutorial's drop and escape, each
+run's arrival and extraction, Bravo's rescues), to take the Nighthawk's place. `Assets/models/DropPod/drop_pod.py`, on
+the upgrade pod's kit (`../Events/UpgradePod/pod.py`, imported as the drill and the Crusher do; sections 81, 84, 86),
+from the user's "make the tutorial and extract pod (should look the same) ... study the current upgrades pod ... the
+most satisfying and juicier it can be".
+
+```sh
+cd Assets/models/DropPod
+python3 drop_pod.py            # DropPod.bbmodel (its glass see-through in the tab), tex/ (the colour map and its glow
+                               # map), rig.json (bones, what each moves by, the seat, the grips, the pane, the prompts'
+                               # places, the name plate); exits 1 on any of the kit's checks, a rod off its door's
+                               # pivot line, a foot off the floor, or a piece that changes shape with the pose
+python3 drop_pod.py preview    # the same, and preview/*.png (pod_views.py); `preview hero cabin` writes only those
+```
+
+- **One make with the upgrade pod**: its ramps (`hull`, `navy`, `gold`, `cyan`), its lean, a fin up each corner, the
+  gold band, hazard bumpers, the collar and the beacon that rises, a door hung on a rod along its foot. Smaller, as one
+  player's: 7.8 across its panels, 9.5 over its feet, 10.1 to its collar (the upgrade pod: 9.6 and 12.7).
+- **What it is**, the floor up: four legs (a white arm on a pin between two lugs on its fin, a steel ram, a foot),
+  folded up the fins for the fall; the base (the cabin's floor, a skirt, the engine's bell and four small ones, one
+  mesh `Thrust`); three walls and four posts round **a real room**; five lights up each fin (`Light 1` to `10`: the
+  fins of one diagonal are the odd numbers, so every side shows all ten: the pod's own timer); the door in two parts,
+  the **ramp** (the upgrade pod's door, short) and the **visor** (four mitred bars round one pane, hung on a rod
+  under the band, swinging up over the doorway); the seat (a couch on a pedestal against a pack that fills the
+  cabin's back, a step, an arm rest and a grip each side, a head rest); the lever in its box on the left wall (the
+  second prompt); the band, the roof with a vent over each wall and the name plate over the door, the collar, the
+  beacon.
+- **1,320 triangles, 9 bones, 75 meshes, one 448 x 144 map** at 8 a stud (632 pictures, 205 different; round 1 was 1,400): `Root`,
+  `Ramp`, `Visor`, `Leg1` to `Leg4`, `Beacon`, `Lever`. The file's pose is `Landed` (down, shut, legs braced).
+- **The window frames a seated body because the seat is high and forward**: an R6 body's legs do not bend, so a seat
+  can be any height off the floor. The cushion is 1.7 over the cabin's floor (a pedestal with a step) and 3 studs
+  behind the glass, so the pane (3.5 to 7.3 up) shows the head and the chest, at the biggest body too (1.12:
+  `preview/cabin.png`, drawn with a stand-in body, `pod_views.rider`). A normal chair's height put only the head in
+  the window; a lower window needs a ramp too short to reach the floor.
+- **A door that opens upward is hinged on its OUTER upper edge**: anything of it in front of the hinge line swings up
+  into what is over it. The rod is seated along the band's lower front edge (it cannot reach the posts there: the
+  skin's line is outside them), the visor hangs from it by two straps.
+- **A frame round a pane is its outline drawn in by one width on every side** (`inset`): the corner-to-corner lines
+  are then the angle's own, so the four bars' mitres, the pane's edge and the bevel down to it are all flat faces. A
+  rectangle of glass in a door that narrows gave bars whose bevels were not flat.
+- **Glass is a mesh of its own, opaque in the maps**: the game makes the `Glass` part see-through. Blockbench's copy
+  of the map has the pane's pixels at alpha 64 (`glass_map`), so the tab shows the seat through it; `pod_views` draws
+  the pane last for the same reason.
+- **A light a hair proud of its face is a ridge, not a plate** (round 2): a cell 0.06 proud had four side faces half
+  a pixel wide. Its two long edges now lie ON the fin's own face and its middle line is 0.06 proud, so it is two
+  slopes of three pixels and no side at all; cells touch, so only a column's two ends are drawn (a triangle each).
+  88 triangles for twenty cells where plates were 136. The walls' strips and the cabin's lamp (a low lens of eight
+  facets) are made the same way. Its back lies wholly on the face it stands on and is left out by the cull.
+- **A ceiling in four quarters is one tone**: plates counted out from each quarter's own middle met in a zigzag down
+  the diagonals, seen from the seat in Blockbench.
+- **In Blockbench** as the tab `DropPod` (75 meshes and 742 faces there as in the file), looked at from outside,
+  from the seat toward the door, and up at the ceiling from the floor.
+- **The survey** (`unseen.py`, 5 minutes; the pane left out of its pictures, and cameras standing in the cabin too):
+  of 1,400, 8 never seen and 4 seen as a strip. So the cuts were in the third list, how each piece is cut: the
+  lights, strips and lamp above, the mast ended in a point in its gem. **The band's and the collar's bevels were
+  tried out and put back** (62 triangles): without them the gold band is a flat belt and the collar a box, seen at
+  once in `preview/hero.png`.
+
+### What the user sent back (round 1, their words)
+
+"The lights from the sides need a pixel more on the top of light 10 and 9, this will obviously push the shadow pixels
+of the Fins one pixel upwards too. The lines of the leg sides are not connected. There are a lot of diagonal pixels
+broken: (Fin Front Right), (Name Plate)." And: "add the shine details of the window from the inside too", "make sure
+this is the most optimized it can be".
+
+- **A column of cells is closed at its top**: each cell's last row is the dark seat of the next, so the top one had
+  no rim over it. It is a row taller, that row its rim (`last`).
+- **A band round a bar is counted in rows from the bar's end on every face** (`paint_leg`): the leg's collar was
+  placed by a height in the leg's frame, and on faces that lean a little its line landed a row off its neighbour's.
+- **The kit's `flanks` is not for a face about four pixels wide**: its lit and shaded edges are drawn only where
+  the bar is two pixels to each side, and a fin's side, exactly that, had them come and go down it in wedges. A fin's
+  side is one tone. **A bar that tapers has edges that step down its pictures**: the fins are one thickness (nine
+  pixels) from the skirt to the collar.
+- **A small face crossed by slanted pieces takes no painted shadows** (`p.plain`): the name plate's sides, with the
+  roof's slope and the band behind them, were patches of three tones with ragged steps between. One tone each, and
+  its sides upright (a board narrower at its top had sides that leaned).
+- **A pane's glints are placed from the pane's own corner as seen from outside, on both faces**: the inside's are
+  then the outside's seen from behind, one over the other, in Blockbench (which draws both sides) and in the game
+  (which draws one). Each face counted from its own corner was a lattice seen from outside.
+- **A cell painted in its ramp's pale tones is a white block once it is alight** (Textures.md, again): the cells are
+  the light's own colour with one glint a tone up.
+
+- **Not done**: a film of its moves, and the game's code (the seated pose, the prompts, the scenes). The lights'
+  order, the strips' colours and the moves in `pod_views.STATES` are the ask for the game's own.
+
+### In the game: uploaded and in the Game, Lobby and AFK places (2026-12-14)
+
+The upgrade pod's chain (section 81), with the drop pod's own copies beside `drop_pod.py`: a MeshPart a bone and a
+MeshPart for every lit mesh, no rig and no clip, the game turning each part about its `Joint`.
+
+```sh
+cd Assets/models/DropPod
+python3 export_pod.py          # export_pod/: the 24 parts, turned half round; fails unless the map is tex/'s, the
+                               # total is 1,320 and every pose of POSES is the Joints' turns, corner for corner
+TO_FBX_EXPORT=$PWD/export_pod blender -b --factory-startup --python ../Abilities/Witch/to_fbx.py
+cd -; python3 Assets/models/DropPod/upload_pod.py --go   # the FBX, the colour map and its glow (pod_ids.json)
+python3 tools/uimatt/strip.py Assets/models/DropPod/export_pod/DropPod/upload.rbxm \
+    Assets/models/DropPod/export_pod/DropPod/upload_stripped.rbxm Tags
+lune run Assets/models/DropPod/build_pod.luau [local]    # drop_pod.rbxm (or drop_pod_local.rbxmx for ror)
+python3 Assets/models/DropPod/put_pod.py game lobby afk  # ReplicatedStorage.Models.Events.DropPod, then saves
+```
+
+- **What went up** (group 34796361, `pod_ids.json`): the FBX as Model 86673652156161, the colour map (image
+  120365691935780) and the glow map (image 140103582847485).
+- **The parts** (24, 1,320 triangles): `Body` (the Root's), `Ramp`, `Visor`, `Leg1` to `Leg4`, `Beacon`, `Lever`;
+  and what glows, each riding its bone: `Light1` to `Light10`, `Slit` (the four walls' strips, one part), `Cabin`
+  (the lamp over the seat), `Thrust` (the bells), all the Root's; `Lamp` (the Beacon's); `Glass` (the Visor's pane,
+  `Transparency` 0.6).
+- **The frame**: `drop_pod.py`'s turned half round about y. The floor is y = 0 under its middle (the Model's pivot,
+  written again in Studio), **the door faces -Z**, the pod's left is -X. Leg1 is front right (+X, -Z), Leg2 back
+  right, Leg3 back left, Leg4 front left. 11.24 x 11.74 x 11.24 studs over its feet and its aerial.
+- **A part on a bone but the Root holds an Attachment `Joint`** at its bone's pivot, its `LookVector` out of the pod:
+  the door's frame for `Ramp`, `Visor` and `Glass` (no turn), its corner's for a leg (out along the diagonal), the left
+  wall's for the `Lever` (leaning with the wall), plain for `Beacon` and `Lamp`. **Every move is
+  `CFrame.Angles(angle, 0, 0)` in the Joint's frame**: the ramp opens by -100.866 degrees (its head down and out), the
+  visor by +96 (its foot up and out, the glass with it), a leg folds by +144.496 (0 is braced, as the file stands),
+  the lever pulls by -75; the beacon and its lamp rise 0.7 up +Y. `export_pod.py` checks each against every pose of
+  `drop_pod.POSES` and prints the signs: the half turn changes the sign of a turn about x, as section 81 found.
+- **`Body` holds the places the game stands things at**, as Attachments (`manifest.json`'s `attachments`, from
+  `rig.json`): `Seat` (0, 2.5, -0.4), `GripRight` and `GripLeft` (+-1.55, 3.55, -1.7; right is +X), `Step`,
+  `DoorPrompt` (0, 3.6, -4.2), `LeverPrompt` (-4.18, 4.22, 0), `NamePlate`, `Bell`, `Bell1` to `Bell4`, `Vent1` to
+  `Vent3`, `CabinLamp`, `BeaconTop`.
+- Every part wears the colour map Pixelated (written by lune, set again in Studio by `put_pod.py` and read back) and
+  its glow twin, `Color` and `EmissiveTint` white, `EmissiveStrength` 1 but 0 on the heat (`Body`, `Thrust`): the game
+  drives each (the `Slit`'s `Color` is the pod's state). The hull casts shadows; no light does, nor the glass.
+  Everything is anchored, no collision, out of every query.
+- **The Lobby's and the AFK place's `Models.Events` is in their project files now**, as the Game place's
+  (`$ignoreUnknownInstances`): the folders were in the places already, kept only by `Models`' own flag.
+- Seen with ror (`preview_pod.luau`: shut, open and falling, each part turned about its Joint as the game will;
+  `preview/game_*.png`): the door at -Z, the ramp flat on the floor, the visor up over the doorway with the seat seen
+  through its glass, the legs folded up the fins, no blank part. Read back in the three Studios: 24 MeshParts, none
+  blank, all Pixelated, the pivot at the origin.
+- A changed mesh needs `model` out of `pod_ids.json` (and the upload files deleted); a changed map, `color` and
+  `emissive` (the UVs move with the map's packing, so then the mesh too).
+
+## 101. The mummies into the game, in place of the zombies (sections 93 to 99; Animations.md 55): uploaded, built and in the Game and Lobby places (2026-12-14)
+
+Asked for as "upload all the mummies models with their animations and remove completely the zombies that are right now
+in the game". Every model and clip went up as it was accepted: the generator and the clips were run again first and
+built the same maps, rigs and clips byte for byte (only the FBXs' own stamps differ).
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=<design> python3 mummy.py && MUMMY_DESIGN=<design> python3 mummy_clips.py bb game   # each design; bb again after mummy.py
+MUMMY_DESIGN=<design> blender -b --factory-startup --python export.py                            # fbx/<Model>.fbx
+lune run clips_to_rbxm.luau clips/<Set>.json                                                    # clips/<Set>/<Clip>.rbxm
+cd ../../../.. && python3 Assets/models/Enemies/Mummy/upload.py [--go] [Model ...]               # fbx/ids.json
+python3 Assets/models/Enemies/Mummy/place_build.py [game|lobby|afk ...] [Model ...]             # then save the places
+```
+
+- **What went up** (group 34796361, `fbx/ids.json`): fifteen rigs as Models (the basic's five looks, the eight types,
+  and the treasure bodies' two colourways), each colour map as a Decal whose Image the SurfaceAppearance wears
+  (`ResampleMode = Pixelated`, set in Studio, never in a file), and the nine sets' 37 clips as Animations straight from
+  their KeyframeSequences (Root at weight 0, every bone at 1, the Priest's Staff under ArmRight).
+- **Built into the place** by `place_build.py`, as the T-Rex's is (section 8): the import's InitialPoses and
+  AnimationController gone, a fresh Model with the MeshPart as PrimaryPart and an Animator, the part white
+  SmoothPlastic, Root over the origin. The Guard and the Priest keep their eighth bone (`Shield`, `Staff`).
+- **The round trip checked before the rest went up**: one frame of the Mummy's Attack (its blow) written as each bone's
+  Transform on the uploaded rig in Studio put the right arm, the head and the left leg (their pivots and a point two
+  studs down each) where `anim_kit.Body.world` puts them, to the third decimal. The clips are our own KeyframeSequences,
+  so no exporter sits between them and the game.
+- **The treasure bodies** (the Gold and Gem Enemies) were zombies painted gold and crystal: they are the basic mummy in
+  two more `LOOKS` (`Gold`: linen as gold leaf going bronze; `Gem`: linen as crystal going deep blue; the eyes alight in
+  each), `MUMMY_LOOK=Gold|Gem python3 mummy.py`, the basic's mesh and clips (its mesh upload is the same asset).
+- **Taken out of the Game place**: the zombie rigs no record names (`Walker`, `Runner`, `Brute`, `Bomber`,
+  `Abomination`, `GoldZombie`, `GemZombie`, `Goliath`, `Hunter`, `Packleader`, `Phantom`, `Stalker`, `Wraith`); later
+  the same day the `Revenant` and the `MonsterR6` clip set too, from every place (Game v1613, Lobby v2238, AFK v349),
+  once the Fossil Guard became the Mummy in its five looks and the shop's bundle shows and the theatre cast the
+  mummies (UI.md, "the shop's bundle shows"; their offline films' rigs `Assets/ui/shop/show/monsters/fetch.py`). No
+  zombie model or clip is left in any place.
+- **The AFK place** has them too (saved 2026-12-14, the thirteen; not the treasure colourways, which only a match uses).
+- **The range** (Lobby and AFK): the dummies are the Mummy, a random look each, and the tough one the Stone Colossus
+  (Architecture.md, The lobby).
+- **The Index's pictures**: the Tomb Cat and the Falcon Diver have framings of their own (`IndexController/Picture`'s
+  `FRAMINGS`: the cat's walk leans it far ahead of its rest box, the falcon's wing reaches past it), measured on their
+  captures. A picture touching its cell's edge bleeds into its neighbour drawn small: the cat's thin line on its card
+  was its own silhouette's edge from the next cell. Keep every capture off its edges.
+- **Not done**: the Heavy form (each look built again at
+  1.5x, PlanEnemies.md 4), so the Heavy record is off.
+
+## 102. A statue whose skeleton is a fossil lying in its own stone, painted as calmly as the mummies are (the T-Rex's Fossil Guard): in Blockbench, round 2, not uploaded (2026-12-14)
+
+`Assets/models/Enemies/Mummy/`, a module of its own (`fossil.py`, put into mummy.py's tables by
+`fossil.install(globals())`; mummy.py holds its `DESIGNS` line and, under `FOSSIL`, its head's rows and its ramps):
+asked for as "make the fossil guard model ... the most satisfying and juicier it can be", from PlanEnemies.md section
+4, "The Fossil Guard". Section 99 (the Colossus, the same size) is the method; it shares `GIANT` with it.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=fossil python3 mummy.py [cross] [buried]                # MummyFossil.bbmodel, tex/MummyFossil_color.png, rigFossil.json
+python3 fossil_sheet.py [match]                                     # preview/fossil_sheet.png; `match`: preview/match_fossil.png (20, 40, 80 studs)
+MUMMY_DESIGN=fossil python3 unseen.py faces                         # the camera survey (about 12 minutes)
+MUMMY_DESIGN=fossil python3 thin.py
+MUMMY_DESIGN=fossil blender -b --factory-startup --python export.py # fbx/MummyFossil.fbx, read back
+```
+
+- **"Juicier" is not "more": round 1 was sent back as "too detailed compared to other mummies ... make it the same
+  style".** It had sandstone in beds with bands of a second rust ramp, grain, cracks, a collar hung with teeth, an
+  ammonite buckle, chevrons on the belt, claws on the boots, openings and seams on the skull, a speck in the amber,
+  two lumps of rock, two chips and ten bones. A body twice the size has four times the pixels, and I filled them.
+  **Before painting a new type, put its sheet beside `preview/designs.png` and `croc_sheet.png`**: the family is a
+  flat tone a face, ONE quiet pattern a material (the mummies' windings, the crocodile's scales), plain gold bands
+  with a row of enamel, few bold pieces. A big body gets the same paint with more room in it, never more paint.
+- **The idea that orders its pieces** (kept): the fossil lies in the statue where the statue's own bones would be:
+  its skull is the head, two ribs each side of the chest stone, a bone down each upper arm, its spine up the back and out
+  as the tail. So no bone is a decoration with a place to argue about.
+- **Told from the Colossus by material and outline** (both twice R6): pale limestone for grey-pink granite; a bare
+  round skull with a snout 1.75 studs long for a broad headcloth; a tail for a back slab; **amber for the tomb's
+  turquoise** was round 2's, and wrong; see the next point. 8.4 x 10.4 x 7.4 studs.
+- **A boss's guard wears its boss's light: round 2 was sent back as "the T-Rex inside is green but you made its
+  guard ~orange"** (round 3). The plan's "amber" was my word; the T-Rex's crystal is green (`trex_pixel.py`'s
+  `neon`, the game's (40, 127, 71) its middle) and the guards it replaces already glow green. `RAMPS["fire"]` is
+  that green when this design is built, so the eyes and the chest stone (`Crystal`) take it with no painter of
+  their own, and `sand` is a pale khaki limestone, greener in its shade, where a tan sandstone under amber made the
+  whole body read orange. **Read the boss's palette before picking its servant's.**
+- **The lean pass** ("this is the most optimized it can be?", after round 3; section 93's three lists), 1,170 to
+  **1,074**. The survey: nothing drawn goes unseen. The by-piece line found two things: the tail was four rings on a
+  straight taper, its two middle ones 0.28 and 0.15 of a pixel off the line between the ends (32 triangles; `Tail`
+  54 to 22), and the head's last crown step rose 0.38 of a pixel to a smaller top (64; `Head` 396 to 332). Neither
+  can be told apart on the sheet. `thin.py`: 4 triangles, the brow's ends (every mummy's). The buried list, weighed
+  and kept: the body's sides, the limbs' inner walls and the legs' tops (between two bones, open in a clip), the
+  belt's top and the collar's foot (ledges, a sixth of each open to the air), five faces of the chin under the jaw
+  (a fifth of each shows). What would save more changes the look and is the user's call: the head at 24 sides for
+  32 (about 80), the limbs' ends square (16). The survey was not run again after the cut: it lists drawn faces no
+  camera sees, and the cut drew none.
+- **A mark on a tapering wall is placed by the room it has, never by a fixed place**: the nostril was two pixels at
+  a fixed distance along the snout, and the snout is only four pixels tall there, so it sat on the teeth. It is now
+  one row of two, as far forward as there is a pixel of bone over the teeth.
+- **What it is, by piece** (18 meshes, the 7 bones, 1,074 triangles of the miniboss's 2,000):
+  - `Head` (332): the whole round head in the bosses' `bone`, its crown R6's four steps. It stands 1.5 pixels higher
+    on a longer chin step (`HEAD_AT` 73.5): at 72 a jaw deep enough for a raptor hung into the collar, and the first
+    snout, kept thin to clear it, read as a stork's bill. Its paint is the eyes in their dark slot and nothing else.
+  - `Skull` (56): the brow ridge and the upper jaw, its last two rows its teeth (two pixels at the root, one at the
+    point, the dark of the mouth between two), one nostril a side. `Jaw` (16): set in 0.7 all round and 1.5 short so
+    the teeth stand over it, **its underside rising back to its hinge** (a jaw's line, and what keeps it off the
+    collar). Both begin five pixels inside the head's wall (section 96's lesson: the chin's cone).
+  - `Body` (16) on `Waist` (the belt IS the body at the waist, and at its back the cuff round the tail's root: 34),
+    `Collar` (a plain gold band as the crocodile's, the bracers' own painter: 20), `Crystal` (a lump of eight sides in
+    a setting of eight, the setting in gold's shade so the stone is the brighter: 60), `Ribs` (four bars 3 wide and
+    1 proud, each rising to the body's side, the corners of the end by the stone cut: 64), `Spine` (10), `Tail` (22).
+  - Each arm: the upper arm, a gold `Bracer`, a fist a pixel proud, `Arm Bone` (a shaft and two ends, the ends 0.3
+    prouder: in one plane their fronts flickered where they overlap: 50). Each leg: the leg and a boot a pixel proud.
+- **The sandstone's one pattern is its beds, laid as windings are** (`beds`: a row in six a tone down, stepping down
+  a row every eight across, the same numbers on every part so a bed goes from a part onto the next). The stone kinds
+  are no longer in `BRIGHT`: `paint` shades them as it does a mummy's wraps.
+- **The tail leaves where a player's worn tail does and the belt is made for it** (section 96's two rules): 0.6 up
+  the torso, through the belt's back, the belt a cuff round its root; stiff, 9 degrees under level, four rings to a
+  small end broken askew. A first one of three rings, 16 long and 14 degrees down, read from behind as a stub
+  between the legs. **Seen from straight behind a tail points at the camera and is its cuff alone**: I took that for
+  missing faces in Blockbench's one-sided view. Look from the side before believing it.
+- **Checked** (round 2's build): every build check reads none; the floor in the shared clips (Walk -0.208 studs of
+  the -0.24 this size is allowed: the boots' foot edges are cut 2.8 fore and aft); the survey (nothing drawn goes unseen; 18 triangles seen as strips, all ledges open to the air: the bracers' feet, the boots' tops, the belt's top); `thin.py`
+  (4 triangles, the brow's two ends as on every mummy); the FBX read back (1,170 triangles, `Root` and six bones, 0
+  corners not on exactly one bone); 8.0 pixels a stud, a 160 x 128 colour map, no glow map; seen offline
+  (`preview/fossil_sheet.png`, `match_fossil.png`) and in Blockbench one-sided from the front, under and behind
+  (`preview/blockbench_fossil.png`; tab `MummyFossil`).
+- **Not right yet, and not done**: in the SHARED clips the jaw and the snout go 0.31 studs into the collar in the
+  Spawn's nod and the left bracer 0.31 into the ribs (the plan gives it clips of its own at its size, which end
+  both). **Uploaded 2026-12-14 and in the game** with its own clips (`fbx/ids.json`, Model 119234490795365), built
+  into all three places: `Data/Enemies/FossilGuard.luau` names `MummyFossil` and its set, `CollisionSize` 4.4 x 10.4 x 3
+  (its melee reach is from that box's face, so it grew with it), the Index framed by `Picture.luau`'s `MummyFossil` and
+  its own picture. The beam leaves the stone as the hunched Idle and Walk carry it (`BossController`'s `GUARD_STONE`:
+  4.85 up and 1.8 ahead, measured through the clips; the rest pose's 5.95 and 1.35 sat above the chest). Not played in
+  Studio. The beam is to leave the green stone (2.6 pixels proud of
+  the chest at (0, 47.6) pixels in the Torso's own numbers).

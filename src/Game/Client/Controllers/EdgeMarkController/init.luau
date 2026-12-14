@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local Mark = require(script.Mark)
 local Types = require(script.Types)
 
@@ -189,7 +190,11 @@ local function place(entry: TEntry)
 	local showFrom = spec.ShowFrom or Tune.SHOW_FROM
 	local isInView = not isPinned or (not isBehind and isBaseInView(world, spec.Height))
 	entry.IsClose = isInView and distance < showFrom + (if entry.IsClose then Tune.HYSTERESIS else 0)
-	local isShown = not entry.IsClose and (not spec.IsWanted or spec.IsWanted())
+	local isShown = not entry.IsClose
+		and (spec.IsPinnable ~= false or not isPinned)
+		and (not spec.IsWanted or spec.IsWanted())
+	-- An ended mark that was showing plays its end whole: what ended it (a pod sat in) often unwants it too.
+	if view.EndedAt() > NEVER then isShown = entry.Fold > 0 end
 	-- Folded away, it comes back as it first came, whole at once and arriving; it goes shrinking over FOLD.
 	local fold = entry.Fold
 	if isShown and fold <= 0 and view.EndedAt() == NEVER then
@@ -263,7 +268,11 @@ local function bind()
 	if isBound then return end
 	isBound = true
 	lastStep = UiClock.Now()
-	RunService:BindToRenderStep(Tune.STEP_NAME, Enum.RenderPriority.Camera.Value + 2, step)
+	RunService:BindToRenderStep(
+		Tune.STEP_NAME,
+		Enum.RenderPriority.Camera.Value + 2,
+		frameLabel("EdgeMarkController", step)
+	)
 end
 
 -- Shows a mark for `key` (anything a system names its thing by), replacing one it already has.

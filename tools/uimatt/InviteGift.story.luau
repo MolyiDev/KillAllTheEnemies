@@ -6,10 +6,12 @@
 -- Moment: Rest, Enter (sliding in), Call (the light crossing INVITE), Invite, Close, Lapse (its time running out 0.6 s
 -- in), for `rur-native sequence`.
 -- Friend: Online, Offline (a friend not online now), None (no friend could be named).
+-- Size: Desk, Phone (the page scale a phone held sideways draws it at, a third).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Toast = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.InviteGiftController.Toast)
 
@@ -36,9 +38,13 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = ROOT .. "rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = ROOT .. "rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = ROOT .. "rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = ROOT .. "rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `{ROOT}baked/BakedPage{page}.png`
+end
 -- Offline there are no avatar thumbnails: the head is drawn as the rendered player bust instead.
 local HEAD = Icons.Pictures.Player
 local MOMENT_AT = 0.2
@@ -76,6 +82,8 @@ return {
 	controls = {
 		Moment = { "Rest", "Enter", "Call", "Invite", "Close", "Lapse" },
 		Friend = { "Online", "Offline", "None" },
+		-- Phone: the page scale a phone held sideways draws it at (360 of 1080), on this canvas.
+		Size = { "Desk", "Phone" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -84,7 +92,7 @@ return {
 		local isEnter = moment == "Enter"
 
 		local state = {
-			Scale = source(1),
+			Scale = source(if props.controls.Size() == "Phone" then 1 / 3 else 1),
 			Now = source(start),
 			Friend = source(FRIENDS[props.controls.Friend()]),
 			Gems = source(5000),

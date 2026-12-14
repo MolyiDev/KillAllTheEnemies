@@ -36,6 +36,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local MotionTune = axeMotion.Tune
@@ -647,8 +648,8 @@ AxeController.OnStart = function()
 		cut(killerId, chest, not targetHits.Barren[bodyId])
 	end)
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("AxeController1", render))
+	RunService.PreSimulation:Connect(frameLabel("AxeController2", animate))
 end
 
 return Ignis.Register(AxeController)

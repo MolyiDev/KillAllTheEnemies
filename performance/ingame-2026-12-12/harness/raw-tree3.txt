@@ -1,0 +1,903 @@
+PROF tree3 frames 236 mean 7.41 median 7.27 p90 8.59 p99 9.76 max 11.03
+PROF tree3 self 0.653 incl 1.087 n 59.8  RBX Main|Script_Client
+PROF tree3 self 0.533 incl 0.621 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF tree3 self 0.469 incl 0.538 n 5.0  RBX Main|Prepare2dWindow
+PROF tree3 self 0.381 incl 1.765 n 1.0  RBX Main|Prepare
+PROF tree3 self 0.376 incl 0.451 n 6.0  RBX Main|fillGuiVertices
+PROF tree3 self 0.297 incl 0.323 n 2.0  RBX Main|Script_UiClock
+PROF tree3 self 0.285 incl 0.288 n 287.9  RBX Main|$newindex
+PROF tree3 self 0.199 incl 0.300 n 0.3  RBX Main|FastCluster::updateGeometry
+PROF tree3 self 0.192 incl 0.379 n 4.1  RBX Main|Layout
+PROF tree3 self 0.184 incl 0.184 n 1.0  RBX Main|queuePresent
+PROF tree3 self 0.182 incl 0.183 n 2.0  RBX Main|UI
+PROF tree3 self 0.160 incl 0.203 n 0.3  RBX Worker A|EnemiesRender
+PROF tree3 self 0.159 incl 0.159 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF tree3 self 0.157 incl 0.160 n 1.0  RBX Main|updateRenderQueue
+PROF tree3 self 0.145 incl 0.145 n 1.4  RBX Worker B|queryOcclusion
+PROF tree3 self 0.140 incl 0.140 n 1.1  RBX Worker A|queryOcclusion
+PROF tree3 self 0.139 incl 0.168 n 5.8  RBX Worker A|task()
+PROF tree3 self 0.135 incl 0.179 n 5.7  RBX Worker B|task()
+PROF tree3 self 0.134 incl 0.211 n 4.5  RBX Worker D|task()
+PROF tree3 self 0.125 incl 0.125 n 188.6  RBX Main|TextRender::render
+PROF tree3 self 0.122 incl 0.122 n 5.0  RBX Main|Scene2D
+PROF tree3 self 0.117 incl 0.117 n 0.0  RBX Worker C|EnemiesUpdate
+PROF tree3 self 0.110 incl 0.132 n 3.6  RBX Worker E|task()
+PROF tree3 self 0.098 incl 0.112 n 3.0  RBX Worker F|task()
+PROF tree3 self 0.095 incl 0.095 n 3.0  RBX Main|Fill tiled casters
+PROF tree3 self 0.093 incl 0.111 n 1.0  RBX Main|Id_Opaque
+PROF tree3 self 0.090 incl 0.358 n 7.1  RBX Worker A|Script_Client
+PROF tree3 self 0.088 incl 0.134 n 6.8  RBX Worker C|task()
+PROF tree3 self 0.083 incl 0.083 n 266.7  RBX Main|Process GuiEffect
+PROF tree3 self 0.083 incl 0.083 n 2.2  RBX Worker G|task()
+PROF tree3 self 0.081 incl 0.081 n 0.8  RBX Worker D|GC
+PROF tree3 self 0.080 incl 0.080 n 1.3  RBX Worker C|queryOcclusion
+PROF tree3 self 0.078 incl 0.100 n 0.2  RBX Worker B|EnemiesRender
+PROF tree3 self 0.078 incl 0.078 n 210.0  RBX Worker A|$newindex
+PROF tree3 self 0.077 incl 0.093 n 4.1  RBX Main|Layout Viewport
+PROF tree3 self 0.073 incl 0.073 n 1.6  RBX Worker H|task()
+PROF tree3 self 0.072 incl 0.072 n 0.7  RBX Worker A|MpDataUpdate
+PROF tree3 self 0.072 incl 0.072 n 15.5  RBX Main|task()
+PROF tree3 self 0.070 incl 0.070 n 29.3  RBX Main|uploadBufferData
+PROF tree3 self 0.065 incl 0.094 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF tree3 self 0.065 incl 0.065 n 1.0  RBX Main|StandardAdorns
+PROF tree3 self 0.063 incl 0.144 n 267.2  RBX Main|$index
+PROF tree3 self 0.061 incl 0.062 n 1.4  RBX Worker I|task()
+PROF tree3 self 0.061 incl 1.487 n 4.0  RBX Main|deferredThreads
+PROF tree3 self 0.060 incl 0.062 n 1.1  RBX Worker A|updateFmod
+PROF tree3 self 0.060 incl 0.073 n 0.3  RBX Main|upload
+PROF tree3 self 0.056 incl 0.056 n 1.0  RBX Main|FrameCheck
+PROF tree3 self 0.055 incl 0.055 n 1.3  RBX Worker A|updateBones
+PROF tree3 self 0.055 incl 0.056 n 1.2  RBX Worker J|task()
+PROF tree3 self 0.054 incl 0.315 n 1.0  RBX Main|Present
+PROF tree3 self 0.054 incl 0.054 n 4.0  RBX Main|VisibleQuery
+PROF tree3 self 0.053 incl 0.053 n 0.3 FMOD mixer thread|FMOD::Output::mix
+PROF tree3 self 0.053 incl 0.513 n 3.8  RBX Worker A|deferredThreads
+PROF tree3 self 0.053 incl 0.053 n 1.5  RBX Worker C|lightingUpdateChunkGlobal
+PROF tree3 self 0.053 incl 0.061 n 1.0  RBX Main|RenderingEngine::dispatchOffscreen
+PROF tree3 self 0.052 incl 0.814 n 21.1  RBX Worker D|Thread (FG)
+PROF tree3 self 0.051 incl 0.051 n 5.0  RBX Main|updateFrustumRenderQueue
+PROF tree3 self 0.051 incl 0.053 n 1.0  RBX Main|Id_Transparent
+PROF tree3 self 0.050 incl 0.050 n 12.7 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF tree3 self 0.049 incl 1.046 n 21.2  RBX Worker C|Thread (FG)
+PROF tree3 self 0.049 incl 0.086 n 80.1  RBX Main|$namecall
+PROF tree3 self 0.048 incl 0.061 n 1.3  RBX Worker A|RunService.Heartbeat
+PROF tree3 self 0.048 incl 0.062 n 0.1  RBX Worker D|EnemiesRender
+PROF tree3 self 0.048 incl 0.064 n 0.9  RBX Worker C|updateFmod
+PROF tree3 self 0.047 incl 1.200 n 24.6  RBX Worker B|Thread (FG)
+PROF tree3 self 0.047 incl 0.047 n 0.7 HttpClient|WsClient::workerThreadProcess
+PROF tree3 self 0.046 incl 0.371 n 5.3  RBX Worker C|deferredThreads
+PROF tree3 self 0.046 incl 0.047 n 1.2  RBX Worker K|task()
+PROF tree3 self 0.046 incl 0.046 n 0.9  RBX Worker D|queryOcclusion
+PROF tree3 self 0.046 incl 0.075 n 9.9  RBX Worker A|Script_SchedulerHostConfig.default
+PROF tree3 self 0.046 incl 0.046 n 4.1  RBX Main|Post-Layout Event Dispatch
+PROF tree3 self 0.045 incl 0.045 n 0.9  RBX Worker B|updateBones
+PROF tree3 self 0.045 incl 0.181 n 4.0  RBX Worker B|Script_Client
+PROF tree3 self 0.044 incl 0.044 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF tree3 self 0.044 incl 0.044 n 1.2  RBX Main|sleep
+PROF tree3 self 0.043 incl 0.043 n 105.0  RBX Worker B|$newindex
+PROF tree3 self 0.043 incl 1.666 n 25.4  RBX Worker A|Thread (FG)
+PROF tree3 self 0.041 incl 0.041 n 1.0  RBX Main|UITextureRenderer::renderJob
+PROF tree3 self 0.041 incl 0.041 n 0.5  RBX Worker E|queryOcclusion
+PROF tree3 self 0.040 incl 0.043 n 0.8  RBX Worker B|updateFmod
+PROF tree3 self 0.040 incl 0.040 n 1.2  RBX Worker L|task()
+PROF tree3 self 0.039 incl 1.370 n 6.0  RBX Main|Scene
+PROF tree3 self 0.038 incl 0.427 n 16.7  RBX Worker E|Thread (FG)
+PROF tree3 self 0.038 incl 0.311 n 2.8  RBX Worker B|deferredThreads
+PROF tree3 self 0.037 incl 0.037 n 3.7  RBX Worker A|Apply Joint Transforms
+PROF tree3 self 0.037 incl 0.037 n 1.0  RBX Main|updatePlaneEffect
+PROF tree3 self 0.037 incl 0.037 n 0.7  RBX Worker A|ThreadLoop
+PROF tree3 self 0.037 incl 0.037 n 32.8  RBX Worker A|Sched
+PROF tree3 self 0.037 incl 0.037 n 0.7  RBX Worker B|GC
+PROF tree3 self 0.036 incl 0.037 n 5.4  RBX Main|RaycastBroadphase
+PROF tree3 self 0.036 incl 0.036 n 1.0  RBX Main|HbaoRenderCompute
+PROF tree3 self 0.035 incl 1.387 n 55.9  RBX Worker A|TS::JobStep
+PROF tree3 self 0.034 incl 0.043 n 1.0  RBX Main|updateParticles
+PROF tree3 self 0.033 incl 0.033 n 1.1  RBX Worker M|task()
+PROF tree3 self 0.033 incl 0.033 n 30.1  RBX Main|hb_shape
+PROF tree3 self 0.033 incl 0.034 n 30.7  RBX Worker B|Sched
+PROF tree3 self 0.033 incl 0.043 n 0.1  RBX Worker C|EnemiesRender
+PROF tree3 self 0.033 incl 0.033 n 0.3  RBX Worker B|MpDataUpdate
+PROF tree3 self 0.032 incl 0.040 n 0.1  RBX Worker O|EnemiesRender
+PROF tree3 self 0.031 incl 0.033 n 0.8  RBX Worker D|updateFmod
+PROF tree3 self 0.031 incl 0.039 n 0.9  RBX Worker B|RunService.Heartbeat
+PROF tree3 self 0.031 incl 0.032 n 0.7  RBX Worker A|perfdata_v2
+PROF tree3 self 0.030 incl 0.332 n 2.0  RBX Main|UpdateUILayouts
+PROF tree3 self 0.030 incl 0.030 n 0.9  RBX Worker B|lightingUpdateChunkGlobal
+PROF tree3 self 0.030 incl 0.030 n 1.1  RBX Worker C|updateBones
+PROF tree3 self 0.030 incl 0.030 n 3.0  RBX Worker B|Apply Joint Transforms
+PROF tree3 self 0.029 incl 2.476 n 1.0  RBX Main|Perform
+PROF tree3 self 0.029 incl 0.034 n 1.0  RBX Main|Script_Network
+PROF tree3 self 0.029 incl 0.029 n 1.0  RBX Main|updateEffectBoundings
+PROF tree3 self 0.028 incl 0.922 n 55.1  RBX Worker B|TS::JobStep
+PROF tree3 self 0.028 incl 0.076 n 1.0  RBX Main|Script_CameraModule
+PROF tree3 self 0.028 incl 0.028 n 65.4  RBX Worker D|$newindex
+PROF tree3 self 0.028 incl 0.028 n 0.6  RBX Worker A|HumanoidParallelManager::stepAll::syncQueue
+PROF tree3 self 0.027 incl 0.112 n 2.6  RBX Worker D|Script_Client
+PROF tree3 self 0.027 incl 0.027 n 0.7  RBX Worker C|lightingUpdateChunkLocal
+PROF tree3 self 0.026 incl 0.027 n 23.7  RBX Worker C|Sched
+PROF tree3 self 0.026 incl 0.026 n 2.0  RBX Main|RenderSteppedInternal
+PROF tree3 self 0.026 incl 0.036 n 2.0  RBX Main|ProcessInput
+PROF tree3 self 0.026 incl 0.026 n 3.0  RBX Worker C|Apply Joint Transforms
+PROF tree3 self 0.026 incl 0.032 n 9.8  RBX Worker A|$namecall
+PROF tree3 self 0.026 incl 0.026 n 0.9  RBX Worker C|Data Senders
+PROF tree3 self 0.025 incl 0.062 n 4.3  RBX Main|ShadowMap::Id_Opaque
+PROF tree3 self 0.025 incl 0.025 n 0.8  RBX Worker D|stepInstances
+PROF tree3 self 0.025 incl 0.025 n 1.0  RBX Main|updateInvalidParts
+PROF tree3 self 0.025 incl 0.025 n 0.7  RBX Worker D|lightingUpdateChunkGlobal
+PROF tree3 self 0.024 incl 0.026 n 1.0  RBX Worker C|RunService.Heartbeat
+PROF tree3 self 0.024 incl 0.035 n 5.6  RBX Worker B|Script_SchedulerHostConfig.default
+PROF tree3 self 0.024 incl 0.028 n 21.6  RBX Worker D|Sched
+PROF tree3 self 0.024 incl 0.024 n 0.7  RBX Worker A|CPUFreq
+PROF tree3 self 0.024 incl 0.024 n 0.2  RBX Worker D|updateBones
+PROF tree3 self 0.023 incl 0.030 n 6.1  RBX Worker D|$namecall
+PROF tree3 self 0.023 incl 0.023 n 4.8  RBX Main|GeometryGenerator::fetchResources
+PROF tree3 self 0.023 incl 0.023 n 1.0  RBX Worker N|task()
+PROF tree3 self 0.023 incl 7.239 n 1.6  RBX Main|$Event
+PROF tree3 self 0.023 incl 0.250 n 1.0  RBX Main|DefaultPass
+PROF tree3 self 0.022 incl 0.023 n 19.9  RBX Worker E|Sched
+PROF tree3 self 0.022 incl 0.022 n 0.0  RBX Worker A|EnemiesUpdate
+PROF tree3 self 0.022 incl 0.022 n 2.0  RBX Main|RunService.PreRender
+PROF tree3 self 0.022 incl 0.023 n 0.5  RBX Main|UI Task Run
+PROF tree3 self 0.022 incl 0.058 n 31.1  RBX Main|Typesetter::shape
+PROF tree3 self 0.022 incl 0.022 n 0.6  RBX Worker C|GC
+PROF tree3 self 0.022 incl 0.028 n 0.0  RBX Worker E|EnemiesRender
+PROF tree3 self 0.021 incl 0.021 n 101.8  RBX Worker A|$index
+PROF tree3 self 0.021 incl 0.021 n 0.0  RBX Worker B|EnemiesUpdate
+PROF tree3 self 0.021 incl 0.079 n 1.9  RBX Worker C|Script_Client
+PROF tree3 self 0.020 incl 0.020 n 0.2  RBX Worker E|GC
+PROF tree3 self 0.020 incl 0.020 n 0.8  RBX Worker O|task()
+PROF tree3 self 0.020 incl 0.020 n 7.8  RBX Main|UIQuadTree::processUpdateList
+PROF tree3 self 0.020 incl 0.020 n 0.7  RBX Worker A|GC
+PROF tree3 self 0.020 incl 0.020 n 27.4  RBX Worker A|Script_RobloxReactProfiling
+PROF tree3 self 0.020 incl 0.020 n 9.0  RBX Main|sortObjects
+PROF tree3 self 0.019 incl 0.073 n 1.2  RBX Worker O|Script_Client
+PROF tree3 self 0.019 incl 0.019 n 0.1  RBX Worker E|updateBones
+PROF tree3 self 0.019 incl 0.854 n 42.9  RBX Worker C|TS::JobStep
+PROF tree3 self 0.019 incl 0.030 n 4.0  RBX Main|lightingUploadChunk
+PROF tree3 self 0.019 incl 0.020 n 1.0  RBX Main|EphemeralCounter::send
+PROF tree3 self 0.018 incl 0.018 n 0.7  RBX Worker A|sessionTracking_v2
+PROF tree3 self 0.018 incl 0.203 n 2.2  RBX Worker D|deferredThreads
+PROF tree3 self 0.018 incl 0.018 n 11.6  RBX Worker B|Spawn (FG)
+PROF tree3 self 0.018 incl 0.018 n 0.7 FMOD stream thread|FMOD::updateStreams
+PROF tree3 self 0.018 incl 0.018 n 14.2  RBX Worker F|Sched
+PROF tree3 self 0.018 incl 0.018 n 4.3  RBX Main|Sort
+PROF tree3 self 0.018 incl 0.018 n 5.0  RBX Main|FastCluster::updateInstanceData
+PROF tree3 self 0.018 incl 0.018 n 0.4  RBX Worker A|notifyVisuallyMovingPrimitives
+PROF tree3 self 0.017 incl 0.017 n 10.3  RBX Worker C|Spawn (FG)
+PROF tree3 self 0.017 incl 0.019 n 2.0  RBX Main|RunService.RenderStepped
+PROF tree3 self 0.017 incl 0.025 n 6.1  RBX Worker B|$namecall
+PROF tree3 self 0.017 incl 0.017 n 0.3  RBX Worker B|ThreadLoop
+PROF tree3 self 0.017 incl 0.017 n 0.7  RBX Worker P|task()
+PROF tree3 self 0.017 incl 0.017 n 2.4  RBX Worker D|Apply Joint Transforms
+PROF tree3 self 0.016 incl 0.016 n 12.8  RBX Worker A|Spawn (FG)
+PROF tree3 self 0.016 incl 0.016 n 9.5  RBX Worker D|Spawn (FG)
+PROF tree3 self 0.016 incl 0.021 n 0.0  RBX Worker P|EnemiesRender
+PROF tree3 self 0.016 incl 0.016 n 0.5  RBX Worker E|lightingUpdateChunkGlobal
+PROF tree3 self 0.016 incl 0.016 n 0.4  RBX Worker B|lightingUpdateChunkLocal
+PROF tree3 self 0.016 incl 0.018 n 0.1  RBX Worker C|Script_PerfDriver
+PROF tree3 self 0.016 incl 0.016 n 0.9  RBX Worker C|updateMaxAudible
+PROF tree3 self 0.016 incl 0.016 n 1.0  RBX Main|renderHighlightIdPass
+PROF tree3 self 0.016 incl 0.016 n 39.5  RBX Worker C|$newindex
+PROF tree3 self 0.016 incl 0.016 n 0.9  RBX Worker A|Data Senders
+PROF tree3 self 0.015 incl 0.073 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF tree3 self 0.015 incl 0.020 n 0.0  RBX Worker G|EnemiesRender
+PROF tree3 self 0.015 incl 0.019 n 0.0  RBX Worker H|EnemiesRender
+PROF tree3 self 0.015 incl 0.015 n 0.3  RBX Worker B|notifyVisuallyMovingPrimitives
+PROF tree3 self 0.015 incl 0.015 n 40.3  RBX Worker O|$newindex
+PROF tree3 self 0.015 incl 0.084 n 0.8  RBX Worker D|Sound
+PROF tree3 self 0.015 incl 0.161 n 2.0  RBX Main|depthPass
+PROF tree3 self 0.014 incl 0.051 n 1.3  RBX Worker E|Script_Client
+PROF tree3 self 0.014 incl 0.014 n 0.8  RBX Worker D|Net PacketReceive
+PROF tree3 self 0.014 incl 0.014 n 0.5  RBX Worker C|LightGridCPU::updateChunkOccupancy
+PROF tree3 self 0.014 incl 0.014 n 0.1  RBX Worker F|GC
+PROF tree3 self 0.014 incl 0.014 n 2.0  RBX Main|horizontalBlur
+PROF tree3 self 0.014 incl 0.015 n 0.3  RBX Worker B|perfdata_v2
+PROF tree3 self 0.014 incl 0.014 n 10.0  RBX Worker G|Sched
+PROF tree3 self 0.013 incl 0.013 n 0.3  RBX Main|fast cluster UV density
+PROF tree3 self 0.013 incl 0.589 n 1.0  RBX Main|PrepareStandalone
+PROF tree3 self 0.013 incl 0.013 n 28.2  RBX Worker E|$newindex
+PROF tree3 self 0.013 incl 0.175 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF tree3 self 0.013 incl 0.013 n 7.3  RBX Worker E|Spawn (FG)
+PROF tree3 self 0.013 incl 0.013 n 10.0  RBX Main|Script_ParticleEditor
+PROF tree3 self 0.013 incl 0.013 n 0.4  RBX Worker B|HumanoidParallelManager::stepAll::syncQueue
+PROF tree3 self 0.013 incl 0.013 n 17.6  RBX Worker B|Script_RobloxReactProfiling
+PROF tree3 self 0.012 incl 0.209 n 11.4  RBX Worker F|Thread (FG)
+PROF tree3 self 0.012 incl 0.012 n 1.6  RBX Worker C|lightingUpdateChunkSkylight
+PROF tree3 self 0.012 incl 0.672 n 27.4  RBX Worker D|TS::JobStep
+PROF tree3 self 0.012 incl 0.012 n 0.3  RBX Worker B|CPUFreq
+PROF tree3 self 0.012 incl 0.065 n 0.7  RBX Worker D|Script_Network
+PROF tree3 self 0.012 incl 0.012 n 0.9  RBX Worker C|Net PacketReceive
+PROF tree3 self 0.012 incl 0.012 n 51.6  RBX Worker B|$index
+PROF tree3 self 0.012 incl 0.012 n 0.1  RBX Worker F|updateBones
+PROF tree3 self 0.011 incl 0.011 n 0.6  RBX Worker D|LightGridCPU::updateChunkOccupancy
+PROF tree3 self 0.011 incl 0.079 n 1.1  RBX Worker A|Sound
+PROF tree3 self 0.011 incl 0.011 n 0.4  RBX Worker A|RunService.PreSimulation
+PROF tree3 self 0.011 incl 0.079 n 4.3  RBX Main|renderShadowQueue
+PROF tree3 self 0.011 incl 0.015 n 0.0  RBX Worker I|EnemiesRender
+PROF tree3 self 0.011 incl 0.012 n 3.9  RBX Worker C|$namecall
+PROF tree3 self 0.011 incl 0.011 n 0.7  RBX Worker C|Script_AbilityService
+PROF tree3 self 0.011 incl 0.011 n 0.3  RBX Main|Rebuild Z-order list
+PROF tree3 self 0.011 incl 0.031 n 2.1  RBX Worker A|Write Marshalled
+PROF tree3 self 0.011 incl 0.011 n 0.0  RBX Worker J|EnemiesUpdate
+PROF tree3 self 0.011 incl 0.011 n 0.6  RBX Worker B|Data Senders
+PROF tree3 self 0.011 incl 0.085 n 3.0  RBX Worker B|Thread (BG)
+PROF tree3 self 0.011 incl 0.011 n 6.0  RBX Main|acquireFramebuffer
+PROF tree3 self 0.011 incl 0.011 n 0.3  RBX Worker D|lightingUpdateChunkLocal
+PROF tree3 self 0.011 incl 0.012 n 0.7  RBX Worker C|Script_EventsService
+PROF tree3 self 0.011 incl 0.011 n 7.3  RBX Worker H|Sched
+PROF tree3 self 0.011 incl 0.040 n 0.8  RBX Worker C|ECS LOOP
+PROF tree3 self 0.010 incl 3.848 n 1.0  RBX Main|PrepareBound
+PROF tree3 self 0.010 incl 0.012 n 1.0  RBX Main|Script_SettingsHub
+PROF tree3 self 0.010 incl 0.010 n 0.0  RBX Worker D|EnemiesUpdate
+PROF tree3 self 0.010 incl 0.034 n 1.4  RBX Worker A|heartbeatInternal
+PROF tree3 self 0.010 incl 0.091 n 0.8  RBX Worker E|deferredThreads
+PROF tree3 self 0.010 incl 0.010 n 0.4  RBX Worker B|LightGridCPU::updateChunkOccupancy
+PROF tree3 self 0.010 incl 0.010 n 0.8  RBX Worker C|notifyVisuallyMovingPrimitives
+PROF tree3 self 0.010 incl 0.010 n 0.1  RBX Worker G|updateBones
+PROF tree3 self 0.010 incl 0.010 n 0.8  RBX Worker A|Replicator GC Job
+PROF tree3 self 0.010 incl 0.018 n 0.9  RBX Worker C|AnimatorParallelManager::stepAll
+PROF tree3 self 0.009 incl 0.011 n 2.3  RBX Main|Script_CoreScripts/ExperienceChatMain
+PROF tree3 self 0.009 incl 0.009 n 0.7  RBX Worker A|Net PacketReceive
+PROF tree3 self 0.009 incl 0.484 n 1.0  RBX Main|RenderView
+PROF tree3 self 0.009 incl 0.035 n 0.6  RBX Worker H|Script_Client
+PROF tree3 self 0.009 incl 0.009 n 5.2  RBX Worker F|Spawn (FG)
+PROF tree3 self 0.009 incl 0.009 n 2.0  RBX Main|verticalBlur
+PROF tree3 self 0.009 incl 0.035 n 0.6  RBX Worker P|Script_Client
+PROF tree3 self 0.009 incl 0.009 n 5.9  RBX Worker I|Sched
+PROF tree3 self 0.009 incl 0.009 n 10.6  RBX Worker D|Yield (BG)
+PROF tree3 self 0.009 incl 0.009 n 3.5  RBX Main|TS::Reschedule
+PROF tree3 self 0.009 incl 0.034 n 0.8  RBX Worker G|Script_Client
+PROF tree3 self 0.009 incl 0.009 n 0.5  RBX Worker B|Net PacketReceive
+PROF tree3 self 0.009 incl 0.025 n 2.0  RBX Worker A|Thread (BG)
+PROF tree3 self 0.008 incl 0.113 n 1.0  RBX Main|UITextureRenderer::compositeUITextures
+PROF tree3 self 0.008 incl 0.008 n 2.0  RBX Main|makeCommandBuffer
+PROF tree3 self 0.008 incl 0.015 n 1.0  RBX Main|Script_ControlModule
+PROF tree3 self 0.008 incl 0.008 n 0.6  RBX Worker E|LightGridCPU::updateChunkOccupancy
+PROF tree3 self 0.008 incl 0.008 n 0.9  RBX Worker D|HumanoidParallelManager::stepAll::syncQueue
+PROF tree3 self 0.008 incl 0.008 n 0.8  RBX Worker C|ping
+PROF tree3 self 0.008 incl 0.008 n 0.3  RBX Worker B|sessionTracking_v2
+PROF tree3 self 0.008 incl 0.009 n 1.0  RBX Main|ParticleLighting
+PROF tree3 self 0.008 incl 0.010 n 1.0  RBX Main|CopyTexture::Skylight
+PROF tree3 self 0.008 incl 0.008 n 1.0  RBX Main|releaseResources
+PROF tree3 self 0.008 incl 0.008 n 12.6  RBX Worker A|Close (FG)
+PROF tree3 self 0.008 incl 0.010 n 0.0  RBX Worker J|EnemiesRender
+PROF tree3 self 0.008 incl 0.008 n 2.0  RBX Worker E|Apply Joint Transforms
+PROF tree3 self 0.008 incl 0.008 n 0.2  RBX Worker D|notifyVisuallyMovingPrimitives
+PROF tree3 self 0.008 incl 0.008 n 0.2  RBX Worker F|lightingUpdateChunkGlobal
+PROF tree3 self 0.008 incl 0.008 n 1.0  RBX Main|DownSample
+PROF tree3 self 0.008 incl 0.008 n 1.0  RBX Main|cullLights
+PROF tree3 self 0.008 incl 0.008 n 20.2  RBX Worker P|$newindex
+PROF tree3 self 0.008 incl 0.009 n 0.2  RBX Worker D|RunService.Heartbeat
+PROF tree3 self 0.008 incl 0.008 n 22.1  RBX Worker A|Yield (FG)
+PROF tree3 self 0.008 incl 0.008 n 0.6  RBX Worker D|update3dListenerAttributes
+PROF tree3 self 0.007 incl 0.007 n 1.0  RBX Main|AdvSky
+PROF tree3 self 0.007 incl 0.111 n 1.0  RBX Main|ShadowObjectDirectional
+PROF tree3 self 0.007 incl 0.060 n 0.8  RBX Worker B|Sound
+PROF tree3 self 0.007 incl 0.009 n 0.0  RBX Worker M|EnemiesRender
+PROF tree3 self 0.007 incl 0.007 n 35.2  RBX Worker D|$index
+PROF tree3 self 0.007 incl 0.007 n 20.3  RBX Worker H|$newindex
+PROF tree3 self 0.007 incl 0.007 n 4.7  RBX Worker J|Sched
+PROF tree3 self 0.007 incl 0.007 n 19.5  RBX Worker G|$newindex
+PROF tree3 self 0.007 incl 0.007 n 0.6  RBX Worker A|RaycastBroadphase
+PROF tree3 self 0.007 incl 0.007 n 22.3  RBX Worker B|Yield (FG)
+PROF tree3 self 0.007 incl 0.007 n 0.2  RBX Worker E|updateFmod
+PROF tree3 self 0.007 incl 0.053 n 9.8  RBX Worker B|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF tree3 self 0.007 incl 0.008 n 0.8  RBX Main|CopyTexture::LightMap
+PROF tree3 self 0.007 incl 0.007 n 0.7  RBX Worker C|Script_EnemiesService
+PROF tree3 self 0.007 incl 0.007 n 0.6  RBX Worker B|Replicator GC Job
+PROF tree3 self 0.007 incl 0.007 n 0.6  RBX Worker F|LightGridCPU::updateChunkOccupancy
+PROF tree3 self 0.007 incl 0.007 n 3.6  RBX Worker G|Spawn (FG)
+PROF tree3 self 0.007 incl 0.044 n 9.4  RBX Worker C|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF tree3 self 0.007 incl 0.152 n 1.4  RBX Worker B|VisibleQuery
+PROF tree3 self 0.007 incl 0.007 n 18.6  RBX Worker D|Yield (FG)
+PROF tree3 self 0.007 incl 0.007 n 0.7  RBX Worker A|Accumulate
+PROF tree3 self 0.007 incl 0.023 n 0.9  RBX Worker B|heartbeatInternal
+PROF tree3 self 0.007 incl 0.250 n 3.8  RBX Worker C|Simulation
+PROF tree3 self 0.007 incl 0.007 n 0.8  RBX Worker B|stepInstances
+PROF tree3 self 0.007 incl 0.018 n 1.0  RBX Worker C|heartbeatInternal
+PROF tree3 self 0.007 incl 2.108 n 2.0  RBX Main|PreRender
+PROF tree3 self 0.007 incl 0.007 n 1.0  RBX Main|updateControllers
+PROF tree3 self 0.007 incl 1.247 n 7.6  RBX Worker A|TS::ArbiterStep
+PROF tree3 self 0.007 incl 0.007 n 1.0  RBX Main|LightGridCPU::updatePrepare
+PROF tree3 incl 7.239 self 0.023 n 1.6  RBX Main|$Event
+PROF tree3 incl 3.848 self 0.010 n 1.0  RBX Main|PrepareBound
+PROF tree3 incl 2.476 self 0.029 n 1.0  RBX Main|Perform
+PROF tree3 incl 2.108 self 0.007 n 2.0  RBX Main|PreRender
+PROF tree3 incl 1.765 self 0.381 n 1.0  RBX Main|Prepare
+PROF tree3 incl 1.666 self 0.043 n 25.4  RBX Worker A|Thread (FG)
+PROF tree3 incl 1.487 self 0.061 n 4.0  RBX Main|deferredThreads
+PROF tree3 incl 1.387 self 0.035 n 55.9  RBX Worker A|TS::JobStep
+PROF tree3 incl 1.370 self 0.039 n 6.0  RBX Main|Scene
+PROF tree3 incl 1.247 self 0.007 n 7.6  RBX Worker A|TS::ArbiterStep
+PROF tree3 incl 1.200 self 0.047 n 24.6  RBX Worker B|Thread (FG)
+PROF tree3 incl 1.087 self 0.653 n 59.8  RBX Main|Script_Client
+PROF tree3 incl 1.046 self 0.049 n 21.2  RBX Worker C|Thread (FG)
+PROF tree3 incl 0.922 self 0.028 n 55.1  RBX Worker B|TS::JobStep
+PROF tree3 incl 0.854 self 0.019 n 42.9  RBX Worker C|TS::JobStep
+PROF tree3 incl 0.814 self 0.052 n 21.1  RBX Worker D|Thread (FG)
+PROF tree3 incl 0.798 self 0.006 n 5.4  RBX Worker B|TS::ArbiterStep
+PROF tree3 incl 0.777 self 0.005 n 4.2  RBX Worker C|TS::ArbiterStep
+PROF tree3 incl 0.672 self 0.012 n 27.4  RBX Worker D|TS::JobStep
+PROF tree3 incl 0.652 self 0.000 n 1.0  RBX Main|Pass2d
+PROF tree3 incl 0.645 self 0.003 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF tree3 incl 0.623 self 0.003 n 5.2  RBX Worker D|TS::ArbiterStep
+PROF tree3 incl 0.621 self 0.533 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF tree3 incl 0.589 self 0.013 n 1.0  RBX Main|PrepareStandalone
+PROF tree3 incl 0.559 self 0.000 n 5.3  RBX Worker A|Simulation(Simulation;Game)
+PROF tree3 incl 0.559 self 0.003 n 5.3  RBX Worker A|Simulation
+PROF tree3 incl 0.538 self 0.469 n 5.0  RBX Main|Prepare2dWindow
+PROF tree3 incl 0.513 self 0.053 n 3.8  RBX Worker A|deferredThreads
+PROF tree3 incl 0.484 self 0.009 n 1.0  RBX Main|RenderView
+PROF tree3 incl 0.451 self 0.376 n 6.0  RBX Main|fillGuiVertices
+PROF tree3 incl 0.446 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF tree3 incl 0.427 self 0.038 n 16.7  RBX Worker E|Thread (FG)
+PROF tree3 incl 0.425 self 0.001 n 0.6  RBX Worker A|gameStepped
+PROF tree3 incl 0.379 self 0.192 n 4.1  RBX Main|Layout
+PROF tree3 incl 0.371 self 0.046 n 5.3  RBX Worker C|deferredThreads
+PROF tree3 incl 0.363 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF tree3 incl 0.358 self 0.090 n 7.1  RBX Worker A|Script_Client
+PROF tree3 incl 0.333 self 0.000 n 4.3  RBX Worker B|Simulation(Simulation;Game)
+PROF tree3 incl 0.333 self 0.002 n 4.3  RBX Worker B|Simulation
+PROF tree3 incl 0.332 self 0.030 n 2.0  RBX Main|UpdateUILayouts
+PROF tree3 incl 0.328 self 0.003 n 1.0  RBX Main|updateInvalidatedFastClusters
+PROF tree3 incl 0.325 self 0.005 n 5.1  RBX Main|FastCluster::updateEntity
+PROF tree3 incl 0.324 self 0.004 n 12.5  RBX Worker E|TS::JobStep
+PROF tree3 incl 0.323 self 0.297 n 2.0  RBX Main|Script_UiClock
+PROF tree3 incl 0.317 self 0.001 n 1.1  RBX Worker C|Heartbeat(Heartbeat;Game)
+PROF tree3 incl 0.316 self 0.002 n 1.1  RBX Worker C|Heartbeat
+PROF tree3 incl 0.315 self 0.054 n 1.0  RBX Main|Present
+PROF tree3 incl 0.311 self 0.038 n 2.8  RBX Worker B|deferredThreads
+PROF tree3 incl 0.300 self 0.199 n 0.3  RBX Main|FastCluster::updateGeometry
+PROF tree3 incl 0.300 self 0.000 n 4.0  RBX Worker D|Simulation(Simulation;Game)
+PROF tree3 incl 0.299 self 0.001 n 4.0  RBX Worker D|Simulation
+PROF tree3 incl 0.288 self 0.285 n 287.9  RBX Main|$newindex
+PROF tree3 incl 0.267 self 0.003 n 1.0  RBX Main|UpdateView
+PROF tree3 incl 0.260 self 0.001 n 1.4  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF tree3 incl 0.259 self 0.002 n 1.4  RBX Worker A|Heartbeat
+PROF tree3 incl 0.250 self 0.000 n 3.8  RBX Worker C|Simulation(Simulation;Game)
+PROF tree3 incl 0.250 self 0.023 n 1.0  RBX Main|DefaultPass
+PROF tree3 incl 0.250 self 0.007 n 3.8  RBX Worker C|Simulation
+PROF tree3 incl 0.247 self 0.004 n 1.0  RBX Main|drawFrustums
+PROF tree3 incl 0.240 self 0.002 n 1.4  RBX Worker D|gameStepped
+PROF tree3 incl 0.227 self 0.001 n 0.5  RBX Worker B|gameStepped
+PROF tree3 incl 0.217 self 0.001 n 2.5  RBX Worker E|TS::ArbiterStep
+PROF tree3 incl 0.214 self 0.003 n 8.2  RBX Worker D|process
+PROF tree3 incl 0.212 self 0.006 n 1.9  RBX Worker A|RenderJob(PostRender;Game)
+PROF tree3 incl 0.211 self 0.134 n 4.5  RBX Worker D|task()
+PROF tree3 incl 0.209 self 0.012 n 11.4  RBX Worker F|Thread (FG)
+PROF tree3 incl 0.203 self 0.160 n 0.3  RBX Worker A|EnemiesRender
+PROF tree3 incl 0.203 self 0.018 n 2.2  RBX Worker D|deferredThreads
+PROF tree3 incl 0.197 self 0.001 n 8.0  RBX Main|waitOnGpu
+PROF tree3 incl 0.184 self 0.184 n 1.0  RBX Main|queuePresent
+PROF tree3 incl 0.183 self 0.182 n 2.0  RBX Main|UI
+PROF tree3 incl 0.182 self 0.004 n 29.5  RBX Worker B|process
+PROF tree3 incl 0.181 self 0.045 n 4.0  RBX Worker B|Script_Client
+PROF tree3 incl 0.179 self 0.000 n 1.0  RBX Worker B|Heartbeat(Heartbeat;Game)
+PROF tree3 incl 0.179 self 0.002 n 7.2  RBX Worker F|TS::JobStep
+PROF tree3 incl 0.179 self 0.135 n 5.7  RBX Worker B|task()
+PROF tree3 incl 0.179 self 0.001 n 1.0  RBX Worker B|Heartbeat
+PROF tree3 incl 0.178 self 0.003 n 7.9  RBX Worker G|Thread (FG)
+PROF tree3 incl 0.175 self 0.013 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF tree3 incl 0.172 self 0.004 n 21.1  RBX Worker A|process
+PROF tree3 incl 0.168 self 0.139 n 5.8  RBX Worker A|task()
+PROF tree3 incl 0.165 self 0.002 n 4.8  RBX Worker G|TS::JobStep
+PROF tree3 incl 0.161 self 0.015 n 2.0  RBX Main|depthPass
+PROF tree3 incl 0.160 self 0.157 n 1.0  RBX Main|updateRenderQueue
+PROF tree3 incl 0.159 self 0.159 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF tree3 incl 0.158 self 0.000 n 1.4  RBX Worker B|CullJob
+PROF tree3 incl 0.154 self 0.000 n 2.0  RBX Worker D|waitUntilEmpty
+PROF tree3 incl 0.152 self 0.007 n 1.4  RBX Worker B|VisibleQuery
+PROF tree3 incl 0.150 self 0.000 n 1.1  RBX Worker A|CullJob
+PROF tree3 incl 0.146 self 0.005 n 1.1  RBX Worker A|VisibleQuery
+PROF tree3 incl 0.145 self 0.145 n 1.4  RBX Worker B|queryOcclusion
+PROF tree3 incl 0.144 self 0.063 n 267.2  RBX Main|$index
+PROF tree3 incl 0.140 self 0.140 n 1.1  RBX Worker A|queryOcclusion
+PROF tree3 incl 0.139 self 0.002 n 5.9  RBX Worker H|Thread (FG)
+PROF tree3 incl 0.137 self 0.003 n 10.7  RBX Worker C|process
+PROF tree3 incl 0.134 self 0.088 n 6.8  RBX Worker C|task()
+PROF tree3 incl 0.134 self 0.002 n 6.5  RBX Worker E|process
+PROF tree3 incl 0.132 self 0.110 n 3.6  RBX Worker E|task()
+PROF tree3 incl 0.129 self 0.001 n 3.3  RBX Worker H|TS::JobStep
+PROF tree3 incl 0.125 self 0.125 n 188.6  RBX Main|TextRender::render
+PROF tree3 incl 0.122 self 0.006 n 0.7  RBX Worker C|Script_EnemyMovementService
+PROF tree3 incl 0.122 self 0.122 n 5.0  RBX Main|Scene2D
+PROF tree3 incl 0.120 self 0.001 n 2.8  RBX Worker O|Thread (FG)
+PROF tree3 incl 0.120 self 0.006 n 1.6  RBX Worker C|Thread (BG)
+PROF tree3 incl 0.120 self 0.000 n 2.4  RBX Worker E|Simulation(Simulation;Game)
+PROF tree3 incl 0.120 self 0.000 n 2.0  RBX Main|waitUntilEmpty
+PROF tree3 incl 0.120 self 0.001 n 2.4  RBX Worker E|Simulation
+PROF tree3 incl 0.117 self 0.117 n 0.0  RBX Worker C|EnemiesUpdate
+PROF tree3 incl 0.114 self 0.002 n 4.6  RBX Worker F|process
+PROF tree3 incl 0.114 self 0.001 n 1.0  RBX Main|buildFrustums
+PROF tree3 incl 0.113 self 0.008 n 1.0  RBX Main|UITextureRenderer::compositeUITextures
+PROF tree3 incl 0.112 self 0.098 n 3.0  RBX Worker F|task()
+PROF tree3 incl 0.112 self 0.027 n 2.6  RBX Worker D|Script_Client
+PROF tree3 incl 0.111 self 0.007 n 1.0  RBX Main|ShadowObjectDirectional
+PROF tree3 incl 0.111 self 0.093 n 1.0  RBX Main|Id_Opaque
+PROF tree3 incl 0.110 self 0.001 n 4.9  RBX Worker I|Thread (FG)
+PROF tree3 incl 0.110 self 0.001 n 1.0  RBX Main|SceneUpdater::updateDynamicParts
+PROF tree3 incl 0.109 self 0.001 n 1.7  RBX Worker O|TS::JobStep
+PROF tree3 incl 0.109 self 0.002 n 0.9  RBX Worker C|gameStepped
+PROF tree3 incl 0.106 self 0.000 n 4.2  RBX Worker A|physicsSteppedTotal
+PROF tree3 incl 0.105 self 0.003 n 4.2  RBX Worker A|physicsStepped
+PROF tree3 incl 0.104 self 0.002 n 3.8  RBX Worker J|Thread (FG)
+PROF tree3 incl 0.100 self 0.001 n 1.0  RBX Main|Parallel FastClusters
+PROF tree3 incl 0.100 self 0.001 n 3.0  RBX Worker I|TS::JobStep
+PROF tree3 incl 0.100 self 0.078 n 0.2  RBX Worker B|EnemiesRender
+PROF tree3 incl 0.098 self 0.003 n 0.5  RBX Worker B|RenderJob(PostRender;Game)
+PROF tree3 incl 0.098 self 0.000 n 0.2  RBX Worker C|LightGridCPU::updateChunksAsyncTask
+PROF tree3 incl 0.097 self 0.005 n 0.2  RBX Worker C|updateLightingAsyncTask
+PROF tree3 incl 0.097 self 0.001 n 2.3  RBX Worker J|TS::JobStep
+PROF tree3 incl 0.095 self 0.095 n 3.0  RBX Main|Fill tiled casters
+PROF tree3 incl 0.094 self 0.065 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF tree3 incl 0.093 self 0.077 n 4.1  RBX Main|Layout Viewport
+PROF tree3 incl 0.092 self 0.000 n 1.4  RBX Worker D|stepAnimation
+PROF tree3 incl 0.092 self 0.004 n 1.4  RBX Worker D|AnimatorParallelManager::stepAll
+PROF tree3 incl 0.091 self 0.010 n 0.8  RBX Worker E|deferredThreads
+PROF tree3 incl 0.089 self 0.000 n 1.3  RBX Worker C|CullJob
+PROF tree3 incl 0.088 self 0.000 n 0.2  RBX Worker O|TS::ArbiterStep
+PROF tree3 incl 0.088 self 0.002 n 2.4  RBX Worker F|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.086 self 0.049 n 80.1  RBX Main|$namecall
+PROF tree3 incl 0.085 self 0.005 n 1.3  RBX Worker C|VisibleQuery
+PROF tree3 incl 0.085 self 0.011 n 3.0  RBX Worker B|Thread (BG)
+PROF tree3 incl 0.085 self 0.002 n 2.2  RBX Worker E|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.085 self 0.001 n 3.4  RBX Worker G|process
+PROF tree3 incl 0.085 self 0.000 n 0.2  RBX Worker O|Simulation(Simulation;Game)
+PROF tree3 incl 0.085 self 0.000 n 0.2  RBX Worker O|Simulation
+PROF tree3 incl 0.084 self 0.000 n 0.8  RBX Worker D|Sound(Default;Game)
+PROF tree3 incl 0.084 self 0.015 n 0.8  RBX Worker D|Sound
+PROF tree3 incl 0.084 self 0.000 n 3.4  RBX Worker B|physicsSteppedTotal
+PROF tree3 incl 0.084 self 0.002 n 3.4  RBX Worker B|physicsStepped
+PROF tree3 incl 0.083 self 0.083 n 2.2  RBX Worker G|task()
+PROF tree3 incl 0.083 self 0.083 n 266.7  RBX Main|Process GuiEffect
+PROF tree3 incl 0.083 self 0.000 n 0.1  RBX Worker O|gameStepped
+PROF tree3 incl 0.083 self 0.002 n 2.4  RBX Worker G|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.082 self 0.000 n 1.2  RBX Worker D|LuaGc(Default;Game)
+PROF tree3 incl 0.082 self 0.000 n 3.6  RBX Worker C|physicsSteppedTotal
+PROF tree3 incl 0.082 self 0.000 n 0.7  RBX Worker G|TS::ArbiterStep
+PROF tree3 incl 0.081 self 0.006 n 3.6  RBX Worker C|physicsStepped
+PROF tree3 incl 0.081 self 0.002 n 3.5  RBX Worker A|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.081 self 0.081 n 0.8  RBX Worker D|GC
+PROF tree3 incl 0.080 self 0.080 n 1.3  RBX Worker C|queryOcclusion
+PROF tree3 incl 0.080 self 0.000 n 1.1  RBX Worker A|Sound(Default;Game)
+PROF tree3 incl 0.080 self 0.001 n 1.0  RBX Main|Pass3dAdorn
+PROF tree3 incl 0.079 self 0.011 n 4.3  RBX Main|renderShadowQueue
+PROF tree3 incl 0.079 self 0.011 n 1.1  RBX Worker A|Sound
+PROF tree3 incl 0.079 self 0.021 n 1.9  RBX Worker C|Script_Client
+PROF tree3 incl 0.079 self 0.002 n 3.4  RBX Worker K|Thread (FG)
+PROF tree3 incl 0.078 self 0.002 n 4.2  RBX Worker B|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.078 self 0.078 n 210.0  RBX Worker A|$newindex
+PROF tree3 incl 0.076 self 0.028 n 1.0  RBX Main|Script_CameraModule
+PROF tree3 incl 0.075 self 0.003 n 2.0  RBX Main|process
+PROF tree3 incl 0.075 self 0.002 n 2.4  RBX Worker H|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.075 self 0.000 n 0.3  RBX Worker E|gameStepped
+PROF tree3 incl 0.075 self 0.000 n 0.9  RBX Worker C|Sound(Default;Game)
+PROF tree3 incl 0.075 self 0.046 n 9.9  RBX Worker A|Script_SchedulerHostConfig.default
+PROF tree3 incl 0.074 self 0.001 n 0.1  RBX Worker O|deferredThreads
+PROF tree3 incl 0.074 self 0.003 n 0.9  RBX Worker C|Sound
+PROF tree3 incl 0.074 self 0.000 n 1.5  RBX Worker F|TS::ArbiterStep
+PROF tree3 incl 0.074 self 0.001 n 2.6  RBX Worker H|process
+PROF tree3 incl 0.073 self 0.060 n 0.3  RBX Main|upload
+PROF tree3 incl 0.073 self 0.073 n 1.6  RBX Worker H|task()
+PROF tree3 incl 0.073 self 0.015 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF tree3 incl 0.073 self 0.019 n 1.2  RBX Worker O|Script_Client
+PROF tree3 incl 0.072 self 0.072 n 0.7  RBX Worker A|MpDataUpdate
+PROF tree3 incl 0.072 self 0.072 n 15.5  RBX Main|task()
+PROF tree3 incl 0.071 self 0.000 n 1.0  RBX Main|RenderWorkspaceAdorns
+PROF tree3 incl 0.071 self 0.001 n 3.2  RBX Worker L|Thread (FG)
+PROF tree3 incl 0.071 self 0.001 n 2.1  RBX Worker K|TS::JobStep
+PROF tree3 incl 0.070 self 0.070 n 29.3  RBX Main|uploadBufferData
+PROF tree3 incl 0.069 self 0.003 n 3.2  RBX Worker M|Thread (FG)
+PROF tree3 incl 0.068 self 0.001 n 2.6  RBX Worker P|Thread (FG)
+PROF tree3 incl 0.067 self 0.005 n 31.1  RBX Main|Text Shaping+Layout
+PROF tree3 incl 0.065 self 0.001 n 2.0  RBX Worker L|TS::JobStep
+PROF tree3 incl 0.065 self 0.003 n 2.6  RBX Worker I|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.065 self 0.012 n 0.7  RBX Worker D|Script_Network
+PROF tree3 incl 0.065 self 0.065 n 1.0  RBX Main|StandardAdorns
+PROF tree3 incl 0.064 self 0.048 n 0.9  RBX Worker C|updateFmod
+PROF tree3 incl 0.063 self 0.001 n 1.5  RBX Worker P|TS::JobStep
+PROF tree3 incl 0.063 self 0.001 n 2.4  RBX Worker I|process
+PROF tree3 incl 0.062 self 0.025 n 4.3  RBX Main|ShadowMap::Id_Opaque
+PROF tree3 incl 0.062 self 0.060 n 1.1  RBX Worker A|updateFmod
+PROF tree3 incl 0.062 self 0.048 n 0.1  RBX Worker D|EnemiesRender
+PROF tree3 incl 0.062 self 0.004 n 1.1  RBX Worker D|Thread (BG)
+PROF tree3 incl 0.062 self 0.061 n 1.4  RBX Worker I|task()
+PROF tree3 incl 0.061 self 0.048 n 1.3  RBX Worker A|RunService.Heartbeat
+PROF tree3 incl 0.061 self 0.000 n 0.2  RBX Worker D|Heartbeat(Heartbeat;Game)
+PROF tree3 incl 0.061 self 0.000 n 0.2  RBX Worker D|Heartbeat
+PROF tree3 incl 0.061 self 0.005 n 6.9  RBX Worker A|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF tree3 incl 0.061 self 0.053 n 1.0  RBX Main|RenderingEngine::dispatchOffscreen
+PROF tree3 incl 0.060 self 0.000 n 0.8  RBX Worker B|Sound(Default;Game)
+PROF tree3 incl 0.060 self 0.000 n 0.7  RBX Worker G|Simulation(Simulation;Game)
+PROF tree3 incl 0.060 self 0.000 n 0.7  RBX Worker G|Simulation
+PROF tree3 incl 0.060 self 0.007 n 0.8  RBX Worker B|Sound
+PROF tree3 incl 0.059 self 0.003 n 0.3  RBX Worker B|LightGridCPU::updateChunksAsyncTask
+PROF tree3 incl 0.058 self 0.002 n 2.5  RBX Worker J|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.058 self 0.022 n 31.1  RBX Main|Typesetter::shape
+PROF tree3 incl 0.057 self 0.001 n 1.8  RBX Worker M|TS::JobStep
+PROF tree3 incl 0.056 self 0.001 n 1.8  RBX Worker J|process
+PROF tree3 incl 0.056 self 0.056 n 1.0  RBX Main|FrameCheck
+PROF tree3 incl 0.056 self 0.055 n 1.2  RBX Worker J|task()
+PROF tree3 incl 0.056 self 0.003 n 0.1  RBX Worker B|updateLightingAsyncTask
+PROF tree3 incl 0.055 self 0.055 n 1.3  RBX Worker A|updateBones
+PROF tree3 incl 0.055 self 0.000 n 0.4  RBX Worker H|TS::ArbiterStep
+PROF tree3 incl 0.054 self 0.054 n 4.0  RBX Main|VisibleQuery
+PROF tree3 incl 0.053 self 0.053 n 0.3 FMOD mixer thread|FMOD::Output::mix
+PROF tree3 incl 0.053 self 0.053 n 1.5  RBX Worker C|lightingUpdateChunkGlobal
+PROF tree3 incl 0.053 self 0.007 n 9.8  RBX Worker B|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF tree3 incl 0.053 self 0.051 n 1.0  RBX Main|Id_Transparent
+PROF tree3 incl 0.051 self 0.002 n 2.9  RBX Worker N|Thread (FG)
+PROF tree3 incl 0.051 self 0.002 n 1.6  RBX Worker C|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.051 self 0.014 n 1.3  RBX Worker E|Script_Client
+PROF tree3 incl 0.051 self 0.051 n 5.0  RBX Main|updateFrustumRenderQueue
+PROF tree3 incl 0.050 self 0.050 n 12.7 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF tree3 incl 0.050 self 0.003 n 0.9  RBX Worker C|RunService.PostSimulation
+PROF tree3 incl 0.050 self 0.002 n 2.5  RBX Worker K|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.049 self 0.000 n 0.9  RBX Worker D|CullJob
+PROF tree3 incl 0.048 self 0.001 n 0.9  RBX Worker D|VisibleQuery
+PROF tree3 incl 0.047 self 0.001 n 1.7  RBX Worker K|process
+PROF tree3 incl 0.047 self 0.047 n 0.7 HttpClient|WsClient::workerThreadProcess
+PROF tree3 incl 0.047 self 0.000 n 2.6  RBX Worker D|physicsSteppedTotal
+PROF tree3 incl 0.047 self 0.046 n 1.2  RBX Worker K|task()
+PROF tree3 incl 0.047 self 0.001 n 2.6  RBX Worker D|physicsStepped
+PROF tree3 incl 0.046 self 0.046 n 0.9  RBX Worker D|queryOcclusion
+PROF tree3 incl 0.046 self 0.046 n 4.1  RBX Main|Post-Layout Event Dispatch
+PROF tree3 incl 0.046 self 0.000 n 0.4  RBX Worker H|Simulation(Simulation;Game)
+PROF tree3 incl 0.046 self 0.000 n 0.4  RBX Worker H|Simulation
+PROF tree3 incl 0.045 self 0.000 n 0.1  RBX Worker P|TS::ArbiterStep
+PROF tree3 incl 0.045 self 0.000 n 1.4  RBX Worker F|Simulation(Simulation;Game)
+PROF tree3 incl 0.045 self 0.000 n 1.4  RBX Worker F|Simulation
+PROF tree3 incl 0.045 self 0.001 n 2.1  RBX Worker N|TS::JobStep
+PROF tree3 incl 0.045 self 0.045 n 0.9  RBX Worker B|updateBones
+PROF tree3 incl 0.045 self 0.004 n 0.2  RBX Worker G|deferredThreads
+PROF tree3 incl 0.044 self 0.044 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF tree3 incl 0.044 self 0.007 n 9.4  RBX Worker C|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF tree3 incl 0.044 self 0.000 n 2.6  RBX Worker B|waitUntilEmpty
+PROF tree3 incl 0.044 self 0.044 n 1.2  RBX Main|sleep
+PROF tree3 incl 0.044 self 0.000 n 0.9  RBX Worker C|Allocate Bandwidth and Run Senders(Network_MegaOutgoing;Game)
+PROF tree3 incl 0.044 self 0.000 n 0.1  RBX Worker D|LightGridCPU::updateChunksAsyncTask
+PROF tree3 incl 0.043 self 0.002 n 7.0  RBX Worker A|TS::Reschedule
+PROF tree3 incl 0.043 self 0.002 n 0.1  RBX Worker D|updateLightingAsyncTask
+PROF tree3 incl 0.043 self 0.003 n 0.9  RBX Worker C|Allocate Bandwidth and Run Senders
+PROF tree3 incl 0.043 self 0.043 n 105.0  RBX Worker B|$newindex
+PROF tree3 incl 0.043 self 0.002 n 2.4  RBX Worker L|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.043 self 0.034 n 1.0  RBX Main|updateParticles
+PROF tree3 incl 0.043 self 0.040 n 0.8  RBX Worker B|updateFmod
+PROF tree3 incl 0.043 self 0.033 n 0.1  RBX Worker C|EnemiesRender
+PROF tree3 incl 0.042 self 0.000 n 0.1  RBX Worker P|Simulation(Simulation;Game)
+PROF tree3 incl 0.042 self 0.000 n 0.1  RBX Worker P|Simulation
+PROF tree3 incl 0.041 self 0.041 n 1.0  RBX Main|UITextureRenderer::renderJob
+PROF tree3 incl 0.041 self 0.004 n 1.3  RBX Worker A|delayedThreads
+PROF tree3 incl 0.041 self 0.000 n 0.5  RBX Worker E|CullJob
+PROF tree3 incl 0.041 self 0.000 n 0.5  RBX Worker E|VisibleQuery
+PROF tree3 incl 0.041 self 0.004 n 1.1  RBX Worker E|Thread (BG)
+PROF tree3 incl 0.041 self 0.001 n 0.8  RBX Worker C|Script_server
+PROF tree3 incl 0.041 self 0.041 n 0.5  RBX Worker E|queryOcclusion
+PROF tree3 incl 0.041 self 0.001 n 1.6  RBX Worker L|process
+PROF tree3 incl 0.040 self 0.000 n 0.2  RBX Worker J|TS::ArbiterStep
+PROF tree3 incl 0.040 self 0.000 n 4.6  RBX Worker C|waitUntilEmpty
+PROF tree3 incl 0.040 self 0.032 n 0.1  RBX Worker O|EnemiesRender
+PROF tree3 incl 0.040 self 0.000 n 0.0  RBX Worker P|gameStepped
+PROF tree3 incl 0.040 self 0.040 n 1.2  RBX Worker L|task()
+PROF tree3 incl 0.040 self 0.011 n 0.8  RBX Worker C|ECS LOOP
+PROF tree3 incl 0.040 self 0.000 n 0.0  RBX Worker H|gameStepped
+PROF tree3 incl 0.039 self 0.031 n 0.9  RBX Worker B|RunService.Heartbeat
+PROF tree3 incl 0.038 self 0.000 n 0.0  RBX Worker G|gameStepped
+PROF tree3 incl 0.038 self 0.000 n 0.5  RBX Worker A|stepAnimation
+PROF tree3 incl 0.038 self 0.002 n 0.5  RBX Worker A|AnimatorParallelManager::stepAll
+PROF tree3 incl 0.038 self 0.000 n 0.2  RBX Worker I|TS::ArbiterStep
+PROF tree3 incl 0.038 self 0.001 n 0.1  RBX Worker H|deferredThreads
+PROF tree3 incl 0.037 self 0.037 n 32.8  RBX Worker A|Sched
+PROF tree3 incl 0.037 self 0.037 n 3.7  RBX Worker A|Apply Joint Transforms
+PROF tree3 incl 0.037 self 0.037 n 1.0  RBX Main|updatePlaneEffect
+PROF tree3 incl 0.037 self 0.037 n 0.7  RBX Worker A|ThreadLoop
+PROF tree3 incl 0.037 self 0.002 n 2.4  RBX Worker M|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF tree3 incl 0.037 self 0.037 n 0.7  RBX Worker B|GC
+PROF tree3 incl 0.037 self 0.036 n 5.4  RBX Main|RaycastBroadphase
+PROF tree3 incl 0.036 self 0.000 n 0.2  RBX Worker E|Heartbeat(Heartbeat;Game)
+PROF tree3 incl 0.036 self 0.001 n 0.1  RBX Worker P|deferredThreads
+PROF tree3 incl 0.036 self 0.026 n 2.0  RBX Main|ProcessInput
+PROF tree3 incl 0.036 self 0.001 n 0.2  RBX Worker E|Heartbeat
+PROF tree3 incl 0.036 self 0.000 n 2.2  RBX Worker E|physicsSteppedTotal
+PROF tree3 edge 3.831  RBX Main|$Event > PrepareBound
+PROF tree3 edge 2.465  RBX Main|$Event > Perform
+PROF tree3 edge 2.070  RBX Main|PrepareBound > PreRender
+PROF tree3 edge 1.765  RBX Main|PrepareBound > Prepare
+PROF tree3 edge 1.487  RBX Main|PreRender > deferredThreads
+PROF tree3 edge 1.370  RBX Main|Perform > Scene
+PROF tree3 edge 1.071  RBX Main|deferredThreads > Script_Client
+PROF tree3 edge 0.652  RBX Main|Prepare > Pass2d
+PROF tree3 edge 0.645  RBX Main|Prepare > SceneUpdater::UpdatePrepare
+PROF tree3 edge 0.621  RBX Main|Pass2d > Pass2d/PlayerGui
+PROF tree3 edge 0.586  RBX Main|$Event > PrepareStandalone
+PROF tree3 edge 0.538  RBX Main|PrepareStandalone > Prepare2dWindow
+PROF tree3 edge 0.484  RBX Main|Scene > RenderView
+PROF tree3 edge 0.451  RBX Main|Perform > fillGuiVertices
+PROF tree3 edge 0.446  RBX Main|Scene > SceneUpdater::computeLightingPerform
+PROF tree3 edge 0.358  RBX Worker A|deferredThreads > Script_Client
+PROF tree3 edge 0.332  RBX Main|PreRender > UpdateUILayouts
+PROF tree3 edge 0.328  RBX Main|SceneUpdater::UpdatePrepare > updateInvalidatedFastClusters
+PROF tree3 edge 0.323  RBX Main|deferredThreads > Script_UiClock
+PROF tree3 edge 0.315  RBX Main|Perform > Present
+PROF tree3 edge 0.310  RBX Main|$Event > WaitForLock
+PROF tree3 edge 0.298  RBX Main|UpdateUILayouts > Layout
+PROF tree3 edge 0.267  RBX Main|Scene > UpdateView
+PROF tree3 edge 0.250  RBX Main|RenderView > DefaultPass
+PROF tree3 edge 0.185  RBX Main|Present > waitOnGpu
+PROF tree3 edge 0.183  RBX Main|RenderView > UI
+PROF tree3 edge 0.181  RBX Worker B|deferredThreads > Script_Client
+PROF tree3 edge 0.175  RBX Main|PreRender > fireBindToRenderStepCallbacks
+PROF tree3 edge 0.159  RBX Main|SceneUpdater::UpdatePrepare > SceneUpdater::updateInstancedClusters2
+PROF tree3 edge 0.122  RBX Worker C|deferredThreads > Script_EnemyMovementService
+PROF tree3 edge 0.122  RBX Main|Scene > Scene2D
+PROF tree3 edge 0.113  RBX Main|Perform > UITextureRenderer::compositeUITextures
+PROF tree3 edge 0.112  RBX Worker D|deferredThreads > Script_Client
+PROF tree3 edge 0.110  RBX Main|SceneUpdater::UpdatePrepare > SceneUpdater::updateDynamicParts
+PROF tree3 edge 0.094  RBX Main|Perform > SceneUpdater::performUpdateCoordinateFrame
+PROF tree3 edge 0.093  RBX Main|Layout > Layout Viewport
+PROF tree3 edge 0.080  RBX Main|Prepare > Pass3dAdorn
+PROF tree3 edge 0.079  RBX Worker C|deferredThreads > Script_Client
+PROF tree3 edge 0.073  RBX Worker O|deferredThreads > Script_Client
+PROF tree3 edge 0.056  RBX Main|Present > FrameCheck
+PROF tree3 edge 0.051  RBX Worker E|deferredThreads > Script_Client
+PROF tree3 edge 0.048  RBX Main|Layout > Text Shaping+Layout
+PROF tree3 edge 0.046  RBX Main|Layout > Post-Layout Event Dispatch
+PROF tree3 edge 0.044  RBX Main|Perform > TextureManager2::processPendingRequests
+PROF tree3 edge 0.041  RBX Worker C|deferredThreads > Script_server
+PROF tree3 edge 0.038  RBX Main|PrepareStandalone > PreRender
+PROF tree3 edge 0.036  RBX Main|PreRender > ProcessInput
+PROF tree3 edge 0.035  RBX Worker D|deferredThreads > Script_Network
+PROF tree3 edge 0.035  RBX Worker P|deferredThreads > Script_Client
+PROF tree3 edge 0.035  RBX Worker H|deferredThreads > Script_Client
+PROF tree3 edge 0.034  RBX Worker G|deferredThreads > Script_Client
+PROF tree3 edge 0.029  RBX Main|Perform > updateEffectBoundings
+PROF tree3 edge 0.026  RBX Main|PreRender > RenderSteppedInternal
+PROF tree3 edge 0.025  RBX Main|Pass2d > Pass2d/SoftwareCursor
+PROF tree3 edge 0.025  RBX Worker I|deferredThreads > Script_Client
+PROF tree3 edge 0.025  RBX Main|SceneUpdater::UpdatePrepare > updateInvalidParts
+PROF tree3 edge 0.023  RBX Worker A|deferredThreads > Script_EnemyMovementService
+PROF tree3 edge 0.023  RBX Main|$Event > UI Task Run
+PROF tree3 edge 0.022  RBX Main|PreRender > RunService.PreRender
+PROF tree3 edge 0.022  RBX Worker B|deferredThreads > Script_EnemyMovementService
+PROF tree3 edge 0.019  RBX Worker J|deferredThreads > Script_Client
+PROF tree3 edge 0.019  RBX Main|PreRender > RunService.RenderStepped
+PROF tree3 edge 0.019  RBX Worker A|deferredThreads > Script_server
+PROF tree3 edge 0.018  RBX Worker B|deferredThreads > Script_Network
+PROF tree3 edge 0.017  RBX Worker M|deferredThreads > Script_Client
+PROF tree3 edge 0.016  RBX Main|RenderView > renderHighlightIdPass
+PROF tree3 edge 0.015  RBX Worker B|deferredThreads > Script_server
+PROF tree3 edge 0.013  RBX Worker E|deferredThreads > Script_Network
+PROF tree3 edge 0.013  RBX Main|deferredThreads > Script_ParticleEditor
+PROF tree3 edge 0.013  RBX Worker K|deferredThreads > Script_Client
+PROF tree3 edge 0.012  RBX Worker F|deferredThreads > Script_Client
+PROF tree3 edge 0.012  RBX Worker L|deferredThreads > Script_Client
+PROF tree3 edge 0.012  RBX Worker C|deferredThreads > Script_EventsService
+PROF tree3 edge 0.012  RBX Worker J|deferredThreads > Script_EnemyMovementService
+PROF tree3 edge 0.012  RBX Main|RenderView > Glow
+PROF tree3 edge 0.012  RBX Worker N|deferredThreads > Script_Client
+PROF tree3 edge 0.011  RBX Worker C|deferredThreads > Script_AbilityService
+PROF tree3 edge 0.011  RBX Worker A|deferredThreads > Script_RobloxReactProfiling
+PROF tree3 edge 0.011  RBX Worker D|deferredThreads > Script_EnemyMovementService
+PROF tree3 edge 0.010  RBX Worker A|deferredThreads > Script_Network
+PROF tree3 edge 0.009  RBX Main|Perform > updateTerrainPerform
+PROF tree3 edge 0.009  RBX Main|deferredThreads > Script_CoreScripts/ExperienceChatMain
+PROF tree3 edge 0.008  RBX Worker D|deferredThreads > Script_server
+PROF tree3 edge 0.008  RBX Main|SceneUpdater::UpdatePrepare > SceneUpdater::computeLightingPrepare
+PROF tree3 edge 0.008  RBX Main|Present > releaseResources
+PROF tree3 edge 0.007  RBX Worker C|deferredThreads > Script_EnemiesService
+PROF tree3 edge 0.007  RBX Main|Scene > waitOnGpu
+PROF tree3 edge 0.007  RBX Worker B|deferredThreads > Script_RobloxReactProfiling
+PROF tree3 edge 0.007  RBX Main|SceneUpdater::UpdatePrepare > updateTerrainPrepare
+PROF tree3 edge 0.006  RBX Worker E|deferredThreads > Script_server
+PROF tree3 edge 0.006  RBX Worker C|deferredThreads > Script_WeaponService
+PROF tree3 edge 0.005  RBX Worker A|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.005  RBX Main|Perform > makeCommandBuffer
+PROF tree3 edge 0.005  RBX Main|Pass2d > Pass2d/CoreGui
+PROF tree3 edge 0.005  RBX Worker C|deferredThreads > Script_RobloxReactProfiling
+PROF tree3 edge 0.005  RBX Main|RenderView > waitOnGpu
+PROF tree3 edge 0.004  RBX Main|Perform > updateParticleBoundings
+PROF tree3 edge 0.004  RBX Worker C|deferredThreads > Script_Network
+PROF tree3 edge 0.004  RBX Worker B|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.004  RBX Main|RenderView > ColorCorrection
+PROF tree3 edge 0.004  RBX Main|Present > CullableSceneUpdate
+PROF tree3 edge 0.004  RBX Main|Present > makeCommandBuffer
+PROF tree3 edge 0.004  RBX Main|deferredThreads > Script_PadMarker
+PROF tree3 edge 0.003  RBX Main|Perform > MeshManager::processPendingRequests
+PROF tree3 edge 0.003  RBX Main|Perform > MaterialGenerator::garbageCollectIncremental
+PROF tree3 edge 0.003  RBX Main|deferredThreads > Script_Unknown
+PROF tree3 edge 0.003  RBX Main|Present > resetCommandPool
+PROF tree3 edge 0.003  RBX Worker A|deferredThreads > Script_MainPluginScript
+PROF tree3 edge 0.003  RBX Main|RenderView > Clear
+PROF tree3 edge 0.003  RBX Worker D|deferredThreads > Script_CoreScripts/VoiceDefaultChannel
+PROF tree3 edge 0.003  RBX Worker G|deferredThreads > Script_server
+PROF tree3 edge 0.003  RBX Worker F|deferredThreads > Script_server
+PROF tree3 edge 0.003  RBX Main|Perform > SpawnCullJobs
+PROF tree3 edge 0.003  RBX Main|UpdateUILayouts > Text Shaping+Layout
+PROF tree3 edge 0.003  RBX Worker A|deferredThreads > Script_StarterScript
+PROF tree3 edge 0.002  RBX Worker C|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.002  RBX Worker A|deferredThreads > Script_loader
+PROF tree3 edge 0.002  RBX Main|Prepare > ProfilerAdorn
+PROF tree3 edge 0.002  RBX Worker C|deferredThreads > Script_CharacterService
+PROF tree3 edge 0.002  RBX Main|Scene > VertexStreamer::renderPrepare
+PROF tree3 edge 0.002  RBX Main|RenderView > MSAA
+PROF tree3 edge 0.002  RBX Main|PreRender > TweenService
+PROF tree3 edge 0.002  RBX Worker C|deferredThreads > Script_RoundService
+PROF tree3 edge 0.002  RBX Main|PrepareBound > TS::Reschedule
+PROF tree3 edge 0.002  RBX Main|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.002  RBX Worker B|deferredThreads > Script_StarterScript
+PROF tree3 edge 0.002  RBX Main|Scene > gatherLights
+PROF tree3 edge 0.002  RBX Main|SceneUpdater::UpdatePrepare > SlimController2::updatePrepare
+PROF tree3 edge 0.002  RBX Worker A|deferredThreads > Script_EventsService
+PROF tree3 edge 0.002  RBX Worker A|deferredThreads > Script_VFX_Designer
+PROF tree3 edge 0.002  RBX Worker C|deferredThreads > Script_UpgradesService
+PROF tree3 edge 0.002  RBX Worker A|deferredThreads > Script_CoreScripts/MainBotChatScript2
+PROF tree3 edge 0.002  RBX Worker A|deferredThreads > Script_lib
+PROF tree3 edge 0.002  RBX Worker C|deferredThreads > Script_Store
+PROF tree3 edge 0.002  RBX Main|Prepare > TextureCompositor::update
+PROF tree3 edge 0.002  RBX Worker A|deferredThreads > Script_AbilityService
+PROF tree3 edge 0.002  RBX Worker B|deferredThreads > Script_MainPluginScript
+PROF tree3 edge 0.002  RBX Worker A|deferredThreads > Script_Store
+PROF tree3 edge 0.002  RBX Worker B|deferredThreads > Script_lib
+PROF tree3 edge 0.002  RBX Main|Prepare > FrameRateManager::submitCurrentFrame
+PROF tree3 edge 0.002  RBX Worker B|deferredThreads > Script_CoreScripts/MainBotChatScript2
+PROF tree3 edge 0.002  RBX Worker C|deferredThreads > Script_GlobalCommandsService
+PROF tree3 edge 0.002  RBX Worker D|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.002  RBX Worker B|deferredThreads > Script_loader
+PROF tree3 edge 0.002  RBX Worker C|deferredThreads > Script_EquipmentTricksService
+PROF tree3 edge 0.002  RBX Worker C|deferredThreads > Script_BossService
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_AbilityService
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_EventsService
+PROF tree3 edge 0.001  RBX Worker A|deferredThreads > Script_Deprecated_main
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_ChestsService
+PROF tree3 edge 0.001  RBX Worker A|deferredThreads > Script_main
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_StarterScript
+PROF tree3 edge 0.001  RBX Main|PreRender > resumeParallelWaitingScripts
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_MatchService
+PROF tree3 edge 0.001  RBX Worker D|deferredThreads > Script_RobloxReactProfiling
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_ServerStarterScript
+PROF tree3 edge 0.001  RBX Worker A|deferredThreads > Script_CoreScripts/VoiceDefaultChannel
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_CoreScripts/VoiceDefaultChannel
+PROF tree3 edge 0.001  RBX Worker E|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_VFX_Designer
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_Store
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_IndexService
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_NavService
+PROF tree3 edge 0.001  RBX Worker D|deferredThreads > Script_LibMP
+PROF tree3 edge 0.001  RBX Main|Prepare > update GlyphRenderer list
+PROF tree3 edge 0.001  RBX Worker D|deferredThreads > Script_StarterScript
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_CoreScripts/MainBotChatScript2
+PROF tree3 edge 0.001  RBX Worker D|deferredThreads > Script_EventsService
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_lib
+PROF tree3 edge 0.001  RBX Main|Perform > SlimLoadBalancerCommonImpl::perform
+PROF tree3 edge 0.001  RBX Main|Scene > WorldSpaceStreamer::renderPrepare
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_asset
+PROF tree3 edge 0.001  RBX Worker A|deferredThreads > Script_WeaponService
+PROF tree3 edge 0.001  RBX Worker D|deferredThreads > Script_AbilityService
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_EnemyAttacksService
+PROF tree3 edge 0.001  RBX Worker E|deferredThreads > Script_StarterScript
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_Deprecated_main
+PROF tree3 edge 0.001  RBX Worker D|deferredThreads > Script_EnemiesService
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_main
+PROF tree3 edge 0.001  RBX Worker D|deferredThreads > Script_lib
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_QuestProgressService
+PROF tree3 edge 0.001  RBX Worker D|deferredThreads > Script_CoreScripts/MainBotChatScript2
+PROF tree3 edge 0.001  RBX Worker A|deferredThreads > Script_EnemiesService
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_NetworkMeta
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_WeaponService
+PROF tree3 edge 0.001  RBX Main|deferredThreads > Script_asset
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_asset
+PROF tree3 edge 0.001  RBX Worker G|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_TimeCore
+PROF tree3 edge 0.001  RBX Worker B|deferredThreads > Script_EnemiesService
+PROF tree3 edge 0.001  RBX Main|PrepareBound > updateVR
+PROF tree3 edge 0.001  RBX Worker E|deferredThreads > Script_RobloxReactProfiling
+PROF tree3 edge 0.001  RBX Worker E|deferredThreads > Script_CoreScripts/MainBotChatScript2
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_MutationService
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_DebuffsService
+PROF tree3 edge 0.001  RBX Main|Perform > TextureAtlas::upload
+PROF tree3 edge 0.001  RBX Main|Present > trimMemory
+PROF tree3 edge 0.001  RBX Worker F|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.001  RBX Worker E|deferredThreads > Script_EventsService
+PROF tree3 edge 0.001  RBX Worker E|deferredThreads > Script_lib
+PROF tree3 edge 0.001  RBX Worker G|deferredThreads > Script_EnemiesService
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_RelicsService
+PROF tree3 edge 0.001  RBX Worker H|deferredThreads > Script_server
+PROF tree3 edge 0.001  RBX Worker E|deferredThreads > Script_AbilityService
+PROF tree3 edge 0.001  RBX Main|UpdateUILayouts > Update Quadtree
+PROF tree3 edge 0.001  RBX Main|SceneUpdater::UpdatePrepare > SceneUpdater::processPendingParts
+PROF tree3 edge 0.001  RBX Main|Present > queryResults
+PROF tree3 edge 0.001  RBX Worker E|deferredThreads > Script_CoreScripts/VoiceDefaultChannel
+PROF tree3 edge 0.001  RBX Worker C|deferredThreads > Script_MainPluginScript
+PROF tree3 edge 0.000  RBX Worker C|deferredThreads > Script_CoreScripts/VoiceDefaultChannel
+PROF tree3 edge 0.000  RBX Worker D|deferredThreads > Script_WeaponService
+PROF tree3 edge 0.000  RBX Worker C|deferredThreads > Script_TimeService
+PROF tree3 edge 0.000  RBX Main|SceneUpdater::UpdatePrepare > SceneUpdater::processPendingAttachments
+PROF tree3 edge 0.000  RBX Worker C|deferredThreads > Script_CutsceneService
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_RoundService
+PROF tree3 edge 0.000  RBX Main|deferredThreads > Script_CoreScripts/VoiceDefaultChannel
+PROF tree3 edge 0.000  RBX Worker D|deferredThreads > Script_inertialBlend
+PROF tree3 edge 0.000  RBX Worker F|deferredThreads > Script_Network
+PROF tree3 edge 0.000  RBX Worker G|deferredThreads > Script_StarterScript
+PROF tree3 edge 0.000  RBX Worker F|deferredThreads > Script_StarterScript
+PROF tree3 edge 0.000  RBX Worker C|deferredThreads > Script_RestService
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_asset
+PROF tree3 edge 0.000  RBX Worker C|deferredThreads > Script_loader
+PROF tree3 edge 0.000  RBX Worker E|deferredThreads > Script_WeaponService
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CameraInput
+PROF tree3 edge 0.000  RBX Worker D|deferredThreads > Script_Store
+PROF tree3 edge 0.000  RBX Main|PreRender > StepEngineCamera
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CharacterService
+PROF tree3 edge 0.000  RBX Main|deferredThreads > Script_VRHub
+PROF tree3 edge 0.000  RBX Worker L|deferredThreads > Script_server
+PROF tree3 edge 0.000  RBX Worker G|deferredThreads > Script_CoreScripts/MainBotChatScript2
+PROF tree3 edge 0.000  RBX Main|RenderView > WatermarkBlend PreUI
+PROF tree3 edge 0.000  RBX Main|RenderView > render2D
+PROF tree3 edge 0.000  RBX Worker F|deferredThreads > Script_lib
+PROF tree3 edge 0.000  RBX Worker F|deferredThreads > Script_CoreScripts/MainBotChatScript2
+PROF tree3 edge 0.000  RBX Main|Perform > DynamicTextureManager::garbageCollectIncremental
+PROF tree3 edge 0.000  RBX Worker G|deferredThreads > Script_lib
+PROF tree3 edge 0.000  RBX Worker C|deferredThreads > Script_VFX_Designer
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_TimeCore
+PROF tree3 edge 0.000  RBX Main|SceneUpdater::UpdatePrepare > updateWaitingParts
+PROF tree3 edge 0.000  RBX Main|Prepare > EditableMeshUpdateQueue::flushUpdates
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_CharacterService
+PROF tree3 edge 0.000  RBX Main|Prepare > updateAvatarMemoryTracking
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_UpgradesService
+PROF tree3 edge 0.000  RBX Worker E|deferredThreads > Script_Store
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_NetworkMeta
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_ServerStarterScript
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_RoundService
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_TimeCore
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_EquipmentTricksService
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_GlobalCommandsService
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_NetworkMeta
+PROF tree3 edge 0.000  RBX Worker C|deferredThreads > Script_Deprecated_main
+PROF tree3 edge 0.000  RBX Main|PreRender > UpdateStyleQueries
+PROF tree3 edge 0.000  RBX Worker E|deferredThreads > Script_EnemiesService
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_EmotesMenuMaster
+PROF tree3 edge 0.000  RBX Worker C|deferredThreads > Script_main
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_BossService
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_UpgradesService
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_TopBar
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CoreScripts/CommercePurchaseApp
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_MutationService
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_ChestsService
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_LibMP
+PROF tree3 edge 0.000  RBX Worker D|deferredThreads > Script_CharacterService
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_TopBar
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CoreScripts/BulkPurchaseApp
+PROF tree3 edge 0.000  RBX Worker G|deferredThreads > Script_RobloxReactProfiling
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_DevConsoleMaster
+PROF tree3 edge 0.000  RBX Worker H|deferredThreads > Script_SchedulerHostConfig.default
+PROF tree3 edge 0.000  RBX Main|deferredThreads > Script_Network
+PROF tree3 edge 0.000  RBX Main|UpdateUILayouts > Rebuild Z-order list
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_MatchService
+PROF tree3 edge 0.000  RBX Worker F|deferredThreads > Script_RobloxReactProfiling
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CapturesApp
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_AvatarEditorPrompts
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CoreScripts/InExperienceTransferApp
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CoreScripts/CancelSubscriptionApp
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_EmotesMenuMaster
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_DebuffsController
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_PublishAssetPrompt
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_App
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_IndexService
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_CameraInput
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CoreScripts/PlayerBillboards
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_CoreScripts/CommercePurchaseApp
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_GlobalCommandsService
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_PlayerListManager
+PROF tree3 edge 0.000  RBX Main|RenderView > OpaqueWithAlphaDepthPass
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_CoreScripts/ExperienceChatMain
+PROF tree3 edge 0.000  RBX Main|Perform > garbageCollectIncremental
+PROF tree3 edge 0.000  RBX Worker E|deferredThreads > Script_LibMP
+PROF tree3 edge 0.000  RBX Worker I|deferredThreads > Script_server
+PROF tree3 edge 0.000  RBX Worker D|deferredThreads > Script_MainPluginScript
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_EquipmentTricksService
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_BossService
+PROF tree3 edge 0.000  RBX Main|Perform > DynamicGeometryManager::garbageCollectIncremental
+PROF tree3 edge 0.000  RBX Worker B|deferredThreads > Script_CoreScripts/BulkPurchaseApp
+PROF tree3 edge 0.000  RBX Worker A|deferredThreads > Script_GameInviteStore
+PROF tree3 edge 0.000  RBX Worker D|deferredThreads > Script_RoundService
+PROF tree3 frames 236 mean 7.41 median 7.27 p90 8.59 p99 9.76 max 11.03
+PROF tree3 DONE true nil

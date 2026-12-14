@@ -47,3 +47,12 @@ event WatchAd {
 	call: SingleAsync,
 	data: ()
 }
+
+-- Roblox's menu opened (true) or closed on this client. The host's holds the match until it closes (PauseService);
+-- anybody else's is ignored.
+event MenuPause {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}

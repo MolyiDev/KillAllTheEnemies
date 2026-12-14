@@ -25,6 +25,7 @@ local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkGame = Network.Server.Game
 local ServerNetworkBosses = Network.Server.Bosses
@@ -129,7 +130,7 @@ end)
 
 TimeController.OnStart = function()
 	-- Before the physics step, so the speeds written are the ones it moves the body by.
-	RunService.PreSimulation:Connect(stepBody)
+	RunService.PreSimulation:Connect(frameLabel("TimeController", stepBody))
 end
 
 return Ignis.Register(TimeController)

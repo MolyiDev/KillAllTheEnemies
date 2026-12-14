@@ -1,0 +1,803 @@
+PROF d_fight frames 240 mean 7.35 median 7.25 p90 8.52 p99 9.87 max 10.35
+PROF d_fight self 0.616 incl 0.920 n 59.5  RBX Main|Script_Client
+PROF d_fight self 0.475 incl 0.569 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF d_fight self 0.466 incl 0.534 n 5.0  RBX Main|Prepare2dWindow
+PROF d_fight self 0.420 incl 0.507 n 6.0  RBX Main|fillGuiVertices
+PROF d_fight self 0.369 incl 1.628 n 1.0  RBX Main|Prepare
+PROF d_fight self 0.297 incl 0.319 n 2.0  RBX Main|Script_UiClock
+PROF d_fight self 0.201 incl 0.307 n 0.3  RBX Main|FastCluster::updateGeometry
+PROF d_fight self 0.179 incl 0.179 n 1.0  RBX Main|Emitter estimated boundings
+PROF d_fight self 0.174 incl 0.174 n 1.0  RBX Main|queuePresent
+PROF d_fight self 0.172 incl 0.173 n 2.0  RBX Main|UI
+PROF d_fight self 0.168 incl 0.172 n 1.0  RBX Main|updateRenderQueue
+PROF d_fight self 0.162 incl 0.205 n 0.3  RBX Worker A|EnemiesRender
+PROF d_fight self 0.159 incl 0.326 n 3.0  RBX Main|Layout
+PROF d_fight self 0.150 incl 0.151 n 218.7  RBX Main|$newindex
+PROF d_fight self 0.145 incl 0.168 n 5.5  RBX Worker A|task()
+PROF d_fight self 0.143 incl 0.235 n 4.7  RBX Worker D|task()
+PROF d_fight self 0.143 incl 0.169 n 6.1  RBX Worker B|task()
+PROF d_fight self 0.140 incl 0.140 n 1.4  RBX Worker A|queryOcclusion
+PROF d_fight self 0.135 incl 0.164 n 81.5  RBX Main|$namecall
+PROF d_fight self 0.126 incl 0.126 n 0.0  RBX Worker C|EnemiesUpdate
+PROF d_fight self 0.124 incl 0.124 n 189.2  RBX Main|TextRender::render
+PROF d_fight self 0.121 incl 0.121 n 1.0  RBX Main|updatePlaneEffect
+PROF d_fight self 0.117 incl 0.134 n 3.6  RBX Worker E|task()
+PROF d_fight self 0.117 incl 0.117 n 1.6  RBX Worker B|queryOcclusion
+PROF d_fight self 0.112 incl 0.113 n 5.0  RBX Main|Scene2D
+PROF d_fight self 0.111 incl 0.111 n 3.0  RBX Main|Fill tiled casters
+PROF d_fight self 0.107 incl 0.108 n 1.0  RBX Main|Id_Transparent
+PROF d_fight self 0.098 incl 0.107 n 1.0  RBX Main|updateParticles
+PROF d_fight self 0.098 incl 0.099 n 3.4  RBX Worker F|task()
+PROF d_fight self 0.091 incl 0.091 n 0.8  RBX Worker D|GC
+PROF d_fight self 0.088 incl 0.358 n 7.3  RBX Worker A|Script_Client
+PROF d_fight self 0.087 incl 0.123 n 7.2  RBX Worker C|task()
+PROF d_fight self 0.087 incl 0.087 n 304.9  RBX Main|Process GuiEffect
+PROF d_fight self 0.086 incl 0.087 n 2.2  RBX Worker G|task()
+PROF d_fight self 0.085 incl 0.109 n 0.2  RBX Worker B|EnemiesRender
+PROF d_fight self 0.080 incl 0.092 n 1.0  RBX Main|Id_Opaque
+PROF d_fight self 0.076 incl 0.076 n 1.0  RBX Main|FrameCheck
+PROF d_fight self 0.076 incl 0.076 n 211.0  RBX Worker A|$newindex
+PROF d_fight self 0.074 incl 0.074 n 14.6  RBX Main|task()
+PROF d_fight self 0.072 incl 0.072 n 1.7  RBX Worker H|task()
+PROF d_fight self 0.071 incl 0.071 n 0.7  RBX Worker A|MpDataUpdate
+PROF d_fight self 0.066 incl 0.067 n 1.0  RBX Main|StandardAdorns
+PROF d_fight self 0.065 incl 0.095 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF d_fight self 0.063 incl 0.077 n 0.3  RBX Main|upload
+PROF d_fight self 0.063 incl 0.063 n 1.4  RBX Worker A|updateBones
+PROF d_fight self 0.063 incl 0.063 n 0.9  RBX Worker B|updateBones
+PROF d_fight self 0.062 incl 0.062 n 1.2  RBX Worker I|task()
+PROF d_fight self 0.059 incl 0.068 n 3.0  RBX Main|Layout Viewport
+PROF d_fight self 0.059 incl 0.059 n 252.2  RBX Main|$index
+PROF d_fight self 0.059 incl 0.064 n 1.2  RBX Worker A|updateFmod
+PROF d_fight self 0.059 incl 0.059 n 4.0  RBX Main|VisibleQuery
+PROF d_fight self 0.059 incl 0.059 n 3.0  RBX Main|Post-Layout Event Dispatch
+PROF d_fight self 0.057 incl 1.317 n 4.0  RBX Main|deferredThreads
+PROF d_fight self 0.056 incl 0.056 n 1.0  RBX Main|updateEffectBoundings
+PROF d_fight self 0.054 incl 0.054 n 25.0  RBX Main|uploadBufferData
+PROF d_fight self 0.054 incl 0.406 n 6.0  RBX Worker C|deferredThreads
+PROF d_fight self 0.054 incl 0.054 n 1.2  RBX Worker J|task()
+PROF d_fight self 0.053 incl 0.493 n 3.9  RBX Worker A|deferredThreads
+PROF d_fight self 0.053 incl 0.053 n 0.3 FMOD mixer thread|FMOD::Output::mix
+PROF d_fight self 0.051 incl 0.051 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF d_fight self 0.050 incl 0.065 n 1.4  RBX Worker A|RunService.Heartbeat
+PROF d_fight self 0.050 incl 0.320 n 1.0  RBX Main|Present
+PROF d_fight self 0.050 incl 0.050 n 1.1  RBX Worker C|queryOcclusion
+PROF d_fight self 0.048 incl 0.075 n 10.2  RBX Worker A|Script_SchedulerHostConfig.default
+PROF d_fight self 0.047 incl 0.047 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF d_fight self 0.047 incl 0.047 n 1.2  RBX Worker K|task()
+PROF d_fight self 0.045 incl 0.186 n 4.5  RBX Worker B|Script_Client
+PROF d_fight self 0.044 incl 0.063 n 1.0  RBX Worker C|updateFmod
+PROF d_fight self 0.044 incl 0.044 n 1.2  RBX Main|sleep
+PROF d_fight self 0.044 incl 1.140 n 25.9  RBX Worker B|Thread (FG)
+PROF d_fight self 0.043 incl 0.043 n 8.9 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF d_fight self 0.043 incl 0.043 n 1.2  RBX Worker C|updateBones
+PROF d_fight self 0.041 incl 0.787 n 20.5  RBX Worker D|Thread (FG)
+PROF d_fight self 0.041 incl 0.041 n 1.2  RBX Worker L|task()
+PROF d_fight self 0.041 incl 0.041 n 5.0  RBX Main|updateFrustumRenderQueue
+PROF d_fight self 0.040 incl 0.051 n 0.1  RBX Worker D|EnemiesRender
+PROF d_fight self 0.040 incl 0.373 n 2.0  RBX Main|UpdateUILayouts
+PROF d_fight self 0.039 incl 0.039 n 107.2  RBX Worker B|$newindex
+PROF d_fight self 0.039 incl 0.039 n 0.7  RBX Worker A|ThreadLoop
+PROF d_fight self 0.038 incl 0.038 n 35.4  RBX Worker A|Sched
+PROF d_fight self 0.038 incl 1.704 n 6.0  RBX Main|Scene
+PROF d_fight self 0.037 incl 1.054 n 21.0  RBX Worker C|Thread (FG)
+PROF d_fight self 0.037 incl 1.328 n 56.3  RBX Worker A|TS::JobStep
+PROF d_fight self 0.036 incl 0.046 n 0.1  RBX Worker C|EnemiesRender
+PROF d_fight self 0.035 incl 0.292 n 2.5  RBX Worker B|deferredThreads
+PROF d_fight self 0.034 incl 0.035 n 31.8  RBX Worker B|Sched
+PROF d_fight self 0.034 incl 0.034 n 1.0  RBX Main|HbaoRenderCompute
+PROF d_fight self 0.034 incl 0.034 n 0.3  RBX Worker B|MpDataUpdate
+PROF d_fight self 0.033 incl 0.033 n 0.8  RBX Worker D|queryOcclusion
+PROF d_fight self 0.033 incl 0.035 n 0.7  RBX Worker B|updateFmod
+PROF d_fight self 0.033 incl 0.033 n 0.2  RBX Worker D|updateBones
+PROF d_fight self 0.033 incl 0.033 n 1.1  RBX Worker M|task()
+PROF d_fight self 0.032 incl 0.032 n 4.1  RBX Worker A|Apply Joint Transforms
+PROF d_fight self 0.031 incl 0.031 n 0.8  RBX Worker D|updateFmod
+PROF d_fight self 0.030 incl 0.030 n 1.0  RBX Main|updateInvalidParts
+PROF d_fight self 0.030 incl 1.592 n 26.5  RBX Worker A|Thread (FG)
+PROF d_fight self 0.030 incl 0.036 n 0.9  RBX Worker B|RunService.Heartbeat
+PROF d_fight self 0.029 incl 0.031 n 0.7  RBX Worker A|perfdata_v2
+PROF d_fight self 0.029 incl 0.884 n 55.8  RBX Worker B|TS::JobStep
+PROF d_fight self 0.029 incl 0.029 n 0.8  RBX Worker D|stepInstances
+PROF d_fight self 0.028 incl 0.028 n 0.7  RBX Worker G|lightingUpdateChunkGlobal
+PROF d_fight self 0.028 incl 0.028 n 19.5  RBX Main|hb_shape
+PROF d_fight self 0.027 incl 0.029 n 1.2  RBX Worker C|RunService.Heartbeat
+PROF d_fight self 0.027 incl 0.027 n 0.5  RBX Worker A|HumanoidParallelManager::stepAll::syncQueue
+PROF d_fight self 0.027 incl 0.069 n 1.0  RBX Main|Script_CameraModule
+PROF d_fight self 0.026 incl 0.027 n 23.6  RBX Worker C|Sched
+PROF d_fight self 0.026 incl 0.026 n 1.1  RBX Worker N|task()
+PROF d_fight self 0.026 incl 0.026 n 2.0  RBX Main|RenderSteppedInternal
+PROF d_fight self 0.026 incl 0.026 n 53.8  RBX Worker D|$newindex
+PROF d_fight self 0.025 incl 0.025 n 3.2  RBX Worker B|Apply Joint Transforms
+PROF d_fight self 0.025 incl 0.035 n 2.0  RBX Main|ProcessInput
+PROF d_fight self 0.025 incl 0.025 n 1.1  RBX Worker C|Data Senders
+PROF d_fight self 0.025 incl 0.025 n 0.7  RBX Worker F|lightingUpdateChunkGlobal
+PROF d_fight self 0.024 incl 0.024 n 5.0  RBX Main|GeometryGenerator::fetchResources
+PROF d_fight self 0.024 incl 0.024 n 3.5  RBX Worker C|Apply Joint Transforms
+PROF d_fight self 0.024 incl 0.024 n 5.0  RBX Main|RaycastBroadphase
+PROF d_fight self 0.024 incl 0.024 n 0.7  RBX Worker A|CPUFreq
+PROF d_fight self 0.023 incl 0.093 n 2.4  RBX Worker D|Script_Client
+PROF d_fight self 0.023 incl 0.023 n 110.3  RBX Worker A|$index
+PROF d_fight self 0.023 incl 2.798 n 1.0  RBX Main|Perform
+PROF d_fight self 0.022 incl 0.028 n 8.1  RBX Worker A|$namecall
+PROF d_fight self 0.022 incl 0.032 n 5.8  RBX Worker B|Script_SchedulerHostConfig.default
+PROF d_fight self 0.022 incl 0.028 n 6.1  RBX Worker D|$namecall
+PROF d_fight self 0.022 incl 0.029 n 0.0  RBX Worker E|EnemiesRender
+PROF d_fight self 0.022 incl 0.022 n 8.5  RBX Main|UIQuadTree::processUpdateList
+PROF d_fight self 0.022 incl 0.026 n 20.9  RBX Worker D|Sched
+PROF d_fight self 0.022 incl 0.022 n 0.6  RBX Worker H|lightingUpdateChunkGlobal
+PROF d_fight self 0.022 incl 0.022 n 0.9  RBX Worker O|task()
+PROF d_fight self 0.022 incl 7.238 n 1.6  RBX Main|$Event
+PROF d_fight self 0.022 incl 0.022 n 0.0  RBX Worker B|EnemiesUpdate
+PROF d_fight self 0.022 incl 0.022 n 30.0  RBX Worker A|Script_RobloxReactProfiling
+PROF d_fight self 0.022 incl 0.284 n 1.0  RBX Main|DefaultPass
+PROF d_fight self 0.022 incl 0.022 n 9.0  RBX Main|sortObjects
+PROF d_fight self 0.021 incl 0.023 n 0.5  RBX Main|UI Task Run
+PROF d_fight self 0.021 incl 0.022 n 19.3  RBX Worker E|Sched
+PROF d_fight self 0.021 incl 0.021 n 2.0  RBX Main|RunService.PreRender
+PROF d_fight self 0.020 incl 0.048 n 4.0  RBX Main|ShadowMap::Id_Opaque
+PROF d_fight self 0.020 incl 0.074 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF d_fight self 0.020 incl 0.907 n 45.0  RBX Worker C|TS::JobStep
+PROF d_fight self 0.019 incl 0.019 n 0.7  RBX Worker B|GC
+PROF d_fight self 0.019 incl 0.327 n 15.7  RBX Worker E|Thread (FG)
+PROF d_fight self 0.019 incl 0.080 n 2.2  RBX Worker C|Script_Client
+PROF d_fight self 0.019 incl 0.019 n 12.6  RBX Worker B|Spawn (FG)
+PROF d_fight self 0.019 incl 0.019 n 1.0  RBX Worker C|updateMaxAudible
+PROF d_fight self 0.018 incl 0.048 n 20.9  RBX Main|Typesetter::shape
+PROF d_fight self 0.018 incl 0.025 n 0.0  RBX Worker F|EnemiesRender
+PROF d_fight self 0.018 incl 0.018 n 0.5  RBX Worker E|lightingUpdateChunkGlobal
+PROF d_fight self 0.017 incl 0.189 n 2.2  RBX Worker D|deferredThreads
+PROF d_fight self 0.017 incl 0.017 n 4.9  RBX Main|FastCluster::updateInstanceData
+PROF d_fight self 0.017 incl 0.017 n 0.5  RBX Worker A|lightingUpdateChunkGlobal
+PROF d_fight self 0.017 incl 0.017 n 0.8  RBX Worker P|task()
+PROF d_fight self 0.017 incl 0.017 n 42.8  RBX Worker C|$newindex
+PROF d_fight self 0.017 incl 0.017 n 0.7 FMOD stream thread|FMOD::updateStreams
+PROF d_fight self 0.017 incl 0.017 n 0.3  RBX Main|Rebuild Z-order list
+PROF d_fight self 0.017 incl 0.018 n 2.0  RBX Main|RunService.RenderStepped
+PROF d_fight self 0.017 incl 0.017 n 10.2  RBX Worker C|Spawn (FG)
+PROF d_fight self 0.017 incl 0.017 n 0.3  RBX Worker E|queryOcclusion
+PROF d_fight self 0.017 incl 0.133 n 1.6  RBX Worker B|VisibleQuery
+PROF d_fight self 0.017 incl 0.087 n 0.8  RBX Worker D|Sound
+PROF d_fight self 0.017 incl 0.017 n 13.4  RBX Worker A|Spawn (FG)
+PROF d_fight self 0.017 incl 0.018 n 1.0  RBX Main|EphemeralCounter::send
+PROF d_fight self 0.016 incl 0.025 n 4.0  RBX Main|lightingUploadChunk
+PROF d_fight self 0.016 incl 0.016 n 0.3  RBX Worker B|ThreadLoop
+PROF d_fight self 0.016 incl 0.021 n 0.0  RBX Worker L|EnemiesRender
+PROF d_fight self 0.016 incl 0.125 n 2.0  RBX Main|depthPass
+PROF d_fight self 0.016 incl 0.016 n 1.0  RBX Main|Trails
+PROF d_fight self 0.016 incl 0.016 n 13.2  RBX Worker F|Sched
+PROF d_fight self 0.016 incl 0.048 n 3.1  RBX Worker A|Thread (BG)
+PROF d_fight self 0.015 incl 0.015 n 0.3  RBX Worker E|GC
+PROF d_fight self 0.015 incl 0.015 n 0.4  RBX Worker B|HumanoidParallelManager::stepAll::syncQueue
+PROF d_fight self 0.015 incl 0.015 n 0.7  RBX Worker A|sessionTracking_v2
+PROF d_fight self 0.015 incl 0.015 n 9.1  RBX Worker D|Spawn (FG)
+PROF d_fight self 0.015 incl 0.015 n 0.8  RBX Worker A|GC
+PROF d_fight self 0.015 incl 0.015 n 1.0  RBX Main|Emitters
+PROF d_fight self 0.015 incl 0.015 n 2.0  RBX Main|horizontalBlur
+PROF d_fight self 0.015 incl 0.019 n 0.0  RBX Worker G|EnemiesRender
+PROF d_fight self 0.015 incl 0.083 n 0.9  RBX Worker D|Script_Network
+PROF d_fight self 0.014 incl 0.014 n 0.3  RBX Main|fast cluster UV density
+PROF d_fight self 0.014 incl 0.018 n 0.1  RBX Worker C|Script_PerfDriver
+PROF d_fight self 0.013 incl 0.013 n 0.0  RBX Worker A|EnemiesUpdate
+PROF d_fight self 0.013 incl 0.014 n 0.3  RBX Worker B|perfdata_v2
+PROF d_fight self 0.013 incl 0.013 n 0.9  RBX Worker A|Data Senders
+PROF d_fight self 0.013 incl 0.585 n 1.0  RBX Main|PrepareStandalone
+PROF d_fight self 0.013 incl 0.013 n 9.5  RBX Worker G|Sched
+PROF d_fight self 0.013 incl 0.013 n 0.8  RBX Worker C|Script_AbilityService
+PROF d_fight self 0.013 incl 0.013 n 0.1  RBX Worker E|updateBones
+PROF d_fight self 0.013 incl 0.015 n 5.3  RBX Worker B|$namecall
+PROF d_fight self 0.013 incl 0.013 n 57.8  RBX Worker B|$index
+PROF d_fight self 0.013 incl 0.047 n 1.0  RBX Worker C|ECS LOOP
+PROF d_fight self 0.013 incl 0.013 n 2.2  RBX Worker D|Apply Joint Transforms
+PROF d_fight self 0.012 incl 0.012 n 0.0  RBX Worker H|EnemiesUpdate
+PROF d_fight self 0.012 incl 0.012 n 0.3  RBX Worker D|lightingUpdateChunkGlobal
+PROF d_fight self 0.012 incl 0.015 n 0.0  RBX Worker P|EnemiesRender
+PROF d_fight self 0.012 incl 0.012 n 0.8  RBX Worker C|Script_EventsService
+PROF d_fight self 0.012 incl 0.012 n 1.0  RBX Worker C|Net PacketReceive
+PROF d_fight self 0.012 incl 0.671 n 27.1  RBX Worker D|TS::JobStep
+PROF d_fight self 0.012 incl 0.012 n 6.9  RBX Worker E|Spawn (FG)
+PROF d_fight self 0.012 incl 0.012 n 0.8  RBX Worker D|Net PacketReceive
+PROF d_fight self 0.012 incl 0.012 n 0.0  RBX Worker D|EnemiesUpdate
+PROF d_fight self 0.012 incl 0.034 n 3.0  RBX Worker B|Thread (BG)
+PROF d_fight self 0.012 incl 0.012 n 0.3  RBX Worker B|CPUFreq
+PROF d_fight self 0.011 incl 0.011 n 27.3  RBX Worker E|$newindex
+PROF d_fight self 0.011 incl 0.046 n 1.1  RBX Worker E|Script_Client
+PROF d_fight self 0.011 incl 0.011 n 15.9  RBX Worker B|Script_RobloxReactProfiling
+PROF d_fight self 0.011 incl 0.011 n 10.0  RBX Main|Script_ParticleEditor
+PROF d_fight self 0.011 incl 0.011 n 0.0  RBX Worker G|EnemiesUpdate
+PROF d_fight self 0.011 incl 0.123 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF d_fight self 0.011 incl 0.011 n 0.9  RBX Worker C|GC
+PROF d_fight self 0.011 incl 0.059 n 4.0  RBX Main|renderShadowQueue
+PROF d_fight self 0.011 incl 0.011 n 6.0  RBX Main|acquireFramebuffer
+PROF d_fight self 0.011 incl 0.014 n 0.0  RBX Worker N|EnemiesRender
+PROF d_fight self 0.011 incl 0.011 n 7.3  RBX Worker H|Sched
+PROF d_fight self 0.011 incl 0.013 n 1.0  RBX Main|CopyTexture::Skylight
+PROF d_fight self 0.011 incl 0.012 n 1.0  RBX Main|Script_SettingsHub
+PROF d_fight self 0.011 incl 0.020 n 1.0  RBX Worker C|AnimatorParallelManager::stepAll
+PROF d_fight self 0.011 incl 0.011 n 1.0  RBX Main|updateParticleBoundings
+PROF d_fight self 0.010 incl 0.031 n 1.4  RBX Worker A|heartbeatInternal
+PROF d_fight self 0.010 incl 0.010 n 1.0  RBX Main|renderHighlightIdPass
+PROF d_fight self 0.010 incl 0.010 n 0.3  RBX Worker C|lightingUpdateChunkGlobal
+PROF d_fight self 0.010 incl 0.010 n 0.6  RBX Worker B|Data Senders
+PROF d_fight self 0.010 incl 0.010 n 0.9  RBX Worker A|Replicator GC Job
+PROF d_fight self 0.010 incl 0.010 n 1.0  RBX Main|cullLights
+PROF d_fight self 0.010 incl 3.532 n 1.0  RBX Main|PrepareBound
+PROF d_fight self 0.010 incl 0.010 n 1.0  RBX Worker C|ping
+PROF d_fight self 0.010 incl 0.010 n 4.0  RBX Main|Sort
+PROF d_fight self 0.009 incl 0.009 n 0.4  RBX Worker B|queryFrustumOrdered
+PROF d_fight self 0.009 incl 0.011 n 0.0  RBX Worker H|EnemiesRender
+PROF d_fight self 0.009 incl 0.009 n 2.0  RBX Main|verticalBlur
+PROF d_fight self 0.009 incl 0.009 n 5.2  RBX Worker F|Spawn (FG)
+PROF d_fight self 0.009 incl 0.012 n 0.0  RBX Worker I|EnemiesRender
+PROF d_fight self 0.009 incl 0.009 n 5.6  RBX Worker I|Sched
+PROF d_fight self 0.009 incl 0.009 n 3.5  RBX Main|TS::Reschedule
+PROF d_fight self 0.009 incl 0.009 n 0.7  RBX Worker A|Net PacketReceive
+PROF d_fight self 0.009 incl 0.009 n 4.0  RBX Main|queryExtents
+PROF d_fight self 0.009 incl 0.503 n 1.0  RBX Main|RenderView
+PROF d_fight self 0.009 incl 0.034 n 0.6  RBX Worker G|Script_Client
+PROF d_fight self 0.009 incl 0.010 n 1.0  RBX Main|UITextureRenderer::compositeUITextures
+PROF d_fight self 0.009 incl 0.039 n 0.8  RBX Worker F|Script_Client
+PROF d_fight self 0.009 incl 0.010 n 0.0  RBX Worker O|EnemiesRender
+PROF d_fight self 0.009 incl 0.010 n 2.0  RBX Main|Script_CoreScripts/ExperienceChatMain
+PROF d_fight self 0.008 incl 0.010 n 3.2  RBX Worker C|$namecall
+PROF d_fight self 0.008 incl 0.008 n 0.8  RBX Worker C|Script_EnemiesService
+PROF d_fight self 0.008 incl 0.008 n 0.3  RBX Worker B|notifyVisuallyMovingPrimitives
+PROF d_fight self 0.008 incl 0.009 n 1.0  RBX Main|ParticleLighting
+PROF d_fight self 0.008 incl 0.195 n 11.3  RBX Worker F|Thread (FG)
+PROF d_fight self 0.008 incl 0.008 n 13.3  RBX Worker A|Close (FG)
+PROF d_fight self 0.008 incl 0.008 n 0.3  RBX Worker A|notifyVisuallyMovingPrimitives
+PROF d_fight self 0.008 incl 0.015 n 1.0  RBX Main|Script_ControlModule
+PROF d_fight self 0.008 incl 0.076 n 1.2  RBX Worker A|Sound
+PROF d_fight self 0.008 incl 0.035 n 0.6  RBX Worker L|Script_Client
+PROF d_fight self 0.008 incl 0.008 n 23.3  RBX Worker A|Yield (FG)
+PROF d_fight self 0.008 incl 0.008 n 0.2  RBX Worker B|lightingUpdateChunkGlobal
+PROF d_fight self 0.008 incl 0.020 n 1.2  RBX Worker C|heartbeatInternal
+PROF d_fight self 0.008 incl 0.008 n 23.8  RBX Worker B|Yield (FG)
+PROF d_fight self 0.008 incl 0.128 n 1.0  RBX Main|ShadowObjectDirectional
+PROF d_fight self 0.008 incl 0.049 n 0.7  RBX Worker B|Sound
+PROF d_fight self 0.008 incl 0.008 n 2.0  RBX Main|makeCommandBuffer
+PROF d_fight self 0.008 incl 0.008 n 4.5  RBX Worker J|Sched
+PROF d_fight self 0.008 incl 0.274 n 4.0  RBX Worker C|Simulation
+PROF d_fight self 0.007 incl 0.009 n 0.0  RBX Worker M|EnemiesRender
+PROF d_fight self 0.007 incl 0.007 n 33.4  RBX Worker D|$index
+PROF d_fight self 0.007 incl 0.007 n 1.0  RBX Main|DownSample
+PROF d_fight self 0.007 incl 0.007 n 1.0  RBX Main|AdvSky
+PROF d_fight self 0.007 incl 0.007 n 1.8  RBX Worker C|HumanoidParallelManager::stepAll::syncQueue
+PROF d_fight self 0.007 incl 0.009 n 0.0  RBX Worker K|EnemiesRender
+PROF d_fight self 0.007 incl 0.007 n 21.4  RBX Worker F|$newindex
+PROF d_fight self 0.007 incl 0.055 n 10.0  RBX Worker B|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight self 0.007 incl 0.205 n 1.9  RBX Worker A|RenderJob(PostRender;Game)
+PROF d_fight self 0.007 incl 0.007 n 0.2  RBX Worker I|lightingUpdateChunkGlobal
+PROF d_fight self 0.007 incl 0.007 n 0.6  RBX Worker B|Replicator GC Job
+PROF d_fight self 0.007 incl 0.026 n 2.3  RBX Worker A|Write Marshalled
+PROF d_fight self 0.007 incl 0.045 n 9.3  RBX Worker C|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight self 0.007 incl 0.007 n 0.4  RBX Worker B|Net PacketReceive
+PROF d_fight self 0.007 incl 0.007 n 20.0  RBX Worker C|Yield (FG)
+PROF d_fight self 0.007 incl 0.007 n 1.0  RBX Main|releaseResources
+PROF d_fight self 0.007 incl 0.007 n 0.3  RBX Worker B|sessionTracking_v2
+PROF d_fight self 0.007 incl 0.093 n 3.8  RBX Worker C|physicsStepped
+PROF d_fight self 0.007 incl 0.007 n 18.7  RBX Worker L|$newindex
+PROF d_fight self 0.007 incl 0.007 n 1.0  RBX Worker C|notifyVisuallyMovingPrimitives
+PROF d_fight self 0.007 incl 0.007 n 19.8  RBX Worker G|$newindex
+PROF d_fight self 0.007 incl 1.929 n 2.0  RBX Main|PreRender
+PROF d_fight self 0.007 incl 0.009 n 2.4  RBX Worker E|$namecall
+PROF d_fight self 0.007 incl 0.007 n 18.1  RBX Worker D|Yield (FG)
+PROF d_fight self 0.007 incl 0.007 n 0.9  RBX Worker D|HumanoidParallelManager::stepAll::syncQueue
+PROF d_fight self 0.007 incl 0.146 n 1.4  RBX Worker A|VisibleQuery
+PROF d_fight self 0.007 incl 0.007 n 1.0  RBX Main|updateControllers
+PROF d_fight self 0.007 incl 0.007 n 4.0  RBX Main|copySkylight
+PROF d_fight self 0.007 incl 0.008 n 0.0  RBX Worker J|EnemiesRender
+PROF d_fight self 0.007 incl 0.007 n 16.5  RBX Worker A|Yield (BG)
+PROF d_fight self 0.007 incl 0.022 n 0.9  RBX Worker B|heartbeatInternal
+PROF d_fight self 0.006 incl 0.006 n 1.0  RBX Main|LightGridCPU::updatePrepare
+PROF d_fight self 0.006 incl 1.189 n 7.7  RBX Worker A|TS::ArbiterStep
+PROF d_fight self 0.006 incl 0.007 n 0.2  RBX Worker D|RunService.Heartbeat
+PROF d_fight self 0.006 incl 0.028 n 1.7  RBX Worker C|Thread (BG)
+PROF d_fight self 0.006 incl 0.037 n 8.6  RBX Worker D|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight self 0.006 incl 0.009 n 0.4  RBX Worker A|stepIK
+PROF d_fight self 0.006 incl 0.006 n 3.4  RBX Worker G|Spawn (FG)
+PROF d_fight self 0.006 incl 0.006 n 0.7  RBX Worker D|RaycastBatched
+PROF d_fight self 0.006 incl 0.006 n 0.7  RBX Worker A|Accumulate
+PROF d_fight self 0.006 incl 0.006 n 0.3  RBX Worker A|queryFrustumOrdered
+PROF d_fight self 0.006 incl 0.006 n 12.5  RBX Worker B|Close (FG)
+PROF d_fight self 0.006 incl 0.006 n 0.6  RBX Worker C|LightGridCPU::updateChunkOccupancy
+PROF d_fight self 0.006 incl 0.006 n 0.6  RBX Worker E|LightGridCPU::updateChunkOccupancy
+PROF d_fight self 0.006 incl 0.045 n 0.8  RBX Worker F|Thread (BG)
+PROF d_fight self 0.006 incl 0.006 n 8.0  RBX Worker C|Script_RobloxReactProfiling
+PROF d_fight self 0.006 incl 0.006 n 2.0  RBX Main|updateGenericTweens
+PROF d_fight self 0.006 incl 0.007 n 2.5  RBX Worker C|Script_SchedulerHostConfig.default
+PROF d_fight self 0.006 incl 0.006 n 0.7  RBX Worker D|update3dListenerAttributes
+PROF d_fight self 0.006 incl 0.006 n 0.6  RBX Worker D|LightGridCPU::updateChunkOccupancy
+PROF d_fight self 0.006 incl 0.006 n 25.2  RBX Worker C|$index
+PROF d_fight self 0.006 incl 0.761 n 5.5  RBX Worker B|TS::ArbiterStep
+PROF d_fight self 0.006 incl 0.006 n 10.1  RBX Worker C|Close (FG)
+PROF d_fight self 0.006 incl 0.006 n 15.6  RBX Worker B|Yield (BG)
+PROF d_fight self 0.006 incl 0.025 n 0.4  RBX Worker P|Script_Client
+PROF d_fight self 0.006 incl 0.006 n 0.8  RBX Worker C|Script_WeaponService
+PROF d_fight self 0.006 incl 0.006 n 3.7  RBX Worker K|Sched
+PROF d_fight self 0.006 incl 0.018 n 1.0  RBX Main|Id_Decals
+PROF d_fight self 0.006 incl 0.025 n 7.6  RBX Worker E|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight self 0.006 incl 0.333 n 5.1  RBX Main|FastCluster::updateEntity
+PROF d_fight self 0.006 incl 0.006 n 0.7  RBX Worker G|lightingUpdateChunkSkylight
+PROF d_fight self 0.006 incl 0.006 n 0.5  RBX Worker F|LightGridCPU::updateChunkOccupancy
+PROF d_fight self 0.005 incl 0.005 n 3.3  RBX Worker L|Sched
+PROF d_fight self 0.005 incl 0.007 n 5.4  RBX Worker A|parallelFor
+PROF d_fight self 0.005 incl 0.029 n 0.4  RBX Worker A|LightGridCPU::updateChunksAsyncTask
+PROF d_fight self 0.005 incl 0.005 n 2.5  RBX Worker H|Spawn (FG)
+PROF d_fight self 0.005 incl 0.006 n 0.6  RBX Worker B|postParallelBroadphase
+PROF d_fight self 0.005 incl 0.005 n 1.6  RBX Worker E|Apply Joint Transforms
+PROF d_fight self 0.005 incl 0.023 n 0.4  RBX Worker N|Script_Client
+PROF d_fight self 0.005 incl 0.005 n 1.0  RBX Worker C|stepInstances
+PROF d_fight self 0.005 incl 0.005 n 3.0  RBX Main|Script_SchedulerHostConfig.default
+PROF d_fight self 0.005 incl 0.842 n 4.3  RBX Worker C|TS::ArbiterStep
+PROF d_fight self 0.005 incl 0.072 n 0.5  RBX Worker E|deferredThreads
+PROF d_fight self 0.005 incl 0.131 n 0.8  RBX Worker C|Script_EnemyMovementService
+PROF d_fight self 0.005 incl 0.021 n 0.4  RBX Worker I|Script_Client
+PROF d_fight self 0.005 incl 0.005 n 14.2  RBX Worker P|$newindex
+PROF d_fight self 0.005 incl 0.063 n 6.8  RBX Worker A|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight self 0.005 incl 0.005 n 0.6  RBX Worker A|RaycastBroadphase
+PROF d_fight self 0.005 incl 0.019 n 0.4  RBX Worker H|Script_Client
+PROF d_fight self 0.005 incl 0.023 n 1.0  RBX Main|Pass2d/SoftwareCursor
+PROF d_fight self 0.005 incl 0.005 n 0.1  RBX Worker F|queryOcclusion
+PROF d_fight self 0.005 incl 0.005 n 2.9  RBX Worker N|Sched
+PROF d_fight self 0.005 incl 0.005 n 1.0  RBX Worker C|replicate_registry
+PROF d_fight self 0.005 incl 0.005 n 3.0  RBX Worker M|Sched
+PROF d_fight self 0.005 incl 0.055 n 1.1  RBX Worker C|VisibleQuery
+PROF d_fight self 0.005 incl 0.005 n 0.7  RBX Worker F|lightingUpdateChunkSkylight
+PROF d_fight self 0.005 incl 0.005 n 14.0  RBX Worker N|$newindex
+PROF d_fight self 0.005 incl 0.016 n 6.1  RBX Worker F|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight self 0.005 incl 0.005 n 0.1  RBX Worker E|updateFmod
+PROF d_fight self 0.005 incl 0.006 n 4.5  RBX Worker B|parallelFor
+PROF d_fight self 0.005 incl 0.005 n 13.9  RBX Worker E|Yield (FG)
+PROF d_fight self 0.005 incl 0.005 n 0.0  RBX Worker F|updateBones
+PROF d_fight self 0.005 incl 0.012 n 1.4  RBX Worker A|workspaceOnHeartbeat
+PROF d_fight self 0.005 incl 0.005 n 2.6  RBX Worker O|Sched
+PROF d_fight self 0.005 incl 0.005 n 0.2  RBX Worker D|FMODPlaybackChannel::createFMODChannel_
+PROF d_fight self 0.005 incl 0.005 n 0.2  RBX Worker D|notifyVisuallyMovingPrimitives
+PROF d_fight self 0.005 incl 0.012 n 0.7  RBX Worker D|HumanoidParallelManager::stepAll::clear
+PROF d_fight self 0.005 incl 0.005 n 1.0  RBX Main|Pass2d/CoreGui
+PROF d_fight self 0.005 incl 0.215 n 1.0  RBX Main|drawFrustums
+PROF d_fight self 0.005 incl 0.005 n 0.6  RBX Worker H|lightingUpdateChunkSkylight
+PROF d_fight self 0.005 incl 0.005 n 1.0  RBX Main|processGizmos
+PROF d_fight self 0.004 incl 0.004 n 0.2  RBX Worker C|queryFrustumOrdered
+PROF d_fight self 0.004 incl 0.004 n 2.5  RBX Worker P|Sched
+PROF d_fight self 0.004 incl 0.004 n 0.7  RBX Worker B|stepInstances
+PROF d_fight self 0.004 incl 0.004 n 1.2  RBX Worker A|updateMaxAudible
+PROF d_fight self 0.004 incl 0.004 n 0.4  RBX Worker B|RaycastBroadphase
+PROF d_fight self 0.004 incl 0.004 n 1.0  RBX Worker C|entity
+PROF d_fight self 0.004 incl 0.013 n 6.0  RBX Worker C|parallelFor
+PROF d_fight self 0.004 incl 0.005 n 0.5  RBX Main|CopyTexture::LightMap
+PROF d_fight self 0.004 incl 0.004 n 1.0  RBX Main|updateWaterMaterialConstants
+PROF d_fight self 0.004 incl 0.006 n 1.0  RBX Main|updateTerrainPrepare
+PROF d_fight self 0.004 incl 0.004 n 1.0  RBX Main|PlayerAdorns
+PROF d_fight self 0.004 incl 0.004 n 0.4  RBX Worker A|RunService.PreSimulation
+PROF d_fight self 0.004 incl 0.102 n 1.5  RBX Worker D|AnimatorParallelManager::stepAll
+PROF d_fight self 0.004 incl 0.004 n 0.1  RBX Worker E|stepInstances
+PROF d_fight self 0.004 incl 0.016 n 0.4  RBX Worker A|ECS LOOP
+PROF d_fight self 0.004 incl 0.004 n 2.0  RBX Worker B|TS::Step
+PROF d_fight self 0.004 incl 0.004 n 1.0  RBX Worker C|replicate_system_watch
+PROF d_fight self 0.004 incl 0.004 n 12.3  RBX Worker I|$newindex
+PROF d_fight self 0.004 incl 0.004 n 0.5  RBX Worker G|LightGridCPU::updateChunkOccupancy
+PROF d_fight self 0.004 incl 0.004 n 2.0  RBX Worker I|Spawn (FG)
+PROF d_fight self 0.004 incl 0.004 n 10.7  RBX Worker C|Yield (BG)
+PROF d_fight self 0.004 incl 0.017 n 0.3  RBX Worker M|Script_Client
+PROF d_fight self 0.004 incl 0.059 n 1.1  RBX Worker C|RunService.PostSimulation
+PROF d_fight self 0.004 incl 0.004 n 10.4  RBX Worker D|Yield (BG)
+PROF d_fight self 0.004 incl 0.004 n 1.2  RBX Worker C|postParallelBroadphase
+PROF d_fight self 0.004 incl 0.005 n 0.6  RBX Worker B|perfdata_v2_sendphase
+PROF d_fight self 0.004 incl 0.004 n 1.0  RBX Worker C|replicate_scheduler
+PROF d_fight self 0.004 incl 0.027 n 0.2  RBX Worker E|Script_Network
+PROF d_fight self 0.004 incl 0.020 n 0.4  RBX Worker O|Script_Client
+PROF d_fight self 0.004 incl 0.004 n 1.0  RBX Main|meshLodFeedbackAllInstances
+PROF d_fight self 0.004 incl 0.004 n 11.0  RBX Worker O|$newindex
+PROF d_fight self 0.004 incl 0.004 n 1.0  RBX Worker C|replicate_core
+PROF d_fight self 0.004 incl 0.004 n 2.1  RBX Worker C|Script_Server
+PROF d_fight self 0.004 incl 0.004 n 12.7  RBX Worker H|$newindex
+PROF d_fight self 0.004 incl 0.097 n 0.6  RBX Worker B|RenderJob(PostRender;Game)
+PROF d_fight self 0.004 incl 0.004 n 0.2  RBX Worker E|HumanoidParallelManager::stepAll::syncQueue
+PROF d_fight self 0.004 incl 0.165 n 7.5  RBX Worker G|Thread (FG)
+PROF d_fight self 0.004 incl 0.040 n 1.4  RBX Worker A|delayedThreads
+PROF d_fight self 0.004 incl 0.004 n 20.9  RBX Main|Typesetter::layout
+PROF d_fight self 0.004 incl 0.004 n 0.6  RBX Worker A|postParallelBroadphase
+PROF d_fight incl 7.238 self 0.022 n 1.6  RBX Main|$Event
+PROF d_fight incl 3.532 self 0.010 n 1.0  RBX Main|PrepareBound
+PROF d_fight incl 2.798 self 0.023 n 1.0  RBX Main|Perform
+PROF d_fight incl 1.929 self 0.007 n 2.0  RBX Main|PreRender
+PROF d_fight incl 1.704 self 0.038 n 6.0  RBX Main|Scene
+PROF d_fight incl 1.628 self 0.369 n 1.0  RBX Main|Prepare
+PROF d_fight incl 1.592 self 0.030 n 26.5  RBX Worker A|Thread (FG)
+PROF d_fight incl 1.328 self 0.037 n 56.3  RBX Worker A|TS::JobStep
+PROF d_fight incl 1.317 self 0.057 n 4.0  RBX Main|deferredThreads
+PROF d_fight incl 1.189 self 0.006 n 7.7  RBX Worker A|TS::ArbiterStep
+PROF d_fight incl 1.140 self 0.044 n 25.9  RBX Worker B|Thread (FG)
+PROF d_fight incl 1.054 self 0.037 n 21.0  RBX Worker C|Thread (FG)
+PROF d_fight incl 0.920 self 0.616 n 59.5  RBX Main|Script_Client
+PROF d_fight incl 0.907 self 0.020 n 45.0  RBX Worker C|TS::JobStep
+PROF d_fight incl 0.884 self 0.029 n 55.8  RBX Worker B|TS::JobStep
+PROF d_fight incl 0.842 self 0.005 n 4.3  RBX Worker C|TS::ArbiterStep
+PROF d_fight incl 0.787 self 0.041 n 20.5  RBX Worker D|Thread (FG)
+PROF d_fight incl 0.761 self 0.006 n 5.5  RBX Worker B|TS::ArbiterStep
+PROF d_fight incl 0.671 self 0.012 n 27.1  RBX Worker D|TS::JobStep
+PROF d_fight incl 0.627 self 0.003 n 5.2  RBX Worker D|TS::ArbiterStep
+PROF d_fight incl 0.605 self 0.003 n 1.0  RBX Main|UpdateView
+PROF d_fight incl 0.596 self 0.000 n 1.0  RBX Main|Pass2d
+PROF d_fight incl 0.585 self 0.013 n 1.0  RBX Main|PrepareStandalone
+PROF d_fight incl 0.575 self 0.003 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF d_fight incl 0.569 self 0.475 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF d_fight incl 0.540 self 0.001 n 5.6  RBX Worker A|Simulation(Simulation;Game)
+PROF d_fight incl 0.539 self 0.003 n 5.6  RBX Worker A|Simulation
+PROF d_fight incl 0.534 self 0.466 n 5.0  RBX Main|Prepare2dWindow
+PROF d_fight incl 0.507 self 0.420 n 6.0  RBX Main|fillGuiVertices
+PROF d_fight incl 0.503 self 0.009 n 1.0  RBX Main|RenderView
+PROF d_fight incl 0.493 self 0.053 n 3.9  RBX Worker A|deferredThreads
+PROF d_fight incl 0.434 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF d_fight incl 0.416 self 0.001 n 0.5  RBX Worker A|gameStepped
+PROF d_fight incl 0.406 self 0.054 n 6.0  RBX Worker C|deferredThreads
+PROF d_fight incl 0.373 self 0.040 n 2.0  RBX Main|UpdateUILayouts
+PROF d_fight incl 0.358 self 0.088 n 7.3  RBX Worker A|Script_Client
+PROF d_fight incl 0.348 self 0.001 n 1.3  RBX Worker C|Heartbeat(Heartbeat;Game)
+PROF d_fight incl 0.348 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF d_fight incl 0.347 self 0.002 n 1.3  RBX Worker C|Heartbeat
+PROF d_fight incl 0.344 self 0.000 n 4.3  RBX Worker B|Simulation(Simulation;Game)
+PROF d_fight incl 0.343 self 0.002 n 4.3  RBX Worker B|Simulation
+PROF d_fight incl 0.336 self 0.003 n 1.0  RBX Main|updateInvalidatedFastClusters
+PROF d_fight incl 0.333 self 0.006 n 5.1  RBX Main|FastCluster::updateEntity
+PROF d_fight incl 0.327 self 0.019 n 15.7  RBX Worker E|Thread (FG)
+PROF d_fight incl 0.326 self 0.159 n 3.0  RBX Main|Layout
+PROF d_fight incl 0.320 self 0.050 n 1.0  RBX Main|Present
+PROF d_fight incl 0.319 self 0.297 n 2.0  RBX Main|Script_UiClock
+PROF d_fight incl 0.307 self 0.201 n 0.3  RBX Main|FastCluster::updateGeometry
+PROF d_fight incl 0.293 self 0.000 n 3.9  RBX Worker D|Simulation(Simulation;Game)
+PROF d_fight incl 0.293 self 0.001 n 3.9  RBX Worker D|Simulation
+PROF d_fight incl 0.292 self 0.035 n 2.5  RBX Worker B|deferredThreads
+PROF d_fight incl 0.284 self 0.022 n 1.0  RBX Main|DefaultPass
+PROF d_fight incl 0.275 self 0.000 n 4.0  RBX Worker C|Simulation(Simulation;Game)
+PROF d_fight incl 0.274 self 0.008 n 4.0  RBX Worker C|Simulation
+PROF d_fight incl 0.272 self 0.003 n 10.9  RBX Worker E|TS::JobStep
+PROF d_fight incl 0.248 self 0.001 n 1.5  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF d_fight incl 0.247 self 0.002 n 1.5  RBX Worker A|Heartbeat
+PROF d_fight incl 0.238 self 0.003 n 8.3  RBX Worker D|process
+PROF d_fight incl 0.235 self 0.143 n 4.7  RBX Worker D|task()
+PROF d_fight incl 0.231 self 0.003 n 1.6  RBX Worker D|gameStepped
+PROF d_fight incl 0.227 self 0.001 n 0.4  RBX Worker B|gameStepped
+PROF d_fight incl 0.215 self 0.005 n 1.0  RBX Main|drawFrustums
+PROF d_fight incl 0.205 self 0.162 n 0.3  RBX Worker A|EnemiesRender
+PROF d_fight incl 0.205 self 0.007 n 1.9  RBX Worker A|RenderJob(PostRender;Game)
+PROF d_fight incl 0.195 self 0.008 n 11.3  RBX Worker F|Thread (FG)
+PROF d_fight incl 0.189 self 0.017 n 2.2  RBX Worker D|deferredThreads
+PROF d_fight incl 0.187 self 0.001 n 8.0  RBX Main|waitOnGpu
+PROF d_fight incl 0.186 self 0.045 n 4.5  RBX Worker B|Script_Client
+PROF d_fight incl 0.182 self 0.000 n 2.1  RBX Worker D|waitUntilEmpty
+PROF d_fight incl 0.179 self 0.179 n 1.0  RBX Main|Emitter estimated boundings
+PROF d_fight incl 0.174 self 0.174 n 1.0  RBX Main|queuePresent
+PROF d_fight incl 0.173 self 0.172 n 2.0  RBX Main|UI
+PROF d_fight incl 0.173 self 0.003 n 32.0  RBX Worker B|process
+PROF d_fight incl 0.172 self 0.168 n 1.0  RBX Main|updateRenderQueue
+PROF d_fight incl 0.171 self 0.003 n 19.7  RBX Worker A|process
+PROF d_fight incl 0.170 self 0.000 n 0.9  RBX Worker B|Heartbeat(Heartbeat;Game)
+PROF d_fight incl 0.170 self 0.002 n 6.5  RBX Worker F|TS::JobStep
+PROF d_fight incl 0.170 self 0.001 n 0.9  RBX Worker B|Heartbeat
+PROF d_fight incl 0.169 self 0.143 n 6.1  RBX Worker B|task()
+PROF d_fight incl 0.168 self 0.145 n 5.5  RBX Worker A|task()
+PROF d_fight incl 0.167 self 0.000 n 2.1  RBX Worker E|TS::ArbiterStep
+PROF d_fight incl 0.165 self 0.004 n 7.5  RBX Worker G|Thread (FG)
+PROF d_fight incl 0.164 self 0.135 n 81.5  RBX Main|$namecall
+PROF d_fight incl 0.153 self 0.000 n 1.4  RBX Worker A|CullJob
+PROF d_fight incl 0.151 self 0.001 n 4.1  RBX Worker G|TS::JobStep
+PROF d_fight incl 0.151 self 0.150 n 218.7  RBX Main|$newindex
+PROF d_fight incl 0.146 self 0.007 n 1.4  RBX Worker A|VisibleQuery
+PROF d_fight incl 0.143 self 0.000 n 1.6  RBX Worker B|CullJob
+PROF d_fight incl 0.140 self 0.140 n 1.4  RBX Worker A|queryOcclusion
+PROF d_fight incl 0.136 self 0.002 n 6.4  RBX Worker E|process
+PROF d_fight incl 0.136 self 0.001 n 1.0  RBX Main|SceneUpdater::updateDynamicParts
+PROF d_fight incl 0.134 self 0.117 n 3.6  RBX Worker E|task()
+PROF d_fight incl 0.133 self 0.017 n 1.6  RBX Worker B|VisibleQuery
+PROF d_fight incl 0.131 self 0.005 n 0.8  RBX Worker C|Script_EnemyMovementService
+PROF d_fight incl 0.130 self 0.001 n 1.0  RBX Main|buildFrustums
+PROF d_fight incl 0.130 self 0.001 n 5.5  RBX Worker H|Thread (FG)
+PROF d_fight incl 0.128 self 0.008 n 1.0  RBX Main|ShadowObjectDirectional
+PROF d_fight incl 0.126 self 0.126 n 0.0  RBX Worker C|EnemiesUpdate
+PROF d_fight incl 0.126 self 0.003 n 10.6  RBX Worker C|process
+PROF d_fight incl 0.125 self 0.016 n 2.0  RBX Main|depthPass
+PROF d_fight incl 0.124 self 0.124 n 189.2  RBX Main|TextRender::render
+PROF d_fight incl 0.123 self 0.011 n 2.0  RBX Main|fireBindToRenderStepCallbacks
+PROF d_fight incl 0.123 self 0.087 n 7.2  RBX Worker C|task()
+PROF d_fight incl 0.121 self 0.001 n 3.4  RBX Worker H|TS::JobStep
+PROF d_fight incl 0.121 self 0.000 n 2.0  RBX Main|waitUntilEmpty
+PROF d_fight incl 0.121 self 0.121 n 1.0  RBX Main|updatePlaneEffect
+PROF d_fight incl 0.117 self 0.117 n 1.6  RBX Worker B|queryOcclusion
+PROF d_fight incl 0.113 self 0.112 n 5.0  RBX Main|Scene2D
+PROF d_fight incl 0.111 self 0.002 n 1.0  RBX Worker C|gameStepped
+PROF d_fight incl 0.111 self 0.111 n 3.0  RBX Main|Fill tiled casters
+PROF d_fight incl 0.109 self 0.085 n 0.2  RBX Worker B|EnemiesRender
+PROF d_fight incl 0.108 self 0.107 n 1.0  RBX Main|Id_Transparent
+PROF d_fight incl 0.107 self 0.098 n 1.0  RBX Main|updateParticles
+PROF d_fight incl 0.106 self 0.002 n 4.5  RBX Worker I|Thread (FG)
+PROF d_fight incl 0.102 self 0.000 n 1.5  RBX Worker D|stepAnimation
+PROF d_fight incl 0.102 self 0.004 n 1.5  RBX Worker D|AnimatorParallelManager::stepAll
+PROF d_fight incl 0.101 self 0.001 n 1.0  RBX Main|Parallel FastClusters
+PROF d_fight incl 0.101 self 0.002 n 4.7  RBX Worker F|process
+PROF d_fight incl 0.099 self 0.098 n 3.4  RBX Worker F|task()
+PROF d_fight incl 0.099 self 0.000 n 4.4  RBX Worker A|physicsSteppedTotal
+PROF d_fight incl 0.098 self 0.003 n 4.4  RBX Worker A|physicsStepped
+PROF d_fight incl 0.097 self 0.000 n 2.0  RBX Worker E|Simulation(Simulation;Game)
+PROF d_fight incl 0.097 self 0.000 n 2.0  RBX Worker E|Simulation
+PROF d_fight incl 0.097 self 0.004 n 0.6  RBX Worker B|RenderJob(PostRender;Game)
+PROF d_fight incl 0.096 self 0.000 n 3.6  RBX Worker B|physicsSteppedTotal
+PROF d_fight incl 0.095 self 0.002 n 3.6  RBX Worker B|physicsStepped
+PROF d_fight incl 0.095 self 0.001 n 2.8  RBX Worker I|TS::JobStep
+PROF d_fight incl 0.095 self 0.065 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF d_fight incl 0.094 self 0.000 n 1.3  RBX Worker D|LuaGc(Default;Game)
+PROF d_fight incl 0.094 self 0.001 n 3.8  RBX Worker C|physicsSteppedTotal
+PROF d_fight incl 0.093 self 0.007 n 3.8  RBX Worker C|physicsStepped
+PROF d_fight incl 0.093 self 0.023 n 2.4  RBX Worker D|Script_Client
+PROF d_fight incl 0.092 self 0.080 n 1.0  RBX Main|Id_Opaque
+PROF d_fight incl 0.091 self 0.001 n 3.3  RBX Worker L|Thread (FG)
+PROF d_fight incl 0.091 self 0.091 n 0.8  RBX Worker D|GC
+PROF d_fight incl 0.091 self 0.003 n 4.8  RBX Worker B|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.090 self 0.002 n 2.5  RBX Worker F|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.089 self 0.002 n 2.2  RBX Worker E|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.089 self 0.001 n 3.3  RBX Worker G|process
+PROF d_fight incl 0.088 self 0.002 n 3.4  RBX Worker J|Thread (FG)
+PROF d_fight incl 0.087 self 0.000 n 0.8  RBX Worker D|Sound(Default;Game)
+PROF d_fight incl 0.087 self 0.086 n 2.2  RBX Worker G|task()
+PROF d_fight incl 0.087 self 0.002 n 3.5  RBX Worker A|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.087 self 0.017 n 0.8  RBX Worker D|Sound
+PROF d_fight incl 0.087 self 0.087 n 304.9  RBX Main|Process GuiEffect
+PROF d_fight incl 0.086 self 0.002 n 2.5  RBX Worker G|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.085 self 0.001 n 1.8  RBX Worker L|TS::JobStep
+PROF d_fight incl 0.083 self 0.015 n 0.9  RBX Worker D|Script_Network
+PROF d_fight incl 0.081 self 0.001 n 2.4  RBX Worker J|TS::JobStep
+PROF d_fight incl 0.081 self 0.001 n 1.0  RBX Main|Pass3dAdorn
+PROF d_fight incl 0.080 self 0.001 n 3.2  RBX Worker K|Thread (FG)
+PROF d_fight incl 0.080 self 0.019 n 2.2  RBX Worker C|Script_Client
+PROF d_fight incl 0.077 self 0.063 n 0.3  RBX Main|upload
+PROF d_fight incl 0.077 self 0.003 n 2.0  RBX Main|process
+PROF d_fight incl 0.077 self 0.000 n 1.2  RBX Worker A|Sound(Default;Game)
+PROF d_fight incl 0.076 self 0.076 n 1.0  RBX Main|FrameCheck
+PROF d_fight incl 0.076 self 0.076 n 211.0  RBX Worker A|$newindex
+PROF d_fight incl 0.076 self 0.008 n 1.2  RBX Worker A|Sound
+PROF d_fight incl 0.075 self 0.001 n 2.3  RBX Worker K|TS::JobStep
+PROF d_fight incl 0.075 self 0.048 n 10.2  RBX Worker A|Script_SchedulerHostConfig.default
+PROF d_fight incl 0.074 self 0.002 n 2.4  RBX Worker H|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.074 self 0.020 n 1.0  RBX Main|LightGridCPU::updatePerform
+PROF d_fight incl 0.074 self 0.074 n 14.6  RBX Main|task()
+PROF d_fight incl 0.073 self 0.001 n 2.6  RBX Worker H|process
+PROF d_fight incl 0.073 self 0.000 n 1.0  RBX Main|RenderWorkspaceAdorns
+PROF d_fight incl 0.073 self 0.000 n 1.0  RBX Worker C|Sound(Default;Game)
+PROF d_fight incl 0.072 self 0.000 n 1.2  RBX Worker F|TS::ArbiterStep
+PROF d_fight incl 0.072 self 0.003 n 1.0  RBX Worker C|Sound
+PROF d_fight incl 0.072 self 0.072 n 1.7  RBX Worker H|task()
+PROF d_fight incl 0.072 self 0.000 n 0.3  RBX Worker E|gameStepped
+PROF d_fight incl 0.072 self 0.005 n 0.5  RBX Worker E|deferredThreads
+PROF d_fight incl 0.071 self 0.071 n 0.7  RBX Worker A|MpDataUpdate
+PROF d_fight incl 0.069 self 0.027 n 1.0  RBX Main|Script_CameraModule
+PROF d_fight incl 0.068 self 0.059 n 3.0  RBX Main|Layout Viewport
+PROF d_fight incl 0.067 self 0.066 n 1.0  RBX Main|StandardAdorns
+PROF d_fight incl 0.065 self 0.001 n 3.5  RBX Worker N|Thread (FG)
+PROF d_fight incl 0.065 self 0.002 n 2.4  RBX Worker I|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.065 self 0.050 n 1.4  RBX Worker A|RunService.Heartbeat
+PROF d_fight incl 0.064 self 0.059 n 1.2  RBX Worker A|updateFmod
+PROF d_fight incl 0.063 self 0.001 n 2.8  RBX Worker M|Thread (FG)
+PROF d_fight incl 0.063 self 0.044 n 1.0  RBX Worker C|updateFmod
+PROF d_fight incl 0.063 self 0.063 n 1.4  RBX Worker A|updateBones
+PROF d_fight incl 0.063 self 0.000 n 0.6  RBX Worker G|TS::ArbiterStep
+PROF d_fight incl 0.063 self 0.001 n 2.1  RBX Worker I|process
+PROF d_fight incl 0.063 self 0.005 n 6.8  RBX Worker A|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight incl 0.063 self 0.063 n 0.9  RBX Worker B|updateBones
+PROF d_fight incl 0.062 self 0.062 n 1.2  RBX Worker I|task()
+PROF d_fight incl 0.060 self 0.002 n 2.6  RBX Worker P|Thread (FG)
+PROF d_fight incl 0.060 self 0.001 n 2.2  RBX Worker N|TS::JobStep
+PROF d_fight incl 0.059 self 0.000 n 1.1  RBX Worker C|CullJob
+PROF d_fight incl 0.059 self 0.059 n 252.2  RBX Main|$index
+PROF d_fight incl 0.059 self 0.059 n 4.0  RBX Main|VisibleQuery
+PROF d_fight incl 0.059 self 0.004 n 1.1  RBX Worker C|RunService.PostSimulation
+PROF d_fight incl 0.059 self 0.011 n 4.0  RBX Main|renderShadowQueue
+PROF d_fight incl 0.059 self 0.059 n 3.0  RBX Main|Post-Layout Event Dispatch
+PROF d_fight incl 0.058 self 0.002 n 2.5  RBX Worker O|Thread (FG)
+PROF d_fight incl 0.057 self 0.000 n 1.1  RBX Worker F|Simulation(Simulation;Game)
+PROF d_fight incl 0.057 self 0.000 n 1.1  RBX Worker F|Simulation
+PROF d_fight incl 0.057 self 0.002 n 2.4  RBX Worker J|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.057 self 0.001 n 1.7  RBX Worker M|TS::JobStep
+PROF d_fight incl 0.056 self 0.056 n 1.0  RBX Main|updateEffectBoundings
+PROF d_fight incl 0.056 self 0.004 n 20.9  RBX Main|Text Shaping+Layout
+PROF d_fight incl 0.055 self 0.007 n 10.0  RBX Worker B|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight incl 0.055 self 0.000 n 0.2  RBX Worker D|Heartbeat(Heartbeat;Game)
+PROF d_fight incl 0.055 self 0.005 n 1.1  RBX Worker C|VisibleQuery
+PROF d_fight incl 0.055 self 0.000 n 0.2  RBX Worker D|Heartbeat
+PROF d_fight incl 0.054 self 0.001 n 1.7  RBX Worker J|process
+PROF d_fight incl 0.054 self 0.054 n 25.0  RBX Main|uploadBufferData
+PROF d_fight incl 0.054 self 0.054 n 1.2  RBX Worker J|task()
+PROF d_fight incl 0.053 self 0.053 n 0.3 FMOD mixer thread|FMOD::Output::mix
+PROF d_fight incl 0.052 self 0.001 n 1.5  RBX Worker P|TS::JobStep
+PROF d_fight incl 0.051 self 0.051 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF d_fight incl 0.051 self 0.040 n 0.1  RBX Worker D|EnemiesRender
+PROF d_fight incl 0.050 self 0.002 n 1.6  RBX Worker C|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.050 self 0.000 n 2.4  RBX Worker D|physicsSteppedTotal
+PROF d_fight incl 0.050 self 0.001 n 2.4  RBX Worker D|physicsStepped
+PROF d_fight incl 0.050 self 0.002 n 2.3  RBX Worker K|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.050 self 0.050 n 1.1  RBX Worker C|queryOcclusion
+PROF d_fight incl 0.050 self 0.001 n 1.5  RBX Worker O|TS::JobStep
+PROF d_fight incl 0.049 self 0.000 n 0.7  RBX Worker B|Sound(Default;Game)
+PROF d_fight incl 0.049 self 0.001 n 0.1  RBX Worker G|deferredThreads
+PROF d_fight incl 0.049 self 0.008 n 0.7  RBX Worker B|Sound
+PROF d_fight incl 0.048 self 0.002 n 1.0  RBX Worker C|Script_server
+PROF d_fight incl 0.048 self 0.016 n 3.1  RBX Worker A|Thread (BG)
+PROF d_fight incl 0.048 self 0.018 n 20.9  RBX Main|Typesetter::shape
+PROF d_fight incl 0.048 self 0.000 n 0.2  RBX Worker H|TS::ArbiterStep
+PROF d_fight incl 0.048 self 0.001 n 1.6  RBX Worker K|process
+PROF d_fight incl 0.048 self 0.020 n 4.0  RBX Main|ShadowMap::Id_Opaque
+PROF d_fight incl 0.047 self 0.000 n 0.1  RBX Worker F|gameStepped
+PROF d_fight incl 0.047 self 0.047 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF d_fight incl 0.047 self 0.047 n 1.2  RBX Worker K|task()
+PROF d_fight incl 0.047 self 0.013 n 1.0  RBX Worker C|ECS LOOP
+PROF d_fight incl 0.046 self 0.000 n 1.1  RBX Worker C|Allocate Bandwidth and Run Senders(Network_MegaOutgoing;Game)
+PROF d_fight incl 0.046 self 0.036 n 0.1  RBX Worker C|EnemiesRender
+PROF d_fight incl 0.046 self 0.011 n 1.1  RBX Worker E|Script_Client
+PROF d_fight incl 0.045 self 0.003 n 1.1  RBX Worker C|Allocate Bandwidth and Run Senders
+PROF d_fight incl 0.045 self 0.006 n 0.8  RBX Worker F|Thread (BG)
+PROF d_fight incl 0.045 self 0.007 n 9.3  RBX Worker C|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight incl 0.044 self 0.002 n 0.2  RBX Worker F|deferredThreads
+PROF d_fight incl 0.044 self 0.002 n 2.4  RBX Worker L|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.044 self 0.000 n 0.5  RBX Worker G|Simulation(Simulation;Game)
+PROF d_fight incl 0.044 self 0.000 n 0.5  RBX Worker G|Simulation
+PROF d_fight incl 0.044 self 0.044 n 1.2  RBX Main|sleep
+PROF d_fight incl 0.044 self 0.002 n 0.8  RBX Worker G|Thread (BG)
+PROF d_fight incl 0.043 self 0.043 n 8.9 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF d_fight incl 0.043 self 0.043 n 1.2  RBX Worker C|updateBones
+PROF d_fight incl 0.043 self 0.000 n 0.1  RBX Worker L|TS::ArbiterStep
+PROF d_fight incl 0.042 self 0.001 n 1.6  RBX Worker L|process
+PROF d_fight incl 0.042 self 0.000 n 0.1  RBX Worker L|Simulation(Simulation;Game)
+PROF d_fight incl 0.042 self 0.000 n 0.1  RBX Worker L|Simulation
+PROF d_fight incl 0.041 self 0.041 n 1.2  RBX Worker L|task()
+PROF d_fight incl 0.041 self 0.000 n 0.0  RBX Worker L|gameStepped
+PROF d_fight incl 0.041 self 0.001 n 5.4  RBX Worker C|waitUntilEmpty
+PROF d_fight incl 0.041 self 0.041 n 5.0  RBX Main|updateFrustumRenderQueue
+PROF d_fight incl 0.040 self 0.004 n 1.4  RBX Worker A|delayedThreads
+PROF d_fight incl 0.039 self 0.000 n 0.0  RBX Worker G|gameStepped
+PROF d_fight incl 0.039 self 0.039 n 107.2  RBX Worker B|$newindex
+PROF d_fight incl 0.039 self 0.009 n 0.8  RBX Worker F|Script_Client
+PROF d_fight incl 0.039 self 0.039 n 0.7  RBX Worker A|ThreadLoop
+PROF d_fight incl 0.038 self 0.038 n 35.4  RBX Worker A|Sched
+PROF d_fight incl 0.038 self 0.002 n 7.2  RBX Worker A|TS::Reschedule
+PROF d_fight incl 0.037 self 0.000 n 0.1  RBX Worker G|LightGridCPU::updateChunksAsyncTask
+PROF d_fight incl 0.037 self 0.002 n 0.1  RBX Worker G|updateLightingAsyncTask
+PROF d_fight incl 0.037 self 0.003 n 1.0  RBX Worker E|Thread (BG)
+PROF d_fight incl 0.037 self 0.006 n 8.6  RBX Worker D|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight incl 0.036 self 0.000 n 0.8  RBX Worker D|CullJob
+PROF d_fight incl 0.036 self 0.030 n 0.9  RBX Worker B|RunService.Heartbeat
+PROF d_fight incl 0.036 self 0.001 n 0.0  RBX Worker L|deferredThreads
+PROF d_fight incl 0.035 self 0.002 n 2.4  RBX Worker M|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.035 self 0.033 n 0.7  RBX Worker B|updateFmod
+PROF d_fight incl 0.035 self 0.025 n 2.0  RBX Main|ProcessInput
+PROF d_fight incl 0.035 self 0.000 n 2.4  RBX Worker B|waitUntilEmpty
+PROF d_fight incl 0.035 self 0.034 n 31.8  RBX Worker B|Sched
+PROF d_fight incl 0.035 self 0.008 n 0.6  RBX Worker L|Script_Client
+PROF d_fight incl 0.035 self 0.001 n 0.8  RBX Worker D|VisibleQuery
+PROF d_fight incl 0.034 self 0.009 n 0.6  RBX Worker G|Script_Client
+PROF d_fight incl 0.034 self 0.002 n 0.6  RBX Worker H|Thread (BG)
+PROF d_fight incl 0.034 self 0.034 n 1.0  RBX Main|HbaoRenderCompute
+PROF d_fight incl 0.034 self 0.000 n 0.5  RBX Worker A|stepAnimation
+PROF d_fight incl 0.034 self 0.002 n 0.5  RBX Worker A|AnimatorParallelManager::stepAll
+PROF d_fight incl 0.034 self 0.012 n 3.0  RBX Worker B|Thread (BG)
+PROF d_fight incl 0.034 self 0.001 n 0.1  RBX Worker H|deferredThreads
+PROF d_fight incl 0.034 self 0.000 n 0.1  RBX Worker P|TS::ArbiterStep
+PROF d_fight incl 0.034 self 0.034 n 0.3  RBX Worker B|MpDataUpdate
+PROF d_fight incl 0.033 self 0.033 n 0.8  RBX Worker D|queryOcclusion
+PROF d_fight incl 0.033 self 0.001 n 1.4  RBX Worker M|process
+PROF d_fight incl 0.033 self 0.000 n 0.1  RBX Worker N|TS::ArbiterStep
+PROF d_fight incl 0.033 self 0.000 n 0.1  RBX Worker F|LightGridCPU::updateChunksAsyncTask
+PROF d_fight incl 0.033 self 0.002 n 0.1  RBX Worker F|updateLightingAsyncTask
+PROF d_fight incl 0.033 self 0.033 n 0.2  RBX Worker D|updateBones
+PROF d_fight incl 0.033 self 0.033 n 1.1  RBX Worker M|task()
+PROF d_fight incl 0.032 self 0.000 n 0.2  RBX Worker I|TS::ArbiterStep
+PROF d_fight incl 0.032 self 0.032 n 4.1  RBX Worker A|Apply Joint Transforms
+PROF d_fight incl 0.032 self 0.022 n 5.8  RBX Worker B|Script_SchedulerHostConfig.default
+PROF d_fight incl 0.031 self 0.031 n 0.8  RBX Worker D|updateFmod
+PROF d_fight incl 0.031 self 0.010 n 1.4  RBX Worker A|heartbeatInternal
+PROF d_fight incl 0.031 self 0.029 n 0.7  RBX Worker A|perfdata_v2
+PROF d_fight incl 0.030 self 0.003 n 3.3  RBX Worker A|Write Marshalled(NotOrderDependent;Game)
+PROF d_fight incl 0.030 self 0.030 n 1.0  RBX Main|updateInvalidParts
+PROF d_fight incl 0.030 self 0.000 n 0.1  RBX Worker H|LightGridCPU::updateChunksAsyncTask
+PROF d_fight incl 0.030 self 0.002 n 0.1  RBX Worker H|updateLightingAsyncTask
+PROF d_fight incl 0.030 self 0.000 n 0.0  RBX Worker P|Simulation(Simulation;Game)
+PROF d_fight incl 0.030 self 0.000 n 0.0  RBX Worker P|Simulation
+PROF d_fight incl 0.030 self 0.000 n 0.6  RBX Worker E|waitUntilEmpty
+PROF d_fight incl 0.029 self 0.000 n 0.0  RBX Worker P|gameStepped
+PROF d_fight incl 0.029 self 0.001 n 1.0  RBX Main|popper
+PROF d_fight incl 0.029 self 0.000 n 1.0  RBX Main|SceneUpdater::preparePerformUpdateCoordinateFrame
+PROF d_fight incl 0.029 self 0.002 n 2.2  RBX Worker N|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.029 self 0.029 n 0.8  RBX Worker D|stepInstances
+PROF d_fight incl 0.029 self 0.027 n 1.2  RBX Worker C|RunService.Heartbeat
+PROF d_fight incl 0.029 self 0.005 n 0.4  RBX Worker A|LightGridCPU::updateChunksAsyncTask
+PROF d_fight incl 0.029 self 0.000 n 3.2  RBX Worker A|waitUntilEmpty
+PROF d_fight incl 0.029 self 0.022 n 0.0  RBX Worker E|EnemiesRender
+PROF d_fight incl 0.028 self 0.022 n 6.1  RBX Worker D|$namecall
+PROF d_fight incl 0.028 self 0.006 n 1.7  RBX Worker C|Thread (BG)
+PROF d_fight incl 0.028 self 0.003 n 1.1  RBX Worker D|Thread (BG)
+PROF d_fight incl 0.028 self 0.022 n 8.1  RBX Worker A|$namecall
+PROF d_fight incl 0.028 self 0.003 n 1.0  RBX Main|queryViewport
+PROF d_fight incl 0.028 self 0.028 n 0.7  RBX Worker G|lightingUpdateChunkGlobal
+PROF d_fight incl 0.028 self 0.028 n 19.5  RBX Main|hb_shape
+PROF d_fight incl 0.028 self 0.000 n 1.1  RBX Worker C|Dispatch Data Senders
+PROF d_fight incl 0.028 self 0.001 n 1.0  RBX Worker D|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.028 self 0.000 n 0.4  RBX Worker B|stepAnimation
+PROF d_fight incl 0.027 self 0.001 n 0.4  RBX Worker B|AnimatorParallelManager::stepAll
+PROF d_fight incl 0.027 self 0.000 n 0.1  RBX Worker K|TS::ArbiterStep
+PROF d_fight incl 0.027 self 0.000 n 0.1  RBX Worker N|Simulation(Simulation;Game)
+PROF d_fight incl 0.027 self 0.000 n 0.1  RBX Worker N|Simulation
+PROF d_fight incl 0.027 self 0.001 n 1.7  RBX Worker N|process
+PROF d_fight incl 0.027 self 0.000 n 0.1  RBX Worker O|TS::ArbiterStep
+PROF d_fight incl 0.027 self 0.004 n 0.2  RBX Worker E|Script_Network
+PROF d_fight incl 0.027 self 0.000 n 0.0  RBX Worker N|gameStepped
+PROF d_fight incl 0.027 self 0.026 n 23.6  RBX Worker C|Sched
+PROF d_fight incl 0.027 self 0.027 n 0.5  RBX Worker A|HumanoidParallelManager::stepAll::syncQueue
+PROF d_fight incl 0.027 self 0.001 n 1.2  RBX Worker C|delayedThreads
+PROF d_fight incl 0.026 self 0.000 n 0.1  RBX Worker J|TS::ArbiterStep
+PROF d_fight incl 0.026 self 0.026 n 1.1  RBX Worker N|task()
+PROF d_fight incl 0.026 self 0.022 n 20.9  RBX Worker D|Sched
+PROF d_fight incl 0.026 self 0.000 n 0.2  RBX Worker I|Simulation(Simulation;Game)
+PROF d_fight incl 0.026 self 0.000 n 0.2  RBX Worker I|Simulation
+PROF d_fight incl 0.026 self 0.007 n 2.3  RBX Worker A|Write Marshalled
+PROF d_fight incl 0.026 self 0.026 n 2.0  RBX Main|RenderSteppedInternal
+PROF d_fight incl 0.026 self 0.026 n 53.8  RBX Worker D|$newindex
+PROF d_fight incl 0.026 self 0.000 n 0.1  RBX Worker P|deferredThreads
+PROF d_fight incl 0.025 self 0.025 n 3.2  RBX Worker B|Apply Joint Transforms
+PROF d_fight incl 0.025 self 0.000 n 0.1  RBX Worker E|LightGridCPU::updateChunksAsyncTask
+PROF d_fight incl 0.025 self 0.000 n 0.2  RBX Worker H|Simulation(Simulation;Game)
+PROF d_fight incl 0.025 self 0.000 n 0.2  RBX Worker H|Simulation
+PROF d_fight incl 0.025 self 0.002 n 0.1  RBX Worker E|updateLightingAsyncTask
+PROF d_fight incl 0.025 self 0.006 n 0.4  RBX Worker P|Script_Client
+PROF d_fight incl 0.025 self 0.025 n 1.1  RBX Worker C|Data Senders
+PROF d_fight incl 0.025 self 0.016 n 4.0  RBX Main|lightingUploadChunk
+PROF d_fight incl 0.025 self 0.002 n 2.0  RBX Worker O|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight incl 0.025 self 0.018 n 0.0  RBX Worker F|EnemiesRender
+PROF d_fight incl 0.025 self 0.006 n 7.6  RBX Worker E|SceneUpdaterTaskQueue(EarlyRendering;DefaultArbiter)
+PROF d_fight incl 0.025 self 0.000 n 0.9  RBX Worker A|Allocate Bandwidth and Run Senders(Network_MegaOutgoing;Game)
+PROF d_fight incl 0.025 self 0.025 n 0.7  RBX Worker F|lightingUpdateChunkGlobal
+PROF d_fight incl 0.024 self 0.003 n 0.9  RBX Worker B|delayedThreads
+PROF d_fight incl 0.024 self 0.024 n 5.0  RBX Main|GeometryGenerator::fetchResources
+PROF d_fight incl 0.024 self 0.024 n 5.0  RBX Main|RaycastBroadphase
+PROF d_fight incl 0.024 self 0.024 n 3.5  RBX Worker C|Apply Joint Transforms
+PROF d_fight incl 0.024 self 0.003 n 0.9  RBX Worker A|Allocate Bandwidth and Run Senders
+PROF d_fight incl 0.024 self 0.000 n 0.0  RBX Worker I|gameStepped
+PROF d_fight incl 0.024 self 0.024 n 0.7  RBX Worker A|CPUFreq
+PROF d_fight incl 0.024 self 0.000 n 0.1  RBX Worker N|deferredThreads
+PROF d_fight incl 0.024 self 0.000 n 0.1  RBX Worker M|TS::ArbiterStep
+PROF d_fight incl 0.023 self 0.002 n 0.1  RBX Worker A|updateLightingAsyncTask
+PROF d_fight incl 0.023 self 0.000 n 0.1  RBX Worker O|Simulation(Simulation;Game)
+PROF d_fight incl 0.023 self 0.000 n 0.1  RBX Worker O|Simulation
+PROF d_fight incl 0.023 self 0.005 n 0.4  RBX Worker N|Script_Client
+PROF d_fight incl 0.023 self 0.002 n 4.0  RBX Main|queryPoint
+PROF d_fight incl 0.023 self 0.000 n 0.0  RBX Worker O|gameStepped
+PROF d_fight incl 0.023 self 0.001 n 8.5  RBX Main|Update Quadtree
+PROF d_fight incl 0.023 self 0.021 n 0.5  RBX Main|UI Task Run
+PROF d_fight incl 0.023 self 0.023 n 110.3  RBX Worker A|$index
+PROF d_fight incl 0.023 self 0.001 n 1.2  RBX Worker O|process
+PROF d_fight incl 0.023 self 0.001 n 0.1  RBX Worker B|Script_EnemyMovementService
+PROF d_fight incl 0.023 self 0.005 n 1.0  RBX Main|Pass2d/SoftwareCursor
+PROF d_fight incl 0.022 self 0.007 n 0.9  RBX Worker B|heartbeatInternal
+PROF d_fight incl 0.022 self 0.022 n 8.5  RBX Main|UIQuadTree::processUpdateList
+PROF d_fight incl 0.022 self 0.022 n 0.6  RBX Worker H|lightingUpdateChunkGlobal
+PROF d_fight incl 0.022 self 0.001 n 0.1  RBX Worker I|deferredThreads
+PROF d_fight incl 0.022 self 0.022 n 0.9  RBX Worker O|task()
+PROF d_fight incl 0.022 self 0.000 n 0.0  RBX Worker H|gameStepped
+PROF d_fight incl 0.022 self 0.022 n 0.0  RBX Worker B|EnemiesUpdate
+PROF d_fight incl 0.022 self 0.021 n 19.3  RBX Worker E|Sched
+PROF d_fight incl 0.022 self 0.022 n 30.0  RBX Worker A|Script_RobloxReactProfiling
+PROF d_fight incl 0.022 self 0.022 n 9.0  RBX Main|sortObjects
+PROF d_fight incl 0.021 self 0.016 n 0.0  RBX Worker L|EnemiesRender
+PROF d_fight incl 0.021 self 0.000 n 1.7  RBX Worker E|physicsSteppedTotal
+PROF d_fight incl 0.021 self 0.000 n 1.7  RBX Worker E|physicsStepped
+PROF d_fight incl 0.021 self 0.021 n 2.0  RBX Main|RunService.PreRender
+PROF d_fight incl 0.021 self 0.005 n 0.4  RBX Worker I|Script_Client
+PROF d_fight incl 0.021 self 0.000 n 0.1  RBX Worker M|Simulation(Simulation;Game)
+PROF d_fight incl 0.021 self 0.000 n 0.1  RBX Worker M|Simulation
+PROF d_fight incl 0.021 self 0.000 n 1.0  RBX Worker C|stepAnimation
+PROF d_fight incl 0.020 self 0.011 n 1.0  RBX Worker C|AnimatorParallelManager::stepAll
+PROF d_fight incl 0.020 self 0.000 n 0.0  RBX Worker M|gameStepped
+PROF d_fight incl 0.020 self 0.008 n 1.2  RBX Worker C|heartbeatInternal
+PROF d_fight incl 0.020 self 0.000 n 0.1  RBX Worker O|deferredThreads
+PROF d_fight incl 0.020 self 0.002 n 1.8  RBX Worker P|AnimatorParallelManagerTaskQueue(Heartbeat;DefaultArbiter)
+PROF d_fight frames 240 mean 7.35 median 7.25 p90 8.52 p99 9.87 max 10.35
+PROF d_fight DONE true nil

@@ -1,6 +1,6 @@
 --!nonstrict
--- The locker's rail at the page's far left (PlanCosmetics.md section 4): a card a section, by place on the body, each
--- with its mark and word, the picked one pink with its brackets closed and its mark lifted. The cards deal in down the
+-- The locker's rail at the page's far left (PlanCosmetics.md section 4): a line a section, by place on the body, each
+-- with its mark and its word beside it, the picked one pink with its brackets closed and its mark lifted. The cards deal in down the
 -- rail as the locker comes up; a card picked pops.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -55,6 +55,7 @@ local function card(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			return if isPicked() then Palette.Pink else Palette.Violet
 		end,
 		Title = section.Word,
+		IsWide = true,
 		IsSelected = isPicked,
 		Grown = function()
 			return Motion.Decelerate(dealt())
@@ -89,6 +90,7 @@ function Rail.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 	local arePanelsUp = Parts.ArePanelsUp(state)
 	local fade, drop = Parts.ModeShown(state, "Cosmetics")
 	local height = (#Sections.RAIL - 1) * Layout.RAIL_STEP + Layout.RAIL_CARD.Y
+	local top = Layout.RAIL_TOP + (Layout.RAIL_SPAN - height) / 2
 
 	return create("Frame")({
 		Name = "RailPanel",
@@ -97,7 +99,7 @@ function Rail.Build(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 			return arePanelsUp() and fade() > 0
 		end,
 		Position = function()
-			return UDim2.fromOffset(Layout.RAIL_X - MARGIN - pageSpread.Spread(), Layout.RAIL_TOP - MARGIN + drop())
+			return UDim2.fromOffset(Layout.RAIL_X - MARGIN - pageSpread.Spread(), top - MARGIN + drop())
 		end,
 		Size = UDim2.fromOffset(Layout.RAIL_CARD.X + 2 * MARGIN, height + 2 * MARGIN),
 		ZIndex = 4,

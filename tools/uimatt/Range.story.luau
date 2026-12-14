@@ -105,6 +105,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -236,7 +237,7 @@ return {
 				LandedAt = source(-math.huge),
 			},
 		}
-		local pieces = AbilityColumn.Build(column, { CastAbility = noop })
+		local cards, ultimate = AbilityColumn.Build(column, { CastAbility = noop })
 
 		RunService.Heartbeat:Connect(function()
 			local now = os.clock()
@@ -258,7 +259,8 @@ return {
 				Name = "Abilities",
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
-				pieces,
+				cards,
+				ultimate,
 			}),
 			Strip.Cover(state),
 		})

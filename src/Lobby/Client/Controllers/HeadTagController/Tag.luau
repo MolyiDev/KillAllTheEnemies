@@ -1,8 +1,9 @@
 --!nonstrict
--- One head tag (UIMatt.md, Player Head Tag) in the gloss look, on his drawn rect of 448 x 178 px scaled to the
--- billboard: the class's card, the username, the class's slab in its rarity's colour (and VIP's), and three chips: the
--- level, the trophies (runs that set a new best wave) and the deaths. Every gesture runs on the tag's own clock
--- (UiClock.Motion), written only while one plays, so a tag at rest costs nothing.
+-- One head tag with nothing behind it, so the world shows round it and the title has the room (the user's pick of four
+-- mock-ups, 2026-12-13): the title worn on top, under it the class's card, the username and VIP's slab in one row, and
+-- under that the level, the kills and the best wave reached (the leaderboards' marks for each), all lined in ink. The title moves
+-- on its own clock, which the controller writes while the tag is near and drawn (TitleText); every gesture runs on the
+-- tag's own clock (UiClock.Motion), written only while one plays, so a tag at rest costs nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
@@ -12,8 +13,10 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -30,67 +33,72 @@ local Out = Motion.Out
 export type TPublic = {
 	Level: number,
 	ClassId: number,
-	Trophies: number,
-	Deaths: number,
+	-- Every monster they have killed, and the highest wave they have reached on any map.
+	Kills: number,
+	BestWave: number,
 	-- Not on the tag: the player list (PlayerListController) reads it off the same figures.
 	Gems: number,
+	-- The title worn (TitlesCore's Id), 0 for none.
+	Title: number,
 }
 
 export type TTag = {
 	Frame: Frame,
 	-- Deals the tag in, as it appears: `isFirst` counts its figures up from nothing as well.
 	Arrive: (isFirst: boolean) -> (),
-	-- The light crosses the tag (and VIP), as it does every few seconds at rest.
+	-- The light crosses the class's card (and VIP), as it does every few seconds at rest.
 	Sweep: () -> (),
 }
 
--- His drawn rects in px: the tag, the class card, the name, the class's and VIP's slabs, the chips; the LEVEL UP
--- banner on the panel's top edge.
+-- In px of the tag's box (BOX), from its top left. Sizes as the reference's: the class's mark a name and a half tall,
+-- the figures as big as the name.
 local Layout = table.freeze({
-	SIZE = Vector2.new(448, 178),
-	-- Round the tag inside the billboard, for its brackets, its shade and the banner over its top edge.
-	ROOM = 40,
-	CARD = Vector2.new(22, 22),
-	CARD_SIZE = 96,
-	CARD_GLYPH = 62,
-	NAME = Vector2.new(136, 20),
-	NAME_SIZE = Vector2.new(290, 40),
-	NAME_TEXT = 36,
-	TAGS = Vector2.new(136, 70),
-	TAG_HEIGHT = 32,
-	TAG_TEXT = 18,
-	TAG_TRACKING = 1,
+	BOX = Vector2.new(640, 270),
+	-- The title's middle, its size (TitleText's, before its rarity's), the widest it is drawn.
+	TITLE_Y = 44,
+	TITLE_TEXT = 60,
+	TITLE_WIDTH = 580,
+	-- The row of the class's card, the name and VIP, centred: its middle, the card, the gaps, the name's size and the
+	-- widest it is drawn (shrunk to fit past it).
+	ROW_Y = 128,
+	CARD = 78,
+	CARD_GLYPH = 54,
+	ROW_GAP = 14,
+	NAME_TEXT = 46,
+	NAME_WIDTH = 400,
+	-- VIP's slab after the name, near the name's height so it reads as much a part of the row.
+	TAG_HEIGHT = 46,
+	TAG_TEXT = 28,
+	TAG_TRACKING = 2,
 	TAG_PADDING = 14,
-	TAG_GAP = 8,
-	CHIP_Y = 126,
-	CHIP_LEFTS = { 22, 159, 296 },
-	CHIP_SIZE = Vector2.new(130, 36),
-	CHIP_GLYPH_X = 22,
-	CHIP_GLYPH = 22,
-	CHIP_TEXT_LEFT = 41,
-	CHIP_TEXT = 21,
+	-- The figures' row: each in a slot of its own (its middle STAT_STEP from the next), its mark then its number.
+	STATS_Y = 218,
+	STAT_STEP = 196,
+	STAT_SLOT = Vector2.new(186, 56),
+	STAT_TEXT = 40,
+	STAT_ICON = 52,
+	STAT_GAP = 8,
+	-- LEVEL UP, dropped onto the title (which dims under it).
 	BANNER_SIZE = Vector2.new(184, 36),
-	-- How far over the panel's top edge the banner's middle stands, so it clears the name under it.
-	BANNER_RISE = 6,
 	BANNER_TEXT = 22,
 	BANNER_TRACKING = 2,
 })
 
 local Timing = table.freeze({
-	-- Dealt in as every screen's content is (ScreenMotion): the card grows in and flashes as it lands, the name slides in
-	-- from the left, the slabs grow in, the chips one after another left to right counting up, then the light crosses
-	-- the panel.
+	-- Dealt in as every screen's content is (ScreenMotion): the card lands and flashes, the name slides in from the
+	-- left, the title stamps down, the figures one after another left to right counting up, then the light crosses the
+	-- card.
 	CARD_AT = 0.04,
 	NAME_AT = 0.1,
-	TAGS_AT = 0.16,
-	TAG_STEP = 0.05,
-	CHIPS_AT = 0.24,
-	CHIP_STEP = 0.06,
+	TAG_AT = 0.16,
+	TITLE_AT = 0.13,
+	STATS_AT = 0.22,
+	STAT_STEP = 0.06,
 	GROW = ScreenMotion.Timing.DEAL,
 	LANDING_FLASH = 0.45,
 	SHEEN_AT = 0.42,
 	SHEEN = ScreenMotion.Timing.SHEEN,
-	-- VIP's light crosses it this long after the panel's.
+	-- VIP's light crosses it this long after the card's.
 	VIP_SHEEN_LAG = 0.22,
 	-- A figure that changes rolls from its old value onto its new one.
 	ROLL = 0.6,
@@ -98,14 +106,12 @@ local Timing = table.freeze({
 	POP = 0.42,
 	POP_RISE = 0.14,
 	PUNCH = 0.2,
-	-- A chip swells less: its neighbours stand 7 px off.
-	CHIP_PUNCH = 0.08,
 	FLASH = 0.5,
 	-- One ring off what changed, in its own shape (UI.md, "One ring").
 	RING = 0.6,
 	RING_REACH = 30,
-	-- The level gained: motes off the chip, the panel's edge lit gold, and LEVEL UP dropped onto the panel's top edge,
-	-- held, then lifted away as every piece leaves.
+	-- The level gained: motes off its figure, the card's glow gone gold, and LEVEL UP dropped onto the title, held,
+	-- then lifted away as every piece leaves.
 	MOTES = 0.85,
 	MOTE_FALL = 16,
 	EDGE = 1.4,
@@ -116,40 +122,40 @@ local Timing = table.freeze({
 	BANNER_DROP = ScreenMotion.Timing.PIECE_DROP,
 	BANNER_LIFT = ScreenMotion.Timing.LIFT,
 	BANNER_SHEEN_AT = 0.3,
+	-- The title: one put on stamps down from TITLE_FROM, lit white and punched as it lands; one taken off fades in
+	-- TITLE_OUT; LEVEL UP over it dims it this much.
+	TITLE_STAMP = 0.16,
+	TITLE_FROM = 1.5,
+	-- In by this share of the stamp.
+	TITLE_FADE = 0.4,
+	TITLE_LIT = 0.6,
+	TITLE_OUT = 0.25,
+	TITLE_UNDER_BANNER = 0.85,
 	-- How long after a gesture's stamp its clock still runs.
 	LEVEL_UP = 2.4,
 	ARRIVAL = 1.2,
+	TITLE = 0.9,
 })
 
--- The chips' and the class card's corner (Components' cards), which their flashes and echoes take.
+-- The class's card's corner (Components' cards), which its flash and echo take.
 local CORNER = 6
 
 local Colors = table.freeze({
-	CHIP_TINT = 0.32,
-	CHIP_GLOW = 0.8,
 	CARD_TINT = 0.5,
 	CARD_GLOW = 0.62,
+	-- The card's glow as the level goes up (gold), and as it lands or its class changes (its own colour).
+	CARD_GLOW_LIT = 0.2,
 	SLAB_GLOW = 0.62,
-})
-
--- A class's slab in its rarity's colour (Theme.Rarities' accents, as Components' gloss kinds).
-local KINDS = table.freeze({
-	Common = "Steel",
-	Uncommon = "Go",
-	Rare = "Violet",
-	Epic = "Pink",
-	Legendary = "Gold",
-	Mythic = "Red",
 })
 
 type TMote = { Direction: Vector2, Start: Vector2, Reach: number, Size: number, Delay: number }
 
--- The burst a level throws off its chip: the same picture every time. Each starts outside the chip's glow and leaves
--- along the line from its middle, falling a little as it slows.
+-- The burst a level throws off its figure: the same picture every time. Each starts outside the slot and leaves along
+-- the line from its middle, falling a little as it slows.
 local MOTES: { TMote } = table.create(14)
 do
 	local random = Random.new(41)
-	local half = Layout.CHIP_SIZE / 2
+	local half = Layout.STAT_SLOT / 2
 	for index = 1, 14 do
 		local angle = (index + random:NextNumber(-0.35, 0.35)) / 14 * 2 * math.pi
 		local direction = Vector2.new(math.cos(angle), math.sin(angle))
@@ -157,7 +163,7 @@ do
 			math.min(half.X / math.max(math.abs(direction.X), 1e-3), half.Y / math.max(math.abs(direction.Y), 1e-3))
 		MOTES[index] = table.freeze({
 			Direction = direction,
-			Start = direction * (toEdge + 12),
+			Start = direction * (toEdge * 0.6 + 8),
 			Reach = random:NextNumber(36, 70),
 			Size = random:NextInteger(4, 7),
 			Delay = random:NextNumber(0, 0.06),
@@ -169,8 +175,10 @@ end
 
 local Tag = {}
 
--- The tag's whole box with its room, in px: what the billboard's UIScale fits into it.
-Tag.BOX = Layout.SIZE + Vector2.new(2 * Layout.ROOM, 2 * Layout.ROOM)
+-- The tag's whole box in px: what the billboard's UIScale fits into it.
+Tag.BOX = Layout.BOX
+-- How far down the box its lowest piece (the figures) reaches, in px: the billboard stands that clear of the head.
+Tag.FOOT = Layout.STATS_Y + Layout.STAT_SLOT.Y / 2
 
 -- Each word's width as Components.Tracked draws it on a slab, in design px: measured once a word for every tag.
 local wordWidths: { [string]: vide.Source<number> } = {}
@@ -200,6 +208,28 @@ local function wordWidth(word: string): vide.Source<number>
 		end
 		params:Destroy()
 		width(math.ceil(sum + Layout.TAG_TRACKING * math.max(count - 1, 0)))
+	end)
+	return width
+end
+
+-- Each name's width in Font.Display at a size, in design px: measured once for every tag.
+local textWidths: { [string]: vide.Source<number> } = {}
+
+local function measured(text: string, size: number): vide.Source<number>
+	local key = `{size}:{text}`
+	local width = textWidths[key]
+	if width then return width end
+	-- Near enough to draw with until the measure is back.
+	width = source(math.ceil((utf8.len(text) or #text) * size * 0.72))
+	textWidths[key] = width
+	task.spawn(function()
+		local params = Instance.new("GetTextBoundsParams")
+		params.Font = Font.Display
+		params.Size = math.max(1, size - TextSizeBoost())
+		params.Text = text
+		local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+		params:Destroy()
+		if isMeasured then width(math.ceil(bounds.X) + 2) end
 	end)
 	return width
 end
@@ -278,30 +308,15 @@ local function ring(t: () -> number, middle: Vector2, size: Vector2, color: any)
 	})
 end
 
-type TSlab = {
-	Name: string,
-	Order: number,
-	-- Components.Slab's Kind, or a source of one.
-	Kind: any,
-	Word: () -> string,
-	-- Scales it in, 0 to 1.
-	Grown: () -> number,
-	-- The light's travel across it.
-	Sheen: () -> number,
-	IsShown: (() -> boolean)?,
-}
-
--- A slab in the tags' row, as wide as its word.
-local function slab(spec: TSlab): Frame
-	local word = spec.Word
+-- VIP's gold slab, as wide as its word: grown in from its middle by `grown` (0 to 1), `sheen` its light's travel.
+local function vipSlab(grown: () -> number, sheen: () -> number, isShown: () -> boolean): Frame
 	return create("Frame")({
-		Name = spec.Name,
-		LayoutOrder = spec.Order,
+		Name = "VipTag",
 		Size = function()
-			return UDim2.fromOffset(wordWidth(word())() + 2 * Layout.TAG_PADDING, Layout.TAG_HEIGHT)
+			return UDim2.fromOffset(wordWidth("VIP")() + 2 * Layout.TAG_PADDING, Layout.TAG_HEIGHT)
 		end,
 		BackgroundTransparency = 1,
-		Visible = spec.IsShown,
+		Visible = isShown,
 		ZIndex = 3,
 		-- The slab hangs off a pin at the holder's middle, so it grows from there.
 		create("Frame")({
@@ -310,95 +325,103 @@ local function slab(spec: TSlab): Frame
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			create("UIScale")({ Scale = spec.Grown }),
-			Components.Slab({ Kind = spec.Kind, GlowTransparency = Colors.SLAB_GLOW }, {
+			create("UIScale")({ Scale = grown }),
+			Components.Slab({ Kind = "Gold", GlowTransparency = Colors.SLAB_GLOW }, {
 				Name = "Slab",
 				Size = UDim2.fromScale(1, 1),
-				Components.Sheen(spec.Sheen, 5),
-				-- vide unparents the old word itself, and it holds no connections, so it is not destroyed here.
-				derive(function()
-					local shown = word()
-					return vide.untrack(function()
-						return Components.Tracked(shown, Layout.TAG_TEXT, Layout.TAG_TRACKING, Font.Display, {
-							AnchorPoint = Vector2.new(0.5, 0.5),
-							Position = UDim2.fromScale(0.5, 0.5),
-						})
-					end)
-				end),
+				Components.Sheen(sheen, 5),
+				Components.Tracked("VIP", Layout.TAG_TEXT, Layout.TAG_TRACKING, Font.Display, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+				}),
 			}),
 		}),
 	})
 end
 
-type TChip = {
+-- A number short enough for its slot: 9,999 in full, then 48.2K, 1.25M.
+local function short(value: number): string
+	if value < 10000 then return Components.Commas(value) end
+	if value < 1000000 then
+		local thousands = math.floor(value / 100) / 10
+		return `{if thousands >= 100 then math.floor(thousands) else thousands}K`
+	end
+	local millions = math.floor(value / 10000) / 100
+	return `{millions}M`
+end
+
+type TStat = {
 	-- 1 to 3, left to right.
 	Index: number,
 	Picture: string,
-	Color: Color3,
 	TextColor: Color3,
 	Text: () -> string,
 	-- Scales it in, 0 to 1.
 	Grown: () -> number,
-	-- What a change does to it, 0 to 1: a punch (none for a loss) and a flash.
-	Swell: (() -> number)?,
+	-- What a change does to it, 0 to 1: a punch and a flash (the number lit white).
+	Swell: () -> number,
 	Flash: () -> number,
 }
 
--- A chip along the bottom: its picture and its figure on a card in its colour.
-local function chip(spec: TChip): Frame
-	local size = Layout.CHIP_SIZE
-	local grown = spec.Grown
-	local swell = spec.Swell
-	local flash = spec.Flash
+-- A figure under the name: its mark and its number standing in the air, lined in ink, centred in its slot.
+local function stat(spec: TStat): Frame
+	local slot = Layout.STAT_SLOT
 	local textColor = spec.TextColor
+	local flash = spec.Flash
+	local swell = spec.Swell
+	local grown = spec.Grown
 	return create("Frame")({
 		Name = spec.Picture,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.CHIP_LEFTS[spec.Index] + size.X / 2, Layout.CHIP_Y + size.Y / 2),
-		Size = UDim2.fromOffset(size.X, size.Y),
+		Position = UDim2.fromOffset(Layout.BOX.X / 2 + (spec.Index - 2) * Layout.STAT_STEP, Layout.STATS_Y),
+		Size = UDim2.fromOffset(slot.X, slot.Y),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
 		create("UIScale")({
-			Scale = if swell
-				then function()
-					return grown() * (1 + Timing.CHIP_PUNCH * swell())
-				end
-				else grown,
-		}),
-		Components.Card({
-			Accent = spec.Color,
-			Tint = Colors.CHIP_TINT,
-			Edge = 2,
-			GlowTransparency = function()
-				return Motion.Lerp(Colors.CHIP_GLOW, 0.25, flash())
+			Scale = function()
+				return math.max(grown() * (1 + Timing.PUNCH * swell()), 0.01)
 			end,
-		}, {
-			Name = "Card",
-			Size = UDim2.fromScale(1, 1),
-			Components.Picture(spec.Picture, {
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0, Layout.CHIP_GLYPH_X, 0.5, 0),
-				Size = Components.PictureBox(Layout.CHIP_GLYPH),
-				ZIndex = 4,
-			}),
-			label({
-				AnchorPoint = Vector2.new(0, 0.5),
-				Position = UDim2.new(0, Layout.CHIP_TEXT_LEFT, 0.5, 0),
-				Size = UDim2.fromOffset(size.X - Layout.CHIP_TEXT_LEFT - 8, Layout.CHIP_TEXT),
-				TextSize = Layout.CHIP_TEXT,
-				TextColor3 = function()
-					return textColor:Lerp(Palette.White, 0.7 * flash())
-				end,
-				Text = spec.Text,
-			}),
-			wash(flash, spec.Color:Lerp(Palette.White, 0.6)),
+		}),
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			HorizontalAlignment = Enum.HorizontalAlignment.Center,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			Padding = UDim.new(0, Layout.STAT_GAP),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		}),
+		Components.Picture(spec.Picture, {
+			LayoutOrder = 1,
+			Size = Components.PictureBox(Layout.STAT_ICON),
+			ZIndex = 4,
+		}),
+		create("TextLabel")({
+			LayoutOrder = 2,
+			AutomaticSize = Enum.AutomaticSize.X,
+			Size = UDim2.fromOffset(0, Layout.STAT_TEXT),
+			BackgroundTransparency = 1,
+			FontFace = Font.Display,
+			TextSize = Layout.STAT_TEXT,
+			AutoLocalize = false,
+			TextColor3 = function()
+				return textColor:Lerp(Palette.White, 0.8 * flash())
+			end,
+			Text = spec.Text,
+			ZIndex = 4,
+			Components.Ink(Layout.STAT_TEXT, 2),
 		}),
 	})
 end
 
--- The tag of `name`, showing `public` (a source; nil until the server has said) and VIP beside the class while
--- `isVip`. Sized SIZE plus ROOM all round, held by its middle. Drawn at rest until it is told to Arrive.
-function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): TTag
+-- The tag of `name`, showing `public` (a source; nil until the server has said) and VIP after the name while `isVip`,
+-- its title moving on `titleClock` (seconds; one that stands draws it still) and its light and particles while
+-- `isTitleLive`. Sized BOX, held by its middle. Drawn at rest until it is told to Arrive.
+function Tag.Build(
+	name: string,
+	public: () -> TPublic?,
+	isVip: () -> boolean,
+	titleClock: () -> number,
+	isTitleLive: () -> boolean
+): TTag
 	local now = source(UiClock.Now())
 	local stir = UiClock.Motion(now)
 	-- Each gesture's stamp on the tag's clock.
@@ -406,13 +429,16 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 	local isCounting = source(false)
 	local sweptAt = source(-math.huge)
 	local levelAt = source(-math.huge)
-	local trophyAt = source(-math.huge)
-	local deathAt = source(-math.huge)
+	local killsAt = source(-math.huge)
+	local waveAt = source(-math.huge)
 	local classAt = source(-math.huge)
 	local vipAt = source(-math.huge)
+	local titleAt = source(-math.huge)
+	-- The title last worn, drawn on while one taken off fades.
+	local lastTitle = 0
 	-- Where each changed figure rolls from, and since when.
-	local rollFrom = { Level = 0, Trophies = 0, Deaths = 0 }
-	local rollAt = { Level = levelAt, Trophies = trophyAt, Deaths = deathAt }
+	local rollFrom = { Level = 0, Kills = 0, BestWave = 0 }
+	local rollAt = { Level = levelAt, Kills = killsAt, BestWave = waveAt }
 
 	-- Stamps a gesture and runs the clock `seconds` past it. The clock is written at once, so the first frame drawn
 	-- after a stamp already shows its start.
@@ -449,14 +475,6 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 		local look = if current then Theme.Rarities[current.Rarity] else nil
 		return if look then look.Accent else Palette.Grey
 	end)
-	local kind = derive(function(): string
-		local current = class()
-		return if current then KINDS[current.Rarity] or "Steel" else "Steel"
-	end)
-	local className = derive(function(): string
-		local current = class()
-		return if current then string.upper(current.Name) else ""
-	end)
 
 	-- What changed since the last figures, each its own gesture. The first figures are no change: nothing plays on load.
 	local last: TPublic? = nil
@@ -472,15 +490,20 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 				local at = play(levelAt, Timing.LEVEL_UP)
 				sweptAt(at + Timing.BANNER_AT)
 			end
-			if figures.Trophies ~= before.Trophies then
-				rollFrom.Trophies = before.Trophies
-				play(trophyAt, Timing.POP + Timing.RING)
+			if figures.Kills ~= before.Kills then
+				rollFrom.Kills = before.Kills
+				play(killsAt, Timing.POP + Timing.ROLL)
 			end
-			if figures.Deaths ~= before.Deaths then
-				rollFrom.Deaths = before.Deaths
-				play(deathAt, Timing.ROLL)
+			if figures.BestWave ~= before.BestWave then
+				rollFrom.BestWave = before.BestWave
+				play(waveAt, Timing.POP + Timing.ROLL)
 			end
 			if figures.ClassId ~= before.ClassId then play(classAt, Timing.POP + Timing.RING) end
+			if figures.Title ~= before.Title then
+				if before.Title ~= 0 then lastTitle = before.Title end
+				local at = play(titleAt, Timing.TITLE)
+				if figures.Title ~= 0 then sweptAt(at + Timing.TITLE_STAMP) end
+			end
 		end)
 	end)
 	vide.effect(function()
@@ -495,7 +518,7 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 	local function dealt(at: number): () -> number
 		return track(arrivedAt, Timing.GROW, at, Decelerate)
 	end
-	-- A figure as drawn: counted up from nothing as the tag first arrives (from its chip's deal), rolled from where it
+	-- A figure as drawn: counted up from nothing as the tag first arrives (from its slot's deal), rolled from where it
 	-- stood when it changes, itself otherwise.
 	local function figure(key: string, countAt: number): () -> number
 		return derive(function(): number
@@ -510,19 +533,16 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 			return value
 		end)
 	end
-	local function chipAt(index: number): number
-		return Timing.CHIPS_AT + (index - 1) * Timing.CHIP_STEP
+	local function statAt(index: number): number
+		return Timing.STATS_AT + (index - 1) * Timing.STAT_STEP
+	end
+	-- A figure's slot's middle in the box, for what leaves it.
+	local function statMiddle(index: number): Vector2
+		return Vector2.new(Layout.BOX.X / 2 + (index - 2) * Layout.STAT_STEP, Layout.STATS_Y)
 	end
 
-	local room = Layout.ROOM
-	local chipSize = Layout.CHIP_SIZE
-	-- A chip's middle in the tag's box, for what leaves it.
-	local function chipMiddle(index: number): Vector2
-		return Vector2.new(room + Layout.CHIP_LEFTS[index] + chipSize.X / 2, room + Layout.CHIP_Y + chipSize.Y / 2)
-	end
-
-	-- The level gained: the chip punches and flashes, a ring and motes leave it, the panel's edge is lit gold and LEVEL UP
-	-- drops onto the panel's top edge.
+	-- The level gained: its figure punches and lights, motes leave it, the card's glow goes gold and LEVEL UP drops
+	-- onto the title.
 	local levelPop = track(levelAt, Timing.POP, nil, pop)
 	local levelFlash = track(levelAt, Timing.FLASH, nil, flashed)
 	local edgeLit = track(levelAt, Timing.EDGE, nil, function(t: number): number
@@ -536,9 +556,10 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 		return bannerIn() > 0 and bannerOut() < 1
 	end)
 	local bannerSheen = track(levelAt, Timing.SHEEN, Timing.BANNER_AT + Timing.BANNER_SHEEN_AT)
-	local trophyPop = track(trophyAt, Timing.POP, nil, pop)
-	local trophyFlash = track(trophyAt, Timing.FLASH, nil, flashed)
-	local deathFlash = track(deathAt, Timing.FLASH, nil, flashed)
+	local killsPop = track(killsAt, Timing.POP, nil, pop)
+	local killsFlash = track(killsAt, Timing.FLASH, nil, flashed)
+	local wavePop = track(waveAt, Timing.POP, nil, pop)
+	local waveFlash = track(waveAt, Timing.FLASH, nil, flashed)
 	local classPop = track(classAt, Timing.POP, nil, pop)
 	-- The card lit as it lands on arrival, and as a class is picked.
 	local landingFlash = track(arrivedAt, Timing.LANDING_FLASH, Timing.CARD_AT + Timing.GROW * 0.6, flashed)
@@ -554,13 +575,8 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 	local nameShown = derive(function(): number
 		return ScreenMotion.Shown(true, now() - arrivedAt(), Timing.NAME_AT)
 	end)
-	-- The slabs: the class's punched with its card; VIP grown in as it is bought, its light just after the panel's or
-	-- across it as it is bought.
-	local classTagDealt = dealt(Timing.TAGS_AT)
-	local classTagGrown = derive(function(): number
-		return classTagDealt() * (1 + Timing.PUNCH * classPop())
-	end)
-	local vipDealt = dealt(Timing.TAGS_AT + Timing.TAG_STEP)
+	-- VIP grown in as it is bought, its light just after the card's or across it as it is bought.
+	local vipDealt = dealt(Timing.TAG_AT)
 	local vipBought = track(vipAt, Timing.GROW)
 	local vipGrown = derive(function(): number
 		local bought = vipBought()
@@ -573,147 +589,154 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 		return if bought > 0 and bought < 1 then bought else vipSweptSheen()
 	end)
 
-	local level = figure("Level", chipAt(1))
-	local trophies = figure("Trophies", chipAt(2))
-	local deaths = figure("Deaths", chipAt(3))
-	local function written(value: () -> number, prefix: string?): () -> string
+	local level = figure("Level", statAt(1))
+	local kills = figure("Kills", statAt(2))
+	local bestWave = figure("BestWave", statAt(3))
+	local function written(value: () -> number, format: (number) -> string): () -> string
 		return derive(function(): string
-			if not public() then return if prefix then `{prefix}-` else "-" end
-			local text = Components.Commas(value())
-			return if prefix then prefix .. text else text
+			if not public() then return "-" end
+			return format(value())
 		end)
 	end
 
+	-- The row centred on the tag, from the name's measured width (held to NAME_WIDTH) and VIP's while it shows.
+	local nameWidth = measured(string.upper(name), Layout.NAME_TEXT)
+	local vipWidth = wordWidth("VIP")
+	-- Grows with the slab, so the row slides over to centre itself as VIP is bought.
+	local function vipRoom(): number
+		if not isVip() then return 0 end
+		return (Layout.ROW_GAP + vipWidth() + 2 * Layout.TAG_PADDING) * vipGrown()
+	end
+	local function nameShownWidth(): number
+		return math.min(nameWidth(), Layout.NAME_WIDTH)
+	end
+	local function rowLeft(): number
+		local width = Layout.CARD + Layout.ROW_GAP + nameShownWidth() + vipRoom()
+		return math.round(Layout.BOX.X / 2 - width / 2)
+	end
 	local cardGrown = dealt(Timing.CARD_AT)
-	local panel = Components.Panel({
-		Brackets = function(): number
-			return math.max(levelPop(), edgeLit() * 0.5)
+	local half = Layout.CARD / 2
+
+	local card = create("Frame")({
+		Name = "ClassCard",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			return UDim2.fromOffset(rowLeft() + half, Layout.ROW_Y)
 		end,
-		Stroke = function(): Color3
-			return Palette.EdgePink:Lerp(Palette.Gold, edgeLit())
-		end,
-	}, {
-		Name = "Panel",
-		Position = UDim2.fromOffset(room, room),
-		Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
-		create("Frame")({
-			Name = "ClassCard",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Layout.CARD.X + Layout.CARD_SIZE / 2, Layout.CARD.Y + Layout.CARD_SIZE / 2),
-			Size = UDim2.fromOffset(Layout.CARD_SIZE, Layout.CARD_SIZE),
-			BackgroundTransparency = 1,
-			ZIndex = 3,
-			create("UIScale")({
-				Scale = function()
-					return cardGrown() * (1 + Timing.PUNCH * classPop())
-				end,
-			}),
-			Components.Card({
-				Accent = accent,
-				Tint = Colors.CARD_TINT,
-				Edge = 3,
-				GlowTransparency = function()
-					return Motion.Lerp(Colors.CARD_GLOW, 0.2, cardFlash())
-				end,
-			}, {
-				Name = "Card",
-				Size = UDim2.fromScale(1, 1),
-				Components.Picture(function()
-					local current = class()
-					return if current then current.Icon else EIcons.Helmet
-				end, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-					Size = Components.PictureBox(Layout.CARD_GLYPH),
-					ZIndex = 4,
-				}),
-				wash(cardFlash),
-			}),
-		}),
-		label({
-			Name = "Name",
-			Position = function()
-				return UDim2.fromOffset(Layout.NAME.X + nameSlide(), Layout.NAME.Y)
+		Size = UDim2.fromOffset(Layout.CARD, Layout.CARD),
+		BackgroundTransparency = 1,
+		ZIndex = 3,
+		create("UIScale")({
+			Scale = function()
+				return math.max(cardGrown() * (1 + Timing.PUNCH * classPop()), 0.01)
 			end,
-			Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.NAME_SIZE.Y),
-			TextScaled = true,
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextTransparency = function()
+		}),
+		Components.Card({
+			Accent = accent,
+			Glow = function(): Color3
+				return accent():Lerp(Palette.Gold, edgeLit())
+			end,
+			Tint = Colors.CARD_TINT,
+			Edge = 3,
+			GlowTransparency = function()
+				local lit = math.max(cardFlash(), edgeLit(), 0.6 * levelPop())
+				return Motion.Lerp(Colors.CARD_GLOW, Colors.CARD_GLOW_LIT, lit)
+			end,
+		}, {
+			Name = "Card",
+			Size = UDim2.fromScale(1, 1),
+			Components.Picture(function()
+				local current = class()
+				return if current then current.Icon else EIcons.Helmet
+			end, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Size = Components.PictureBox(Layout.CARD_GLYPH),
+				ZIndex = 4,
+			}),
+			wash(cardFlash),
+			Components.Sheen(sheen, 6),
+		}),
+		ring(track(classAt, Timing.RING), Vector2.new(half, half), Vector2.new(Layout.CARD, Layout.CARD), accent),
+	})
+
+	local nameLabel = label({
+		Name = "Name",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = function()
+			return UDim2.fromOffset(rowLeft() + Layout.CARD + Layout.ROW_GAP + nameSlide(), Layout.ROW_Y)
+		end,
+		Size = function()
+			return UDim2.fromOffset(nameShownWidth(), Layout.NAME_TEXT + 6)
+		end,
+		TextScaled = true,
+		TextYAlignment = Enum.TextYAlignment.Center,
+		TextTransparency = function()
+			return 1 - nameShown()
+		end,
+		Text = string.upper(name),
+		create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_TEXT }),
+		create("UIStroke")({
+			Color = Palette.Ink,
+			Thickness = math.round(Layout.NAME_TEXT * Theme.INK_SHARE),
+			LineJoinMode = Enum.LineJoinMode.Miter,
+			Transparency = function()
 				return 1 - nameShown()
 			end,
-			Text = string.upper(name),
-			create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_TEXT }),
 		}),
-		create("Frame")({
-			Name = "Tags",
-			Position = UDim2.fromOffset(Layout.TAGS.X, Layout.TAGS.Y),
-			Size = UDim2.fromOffset(Layout.NAME_SIZE.X, Layout.TAG_HEIGHT),
-			BackgroundTransparency = 1,
-			ZIndex = 3,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, Layout.TAG_GAP),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			slab({
-				Name = "ClassTag",
-				Order = 1,
-				Kind = kind,
-				Word = className,
-				Grown = classTagGrown,
-				Sheen = sheen,
-				IsShown = function(): boolean
-					return class() ~= nil
-				end,
-			}),
-			slab({
-				Name = "VipTag",
-				Order = 2,
-				Kind = "Gold",
-				Word = function(): string
-					return "VIP"
-				end,
-				Grown = vipGrown,
-				Sheen = vipSheen,
-				IsShown = isVip,
-			}),
-		}),
-		chip({
+	})
+
+	local vip = vipSlab(vipGrown, vipSheen, isVip)
+	local vipHolder = create("Frame")({
+		Name = "Vip",
+		AnchorPoint = Vector2.new(0, 0.5),
+		Position = function()
+			return UDim2.fromOffset(
+				rowLeft() + Layout.CARD + Layout.ROW_GAP + nameShownWidth() + Layout.ROW_GAP,
+				Layout.ROW_Y
+			)
+		end,
+		Size = function()
+			return UDim2.fromOffset(vipWidth() + 2 * Layout.TAG_PADDING, Layout.TAG_HEIGHT)
+		end,
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		vip,
+	})
+
+	local stats = {
+		stat({
 			Index = 1,
 			Picture = EIcons.Rank,
-			Color = Palette.Gold,
 			TextColor = Palette.Gold,
-			Text = written(level, "LV "),
-			Grown = dealt(chipAt(1)),
+			Text = written(level, Components.Commas),
+			Grown = dealt(statAt(1)),
 			Swell = levelPop,
 			Flash = levelFlash,
 		}),
-		chip({
+		stat({
 			Index = 2,
-			Picture = EIcons.Star,
-			Color = Palette.Gold,
-			TextColor = Palette.Gold,
-			Text = written(trophies),
-			Grown = dealt(chipAt(2)),
-			Swell = trophyPop,
-			Flash = trophyFlash,
-		}),
-		chip({
-			Index = 3,
 			Picture = EIcons.Skull,
-			Color = Palette.Pink,
 			TextColor = Palette.White,
-			Text = written(deaths),
-			Grown = dealt(chipAt(3)),
-			Flash = deathFlash,
+			Text = written(kills, short),
+			Grown = dealt(statAt(2)),
+			Swell = killsPop,
+			Flash = killsFlash,
 		}),
-		Components.Sheen(sheen, 6, Layout.SIZE.X / Layout.SIZE.Y),
-	})
+		stat({
+			Index = 3,
+			Picture = EIcons.WaveFlag,
+			TextColor = Palette.Green,
+			Text = written(bestWave, Components.Commas),
+			Grown = dealt(statAt(3)),
+			Swell = wavePop,
+			Flash = waveFlash,
+		}),
+	}
 
-	-- Over the panel: the rings, the motes and the banner, which reach past the pieces they leave.
+	-- Over the pieces: the level's motes, which reach past the figure they leave.
 	local motes = table.create(#MOTES)
-	local levelMiddle = chipMiddle(1)
+	local levelMiddle = statMiddle(1)
 	for index, mote in MOTES do
 		local life = track(levelAt, Timing.MOTES, mote.Delay)
 		motes[index] = create("Frame")({
@@ -740,16 +763,11 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 		})
 	end
 
-	local cardMiddle =
-		Vector2.new(room + Layout.CARD.X + Layout.CARD_SIZE / 2, room + Layout.CARD.Y + Layout.CARD_SIZE / 2)
 	local effects = create("Frame")({
 		Name = "Effects",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		ZIndex = 2,
-		ring(track(levelAt, Timing.RING), levelMiddle, chipSize, Palette.Gold),
-		ring(track(trophyAt, Timing.RING), chipMiddle(2), chipSize, Palette.Gold),
-		ring(track(classAt, Timing.RING), cardMiddle, Vector2.new(Layout.CARD_SIZE, Layout.CARD_SIZE), accent),
+		ZIndex = 5,
 		motes,
 	})
 
@@ -758,11 +776,11 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			local drop = Timing.BANNER_DROP * (1 - bannerIn()) + Timing.BANNER_LIFT * bannerOut()
-			return UDim2.fromOffset(room + Layout.SIZE.X / 2, room - Layout.BANNER_RISE - math.round(drop))
+			return UDim2.fromOffset(Layout.BOX.X / 2, Layout.TITLE_Y - math.round(drop))
 		end,
 		Size = UDim2.fromOffset(Layout.BANNER_SIZE.X, Layout.BANNER_SIZE.Y),
 		BackgroundTransparency = 1,
-		ZIndex = 3,
+		ZIndex = 6,
 		-- At scale 0 its edges still draw a pixel.
 		Visible = isBannerUp,
 		create("UIScale")({
@@ -781,13 +799,97 @@ function Tag.Build(name: string, public: () -> TPublic?, isVip: () -> boolean): 
 		}),
 	})
 
+	-- The title on top: the one worn, or the one taken off while it fades.
+	local titleDealt = dealt(Timing.TITLE_AT)
+	local drawnTitle = derive(function(): number
+		local figures = public()
+		local worn = if figures then figures.Title else 0
+		if worn ~= 0 then return worn end
+		return if since(titleAt, Timing.TITLE_OUT) < 1 then lastTitle else 0
+	end)
+	local titleStamp = derive(function(): number
+		local figures = public()
+		if not figures or figures.Title == 0 then return 1 end
+		return since(titleAt, Timing.TITLE_STAMP)
+	end)
+	local titleLit = derive(function(): number
+		local figures = public()
+		if not figures or figures.Title == 0 then return 0 end
+		local t = now() - titleAt() - Timing.TITLE_STAMP
+		if t < 0 then return 0 end
+		local left = 1 - Progress(t, 0, Timing.TITLE_LIT)
+		return left * left
+	end)
+	local titleGone = derive(function(): number
+		local figures = public()
+		if figures and figures.Title ~= 0 then return 0 end
+		return since(titleAt, Timing.TITLE_OUT)
+	end)
+	-- Dimmed under LEVEL UP while it stands over it.
+	local underBanner = derive(function(): number
+		return Timing.TITLE_UNDER_BANNER * bannerIn() * (1 - bannerOut())
+	end)
+	local title = create("Frame")({
+		Name = "Title",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(Layout.BOX.X / 2, Layout.TITLE_Y),
+		Size = UDim2.fromOffset(Layout.TITLE_WIDTH, Layout.TITLE_TEXT),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		create("UIScale")({
+			Scale = function()
+				local t = titleStamp()
+				local stamp = Timing.TITLE_FROM - (Timing.TITLE_FROM - 1) * t * t
+				return math.max(stamp * (0.6 + 0.4 * titleDealt()), 0.01)
+			end,
+		}),
+		derive(function()
+			local entry = TitlesCore.ById[drawnTitle()]
+			if not entry then return nil end
+			return vide.untrack(function()
+				local width = TitleText.Width(entry, Layout.TITLE_TEXT)
+				return create("Frame")({
+					Name = "Fit",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromScale(0.5, 0.5),
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					create("UIScale")({
+						Scale = function()
+							return math.min(1, Layout.TITLE_WIDTH / math.max(width(), 1))
+						end,
+					}),
+					TitleText.Build({
+						Title = entry,
+						TextSize = Layout.TITLE_TEXT,
+						Clock = titleClock,
+						IsAnimated = isTitleLive,
+						Flash = titleLit,
+						Transparency = function()
+							local stamp = titleStamp()
+							local fadeIn = if stamp < 1 then math.min(stamp / Timing.TITLE_FADE, 1) else titleDealt()
+							return 1 - fadeIn * (1 - titleGone()) * (1 - underBanner())
+						end,
+					}, {
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+					}),
+				})
+			end)
+		end),
+	})
+
 	local frame = create("Frame")({
 		Name = "Tag",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromOffset(Tag.BOX.X, Tag.BOX.Y),
+		Size = UDim2.fromOffset(Layout.BOX.X, Layout.BOX.Y),
 		BackgroundTransparency = 1,
-		panel,
+		card,
+		nameLabel,
+		vipHolder,
+		stats,
+		title,
 		effects,
 		banner,
 	})

@@ -10,11 +10,11 @@ event Sync {
 }
 
 -- To everybody, in the lobby (HeadTagService): a player's head tag and player list figures, as their profile loads and
--- when one changes; and every other player's to one who just loaded. (player, level, class (EClassesIds), trophies,
--- deaths, gems)
+-- when one changes; and every other player's to one who just loaded. (player, level, class (EClassesIds), kills (every
+-- monster they have killed), the best wave they reached on any map, gems, the title worn: TitlesCore's Id, 0 for none)
 event Public {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Player.Type, u16, u8, u32, u32, u32)
+	data: (Player.Type, u16, u8, u32, u16, u32, u8)
 }

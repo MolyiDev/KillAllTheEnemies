@@ -10,6 +10,7 @@ local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local Tune = table.freeze({
 	BASE_FOV = 70,
@@ -59,11 +60,11 @@ TweensController.OnSelfCharacterRemoving = function()
 end :: TCharacterEvents.OnCharacterRemoving
 
 TweensController.OnStart = function()
-	RunService.PreSimulation:Connect(function(dt: number)
+	RunService.PreSimulation:Connect(frameLabel("TweensController", function(dt: number)
 		debug.profilebegin("TweensController")
 		updateFov(dt)
 		debug.profileend()
-	end)
+	end))
 end
 
 return Ignis.Register(TweensController)

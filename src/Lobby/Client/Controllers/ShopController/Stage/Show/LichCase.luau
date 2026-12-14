@@ -13,10 +13,10 @@
 local V = Vector3.new
 
 local KINDS = {
-	Walker = "Basic",
-	Runner = "Fast",
-	Brute = "Heavy",
-	Bomber = "Exploding",
+	Mummy = "Basic",
+	Cat = "Fast",
+	Croc = "Slammer",
+	Statue = "Exploding",
 }
 -- The case's hatches on the stage (tools/lobby/theatre.py's HATCHES, turned into the stage's frame).
 local HATCHES = { V(15, 0, -3), V(-15, 0, -3), V(0, 0, -5.5) }
@@ -25,8 +25,8 @@ local FALL = 16.2
 -- Where the Lich stands for its casts (the case's left, half way back), and the way it casts: across the case.
 local HOME = V(-14, 0, -2)
 
--- A zombie dropped through hatch `hatch` at `delay`, coming at the Lich at `speed` (to `goal` first when one is given);
--- `isStill`: it does not go after the Lich (one walking off along the back of the case) until `chaseAt`.
+-- A monster dropped through hatch `hatch` at `delay`, coming at the Lich at `speed` (to `goal` first when one is
+-- given); `isStill`: it does not go after the Lich (one walking off along the back of the case) until `chaseAt`.
 local function zombie(
 	kind: string,
 	hatch: number,
@@ -74,7 +74,7 @@ return {
 	Worn = { "LichCrown", "Phylactery" },
 	-- ArmsIn: its arms slid in against the torso's sides when opened (Hero's armIn).
 	Hero = { At = HATCHES[2], Way = ACROSS, Scale = 1, Glide = true, ArmsIn = true },
-	Health = { Brute = 700 },
+	Health = { Croc = 700 },
 	-- The case's own floor (its middle is the stage's origin); the theatre draws no stage of its own.
 	Floor = {
 		Middle = V(0, 0, 0),
@@ -89,68 +89,68 @@ return {
 	Zombies = {
 		-- The crowd the staff hunts, the brute among them (the Doom's), slow, along the back so the hand's path misses it.
 		-- All through the far hatch: one through the middle one reached the Lich before the skulls, and swung at it.
-		zombie("Brute", 1, V(4, 0, -8), 2.6, 0.3),
-		zombie("Walker", 1, nil, 5, 0.5),
-		zombie("Runner", 1, nil, 6.5, 0.6),
-		zombie("Walker", 1, nil, 5, 0.7),
-		zombie("Bomber", 1, nil, 5, 0.85),
-		zombie("Walker", 1, nil, 5, 1.0),
+		zombie("Croc", 1, V(4, 0, -8), 2.6, 0.3),
+		zombie("Mummy", 1, nil, 5, 0.5),
+		zombie("Cat", 1, nil, 6.5, 0.6),
+		zombie("Mummy", 1, nil, 5, 0.7),
+		zombie("Statue", 1, nil, 5, 0.85),
+		zombie("Mummy", 1, nil, 5, 1.0),
 		-- The line the Death's Head chomps down, coming across the case.
-		zombie("Walker", 1, V(10, 0, -1.4), 5, 2.4),
-		zombie("Runner", 1, V(12, 0, -0.8), 6, 2.55),
-		zombie("Walker", 1, V(14, 0, -1.2), 5, 2.7),
-		zombie("Walker", 1, nil, 5, 2.85),
+		zombie("Mummy", 1, V(10, 0, -1.4), 5, 2.4),
+		zombie("Cat", 1, V(12, 0, -0.8), 6, 2.55),
+		zombie("Mummy", 1, V(14, 0, -1.2), 5, 2.7),
+		zombie("Mummy", 1, nil, 5, 2.85),
 		-- Round where it bursts, one for most of its swarm's skulls.
-		zombie("Walker", 1, V(13, 0, -5), 4, 3.2),
-		zombie("Runner", 1, V(13, 0, 2), 5, 3.35),
-		zombie("Walker", 1, V(14, 0, -0.5), 4, 3.5),
-		zombie("Walker", 3, V(4, 0, -7.5), 4, 3.65),
-		zombie("Bomber", 1, V(14, 0, -6.5), 4, 3.8),
+		zombie("Mummy", 1, V(13, 0, -5), 4, 3.2),
+		zombie("Cat", 1, V(13, 0, 2), 5, 3.35),
+		zombie("Mummy", 1, V(14, 0, -0.5), 4, 3.5),
+		zombie("Mummy", 3, V(4, 0, -7.5), 4, 3.65),
+		zombie("Statue", 1, V(14, 0, -6.5), 4, 3.8),
 		-- The crowd the Grasp comes down on, in once the swarm is spent, and a straggler its forearm ploughs through.
-		zombie("Walker", 1, nil, 4, 7.0),
-		zombie("Brute", 1, nil, 3.2, 7.1),
-		zombie("Walker", 1, nil, 4, 7.15),
-		zombie("Runner", 1, nil, 5, 7.25),
-		zombie("Bomber", 1, nil, 4, 7.3),
-		zombie("Walker", 1, nil, 4, 7.4),
-		zombie("Walker", 3, nil, 5, 7.6),
+		zombie("Mummy", 1, nil, 4, 7.0),
+		zombie("Croc", 1, nil, 3.2, 7.1),
+		zombie("Mummy", 1, nil, 4, 7.15),
+		zombie("Cat", 1, nil, 5, 7.25),
+		zombie("Statue", 1, nil, 4, 7.3),
+		zombie("Mummy", 1, nil, 4, 7.4),
+		zombie("Mummy", 3, nil, 5, 7.6),
 		-- The crowd the spikes dive through, in as the hand goes down.
-		zombie("Walker", 3, nil, 4.5, 9.3),
-		zombie("Runner", 1, nil, 5.5, 9.4),
-		zombie("Walker", 3, nil, 4.5, 9.5),
-		zombie("Bomber", 1, nil, 4.5, 9.6),
-		zombie("Walker", 1, nil, 4.5, 9.7),
+		zombie("Mummy", 3, nil, 4.5, 9.3),
+		zombie("Cat", 1, nil, 5.5, 9.4),
+		zombie("Mummy", 3, nil, 4.5, 9.5),
+		zombie("Statue", 1, nil, 4.5, 9.6),
+		zombie("Mummy", 1, nil, 4.5, 9.7),
 		-- The last crowd, all coming the Lich's way (one walking off read as lost, the user's, 2026-12-09): a file
 		-- crossing the ray's line right of the case's middle (burned as it goes), and a group in at the front for the
 		-- guards to hunt, walking along the glass toward the Lich's side, out of the ray's way (it fires along the
 		-- middle and is swept toward the back: a group by the right wall's back corner was burned with the file and
 		-- left the guards nothing).
-		zombie("Walker", 1, V(7, 0, -6), 3, 11.0, true, nil, 14.0),
-		zombie("Bomber", 3, V(-3, 0, -7), 3, 11.1, true, nil, 14.0),
-		zombie("Walker", 1, V(9, 0, -3), 3, 11.2, true, nil, 14.0),
-		zombie("Runner", 3, V(-1, 0, -4), 3.6, 11.3, true, nil, 14.0),
+		zombie("Mummy", 1, V(7, 0, -6), 3, 11.0, true, nil, 14.0),
+		zombie("Statue", 3, V(-3, 0, -7), 3, 11.1, true, nil, 14.0),
+		zombie("Mummy", 1, V(9, 0, -3), 3, 11.2, true, nil, 14.0),
+		zombie("Cat", 3, V(-1, 0, -4), 3.6, 11.3, true, nil, 14.0),
 		-- In once the Lance's spikes are down (they took two that came in sooner), and out of the ray's line, toward the
 		-- glass, before it fires (it reaches z 2.5 or so on the right).
-		zombie("Walker", 1, V(11, 0, 7.5), 3.4, 12.3, true, nil, 20.5),
-		zombie("Walker", 1, V(13, 0, 8.5), 3.4, 12.4, true, nil, 20.5),
-		zombie("Walker", 1, V(9, 0, 8), 3.4, 12.5, true, nil, 20.5),
-		zombie("Walker", 1, V(15, 0, 7), 3.4, 12.6, true, nil, 20.5),
+		zombie("Mummy", 1, V(11, 0, 7.5), 3.4, 12.3, true, nil, 20.5),
+		zombie("Mummy", 1, V(13, 0, 8.5), 3.4, 12.4, true, nil, 20.5),
+		zombie("Mummy", 1, V(9, 0, 8), 3.4, 12.5, true, nil, 20.5),
+		zombie("Mummy", 1, V(15, 0, 7), 3.4, 12.6, true, nil, 20.5),
 		-- More of it as the first are struck, in at the right hatch once the ray has swept past it toward the back
 		-- (about 17.2: landing in its beam they burned, and the guard had nothing left). One: the guard's slam took a
 		-- whole column of them while they walked bunched, and kept apart they lived to the end, the guard dying as it
 		-- chased the last in front of the Lich.
-		zombie("Runner", 1, V(12, 0, 7), 3.8, 17.35, true, nil, 21),
+		zombie("Cat", 1, V(12, 0, 7), 3.8, 17.35, true, nil, 21),
 		-- The back guard's (each guard hunts its own side of the ray's line): in through the middle hatch once the Lance's
 		-- spikes are down and walking to the back left, behind the ray's line; then more through the left hatch once the
 		-- ray is out and the Lich has glided off it (the guard waits at its post between: a group through the middle
 		-- hatch as the ray went out drew it beside where the Lich ends).
-		zombie("Walker", 3, V(-10.5, 0, -10.5), 3.4, 12.2, true, nil, 21.5),
-		zombie("Runner", 3, V(-7.5, 0, -10.3), 3.8, 12.35, true, nil, 21.5),
-		zombie("Walker", 3, V(-9, 0, -9.8), 2.6, 12.5, true, nil, 21.5),
-		zombie("Walker", 3, V(-6, 0, -10.6), 2.2, 12.65, true, nil, 21.5),
-		zombie("Walker", 2, V(-16, 0, -9.5), 3, 19.45, true, nil, 22),
-		zombie("Runner", 2, V(-12.5, 0, -10.5), 3.4, 19.55, true, nil, 22),
-		zombie("Walker", 2, V(-13.5, 0, -7.5), 3, 19.65, true, nil, 22),
+		zombie("Mummy", 3, V(-10.5, 0, -10.5), 3.4, 12.2, true, nil, 21.5),
+		zombie("Cat", 3, V(-7.5, 0, -10.3), 3.8, 12.35, true, nil, 21.5),
+		zombie("Mummy", 3, V(-9, 0, -9.8), 2.6, 12.5, true, nil, 21.5),
+		zombie("Mummy", 3, V(-6, 0, -10.6), 2.2, 12.65, true, nil, 21.5),
+		zombie("Mummy", 2, V(-16, 0, -9.5), 3, 19.45, true, nil, 22),
+		zombie("Cat", 2, V(-12.5, 0, -10.5), 3.4, 19.55, true, nil, 22),
+		zombie("Mummy", 2, V(-13.5, 0, -7.5), 3, 19.65, true, nil, 22),
 	},
 	Beats = {
 		{ Move = "Descend", At = 0.5, Height = FALL, Seconds = 1.1, Hold = 0.3 },

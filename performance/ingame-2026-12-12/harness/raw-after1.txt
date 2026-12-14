@@ -1,0 +1,99 @@
+PROF after1 frames 240 mean 7.30 median 7.21 p90 8.34 p99 9.01 max 9.99
+PROF after1 self 0.572 incl 0.993 n 56.9  RBX Main|Script_Client
+PROF after1 self 0.471 incl 0.546 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF after1 self 0.460 incl 0.528 n 5.0  RBX Main|Prepare2dWindow
+PROF after1 self 0.373 incl 1.353 n 1.0  RBX Main|Prepare
+PROF after1 self 0.363 incl 0.434 n 6.0  RBX Main|fillGuiVertices
+PROF after1 self 0.300 incl 0.300 n 1.0  RBX Main|Emitter estimated boundings
+PROF after1 self 0.245 incl 0.540 n 4.9  RBX Main|Layout
+PROF after1 self 0.244 incl 0.269 n 2.0  RBX Main|Script_UiClock
+PROF after1 self 0.211 incl 0.211 n 3.2 HttpClient|WsClient::workerThreadProcess
+PROF after1 self 0.188 incl 0.189 n 203.1  RBX Main|$newindex
+PROF after1 self 0.174 incl 0.174 n 1.0  RBX Main|queuePresent
+PROF after1 self 0.173 incl 0.212 n 69.7  RBX Main|$namecall
+PROF after1 self 0.161 incl 0.161 n 2.0  RBX Main|UI
+PROF after1 self 0.145 incl 0.145 n 1.6  RBX Worker A|queryOcclusion
+PROF after1 self 0.123 incl 0.123 n 4.9  RBX Main|Post-Layout Event Dispatch
+PROF after1 self 0.120 incl 0.133 n 4.9  RBX Main|Layout Viewport
+PROF after1 self 0.118 incl 0.118 n 1.0  RBX Main|updatePlaneEffect
+PROF after1 self 0.116 incl 0.116 n 175.0  RBX Main|TextRender::render
+PROF after1 self 0.115 incl 0.115 n 5.0  RBX Main|Scene2D
+PROF after1 self 0.110 incl 0.110 n 1.4  RBX Worker B|queryOcclusion
+PROF after1 self 0.101 incl 0.110 n 1.0  RBX Main|updateParticles
+PROF after1 self 0.101 incl 0.101 n 3.0  RBX Main|Fill tiled casters
+PROF after1 self 0.092 incl 0.095 n 1.0  RBX Main|updateRenderQueue
+PROF after1 self 0.088 incl 0.137 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF after1 self 0.083 incl 0.084 n 1.0  RBX Main|Id_Transparent
+PROF after1 self 0.078 incl 0.078 n 255.9  RBX Main|Process GuiEffect
+PROF after1 self 0.075 incl 0.075 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF after1 self 0.073 incl 0.073 n 1.0  RBX Main|updateInvalidParts
+PROF after1 self 0.071 incl 0.087 n 6.7  RBX Worker A|task()
+PROF after1 self 0.067 incl 0.067 n 1.6  RBX Main|sleep
+PROF after1 self 0.067 incl 0.067 n 1.0  RBX Main|updateEffectBoundings
+PROF after1 self 0.067 incl 0.067 n 1.1  RBX Worker C|queryOcclusion
+PROF after1 self 0.064 incl 0.064 n 0.6  RBX Worker A|MpDataUpdate
+PROF after1 self 0.064 incl 0.080 n 9.0  RBX Worker B|task()
+PROF after1 self 0.062 incl 1.098 n 27.8  RBX Worker A|Thread (FG)
+PROF after1 self 0.061 incl 0.061 n 13.1  RBX Main|task()
+PROF after1 self 0.060 incl 0.060 n 1.0  RBX Main|FrameCheck
+PROF after1 self 0.059 incl 1.344 n 4.0  RBX Main|deferredThreads
+PROF after1 self 0.059 incl 0.107 n 228.1  RBX Main|$index
+PROF after1 self 0.055 incl 0.086 n 10.5  RBX Worker A|Script_SchedulerHostConfig.default
+PROF after1 self 0.054 incl 0.056 n 1.3  RBX Worker A|updateFmod
+PROF after1 self 0.052 incl 0.052 n 1.1  RBX Worker C|Data Senders
+PROF after1 self 0.052 incl 0.084 n 7.6  RBX Worker D|task()
+PROF after1 self 0.052 incl 0.228 n 5.8  RBX Worker C|deferredThreads
+PROF after1 self 0.052 incl 0.052 n 4.0  RBX Main|VisibleQuery
+PROF after1 incl 7.195 self 0.022 n 1.6  RBX Main|$Event
+PROF after1 incl 3.539 self 0.010 n 1.0  RBX Main|PrepareBound
+PROF after1 incl 2.777 self 0.024 n 1.0  RBX Main|Perform
+PROF after1 incl 2.210 self 0.007 n 2.0  RBX Main|PreRender
+PROF after1 incl 1.654 self 0.037 n 6.0  RBX Main|Scene
+PROF after1 incl 1.353 self 0.373 n 1.0  RBX Main|Prepare
+PROF after1 incl 1.344 self 0.059 n 4.0  RBX Main|deferredThreads
+PROF after1 incl 1.098 self 0.062 n 27.8  RBX Worker A|Thread (FG)
+PROF after1 incl 0.993 self 0.572 n 56.9  RBX Main|Script_Client
+PROF after1 incl 0.814 self 0.035 n 57.0  RBX Worker A|TS::JobStep
+PROF after1 incl 0.792 self 0.048 n 28.7  RBX Worker B|Thread (FG)
+PROF after1 incl 0.774 self 0.041 n 22.8  RBX Worker C|Thread (FG)
+PROF after1 incl 0.736 self 0.006 n 6.2  RBX Worker A|TS::ArbiterStep
+PROF after1 incl 0.640 self 0.003 n 1.0  RBX Main|UpdateView
+PROF after1 incl 0.613 self 0.019 n 46.0  RBX Worker C|TS::JobStep
+PROF after1 incl 0.599 self 0.005 n 4.2  RBX Worker C|TS::ArbiterStep
+PROF after1 incl 0.577 self 0.013 n 1.0  RBX Main|PrepareStandalone
+PROF after1 incl 0.572 self 0.000 n 1.0  RBX Main|Pass2d
+PROF after1 incl 0.568 self 0.029 n 56.2  RBX Worker B|TS::JobStep
+PROF after1 incl 0.550 self 0.047 n 2.0  RBX Main|UpdateUILayouts
+PROF after1 incl 0.546 self 0.471 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF after1 incl 0.540 self 0.245 n 4.9  RBX Main|Layout
+PROF after1 incl 0.528 self 0.460 n 5.0  RBX Main|Prepare2dWindow
+PROF after1 incl 0.520 self 0.006 n 5.1  RBX Worker B|TS::ArbiterStep
+PROF after1 incl 0.510 self 0.034 n 26.3  RBX Worker D|Thread (FG)
+PROF after1 incl 0.445 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF after1 incl 0.434 self 0.363 n 6.0  RBX Main|fillGuiVertices
+PROF after1 incl 0.404 self 0.009 n 1.0  RBX Main|RenderView
+PROF after1 incl 0.398 self 0.012 n 29.0  RBX Worker D|TS::JobStep
+PROF after1 incl 0.378 self 0.003 n 5.5  RBX Worker D|TS::ArbiterStep
+PROF after1 incl 0.342 self 0.003 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF after1 incl 0.326 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF after1 incl 0.300 self 0.300 n 1.0  RBX Main|Emitter estimated boundings
+PROF after1 incl 0.300 self 0.049 n 1.0  RBX Main|Present
+PROF after1 incl 0.269 self 0.244 n 2.0  RBX Main|Script_UiClock
+PROF after1 incl 0.233 self 0.015 n 21.0  RBX Worker E|Thread (FG)
+PROF after1 incl 0.228 self 0.052 n 5.8  RBX Worker C|deferredThreads
+PROF after1 incl 0.223 self 0.001 n 1.3  RBX Worker C|Heartbeat(Heartbeat;Game)
+PROF after1 incl 0.222 self 0.002 n 1.3  RBX Worker C|Heartbeat
+PROF after1 incl 0.221 self 0.001 n 1.6  RBX Worker A|Heartbeat(Heartbeat;Game)
+PROF after1 incl 0.220 self 0.002 n 1.6  RBX Worker A|Heartbeat
+PROF after1 incl 0.212 self 0.173 n 69.7  RBX Main|$namecall
+PROF after1 incl 0.211 self 0.211 n 3.2 HttpClient|WsClient::workerThreadProcess
+PROF after1 incl 0.203 self 0.004 n 1.0  RBX Main|drawFrustums
+PROF after1 incl 0.197 self 0.021 n 1.0  RBX Main|DefaultPass
+PROF after1 DONE true nil
+REB after1r frames 212 rebuildFrames 6 rebuildMs 5.6
+REB after1r 0.1ms transparencyx51 | 0.1ms +AnimationControllerx2,+Animatorx2,transparencyx45 | 4:transparencyx45 | AnimationControllerx1,-Animatorx1,transparencyx45 | 6:transparencyx44 | 7:transparencyx44 | 8:transparencyx44 | 9:transparencyx44 | 10:R9/0.7ms transparencyx44 | 11:R6/0.7ms transparencyx44 | 12:transparencyx44 | 13:transparencyx44
+REB after1r 14:R1/0.1ms transparencyx44 | 15:transparencyx44 | 16:transparencyx44 | 17:transparencyx44 | 18:transparencyx44 | 19:+AnimationControllerx1,+Animatorx1,transparencyx44 | 20:transparencyx44 | 21:transparencyx44 | 22:transparencyx44 | 23:transparencyx44 | 24:transparencyx44 | 25:transparencyx44
+REB after1r 26:transparencyx44 | 27:transparencyx44 | 28:transparencyx44 | 29:+AnimationControllerx1,+Animatorx1,transparencyx44 | 30:transparencyx44 | 31:transparencyx44 | 32:transparencyx44 | 33:transparencyx44 | 34:transparencyx44 | 35:transparencyx44 | 36:transparencyx44 | 37:transparencyx44
+REB after1r 46:R44/3.9ms  | 69:-AnimationControllerx1,-Animatorx1 | 75:+AnimationControllerx1,+Animatorx1 | 82:-AnimationControllerx1,-Animatorx1 | 87:+AnimationControllerx1,+Animatorx1 | 108:+AnimationControllerx1,+Animatorx1 | 121:-AnimationControllerx1,-Animatorx1 | 157:+AnimationControllerx1,+Animatorx1 | 160:-AnimationControllerx1,-Animatorx1 | 163:+AnimationControllerx1,+Animatorx1 | 165:+AnimationControllerx1,+Animatorx1 | 185:-AnimationControllerx1,-Animatorx1
+REB after1r 189:+AnimationControllerx1,+Animatorx1 | 206:+AnimationControllerx1,+Animatorx1
+REB after1r DONE true nil

@@ -1,0 +1,94 @@
+PROF homes1 frames 240 mean 9.43 median 9.38 p90 10.53 p99 11.46 max 12.09
+PROF homes1 self 2.630 incl 2.645 n 16.4  RBX Main|UI Task Run
+PROF homes1 self 0.634 incl 1.149 n 56.0  RBX Main|Script_Client
+PROF homes1 self 0.479 incl 0.550 n 5.0  RBX Main|Prepare2dWindow
+PROF homes1 self 0.403 incl 0.481 n 6.0  RBX Main|fillGuiVertices
+PROF homes1 self 0.398 incl 1.112 n 1.0  RBX Main|Prepare
+PROF homes1 self 0.344 incl 0.345 n 332.3  RBX Main|$newindex
+PROF homes1 self 0.304 incl 0.369 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF homes1 self 0.238 incl 0.263 n 2.0  RBX Main|Script_UiClock
+PROF homes1 self 0.237 incl 9.332 n 51.5  RBX Main|$Event
+PROF homes1 self 0.187 incl 0.188 n 2.0  RBX Main|UI
+PROF homes1 self 0.185 incl 0.356 n 4.0  RBX Main|Layout
+PROF homes1 self 0.179 incl 0.179 n 1.0  RBX Main|queuePresent
+PROF homes1 self 0.172 incl 0.172 n 1.0  RBX Main|SceneUpdater::updateInstancedClusters2
+PROF homes1 self 0.149 incl 0.293 n 4.3  RBX Worker A|deferredThreads
+PROF homes1 self 0.146 incl 0.146 n 1.8  RBX Worker C|queryOcclusion
+PROF homes1 self 0.124 incl 0.243 n 2.1  RBX Worker E|deferredThreads
+PROF homes1 self 0.119 incl 0.119 n 5.0  RBX Main|Scene2D
+PROF homes1 self 0.118 incl 0.118 n 1.8 HttpClient|WsClient::workerThreadProcess
+PROF homes1 self 0.115 incl 0.182 n 78.3  RBX Main|$namecall
+PROF homes1 self 0.114 incl 0.163 n 6.4  RBX Worker A|Write Marshalled
+PROF homes1 self 0.109 incl 0.212 n 2.6  RBX Worker B|deferredThreads
+PROF homes1 self 0.107 incl 0.107 n 145.0  RBX Main|TextRender::render
+PROF homes1 self 0.105 incl 0.105 n 1.0  RBX Main|Emitter estimated boundings
+PROF homes1 self 0.101 incl 0.268 n 3.8  RBX Worker D|deferredThreads
+PROF homes1 self 0.090 incl 0.090 n 1.0  RBX Worker D|queryOcclusion
+PROF homes1 self 0.087 incl 0.087 n 267.8  RBX Main|Process GuiEffect
+PROF homes1 self 0.084 incl 0.084 n 3.0  RBX Main|Fill tiled casters
+PROF homes1 self 0.078 incl 0.078 n 1.1  RBX Worker B|queryOcclusion
+PROF homes1 self 0.074 incl 0.076 n 1.0  RBX Main|updateRenderQueue
+PROF homes1 self 0.072 incl 1.621 n 4.0  RBX Main|deferredThreads
+PROF homes1 self 0.072 incl 0.072 n 1.0  RBX Main|FrameCheck
+PROF homes1 self 0.070 incl 0.070 n 0.7  RBX Worker A|MpDataUpdate
+PROF homes1 self 0.069 incl 0.117 n 1.0  RBX Worker F|deferredThreads
+PROF homes1 self 0.069 incl 0.185 n 3.1  RBX Worker C|deferredThreads
+PROF homes1 self 0.068 incl 0.114 n 12.5  RBX Worker A|Script_SchedulerHostConfig.default
+PROF homes1 self 0.065 incl 0.081 n 4.0  RBX Main|Layout Viewport
+PROF homes1 self 0.061 incl 0.151 n 235.5  RBX Main|$index
+PROF homes1 self 0.060 incl 0.060 n 29.1  RBX Main|uploadBufferData
+PROF homes1 self 0.056 incl 0.786 n 15.7  RBX Worker B|Thread (FG)
+PROF homes1 self 0.055 incl 0.055 n 13.2 RBX IoEvLoop 0|BasePacketSender.processPendingTx
+PROF homes1 self 0.052 incl 0.688 n 11.2  RBX Worker C|Thread (FG)
+PROF homes1 self 0.051 incl 0.051 n 0.4 FMOD mixer thread|FMOD::Output::mix
+PROF homes1 self 0.050 incl 0.056 n 1.2  RBX Worker A|updateFmod
+PROF homes1 self 0.049 incl 0.050 n 6.4  RBX Main|RaycastBroadphase
+PROF homes1 self 0.048 incl 0.048 n 1.0  RBX Main|TextureManager2::processPendingRequests
+PROF homes1 incl 9.332 self 0.237 n 51.5  RBX Main|$Event
+PROF homes1 incl 3.349 self 0.011 n 1.0  RBX Main|PrepareBound
+PROF homes1 incl 2.645 self 2.630 n 16.4  RBX Main|UI Task Run
+PROF homes1 incl 2.263 self 0.008 n 2.0  RBX Main|PreRender
+PROF homes1 incl 2.196 self 0.032 n 1.0  RBX Main|Perform
+PROF homes1 incl 1.621 self 0.072 n 4.0  RBX Main|deferredThreads
+PROF homes1 incl 1.162 self 0.040 n 6.0  RBX Main|Scene
+PROF homes1 incl 1.154 self 0.010 n 22.7  RBX Worker A|Thread (FG)
+PROF homes1 incl 1.149 self 0.634 n 56.0  RBX Main|Script_Client
+PROF homes1 incl 1.112 self 0.398 n 1.0  RBX Main|Prepare
+PROF homes1 incl 1.045 self 0.033 n 44.3  RBX Worker A|TS::JobStep
+PROF homes1 incl 0.898 self 0.005 n 7.7  RBX Worker A|TS::ArbiterStep
+PROF homes1 incl 0.786 self 0.056 n 15.7  RBX Worker B|Thread (FG)
+PROF homes1 incl 0.688 self 0.052 n 11.2  RBX Worker C|Thread (FG)
+PROF homes1 incl 0.682 self 0.036 n 8.9  RBX Worker D|Thread (FG)
+PROF homes1 incl 0.637 self 0.036 n 1.0  RBX Main|PrepareStandalone
+PROF homes1 incl 0.578 self 0.035 n 45.8  RBX Worker B|TS::JobStep
+PROF homes1 incl 0.574 self 0.006 n 5.8  RBX Worker B|TS::ArbiterStep
+PROF homes1 incl 0.550 self 0.479 n 5.0  RBX Main|Prepare2dWindow
+PROF homes1 incl 0.536 self 0.004 n 3.5  RBX Worker D|TS::ArbiterStep
+PROF homes1 incl 0.524 self 0.014 n 27.8  RBX Worker D|TS::JobStep
+PROF homes1 incl 0.483 self 0.022 n 7.9  RBX Worker E|Thread (FG)
+PROF homes1 incl 0.481 self 0.403 n 6.0  RBX Main|fillGuiVertices
+PROF homes1 incl 0.455 self 0.004 n 4.0  RBX Worker C|TS::ArbiterStep
+PROF homes1 incl 0.443 self 0.017 n 32.3  RBX Worker C|TS::JobStep
+PROF homes1 incl 0.406 self 0.002 n 3.1  RBX Worker E|TS::ArbiterStep
+PROF homes1 incl 0.402 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF homes1 incl 0.401 self 0.007 n 15.5  RBX Worker E|TS::JobStep
+PROF homes1 incl 0.397 self 0.000 n 1.0  RBX Main|Pass2d
+PROF homes1 incl 0.369 self 0.304 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF homes1 incl 0.358 self 0.009 n 1.0  RBX Main|RenderView
+PROF homes1 incl 0.356 self 0.185 n 4.0  RBX Main|Layout
+PROF homes1 incl 0.345 self 0.344 n 332.3  RBX Main|$newindex
+PROF homes1 incl 0.320 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF homes1 incl 0.314 self 0.047 n 1.0  RBX Main|Present
+PROF homes1 incl 0.300 self 0.030 n 2.0  RBX Main|UpdateUILayouts
+PROF homes1 incl 0.293 self 0.149 n 4.3  RBX Worker A|deferredThreads
+PROF homes1 incl 0.272 self 0.001 n 5.1  RBX Worker A|Simulation(Simulation;Game)
+PROF homes1 incl 0.271 self 0.003 n 5.1  RBX Worker A|Simulation
+PROF homes1 incl 0.268 self 0.101 n 3.8  RBX Worker D|deferredThreads
+PROF homes1 incl 0.263 self 0.238 n 2.0  RBX Main|Script_UiClock
+PROF homes1 incl 0.262 self 0.004 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF homes1 incl 0.243 self 0.124 n 2.1  RBX Worker E|deferredThreads
+PROF homes1 incl 0.230 self 0.004 n 1.0  RBX Main|UpdateView
+PROF homes1 incl 0.223 self 0.009 n 5.0  RBX Worker F|Thread (FG)
+PROF homes1 DONE true nil
+REB homes1r frames 212 rebuildFrames 0 rebuildMs 0.0
+REB homes1r DONE true nil

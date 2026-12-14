@@ -10,6 +10,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
+local Baked = require(script.Parent.Baked)
 local Hand = require(script.Parent.Hand)
 local Icons = require(script.Parent.Icons)
 local Pad = require(script.Parent.Pad)
@@ -267,6 +268,10 @@ local REFLECTION_FADE = NumberSequence.new({
 	NumberSequenceKeypoint.new(1, 1),
 })
 
+-- The baked faces' keys of the parts that take no fields (Baked.Fields).
+local DARK_PLATE_KEY = Baked.Fields("DarkPlate", {})
+local PLAQUE_KEY = Baked.Fields("Plaque", {})
+
 local Components = {}
 
 -- The corner brackets' look, in design px, for what draws them by hand (the pad's marker).
@@ -459,6 +464,32 @@ function Components.Gradient(keys: any): { any }
 			end,
 		}),
 	}
+end
+
+-- Components.Gradient for a face that may be drawn baked (Baked.Face): the frame's colour, set on it either way, and a
+-- builder of its UIGradient, made only while the face is drawn live.
+local function liveGradient(keys: any): (any, () -> UIGradient)
+	if type(keys) ~= "function" then
+		local color, sequence = split(keys)
+		return color, function()
+			return create("UIGradient")({ Rotation = 90, Color = sequence })
+		end
+	end
+
+	local parts = vide.derive(function()
+		local color, sequence = split(keys())
+		return { Color = color, Sequence = sequence }
+	end)
+	return function(): Color3
+		return parts().Color
+	end, function()
+		return create("UIGradient")({
+			Rotation = 90,
+			Color = function()
+				return parts().Sequence
+			end,
+		})
+	end
 end
 
 -- `content` laid in a frame of `props`, drawn straight while it stands still and through a CanvasGroup only while
@@ -1032,6 +1063,18 @@ local function reflection(strength: number): Frame
 	})
 end
 
+-- The reflection laid over a baked face (Baked.Face's overlay), where it stood on the live face `edge` px in: a
+-- picture baked narrow cannot hold what changes across its width.
+local function reflectionOver(edge: number, strength: number): Frame
+	return create("Frame")({
+		Name = "Over",
+		Position = UDim2.fromOffset(edge, edge),
+		Size = UDim2.new(1, -2 * edge, 1, -2 * edge),
+		BackgroundTransparency = 1,
+		reflection(strength),
+	})
+end
+
 -- An edge's ramp in `accent`: lit at its top, the accent a little way down, deep at its bottom.
 local function accentEdge(accent: Color3): { { any } }
 	return {
@@ -1072,10 +1115,19 @@ function Components.Panel(spec: TProps, props: TProps): Frame
 	local corner = Look.PANEL_CORNER
 	local edge = Look.GLOSS_RIM + Look.GLOSS_EDGE
 	local reach = if spec.Tall then Look.PANEL_REACH_TALL else Look.PANEL_REACH
+	local backColor, backGradient = liveGradient(PANEL_FACE)
+	local function fields(): string?
+		if type(spec.Stroke) == "function" or type(spec.HasInsetLine) == "function" then return nil end
+		local list = {}
+		if spec.Stroke then table.insert(list, { "Stroke", spec.Stroke }) end
+		if spec.Tall then table.insert(list, { "Tall", true }) end
+		if spec.HasInsetLine == false then table.insert(list, { "HasInsetLine", false }) end
+		return Baked.Fields("Panel", list)
+	end
 	return create("Frame")({
 		BorderSizePixel = 0,
+		BackgroundColor3 = backColor,
 		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
-		Components.Gradient(PANEL_FACE),
 		create("UIShadow")({
 			Name = "Glow",
 			BlurRadius = UDim.new(0, Look.PANEL_GLOW_BLUR),
@@ -1085,30 +1137,37 @@ function Components.Panel(spec: TProps, props: TProps): Frame
 			Transparency = spec.GlowTransparency or Look.PANEL_GLOW_TRANSPARENCY,
 			ZIndex = -1,
 		}),
-		face(edge, corner, PANEL_FACE, {
-			glassPane(
-				if spec.Tall then Look.PANEL_GLASS_REACH_TALL else Look.PANEL_GLASS_REACH,
-				Look.PANEL_GLASS_TOP,
-				corner - edge,
-				Look.PANEL_GLASS
-			),
-			reflection(Look.PANEL_REFLECTION),
-			edgeLight(Palette.White, Look.PANEL_LIP, true, reach),
-			edgeLight(Color3.new(), Look.PANEL_UNDER, false, reach),
-			if spec.HasInsetLine ~= false
-				then insetLine(
-					Look.PANEL_INSET,
-					Palette.White,
-					Look.PANEL_INSET_TRANSPARENCY,
-					Look.PANEL_INSET_LINE,
-					if type(spec.HasInsetLine) == "function" then { Enabled = spec.HasInsetLine } else nil
-				)
-				else nil,
-		}),
-		border(corner, {
-			{ Name = "Rim", Px = Look.GLOSS_RIM, Color = Look.PANEL_RIM },
-			panelEdge(spec.Stroke),
-		}),
+		Baked.Face(fields, function()
+			return {
+				backGradient(),
+				face(edge, corner, PANEL_FACE, {
+					glassPane(
+						if spec.Tall then Look.PANEL_GLASS_REACH_TALL else Look.PANEL_GLASS_REACH,
+						Look.PANEL_GLASS_TOP,
+						corner - edge,
+						Look.PANEL_GLASS
+					),
+					if Baked.IsBaking then nil else reflection(Look.PANEL_REFLECTION),
+					edgeLight(Palette.White, Look.PANEL_LIP, true, reach),
+					edgeLight(Color3.new(), Look.PANEL_UNDER, false, reach),
+					if spec.HasInsetLine ~= false
+						then insetLine(
+							Look.PANEL_INSET,
+							Palette.White,
+							Look.PANEL_INSET_TRANSPARENCY,
+							Look.PANEL_INSET_LINE,
+							if type(spec.HasInsetLine) == "function" then { Enabled = spec.HasInsetLine } else nil
+						)
+						else nil,
+				}),
+				border(corner, {
+					{ Name = "Rim", Px = Look.GLOSS_RIM, Color = Look.PANEL_RIM },
+					panelEdge(spec.Stroke),
+				}),
+			}
+		end, function()
+			return reflectionOver(edge, Look.PANEL_REFLECTION)
+		end),
 		if spec.Brackets
 			then Components.Brackets(riseOf(spec.Brackets), nil, spec.BracketLength, spec.BracketsClosed)
 			else nil,
@@ -1257,10 +1316,27 @@ function Components.Card(spec: TProps, props: TProps): Frame
 	local edgeColor, edgeRamp = ramp(function(): { { any } }
 		return accentEdge(read(spec.Accent))
 	end)
+	local backColor, backGradient = liveGradient(faceKeys)
+	local isWide = spec.Wide or spec.Tall
+	local function fields(): string?
+		if type(spec.Accent) == "function" or type(spec.Tint) == "function" or type(band) == "function" then
+			return nil
+		end
+		if type(spec.Header) == "function" or type(spec.Face) == "function" then return nil end
+		local list = { { "Accent", spec.Accent } }
+		if spec.Tint then table.insert(list, { "Tint", spec.Tint }) end
+		if band then table.insert(list, { "Band", band }) end
+		if spec.Header then table.insert(list, { "Header", spec.Header }) end
+		if spec.Edge then table.insert(list, { "Edge", spec.Edge }) end
+		if spec.Face then table.insert(list, { "Face", spec.Face }) end
+		if spec.Wide then table.insert(list, { "Wide", true }) end
+		if spec.Tall then table.insert(list, { "Tall", true }) end
+		return Baked.Fields("Card", list)
+	end
 	return create("Frame")({
 		BorderSizePixel = 0,
+		BackgroundColor3 = backColor,
 		create("UICorner")({ CornerRadius = UDim.new(0, corner) }),
-		Components.Gradient(faceKeys),
 		create("UIShadow")({
 			Name = "Glow",
 			BlurRadius = UDim.new(0, Look.CARD_GLOW_BLUR),
@@ -1270,65 +1346,79 @@ function Components.Card(spec: TProps, props: TProps): Frame
 			Transparency = spec.GlowTransparency or Look.CARD_GLOW_TRANSPARENCY,
 			ZIndex = -1,
 		}),
-		face(inset, corner, faceKeys, {
-			glassPane(
-				if spec.Tall then Look.CARD_GLASS_REACH_TALL else Look.CARD_GLASS_REACH,
-				Look.CARD_GLASS,
-				faceCorner,
-				function()
-					return read(spec.Accent):Lerp(Palette.White, Look.CARD_GLASS_LIGHT)
-				end
-			),
-			if spec.Wide or spec.Tall then reflection(Look.CARD_REFLECTION) else nil,
-			if spec.Header then headerPlate(spec.Header, faceCorner, accentOf) else nil,
-			-- The name plate, lit at its top, square where it meets the picture and round only at the card's own corners: a
-			-- rounded plate rounded its top corners too (the user, 2026-11-30). A UICorner rounds all four, so a square top
-			-- half lies over the rounded plate, its ramp the top half of the plate's.
-			if band
-				then create("Frame")({
-					Name = "Band",
-					AnchorPoint = Vector2.new(0, 1),
-					Position = UDim2.fromScale(0, 1),
-					Size = function()
-						return UDim2.new(1, 0, 0, read(band))
-					end,
-					Visible = function()
-						return read(band) > 0
-					end,
-					BorderSizePixel = 0,
-					create("UICorner")({ CornerRadius = UDim.new(0, faceCorner) }),
-					Components.Gradient(function()
-						return plateKeys(read(spec.Accent), 1)
-					end),
-					create("Frame")({
-						Name = "Top",
-						Size = UDim2.fromScale(1, 0.5),
-						BorderSizePixel = 0,
-						Components.Gradient(function()
-							return plateKeys(read(spec.Accent), 0.5)
-						end),
-						Components.RimLight(Palette.White, Look.GLOSS_LIP, true),
+		Baked.Face(
+			fields,
+			function()
+				return {
+					backGradient(),
+					face(inset, corner, faceKeys, {
+						glassPane(
+							if spec.Tall then Look.CARD_GLASS_REACH_TALL else Look.CARD_GLASS_REACH,
+							Look.CARD_GLASS,
+							faceCorner,
+							function()
+								return read(spec.Accent):Lerp(Palette.White, Look.CARD_GLASS_LIGHT)
+							end
+						),
+						if isWide and not Baked.IsBaking then reflection(Look.CARD_REFLECTION) else nil,
+						if spec.Header then headerPlate(spec.Header, faceCorner, accentOf) else nil,
+						-- The name plate, lit at its top, square where it meets the picture and round only at the
+						-- card's own corners: a rounded plate rounded its top corners too (the user, 2026-11-30). A
+						-- UICorner rounds all four, so a square top half lies over the rounded plate, its ramp the top
+						-- half of the plate's.
+						if band
+							then create("Frame")({
+								Name = "Band",
+								AnchorPoint = Vector2.new(0, 1),
+								Position = UDim2.fromScale(0, 1),
+								Size = function()
+									return UDim2.new(1, 0, 0, read(band))
+								end,
+								Visible = function()
+									return read(band) > 0
+								end,
+								BorderSizePixel = 0,
+								create("UICorner")({ CornerRadius = UDim.new(0, faceCorner) }),
+								Components.Gradient(function()
+									return plateKeys(read(spec.Accent), 1)
+								end),
+								create("Frame")({
+									Name = "Top",
+									Size = UDim2.fromScale(1, 0.5),
+									BorderSizePixel = 0,
+									Components.Gradient(function()
+										return plateKeys(read(spec.Accent), 0.5)
+									end),
+									Components.RimLight(Palette.White, Look.GLOSS_LIP, true),
+								}),
+							})
+							else nil,
+						edgeLight(Palette.White, Look.CARD_LIP, true, reach),
+						edgeLight(Color3.new(), Look.CARD_UNDER, false, reach),
 					}),
-				})
-				else nil,
-			edgeLight(Palette.White, Look.CARD_LIP, true, reach),
-			edgeLight(Color3.new(), Look.CARD_UNDER, false, reach),
-		}),
-		border(corner, {
-			{
-				Name = "Rim",
-				Px = Look.GLOSS_RIM,
-				Color = function()
-					return shade(read(spec.Accent), Look.CARD_RIM)
-				end,
-			},
-			{
-				Name = "Edge",
-				Px = edge,
-				Color = edgeColor,
-				Gradient = edgeRamp,
-			},
-		}),
+					border(corner, {
+						{
+							Name = "Rim",
+							Px = Look.GLOSS_RIM,
+							Color = function()
+								return shade(read(spec.Accent), Look.CARD_RIM)
+							end,
+						},
+						{
+							Name = "Edge",
+							Px = edge,
+							Color = edgeColor,
+							Gradient = edgeRamp,
+						},
+					}),
+				}
+			end,
+			if isWide
+				then function()
+					return reflectionOver(inset, Look.CARD_REFLECTION)
+				end
+				else nil
+		),
 		if spec.Brackets
 			then Components.Brackets(
 				riseOf(spec.Brackets),
@@ -1347,7 +1437,7 @@ end
 -- boxed the word in, one more outline beside the rim, the edge and the brackets (the user, 2026-12-08). `spec` fields:
 -- GlowTransparency, Brackets, BracketLength, BracketTransparency, BracketsClosed, SquareSide (as Components.Corner's),
 -- HasRimLight (false drops the rim light and shade: SKIP WAVE, the user, 2026-12-12).
-local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TProps): Frame
+local function gloss(look: () -> { [string]: Color3 }, fields: () -> string?, spec: TProps, props: TProps): Frame
 	local corner = Look.GLOSS_CORNER
 	local squareSide = spec.SquareSide
 	local hasRimLight = spec.HasRimLight ~= false
@@ -1359,10 +1449,11 @@ local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TPro
 		local kind = look()
 		return { { 0, kind.Edge }, { 1, kind.Bottom } }
 	end)
+	local backColor, backGradient = liveGradient(faceKeys)
 	return create("Frame")({
 		BorderSizePixel = 0,
+		BackgroundColor3 = backColor,
 		Components.Corner(corner, squareSide),
-		Components.Gradient(faceKeys),
 		create("UIShadow")({
 			Name = "Glow",
 			BlurRadius = UDim.new(0, Look.GLOSS_GLOW_BLUR),
@@ -1374,26 +1465,31 @@ local function gloss(look: () -> { [string]: Color3 }, spec: TProps, props: TPro
 			Transparency = spec.GlowTransparency or Look.GLOSS_GLOW_TRANSPARENCY,
 			ZIndex = -1,
 		}),
-		-- The face within the rim and the edge, as it stood inside the edge's own frame.
-		face(Look.GLOSS_RIM + Look.GLOSS_EDGE, corner, faceKeys, {
-			if hasRimLight then Components.RimLight(Palette.White, Look.GLOSS_LIP, true) else nil,
-			if hasRimLight then Components.RimLight(Color3.new(), Look.GLOSS_UNDER, false) else nil,
-		}, squareSide),
-		border(corner, {
-			{
-				Name = "Rim",
-				Px = Look.GLOSS_RIM,
-				Color = function()
-					return look().Rim
-				end,
-			},
-			{
-				Name = "Edge",
-				Px = Look.GLOSS_EDGE,
-				Color = edgeColor,
-				Gradient = edgeRamp,
-			},
-		}, nil, squareSide),
+		Baked.Face(fields, function()
+			return {
+				backGradient(),
+				-- The face within the rim and the edge, as it stood inside the edge's own frame.
+				face(Look.GLOSS_RIM + Look.GLOSS_EDGE, corner, faceKeys, {
+					if hasRimLight then Components.RimLight(Palette.White, Look.GLOSS_LIP, true) else nil,
+					if hasRimLight then Components.RimLight(Color3.new(), Look.GLOSS_UNDER, false) else nil,
+				}, squareSide),
+				border(corner, {
+					{
+						Name = "Rim",
+						Px = Look.GLOSS_RIM,
+						Color = function()
+							return look().Rim
+						end,
+					},
+					{
+						Name = "Edge",
+						Px = Look.GLOSS_EDGE,
+						Color = edgeColor,
+						Gradient = edgeRamp,
+					},
+				}, nil, squareSide),
+			}
+		end),
 		if spec.Brackets
 			then Components.Brackets(
 				riseOf(spec.Brackets),
@@ -1413,6 +1509,12 @@ end
 function Components.Slab(spec: TProps, props: TProps): Frame
 	return gloss(function()
 		return GLOSS[read(spec.Kind) or "Go"] or GLOSS.Go
+	end, function(): string?
+		if type(spec.SquareSide) == "function" then return nil end
+		local list = { { "Kind", read(spec.Kind) or "Go" } }
+		if spec.SquareSide then table.insert(list, { "SquareSide", spec.SquareSide }) end
+		if spec.HasRimLight == false then table.insert(list, { "HasRimLight", false }) end
+		return Baked.Fields("Slab", list)
 	end, spec, props)
 end
 
@@ -1429,8 +1531,11 @@ function Components.FlatSlab(spec: TProps, props: TProps): Frame
 		Bottom = shade(color, Look.FLAT_BOTTOM),
 		Glow = color,
 	})
+	local key = Baked.Fields("FlatSlab", { { "Face", color } })
 	return gloss(function()
 		return look
+	end, function(): string?
+		return key
 	end, {
 		GlowTransparency = spec.GlowTransparency,
 		Brackets = spec.Brackets,
@@ -1449,10 +1554,11 @@ end
 function Components.DarkPlate(spec: TProps, props: TProps): Frame
 	local faceKeys = { { 0, Look.DARK_FACE_TOP }, { 1, Look.DARK_FACE_BOTTOM } }
 	local edgeColor, edgeRamp = ramp({ { 0, Look.DARK_RIM_TOP }, { 1, Look.DARK_RIM_BOTTOM } })
+	local backColor, backGradient = liveGradient(faceKeys)
 	return create("Frame")({
 		BorderSizePixel = 0,
+		BackgroundColor3 = backColor,
 		create("UICorner")({ CornerRadius = UDim.new(0, Look.DARK_CORNER) }),
-		Components.Gradient(faceKeys),
 		if spec.Glow
 			then create("UIShadow")({
 				Name = "Glow",
@@ -1464,13 +1570,20 @@ function Components.DarkPlate(spec: TProps, props: TProps): Frame
 				ZIndex = -1,
 			})
 			else nil,
-		face(Look.DARK_EDGE, Look.DARK_CORNER, faceKeys, {
-			Components.RimLight(Palette.White, Look.DARK_LIP, true),
-			Components.RimLight(Color3.new(), Look.DARK_UNDER, false),
-		}),
-		border(Look.DARK_CORNER, {
-			{ Name = "Edge", Px = Look.DARK_EDGE, Color = edgeColor, Gradient = edgeRamp },
-		}),
+		Baked.Face(function(): string?
+			return DARK_PLATE_KEY
+		end, function()
+			return {
+				backGradient(),
+				face(Look.DARK_EDGE, Look.DARK_CORNER, faceKeys, {
+					Components.RimLight(Palette.White, Look.DARK_LIP, true),
+					Components.RimLight(Color3.new(), Look.DARK_UNDER, false),
+				}),
+				border(Look.DARK_CORNER, {
+					{ Name = "Edge", Px = Look.DARK_EDGE, Color = edgeColor, Gradient = edgeRamp },
+				}),
+			}
+		end),
 		if spec.Brackets
 			then Components.Brackets(
 				riseOf(spec.Brackets),
@@ -1490,12 +1603,18 @@ function Components.Plaque(props: TProps): Frame
 		BackgroundColor3 = Look.PLAQUE_FACE,
 		BorderSizePixel = 0,
 		create("UICorner")({ CornerRadius = UDim.new(0, Look.PLAQUE_CORNER) }),
-		face(1, Look.PLAQUE_CORNER, { { 0, Look.PLAQUE_FACE }, { 1, Look.PLAQUE_FACE } }, {
-			Components.RimLight(Palette.White, Look.PLAQUE_LIP, true),
-		}),
-		border(Look.PLAQUE_CORNER, {
-			{ Name = "Edge", Px = 1, Color = Look.PLAQUE_EDGE },
-		}),
+		Baked.Face(function(): string?
+			return PLAQUE_KEY
+		end, function()
+			return {
+				face(1, Look.PLAQUE_CORNER, { { 0, Look.PLAQUE_FACE }, { 1, Look.PLAQUE_FACE } }, {
+					Components.RimLight(Palette.White, Look.PLAQUE_LIP, true),
+				}),
+				border(Look.PLAQUE_CORNER, {
+					{ Name = "Edge", Px = 1, Color = Look.PLAQUE_EDGE },
+				}),
+			}
+		end),
 		props,
 	})
 end
@@ -1611,6 +1730,7 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 				TextTransparency = fade,
 				TextYAlignment = Enum.TextYAlignment.Center,
 				Text = spec.Text,
+				AutoLocalize = if spec.AutoLocalize == false then false else nil,
 				ZIndex = 4,
 			}),
 		}),
@@ -1624,9 +1744,10 @@ end
 -- the accent, the word in the accent. Every edge is inside the tag, so a strong tag and a quiet one beside it are one
 -- size: an edge drawn outside made the bare one read smaller. No glow, inset line or brackets on a piece this small.
 -- `spec` fields that may be sources: Accent, Text, IsInk (ink letters on a bright accent, white otherwise), Flash (0 to
--- 1 toward white: a grant's punch), Transparency (fades it whole). Plain: IsQuiet, Height (px, 30 by default), Width
--- (px: a fixed width, the word centred; nil, as wide as its word), TextSize, Pad (px each side of the word), Icon (an
--- EIcons picture before the word). `props` is the outer Frame's.
+-- 1 toward white: a grant's punch), Transparency (fades it whole); one that moves with a clock goes in a derive, or the
+-- tag repaints every step. Plain: IsQuiet, Height (px, 30 by default), Width (px: a fixed width, the word centred; nil,
+-- as wide as its word), TextSize, Pad (px each side of the word), Icon (an EIcons picture before the word),
+-- AutoLocalize (false for a number rewritten often). `props` is the outer Frame's.
 function Components.Tag(spec: TProps, props: TProps?): Frame
 	return tagPlate(spec, nil, false, props or NO_PROPS)
 end

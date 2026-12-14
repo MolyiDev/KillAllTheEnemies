@@ -5,12 +5,15 @@
 -- event short). Nor with the upgrade pod (the user, 2026-12-11: one thing at a time, so a pick is never cut into): none
 -- starts while a pod is out or due, and a pod due while one runs waits for it; after either ends the fight is left
 -- alone a while (QUIET_SECONDS). Their bodies are out of the wave's budget (the 255 cap)
--- and count toward no wave.
+-- and count toward no wave. The next kind is drawn as the last one ends, so every client fetches its assets the while
+-- before it comes (Events.InPlay).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
+local Network = require(ServerScriptService.GlobalServer.Network)
 local RoundService = require(script.Parent.RoundService)
 local UpgradesService = require(script.Parent.UpgradesService)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -25,6 +28,8 @@ local Siege = require(script.Kinds.Siege)
 local Totem = require(script.Kinds.Totem)
 local Treasure = require(script.Kinds.Treasure)
 local Types = require(script.Types)
+
+local ServerNetworkEvents = Network.Server.Events
 
 local Tune = table.freeze({
 	-- The first wave an event can come on (after the first gun step, Balance.md section 9), and the waves from one
@@ -60,6 +65,10 @@ end
 
 -- The group of the last event that came, so the next is of another (the first picks any).
 local lastGroup = ""
+-- The kind drawn to come next, nil until one is (and once one has come), and the kinds every client was last told are
+-- in play, as one string.
+local upcoming: Types.TEventKind? = nil
+local sentInPlay = ""
 local nextRound = Tune.FIRST_ROUND
 local pendingAt: number? = nil
 local random = Random.new()
@@ -80,6 +89,44 @@ local function runningKind(): Types.TEventKind?
 	end
 
 	return nil
+end
+
+-- Tells every client (or `player` alone) the kinds whose assets to hold: the one running and the one coming next.
+local function sendInPlay(player: Player?)
+	local names: { string } = {}
+	local running = runningKind()
+	if running then table.insert(names, running.Name) end
+	local coming = upcoming
+	if coming and coming ~= running then table.insert(names, coming.Name) end
+	if player then
+		ServerNetworkEvents.InPlay.Fire(player, names)
+		return
+	end
+	local key = table.concat(names, " ")
+	if key == sentInPlay then return end
+	sentInPlay = key
+	ServerNetworkEvents.InPlay.FireAll(names)
+end
+
+-- The kinds that may come on wave `round`: any whose first wave has come but one of the last event's group, into
+-- reusableKinds. Returns how many.
+local function eligibleKinds(round: number): number
+	table.clear(reusableKinds)
+	local count = 0
+	for _, kind in KINDS do
+		if kind.Group == lastGroup or round < kind.FirstRound then continue end
+		count += 1
+		reusableKinds[count] = kind
+	end
+
+	return count
+end
+
+-- Draws the kind to come next, for wave `round` at the earliest, and tells every client.
+local function drawUpcoming(round: number)
+	local count = eligibleKinds(round)
+	upcoming = if count > 0 then reusableKinds[random:NextInteger(1, count)] else nil
+	sendInPlay()
 end
 
 -- Tells the index `player` met event `eventId`, or everybody in the run when `player` is nil (nil `eventId`: none).
@@ -122,6 +169,8 @@ local function start(kind: Types.TEventKind, choice: number?): (boolean, string?
 	holdPod(true)
 	RoundService.HoldBossArrival(true)
 	lastGroup = kind.Group
+	upcoming = nil
+	sendInPlay()
 	meet(eventId)
 	return true
 end
@@ -151,26 +200,29 @@ function EventsService.WinSiege(player: Player, souls: number): boolean
 	return Siege.Win(player, souls)
 end
 
--- Catches a player who came into the run up on an event running.
+-- Catches a player who came into the run up on an event running, and tells them which is coming.
 function EventsService.SendState(player: Player)
 	for _, kind in KINDS do
 		kind.SendState(player)
 		meet(kind.Running(), player)
 	end
+	sendInPlay(player)
 end
 
--- The next event's kind: any whose first wave has come but one of the last one's group (the first kind again when
--- nothing else may come yet: the console brought one early). None while the pod is out or due, or in the quiet after
--- the last event or pod (`now`): it is tried again.
+-- The next event: the kind drawn ahead when it may come now, or else any whose first wave has come but one of the
+-- last one's group (the first kind again when nothing else may come yet: the console brought one early). None while
+-- the pod is out or due, or in the quiet after the last event or pod (`now`): it is tried again.
 local function startNext(round: number, now: number): boolean
 	if UpgradesService.IsPodDue() or now < quietUntil or now < eventAfter then return false end
-	table.clear(reusableKinds)
-	local count = 0
-	for _, kind in KINDS do
-		if kind.Group == lastGroup or round < kind.FirstRound then continue end
-		count += 1
-		reusableKinds[count] = kind
+	local coming = upcoming
+	if coming and coming.Group ~= lastGroup and round >= coming.FirstRound then
+		if start(coming) then return true end
+		-- Refused (nobody standing, no room): drawn afresh from the next frame on, as one not drawn ahead is.
+		upcoming = nil
+		return false
 	end
+
+	local count = eligibleKinds(round)
 	if count == 0 then
 		count = 1
 		reusableKinds[1] = KINDS[1]
@@ -190,6 +242,7 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 		lastGroup = ""
 		quietUntil = 0
 		eventAfter = 0
+		drawUpcoming(Tune.FIRST_ROUND)
 	end
 	if runningKind() or pendingAt or round < nextRound or RoundCore.IsBossRound(round) then return end
 	pendingAt = TimeCore.GameClock + random:NextNumber(Tune.DELAY_MIN, Tune.DELAY_MAX)
@@ -208,6 +261,8 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 		holdPod(false)
 		RoundService.HoldBossArrival(false)
+		upcoming = nil
+		if sentInPlay ~= "" then sendInPlay() end
 		return
 	end
 
@@ -220,6 +275,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if wasRunning and not isRunning then
 		quietUntil = math.max(quietUntil, now + Tune.QUIET_SECONDS)
 		eventAfter = now + Tune.EVENT_GAP_SECONDS
+		drawUpcoming(math.max(nextRound, RoundService.Round))
 	end
 	if wasPodDue and not isPodDue then quietUntil = math.max(quietUntil, now + Tune.QUIET_SECONDS) end
 	wasRunning, wasPodDue = isRunning, isPodDue

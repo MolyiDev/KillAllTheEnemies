@@ -29,6 +29,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local MotionTune = eyeBookMotion.Tune
@@ -525,8 +526,8 @@ EyeBookController.OnStart = function()
 	WeaponController.SpellCasters.Eye = cast
 	ViewmodelController.Posers.Book = pose
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("EyeBookController1", render))
+	RunService.PreSimulation:Connect(frameLabel("EyeBookController2", animate))
 end
 
 return Ignis.Register(EyeBookController)

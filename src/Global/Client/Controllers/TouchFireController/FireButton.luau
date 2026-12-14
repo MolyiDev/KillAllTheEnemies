@@ -449,8 +449,8 @@ function FireButton.Build(state: TState, hitArea: { [any]: any }): Frame
 			Text = "",
 			AutoButtonColor = false,
 			Selectable = false,
-			-- The finger on it is the button's own (TouchPassController lets touches through the other buttons): a drag
-			-- here is the fire button's aim, not Roblox's camera pan.
+			-- The finger on it is the button's own: a drag here is the fire button's aim, not Roblox's camera pan, and
+			-- TouchPassController never hands it to the thumbstick.
 			InputSink = Enum.InputSink.All,
 			ZIndex = 8,
 			hitArea,

@@ -1,4 +1,5 @@
 import "../Types/Player.blink"
+import "../Types/Pod.blink"
 
 -- The rest after a boss (Game/Server/Services/RestService). Fired to everybody.
 
@@ -17,6 +18,15 @@ event Timer {
 	type: Reliable,
 	call: SingleAsync,
 	data: (f32, boolean, f64)
+}
+
+-- A pod has fallen for each of these players (PodService): theirs to get into until the rest ends. Sent as the rest
+-- opens, and to a late joiner with the ones still standing.
+event Pods {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type[], Pod.Type[])
 }
 
 -- A player's choice changed: (player, RestCore.EChoices).

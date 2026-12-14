@@ -7,7 +7,7 @@ local data: TData.TPotion = {
 	Id = EPotionsIds.BoneWard,
 	Name = "Bone Ward",
 	Enabled = true,
-	Energies = { EEnemiesIds.Heavy, EEnemiesIds.Slammer },
+	Energies = { EEnemiesIds.SarcophagusGuard, EEnemiesIds.Slammer },
 	Description = "Chalky and strong. Less damage taken, and kills patch you up.",
 }
 

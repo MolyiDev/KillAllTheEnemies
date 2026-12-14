@@ -2,7 +2,8 @@
 -- The stamp slammed onto what is done, one look and one gesture wherever something is stamped (the daily rewards'
 -- CLAIMED, a mission's COMPLETE in the lobby and in the match's notice): a green word tag (Components.Tag) with the
 -- tick, slanted, that falls from big onto its place, shrinking into it, then flashes white in its own shape and throws
--- one ring.
+-- one ring. A card's header word over its top edge (a toast's NEW TITLE, SURPRISE GIFT) is the same stamp made a
+-- header: its own colour, level, as wide as its word, no picture.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
@@ -15,12 +16,19 @@ local Palette = Theme.Palette
 
 local Stamp = {}
 
--- His stamp's size at 1080 and its slant in degrees.
+-- His stamp's size at 1080, its word's, the room each side of it and its slant in degrees.
 Stamp.Look = table.freeze({
 	WIDTH = 190,
 	HEIGHT = 46,
 	TEXT = 24,
+	PAD = 0,
 	SLANT = -9,
+})
+-- A header's: as wide as its word (the tag's own room each side), level.
+Stamp.HeaderLook = table.freeze({
+	HEIGHT = 30,
+	TEXT = 20,
+	SLANT = 0,
 })
 
 -- The fall from FROM times its size, then the strike from the landing: a white flash peaking at FLASH_PEAK, one ring
@@ -35,10 +43,11 @@ Stamp.Timing = table.freeze({
 	RING_LINE = 3,
 })
 
-local STRIKE_RING = Palette.Green:Lerp(Palette.White, 0.4)
+-- The ring's colour off the stamp's.
+local STRIKE_RING_WHITE = 0.4
 
 export type TSpec = {
-	Text: string,
+	Text: string | () -> string,
 	-- The fall, 0 to 1: hidden at 0, on its place at 1.
 	Fall: () -> number,
 	-- 0 to 1 over `seconds` from the landing: 1 long after it (a stamp put on before the screen saw it).
@@ -46,6 +55,10 @@ export type TSpec = {
 	-- Its size on its place (1: his).
 	Scale: (number | () -> number)?,
 	ZIndex: number?,
+	-- A header (see the file's top): its colour (a source or a colour) and whether its word is ink on it.
+	IsHeader: boolean?,
+	Accent: (Color3 | () -> Color3)?,
+	IsInk: (boolean | () -> boolean)?,
 }
 
 -- Seconds from the fall's start to the landing, where the strike and its sound go.
@@ -75,19 +88,28 @@ function Stamp.Build(spec: TSpec, props: { [any]: any }?): Frame
 	local zIndex = spec.ZIndex or 8
 	local fall, struck = spec.Fall, spec.Struck
 	local scale = spec.Scale or 1
+	local isHeader = spec.IsHeader == true
+	local look = if isHeader then Stamp.HeaderLook else Stamp.Look
+	local accent = spec.Accent or Palette.Green
+	local ring = if type(accent) == "function"
+		then function(): Color3
+			return accent():Lerp(Palette.White, STRIKE_RING_WHITE)
+		end
+		else accent:Lerp(Palette.White, STRIKE_RING_WHITE)
 
 	return Components.Tag({
-		Accent = Palette.Green,
+		Accent = accent,
+		IsInk = spec.IsInk,
 		Text = spec.Text,
-		Icon = EIcons.Check,
-		Height = Stamp.Look.HEIGHT,
-		Width = Stamp.Look.WIDTH,
-		TextSize = Stamp.Look.TEXT,
-		Pad = 0,
+		Icon = if isHeader then nil else EIcons.Check,
+		Height = look.HEIGHT,
+		Width = look.WIDTH,
+		TextSize = look.TEXT,
+		Pad = look.PAD,
 	}, {
 		Name = "Stamp",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Rotation = Stamp.Look.SLANT,
+		Rotation = look.SLANT,
 		ZIndex = zIndex,
 		Visible = function()
 			return fall() > 0
@@ -130,7 +152,7 @@ function Stamp.Build(spec: TSpec, props: { [any]: any }?): Frame
 			end,
 			create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
 			create("UIStroke")({
-				Color = STRIKE_RING,
+				Color = ring,
 				Thickness = Timing.RING_LINE,
 				Transparency = function()
 					return 0.1 + 0.9 * struck(Timing.RING)

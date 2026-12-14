@@ -1,4 +1,4 @@
--- The run, start to finish: wait for the party, fly it in (HeliService), run rounds until everybody is down or has
+-- The run, start to finish: wait for the party, bring it down in its pods (PodService), run rounds until everybody is down or has
 -- extracted, hold it under the results (a revive picks it back up, PLAY AGAIN starts it over), send them back to the
 -- lobby.
 -- The first round waits for every player the pad sent (JoinData) to be loaded and known to every client, or until
@@ -28,7 +28,7 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyAttacksService = require(script.Parent.EnemyAttacksService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local EventsService = require(script.Parent.EventsService)
-local HeliService = require(script.Parent.HeliService)
+local PodService = require(script.Parent.PodService)
 local MutationService = require(script.Parent.MutationService)
 local RelicsService = require(script.Parent.RelicsService)
 local RestService = require(script.Parent.RestService)
@@ -83,7 +83,7 @@ local Tune = table.freeze({
 	-- A revived body that never becomes ready stops holding off the wipe check after this long.
 	REVIVE_SETTLE_SECONDS = 10,
 	RETURN_RETRIES = 3,
-	-- Once the aircraft has taken a player out, the EXTRACTED card shows this long before they go back to the lobby.
+	-- Once a pod has taken a player home, the EXTRACTED card shows this long before they go back to the lobby.
 	EXTRACTED_SECONDS = 4.5,
 	RETURN_RETRY_SECONDS = 2,
 	-- Each player's line on the squad screen goes out at most this often, and only when it has changed.
@@ -261,14 +261,14 @@ local function beginRun(player: Player, isLate: boolean)
 	runs[player] = run
 end
 
--- The aircraft brings the squad in, and the first countdown follows its scene (which holds the match).
+-- The pods bring the squad down, and the first countdown follows its scene (which holds the match).
 local function arrive()
 	if not isArrivalOwed then return end
 	isArrivalOwed = false
 	if arrivalThread and coroutine.running() ~= arrivalThread then task.cancel(arrivalThread) end
 	arrivalThread = nil
 
-	HeliService.Arrive(Players:GetPlayers())
+	PodService.Arrive(Players:GetPlayers())
 	RoundService.Begin()
 end
 
@@ -829,7 +829,7 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 	end
 end)
 
--- The aircraft is coming for `players` after the rest: the run pays each of them its extraction bonus now, on top of
+-- The pods lift off with `players` after the rest: the run pays each of them its extraction bonus now, on top of
 -- the Gems their play earned, so the scene's EXTRACTED card shows it.
 RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number)
 	if MatchService.State ~= EMatchState.Running then return end
@@ -852,10 +852,10 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 	end
 end)
 
--- The aircraft has taken `players` out: their run is saved as it stands, and once their EXTRACTED card has shown they
+-- The pods have taken `players` home: their run is saved as it stands, and once their EXTRACTED card has shown they
 -- go back to the lobby. All of the squad: the run is over. Some: the run goes on without them, their bodies gone from
 -- it at once. Studio cannot teleport: everybody extracting starts the run over, and somebody leaving alone stays.
-HeliService.OnExtractionDone:Connect(function(players: { Player })
+PodService.OnExtractionDone:Connect(function(players: { Player })
 	if MatchService.State ~= EMatchState.Running or #players == 0 then return end
 	local wave = getWaveReached()
 	local seconds = math.floor(TimeCore.GameClock)

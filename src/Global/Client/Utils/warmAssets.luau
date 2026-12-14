@@ -2,19 +2,25 @@
 -- becomes someone's, each once: a mesh, a clip or a sound asked for the first time comes down late (a Big Bite's head
 -- rose with no clip, a pod's level-up drew nothing for 0.2 s, 2026-12-09; a boss's intro cues a second late,
 -- 2026-12-11). Fed every player's class and worn pieces (EquipmentWearController), the class asked for
--- (LobbyController), the lobby's guns (WeaponsController, RangeController), every player's run ladder
--- (WeaponRunController), the run's next boss (BossIntroController) and what each place plays whoever is in it
--- (MatchController, LobbyController).
+-- (LobbyController), the lobby's guns (WeaponsController, RangeController), the run's guns each player holds and climbs
+-- to next (WeaponRunController), the run's events in play (EventsController), its next boss (BossIntroController) and
+-- what each place plays whoever is in it (MatchController, LobbyController). Only what comes next, never all of a
+-- kind: a staged copy holds its meshes and textures for good and Refresh fetches a held sound again every countdown
+-- (performance/load-2026-12-13). Each warm is a group a run lets go of once it is past (a gun climbed past, an event
+-- over, a boss fallen).
 local ContentProvider = game:GetService("ContentProvider")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
+local GraphicsQualityController = require(script.Parent.Parent.Controllers.GraphicsQualityController)
 local BogCore = require(ReplicatedStorage.GlobalShared.Core.BogCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local GargoyleCore = require(ReplicatedStorage.GlobalShared.Core.GargoyleCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- What one class's abilities share: kits under ReplicatedStorage.Effects, model folders under Models, uploaded clips
@@ -105,18 +111,28 @@ local GUN_EXTRAS = table.freeze({
 	SkullStaff = { Models = { "FlamingSkull" }, Effects = { "SkullFx" } },
 } :: { [string]: TGunExtra })
 
--- Sounds fetched by a start (hearOnce): this many started a frame (about 70 us each), this many in flight, each given
--- up on past this many seconds.
+-- Sounds fetched by a start (hearOnce): this many started a frame (about 70 us each on a PC) and this many in flight,
+-- by graphics tier (GraphicsQualityController's LOW, MEDIUM, HIGH: a phone decodes each several times slower, so it
+-- takes them fewer at a time), each given up on past this many seconds.
 local HEAR = table.freeze({
-	PER_FRAME = 10,
-	IN_FLIGHT = 24,
+	PER_FRAME = table.freeze({ 2, 4, 10 }),
+	IN_FLIGHT = table.freeze({ 6, 12, 24 }),
 	GIVE_UP_SECONDS = 8,
 })
 
--- What a place plays whoever is in it and whatever they carry: folders under Sounds and kits under Effects, folders
--- fetched whole (paths from ReplicatedStorage: bodies and clips textured without a SurfaceAppearance), and models
--- staged (paths from ReplicatedStorage; a folder's children each).
-type TPlace = { Sounds: { string }, Effects: { string }, Fetched: { { string } }, Drawn: { { string } } }
+-- What a place plays whoever is in it and whatever they carry: folders under Sounds and kits under Effects, the
+-- children of a folder whose names start with one of its prefixes, folders fetched whole (paths from ReplicatedStorage:
+-- bodies and clips textured without a SurfaceAppearance), models staged (paths from ReplicatedStorage; a folder's
+-- children each) and uploaded clips (content ids) played on a body made for them.
+type TPicked = { Folder: { string }, Prefixes: { string } }
+type TPlace = {
+	Sounds: { string },
+	Effects: { string },
+	Picked: { TPicked },
+	Fetched: { { string } },
+	Drawn: { { string } },
+	Clips: { string }?,
+}
 local PLACES = table.freeze({
 	Game = {
 		Sounds = {
@@ -132,8 +148,6 @@ local PLACES = table.freeze({
 			"Items",
 			"Upgrades",
 			"Executions",
-			"Treasure",
-			"Events",
 		},
 		Effects = {
 			"EnemyFx",
@@ -148,23 +162,76 @@ local PLACES = table.freeze({
 			"UpgradeFx",
 			"LeaderboardFx",
 		},
-		-- The Crystal Siege's turret gun is no player's, so no loadout fetches its sounds.
-		Fetched = {
-			{ "Models", "Enemies" },
-			{ "Animations", "Enemies" },
-			{ "Sounds", "Guns", "SiegeShot" },
-			{ "Sounds", "Guns", "SiegeRelease" },
+		-- An event's own cues and models come with it (EVENTS). These come whatever event runs: the upgrade pod's, the
+		-- chests' (for sale and a boss's, which rise and sink as the hunt's chest does), a relic's reveal.
+		Picked = {
+			{
+				Folder = { "Sounds", "Events" },
+				Prefixes = { "Pod", "Chest", "HuntChest", "HuntTooFar", "HuntRattle", "HuntReveal", "SiegePrize" },
+			},
 		},
-		Drawn = { { "Models", "Events" } },
+		-- The pod's dome plays the T-Rex's shield cues, whichever boss is next. Every enemy's clips come now, its Spawn
+		-- with them: a body climbing out of the floor on a clip still loading stands up straight, then drops under.
+		Fetched = {
+			{ "Animations", "Enemies" },
+			{ "Sounds", "Bosses", "TRex", "ShieldUp" },
+			{ "Sounds", "Bosses", "TRex", "ShieldHit" },
+			{ "Sounds", "Bosses", "TRex", "ShieldBreak" },
+		},
+		-- Every enemy's body staged (each is textured by a SurfaceAppearance, which PreloadAsync skips): the first of a
+		-- type would otherwise come in untextured and its paint snap on.
+		Drawn = {
+			{ "Models", "Enemies" },
+			{ "Models", "Events", "UpgradePod" },
+			{ "Models", "Events", "Dome" },
+			{ "Models", "Events", "WoodenChest" },
+			{ "Models", "Events", "RareChest" },
+			{ "Models", "Events", "EpicChest" },
+			{ "Models", "Events", "LegendaryChest" },
+		},
+		-- The drop pods' player clips (PodController's riders): a rider is a copy made as it boards, and a clip its
+		-- Animator loads cold plays nothing for ~0.4 s (GetIn, first played at the rest after a boss, stood the copy in
+		-- the seat, then jumped out to the ramp).
+		Clips = {
+			podClips.CLIPS.Ride.Id,
+			podClips.CLIPS.Impact.Id,
+			podClips.CLIPS.Seat.Id,
+			podClips.CLIPS.GetOut.Id,
+			podClips.CLIPS.GetIn.Id,
+		},
 	},
 	-- The AFK world is the lobby's code.
 	Lobby = {
 		Sounds = { "Footsteps", "Equip", "Build", "Craft", "Weapons", "Enemies", "Impacts", "Casings", "Debris" },
 		Effects = { "StepFx", "EnemyFx", "LeaderboardFx" },
-		Fetched = {},
-		Drawn = {},
+		Picked = {},
+		-- The range's dummies and the shows' monsters: their clips, and their bodies staged as the Game place's.
+		Fetched = { { "Animations", "Enemies" } },
+		Drawn = { { "Models", "Enemies" } },
 	},
 } :: { [string]: TPlace })
+
+-- What each of the run's events plays and draws past what the Game place does, by its kind's Name (EventsService's
+-- Kinds): its cues under Sounds.Events by the prefixes of their names (the cues it borrows from another event's too),
+-- folders fetched whole (paths from ReplicatedStorage), and its models under Models.Events, staged (a folder's
+-- children each). Its bodies are enemies, which come with the place.
+type TEvent = { Cues: { string }, Fetched: { { string } }?, Drawn: { string } }
+local EVENTS = table.freeze({
+	Treasure = { Cues = { "GoldArrive", "GemArrive" }, Fetched = { { "Sounds", "Treasure" } }, Drawn = {} },
+	Totem = { Cues = { "Totem" }, Drawn = { "CursedTotem" } },
+	Hunt = { Cues = { "Hunt", "Mound" }, Drawn = {} },
+	Meteor = { Cues = { "Meteor", "Crystal" }, Drawn = { "Meteor", "MeteorCrystal" } },
+	Drill = { Cues = { "Drill", "CrystalMined" }, Drawn = { "GemDrill" } },
+	Potato = { Cues = { "Potato", "CrystalBurst", "CrystalTick" }, Drawn = { "HotPotato" } },
+	Crusher = { Cues = { "Crusher" }, Drawn = { "Crusher" } },
+	Boulder = { Cues = { "Boulder", "DrillLand", "DrillWreck" }, Drawn = { "BoulderRun", "BoulderMark" } },
+	-- Its turrets' gun is no player's, so no ladder fetches its sounds.
+	Siege = {
+		Cues = { "Siege", "CrystalHit", "CrystalMined" },
+		Fetched = { { "Sounds", "Guns", "SiegeShot" }, { "Sounds", "Guns", "SiegeRelease" } },
+		Drawn = { "CrystalSiege" },
+	},
+} :: { [string]: TEvent })
 
 -- A boss's own pieces past its sound bank, by ModelName: the kits it throws (the Spider Queen's beats are thrown in
 -- the T-Rex's kit too), models under Models staged, and sounds it borrows from another bank (spiderSounds.STAND_INS),
@@ -197,33 +264,41 @@ local TRICK_EXTRAS = table.freeze({
 -- what it fetches for an instance outside the scene may be dropped from memory (ContentProvider's reference). So each
 -- model also gets a copy in the scene: held just behind the camera while the engine loads it (out of the picture, near
 -- enough that a mesh's finest level of detail is the one asked for), then parked far under the world for good, which
--- keeps its mesh and textures loaded as the pools' parked rigs keep theirs.
+-- keeps its mesh and textures loaded as the pools' parked rigs keep theirs. BEHIND is to the copy's nearest point,
+-- never its middle: a boss is 41 studs long, and held by its middle its front half stood in the picture.
 local STAGE = table.freeze({
-	BEHIND = CFrame.new(0, 0, 8),
+	BEHIND = 8,
 	SECONDS = 3,
 	PARKED = CFrame.new(0, -4400, 0),
 })
 
--- What has been asked for, so a second word for the same class or gun (every Worn, every Sync) costs nothing.
-local warmedClasses: { [number]: boolean } = {}
-local warmedGuns: { [number]: boolean } = {}
-local warmedBosses: { [number]: boolean } = {}
-local warmedPlaces: { [string]: boolean } = {}
-local warmedTricks: { [string]: boolean } = {}
--- Instances already sent to PreloadAsync: families and kits are shared between classes and guns.
+-- What a warm fetched, held under its name (`Class 3`, `Gun 12 0`, `Event Drill`, `Boss 40`, `Place Game`, `Trick
+-- Roar`) from its warm until it is let go (forget), so a second word for the same class or gun (every Worn, every Sync)
+-- costs nothing: its Sounds (Refresh fetches a held group's again), the sources it staged copies of and those copies.
+type TGroup = {
+	Sounds: { Sound },
+	Heard: { [Sound]: boolean },
+	Staged: { Instance },
+	Holders: { Model },
+	IsHeld: boolean,
+}
+local groups: { [string]: TGroup } = {}
+-- Instances already sent to PreloadAsync, for good (families and kits are shared between classes and guns), and the
+-- sources a held group has a staged copy of.
 local sent: { [Instance]: boolean } = {}
-local clips: { [number]: Animation } = {}
+local staged: { [Instance]: boolean } = {}
+local clips: { [string]: Animation } = {}
 local warnedKinds: { [string]: boolean } = {}
 -- The copies still held behind the camera, each in a Model of its own (an equipment look is a Folder), and the folder
 -- every copy stands in.
 local warming: { Model } = {}
+-- How far each staged copy reaches from its pivot (half its box's diagonal).
+local reach: { [Model]: number } = {}
 local stage: Folder? = nil
 local stageUntil = 0
 local stageStep: RBXScriptConnection? = nil
--- Every Sound ever asked for (Refresh goes over them again), and the ones waiting or loading; the ones waiting, in
--- order from `hearNext`; the ones still loading and when each started.
-local known: { [Sound]: boolean } = {}
-local knownList: { Sound } = {}
+-- The Sounds waiting or loading; the ones waiting, in order from `hearNext`; the ones still loading and when each
+-- started.
 local queued: { [Sound]: boolean } = {}
 local hearQueue: { Sound } = {}
 local hearNext = 1
@@ -239,15 +314,49 @@ local function folderAt(path: { string }): Instance?
 	return at
 end
 
+-- A new group named `name`, nil when one is held already.
+local function newGroup(name: string): TGroup?
+	if groups[name] then return nil end
+	local group: TGroup = { Sounds = {}, Heard = {}, Staged = {}, Holders = {}, IsHeld = true }
+	groups[name] = group
+	return group
+end
+
+-- Lets go of group `name`: Refresh no longer fetches its sounds again and its staged copies go, so the engine may drop
+-- what they loaded when it needs the room. Warmed again, it is fetched again.
+local function forget(name: string)
+	local group = groups[name]
+	if not group then return end
+	groups[name] = nil
+	group.IsHeld = false
+	for _, source in group.Staged do
+		staged[source] = nil
+	end
+	for _, holder in group.Holders do
+		local index = table.find(warming, holder)
+		if index then table.remove(warming, index) end
+		reach[holder] = nil
+		holder:Destroy()
+	end
+end
+
+-- Lets go of every group whose name starts with `prefix`, but `keep`.
+local function forgetAll(prefix: string, keep: { string }?)
+	for name in groups do
+		if string.sub(name, 1, #prefix) == prefix and not (keep and table.find(keep, name)) then forget(name) end
+	end
+end
+
+-- Every warm lists what it needs whole, already sent or not: a group's sounds are its own (Refresh), PreloadAsync
+-- skips what was sent (fetch).
 local function addOnce(instance: Instance?, into: { Instance })
-	if not instance or sent[instance] then return end
-	sent[instance] = true
+	if not instance or table.find(into, instance) then return end
 	table.insert(into, instance)
 end
 
 -- A model fetched and staged: `copies` are the instances a copy of each is staged for (a family folder's children).
 local function addDrawn(instance: Instance?, into: { Instance }, drawn: { Instance }, copies: { Instance }?)
-	if not instance or sent[instance] then return end
+	if not instance or table.find(into, instance) then return end
 	addOnce(instance, into)
 	for _, copied in copies or { instance } do
 		table.insert(drawn, copied)
@@ -292,6 +401,16 @@ local function addEquipment(modelName: string, into: { Instance }, drawn: { Inst
 	addDrawn(if equipment then equipment:FindFirstChild(modelName) else nil, into, drawn)
 end
 
+-- The clip `id` (a content id) among `into`, once: the Animation is kept, as what PreloadAsync fetched may be dropped
+-- with its instance.
+local function addClip(id: string, into: { Instance })
+	if clips[id] then return end
+	local clip = Instance.new("Animation")
+	clip.AnimationId = id
+	clips[id] = clip
+	table.insert(into, clip)
+end
+
 local function addFamily(family: TFamily, into: { Instance }, drawn: { Instance })
 	local effects = ReplicatedStorage:FindFirstChild("Effects")
 	for _, name in family.Effects do
@@ -303,11 +422,7 @@ local function addFamily(family: TFamily, into: { Instance }, drawn: { Instance 
 		if folder then addDrawn(folder, into, drawn, folder:GetChildren()) end
 	end
 	for _, id in family.Clips or {} do
-		if id == 0 or clips[id] then continue end
-		local clip = Instance.new("Animation")
-		clip.AnimationId = `rbxassetid://{id}`
-		clips[id] = clip
-		table.insert(into, clip)
+		if id ~= 0 then addClip(`rbxassetid://{id}`, into) end
 	end
 	local sounds = folderAt({ "Sounds", "Abilities" })
 	if sounds then addPrefixed(sounds, family.Sounds, into) end
@@ -350,9 +465,9 @@ end
 local function stepStage()
 	local camera = Workspace.CurrentCamera
 	local isWarming = os.clock() < stageUntil and camera ~= nil
-	local at = if isWarming then (camera :: Camera).CFrame * STAGE.BEHIND else STAGE.PARKED
+	local view = if isWarming then (camera :: Camera).CFrame else nil
 	for _, holder in warming do
-		holder:PivotTo(at)
+		holder:PivotTo(if view then view * CFrame.new(0, 0, STAGE.BEHIND + (reach[holder] or 0)) else STAGE.PARKED)
 	end
 
 	if isWarming then return end
@@ -362,21 +477,27 @@ local function stepStage()
 	stageStep = nil
 end
 
--- A copy of each of `drawn` put in the scene, held behind the camera for STAGE.SECONDS, then parked. Placed by
--- stepStage before the frame is drawn, so none is ever seen where its source stands.
-local function stageCopies(drawn: { Instance })
+-- A copy of each of `drawn` that has none put in the scene for `group`, held behind the camera for STAGE.SECONDS,
+-- then parked. Placed by stepStage before the frame is drawn, so none is ever seen where its source stands.
+local function stageCopies(drawn: { Instance }, group: TGroup)
 	if #drawn == 0 then return end
 	local folder = stageFolder()
 
 	for _, source in drawn do
+		if staged[source] then continue end
+		staged[source] = true
+		table.insert(group.Staged, source)
 		local holder = Instance.new("Model")
 		holder.Name = source.Name
 		local copy = source:Clone()
 		quiet(copy)
 		copy.Parent = holder
-		holder.WorldPivot = holder:GetBoundingBox()
+		local middle, size = holder:GetBoundingBox()
+		holder.WorldPivot = middle
+		reach[holder] = size.Magnitude / 2
 		holder.Parent = folder
 		table.insert(warming, holder)
+		table.insert(group.Holders, holder)
 	end
 
 	stageUntil = os.clock() + STAGE.SECONDS
@@ -398,8 +519,10 @@ local function stepHear()
 		hearingSince[last] = nil
 	end
 
+	local tier = GraphicsQualityController.Tier()
+	local perFrame, inFlight = HEAR.PER_FRAME[tier], HEAR.IN_FLIGHT[tier]
 	local started = 0
-	while started < HEAR.PER_FRAME and #hearing < HEAR.IN_FLIGHT and hearNext <= #hearQueue do
+	while started < perFrame and #hearing < inFlight and hearNext <= #hearQueue do
 		local sound = hearQueue[hearNext]
 		hearNext += 1
 		if sound.IsLoaded or not sound.Parent then
@@ -433,49 +556,60 @@ local function queueHear(sound: Sound)
 	if not hearStep then hearStep = RunService.Heartbeat:Connect(stepHear) end
 end
 
--- Every Sound in or under `assets`, fetched by a start of the Sound itself (stepHear). PreloadAsync fails on an audio
--- asset this client has not played yet (13 of 13 takes a bag, even one at a time, 2026-12-11). What a Sound loads is
+-- Every Sound in or under `assets`, woken (SoundsCore.Wake: the tree's come with no SoundId) and fetched by a start of
+-- the Sound itself (stepHear). PreloadAsync fails on an audio asset this client has not played yet (13 of 13 takes a
+-- bag, even one at a time, 2026-12-11). A Sound in the DataModel fetches its audio on its own once it has an id, but
+-- the engine lets go of hundreds again as it needs the room, and only a start brings one back. What a Sound loads is
 -- kept only while a loaded Sound holds it (a muted copy started and destroyed had lost it 45 s later, the source
 -- started where it stands had not), and even then not for good: a match's earliest fetches were unloaded again a
--- minute in (the boss bank, 20 gun takes), so Refresh fetches what has gone again.
-local function hearOnce(assets: { Instance })
+-- minute in (the boss bank, 20 gun takes), so Refresh fetches what a held group has lost again.
+local function hearOnce(assets: { Instance }, group: TGroup)
 	for _, asset in assets do
 		local all = asset:GetDescendants()
 		table.insert(all, asset)
 		for _, sound in all do
-			if not sound:IsA("Sound") or known[sound] or sound.SoundId == "" then continue end
-			known[sound] = true
-			table.insert(knownList, sound)
+			if not sound:IsA("Sound") or group.Heard[sound] then continue end
+			SoundsCore.Wake(sound)
+			if sound.SoundId == "" then continue end
+			group.Heard[sound] = true
+			table.insert(group.Sounds, sound)
 			queueHear(sound)
 		end
 	end
 end
 
 -- Every sound among `assets` is fetched by hearOnce. PreloadAsync walks the rest's descendants for their content (a
--- model's meshes, a kit's particle textures), then the models in `drawn` (all among `assets`) are staged. It yields, so
--- it runs on its own thread; a failed fetch is only fetched again on first use.
-local function fetch(assets: { Instance }, drawn: { Instance })
+-- model's meshes, a kit's particle textures) unless they were sent before, then the models in `drawn` (all among
+-- `assets`) are staged for `group`, unless it was let go meanwhile. It yields, so it runs on its own thread; a failed
+-- fetch is only fetched again on first use.
+local function fetch(assets: { Instance }, drawn: { Instance }, group: TGroup)
 	if #assets == 0 then return end
-	hearOnce(assets)
+	hearOnce(assets, group)
 	local sounds = ReplicatedStorage:FindFirstChild("Sounds")
 	local rest: { Instance } = {}
 	for _, asset in assets do
-		if asset:IsA("Sound") or (sounds and asset:IsDescendantOf(sounds)) then continue end
+		if asset:IsA("Sound") or (sounds and asset:IsDescendantOf(sounds)) or sent[asset] then continue end
+		sent[asset] = true
 		table.insert(rest, asset)
 	end
 
 	task.spawn(function()
 		if #rest > 0 then pcall(ContentProvider.PreloadAsync, ContentProvider, rest) end
-		stageCopies(drawn)
+		if group.IsHeld then stageCopies(drawn, group) end
 	end)
+end
+
+-- The group of gun `gunId` in look `look` (nil: every look).
+local function gunGroup(gunId: number, look: number?): string
+	return `Gun {gunId} {look or "every"}`
 end
 
 -- Fetches the assets of class `classId` (an EClassesIds; an unknown one does nothing).
 function warmAssets.Class(classId: number)
-	if warmedClasses[classId] then return end
 	local class = DataCore.Classes.ById[classId]
 	if not class then return end
-	warmedClasses[classId] = true
+	local group = newGroup(`Class {classId}`)
+	if not group then return end
 
 	local assets: { Instance } = {}
 	local drawn: { Instance } = {}
@@ -510,22 +644,27 @@ function warmAssets.Class(classId: number)
 		if brought then addEquipment(brought.ModelName, assets, drawn) end
 	end
 
-	fetch(assets, drawn)
+	fetch(assets, drawn, group)
 end
 
--- Fetches the assets of gun `gunId` in every look it has (an unknown one does nothing).
-function warmAssets.Gun(gunId: number)
-	if warmedGuns[gunId] then return end
+-- Fetches the assets of gun `gunId` in look `look` (GunsCore.Look), or in every look it has when nil (the lobby's
+-- screens show them all); an unknown gun does nothing.
+function warmAssets.Gun(gunId: number, look: number?)
 	local gun = DataCore.Weapons.ById[gunId]
 	if not gun then return end
-	warmedGuns[gunId] = true
+	local group = newGroup(gunGroup(gunId, look))
+	if not group then return end
 
 	local assets: { Instance } = {}
 	local drawn: { Instance } = {}
 	local extra = GUN_EXTRAS[gun.ModelName]
-	addDrawn(GunsCore.GetModel(gun), assets, drawn)
-	for look in gun.Skins or {} do
+	if look then
 		addDrawn(GunsCore.GetModel(GunsCore.Look(gun, look)), assets, drawn)
+	else
+		addDrawn(GunsCore.GetModel(gun), assets, drawn)
+		for each in gun.Skins or {} do
+			addDrawn(GunsCore.GetModel(GunsCore.Look(gun, each)), assets, drawn)
+		end
 	end
 	local guns = folderAt({ "Models", "Guns", gun.Rarity })
 	if guns and extra and extra.Models then
@@ -556,61 +695,113 @@ function warmAssets.Gun(gunId: number)
 		addSoundFields(gun :: any, sounds, assets)
 	end
 
-	fetch(assets, drawn)
+	fetch(assets, drawn, group)
 end
 
--- Fetches what boss `enemyId` plays: its sound bank (its data's Sounds.Group) and BOSS_EXTRAS. Its body and clips
--- come with the Game place's (PLACES).
+-- Lets go of gun `gunId` in look `look` (nil: every look), as warmAssets.Gun was given them.
+function warmAssets.ForgetGun(gunId: number, look: number?)
+	forget(gunGroup(gunId, look))
+end
+
+-- Fetches what boss `enemyId` plays: its sound bank (its data's Sounds.Group) and BOSS_EXTRAS, and lets go of every
+-- other boss's: the next boss is named only once the last has fallen (Rounds.BossWay). Its body and clips come with
+-- the Game place's (PLACES).
 function warmAssets.Boss(enemyId: number)
-	if warmedBosses[enemyId] then return end
 	local enemy = DataCore.Enemies.ById[enemyId]
 	if not enemy then return end
-	warmedBosses[enemyId] = true
+	local name = `Boss {enemyId}`
+	forgetAll("Boss ", { name })
+	local group = newGroup(name)
+	if not group then return end
 
 	local assets: { Instance } = {}
 	local drawn: { Instance } = {}
-	local group = if enemy.Sounds then enemy.Sounds.Group else nil
-	if group then addOnce(folderAt(string.split(`Sounds.{group}`, ".")), assets) end
+	local bank = if enemy.Sounds then enemy.Sounds.Group else nil
+	if bank then addOnce(folderAt(string.split(`Sounds.{bank}`, ".")), assets) end
 
 	local extra = BOSS_EXTRAS[enemy.ModelName]
 	if extra then
 		local effects = ReplicatedStorage:FindFirstChild("Effects")
-		for _, name in extra.Effects do
-			addOnce(if effects then effects:FindFirstChild(name) else nil, assets)
+		for _, kit in extra.Effects do
+			addOnce(if effects then effects:FindFirstChild(kit) else nil, assets)
 		end
 		local models = ReplicatedStorage:FindFirstChild("Models")
-		for _, name in extra.Drawn or {} do
-			addDrawn(if models then models:FindFirstChild(name) else nil, assets, drawn)
+		for _, modelName in extra.Drawn or {} do
+			addDrawn(if models then models:FindFirstChild(modelName) else nil, assets, drawn)
 		end
 		for _, path in extra.Sounds or {} do
 			addOnce(folderAt(path), assets)
 		end
 	end
 
-	fetch(assets, drawn)
+	fetch(assets, drawn, group)
 end
 
--- Fetches again every sound asked for so far that has been unloaded since: a few hundred property reads when nothing
--- has. Called each time a wave's countdown starts (MatchController), so what was fetched long ago is ready again
+-- Holds exactly the run's events named `names` (EventsService's kinds' Names, EVENTS): fetches each not held yet and
+-- lets go of every other event's.
+function warmAssets.Events(names: { string })
+	local groupNames = table.create(#names)
+	for index, name in names do
+		groupNames[index] = `Event {name}`
+	end
+	forgetAll("Event ", groupNames)
+
+	local cues = folderAt({ "Sounds", "Events" })
+	local models = folderAt({ "Models", "Events" })
+	for index, name in names do
+		local event = EVENTS[name]
+		if not event then
+			if not warnedKinds[name] then
+				warnedKinds[name] = true
+				warn(`[warmAssets] no assets listed for the event {name}`)
+			end
+			continue
+		end
+		local group = newGroup(groupNames[index])
+		if not group then continue end
+
+		local assets: { Instance } = {}
+		local drawn: { Instance } = {}
+		if cues then addPrefixed(cues, event.Cues, assets) end
+		for _, path in event.Fetched or {} do
+			addOnce(folderAt(path), assets)
+		end
+		for _, modelName in event.Drawn do
+			local model = if models then models:FindFirstChild(modelName) else nil
+			local copies = if model and model:IsA("Folder") then model:GetChildren() else nil
+			addDrawn(model, assets, drawn, copies)
+		end
+		fetch(assets, drawn, group)
+	end
+end
+
+-- Fetches again every sound a held group asked for that has been unloaded since: a few hundred property reads when
+-- nothing has. Called each time a wave's countdown starts (MatchController), so what was fetched long ago is ready again
 -- before the fighting.
 function warmAssets.Refresh()
-	for _, sound in knownList do
-		if not sound.Parent then continue end
-		queueHear(sound)
+	for _, group in groups do
+		for _, sound in group.Sounds do
+			if sound.Parent then queueHear(sound) end
+		end
 	end
 end
 
 -- Fetches what place `name` (a PLACES key) plays whoever is in it, once.
 function warmAssets.Place(name: string)
 	local place = PLACES[name]
-	if not place or warmedPlaces[name] then return end
-	warmedPlaces[name] = true
+	if not place then return end
+	local group = newGroup(`Place {name}`)
+	if not group then return end
 
 	local assets: { Instance } = {}
 	local drawn: { Instance } = {}
 	local sounds = ReplicatedStorage:FindFirstChild("Sounds")
 	for _, folder in place.Sounds do
 		addOnce(if sounds then sounds:FindFirstChild(folder) else nil, assets)
+	end
+	for _, picked in place.Picked do
+		local folder = folderAt(picked.Folder)
+		if folder then addPrefixed(folder, picked.Prefixes, assets) end
 	end
 	local effects = ReplicatedStorage:FindFirstChild("Effects")
 	for _, kit in place.Effects do
@@ -625,28 +816,29 @@ function warmAssets.Place(name: string)
 		local copies = if at:IsA("Folder") then at:GetChildren() else nil
 		addDrawn(at, assets, drawn, copies)
 	end
+	for _, id in place.Clips or {} do
+		addClip(id, assets)
+	end
 
-	fetch(assets, drawn)
+	fetch(assets, drawn, group)
 end
 
 -- Fetches what `pieces` (worn equipment) play as their tricks go off (TRICK_EXTRAS).
 function warmAssets.Pieces(pieces: { TData.TEquipment })
-	local assets: { Instance } = {}
 	local equipment = folderAt({ "Sounds", "Equipment" })
 	local effects = ReplicatedStorage:FindFirstChild("Effects")
 	for _, piece in pieces do
 		local trick = piece.Trick
-		if not trick or warmedTricks[trick] then continue end
-		local extra = TRICK_EXTRAS[trick]
-		if not extra then continue end
-		warmedTricks[trick] = true
+		local extra = if trick then TRICK_EXTRAS[trick] else nil
+		local group = if extra then newGroup(`Trick {trick}`) else nil
+		if not extra or not group then continue end
+		local assets: { Instance } = {}
 		addOnce(if equipment then equipment:FindFirstChild(extra.Sounds) else nil, assets)
 		for _, kit in extra.Effects do
 			addOnce(if effects then effects:FindFirstChild(kit) else nil, assets)
 		end
+		fetch(assets, {}, group)
 	end
-
-	fetch(assets, {})
 end
 
 return warmAssets

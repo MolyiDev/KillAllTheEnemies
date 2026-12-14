@@ -29,6 +29,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local Types = require(script.FreeRewardsUI.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkFreeRewards = NetworkMeta.Server.FreeRewards
 local ClientNetworkFreeRewards = NetworkMeta.Client.FreeRewards
@@ -696,7 +697,7 @@ FreeRewardsController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("FreeRewardsController", function()
 		local now = UiClock.Now()
 		vide.batch(function()
 			step(now)
@@ -708,7 +709,7 @@ FreeRewardsController.OnStart = function()
 		local isBusy = current ~= nil and current.Step(now)
 		if isBusy ~= isPayingOut() then isPayingOut(isBusy) end
 		if not isBusy and isLandingGems() then isLandingGems(false) end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

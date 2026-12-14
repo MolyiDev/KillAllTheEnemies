@@ -38,6 +38,7 @@ local Screen = require(script.Screen)
 local Specials = require(script.Specials)
 local Stage = require(script.Stage)
 local Types = require(script.Types)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
 local ClientNetworkLoadout = NetworkMeta.Client.Loadout
@@ -622,7 +623,7 @@ WeaponsController.OnStart = function()
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
-	RunService.PreRender:Connect(function()
+	RunService.PreRender:Connect(frameLabel("WeaponsController", function()
 		local now = UiClock.Now()
 		if heldSync and now >= heldUntil then
 			local held = heldSync
@@ -630,7 +631,7 @@ WeaponsController.OnStart = function()
 			apply(held)
 		end
 		if state.IsOpen() or now - state.ToggledAt() < Tune.LEAVE_SECONDS then state.StageClock(now) end
-	end)
+	end))
 
 	local camera = Workspace.CurrentCamera
 	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)

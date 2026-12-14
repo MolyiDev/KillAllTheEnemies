@@ -34,6 +34,7 @@ local SkullStaffCore = require(ReplicatedStorage.GlobalShared.Core.SkullStaffCor
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkWeapons = Network.Server.Weapons
 local LocalPlayer = Players.LocalPlayer
@@ -507,8 +508,8 @@ SkullStaffController.OnStart = function()
 	end)
 
 	-- After the camera's and WeaponController's PreRender: the view, the aim and the held staff are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("SkullStaffController1", render))
+	RunService.PreSimulation:Connect(frameLabel("SkullStaffController2", animate))
 end
 
 return Ignis.Register(SkullStaffController)

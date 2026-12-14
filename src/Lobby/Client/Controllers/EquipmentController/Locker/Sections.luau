@@ -1,6 +1,7 @@
 -- The locker's rail (PlanCosmetics.md section 4): its sections by place on the body, never by system, each with its
 -- look slots (EquipmentCore.SlotsOf), the panel tabs it has (a section with nothing to paint or adjust has none) and
--- its word and mark. A new kind of look is a card in HEAD or EXTRAS, never a new section.
+-- its word and mark. A new kind of look is a card in HEAD or EXTRAS, never a new section; TITLES and OUTFITS are not
+-- looks on the body, and have panels of their own.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
@@ -22,7 +23,8 @@ local SLOTS = EquipmentCore.SlotsOf
 
 local Sections = {}
 
-Sections.RAIL = table.freeze({ "Head", "Body", "Extras", "Aura", "Movement", "Outfits" } :: { Types.TSection })
+Sections.RAIL =
+	table.freeze({ "Head", "Body", "Extras", "Aura", "Movement", "Titles", "Outfits" } :: { Types.TSection })
 
 local SECTIONS: { [string]: TSection } = table.freeze({
 	Head = table.freeze({
@@ -64,6 +66,14 @@ local SECTIONS: { [string]: TSection } = table.freeze({
 		Slots = SLOTS.Movement,
 		Tabs = table.freeze({}),
 		None = "WALK",
+	}),
+	Titles = table.freeze({
+		Key = "Titles",
+		Word = "TITLES",
+		Glyph = EIcons.TitleBanner,
+		Slots = table.freeze({}),
+		Tabs = table.freeze({}),
+		None = "",
 	}),
 	Outfits = table.freeze({
 		Key = "Outfits",

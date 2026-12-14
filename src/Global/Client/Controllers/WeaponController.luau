@@ -61,6 +61,7 @@ local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local ESoundGroups = require(ReplicatedStorage.Types.Enums.Sounds.ESoundGroups)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkWeapons = Network.Server.Weapons
 local ClientNetworkWeapons = Network.Client.Weapons
@@ -264,7 +265,8 @@ WeaponController.AutoTarget = nil :: Vector3?
 WeaponController.Focus = 0
 
 -- The local body mans a mounted gun (the Crystal Siege's turrets, EventsController.Siege): its own gun neither fires
--- nor turns the body, which its mount holds; the trigger is the mount's (IsTriggerHeld).
+-- nor turns the body, which its mount holds; the trigger is the mount's (IsTriggerHeld, or AutoTarget under the fire
+-- lock).
 WeaponController.IsMounted = false
 
 -- The place's rules on the trigger, which only the match has (WeaponRunController sets them): whether a shot may be
@@ -1575,7 +1577,9 @@ end
 
 local function step(dt: number)
 	local now = os.clock()
+	debug.profilebegin("Weapon.effects")
 	stepEffects(now)
+	debug.profileend()
 
 	local gun = WeaponController.Gun
 	local character = selfCharacter
@@ -1620,9 +1624,13 @@ local function step(dt: number)
 	end
 
 	local isAuto = WeaponController.IsAutoFire
+	debug.profilebegin("Weapon.findAim")
 	local aimPoint = findAim(Workspace.CurrentCamera, CameraController.Pointer(), gun :: TData.TGun, head, isAuto)
+	debug.profileend()
 	frameAim, frameHead = aimPoint, head
+	debug.profilebegin("Weapon.stepAim")
 	local swept, pose = stepAim(head, aimPoint, dt)
+	debug.profileend()
 	sweptPoint, posePoint = swept, pose
 	BodyPoseController.Target = pose
 	ViewmodelController.Target = pose
@@ -1878,7 +1886,7 @@ WeaponController.OnStart = function()
 	end)
 
 	-- After CameraController's PreRender, so the aim is the view as shown.
-	RunService.PreRender:Connect(step)
+	RunService.PreRender:Connect(frameLabel("WeaponController", step))
 end
 
 return Ignis.Register(WeaponController)

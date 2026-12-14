@@ -53,6 +53,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -271,12 +272,15 @@ return {
 			Message = source(if moment == "Granted" then "GIFT SENT TO BUILDERMAN!" else ""),
 			MessageColor = source(Theme.Palette.Green),
 			MessageAt = source(if moment == "Granted" then at else -math.huge),
+			TitleClock = source(os.clock()),
+			IsTitleMoving = source(true),
 		}
 
 		local grantAt = if moment == "Granted" then os.clock() + 0.4 else math.huge
 		local pickAt = if moment == "Pick" then at else math.huge
 		RunService.Heartbeat:Connect(function()
 			state.Now(os.clock())
+			state.TitleClock(os.clock())
 			if os.clock() >= pickAt then
 				pickAt = math.huge
 				state.SectionAt(os.clock())

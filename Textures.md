@@ -13,7 +13,8 @@ The enemy painters, models and briefs named below live in `../BeACastleLord/Asse
 own size, sampled `Pixelated` in the game. Section 4's last fifteen sub-headings (the Wooden Chest's and the Cursed
 Totem's variants, the meteor's crystal, the meteor, the Rare Chest, the upgrade pod, the Epic Chest, the Legendary Chest,
 the Gem Drill, the relics, the Crusher, the Boulder Run's boulder, the Crystal Siege, the Hot Potato's bomb, the
-Spider Queen's variant) are the method for a model not built on the pixel grid.
+Spider Queen's variant) are the method for a model not built on the pixel grid. **A horde enemy on the R6 body is
+section 4's "An R6 horde enemy"** (the normal zombie: its palette, its painters, what was painted and taken out).
 
 **Rule zero: measure before painting.** Every number here came out of the `.bbmodel` files with a script (section 5).
 A palette guessed by eye was rejected ("nowhere near the other models"); the one painted from these numbers passed. A
@@ -1010,6 +1011,759 @@ held 21 that barely moved.
   motion**: key on the names.
 - Still the flat model's: the boss's picture in the UI (`boss_trex.png`, rendered by `Assets/ui/rendered/build.py`).
 
+### A creature that is a generator's blocks, painted the bosses' way (the giant skeleton's variant, 2026-12-12)
+
+`Assets/models/Abilities/GiantSkeleton/pixel/skeleton_pixel.py`, run in Blender for its BVH on no file at all
+(`blender -b --factory-startup --python ...`): it imports `../skeleton.py`, builds the model and paints it by the
+T-Rex's method and the Spider Queen's picks. It writes `pixel/tex/GiantSkeletonPixel_color.png` and `_emissive.png`,
+`GiantSkeletonPixel.bbmodel` (a mesh a piece, a group a bone, as the flat file: loaded in the user's Blockbench as its
+own tab), `GiantSkeletonPixel.blend` (one mesh on its rig, UV maps `Pixel` and `Flat`) and `local/` (Roblox meshes
+for ror). **Shown 2026-12-12 ("Good"), then cut to 37 bones the same day (below), and uploaded that night: the game
+draws the painted one on 37** (the game step, last bullet below). `views.py` draws it close up in
+Blender (`preview/pixel/renders/`, `pixel` or `flat`), `game_views.py` before and after in ror under the game's
+Lighting with no text (`preview/pixel/game/pair_*.png`). `SKELETON_PAINT=plain` paints edges and depth only;
+`SKELETON_DEBUG=Brow,Jaw` prints those pieces' pictures as digits (tone, and what depth took off).
+
+- **No corner of the model moves**: the generator is imported, never run, so the blocks and pieces are the flat
+  model's. Only each corner's place on the map is new. 1,415 pictures, 72,700 pixels touched, a 256 x 300 map (94%
+  full), 57 colours; `tools/pixel_density.py` reads 8.0 a stud (the game draws a guard at its file's size:
+  `LichCore.Doomsday.SIZE` is 1).
+- **A generator knows what a mesh must guess**: a piece's kind is its name (`kind_for`: skull, plate, limb, horn,
+  tooth, iron, blade, chain, crystal, gem, core, eye, socket, mouth, hole), a spike's line starts at the foot the
+  generator gave it, a finger bone's at its `along`. No sizes or thicknesses are read to tell an eye from a tooth.
+- **Corners are welded by bone, material and place**, so blocks laid on shared corners (a rib's stretches, the
+  face's frame) share edges and a flat runs on from block to block. **Faces of two blocks in one plane that touch
+  along a stretch of edge are one flat too** (8 pairs: brow, forehead, cheeks), though they share no whole edge.
+- **A crease is a block that rises steeply out of the face, by more than half a pixel**: asked 0.75 of a pixel over
+  the face, and only of what stands 0.6 over its plane. At 0.3 and 0.15 every block a hair proud of its neighbour
+  drew a line, and the chin's three blocks drew a cross on it. **Only blocks of the same bone crease or shade**: a
+  shadow painted under a jaw that drops stays behind.
+- **A mirrored face makes every mark a pair, and a pair beside the middle is two eyes**: the breastbone's two wear
+  dashes over its join read as a sleepy face, and the crown's two studs under its point as another. No wear within
+  9 pixels of the middle on a face that crosses it, none on one that only touches it, no studs on either (the
+  T-Rex's rule for cracks, wider).
+- **A lit edge that runs cornerwise is one pixel thin everywhere** (`rims`, reach 0.6): the crown's spires are all
+  cornerwise edges, and at a full pixel each was a staircase two thick. **On a gem, a cornerwise ridge gets its lit
+  row and no dark one**: a light row on one facet and a dark one on the next, both stepping, is a zip.
+- **Iron** (the Phylactery's ramp, a wall the flat model's colour): a hard lit edge two tones up, a groove under it
+  only on a face 14 pixels tall or more (on every strip of the pauldron's shell the grooves were bricks), studs two
+  rows over a plate's foot following its outline (a lit pixel, its shadow down and right), and one scratch in five
+  rows (one in three was planks). A spire is dark at its foot with a fuller up its broad face.
+- **Ivory is the bone a tone lighter, stained two tones where it leaves the jaw**; a pauldron's bone spike is dark
+  at its root with rings every 4 pixels the whole way across (one ring short of the edges on each face was a slot
+  cut in it).
+- **The soul is the Phylactery's blue** (tone 3 the game's `#6c84ff`): spikes, claws and the crown's crystal cut as
+  the T-Rex's crystal; the core and the tail's shard gems with a tone a facet (up 2, a wall 3, under 4) and sparks.
+  **What burns is not shaded by the model's depth**, and nothing is "deep under the bone" here: both gems float
+  free, and bands by distance to the nearest vertebra were saw teeth on a facet whose rows run cornerwise.
+- **The core lights the cage it hangs in, and only that** (`REACH` 30 pixels, three steps): its ribs stand 2 to 3
+  studs off it, where the bosses' hug theirs, so at the Spider's 9 pixels nothing was lit, and at 30 with no rule
+  the jaw's underside, the neck and an upper arm were (bones that move off it). Pieces on `Chest` only. A spike or
+  a claw lights one faint step on the flat it stands on; an eye nothing.
+- **An eye four pixels across is one tone with ONE white pixel and a pale one beside it** in the corner nearest
+  the light: a pale middle with a white pixel in it was a pupil again.
+- **The glow in the game**: `EmissiveTint` 140, 164, 255 at strength 2 (`build_local.luau`; compared at 1.6 and 2.2
+  beside today's 2.2 in white on `pair_crown` and `pair_eye`): at 1.6 the crystals are a flat deep blue beside the
+  old white-hot ones, at 2 they burn pale toward the point and every tone still reads.
+- **Another session's tab was active in Blockbench** (the Gargoyle's): the file was loaded as its own tab with
+  `loadModelFile({path, content, name})`, looked at through an offscreen view, and the other tab put back in front.
+
+**Bones: 55 cut to 37, and what was optimized** (2026-12-12: "optimize the giantskeleton model the most you can and
+take out all the bones we don't really need that much ... it has even more bones than a boss"; up to four guards
+stand at once). All of it in `pixel/`, on the painted copy; the flat model, its rig and `anim/` are not touched.
+
+- **What each bone is worth was measured first** (`bone_cost.py`: plain numpy on the clips' own maths, every clip
+  the game plays): how far a bone's piece moves if its parent carries it, then each way of cutting a part with its
+  host turned again (`bone_cost.py cuts`). Worst corner on the worst frame, in studs: the neck as two bones 0.18, as
+  ONE 0.52, stiff on the ribs 1.2; the tail's nine as five 0.80, as four 1.16; a chain's two links as one 0.59, stiff
+  on the bracer 2.9; a finger's last two bones as one 0.79 (its first two as one 0.99 in the fist); the thumb's first
+  two as one 0.17, all three 2.3; three fingers moved as one 4.2. **The cut is everything under a stud**: `Body` (no
+  skin: free), `Neck2-4`, `Tail2/4/6/8`, `Chain2`, every `Finger*C`, both `ThumbA`. Past it each bone costs a stud or
+  more where it shows (a thumb that cannot close, a chain like a stick), so 33 and 29 were measured and not built.
+- **A bone that goes RIDES its host, and the host is turned again** (`cut.py`, said on the full rig's 55 bones so
+  the clips' maths is not touched): `aim` turns a host about its own joint until the next kept joint (or a chain's
+  far end) lies on the line it lay on, the joint staying where it was; `two_link` keeps a finger's knuckle and puts
+  its claw's POINT exactly where it was, solving the one middle joint the way it was bent. Claw tips are 0.0000 off in
+  every clip (the Rise's and the Death's planted claws stand on their marks); the pieces the cut does not touch are
+  0.0000 off; what is fitted is 0.16 (Idle) to 0.80 (Slam) off at its worst corner, 0.02 to 0.16 on average.
+- **`Body` goes for nothing**: it holds no skin, so the ribs take its move and hang from `Root`, the tail from the
+  ribs, and no deform changes. The exported rig leaves the gone bones out and hands their corners to the host.
+- **The Death is let fall again, never carried** (`clips.py`): it comes apart into pieces that fall alone, and the
+  neck's four are one piece now, the tail's nine five. The frames before anything lets go are fitted, then
+  `skel_clips.fall_apart` drops the pieces as they are now, each with the turn skel_clips' dice gave it (handed over
+  as `turn`, in its order), so the eight pieces the cut does not touch (ribs, skull, jaw, pauldrons, upper arms) land
+  0.0000 from where they did and `Thud` and `Down`, which the game reads, are the same frames. 24 pieces fell, 17
+  fall now; all asleep by frame 364 of 384, nothing under the floor. `clips.py check` drops the full rig's pieces
+  the same way first and must get skel_clips' own Death back (1e-7 apart).
+- **`Collapse` is not made for the cut rig**: the game plays DeathLeft and DeathRight (`LichCore.GuardEnd`) and
+  never it. A clip of the 55-bone rig cannot play on the 37 (its float is on `Body`): at the game step its id goes
+  to 0.
+- **The mesh, with nothing seen changed** (`lean.py`, 6,205 triangles to 6,169): the generator already leaves out a
+  face wholly inside other blocks of its bone, so only 36 triangles are left to find, the ones a face of a merged
+  bone's piece covers (a claw bone's foot in its knuckle) and the eye sockets' backs. Asked of each stiff piece (what
+  one bone of the cut rig carries): 96 looks out of a face, then 20,000 with half from a strip along its rims; one
+  that gets out keeps it. `lean_check.py`: 2.16 million rays at the 36 stiff pieces from outside, before and after,
+  none lands anywhere else. **Where the triangles are**: the hands 2,180 (a knuckle knob or a wrist bone is 42 of
+  them, 34 knobs), the spine 1,450, the ribs 730, the skull and jaw 1,000, the rest 800.
+- **Offered, not done: knobs with square upright corners** (`SKELETON_KNOBS=square`, 500 triangles fewer, 5,669):
+  from a match's 40 studs nothing differs, close up every knuckle is boxier (`preview/pixel/bones/knobs_hand.png`,
+  `knobs_match.png`: as it is on the left). The hands are a shape the user picked, so it waits for their word.
+- **Two faces of two blocks that lie on each other back to back share triangles a reader may drop**: Blender's FBX
+  importer reads 12 triangles fewer than were written, for this rig and for the flat one that is in the game alike
+  (each is a triangle of a half-covered face lying on its neighbour's, looking into it). Every built triangle still
+  has a read one on its middle, and the skinned corners read back 0.00000 apart.
+- **The pipeline**: `skeleton_pixel.py` (paints, writes the rigged file and `rest.json`; `SKELETON_BONES=55` writes
+  the full rig's twin, `GiantSkeletonPixelBones55.*`), then `blender -b pixel/GiantSkeletonPixel.blend --python
+  pixel/clips.py -- bake` (ten actions; Blender's own deformed mesh and the numpy skin 0.000007 studs apart), then
+  `export_game.py -- pixel/fbx` (the rig and ten clips, each read back: 37 bones all with skin, every corner whole
+  on one bone, 0.00002 studs apart at the worst). `film_cut.py` lays 55 bones (left) beside 37 (right), no text:
+  `preview/pixel/bones/Slam.mp4`, `SlamHand.mp4`, `SlamNeck.mp4`, `SlamTail.mp4`, `Swing.mp4`, `SwingHand.mp4`,
+  `SwingChain.mp4`, `RiseHand.mp4`, `Hit.mp4`, `Idle.mp4`, `Death.mp4`, `DeathNear.mp4`.
+- **A claw's glow asks for the bone it was MODELLED on**: a claw's line runs on past its own thin last bone into the
+  knuckle behind it, which one bone carries with it after the cut, and four lit pixels turned up on one finger's
+  knuckle.
+- **Blender lists a rig's bones in its own order**: compare a file's bones with a cut's as sets.
+- **What a bone costs** is the Spider's note above: tidiness more than frame rate, times four guards here.
+- **The game step (done 2026-12-12)**: `Lich/upload_skeleton.py --go` sends `pixel/fbx` (Model 119758131309751, ten
+  Animations) and the two maps as Decals (images in `pixel/fbx/ids.json`); `Lich/build.sh` (or just strip.py and
+  `Lich/add_skeleton.luau`) puts it in `lich_models.rbxm` with 37 bones and its own maps (`Pixelated`, the tint and
+  strength above; the hand, the spikes and the piles keep the flat `Bone` pair); `LichCore.GUARD_CLIPS` holds the ten
+  new ids, `Collapse` 0; `AbilityScenes`' `SKELETON_CARD` is `pixel/cards.py` (Slam at 0.4 s on the cut rig's own
+  parents). Rojo synced it into the Game, Lobby and AFK places with no blank MeshPart; in the Game place's edit view
+  all ten clips load and drive 36 bones (Root stays). Not yet seen in a match. The Doomsday card's picture
+  (`Assets/ui/rendered/ability_doomsday.png`) is captured from the game's own model: `pixel/local_game_rig.luau` (the
+  uploaded mesh downloaded, the maps local) feeds the cards' harness, then `live/capture.py ability_doomsday` and
+  `build.py --upload` (atlas page 7; before and after in `preview/pixel/game/card_before_after.png`).
+
+### A statue on the same kit, in its player's own ramps (the Gargoyle's Stone Ward variant, 2026-12-12)
+
+`Assets/models/Abilities/Gargoyle/pixel/gargoyle_pixel.py`, run in Blender on `../Gargoyle.blend` (never saved): it
+imports `../gargoyle.py`, builds the statue and paints it by the T-Rex's method, as the giant skeleton's variant
+above does (the two were written the same day by two sessions: read both before a third). It writes
+`pixel/tex/GargoylePixel_color.png` and `_emissive.png`, `GargoylePixel.bbmodel` (a mesh a piece, a group a bone:
+open in the user's Blockbench as its own tab) and `GargoylePixel.blend` (the rig and its thirteen clips, the mesh
+with a second UV map, `Pixel`). **In the game since 2026-12-12, leaned and cut to 17 bones (next sub-heading).** `views.py` draws it close up in Blender (`preview/pixel/renders/`, `pixel` or `flat`), `game_views.py` before
+and after in ror under the game's Lighting with no text (`preview/pixel/game/pair_*.png`), `turn.py` films it waking
+while the camera walks round it (`preview/pixel/turn.mp4`). `GARG_LOOK=plain` paints edges and depth only;
+`GARG_SHEET="Plinth,skin"` writes those pieces' pictures 8 times their size (`sheet.png`), `GARG_PIECES=1` lists
+every picture.
+
+- **Nothing of the model changes, and the build proves it**: every face of `Gargoyle.blend`'s mesh is matched to the
+  generator's, corner for corner (it stops at 0.0001 studs), and only given a place on the new map. The 18 bones,
+  the 2,191 triangles and the thirteen clips are the game's. 625 pictures, 26,500 pixels touched, a 160 x 176 map
+  (94% full), 56 colours; `tools/pixel_density.py --units 4` reads 8.0 a stud (`statueFx` never scales a statue).
+- **The ramps are the ones its player already wears** (`Equipment/blocky/make_wings.py`'s `STONE`, `SLATE`, `HORN`,
+  `AMBER`, a glint added where one had seven tones), each with the flat statue's own colour at tone 3: the statue, the
+  Stone Wings, the Stone Horns and the Stone Tail are one stone.
+- **The head is mirrored about its OWN middle**: perched, it is turned 9 degrees and tipped 3, so the plinth, the body
+  and the limbs share pictures about the statue's middle and the head and the jaw about the head frame's plane. The
+  tail curves to one side and is painted whole. 622 of 623 right faces wear a left one's picture.
+- **A crease is only what is OUT of the face**: a tooth's root sunk in the jaw is within a pixel of the jaw's wall
+  from inside it, and drew a row of dark squares along the chin (and blots on every finger over a claw).
+- **No shadow is baked from a tooth, a claw or a spike** (a row of them over a wall is a row of squares), **none on
+  a face under six pixels across** (on a hand's finger it takes half the face) **and none on the wings' skin** (a
+  finger's shadow on its sheet is a band with a saw's edge). Only pieces of the same bone crease or shade, the
+  totem's rule: the statue wakes and leaves its plinth.
+- **Two faces in one plane are left plain only when they look the same way**: back to back they never show
+  together, and a hand lying on the slab cut the slab's groove in four places.
+- **Every edge that runs cornerwise is drawn ONE pixel thin** (`Picture.thin`: one pixel a column or a row, half a
+  pixel inside the flat; `edge` picks it for a ridge, a crease, a hem and a fold): "within 0.6 of the edge" still
+  left a hem two thick with a saw's edge wherever the line passed between two pixels' middles.
+- **The wings' skin is the players' worn wings'** (`paint_skin`, after `make_wings.py`'s `skin`): one field of
+  slate, the sheet's hem a dark line, a fold between two sheets a pale one (drawn on one of the two), and a few long
+  streaks along the picture's rows or columns, whichever runs nearer the way out from the wing's joint.
+- **The amber is painted for the glow the game adds** (the map times its mask times the tint, added): the body is
+  the amber itself (tone 3), a facet that looks away tone 4, a lit ridge tone 2, and nothing else. A tone lighter,
+  the eyes burned to yellow and the class's amber was gone; a deep tone, which burns little, was a red blot on a
+  bright stone. The amber burns whole (`SHINE` 1 down to tone 3): **the statue's glow is never written in a match**
+  (`statueFx` draws its heat as a light), so it is the strength of 1 the model is built with, and at the T-Rex's
+  0.74 a ward stone was duller than the flat one.
+- **A glint on a flat that crosses the middle is painted after the right half is copied from the left, and off the
+  line** (`glint`, `Picture.shine`): mirrored, the Stone Heart's was two white pixels side by side on its middle.
+  The flat that takes it is the one that looks where the whole gem does (an eye's top face is under its brow).
+- **What lights what**: an eye, the heart and a wrist's stone nothing (the heart's one faint step was three brown
+  pixels on the breastbone under the game's light); a ward stone ONE faint ring on its niche's dark floor, measured
+  ACROSS the floor (the stone stands proud of it: by plain distance the ring was the stone's own shadow, a cross)
+  and in the dark's own deep orange (`HOT_DARK`: a near-black lit toward the pale amber is khaki). Two steps filled
+  the niche and the stone was lost in an orange window (the totem's lesson again). The throat lights the mouth.
+- **Wear is for a face that can hold it**: the statue's faces are 10 to 20 pixels across, so chisel dashes go only
+  on one of 80 pixels and 6 across, a row in three; and none within 9 pixels of a mirrored face's middle (the
+  skeleton's rule).
+- **The plinth's walls are bands two or three pixels tall**, so its light is their lit and dark edges. Courses of
+  blocks on the shaft were pinstripes beside the niches (the niches cover its walls' middles). What it carries:
+  teeth along the slab's own band counted out from its middle, a groove cut square inside the slab's top (seen when
+  the gargoyle leaves it), a niche's frame a tone lighter than the shaft. **Its underside is one pixel of map**.
+- **The tail's rings are counted along its own curve** (`along_tail`, every 8 pixels) and laid on each picture's own
+  rows or columns, so each is a straight row. Every point (horn, tooth, claw, spike, talon) is stained two tones at
+  its root and white at its tip, a tone a facet by how it meets the light. Two nostrils, a pixel each, on the
+  muzzle's front.
+- **Orange hairlines along the thinnest bands in a ror render are ror's**: it samples smooth, and a band one or two
+  pixels tall packed against amber takes a sixteenth of its neighbour. The game samples `Pixelated`.
+- **The other session's tab** (`GiantSkeletonPixel`) was open in the same Blockbench: this file was loaded as its own
+  tab and reloaded only while its tab's `saved` was true.
+- **The game step, when the look is picked**: the next sub-heading's (the variant was leaned and its rig cut the
+  same day, so the rig and every clip go up with it).
+
+### The same statue leaned for its paint and cut to 17 bones (2026-12-12)
+
+The user, on the painted statue: "optimize the gargoyle model the most you can and take out all the bones we don't
+really need that much. Just like we've done with the spider queen and the trex." Built into the painted variant only
+(`pixel/`); the flat statue in the game is untouched, and the variant as it was first painted is kept whole in
+`pixel/full/` (its renders in `preview/pixel/full/`). **2,191 to 1,847 triangles (16% off), 18 to 17 bones, the map
+160 x 176 to 128 x 212.** Uploaded and in the game (its last bullet).
+
+```
+blender -b ../Gargoyle.blend --python gargoyle_pixel.py     # the lean statue on 17 bones (gargoyle.py's PAINTED build),
+                                                            # every clip baked again (cut_bones.py), its checks printed
+blender -b GargoylePixel.blend --python bone_cost.py        # what each bone is worth, clip by clip
+python3 cut_bones.py -- 17                                  # what the cut moves, with no Blender (16: the jaw too)
+GARG_BONES=18 blender -b ../Gargoyle.blend --python gargoyle_pixel.py   # GargoylePixelBones18.blend, for film_cut.py
+```
+
+- **The bosses' lean pass found 9 triangles here.** `gargoyle.py` already leaves out every face inside another block
+  of its bone, so "faces nobody can see" (the T-Rex's 720) were gone before it was painted. **On a generator's
+  model the saving is what the paint can now carry**: the statue was built for flat colour, where every dark plate
+  and every frame had to be a block.
+- **The rule: relief of about a pixel of the map or less (0.125 studs) is paint.** Behind `gargoyle.py`'s `PAINTED`
+  switch (off, the flat statue builds to the corner as before: checked face by face against a copy of the file):
+  the four niches' frames (a pixel proud) and dark backs (half a pixel): 108 triangles; the wing fingers' knuckle
+  rings (0.035 studs) and their claws' waists (0.1): 132; the wrists' drawn-in ends: 36; the notch over the
+  plinth's moulding: 16; the eye sockets' and the mouth's dark plates: 38; the ward stones' back facets: 8 (the
+  stone's girdle now lies on the shaft's face, so it stands as far out of its floor as it did and its back is
+  inside); the faces between the tail's two pieces: 4.
+- **Three cuts were put back after one close-up each**, at 64 triangles: a hand's knuckles (0.09 studs, but its
+  top facet is what bends a finger over the slab's edge: without it the fingers were planks), the thumb claw's hook
+  and the cut of the wrist's stone (a flat amber square on a box). **A measure under a pixel says a cut is worth
+  trying, the close-up says whether it is seen**: a facet that catches the light apart is seen at any size.
+- **Kept, and why**: the eyes (1.2 pixels proud, and where a player looks), the wings' elbow blocks (three pixels),
+  the foot claws' hooks (0.2 studs), the slab's chamfer (the fingers and talons are laid round it), a sheet of
+  skin's thin edges (with none, its two faces lie in one plane and Blockbench, which draws both sides, flickers).
+- **A left-out block is drawn where it stood** (`DECALS`, `paint_decals`): the generator still makes the block and
+  hands it over with the way its host face looks; a pixel of that face is the block's where a point a hair over it
+  is inside the block. The dark ones are painted in the dark's own ramp on a stone or slate picture (`Picture.ink`,
+  a ramp a pixel), so a ward stone's ring still falls only on its niche's dark.
+- **A left-out block that is ALL that shows of its host face is painted on every pixel it touches** (the eye
+  sockets: brow, cheek, jaw and snout stand on the rest of the skull's face). Painted by pixels' middles, as the
+  others are, the half pixels along a socket's foot and its slanted top stayed the skull's grey inside the dark (the
+  user, from a Blockbench close-up: "the eye black pixels don't paint two pixels and it has the grey of the
+  statue"). A decal with its host's own stone round it (the mouth's roof inside the jaw's rim) keeps the middles.
+- **The kit lists a corner that is inside a face's own outline, and that is a hole** (the user, turning the head
+  in Blockbench: "the right side of 'Skull' is opened and the left side has a black pixel out"). A block's face is
+  every corner of the block in that face's plane, in order round its middle; the skull's front lists the upper
+  jaw's two top corners, which are 0.07 studs INSIDE its sides, so the face has a notch there and the sliver
+  between the notch and the side face's edge is open, beside the back of the upper jaw. The Blockbench file is
+  written with a face of eleven corners fanned from its first one (`bb_mesh`), which laid a piece across the notch
+  on one side (wearing whatever pixels its corners fell on, a dark one here) and left the other open. `gargoyle.py`'s `outline` drops such corners in
+  the painted build (2 triangles fewer, and the skull is closed); every face of the statue was scanned and this is
+  the only one. **The flat statue in the game has the same hole** (it is left as it was uploaded). Other models on
+  this kit were not scanned: a face of five corners or more whose outline is not convex is the thing to look for.
+- **A painted frame two pixels wide takes one lit row and no dark one beside its own dark back**: with the dark
+  row its block had on the edge away from the light, the inner pixel was the wall's tone and the frame a line one
+  pixel wide. **The floor under a ward stone is lit too**: beside the stone's side corners it shows, and unlit it
+  was two black pixels, a face with eyes.
+- **No bone is free** (`bone_cost.py`: every piece moves 2 to 10 studs against its parent in the flying clips): the
+  rig was cut from 73 to 18 when the statue was made. The two cheapest are the tail's second piece and the jaw.
+- **17: the tail is one piece**, and `Tail1` is turned each frame ABOUT ITS OWN JOINT to lie as near both old pieces
+  as one piece can (least squares over their corners; free to shift as well, it came out of its socket). Carried
+  as it rests, the tail's end was up to 3 studs from where the clip has it; fitted, 0.3 to 0.7 in most clips, 1.2
+  in Wake and 1.5 to 1.7 in the swoops. It still swings and trails and no longer curls. **A stiff piece fitted to a
+  bent one dips**: where a swoop lays the tail along the floor it went 0.15 deeper, so it is turned up about its
+  joint until it is no lower than the two pieces were.
+- **16 was built and filmed, and not taken: the jaw.** It opens a stud in Wake, Shatter and each swoop's roar, with
+  the throat's fire behind the teeth; shut, a roar is a head held still (`preview/pixel/bones/Jaw*_16.mp4`).
+- **The clips are made again, never edited** (`cut_bones.py`): the statue's clips are functions of time
+  (`anim/garg_clips.py`), so each pose is taken as written for the 18 bones, the cut laid on it and the result
+  baked. Crumble and CrumbleAir are simulated again with the cut's pieces on the lean mesh's own shapes (16 pieces
+  fall where 17 did). **The clips are loaded on the model with all 18 bones** (`MERGE` cleared while
+  `garg_lib` builds its model): loaded on the merged one, the tail's springs ran on one long piece and the "game's"
+  poses the cut was measured against were not the game's.
+- **Checks printed by the build**: nothing but the tail moves in any clip, the tail is never deeper in another piece
+  or the floor than the clip had it, both Crumbles end still on the floor, and Blender's own skinned mesh is
+  0.000003 studs from the poses the clips were baked from, and every face looks out of its block (Roblox draws
+  one side). Then: the bosses' never-seen probe finds nothing left, `tools/pixel_density.py --units 4` reads 8.0 a
+  stud, and `anim/export.py` run on a scratch copy writes the rig and the thirteen clips and reads every file back
+  (17 bones, all with skin, PASS); nothing was uploaded.
+- **Seen**: `preview/pixel/lean/pair_*.png` (the first painted statue beside the lean one as the game draws them,
+  ror; at a match's distance 0.3% of the frame differs, and the one cut seen up close is the niches' frames),
+  `preview/pixel/bones/*.mp4` (18 bones on the left, the cut on the right), `preview/pixel/renders` and `game`.
+- **The game step (done 2026-12-12)**: `anim/export.py` on a scratch copy of `GargoylePixel.blend` into `pixel/fbx`
+  (17 bones all with skin, every clip read back 0.00001 studs apart), `upload.py pixel --go` (Model 123398836265464,
+  thirteen Animations, the maps as Decals: ids in `pixel/fbx/ids.json`; `fbx/ids.json` stays the flat one's record),
+  `build_model.luau` (now the painted rig's: 17 bones, `Pixelated` set on the SurfaceAppearance, glow as before) and
+  `put_model.py lobby game afk` (all three saved). `GargoyleCore.CLIPS` holds the new ids; `POSES` and `CARDS` name no
+  `Tail2`, each `Tail1` turned as `Cut.pose` fits the tail to the old two pieces (worked out from the 18-bone numbers
+  in the file, so Awakening's card, read from an earlier Hover, keeps its own pose); `statueFx` names no `Tail2`. In
+  the Game place's edit view every clip loads at its length and drives 16 bones (Root stays). The four cards'
+  pictures (`ability_stone_ward`, `ability_shatter`, `ability_awakening`, `passive_scene_stone_heart`) are drawn from
+  `effects/gargoyle/make_statue_rig.py pixel` (the painted mesh read out of the blend by `dump_pixel_rig.py`), which
+  the cards harness now mounts; the effects' and shop's films still mount the flat `GargoyleLocal.rbxmx` and its
+  18-bone clips. Not yet seen in a match.
+
+### A hand that is rigid pieces the game moves itself, at a size that changes (the Grasp of the Grave's hand variant, 2026-12-12)
+
+`Assets/models/Abilities/SkeletonHand/pixel/hand_pixel.py`, run in Blender for its BVH on no file
+(`blender -b --factory-startup --python ...`): it imports `../hand.py`, builds the right hand at rest and paints it
+by the giant skeleton's painter (whose hands are these same shapes: copied, then changed where a hand differs; read
+that sub-heading first). It writes `pixel/tex/SkeletonHandPixel_color.png` and `_emissive.png`,
+`SkeletonHandPixel.bbmodel` and `SkeletonHandPixelLeft.bbmodel` (a mesh a piece, a group a bone: both open as tabs in
+the user's Blockbench), `SkeletonHandPixel.blend` (one mesh on its rig, UV maps `Pixel` and `Flat`) and `local/`.
+**A variant, shown 2026-12-12 and cut to 13 pieces the next day (next sub-heading); not uploaded, the game still
+draws the flat hand.** `views.py` draws it close up in
+Blender (`preview/pixel/renders/`, `pixel` or `flat`), `game_views.py` before and after in ror under the game's
+Lighting with no text (`preview/pixel/game/pair_*.png`); both read their cameras from `cameras.py`.
+`HAND_PAINT=plain` paints edges and depth only; `HAND_DEBUG=Radius,Shackle` prints those pieces' pictures as digits.
+
+- **No corner moves**: 1,833 triangles, 39 pieces, 21 bones, as `hand.py` builds them. 921 pictures, 38,000 pixels
+  touched, a 320 x 124 map (95% full), 40 colours (`HAND_PARTS=20` still builds this hand; the default is the cut).
+- **A model the game draws at several sizes is painted for the middle one.** The hand is drawn `TAbility.Radius /
+  LichCore.Grasp.HAND_RADIUS` times its file: 1 at the Grave Grasp's first two levels, 1.17 at the next three, 1.36
+  at its last. Painted at 9.4 a unit of the file (`GAME_SCALE` 8.2 / 7): 9.4, 8.0 and 6.9 a stud in the game (the
+  Boulder Run's rule for a thing that grows). `tools/pixel_density.py --units 4 --scale 1.1714` reads 8.0.
+- **No mirrored half**: a hand has no middle line, so every face is painted for itself (the skeleton's twins and
+  seam are gone). **The left hand wears the right's pictures mirrored**: `hand.build(left=True)` is the same blocks
+  in the same order with each face wound the other way, so a left face takes its right twin's corners on the map in
+  reverse (checked corner for corner as it is written).
+- **A light that floats over what it lights is stepped by distance to its HEART, not to its surface** (`POOL`: 10.5,
+  14.5 and 19 pixels). The shard floats 3 pixels off the two hand bones behind it and is as tall as they are long,
+  so by distance to its surface (the ribs' rule) both bones were one flat lavender from end to end, and at the
+  skeleton's reach of 30 the whole back of the hand was: a second material, not a light. By its heart it is a pool
+  on those two bones that fades up and down them and onto their neighbours. Only pieces on `Hand` are lit (the
+  wrist and the hand bones: the game never turns the shard against them).
+- **A claw is a sleeve ROUND its bone, so it stands on every flat of that bone**: looked for down its line, as a
+  spike's seat is, only the bone's hidden end was found and its faint step lit nothing.
+- **The game's own colour over most of a claw** (the Spider Queen's rule for her neon, learnt again): with a facet
+  that meets the light a tone up, the outer two thirds of each claw were pale and burned to white under the game's
+  glow: ice, not the soul's blue. Tone 3 on every facet but the ones that look away, deep at the root, a tone up past
+  0.72 of the way and white past 0.9, a lit ridge. **No vein on a claw**: with the bands and the ridge, a third line
+  on a face that small was a scribble (and the picture's middle column walks off a face that leans).
+- **No rings up a long bone**: ten of them up a forearm eleven studs long is a cane. The radius and the ulna
+  (`paint_arm`) get the line of a growth plate under the wrist, long narrow cracks (`BAR_CRACKS`, two or three
+  pixels wide), wear, and **the grave's stain where the arm leaves the floor** (the game stands the hand with its
+  elbow's end on the floor): two tones at the elbow, one above it, the upper edge ragged by 0 to 2 pixels, counted
+  across the bone so it is the same line on every face. A growth line inside the stain was a third stripe there.
+- **Rings on short bones are counted from a place of each piece's own**: started at each bone's foot, the rings of
+  four hand bones side by side lay in line across the palm, the rungs of a ladder.
+- **The lock has a keyhole** (`KEYHOLE`, on the flat found as the shackle's block farthest to the thumb's side):
+  four pixels wide with a round head. Three wide over a stem of one read as the letter T.
+- **Every edge that runs cornerwise is one pixel thin** (the Gargoyle's `Picture.thin` and `edge`, used for ridges,
+  creases and a gem's facets). The lit row along the shackle's 45 degree corners is still a staircase against the
+  straight mesh edge beside it: a diagonal in pixels is one.
+- **The glow in the game**: `EmissiveTint` 140, 164, 255 (the skeleton's) at strength 1.4 (`build_local.luau`;
+  compared at 2, 1.4 and 0.8 on `claws`): at the guards' 2 a claw's body burns to sky blue, at 1.4 it is the blue
+  the hand has today and its point still burns white. The flat hand's is 0.5 tinted 235, 240, 255.
+- **The lean pass finds nothing on the full hand** (the skeleton's `lean.lean`, run on every build): `hand.py` already
+  leaves out what its own bone covers, and no two of its bones are one stiff piece. What the cut finds is the next
+  sub-heading's.
+- **Thin pale lines at the joints in a ror render are ror's** (it samples smooth: the Gargoyle's note).
+- **The game step** is the next sub-heading's last bullet: the hand goes up as it is cut.
+
+### The same hand cut to 13 pieces, its buried ends taken out (2026-12-13)
+
+The user, on the painted hand: "optimize the skeletonhand model the most you can and take out all the bones we don't
+really need that much. Just like we've done with the spider queen, the trex and the giantskeleton." Built into the
+painted variant only (`pixel/`); `hand.py` builds the flat hand as before. **20 MeshParts to 13 (21 bones to 14),
+1,833 triangles to 1,797, the map 320 x 124 to 256 x 152.** **In the game since the same day** (last bullet).
+
+```
+python3 pixel/hand_cut.py                 # what each cut moves, in the frames the game makes (studs)
+python3 pixel/hand_cut.py bones           # what each bone turns between the poses
+blender -b --factory-startup --python pixel/hand_pixel.py      # the hand on 13 pieces (HAND_PARTS=20, 17, 12, 8: another cut)
+python3 pixel/hand_check.py [pieces]      # rays from outside in every pose: nothing seen was taken out
+pixel/film_bench.sh 20 13                 # the cuts side by side through the game's blends, in place (from the repo's root)
+pixel/film_cut.sh 20 13                   # the game's own graspFx on each, side by side
+HAND_PARTS=13 LICH_RIGS_OUT=<file> python3 ../Lich/rigs.py     # the cut's bones and poses as lichRigs.luau holds them
+```
+
+- **Here a bone is a MeshPart the game moves itself** (`graspFx` on `lichFx.PoseRig`): no clip, three poses of one
+  turn a bone (Claw, which is the rest pose, Reach, Smash), and every frame is one pose turned toward another bone by
+  bone, the fingers each by a share of their own while it slides. So a cut is judged on those blends and nothing
+  else: `hand_cut.frames` is every one `graspFx` makes (44 of them). What a part costs is a draw call, a `CFrame` in
+  the one `BulkMoveTo` a frame, a mesh asset and a line in each pose.
+- **What each cut moves** (worst corner on the worst frame; a claw's point):
+
+  | Pieces | What goes | Worst corner | Claw's point | What is seen |
+  | --- | --- | --- | --- | --- |
+  | 17 | `Chain1`, `Chain2`, `Shard` (never turned: identity in all three poses) | 0 | 0 | nothing |
+  | **13** | and each finger's FIRST bone (`IndexA` .. `LittleA`: 1 to 5 degrees between the poses) | 0.22 | 0.05 | nothing, at any distance filmed |
+  | 12 | and the thumb's hand bone (`ThumbM`: 17 degrees) | 0.69 (thumb) | 0.09 | the thumb opens from its second joint: its root stays shut |
+  | 8 | and each finger's last bone | 0.66 | 0.65 | flung wide, the fingers end in a hook where they were straight |
+  | 7 | a finger one stiff piece | 2.6 | 2.6 | no finger opens or closes |
+
+  The last joints in place of the first (the giant skeleton's cut for its guards' fingers) cost 0.61 and 0.56 here:
+  **which joint is cheap is read off the poses, never carried over from another rig.** 13 is built; 12 and 8 are
+  filmed beside the full hand (`preview/pixel/bones/Bench*_20_12.mp4`, `_20_8.mp4`) and wait for the user's word.
+- **A bone that goes rides its host as it rests in Claw**, so Claw is the same corner for corner, and the bones left
+  under it are turned again in Reach and Smash: each about its own joint, which now rides its new parent, to lie as
+  near as it can to its own piece's corners, the next joint and its claw's point (least squares, the joint and the
+  point counted as 24 corners each: `Cut.fit`). The forearm and the hand are never turned again: what rides them is
+  carried where they were. The cut's poses are then blended exactly as the game blends them and measured against
+  the full hand's blends, frame by frame.
+- **The paint still reads every block by the bone the generator gave it** (`bone`, `bone0`; what carries it now is
+  `part`): creases, shadows, a claw's seat and the shard's pool are the picked look's, pixel for pixel. Read by the
+  merged bone, the shard would have cast a shadow on the hand it lights and every first knuckle taken a crease.
+- **The skeleton's lean pass finds 8 triangles** once a first finger bone is one stiff piece with the hand: its
+  foot's end, inside the hand bone's knob.
+- **A foot's end that stays inside ANOTHER bone's knob goes too, proved frame by frame** (`hand_cut.feet`: 20
+  triangles, the ends of the ten bones that still turn in a knob). `lean.py` asks only of a stiff piece ("a face
+  covered only by another bone's piece stays: that piece moves off it"), but `hand.py`'s joints are closed at every
+  angle, and on a hand the game poses itself "every angle" is a list: a face goes when no look out of it gets past
+  the other pieces' blocks in the rest pose and in all 44 frames. The thumb's hand bone keeps its end: a look gets
+  out of it.
+- **Proved from outside** (`hand_check.py`): 540,000 rays at the whole hand in those 45 poses, before and after;
+  none lands anywhere else (the landings are 0.00000 studs apart).
+- **A shaft's ring that lies on the line between its neighbours goes** (`hand.py`'s `LEAN`, set by the painter
+  and off for the flat hand, which builds face for face as before): the radius's lower ring is 0.3 of a pixel off
+  that line (0.034 studs), 8 triangles. Its cracks and its stain are painted where they were (0.3% of a close-up's
+  pixels differ): a picture's dice are thrown by its piece and the way it looks, never by its number. The ulna's
+  is a whole pixel off (its bend to the wrist's knob) and stays.
+- **Where the triangles are, and the one saving left**: 26 knobs (knuckles, bone heads, wrist bones, the lock) at
+  about 42 each are 1,080 of the 1,797. Without the cut down their four upright corners (`HAND_KNOBS=square`) the
+  hand is 1,389, and close up the wrist is a row of bricks and every knuckle a box: a corner's cut is only 0.8 to
+  1.5 pixels deep, but its facet is what catches the light apart (`preview/pixel/knobs/knobs_wrist.png`,
+  `knobs_fingers.png`: as it is on the left). `hand.py`'s `bead` was made because knobs with plain corners "read as
+  a string of cubes", so it is offered, not built in. The other reliefs of about a pixel are outline, not surface: a
+  finger bone's waist (1.2 pixels a side), a claw's flare over its bone (0.9), the shackle's rims (1.8). None was
+  taken.
+- **What the cut closes off**: the chain can never swing nor the shard bob or turn, and `hand.py`'s `Grab` pose
+  (knuckles curled 50 to 58 degrees, unused by the ability) cannot be made. `hand.py` is not changed:
+  `HAND_PARTS=17` builds the hand with its knuckles again.
+- **Films**: `film_cut.sh` runs the Lich kit's harness (`Assets/effects/lich/preview_abilities.luau`, the real
+  `graspFx`) with the painted hand in the flat one's place and each cut's own `lichRigs` (its fixed cameras keep
+  the hand small: `Side`, `Slam`, `Near`, `Burst`); `film_bench.sh` stands the cuts in place through the same
+  blends, through a long lens so every hand in the row is seen from the same side (`BenchPalm`, `BenchSide`,
+  `BenchBack`). The first cut given is on the left; no text. **`ror video` under the game's Lighting draws the bone
+  gold** (its colour grading): colour is judged on `game_views.py`'s stills, motion on the films.
+- **`Lich/rigs.py` writes a cut** (`HAND_PARTS`, and `LICH_RIGS_OUT` to write somewhere else than the game's file):
+  the cut's bones and fitted poses in the hand's place, with the file's formula checked against `hand.build`: what
+  is never turned again 2e-6 studs off, the fingers 0.19 (Reach) and 0.22 (Smash). With neither set it writes the
+  game's file as before.
+- **A module named `cut` is the giant skeleton's** once its folder is on the path (the painter imports its `lean`):
+  the hand's is `hand_cut.py`.
+- **Blockbench**: both tabs (`SkeletonHandPixel`, `SkeletonHandPixelLeft`) reloaded on 14 groups, 39 meshes; another
+  session's tab (`Zombie2`) was in front and was put back.
+- **In the game (2026-12-13, the user: "upload the new optimized and pixelated skeletonhand model to the game with
+  all its textures and animations")**: `Lich/export.py` now reads the hand from the painter's `local/manifest.json`
+  and meshes as they are (corners and UVs equal to the painter's, each triangle's winding checked against its
+  face's normal) and its own pair of maps; `build_models.luau` samples that pair `Pixelated` at glow 1.4 in the
+  soul's blue (the local file draws the nearest-scaled copies); `rigs.py` writes the 13-piece cut by default. Model
+  116982165975048, maps 128127562660000 (colour) and 136784673117603 (glow); every other part of
+  `lich_models.rbxm` is as it was. The "animations" are `lichRigs.luau`'s three poses, which `graspFx` blends: no
+  clip. `graspFx` needed no change (it finds the bones by name; nothing writes the hand's glow), nor
+  `AbilityScenes` (it reads `Forearm`'s `Pivot`). The Grasp's icon is a prompt-made picture, not a render of the
+  model: nothing to capture again. Seen in Studio after Rojo's sync: 13 MeshParts, meshes loaded, maps loaded at
+  256 x 152 (Studio's viewport drew nothing on this machine; `ContentProvider:PreloadAsync` of a bare image id says
+  Failure for the giant skeleton's live maps too, so it proves nothing: `CreateEditableImageAsync` read them).
+  Judged on `Lich/preview/hand_*.png` (ror, the game's poses). Not playtested.
+
+### A boss's young at the same pixel: a creature three pixels a thigh, a shell alight in its seams (the Spiderling and the Egg Sac, 2026-12-12)
+
+`Assets/models/Bosses/Spider/pixel/young/young_pixel.py`, run in Blender on `Spider.blend` (never saved) with
+`YOUNG=spiderling` or `YOUNG=egg`: the queen's method and picks on her young, asked for as "the pixelated look in our
+style ... the most satisfying and juicier it can be". It writes `young/tex/<Name>Pixel_color.png`, `_emissive.png` and
+`<Name>Pixel.blend` (the creature alone, at the game's size, ONE material on a UV map `Pixel`). **In the game since
+the same day** (last bullets), **leaned further and cut to 16 bones each the next (next sub-heading).** `young.py` takes one creature out of the file and names every rigid piece, `views.py`
+draws close-ups in Blender (`preview/pixel/young/renders/`), `game_views.py` before and after in ror under the game's
+Lighting with no text (`preview/pixel/young/game/<Name>_pair_*.png`), `turn.py` films one turning with its Idle
+(`preview/pixel/young/<Name>_turn.mp4`), `density.py` reads 7.98 a stud on both (the game draws both at scale 1).
+
+- **The Spiderling is modelled at the queen's size and exported at 0.22**: `young.take` brings rig, mesh and every
+  clip's translations to the game's size first, so the painter's unit is a stud and the painted file needs no scale.
+  **Both live in a collection hidden in the file, and nothing in a hidden collection can be selected**: an export of
+  "everything selected" wrote a 4 KB FBX with no error. `take` moves them to the scene's own collection and
+  `export_game.py` stops if the rig and its mesh are not both selected.
+- **A generator's pieces are named, not guessed** (the skeleton's rule): every piece is a closed island on one bone,
+  so its kind is its bone, its material and its corner count (`young.tag`: skull, eye, fang, bar, block, spike,
+  blade, core, ring, yolk, shell; plate, cap, puck, brick), written as a number a face (the mesh attribute `piece`),
+  which the lean pass's cuts and joins carry through.
+- **At 8 a stud a creature 5.9 studs across is small**: a thigh is 3 pixels wide and its cut corner half a pixel, the
+  skull 15 x 10 x 10, an eye 4. **Most of its paint is a tone a facet** (a bar's top, cut corner, side and underside
+  are four tones, which rounds it). **A rim needs room**: a lit row only on a face 3 pixels across the edge, a dark
+  one on 4, a crease or a shadow on 6 and never on what looks down; with the queen's rules every face was all rim.
+  **A face under a pixel and a half wide is painted over every pixel it touches**: it covers no pixel's middle.
+- **Its marks are few and big.** The eyes: the front the game's red, the facets round it a tone by where they look
+  (lit above, deep under), ONE white pixel nearest the light with a pale one beside it, on the front's own rim (the
+  facets round it are red, so it is no chip of bone), **rows level with the world** (an octagon's eight edges vote
+  for a diamond). The yolk and the thorax's core: a tone a facet, one tone down against the bone over it, a
+  two-pixel spark on one facet in two. Blades, thorns and fangs are ivory: the bone a tone lighter, stained where
+  they leave the joint, white along the point, bands counted on the picture's own rows (the T-Rex's crystal).
+- **What did not carry from the queen at this size**: lit rows along every ridge of the yolk met in fours at each
+  corner and drew crosses; her core's two bands by distance to the bone followed the shell's broken teeth and drew
+  another; a dark socket ring round each eye came out a stepped blot (the gem is sunk in the skull at a tilt).
+- **What looks AWAY from a fire is never lit, however near**: the shell's outer face is a pixel off the yolk under
+  it and came out in orange blots. **A wall beside a fire is lit while it is against it** (the side of a seam, the
+  shell's broken edge: it looks along the fire, not at it). **A piece that walks off a fire is never lit by it**
+  (`LIT_BY`: the yolk lights the shell and the thorax, never a leg).
+- **The egg is lit ROUND its axis** (above, a little out, to one hand): it is seen from every side, and under one
+  sun half its plates had their dark rims toward the player. Nothing on it is mirrored (each plate leans its own way).
+- **Its yolk is hot wherever it shows** (a ray out from its middle that meets no plate: tone 2), hotter where three
+  seams meet, the game's red two pixels under the plates' rims and deep beyond, so a seam that opens on a heartbeat
+  opens onto a fire with a bright heart. With only a seam's middle hot the seams were duller than the flat egg's
+  Neon. The plates' inner sides are one deep tone lit evenly (by distance to the yolk's eight flat sides: a checker).
+- **Only ANOTHER piece shades a face**: a ray up from the foot of a plate meets that plate's own faces from behind
+  on one pixel and not the next, a checker again; and a plate's foot, which looks down at its brick, is left plain.
+- **The nest's bricks carry the maps' stud in pixels** (a square ring with cut corners, a tone down over and on its
+  left, two under and on its right): a tone up and a tone down did not show under the game's light. The `Stud` part
+  and its Texture (rbxassetid://7447638591) are gone: the bricks are in the one mesh and the one map.
+- **Lean** (the T-Rex's `lean.py`, proved by `young/lean_check.py`): the Spiderling 2,268 triangles to 2,084 (124
+  never seen: the core under its rings, the gems' and the bars' sunk ends; 60 from flat faces joined), the egg 916
+  to 904. 480,000 and 510,000 rays, none lands anywhere else. Where the Spiderling's are: the twelve joint blocks
+  720, the bars 264, thorns 216, blades 204. Maps: 64 x 100 (6,069 pixels) and 64 x 308 (17,414), 24 colours each.
+- **Bones** (`young/bone_cost.py`: each piece carried by its parent as the Idle's first frame holds it, worst corner
+  on the worst frame, studs): the Spiderling's six `Tarsus` 0.00 in Idle, Walk, Bite and Death, and no code names
+  them, so they go (`young.CUT`, 23 to 17, the blades riding their shins; the cut stops if any clip moves one).
+  Next is `Shell` (0.03 to 0.14 at the game's size: its bob on the yolk; cut the next day), then the belly and the
+  head (0.4), then the legs (a stud and more). The egg keeps its 18: its
+  cheapest is `Core`, the yolk's throb (0.05 studs; cutting it means baking its Idle again for the two legs that
+  hang from it), and every plate parts 0.2 to 0.5.
+- **No clip went up again**: every bone that stays rests where it did (`young/fbx_check.py`: rests 0.00000 apart,
+  every corner read back on its bone and its place on the map), so the game's five clips play on the new rigs.
+- **The game step (done 2026-12-12)**: `young/export_game.py` (ONE mesh `Bone`, cut to triangles, one plain
+  material, a sliver for the skinless `Root` and `Sac`), `young/upload.py --go` (two Models and four Decals:
+  `young/fbx/ids.json`, Assets/README.md), `anim/place_build.py egg spiderling` in the Game place (white
+  SmoothPlastic under a SurfaceAppearance, `Pixelated`, the glow tinted 255, 58, 42 at strength 1, as hers), then
+  `tools/studio_copy.py game lobby|afk` for both models; all three places saved. No game code changed.
+- **Checked in the Game place**: in Edit every clip loads at its length and drives every bone but `Root` (16 of 17,
+  17 of 18); in a playtest, by a probe Script calling `EnemiesService.Spawn` (what `enemy spawn` calls), two eggs
+  played Idle and four Spiderlings Idle, Walk and Bite as one painted part each with no blank mesh, their Death ran
+  to its end, the eggs popped, and neither side logged an error. **Not seen by eye in the game, and her Brood itself
+  (laid, hatched by her) was not played.** Still the flat models': the Index's pictures (`EnemyEggSac`,
+  `EnemySpiderling`, rendered by `Assets/ui/rendered/build.py`).
+
+### The young leaned for their paint and cut to 16 bones each (2026-12-13)
+
+The user, on the painted young: "optimize the spiderling and eggsac model the most you can and take out all the bones
+we don't really need that much. Just like we've done with the spider queen and the trex." Built into the painted
+variants only; the flat models and `Spider.blend` are untouched, and the first painted build is kept whole in
+`pixel/young/full/` (files, maps, `fbx/ids.json`; its renders in `preview/pixel/young/full/`). **The Spiderling: 2,084
+triangles to 816, 17 bones to 16 (of the file's 23), the map 64 x 100 to 64 x 80. The egg: 904 triangles kept, 18
+bones to 16.** Up to twelve Spiderlings and four eggs stand at once. Uploaded and in the game (last bullets).
+
+```
+YOUNG=spiderling blender -b Assets/models/Bosses/Spider/Spider.blend --python .../pixel/young/young_pixel.py
+YOUNG=egg        blender -b ...                         # the lean builds (YOUNG_FIRST=1: the first painted one's)
+blender -b .../young/full/EggSacPixel.blend --python .../young/cut_cost.py     # what a merge of bones costs
+python3 .../young/game_views.py lean                    # first painted (left) beside lean (right), in ror
+python3 .../young/film_cut.py egg Idle hole             # a clip on the old bones beside the new, no text
+blender -b .../young/SpiderlingPixel.blend --python .../young/export_game.py -- .../young/fbx   # rig and clips
+blender -b .../young/SpiderlingPixel.blend --python .../young/clips_check.py -- .../young/fbx   # read back
+```
+
+- **The bosses' lean pass had already had its turn** (184 triangles the day before). **On a generator's model the
+  saving is what the paint can now carry** (the Gargoyle's rule): the Spiderling is modelled at the queen's size and
+  drawn at 0.22, so a unit of its generator is 1.76 pixels of its map and most of its relief is under one.
+  `anim/build_spiderling.py` has a `PAINTED` switch (off, it builds `Spider.blend`'s mesh corner for corner: `young.py`
+  checks that on every run before it builds the painted one in memory). Painted, by what each cut measured:
+  a joint block's cut corners (0.46 of a pixel) and chamfered ends (0.5): a plain box, 720 triangles to 144; a
+  thorn's bulge (0.1): four sides to a point, 216 to 48; the blade's five stations to its root, its bow's far point
+  and its point (0.2 off that line, the 0.8 bow kept), 204 to 72; a bar's cut corners (0.4): four sides, 264 to 120;
+  the three rings' chamfers (0.44) and the two gaps between them (0.8 wide, the core 1.2 under): ONE band with the
+  gaps drawn, 240 to 28; the crown's last step (0.35): 24.
+- **A gap between two rings is a drawn row of fire** (`paint_band`, `young.SEAMS` from the generator): the row of
+  pixels nearest the gap's middle, on the neon ramp, in the glow map. **A drawn gap is seen from everywhere, a
+  modelled one only from square on**: in the game's red the two lines were the brightest thing on its back from
+  behind, where the modelled gaps hardly showed, so they are a tone under it (4, 5 under the body).
+- **A fire lights what is beside it from where it is WHOLE** (`BVH_FIRE`, taken before the lean pass): with the yolk's
+  faces under the shell gone, the nearest fire to the shell's back was the rim of a face off to one side, which the
+  shell does not look away from, and the orange blots were back. And the band is not lit by the yolk (`LIT_BY`): the
+  top of its last ring was one pink rectangle.
+- **From a match's 12 studs the first build and the lean one are the same picture** (`preview/pixel/young/lean/
+  Spiderling_pair_match12.png`). Close up the joints are plain boxes where they were knuckles
+  (`Spiderling_pair_hero.png`): that is the trade, said to the user. Cut corners on the twelve blocks alone would be
+  192 triangles back.
+- **The egg's plates were tried and put back.** A plate's edge ring measured 0.7 of a pixel off a single wall from
+  its face's rim to its back's (904 triangles to 700), and from a match's distance the egg was another egg: the wall
+  now looks OUT 27 degrees, so every plate wore a dark frame and read as a loose slab, and the cap a collar. **A
+  measure under a pixel says a cut is worth trying; a face that turns toward the player is seen at any size.** Its
+  maps came out byte for byte the first build's, so its two Decals are the same assets.
+- **Bones, the Spiderling** (`cut_cost.py`: a group carried as one stiff piece laid each frame as near all of it as
+  one piece can be, worst corner on the worst frame, studs): the shell riding the belly 0.13 in the Bite, 0.05 and
+  under in the Idle, the Walk and the Death: it goes (`young.RIDE`), and with it the lean pass finds the shell's
+  inner layer and the yolk under it (the shell 144 triangles to 117, the yolk 80 to 59). Kept: a leg stiff from the
+  hip 0.33 to 0.71 in the Walk and 1.4 to 1.6 in the Death (its curl), the belly on the thorax 0.49 in the Bite, the
+  head 0.37. (The day before's numbers for these, 0.15 to 1.78, were read before the 0.22 was applied.)
+- **Bones, the egg**: `Sac` held no skin and only carried the whole egg's sway, so what hung from it hangs from
+  `Root` with the sway in each one's own move (`young.GONE`: nothing drawn moves). `Core` goes: the yolk is on
+  `Root`, still (0.14 at its top corner: its 0.05 throb and the sway, behind the plates). 18 to 16.
+- **10 was built and looked at, and not taken** (`YOUNG_EGG_BONES=10`: each high plate on the low one to its left,
+  the pair fitted): 0.13 to 0.17 off on the beat, 0.23 to 0.28 with a leg out. The beat runs from the low ring to the
+  high one 0.05 s later, and that lag is what throws the crack between them open; a pair moves as one, so half the
+  crack stays shut and the beat reads half as strong (stills at the beat's peak; `preview/pixel/young/bones/
+  EggSac_Idle_hole_10.mp4`, 18 bones on the left). **A mean over a clip hides a beat**: the pairs' mean was 0.014
+  studs because the egg rests between beats; price a cut on the frames where the thing moves.
+- **The egg's Idle is made again, never edited** (`young.egg_moves`): `anim/build_egg.py`'s Idle is now a law of
+  time (`moves(t, at)`, each bone's rigid move; its own `idle` keys from it: run on `Spider.blend`, the mesh's 516
+  corners and the clip's 102 curves come out 0.0 from the file's), and the cut rig's
+  clip is that law's moves in the rig's space, keyed under `Root`. The Spiderling's four clips lose the curves of
+  the bones that are gone and nothing else.
+- **A mesh holds its vertex groups' names**: `ob.data = new_mesh` leaves the object with none, and
+  `ob.vertex_groups.clear()` on a mesh that came with weights drops the weights (every piece read as boneless).
+- **A file kept beside its own `tex/` must be shown with those maps** (`views.py`, `export_local.py`): the first
+  build's files were saved pointing at `young/tex`, which holds the lean maps now.
+- **Blender exits 0 on a Python error**, and a script that `exec`s another shares its globals (`VIEWS` was
+  overwritten): `film_cut.py` stops if a render left no frame. **`pkill -f <script>` kills the shell whose command
+  line names that script**: stop a render by its task or its pid.
+- **Checks**: `lean_check.py` 450,000 rays at the Spiderling's 15 pieces and 480,000 at the egg's 16, none lands
+  anywhere else; `density.py` 7.98 a stud on both; `fbx_check.py` (16 bones each, all with skin but the Spiderling's
+  `Root` sliver, every corner on its bone and its place on the map) and `clips_check.py` (the five clips read back
+  0.00000 studs from the files' actions, the same bones and frames): PASS.
+- **The game step (done 2026-12-13)**: `upload.py --go` (two Models, the Spiderling's two maps, five Animations:
+  `young/fbx/ids.json`, Assets/README.md), `anim/place_build.py egg spiderling` (each rig with clips of its own now),
+  `tools/studio_copy.py game lobby|afk` for both models; Game, Lobby and AFK saved. No game code changed: nothing
+  names a bone of either. In Edit every clip loads at its length with poses for all 16 bones and for no bone that is
+  gone. In a playtest of the Game place, by the probe Script of the day before (`EnemiesService.Spawn`): two eggs
+  playing Idle and four Spiderlings Idle, Walk and Bite as one painted part of 16 bones each, no blank mesh, the
+  Death to its end, no error on either side. (Played with the gaps still in the game's red; the maps alone changed
+  after.) **Not seen by eye in the game; her Brood itself was not played.** Still the flat models': the Index's
+  pictures.
+
+### An R6 horde enemy: sculpted parts, restrained paint, one neon (the normal zombie's five designs, 2026-12-13)
+
+`Assets/models/Enemies/Zombie/zombie.py` (Models.md section 92, whose method comes first). The body is on the pixel
+grid by construction (a unit a pixel, 8 a stud) and is painted by the events' kit: `totem_pixel.Picture`, one
+picture for every flat of every piece, packed by `pod.pack` into a 64 x 144 colour map and its glow map. A painter
+is a function a `kind` of piece (`PAINTERS`); it writes a tone for each pixel of a picture.
+
+- **The paint finishes the shape; it never stands in for it.** Shape: the brow, the jaws, cloth over flesh, a
+  hole and what is in it, bone, crystals, hair, a cuff, a collar, a tie, a sewn patch, a shoe. Paint: the eyes (two
+  rows in the slot between the brow and the upper jaw), the nose's two holes, the teeth (a pixel a tooth), the
+  mouth's dark, the gaps between fingers, a hem's last row, a belt and its buckle, stitches, a pocket, a zip's
+  teeth, a crease, a scar, what a crystal tore, the raw end of torn flesh, what is alight in the skin. Round 2 was
+  a face of paint on a bare box and round 3 a face of paint on a cylinder: both were sent back.
+- **The palette is one skin, one neon, two cloths, bone** (the bosses' "one colour and a neon"): each ramp eight
+  tones light to dark, the hue turning as it darkens so a dark tone is never the light one with grey in it.
+
+  | Ramp | Tones, light to dark | On |
+  | --- | --- | --- |
+  | `skin` | `#e9f7b4 #c3dd8c #9dc474 #7ba862 #5f8c58 #487250 #335648 #213b3a` | flesh (sage, teal in its shade) |
+  | `fire` | `#f6ffd2 #e0ff8a #b2f43a #7ee01e #52b814 #368c14 #226418 #16441c` | crystals, eyes, what is alight |
+  | `cloth` | `#a79ad0 #8577b8 #685b9c #514680 #3f3668 #302950 #221d3c #16122a` | trousers, a jacket, a tie, a beanie |
+  | `shirt` | `#e4dcee #c6bcd8 #a59abe #867ba2 #6a6086 #51496a #3a344e #262236` | shirt, sleeves, a tee, rags |
+  | `bone` | `#fffdf0 #fbf2da #f2e3c0 #e6d0a8 #d6ba92 #c09d7b #9a7462 #69484d` | bones, ribs, the skull (the bosses') |
+  | `ivory` | `#ffffff #fffdf4 #f8f1de #ecdfc2 #d9c6a2 #bfa482 #9a7462 #69484d` | teeth |
+  | `soot` | `#8d8296 #70657a #574d61 #42394b #322a3a #241e2b #18131d #0e0b12` | hair, a shoe, a boot |
+  | `pit` (5) | `#4c7a1c #345818 #223c15 #152712 #0c170d` | inside a hole, round a crystal's foot |
+  | `dark` (5) | `#2c2434 #201a28 #16121d #0e0b14 #07050b` | the mouth, raw flesh |
+
+  A new enemy on this body changes `skin`, `fire` and the cloths and keeps the rest. Two more colourways are in
+  `LOOKS` (`ZOMBIE_LOOK`): `Plague` (the fire a hot pink, rags slate) and `Cadaver` (grey-blue skin, brown rags).
+- **A face's tone is where it looks, by the kit** (`Picture.base`, `tone_of`): 1 up, 2 a slope (a cut top edge), 3 a
+  wall, 4 a cut corner (an upright bevel), 5 and 6 down, 7 a crease. So every bevel is a lit or a dark line by
+  rule and no outline is ever painted. Skin is held to 6 (`min(p.base, 6)`); cloth's top is 3 and its foot 6.
+- **The model's depth is painted from the model** (`shade`): a tone down beside another piece's foot, one more for
+  each of the two rows under whatever stands over them. A hem, the brow, the jaws, a cuff and a crystal darken
+  what is under them without a line of paint for it. Crystals take none (`BRIGHT`).
+- **Cloth ends a tone down** (`hem`: each column's last pixel). On a torn slant that is the tear's steps.
+- **Where a crystal comes through** (`burst`, for every crystal on the picture's bone): the hole is `pit` 0, one
+  pixel round it `pit` 2, and only on the face it stands on. A skull cracks and does not tear (`hole=False`: a rim
+  three tones down in its own ramp). The floor of a hollow crystals stand in (`lit_floor`) is `pit` 3, `pit` 1
+  within 1.8 pixels of a foot and `pit` 0 within 0.7.
+- **Torn flesh** (`ragged`): its last pixel `dark` 0, the next two tones down, a third at random one down. Where
+  crystals grow out of the end it is lit by them instead (`pit` 1, then a tone down): raw dark over crystals read
+  as a black bracelet.
+- **What glows is the map's twin** (the emissive mask, Models.md 18): `GLOW` by tone for `fire` (1, 1, 1, 0.95, 0.8,
+  0.6, 0.4, 0.25) and a little for `pit` (0.5, 0.3, 0.16, 0.06, 0); `EmissiveTint` 128, 230, 30 (a step greener than
+  `fire`'s third tone, so it burns lime and not yellow), strength 1. Alight: the crystals, the eyes, a mouth
+  (`jaw=glow`), veins up a forearm (single `fire` pixels, dim at the elbow and bright at the hand), a sore on a tee,
+  specks in bare skin round crystals (`specks`: `fire` 5 on 12% of the pixels 1 to 2.8 out).
+- **A mark is placed in the model's pixels, not the picture's** (`stamp(p, rows, x, y)`: a letter a pixel from the
+  cell (x, y) of the piece's own frame, `cell`). Pictures split and merge as the geometry changes; a mark placed
+  by the picture's rows moves when they do. `KEY` is the letters: `.` nothing, `+ - =` one lighter, one and two
+  darker, and a letter for a tone of another ramp (`B b` bone, `I i` ivory, `W G g F f` fire light to dark, `K k`
+  dark, `p q r` pit, `l L C c x` cloth, `U T t u` shirt, `S h s` skin). On the head a mark goes by its column
+  round the head and its row down the wall (`strip`, `column`: 0 is the first column right of the front's middle).
+- **The face is the wall's five rows** (the head's wall is 5 pixels tall, 32 round): row 0 under the brow, blank;
+  rows 1 and 2 the eyes, `FF=..=FF` and `=Fg..gF=` (each eye a slant down toward the nose, its hot pixel the
+  corner nearest it), the nose's two holes `...kk...` laid on row 2; row 3 behind the upper jaw; row 4 the mouth,
+  `.KKKKKK.` (or the fire). Teeth are on the jaws' own pictures: a pixel a tooth, `ivory` 1 and 3 by turns, one
+  gone. **The user kept these eyes of six** ("I like the eyes of the default Zombie go with those"). Sent back
+  first: two dark squares with a lime bar and a pale pixel in each ("The eyes look strange").
+- **A crystal** (`paint_crystal`): a tone a facet by how it meets the light (2, 3, 4), two deeper at its foot and
+  one over that, white at its point.
+- **A picture a block where the paint depends on the block** (`ALONE`; the jacket's two halves by `role`): two
+  coplanar faces of one piece are one picture, painted as its first block.
+- **Painted, seen, and taken out** (each read as something else at 8 pixels a stud):
+
+  | What was painted | What it read as | Now |
+  | --- | --- | --- |
+  | a collar's V in paint under the chin | a goatee | no painted collar; a collar is two flaps |
+  | a patch of scattered pale pixels | a die | a solid paler square, or a piece with a stitch every other edge pixel |
+  | the nose as a dark bar | a black bar across the face | two holes between the eyes' feet |
+  | two tones in a check inside an eye | teeth | one tone a row |
+  | a zip's teeth in bone and black | a ladder | one paler pixel every other row |
+  | infection specks on 28% of 3.4 pixels round a crystal | moss | 12% of 2.8 |
+  | a parting as a line of skin on a hair cap | green patches | hair is clumps; the scalp shows between them |
+  | boot laces as an X | buttons | two short rows |
+  | raw dark where an arm ends in crystals | a black bracelet | lit by the crystals |
+- **Checklist**: the ramps above or a new skin, fire and cloths in the same eight-tone form; a painter a kind that
+  sets the tone by the face's way, then `hem` for cloth, its few marks by `stamp`, then `burst`; nothing that a
+  piece could be; every glow on `fire` or `pit`; the map measured (`tools/pixel_density.py --units 8 --scale 1`:
+  8.0); seen beside a boss's pixel render and at a match's distances (`preview/match.png`) before it is shown.
+
+- **The mummy on the same body** (`Assets/models/Enemies/Mummy/mummy.py`, Models.md 93): `shirt` and `cloth` are
+  two linens (`#fffbea #faefd0 #eedcb4 #dcc69c #c4aa88 #a08674 #74605c #463842` and a dustier one for the legs),
+  `skin` is dried flesh, dark so the linen stands off it (`#a98a78` down to `#181120`), `fire` a turquoise
+  (`#ecfffb #b4fff0 #62f4dc #22dcc6 #12b4aa #0e888c #0c606e #0a4252`, `EmissiveTint` 40, 235, 205), and two ramps
+  for the grave goods, `gold` and `lapis`, neither alight. A wrap's windings are one row in four a tone down,
+  stepping a pixel every four across (`windings`); every two read as bricks. The eye slot is `dark` from end to end
+  under the brow, so the zombie's eyes burn in it. There is no mouth (it is strapped: a piece). **No glow map is
+  written for an enemy** (Models.md 93, step 11: a skinned mesh in a crowd; CLAUDE.md, "Enemies and navigation"), so
+  "alight" means painted in `fire`'s bright tones (the eyes are `fire` 1 and 2, a tone up from the zombie's) and the
+  `EmissiveTint` above is unused. Painted so: the eyes, the cut stones, a hollow's floor round
+  what stands in it; a scarab's seam is gold, not fire (alight it read as a circuit).
+  Painted, seen and changed: windings a pixel down every two across (bricks: one every four); linen two tones too
+  dark (sacking: the wall's tone is `#dcc69c`); bare skull in `bone` on a linen head (no different: dried scalp in
+  `skin`); a rule of dots on the back of the head (polka dots: rows that step); a false beard in `lapis` with gold
+  rows standing out of the mouth (a party blower: gold, braided blue, hung under the chin); a gold band on a wall
+  tipped down took the gold's dark by rule (given tone 2 by hand). A piece that continues another (`tail`) takes its
+  source's `kind`, so one painter paints both and the windings run on across the join.
+
+- **The mummies' other types** (Models.md 94, the same file): one more ramp, `onyx` (`#77708c #575170 #423d58 #322e46
+  #262336 #1c1a29 #13121d #0b0a12`: a jackal's mask, a staff's ebony, a jar's lid, the Embalmer's apron); a strap is
+  `skin`'s ramp a tone up; the Priest's robe is `lapis` with a fold a tone down every fourth column and a gold hem.
+  Painted, seen and changed: a disc six pixels across with a paler heart (a medical cross, then a button: one bright
+  tone, a rim, a glint in a corner); the carved face's nose over its mouth (a T) and a paler pixel between its eyes (a
+  third eye): two long eyes and a mouth; chevrons of feathers on a panel five rows tall (a checker: rows of dashes).
+  Round 2: a pair is painted as a pair (the jackal's ears' gold by each ear's own middle, counted out from the head's,
+  not by the picture's middle column; the stole's two ends' blue edge on each one's outer side); the curse's stone
+  is cut and painted a tone a facet (its tables tone 2: a table that big in the stones' tone 1 is a pale plate); the
+  staff's crystals are the zombie's (`paint_crystal`).
+
+- **The mummies' Fast, a bronze tomb cat** (Models.md 95, the same file; its two ramps are added only when it is
+  built, so every other mummy's map is unchanged): `bronze` (`#dcc07c #b09452 #866e3e #645234 #4c3e2e #3a2e29 #2a2125
+  #1b151b`: dark and a little olive, so the gold on it stays a second colour) and `verd`, its verdigris (`#b8f0d0
+  #8fdcb6 #6cc09c #4fa184 #3c8270 #2e665e #224c4c #18353a`: greener and duller than `fire`, so nothing green on it is
+  taken for something alight). **"Gone green at its edges" is three places, by rule** (`patina`): runs two pixels long
+  up a cut corner (60% of them, `verd` 4, a third of those `verd` 3), some pixels of a face's last row (30%, `verd`
+  5), and half the pixels in the two rows under another piece. Painted, seen and changed: verdigris at random on
+  every edge of every face (camouflage: the three places above); a warmer, lighter bronze with gold anklets (a gold
+  thing at 30 studs: darker and olive, the anklets out); a gold nose over a dark mouth (a beak: the muzzle's end's top
+  row is dark); the inside of an ear as a column by the ear's middle (bands across a leant ear: everything inside a
+  rim a pixel wide, two tones down).
+
+### A thing 14 pixels tall on a faceted generator's blocks (the Spitter Pod's seed, 2026-12-13)
+
+`Assets/models/Abilities/SpitterSeed/pixel/seed_pixel.py` (plain Python, no Blender): it imports `../seed.py`, builds
+the seed and paints every flat with the Cursed Totem's `Picture` and packer (`totem_pixel.py`: the seed is on the same
+block kit, so a block only needs to keep its frame, `Kept`). The pod's colours at tone 3 of each ramp. `SEED_LOOK=plain`
+paints a tone a flat and nothing else. Models.md section 69 has the files and the game step.
+
+- **At 8 a stud the seed is 14 pixels tall and every flat holds 2 to 8 pixels**, so a mark of one pixel is a third of
+  a facet: what a bigger model gets by rule (a lit lip along a crack, the glow on a crack's walls, a glint) is placed
+  here pixel by pixel, and most of the look is a tone a flat. The relics' lesson, on a model not made for the grid.
+- **A wedge's distance is not an edge's**: the sap is a wedge from the seed's axis out to the crack, so "within a pixel
+  of the sap" took most of each lobe. A crack's lip is measured round the husk from the crack's own edge
+  (`crack_off`), and only where the crack is widest.
+- **A crack is a dark slit with the sap in it**: its walls lit by the sap were one green slab the height of the seed.
+  Only the wall pixel against the sap at the waist is lit. **The sap stays its lime**, white only where the crack is
+  widest (then its palest, `#f6ffc8`: a whole pixel of white on a seed this size is a sticker); with a white heart a
+  crack read pale from a match's distance, where it is the seed's tell.
+- **The game's colour grading burns the plum's light tone to white** (ror under the game's Lighting): the husk is a
+  tone under the other materials, the lips beside a crack one tone over their facet in a faintly lit copy of the
+  plum's ramp (glow 0.22 at most: at 0.5 they burned white), and the one glint goes on a facet of 5 pixels or more
+  (on one of 2 it was half the facet).
+- **Nothing darker than tone 5**: it spins as it flies, and its far side is what its thrower sees.
+- **The bud's heart is one pixel**, on its facet toward the light: one a facet was a white bulb.
+
 ## 5. Measuring a model (the scripts that produced this)
 
 The originals are meshes of triangulated boxes:
@@ -1056,6 +1810,9 @@ nulls any face missing from `faces`, which drops it from the export.
 - `refs/BRIEF.md` is the brief that ran six enemies at once: copy it for the next round.
 
 ## 7. Checklist for a new enemy's texture
+
+(For BeACastleLord's texel-mottle bodies. This game's R6 horde enemies follow the checklist that ends section 4's
+"An R6 horde enemy".)
 
 1. Measure the models it stands beside (section 5).
 2. 1 texel per unit, stored 4x with +-3 grain.

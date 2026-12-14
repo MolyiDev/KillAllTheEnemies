@@ -16,16 +16,19 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Conch = require(ReplicatedStorage.Packages.conch)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local GamepadController = require(script.Parent.GamepadController)
 local KeybindsController = require(script.Parent.KeybindsController)
 local Steer = require(script.Parent.AbilityController.Steer)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
 local LocalPlayer = Players.LocalPlayer
 local UserGameSettings = UserSettings():GetService("UserGameSettings")
 local CameraModule = LocalPlayer:WaitForChild("PlayerScripts"):WaitForChild("PlayerModule"):WaitForChild("CameraModule")
 local ZoomController = require(CameraModule:WaitForChild("ZoomController") :: ModuleScript) :: any
+local Popper = require(CameraModule.ZoomController:WaitForChild("Popper") :: ModuleScript) :: any
 local CameraInput = require(CameraModule:WaitForChild("CameraInput") :: ModuleScript) :: any
 
 local args = Conch.args
@@ -55,6 +58,12 @@ local Tune = table.freeze({
 	FIRST_PERSON_OFFSET = Vector3.new(0, 0.5, 0),
 	FIRST_PERSON_ZOOM = 0.75,
 	FIRST_PERSON_BLEND_SPEED = 8,
+	-- The PlayerModule's own numbers, so a view handed back is framed as it frames: its subject point over the root
+	-- (BaseCamera's HEAD_OFFSET), and its wall check starting this far behind the subject and skipped this close
+	-- (ZoomController's MIN_FOCUS_DIST, DIST_OPAQUE).
+	HEAD_OFFSET = Vector3.new(0, 1.5, 0),
+	WALL_CHECK_FROM = 0.5,
+	WALL_CHECK_UNDER = 1,
 	-- The springs below are explicit Euler and blow up past dt ~2/omega; an alt-tab's first frame would fling the
 	-- camera, so a frame advances them at most this much.
 	MAX_FRAME_DT = 1 / 30,
@@ -226,6 +235,19 @@ local pendingLookAt: Vector3? = nil
 -- over, to hand back at.
 local scripted: ((dt: number) -> (CFrame, number))? = nil
 local scriptedFov = 70
+-- Script(nil) asked this frame: carried out at the top of the next frame's step, never where it is asked. Asked after
+-- the step has drawn the frame (a scene ending in a task.defer), writing the bare camera there drew that frame without
+-- the shoulder and head offsets, a jump on the one frame the player is given the view back.
+local pendingRelease: { LookAt: Vector3? }? = nil
+-- The wall check's view of a camera standing still (wallZoom), kept rather than made each frame of a glide.
+local wallFocus = CFrame.identity
+local STILL = table.freeze({
+	posVelocity = Vector3.zero,
+	rotVelocity = Vector3.zero,
+	extrapolate = function()
+		return wallFocus
+	end,
+})
 local stateConnection: RBXScriptConnection? = nil
 
 -- The held shot. While Active the camera is Scriptable and built here alone: turning it while the PlayerModule still
@@ -305,7 +327,7 @@ function CameraController.IsPadAim(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
 end
 
--- Whether the player aims by touch: the aim is the middle of the screen, under the crosshair.
+-- Whether the player aims by touch: the aim is the middle of the screen, with no crosshair drawn on it.
 function CameraController.IsTouchAim(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
@@ -400,21 +422,34 @@ function CameraController.ReleaseShot()
 	if not held.ReleasedAt then held.ReleasedAt = accumulatedTime end
 end
 
+-- How far behind `subject` along `look` the PlayerModule puts a camera dialed `zoom` away: its wall check (Popper)
+-- pulls the camera in front of anything behind the player on the first frame it frames, so a view handed back at the
+-- dialed zoom with a wall behind jumped forward. Asked as the PlayerModule asks it, standing still.
+local function wallZoom(subject: Vector3, look: Vector3, zoom: number): number
+	if zoom <= Tune.WALL_CHECK_UNDER then return zoom end
+	local from = Tune.WALL_CHECK_FROM
+	wallFocus = CFrame.lookAlong(subject, look)
+	return math.min(zoom, Popper(wallFocus * CFrame.new(0, 0, from), zoom - from, STILL) + from)
+end
+
 -- Where Script(nil, `lookAt`) puts the camera: behind the player, looking at `lookAt` when given (else along the camera
 -- as it is), at the zoom and field of view they had before the script; and the subject it looks at. nil with no body.
 -- A script that glides here before handing back hands back without a cut.
--- (the PlayerModule's camera, the view drawn from it, the subject): at the player's own zoom, so the PlayerModule
--- carries on from it, and drawn with the shoulder this module lays on it, so a scene blending onto it ends where the
--- next frame is.
+-- (the PlayerModule's camera, the view drawn from it, the subject): the camera the PlayerModule makes on its first
+-- frame back (its subject point, its zoom as Script(nil) leaves its spring, its wall check), and drawn with the
+-- shoulder this module lays on it, so a scene blending onto it ends where the next frame is.
 local function returnFrame(lookAt: Vector3?): (CFrame?, CFrame?, Vector3?)
 	local root = selfRoot
 	if not root then return nil, nil, nil end
-	local subject = root.Position + Vector3.new(0, 1.5, 0)
+	local humanoid = selfHumanoid
+	local lift = if humanoid then Tune.HEAD_OFFSET + humanoid.CameraOffset else Tune.HEAD_OFFSET
+	local subject = root.Position + root.CFrame:VectorToWorldSpace(lift)
 	local toward = if lookAt then lookAt - subject else Workspace.CurrentCamera.CFrame.LookVector
 	local flat = Vector3.new(toward.X, math.min(toward.Y, 0) * 0.2, toward.Z)
 	local look = if flat.Magnitude > 1e-3 then flat.Unit else -Vector3.zAxis
-	local zoom = math.max(ZoomController.GetTargetZoom(), Tune.FIRST_PERSON_ZOOM)
-	local framed = CFrame.lookAt(subject + (Vector3.yAxis * 0.2 - look).Unit * zoom, subject)
+	local behind = (Vector3.yAxis * 0.2 - look).Unit
+	local zoom = wallZoom(subject, -behind, math.max(ZoomController.GetTargetZoom(), Tune.FIRST_PERSON_ZOOM))
+	local framed = CFrame.lookAt(subject + behind * zoom, subject)
 
 	local headAlpha = clamp(zoom / Tune.HEAD_FADE_DISTANCE, 0, 1)
 	local drawn = framed
@@ -431,25 +466,20 @@ function CameraController.ReturnPose(lookAt: Vector3?): (CFrame?, number, Vector
 end
 
 -- Takes the camera for a cutscene: from the next frame `step(dt)` builds it whole, (CFrame, field of view), and only
--- the shakes are laid on top. nil hands it back at once (behind a cut) at ReturnPose(`lookAt`).
+-- the shakes are laid on top. nil hands it back on the next frame's step (behind a cut) at ReturnPose(`lookAt`).
 function CameraController.Script(step: ((dt: number) -> (CFrame, number))?, lookAt: Vector3?)
-	local camera = Workspace.CurrentCamera
 	if step then
-		if not scripted then scriptedFov = camera.FieldOfView end
+		-- Taken again before a release was carried out: the scene's camera never went back.
+		if not scripted and not pendingRelease then scriptedFov = Workspace.CurrentCamera.FieldOfView end
+		pendingRelease = nil
 		scripted = step
-		camera.CameraType = Enum.CameraType.Scriptable
+		Workspace.CurrentCamera.CameraType = Enum.CameraType.Scriptable
 		return
 	end
 	if not scripted then return end
 
-	local framed, _, subject = returnFrame(lookAt)
 	scripted = nil
-	camera.FieldOfView = scriptedFov
-	if framed and subject then
-		camera.CFrame = framed
-		camera.Focus = CFrame.new(subject)
-	end
-	camera.CameraType = Enum.CameraType.Custom
+	pendingRelease = { LookAt = lookAt }
 end
 
 -- A cutscene has the camera (Script).
@@ -654,8 +684,9 @@ local function faceAim(look: Vector3, dt: number)
 	if not humanoid or not root then return end
 
 	local way = if isBodyDead then nil else Steer.Face
-	-- Free look owns the body as facing the aim does (WeaponController leaves it alone), but never turns it.
-	local isHeld = CameraController.IsFreeLook and way == nil
+	-- Free look owns the body as facing the aim does (WeaponController leaves it alone), but never turns it. So does a
+	-- stopped match: the Humanoid's AutoRotate would still turn it to the keys and the camera.
+	local isHeld = (CameraController.IsFreeLook and way == nil) or TimeCore.IsPaused
 	local shouldFaceAim = (isMouseLocked or way ~= nil or isHeld) and not isBodyDead
 	if shouldFaceAim ~= CameraController.IsFacingAim then
 		CameraController.IsFacingAim = shouldFaceAim
@@ -824,7 +855,7 @@ local function stepShot(dt: number, camera: Camera, framed: CFrame): (CFrame, nu
 		local root = selfRoot
 		if not root then return handBack(camera, eye, look), 0 end
 		local subject = root.Position + held.SubjectOffset
-		local returnEye = subject - held.ReturnLook * held.Zoom
+		local returnEye = subject - held.ReturnLook * wallZoom(subject, held.ReturnLook, held.Zoom)
 		back = smootherStep((accumulatedTime - releasedAt) / ShotMotion.RETURN_SECONDS)
 		if back >= 1 then return handBack(camera, returnEye, subject), 0 end
 		eye = eye:Lerp(returnEye, back)
@@ -850,12 +881,43 @@ local function stepShot(dt: number, camera: Camera, framed: CFrame): (CFrame, nu
 	return cframe, held.Roll
 end
 
+-- The shoulder slides in with the lock, never in first person. Stepped under a scene too: ReturnPose draws the view
+-- handed back with it, and a lock that changed meanwhile (a pad, a touch screen given its gun) slid the view three
+-- studs sideways the moment the scene let go.
+local function stepLock(dt: number, isFirstPerson: boolean)
+	-- The head fade never reaches zero, so a lock left on in first person would still nudge the view to the shoulder.
+	-- A touch screen aims through the middle too, where the head would stand in the shot: armed, the view goes to the
+	-- shoulder as the lock's does, but the mouse and the body are left alone (WeaponController turns it to the aim).
+	local isAtShoulder = CameraController.IsShoulderLocked()
+		or (CameraController.IsArmed and CameraController.IsTouchAim())
+	local targetLock = if isAtShoulder and not isFirstPerson then 1 else 0
+	lockBlend += (targetLock - lockBlend) * clamp(dt * Tune.LOCK_BLEND_SPEED, 0, 1)
+end
+
+-- Carries out Script(nil) at the top of a frame's step, before it lays its layers: returns the PlayerModule's camera
+-- for the rest of the step to draw from, as the PlayerModule would have made it this frame (it writes nothing until
+-- the frame after the type goes back, and then carries on from this one).
+local function release(camera: Camera, lookAt: Vector3?): CFrame
+	local framed, _, subject = returnFrame(lookAt)
+	camera.FieldOfView = scriptedFov
+	-- Its zoom spring stood still while the scene had the camera, wherever it was: put on the zoom framed here.
+	ZoomController.ReleaseSpring()
+	if framed and subject then
+		camera.CFrame = framed
+		camera.Focus = CFrame.new(subject)
+	end
+	camera.CameraType = Enum.CameraType.Custom
+
+	return framed or camera.CFrame
+end
+
 local function update(dt: number)
 	dt = math.min(dt, Tune.MAX_FRAME_DT)
 	accumulatedTime += dt
 	local camera = Workspace.CurrentCamera
 	local step = scripted
 	if step then
+		stepLock(dt, isFirstPersonZoom())
 		-- The pointer still follows its owners (a downed player spectating clicks REVIVE).
 		applyLock()
 		moveDot()
@@ -871,6 +933,11 @@ local function update(dt: number)
 	end
 
 	local framed = camera.CFrame
+	local releasing = pendingRelease
+	if releasing then
+		pendingRelease = nil
+		framed = release(camera, releasing.LookAt)
+	end
 	local cameraCFrame = framed
 
 	local lookAt = pendingLookAt
@@ -891,13 +958,7 @@ local function update(dt: number)
 	local isFirstPerson = isFirstPersonZoom() and not isShot
 	local targetFirstPerson = if isFirstPerson then 1 else 0
 	firstPersonBlend += (targetFirstPerson - firstPersonBlend) * clamp(dt * Tune.FIRST_PERSON_BLEND_SPEED, 0, 1)
-	-- The head fade never reaches zero, so a lock left on in first person would still nudge the view to the shoulder.
-	-- A touch screen aims through the middle too, where the head would stand in the shot: armed, the view goes to the
-	-- shoulder as the lock's does, but the mouse and the body are left alone (WeaponController turns it to the aim).
-	local isAtShoulder = CameraController.IsShoulderLocked()
-		or (CameraController.IsArmed and CameraController.IsTouchAim())
-	local targetLock = if isAtShoulder and not isFirstPerson then 1 else 0
-	lockBlend += (targetLock - lockBlend) * clamp(dt * Tune.LOCK_BLEND_SPEED, 0, 1)
+	stepLock(dt, isFirstPerson)
 	seatBlend += ((if isSeated then 1 else 0) - seatBlend) * clamp(dt * Tune.LOCK_BLEND_SPEED, 0, 1)
 	if not isSeated and seatBlend < 1e-3 then seatView = nil end
 	applyLock()
@@ -1076,7 +1137,11 @@ CameraController.OnStart = function()
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(sizeDot)
 	-- Just after the PlayerModule's camera (bound at Camera), whose framing it lays its layers on, and before every
 	-- PreRender connection, so whatever reads the view there sees it as it is drawn.
-	RunService:BindToRenderStep("CameraController", Enum.RenderPriority.Camera.Value + 1, update)
+	RunService:BindToRenderStep(
+		"CameraController",
+		Enum.RenderPriority.Camera.Value + 1,
+		frameLabel("CameraController", update)
+	)
 end
 
 return Ignis.Register(CameraController)

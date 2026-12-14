@@ -1,7 +1,8 @@
 import "../Types/Player.blink"
+import "../Types/Pod.blink"
 
--- A scene that holds the match (Game/Server/Services/CutsceneService): a boss's intro, the aircraft bringing the squad
--- in, or taking whoever extracts out. Fired to everybody unless said otherwise. One scene plays at a time.
+-- A scene that holds the match (Game/Server/Services/CutsceneService): a boss's intro, the drop pods bringing the squad
+-- down, or taking whoever extracts home. Fired to everybody unless said otherwise. One scene plays at a time.
 
 -- The skip vote's count while a scene plays: (players holding to skip, players watching).
 event SkipVotes {
@@ -19,21 +20,21 @@ event Skipped {
 	data: ()
 }
 
--- The aircraft brings the squad in (HeliService): the players in it, in their slots' order (HeliCore). Each body
--- already stands where its slot's walk ends.
+-- The drop pods bring the squad down (PodService): the players in them, in their slots' order, and each one's pod.
+-- Each body already stands at its pod's ramp, where it steps out.
 event Arrival {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Player.Type[])
+	data: (Player.Type[], Pod.Type[])
 }
 
--- The aircraft lands for the players extracting, in their slots' order, and takes them out.
+-- The pods lift off with the players extracting, in their slots' order, each in the pod given.
 event Extraction {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Player.Type[])
+	data: (Player.Type[], Pod.Type[])
 }
 
 -- To each player extracting, as the scene starts: what the run pays them. (the run's Gems, the bonus extracting adds,

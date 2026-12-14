@@ -13,6 +13,7 @@ local Locker = require(script.Parent.Locker)
 local Parts = require(script.Parent.Parts)
 local Stage = require(script.Parent.Stage)
 local Types = require(script.Parent.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local source = vide.source
@@ -34,9 +35,9 @@ function Screen.Build(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 		vide.untrack(function()
 			if isShown and not ticker then
 				local from = UiClock.Now()
-				ticker = RunService.PreRender:Connect(function()
+				ticker = RunService.PreRender:Connect(frameLabel("EquipmentController.Screen", function()
 					sway(UiClock.Now() - from)
-				end)
+				end))
 			elseif not isShown and ticker then
 				ticker:Disconnect()
 				ticker = nil

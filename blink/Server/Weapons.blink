@@ -14,13 +14,14 @@ event Equipped {
 }
 
 -- To everybody, as a player's profile loads, and every other player's to one who just loaded: the gun of each step of
--- that player's run ladder, from their lobby loadout (GunsCore.Ladder). The owner climbs it; everybody fetches its guns'
--- assets before they are first drawn (warmAssets). (player, gun Ids)
+-- that player's run ladder, from their lobby loadout (GunsCore.Ladder), and the look each is held in (GunsCore.Look).
+-- The owner climbs it; everybody fetches the guns of the step held and the next before they are drawn (warmAssets).
+-- (player, gun Ids, looks)
 event Ladder {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (Player.Type, DataId.Type[])
+	data: (Player.Type, DataId.Type[], u8[])
 }
 
 -- To everybody else: a shot, for its tracers, flash and sound. (shooter, aim point, seed, focused). The pellets are

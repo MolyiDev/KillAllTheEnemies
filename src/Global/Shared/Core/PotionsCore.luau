@@ -107,9 +107,9 @@ for _, potion in DataCore.Potions.All do
 	recipes[key] = potion
 end
 
--- A kind of souls' word, as its lab card and the match's chip say it: its own (a boss's name), or the enemy's name
+-- A kind of shards' word, as its lab card and the match's chip say it: its own (a boss's name), or the enemy's name
 -- without "Zombie".
-function PotionsCore.SoulWord(enemy: TData.TEnemy): string
+function PotionsCore.ShardWord(enemy: TData.TEnemy): string
 	local energy = enemy.Energy
 	if energy and energy.Word then return energy.Word end
 	local word = string.gsub(enemy.Name, "%s*Zombie%s*", "")
@@ -214,7 +214,7 @@ function PotionsCore.BrewsLeft(mutation: TProfile.TMutation?, today: number, per
 	return PotionsCore.FreeBrewsLeft(mutation, today, perDay) + (if mutation then mutation.BrewsBought or 0 else 0)
 end
 
--- The souls a potion of `potion` at `rarity` gives back when dissolved, in its energies' order (enemy data Ids).
+-- The shards a potion of `potion` at `rarity` gives back when dissolved, in its energies' order (enemy data Ids).
 function PotionsCore.Refund(potion: TData.TPotion, rarity: number): { number }
 	local share = PotionsCore.REFUNDS[rarity] or 0
 	local amounts = table.create(#potion.Energies)

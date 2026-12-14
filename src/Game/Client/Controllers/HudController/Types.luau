@@ -280,6 +280,8 @@ export type TDown = {
 	Watched: Source<string>,
 	WatchedHealth: Source<number>,
 	WatchedMax: Source<number>,
+	-- How many squadmates stand to be watched (the arrows show only past one).
+	Mates: Source<number>,
 }
 
 -- A relic lying on the floor (RelicsController.TDrop): what it is, who dropped it, where its prompt stands (its middle)
@@ -437,11 +439,13 @@ export type THudState = {
 	IsHealPrompted: Source<boolean>,
 
 	-- The squad item last used, for its banner: "Nuke", "Heal" or "" before any, who used it, the bodies a nuke
-	-- kills, and when.
+	-- kills (an event's first count: its kills or Gold), its second count (an event's Gems, or Gold after kills), and
+	-- when.
 	Announce: {
 		Kind: Source<string>,
 		Name: Source<string>,
 		Count: Source<number>,
+		Second: Source<number>,
 		-- When it lands: a banner born out of an event's bar (FromBar) is stamped ahead, at the end of its flight.
 		At: Source<number>,
 		-- When it flew into an event's bar (Announce.FlyIntoBar; before At for none).

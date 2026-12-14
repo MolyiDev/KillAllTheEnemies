@@ -12,6 +12,8 @@ type Source<T> = vide.Source<T>
 --   nil: EdgeMarkController's SHOW_FROM, the thing all but under the crosshair).
 -- - Height: how far its foot is under the point marked: the thing counts as on screen while its foot is, though its
 --   top is over the view (a tall thing up close).
+-- - IsPinnable: false shows it only while its thing is on screen, never pinned to the edge (a second mark on the same
+--   thing as another, which would pin on top of it).
 export type TSpec = {
 	Picture: string,
 	Accent: Color3,
@@ -20,6 +22,7 @@ export type TSpec = {
 	IsWanted: (() -> boolean)?,
 	ShowFrom: number?,
 	Height: number?,
+	IsPinnable: boolean?,
 }
 
 -- How a mark ended: the thing taken (Done), gone out of reach (Lost), or simply taken off (Gone).

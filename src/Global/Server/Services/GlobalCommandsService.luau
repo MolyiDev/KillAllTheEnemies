@@ -46,7 +46,7 @@ local CROWN_WORDS =
 	table.freeze({ kills = "Kills", wave = "Wave", both = "Both" } :: { [string]: LeaderboardsCore.TCrown })
 
 -- Commands that cannot change a score: they leave the runner's run on the leaderboards.
-local UNMARKED = table.freeze({ imacheater = true, kick = true, nav = true })
+local UNMARKED = table.freeze({ imacheater = true, kick = true, nav = true, titles = true })
 
 local areRolesInitialized = false
 

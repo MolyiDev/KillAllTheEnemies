@@ -330,7 +330,9 @@ def standing_word(layout, parent, text, height, middle, yaw):
     width = height * 1.17 * len(text) + height * 0.4
     plinth = compose(place(middle[0], middle[1] + 1.5, middle[2], yaw), place(0, 0, 0))
     layout.part("Plinth", parent, (width, 3, height * 0.45), plinth, GREYS["dark"])
-    layout.part("PlinthLine", parent, (width + 0.1, 0.25, height * 0.45 + 0.1),
+    # Its glowing top stops 0.05 inside the plinth's edge: past it, the glow ran over the edge (the user's, 2026-12-14),
+    # and flush, its sides would fight the plinth's.
+    layout.part("PlinthLine", parent, (width - 0.1, 0.25, height * 0.45 - 0.1),
                 compose(place(middle[0], middle[1] + 2.9, middle[2], yaw), place(0, 0, 0)), NEON["blue"], "Neon",
                 stud=False, collide=False, shadow=False)
     layout.word(text, parent, height, (middle[0], middle[1] + 3 + height / 2, middle[2]), yaw)

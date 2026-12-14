@@ -40,6 +40,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = RENDERED .. "Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = RENDERED .. "Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = RENDERED .. "Pictures18.png",
+	[Icons.Pictures.Shard.Image] = RENDERED .. "Pictures19.png",
 	[Icons.IMAGE] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/Icons.png",
 }
 local LADDER = { "Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic" }

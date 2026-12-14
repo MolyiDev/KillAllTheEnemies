@@ -231,9 +231,9 @@ local function registerTimeScale()
 	})
 end
 
--- A boss as a boss wave brings it: on its stage, with its intro, nothing else pouring in while it is up, and with the
--- first boss wave's health for the players in the server, so the fight tested is the fight played. Outside a round,
--- so no wave's clear waits on its kill.
+-- A boss as a boss wave brings it: on its stage, with its intro, and with the first boss wave's health for the players
+-- in the server, so the fight tested is the fight played. Outside a round, so no wave's clear waits on its kill, and
+-- nothing else pours in while it is up (RoundService.HoldForBoss).
 local function registerBoss()
 	Conch.register("boss", {
 		permissions = { PERMISSION_DEV },
@@ -488,9 +488,9 @@ end
 local function registerSiege()
 	Conch.register("siege", {
 		permissions = { PERMISSION_DEV },
-		description = "Give yourself this many souls in the Crystal Siege standing and end it now as held: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary.",
+		description = "Give yourself this many crystals in the Crystal Siege standing and end it now as held: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary.",
 		arguments = function()
-			return args.number("souls", "Your souls (12 Wooden, 28 Rare, 50 Epic, 80 Legendary).")
+			return args.number("crystals", "Your crystals (12 Wooden, 28 Rare, 50 Epic, 80 Legendary).")
 		end,
 		callback = function(souls: number)
 			local player = getContextPlayer()
@@ -499,7 +499,7 @@ local function registerSiege()
 				Conch.log("error", "No Crystal Siege is standing (event siege brings one).")
 				return
 			end
-			Conch.log("normal", `Crystal Siege held with {math.floor(souls)} souls.`)
+			Conch.log("normal", `Crystal Siege held with {math.floor(souls)} crystals.`)
 		end,
 	})
 end
@@ -989,17 +989,32 @@ local function registerWin()
 		arguments = function() end,
 		callback = function()
 			if not isRunning() then return end
-			-- With no helipad the run is saved inside ExtractAll.
 			markCaller()
 			if not RestService.ExtractAll() then
 				Conch.log("error", "An extraction is already on.")
 				return
 			end
 
-			-- Nothing pours in or bites while the aircraft comes.
+			-- Nothing pours in or bites while the pods lift off.
 			RoundService.Stop()
 			EnemiesService.ClearAll()
 			Conch.log("normal", "Extracting.")
+		end,
+	})
+end
+
+-- `rest` opens the rest after a boss now, to try the drop pods: nothing left alive, a pod by each player.
+local function registerRest()
+	Conch.register("rest", {
+		permissions = { PERMISSION_DEV },
+		description = "Open the rest after a boss now: a drop pod falls by each player.",
+		arguments = function() end,
+		callback = function()
+			if not isRunning() then return end
+			markCaller()
+			EnemiesService.ClearAll()
+			RoundService.Rest()
+			Conch.log("normal", "Resting.")
 		end,
 	})
 end
@@ -1111,6 +1126,7 @@ CommandsService.OnStart = function()
 	registerWave()
 	registerNextWave()
 	registerWin()
+	registerRest()
 	registerNav()
 end
 

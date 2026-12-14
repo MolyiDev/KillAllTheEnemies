@@ -2,7 +2,7 @@
 -- The locker's one panel at the page's right (PlanCosmetics.md section 4, his mock's): the section's title and how
 -- much of it is owned, its slots centred (each a picture of what it wears, + when empty; the picked one's brackets
 -- closed), ITEMS | COLORS | ADJUST under them where the section has anything to paint or move, then the tab's content
--- (Items, Colors, Adjust, Outfits) and its foot. A look going on in a slot falls into its tile, which flashes and rings;
+-- (Items, Colors, Adjust, Outfits, Titles) and its foot. A look going on in a slot falls into its tile, which flashes and rings;
 -- taken off, it is flicked up and a + stamps in; RANDOM's roll flickers every tile through what is owned.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -25,6 +25,9 @@ local Items = require(script.Parent.Items)
 local Outfits = require(script.Parent.Outfits)
 local Parts = require(script.Parent.Parent.Parts)
 local Sections = require(script.Parent.Sections)
+local Titles = require(script.Parent.Titles)
+local TitlesController = require(script.Parent.Parent.Parent.TitlesController)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local Types = require(script.Parent.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -302,7 +305,7 @@ local function tabRow(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 	})
 end
 
--- How much of the section is owned, or how many outfits are saved. Reads vide sources.
+-- How much of the section is owned (titles too), or how many outfits are saved. Reads vide sources.
 local function countText(state: Types.TEquipmentState, owns: (EquipmentCore.TLook) -> boolean): () -> string
 	return function(): string
 		local section = Sections.Of(state.Section())
@@ -312,6 +315,13 @@ local function countText(state: Types.TEquipmentState, owns: (EquipmentCore.TLoo
 				saved += 1
 			end
 			return `{saved} / {state.OutfitSlots()} SAVED`
+		end
+		if section.Key == "Titles" then
+			local owned = 0
+			for _ in TitlesController.State.Owned() do
+				owned += 1
+			end
+			return `{owned} / {#TitlesCore.TITLES} OWNED`
 		end
 		local places: { [string]: true } = {}
 		for _, slot in section.Slots do
@@ -435,7 +445,8 @@ function Panel.Build(
 				}, {
 					Position = UDim2.fromOffset(Layout.HEADER.X, Layout.PLAIN_RULE_Y),
 					Visible = function()
-						return not hasTabs() and section().Key ~= "Outfits"
+						local key = section().Key
+						return not hasTabs() and key ~= "Outfits" and key ~= "Titles"
 					end,
 					ZIndex = 4,
 				}),
@@ -443,6 +454,7 @@ function Panel.Build(
 				Colors.Build(state, actions),
 				Adjust.Build(state, actions),
 				Outfits.Build(state, actions, height),
+				Titles.Build(state, actions, height),
 			}),
 		}),
 	})

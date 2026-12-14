@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
@@ -151,6 +152,7 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
+	if texture == Sprites.PUFF then houseFire.Sheet(emitter) end
 	emitter.LightInfluence = 0
 	emitter.Rate = 0
 	emitter.Enabled = false
@@ -458,8 +460,6 @@ function crusherFx.NewFlames(mouths: { Attachment }): TFlames
 		flame.Transparency = numbers({ 0, 0, 0.7, 0.2, 1, 1 })
 		flame.LightEmission = 1
 		flame.Brightness = 1.6
-		flame.RotSpeed = NumberRange.new(-90, 90)
-		flame.Rotation = NumberRange.new(0, 90)
 		emitters[index] = flame
 	end
 	return { Emitters = emitters, Rate = -1 }

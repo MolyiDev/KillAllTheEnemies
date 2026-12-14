@@ -13,17 +13,17 @@
 local V = Vector3.new
 
 local KINDS = {
-	Walker = "Basic",
-	Runner = "Fast",
-	Brute = "Heavy",
-	Bomber = "Exploding",
+	Mummy = "Basic",
+	Cat = "Fast",
+	Croc = "Slammer",
+	Statue = "Exploding",
 }
 -- The case's hatches on the stage (tools/lobby/theatre.py's HATCHES, turned into the stage's frame).
 local HATCHES = { V(15, 0, -3), V(-15, 0, -3), V(0, 0, -5.5) }
 -- How far over its floor a body is held out of sight in the ceiling before it drops (feet over the ceiling's plane).
 local FALL = 16.2
 
--- A zombie dropped through hatch `hatch` at `delay`, walking to `goal` at `speed`; once there it goes after the hero
+-- A monster dropped through hatch `hatch` at `delay`, walking to `goal` at `speed`; once there it goes after the hero
 -- `near` studs short of it, unless `isStill` (a line waiting for the charge, facing `face`).
 local function zombie(
 	kind: string,
@@ -80,33 +80,33 @@ return {
 	Fall = FALL,
 	Zombies = {
 		-- The line, from the back hatch, coming at him along the charge's path.
-		zombie("Walker", 3, V(-3, 0, -4.15), 6, 0.1, nil, nil, AT_HERO),
-		zombie("Runner", 3, V(0, 0, -4.23), 8, 0.3, nil, nil, AT_HERO),
-		zombie("Brute", 3, V(3, 0, -4.3), 5, 0.5, nil, nil, AT_HERO),
-		zombie("Walker", 3, V(6, 0, -4.38), 6, 0.7, nil, nil, AT_HERO),
+		zombie("Mummy", 3, V(-3, 0, -4.15), 6, 0.1, nil, nil, AT_HERO),
+		zombie("Cat", 3, V(0, 0, -4.23), 8, 0.3, nil, nil, AT_HERO),
+		zombie("Croc", 3, V(3, 0, -4.3), 5, 0.5, nil, nil, AT_HERO),
+		zombie("Mummy", 3, V(6, 0, -4.38), 6, 0.7, nil, nil, AT_HERO),
 		-- Out of the right hatch once the heap has landed (earlier, the charge's catch and the roar took them), into
 		-- the axe's combo.
-		zombie("Runner", 1, V(9, 0, -6), 10, 4.05),
-		zombie("Walker", 1, V(11, 0, -3), 9, 4.15),
-		zombie("Bomber", 1, V(12, 0, -7.5), 9, 4.25),
-		zombie("Brute", 1, V(10, 0, -1.5), 8, 4.35),
-		zombie("Walker", 1, V(13, 0, -4.5), 9, 4.45),
+		zombie("Cat", 1, V(9, 0, -6), 10, 4.05),
+		zombie("Mummy", 1, V(11, 0, -3), 9, 4.15),
+		zombie("Statue", 1, V(12, 0, -7.5), 9, 4.25),
+		zombie("Croc", 1, V(10, 0, -1.5), 8, 4.35),
+		zombie("Mummy", 1, V(13, 0, -4.5), 9, 4.45),
 		-- Out of the left hatch as the combo ends, waiting 9 studs off the hero inside the ghost axe's rectangle.
-		zombie("Walker", 2, V(-6, 0, -4.5), 8, 5.8, nil, 9),
-		zombie("Runner", 2, V(-8, 0, -1.5), 9, 5.92, nil, 9),
-		zombie("Walker", 2, V(-10, 0, -6), 8, 6.04, nil, 9),
-		zombie("Bomber", 2, V(-7, 0, 0), 8, 6.16, nil, 9),
-		zombie("Brute", 2, V(-11, 0, -3), 7, 6.28, nil, 9),
-		zombie("Walker", 2, V(-12, 0, -0.5), 8, 6.4, nil, 9),
+		zombie("Mummy", 2, V(-6, 0, -4.5), 8, 5.8, nil, 9),
+		zombie("Cat", 2, V(-8, 0, -1.5), 9, 5.92, nil, 9),
+		zombie("Mummy", 2, V(-10, 0, -6), 8, 6.04, nil, 9),
+		zombie("Statue", 2, V(-7, 0, 0), 8, 6.16, nil, 9),
+		zombie("Croc", 2, V(-11, 0, -3), 7, 6.28, nil, 9),
+		zombie("Mummy", 2, V(-12, 0, -0.5), 8, 6.4, nil, 9),
 		-- Round the middle for the giant's landing, once the ghost axe is down, landed and closing before it comes.
 		-- None in front of it: its blast throws what it kills away from it, and a body thrown at the glass from
 		-- there flew through it.
-		zombie("Walker", 3, V(-6, 0, -4.5), 9, 8.2),
-		zombie("Runner", 3, V(4, 0, -6), 11, 8.3),
-		zombie("Brute", 3, V(4.5, 0, -2.5), 8, 8.4),
-		zombie("Walker", 2, V(-5, 0, -2), 9, 8.35),
-		zombie("Walker", 1, V(6.5, 0, -4), 9, 8.45),
-		zombie("Runner", 3, V(-1.5, 0, -7.5), 10, 8.5),
+		zombie("Mummy", 3, V(-6, 0, -4.5), 9, 8.2),
+		zombie("Cat", 3, V(4, 0, -6), 11, 8.3),
+		zombie("Croc", 3, V(4.5, 0, -2.5), 8, 8.4),
+		zombie("Mummy", 2, V(-5, 0, -2), 9, 8.35),
+		zombie("Mummy", 1, V(6.5, 0, -4), 9, 8.45),
+		zombie("Cat", 3, V(-1.5, 0, -7.5), 10, 8.5),
 	},
 	Beats = {
 		{ Move = "Drop", Id = -101, At = 0.5, Height = FALL, Hold = 0.8 },

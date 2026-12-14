@@ -2,12 +2,13 @@
 -- player is in it inside, the booths TRY takes a player to, and its dummies: one per Model under Range.Targets, which
 -- holds only its Stand (the monster on it is the stand-in's rig, drawn by each client), numbered by the number in its
 -- name, which is what lets the network name one with a byte. A dummy is a first-wave monster's stand-in (its health,
--- but a tough one's, sounds and shape), some swaying side to side by the server's clock so both sides have it in the
+-- sounds and shape), a tough one the Stone Colossus's (its shape and sounds, TOUGH_HEALTH), some swaying side to side by the server's clock so both sides have it in the
 -- same place, and down for a moment once killed.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local TData = require(ReplicatedStorage.Types.TData)
 
 export type TDummy = {
 	-- The number in its name: what the server and every client name it by (GatherDummies).
@@ -19,7 +20,9 @@ export type TDummy = {
 	Home: CFrame,
 	SwayStuds: number,
 	SwayPeriod: number,
-	-- (chest height, height, half width) over the feet: the stand-in's (standInAim).
+	-- The monster it stands in for (STAND_IN, or TOUGH_STAND_IN for a tough one), and its shape: (chest height,
+	-- height, half width) over the feet, off that monster's rig (standInAim).
+	Enemy: TData.TEnemy,
 	Aim: vector,
 	-- It strikes at whoever comes up to it (BITERS).
 	IsBiter: boolean,
@@ -42,6 +45,8 @@ local AIM_CHEST_FRACTION = 0.65
 -- The monster a dummy stands in for: a first wave's body takes as many shots here as in a match.
 RangeCore.STAND_IN = DataCore.Enemies.ById[EEnemiesIds.Basic]
 RangeCore.HEALTH = RangeCore.STAND_IN.BaseMaxHealth
+-- The monster a tough dummy stands in for: the waves' miniboss, the one built to take a long time to put down.
+RangeCore.TOUGH_STAND_IN = DataCore.Enemies.ById[EEnemiesIds.StoneColossus]
 -- A tough dummy's health: what the best gun takes about half a minute to empty, so a debuff is seen working on it.
 RangeCore.TOUGH_HEALTH = 30000
 -- A blow worth this many times a body's health bursts it (EnemiesService's OVERKILL_DAMAGE_RATIO).
@@ -137,13 +142,13 @@ local function numberOf(model: Instance): number
 	return tonumber(string.match(model.Name, "%d+")) or 0
 end
 
--- The stand-in's shape over its feet, measured off its rig as a match measures an enemy's (EnemiesCore.AimShape),
+-- A stand-in's shape over its feet, measured off its rig as a match measures an enemy's (EnemiesCore.AimShape),
 -- so a shot is scored against the body drawn; its CollisionSize while the rig is not in the place.
-local function standInAim(): vector
+local function standInAim(enemy: TData.TEnemy): vector
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	local enemies = if models then models:FindFirstChild("Enemies") else nil
-	local rig = if enemies then enemies:FindFirstChild(RangeCore.STAND_IN.ModelName) else nil
-	local size = if rig and rig:IsA("Model") then rig:GetExtentsSize() else RangeCore.STAND_IN.CollisionSize
+	local rig = if enemies then enemies:FindFirstChild(enemy.ModelName) else nil
+	local size = if rig and rig:IsA("Model") then rig:GetExtentsSize() else enemy.CollisionSize
 	return vector.create(size.Y * AIM_CHEST_FRACTION, size.Y, math.max(size.X, size.Z) * 0.5)
 end
 
@@ -155,7 +160,7 @@ function RangeCore.GatherDummies(): { [number]: TDummy }
 	local holder = if range then range:FindFirstChild("Targets") else nil
 	if not holder then return {} end
 
-	local aim = standInAim()
+	local aim, toughAim = standInAim(RangeCore.STAND_IN), standInAim(RangeCore.TOUGH_STAND_IN)
 	local dummies = {}
 	for _, model in holder:GetChildren() do
 		local stand = if model:IsA("Model") then model:FindFirstChild("Stand") else nil
@@ -174,7 +179,8 @@ function RangeCore.GatherDummies(): { [number]: TDummy }
 			Home = home,
 			SwayStuds = if sway then sway.Studs else 0,
 			SwayPeriod = if sway then sway.Period else 1,
-			Aim = aim,
+			Enemy = if isTough then RangeCore.TOUGH_STAND_IN else RangeCore.STAND_IN,
+			Aim = if isTough then toughAim else aim,
 			IsBiter = BITERS[model.Name] == true,
 			MaxHealth = if isTough then RangeCore.TOUGH_HEALTH else RangeCore.HEALTH,
 			IsTough = isTough,

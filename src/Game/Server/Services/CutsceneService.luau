@@ -1,4 +1,4 @@
--- A scene that holds the match: a boss's intro, the aircraft bringing the squad in or taking whoever extracts out. The
+-- A scene that holds the match: a boss's intro, the drop pods bringing the squad down or taking whoever extracts home. The
 -- whole match is stopped at once while it plays (TimeService.SetCutscene: nobody can be hurt), for the real seconds
 -- the client's scene runs, and everybody watching can hold to skip it: once every player here has, it ends at once.
 -- One plays at a time; a new one ends the one before.

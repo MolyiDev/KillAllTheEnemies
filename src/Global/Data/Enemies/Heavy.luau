@@ -4,16 +4,17 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- GDD 11: more health and a slower, readable strike. Not staggered by every hit.
+-- GDD 11: more health and a slower, readable strike. Not staggered by every hit. Off until the Heavy form is built
+-- (PlanEnemies.md 4: each look of a type again at 1.5x): until then it names the Mummy's body and clips.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Heavy,
 	Name = "Heavy Zombie",
-	Enabled = true,
+	Enabled = false,
 	Description = "A wall of muscle that shrugs off bullets and hits like a falling brick.",
-	ModelName = "Brute",
+	ModelName = "Mummy",
 	IndexIcon = EIcons.EnemyHeavy,
 	IndexSilhouette = EIcons.EnemyHeavySilhouette,
-	AnimationSet = "MonsterR6",
+	AnimationSet = "Mummy",
 	Sounds = { Group = "Enemies.Troll", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
 		Skin = Color3.fromRGB(124, 0, 121),

@@ -32,6 +32,7 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local MotionTune = spatulaMotion.Tune
@@ -558,8 +559,8 @@ SpatulaController.OnStart = function()
 	launches.OnFlying = flying
 	spatulaFx.OnLanded = landed
 	-- After the camera's and WeaponController's PreRender: the view and the aim are this frame's.
-	RunService.PreRender:Connect(render)
-	RunService.PreSimulation:Connect(animate)
+	RunService.PreRender:Connect(frameLabel("SpatulaController1", render))
+	RunService.PreSimulation:Connect(frameLabel("SpatulaController2", animate))
 end
 
 return Ignis.Register(SpatulaController)

@@ -14,6 +14,7 @@ local NavService = require(script.Parent.NavService)
 local enemiesUpdate = require(ServerScriptService.Server.Utils.enemiesUpdate)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EnemyPacker = require(ReplicatedStorage.Shared.Packers.EnemyPacker)
@@ -23,9 +24,13 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
+local getPlayerFromCharacterEntity =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEnemies = Network.Server.Enemies
+local ServerNetworkBosses = Network.Server.Bosses
+local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 
 -- The order here is the order enemiesUpdate destructures. Immunity is not in it: a fresh body walks.
 local WalkQuery = EnemyWorld:query(
@@ -50,6 +55,12 @@ local FrozenQuery = EnemyWorld:query(Components.InstanceId, Components.Position,
 	:with(Tags.Enemy)
 	:cached()
 
+-- Bodies that go to graves on their own (a Wrap's), with what each raises.
+local SeekersQuery = EnemyWorld:query(Components.Position, Components.AttackWindup, Components.Data)
+	:with(Tags.Enemy)
+	:without(Tags.Submerged)
+	:cached()
+
 -- Only a character every client knows (it has its InstanceId) and alive can be a target.
 local CharactersQuery = World:query(Components.HumanoidRootPart, Components.Humanoid, Components.InstanceId)
 	:with(Tags.Character, Tags.Alive)
@@ -61,6 +72,21 @@ local TARGET_LEAD_SECONDS = 1 / 6
 -- not seconds, so a shove travels the same distance wherever in a tick it lands.
 local PUSH_SHARE = 0.5
 local PUSH_REST = 0.25
+-- A crowd body's Charge (TEnemyAttack.HoldSeconds): its run ends in a skid this far past the line's end, slowing all the
+-- way; it reaches into a player its half-width plus REACH ahead, or half its line's width plus WIDTH_SLACK to the side; whoever it runs into flies along its way, up and
+-- out of its lane (studs a second); a monster in its lane is shoved RUSH_SHOVE studs out of it, half as far ahead.
+local Rush = table.freeze({
+	SKID_STUDS = 3.5,
+	SKID_SECONDS = 0.45,
+	REACH = 1.5,
+	WIDTH_SLACK = 0.5,
+	KNOCK_ALONG = 46,
+	KNOCK_UP = 30,
+	KNOCK_SIDE = 16,
+	SHOVE = 4,
+})
+-- A wrapper looks this far for a grave to walk to (its Wrap starts once it stands in its Range of one).
+local SEEK_RANGE = 45
 
 local EnemyMovementService = {}
 
@@ -73,6 +99,89 @@ local pushes: { [any]: vector } = {}
 type TLure = { Feet: vector, OnStruck: (crusher: any?) -> () }
 local lures: { [number]: TLure } = {}
 local aggroCounts: { [number]: number } = {}
+-- Crowd bodies leaping (a Pounce, TEnemyAttack.LeaveShare): from where they stood onto their warning's middle, carried
+-- from LeaveAt to LandAt on the enemy clock, straight across while the clip lifts the body.
+type TLeap = { From: vector, To: vector, LeaveAt: number, LandAt: number }
+local leaps: { [any]: TLeap } = {}
+-- Crowd bodies charging: down their line (From, Direction, Length) from RunAt to EndAt at Speed, sliding SKID_STUDS on
+-- to SkidAt, then held facing the run (TTick.Locks) until HoldUntil. Telegraph is their warning: only what it covers is
+-- hit, each player once.
+type TRush = {
+	Telegraph: number,
+	From: vector,
+	Direction: vector,
+	Length: number,
+	Speed: number,
+	RunAt: number,
+	EndAt: number,
+	SkidAt: number,
+	HoldUntil: number,
+	Damage: number,
+	Width: number,
+	Hit: { [any]: boolean },
+}
+local rushes: { [any]: TRush } = {}
+-- Each type's Wrap, for the types that go to graves.
+local SEEKS: { [number]: TData.TEnemyAttack } = {}
+for _, enemyData in DataCore.Enemies.Every do
+	for _, attack in enemyData.Attacks do
+		if attack.Kind == "Wrap" and attack.Raises then SEEKS[enemyData.Id] = attack end
+	end
+end
+-- Bodies held facing their run (TTick.Locks).
+local locks: { [any]: number } = {}
+
+-- How far a body at `from` can run along `direction`, up to `longest`: floor it can step onto all the way, nothing
+-- walled.
+local function runLength(from: vector, direction: vector, longest: number): number
+	local nav = ArenaCore.Nav
+	if not nav then return longest end
+	local step = nav.CellSize * 0.5
+	local y = from.y
+	local length = 0
+	while length + step <= longest do
+		local at = from + direction * (length + step)
+		local cx = math.floor((at.x - nav.OriginX) / nav.CellSize + 0.5)
+		local cz = math.floor((at.z - nav.OriginZ) / nav.CellSize + 0.5)
+		local node = ArenaCore.StepTarget(nav, cx, cz, y)
+		if node == ArenaCore.NO_NODE or buffer.readu8(NavService.Blocked, node) ~= 0 then break end
+		y = ArenaCore.NodeHeight(nav, node)
+		length += step
+	end
+
+	return length
+end
+
+-- Starts crowd body `enemy`'s Charge (its attack `index`) the way it faces: its warning down the line it can run, its
+-- wind-up, then the run (stepRushes).
+local function startRush(enemy: any, index: number, attack: TData.TEnemyAttack)
+	local from, yaw, damage = EnemyWorld:get(enemy, Components.Position, Components.Yaw, Components.Damage)
+	if not from or not yaw then return end
+	local direction = vector.create(math.sin(yaw), 0, math.cos(yaw))
+	local speed = attack.Speed or 30
+	local length = runLength(from, direction, attack.Radius or 20)
+	local runSeconds = length / speed
+	local now = TimeCore.EnemyClock
+	local runAt = now + attack.Delay
+	EnemiesService.SignalAttackStarted(enemy, index)
+	local telegraph = EnemyAttacksService.Telegraph(enemy, attack, from, yaw, attack.Delay + runSeconds, length)
+	rushes[enemy] = {
+		Telegraph = telegraph,
+		From = from,
+		Direction = direction,
+		Length = length,
+		Speed = speed,
+		RunAt = runAt,
+		EndAt = runAt + runSeconds,
+		SkidAt = runAt + runSeconds + Rush.SKID_SECONDS,
+		HoldUntil = runAt + runSeconds + Rush.SKID_SECONDS + (attack.HoldSeconds or 0),
+		Damage = (damage or 0) * attack.DamageScale,
+		Width = attack.Width or 4,
+		Hit = {},
+	}
+	locks[enemy] = yaw
+end
+
 local tick: enemiesUpdate.TTick = {
 	Dt = TimeCore.FIXED_DT,
 	CharacterFeet = {},
@@ -83,6 +192,9 @@ local tick: enemiesUpdate.TTick = {
 	Slows = {},
 	Ways = {},
 	Flees = {},
+	Locks = locks,
+	Goals = {},
+	Floors = {},
 	BarricadeIds = {},
 	BarricadeCenters = {},
 	BarricadeHalves = {},
@@ -96,7 +208,17 @@ local tick: enemiesUpdate.TTick = {
 	OutViews = table.create(EnemiesCore.MAX_ALIVE),
 	OutEveryTick = table.create(EnemiesCore.MAX_ALIVE),
 	OnAttackStarted = function(enemy: any, attackIndex: number, attack: TData.TEnemyAttack, center: vector, _)
-		if EnemyWorld:contains(enemy) then EnemyAttacksService.Start(enemy, attackIndex, attack, center) end
+		if not EnemyWorld:contains(enemy) then return end
+		if attack.Kind == "Charge" then
+			startRush(enemy, attackIndex, attack)
+			return
+		end
+		EnemyAttacksService.Start(enemy, attackIndex, attack, center)
+		local leave = attack.LeaveShare
+		local from = EnemyWorld:get(enemy, Components.Position)
+		if attack.Kind ~= "Pounce" or not leave or not from then return end
+		local now = TimeCore.EnemyClock
+		leaps[enemy] = { From = from, To = center, LeaveAt = now + attack.Delay * leave, LandAt = now + attack.Delay }
 	end,
 	OnSwingLanded = function(enemy: any, targetId: number, damageScale: number)
 		if not EnemyWorld:contains(enemy) then return end
@@ -131,11 +253,12 @@ tick.Carries = carries
 local accumulator = 0
 
 -- Whether a blow may move it at all: a boss stands its ground, and so does a rooted body (Tags.Rooted, the Cursed
--- Totem).
+-- Totem) and an unstoppable one (TEnemy.IsUnstoppable, the Stone Colossus).
 local function isMovable(enemyEntity: any): boolean
-	return EnemyWorld:contains(enemyEntity)
-		and not EnemyWorld:has(enemyEntity, Tags.Boss)
-		and not EnemyWorld:has(enemyEntity, Tags.Rooted)
+	if not EnemyWorld:contains(enemyEntity) then return false end
+	if EnemyWorld:has(enemyEntity, Tags.Boss) or EnemyWorld:has(enemyEntity, Tags.Rooted) then return false end
+	local data = EnemyWorld:get(enemyEntity, Components.Data)
+	return not (data and data.IsUnstoppable)
 end
 
 -- Shoves `enemyEntities` `studs` across the floor along `direction` over the next few ticks, most of it in the first.
@@ -300,6 +423,21 @@ local function applyPushes()
 	end
 end
 
+-- Each leaping body's spot at the end of this tick, carried there (Carry), and let go once it has landed.
+local function stepLeaps()
+	local now = TimeCore.EnemyClock
+	for enemyEntity, leap in leaps do
+		if now < leap.LeaveAt then continue end
+		if now >= leap.LandAt or not EnemyWorld:contains(enemyEntity) then
+			leaps[enemyEntity] = nil
+			EnemyMovementService.Carry(enemyEntity, nil)
+			continue
+		end
+		local share = math.clamp((now + tick.Dt - leap.LeaveAt) / (leap.LandAt - leap.LeaveAt), 0, 1)
+		EnemyMovementService.Carry(enemyEntity, leap.From + (leap.To - leap.From) * share)
+	end
+end
+
 -- This tick's step of every carry, over whatever shove the body had: the Force that lands it on its spot (the update
 -- divides by Mass and caps the speed), its own walk held.
 local function applyCarries()
@@ -317,6 +455,98 @@ local function applyCarries()
 		local step = vector.create(to.x - position.x, 0, to.z - position.z)
 		slows[enemyEntity] = 0
 		EnemyWorld:set(enemyEntity, Components.Force, step * ((if mass > 0 then mass else 1) / tick.Dt))
+	end
+end
+
+-- The bodies in a charging body's lane, gathered by the hash query's callback.
+local shoved: { any } = {}
+local shovedCount = 0
+local oneBody: { any } = {}
+
+local function collectShoved(enemyEntity: any)
+	shovedCount += 1
+	shoved[shovedCount] = enemyEntity
+end
+
+-- What charging body `enemy` at `position` runs into this tick: the players in its warning within its reach, thrown,
+-- and the crowd in its lane, shoved out of it.
+local function hitAlong(enemy: any, rush: TRush, position: vector)
+	local halfExtents = EnemyWorld:get(enemy, Components.HalfExtents)
+	local body = (if halfExtents then math.max(halfExtents.x, halfExtents.z) else 1) + Rush.REACH
+	local reach = math.max(body, rush.Width / 2 + Rush.WIDTH_SLACK)
+	local direction = rush.Direction
+	local side = vector.create(direction.z, 0, -direction.x)
+	for characterEntity, rootPart, humanoid in CharactersQuery do
+		if rush.Hit[characterEntity] then continue end
+		local feet = getCharacterFeet(rootPart, humanoid, 0)
+		local dx, dz = feet.x - position.x, feet.z - position.z
+		if dx * dx + dz * dz > reach * reach or math.abs(feet.y - position.y) > ArenaCore.MAX_STEP + 1 then continue end
+		if not EnemyAttacksService.IsInsideWarning(rush.Telegraph, feet) then continue end
+		rush.Hit[characterEntity] = true
+		CharacterService.Damage(characterEntity, rush.Damage, enemy)
+		local player = getPlayerFromCharacterEntity(characterEntity)
+		if not player then continue end
+		local away = side * (if dx * side.x + dz * side.z >= 0 then 1 else -1)
+		local knock = direction * Rush.KNOCK_ALONG + away * Rush.KNOCK_SIDE + vector.create(0, Rush.KNOCK_UP, 0)
+		ServerNetworkBosses.Knocked.Fire(player, knock :: any)
+	end
+
+	shovedCount = 0
+	EnemiesSpatialHash:QueryRadius(position.x, position.z, reach + 1, collectShoved)
+	for i = 1, shovedCount do
+		local other = shoved[i]
+		shoved[i] = nil
+		if other == enemy then continue end
+		local at = EnemyWorld:get(other, Components.Position)
+		if not at then continue end
+		local dx, dz = at.x - position.x, at.z - position.z
+		local away = side * (if dx * side.x + dz * side.z >= 0 then 1 else -1)
+		oneBody[1] = other
+		EnemyMovementService.Push(oneBody, (away + direction * 0.5) :: any, Rush.SHOVE)
+	end
+	oneBody[1] = nil
+end
+
+-- Each charging body carried to its spot at the end of this tick: down its line, then sliding to a stop, then held.
+local function stepRushes()
+	local now = TimeCore.EnemyClock
+	for enemy, rush in rushes do
+		if now >= rush.HoldUntil or not EnemyWorld:contains(enemy) then
+			rushes[enemy] = nil
+			locks[enemy] = nil
+			if carries[enemy] then EnemyMovementService.Carry(enemy, nil) end
+			continue
+		end
+		if now < rush.RunAt then continue end
+		if now >= rush.SkidAt then
+			if carries[enemy] then EnemyMovementService.Carry(enemy, nil) end
+			continue
+		end
+
+		local after = now + tick.Dt
+		local along: number
+		if after <= rush.EndAt then
+			along = (after - rush.RunAt) * rush.Speed
+		else
+			local s = math.clamp((after - rush.EndAt) / Rush.SKID_SECONDS, 0, 1)
+			along = rush.Length + Rush.SKID_STUDS * (1 - (1 - s) * (1 - s))
+		end
+		EnemyMovementService.Carry(enemy, rush.From + rush.Direction * along)
+		local position = EnemyWorld:get(enemy, Components.Position)
+		if position and now < rush.EndAt then hitAlong(enemy, rush, position) end
+	end
+end
+
+-- Every wrapper's goal this tick: the nearest grave it could raise, unless it is busy.
+local function seekGraves()
+	local goals = tick.Goals :: { [any]: vector }
+	table.clear(goals)
+	if not EnemyAttacksService.HasGraves() then return end
+	for entity, position, windup, enemyData in SeekersQuery do
+		local wrap = SEEKS[enemyData.Id]
+		if not wrap or windup ~= 0 then continue end
+		local grave = EnemyAttacksService.NearestGrave(position, wrap.Raises :: { number }, SEEK_RANGE)
+		if grave then goals[entity] = grave end
 	end
 end
 
@@ -360,7 +590,7 @@ local function streamFrozen()
 		tick.OutPositions[count] = position
 		tick.OutYaws[count] = yaw
 		tick.OutViews[count] = EnemiesCore.ViewSphere(enemyData)
-		tick.OutEveryTick[count] = enemyData.IsBoss == true or enemyData.Boss ~= nil
+		tick.OutEveryTick[count] = enemyData.IsBoss == true or enemyData.Boss ~= nil or enemyData.Treasure ~= nil
 	end
 
 	stream(count)
@@ -409,6 +639,13 @@ EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	slowedUntil[entity] = nil
 	slowShares[entity] = nil
 	carries[entity] = nil
+	leaps[entity] = nil
+	rushes[entity] = nil
+	locks[entity] = nil
+	local goals = tick.Goals :: { [any]: vector }
+	goals[entity] = nil
+	local floors = tick.Floors :: { [any]: number }
+	floors[entity] = nil
 	local ways = tick.Ways :: { [any]: number }
 	ways[entity] = nil
 end)
@@ -431,6 +668,9 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	gatherTargets()
 	applyPushes()
+	if next(leaps) ~= nil then stepLeaps() end
+	if next(rushes) ~= nil then stepRushes() end
+	if next(SEEKS) ~= nil then seekGraves() end
 	if next(carries) ~= nil then applyCarries() end
 	if next(slowedUntil) ~= nil then expireSlows() end
 	table.clear(aggroCounts)

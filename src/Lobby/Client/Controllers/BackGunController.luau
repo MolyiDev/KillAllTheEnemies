@@ -28,6 +28,7 @@ local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
 
@@ -400,9 +401,9 @@ local function refresh(wearer: TWearer, isMoved: boolean)
 end
 
 BackGunController.OnStart = function()
-	RunService.PreRender:Connect(frame)
-	RunService.PreRender:Connect(lightBooks)
-	RunService.PreRender:Connect(playBoxes)
+	RunService.PreRender:Connect(frameLabel("BackGunController1", frame))
+	RunService.PreRender:Connect(frameLabel("BackGunController2", lightBooks))
+	RunService.PreRender:Connect(frameLabel("BackGunController3", playBoxes))
 end
 
 BackGunController.OnCharacterAdded = function(character: TCharacter.TCharacter)

@@ -4,30 +4,40 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- GDD 11, required: an ordinary zombie with a charged area attack. It plants, shows its circle, and slams.
+-- GDD 11, required: a crocodile brute with a charged area attack. It plants, shows its circle, and slams.
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.Slammer,
-	Name = "AoE Zombie",
+	Name = "Croc Brute",
 	Enabled = true,
-	Description = "Raises both fists high and pounds the ground, shaking everything around it.",
-	ModelName = "Abomination",
+	Description = "A crocodile with fists bound in gold. It raises both high and pounds the ground around it.",
+	ModelName = "MummyCroc",
 	IndexIcon = EIcons.EnemySlammer,
 	IndexSilhouette = EIcons.EnemySlammerSilhouette,
-	AnimationSet = "MonsterR6",
+	AnimationSet = "MummyCroc",
 	Sounds = { Group = "Enemies.Troll", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
-		Skin = Color3.fromRGB(110, 140, 90),
-		Top = Color3.fromRGB(66, 65, 64),
-		Legs = Color3.fromRGB(40, 47, 54),
+		Skin = Color3.fromRGB(38, 102, 84),
+		Top = Color3.fromRGB(52, 130, 98),
+		Legs = Color3.fromRGB(220, 198, 156),
 	},
-	CollisionSize = Vector3.new(2.6, 6, 2),
+	CollisionSize = Vector3.new(2.6, 6.3, 2),
 	Mass = 2,
 	BaseMaxHealth = 99,
 	BaseDamage = 18,
 	BaseMovementSpeed = 10,
 	Attacks = {
-		{ Kind = "Slam", Range = 9, Delay = 1.4, Cooldown = 3, DamageScale = 1, Radius = 8, AnimationName = "Slam" },
+		{
+			Kind = "Slam",
+			Range = 9,
+			Delay = 1.4,
+			Cooldown = 3,
+			DamageScale = 1,
+			Radius = 8,
+			AnimationName = "Slam",
+			ClipImpact = 1,
+		},
 	},
+	RiseSeconds = 1.8,
 	IntroRound = 6,
 	SpawnWeight = 2,
 	GoldDrop = 8,

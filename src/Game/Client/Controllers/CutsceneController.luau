@@ -1,8 +1,8 @@
 -- The skip vote under every scene that holds the match (CutsceneService): a boss's intro, the aircraft bringing the
--- squad in or taking whoever extracts out. HOLD TO SKIP sits at the bottom right while one plays: held (the player's
--- SKIP SCENE keys, Space and a pad's X by default, or the plate itself under a finger or the mouse) it fills, ticking up, and once full the vote goes to the server and
--- the plate shows how many of the squad have held. Once everybody has, the server skips the scene: OnSkipped tells the
--- scene playing to cut to its end.
+-- squad in or taking whoever extracts out. HOLD TO SKIP rides the right of the scene's bottom bar while one plays: held
+-- (the player's SKIP SCENE keys, Space and a pad's X by default, or the plate itself under a finger or the mouse) it
+-- fills, ticking up, and once full the vote goes to the server and the plate shows how many of the squad have held.
+-- Once everybody has, the server skips the scene: OnSkipped tells the scene playing to cut to its end.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,6 +24,7 @@ local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
@@ -40,13 +41,13 @@ local ACTION = "CutsceneSkip"
 local SKIP_KEY = KeybindsController.Key(EKeybinds.SkipScene, EKeybindsPlatform.PC)
 local SKIP_PAD_KEY = KeybindsController.Key(EKeybinds.SkipScene, EKeybindsPlatform.Gamepad)
 
--- Px at 1080, from the screen's bottom right.
+-- Px at 1080, from the screen's right edge.
 local Layout = table.freeze({
 	EDGE = 28,
+	-- A phone's: the plate is laid on the whole screen, as the bars are, so this keeps it off a rounded corner.
+	TOUCH_EDGE = 64,
 	-- How far past the plate its brackets and glow reach: parked off screen by this too, or they peek in at the edge.
 	OVERHANG = 32,
-	-- Over a phone's jump button.
-	TOUCH_LIFT = 250,
 	SIZE = Vector2.new(318, 66),
 	KEY = 38,
 	KEY_X = 16,
@@ -97,14 +98,20 @@ local votes = source(0)
 local needed = source(0)
 local votedAt = source(-math.huge)
 local now = source(0)
+-- The scene's bottom bar as drawn, a share of the screen's height.
+local barShare = source(function(): number
+	return 0
+end)
 
 local heldAt: number? = nil
 local fillValue = 0
 local ticks = 0
 local isUp = false
 
--- A scene is up on this client: the plate comes in and a hold can start.
-function CutsceneController.Begin()
+-- A scene is up on this client: the plate comes in on its bottom bar (`bar`, its height as drawn: a share of the
+-- screen's) and a hold can start.
+function CutsceneController.Begin(bar: () -> number)
+	barShare(bar)
 	if isUp then return end
 	isUp = true
 	heldAt = nil
@@ -200,9 +207,10 @@ local function plate()
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
 				local w = width()
-				local lift = if Pad.IsTouch() then Layout.TOUCH_LIFT else 0
-				local away = math.round((1 - present()) * (w + Layout.EDGE + Layout.OVERHANG))
-				return UDim2.new(1, -Layout.EDGE - w / 2 + away, 1, -Layout.EDGE - lift - Layout.SIZE.Y / 2)
+				local edge = if Pad.IsTouch() then Layout.TOUCH_EDGE else Layout.EDGE
+				local away = math.round((1 - present()) * (w + edge + Layout.OVERHANG))
+				local bar = barShare()
+				return UDim2.new(1, -edge - w / 2 + away, 1 - bar() / 2, 0)
 			end,
 			Size = function()
 				return UDim2.fromOffset(width(), Layout.SIZE.Y)
@@ -373,9 +381,9 @@ local function plate()
 	return create("ScreenGui")({
 		Name = "CutsceneSkip",
 		ResetOnSpawn = false,
-		-- Over the scenes' letterboxes.
+		-- Over the scenes' letterboxes, in their space: the whole screen.
 		DisplayOrder = 60,
-		ScreenInsets = Enum.ScreenInsets.CoreUISafeInsets,
+		ScreenInsets = Enum.ScreenInsets.None,
 		-- Off until the plate starts in (it waits out the scene's first beat), and again once it is out; OutBack(0) leaves
 		-- float dust over 0.
 		Enabled = function()
@@ -418,7 +426,7 @@ CutsceneController.OnStart = function()
 	KeybindsCore.OnChanged:Connect(function(action: string)
 		if action == EKeybinds.SkipScene then bindSkip() end
 	end)
-	RunService.PreRender:Connect(step)
+	RunService.PreRender:Connect(frameLabel("CutsceneController", step))
 end
 
 return Ignis.Register(CutsceneController)

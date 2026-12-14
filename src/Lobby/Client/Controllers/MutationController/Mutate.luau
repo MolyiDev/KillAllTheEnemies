@@ -233,11 +233,11 @@ end
 function Mutate.Blocker(state: Types.TLabState): string?
 	local picks = state.Picks()
 	if Brew.IsBusy(state) then return "BREWING..." end
-	if #picks < 2 then return if #picks == 0 then "PICK 2 SOULS" else "PICK 1 MORE SOUL" end
+	if #picks < 2 then return if #picks == 0 then "PICK 2 SHARDS" else "PICK 1 MORE SHARD" end
 	local energy = state.Energy()
 	for _, enemyId in picks do
 		local enemy, kind = Parts.Energy(enemyId)
-		if (energy[enemyId] or 0) < kind.Cost then return `NOT ENOUGH {Parts.SoulsWord(enemy)}` end
+		if (energy[enemyId] or 0) < kind.Cost then return `NOT ENOUGH {Parts.ShardsWord(enemy)}` end
 	end
 	if state.BrewsLeft() <= 0 then return "NO BREWS LEFT TODAY" end
 	return nil
@@ -424,8 +424,8 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 				end,
 				Text = function()
 					local enemyId = pick()
-					if not enemyId then return "PICK A SOUL" end
-					return Parts.SoulsWord(DataCore.Enemies.ById[enemyId])
+					if not enemyId then return "PICK A SHARD" end
+					return Parts.ShardsWord(DataCore.Enemies.ById[enemyId])
 				end,
 				ZIndex = 5,
 			}),
@@ -605,7 +605,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		if shownPotion then return string.upper(DataCore.Potions.ById[shownPotion.Recipe].Name) end
 		local made = recipe()
 		if made then return if state.Found()[made.Id] then string.upper(made.Name) else "UNKNOWN POTION" end
-		return if #state.Picks() == 0 then "MIX TWO SOULS" else "PICK ONE MORE"
+		return if #state.Picks() == 0 then "MIX TWO SHARDS" else "PICK ONE MORE"
 	end)
 	local lines = derive(function(): { string }
 		if brewing() then return {} end
@@ -623,7 +623,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 			end
 			return described
 		end
-		return { "Each soul adds its own power", "Rarer potions add up to 3x" }
+		return { "Each shard adds its own power", "Rarer potions add up to 3x" }
 	end)
 	local isNew = derive(function(): boolean
 		if brewing() then return false end
@@ -1348,7 +1348,7 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			Tray.Info(state, soulsShown),
 			Layout.HEADER_Y,
 			function()
-				return if soulsShown() > 0.5 then EIcons.Soul else EIcons.PotionBottle
+				return if soulsShown() > 0.5 then EIcons.Shard else EIcons.PotionBottle
 			end,
 			nil,
 			{

@@ -13,6 +13,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 type TListener = (isDown: boolean, input: InputObject) -> ()
 -- A held key: the actions its press began, so its release ends exactly those (its binding may have changed meanwhile),
@@ -123,13 +124,13 @@ KeybindsController.OnStart = function()
 		local value = KeybindsCore.InputValue(input)
 		if press(value, input) then table.insert(notches, value) end
 	end)
-	RunService.Heartbeat:Connect(function()
+	RunService.Heartbeat:Connect(frameLabel("KeybindsController", function()
 		if #notches == 0 then return end
 		for _, value in notches do
 			release(value)
 		end
 		table.clear(notches)
-	end)
+	end))
 	UserInputService.WindowFocusReleased:Connect(releaseAll)
 
 	KeybindsCore.OnChanged:Connect(function(action: string, platform: number)

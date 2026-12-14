@@ -163,6 +163,9 @@ local Tune = table.freeze({
 	HOTBAR_RUMBLE_SECONDS = 0.04,
 	-- SKIP WAVE's cooldown fill moves in this many steps, about one a pixel across the button.
 	SKIP_FILL_STEPS = 300,
+	-- The most time one HUD update takes in: it runs at the UI's rate (8 a second at the slowest), and a hitch past
+	-- this is not caught up.
+	MAX_UPDATE_STEP = 0.25,
 	-- RETURN TO LOBBY: held this long it sends the player off, with a tick at each of LEAVE_TICKS steps on the way; let
 	-- go early it drains in LEAVE_DRAIN and says HOLD TO LEAVE for LEAVE_HINT (a tap does nothing else, so a stray one
 	-- never ends a run); once sent it reads LEAVING for LEAVE_WAIT and can be held again after that (a return that
@@ -312,6 +315,7 @@ local state: Types.THudState = {
 		Watched = source(""),
 		WatchedHealth = source(0),
 		WatchedMax = source(0),
+		Mates = source(0),
 	},
 	Downed = source(table.freeze({}) :: { Player }),
 	Head = source(nil :: BasePart?),
@@ -338,6 +342,7 @@ local state: Types.THudState = {
 		Kind = source(""),
 		Name = source(""),
 		Count = source(0),
+		Second = source(0),
 		At = source(-math.huge),
 		LeftAt = source(-math.huge),
 		FromBar = source(false),
@@ -650,7 +655,7 @@ local eventBarAt = -math.huge
 local eventBanner = ""
 -- Display names by UserId for the boss bar's damage share, looked up once each.
 local namesById: { [number]: string } = {}
--- The frame's dt for updateFrame, so the per-frame batch passes a function that captures nothing.
+-- The time since updateFrame last ran, so the per-frame batch passes a function that captures nothing.
 local frameDt = 0
 
 local function fade(since: number, seconds: number, now: number): number
@@ -715,11 +720,8 @@ local function updateRound(now: number, gameNow: number)
 		then RoundCore.PREPARE_SECONDS - (MatchController.PrepareEndsAt - gameNow)
 		else skipCooldownSeconds - (MatchController.SkipOpensAt - gameNow)
 	local cooldown = math.clamp(waited / skipCooldownSeconds, 0, 1)
-	state.SkipProgress(
-		if (phase ~= "Preparing" and phase ~= "Fighting") or isBossHeld
-			then 0
-			else math.round(cooldown * Tune.SKIP_FILL_STEPS) / Tune.SKIP_FILL_STEPS
-	)
+	local isSkipShut = (phase ~= "Preparing" and phase ~= "Fighting") or isBossHeld
+	state.SkipProgress(if isSkipShut then 0 else math.round(cooldown * Tune.SKIP_FILL_STEPS) / Tune.SKIP_FILL_STEPS)
 	state.IsAutoSkip(ProfileController.IsAutoSkip)
 
 	-- Resting, the square counts the rest down (RestController ticks its own last seconds).
@@ -1523,6 +1525,8 @@ local function updateDown(now: number)
 		if down.WatchedHealth() ~= health then down.WatchedHealth(health) end
 		if down.WatchedMax() ~= max then down.WatchedMax(max) end
 	end
+	local mates = if isDown then DownedController.MateCount() else 0
+	if down.Mates() ~= mates then down.Mates(mates) end
 	if isDown or now - stoodAt < Tune.DOWN_CLOCK_AFTER then down.Clock(now) end
 
 	local count = 0
@@ -1667,8 +1671,12 @@ local function update(dt: number)
 	state.Scale(Theme.HudScale(viewport.Y))
 	updateTopbarRoom()
 	if #toasts.Queue > 0 then toasts.Next(now) end
+	-- Each group under its own MicroProfiler label (performance/phone).
+	debug.profilebegin("Hud.round")
 	updateRound(now, gameNow)
 	updateBoss(now, dt)
+	debug.profileend()
+	debug.profilebegin("Hud.events")
 	updateHunt(now)
 	local isMeteorBeating = updateMeteor(now)
 	local isDrillJammed = syncDrill(now, dt)
@@ -1676,17 +1684,30 @@ local function update(dt: number)
 	EventPanels.Potato.Sync(state, EventsController.Potato.Bar, now, false, stamp, stir)
 	EventPanels.Siege.Sync(state, EventsController.Siege.Bar, now, dt, false, stamp, stir)
 	local isBoulderHunting = EventPanels.Boulder.Sync(state, EventsController.Boulder.Bar, now, false, stamp, stir)
+	debug.profileend()
+	debug.profilebegin("Hud.wallet")
 	updateWallet(now, dt)
+	debug.profileend()
+	debug.profilebegin("Hud.health")
 	updateVital(now)
 	updateHealth(now, dt)
+	debug.profileend()
+	debug.profilebegin("Hud.gun")
 	updateGun(now, updateWeapon(now))
 	if chargeFlight then chargeFlight.Step(now) end
+	debug.profileend()
+	debug.profilebegin("Hud.abilities")
 	updateAbilities(now, gameNow)
+	debug.profileend()
+	debug.profilebegin("Hud.squad")
 	updateSquad(now, dt)
+	debug.profileend()
+	debug.profilebegin("Hud.rest")
 	updateLeave(now, dt)
 	updateResults(now)
 	updateQuest(dt)
 	updateDown(now)
+	debug.profileend()
 	-- A prompted item breathes for as long as it asks, a full ultimate for as long as it waits, a paused rest's number
 	-- for as long as it is held, and a meteor crystal's beat for as long as one stands.
 	local isRestPaused = state.Phase() == "Resting" and state.IsRestPaused()
@@ -1716,8 +1737,13 @@ local function rebuildSquad()
 	state.Squad(table.freeze(list))
 end
 
+-- At the UI's rate (UiClock.HasStepped), with the time between its steps: every source the update writes lays out
+-- its ScreenGui again, and the Gold slab's light, the boss bar and the event panels were written every frame of a
+-- fight (performance/phone, round 13). Nothing it draws follows the world.
 local function updateFrame()
+	if not UiClock.HasStepped() then return end
 	update(frameDt)
+	frameDt = 0
 end
 
 -- Opens the purchase prompt for `productId`. Opened from the results, the server is told for as long as it is up: the
@@ -1880,7 +1906,7 @@ local function onSelect()
 	end
 
 	local prompted = if state.IsNukePrompted() then "NukeAll" elseif state.IsHealPrompted() then "HealAll" else nil
-	local item = if prompted then GamepadController.FirstIn("HudLive", { prompted })() else nil
+	local item = if prompted then GamepadController.FirstIn("HudItems", { prompted })() else nil
 	if item and not isCursorUp() then
 		_, isCursorUp = GamepadController.PushCursor(item)
 		return
@@ -1911,7 +1937,7 @@ end
 -- Puts the banner up: `name` used the item `kind` ("Nuke" or "Heal") or came in ("Joined"), or a treasure body's
 -- moment ("GoldOn", "GemDown", ...: `name` is the body's); `count` is the bodies a nuke kills or the loot paid. It lands
 -- `after` seconds from now (none: at once).
-local function announce(kind: string, name: string, count: number, after: number?)
+local function announce(kind: string, name: string, count: number, after: number?, second: number?)
 	local now = UiClock.Now()
 	local at = now + (after or 0)
 	stir(at + Announce.SECONDS)
@@ -1919,6 +1945,7 @@ local function announce(kind: string, name: string, count: number, after: number
 		state.Announce.Kind(kind)
 		state.Announce.Name(name)
 		state.Announce.Count(count)
+		state.Announce.Second(second or 0)
 		state.Announce.At(at)
 		state.Announce.LeftAt(-math.huge)
 		state.Announce.FromBar(false)
@@ -2013,8 +2040,8 @@ EventsController.Totem.OnEnded:Connect(function(outcome: number, paid: number)
 end)
 
 -- The treasure hunt: its panel lands (it is its own announcement) and stays; over, it stamps how it went and leaves,
--- and the closing banner lands in its place (this player's Gold from its chests counted up, or nothing for a player who
--- dug none). A run ending takes it away at once.
+-- and the closing banner lands in its place (this player's Gold and Gems from its chests counted up, or nothing for a
+-- player who dug none). A run ending takes it away at once.
 EventsController.Hunt.OnStarted:Connect(function()
 	local now = UiClock.Now()
 	local hunt = EventsController.Hunt.Bar
@@ -2035,7 +2062,7 @@ EventsController.Hunt.OnStarted:Connect(function()
 	end)
 end)
 
-EventsController.Hunt.OnEnded:Connect(function(outcome: number, gold: number)
+EventsController.Hunt.OnEnded:Connect(function(outcome: number, gold: number, gems: number)
 	local now = UiClock.Now()
 	local panel = state.Hunt
 	local isGone = outcome == EventsController.Hunt.EOutcome.Gone
@@ -2046,16 +2073,16 @@ EventsController.Hunt.OnEnded:Connect(function(outcome: number, gold: number)
 		state.Now(now)
 	end)
 	if isGone then return end
-	local kind = if gold > 0
+	local kind = if gold + gems > 0
 		then "HuntDone"
 		elseif outcome == EventsController.Hunt.EOutcome.AllFound then "HuntNone"
 		else "HuntGone"
-	announce(kind, "TREASURE HUNT", gold, EventPanels.Hunt.LEAVE_SECONDS)
+	announce(kind, "TREASURE HUNT", gold, EventPanels.Hunt.LEAVE_SECONDS, gems)
 end)
 
 -- The meteor shower: its panel lands (it is its own announcement) and stays; over, it stamps how it went and leaves,
--- and the closing banner lands in its place (this player's Gold from its crystals counted up, or nothing for a player
--- who mined none). A run ending takes it away at once.
+-- and the closing banner lands in its place (this player's Gold and Gems from its crystals counted up, or nothing for
+-- a player who mined none). A run ending takes it away at once.
 EventsController.Meteor.OnStarted:Connect(function()
 	local now = UiClock.Now()
 	local shower = EventsController.Meteor.Bar
@@ -2087,7 +2114,7 @@ EventsController.Meteor.OnStarted:Connect(function()
 	end)
 end)
 
-EventsController.Meteor.OnEnded:Connect(function(outcome: number, gold: number)
+EventsController.Meteor.OnEnded:Connect(function(outcome: number, gold: number, gems: number)
 	local now = UiClock.Now()
 	local panel = state.Meteor
 	local isGone = outcome == EventsController.Meteor.EOutcome.Gone
@@ -2100,11 +2127,12 @@ EventsController.Meteor.OnEnded:Connect(function(outcome: number, gold: number)
 		state.Now(now)
 	end)
 	if isGone then return end
-	announce(if gold > 0 then "MeteorDone" else "MeteorNone", "METEOR SHOWER", gold, EventPanels.Meteor.LEAVE_SECONDS)
+	local kind = if gold + gems > 0 then "MeteorDone" else "MeteorNone"
+	announce(kind, "METEOR SHOWER", gold, EventPanels.Meteor.LEAVE_SECONDS, gems)
 end)
 
 -- The Gem Drill: its panel lands as it falls (it is its own announcement) and stays; over, it stamps how it went and
--- leaves, and the closing banner lands in its place (this player's Gems from its veins counted up). A run ending takes
+-- leaves, and the closing banner lands in its place (this player's Gold and Gems from its veins counted up). A run ending takes
 -- it away at once.
 EventsController.Drill.OnStarted:Connect(function()
 	local now = UiClock.Now()
@@ -2131,7 +2159,7 @@ EventsController.Drill.OnStarted:Connect(function()
 	end)
 end)
 
-EventsController.Drill.OnEnded:Connect(function(outcome: number, _, gems: number)
+EventsController.Drill.OnEnded:Connect(function(outcome: number, gold: number, gems: number)
 	local now = UiClock.Now()
 	local panel = state.Drill
 	local EOutcome = EventsController.Drill.EOutcome
@@ -2153,13 +2181,14 @@ EventsController.Drill.OnEnded:Connect(function(outcome: number, _, gems: number
 	local kind = if outcome == EOutcome.Done
 		then "DrillDone"
 		elseif outcome == EOutcome.Recalled then "DrillGone"
-		elseif gems > 0 then "DrillBroken"
+		elseif gold + gems > 0 then "DrillBroken"
 		else "DrillNone"
-	announce(kind, "GEM DRILL", gems, EventPanels.Drill.LEAVE_SECONDS)
+	announce(kind, "GEM DRILL", gold, EventPanels.Drill.LEAVE_SECONDS, gems)
 end)
 
 -- The Boulder Run: its panel lands as it starts heaving up (it is its own announcement) and stays; over, it stamps how
--- it went and leaves, and the closing banner lands in its place (this player's Gems from its burst counted up). A run
+-- it went and leaves, and the closing banner lands in its place (this player's Gold and Gems from its burst counted
+-- up). A run
 -- ending takes it away at once.
 EventsController.Boulder.OnStarted:Connect(function()
 	local now = UiClock.Now()
@@ -2181,7 +2210,7 @@ EventsController.Boulder.OnStarted:Connect(function()
 	end)
 end)
 
-EventsController.Boulder.OnEnded:Connect(function(outcome: number, _, gems: number)
+EventsController.Boulder.OnEnded:Connect(function(outcome: number, gold: number, gems: number)
 	local now = UiClock.Now()
 	local panel = state.Boulder
 	local EOutcome = EventsController.Boulder.EOutcome
@@ -2196,12 +2225,12 @@ EventsController.Boulder.OnEnded:Connect(function(outcome: number, _, gems: numb
 	end)
 	if isGone then return end
 	local kind = if outcome == EOutcome.Burst then "BoulderBurst" else "BoulderCrumbled"
-	announce(kind, "BOULDER RUN", gems, EventPanels.Boulder.LEAVE_SECONDS)
+	announce(kind, "BOULDER RUN", gold, EventPanels.Boulder.LEAVE_SECONDS, gems)
 end)
 
 -- The Hot Potato: its panel lands as the bomb is let go (it is its own announcement) and stays; over, it stamps how it
--- went and leaves, and the closing banner lands in its place (its holder's SACRIFICE with their Gems counted up, the
--- blast's kills for the rest). A run ending takes it away at once.
+-- went and leaves, and the closing banner lands in its place (its holder's SACRIFICE with their Gold and Gems counted
+-- up, the blast's kills and Gold for the rest). A run ending takes it away at once.
 EventsController.Potato.OnStarted:Connect(function()
 	local now = UiClock.Now()
 	local seen = EventsController.Potato.Bar
@@ -2244,12 +2273,17 @@ EventsController.Potato.OnEnded:Connect(function(outcome: number)
 		elseif isSacrifice then "PotatoSacrifice"
 		elseif outcome == EOutcome.Spared then "PotatoSpared"
 		else "PotatoBoom"
-	local count = if outcome == EOutcome.Defused then 0 elseif isSacrifice then seen.OwnGems else seen.Kills
-	announce(kind, "HOT POTATO", count, EventPanels.Potato.LEAVE_SECONDS)
+	local count, second = 0, 0
+	if isSacrifice then
+		count, second = seen.OwnGold, seen.OwnGems
+	elseif outcome ~= EOutcome.Defused then
+		count, second = seen.Kills, seen.OwnGold
+	end
+	announce(kind, "HOT POTATO", count, EventPanels.Potato.LEAVE_SECONDS, second)
 end)
 
 -- The Crusher: its panel lands as it falls (it is its own announcement) and stays; over, it stamps how it went and
--- leaves, and the closing banner lands in its place (this player's Gold from its slams counted up). A run ending
+-- leaves, and the closing banner lands in its place (this player's Gold and Gems from its slams counted up). A run ending
 -- takes it away at once.
 EventsController.Crusher.OnStarted:Connect(function()
 	local now = UiClock.Now()
@@ -2261,21 +2295,22 @@ EventsController.Crusher.OnStarted:Connect(function()
 	end)
 end)
 
-EventsController.Crusher.OnEnded:Connect(function(outcome: number, gold: number)
+EventsController.Crusher.OnEnded:Connect(function(outcome: number, gold: number, gems: number)
 	local now = UiClock.Now()
 	stir(now + EventPanels.Crusher.LEAVE_SECONDS)
 	local kind, count
 	vide.batch(function()
 		-- Its last slam's pay comes in the same frame as its end: shown before the panel stamps how it went.
 		EventPanels.Crusher.Sync(state, EventsController.Crusher.Bar, now, true, stamp)
-		kind, count = EventPanels.Crusher.Ended(state, outcome, gold, now)
+		kind, count = EventPanels.Crusher.Ended(state, outcome, gold, gems, now)
 		state.Now(now)
 	end)
-	if kind then announce(kind, "CRUSHER", count, EventPanels.Crusher.LEAVE_SECONDS) end
+	if kind then announce(kind, "CRUSHER", count, EventPanels.Crusher.LEAVE_SECONDS, gems) end
 end)
 
 -- The Crystal Siege: its panel lands as it falls (it is its own announcement) and stays; over, it stamps how it went
--- and leaves, and the closing banner lands in its place (this player's Gold from their prize counted up). A run ending
+-- and leaves, and the closing banner lands in its place (this player's Gold and Gems from their prize counted up). A
+-- run ending
 -- takes it away at once.
 EventsController.Siege.OnStarted:Connect(function()
 	local now = UiClock.Now()
@@ -2286,7 +2321,7 @@ EventsController.Siege.OnStarted:Connect(function()
 	end)
 end)
 
-EventsController.Siege.OnEnded:Connect(function(outcome: number, _, gold: number)
+EventsController.Siege.OnEnded:Connect(function(outcome: number, _, gold: number, gems: number)
 	local now = UiClock.Now()
 	stir(now + EventPanels.Siege.LEAVE_SECONDS)
 	local kind, count
@@ -2295,7 +2330,7 @@ EventsController.Siege.OnEnded:Connect(function(outcome: number, _, gold: number
 		kind, count = EventPanels.Siege.Ended(state, outcome, gold, now)
 		state.Now(now)
 	end)
-	if kind then announce(kind, "CRYSTAL SIEGE", count, EventPanels.Siege.LEAVE_SECONDS) end
+	if kind then announce(kind, "CRYSTAL SIEGE", count, EventPanels.Siege.LEAVE_SECONDS, gems) end
 end)
 
 MatchController.OnHealedAll:Connect(function(buyer: Player)
@@ -2377,13 +2412,11 @@ HudController.OnSelfCharacterRemoving = function()
 	heldGun = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
--- One of the HUD's ScreenGuis, drawn while `isUp` says (isHudUp unless given). Any write in a ScreenGui lays out every visible element in it again
--- (performance/runui-2026-11-09), and the items' breathing and the wave's countdown write every frame of a prompt or a
--- countdown: kept in their own root, they relay ~120 elements instead of the whole HUD's ~340
--- (performance/optimization-2026-11-26). DisplayOrder paints the calm pieces, then the live ones (ZIndex 1 among
--- themselves but a prompted item's 3, Down over the wave), then the flights, banners and screens over everything. The
--- wave and the items now paint over the calm pieces instead of under them; they do not overlap them (rur diffs of
--- Hud.story, 62 of 62 identical).
+-- One of the HUD's ScreenGuis, drawn while `isUp` says (isHudUp unless given). Any write in a ScreenGui lays out every
+-- visible element in it again (performance/runui-2026-11-09), so the HUD is split by how often each piece is written
+-- (OnStart). DisplayOrder paints the calm pieces, then the live ones (ZIndex 1 among themselves but a prompted item's
+-- 3, Down over the wave), then the flights, banners and screens over everything. The wave and the items now paint over
+-- the calm pieces instead of under them; they do not overlap them (rur diffs of Hud.story, 62 of 62 identical).
 local function hudRoot(
 	name: string,
 	displayOrder: number,
@@ -2488,7 +2521,7 @@ HudController.OnStart = function()
 			)
 		end, clearOfSquare)
 		local upgrades = Upgrades.Build(state, actions)
-		local abilitySlots, flight = Shop.Abilities(state, actions)
+		local abilitySlots, ultimateSlot, flight = Shop.Abilities(state, actions)
 		chargeFlight = flight
 		local hotbar = Hotbar.Build(state)
 		local goldCounter = Gold.Build(state)
@@ -2527,14 +2560,13 @@ HudController.OnStart = function()
 		local results = Results.Build(state, actions)
 		local questToast = QuestToast.Build(state)
 
-		-- The Gold counter moves every frame Gold pours in, so it is live too, stepping aside with the lower pieces.
+		-- The live pieces, each in a root of its own, since a write lays out its whole root again (~4 us an element on a
+		-- PC) and each animates on its own condition: the wave's countdown and boss bar and the event panels, the
+		-- items' breathing while prompted, the ultimate while it is ready or its charge bar pulses, the Gold
+		-- counter while Gold pours in. In one root, any of them laid out all ~230 (performance/ingame-2026-12-12).
 		local live = hudRoot("HudLive", Tune.DISPLAY_ORDERS.Live, {
 			-- The shower's panel beats while a crystal stands; the drill's fills as it digs.
-			stepsAside(
-				"Fight",
-				{ wave, items, meteorPanel, drillPanel, potatoPanel, crusherPanel, boulderPanel, siegePanel }
-			),
-			Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { goldCounter }),
+			stepsAside("Fight", { wave, meteorPanel, drillPanel, potatoPanel, crusherPanel, boulderPanel, siegePanel }),
 			down,
 		})
 		liveGui = live
@@ -2542,14 +2574,19 @@ HudController.OnStart = function()
 		-- A list: mount keeps only the first value a component returns.
 		return {
 			hudRoot("Hud", Tune.DISPLAY_ORDERS.Base, {
-				Components.FadeGroup(
-					"Lower",
-					lowerShown,
-					{ Size = UDim2.fromScale(1, 1) },
-					{ upgrades, abilitySlots, hotbar }
-				),
+				Components.FadeGroup("Lower", lowerShown, { Size = UDim2.fromScale(1, 1) }, { upgrades, hotbar }),
 			}),
 			live,
+			hudRoot("HudItems", Tune.DISPLAY_ORDERS.Live, { stepsAside("Fight", { items }) }),
+			hudRoot("HudAbilities", Tune.DISPLAY_ORDERS.Live, {
+				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { abilitySlots }),
+			}),
+			hudRoot("HudUltimate", Tune.DISPLAY_ORDERS.Live, {
+				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { ultimateSlot }),
+			}),
+			hudRoot("HudGold", Tune.DISPLAY_ORDERS.Live, {
+				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { goldCounter }),
+			}),
 			hudRoot("HudTop", Tune.DISPLAY_ORDERS.Top, {
 				stepsAside("Banners", { huntPanel, announceBanner }),
 				weaponUpgrade,
@@ -2569,8 +2606,11 @@ HudController.OnStart = function()
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
 	RunService.PreRender:Connect(function(dt: number)
-		frameDt = dt
+		frameDt = math.min(frameDt + dt, Tune.MAX_UPDATE_STEP)
+		-- Its own MicroProfiler label (Utils/frameLabel's reason; this chunk has no local left for it).
+		debug.profilebegin("HudController")
 		vide.batch(updateFrame)
+		debug.profileend()
 	end)
 end
 

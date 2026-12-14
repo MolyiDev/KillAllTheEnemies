@@ -10,7 +10,9 @@
 -- sells it), Adjust (the horns' ADJUST, moved up and forward), Outfits (three slots open and saved, the second picked,
 -- the fourth for sale, the rest dim), Unlock (the fourth slot bought 0.2 s in: its padlock breaks), Arm (DELETE pressed
 -- once on the second 0.2 s in), Delete (the second deleted 0.2 s in: its picture blows away), Random (RANDOM pressed 0.2 s in:
--- the slots flicker), Turned (the avatar turned off the front 0.2 s in: FRONT lights). The stage is the viewport's (no dressing room offline), the avatar the
+-- the slots flicker), Turned (the avatar turned off the front 0.2 s in: FRONT lights), Titles (TITLES: eleven owned,
+-- Legend worn, two of them NEW), TitleWear (Titles, then Riptide worn 0.2 s in: its row punches; the title over the
+-- head stands in the dressing room only, so it is not drawn here). The stage is the viewport's (no dressing room offline), the avatar the
 -- equipment story's blocky stand-in.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -87,6 +89,8 @@ local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local Classes = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Classes)
 local EquipmentParts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentController.Parts)
 local EquipmentScreen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.EquipmentController.Screen)
+local TitlesController = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.TitlesController)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 
 local source = vide.source
 local create = vide.create
@@ -111,6 +115,7 @@ local SWAPS = {
 	[Icons.Pictures.PassiveSceneStoneHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures16.png",
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
+	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -230,6 +235,8 @@ return {
 			"Delete",
 			"Random",
 			"Turned",
+			"Titles",
+			"TitleWear",
 		},
 	},
 	story = function(props)
@@ -278,6 +285,7 @@ return {
 			elseif moment == "Aura" then "Aura"
 			elseif moment == "Movement" then "Movement"
 			elseif moment == "Outfits" or moment == "Unlock" or moment == "Arm" or moment == "Delete" then "Outfits"
+			elseif moment == "Titles" or moment == "TitleWear" then "Titles"
 			else "Head"
 		local slot = if moment == "Adjust"
 			then "Head2"
@@ -399,6 +407,25 @@ return {
 				return noop
 			end,
 		})
+		-- The titles: eleven owned (two of them NEW), Legend worn, the rest part of the way.
+		local titleOwned, titleSeen, titleProgress = {}, {}, {}
+		for index, entry in TitlesCore.TITLES do
+			local target = TitlesCore.TargetOf(entry)
+			local isOwned = table.find({ 1, 2, 3, 4, 5, 6, 11, 16, 25, 32, 37 }, entry.Id) ~= nil
+			titleProgress[index] = if isOwned then target else math.floor(target * ((index * 37) % 90) / 100)
+			if isOwned then
+				titleOwned[entry.Id] = true
+				if entry.Id ~= 32 and entry.Id ~= 37 then titleSeen[entry.Id] = true end
+			end
+		end
+		vide.batch(function()
+			TitlesController.State.Owned(titleOwned)
+			TitlesController.State.Seen(titleSeen)
+			TitlesController.State.Progress(titleProgress)
+			TitlesController.State.Worn(25)
+			TitlesController.State.IsLoaded(true)
+		end)
+
 		local isDone = false
 		RunService.Heartbeat:Connect(function()
 			local now = UiClock.Now()
@@ -426,6 +453,11 @@ return {
 				end)
 			elseif moment == "Arm" then
 				state.DeleteArmedAt(now)
+			elseif moment == "TitleWear" then
+				vide.batch(function()
+					TitlesController.State.Worn(37)
+					TitlesController.State.WornAt(now)
+				end)
 			elseif moment == "Delete" then
 				vide.batch(function()
 					local kept = table.clone(state.Outfits())

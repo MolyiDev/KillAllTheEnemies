@@ -47,6 +47,19 @@ Services/RelicsService/init.luau, Types.luau, Kinds/Shared.luau, Kinds/Proc.luau
   category) paid once per clear; kill Gold on each kill with its coin picture (`Economy.Coins`), a jackpot now and
   then (`RoundCore.JACKPOT_*`: several kills' Gold thrown as a fountain).
 
+#### PauseService (Roblox's menu holds the match)
+
+Ported from Ballarc's, 2026-12-13. Every client tells the server when Roblox's menu opens or closes
+(`GuiService.MenuOpened` / `MenuClosed`, `Game.MenuPause`); **only the host's holds the match** (`RestService.GetHost`:
+the pad's host, else whoever has been here longest, the one who pauses the rests), only while `MatchService.State` is
+`Running`, and it lets go when they close it or leave. The hold is `TimeCore.IsMenuPaused`, apart from the console's
+`IsManualPaused` so neither lets go of the other: the target scale goes to 0 and every system that stops for the
+console's `pause all` stops for it. `Game.MenuPaused` (the holder's UserId, 0 for nobody) drives `PauseController`:
+the world greyed (a `ColorCorrectionEffect` in Lighting) and the PAUSED card (`PauseController/Card`, the
+`EIcons.Pause` mark on a Panel as wide as its words, measured before it comes up (`Card.Measure`);
+`tools/uimatt/Pause.story.luau`). The rest's PAUSE wears the same mark. It has no time limit: a host who walks away with the
+menu open holds the squad until they close it or leave.
+
 #### EventsService (the run's events)
 
 PlanEvents.md section 6. Today the **treasure bodies** (`TEnemy.Treasure`: the Gold Zombie, the Gem Zombie), the
@@ -572,7 +585,8 @@ playtest from the server, not yet played through by a person):
 - **No kill pays while it stands** (the user, 2026-12-12: coins flying in all through it, the rush charging the
   ultimate): it takes every kill (`EnemiesService.AddKillTaker`: a taken kill pays as a cursed one, no `OnEnemyDied`,
   no `OnEnemyKilled`, so no kill Gold, no coins, no ultimate's charge, no kill counted), a turret's or a player's own.
-  Each is a **soul**: `SiegeSouls` flies it into the crystal on every client, counted to a turret's gunner or the player
+  Each is a **soul** in the code, CRYSTALS on the screen (the user's, 2026-12-13: shards are the lab's currency):
+  `SiegeSouls` flies it into the crystal on every client, counted to a turret's gunner or the player
   whose gun made it (an empty turret's fills the crystal but earns nobody a step: credited to the player it was dealt
   to, the first playtest reached EPIC without manning it), and the Gold a wave's body would have paid goes into its
   **pot**. `SiegeProgress` sends each their own souls and the party's.
@@ -590,7 +604,7 @@ playtest from the server, not yet played through by a person):
   chestShapes`). Both sides time the prizes alike (`SiegeCore`'s SHUDDER, PRIZE_FROM, PRIZE_EVERY, `PrizeOrder`: lowest
   step first, the list's order within a step). The chests are drawn by `huntPieces.NewChest(..., name)`, the hunt's,
   each opening by its rarity's grade (`Client/Utils/chestFx`, VFX.md 97). The
-  console's `siege <souls>` ends one standing as held with that many souls (`EventsService.WinSiege`).
+  console's `siege <crystals>` ends one standing as held with that many (`EventsService.WinSiege`).
 - **The client** (`EventsController.Siege` feeds `Client/Utils/siegeShow`; pieces `siegePieces`, copies of
   `ReplicatedStorage.Models.Events.CrystalSiege` on a heart each, every bone a Motor6D, every light a mesh; effects `siegeFx`; the fall, crater and blaze are the pod's and the meteor's; filmed by
   `Assets/effects/siege/preview.sh`): see VFX.md, "the Crystal Siege". Mounted, this player's body is held at its
@@ -601,11 +615,11 @@ playtest from the server, not yet played through by a person):
   first person comes back on getting off), its held gun is hidden (`LocalTransparencyModifier` over
   `wornLooks.ToolDescendants`, for every gunner on every client) and `BodyPoseController.GripOf` puts both hands on the
   turret's grips; the trigger is `WeaponController.IsTriggerHeld`, the aim `AimOnBody` or the crosshair's ray on the
-  arena, and its shots are drawn at once on this client (`siegeShow.Own`, through `WeaponController.ShowShot`), the
+  arena (the phone's fire lock pulls both: `WeaponController.AutoTarget`, while it has a body in sight), and its shots are drawn at once on this client (`siegeShow.Own`, through `WeaponController.ShowShot`), the
   server's own ignored for its turret. Its gun (and the body on its handlebar) turns after the aim round its pivot,
   eased fast (`OWN_AIM_RATE` 22, `turnAim`): the crosshair's point jumps as it passes on and off a body nearer than the
   floor behind it, and drawn as it came the gun snapped round. Over, every gun droops straight out as its power goes. A jump gets off. Its panel (`HudController/SiegePanel`, in `EventPanels`): the
-  time draining, the crystal's health in the players' bar (teal souring to amber), GET ON A TURRET! while this player mans none, SOULS rolled up
+  time draining, the crystal's health in the players' bar (teal souring to amber), GET ON A TURRET! while this player mans none, CRYSTALS rolled up
   and the PRIZE step punched in its colour; closing banners `SiegeDone`, `SiegeBroken`, `SiegeGone`. Its cues are
   borrowed (`siegeShow`'s `Cue`) until a sound round.
 
@@ -619,7 +633,9 @@ untouchable picker (the old `Tags.Picking`, `TimeService.SetHeld` and `RoundServ
   pod is called with every hand owed, picked one after another at it (the HUD marker says x2). A card adds
   `UpgradesCore.PICK_SCALE` (2.5) times its upgrade's `Value` and each upgrade goes to level 2, so the run's cards add
   up to what a hand a wave did (Balance.md section 9). Never while a boss is coming or up: one out takes off with its
-  hands still owed (a dealt hand stays as it was), and a pod brings them `AFTER_BOSS_SECONDS` after the fall. **Never
+  hands still owed (a dealt hand stays as it was), and a pod brings them `AFTER_BOSS_SECONDS` after the fall, **and only once its rest is over** (the user, 2026-12-13:
+  `RoundService.IsRestTime`, from the fall until `EndRest`, the extraction included), so it never lands among the
+  players picking whether to go. **Never
   with an event** (the user, 2026-12-11: one thing at a time, so a pick is never cut into): a pod due waits for the
   event running (`HoldForEvent`), and one out or due keeps every event from starting (EventsService retries it once
   the pod has gone). **And a quiet between them** (the user, 2026-12-12: always having one thing to do was
@@ -1009,11 +1025,16 @@ aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and 
   are each folder's `Types.luau`), so any class or a mode dealing abilities at random plays any ability from its data. A
   new behaviour is a new kind, a module on each side, its line in both `KINDS` tables, and its family in
   `GlobalClient/Utils/warmAssets`, which fetches a class's models, clips, kits and sounds as it becomes someone's, and
-  every player's guns (a clip played before it is fetched stands still for about a second; PreloadAsync skips a
+  in a run each player's held gun and the next on their ladder (a clip played before it is fetched stands still for
+  about a second; PreloadAsync skips a
   SurfaceAppearance and may drop what is not in the scene, so each model also gets a copy put in the scene, parked;
   it fails on audio, so each Sound is started muted where it stands: Sounds.md, "A sound is fetched by playing it").
-  It also fetches what each place plays anyone (`PLACES`), each worn trick's sounds and kits, and the next boss's bank
-  and kits, and fetches again what has been let go at each wave's countdown (`Refresh`).
+  It also fetches what each place plays anyone (`PLACES`), each worn trick's sounds and kits, the run's events in play
+  (the running one and the one the server drew to come next, `Events.InPlay`: `EVENTS`) and the next boss's bank and
+  kits. Each is a group let go once it is past (a gun climbed past, an event over, a boss fallen), and what a held
+  group has lost is fetched again at each wave's countdown (`Refresh`). A Sound comes with no id until `SoundsCore` wakes
+  it (a warm, a lookup or a play): with ids the engine fetched every Sound in the DataModel at the join
+  (performance/load-2026-12-13).
   One that only changes numbers is a data file. A class passive that does something is a kind too
   (`TClassPassive.Kind`, `Passives/` on both sides).
 - **The Human's**: a Decoy is a lure (`EnemyMovementService.SetLure`: a target with its own flowfield that bodies in its
@@ -1228,9 +1249,9 @@ a piece can be several, one a limb; their model file draws them Pixelated).
   time).
 
 **The lobby's screens for it**: the classes screen's EQUIPMENT tab (pieces, WEARING) and COSMETICS tab, **the locker**
-(`EquipmentController/Locker`, PlanCosmetics.md section 4: a rail by body place, one panel with the place's slots,
-ITEMS | COLORS | ADJUST, a foot slab, OUTFITS, UNDO | REDO | RANDOM | RESET | FRONT under the avatar, which stays
-turned as the hand leaves it there until FRONT), over one stage.
+(`EquipmentController/Locker`, PlanCosmetics.md section 4: a rail by body place (ItemCard's wide cards, the mark
+beside the word), one panel with the place's slots, ITEMS | COLORS | ADJUST, a foot slab, OUTFITS, UNDO | REDO |
+RANDOM | RESET | FRONT under the avatar, which stays turned as the hand leaves it there until FRONT), over one stage.
 
 - Every change in the locker is worn on the avatar at once and sent whole; a paint past a look's own colours without
   the pass is tried on, never sent, and the foot sells the pass.
@@ -1249,6 +1270,40 @@ turned as the hand leaves it there until FRONT), over one stage.
   (`EquipmentController.StageCopy`), so a tab change moves nothing; only another class shown on CLASSES gets a copy of
   its own, stepping on in a puff (`dressingRoom.Stand`), the one off the disc waiting on it hidden (`hiddenBodies`).
 
+#### The drop pods (PodService, PodController; 2026-12-14, played in Studio by probe, not yet seen by the user)
+
+The aircraft left the runs (its code is kept beside its model, `Assets/models/Heli/game_src/`). PlanTutorial.md 4b is
+the design; Models.md 100 the model; Animations.md 57 the clips.
+
+- **`PodCore`** (shared): a pod's frame stands on the floor under its middle, its door toward -Z. `SEAT` is where a
+  body's root is held, `FOOT` where it stands at the ramp's foot, `ArcFrame` the arrival's arc, `LightsLit` the timer.
+- **`PodService`**: `Arrive` (lays the arc out on the map's old helipad when it has one, else where the squad stands:
+  `PodService/Spots` tries eight turns for floors that are level, clear and reached; each body is stood at its ramp's
+  foot; `Cutscenes.Arrival` carries each pod's place and turn), `OpenRest` (a pod on a ring 12 to 20 studs from each
+  standing player, door toward them: `Rest.Pods`), `Board` / `Unboard` / `SendBack` (RestService's handlers: the root
+  is anchored in the seat, freed `GET_OUT_DELAY` plus the clip after it asks to leave), `Extract` (the lift-off's
+  scene, then `OnExtractionDone`).
+- **`RestService`**: `Rest.Choose` is now made at the pod. Extract needs the body at its door; None gets it out again;
+  Continue sends the pod back and cannot be taken back. With everybody chosen the timer is cut to
+  `RestCore.CHOSEN_SECONDS` (a choice taken back puts it where it was). A player with no pod (down as it opened) is
+  not waited for. The panel's cards are read, never pressed.
+- **`PodController`**: the arrival and the lift-off are scenes on their own clocks (`Timeline`, `Shots` on
+  `cameraPath`); a rest's pods stand in the world with this player's own prompts (`PodCore.PROMPT_*`, drawn by
+  `PromptController`), two edge marks (the EXTRACT card's green chest over its door, the KEEP GOING card's pink flag
+  over its lever, each folding into its own prompt as that comes up), the way to it on the floor (`Utils/podGuide`,
+  VFX.md 100), the ring of lights as `RestController.SecondsShown`, and the seat's view
+  (`CameraController.Seat` round the window, `WeaponController.IsMounted`).
+- **`Riders`**: a copy of the body with its root in the seat and an Animator playing `podClips`. **A clip that does
+  not loop is kept on its own clock** (`ClipAt`): an animation that arrives late is caught up, never played from its
+  start behind its beat (the first take walked out half a second late), and is held on its last pose.
+- **`dropPodShow`**: a pod's moves by times on the caller's clock (`LandAt`, `Open`, `Shut`, `Lift`, `Timer`), on the
+  upgrade pod's effects and sounds (`upgradePodFx`, `meteorFx`, the `Events` group's `Pod*` cues). A scene steps
+  those effects at scale 1: the match's clock is held while it plays.
+- **`rest`** (console) opens a rest now, to try it.
+- **Not done**: the cues are the upgrade pod's own (no listening round of the pod's own yet); a body bigger than an
+  avatar (`TClass.BodySize`) sits by the same root (a clip's slide does not scale); a late joiner sees the pods fall
+  again; the tutorial itself.
+
 ### Enemies and navigation
 
 The rules are in CLAUDE.md; this is the detail behind them.
@@ -1257,13 +1312,65 @@ The rules are in CLAUDE.md; this is the detail behind them.
   are a shared set named by `TEnemy.AnimationSet`. A fade asked of `EnemiesController` becomes an inertial blend, and
   every one-shot is watched to its end. The rig scripts (`tools/rig/`) still paint the anime zombie: the stud look is a
   new paint pass.
+- **The horde is the mummies** (2026-12-14, Models.md 101; data in `Data/Enemies`, their clips Animations.md 55): the
+  Mummy (the Basic, five looks), the Tomb Cat (Fast), the Croc Brute (AoE), the Exploding Statue, the Sarcophagus
+  Guard (the waves' slow, tough body in the Heavy's place), the Embalmer, the Cursed Priest, the Falcon Diver and the
+  Stone Colossus (a miniboss, rare). The Heavy record is off until the Heavy form is built (PlanEnemies.md 4).
+  - **Looks** (`TEnemy.Looks`): a body wears the look its instance id picks (id mod the count), so nothing is sent;
+    the client keeps a look's templates, reserves, parked pools, lifts and ragdoll rigs apart by a rig key
+    (`EnemiesController`'s `rigKeyOf`: the type's id plus the look's index times 65536). `ModelName` is the first
+    look, and what is measured (aim, view) and shown.
+  - **The rise** (`TEnemy.RiseSeconds`): `EnemiesService.Spawn` starts the body winding up attack 0 (none) for its
+    Spawn clip's length, so `enemiesUpdate` holds its walk and starts nothing, `stagger` skips it, and at 0 it goes at
+    once (no recovery). The client plays its Spawn clip from where the rise is when it is first shown (owed through
+    `Loops` while the clip still loads), with sand from `Client/Utils/mummyFx`. Every mummy type rises, the treasure
+    mummies and the Fossil Guards too; there is no drop or fade-in any more (2026-12-14: no arrival writes a mesh's
+    Transparency, so none rebuilds a cluster), and a body with no Spawn clip (a spiderling, an egg sac) comes with what
+    brings it.
+  - **Ready before the first of a type** (2026-12-14: the first mummies came in untextured, their paint snapping on,
+    and stood up straight while their Spawn clip loaded): `warmAssets`' Game place stages a copy of every model under
+    `Models.Enemies` in the scene (PreloadAsync skips a SurfaceAppearance) and fetches every clip set, and
+    `EnemiesController` builds each look's template one a frame from its start (`unbuiltRigs`, inside the clone budget;
+    the reserves still fill only for types that have come).
+  - **A guarded front** (`TEnemy.FrontGuard`): `EnemiesService`'s `scaleOf` takes that share of a blow whose player
+    stands within `EnemiesCore.FRONT_GUARD_COS` of the way it faces; the client sparks off the lid and does not
+    flinch it for the same test (`Tomb.IsFromFront`).
+  - **Unstoppable** (`TEnemy.IsUnstoppable`): never staggered, shoved, carried or thrown (`stagger`,
+    `EnemyMovementService`'s `isMovable`).
+  - **A crowd body's Pounce** (the Falcon's): an area attack `enemiesUpdate` starts at its target (`MinRange` holds
+    for a crowd body too); `EnemyMovementService` carries it from `LeaveShare` of the wind-up onto the warning's middle,
+    landing as it resolves (a carried body is not held still by its wind-up). `KnockUp` throws whoever it catches.
+  - **A flier** (`TEnemy.Flight`, the Falcon; 2026-12-14): its `Position` is in the air, so shots, aim, the hash and
+    the drawing all find it there with nothing new on the wire. `enemiesUpdate` walks its feet down the ground's
+    flowfield (`TTick.Floors` keeps its floor: every level question asks its feet, never its height), lifts it by
+    `flightLift` (its cruise plus a spread from its id; higher through its Pounce's rear, then a dive that speeds up onto
+    the floor; on the floor for `StunSeconds`, read off its negative wind-up; on the floor through its rise), climbs at
+    `Climb`, ignores bodies below it, and circles its target at `Orbit`. The client tilts it (`Client/Utils/mummyMoves`'
+    `Tilt`: leaned and banked in its cruise, reared, head first in a corkscrew, crumpled, climbing).
+  - **A crowd body's Charge** (the Guard's): `EnemyMovementService.startRush` measures the line it can run
+    (`runLength`, cut by a wall or a drop), shows it as the warning (`Delay` plus the run), then carries it down it at
+    `Speed`, throws every player in the warning it reaches (`Bosses.Knocked`), shoves the crowd out of its lane, skids
+    and stands `HoldSeconds` facing the run (`TTick.Locks`: no walk, no turn, no attack). The warning resolves on
+    nothing: the run did the hitting.
+  - **Keeping its distance** (`TEnemy.StandOff`, the Priest and the Embalmer): it holds within `Hold` of its target
+    when the path is about the straight line (`STAND_OFF_CLEAR`), walks back inside `Back`, its face on its target.
+  - **A Wrap** (the Embalmer's): `EnemyAttacksService` keeps a grave where each raisable body a player killed fell
+    (`TEnemyAttack.Raises`, 14 s, 48 at most); a wrapper walks to the nearest within 45 studs (`TTick.Goals`, set by
+    `EnemyMovementService`'s `seekGraves`), and a free one in `Range` of graves winds up to `Count` of them for `Delay`;
+    they rise as bodies of their type at its strength, `Tags.Cursed` (no pay, no grave). Killed first, none rise.
+    The client loops its clip and lays linen strips out to the corpses it shows.
+  - **What a warning's caster does on it** (2026-12-14): `Enemies.Telegraph` names its caster, and
+    `TelegraphController.OnShown` hands it to `EnemiesController`, which times the mummies' moves through
+    `mummyMoves` (a Priest's orb thrown at `ThrowShare` of the wind-up, its clip sped so its blow is the throw; the
+    Falcon's slam, daze and climb; the Guard's kicks and skid; a crowd Shockwave's stamp). Their effects are
+    `mummyFx`'s, filmed in `Assets/effects/mummy/preview.sh`.
 - **Parking rigs** (`EnemiesController`'s `retireRig`): in the scene the crowd's skinned meshes are drawn as shared
   FastClusters, and destroying one rig or parenting a new one rebuilds its cluster (measured 2026-12-07, 60 rigs:
   ~4.6 ms a destroy, 3-4 rebuilds a new rig), where parking it (Root far away, clips stopped at once, bones at rest,
   Highlight resting) and taking it back for the next body of its type rebuilt nothing. A parked rig keeps its
   Highlight, so it holds one of the 255 slots and is the first to give way (`evictParked`). Bosses, bodies on leg IK and
   egg sacs are destroyed as before. A mesh write's rebuild stays above 0 too: the arrival's fade paid it every frame
-  (Plan.md has the climb out of the ground that replaces it).
+  until the climb out of the ground replaced it (2026-12-14).
 - **Corpses**: a kill ragdolls (`GlobalClient/Utils/ragdoll`, which the lobby range's dummies use too), colliding with
   the floor only (raycasts at `Workspace.Arena`), then sinks and is destroyed; `MAX_CORPSES` caps them. A corpse keeps
   its own Highlight, the kill's flash fading into ash (`stepCorpseHighlight`), the first to give way at the cap: a rig's
@@ -1302,6 +1409,11 @@ The rules are in CLAUDE.md; this is the detail behind them.
   `AOIService`, the client's `netBase`), written only by the stream; a body with no send time (`sentAt`) goes absolute.
   Bodies far from a player's camera are sent less often (every tick within 160 studs, the farthest a client animates,
   0.15 s to 240, 0.35 s past it), bosses always every tick (`OutEveryTick`).
+- **Out of step**: a crowd body's idle and walk start at a point of their own and play a little faster or slower,
+  both from its instance id (`EnemiesController`'s `Loops`; the range's rigs from `math.random`, `Rigs.Settle`), so a
+  round that arrived together never moves as one. **A clip still loading reports a `Length` of 0**: a start point set
+  then lands at 0 for every body, so it is owed and set the first frame the length is known (2026-12-14: every range
+  dummy and every wave body idled in lockstep).
 - **Animating**: within an animation distance and the nearest `maxAnimated` of those (the radius shrinks past the cap);
   the rest hold their mesh's rest pose (`holdStill` blends them out) and play no attack clip; one past the distance is
   drawn on each packet's spot and skipped between packets. Bosses and driven bodies always animate and are seen to 400
@@ -1342,6 +1454,37 @@ The rules are in CLAUDE.md; this is the detail behind them.
   on, or put there by PLAY) is its host and picks size, map and access in the party menu; the rest join until it is
   full, when the countdown drops to `PadsCore.FULL_COUNTDOWN_SECONDS`. A player on a pad is anchored there until EXIT.
   The pads' rim and glow are built on each client (`LobbyController/PadArt`).
+- **Titles** (`GlobalShared.Core.TitlesCore`, the lobby's `TitlesService`, `TitlesController`, `TitleToastController`):
+  words worn over the name on the head tags, after Survive a Million Monkeys' (the user's, 2026-12-13). Each one is a
+  record in `TitlesCore.TITLES` (Id on the wire, never reused; Name saved), its goal and its look.
+  - **Owned is worked out, never kept**: from what the profile already holds (kills summed over `Index`, the best
+    `Records` wave, `BossFights`, `Events` completed, `Relics` found, ability levels, `Stats`, `InvitedFriends`,
+    equipment, a bundle's `Entitlements`), so a title added later is owned by everybody who already met it and a
+    bundle's title comes with the bundle bought before it existed. `TProfile.Titles` keeps only the worn one, the ones
+    the list has shown (NEW is owned and not seen) and the console's `Granted`.
+  - `TitlesService` sends `Titles.Sync` (worn, owned, seen, each goal's count in `TITLES`' order) on load and on any
+    profile change that moves one, and takes `Titles.Wear` (owned only) and `Titles.Seen`; `HeadTagService` adds the
+    worn title's Id to `Profile.Public`. A match writes what titles read, and the next lobby sees it.
+  - **One renderer, `GlobalClient/UI/TitleText`**: the look (`TitlesCore.TLook`: a font family, a flat colour or a
+    ramp, a travelling ramp, a glow of stacked strokes, a light through the letters, letters that bob or stutter,
+    particles), every motion a function of the caller's clock, so it moves only where somebody writes the clock: the
+    head tag while near and drawn (`HeadTagController`, not on the Low tier), the locker while TITLES is up (only the
+    rows in the window), the toast while it is up. A blackletter face is written in title case (`IsTitleCase`).
+  - **Shown in three places**: the head tag (`HeadTagController/Tag`, the user's pick of four mock-ups,
+    `Assets/ui/titles/preview/headtag-ideas.png` B: nothing behind it, the title on top, the class's card, the name
+    and VIP in one centred row, the level, the kills and the best wave under it, all lined in ink, from
+    `Profile.Public`; a title put on
+    stamps down lit white, one taken off fades, LEVEL UP drops over it), the cosmetics locker's TITLES section
+    (`EquipmentController/Locker/Titles`: ALL | OWNED | LOCKED, a row each, owned first and each part by rarity, with
+    the missions' segment bar; a row pressed wears it or takes it off, a locked one shakes, a bundle's shows its offer;
+    the title on show stands over the stage copy's head in the dressing room, a BillboardGui on its Head), and the
+    toast a title
+    won comes in on (`TitleToastController`, in the surprise gift's place on the right, one card at a time, the best of
+    what came together with +N MORE; WEAR wears it). The shop's cards list a bundle's title as a chip drawn as
+    the head tag draws it (`ShopController/Parts.TitlePair`, on the shop's own title clock), EXCLUSIVE.
+  - A row's Card has a fixed accent so its face is a baked picture (a Card whose colour is a source is drawn live).
+  - Console: `titles give <title|all>`, `titles new`, `titles clear` (Commands.md). Stories: `tools/uimatt/Titles`,
+    `TitlesLocker`, `TitleToast`, `HeadTag`.
 - **The index** (`IndexController`, the lobby's `IndexService`): MONSTERS, BOSSES, EVENTS, POTIONS and RELICS. A run's event
   (`Data/Events`, one record each, the Gold and Gem Zombies as events, not monsters) is met by everybody in the run as
   it starts or as they come in on it running (`EventsService.OnEventMet`), and completed by each player it pays as it
@@ -1386,9 +1529,12 @@ one run, never a total.
 
 #### The range
 
-**The range's dummies are the match's zombies** (2026-12-04, the user: a grab "works bad, probably because those
-zombies are not really skinned meshes"): each is drawn as the stand-in monster's skinned rig (`RangeController/Rigs`:
-`RangeCore.STAND_IN`'s model and clips, Idle while the range is drawn, its Attack for a biter's swing), each on the
+**The range's dummies are the match's monsters** (2026-12-04, the user: a grab "works bad, probably because those
+zombies are not really skinned meshes"; the mummies since 2026-12-14): each is drawn as its stand-in monster's skinned
+rig (`RangeController/Rigs`: `RangeCore.TDummy.Enemy`, the Mummy in a look each client picks at random as it makes
+its dummies, the tough one the Stone Colossus, `TOUGH_STAND_IN`; Idle while the range is drawn, its Attack for a
+biter's swing). **Root is written again at PreSimulation** (`Rigs.Hold`): the Animator runs after PreRender, and a
+set that keys Root (the mummies' do, at weight 0) puts it back at rest, which drew every dummy at the origin. Each on the
 place's `Stand` (all a `Range.Targets` model holds: the old part zombies were taken out on 2026-12-07, as raycasts at
 the lobby took their green for debris), shot by the stand-in's own shape. A kill ragdolls with a match corpse's numbers
 (`GlobalClient/Utils/ragdoll`), the dummy dropping back onto its stand as a match zombie arrives.
@@ -1450,6 +1596,39 @@ and opens the screen).
   generator's `OPEN` pose (a Blockbench turn is about X first). Story: `tools/uimatt/FreeRewards.story.luau`, renders
   `Assets/ui/freerewards/preview/`.
 
+#### The drop bays (DropBayController, 2026-12-14 round 2: launched in the AFK place by probe, the lobby's rendered in ror from the plan)
+
+Each pad's ship is gone (kept in `ServerStorage.Retired.Spaceships`, Lobby and AFK). Behind each pad stands a bay
+BUILT INTO THE PLACE (`Workspace.Lobby.DropBays.<Pad>`, Persistent, made by `tools/lobby/drop_bays.py`, Maps.md 15):
+under each of its four pods (`PadsCore.PODS`, a straight row 21 studs behind the pad's middle) a real hole through the
+hall's floor with a chute under it, two leaves that swing down (`Hatch<n>.LeafLeft` / `LeafRight`), a green rim, and
+the pod itself (`Pod<n>`, a copy of the model, shut, legs folded) standing on the leaves. Nothing holds a pod from
+above (a gantry with jaws was sent back). `Workspace.Planet` (`Assets/models/Lobby/Planet`) hangs 1,684 studs under
+the floor, its `Clouds` shell turned by the client.
+
+- **The place's pods are stand-ins** for Studio and the server: `DropBayController/Bay` takes each out on the client
+  and `dropPodRig` draws its own in the same frame, so the rig's code is the run's.
+- **A member's root is anchored in its pod's seat** (`PadsCore.SeatAt`) and the server plays its pose on its Animator
+  (`LobbyService`'s `sit`: a `podClips.POSES` clip no other member of the party holds). The clip carries the body
+  (a pose in the doorway is still a root in the seat), so `PadsCore.IsInParty` (the pad or its bay) is what "still
+  on the pad" means on both sides, and `Shot` reads the seats.
+- **An open place's black body sits in its pod too** (`Party/Ghosts`): an R6 rig of Motor6Ds on an
+  AnimationController, its root at the seat, playing a pose by its place. **Its track is loaded once the rig is in the
+  world**: loaded on a rig outside it, the first Play moved nothing.
+- **A pod says what it is**: open with its lamp on for a place the party offers, the member's name on its plate, its
+  walls green once taken, its ring of lights the pad's countdown.
+- **The launch** (`EPhase.Teleporting`): the server plays Seat (or the pose's own Out), Launch and Ride, waits
+  `PadsCore.LAUNCH_SECONDS`, then teleports. Each client shuts the taken pods, charges them (walls beating faster,
+  lights running up, bells warming, the pod shaking), swings the leaves open on a spring with steam rolled out along the floor
+  and drops the pods on their fire (`DropBayController/Launch`, in the house fire: VFX.md 101),
+  **moving each member's root with its pod on its own screen** (the server holds it in the seat; a
+  client's write to an anchored part stays local). A rider's camera pushes in, cuts under the station and falls after
+  the pods toward the planet, into white until the teleport. A party that could not leave is back in its bay as the
+  pad opens again, the leaves shutting under it.
+- **The AFK world's map is rebuilt whole by `tools/afk/build.py`**: after one, run `drop_bays.py plan <dump> <out>
+  --afk` and `push <out> afk` again (its hall is not stretched, its bays stand side by side), and `put_planet.py`.
+- **Not done**: the launch has the upgrade pod's cues only (a listening round is owed).
+
 ### The AFK world (AFK place)
 
 The lobby's code in a place of its own (`AfkCore.IsAfkWorld`), so everything the lobby has works there: the range's
@@ -1479,8 +1658,9 @@ guns, abilities and dummies, every screen, the pads, the player list and head ta
   header is the model); `UI/Heading` the rules, window / panel / section titles and gold info words; `UI/DetailParts` a
   details panel's ?, cost block, SHOW / HIDE and slab words; `UI/StatParts` every stat (a row over a level bar, a bonus
   on its band, a stat that levels through `LevelRow`).
-- **Phones**: a touch reaches `UserInputService` unprocessed even over a button (`TouchPassController` passes it
-  through), so a world listener checks for a button at the point first. Below 1080 a frame edge snapped on its own
+- **Phones**: a touch that lands on a button arrives processed, and once it moves inside the thumbstick's area
+  `TouchPassController` hands it to the stick (the stick's `TakeTouch`, the button off until the finger lifts; UI.md,
+  "Phones"). Below 1080 a frame edge snapped on its own
   (rules gone under the party screen's titles, a Gems tile's edge 2 px on one side and 0 on another, 2026-11-30): hence
   `Components.Border` and `Hairline`.
 - **A class bundle's show on the shop's hero card** (`ShopController/Stage/Show`) is one scene run live in a
@@ -1492,7 +1672,13 @@ guns, abilities and dummies, every screen, the pads, the player list and head ta
   showing, subjects on the picture's side, an animated ending, **no zombie ever standing waiting**, crowds staged by
   when their blow lands, one hit-stop a blow, smoothness measured with `smooth.py`, staging faults with `staging.py`: a
   hero never idle while its summons work, every summon with its own crowd, no crowd walking off) and the engine facts;
-  `Assets/ui/shop/show/README.md` the tools.
+  `Assets/ui/shop/show/README.md` the tools. **Its bodies are the match's mummies** (2026-12-14: scene kinds Mummy,
+  Cat, Croc, Statue over the data files Basic, Fast, Slammer, Exploding; a Mummy's look picked by where it stands, so
+  a film is the same each time), each on its own clip set (`Zombies.PickClips`: a Croc's blow is its Slam, a
+  statue's its Fuse), coming in up out of the floor on its Spawn clip; the Director starts the climb early so it is
+  on its feet when the scene's 0.5 s drop had it land, and takes it into the crowd's spacing only for that last half
+  second (pushed for the whole climb, the Grasp missed a croc it had caught). The theatre's bodies still fall from
+  its hatches.
 - **Edge marks** (`EdgeMarkController`, Game place): one ScreenGui every system shares for a thing the squad must find.
   A system calls `Add(key, { Picture, Accent, Where, Alarm? })`, `Hit(key)` and `End(key, "Done" | "Lost" | "Gone")`;
   the controller projects `Where()` after the camera's step (Camera + 2, bound only while a mark is up), stands the mark
@@ -1518,6 +1704,13 @@ guns, abilities and dummies, every screen, the pads, the player list and head ta
   shake starting roughly opposite the last. Its first swing reaches where the Perlin noise it replaced peaked on a
   strong draw (0.54-0.66 of a magnitude, where the noise ranged 0.25-0.58 by luck) at about the same energy, so the
   magnitudes and swing counts tuned for the noise hold.
+- **A scene gives the camera back on the frame the PlayerModule makes next** (`CameraController.Script(nil)`,
+  `ReturnPose`, a held shot's return): the bare camera at the PlayerModule's subject point, at its zoom with its wall
+  check (Popper) already applied and its zoom spring put on that zoom, with the shoulder blend kept stepping under the
+  scene. The release is carried out at the top of the next frame's step, never where it is asked: a scene ending in a
+  `task.defer` wrote the bare camera after the step had drawn the frame, and the hand-back frame was drawn 3 studs off
+  (measured 2026-12-14 by reading the camera at PreAnimation, which shows the frame as drawn; a probe in the render
+  step reads it before the late write). A scene that sets `CameraType` on its own gives it back under a black cut.
 - **TopbarPlus** (`GlobalShared.TopbarPlus`) is vendored v3 with local changes (Butler instead of Janitor, a `PixelSkin`
   feature, its own pad feature off): update it by hand, never from Wally.
 - **The controller** (UI.md, "Kill All The Monsters: controller support"): `GamepadController` owns the pad's selection,

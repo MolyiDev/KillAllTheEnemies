@@ -4132,7 +4132,7 @@ modules, the cards drawn by rur: set `ROR_RUR`).
     (`upgradePodFx.fireOf`, `sootOf`). Puffs tinted fire read as smoke that changed colour.
   - **The `puff` sprite is a 2x2 sheet of four puffs**: an emitter that does not set `FlipbookLayout = Grid2x2` (and a
     random start) draws all four on every particle, a clump of balls. `upgradePodFx`'s `newEmitter` sets it on every
-    puff; `meteorFx`, `huntFx`, `totemFx`, `gemDrillFx` and `treasureFx` draw it unset still.
+    puff (every code-built kit since 2026-12-14, through `houseFire.Sheet`: section 101).
   - **Nothing burns where the cards turn**: the fire is out of its roof vents (pod.py's scoops, 10.7 up, 2.9 out over
     each door), over the cards' tops (9.5), never at the corners they swing toward.
   - **The hull heats through its glow map, as a gun's barrel does** (`gunSpin`): pod.py's `HULL_HEAT` paints the
@@ -4687,3 +4687,110 @@ chests from a high camera and a level one).
   its grade's `KnockCue` (`ChestKnock`) as each of a nudge's two knocks lands (0.165 and 0.465 s in, 0.08 s apart at least
   across chests, as chestFx's rattle), `GoldPack` and the coins' clinks as it is bought, its grade's build, `HuntChestOpen`,
   `HuntChestSink`) until a sound round.
+
+## 99. Kill All The Monsters: the mummies' moves, a falcon's dive, a guard's charge, a cursed orb and a stamp (built 2026-12-14, seen in ror on stand-ins, unplayed)
+
+The mummies' reworked uniques (PlanEnemies.md 4), in `Client/Utils/mummyFx` (the house sprites, built in code) timed
+by `Client/Utils/mummyMoves` off each body's warning, which now names its caster. Filmed through the real modules on
+stand-in bodies: `Assets/effects/mummy/preview.sh [dive|dive_slow|charge|charge_slow|cast|stomp]`.
+
+- **The dive**: the body itself carries most of it (reared nose up, then head first in a corkscrew, crumpled on the
+  floor, wobbling dazed, leaned into its climb). The slam: gold bars and sparks on the first frame, the floor thrown
+  flat round it (`ring`: eight throws on one holder, since one emitter's spread is a cone), sand heaved, grains, and
+  feathers shaken loose a beat later; three gold stars turning round the head through the stun; sand and feathers
+  blown out as it climbs. The ground warning's own strike lands on top in the game.
+- **The charge**: sand and grit kicked back each 0.06 s of the run with sparks off the lid's foot and wind streaking
+  back, then a plume thrown on ahead, a fan of sparks and a flat ring at the skid.
+- **The cast**: the curse gathered on the staff's crystal through the wind-up (the user: "the cast has no buildup"):
+  the house's gather (the crossbow's numbers: unturned motes and thin streaks squashed -3, both born on a sphere's
+  surface flying in, `LockedToPart`, a life of its radius over their speed), crackles
+  and a glow growing with t^2 and trembling harder as it fills, its size written in steps; its host follows the
+  Staff bone (at the grip, upright; the crystals 2.2 over it, read off the real rig in Studio). **An emitter on a part
+  fills its volume**: the glow on the charge's sphere floated anywhere in it until it moved onto an attachment at its
+  middle. Then a flash at the staff, an orb flown in an arc (a blue core and halo riding it, blue and indigo pixels
+  falling off behind), then curse fire: bars and pixels on the first frame, blue flames, a flat ring in the curse's
+  colour, dark smoke after, and flames left burning over the circle for 1.3 s. **Fully additive, the core summed to
+  white over the sky**: half lit keeps its blue.
+- **The stamp**: granite chips knocked up and falling hard, a granite ring and a sand ring thrown flat. **Grey dust on
+  sand only reads near solid** (0.7 here, the sand ring's 0.45).
+- **Sent back once: every pixel was turned** (the user: "the squashed lines are not correctly oriented"). The kit's
+  emitter helper gave every emitter a random `Rotation`, so its streaks (`VelocityParallel`) stood crooked off their
+  flight and its pixels spun, against section 30 ("a pixel is never turned") and section 25 (a streak's picture lies
+  along its flight). Now only the soft puffs turn. ror cannot show this (section 25): copy a shipped kit's numbers.
+- What it costs: bursts through `fxBudget`; the orb's and the curse fire's emitters have a `Rate` and are pooled (8
+  each), so a crowd of priests draws at most 8 orbs at once.
+
+## 100. Kill All The Monsters: the way to a rest's pod, arrows on the floor (built 2026-12-14, played in the Game place)
+
+The user: players who do not find the pod's prompts wait out the rest thinking the game is stuck; "arrows on the
+floor from the player to the pod ... and an arrow on top of the refuse and the entrance", "the most satisfying and
+juicier it can be". The marks over the door and the lever are edge marks (UI.md, "Edge marks"); the floor is
+`Client/Utils/podGuide`, after Last Wave's trail (section 28), made by `PodController` for this player's own pod and
+shown while the choice is open and they stand free.
+
+- **One picture an arrow** (the floor-mark rule): `Assets/effects/podguide/guide_arrow.py`, a chevron 3.2 studs
+  across in the warnings' language (white-hot rim, dark stroke outside, glow over a wash; its arms are too thin for
+  a whole tile, so none), on one Texture tinted the EXTRACT card's green past 1 (1.35 at rest).
+- **The way**: straight from the player to the ramp's foot (7 studs out from the pod's middle) when that line clears
+  the pod by 5.4, else round it on a circle of 7 on the player's side from where their line leaves it (its tangent).
+  An arrow every 3.4 studs, at most 10, each at its own distance from the ramp, so the trail stays put while it is
+  walked; the one at the ramp faces the door, the ones within 5 studs of it turn part way. Spots ease (0.08 s) as
+  the way swings, each cast onto the floor again once it has moved 0.3.
+- **Juice**: dealt out from the player's end 0.05 s apart, each landing as a warning lands (30% too big and white-hot,
+  settling into its green by 0.26 s) on a `Deal` climbing a step each; a light runs down it toward the pod every
+  1.15 s, each arrow in turn hopping 0.45 up, swelling 16% and whitening; an arrow walked past is picked up (rising
+  2.2, swelling, white, gone in 0.32 s, six glowing pixels) on a `Tick` a whole tone higher each in a run; sitting in
+  the pod pours what is left in at its door, nearest first, a tick a whole tone up each and pixels on the last; let
+  go (sent back, the rest over), it shrinks and fades where it lies.
+- What it costs: at most 10 flat parts pooled across rests, written only when a value moves a step (`BulkMoveTo` for
+  the moves; an arrow eased onto its spot stands on it, so one at rest is not written: the light's hops are what
+  move, 135 CFrame writes a second for 9 arrows at 240 fps in Studio), one PreRender (`podGuide`) only while a trail or a leaving arrow is out, bursts through `fxBudget`.
+- Seen: in a Game place playtest from above (round the pod from behind, picked up step by step as the player walked
+  in). Not yet heard or judged by the user; the pour is rarely seen (the player is at the door when they sit).
+
+## 101. Kill All The Monsters: the drop pod's launch out of the lobby, and every fire in the house fire (built 2026-12-14, seen in ror, unplayed)
+
+The user: "The vfx of the pod going out of the lobby to the planet (the little fire) doesn't really seems to be in our
+style, check if other vfx have these problems and fix them. Make sure its the most satisfying and juicier it can be."
+The launch's fire was one emitter of the `soft` glow, turned at random, tinted orange: a smear of round blobs, the
+"coloured puff" section 88 had already sent back. Films, before beside after: `Assets/effects/dropbay/preview/`
+(`preview.sh`: `bay` from the hall, `ride` as its rider sees it, `slow` and `ride_slow` its ignition at a quarter
+speed, each `_before` as it was; the rider's camera is `ride_camera.py`'s track: **ror films the camera it is given,
+never one a script moves**), `upgradepod/preview/before_land` and `land`, `meteor/preview/before_land` and `land`.
+
+- **One fire for every kit**: `GlobalClient/Utils/houseFire` (moved out of `upgradePodFx`, so the lobby has it too)
+  dresses an emitter a kit made: `Tongue` (fire pixels growing, then cooling as they shrink away), `Shade` (its unlit
+  deep twin, run at about half), `Body` (a blast's ball of big pixels cooling to the ember while solid), `Soot`, and
+  `LATE_RAMP` for fire shed away from its source (yellow first: a dense pour of fresh pixels all white-hot on one frame
+  bloomed into one white ball, the belch's first take). `Colors` / `Shades` repaint it (the Mummy's blue curse).
+- **The launch** (`DropBayController/Launch`, made for a place the first time it leaves): steam hissing out round its
+  foot and sparks dripping off its bells as it charges; steam rolled out along the floor as the leaves let go; on the
+  bells' ignition a white-hot heart, long bars, a square ring of fire, fire flung out and down, thick streaks, its light
+  flashing (0.55, settling to 0.3: 0.8 with the hatch's washed its own hull pale) and the hatch lit from under; the jet
+  (house fire locked to the pod, a small half-light heart in its mouth: bigger and wholly light it was a glowing ball);
+  a tail of fire, its twin, soot and embers laid along the way it came from a box stretched over each frame's fall,
+  a piece every so many studs (the Fireball's tail, so it is unbroken at any speed), and its ribbon; once its top is
+  through the hatch, fire pouring up out of the hole for 0.35 s, then one cloud of soot rolling up out of it with its
+  last embers. The user, on the first take: smoke "going out again and again even though the pods are already left"
+  (soot a second through 2.4 s): a hole smokes once.
+- **Cut from it**: shock rings as it falls (the rider looks straight down the fall, and rings left behind crossed the
+  screen edge-on as bars), and a square ring of steam on the floor (it painted a pale square round the pod).
+- **The same fault elsewhere, fixed**: the upgrade pod's shield blaze (worn by the match's drop pod, the Gem Drill and
+  the Crystal Siege as they fall; the drop pod's lift-off blaze is turned over to pour down out of its bells), the
+  meteor's fire tail (the carrier every thing from orbit falls on: meteors, both pods, the Gem Drill, the Crusher, the
+  Siege; denser now, 130 a second scattered at 2 to 7, so the pixels close up at 270 studs a second), the meteor's
+  landing fireball (`Body`, which the pods' landings use too; the user, on the first take: "less effects ... the
+  explosion before was bigger": the puff cloud had filled more of the sky, so the ball grew to a 12-stud reach with 24
+  pixels and 11 deep ones and took section 51's afterglow and pops, `FireGlow` and `FirePops`), and the Mummy's curse flames (`CurseFlame`, `Linger`)
+  were coloured puffs: now the house fire. The Crusher's cyan thrust pixels spun: no longer (a pixel is never turned).
+- **The puff's sheet**: every code-built kit drew the `puff` sprite without its 2x2 sheet (four balls a particle: the
+  meteor's and the pods' smoke trails were chains of beads). Each kit's emitter maker now calls `houseFire.Sheet` for
+  it (hunt, boulder run, potato, crusher, mummy, chest, gem drill, treasure, reach, totem, meteor, upgrade pod). Of the
+  generated kits only the Lich's two smokes lacked it (`ray_hit`, `ray_mark`); `lich_effects.luau` is regenerated and
+  still to be run into both places.
+- **Left as they were**: tumbling pieces that are objects, not light (the chest's fountain and confetti, the hunt's
+  clods, the Crusher's dizzy stars), and the bay's blue light shaft.
+
+Open: not played in Studio (a playtest of another session's held the Lobby's Studio), not under the lobby's own sky,
+not seen by the user.
+

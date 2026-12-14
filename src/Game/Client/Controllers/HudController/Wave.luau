@@ -232,7 +232,8 @@ local function plate(state: Types.THudState): ({ Instance }, () -> number)
 			local t = since(Timing.IN, Timing.IN_DELAY)
 			return Vector2.new(Lerp(Layout.PREP_PLATE.Y * 0.8, 0, Motion.Decelerate(t)), 1 - Motion.Out(t))
 		end
-		if current == "Fighting" and state.PreviousPhase() == "Preparing" then
+		-- Into a fight, or into the console's rest opened over a countdown.
+		if (current == "Fighting" or current == "Resting") and state.PreviousPhase() == "Preparing" then
 			local t = since(Timing.OUT)
 			return Vector2.new(Lerp(0, Layout.PREP_PLATE.Y * 0.7, Motion.InBack(t)), t)
 		end

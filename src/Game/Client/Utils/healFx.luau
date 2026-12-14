@@ -8,6 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
+local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 
 local healFx = {}
 
@@ -44,6 +45,9 @@ local random = Random.new()
 local kit: TKit? = nil
 local hasWarned = false
 local heals: { THeal } = {}
+-- The copies' particles, and the clock every beat is timed on (scaledEmitters.Tick): a stopped match holds them where
+-- they are, beats and all.
+local particles = scaledEmitters.New()
 
 -- The kit's templates; nil (said once) while they are not in the place, when a heal draws nothing. A miss is asked
 -- again, so templates that reach the client late are still found.
@@ -83,6 +87,8 @@ function healFx.Cast(root: BasePart, isCaster: boolean)
 	feet.Parent = root
 	local heart = found.Heart:Clone()
 	heart.Parent = root
+	scaledEmitters.AddAll(particles, feet)
+	scaledEmitters.AddAll(particles, heart)
 	emit(feet, "Wash", 1)
 	emit(feet, "Frame", 1)
 	emit(heart, "Bloom", 1)
@@ -96,12 +102,13 @@ function healFx.Cast(root: BasePart, isCaster: boolean)
 		local thrown = found.Cast:Clone()
 		thrown.CFrame = CFrame.new(root.Position + Vector3.new(0, Tune.LIFT - Tune.ROOT_HEIGHT, 0))
 		thrown.Parent = Workspace.Terrain
+		scaledEmitters.AddAll(particles, thrown)
 		emit(thrown, "Wash", 1)
 		emit(thrown, "Wave", 1)
 		cast = thrown
 	end
 
-	local now = os.clock()
+	local now = particles.Clock
 	local rise = feet:FindFirstChild("Rise")
 	heals[#heals + 1] = {
 		Feet = feet,
@@ -116,9 +123,9 @@ end
 
 -- Once a frame: the rings climbing each body in turn, and the copies of one whose burst is spent.
 function healFx.Step()
+	local now = scaledEmitters.Tick(particles)
 	if #heals == 0 then return end
 
-	local now = os.clock()
 	for index = #heals, 1, -1 do
 		local heal = heals[index]
 		if heal.RisesLeft > 0 and now >= heal.NextRiseAt then
@@ -129,9 +136,9 @@ function healFx.Step()
 
 		if now < heal.EndsAt then continue end
 		-- A body that left took its copies with it: destroying them again is harmless.
-		heal.Feet:Destroy()
-		heal.Heart:Destroy()
-		if heal.Cast then heal.Cast:Destroy() end
+		scaledEmitters.Destroy(particles, heal.Feet)
+		scaledEmitters.Destroy(particles, heal.Heart)
+		if heal.Cast then scaledEmitters.Destroy(particles, heal.Cast) end
 		heals[index] = heals[#heals]
 		heals[#heals] = nil
 	end

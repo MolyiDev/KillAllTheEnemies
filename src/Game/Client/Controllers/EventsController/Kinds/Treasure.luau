@@ -201,8 +201,11 @@ end
 
 -- Claws at the floor, then dives under it spinning (treasureFx.DigFrame), drawn by its driver on the enemy clock.
 local function startDig(run: TRun, seconds: number)
-	local from = EnemiesController.GetCFrame(run.InstanceId)
-	if not from then return end
+	-- Out of view it is parked: it digs from where it was last streamed, so its dig (driven, so drawn wherever it is)
+	-- and its mark over the hole still come.
+	local feet = EnemiesController.GetPosition(run.InstanceId)
+	if not feet then return end
+	local from = EnemiesController.GetCFrame(run.InstanceId) or CFrame.new(feet)
 	stopJingle(run)
 	local startedAt = TimeCore.EnemyClock
 	run.DigStartedAt = startedAt
@@ -210,7 +213,11 @@ local function startDig(run: TRun, seconds: number)
 	run.DigFrom = from
 	run.NextDirtAt = startedAt
 	treasureFx.StartDig(run.Kit, from.Position, seconds)
-	EnemiesController.PlayClip(run.InstanceId, Tune.DIG_CLIP, { IsLooped = true, Speed = Tune.DIG_CLIP_SPEED })
+	local claw = { IsLooped = true, Speed = Tune.DIG_CLIP_SPEED }
+	-- A set with no Slam claws with its Attack (the mummies' overhand chop).
+	if not EnemiesController.PlayClip(run.InstanceId, Tune.DIG_CLIP, claw) then
+		EnemiesController.PlayClip(run.InstanceId, "Attack", claw)
+	end
 	EnemiesController.Drive(run.InstanceId, function(now: number): CFrame?
 		return (treasureFx.DigFrame(from, now - startedAt, seconds))
 	end)
@@ -280,8 +287,10 @@ local function addMark(run: TRun)
 		Where = function(): Vector3?
 			local from = run.DigFrom
 			if run.IsBuried and from then return from.Position end
+			-- Out of view it is parked: marked where it was last streamed (sent wherever it is).
 			local cframe = EnemiesController.GetCFrame(instanceId)
-			return if cframe then cframe.Position + Vector3.yAxis * Tune.MARK_UP else nil
+			local feet = if cframe then cframe.Position else EnemiesController.GetPosition(instanceId)
+			return if feet then feet + Vector3.yAxis * Tune.MARK_UP else nil
 		end,
 		Alarm = function(): number?
 			if bar.IsDigging then return 0 end

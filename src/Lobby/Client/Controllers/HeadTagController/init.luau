@@ -1,18 +1,22 @@
 -- The head tags (UIMatt.md, Player Head Tag): over every character in the lobby, a BillboardGui with the player's
--- name, class, level, trophies and deaths (Tag), from the figures the server sends everybody (Profile.Public). It
--- replaces Roblox's own name over the head, which is turned off on this client. A player standing in the shooting
+-- title, class, name, level, kills and best wave (Tag), from the figures the server sends everybody (Profile.Public).
+-- It replaces Roblox's own name over the head, which is turned off on this client. A player standing in the shooting
 -- range (RangeCore), on the grey floor at the leaderboards room (LeaderboardsCore) or on a queue pad (PadsCore) has no tag: it fades and shrinks away as they walk in and comes back
 -- as they walk out. Every tag does the same while the classes or weapons page is up on this client or HEAD TAGS is off
 -- in the settings (SettingsController), and this player's own while they are in first person. A tag deals itself in
--- each time it appears, and the light crosses it every few seconds at rest.
+-- each time it appears, and the light crosses it every few seconds at rest. Its title moves only while the tag is drawn
+-- and near the camera, and stands still on the Low graphics tier.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.VipController)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -25,6 +29,7 @@ local LobbyController = require(script.Parent.LobbyController)
 local Tag = require(script.Tag)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkProfile = NetworkMeta.Server.Profile
 
@@ -35,18 +40,22 @@ local isInsideRange = RangeCore.IsInside
 local isAtBoards = LeaderboardsCore.IsAtBoards
 -- The AFK world's map has pads and a plaza where the lobby's leaderboards room stands.
 local hasBoardsRoom = not AfkCore.IsAfkWorld()
-local isOnPad = PadsCore.IsOnPad
+local isOnPad = PadsCore.IsInParty
 local progress = Motion.Progress
 local accelerate = Motion.Accelerate
 local decelerate = Motion.Decelerate
 
--- The tag in studs (its drawn rect with room, at his 448 x 178 ratio: 5.6 studs were 448 px with 24 of room), how far over the head's middle its middle
--- floats (the panel's bottom edge 1.8 over the head's middle, clear of a horned helm 1.6 tall), and how far away
--- it is still drawn.
-local WIDTH_STUDS = 5.6 / (448 + 2 * 24) * Tag.BOX.X
-local HEIGHT_STUDS = WIDTH_STUDS * Tag.BOX.Y / Tag.BOX.X
-local OFFSET = Vector3.new(0, 2.8, 0)
+-- The tag's px a stud (the panel it replaced: 5.6 studs were 448 px with 24 of room), the tag in studs, how far
+-- over the head's middle its figures' bottom stands (clear of a horned helm 1.6 tall), and so its middle, and how far
+-- away it is still drawn.
+local PX_PER_STUD = (448 + 2 * 24) / 5.6
+local WIDTH_STUDS = Tag.BOX.X / PX_PER_STUD
+local HEIGHT_STUDS = Tag.BOX.Y / PX_PER_STUD
+local FOOT_STUDS = 1.8
+local OFFSET = Vector3.new(0, FOOT_STUDS + (Tag.FOOT - Tag.BOX.Y / 2) / PX_PER_STUD, 0)
 local MAX_DISTANCE = 70
+-- A title moves only on a tag this near the camera (studs, times the graphics scale).
+local TITLE_LIVE_DISTANCE = 40
 -- Hidden (in the range, at the leaderboards room, on a pad, a page up, or in first person) the tag goes in HIDE_SECONDS, accelerating away;
 -- shown again it is back in SHOW_SECONDS, decelerating onto its size with no overshoot. Gone, it is this share of its
 -- size.
@@ -78,6 +87,9 @@ type THeadTag = {
 	WasDrawn: boolean,
 	HasArrived: boolean,
 	NextSweep: number,
+	-- The title's clock (written only while it moves) and whether its light and particles show.
+	TitleClock: vide.Source<number>,
+	IsTitleLive: vide.Source<boolean>,
 }
 
 local HeadTagController = {}
@@ -130,6 +142,8 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 	local ownHead = if player == LocalPlayer then character.Head else nil
 	local isHidden = isEveryTagHidden() or isHiddenAt(root.Position, ownHead)
 	local shown = vide.source(if isHidden then 0 else 1)
+	local titleClock = vide.source(0)
+	local isTitleLive = vide.source(false)
 	local view: Tag.TTag
 
 	local unmount = vide.root(function(destroy: () -> ())
@@ -204,7 +218,7 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 		})
 		view = Tag.Build(player.Name, public, function()
 			return VipController.IsVip(player.UserId)
-		end)
+		end, titleClock, isTitleLive)
 		view.Frame.Parent = scaled
 		vide.cleanup(function()
 			billboard:Destroy()
@@ -224,6 +238,8 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 		WasDrawn = false,
 		HasArrived = false,
 		NextSweep = math.huge,
+		TitleClock = titleClock,
+		IsTitleLive = isTitleLive,
 	}
 end
 
@@ -252,6 +268,10 @@ end
 local function follow()
 	local now = UiClock.Now()
 	local isAllHidden = isEveryTagHidden()
+	-- Titles step at the UI's rate, and not at all on the Low tier.
+	local isTitleStep = UiClock.HasStepped() and GraphicsQualityController.Tier() > GraphicsQualityController.LOW
+	local cameraAt = Workspace.CurrentCamera.CFrame.Position
+	local liveDistance = TITLE_LIVE_DISTANCE * GraphicsQualityController.Scale()
 	for _, tag in tags do
 		local isHidden = isAllHidden or isHiddenAt(tag.Root.Position, tag.OwnHead)
 		if isHidden ~= tag.IsHidden then turn(tag, now) end
@@ -272,6 +292,15 @@ local function follow()
 			tag.NextSweep = nextSweep(now)
 		end
 		tag.WasDrawn = isDrawn
+
+		local figures = tag.Public()
+		local isLive = isDrawn
+			and isTitleStep
+			and figures ~= nil
+			and figures.Title ~= 0
+			and (tag.Root.Position - cameraAt).Magnitude < liveDistance
+		if isTitleStep then tag.IsTitleLive(isLive) end
+		if isLive then tag.TitleClock(now) end
 	end
 end
 
@@ -294,15 +323,30 @@ HeadTagController.OnPlayerDisconnected = function(player: Player)
 end
 
 ServerNetworkProfile.Public.On(
-	function(player: Player, level: number, classId: number, trophies: number, deaths: number, gems: number)
+	function(
+		player: Player,
+		level: number,
+		classId: number,
+		kills: number,
+		bestWave: number,
+		gems: number,
+		title: number
+	)
 		if not player or player.Parent ~= Players then return end
-		publicOf(player)({ Level = level, ClassId = classId, Trophies = trophies, Deaths = deaths, Gems = gems })
+		publicOf(player)({
+			Level = level,
+			ClassId = classId,
+			Kills = kills,
+			BestWave = bestWave,
+			Gems = gems,
+			Title = title,
+		})
 	end
 )
 
 HeadTagController.OnStart = function()
 	padParts = PadsCore.GetPads()
-	RunService.PreRender:Connect(follow)
+	RunService.PreRender:Connect(frameLabel("HeadTagController", follow))
 end
 
 return Ignis.Register(HeadTagController)

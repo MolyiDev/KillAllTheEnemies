@@ -8,9 +8,16 @@
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+-- By the path every UI module requires it by: each path is a copy of its own at run time, and the rate set on this
+-- one stepped nothing else (the HUD and every screen ran their gestures every frame on a phone, performance/phone
+-- round 13).
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local UserGameSettings = UserSettings():GetService("UserGameSettings")
 
@@ -33,6 +40,14 @@ local Tune = table.freeze({
 	CHECK_SECONDS = 20,
 	-- Not judged in the first seconds of a place: loading and streaming in are not the game's frame rate.
 	WARMUP_SECONDS = 10,
+	-- How often the UI's gestures are stepped on each tier (UiClock.SetRate): a phone (Medium by default) 24 times a
+	-- second, High 60, not a 240 Hz monitor's every frame. Below High they also slow with the frame rate, to half of
+	-- it, never under UI_FLOOR: under it a press or a count stops reading as motion.
+	UI_RATES = table.freeze({ 24, 24, 60 }),
+	UI_FLOOR = 8,
+	-- The Crowd sounds (coins, casings, debris, hits) playing at once on each tier (SoundsCore.SetCrowdVoices): a phone's
+	-- FMOD mixer went 6.4 -> 4.3 ms a frame held to 10 (performance/phone).
+	CROWD_VOICES = table.freeze({ 6, 10, math.huge }),
 })
 
 -- What each tier switches off in Lighting, as long as it holds; a higher tier puts back the place's own values. Phones
@@ -96,6 +111,8 @@ local function refresh()
 	end
 	if newTier == tier and newScale == scale then return end
 	tier = newTier
+	UiClock.SetRate(Tune.UI_RATES[tier], if tier < GraphicsQualityController.HIGH then Tune.UI_FLOOR else nil)
+	SoundsCore.SetCrowdVoices(Tune.CROWD_VOICES[tier])
 	scale = newScale
 	GraphicsQualityController.OnChanged:Fire()
 end
@@ -127,7 +144,7 @@ GraphicsQualityController.OnStart = function()
 	-- One window per place, after the warmup: a single heavy moment later (a nuke) never takes a tier away.
 	local elapsed, frames, windowSeconds = 0, 0, 0
 	local connection: RBXScriptConnection
-	connection = RunService.PreRender:Connect(function(dt: number)
+	connection = RunService.PreRender:Connect(frameLabel("GraphicsQualityController", function(dt: number)
 		elapsed += dt
 		if elapsed < Tune.WARMUP_SECONDS then return end
 		frames += 1
@@ -137,7 +154,7 @@ GraphicsQualityController.OnStart = function()
 		if graphicsLevel() > 0 or frames / windowSeconds >= Tune.MIN_FPS then return end
 		droppedTiers += 1
 		refresh()
-	end)
+	end))
 end
 
 return Ignis.Register(GraphicsQualityController)

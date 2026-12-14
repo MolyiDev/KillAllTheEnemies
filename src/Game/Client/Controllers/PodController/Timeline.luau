@@ -1,0 +1,70 @@
+-- The drop pods' scenes on their clocks (PodController): each beat's time in the arrival and the lift-off. A scene's
+-- clock is real seconds since it began; PodCore has how long each holds the match.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
+
+local Timeline = {}
+
+-- The arrival's beats on its clock (it runs PodCore.ARRIVAL_SECONDS).
+local ARRIVAL = {
+	-- The last pod touches down at LAST_LAND, each one before it STAGGER sooner, so a squad of any size ends together.
+	LAST_LAND = 3.7,
+	STAGGER = 0.36,
+	-- After its own touchdown a pod opens, and its rider gets up once the ramp is down.
+	OPEN_AFTER = 1.05,
+	OUT_AFTER = 1.6,
+	-- Every body draws at once, the real ones taking over from the copies; then the pods shut and leave behind them.
+	DRAW = 0,
+	SHUT = 0,
+	LIFT = 0,
+	-- The cut to the shot behind the squad, and the blend onto each player's own view.
+	SHOT_BEHIND = 0,
+	HAND_BACK = 0,
+	-- A skip cuts to here, the pods down and shut just before they lift off.
+	SKIP_TO = 0,
+	LINES = table.freeze({
+		{ 0.5, "RADIO", "Pods away. Brace for the ground!" },
+		{ 5.3, "RADIO", "Doors open. Good hunting, squad!" },
+	}),
+}
+ARRIVAL.DRAW = ARRIVAL.LAST_LAND + ARRIVAL.OUT_AFTER + podClips.CLIPS.GetOut.Seconds + 0.1
+ARRIVAL.SHOT_BEHIND = ARRIVAL.DRAW - 0.25
+ARRIVAL.SHUT = ARRIVAL.DRAW + 0.3
+ARRIVAL.LIFT = ARRIVAL.DRAW + 0.75
+ARRIVAL.HAND_BACK = ARRIVAL.DRAW + 1.8
+ARRIVAL.SKIP_TO = ARRIVAL.LIFT - 0.2
+Timeline.ARRIVAL = table.freeze(ARRIVAL)
+
+-- The lift-off's beats on its clock (it runs PodCore.EXTRACTION_SECONDS).
+Timeline.EXTRACTION = table.freeze({
+	-- The bells light, then each pod leaves the floor STAGGER after the one before, climbing at LIFT_ACCEL.
+	LIFT = 1.5,
+	STAGGER = 0.22,
+	LIFT_ACCEL = 17,
+	BRACE = 1.2,
+	-- The cut to the window of the pod this player rides (or the first), then to the pods leaving from the floor.
+	SHOT_WINDOW = 3.7,
+	SHOT_AWAY = 6.3,
+	FADE_OUT = 8,
+	LINES = table.freeze({
+		{ 0.3, "RADIO", "Pods sealed. Bringing you home!" },
+		{ 4.3, "RADIO", "Clean lift. Next stop: orbit." },
+	}),
+})
+
+-- When slot `index` of `count` touches down in the arrival.
+function Timeline.LandAt(index: number, count: number): number
+	return ARRIVAL.LAST_LAND - (count - index) * ARRIVAL.STAGGER
+end
+
+function Timeline.Ease(u: number): number
+	u = math.clamp(u, 0, 1)
+	return u * u * (3 - 2 * u)
+end
+
+-- How far `clock` is through the stretch `seconds` long from `from`, 0 to 1.
+function Timeline.Span(clock: number, from: number, seconds: number): number
+	return math.clamp((clock - from) / seconds, 0, 1)
+end
+
+return Timeline

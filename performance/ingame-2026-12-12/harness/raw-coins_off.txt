@@ -1,0 +1,113 @@
+PROF coins_off frames 240 mean 5.73 median 5.65 p90 6.40 p99 7.84 max 8.03
+PROF coins_off self 0.534 incl 0.708 n 56.7  RBX Main|Script_Client
+PROF coins_off self 0.460 incl 0.526 n 5.0  RBX Main|Prepare2dWindow
+PROF coins_off self 0.376 incl 0.445 n 6.0  RBX Main|fillGuiVertices
+PROF coins_off self 0.370 incl 1.113 n 1.0  RBX Main|Prepare
+PROF coins_off self 0.311 incl 0.380 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF coins_off self 0.216 incl 0.239 n 2.0  RBX Main|Script_UiClock
+PROF coins_off self 0.168 incl 0.168 n 1.0  RBX Main|queuePresent
+PROF coins_off self 0.164 incl 0.165 n 2.0  RBX Main|UI
+PROF coins_off self 0.141 incl 0.156 n 5.3  RBX Worker A|task()
+PROF coins_off self 0.138 incl 0.163 n 5.6  RBX Worker B|task()
+PROF coins_off self 0.136 incl 0.290 n 2.2  RBX Main|Layout
+PROF coins_off self 0.133 incl 0.134 n 188.1  RBX Main|$newindex
+PROF coins_off self 0.132 incl 0.189 n 5.2  RBX Worker D|task()
+PROF coins_off self 0.118 incl 0.149 n 0.3  RBX Worker A|EnemiesRender
+PROF coins_off self 0.113 incl 0.127 n 4.1  RBX Worker E|task()
+PROF coins_off self 0.112 incl 0.112 n 1.2  RBX Worker C|queryOcclusion
+PROF coins_off self 0.112 incl 0.112 n 5.0  RBX Main|Scene2D
+PROF coins_off self 0.111 incl 0.112 n 0.0  RBX Worker C|EnemiesUpdate
+PROF coins_off self 0.108 incl 0.108 n 0.9  RBX Worker B|queryOcclusion
+PROF coins_off self 0.095 incl 0.095 n 154.0  RBX Main|TextRender::render
+PROF coins_off self 0.095 incl 0.095 n 3.0  RBX Main|Fill tiled casters
+PROF coins_off self 0.094 incl 0.096 n 2.8  RBX Worker F|task()
+PROF coins_off self 0.088 incl 0.089 n 1.0  RBX Main|updateRenderQueue
+PROF coins_off self 0.081 incl 0.082 n 2.0  RBX Worker G|task()
+PROF coins_off self 0.080 incl 0.080 n 1.0  RBX Main|FrameCheck
+PROF coins_off self 0.079 incl 0.110 n 6.2  RBX Worker C|task()
+PROF coins_off self 0.073 incl 0.073 n 0.7  RBX Worker A|MpDataUpdate
+PROF coins_off self 0.072 incl 0.261 n 6.8  RBX Worker A|Script_Client
+PROF coins_off self 0.072 incl 0.072 n 1.4  RBX Worker H|task()
+PROF coins_off self 0.072 incl 0.091 n 0.2  RBX Worker B|EnemiesRender
+PROF coins_off self 0.070 incl 0.079 n 1.0  RBX Main|Id_Opaque
+PROF coins_off self 0.070 incl 0.070 n 216.3  RBX Main|Process GuiEffect
+PROF coins_off self 0.066 incl 0.066 n 17.5  RBX Main|task()
+PROF coins_off self 0.063 incl 0.063 n 2.2  RBX Main|Post-Layout Event Dispatch
+PROF coins_off self 0.062 incl 0.062 n 1.2  RBX Worker I|task()
+PROF coins_off self 0.058 incl 0.058 n 174.5  RBX Worker A|$newindex
+PROF coins_off self 0.057 incl 0.077 n 1.0  RBX Main|SceneUpdater::performUpdateCoordinateFrame
+PROF coins_off self 0.056 incl 1.003 n 21.5  RBX Worker C|Thread (FG)
+PROF coins_off self 0.055 incl 1.024 n 4.0  RBX Main|deferredThreads
+PROF coins_off self 0.054 incl 0.054 n 1.2  RBX Worker J|task()
+PROF coins_off self 0.053 incl 0.053 n 1.2  RBX Worker D|GC
+PROF coins_off self 0.052 incl 0.053 n 1.0  RBX Main|StandardAdorns
+PROF coins_off self 0.052 incl 0.080 n 0.1  RBX Main|FastCluster::updateGeometry
+PROF coins_off self 0.052 incl 0.357 n 5.7  RBX Worker C|deferredThreads
+PROF coins_off self 0.052 incl 0.052 n 0.7  RBX Worker D|queryOcclusion
+PROF coins_off incl 5.627 self 0.020 n 1.4  RBX Main|$Event
+PROF coins_off incl 2.710 self 0.009 n 1.0  RBX Main|PrepareBound
+PROF coins_off incl 2.050 self 0.019 n 1.0  RBX Main|Perform
+PROF coins_off incl 1.620 self 0.006 n 2.0  RBX Main|PreRender
+PROF coins_off incl 1.295 self 0.016 n 25.5  RBX Worker A|Thread (FG)
+PROF coins_off incl 1.168 self 0.033 n 56.7  RBX Worker A|TS::JobStep
+PROF coins_off incl 1.113 self 0.370 n 1.0  RBX Main|Prepare
+PROF coins_off incl 1.107 self 0.037 n 6.0  RBX Main|Scene
+PROF coins_off incl 1.034 self 0.006 n 8.1  RBX Worker A|TS::ArbiterStep
+PROF coins_off incl 1.024 self 0.055 n 4.0  RBX Main|deferredThreads
+PROF coins_off incl 1.003 self 0.056 n 21.5  RBX Worker C|Thread (FG)
+PROF coins_off incl 0.978 self 0.021 n 25.5  RBX Worker B|Thread (FG)
+PROF coins_off incl 0.784 self 0.018 n 44.7  RBX Worker C|TS::JobStep
+PROF coins_off incl 0.783 self 0.026 n 60.3  RBX Worker B|TS::JobStep
+PROF coins_off incl 0.727 self 0.005 n 4.4  RBX Worker C|TS::ArbiterStep
+PROF coins_off incl 0.708 self 0.534 n 56.7  RBX Main|Script_Client
+PROF coins_off incl 0.698 self 0.051 n 20.6  RBX Worker D|Thread (FG)
+PROF coins_off incl 0.676 self 0.006 n 6.1  RBX Worker B|TS::ArbiterStep
+PROF coins_off incl 0.573 self 0.012 n 1.0  RBX Main|PrepareStandalone
+PROF coins_off incl 0.563 self 0.012 n 27.2  RBX Worker D|TS::JobStep
+PROF coins_off incl 0.526 self 0.460 n 5.0  RBX Main|Prepare2dWindow
+PROF coins_off incl 0.515 self 0.002 n 5.2  RBX Worker D|TS::ArbiterStep
+PROF coins_off incl 0.445 self 0.376 n 6.0  RBX Main|fillGuiVertices
+PROF coins_off incl 0.412 self 0.000 n 6.0  RBX Worker A|Simulation(Simulation;Game)
+PROF coins_off incl 0.411 self 0.003 n 6.0  RBX Worker A|Simulation
+PROF coins_off incl 0.405 self 0.000 n 1.0  RBX Main|Pass2d
+PROF coins_off incl 0.389 self 0.050 n 4.0  RBX Worker A|deferredThreads
+PROF coins_off incl 0.384 self 0.009 n 1.0  RBX Main|RenderView
+PROF coins_off incl 0.380 self 0.311 n 1.0  RBX Main|Pass2d/PlayerGui
+PROF coins_off incl 0.369 self 0.002 n 1.0  RBX Main|SceneUpdater::computeLightingPerform
+PROF coins_off incl 0.357 self 0.052 n 5.7  RBX Worker C|deferredThreads
+PROF coins_off incl 0.351 self 0.039 n 2.0  RBX Main|UpdateUILayouts
+PROF coins_off incl 0.315 self 0.001 n 0.5  RBX Worker A|gameStepped
+PROF coins_off incl 0.310 self 0.001 n 1.2  RBX Worker C|Heartbeat(Heartbeat;Game)
+PROF coins_off incl 0.309 self 0.002 n 1.2  RBX Worker C|Heartbeat
+PROF coins_off incl 0.308 self 0.045 n 1.0  RBX Main|Present
+PROF coins_off incl 0.307 self 0.009 n 15.1  RBX Worker E|Thread (FG)
+PROF coins_off incl 0.303 self 0.000 n 4.8  RBX Worker B|Simulation(Simulation;Game)
+PROF coins_off incl 0.303 self 0.002 n 4.8  RBX Worker B|Simulation
+PROF coins_off incl 0.296 self 0.002 n 1.0  RBX Main|ShadowMapSystem::updatePerform
+PROF coins_off incl 0.290 self 0.136 n 2.2  RBX Main|Layout
+PROF coins_off incl 0.272 self 0.003 n 11.0  RBX Worker E|TS::JobStep
+PROF coins_off incl 0.265 self 0.003 n 1.0  RBX Main|SceneUpdater::UpdatePrepare
+PROF coins_off incl 0.261 self 0.072 n 6.8  RBX Worker A|Script_Client
+PROF coins_off incl 0.260 self 0.029 n 2.5  RBX Worker B|deferredThreads
+PROF coins_off frames 240 mean 5.73 median 5.65 p90 6.40 p99 7.84 max 8.03
+PROF coins_off DONE true nil
+REB coins_offr frames 212 rebuildFrames 21 rebuildMs 20.9
+REB coins_offr 2:transparencyx1 | 3:transparencyx1 | 4:transparencyx1 | 5:transparencyx1 | 6:transparencyx1 | 7:transparencyx1 | 8:transparencyx1 | 9:transparencyx1 | 10:transparencyx1 | 11:-AnimationControllerx1,-Animatorx1,transparencyx2 | 12:transparencyx2 | 13:transparencyx2
+REB coins_offr 14:transparencyx2 | 15:+AnimationControllerx1,+Animatorx1,transparencyx2 | 16:transparencyx2 | 17:transparencyx2 | 18:+AnimationControllerx1,+Animatorx1,transparencyx2 | 19:transparencyx2 | 20:R1/1.0ms transparencyx2 | 21:R1/1.1ms transparencyx2 | 22:transparencyx2 | 23:transparencyx2 | 24:transparencyx2 | 25:-AnimationControllerx1,-Animatorx1,transparencyx3
+REB coins_offr 26:+AnimationControllerx1,+Animatorx1,transparencyx3 | 27:transparencyx3 | 28:transparencyx3 | 29:transparencyx3 | 30:transparencyx3 | 31:transparencyx3 | 32:transparencyx3 | 33:+AnimationControllerx1,+Animatorx1,transparencyx3 | 34:R1/1.1ms transparencyx3 | 35:R1/1.0ms transparencyx3 | 36:transparencyx3 | 37:transparencyx3
+REB coins_offr 38:transparencyx3 | 39:transparencyx3 | 40:transparencyx4 | 41:transparencyx4 | 42:transparencyx4 | 43:transparencyx4 | 44:transparencyx4 | 45:transparencyx4 | 46:transparencyx4 | 47:transparencyx4 | 48:transparencyx4 | 49:R1/1.0ms transparencyx4
+REB coins_offr 50:R1/1.0ms transparencyx4 | 51:transparencyx4 | 52:transparencyx4 | 53:transparencyx4 | 54:+AnimationControllerx1,+Animatorx1,-AnimationControllerx1,-Animatorx1,transparencyx4 | 55:transparencyx4 | 56:transparencyx4 | 57:transparencyx4 | 58:transparencyx4 | 59:transparencyx4 | 60:transparencyx4 | 61:transparencyx4
+REB coins_offr 62:transparencyx4 | 63:transparencyx4 | 64:transparencyx4 | 65:transparencyx4 | 66:transparencyx4 | 67:transparencyx4 | 68:transparencyx4 | 69:+AnimationControllerx1,+Animatorx1,transparencyx4 | 70:-AnimationControllerx1,-Animatorx1,transparencyx4 | 71:transparencyx4 | 72:transparencyx4 | 73:transparencyx4
+REB coins_offr 74:transparencyx4 | 75:transparencyx4 | 76:transparencyx4 | 77:transparencyx4 | 78:transparencyx4 | 79:transparencyx4 | 80:transparencyx4 | 81:transparencyx4 | 82:transparencyx3 | 83:transparencyx3 | 84:transparencyx3 | 85:-AnimationControllerx1,-Animatorx1,transparencyx4
+REB coins_offr 86:transparencyx4 | 87:transparencyx4 | 88:transparencyx4 | 89:transparencyx4 | 90:R1/1.0ms transparencyx4 | 91:transparencyx4 | 92:transparencyx4 | 93:transparencyx4 | 94:R1/1.0ms transparencyx4 | 95:R1/0.9ms transparencyx4 | 96:transparencyx4 | 97:transparencyx3
+REB coins_offr 98:transparencyx3 | 99:+AnimationControllerx1,+Animatorx1,transparencyx3 | 100:-AnimationControllerx1,-Animatorx1,transparencyx3 | 101:transparencyx3 | 102:transparencyx3 | 103:+AnimationControllerx1,+Animatorx1,transparencyx3 | 104:transparencyx3 | 105:R1/1.0ms transparencyx3 | 106:transparencyx3 | 107:transparencyx3 | 108:transparencyx3 | 109:transparencyx3
+REB coins_offr 110:transparencyx3 | 111:transparencyx3 | 112:transparencyx2 | 113:transparencyx2 | 114:-AnimationControllerx1,-Animatorx1,transparencyx2 | 115:transparencyx2 | 116:transparencyx2 | 117:transparencyx2 | 118:transparencyx2 | 119:transparencyx2 | 120:R1/1.0ms transparencyx2 | 121:transparencyx2
+REB coins_offr 122:transparencyx2 | 123:transparencyx2 | 124:transparencyx2 | 125:transparencyx2 | 126:transparencyx1 | 127:transparencyx1 | 128:-AnimationControllerx1,-Animatorx1,transparencyx2 | 129:transparencyx2 | 130:transparencyx2 | 131:transparencyx2 | 132:transparencyx2 | 133:transparencyx2
+REB coins_offr 134:R1/1.0ms transparencyx2 | 135:+AnimationControllerx1,+Animatorx1,transparencyx2 | 136:transparencyx2 | 137:R1/1.1ms transparencyx2 | 138:R1/1.0ms transparencyx2 | 139:+AnimationControllerx1,+Animatorx1,transparencyx2 | 140:transparencyx2 | 141:transparencyx2 | 142:-AnimationControllerx1,-Animatorx1,transparencyx3 | 143:transparencyx3 | 144:transparencyx3 | 145:transparencyx3
+REB coins_offr 146:transparencyx3 | 147:transparencyx3 | 148:+AnimationControllerx1,+Animatorx1,transparencyx3 | 149:transparencyx3 | 150:transparencyx3 | 151:R1/1.0ms transparencyx3 | 152:R1/1.0ms transparencyx3 | 153:+AnimationControllerx1,+Animatorx1,transparencyx3 | 154:transparencyx3 | 155:transparencyx3 | 156:transparencyx3 | 157:-AnimationControllerx1,-Animatorx1,transparencyx3
+REB coins_offr 158:transparencyx3 | 159:transparencyx3 | 160:transparencyx3 | 161:transparencyx3 | 162:transparencyx3 | 163:transparencyx3 | 164:transparencyx3 | 165:transparencyx3 | 166:transparencyx3 | 167:transparencyx3 | 168:transparencyx3 | 169:transparencyx3
+REB coins_offr 170:+AnimationControllerx1,+Animatorx1,transparencyx2 | 171:+AnimationControllerx1,+Animatorx1,+Bonex7,+Highlightx1,+MeshPartx1,-AnimationControllerx2,-Animatorx2,-Bonex7,-Highlightx1,-MeshPartx1,-Modelx1,parentedx1,removedx1,transparencyx2 | 172:transparencyx3 | 173:transparencyx3 | 174:transparencyx3 | 175:transparencyx3 | 176:transparencyx3 | 177:transparencyx3 | 178:R1/1.0ms transparencyx3 | 179:transparencyx3 | 180:R1/1.1ms +AnimationControllerx1,+Animatorx1,transparencyx3 | 181:R1/1.0ms transparencyx3
+REB coins_offr 182:transparencyx3 | 183:transparencyx3 | 184:transparencyx3 | 185:transparencyx3 | 186:transparencyx3 | 187:+AnimationControllerx1,+Animatorx1,+Bonex7,+Highlightx1,+MeshPartx1,-AnimationControllerx2,-Animatorx2,-Bonex7,-Highlightx1,-MeshPartx1,-Modelx1,parentedx1,removedx1,transparencyx3 | 188:transparencyx4 | 189:transparencyx4 | 190:transparencyx4 | 191:transparencyx4 | 192:transparencyx4 | 193:transparencyx4
+REB coins_offr 194:transparencyx4 | 195:transparencyx4 | 196:R1/1.0ms transparencyx4 | 197:R1/0.9ms transparencyx4 | 198:transparencyx4 | 199:transparencyx4 | 200:transparencyx4 | 201:-AnimationControllerx1,-Animatorx1,transparencyx4 | 202:transparencyx4 | 203:transparencyx4 | 204:transparencyx4 | 205:transparencyx4
+REB coins_offr 206:transparencyx4 | 207:+AnimationControllerx1,+Animatorx1,transparencyx4 | 208:transparencyx4 | 209:transparencyx4 | 210:transparencyx4 | 211:transparencyx4 | 212:transparencyx4
+REB coins_offr DONE true nil

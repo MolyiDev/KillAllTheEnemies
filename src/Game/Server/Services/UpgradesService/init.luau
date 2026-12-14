@@ -9,7 +9,8 @@
 -- change.
 --
 -- No pod comes while a boss is coming or up (RoundService.IsBossTime): one out as it comes takes off with every hand on
--- it still owed (a hand dealt stays as it was), and a pod brings them once the boss's fall has been seen. Nor while an
+-- it still owed (a hand dealt stays as it was), and a pod brings them once the boss's fall has been seen and its rest
+-- is over (RoundService.IsRestTime: whoever extracts has gone, the rest pick with no pod in the way). Nor while an
 -- event runs (EventsService holds it, and starts no event while one is out or due): one thing happens at a time, so a
 -- pick is never cut into by an event (the user, 2026-12-11). Every time of the pod is on the game clock, which a
 -- stopped match holds.
@@ -469,7 +470,13 @@ RunService.Heartbeat:Connect(function()
 	local current = pod
 	if current then
 		stepPod(current, TimeCore.GameClock)
-	elseif isPodWanted and not isBossTime and resumeAt == 0 and not isEventHolding then
+	elseif
+		isPodWanted
+		and not isBossTime
+		and resumeAt == 0
+		and not isEventHolding
+		and not RoundService.IsRestTime()
+	then
 		call(now)
 	end
 end)

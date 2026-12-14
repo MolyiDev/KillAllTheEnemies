@@ -27,6 +27,7 @@ local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Types)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkTricks = Network.Server.Tricks
 
@@ -86,7 +87,7 @@ function EquipmentTricksController.SetHeadTaker(take: (at: Vector3) -> Local.THe
 end
 
 EquipmentTricksController.OnStart = function()
-	RunService.PreRender:Connect(frame)
+	RunService.PreRender:Connect(frameLabel("EquipmentTricksController", frame))
 end
 
 EquipmentTricksController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)

@@ -2,10 +2,12 @@
 -- buyer and back into him, and a treasure body's loot (Throw): its Gold or Gems spilled at whoever hurt it and
 -- fountained at everyone as it falls. The Gold was credited on the server before these were sent; the HUD holds back
 -- `PendingGold` and counts each of the player's own coins in as it lands, so the number climbs WITH them. A
--- teammate's loot flies into them, a picture only.
+-- teammate's loot flies into them, a picture only. With the settings' REWARD FLIGHTS off nothing is thrown, so
+-- nothing is held back and the HUD takes the Gold at once.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -21,6 +23,9 @@ local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
+-- By the StarterPlayer path: the copy SettingsController writes.
+local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 
 local LocalPlayer = Players.LocalPlayer
 local TemporalFolder = Workspace:WaitForChild("Temporal")
@@ -147,7 +152,7 @@ type TCoin = {
 	Part: BasePart,
 	Wake: ParticleEmitter,
 	Trails: { Trail },
-	-- A kill's coin has a Flight; a bought pack's has a Shower, flown from Born (os.clock).
+	-- A kill's coin has a Flight; a bought pack's has a Shower, flown from Born (showerClock).
 	Flight: CoinFlight.TFlight?,
 	Shower: CoinFlight.TShower?,
 	Born: number,
@@ -201,6 +206,9 @@ local jackpotAnchor: Attachment? = nil
 local jackpotEmitters: { ParticleEmitter } = {}
 -- The bursts, run at the match's scale; the flying coins' wakes follow its steps (update).
 local bursts = scaledEmitters.New()
+-- The match's clock as the packs' showers fly on it, so each lands on the beat of the burst on its buyer (goldFx,
+-- on the same clock).
+local showerClock = 0
 
 -- Kill coins in the air now (the debug readout's).
 function CoinsController.InAir(): number
@@ -483,22 +491,22 @@ local function onGemsLanded(target: Vector3, now: number)
 	SoundsCore.PlayPooledRandom(gemPools, target, climb(gemChain, now, Effects.GEM_CHAIN_STEP))
 end
 
--- A kill's or a treasure's coins fly on the match's clock and hold where they are while it is stopped; a bought pack's
--- shower keeps real time, landing on the beats of its sound and of the burst on the buyer (goldFx).
+-- Every coin flies on the match's clock and holds where it is while it is stopped, a bought pack's shower too.
 local function update(frameDt: number)
 	local now = os.clock()
 	local scale = TimeCore.TimeScale
 	local dt = frameDt * scale
-	-- A shower's wake keeps real time, as the shower does.
+	showerClock += dt
 	if scaledEmitters.Set(bursts, scale) then
 		for _, coin in coins do
-			coin.Wake.TimeScale = if coin.Shower then 1 else bursts.Scale
+			coin.Wake.TimeScale = bursts.Scale
 		end
 	end
 	if #retired > 0 then returnRetired(now) end
 	if #coins == 0 then return end
 	local root = selfRoot
-	if not root then
+	-- Switched off with coins in the air: they are in at once, unheard.
+	if not root or not rewardFlights.IsShown then
 		landAll(now)
 		return
 	end
@@ -521,14 +529,14 @@ local function update(frameDt: number)
 		local coin = coins[i]
 		local shower = coin.Shower
 		if shower then
-			local age = now - coin.Born
+			local age = showerClock - coin.Born
 			if age >= shower.LandAt then
 				arrived += 1
 				retireCoin(i, now)
 				continue
 			end
 
-			coin.Turn += Pop.SPIN * (if age < shower.HangAt then 1 else Pull.SHOWER_SPIN) * frameDt
+			coin.Turn += Pop.SPIN * (if age < shower.HangAt then 1 else Pull.SHOWER_SPIN) * dt
 			moved += 1
 			moveParts[moved] = coin.Part
 			moveCFrames[moved] = CFrame.new(target + showerAt(shower, age))
@@ -710,6 +718,7 @@ function CoinsController.Throw(
 	taker: Player?,
 	count: number?
 )
+	if not rewardFlights.IsShown then return end
 	local target: BasePart? = nil
 	if taker and taker ~= LocalPlayer then
 		local entity = getCharacterEntityFromPlayer(taker)
@@ -735,6 +744,7 @@ function CoinsController.Throw(
 end
 
 MatchController.OnCoins:Connect(function(position: Vector3, amount: number, isJackpot: boolean)
+	if not rewardFlights.IsShown then return end
 	throwBurst(position, amount, if isJackpot then JACKPOT_BURST else KILL_BURST)
 	local at = position + Pop.LIFT
 	burstAnchor.Position = at
@@ -744,28 +754,26 @@ MatchController.OnCoins:Connect(function(position: Vector3, amount: number, isJa
 end)
 
 -- The buyer's own pack: its Gold thrown out of him all round and pulled back in, each coin landing on its beat. With
--- no body to throw them from, the counter takes the Gold at once.
+-- no body to throw them from, or with the flights switched off, the counter takes the Gold at once.
 MatchController.OnGoldBought:Connect(function(buyer: Player, amount: number)
 	local root = selfRoot
-	if buyer ~= LocalPlayer or not root then return end
+	if buyer ~= LocalPlayer or not root or not rewardFlights.IsShown then return end
 
 	local showers = CoinFlight.ThrowShower(amount, random)
 	local count = #showers
 	local share = amount // count
 	local remainder = amount - share * count
 	local at = root.Position + BODY_TARGET_UP
-	local now = os.clock()
 	for i, shower in showers do
 		local coin = newCoin(at, share + (if i <= remainder then 1 else 0))
 		if not coin then break end
 		coin.Shower = shower
-		coin.Born = now
-		coin.Wake.TimeScale = 1
+		coin.Born = showerClock
 	end
 end)
 
 CoinsController.OnStart = function()
-	RunService.PreRender:Connect(update)
+	RunService.PreRender:Connect(frameLabel("CoinsController", update))
 end
 
 CoinsController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)

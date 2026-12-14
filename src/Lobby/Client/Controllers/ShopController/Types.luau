@@ -135,6 +135,10 @@ export type TShopState = {
 	PopupAt: Source<number>,
 	PopupOpenedAt: Source<number>,
 	PopupClock: Source<number>,
+	-- The bundles' titles' clock (UiClock time, written while the shop or the offer card is up and the graphics tier
+	-- lets the UI move), and whether it runs.
+	TitleClock: Source<number>,
+	IsTitleMoving: Source<boolean>,
 	-- Whether the player is a Roblox Plus member (Shop.Plus).
 	IsPlusMember: Source<boolean>,
 }

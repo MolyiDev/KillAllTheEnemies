@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
@@ -27,12 +28,17 @@ local floorWarning = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Util
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
+local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkEnemies = Network.Server.Enemies
 
 local TelegraphsFolder = Workspace:WaitForChild("Telegraphs")
 
 local TelegraphController = {}
+
+-- A warning shown for a body's attack (casterId, ETelegraphs kind, centre, yaw, size, width, seconds): what the body
+-- throws, dives or runs down onto it is drawn by whoever listens (EnemiesController, a mummy's moves).
+TelegraphController.OnShown = Signal.new()
 
 -- Measured against the map's floors (VFX.md section 15): red vanishes on the track, and violet is the hits' colour.
 -- Above 1 brightens a Texture, the way a Decal's Color3 does.
@@ -906,9 +912,11 @@ ServerNetworkEnemies.Telegraph.On(
 		seconds: number,
 		speed: number,
 		isBoss: boolean,
-		isExplosion: boolean
+		isExplosion: boolean,
+		casterId: number
 	)
 		TelegraphController.Show(id, kind, center, yaw, size, width, seconds, speed, isBoss, isExplosion)
+		if casterId ~= 0 then TelegraphController.OnShown:Fire(casterId, kind, center, yaw, size, width, seconds) end
 	end
 )
 
@@ -917,13 +925,13 @@ ServerNetworkEnemies.TelegraphEnded.On(TelegraphController.End)
 TelegraphController.OnStart = function()
 	task.spawn(bakeArena)
 
-	RunService.PreRender:Connect(function(dt: number)
+	RunService.PreRender:Connect(frameLabel("TelegraphController", function(dt: number)
 		telegraphFx.BeginFrame(TimeCore.TimeScale * TimeCore.EnemyTimeScale)
 		local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
 		for id, telegraph in active do
 			if not step(telegraph, enemyDt) then finish(id) end
 		end
-	end)
+	end))
 end
 
 TelegraphController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)

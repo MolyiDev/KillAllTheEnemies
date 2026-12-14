@@ -9,6 +9,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local Parts = require(script.Parent.Parts)
+local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -139,9 +140,10 @@ function Payout.Build(state: Types.TSpinsState, reel: number, from: () -> Vector
 				Bow = Tune.BOW_MIN + (Tune.BOW_MAX - Tune.BOW_MIN) * Scatter(index, 17),
 			}
 		end)
+		-- Nothing flies with the settings' REWARD FLIGHTS off: the controller pays the prize at once.
 		local flight = derive(function(): number?
 			local t = since()
-			if not t or index > count() then return nil end
+			if not t or index > count() or not rewardFlights.IsShown then return nil end
 			local arrive = throw().Arrive
 			return if t < arrive then t / arrive else nil
 		end)

@@ -1,5 +1,5 @@
--- The rest's panel (RestController): one card for each choice, with how many of the squad picked it, and the host's
--- PAUSE. REST and its countdown are the HUD's wave plate (HudController's Wave), which the cards hang under. It reads
+-- The rest's panel (RestController): one card for each choice, saying what it pays and how many of the squad chose it,
+-- and the host's PAUSE. The cards are read, never pressed: a choice is made at the player's own drop pod. REST and its countdown are the HUD's wave plate (HudController's Wave), which the cards hang under. It reads
 -- `state` and calls `actions`; it decides nothing. Laid out at 1080 from the screen's top middle, as the HUD is: the
 -- caller scales it (`scale`) by the HUD's scale.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -28,7 +28,6 @@ local Layout = table.freeze({
 	-- PAUSE, under the cards in the middle: its mark and word side by side.
 	PAUSE = Vector2.new(210, 58),
 	PAUSE_TEXT = 26,
-	PAUSE_GLYPH = 26,
 	PAUSE_MARK = 30,
 	PAUSE_PAD = 10,
 	CARD = Vector2.new(340, 168),
@@ -46,6 +45,9 @@ local Layout = table.freeze({
 -- Seconds, each gesture timed from what starts it.
 local Timing = table.freeze({
 	IN = 0.5,
+	-- The rest opens as the boss falls: the cards come once its bar has held DEFEATED and tucked up behind the plate
+	-- (HudController's BossBar: TUCK_AFTER 1.5, then OUT 0.24; the rest is margin for the HUD stamping the fall a step late).
+	AFTER_FALL = 1.8,
 	-- Each piece after the one above it.
 	STAGGER = 0.07,
 	OUT = 0.35,
@@ -79,7 +81,7 @@ local OPTIONS: { TOption } = {
 		Picture = EIcons.WaveFlag,
 		Title = "KEEP GOING",
 		Line = function(bosses: number): string
-			return `Next boss: +{percent(RestCore.ExtractBonus(bosses + 1))} Gems`
+			return `Leave your pod. Next boss: +{percent(RestCore.ExtractBonus(bosses + 1))} Gems`
 		end,
 	},
 	{
@@ -88,7 +90,9 @@ local OPTIONS: { TOption } = {
 		Picture = EIcons.GemChest,
 		Title = "EXTRACT",
 		Line = function(bosses: number): string
-			return `Fly home with +{percent(RestCore.ExtractBonus(bosses))} Gems`
+			local bonus = RestCore.ExtractBonus(bosses)
+			if bonus <= 0 then return "Sit in your pod: home with no bonus Gems" end
+			return `Sit in your pod: home with +{percent(bonus)} Gems`
 		end,
 	},
 }
@@ -110,7 +114,6 @@ export type TState = {
 }
 
 export type TActions = {
-	Pick: (choice: number) -> (),
 	Pause: (shouldPause: boolean) -> (),
 }
 
@@ -216,12 +219,10 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 						Padding = UDim.new(0, Layout.PAUSE_PAD),
 						SortOrder = Enum.SortOrder.LayoutOrder,
 					}),
-					label({
+					Components.Picture(EIcons.Pause, {
 						Name = "Bars",
 						LayoutOrder = 1,
-						Size = UDim2.fromOffset(Layout.PAUSE_MARK * 0.6, Layout.PAUSE_MARK),
-						TextSize = Layout.PAUSE_GLYPH,
-						Text = "II",
+						Size = Components.PictureBox(Layout.PAUSE_MARK),
 						Visible = function()
 							return not state.IsPaused()
 						end,
@@ -251,7 +252,7 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 	end
 
 	-- One choice's card: picked, a slab in its colour with its brackets closed into an outline; not, a dark plate.
-	local function card(option: TOption, index: number, total: number): TextButton
+	local function card(option: TOption, index: number, total: number): Frame
 		-- After the plate's square has popped out above them.
 		local shown = presence(2 + index)
 		local hand = Hand.React("Operate")
@@ -370,7 +371,7 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 			}),
 		})
 
-		return create("TextButton")({
+		return create("Frame")({
 			Name = option.Title,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
@@ -378,15 +379,7 @@ function Panel.Build(state: TState, actions: TActions, scale: UIScale): Frame
 			end,
 			Size = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
 			BackgroundTransparency = 1,
-			AutoButtonColor = false,
-			Text = "",
 			ZIndex = 2,
-			Activated = function()
-				hand.Commit()
-				actions.Pick(option.Choice)
-			end,
-			hand.Events,
-			Components.ButtonSounds,
 			create("UIScale")({
 				Scale = function()
 					return shown() * (hand.Scale() + 0.06 * Motion.Bump(justPicked()))

@@ -37,6 +37,7 @@ local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local derive = vide.derive
@@ -369,7 +370,7 @@ local function stage(
 		local isOpen = state.IsOpen()
 		vide.untrack(function()
 			if isOpen and not stepper then
-				stepper = RunService.RenderStepped:Connect(step)
+				stepper = RunService.RenderStepped:Connect(frameLabel("IndexController.Info", step))
 			elseif not isOpen and stepper then
 				stepper:Disconnect()
 				stepper = nil
@@ -885,7 +886,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		for index, enemyId in recipe.Energies do
 			local energyEnemy = ENEMIES[enemyId]
 			local energy = if energyEnemy then energyEnemy.Energy else nil
-			local word = if isShown and energyEnemy then LabParts.SoulsWord(energyEnemy) else Parts.UNKNOWN
+			local word = if isShown and energyEnemy then LabParts.ShardsWord(energyEnemy) else Parts.UNKNOWN
 			local color = if isShown and energy then energy.Color else Palette.Lavender
 			if index > 1 then
 				table.insert(

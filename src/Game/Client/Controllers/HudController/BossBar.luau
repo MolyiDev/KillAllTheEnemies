@@ -109,7 +109,8 @@ local Layout = table.freeze({
 	DROP_CARD_EDGE = 2,
 	DROP_BAND = 16,
 	DROP_CHIP_TEXT = 20,
-	DROP_CHECK = 18,
+	-- An owned piece's check, in the band's place of its chance: OWNED at the chip's size is wider than the card.
+	DROP_CHECK = 14,
 	-- The share's caption over its lines, and the chance's.
 	CAPTION_TEXT = 20,
 })
@@ -1149,7 +1150,7 @@ type TDropsLook = {
 -- One piece the boss drops, as its card shows it: dealt in once the arrival's fill is most of the way, its chance
 -- counting up as it lands; lit by a segment emptied (the loot is nearer); at the fall, swept by the roll's light until it
 -- is won (struck, punched, and lit in its rarity for good) or the rolls settle without it (it greys). A piece owned as
--- the boss came on cannot drop, so it reads OWNED.
+-- the boss came on cannot drop, so its band holds a check.
 type TDrop = {
 	Row: () -> Types.TDropRow?,
 	Accent: () -> Color3,
@@ -1165,7 +1166,7 @@ type TDrop = {
 	Strike: () -> number,
 	Punch: () -> number,
 	Glint: () -> number,
-	-- The band under the picture: its words, their colour, and its face.
+	-- The band under the picture: its words (none when owned: its check's plate covers it), their colour, and its face.
 	BandText: () -> string,
 	BandInk: () -> Color3,
 	BandFace: () -> Color3,
@@ -1267,7 +1268,7 @@ local function drop(state: Types.THudState, look: TDropsLook, index: number, cou
 			return Progress(state.Now(), at, Timing.GLINT)
 		end,
 		BandText = function(): string
-			if isOwned() then return "OWNED" end
+			if isOwned() then return "" end
 			if isWon() then return "WON" end
 			local current = row()
 			if not current then return "" end
@@ -1276,12 +1277,10 @@ local function drop(state: Types.THudState, look: TDropsLook, index: number, cou
 			return `{math.floor(100 * current.Chance * k)}%`
 		end,
 		BandInk = function(): Color3
-			if isOwned() then return Palette.Green end
 			local ink = if rarity().IsInk then Palette.Ink else Palette.White
 			return ink:Lerp(Palette.Lavender, missed())
 		end,
 		BandFace = function(): Color3
-			if isOwned() then return Palette.Ink end
 			return rarity().Accent:Lerp(SEGMENT, missed())
 		end,
 	}
@@ -1440,19 +1439,27 @@ local function dropCards(state: Types.THudState, look: TDropsLook): { Instance }
 					end,
 					create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 				}),
+				-- Owned: the check on a plate inside the card's edge, as the picture's face is.
+				create("Frame")({
+					Name = "Owned",
+					Position = UDim2.fromOffset(edge, 0),
+					Size = UDim2.new(1, -2 * edge, 1, -edge),
+					BackgroundColor3 = Palette.Ink,
+					BorderSizePixel = 0,
+					ZIndex = 3,
+					Visible = piece.IsOwned,
+					create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
+					Components.Picture(EIcons.Check, {
+						Name = "Check",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = Components.PictureBox(Layout.DROP_CHECK),
+						ImageColor3 = Palette.Green,
+					}),
+				}),
 			}),
 			-- A segment emptied runs a light across the cards.
 			Components.Sheen(piece.Glint, 5, card.X / card.Y),
-			-- Owned: a check on the card's corner, its middle on the corner.
-			Components.Picture(EIcons.Check, {
-				Name = "Owned",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(1, 0),
-				Size = Components.PictureBox(Layout.DROP_CHECK),
-				ImageColor3 = Palette.Green,
-				ZIndex = 6,
-				Visible = piece.IsOwned,
-			}),
 			Components.Brackets(nil, function()
 				return if piece.IsWon() then 0.2 else 1
 			end, 12, piece.IsWon),
@@ -2116,28 +2123,26 @@ function BossBar.Build(state: Types.THudState, countingDrop: () -> number): (Fra
 							PaddingRight = UDim.new(0, Layout.TAG_PAD),
 						}),
 					}),
-					label({
-						Name = "Face",
-						AnchorPoint = Vector2.new(0.5, 0.5),
-						Position = UDim2.fromScale(0.5, 0.5),
-						Size = UDim2.fromScale(1, 1),
-						BackgroundTransparency = 0,
-						BackgroundColor3 = function()
+					-- The word tag every screen wears (Components.Tag), as wide as the room the copy above measured.
+					Components.Tag({
+						Accent = function(): Color3
 							if treasure() then return accent():Lerp(Palette.White, 0.8 * blink()) end
 							if event() then return accent() end
 							if isFallen() then return Palette.GoBottom:Lerp(Palette.Green, 0.6) end
 							return if isShielded() then Palette.GoBottom else Palette.Pink
 						end,
-						BorderSizePixel = 0,
-						TextSize = tagSize,
 						-- A loot's colour is light: its word is ink.
-						TextColor3 = function()
-							return if treasure() and not (isFallen() and boss.Escaped())
-								then Palette.Ink
-								else Palette.White
+						IsInk = function(): boolean
+							return treasure() ~= nil and not (isFallen() and boss.Escaped())
 						end,
 						Text = tagText,
-						create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
+						Height = Boss.TAG_HEIGHT,
+						TextSize = Boss.TAG_TEXT,
+						Pad = Layout.TAG_PAD,
+					}, {
+						Name = "Face",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
 						create("UIScale")({ Scale = tagPop }),
 					}),
 				}),
