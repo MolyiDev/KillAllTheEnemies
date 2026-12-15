@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11: the same rule, faster. Punishes standing still and gaps in the defenses.
@@ -29,11 +29,11 @@ local data: TData.TEnemy = {
 		{ Kind = "Melee", Range = 1.5, Delay = 0.35, Cooldown = 0.7, DamageScale = 1 },
 	},
 	HitStunTime = 0.2,
-	RiseSeconds = 1,
+	RiseSeconds = 1.3,
 	IntroRound = 3,
 	SpawnWeight = 4,
 	GoldDrop = 3,
-	Energy = { Upgrades = { EUpgradesIds.Speed }, Cost = 6, Chance = 0.04, Color = Color3.fromRGB(89, 191, 255) },
+	Shard = { Type = EShardsIds.Fast, Chance = 0.04 },
 }
 
 return table.freeze(data)

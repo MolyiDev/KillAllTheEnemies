@@ -1,11 +1,13 @@
 -- The head tags (UIMatt.md, Player Head Tag): over every character in the lobby, a BillboardGui with the player's
 -- title, class, name, level, kills and best wave (Tag), from the figures the server sends everybody (Profile.Public).
 -- It replaces Roblox's own name over the head, which is turned off on this client. A player standing in the shooting
--- range (RangeCore), on the grey floor at the leaderboards room (LeaderboardsCore) or on a queue pad (PadsCore) has no tag: it fades and shrinks away as they walk in and comes back
--- as they walk out. Every tag does the same while the classes or weapons page is up on this client or HEAD TAGS is off
--- in the settings (SettingsController), and this player's own while they are in first person. A tag deals itself in
--- each time it appears, and the light crosses it every few seconds at rest. Its title moves only while the tag is drawn
--- and near the camera, and stands still on the Low graphics tier.
+-- range (RangeCore), on the grey floor at the leaderboards room (LeaderboardsCore), on a queue pad (PadsCore) or in the
+-- black market's cave (LairCore) has no tag: it fades and shrinks away as they walk in and comes back as they walk
+-- out. Every tag does the same while the classes or weapons page is up on this client, HEAD TAGS is off in the
+-- settings (SettingsController) or this player is in the cave (a tag is drawn on top, through its rock), and this
+-- player's own while they are in first person. A tag deals itself in each time it appears, and the light crosses it
+-- every few seconds at rest. Its title moves only while the tag is drawn and near the camera, and stands still on the
+-- Low graphics tier.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,6 +27,7 @@ local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.Leaderboard
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
+local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
 local LobbyController = require(script.Parent.LobbyController)
 local Tag = require(script.Tag)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
@@ -41,6 +44,7 @@ local isAtBoards = LeaderboardsCore.IsAtBoards
 -- The AFK world's map has pads and a plaza where the lobby's leaderboards room stands.
 local hasBoardsRoom = not AfkCore.IsAfkWorld()
 local isOnPad = PadsCore.IsInParty
+local isInLair = LairCore.IsInside
 local progress = Motion.Progress
 local accelerate = Motion.Accelerate
 local decelerate = Motion.Decelerate
@@ -56,9 +60,9 @@ local OFFSET = Vector3.new(0, FOOT_STUDS + (Tag.FOOT - Tag.BOX.Y / 2) / PX_PER_S
 local MAX_DISTANCE = 70
 -- A title moves only on a tag this near the camera (studs, times the graphics scale).
 local TITLE_LIVE_DISTANCE = 40
--- Hidden (in the range, at the leaderboards room, on a pad, a page up, or in first person) the tag goes in HIDE_SECONDS, accelerating away;
--- shown again it is back in SHOW_SECONDS, decelerating onto its size with no overshoot. Gone, it is this share of its
--- size.
+-- Hidden (in the range, at the leaderboards room, on a pad, in the cave, a page up, or in first person) the tag goes in
+-- HIDE_SECONDS, accelerating away; shown again it is back in SHOW_SECONDS, decelerating onto its size with no
+-- overshoot. Gone, it is this share of its size.
 local HIDE_SECONDS = 0.22
 local SHOW_SECONDS = 0.32
 local SHRUNK = 0.8
@@ -75,7 +79,7 @@ type THeadTag = {
 	-- This player's own head, which the PlayerModule fades with the body in first person; nil on anybody else's tag.
 	OwnHead: BasePart?,
 	Unmount: () -> (),
-	-- In the range, on a pad, a page up, switched off, or in first person.
+	-- In the range, on a pad, in the cave, a page up, switched off, or in first person.
 	IsHidden: boolean,
 	-- When the current fade (out while IsHidden, in otherwise) started, moved back on a turn mid-fade so the tag goes
 	-- on from where it was.
@@ -100,6 +104,8 @@ local publics: { [Player]: vide.Source<Tag.TPublic?> } = {}
 local tags: { [Model]: THeadTag } = {}
 -- The queue pads, once the place has them (OnStart).
 local padParts: { BasePart } = {}
+-- This player's own body, while it has one: in the cave, every tag goes.
+local ownRoot: BasePart? = nil
 
 local function publicOf(player: Player): vide.Source<Tag.TPublic?>
 	local public = publics[player]
@@ -124,15 +130,19 @@ local function isOnAnyPad(position: Vector3): boolean
 	return false
 end
 
--- A page up on this client, or head tags switched off in the settings.
+-- A page up on this client, head tags switched off in the settings, or this player in the black market's cave.
 local function isEveryTagHidden(): boolean
-	return LobbyController.IsPageOpen() or not SettingsController.ShouldShowHeadTags
+	if LobbyController.IsPageOpen() or not SettingsController.ShouldShowHeadTags then return true end
+	return ownRoot ~= nil and isInLair(ownRoot.Position)
 end
 
 -- Whether a body's tag makes way where it stands, or because the body itself is fading out of a first-person view.
 local function isHiddenAt(position: Vector3, ownHead: BasePart?): boolean
 	if ownHead and ownHead.LocalTransparencyModifier > 0 then return true end
-	return isInsideRange(position) or (hasBoardsRoom and isAtBoards(position)) or isOnAnyPad(position)
+	return isInsideRange(position)
+		or (hasBoardsRoom and isAtBoards(position))
+		or isOnAnyPad(position)
+		or isInLair(position)
 end
 
 local function mount(character: TCharacter.TCharacter, player: Player)
@@ -140,6 +150,7 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 	local box = Tag.BOX
 	local root = character.HumanoidRootPart
 	local ownHead = if player == LocalPlayer then character.Head else nil
+	if player == LocalPlayer then ownRoot = root end
 	local isHidden = isEveryTagHidden() or isHiddenAt(root.Position, ownHead)
 	local shown = vide.source(if isHidden then 0 else 1)
 	local titleClock = vide.source(0)
@@ -315,6 +326,7 @@ HeadTagController.OnCharacterRemoving = function(character: TCharacter.TCharacte
 	local tag = tags[character]
 	if not tag then return end
 	tags[character] = nil
+	if tag.Root == ownRoot then ownRoot = nil end
 	tag.Unmount()
 end :: TCharacterEvents.OnCharacterRemoving
 

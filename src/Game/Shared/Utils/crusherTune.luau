@@ -4,9 +4,11 @@
 local crusherTune = {}
 
 -- The game draws the press SCALE times its file (crusherPieces), and every size below is its file's times this. Its
--- file is painted at 11 pixels a stud (Assets/models/Events/Crusher), so 11 / 8 draws it at the game's 8 a stud
--- (Models.md 90): another scale is a repaint at 8 x SCALE.
-local SCALE = 11 / 8
+-- file is painted at 22 pixels a stud (Assets/models/Events/Crusher), so it is drawn at the game's 8 a stud (Models.md
+-- 90): another scale is a repaint at 8 x SCALE. Twice the 11 / 8 it was since the crowd stands spaced (2026-12-14): a
+-- plate half that wide caught a quarter of the bodies it was made to (tools/lune/swarm.luau PLATE=), and the user
+-- wants a slam to take a big piece of the crowd.
+local SCALE = 11 / 8 * 2
 crusherTune.SCALE = SCALE
 
 crusherTune.Size = table.freeze({
@@ -16,7 +18,7 @@ crusherTune.Size = table.freeze({
 	PLATE_HALF = 10 * SCALE,
 	PLATE_THICK = 2.4 * SCALE,
 	PLATE_UP = 12 * SCALE,
-	PLATE_PAD = 0.5 * SCALE,
+	PLATE_PAD = 1 * SCALE,
 	CRUSH_BELOW = 3 * SCALE,
 	-- Its hull hovers from HULL_BOTTOM to HULL_TOP over the floor, HULL_HALF out each way.
 	HULL_BOTTOM = 21 * SCALE,
@@ -49,8 +51,11 @@ crusherTune.Timing = table.freeze({
 crusherTune.Pay = table.freeze({
 	-- A slam's share of the whole event's pay, with FULL bodies under it: each slam is 1 / SLAMS of it; fewer pay less
 	-- by (count / FULL) ^ CURVE (5 pay about a twentieth, 15 a third, on the plate of SCALE 1), more pay more up to MOST
-	-- times it. FULL grows with the plate's area, so a crowd as thick pays as it did under the plate of SCALE 1.
-	FULL = 30 * SCALE * SCALE,
+	-- times it. FULL grows with the plate's area, so a crowd as thick pays as it did under the plate of SCALE 1, and
+	-- with how thick the crowd stands: spaced (2026-12-14), a plate as wide covers a quarter of the bodies it did
+	-- (tools/lune/swarm.luau PLATE=: 24 to 30 under the plate of 11 / 8, 115 to 125 before), so FULL is that share.
+	-- At SCALE now its plate covers about 100 at most, as before: a full slam is about half of that, as it was.
+	FULL = 30 * SCALE * SCALE * 0.23,
 	CURVE = 1.6,
 	MOST = 1.6,
 })

@@ -10,11 +10,11 @@
 -- of the local player's own, DROP throws a copy on the floor for the squad to pick up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
-local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -1099,7 +1099,7 @@ local function header(state: Types.THudState, elapsed: () -> number): Frame
 end
 
 -- The relics column's words: RELICS, how many the local player holds, and how to drop one with the hand they use.
-local function relicsWords(state: Types.THudState, input: () -> Enum.PreferredInput): string
+local function relicsWords(state: Types.THudState): string
 	local own = state.Squad()[1]
 	local count = 0
 	if own and own.IsSelf then
@@ -1108,10 +1108,7 @@ local function relicsWords(state: Types.THudState, input: () -> Enum.PreferredIn
 		end
 	end
 	if count == 0 then return "RELICS" end
-	local verb = if input() == Enum.PreferredInput.Touch
-		then "TAP"
-		elseif input() == Enum.PreferredInput.Gamepad then "SELECT"
-		else "HOVER"
+	local verb = if Pad.IsTouch() then "TAP" elseif Pad.IsActive() then "SELECT" else "HOVER"
 	-- The count in the word's own lavender, the hint well apart from it (the user: one colour for RELICS and its count).
 	return `RELICS {count}    ·    <font color="#{Palette.Green:ToHex()}">{verb} YOURS TO DROP</font>`
 end
@@ -1168,11 +1165,6 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 	local relicClock = derive(function(): number
 		if isDrawn() then heldClock = state.Relics.Clock() end
 		return heldClock
-	end)
-	-- The hand the player uses, for the relics' hint.
-	local input = source(UserInputService.PreferredInput)
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-		input(UserInputService.PreferredInput)
 	end)
 
 	-- The relic tip: on the card under the hand, or the one pressed (a tap), kept while the hand is on the tip itself,
@@ -1316,7 +1308,7 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 					column("DEATHS", Layout.DEATHS_X),
 					column("CASH", Layout.CASH_X),
 					column(function(): string
-						return relicsWords(state, input)
+						return relicsWords(state)
 					end, Layout.RELICS_X, Layout.RELICS_COLUMN),
 				}),
 			}),

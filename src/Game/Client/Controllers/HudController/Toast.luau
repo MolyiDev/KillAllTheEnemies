@@ -1,6 +1,6 @@
 --!nonstrict
--- The announcement under the crosshair (HudTop), one at a time: a relic of the local player's found or dropped, or a
--- weapon upgrade bought, each as one card in one place. init's queue decides which is up and for how long; this draws
+-- The announcement under the crosshair (HudTop), one at a time: a relic of the local player's found or dropped, a
+-- weapon upgrade bought, or a weapon in the black market's new stock, each as one card in one place. init's queue decides which is up and for how long; this draws
 -- it off state.Toast (UiClock, its clock written only while one is up).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -185,7 +185,13 @@ function Toast.Build(state: Types.THudState): Frame
 	local isDropped = derive(function(): boolean
 		return toast.Kind() == "Dropped"
 	end)
+	-- The black market's: the weapon it tells of, nil for any other card.
+	local marketGun = derive(function(): TData.TGun?
+		return if toast.Kind() == "Market" then DataCore.Weapons.ById[toast.Gun()] else nil
+	end)
 	local accent = derive(function(): Color3
+		local sold = marketGun()
+		if sold then return (Theme.Rarities[sold.Rarity] or Theme.Rarities.Common).Accent end
 		if isWeapon() then return Palette.Green end
 		if isDropped() then return Palette.Pink end
 		local slot = toast.Relic()
@@ -208,6 +214,8 @@ function Toast.Build(state: Types.THudState): Frame
 		toast.At()
 		vide.untrack(function()
 			local slot = toast.Relic()
+			local sold = marketGun()
+			if up and sold then SoundsCore.PlayUINamed("UI.UpgradePick", "Deal") end
 			if not up or not slot then return end
 			if isDropped() then
 				SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
@@ -237,6 +245,8 @@ function Toast.Build(state: Types.THudState): Frame
 			ZIndex = 4,
 		}),
 		GunPicture.Gun(function()
+			local sold = marketGun()
+			if sold then return sold end
 			local held = if isWeapon() then state.Weapon.Held() else nil
 			return if held then DataCore.Weapons.ById[held.Gun] else nil
 		end, { Rotation = GunPicture.CARD_TILT }, {
@@ -283,6 +293,7 @@ function Toast.Build(state: Types.THudState): Frame
 					Text = function()
 						local kind = toast.Kind()
 						if kind == "Weapon" then return "WEAPON UPGRADE" end
+						if kind == "Market" then return "NEW ON THE WEB OF FORTUNE" end
 						if kind == "Dropped" then return "DROPPED" end
 						local slot = toast.Relic()
 						if not slot then return "" end
@@ -299,6 +310,8 @@ function Toast.Build(state: Types.THudState): Frame
 					-- A loadout gun's name can be far longer than a relic's: it shrinks to fit.
 					TextScaled = isWeapon,
 					Text = function()
+						local sold = marketGun()
+						if sold then return string.upper(sold.Name) end
 						if isWeapon() then
 							local held = state.Weapon.Held()
 							return if held then string.upper(held.Label) else ""
@@ -317,6 +330,11 @@ function Toast.Build(state: Types.THudState): Frame
 					FontFace = Font.Medium,
 					TextColor3 = Palette.Lavender,
 					Text = function()
+						local sold = marketGun()
+						if sold then
+							local rarity = (Theme.Rarities[sold.Rarity] or Theme.Rarities.Common).Text
+							return `A {rarity} weapon hangs in a cocoon for the next half hour. Find it in the lobby.`
+						end
 						local slot = toast.Relic()
 						if not slot then return "" end
 						if isDropped() then return "Your teammates can pick it up." end

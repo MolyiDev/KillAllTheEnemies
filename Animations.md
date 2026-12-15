@@ -2992,7 +2992,7 @@ lune run clips_to_rbxm.luau clips/<Set>.json     # clips/<Set>/<Clip>.rbxm: Keyf
   come back between calls: fetch `risky_eval` again with ToolSearch.
 - **In the game** (2026-12-14, Models.md 101): each set under `Animations.Enemies.<Set>`, named by
   `TEnemy.AnimationSet`. A blow not at 0.6 says `ClipImpact` (the Croc's Slam 1.0, the statue's Fuse 1.2, the Priest's
-  Cast 0.9, the Falcon's Dive 1.2, the Colossus's Slam 1.2). The Spawn clip is the arrival (`TEnemy.RiseSeconds`, its
+  Cast 0.9, the Falcon's Dive 1.2, the Colossus's Slam 1.2). The Spawn clip is the arrival (section 58; `TEnemy.RiseSeconds`, its
   length: the server holds the body that long and the client plays it in place of the drop and fade). The Embalmer's
   `Wrap` loops for its wind-up. **Still open**: the Colossus's slow walk reads as "stops" to `measure`, left as its
   character; its headcloth's wing touches its shoulder at one key of the Walk (Models.md 99).
@@ -3047,7 +3047,7 @@ python3 film.py look <Clip>[@seconds]     # one moment from the front, three qua
 python3 film.py sheet <Clip> [n]          # n moments of a clip, front over side
 python3 pod_clips.py json && lune run clips_to_rbxm.luau   # clips/<Clip>.rbxm: KeyframeSequences, 60 keys a second, Action
 python3 upload.py [--go]                  # ids.json (permanent: a changed clip needs its name taken out first)
-python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.luau (ids, seconds, loops, events, POSES, OUTS)
+python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.luau (ids, seconds, loops, events, steps, POSES, OUTS)
 ```
 
 - **The contract**: the HumanoidRootPart never moves. It is held at the pod's seat root, `CFrame.new(0, 3.5, -0.4)` in
@@ -3078,7 +3078,7 @@ python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.lua
 | --- | --- | --- | --- |
 | `GetIn` | 3.26 | from the ramp's foot facing in: two strolled steps up the ramp at the reference's cadence, round on the spot over the next two (a pivot on the planted foot), the hips back and down into the seat, legs up one after the other, hands to the grips, a breath out | Step1 0.49, Step2 1.04, Step3 1.59, Step4 2.14, Sit 2.86, Grip 2.94 |
 | `Seat` | 4 loop | hands on the grips, legs together on the cushion, breathing, a look each way, a shift in the seat | |
-| `GetOut` | 2.85 | a breath, the weight ahead over the knees, hands off the grips one after the other, feet down in front of the step, up; three placements down the ramp (right, left past it, right beside it at the foot) with the reference's legs, twist and arm swing; the hips settle back over the feet | Rise 0.5, Step1 1.45, Step2 2, Land 2.55 |
+| `GetOut` | 2.85 | a breath, the weight ahead over the knees, hands off the grips one after the other, feet down in front of the step, up; three placements (the left on the ramp, the right past its foot, the left beside it) with the reference's legs, twist and arm swing; the hips settle back over the feet | Rise 0.5, Step1 1.45, Step2 2, Land 2.55 |
 | `Ride` | 0.8 loop | pressed back and juddering: every part on its own whole number of waves over the loop (5 to 15), so nothing moves as one and it joins itself | |
 | `Impact` | 0.7 | from Ride: the hips squashed, the chest thrown at the grips, the head whipping down after it (48 degrees, 0.08 s late), the legs kicked up one after the other, back into Seat | Hit 0 |
 | `Launch` | 1 | from Seat: a beat of float (0.45 off the cushion, legs and head drifting up on their own clocks, the hands holding), slammed back, into Ride | Float 0.12, Slam 0.6 |
@@ -3109,6 +3109,10 @@ python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.lua
 - **Count the steps before picking the seconds.** 4.3 studs is two of the reference's strides: four placements made
   them half size (mincing), three made them 0.79. A pivot of 180 degrees on two feet carries the hips about 1.3
   studs back, so the walk in stops at 4.05 out and the turn brings the body to the seat.
+- **Every foot that lands is a step** (`Steps`, the footsteps the riders play through `FootstepsController.StepOn`):
+  the walk's landings (the left on its whole phases, the right on the halves) and, getting out, each foot set down
+  out of the seat, where its sole first reaches the floor. Each says whether it lands on the pod (its metal: no
+  dust) or the ground past the ramp's foot (that floor's sound and dust). Worked out from the baked clip, never typed.
 - **A raised arm on R6 reads as an arm come off**: its end stands over the shoulder beside the head. `measure`'s
   solids do not see it; the number that does is the arm's top-face middle against the shoulder's top (0 hanging,
   0.71 level, 1 straight up). PoseKick was 1.11 with 0.3 of slide outward, and is 0.36 folded onto the belly. Still
@@ -3128,3 +3132,119 @@ python3 pod_clips.py luau                 # src/Global/Shared/Utils/podClips.lua
   place a bigger body's root itself); no avatar with accessories tried (a hat against the head rest, layered arms
   folded); the squad's draw on leaving the pod is not in GetOut (it ends standing ready, arms down); the left wall
   still holds the lever box, which no pose's arm checks against.
+
+## 58. The mummies climbing out of the ground: every Spawn remade so the body gets itself out (2026-12-14, two rounds: the first "Good, but a lot of snaps", the second filmed, uploaded, in the Game and Lobby places, its handover checked in a Game playtest; not judged by the user yet)
+
+The user, of section 55's Spawns: "all the spawn animations of the mummies are just a rise, it looks like the earth
+spits them out instead of the mummies getting themselves out. Remake them while preserving their personalities."
+The cause was half the game's: `EnemiesController`'s `Tomb.Sink` lifted the whole body out of the floor over the first
+45% of its rise while the clip only straightened it. Now **a body that plays its Spawn is never lifted**: the clip
+starts it wholly under the floor (`DEEP`, the torso 5.7 units down) and carries it out itself; `Sink` is kept only for
+a body past the animated radius or with its clip still loading. The lobby's shop shows never lifted (the clip carried
+it), so they climb out the same way.
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=<design> python3 mummy_clips.py measure only=Spawn    # `out`: under the floor counted only after it
+python3 rise_film.py [design ...]                                  # preview/rise_<design>.mp4 and _sheet.png over a solid floor
+                                                                   # (RISE_SINK=1 films the old lift); preview/rise_all.mp4 all ten
+MUMMY_DESIGN=<design> python3 mummy_clips.py game && lune run clips_to_rbxm.luau clips/<Set>.json
+cd ../../../.. && python3 Assets/models/Enemies/Mummy/rise_beats.py   # src/Game/Client/Utils/riseBeats.luau
+python3 Assets/models/Enemies/Mummy/clip_ids.py [game|lobby|afk]     # point a place's clips at fbx/ids.json, save it
+```
+
+**The R6 study it rests on** (`R6Reference/arczi`'s `Climbing`, filmed on the Mummy's body): in a climb the torso
+holds still and upright and the LIMBS do the work, hand over hand on their own beats, the head tipped up 32 to 37 at
+where it is going, one knee drawn high while the other leg hangs; with section 20's Land and Jump (the torso dropping
+over legs that stay standing, a leg slid up along itself for a knee) and section 56 (a raised knee is the leg LIFTED,
+its top carried ahead of the hip, never swung out ahead).
+
+**The kit grew** (`anim_kit.py`, its docstring): a hand **planted** on a point (`lh`, `rh`, weights `lh_w`, `rh_w`),
+the arm aimed at it from the shoulder (turned from pointing ahead, never from hanging: straight up from hanging has no
+one least turn) and slid at most `HAND_SLIDE`; a planted leg **blended in the pose** with its hung controls (`lf_w`),
+so a leg is carried out of a hole and set down on the rim where `mix` of the controls would jump; `pit`, the floor the
+floor rules keep to (off while in the ground); the Guard's lid **held in the world** (`sh_pin`), its hands letting go
+of the grips for the floor; the Priest's staff **turned in the world** (`st_wr`) and its foot **held on a point**
+(`st_foot`), so the staff slides through the hand (a pole climbed); `floor_w` for the statue's floor rule.
+
+| Set | How it gets out (its one idea kept) | Seconds |
+| --- | --- | --- |
+| `Mummy` | the good left hand breaks the floor alone, the body tipped under it to reach, claws, slaps down wide; one-armed heave lurching toward it; the dead right arm flopped over onto the floor; a second heave; left knee lifted onto the rim; stands; the right leg dragged out after; the lolled head jerks up | 1.9 |
+| `MummyEmbalmer` | both hands at once, scrabbling hand over hand (right, left, right again further on); up in a rush, springs out with both feet tucked, lands crouched, the mask snaps about, hands back to winding | 1.4 |
+| `MummyCat` | both paws hook the rim, hind legs pedalling; springs clear tucked, paws reaching ahead; lands low; the wet-cat shake | 1.1 |
+| `MummyCroc` | left fist punches up through the floor, then the right; both slammed down wide; two straining heaves with a stop between; a knee; stands heavily; the roar | 2.0 |
+| `MummyUshabti` | no joints: works itself out as it walks, rocking edge to edge of its base, each rock screwing it up a step; a last heave hops it clear; the figurine's wobble | 1.5 |
+| `MummyGuard` | the lid first: shoved up flat overhead (a coffin opened from inside), heaved over onto its foot ahead where it stands like a door (a thud); hands on the rim, it climbs out behind it; takes the lid back by its grips, lifts it, knocks it | 1.9 |
+| `MummyPriest` | the staff first, thrust up crystal foremost until its foot is stamped on the floor; the free hand on the rim; climbs the staff as a pole, hand low, haul, slide up, haul; stands tall, raps it, opens its hand | 1.75 |
+| `MummyFalcon` | wrapped in its wings, beats its own way out: each downstroke a step higher, the feathers slapping the sand; talons scrabble, perches on the rim, the display and the head's snaps, crouch, one stroke up | 1.6 |
+| `MummyColossus` | each fist comes up slowly, hangs, thrown down (the ground rings); two hauls late to start and stopping hard; the knee driven onto the rim; up with the grinding of stone; the head up in jerks | 3.0 |
+| `MummyFossil` | clawed hands rake up and hook far ahead; one explosive pull and a kick throws it out in a leap; lands hunched, skidding back; the screech; the stare | 1.8 |
+
+- **`RiseSeconds` is each clip's length** (the server holds the body that long less its last 0.6 s, the settle into
+  the Idle, over which its walk takes over): Basic, Gold and Gem 2.2, Embalmer
+  1.65, Fast 1.3, Slammer 2.5, Exploding 1.7, Guard 2.2, Priest 2.05, Falcon 1.6, Colossus 3.4, Fossil Guard 2.1.
+- **Beats**: each clip's `beats` (a hand, foot, lid or staff breaking or landing on the floor) go out with it (`game`
+  writes where, from the piece's lowest part or an arm's end); `rise_beats.py` makes `riseBeats.luau` and
+  `mummyFx.RiseBeats` throws sand there at each moment on the enemy clock (from Size 1 a flat ring too).
+- **Read before looking**: `measure`'s "A LEG OUT OF THE TORSO" while the hips are still under the floor is unseen; at
+  a knee it must be the lifted leg's top carried ahead (0.5 to 0.9), and a planted leg's slide where it shows stays
+  under about 1.0 (the reference crouch's 0.4 to 1.3). The first takes swung the knee 66 ahead (round 6's fault): every
+  knee is now lifted 0.8 up its length, top 0.75 ahead, turned 18.
+- **Two takes thrown away**: the Guard's lid levered up on its foot with the body under it (the head came up through
+  the lid) and the Priest's staff planted leaning back over the hole (it read as a staff lying on the floor).
+- **Checked**: every other clip bakes byte for byte as before the kit changed; the uploads read back in Studio (length,
+  first key under the floor); in a Game playtest the new Spawn plays and the root stays on the floor while the torso
+  climbs from about 3 studs under it. **Not done**: the AFK place's ids (`clip_ids.py afk` with it open); the sand
+  beats not seen in a playtest (the capture draws no world in play), their sides read from the code only.
+
+### Round 2: no snaps, and a climb that ends in its Idle's own motion
+
+The user: "there are a lot of snaps and it should be smoother, for example the croc right leg does some little snaps
+and when it finishes the animation it just snaps onto the idle, like goes out of the floor and doesn't have any
+reaction and he just goes into a super smooth movement for the idle, the two are too different."
+
+- **Read the snaps as numbers first**: every visible spike in a frame's change of speed, by bone and time, points under
+  the floor left out (`Assets/models/Enemies/Mummy/snaps.py <design> [Clip]`, `THR=` the threshold), and each clip's
+  speed over its last 0.6 s against its Idle's. Round 1's Croc: spikes at its right leg's set-down (1.60, 1.67), a
+  frame's change of speed up to 1.5 elsewhere, and in its last 0.6 s it moved 0.2 to 0.47 units a frame where its
+  Idle moves 0.005.
+- **Every control goes through a spring, the held ones too.** The planted points (`lh`, `sh_pin`, `st_foot`, ...)
+  and the weights that carry a leg or a hand from hung to planted were raw, so a 0.08 s weight ramp was a snap of the
+  whole limb: they are SMOOTH's `held` (on time, never past) and `weight` (critically damped) groups now. An arm's
+  slide reaches its limits along a `tanh`, never a clamp. A Spawn is `soft` (`SPAWN_SOFT` 0.7: every spring that much
+  slower, the follow-through of the whole climb).
+- **A leap builds its speed out of its crouch**: an ease that starts fast (`out_quad` off a stop) is a snap at the
+  launch; its keys carry no ease, the curve built through them. The Cat's leap was also too tall for its time
+  (2.9 units in 0.12 s): it clears the floor with its legs tucked and no more.
+- **A shake dies away** (`decay`), never `tremor`'s growth cut off on its last frame: the Croc's roar shook its arms
+  to the clip's end.
+- **The ending**: each type does its reaction (the Croc roars and breathes out heavily, sagging), and its last 0.45 to
+  0.55 s blend into its Idle AS IT MOVES (`into_idle`: the Idle at its own time, reaching its first frame on the
+  clip's last; a control the Idle does not set goes to its rest, `RESTS` where that is not 0: `over` left at 0.75
+  held the Cat's hips 0.77 ahead of its Idle). The game times the Idle under the Spawn to be at its first frame as
+  the Spawn ends, at its own pace (`Tomb.Rise`); seen in a playtest: the Idle at 2.98 of 3.0 with the Spawn 0.02 s
+  from its end. Measured offline, every end against its Idle's first frame: under 0.03 units, its speed within its
+  Idle's own.
+- **The floor rules come back before a landing** from a unit under the floor, never from off (`pit`): with the plant
+  weights smoothed, the second foot landed a moment late with its hung half 0.2 under the floor.
+- **After**: a frame's sharpest change of speed 0.13 to 0.35 on every type (round 1: 0.4 to 1.5), the Falcon apart
+  (its wingbeats spike as its accepted flight clips do); every clip but the Spawns still byte for byte as uploaded.
+
+### Round 3: a body only ever goes forward onto its spot, and nothing passes through the Guard's lid
+
+The user: the Embalmer, the Cat and the Fossil "seem to jump like forward and then get thrown back, in the game they go
+forward? if not then its pretty bad"; and the Guard's head went through its lid. **In the game a rising body's root
+never moves** (the server holds it for its RiseSeconds), so whatever the clip carries ahead it must bring back: the
+Fossil's hips landed 1.05 ahead and were pulled back in 0.2 s, the Embalmer's 0.65, the Cat's 0.77 over half a second
+(read as the hips' travel ahead of the root, a frame at a time, before looking).
+
+- **A climb is written by where the hips GO** (`hips_to(c, z)`: `tz` with what `over` and the lean add taken off), on
+  a curve that only goes forward: the leapers climb out of a hole behind their spot (0.6 to 1.0 units back, their
+  hands planted nearer) and the leap carries them onto it. Pulled back after going ahead now: at most 0.08, the
+  landing's settle.
+- **The Guard climbs out further behind its standing lid** (hips 0.65 back) leaning less (24 at most where it was 36),
+  and stands up forward over its front foot onto its spot, where it takes the lid back. Measured as every point above
+  the floor through the lid's back face: the head was 0.82 in (0.65 to 1.3 s), the arms 0.93 as they went from the
+  floor to the grips; now nothing but the hands closing on the grips (0.20 for a moment, its Idle's grip 0.13).
+- Re-uploaded: the Cat's, Embalmer's, Fossil's and Guard's Spawns; the others are round 2's.
+

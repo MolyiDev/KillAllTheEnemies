@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Epic",
 	Tier = 2,
 	Price = 3800,
+	IsBlackMarket = true,
 	Kinds = { "Melee" },
 	-- Every shot is one crack down the aim (WhipCore): what its cracker breaks on takes Damage and is shoved on along
 	-- the lash by Knockback, what the lash only crosses on its way out takes WhipCore's LINE_SHARE of it.

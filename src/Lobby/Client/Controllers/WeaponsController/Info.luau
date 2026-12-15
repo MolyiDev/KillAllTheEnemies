@@ -550,6 +550,9 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 			elseif kind == "Free" then
 				-- A press opens the free rewards, whose last step gives it.
 				return { Kind = "Go", Picture = EIcons.GiftBox, Word = "FREE REWARD" }
+			elseif kind == "Market" then
+				-- Its cocoon hangs in the Spider Queen's lair when it is in stock: a press shuts the screens.
+				return { Kind = "Violet", Picture = EIcons.WebOfFortune, Word = "WEB OF FORTUNE" }
 			elseif kind == "Plus" then
 				if state.IsPlusMember() then return { Kind = "Go", Picture = EIcons.GiftBox, Word = "CLAIM FREE" } end
 				return { Kind = "Violet", Picture = "Plus", Word = "GET ROBLOX PLUS" }

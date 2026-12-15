@@ -23,6 +23,7 @@ local TouchFireController = require(script.Parent.TouchFireController)
 local KeybindsCore = require(ReplicatedStorage.GlobalShared.Core.KeybindsCore)
 local SettingsCore = require(ReplicatedStorage.GlobalShared.Core.SettingsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local padInUse = require(ReplicatedStorage.GlobalShared.Utils.padInUse)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local SettingsUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SettingsUI)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -174,9 +175,7 @@ end
 
 -- The list of bindings for the device in hand: a pad's while the player is on one, the keyboard's otherwise.
 local function platformInHand(): number
-	return if UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-		then EKeybindsPlatform.Gamepad
-		else EKeybindsPlatform.PC
+	return if GamepadController.IsGamepad() then EKeybindsPlatform.Gamepad else EKeybindsPlatform.PC
 end
 
 local function keybindRow(entry: { Action: string, Label: string, Description: string? }): Types.TKeybindRow
@@ -691,11 +690,9 @@ SettingsController.OnStart = function()
 		if listening and input.UserInputType == Enum.UserInputType.MouseWheel then take(input) end
 	end)
 	-- The rows follow the device in hand; a slot waiting for the other device's key stops.
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-		local platform = platformInHand()
-		if platform == state.Platform() then return end
+	padInUse.OnChanged:Connect(function()
 		stopListening()
-		state.Platform(platform)
+		state.Platform(platformInHand())
 		vide.batch(function()
 			for _, row in state.Keybinds do
 				refreshKeybind(row)

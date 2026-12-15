@@ -43,7 +43,7 @@ Parts.RIGHT = 1592
 Parts.ROOM = 24
 
 -- The room the panel's rise and the header make goes to the MUTATE page's cards: the top row (the slots, the result
--- card) and the souls' cards under it each grow by a share, the souls' header and cards moving down by the top row's.
+-- card) and the shards' cards under it each grow by a share, the shards' header and cards moving down by the top row's.
 function Parts.TopGrowth(): number
 	return math.floor((Parts.Lift() + Parts.ROOM) / 2)
 end
@@ -67,20 +67,19 @@ Parts.LOCKED = Color3.fromRGB(104, 84, 168)
 -- The index's red: what is about to be dissolved.
 Parts.DANGER = Color3.fromRGB(230, 60, 72)
 
--- An energy kind's enemy and its energy, by the enemy's data Id.
-function Parts.Energy(enemyId: number): (TData.TEnemy, TData.TEnemyEnergy)
-	local enemy = DataCore.Enemies.ById[enemyId]
-	return enemy, enemy.Energy :: TData.TEnemyEnergy
+-- A type of shards, by its data Id.
+function Parts.Shard(shardId: number): TData.TShard
+	return DataCore.Shards.ById[shardId]
 end
 
--- A kind of shards' word on its card.
-function Parts.EnergyWord(enemy: TData.TEnemy): string
-	return PotionsCore.ShardWord(enemy)
+-- The enemy whose picture stands for a type of shards.
+function Parts.FaceOf(shard: TData.TShard): TData.TEnemy
+	return DataCore.Enemies.ById[shard.Face]
 end
 
--- A kind of shards named in full: BASIC SHARDS.
-function Parts.ShardsWord(enemy: TData.TEnemy): string
-	return `{Parts.EnergyWord(enemy)} SHARDS`
+-- A type of shards named in full: BASIC SHARDS.
+function Parts.ShardsWord(shard: TData.TShard): string
+	return `{PotionsCore.ShardWord(shard)} SHARDS`
 end
 
 -- A potion's effect lines at `rarity`.

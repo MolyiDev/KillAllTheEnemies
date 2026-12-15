@@ -1,10 +1,10 @@
 import "../Types/DataId.blink"
 
--- The Mutation Lab's requests (MutationService). Each names only what the hand picked: whether the energy is there, a
+-- The Mutation Lab's requests (MutationService). Each names only what the hand picked: whether the shards are there, a
 -- brew is left, a slot is free or the Gems are enough is the server's.
 
--- Brew potions from two different kinds of souls, up to a count: as many as the souls and the brews allow. (enemy
--- data Ids, the most to brew)
+-- Brew potions from two different types of shards, up to a count: as many as the shards and the brews allow.
+-- (EShardsIds, the most to brew)
 event Brew {
 	from: Client,
 	type: Reliable,
@@ -28,7 +28,7 @@ event Unequip {
 	data: u16
 }
 
--- Dissolve held potions back into a share of their souls (PotionsCore.Refund). Potions in a slot are skipped.
+-- Dissolve held potions back into a share of their shards (PotionsCore.Refund). Potions in a slot are skipped.
 -- (potion Ids)
 event Dissolve {
 	from: Client,

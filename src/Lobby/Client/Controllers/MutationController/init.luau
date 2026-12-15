@@ -1,5 +1,5 @@
--- The Mutation Lab (UIMatt.md, Monster Mutation): brew potions out of the souls kills drop (Energy in the data),
--- dissolve them back into souls, and pick which are drunk in the next match. MutationService decides everything (a
+-- The Mutation Lab (UIMatt.md, Monster Mutation): brew potions out of the shards kills drop (Data/Shards),
+-- dissolve them back into shards, and pick which are drunk in the next match. MutationService decides everything (a
 -- brew's rarity, a slot, the Gems, a refund); this draws what it is told and sends requests. Selling a brew for Robux
 -- is selling a random item, so it is offered only where PolicyService allows paid random items. The lobby's LAB card opens it; while it is up the world behind is blurred and heard under
 -- water. The index's POTIONS page reads what is found here (Found, MarkSeen).
@@ -71,11 +71,11 @@ local Tune = table.freeze({
 	LANDING_STEPS = 12,
 	-- While BREW can go, the light crosses it this often.
 	CALL_PERIOD = 3.2,
-	-- A potion thrown out of the flask, and a soul out of a dissolved card: their size, and how far apart they leave.
+	-- A potion thrown out of the flask, and a shard out of a dissolved card: their size, and how far apart they leave.
 	POTION_SIZE = 64,
 	SOUL_SIZE = 34,
 	SOUL_STAGGER = 0.02,
-	-- A dissolved potion throws up to this many souls of each kind it gives back, this far into its crunch, from its
+	-- A dissolved potion throws up to this many shards of each kind it gives back, this far into its crunch, from its
 	-- card (or the grid's middle, scrolled out of sight).
 	SOULS_PER_KIND = 2,
 	SOULS_LEAVE = 0.6,
@@ -169,13 +169,18 @@ function MutationController.IsOpen(): boolean
 	return state.IsOpen()
 end
 
--- What the LAB card wears: a brew could go now (a brew left, and two kinds with enough energy). Reads vide sources.
+-- The shards held of each type, by EShardsIds (the black market's prices are in them). Reads a vide source.
+function MutationController.Energy(): { [number]: number }
+	return state.Energy()
+end
+
+-- What the LAB card wears: a brew could go now (a brew left, and two types with enough shards). Reads vide sources.
 function MutationController.CanBrew(): boolean
 	if state.BrewsLeft() <= 0 then return false end
 	local enough = 0
 	local energy = state.Energy()
-	for _, enemy in PotionsCore.ENERGIES do
-		if (energy[enemy.Id] or 0) >= (enemy.Energy :: any).Cost then
+	for _, shard in PotionsCore.SHARDS do
+		if (energy[shard.Id] or 0) >= shard.Cost then
 			enough += 1
 		end
 	end
@@ -324,7 +329,7 @@ local function launch(planned: { Types.TFlight }, since: number): number
 	return lastLanding
 end
 
--- The picked potions crunch where they stand and throw their souls into the MUTATE tab. Drawn at once on the guess;
+-- The picked potions crunch where they stand and throw their shards into the MUTATE tab. Drawn at once on the guess;
 -- the server's Dissolved confirms it, or a refusal says so and the cards come back.
 local function dissolvePicked()
 	local picks = state.DissolvePicks()
@@ -343,7 +348,7 @@ local function dissolvePicked()
 		local looks: { Types.TFlightLook } = {}
 		for index, amount in PotionsCore.Refund(recipe, potion.Rarity) do
 			total += amount
-			local _, kind = Parts.Energy(recipe.Energies[index])
+			local kind = Parts.Shard(recipe.Shards[index])
 			for _ = 1, math.min(amount, Tune.SOULS_PER_KIND) do
 				table.insert(looks, {
 					Picture = EIcons.Shard,
@@ -380,16 +385,16 @@ end
 local actions: Types.TLabActions = {
 	Close = MutationController.Close,
 	PickTab = pickTab,
-	PickEnergy = function(enemyId: number)
+	PickEnergy = function(shardId: number)
 		if Brew.IsBusy(state) then return end
-		local enemy = DataCore.Enemies.ById[enemyId]
-		local isKnown = state.Discovered()[enemyId] or (state.Energy()[enemyId] or 0) > 0
+		local face = Parts.FaceOf(Parts.Shard(shardId))
+		local isKnown = state.Discovered()[shardId] or (state.Energy()[shardId] or 0) > 0
 		if not isKnown then
-			refuse(`Energy{enemyId}`, "KILL ONE IN A MATCH TO UNLOCK ITS ENERGY")
+			refuse(`Energy{shardId}`, "KILL ONE IN A MATCH TO UNLOCK ITS SHARDS")
 			return
 		end
 		local picks = table.clone(state.Picks())
-		local at = table.find(picks, enemyId)
+		local at = table.find(picks, shardId)
 		if at then
 			table.remove(picks, at)
 			setPicks(picks)
@@ -398,11 +403,11 @@ local actions: Types.TLabActions = {
 		end
 		-- A third pick takes the place of the oldest.
 		if #picks >= 2 then table.remove(picks, 1) end
-		table.insert(picks, enemyId)
-		setPicks(picks, enemyId)
+		table.insert(picks, shardId)
+		setPicks(picks, shardId)
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
-		if enemy and enemy.Sounds and enemy.Sounds.Idle then
-			SoundsCore.PlayUINamed(enemy.Sounds.Group, enemy.Sounds.Idle)
+		if face and face.Sounds and face.Sounds.Idle then
+			SoundsCore.PlayUINamed(face.Sounds.Group, face.Sounds.Idle)
 		end
 	end,
 	DropPick = function(index: number)
@@ -812,11 +817,11 @@ end
 
 ServerNetworkMutation.Sync.On(function(lab)
 	local discovered, energy = {}, {}
-	for _, enemyId in lab.Discovered do
-		discovered[enemyId] = true
+	for _, shardId in lab.Discovered do
+		discovered[shardId] = true
 	end
-	for index, enemyId in lab.EnergyIds do
-		energy[enemyId] = lab.EnergyCounts[index]
+	for index, shardId in lab.EnergyIds do
+		energy[shardId] = lab.EnergyCounts[index]
 	end
 	local potions = table.create(#lab.PotionIds)
 	for index, potionId in lab.PotionIds do

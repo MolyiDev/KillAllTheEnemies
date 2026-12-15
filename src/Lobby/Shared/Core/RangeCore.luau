@@ -35,10 +35,14 @@ export type TDummy = {
 local RangeCore = {}
 
 -- The middle of the hall, on the plaza's axis: the plaza is down its -X, the targets up its +X. The box takes in the
--- corridor in from the plaza (x -5..40), narrower than the hall past it; the walls keep players out of the rest.
+-- corridor in from the plaza (x -5..32), which is only CORRIDOR_HALF wide either side of the axis up to
+-- CORRIDOR_END: the black market's cave stands against the corridor's south wall, and a box as wide as the hall
+-- there armed whoever walked along the cave's north side.
 local ORIGIN = CFrame.new(97.5, 0, -13)
 local BOUNDS_MIN = Vector3.new(-102.5, -4, -45)
 local BOUNDS_MAX = Vector3.new(102.5, 30, 45)
+local CORRIDOR_END = -65.5
+local CORRIDOR_HALF = 10
 -- An enemy's chest share of its height (EnemiesCore's AIM_CHEST_FRACTION).
 local AIM_CHEST_FRACTION = 0.65
 
@@ -119,6 +123,7 @@ function RangeCore.IsInside(position: Vector3): boolean
 		and at.Y <= BOUNDS_MAX.Y
 		and at.Z >= BOUNDS_MIN.Z
 		and at.Z <= BOUNDS_MAX.Z
+		and (at.X >= CORRIDOR_END or math.abs(at.Z) <= CORRIDOR_HALF)
 end
 
 -- What a shot in the range stops on (sightCast): the hall and its door, never a dummy, which is shot by its aim

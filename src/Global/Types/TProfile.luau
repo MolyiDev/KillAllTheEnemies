@@ -154,7 +154,7 @@ export type TPotionFound = {
 	IsNew: boolean?,
 }
 
--- The Mutation Lab (PotionsCore). Energy: held, by enemy data Name. Equipped: potion Ids in slot order, never more
+-- The Mutation Lab (PotionsCore). Energy: the shards held, by shard type Name (Data/Shards). Equipped: potion Ids in slot order, never more
 -- than the slots open. BrewDay / BrewsUsed: the UTC day brews were last used on and how many. Found: by recipe Name.
 -- HasGemSlot: the slot bought with Gems. BrewsBought: brews bought with Robux and not used yet (nil for none, so adding
 -- it needed no store wipe); the day's free ones go first.
@@ -227,6 +227,10 @@ export type TProfile = {
 	Relics: { [string]: TRelicEntry }?,
 	-- Nil until the first energy is dropped, so adding it needed no store wipe.
 	Mutation: TMutation?,
+	-- A black market restock bought (BlackMarketCore.RestockNames): the half hour it lasts and its weapons' Names, kept
+	-- rather than its seed so a weapon bought from it rolls nothing again. Nil for none, so adding it needed no store
+	-- wipe.
+	BlackMarket: { Window: number, Stock: { string } }?,
 	-- The codes redeemed (CodesCore.Normalize'd), each true. Nil until the first, so adding it needed no store wipe.
 	RedeemedCodes: { [string]: boolean }?,
 	-- Who invited this player (InvitesService), by user id, written on their first load: 0 when nobody did or the

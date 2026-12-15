@@ -15,6 +15,9 @@
 -- A class (classes.luau) plays its abilities in every wave instead of a set; its spend comes off the run's Gold
 -- (GOLD=free: none), and its boss fights are the gun's alone.
 --   lune run tools/lune/run.luau "$PWD" [players] [last wave] [set|none] [class] [level] [pro|normal|noob]
+-- Shards (TEnemy.Shard, the Game place's MutationService): each wave body's type at its share of the wave's mix, at
+-- its drop chance, to the player who killed it (a party's own share of the wave); a boss's to every player at its own
+-- chance. The last table is a player's shards of each kind and Gems at every 20th wave: the black market's prices.
 -- TREASURE=1 kills every treasure body (EventsService: from wave 4 every 2 or 3 waves, never a boss wave, a Gem Zombie
 -- one in four from its IntroRound), each paying its pot (RoundCore.GetTreasurePot) at its odds' average: the party
 -- shares the damage evenly, so each player is paid one player's worth.
@@ -202,6 +205,10 @@ local nextTreasure, treasureGap = TREASURE_FIRST, 1
 local waveGold, waveGems, treasureGold, treasureGems = 0, 0, 0, 0
 -- What the class's abilities may still spend of it (SHARE).
 local purse = 0
+-- A player's shards of each kind so far (enemy Name -> count), and at every SHARD_EVERY-th wave with the Gems then.
+local shards: { [string]: number } = {}
+local shardRows = {}
+local SHARD_EVERY = 20
 local sinceBoss = 0
 local bossRows = {}
 -- The gun each wave was fought with, cards counted: the event bodies' table times them with it.
@@ -252,6 +259,15 @@ for round = 1, LAST_WAVE do
 	end
 	gold += earned
 	purse += earned * SHARE
+
+	local pool = {}
+	local poolWeight = RoundCore.GetPool(round, MAP, DataCore.Enemies.All, pool)
+	for _, enemyData in pool do
+		local drop = enemyData.Shard
+		if not drop then continue end
+		local name = DataCore.Shards.ById[drop.Type].Name
+		shards[name] = (shards[name] or 0) + own * enemyData.SpawnWeight / poolWeight * drop.Chance
+	end
 
 	local healthScale = RoundCore.GetScales(round)
 	local basicHealth = basic.BaseMaxHealth * healthScale
@@ -308,6 +324,17 @@ for round = 1, LAST_WAVE do
 	bossRows[#bossRows + 1] = row
 	sinceBoss = 0
 	gold += RoundCore.GetKillGold(boss, round)
+	if boss.Shard then
+		local name = DataCore.Shards.ById[boss.Shard.Type].Name
+		shards[name] = (shards[name] or 0) + boss.Shard.Chance
+	end
+	if round % SHARD_EVERY == 0 then
+		shardRows[#shardRows + 1] = { Round = round, Shards = table.clone(shards), Gems = waveGems + treasureGems }
+	end
+end
+
+if LAST_WAVE % SHARD_EVERY ~= 0 then
+	shardRows[#shardRows + 1] = { Round = LAST_WAVE, Shards = table.clone(shards), Gems = waveGems + treasureGems }
 end
 
 print(
@@ -465,4 +492,21 @@ for _, round in { 1, 5, 10, 20, 40, 60 } do
 		)
 	end
 	print(string.format("%-5d %s", round, table.concat(cells, " ")))
+end
+
+-- The shards a player has from the run's start (the waves' and the bosses' drops), each type with how many a Gem: the
+-- black market's prices (Balance.md, the black market).
+local shardTypes = DataCore.Shards.All
+local shardHeader = { "\nshards a player, from the start (and a Gem's worth) | wave  Gems  " }
+for _, shard in shardTypes do
+	shardHeader[#shardHeader + 1] = string.format("%-22s", shard.Name)
+end
+print(table.concat(shardHeader, " "))
+for _, row in shardRows do
+	local cells = { string.format("%-5d %-5.0f", row.Round, row.Gems) }
+	for _, shard in shardTypes do
+		local count = row.Shards[shard.Name] or 0
+		cells[#cells + 1] = string.format("%6.1f (%.4f)        ", count, count / row.Gems)
+	end
+	print(table.concat(cells, " "))
 end

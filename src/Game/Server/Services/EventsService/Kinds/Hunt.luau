@@ -119,6 +119,13 @@ local EOutcome = table.freeze({
 	Gone = 2,
 })
 
+-- Game seconds its end's show plays once it is over, for Settles (the last chest opened stands its chestFx Hold and
+-- sinks, its relic out; or the mounds sunk). Gone: none.
+local SETTLE_SECONDS: { [number]: number } = table.freeze({
+	[EOutcome.AllFound] = 4,
+	[EOutcome.TimeUp] = 2,
+})
+
 type TMound = {
 	Entity: jecs.Entity<any>,
 	InstanceId: number,
@@ -173,6 +180,8 @@ type THunt = {
 }
 
 local active: THunt? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 local random = Random.new()
 -- The monsters a chest's burst is throwing out, and since when (game clock).
 local flung: { Shockwave.TFlung } = {}
@@ -191,6 +200,10 @@ local reusableGems: { number } = {}
 
 function Hunt.Running(): number?
 	return if active then EEventsIds.TreasureHunt else nil
+end
+
+function Hunt.Settles(): number
+	return settlesAt
 end
 
 -- How close `at` comes to `spots` and to the players, flat and squared: math.huge with none.
@@ -468,6 +481,9 @@ end
 -- out), and the chests already dug open and pay first.
 local function finish(hunt: THunt, outcome: number)
 	active = nil
+	-- A chest opening as it ends stands and sinks as the last one found does.
+	local shown = if #hunt.Openings > 0 and outcome ~= EOutcome.Gone then EOutcome.AllFound else outcome
+	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[shown] or 0)
 	for _, opening in hunt.Openings do
 		pay(hunt, opening)
 	end
@@ -496,6 +512,7 @@ end
 function Hunt.Stop()
 	local hunt = active
 	if hunt then finish(hunt, EOutcome.Gone) end
+	settlesAt = 0
 	Shockwave.Step(flung, Tune.CHEST_THROW, 0, true)
 end
 

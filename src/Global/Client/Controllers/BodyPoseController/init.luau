@@ -398,7 +398,10 @@ local function render(dt: number)
 	local look = cameraFrame.LookVector
 	local camera = cameraFrame.Position
 	local now = os.clock()
-	local isStopped = TimeCore.IsPaused
+	-- A frame can report no time at all (an engine fault, reported at 240 fps). Stepped, the lean divides by it and is
+	-- NaN for good, and the engine writes a NaN C0 as identity: the head and the legs fold into the torso until the
+	-- body is made again.
+	local isStopped = TimeCore.IsPaused or dt <= 0
 
 	for model, rig in rigs do
 		if rig.Humanoid.Health <= 0 or isUnseen(model, rig, camera) then continue end
@@ -413,8 +416,8 @@ local function render(dt: number)
 			if rig.IsShark then sharkAction.Hold(tool) end
 			if rig.IsFrog then frogAction.Hold(tool) end
 		end
-		-- A stopped match holds every pose as it stood: the C0s keep their last write, and the aim, the lean and
-		-- every spring wait.
+		-- A stopped match (or frame) holds every pose as it stood: the C0s keep their last write, and the aim, the
+		-- lean and every spring wait.
 		if isStopped then continue end
 		rig.Raise = math.min(1, rig.Raise + dt / Tune.RAISE_TIME)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)

@@ -32,7 +32,7 @@ local data: TData.TEnemy = {
 	Attacks = {
 		{ Kind = "Melee", Range = 3, Delay = 0.8, Cooldown = 1.2, DamageScale = 1 },
 	},
-	RiseSeconds = 1.6,
+	RiseSeconds = 2.1,
 	IntroRound = 15,
 	SpawnWeight = 0,
 	GoldDrop = 15,

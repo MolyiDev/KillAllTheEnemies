@@ -71,7 +71,8 @@ Drill**, each below. One event at a time, never one of the last one's group twic
   - Server: `EventsService/Kinds/{Treasure,Totem,Hunt,Meteor,Drill}.luau` answer `EventsService/Types.luau`'s
     `TEventKind`: `Name` (the console's `event` word picks it), `Group` (the hunt and the shower are both "Dig"),
     `FirstRound`, `Start(complete, round, choice?)`, `Running()` (the `Data/Events` id it runs,
-    nil when none), `SendState`, `Step(now, dt)`, `Sink()` (the console's `event clear`; a boss due waits for the event instead: `RoundService.HoldBossArrival`), `Stop()` (the run ended).
+    nil when none), `Settles()` (the game clock its end's show plays to: its prize paid and its chest sunk, its wreck
+    down; the boss, the pod and the next event wait for it as for `Running`), `SendState`, `Step(now, dt)`, `Sink()` (the console's `event clear`; a boss due waits for the event instead: `RoundService.HoldBossArrival`), `Stop()` (the run ended).
   - `init.luau` keeps only what every event shares: `KINDS` (drawn in its order, the first, the treasure, coming when
     no other may yet), when one comes, one at a time, the boss and pod rules, the index's `OnEventMet` /
     `OnEventCompleted`, and one Heartbeat stepping every kind. `EventsService.Start(name, choice?)` is the one way in
@@ -639,7 +640,7 @@ untouchable picker (the old `Tags.Picking`, `TimeService.SetHeld` and `RoundServ
   with an event** (the user, 2026-12-11: one thing at a time, so a pick is never cut into): a pod due waits for the
   event running (`HoldForEvent`), and one out or due keeps every event from starting (EventsService retries it once
   the pod has gone). **And a quiet between them** (the user, 2026-12-12: always having one thing to do was
-  overwhelming): after an event or the pod ends, neither comes for `EventsService`'s `QUIET_SECONDS` (12), and an event
+  overwhelming): after an event (its end's show included, `Settles`) or the pod ends, neither comes for `EventsService`'s `QUIET_SECONDS` (12), and an event
   starts no sooner than `EVENT_GAP_SECONDS` (45) after the last one ended, so skipped waves never bring them faster;
   EventsService holds the pod through its quiet (`HoldForEvent`). A boss is never held. The console's `upgrade` owes a
   hand and calls
@@ -827,7 +828,7 @@ hunt chest, `EventsService/Kinds/Hunt`'s `relicTaker`: Common, a 10% Rare), kept
   straight line); a card lands, punches, bumps on each deed, shades through a recharge and
   reddens through a boost, on `state.Relics.Clock` (run while the screen is drawn: `relicCards.Wake` as it opens). The
   column's words say how many the local player holds and how to drop one (HOVER, TAP or SELECT by
-  `UserInputService.PreferredInput`). A card under the hand (or the pad's selection) shows the tip (`Relics.Tip`: name,
+  `Pad.IsTouch` and `Pad.IsActive`). A card under the hand (or the pad's selection) shows the tip (`Relics.Tip`: name,
   rarity, line at its copies, STACK, and DROP on one's own); a press or tap pins it until a press elsewhere; a card
   under the tip itself never takes it (its hover is deferred a frame). The toast (`HudController/Toast`) is the fight
   HUD's one announcement card, for a find, a drop and a weapon upgrade bought, told in turn (`toasts` in init: a run of
@@ -1321,8 +1322,10 @@ The rules are in CLAUDE.md; this is the detail behind them.
     (`EnemiesController`'s `rigKeyOf`: the type's id plus the look's index times 65536). `ModelName` is the first
     look, and what is measured (aim, view) and shown.
   - **The rise** (`TEnemy.RiseSeconds`): `EnemiesService.Spawn` starts the body winding up attack 0 (none) for its
-    Spawn clip's length, so `enemiesUpdate` holds its walk and starts nothing, `stagger` skips it, and at 0 it goes at
-    once (no recovery). The client plays its Spawn clip from where the rise is when it is first shown (owed through
+    Spawn clip's length less `RISE_WALKS_EARLY` (0.6 s, the clip's settle into its Idle), so `enemiesUpdate` holds its
+    walk and starts nothing, `stagger` skips it, and at 0 it goes at once (no recovery); the client's walk or blow
+    blends the clip out as it takes over (`Tomb.Release`). Held to the clip's end (2026-12-14), it stood a tick, a
+    packet and a fade after its settle: the user saw it wait before walking. The client plays its Spawn clip from where the rise is when it is first shown (owed through
     `Loops` while the clip still loads), with sand from `Client/Utils/mummyFx`. Every mummy type rises, the treasure
     mummies and the Fossil Guards too; there is no drop or fade-in any more (2026-12-14: no arrival writes a mesh's
     Transparency, so none rebuilds a cluster), and a body with no Spawn clip (a spiderling, an egg sac) comes with what
@@ -1403,6 +1406,93 @@ The rules are in CLAUDE.md; this is the detail behind them.
   (2026-12-12, `tools/lune/stairs.luau` on the Baseplate's tower stairs). A body standing on others' heads walks off
   them, away from their middles (a quarter turn or back where that way is walled): dropped off a stair's side onto the
   crowd round a player, it stood there for good, out of reach of everybody.
+- **The crowd's spacing** (`enemiesUpdate`'s contact, 2026-12-14; `tools/lune/swarm.luau`): a Mummy is drawn 4 studs
+  wide on a CollisionSize of 2, and a push that every body kept walking into packed 255 of them 1.9 studs apart (19%
+  of each body seen from the camera). Now the bodies round their target (`FRONT_REACH`) stand shoulder to shoulder
+  (`FRONT_GAP` 1, so as many swing as before), and every body that has to ease off for one of them joins the QUEUE:
+  it keeps `CROWD_GAP` (3) from queued bodies and gives up only the speed it closes on them at (their last step's
+  velocity is on their hash record), so the crowd round a player spreads outward 5.5 studs apart (90% of each body
+  seen). A stream on its way through a gap or up a stair is no queue and pushes as it always did: kept apart there,
+  a wave passed a gap a third as fast (`sim.luau`). Separation never pushes a body back against its way (a queue waits;
+  it does not walk back to the map's edge). A prop (no speed) is pushed against at `FRONT_GAP`, never yielded to; a
+  body on an errand (a focus, a flee, a goal) never yields, counts as the queue to the rest, so they give way, and
+  weighs `ERRAND_WEIGHT` times its mass to them.
+- **The crowd surrounds** (2026-12-14, the user's video: the back of a crowd that came from one side stood behind it
+  all along). Two layers. A body a queued body stood in front of on its last step (`record.blocked`) turns its way
+  round the crowd by up to `GO_ROUND`, to the side of its target away from where the crowd round them stands
+  (`crowdWay`), and walks in once nothing queued is in front of it. And each character's field keeps a second cost,
+  `CrowdDist`, where every stalled body of the queue heats its floor (`NavService.Congestion`, fading each tick) and a
+  step onto it costs that much more, flooded twice a second (`NavService.RefloodCrowded`), so the crowd routes round
+  itself to the player's open sides and other ways in (Pentheny, Game AI Pro 2 ch. 17). A boss, an unstoppable body
+  and a body on an errand walk the floor's own `Dist`, as every other reader does. Measured: a crowd from one side
+  ends 0.03 one-sided round a standing player (0.25 kept straight), 0.01 to 0.08 on the Baseplate (0.18 to 0.25), and
+  a player walking one way 0.21 (0.54). A walking body of `SHOVE_MASS` (4) times a neighbour's mass coming on at it
+  shoves it aside at that speed, past the walk's smoothing (only the part along a body's way carries over a tick) and
+  the never-back rule: a Colossus ploughs, an errand gets out of a full ring, and a Guard standing in the ring shoves
+  nobody out of it.
+- **Crowd mass** (`TEnemy.Mass`, on each body's hash record): of a push between two bodies a body takes
+  (2 m_other / (m_self + m_other))^3 when that is under 1, and it yields only to a body of at least a third its mass,
+  so a Stone Colossus walks through a wave at 5 of its 6 studs a second (1.2 before, never reaching the player).
+- **The crowd's flow** (2026-12-14, `Utils/crowdFlow`, RoundService's `flowCrowd`; PlanEnemies.md section 6): a wave
+  body more than 45 studs from every player, no 4 studs nearer its nearest one in 4 s and unhurt, on a way round them
+  (of 8, the bodies within 90 counted) holding 8 more than the emptiest or 110 studs off, goes under the floor
+  (`EnemiesService.Burrow`: held `BurrowSeconds`, clients told by `Enemies.Burrowed`, its set's `Burrow` clip near the
+  camera, a plain sink past it) and comes up 35 to 55 studs from that player the way with the fewest bodies, leaning
+  toward their run (`EnemiesService.Resurface`: an `Added` with isArriving, its Spawn and rise), the same entity and
+  id with its health. At most 2 every half second, the farthest first, each taken off its way's count. Bosses, event
+  bodies, fliers and stand-off types never go. Measured (`swarm.luau FLOW=1`, three seeds): a standing player's stuck
+  bodies 67 to 44 and 183 to 199 within 45 studs; a kiter's stuck 49 to 36 with blows 3.7 to 3.9 a second; a player
+  running back and forth while killing takes 1.17 blows a second (1.2 with no flow): a body comes up leaning toward the
+  player's run averaged over 2 s (`steadyRuns`), so a run that turns back and forth leans nowhere (0.8 before that).
+  The wave's spawns stay a random way: spawning them the thin way measured no better.
+- **The run's pacing** (2026-12-14, `Utils/director`, RoundService's `stepPaces`; L4D's build-up, peak and rest): each
+  standing player has an intensity (a blow adds 2.2 times the share of health it took, a fall 1.6, bodies within 12
+  studs up to 0.06 a second, fading 0.16 a second) and a phase. A build-up that reaches the difficulty's `PeakAt`
+  peaks `PeakSeconds`, then rests `RestSeconds` (longer while still intense). What it changes is what comes at the
+  player, never a body's numbers or what they spent: resting, the wave pours `RestPour` as fast round them, bodies
+  taken under come up on the spawn ring instead of near, and the crowd round them hunts one difficulty down
+  (Normal: no tactics, `TargetTactics` in the tick); a calm build-up (under `CalmBelow` for `CalmSeconds`) pours
+  `CalmPour` as fast and hunts one difficulty up, and after `SurgeAfter` a surge: the farthest stuck bodies go
+  under and, with the wave's owed, climb out together in a ring 26 to 36 studs round the player 1.5 s later, the
+  floor rumbling and the camera shaking (`Rounds.Surge`, `Client/Utils/surgeShow`). Its mercy (a `CharacterService`
+  guard): what a blow takes below `MercyBelow` of the bar counts `MercyShare` (Normal 35% and a half, Hell none).
+  The music's Tension layer follows the phase (`Rounds.Pace`, MatchController: up at a peak, half at a rest).
+  Measured (`swarm.luau DIRECTOR=1`, a player kiting at 16 studs a second, 6 kills a second, 12 a blow, three
+  seeds, two minutes each): build-up 55 to 80% of the time, peak 5 to 13%, rest 15 to 32%; under 35% health 19 to
+  41% of the time where it was 17 to 29%, and downed 0.5 to 1.5 times a minute where it was 1 to 2. A kiter at 22
+  studs a second outruns it all (surges included): the crowd's speed against Speed, not pacing.
+- **The Banner Bearer** (2026-12-14, `Shared/Core/BannerCore`; PlanEnemies.md section 4): one wave body in 30 of a
+  type with a mount comes carrying its family's standard, from wave 4, at most 3 at once (`RoundService.rollForm`,
+  `Tags.Banner`, the form in `Enemies.Added`). Bodies within 18 studs of a bearer, itself too, walk 1.35 times as
+  fast (`tick.Hastes`, speed and every cap with it). Every client draws the one standard MeshPart
+  (`Models.Enemies.MummyStandard`, Models.md 104) on the bearer's Torso bone each frame, outside the rig
+  (`Client/Utils/bannerShow`, held in EnemiesController's `Tomb` for the 200 locals), so it sways, sinks and climbs
+  out with the body; killed, it topples away from its killer, clatters and fades.
+- **Area weapons, events and abilities for the spaced crowd** (2026-12-14; the user: they must still take a big piece
+  of the crowd, kills being what is felt). Every gun's blast, chain jump, stuck bolt, puddle and `AreaScale` (every
+  spell gun's Core reaches and radii: the Whip, the Axe, the Dice, the Eye Book, the Guitar, the Shark, the Skull
+  Staff, the Spatula) is `PassivesCore.CROWD_AREA` (1.25) bigger, laid on with the holder's passives (`Shape`), drawn
+  as dealt (the Fireball's, the Boulder's and the Whip's controllers shape it themselves); a bullet's hit radius is
+  not an area. The events grow instead of paying less, measured against the crowd as committed before the spacing
+  (`swarm.luau PLATE=` and `CIRCLE=`): the Crusher twice as big (`crusherTune` SCALE 11/4, the plate's pad a stud
+  more a SCALE: about 100 bodies under it at most, as before; its button's aim box with it; its model drawn at 4
+  pixels a stud until painted again at 22), the Hot Potato's blast 18 to 26 (56 bodies at most, its prize back to
+  30 kills), the Boulder Run 4.5 and 0.45 a step with 3.5 past it (a step every 3 kills: a ball cannot flatten a
+  crowd a quarter as thick as it did without being several times as wide). Abilities: the Decoy's lure 32 to 44 and
+  blast 12 to 18 (its levels with them; `decoyFx` grows its blast's particles to the data's radius), the Orbital
+  Cannon 22 studs a second for 8 s (16 for 4, its size kept), Big Bite, Frenzy and Potion Toss 1.3 times their
+  radii. The other abilities' areas are drawn from their own effects and are not grown yet.
+- **How cleverly the crowd hunts** (`Utils/crowdTactics`, by the run's difficulty through
+  `EnemyMovementService.SetDifficulty`; console `tactics`): every prediction is in seconds of the target's run,
+  smoothed over 0.35 s, along the arc they are turning (`CharacterRuns`, `CharacterTurns`), so it holds at any speed
+  (Speed caps the walk at 30.8). Feet are where the player stands, never led: the swing is judged there. A share of
+  bodies starts its swing when the run will carry the player into its reach as it lands (`passby.luau`: a runner
+  going past a Mummy is hit 7% of passes before, 70% on Normal, 100% on Hell; one who turns away as it starts is
+  not); a body with a clear line cuts a runner off up to `Lookahead` seconds ahead (none when it is already ahead of
+  them, Reynolds' pursuit); a warned attack on a target goes where a runner who keeps on will be and its partners
+  take the other escapes in turn (stopping, either turn), never two on one spot and never the way back
+  (`warnings.luau`: a moving player was never hit before); a long wind-up round the body starts as a runner comes on
+  (the Colossus's slam); a Charge turns up to `ChargeLeadDeg` toward where its target is going.
 - **The stream**: `Enemies.Positions` carries an `EnemyPacker` buffer, reliable and whole (an unreliable event's
   ~1,000-byte payload limit would force chunking): a 9-byte absolute record or a 6-byte delta from the last position
   sent, at most 2,299 bytes at 255. Both ends keep that last position per id (the server's per-player `sentQ` in
@@ -1595,6 +1685,60 @@ and opens the screen).
   Witch's chain), a MeshPart a piece: the controller turns and bobs it and, while the screen is up, opens it in the
   generator's `OPEN` pose (a Blockbench turn is about X first). Story: `tools/uimatt/FreeRewards.story.luau`, renders
   `Assets/ui/freerewards/preview/`.
+
+#### The black market (2026-12-14: the cave walked in a Lobby playtest by probes; its buys probed before the cave moved)
+
+`BlackMarketCore` (global: the pool, the weapons sold only here and their Robux prices, the six of each half hour worked out from the clock, a restock's roll, the odds,
+each weapon's shard price), the lobby's `BlackMarketService`, `BlackMarketController` and `LairCore`, and the Game
+place's own small `BlackMarketService`. PlanBlackMarket.md is the design, its section 11 what is owed.
+
+- **The stock is never sent.** Every side works out `BlackMarketCore.Stock(window)` from
+  `Workspace:GetServerTimeNow()`; `BlackMarket.Sync` carries only what the clock cannot say: the console's window
+  offset, a restock of the player's own (`TProfile.BlackMarket`: its half hour and its weapons' Names) and whether a
+  restock is offered them (the product on sale, `ShopService.IsRandomRestricted` false, the pool not all owned). It is
+  sent on load, on a profile change that moves it, and to everybody as a half hour turns.
+- **The server** takes `Buy` (guards inside the write: priced here, not owned, in this player's stock now or within
+  `BUY_GRACE_SECONDS` of the turn, the shards held; the gun goes straight into its tier, as a Gems buy does, and
+  `LoadoutService.Sync` and `RangeService.LoadoutChanged` follow), answers every one with `Bought` (0 refused) and
+  tells everybody `Sold`. Nothing moves a body: the cave is walked into. The restock is `PurchasesService`'s
+  (`EProducts.MarketRestock`).
+- **The cave is two halves.** The place holds what stands still (`Workspace.Lobby.BlackMarket`: Maps.md section
+  17). Each client draws what moves at `LairCore`'s places, only while its own body is near the cave
+  (`LairCore.IsNear`): the Queen (`BlackMarketController/Lair`: her match rig, her mesh stood on her dais and her
+  Root left where her clips key it, so nothing writes it each frame), six cocoons
+  (`BlackMarketController/Cocoon`: the net is ONE mesh, `Models.Cocoon`, welded with its cap and bead to one anchored
+  shell; the weapon inside a `backGunModel` on its Handle, a line to the roof, a light in its rarity under the soft-glow
+  cap), their shows on `Timing`'s clock (a sale, a restock, a pick), and the mist in the door
+  (`BlackMarketController/Mist`: a dark sheet behind puffs of fog, loose parts; `LairCore.IsMistClear` says when
+  this player's body has walked in, and the mist is blown apart for that client alone, silently if it is drawn
+  already clear).
+- **What the lair costs** (measured 2026-12-15 on a PC): 130 loose threads a cocoon were 850 parts moved every frame; as
+  one mesh each it is 70 parts, 3 ms to build (15 before), 0.04 ms of script a frame (0.07 to 0.10). **Behind the shut mist
+  nothing is stepped** (`Lair.Step`'s `isSeen`, `Mist.IsShut`): the cocoons hang still, her idle stands at speed 0, and no
+  restock or sale is played or heard, since nobody can see one. The mesh is made by `tools/lobby/cocoon_net.py`; after
+  `model` run its `push` and save the place, as Rojo's live sync cannot write a mesh's id and leaves the part blank.
+- **The screen comes by itself** while the body is in the cave (`LairCore.IsInZone`), `GREET_SECONDS` after it came
+  in, so it never takes the camera or the pad's selection (`KeepsRunKeys`, X hands the selection to the cards).
+- **The screen** (`BlackMarketController/Screen`, UI.md) joins `LobbyController`'s `isPlayerScreenUp`, `closeScreens`
+  and cover; it is asked for through `BlackMarketController.Asked` and opens only in the cave. It reads the shards
+  from `MutationController.Energy()` and the guns held from `WeaponsController.Levels()` (a Blink event has one
+  listener: a second `Sync.On` would take the first's place).
+- **Players read WEB OF FORTUNE** (2026-12-15); the code, the console and the docs say black market.
+- **The ALL page** (`BlackMarketController/All`): every weapon sold only here, for Robux in stock or not. In the cave it
+  is the second tab; **the weapons screen opens it alone anywhere, the AFK world too** (a market weapon's slab:
+  `WeaponsController.MarketAsked` -> `OpenAll`, its EXIT back to the weapons screen). The cocoons are only sold in the
+  cave. Each weapon is a product granted by `BlackMarketService` (after Roblox's dialog shuts); one already owned by then
+  is paid back as Gems.
+- **Shards are types** (`Data/Shards`, `PotionsCore.SHARDS`; 2026-12-15): an enemy says which it drops and how often
+  (`TEnemy.Shard`), saved by type Name in `TMutation.Energy`, sent by EShardsIds. A type's lab card opens once one enemy
+  that drops it is in the player's Index (`PotionsCore.IsShardMet`), and the Index tags each enemy with its type.
+- **In a match** the Game place's `BlackMarketService` tells each player, as a half hour turns, the rarest Legendary
+  or Mythic they do not own in the new stock (`BlackMarket.Stocked`); `HudController` holds it while a boss or an
+  execution is up and tells it on the toast under the crosshair (`toasts.Market`, `Toast`'s "Market" kind).
+- **`LobbyController` freed a local for it** (the pad-hold constants are one `HOLD` table): a number constant costs
+  no register at -O2, a table does, so folding two numbers into a table made the count worse.
+- Console: `market`, `market restock`, `market window <offset>`, `market clear`. Headless:
+  `tools/lune/blackmarket.luau`. Story: `tools/uimatt/BlackMarket.story.luau`, the toast `Hud.story`'s `Market`.
 
 #### The drop bays (DropBayController, 2026-12-14 round 2: launched in the AFK place by probe, the lobby's rendered in ror from the plan)
 

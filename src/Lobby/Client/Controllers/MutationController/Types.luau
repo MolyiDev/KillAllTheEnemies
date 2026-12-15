@@ -25,10 +25,10 @@ export type TFound = {
 	IsNew: boolean,
 }
 
--- One picture thrown out of a piece and pulled into a tab (a potion brewed, a soul dissolved), in the screen's
+-- One picture thrown out of a piece and pulled into a tab (a potion brewed, a shard dissolved), in the screen's
 -- 1920 x 1080: thrown from `From` along `Direction` for `Reach` px against drag from ThrowAt, hanging, then pulled
 -- from HomeAt into `To` by LandAt, keeping the throw's direction before it turns. `Tab` is the tab it lands on;
--- `PotionId` the potion it is (its card in the grid waits for it), 0 for a soul.
+-- `PotionId` the potion it is (its card in the grid waits for it), 0 for a shard.
 export type TFlight = {
 	Picture: string,
 	Color: Color3,
@@ -87,10 +87,10 @@ export type TLabState = {
 	-- Whether this player may buy a brew with Robux (PolicyService: paid random items allowed).
 	CanBuyBrew: Source<boolean>,
 
-	-- The souls picked for the next brew (enemy data Ids, in the order picked, at most two), and when each was picked.
+	-- The shards picked for the next brew (EShardsIds, in the order picked, at most two), and when each was picked.
 	Picks: Source<{ number }>,
 	PickedAt: Source<{ [number]: number }>,
-	-- How many BREW makes at once: a count from the menu (PotionsCore.BREW_COUNTS), held to what the souls and the
+	-- How many BREW makes at once: a count from the menu (PotionsCore.BREW_COUNTS), held to what the shards and the
 	-- brews allow. The menu under it: open or not, and when it last opened or shut.
 	BrewCount: Source<number>,
 	IsMenuOpen: Source<boolean>,
@@ -121,11 +121,11 @@ export type TLabState = {
 	DissolveAt: Source<number>,
 	DissolvePicks: Source<{ [number]: boolean }>,
 	Leaving: Source<{ [number]: { Potion: TPotion, At: number } }>,
-	-- The souls the last dissolve gave back, worded ("+12 SOULS"), and when.
+	-- The shards the last dissolve gave back, worded ("+12 SHARDS"), and when.
 	Gained: Source<string>,
 	GainedAt: Source<number>,
 	-- Where each potion card stands now in the screen's 1920 x 1080, by potion Id: written by the cards as they are
-	-- built, read once as a dissolve throws their souls. A plain table, not a source.
+	-- built, read once as a dissolve throws their shards. A plain table, not a source.
 	Locate: { [number]: () -> Vector2? },
 	-- Whole seconds of os.time, written once a second while the lab is up, for the brews' countdown.
 	Clock: Source<number>,
@@ -141,9 +141,9 @@ export type TLabState = {
 export type TLabActions = {
 	Close: () -> (),
 	PickTab: (tab: number) -> (),
-	-- An energy card pressed: picked, or let go if it was.
-	PickEnergy: (enemyId: number) -> (),
-	-- An ingredient slot pressed: its energy let go.
+	-- A shard card pressed: picked, or let go if it was.
+	PickEnergy: (shardId: number) -> (),
+	-- An ingredient slot pressed: its shard let go.
 	DropPick: (index: number) -> (),
 	-- BREW pressed: brews, or offers one for Robux when the day's are used.
 	Brew: () -> (),

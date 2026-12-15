@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- A mummy in a blue robe with a staff of crystals (Models.md 94): from afar it lobs a curse onto where its target
@@ -43,10 +44,11 @@ local data: TData.TEnemy = {
 		},
 	},
 	HitStunTime = 0.3,
-	RiseSeconds = 1.5,
+	RiseSeconds = 2.05,
 	IntroRound = 7,
 	SpawnWeight = 1.5,
 	GoldDrop = 4,
+	Shard = { Type = EShardsIds.Magic, Chance = 0.05 },
 }
 
 return table.freeze(data)

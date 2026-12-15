@@ -27,7 +27,7 @@ local data: TData.TEnemy = {
 	BaseMovementSpeed = 19,
 	Attacks = {},
 	-- Climbs out of the sand on the Mummy's Spawn clip, then runs.
-	RiseSeconds = 1.6,
+	RiseSeconds = 2.2,
 	IntroRound = 1,
 	SpawnWeight = 0,
 	GoldDrop = 0,

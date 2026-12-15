@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11: runs at the nearest player or barricade and hits at melee range. The main horde unit, in five looks
@@ -31,16 +31,11 @@ local data: TData.TEnemy = {
 		{ Kind = "Melee", Range = 2, Delay = 0.6, Cooldown = 1, DamageScale = 1 },
 	},
 	HitStunTime = 0.3,
-	RiseSeconds = 1.6,
+	RiseSeconds = 2.2,
 	IntroRound = 1,
 	SpawnWeight = 10,
 	GoldDrop = 3,
-	Energy = {
-		Upgrades = { EUpgradesIds.Regeneration },
-		Cost = 10,
-		Chance = 0.03,
-		Color = Color3.fromRGB(51, 217, 128),
-	},
+	Shard = { Type = EShardsIds.Basic, Chance = 0.03 },
 }
 
 return table.freeze(data)

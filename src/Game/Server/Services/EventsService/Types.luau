@@ -16,6 +16,9 @@ export type TEventKind = {
 	Start: (complete: (player: Player) -> (), round: number, choice: number?) -> (boolean, string?),
 	-- The event (Data/Events id) it is running, nil when none.
 	Running: () -> number?,
+	-- The game clock its last end's show plays to (a prize paid out and its chest sunk, a wreck smoking and sunk), 0 for
+	-- none: init.luau holds the boss, the upgrade pod and the next event until then, as while it runs.
+	Settles: () -> number,
 	-- Catches a player who came into the run up on it (no-op when it is not running).
 	SendState: (player: Player) -> (),
 	-- Once a frame while the match runs, with the match's game clock and the real `dt`.

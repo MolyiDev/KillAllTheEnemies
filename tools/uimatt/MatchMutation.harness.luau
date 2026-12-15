@@ -4,7 +4,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
@@ -13,24 +13,24 @@ local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 -- world's origin where the camera looks.
 local TIMELINE = {
 	{ At = 0.5, Drunk = { { EPotionsIds.GoldenPulse, ERarities.Rare }, { EPotionsIds.IronHide, ERarities.Epic } } },
-	{ At = 6.2, Shard = EEnemiesIds.Basic, Where = Vector3.new(-6, 0, 0) },
-	{ At = 6.7, Shard = EEnemiesIds.Basic, Where = Vector3.new(4, 0, -4) },
-	{ At = 7.0, Shard = EEnemiesIds.Basic, Where = Vector3.new(0, 0, 3) },
-	{ At = 7.6, Shard = EEnemiesIds.Basic, Where = Vector3.new(-3, 0, -8) },
-	{ At = 7.9, Shard = EEnemiesIds.Basic, Where = Vector3.new(7, 0, 2) },
-	{ At = 8.8, Shard = EEnemiesIds.Heavy, Where = Vector3.new(-9, 0, -3) },
+	{ At = 6.2, Shard = EShardsIds.Basic, Where = Vector3.new(-6, 0, 0) },
+	{ At = 6.7, Shard = EShardsIds.Basic, Where = Vector3.new(4, 0, -4) },
+	{ At = 7.0, Shard = EShardsIds.Basic, Where = Vector3.new(0, 0, 3) },
+	{ At = 7.6, Shard = EShardsIds.Basic, Where = Vector3.new(-3, 0, -8) },
+	{ At = 7.9, Shard = EShardsIds.Basic, Where = Vector3.new(7, 0, 2) },
+	{ At = 8.8, Shard = EShardsIds.Heavy, Where = Vector3.new(-9, 0, -3) },
 	{
 		At = 10.0,
 		Blast = {
-			{ EEnemiesIds.Exploding, Vector3.new(-2, 0, -2) },
-			{ EEnemiesIds.Fast, Vector3.new(1, 0, -1) },
-			{ EEnemiesIds.Exploding, Vector3.new(3, 0, -3) },
-			{ EEnemiesIds.Slammer, Vector3.new(-1, 0, 1) },
-			{ EEnemiesIds.Exploding, Vector3.new(0, 0, -4) },
-			{ EEnemiesIds.Fast, Vector3.new(2, 0, 1) },
+			{ EShardsIds.Explosive, Vector3.new(-2, 0, -2) },
+			{ EShardsIds.Fast, Vector3.new(1, 0, -1) },
+			{ EShardsIds.Explosive, Vector3.new(3, 0, -3) },
+			{ EShardsIds.Armored, Vector3.new(-1, 0, 1) },
+			{ EShardsIds.Explosive, Vector3.new(0, 0, -4) },
+			{ EShardsIds.Fast, Vector3.new(2, 0, 1) },
 		},
 	},
-	{ At = 13.2, Shard = EEnemiesIds.TRex, Where = Vector3.new(0, 4, -14) },
+	{ At = 13.2, Shard = EShardsIds.Boss, Where = Vector3.new(0, 4, -14) },
 }
 
 return {

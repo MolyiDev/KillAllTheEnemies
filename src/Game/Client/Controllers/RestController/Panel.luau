@@ -45,9 +45,6 @@ local Layout = table.freeze({
 -- Seconds, each gesture timed from what starts it.
 local Timing = table.freeze({
 	IN = 0.5,
-	-- The rest opens as the boss falls: the cards come once its bar has held DEFEATED and tucked up behind the plate
-	-- (HudController's BossBar: TUCK_AFTER 1.5, then OUT 0.24; the rest is margin for the HUD stamping the fall a step late).
-	AFTER_FALL = 1.8,
 	-- Each piece after the one above it.
 	STAGGER = 0.07,
 	OUT = 0.35,

@@ -1,7 +1,8 @@
 -- A drop pod in a run as this client draws it (PodController): its fall out of orbit on fire, shock rings punched
 -- through the air, its legs coming down and its bells braking, its landing in the meteor's blast and crater, settling
 -- and cooling, its visor lifting and its ramp slamming down, its lights coming on, its doors shutting, and its lift-off
--- on its fire. It is the upgrade pod's make, so it wears that pod's blaze, steam and sounds (upgradePodFx, meteorFx).
+-- on its fire. It is the upgrade pod's make, so it wears that pod's blaze, steam and sounds (upgradePodFx, meteorFx),
+-- and its own where the two differ (the DropPod cues: Sounds.md, "The drop pods").
 -- Each move is asked for by a time on the caller's clock (a scene's, or the rest's): Step plays whatever is due, so a
 -- scene skipped ahead lands where it should.
 local Workspace = game:GetService("Workspace")
@@ -61,8 +62,24 @@ dropPodShow.Tune = table.freeze({
 	LIFT_ACCEL = 46,
 	LIFT_SECONDS = 2.8,
 	LIFT_SHAKE = 0.06,
+	-- Its standing loop (DropPodHum) fades in over HUM_FADE_IN as its power comes on and out over HUM_FADE_OUT as it
+	-- lifts off. A lead-in (its brake, its legs) plays only when its moment is due within CUE_LATE: a fall entered
+	-- later would land it after its beat.
+	HUM_FADE_IN = 0.6,
+	HUM_FADE_OUT = 1.2,
+	CUE_LATE = 0.2,
 })
 local Tune = dropPodShow.Tune
+
+-- Its standing loop: the looped Sound PlayWorldNamed put on an Attachment, its bank Volume, the caller's clock it started
+-- at, when fading out began, and the Volume last written.
+type THum = {
+	Sound: Sound,
+	Volume: number,
+	StartedAt: number,
+	FadeFrom: number?,
+	Written: number,
+}
 
 export type TPod = {
 	Rig: dropPodRig.TRig,
@@ -86,13 +103,19 @@ export type TPod = {
 	-- What has happened, so each moment plays once.
 	IsShown: boolean,
 	IsFallHeard: boolean,
+	IsBrakeHeard: boolean,
+	IsLegsHeard: boolean,
 	IsLanded: boolean,
 	IsCooled: boolean,
 	IsOpen: boolean,
+	IsVisorHeard: boolean,
 	IsSlammed: boolean,
+	IsPowerHeard: boolean,
+	IsHumTried: boolean,
 	IsLifting: boolean,
 	IsGone: boolean,
 	ShockAt: number,
+	Hum: THum?,
 	-- Where it is drawn now (its Heart): riders sit in this.
 	Frame: CFrame,
 	-- The view's answer to its landing and lift-off: (where, how hard 0 to 1).
@@ -113,6 +136,45 @@ end
 
 local function play(name: string, at: Vector3)
 	SoundsCore.PlayWorldNamed(SOUNDS, name, at)
+end
+
+-- A looped Sound never fires Ended: dropping its loop destroys the Attachment PlayWorldNamed put it on.
+local function dropHum(pod: TPod)
+	local hum = pod.Hum
+	if not hum then return end
+	pod.Hum = nil
+	local host: Instance = hum.Sound.Parent or hum.Sound
+	host:Destroy()
+end
+
+-- Asked once: a loop SoundsCore turns down (too far, merged) is not asked again every frame.
+local function startHum(pod: TPod, clock: number)
+	if pod.IsHumTried then return end
+	pod.IsHumTried = true
+	local _, sound = SoundsCore.PlayWorldNamed(SOUNDS, "DropPodHum", pod.At * dropPodRig.Points.Middle)
+	if not sound then return end
+	pod.Hum = { Sound = sound, Volume = sound.Volume, StartedAt = clock, FadeFrom = nil, Written = -1 }
+	sound.Volume = 0
+	if sound.TimeLength > 0 then sound.TimePosition = math.random() * sound.TimeLength end
+end
+
+local function stepHum(pod: TPod, clock: number)
+	local hum = pod.Hum
+	if not hum then return end
+	local fadeFrom = hum.FadeFrom
+	local share = if fadeFrom
+		then 1 - (clock - fadeFrom) / Tune.HUM_FADE_OUT
+		else math.min((clock - hum.StartedAt) / Tune.HUM_FADE_IN, 1)
+	-- Only a fade out ends it: fading in, its first frame's share is 0 too.
+	if fadeFrom and share <= 0 then
+		dropHum(pod)
+		return
+	end
+	-- Written in twentieths: a Volume write each frame of a fade is an engine call for nothing heard.
+	local volume = hum.Volume * math.floor(math.max(share, 0) * 20 + 0.5) / 20
+	if volume == hum.Written then return end
+	hum.Written = volume
+	hum.Sound.Volume = volume
 end
 
 local function ease(u: number): number
@@ -153,13 +215,20 @@ function dropPodShow.New(at: CFrame, landAt: number, name: string?): TPod?
 		Slit = nil,
 		IsShown = false,
 		IsFallHeard = false,
+		IsBrakeHeard = false,
+		IsLegsHeard = false,
 		IsLanded = isDown,
 		IsCooled = isDown,
 		IsOpen = false,
+		IsVisorHeard = false,
 		IsSlammed = false,
+		-- A pod that stands there already powers on unheard.
+		IsPowerHeard = isDown,
+		IsHumTried = false,
 		IsLifting = false,
 		IsGone = false,
 		ShockAt = -math.huge,
+		Hum = nil,
 		Frame = at,
 		Feel = nil,
 	}
@@ -173,6 +242,7 @@ end
 
 function dropPodShow.Destroy(pod: TPod)
 	pod.IsGone = true
+	dropHum(pod)
 	if pod.Carrier then
 		meteorFx.FreeCarrier(pod.Carrier)
 		pod.Carrier = nil
@@ -186,6 +256,7 @@ function dropPodShow.Open(pod: TPod, at: number)
 	pod.OpenAt = at
 	if pod.ShutAt and pod.ShutAt <= at then pod.ShutAt = nil end
 	pod.IsSlammed = false
+	pod.IsVisorHeard = false
 end
 
 -- Its doors shut from `at`.
@@ -210,6 +281,7 @@ function dropPodShow.Stand(pod: TPod, clock: number)
 	pod.IsSlammed = false
 	pod.IsLanded = true
 	pod.IsCooled = true
+	pod.IsPowerHeard = true
 	pod.LightsShown = pod.LightsGoal
 	if not pod.IsShown then
 		pod.IsShown = true
@@ -279,6 +351,7 @@ local function land(pod: TPod)
 	meteorFx.Land(at, Tune.LAND_RADIUS, false, Tune.CRATER_HOLD)
 	upgradePodFx.Land(at)
 	play("PodLand", at)
+	play("DropPodSettle", at)
 	if pod.Feel then pod.Feel(at, 1) end
 end
 
@@ -317,6 +390,17 @@ local function stepFall(pod: TPod, clock: number, left: number)
 	if not pod.IsFallHeard then
 		pod.IsFallHeard = true
 		play("PodFall", pod.At.Position + way * Tune.FALL_LENGTH * 0.3)
+	end
+	-- Its legs letting go and its bells braking ride it down: each built into its landing.
+	local legsLeft = Tune.LEGS_FROM * Tune.FALL_SHOWN
+	if not pod.IsLegsHeard and left <= legsLeft then
+		pod.IsLegsHeard = true
+		if left > legsLeft - Tune.CUE_LATE then SoundsCore.PlayNamedOnPart(SOUNDS, "DropPodLegs", rig.Heart) end
+	end
+	local brakeLeft = Tune.BRAKE_FROM * Tune.FALL_SHOWN
+	if not pod.IsBrakeHeard and left <= brakeLeft then
+		pod.IsBrakeHeard = true
+		if left > brakeLeft - Tune.CUE_LATE then SoundsCore.PlayNamedOnPart(SOUNDS, "DropPodBrake", rig.Heart) end
 	end
 	if clock - pod.ShockAt >= Tune.SHOCK_EVERY then
 		pod.ShockAt = clock
@@ -361,6 +445,10 @@ local function stepDown(pod: TPod, clock: number, dt: number)
 			pod.IsOpen = true
 			play("PodUnlatch", frame * dropPodRig.Points.Window)
 		end
+		if not pod.IsVisorHeard and clock >= openAt + Tune.VISOR_AFTER then
+			pod.IsVisorHeard = true
+			play("DropPodVisor", frame * dropPodRig.Points.Window)
+		end
 		if not pod.IsSlammed and clock >= openAt + Tune.RAMP_AFTER + Tune.RAMP_FALL then
 			pod.IsSlammed = true
 			local foot = frame * dropPodRig.Points.RampFoot
@@ -390,6 +478,15 @@ local function stepDown(pod: TPod, clock: number, dt: number)
 	dropPodRig.Lights(rig, math.floor(pod.LightsShown))
 	dropPodRig.Slit(rig, if isLit then pod.Slit else nil)
 	local isPowered = isLit and (goal > 0 or pod.Slit ~= nil)
+	-- Powered: its lights done sweeping up, it powers on and hums while it stands.
+	if isPowered and pod.LightsShown >= goal then
+		if not pod.IsPowerHeard then
+			pod.IsPowerHeard = true
+			play("DropPodPowerOn", frame * dropPodRig.Points.Top)
+		end
+		startHum(pod, clock)
+	end
+	stepHum(pod, clock)
 	dropPodRig.Lamp(rig, if isPowered then 1 else 0)
 	dropPodRig.Cabin(rig, if isPowered or pod.IsOpen then 1 else 0.3)
 	if isPowered then
@@ -402,8 +499,11 @@ local function stepDown(pod: TPod, clock: number, dt: number)
 end
 
 -- Lifting off `t` seconds in.
-local function stepLift(pod: TPod, t: number)
+local function stepLift(pod: TPod, clock: number, t: number)
 	local rig = pod.Rig
+	local hum = pod.Hum
+	if hum and not hum.FadeFrom then hum.FadeFrom = clock end
+	stepHum(pod, clock)
 	if not pod.IsLifting then
 		pod.IsLifting = true
 		local at = pod.At.Position
@@ -413,6 +513,7 @@ local function stepLift(pod: TPod, t: number)
 	end
 	if t >= pod.LiftSeconds then
 		pod.IsGone = true
+		dropHum(pod)
 		rig.Model.Parent = nil
 		upgradePodFx.Run(pod.Runner, pod.Frame, false, 0)
 		return
@@ -440,7 +541,7 @@ function dropPodShow.Step(pod: TPod, clock: number, dt: number)
 	if pod.IsGone then return end
 	local liftAt = pod.LiftAt
 	if liftAt and clock >= liftAt and pod.IsLanded then
-		stepLift(pod, clock - liftAt)
+		stepLift(pod, clock, clock - liftAt)
 		return
 	end
 

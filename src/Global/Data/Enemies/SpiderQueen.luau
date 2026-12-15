@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Spider Queen (PlanBosses.md, "The Spider Queen's set"): the filler boss. Its blades chop a chevron in front, its
@@ -313,13 +313,7 @@ local data: TData.TEnemy = {
 	SpawnWeight = 0,
 	IsBoss = true,
 	GoldDrop = 250,
-	Energy = {
-		Upgrades = { EUpgradesIds.FireRate, EUpgradesIds.Haste },
-		Cost = 1,
-		Chance = 0.5,
-		Color = Color3.fromRGB(255, 58, 42),
-		Word = "SPIDER QUEEN",
-	},
+	Shard = { Type = EShardsIds.Boss, Chance = 0.5 },
 	Boss = {
 		Title = "SPIDER QUEEN",
 		Subtitle = "MOTHER OF THE HOLLOW NEST",

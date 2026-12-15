@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11, required: a crocodile brute with a charged area attack. It plants, shows its circle, and slams.
@@ -37,11 +37,11 @@ local data: TData.TEnemy = {
 			ClipImpact = 1,
 		},
 	},
-	RiseSeconds = 1.8,
+	RiseSeconds = 2.5,
 	IntroRound = 6,
 	SpawnWeight = 2,
 	GoldDrop = 8,
-	Energy = { Upgrades = { EUpgradesIds.Lifesteal }, Cost = 4, Chance = 0.05, Color = Color3.fromRGB(140, 90, 255) },
+	Shard = { Type = EShardsIds.Heavy, Chance = 0.05 },
 }
 
 return table.freeze(data)

@@ -1,13 +1,13 @@
 --!nonstrict
--- The MUTATE page on his panel: the two souls picked (ingredient slots), the potion they make (the result card), the
--- souls held (SELECT SOULS), how many to brew at once (countPicker) and BREW POTION, which sells that many brews for
+-- The MUTATE page on his panel: the two shards picked (ingredient slots), the potion they make (the result card), the
+-- shards held (SELECT SHARDS), how many to brew at once (countPicker) and BREW POTION, which sells that many brews for
 -- Robux once the day's are used.
 --
--- A brew is beats off its stamps (Brew.Times): BREW pressed pours both souls into the flask as pixels while the
+-- A brew is beats off its stamps (Brew.Times): BREW pressed pours both shards into the flask as pixels while the
 -- card shakes and brightens (the wind-up, never shorter than WINDUP however fast the server answers); then the
 -- rarity CLIMBS, the card's colour stepping up through the rarities to the one rolled, each step a tick higher and a
 -- beat slower; then it LANDS: a white flash, one ring, the bottle punched in in its colour over rays, the name and
--- the tags. The rarer, the harder it lands. A batch opens its cards in the tray where the souls stood (Tray), and the
+-- the tags. The rarer, the harder it lands. A batch opens its cards in the tray where the shards stood (Tray), and the
 -- result card follows the best so far, landing with the last. Its potions then fly to the POTIONS tab (Flight).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -28,6 +28,7 @@ local Parts = require(script.Parent.Parts)
 local Tray = require(script.Parent.Tray)
 local Picture = require(script.Parent.Parent.IndexController.Picture)
 local countPicker = require(script.Parent.Parent.Parent.Utils.countPicker)
+local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -65,7 +66,7 @@ local Layout = table.freeze({
 	TAGS_Y = 34,
 	NAME_Y = 70,
 	NAME_TEXT = 36,
-	-- The effect lines by how many there are (up to two his; a boss's souls make three or four, closer and smaller,
+	-- The effect lines by how many there are (up to two his; a boss's shards make three or four, closer and smaller,
 	-- still above the rarity tag): each line's top and the letters.
 	EFFECTS = {
 		[2] = { Y = { 118, 146 }, Text = 21 },
@@ -78,7 +79,7 @@ local Layout = table.freeze({
 	TAG_TEXT = 20,
 	TAG_PAD = 14,
 	TAG_GAP = 12,
-	-- SELECT SOULS and the cards under it: six across his panel's column, 25 apart (the bracket check: a 190 px Take
+	-- SELECT SHARDS and the cards under it: six across his panel's column, 25 apart (the bracket check: a 190 px Take
 	-- card reaches 17 px at its press). More kinds share the column down to CARD_MIN wide; past that the row scrolls.
 	HEADER_Y = 538,
 	CARDS_Y = 602,
@@ -96,7 +97,7 @@ local Layout = table.freeze({
 	-- primary slab is 78 px (a 72 px face in its rim), its bottom his 917.
 	BREW = Rect.new(570, 839, 1592, 917),
 	COUNT = Rect.new(328, 839, 528, 917),
-	-- Round the souls' cards inside the group that fades them out for the tray: their glow, brackets and growth.
+	-- Round the shards' cards inside the group that fades them out for the tray: their glow, brackets and growth.
 	SOULS_MARGIN = 48,
 	-- The scrolling row's clip, this far out of the column at either side: inside the panel's border, past a pressed
 	-- card's brackets (15 px at 150 wide).
@@ -109,11 +110,11 @@ local Layout = table.freeze({
 -- Every kind's card at one width: his 190 while six fit, narrower as kinds are added, never under CARD_MIN. The row
 -- then runs past the column and scrolls, the next card peeking in at the clip.
 local CARD_WIDTH = math.clamp(
-	math.floor((Parts.RIGHT - Parts.LEFT - 4 + Layout.CARD_GAP) / #PotionsCore.ENERGIES) - Layout.CARD_GAP,
+	math.floor((Parts.RIGHT - Parts.LEFT - 4 + Layout.CARD_GAP) / #PotionsCore.SHARDS) - Layout.CARD_GAP,
 	Layout.CARD_MIN,
 	Layout.CARD_SIZE.X
 )
-local ROW_WIDTH = #PotionsCore.ENERGIES * (CARD_WIDTH + Layout.CARD_GAP) - Layout.CARD_GAP
+local ROW_WIDTH = #PotionsCore.SHARDS * (CARD_WIDTH + Layout.CARD_GAP) - Layout.CARD_GAP
 local ROW_WINDOW = Parts.RIGHT - Parts.LEFT + 2 * Layout.ROW_MARGIN
 -- The canvas: the cards from the column's left (2 px in), the same margin past the last.
 local ROW_CANVAS = ROW_WIDTH + 2 + 2 * Layout.ROW_MARGIN
@@ -121,8 +122,8 @@ local IS_ROW_SCROLLED = ROW_CANVAS > ROW_WINDOW
 
 local Timing = table.freeze({
 	-- The open's staging is every screen's wave from the top left (ScreenMotion.Deal), in the page's rows: the slots
-	-- and the result, the souls' title, the souls, the bottom row. Each card grows onto its place; the title slides in
-	-- from the left as every title does; the glyphs between the slots and the result and the bottom row drop in.
+	-- and the result, the shards' title, the shards, the bottom row. Each card grows onto its place; the title slides
+	-- in from the left as every title does; the glyphs between the slots and the result and the bottom row drop in.
 	-- A pick: the picture drops into its slot and the slot flashes.
 	PICK = 0.34,
 	PICK_DROP = 30,
@@ -132,13 +133,13 @@ local Timing = table.freeze({
 	REFUSE_SHAKE = 8,
 	-- While BREW can go, the light crosses it this long.
 	CALL = 0.7,
-	-- A soul card dimming as it falls short of a brew, or lighting as it reaches one.
+	-- A shard card dimming as it falls short of a brew, or lighting as it reaches one.
 	DIM = 0.25,
-	-- A wheel notch scrolls the souls' row a card along in this long.
+	-- A wheel notch scrolls the shards' row a card along in this long.
 	SCROLL = 0.28,
 })
 
--- A soul card short of a brew: its colour darkened toward the card's face, keeping its hue so the kinds still tell
+-- A shard card short of a brew: its colour darkened toward the card's face, keeping its hue so the kinds still tell
 -- apart (toward the locked violet, a red read as the pink beside it), its count less, and its monster faded.
 local Dimmed = table.freeze({
 	DARK = Color3.fromRGB(19, 19, 40),
@@ -194,20 +195,20 @@ local function pickedRecipe(state: Types.TLabState)
 	end)
 end
 
--- How many potions the picks' souls pay for, brews aside: 0 without two picks.
+-- How many potions the picks' shards pay for, brews aside: 0 without two picks.
 local function affordable(state: Types.TLabState): number
 	local picks = state.Picks()
 	if #picks < 2 then return 0 end
 	local energy = state.Energy()
 	local most = PotionsCore.MAX_BATCH
-	for _, enemyId in picks do
-		local _, kind = Parts.Energy(enemyId)
-		most = math.min(most, (energy[enemyId] or 0) // kind.Cost)
+	for _, shardId in picks do
+		local kind = Parts.Shard(shardId)
+		most = math.min(most, (energy[shardId] or 0) // kind.Cost)
 	end
 	return most
 end
 
--- How many potions a brew of the picks could make now: their souls and the brews left both pay. Reads sources.
+-- How many potions a brew of the picks could make now: their shards and the brews left both pay. Reads sources.
 function Mutate.Possible(state: Types.TLabState): number
 	return math.min(affordable(state), state.BrewsLeft())
 end
@@ -217,7 +218,7 @@ function Mutate.Count(state: Types.TLabState): number
 	return math.max(math.min(state.BrewCount(), Mutate.Possible(state)), 1)
 end
 
--- How many brews BREW sells once the day's are used: the count picked, held to what the souls pay for, down to a
+-- How many brews BREW sells once the day's are used: the count picked, held to what the shards pay for, down to a
 -- count sold on its own (PotionsCore.BREW_PRODUCTS). 0 when none is for sale.
 function Mutate.BuyCount(state: Types.TLabState): number
 	local most = math.min(state.BrewCount(), affordable(state))
@@ -228,22 +229,22 @@ function Mutate.BuyCount(state: Types.TLabState): number
 	return best
 end
 
--- Why BREW cannot brew now, as its words, or nil when it can. Out of brews with the souls ready, it may sell one
+-- Why BREW cannot brew now, as its words, or nil when it can. Out of brews with the shards ready, it may sell one
 -- instead (Mutate.Mode).
 function Mutate.Blocker(state: Types.TLabState): string?
 	local picks = state.Picks()
 	if Brew.IsBusy(state) then return "BREWING..." end
 	if #picks < 2 then return if #picks == 0 then "PICK 2 SHARDS" else "PICK 1 MORE SHARD" end
 	local energy = state.Energy()
-	for _, enemyId in picks do
-		local enemy, kind = Parts.Energy(enemyId)
-		if (energy[enemyId] or 0) < kind.Cost then return `NOT ENOUGH {Parts.ShardsWord(enemy)}` end
+	for _, shardId in picks do
+		local kind = Parts.Shard(shardId)
+		if (energy[shardId] or 0) < kind.Cost then return `NOT ENOUGH {Parts.ShardsWord(kind)}` end
 	end
 	if state.BrewsLeft() <= 0 then return "NO BREWS LEFT TODAY" end
 	return nil
 end
 
--- What BREW does now: brews, sells a brew for Robux (out of brews, the souls ready), or nothing.
+-- What BREW does now: brews, sells a brew for Robux (out of brews, the shards ready), or nothing.
 function Mutate.Mode(state: Types.TLabState): "Brew" | "Buy" | "Off"
 	local blocker = Mutate.Blocker(state)
 	if not blocker then return "Brew" end
@@ -273,15 +274,15 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 		return state.Picks()[index]
 	end)
 	local accent = derive(function(): Color3
-		local enemyId = pick()
-		if not enemyId then return Parts.LOCKED end
-		local _, kind = Parts.Energy(enemyId)
+		local shardId = pick()
+		if not shardId then return Parts.LOCKED end
+		local kind = Parts.Shard(shardId)
 		return kind.Color
 	end)
 	-- 0 to 1 over the picture's drop into the slot, from the pick's stamp.
 	local dropped = derive(function(): number
-		local enemyId = pick()
-		local pickedAt = if enemyId then state.PickedAt()[enemyId] else nil
+		local shardId = pick()
+		local pickedAt = if shardId then state.PickedAt()[shardId] else nil
 		if not pickedAt then return 1 end
 		return Progress(state.Now(), pickedAt, Timing.PICK)
 	end)
@@ -294,10 +295,10 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 		return Motion.Out(Progress(now, times.BrewAt, Brew.WINDUP))
 	end)
 	local isEnough = derive(function(): boolean
-		local enemyId = pick()
-		if not enemyId then return true end
-		local _, kind = Parts.Energy(enemyId)
-		return (state.Energy()[enemyId] or 0) >= kind.Cost
+		local shardId = pick()
+		if not shardId then return true end
+		local kind = Parts.Shard(shardId)
+		return (state.Energy()[shardId] or 0) >= kind.Cost
 	end)
 	local shake = shakeOf(state, `Ingredient{index}`)
 
@@ -351,9 +352,9 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 			}),
 			Parts.Tag(
 				function()
-					local enemyId = pick()
-					if not enemyId then return "" end
-					local _, kind = Parts.Energy(enemyId)
+					local shardId = pick()
+					if not shardId then return "" end
+					local kind = Parts.Shard(shardId)
 					return `x{kind.Cost}`
 				end,
 				function()
@@ -371,8 +372,8 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 			),
 			-- Its Index render (no ViewportFrame).
 			Picture.Still(function()
-				local enemyId = pick()
-				return if enemyId then DataCore.Enemies.ById[enemyId] else nil
+				local shardId = pick()
+				return if shardId then Parts.FaceOf(Parts.Shard(shardId)) else nil
 			end, {
 				Transparency = function()
 					return math.clamp(poured() * 1.2, 0, 1)
@@ -423,9 +424,9 @@ local function ingredient(state: Types.TLabState, actions: Types.TLabActions, in
 					return if pick() then Palette.White else Palette.Lavender
 				end,
 				Text = function()
-					local enemyId = pick()
-					if not enemyId then return "PICK A SHARD" end
-					return Parts.ShardsWord(DataCore.Enemies.ById[enemyId])
+					local shardId = pick()
+					if not shardId then return "PICK A SHARD" end
+					return Parts.ShardsWord(Parts.Shard(shardId))
 				end,
 				ZIndex = 5,
 			}),
@@ -435,7 +436,7 @@ end
 
 -- ============================== Result ==============================
 
--- The soul pixels the pour throws from both slots into the flask over the wind-up: each on a curve bent to one
+-- The shard pixels the pour throws from both slots into the flask over the wind-up: each on a curve bent to one
 -- side by a share of the trip, launched in a stagger, accelerating in. Parked off the card while there is no pour.
 local function motes(state: Types.TLabState): { Frame }
 	local list = {}
@@ -456,9 +457,9 @@ local function motes(state: Types.TLabState): { Frame }
 				return if flown > 0 and flown < 1 then flown else nil
 			end)
 			local color = function(): Color3
-				local enemyId = state.Picks()[side]
-				if not enemyId then return Palette.White end
-				local _, kind = Parts.Energy(enemyId)
+				local shardId = state.Picks()[side]
+				if not shardId then return Palette.White end
+				local kind = Parts.Shard(shardId)
 				return kind.Color
 			end
 			list[#list + 1] = create("Frame")({
@@ -615,7 +616,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 		if made then return Parts.EffectLines(made, 1) end
 		local picks = state.Picks()
 		if #picks == 1 then
-			local _, kind = Parts.Energy(picks[1])
+			local kind = Parts.Shard(picks[1])
 			local described = table.create(#kind.Upgrades)
 			for index, upgradeId in kind.Upgrades do
 				described[index] =
@@ -964,25 +965,25 @@ end
 local function energyCard(
 	state: Types.TLabState,
 	actions: Types.TLabActions,
-	enemy: any,
+	kind: TData.TShard,
 	index: number,
 	soulsShown: () -> number
 ): TextButton
-	local enemyId = enemy.Id
-	local kind = enemy.Energy
+	local shardId = kind.Id
+	local face = Parts.FaceOf(kind)
 	local x = Parts.LEFT + 2 + (index - 1) * (CARD_WIDTH + Layout.CARD_GAP)
 	local dealt = Parts.Dealt(state, 1, ScreenMotion.Deal(0, 3, index))
 	local isKnown = derive(function(): boolean
-		return state.Discovered()[enemyId] == true or (state.Energy()[enemyId] or 0) > 0
+		return state.Discovered()[shardId] == true or (state.Energy()[shardId] or 0) > 0
 	end)
 	local isPicked = derive(function(): boolean
-		return table.find(state.Picks(), enemyId) ~= nil
+		return table.find(state.Picks(), shardId) ~= nil
 	end)
 	local hand = Hand.React("Take", function(): boolean
 		return isKnown() and not Brew.IsBusy(state)
 	end)
 	local held = derive(function(): number
-		return state.Energy()[enemyId] or 0
+		return state.Energy()[shardId] or 0
 	end)
 	-- Fewer than a brew takes: the card dims, eased as a brew spends it.
 	local dim = Hand.Spring(function(): number
@@ -991,7 +992,7 @@ local function energyCard(
 	local accent = function(): Color3
 		return if isKnown() then kind.Color:Lerp(Dimmed.DARK, Dimmed.ACCENT * dim()) else Parts.LOCKED
 	end
-	local shake = shakeOf(state, `Energy{enemyId}`)
+	local shake = shakeOf(state, `Energy{shardId}`)
 	-- The held count rolls down as a brew spends it.
 	local count = Hand.Spring(held, 0.35)
 	-- The monster grows with the card, its top staying put.
@@ -1000,7 +1001,7 @@ local function energyCard(
 	end
 
 	return Components.Button({
-		Name = `Energy{enemyId}`,
+		Name = `Energy{shardId}`,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.fromOffset(
@@ -1013,13 +1014,13 @@ local function energyCard(
 		end,
 		BackgroundTransparency = 1,
 		ZIndex = 3,
-		-- Not while the tray stands in the souls' place.
+		-- Not while the tray stands in the shards' place.
 		Interactable = function()
 			return not state.IsMenuOpen() and soulsShown() >= 1
 		end,
 		Activated = function()
 			if isKnown() and not Brew.IsBusy(state) then hand.Commit() end
-			actions.PickEnergy(enemyId)
+			actions.PickEnergy(shardId)
 		end,
 		hand.Events,
 		create("UIScale")({
@@ -1046,7 +1047,7 @@ local function energyCard(
 				ZIndex = 3,
 				-- Its Index render (no ViewportFrame).
 				Picture.Still(function()
-					return if isKnown() then enemy else nil
+					return if isKnown() then face else nil
 				end, {
 					Transparency = function()
 						return Dimmed.PICTURE * dim()
@@ -1085,7 +1086,7 @@ local function energyCard(
 						return if isKnown() then Palette.White:Lerp(Palette.Lavender, dim()) else Palette.Lavender
 					end,
 					Text = function()
-						return if isKnown() then Parts.EnergyWord(enemy) else "???"
+						return if isKnown() then PotionsCore.ShardWord(kind) else "???"
 					end,
 				}),
 				Label({
@@ -1247,7 +1248,7 @@ local function brewButton(state: Types.TLabState, actions: Types.TLabActions): T
 	}) :: TextButton
 end
 
--- The souls' cards in a window clipped at ROW_MARGIN that scrolls sideways once they run past the column: dragged
+-- The shards' cards in a window clipped at ROW_MARGIN that scrolls sideways once they run past the column: dragged
 -- on touch, and to the pad's selection, by the engine; the wheel, which the engine does not turn sideways, steps it a
 -- card a notch here.
 local function soulsRow(
@@ -1326,15 +1327,15 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 	end)
 	local soulsShown = Tray.SoulsShown(state)
 	local soulsDrop = Tray.SoulsDrop(soulsShown)
-	-- The souls' section's room inside the group that fades it as the tray takes its place: the cards, their glow,
+	-- The shards' section's room inside the group that fades it as the tray takes its place: the cards, their glow,
 	-- brackets and the hand's growth.
 	local groupAt = function(): Vector2
 		return Vector2.new(Parts.LEFT - Layout.SOULS_MARGIN, Layout.CARDS_Y + topGrowth() - Layout.SOULS_MARGIN)
 	end
 
 	local cards = {}
-	for index, enemy in PotionsCore.ENERGIES do
-		cards[index] = energyCard(state, actions, enemy, index, soulsShown)
+	for index, shard in PotionsCore.SHARDS do
+		cards[index] = energyCard(state, actions, shard, index, soulsShown)
 	end
 
 	return {
@@ -1342,7 +1343,7 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 		ingredient(state, actions, 2, slots[2]),
 		resultCard(state, actions, result),
 		motes(state),
-		-- The souls' title comes in as every title does, on its row of the wave.
+		-- The shards' title comes in as every title does, on its row of the wave.
 		Parts.Header(
 			Tray.Title(state, soulsShown),
 			Tray.Info(state, soulsShown),

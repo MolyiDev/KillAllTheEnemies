@@ -1,9 +1,9 @@
--- The local camera on top of the PlayerModule: the mouse lock (Left Shift, and always on a pad and in first person), the
--- pad's zoom steps (R3, down into first person and back out), the dot drawn
--- in place of the mouse pointer, cosmetic layers (shake, recoil, first-person motion) laid on whatever it framed
--- this frame, and held shots (HoldShot) that take the view off it for a while and give it back. Its console commands
--- (`camera`, `zoom`, `freelook`) are for looking at things from every side. A seat (Seat: a turret) holds the view
--- round a point of its own, at a distance of its own.
+-- The local camera on top of the PlayerModule: the mouse lock (Left Shift, and always on a pad in use and in first
+-- person), the pad's zoom steps (R3, down into first person and back out), the dot drawn in place of the mouse pointer,
+-- cosmetic layers (shake, recoil, first-person motion) laid on whatever it framed this frame, and held shots
+-- (HoldShot) that take the view off it for a while and give it back. Its console commands (`camera`, `zoom`,
+-- `freelook`) are for looking at things from every side. A seat (Seat: a turret) holds the view round a point of its
+-- own, at a distance of its own.
 --
 -- COSMETIC LAYERS ONLY TRANSLATE AND ROLL: the PlayerModule seeds each frame's aim from the camera's LookVector, so a
 -- pitch or yaw laid on here would come back as real aim and walk the view away. AimCFrame is the camera before them,
@@ -319,12 +319,10 @@ function CameraController.AddRecoil(upImpulse: number, sideImpulse: number)
 	recoilXVel += sideImpulse
 end
 
--- A screen that needs the cursor (`key` names it) is up or gone: while any is up the mouse is not locked, Roblox's
--- pointer shows and the crosshair is not drawn.
 -- Whether the player aims with a pad: the aim, the crosshair and the dot stay in the middle of the screen, where the
 -- right stick turns the view about.
 function CameraController.IsPadAim(): boolean
-	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	return GamepadController.IsGamepad()
 end
 
 -- Whether the player aims by touch: the aim is the middle of the screen, with no crosshair drawn on it.
@@ -332,9 +330,9 @@ function CameraController.IsTouchAim(): boolean
 	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
 end
 
--- The shoulder lock: Left Shift's toggle, and always on a pad, where the right stick aims through the middle of the
--- screen and a body off to one side of it would stand in the shot. A place with no guns (the lobby) has no Shift, but
--- a pad keeps the lock there too, as in the run.
+-- The shoulder lock: Left Shift's toggle, and always on a pad in use, where the right stick aims through the middle
+-- of the screen and a body off to one side of it would stand in the shot. A place with no guns (the lobby) has no
+-- Shift, but a pad keeps the lock there too, as in the run.
 function CameraController.IsShoulderLocked(): boolean
 	return CameraController.IsLocked or CameraController.IsPadAim()
 end
@@ -358,6 +356,8 @@ function CameraController.Pan(delta: Vector2)
 	CameraInput.addTouchPan(delta)
 end
 
+-- A screen that needs the cursor (`key` names it) is up or gone: while any is up the mouse is not locked, Roblox's
+-- pointer shows and the crosshair is not drawn.
 function CameraController.SetMouseFreed(key: string, isFreed: boolean)
 	mouseFreedBy[key] = if isFreed then true else nil
 end

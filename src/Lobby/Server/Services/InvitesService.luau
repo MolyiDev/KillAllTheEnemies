@@ -126,8 +126,7 @@ local function drop(key: string, entries: { TInboxEntry })
 
 	pcall(inbox.UpdateAsync, inbox, key, function(current: { TInboxEntry }?)
 		local kept = {}
-		local entries: { TInboxEntry } = current or {}
-		for _, entry in entries do
+		for _, entry in current or {} :: { TInboxEntry } do
 			if not ids[entry.UserId] then table.insert(kept, entry) end
 		end
 		return kept

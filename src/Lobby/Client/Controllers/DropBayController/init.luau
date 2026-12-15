@@ -233,13 +233,23 @@ end
 local function stepLaunch(bay: TBay, t: number, dt: number)
 	local middle = bay.Pad.CFrame * Vector3.new(0, 4, PadsCore.PODS[1].Position.Z)
 	if once(bay, "Shut", true) then play("PodDoorClose", middle) end
-	if once(bay, "Charge", t >= Tune.CHARGE) then play("PodCharge", middle) end
+	if once(bay, "Charge", t >= Tune.CHARGE) then play("DropPodChargeUp", middle) end
 	local isHatchDue = once(bay, "Hatch", t >= Tune.HATCH)
 	if isHatchDue then
 		play("PodUnlatch", middle - UP * 3)
 		play("PodDoorSlam", middle - UP * 3)
 	end
-	if once(bay, "Fall", t >= Tune.DROP_AT) then play("PodFall", middle - UP * 30) end
+	if once(bay, "Fall", t >= Tune.DROP_AT) then
+		play("PodFall", middle - UP * 30)
+		-- The rider's own pod is heard from inside as the view falls after it.
+		local root = selfRoot
+		if riding == bay and root then
+			for _, spot in bay.Places do
+				local rig = spot.Rig
+				if rig and spot.Root == root then SoundsCore.PlayNamedOnPart(SOUNDS, "DropPodRide", rig.Heart) end
+			end
+		end
+	end
 	-- The leaves swing down on a spring: through their stop and back to it.
 	local swung = t - Tune.HATCH
 	local hatch = if swung > 0 then 1 - math.exp(-Tune.SWING * swung) * math.cos(Tune.RING * swung) else 0

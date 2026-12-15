@@ -25,6 +25,22 @@ return table.freeze({
 	ExtraBrew3 = 3735766124,
 	ExtraBrew5 = 3735766137,
 	ExtraBrew10 = 3735766152,
+	-- The black market's RESTOCK: six new cocoons for the buyer alone until the half hour ends (BlackMarketCore). A paid
+	-- random item: offered only where those are allowed (ShopService.IsRandomRestricted).
+	MarketRestock = 3746040718,
+	-- The weapons sold only at the black market, for Robux at any time (BlackMarketCore.ROBUX).
+	MarketFireball = 3746121171,
+	MarketHandCrossbow = 3746121320,
+	MarketSpatula = 3746121326,
+	MarketWhip = 3746121327,
+	MarketBoombox = 3746121328,
+	MarketDiceCup = 3746121329,
+	MarketFreezeRay = 3746121330,
+	MarketLightningStaff = 3746121331,
+	MarketElectricGuitar = 3746121333,
+	MarketHarpoonGun = 3746121337,
+	MarketLaserCannon = 3746121338,
+	MarketEyeBook = 3746121342,
 	-- One more outfit slot in the lobby's locker (EquipmentCore.OUTFITS), bought again for each, 49 Robux.
 	OutfitSlot = 3741757709,
 	-- The HUD's buy-all items: heal and revive the whole squad, kill every enemy alive.

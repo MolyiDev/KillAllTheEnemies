@@ -1,7 +1,7 @@
--- The Mutation Lab's rules, the same on both sides and in both places: the energy each enemy kind drops
--- (TData.TEnemyEnergy), what a brew of two kinds takes and makes (Data/Potions), the rarity it comes out at and what
--- that rarity adds, the daily brews, and the potion slots. The lobby brews and equips (MutationService), a match drops
--- the energy and drinks what is equipped as it starts (the Game place's MutationService).
+-- The Mutation Lab's rules, the same on both sides and in both places: the types of shards kills drop (Data/Shards,
+-- TEnemy.Shard), what a brew of two types takes and makes (Data/Potions), the rarity it comes out at and what that
+-- rarity adds, the daily brews, and the potion slots. The lobby brews and equips (MutationService), a match drops the
+-- shards and drinks what is equipped as it starts (the Game place's MutationService).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -65,7 +65,7 @@ local LUCKY = table.freeze({
 	[ERarities.Legendary] = true,
 	[ERarities.Mythic] = true,
 })
--- The share of each of its souls a potion gives back when dissolved, by rarity (rounded down).
+-- The share of each of its shards a potion gives back when dissolved, by rarity (rounded down).
 PotionsCore.REFUNDS = table.freeze({
 	[ERarities.Common] = 0.25,
 	[ERarities.Uncommon] = 0.3,
@@ -86,14 +86,22 @@ PotionsCore.RARITY_NAMES = table.freeze((function()
 	return names
 end)()) :: { [number]: string }
 
--- Every kind that drops energy, in data Id order (the lab's cards left to right, the boss last).
-PotionsCore.ENERGIES = table.freeze((function()
-	local list: { TData.TEnemy } = {}
-	for _, enemy in DataCore.Enemies.All do
-		if enemy.Energy then list[#list + 1] = enemy end
-	end
-	return list
-end)())
+-- Every type of shards, in data Id order (the lab's cards left to right, the bosses' last).
+PotionsCore.SHARDS = DataCore.Shards.All
+
+-- Each type's enemies, by its Id: a type nothing in the game drops would be a card nobody can ever fill.
+local droppers: { [number]: { TData.TEnemy } } = {}
+for _, enemy in DataCore.Enemies.All do
+	local shard = enemy.Shard
+	if not shard then continue end
+	assert(DataCore.Shards.ById[shard.Type], `[PotionsCore] {enemy.Name} drops no known shards`)
+	local list = droppers[shard.Type] or {}
+	list[#list + 1] = enemy
+	droppers[shard.Type] = list
+end
+for _, shard in PotionsCore.SHARDS do
+	assert(droppers[shard.Id], `[PotionsCore] nothing drops {shard.Name} shards`)
+end
 
 local recipes: { [string]: TData.TPotion } = {}
 
@@ -102,21 +110,34 @@ local function pairKey(a: number, b: number): string
 end
 
 for _, potion in DataCore.Potions.All do
-	local key = pairKey(potion.Energies[1], potion.Energies[2])
+	local key = pairKey(potion.Shards[1], potion.Shards[2])
 	assert(recipes[key] == nil, `[PotionsCore] two recipes for {key}`)
 	recipes[key] = potion
 end
 
--- A kind of shards' word, as its lab card and the match's chip say it: its own (a boss's name), or the enemy's name
--- without "Zombie".
-function PotionsCore.ShardWord(enemy: TData.TEnemy): string
-	local energy = enemy.Energy
-	if energy and energy.Word then return energy.Word end
-	local word = string.gsub(enemy.Name, "%s*Zombie%s*", "")
-	return string.upper(if word == "" then enemy.Name else word)
+-- A type of shards' word, as its lab card, the match's chip and the black market's prices say it.
+function PotionsCore.ShardWord(shard: TData.TShard): string
+	return string.upper(shard.Name)
 end
 
--- Effect lines two to a line, for a box with room for fewer lines than a boss's souls make.
+-- The shards `enemy` drops, or nil.
+function PotionsCore.ShardOf(enemy: TData.TEnemy): TData.TShard?
+	local shard = enemy.Shard
+	return if shard then DataCore.Shards.ById[shard.Type] else nil
+end
+
+-- Whether a player who has met the enemies `index` holds (TProfile.Index, by data Name) has met one that drops
+-- `shardId`'s shards: its lab card is open from then on.
+function PotionsCore.IsShardMet(index: { [string]: any }?, shardId: number): boolean
+	if not index then return false end
+	for _, enemy in droppers[shardId] or {} do
+		if index[enemy.Name] then return true end
+	end
+
+	return false
+end
+
+-- Effect lines two to a line, for a box with room for fewer lines than a boss's shards make.
 function PotionsCore.TwoToALine(lines: { string }): { string }
 	local paired = table.create(math.ceil(#lines / 2))
 	for index = 1, #lines, 2 do
@@ -126,20 +147,19 @@ function PotionsCore.TwoToALine(lines: { string }): { string }
 	return paired
 end
 
--- The recipe two different kinds of energy brew (enemy data Ids, either order), or nil.
+-- The recipe two different types of shards brew (EShardsIds, either order), or nil.
 function PotionsCore.RecipeOf(a: number, b: number): TData.TPotion?
 	if a == b then return nil end
 	return recipes[pairKey(a, b)]
 end
 
--- What a potion of `potion` at `rarity` adds: each energy's upgrades in turn, its first energy's first. Two to four.
+-- What a potion of `potion` at `rarity` adds: each type's upgrades in turn, its first type's first. Two to four.
 function PotionsCore.Effects(potion: TData.TPotion, rarity: number): { TEffect }
 	local scale = PotionsCore.MULTIPLIERS[rarity] or 1
 	local effects = {}
 	local count = 0
-	for _, enemyId in potion.Energies do
-		local energy = (DataCore.Enemies.ById[enemyId] :: TData.TEnemy).Energy :: TData.TEnemyEnergy
-		for _, upgradeId in energy.Upgrades do
+	for _, shardId in potion.Shards do
+		for _, upgradeId in DataCore.Shards.ById[shardId].Upgrades do
 			count += 1
 			effects[count] = { Upgrade = upgradeId, Amount = DataCore.Upgrades.ById[upgradeId].Value * scale }
 		end
@@ -214,13 +234,12 @@ function PotionsCore.BrewsLeft(mutation: TProfile.TMutation?, today: number, per
 	return PotionsCore.FreeBrewsLeft(mutation, today, perDay) + (if mutation then mutation.BrewsBought or 0 else 0)
 end
 
--- The shards a potion of `potion` at `rarity` gives back when dissolved, in its energies' order (enemy data Ids).
+-- The shards a potion of `potion` at `rarity` gives back when dissolved, in its types' order (TPotion.Shards).
 function PotionsCore.Refund(potion: TData.TPotion, rarity: number): { number }
 	local share = PotionsCore.REFUNDS[rarity] or 0
-	local amounts = table.create(#potion.Energies)
-	for index, enemyId in potion.Energies do
-		local energy = (DataCore.Enemies.ById[enemyId] :: TData.TEnemy).Energy :: TData.TEnemyEnergy
-		amounts[index] = math.floor(energy.Cost * share)
+	local amounts = table.create(#potion.Shards)
+	for index, shardId in potion.Shards do
+		amounts[index] = math.floor(DataCore.Shards.ById[shardId].Cost * share)
 	end
 
 	return amounts
@@ -252,7 +271,7 @@ function PotionsCore.SlotCount(profile: TProfile.TProfile): number
 	return count
 end
 
--- A profile's lab before its first energy.
+-- A profile's lab before its first shard.
 function PotionsCore.Empty(): TProfile.TMutation
 	return {
 		Energy = {},

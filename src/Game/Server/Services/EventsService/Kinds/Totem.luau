@@ -116,6 +116,12 @@ local EOutcome = table.freeze({
 	Gone = 2,
 })
 
+-- Game seconds its end's show plays once it is over, for Settles (its prize's coins flown in, or it sunk). Gone: none.
+local SETTLE_SECONDS: { [number]: number } = table.freeze({
+	[EOutcome.Broken] = 2.5,
+	[EOutcome.Sank] = 1.6,
+})
+
 type TTotem = {
 	-- Where it lands (its feet), and the game clock it lands at.
 	At: vector,
@@ -143,6 +149,8 @@ type TTotem = {
 }
 
 local active: TTotem? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 -- Its monsters still to crumble once it is over: each body and the game clock it goes at.
 local crumbling: { [jecs.Entity<any>]: number } = {}
 local random = Random.new()
@@ -154,6 +162,10 @@ local sharesAccumulator = 0
 
 function Totem.Running(): number?
 	return if active then EEventsIds.CursedTotem else nil
+end
+
+function Totem.Settles(): number
+	return settlesAt
 end
 
 -- A floor for it to land on: SPAWN_MIN to SPAWN_MAX studs from a random standing player, CLEAR_STUDS from every one,
@@ -336,14 +348,14 @@ local function land(totem: TTotem, now: number)
 	table.clear(reusableBodies)
 	EnemiesSpatialHash:QueryRadius(totem.At.x, totem.At.z, Tune.THROW_STUDS, collectBody)
 	if #reusableBodies == 0 then return end
-	EnemyMovementService.Toss(reusableBodies, Tune.THROW_UP)
+	EnemyMovementService.Throw(reusableBodies, Tune.THROW_UP)
 	local one = table.create(1)
 	for _, enemyEntity in reusableBodies do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		if not position then continue end
 		local away = position - totem.At
 		one[1] = enemyEntity
-		EnemyMovementService.Push(one, Vector3.new(away.x, 0, away.z), Tune.THROW_PUSH)
+		EnemyMovementService.Push(one, Vector3.new(away.x, 0, away.z), Tune.THROW_PUSH, true)
 	end
 	table.clear(reusableBodies)
 end
@@ -439,6 +451,7 @@ end
 -- standing is taken out (sunk), its monsters crumble.
 local function finish(totem: TTotem, outcome: number, now: number, paid: { [Player]: number }?)
 	active = nil
+	settlesAt = now + (SETTLE_SECONDS[outcome] or 0)
 	crumble(totem, now)
 	Foot.Free(totem.Nodes)
 	for _, player in Players:GetPlayers() do
@@ -459,6 +472,7 @@ end
 function Totem.Stop()
 	local totem = active
 	if totem then finish(totem, EOutcome.Gone, TimeCore.GameClock) end
+	settlesAt = 0
 	table.clear(crumbling)
 end
 

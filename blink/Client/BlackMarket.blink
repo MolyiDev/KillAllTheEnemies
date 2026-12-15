@@ -1,0 +1,10 @@
+-- The black market's requests (BlackMarketService). Each names only what the hand picked: whether the weapon is in
+-- this player's stock and the shards are there is the server's.
+
+-- Buy the weapon in a cocoon with shards. It goes straight into its tier. (gun data Id)
+event Buy {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

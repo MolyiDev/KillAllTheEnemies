@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Legendary",
 	Tier = 3,
 	Price = 12000,
+	IsBlackMarket = true,
 	Kinds = { "Lightning" },
 	-- Balance.md section 3 (2026-12-02): 4.65 between the Freeze Ray's 4.62 and the Minigun's 4.75, 296 a second
 	-- into a boss (under the Minigun's 308). Its worth is the crowd: four jumps at 60% of the bolt and every 6th cast a

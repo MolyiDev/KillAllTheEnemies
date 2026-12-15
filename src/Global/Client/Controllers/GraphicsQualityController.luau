@@ -5,6 +5,8 @@
 --
 -- Automatic (SavedQualityLevel 0) cannot be read back as a level from a game script, so it is a guess by device; a
 -- client on Automatic that cannot hold MIN_FPS over a CHECK_SECONDS window drops a tier, never back up.
+--
+-- It also sets how the UI's motion is stepped: UiClock's rate by tier, and vide's springs.
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,6 +14,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
+local vide = require(ReplicatedStorage.Packages.vide)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 -- By the path every UI module requires it by: each path is a copy of its own at run time, and the rate set on this
 -- one stepped nothing else (the HUD and every screen ran their gestures every frame on a phone, performance/phone
@@ -131,7 +134,20 @@ end
 -- At load, so every controller reads the tier and scale from its own start.
 refresh()
 
+-- vide's springs, stepped from here with a long frame held to UiClock.MAX_STEP. Left to itself vide makes up all the
+-- time that went by in one frame, 120 steps a second for every spring: seconds of freeze after minutes asleep or in
+-- the background (the error reports have clients over 15 s in it). The first call takes vide off its own Heartbeat;
+-- deferred, as vide's own step is.
+local function driveSprings()
+	vide.step(0)
+	RunService.Heartbeat:Connect(frameLabel("VideSprings", function(dt: number)
+		task.defer(vide.step, math.min(dt, UiClock.MAX_STEP))
+	end))
+end
+
 GraphicsQualityController.OnStart = function()
+	driveSprings()
+
 	for _, effect in Lighting:GetChildren() do
 		if effect:IsA("BloomEffect") or effect:IsA("SunRaysEffect") or effect:IsA("DepthOfFieldEffect") then
 			placeEnabled[effect] = effect.Enabled

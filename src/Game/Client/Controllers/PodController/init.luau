@@ -298,10 +298,21 @@ local function stepArrival(scene: TScene, dt: number)
 	end
 end
 
+-- The pod the lift-off's window shot rides: this player's, else the first.
+local function starOf(scene: TScene): TActor?
+	for _, actor in scene.Actors do
+		if actor.Player == LocalPlayer then return actor end
+	end
+	return scene.Actors[1]
+end
+
 -- The lift-off at its clock: the bells light, each pod leaves the floor in its turn, its rider braced.
 local function stepExtraction(scene: TScene, dt: number)
 	local clock = scene.Clock
 	lines(scene, EXTRACTION.LINES)
+	-- The window shot is heard from inside the pod it rides as it climbs.
+	local star = if due(scene, "Ride", EXTRACTION.SHOT_WINDOW) then starOf(scene) else nil
+	if star then SoundsCore.PlayNamedOnPart("Events", "DropPodRide", star.Pod.Rig.Heart) end
 	for _, actor in scene.Actors do
 		local pod = actor.Pod
 		dropPodShow.Step(pod, clock, dt)
@@ -392,15 +403,6 @@ local function middleOf(scene: TScene): Vector3
 	return if #scene.Actors > 0 then sum / #scene.Actors else scene.Frame.Position
 end
 
--- The pod the lift-off's window shot rides: this player's, else the first.
-local function starOf(scene: TScene): CFrame
-	for _, actor in scene.Actors do
-		if actor.Player == LocalPlayer then return actor.Pod.Frame end
-	end
-	local first = scene.Actors[1]
-	return if first then first.Pod.Frame else scene.Frame
-end
-
 -- A skipped arrival cuts, under its black, to its last beat rather than ending: every pod down and shut behind its
 -- player, the bodies drawn, the camera on the shot behind the squad as the pods lift off and then settling behind this
 -- player. Ending at the skip would hand the camera back behind a body at its ramp's foot: inside its pod, still down.
@@ -460,7 +462,9 @@ local function cameraStep(dt: number): (CFrame, number)
 		cameraPath.Step(path, follow, elapsed)
 		eye, look, fov = follow.Eye, follow.Look, follow.Fov
 	else
-		eye, look, fov = Shots.Extraction(scene.Frame, #scene.Actors, middleOf(scene), starOf(scene), elapsed)
+		local star = starOf(scene)
+		local starFrame = if star then star.Pod.Frame else scene.Frame
+		eye, look, fov = Shots.Extraction(scene.Frame, #scene.Actors, middleOf(scene), starFrame, elapsed)
 	end
 	scene.Focus.FocusDistance = (look - eye).Magnitude
 
@@ -725,7 +729,7 @@ local function sendBack(rest: TRestPod)
 	rest.SentAt = clock
 	dropPodShow.Shut(rest.Pod, clock + Tune.LEVER_SECONDS)
 	dropPodShow.Lift(rest.Pod, clock + Tune.LEAVE_AFTER_LEVER)
-	SoundsCore.PlayWorldNamed("Events", "PodUnlatch", rest.Pod.At * dropPodRig.Points.LeverPrompt)
+	SoundsCore.PlayWorldNamed("Events", "DropPodLever", rest.Pod.At * dropPodRig.Points.LeverPrompt)
 	removePrompts(rest)
 	endChoice(rest, Marks.Lever)
 end

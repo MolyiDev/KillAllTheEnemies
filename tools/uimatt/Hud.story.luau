@@ -540,6 +540,7 @@ local function state(phase: string, moment: string)
 		Toast = {
 			Kind = source("New"),
 			Relic = source(nil),
+			Gun = source(0),
 			Copies = source(1),
 			At = source(-math.huge),
 			Hold = source(Toast.HOLD),
@@ -675,6 +676,7 @@ return {
 			"Denied",
 			"Buy",
 			"Maxed",
+			"Market",
 			"Arrive",
 			"Swap",
 			"Nuke",
@@ -816,6 +818,12 @@ return {
 			hudState.Toast.Hold(Toast.WEAPON_HOLD)
 			hudState.Toast.At(at)
 			hudState.Gun(DataCore.Weapons.ById[LADDER[step].Gun])
+		elseif moment == "Market" then
+			-- The black market's new stock, as HudController's queue tells it: the Eye Book, a Mythic.
+			hudState.Toast.Kind("Market")
+			hudState.Toast.Gun(34)
+			hudState.Toast.Hold(Toast.HOLD)
+			hudState.Toast.At(at)
 		elseif moment == "HealthBuy" then
 			-- 82 of 100 becomes 102 of 120: the bar holds the old numbers until the kit lands, then grows.
 			local vital = hudState.Vital

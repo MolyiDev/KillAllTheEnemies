@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11: more health and a slower, readable strike. Not staggered by every hit. Off until the Heavy form is built
@@ -32,7 +32,7 @@ local data: TData.TEnemy = {
 	IntroRound = 5,
 	SpawnWeight = 2,
 	GoldDrop = 10,
-	Energy = { Upgrades = { EUpgradesIds.Armor }, Cost = 4, Chance = 0.05, Color = Color3.fromRGB(158, 186, 217) },
+	Shard = { Type = EShardsIds.Heavy, Chance = 0.05 },
 }
 
 return table.freeze(data)

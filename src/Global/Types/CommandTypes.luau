@@ -13,6 +13,7 @@ local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local ERelicsIds = require(ReplicatedStorage.Types.Enums.Data.ERelicsIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
@@ -24,8 +25,11 @@ for name in EEnemiesIds :: { [string]: number } do
 end
 table.sort(enemyNames)
 -- The same, with "all" first: a command that can act on every enemy.
-local enemyTargets = table.clone(enemyNames)
-table.insert(enemyTargets, 1, "all")
+
+local difficultyNames = {}
+for _, name in MapsCore.DIFFICULTIES do
+	difficultyNames[#difficultyNames + 1] = string.lower(name)
+end
 
 local weaponNames = {}
 for name in EWeaponsIds :: { [string]: number } do
@@ -67,6 +71,13 @@ end
 table.sort(potionNames)
 local potionTargets = table.clone(potionNames)
 table.insert(potionTargets, 1, "all")
+
+local shardTargets = {}
+for name in EShardsIds :: { [string]: number } do
+	shardTargets[#shardTargets + 1] = string.lower(name)
+end
+table.sort(shardTargets)
+table.insert(shardTargets, 1, "all")
 
 local upgradeNames = {}
 for name in EUpgradesIds :: { [string]: number } do
@@ -124,8 +135,8 @@ end
 
 return {
 	enemyName = Conch.register_type("enemy_name", args.enum_new(enemyNames, "enemy_name")),
-	enemyOrAll = Conch.register_type("enemy_or_all", args.enum_new(enemyTargets, "enemy_or_all")),
 	indexTarget = Conch.register_type("index_target", args.enum_new(indexTargets, "index_target")),
+	shardOrAll = Conch.register_type("shard_or_all", args.enum_new(shardTargets, "shard_or_all")),
 	potionOrAll = Conch.register_type("potion_or_all", args.enum_new(potionTargets, "potion_or_all")),
 	mapName = Conch.register_type("map_name", args.enum_new(mapNames, "map_name")),
 	mapOrAll = Conch.register_type("map_or_all", args.enum_new(mapTargets, "map_or_all")),
@@ -146,6 +157,7 @@ return {
 		args.enum_new({ "burn", "poison", "chill", "shock", "curse", "execute" }, "debuff_name")
 	),
 	questBoardOrAll = Conch.register_type("quest_board_or_all", args.enum_new(questBoardTargets, "quest_board_or_all")),
+	difficulty = Conch.register_type("difficulty", args.enum_new(difficultyNames, "difficulty")),
 	pauseTarget = Conch.register_type(
 		"pause_target",
 		args.enum_new({ "enemies", "spawns", "all", "reset" }, "pause_target")

@@ -2,7 +2,8 @@
 -- <Gait>. Walk and Run off the "Footstep" markers in the locomotion clips (they replicate, so a remote character's
 -- steps are heard too), Wander as a scuff when turning or stopping on the spot, Skid on a hard turn and Start on
 -- setting off from a stand (both the Skid takes), Jump on takeoff and Land on touchdown, both off the Humanoid's state.
--- Each is also seen: the floor's dust at the feet (Utils/stepFx).
+-- Each is also seen: the floor's dust at the feet (Utils/stepFx). A copy whose clip walks it while its root stays put
+-- (a pod's rider) steps through StepOn, at the times its clip gives.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
@@ -67,6 +68,9 @@ local Tune = table.freeze({
 	START_SHARPNESS = 0.4,
 	-- Under an invisible floor, how far down the floor that is seen is looked for.
 	SEEN_FLOOR_BELOW = 4,
+	-- A stand-in's foot looks for its floor from this far over its sole to this far under it.
+	SOLE_ABOVE = 1,
+	SOLE_REACH = 3,
 	BODY_RADIUS = 0.9,
 })
 
@@ -190,6 +194,12 @@ local clipGaits: { [string]: string } = {}
 -- plays forward, and a backpedal plays the walk backwards (BodyPoseController), so stepBackwards steps on these.
 local markerTimes: { [string]: { number } } = {}
 local footsteps: { [Model]: TFootsteps } = {}
+-- A stand-in body's voices (StepOn), template take -> its voice, until Forget.
+local standInVoices: { [Model]: { [Sound]: Sound } } = {}
+-- What a stand-in's foot finds its floor with: only what a body stands on, as a character's steps.
+local standInParams = RaycastParams.new()
+standInParams.FilterType = Enum.RaycastFilterType.Exclude
+standInParams.RespectCanCollide = true
 -- Bodies whose feet are off the floor for show (a Witch on her broom): their steps are neither heard nor seen.
 local hushed: { [Model]: true } = {}
 -- Every floor's gaits, resolved once in OnStart, so a step reads two tables instead of walking the tree by name.
@@ -211,6 +221,102 @@ function FootstepsController.Hush(model: Model, isHushed: boolean)
 	hushed[model] = if isHushed then true else nil
 end
 
+-- Each take plays from the body's own voice of it (`voices`, on `parent`), cloned on first use and replayed after (a
+-- Sound's Play restarts it). A take never rolls twice running and seldom within a few plays, so a replay almost never
+-- cuts its own tail, and when it does the new step covers the cut.
+local function playTake(voices: { [Sound]: Sound }, parent: BasePart, gait: string, material: Enum.Material)
+	local gaits = gaitsByMaterial[material] or defaultGaits
+	local takes = gaits[gait]
+	if not takes then return end
+
+	local take = SoundsCore.RollTake(takes)
+	local voice = voices[take]
+	if not voice then
+		voice = take:Clone()
+		voice.Parent = parent
+		voices[take] = voice
+	end
+
+	local maxSpeed = if gait == "Run" then Tune.RUN_MAX_SPEED else Tune.MAX_SPEED
+	local boost = GAIT_VOLUME_SCALE[gait] or 1
+	local jitter = Tune.MIN_VOLUME_SCALE + math.random() * (Tune.MAX_VOLUME_SCALE - Tune.MIN_VOLUME_SCALE)
+	voice.Volume = take.Volume * jitter * boost
+	voice.PlaybackSpeed = take.PlaybackSpeed * (Tune.MIN_SPEED + math.random() * (maxSpeed - Tune.MIN_SPEED))
+	voice:Play()
+end
+
+-- The colour a floor's dust and pieces take, or nil for an invisible one with nothing seen close under it (a cap
+-- players stand on): dust off thin air.
+local function floorColorOf(floor: RaycastResult): Color3?
+	local part = floor.Instance :: BasePart
+	if part.Transparency >= 1 then return nil end
+
+	return part.Color
+end
+
+-- What is stepped on at `hit`: itself, or under an invisible floor (a ramp laid over steps, a cap) the floor seen
+-- below it, to the eye and the ear.
+local function seenFloor(hit: RaycastResult, params: RaycastParams): RaycastResult
+	if (hit.Instance :: BasePart).Transparency < 1 then return hit end
+
+	return sightCast(hit.Position, Vector3.new(0, -Tune.SEEN_FLOOR_BELOW, 0), params) or hit
+end
+
+-- The floor under `leg`'s sole, or nil with none close under it.
+local function floorUnderSole(body: Model, leg: BasePart): RaycastResult?
+	local enemies = Workspace:FindFirstChild("Enemies")
+	standInParams.FilterDescendantsInstances = if enemies then { body, enemies } else { body }
+	local sole = leg.CFrame * Vector3.new(0, -leg.Size.Y / 2, 0)
+	local hit =
+		Workspace:Raycast(sole + Vector3.new(0, Tune.SOLE_ABOVE, 0), Vector3.new(0, -Tune.SOLE_REACH, 0), standInParams)
+	if not hit or hit.Material == Enum.Material.Air then return nil end
+
+	return seenFloor(hit, standInParams)
+end
+
+-- A step by `foot` ("Left" or "Right") of `body`, a copy this controller does not follow because its clip walks it
+-- while its root stays put (PodController's riders), its take played from that leg: on `material`, with no dust (a
+-- floor rays do not take: the pod's metal), or (nil) on the floor under the sole, heard and seen as a walking step.
+-- Its voices are kept until Forget.
+function FootstepsController.StepOn(body: Model, foot: string, material: Enum.Material?)
+	local leg = body:FindFirstChild(if foot == "Left" then "Left Leg" else "Right Leg")
+	if not leg or not leg:IsA("BasePart") then return end
+	local voices = standInVoices[body]
+	if not voices then
+		voices = {}
+		standInVoices[body] = voices
+	end
+
+	if material then
+		playTake(voices, leg, "Walk", material)
+		return
+	end
+	local floor = floorUnderSole(body, leg)
+	if not floor then return end
+
+	playTake(voices, leg, "Walk", floor.Material)
+	local color = floorColorOf(floor)
+	if not color then return end
+
+	-- Kicked back from the way the body faces, as a walking step's is from the way it goes.
+	local torso = body:FindFirstChild("Torso")
+	local look = if torso and torso:IsA("BasePart") then torso.CFrame.LookVector else Vector3.zero
+	local flat = Vector3.new(look.X, 0, look.Z)
+	local back = if flat.Magnitude > 0.1 then -flat.Unit else Vector3.zero
+	stepFx.Step(floor.Position, floor.Normal, color, back, false)
+end
+
+-- Drops `body`'s StepOn voices, as it goes.
+function FootstepsController.Forget(body: Model)
+	local voices = standInVoices[body]
+	if not voices then return end
+	standInVoices[body] = nil
+
+	for _, voice in voices do
+		voice:Destroy()
+	end
+end
+
 -- The floor under the root, or nil in the air (or for a hushed body: every step, jump and landing asks this first).
 local function floorUnder(state: TFootsteps, isLanding: boolean?): RaycastResult?
 	if hushed[state.Root.Parent :: Model] then return nil end
@@ -224,45 +330,12 @@ local function floorUnder(state: TFootsteps, isLanding: boolean?): RaycastResult
 		hit = Workspace:Spherecast(origin, radius, probe + Vector3.new(0, radius, 0), params)
 	end
 	if not hit or hit.Material == Enum.Material.Air then return nil end
-	if (hit.Instance :: BasePart).Transparency < 1 then return hit end
 
-	-- An invisible floor (a ramp laid over steps, a cap): what is stepped on, to the eye and the ear, is the floor
-	-- seen under it.
-	local seen = sightCast(hit.Position, Vector3.new(0, -Tune.SEEN_FLOOR_BELOW, 0), params)
-	return seen or hit
+	return seenFloor(hit, params)
 end
 
--- The colour a floor's dust and pieces take, or nil for an invisible one with nothing seen close under it (a cap
--- players stand on): dust off thin air.
-local function floorColorOf(floor: RaycastResult): Color3?
-	local part = floor.Instance :: BasePart
-	if part.Transparency >= 1 then return nil end
-
-	return part.Color
-end
-
--- Each take plays from this character's own voice of it, cloned on first use and replayed after (a Sound's Play
--- restarts it). A take never rolls twice running and seldom within a few plays, so a replay almost never cuts its own
--- tail, and when it does the new step covers the cut.
 local function playStep(state: TFootsteps, gait: string, floor: RaycastResult)
-	local gaits = gaitsByMaterial[floor.Material] or defaultGaits
-	local takes = gaits[gait]
-	if not takes then return end
-
-	local take = SoundsCore.RollTake(takes)
-	local voice = state.Voices[take]
-	if not voice then
-		voice = take:Clone()
-		voice.Parent = state.Root
-		state.Voices[take] = voice
-	end
-
-	local maxSpeed = if gait == "Run" then Tune.RUN_MAX_SPEED else Tune.MAX_SPEED
-	local boost = GAIT_VOLUME_SCALE[gait] or 1
-	local jitter = Tune.MIN_VOLUME_SCALE + math.random() * (Tune.MAX_VOLUME_SCALE - Tune.MIN_VOLUME_SCALE)
-	voice.Volume = take.Volume * jitter * boost
-	voice.PlaybackSpeed = take.PlaybackSpeed * (Tune.MIN_SPEED + math.random() * (maxSpeed - Tune.MIN_SPEED))
-	voice:Play()
+	playTake(state.Voices, state.Root, gait, floor.Material)
 end
 
 -- Where on the floor the foot that just stepped is. Which foot: the one its clip's marker names (`foot`, "Left" or

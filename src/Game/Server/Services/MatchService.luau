@@ -291,6 +291,7 @@ local function startMatch()
 	RoundService.RecordKey = MapsCore.RecordKey(MatchService.MapName, #players)
 	RoundService.MapName = MatchService.MapName
 	RoundService.Difficulty = MatchService.Difficulty
+	EnemyMovementService.SetDifficulty(MatchService.Difficulty)
 	table.clear(bonusGems)
 	table.clear(bestAtStart)
 	table.clear(runs)

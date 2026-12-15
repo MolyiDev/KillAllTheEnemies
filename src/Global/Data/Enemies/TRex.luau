@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Skeleton T-Rex (PlanBosses.md): Baseplate's principal boss. What it does is decided by where
@@ -195,13 +195,7 @@ local data: TData.TEnemy = {
 	SpawnWeight = 0,
 	IsBoss = true,
 	GoldDrop = 250,
-	Energy = {
-		Upgrades = { EUpgradesIds.Greed, EUpgradesIds.Overcharge },
-		Cost = 1,
-		Chance = 0.5,
-		Color = Color3.fromRGB(255, 193, 59),
-		Word = "T-REX",
-	},
+	Shard = { Type = EShardsIds.Boss, Chance = 0.5 },
 	Boss = {
 		Title = "SKELETON T-REX",
 		Subtitle = "THE BONE TYRANT",

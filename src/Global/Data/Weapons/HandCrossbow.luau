@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Legendary",
 	Tier = 1,
 	Price = 1750,
+	IsBlackMarket = true,
 	Kinds = { "Bullet", "Blast" },
 	-- Balance.md section 3 (2026-12-03): 1.40 between the Fireball's 1.15 and the Spatula's 1.43, as each tier's
 	-- Legendary sits just under its Mythic, 59 a second into a boss. Its worth is the stack: four bolts in one body (the

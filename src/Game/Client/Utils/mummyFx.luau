@@ -11,6 +11,7 @@ local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local riseBeats = require(script.Parent.riseBeats)
 
 local mummyFx = {}
 
@@ -94,6 +95,14 @@ local Tune = table.freeze({
 	-- A rise, for a body R6's height (scaled by its own): its puffs, the grains thrown up and falling back.
 	RISE_PUFFS = 7,
 	RISE_GRAINS = 12,
+	-- Each beat of a climb out (riseBeats: a hand slapped on the floor, a foot planted, a lid or a staff landing), at its
+	-- Size 1: puffs, grains, and from BEAT_RING_FROM a flat ring of sand, full size past BEAT_RING_FULL_FROM and
+	-- BEAT_RING_SMALL under it (two sizes only: a ring's scale is a write).
+	BEAT_PUFFS = 3,
+	BEAT_GRAINS = 5,
+	BEAT_RING_FROM = 1,
+	BEAT_RING_FULL_FROM = 1.25,
+	BEAT_RING_SMALL = 0.6,
 	-- A glance off the lid: its sparks, a puff of its dust, and how often its knock may sound.
 	GLANCE_SPARKS = 6,
 	GLANCE_DUST = 2,
@@ -479,6 +488,27 @@ function mummyFx.Rise(feet: Vector3, height: number)
 	local scale = math.clamp(height / 5, 0.7, 2)
 	emit("Sand", math.round(Tune.RISE_PUFFS * scale), feet + Vector3.yAxis * 0.3)
 	emit("Grains", math.round(Tune.RISE_GRAINS * scale), feet + Vector3.yAxis * 0.2)
+end
+
+-- The beats of a body of `set` climbing out of the floor (riseBeats), its root at `root` (facing its LookVector), `age`
+-- seconds into its rise: the sand each hand, foot, lid or staff throws up as it breaks the floor or lands on it, each at
+-- its moment on the enemy clock. Beats already past are skipped.
+function mummyFx.RiseBeats(set: string, root: CFrame, age: number)
+	local beats = riseBeats[set]
+	if not beats then return end
+	for _, beat in beats do
+		if beat.At < age then continue end
+		local at = root:PointToWorldSpace(Vector3.new(-beat.X, 0, -beat.Z))
+		local size = beat.Size
+		fxLater.Add(calls, clock + beat.At - age, function()
+			emit("Sand", math.round(Tune.BEAT_PUFFS * size), at + Vector3.yAxis * 0.25)
+			emit("Grains", math.round(Tune.BEAT_GRAINS * size), at + Vector3.yAxis * 0.15)
+			if size >= Tune.BEAT_RING_FROM then
+				local scale = if size > Tune.BEAT_RING_FULL_FROM then 1 else Tune.BEAT_RING_SMALL
+				ring("RingSand", 1, at + Vector3.yAxis * 0.15, scale)
+			end
+		end)
+	end
 end
 
 -- A blow glancing off a guard's lid at `at`, from `from`: sparks thrown back toward whoever dealt it and a stone knock.

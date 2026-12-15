@@ -298,6 +298,9 @@ local function card(
 					elseif way == "Free" then ItemCard.Chip("FREE", Palette.Green, false, EIcons.GiftBox, {
 						Position = UDim2.fromOffset(0, 0),
 					})
+					elseif way == "Market" then ItemCard.Chip("WEB", Palette.Violet, false, EIcons.WebOfFortune, {
+						Position = UDim2.fromOffset(0, 0),
+					})
 					elseif isPriced then ItemCard.Chip(
 						Components.Commas(gun.Price),
 						Palette.Gold,

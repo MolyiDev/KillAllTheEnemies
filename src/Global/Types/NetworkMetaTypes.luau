@@ -163,6 +163,7 @@ export type Server_Equipment_Player_Type = Player
 export type Server_Mutation_DataId_Type = number
 export type Server_Mutation_Vec_Type = Vector3
 export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
+export type Server_BlackMarket_Player_Type = Player
 export type Client_Index_DataId_Type = number
 export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
@@ -229,6 +230,10 @@ return {
 		},
 		Titles = {
 		},
+		BlackMarket = {
+			Player = {
+			},
+		},
 	},
 	Client = {
 		Lobby = {
@@ -272,6 +277,8 @@ return {
 		FreeRewards = {
 		},
 		Titles = {
+		},
+		BlackMarket = {
 		},
 	},
 

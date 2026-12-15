@@ -55,8 +55,9 @@ local Tune = table.freeze({
 	PASS_BACK_SECONDS = 1,
 	-- Its blast: every monster within BLAST_RADIUS (flat) and BLAST_HEIGHT up or down of its holder's feet is killed
 	-- (an event's body and a boss never are), the ones within THROW_EXTRA more thrown out and up. The clients warn
-	-- the same circle under its holder over its last moment.
-	BLAST_RADIUS = 18,
+	-- the same circle under its holder over its last moment. 26 since the crowd stands spaced (2026-12-14): 18 took at
+	-- most 28 bodies where it took 147 (tools/lune/swarm.luau CIRCLE=18); 26 takes about twice that.
+	BLAST_RADIUS = 26,
 	BLAST_HEIGHT = 8,
 	THROW_EXTRA = 8,
 	THROW_PUSH = 12,
@@ -88,6 +89,14 @@ local EOutcome = table.freeze({
 	Gone = 3,
 })
 
+-- Game seconds its end's show plays once it is over, for Settles (its blast and its holder's fall, or its fizzle).
+-- Gone: none.
+local SETTLE_SECONDS: { [number]: number } = table.freeze({
+	[EOutcome.Blew] = 3,
+	[EOutcome.Spared] = 3,
+	[EOutcome.Defused] = 2,
+})
+
 type TPotato = {
 	-- Who holds it (falling onto them while it falls), and who gave it to them (nil: nobody, or a hop).
 	Holder: Player,
@@ -105,6 +114,8 @@ type TPotato = {
 }
 
 local active: TPotato? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 local random = Random.new()
 local reusableStanding: { Player } = {}
 local reusableBodies: { any } = {}
@@ -116,6 +127,10 @@ local reusableGems: { number } = {}
 
 function Potato.Running(): number?
 	return if active then EEventsIds.HotPotato else nil
+end
+
+function Potato.Settles(): number
+	return settlesAt
 end
 
 -- `player`'s root while they stand (not down, not a revived body still being built), nil otherwise.
@@ -212,6 +227,7 @@ local function finish(outcome: number, paid: { Player }?)
 	local potato = active
 	if not potato then return end
 	active = nil
+	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[outcome] or 0)
 	ServerNetworkEvents.PotatoEnded.FireAll(outcome)
 	if outcome == EOutcome.Gone or not paid then return end
 	for _, player in paid do
@@ -227,6 +243,7 @@ end
 -- The run ended: it is gone at once.
 function Potato.Stop()
 	if active then finish(EOutcome.Gone) end
+	settlesAt = 0
 end
 
 -- It goes to `holder`'s head from `giver`'s (nil: nobody's); `isHop`: its holder went down or left, not a pass.
@@ -280,7 +297,7 @@ end
 -- The monsters just past its reach thrown out and up, each away from `feet`.
 local function throwOut(feet: Vector3)
 	if #reusableThrown == 0 then return end
-	EnemyMovementService.Toss(reusableThrown, Tune.THROW_UP)
+	EnemyMovementService.Throw(reusableThrown, Tune.THROW_UP)
 	for _, enemyEntity in reusableThrown do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		if not position then continue end
@@ -288,7 +305,8 @@ local function throwOut(feet: Vector3)
 		EnemyMovementService.Push(
 			reusableOne,
 			Vector3.new(position.x - feet.X, 0, position.z - feet.Z),
-			Tune.THROW_PUSH
+			Tune.THROW_PUSH,
+			true
 		)
 	end
 	table.clear(reusableOne)

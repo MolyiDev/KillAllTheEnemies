@@ -4,7 +4,7 @@ How this game's maps and the lobby's world are built. Sections 1 to 7 are the ar
 map, whose generator `tools/arena/` is in neither repo now: the rules carry over, the procedure does not). Maps are
 stud-style (LEGO-like bricks at real scale), never pixel art or anime.
 
-Sections 8 to 16 are this game's lobby: the shooting range, the order of work for anything in the lobby, the AFK
+Sections 8 to 17 are this game's lobby: the shooting range, the order of work for anything in the lobby, the AFK
 place's map, the leaderboards room, the dressing room, the armoury, the SHOP's theatre, the PLAY hall's drop bays and
 the map's audit. Read section 9 before changing anything under `Workspace.Lobby.Map`, section 10 before changing the
 AFK place's, and run section 16's audit after any change to either.
@@ -629,3 +629,128 @@ python3 tools/lobby/audit.py lobby|afk      # counts, then the first 60 of each 
   boxes, so a mesh wall's bevelled foot is judged by its box. Look at walls' feet in ror (a level ray at z -13 slips
   through the end wall's alcove mesh where its two halves meet; nothing shows there).
 
+## 17. The black market's cave
+
+`Workspace.Lobby.BlackMarket`, made by `tools/lobby/black_market.py` (round 8 on 2026-12-14: rendered in ror, pushed,
+audited and saved in the Lobby, walked by a probe; the AFK world's is owed, below):
+
+```
+python3 tools/lobby/preview.py dump <dump.json>                        # a playtest of the place, taken before a first push
+python3 tools/lobby/black_market.py plan <dump.json> <out> [--afk]     # market.json, preview.json, the z-fight count
+python3 tools/lobby/preview.py render <out>/preview.json <renders> --cameras '[...]'
+python3 tools/lobby/black_market.py push <out> lobby|afk               # in Edit; then the audit and save_place
+```
+
+- **The user's rules, eight rounds in one day**: no teleport ("I don't like the tp"), no stairs ("just a cave ... an
+  entrance and there is already the spider", after Survive a Million Monkeys' vault: a big round door with the room
+  straight behind it), bigger ("too tiny ... take the entire corner and have a bigger entrance, one that the actual
+  spider can get in"), and then, of a cave fitted into the gap the neighbours left: "a big cavern where the entrance
+  doesn't get blocked by a wall inside ... the actual cave is bigger than the entrance ... spacious without
+  something to bother the player between him and the spider". **A walk-in place is a big room seen whole through a
+  big door, with a straight clear line from the door to what lives in it. When the gap is too small, what bounds it
+  is moved (scenery first); the room is never shrunk to fit.**
+- **What bounds it in the lobby**: LEADERBOARDS' body (x -33) and the range's porch (its corner at x -19.2, z -48)
+  either side of the corridor, the range's hall (x 30 north of z -58), a pillar south-west (its corner at x -34.8,
+  z -92.5). **Five scenery pillars stood in it and were taken out** (`Scenery.Pillars`, middles (15.5, -76.7),
+  (11.6, -39.7), (8.4, -103), (-20.7, -106) and (-20.7, -116), with their caps, kept in `ServerStorage.Retired` as
+  `BlackMarketCleared...`); the second one's place by the range's way in is filled with rock.
+- **Round 6, the shape** (the user's: "too square, not like an actual cavern that wraps like sorta a dome ... too
+  much space on one side ... the spider in the center looking directly at the entrance and the space from the left
+  and right is the exact same", with a corridor from the entrance "of the same or more size" to reach the room): **a
+  lair is a round dome, the door on its axis, the same either side of that line.**
+- **Round 7, where the front stands and how big** (the user's, of a front turned 20 degrees to fit a dome: "it
+  should be like it was before that occupied the diagonal space between the leaderboard wall and the shooting range
+  wall, now it goes past it and looks like something out of place"; "the entrance, corridor and dome should be
+  higher so the player camera has room"; "the actual entrance of the dome is tiny, the cocoons ... are not even seen
+  ... the dome should be more larger to the back so you can move the spider more to the back and have a big space
+  on the front"). **The front fills the gap between its two neighbours' walls and never turns out of it: the room
+  is made to fit the door's line, by taking out what bounds it. A third-person camera needs the roof high
+  everywhere a body walks, and what is sold is seen from the door.**
+- **The front** (`DOOR_AT`, `WAY_IN` 45, `MOUTH_A` to `MOUTH_B`): across the corner from LEADERBOARDS' pier to the
+  range's, an opening 15 wide and 18 high in a front 2 thick and 25 high, a stepped arch and a keystone proud of
+  it, web in its corners and spilled over the floor. Everything of it, and the corridor, is drawn in the front's
+  own frame.
+- **The corridor** is 19.6 wide, 16 studs to the dome's wall, its vault stepping from 21.5 at the haunches to 26.5
+  at the crown (`VAULT_STEPS`). **The dome** (`CENTER`, 44 in from the front, radius 28): a round wall in four courses to
+  14, then twelve rings stepping in to a cap at 38 (`ring()`: blocks turned round the middle, each its own depth,
+  left out where the corridor comes in). She stands on an eight-sided dais 10 behind its middle (`QUEEN_BACK`), her
+  orb web behind her, six cocoons on an arc before her, each thread tied to the dome over it (`LairCore.TIES`);
+  crystals, webs and stalagmites are laid the same either side. The lobby is lit indoors as outdoors (Ambient
+  250), so its dark is its rock's own colours (`INNER`).
+- **Round 8, what the user found by eye** ("a lot of z-fighting", "if the player zooms out he can see how the dome
+  is made, it should be covered with the same things that are around the map", "take out or move the flags that
+  are going inside it", webs "just like the ones of the game" that "connect with the parts", stalactites and
+  crystals "one inside another ... not placed correctly on the dome circles", the range arming players inside):
+  - **What is seen from outside is the map's own pillar** (`casing()`): eight studded sides in the scenery
+    pillars' grey round the dome (eight so it clears LEADERBOARDS' banner post and the range's corner pier), a rib
+    up each corner over where two sides meet, the green line of neon the pillar that stood here had, a lid inside
+    the walls' tops, and the same grey over the corridor. The rings of dark rock are inside it and never seen.
+  - **Each building's two flags are one mesh pair**, and the flag at the cave's end of LEADERBOARDS' and the
+    range's hung inside the corridor: `tools/lobby/black_market_flags.py` cuts the meshes in two, uploads the
+    halves and swaps them in (the originals and that end's two `Arrows` are kept in `ServerStorage.Retired`).
+    The meshes are the map builder's, so `CreateEditableMeshAsync` refuses them: they are cut from the files in
+    `research/LobbyAssets` (Draco). Roblox's glTF import turns a mesh half a turn about Y.
+  - **Z-fights are counted for turned blocks too** (`zfights()`: every seen face in its own turn, against the
+    place's own Parts, less what is covered, under the map, or in the closed space between rock and casing
+    (`sealed`)). What it found: ring blocks overlap their neighbours at the ends, so every other one reaches lower
+    and the rest higher (`ring()`), and each ring's depths are in steps a little off the next ring's; the corner
+    fills had the piers' top.
+  - **Everything is seated on the rock that is there, by a ray** (`cast`, `into_rock`), never by the dome's
+    formula: a stalactite hangs from one ring block in that block's own turn, under the strip the ring below
+    leaves bare; a crystal is seated down its own axis, leans away from its cluster's middle and is left out
+    where rock stands in its way; every thread runs on into rock at both ends (`tie`, `pinned`) and the plan
+    prints `loose threads`, which must be 0.
+  - **Round 9, webs and crystals as models** (2026-12-15, the user's, of another game's corner webs: "they look
+    so smooth and better than ours"; rendered in ror, **not uploaded, not pushed**). Silk is
+    `tools/lobby/web_models.py`: a web designed flat on its own sheet as threads (a centre line and a width at
+    each point), bulged and stood by three points. A thread is widest where it is tied and thins away, hangs,
+    never a straight line; a cross thread bows to the web's heart and widens into the two it ties, never past
+    their width; no two gaps are tied at the same heights; a drip hangs plumb in the world with a drop at its
+    end; beads of light are a second mesh, Neon. Picked look: "cut" (three faces, a ridge), solid, the sheet's
+    own pixels. Points a thread does not need are left out (`LEAN`, a quarter of a pixel): half the triangles
+    with no change a camera could tell. `web()` stands an orb on guy lines pinned by rays, a sail in four
+    corners, a drape a side and a cobweb in each top corner of the mouth, as three silk meshes and their beads
+    (`plan` prints the triangles). Crystals are the meteor crystal's six prisms at their own size, the same
+    uploaded meshes, in the seven shards' ramps (`tools/lobby/shard_crystals.py` swaps the violet map's tones).
+    `plan` prints `silk inside a crystal`, which must be 0. **The cocoons are the same silk** (`web_models.cocoon`:
+    a net bag hung by its mouth: every thread leaves the knot its line is tied to, sweeps onto the egg's shoulder
+    along the egg's own slope and is gathered again at the tip into the stalk its bead hangs on; ties hang between
+    them, a window over the weapon, drips. **Nothing crosses anything without running into it** (the user's, of a
+    cap block with threads standing round it, a bead off its tip and laces laid over the threads: "they should
+    connect smoothly just like the other webs"); a tie is widest at the edge of the thread it ties and thins away to that thread's middle, under its ridge).
+    Three faults a second look found, each a rule: **points are left out by where the thread is in space, never
+    on its sheet** (a straight line on a sheet wrapped round an egg is a curve: left to two points it ran inside
+    the egg, short of every tie); **a face of a thread that turns is two triangles, each wound by its own way
+    out** (as one face its second half faced in: a dark notch at every bend); **the tip is gathered to a point
+    as the top is** (lying flat on the egg's pole the threads were seen edge on, as hairs). `cocoons` prints how
+    far every thread's end is from what it is tied to (0.034 studs at most, inside a knot). With a
+    faceted body and a cut drop for the bead; `web_models.py cocoons` and `lair` render them with real weapons (`cocoon_scene.luau`). The game still
+    **Uploaded and in the Lobby place** (2026-12-15: `web_upload.py --go`, ids in `webs/lair/asset_ids.json` and
+    `crystals/asset_ids.json`; `plan` again, then `push`, which makes each MeshPart from its mesh;
+    `cocoon_models.luau` writes `Models.Cocoon`, `CocoonShell` and `CocoonBead`, pushed as `cocoon_net.py push`
+    does; every mesh read back from Studio vertex for vertex, six cocoons built in a playtest with no blank
+    mesh, the place saved). `Cocoon.luau` hangs them by the knot (`TOP`), its line plain silk ("the silk that is
+    grabbing the cocoon has neon which reads as thicker" and took the eye off the cocoon). **Not seen in the
+    game by anybody yet** (Studio's window was off screen). `cocoon_net.py` is the old net's and is left. Owed: the AFK world's cave and its three
+    cocoon models (its Studio was not open).
+  - **Her silk is the match's** (VFX.md 43): an orb web whose spokes run past its rings and part in three before
+    their pins, rings sagging to the hub, beads on knots; fans with chords in the corners; and the match's own
+    web picture (`Assets/effects/spider/web.png`) lying on the floor as one Decal on an unseen part.
+  - **The range's box** was as wide as its hall all the way to the plaza and took in the dome's north rim:
+    `RangeCore.IsInside` is only the corridor's width up to the hall (`CORRIDOR_END`, `CORRIDOR_HALF`).
+- **The audit** reports the cave's floor plates' edges under its wall and between the wall and the casing (SLITs
+  and VOIDs at y 1.00, and the wall's courses at z -115), the two steps of her dais (LIPs at 1.44) and the plaza
+  floor's edge at z -94 where a pillar stood: none where a body stands or a camera looks.
+- **A Part cannot have a hole**: the wall's block is taken to `ServerStorage.Retired.BlackMarketBlock` and the pieces
+  round the cave are built in its place (`Block`). The plaza's floor stays whole (a push puts back the slabs round
+  2's stairs cut); the cave's floor is a plate on it.
+- **What stood in the way is taken out by the push** (`PLACES[...]["clear"]`, kept in `ServerStorage.Retired` as
+  `BlackMarketCleared...`): the plant bed and the lamps on the block's top and the five pillars in the lobby. The lobby's green lamp was moved by an earlier push.
+- **The AFK world has no cavern yet** (`LairCore.IS_BUILT` is false there, so nothing of the market is drawn): its
+  walls bound another shape (a 56 by 52 block with a pillar in its corner, pads east of it), so it needs a layout of
+  its own (`PLACES["afk"]` still holds the small cave's numbers), and its place still holds round 2's stairs.
+- **Nothing in it moves, and nothing in it is found by code**: the Queen, the cocoons and the mist in the door are
+  the client's, at `LairCore`'s numbers. **Change the mouth, the room, `QUEEN`, `DOOR_IN` and the cocoons' arc in
+  the generator and in `src/Lobby/Shared/Core/LairCore.luau` together** (the generator asserts every cocoon hangs
+  clear of the rock).
+- **The audit** leaves the market's Neon out of OVERHANG (threads and prisms hang in the air).

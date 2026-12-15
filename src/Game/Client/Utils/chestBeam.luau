@@ -574,6 +574,11 @@ function chestBeam.Warn(beam: TBeam, clock: number, untilClock: number)
 	beam.WarnUntil = untilClock
 end
 
+-- How far its column reaches round its foot standing: its halo's half width.
+function chestBeam.RadiusOf(beam: TBeam): number
+	return beam.Widths[1] * 0.5
+end
+
 -- Takes it away at once, silently.
 function chestBeam.Destroy(beam: TBeam)
 	for _, emitter in { beam.Motes, beam.Sparks, beam.Ping, beam.Burst, beam.Flash } do

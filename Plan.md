@@ -99,7 +99,7 @@ Game 104435679031452 and the old lobby (`LobbyOld.rbxl`) hold an earlier version
 
 All four are settled by what was built:
 
-1. **Currencies**: decided. Gems are saved, Gold is the run's; the Mutation Lab keeps energy by enemy. UIMatt's coins,
+1. **Currencies**: decided. Gems are saved, Gold is the run's; the Mutation Lab keeps shards by type (`Data/Shards`). UIMatt's coins,
    tokens and credits are not used.
 2. **Class roster**: decided. Neither list: the game's own classes (Human, Minotaur, Lich, Witch, Gargoyle, Mandrake),
    each with its bundle and a Gems price.
@@ -120,6 +120,8 @@ Lune numbers are interpreter numbers. In Studio, on the real map:
 - `NavFlood`: about 6.5 ms a flood in lune for 6.8k nodes. PirateCove's grid is about 41k cells (GrassLands 13k): if
   it shows in the frame, flood over several frames or coarsen far cells.
 - `EnemiesUpdate`: about 4.6 ms a 10 Hz tick in lune for 255.
+- `NavFloodCrowd`: since 2026-12-14 each player's field also floods its crowd cost (`CrowdDist`) twice a second, one a
+  frame with the others: on the real map with four players and a full wave.
 - `EnemiesRender` on a phone at the cap, and with `MAX_CORPSES` (40) ragdolls falling at once.
 
 ## Still open, by feature
@@ -148,6 +150,34 @@ One line each; the doc pointer has the rest.
   person, and its cost unmeasured in ree (`performance/optimization-2026-11-26/harness/runfx.sh`, `--profile
   boundary`); close up, a fire's big deep-red squares may read as flat blocks (the nuke, the rocket): look there first.
   The ideas not yet filmed are listed in VFX.md 68.
+- **The crowd** (Architecture.md, "The crowd's spacing" to "How cleverly the crowd hunts"): spacing it out cut what an
+  area weapon catches (~19 bodies in a 4-stud blast before, ~2 now), and `tools/lune/guns.luau` (crowd SPACING 5)
+  flags 17 guns not above the one before them (5 before): the user's call, by moving guns in the ladder, never
+  retuning one. Not played: Hell's tactics in Studio (console `tactics hell`), a full wave from one side on a real map
+  by eye, a player kiting at Speed's 30.8 studs a second.
+- **Bodies stuck behind the crowd go under and come up** (Architecture.md, "The crowd's flow"; PlanEnemies.md section
+  6): in the code and measured headless, not played in Studio. Each type's `Burrow` clip is still to make (another
+  session, PlanEnemies.md section 6's ask); until then every one sinks straight down.
+- **The run's pacing** (Architecture.md, "The run's pacing"): the director, its surges, mercy and the music's tension
+  by phase, measured headless and seen moving in a Studio playtest (a peak on blows), not judged by playing. Open:
+  a kiter at 22 studs a second outruns the crowd and its surges (the crowd's speed against Speed); tuning
+  `director.ByDifficulty` by feel; a surge's own sound (it borrows the Boulder's rumble).
+- **The Banner Bearer** (PlanEnemies.md section 4): in the game, standard uploaded; its haste has no look or sound of
+  its own yet, and no bounty.
+- **The area-weapon ladder after the crowd's spacing** (Architecture.md, "Area weapons, events and abilities"): every
+  gun's area 1.25 times bigger, the spell guns' Core reaches too; `guns.luau` cannot score the spell guns' Cores
+  (its crowd model takes their numbers as they are) and still flags 17 guns not above the one before them. The
+  user's call: moves in the ladder. Not yet grown: the Flare Gun's burn, and the abilities whose area is drawn from
+  their own effects (Awakening, Cauldron, Corpse Lance, Doomsday, Ghost Axe, Grave Grasp, Midnight Ride, Overgrowth,
+  Stone Ward): each needs its effect grown with it.
+- **The Crusher's and the Boulder Run's boulder's new textures** (2026-12-15, Models.md 90, "Painting a model again
+  finer"): uploaded and in the Game place, not seen in a match yet. If the boulder's next round puts its size back
+  (PlanEvents.md item 20, round 3), its 11 a stud is right again: the `at11` ids in `boulder_ids.json`, and
+  `boulderRunPieces`' `PIXELS` back to 11.
+- **The Boulder Run's smoke that grows with its speed and is its reach**: PlanEvents.md item 20, round 3 (not built).
+- **Offers and spending**: PlanMonetization.md (planned, not built), with the mythic chest, the "get more" and CHARGE
+  NOW buttons that wobble on a refusal, and the pads to a final tier 4 weapon (its section 6).
 - **AFK milestones**: PlanAfk.md. **Events, modifiers and the upgrade pod**: PlanEvents.md. **Level road chests**:
   PlanLevels.md. **Equipment content, bundles and free twins**: PlanEquipment.md section 12. **The black market**
-  (the Spider Queen's six cocoons for shards, restocked every 30 minutes): PlanBlackMarket.md.
+  (the Spider Queen's six cocoons for shards, restocked every 30 minutes): built through its screen and service on
+  2026-12-14; her lobby clips, the AFK world's cave and weapons made for her are owed (PlanBlackMarket.md section 11).

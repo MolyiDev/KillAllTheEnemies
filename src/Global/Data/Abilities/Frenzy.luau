@@ -11,7 +11,8 @@ local data: TData.TAbility = {
 	Icon = EIcons.AbilityFrenzy,
 	ChargeKills = 85,
 	Range = 40,
-	Radius = 16,
+	-- Its area 1.3 times what it was since the crowd stands spaced (2026-12-14), so it takes as many.
+	Radius = 20.8,
 	Duration = 10,
 	FlightSeconds = 0.9,
 	Damage = 400,
@@ -28,7 +29,7 @@ local data: TData.TAbility = {
 		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 70 } },
 		{
 			{ Stat = "Duration", Label = "LASTS", Value = 13 },
-			{ Stat = "Radius", Label = "CRATER SIZE", Value = 20 },
+			{ Stat = "Radius", Label = "CRATER SIZE", Value = 26 },
 		},
 		{
 			{ Stat = "Damage", Label = "LANDING DAMAGE", Value = 850 },

@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Mythic",
 	Tier = 3,
 	Price = 14000,
+	IsBlackMarket = true,
 	Kinds = { "Sound", "Fire" },
 	-- Every shot is one strum (GuitarCore): a wave of sound in a cone down the aim (28 studs, 40 degrees either side),
 	-- each body it passes taking Damage and shoved back by Knockback (less at its reach); every 8th the pyro, an arc of

@@ -11,6 +11,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local AOIService = require(script.Parent.AOIService)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local BannerCore = require(ReplicatedStorage.Shared.Core.BannerCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -43,6 +44,12 @@ local BossQuery =
 local ENEMY_IMMUNITY_TIME = 0.35
 local AOI_TICK_SECONDS = 0.25
 local BOSS_BAR_SECONDS = 0.1
+-- A body climbing out of the floor is let go this long before its Spawn clip ends (TEnemy.RiseSeconds): the clip's
+-- last half second only settles it into its Idle, so its walk or a blow takes over there (EnemiesController's
+-- Tomb.Release). Held to the end, it stands a tick, a packet and a fade more before it walks.
+local RISE_WALKS_EARLY = 0.6
+-- A body going under the floor (Burrow) is held this long past its sink, so it is still held when it comes up.
+local BURROW_HOLD_SPARE = 0.5
 -- A shield's spark goes out at most this often: a minigun on it is a stream of sparks, not a flood of events.
 local SHIELD_HIT_SECONDS = 0.08
 -- u16 on the wire; 0 is never handed out.
@@ -75,6 +82,7 @@ local scaledByDepth: { { [number]: { jecs.Entity<any> } } } = {}
 local scaledDepth = 0
 local scaledListPool: { { jecs.Entity<any> } } = {}
 local reusablePlayers: { Player } = {}
+local reusableHolders: { Player } = {}
 local reusablePerPlayer: { [Player]: { number } } = {}
 
 local EnemiesService = {}
@@ -301,14 +309,21 @@ function EnemiesService.HasRoom(): boolean
 	return enemyCount < EnemiesService.MAX_ALIVE
 end
 
--- Spawns one body at `position` (its feet). Refuses past MAX_ALIVE: callers hold their spawns, they do not drop
--- them (RoundService). Returns the instance id and entity, or nothing when refused.
+-- The form a body comes with, as the wire says it (Enemies.Added): 0 none.
+local function formOf(enemyEntity: jecs.Entity<any>): number
+	return if EnemyWorld:has(enemyEntity, Tags.Banner) then BannerCore.FORM else 0
+end
+
+-- Spawns one body at `position` (its feet), with `form` (BannerCore.FORM: the Banner Bearer's standard). Refuses past
+-- MAX_ALIVE: callers hold their spawns, they do not drop them (RoundService). Returns the instance id and entity, or
+-- nothing when refused.
 function EnemiesService.Spawn(
 	dataId: number,
 	position: vector,
 	healthScale: number?,
 	damageScale: number?,
-	speedScale: number?
+	speedScale: number?,
+	form: number?
 ): (number?, jecs.Entity<any>?)
 	if enemyCount >= EnemiesService.MAX_ALIVE then return nil, nil end
 	local enemyData = ENEMIES[dataId]
@@ -326,7 +341,8 @@ function EnemiesService.Spawn(
 	local maxHealth = enemyData.BaseMaxHealth * (healthScale or 1)
 	local enemy = EnemyWorldRef:EntityRef(instanceId)
 	-- A body that climbs out of the floor winds up nothing for its rise (attack 0): it stands, unstaggered, and starts
-	-- no attack until its Spawn clip is through (enemiesUpdate holds a wind-up's walk; stagger skips it).
+	-- no attack until its Spawn clip is out of the floor and settling (enemiesUpdate holds a wind-up's walk; stagger
+	-- skips it).
 	local rise = enemyData.RiseSeconds
 
 	-- Every enemy carries the same set, so the whole crowd shares one archetype and every per-tick write in the
@@ -360,7 +376,7 @@ function EnemiesService.Spawn(
 		halfExtents,
 		EnemiesCore.AimShape(enemyData),
 		enemyData.Mass,
-		rise or 0,
+		if rise then math.max(rise - RISE_WALKS_EARLY, 0.1) else 0,
 		if rise then 0 else 1,
 		0,
 		maxHealth,
@@ -380,6 +396,7 @@ function EnemiesService.Spawn(
 	end
 	if enemyData.AimPieces then EnemyWorld:set(enemy, Components.AimPieces, enemyData.AimPieces) end
 	if enemyData.IsAimMagnet then EnemyWorld:add(enemy, Tags.AimMagnet) end
+	if form == BannerCore.FORM then EnemyWorld:add(enemy, Tags.Banner) end
 
 	enemyCount += 1
 	EnemiesSpatialHash:AddAABB(enemy, position, halfExtents)
@@ -391,7 +408,7 @@ function EnemiesService.Spawn(
 	end
 
 	if #reusablePlayers > 0 then
-		ServerNetworkEnemies.Added.FireList(reusablePlayers, instanceId, dataId, position :: any, true)
+		ServerNetworkEnemies.Added.FireList(reusablePlayers, instanceId, dataId, position :: any, true, form or 0)
 	end
 
 	return instanceId, enemy
@@ -418,13 +435,61 @@ function EnemiesService.Remove(enemyEntity: jecs.Entity<any>, signal: boolean): 
 	return instanceId
 end
 
+-- Takes a body under the floor where it stands, to come up elsewhere (Resurface): it is held still `seconds` and
+-- more, as a body climbing out is (attack 0), and every client holding it sinks it in.
+function EnemiesService.Burrow(enemyEntity: jecs.Entity<any>, seconds: number)
+	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+	if not instanceId then return end
+	EnemyWorld:set(enemyEntity, Components.AttackWindup, seconds + BURROW_HOLD_SPARE)
+	EnemyWorld:set(enemyEntity, Components.AttackIndex, 0)
+
+	table.clear(reusablePlayers)
+	AOIService.GetSubscribedPlayersInto(instanceId, reusablePlayers)
+	if #reusablePlayers > 0 then ServerNetworkEnemies.Burrowed.FireList(reusablePlayers, instanceId) end
+end
+
+-- Brings a body up out of the floor at `position` (its feet), as a spawn comes on: the same body, its health and all,
+-- climbing out to everyone who sees the spot and gone for those who held it and do not.
+function EnemiesService.Resurface(enemyEntity: jecs.Entity<any>, position: vector)
+	local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+	if not instanceId or not enemyData then return end
+	local rise = enemyData.RiseSeconds
+	EnemyWorld:set(enemyEntity, Components.Position, position)
+	EnemyWorld:set(enemyEntity, Components.Velocity, vector.zero)
+	EnemyWorld:set(enemyEntity, Components.Force, vector.zero)
+	EnemyWorld:set(enemyEntity, Components.AttackWindup, if rise then math.max(rise - RISE_WALKS_EARLY, 0.1) else 0)
+	EnemyWorld:set(enemyEntity, Components.AttackIndex, if rise then 0 else 1)
+	EnemyWorld:set(enemyEntity, Components.Immunity, ENEMY_IMMUNITY_TIME)
+	EnemiesSpatialHash:Update(enemyEntity, position)
+
+	-- Dropped by all first, so each client shown it again gets it fresh: an absolute position, not a delta.
+	table.clear(reusableHolders)
+	AOIService.PopSubscribedPlayersInto(instanceId, reusableHolders)
+	table.clear(reusablePlayers)
+	local view = EnemiesCore.ViewSphere(enemyData)
+	AOIService.GetVisiblePlayersInto(position.x, position.y + view.x, position.z, view.y, reusablePlayers)
+	for _, player in reusablePlayers do
+		AOIService.Subscribe(player, instanceId)
+	end
+	if #reusablePlayers > 0 then
+		local form = formOf(enemyEntity)
+		ServerNetworkEnemies.Added.FireList(reusablePlayers, instanceId, enemyData.Id, position :: any, true, form)
+	end
+	for _, player in reusableHolders do
+		if table.find(reusablePlayers, player) then continue end
+		ServerNetworkEnemies.Removed.Fire(player, instanceId)
+	end
+end
+
 -- A player came into view of a body that already existed: tell them about it.
 local function onNewlySubscribed(player: Player, instanceId: number)
 	local entity = EnemyWorldRef:Search(instanceId)
 	if not entity then return end
 	local dataId = EnemyWorld:get(entity, Components.DataId)
 	local position = EnemyWorld:get(entity, Components.Position)
-	if dataId and position then ServerNetworkEnemies.Added.Fire(player, instanceId, dataId, position :: any, false) end
+	if not dataId or not position then return end
+	ServerNetworkEnemies.Added.Fire(player, instanceId, dataId, position :: any, false, formOf(entity))
 end
 
 -- Shows one body to every player who has not been shown it, wherever it is: a boss and its guards, which the whole

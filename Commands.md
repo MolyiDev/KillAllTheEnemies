@@ -37,6 +37,7 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `rest` | Open the rest after a boss now (a drop pod by each player) |
 | `pause enemies\|spawns\|all\|reset` | Toggle a pause |
 | `timescale <scale>` / `timescale reset` | Speed the match up or down |
+| `tactics normal\|hard\|nightmare\|hell` | Make the crowd hunt as cleverly as that difficulty does (timed swings, cutting runners off, aiming ahead and covering escapes), the run's own difficulty and records left as they were |
 | `boss <name>` | Bring a boss on |
 | `bossmove <move>` | Make the boss do a move next |
 | `execute` | Die to the boss to see its execution |
@@ -87,7 +88,11 @@ BEST). Commands aimed at other players take their runs off too. `imacheater`, `k
 | `index discover\|forget <name\|enemies\|potions\|events\|relics\|all>` | Discover or forget index entries (an event: met; a relic: found once) |
 | `index replay` | Replay the reveals |
 | `index kills <enemy> <amount>` | Set an enemy's kills |
-| `potions shards <amount> [kind]` | Give shards (the lab's and the black market's currency) |
+| `potions shards <amount> [type\|all]` | Give shards (the lab's and the black market's currency): basic, fast, explosive, heavy, armored, magic, boss |
+| `market` | Print the black market's half hour and your six cocoons |
+| `market restock` | Roll yourself a restock, free |
+| `market window <offset>` | Sell the stock of another half hour, for everybody in this server (0: back to now) |
+| `market clear` | Drop your restock |
 | `potions give <potion\|all> [rarity] [count]` | Give potions |
 | `potions brews` / `potions slot` / `potions clear` | Today's brews, the Gems slot, empty the lab |
 | `invite friend\|gift <userId>` | Fake a friend joining by invite |

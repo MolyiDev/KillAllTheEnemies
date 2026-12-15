@@ -440,6 +440,7 @@ local state: Types.THudState = {
 	Toast = {
 		Kind = source("New"),
 		Relic = source(nil :: Types.TRelicSlot?),
+		Gun = source(0),
 		Copies = source(1),
 		At = source(-math.huge),
 		Hold = source(Toast.HOLD),
@@ -708,6 +709,7 @@ local function updateRound(now: number, gameNow: number)
 	local isBossHeld = MatchController.BossDataId ~= 0
 		or (wayNeeded > 0 and MatchController.BossWayKills >= wayNeeded)
 		or MatchController.IsRestOwed
+		or RestController.IsWaiting
 		or (siegeBar.IsStanding and siegeBar.Outcome < 0)
 	local canSkip = phase == "Fighting" and gameNow >= MatchController.SkipOpensAt and not isBossHeld
 	if canSkip and not wasSkipOpen then stamp(state.SkipOpenedAt, now) end
@@ -1085,8 +1087,10 @@ end
 -- clock. One at a time, a relic's in turn; a weapon upgrade goes first and cuts a relic's short. One table: this
 -- file's main chunk is at Luau's 200 locals.
 local toasts = {
-	Queue = {} :: { { Kind: string, Slot: Types.TRelicSlot?, Copies: number } },
+	Queue = {} :: { { Kind: string, Slot: Types.TRelicSlot?, Copies: number, Gun: number? } },
 	GoneAt = -math.huge,
+	-- A black market weapon to tell of once no boss or execution is up (a gun data Id), 0 for none.
+	MarketHeld = 0,
 	Stir = UiClock.Motion(state.Toast.Clock),
 }
 
@@ -1108,6 +1112,7 @@ function toasts.Next(now: number)
 	toast.Out(Toast.OUT)
 	toast.At(now)
 	toast.Relic(entry.Slot)
+	toast.Gun(entry.Gun or 0)
 	toasts.Stir(toasts.GoneAt)
 end
 
@@ -1124,6 +1129,15 @@ function toasts.Relic(slot: Types.TRelicSlot, kind: string, copies: number, now:
 			toasts.GoneAt = toast.At() + Toast.IN + hold + toast.Out()
 		end
 	end
+	toasts.Next(now)
+end
+
+-- A weapon in the black market's new stock (BlackMarket.Stocked), told in turn like a find, once no boss and no
+-- execution is up: an offer nobody asked for never comes over a fight for the run.
+function toasts.Market(now: number)
+	if toasts.MarketHeld == 0 or MatchController.BossDataId ~= 0 or BossController.IsExecutionOn() then return end
+	table.insert(toasts.Queue, { Kind = "Market", Copies = 0, Gun = toasts.MarketHeld })
+	toasts.MarketHeld = 0
 	toasts.Next(now)
 end
 
@@ -1670,6 +1684,7 @@ local function update(dt: number)
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	state.Scale(Theme.HudScale(viewport.Y))
 	updateTopbarRoom()
+	if toasts.MarketHeld ~= 0 then toasts.Market(now) end
 	if #toasts.Queue > 0 then toasts.Next(now) end
 	-- Each group under its own MicroProfiler label (performance/phone).
 	debug.profilebegin("Hud.round")
@@ -2002,6 +2017,10 @@ MarketplaceService.PromptProductPurchaseFinished:Connect(function()
 end)
 
 -- A quest finished: its card waits its turn (updateQuest).
+NetworkMeta.Server.BlackMarket.Stocked.On(function(gunId: number)
+	toasts.MarketHeld = gunId
+end)
+
 NetworkMeta.Server.Quests.Completed.On(function(board: number, questId: number)
 	table.insert(questQueue, { board, questId })
 end)

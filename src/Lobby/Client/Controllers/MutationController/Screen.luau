@@ -39,7 +39,7 @@ local Layout = table.freeze({
 	TAB_GLYPH_FROM_MIDDLE = { -54, -59 },
 	TOAST_Y = 146,
 	TOAST_TEXT = 22,
-	-- The souls a dissolve gave back, rising over the MUTATE tab.
+	-- The shards a dissolve gave back, rising over the MUTATE tab.
 	GAINED_TEXT = 24,
 	GAINED_RISE = 34,
 })
@@ -53,7 +53,7 @@ local Timing = table.freeze({
 	TOAST = 2.4,
 	-- A Legendary's or Mythic's landing lights the whole view in its colour.
 	SCREEN_FLASH = 0.6,
-	-- How long the souls given back stay over the MUTATE tab.
+	-- How long the shards given back stay over the MUTATE tab.
 	GAINED = 1.6,
 })
 
@@ -90,7 +90,7 @@ local function brewsWords(state: Types.TLabState): string
 	return `NEW BREWS IN {formatCountdown(state.BrewsBackAt() - state.Clock())}`
 end
 
--- The souls a dissolve gave back, rising over the MUTATE tab as the last of them lands, then fading.
+-- The shards a dissolve gave back, rising over the MUTATE tab as the last of them lands, then fading.
 local function gained(state: Types.TLabState, shift: () -> number): Frame
 	local t = derive(function(): number
 		return Progress(state.Now(), state.GainedAt(), Timing.GAINED)

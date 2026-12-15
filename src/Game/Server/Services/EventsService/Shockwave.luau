@@ -1,8 +1,8 @@
 -- An event's shockwave (the kinds' leaf, Kinds/*): the monsters round a point thrown out past a ring, carried there
 -- over a moment (a push is spent on the crowd and walls long before it crosses so far) and tossed up, then let go
 -- dazed, so whatever just came out of the ground stands clear for a while (the user, 2026-12-12: "so the player has
--- some time to appreciate their rewards"). A boss stands its ground. The kind that throws owns the list it fills and
--- steps it.
+-- some time to appreciate their rewards"). A boss stands its ground; the unstoppable and a body winding up are thrown
+-- (EnemyMovementService.Throw). The kind that throws owns the list it fills and steps it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
@@ -62,7 +62,7 @@ function Shockwave.Throw(at: vector, throw: TThrow, flung: { TFlung })
 	table.clear(reusableBodies)
 	EnemiesSpatialHash:QueryRadius(at.x, at.z, throw.Reach, collectBody)
 	if #reusableBodies == 0 then return end
-	EnemyMovementService.Toss(reusableBodies, throw.Up)
+	EnemyMovementService.Throw(reusableBodies, throw.Up)
 	if not nav then
 		table.clear(reusableBodies)
 		return
@@ -100,7 +100,7 @@ function Shockwave.Step(flung: { TFlung }, throw: TThrow, since: number, isDone:
 	local eased = 1 - (1 - t) ^ 3
 	for _, body in flung do
 		if not EnemyWorld:contains(body.Entity) then continue end
-		EnemyMovementService.Carry(body.Entity, body.From + (body.To - body.From) * eased)
+		EnemyMovementService.Carry(body.Entity, body.From + (body.To - body.From) * eased, true)
 	end
 end
 

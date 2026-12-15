@@ -1,14 +1,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TPotion = {
 	Id = EPotionsIds.BountyHunter,
 	Name = "Bounty Hunter",
 	Enabled = true,
-	Energies = { EEnemiesIds.Exploding, EEnemiesIds.TRex },
-	Description = "Bitter, then golden. Bullets hurt more, kills pay more, your ultimate fills faster.",
+	Shards = { EShardsIds.Explosive, EShardsIds.Boss },
+	Description = "Bitter, then golden. Bullets hurt more and come faster, kills pay more, your ultimate fills sooner.",
 }
 
 return table.freeze(data)

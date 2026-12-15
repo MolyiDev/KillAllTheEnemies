@@ -1,10 +1,10 @@
 --!nonstrict
--- A batch's potions on the MUTATE page, one card each in a row where the souls' cards stand (they make way while it is
--- up). BREW pressed for more than one, the souls fade down and the cards deal in sealed, their bottles shaking as the
+-- A batch's potions on the MUTATE page, one card each in a row where the shards' cards stand (they make way while it is
+-- up). BREW pressed for more than one, the shards fade down and the cards deal in sealed, their bottles shaking as the
 -- flask brews; once the answer is in they open one after another (Brew.Times' Cards), lowest rarity first and the
 -- best last: a quick climb through the rarities, then the landing, harder the rarer (a punch, one flash, one ring,
 -- the glow up and the tag stamped; light behind an Epic or better, a Mythic's card shaken). Each potion then flies
--- out of its own card to the POTIONS tab (init), the empty tray leaves and the souls come back.
+-- out of its own card to the POTIONS tab (init), the empty tray leaves and the shards come back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -24,7 +24,7 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Progress = Motion.Progress
 
--- His drawn rects in px at 1080, from the screen's top left: the row is the souls' cards' (Mutate), centred in the
+-- His drawn rects in px at 1080, from the screen's top left: the row is the shards' cards' (Mutate), centred in the
 -- panel's column. Up to five cards stand 28 apart and ten 22, the bracket check at a landing's peak (a 200 px card
 -- punched 13% reaches 20 px, a 107 px one 14).
 local Layout = table.freeze({
@@ -51,11 +51,11 @@ local Layout = table.freeze({
 })
 
 local Timing = table.freeze({
-	-- The souls make way as BREW is pressed, and come back once the tray has gone.
+	-- The shards make way as BREW is pressed, and come back once the tray has gone.
 	SOULS_OUT = 0.22,
 	SOULS_BACK = 0.38,
 	SOULS_DROP = 16,
-	-- The cards deal in once the souls are mostly gone, from the left, growing in from DEAL_FROM.
+	-- The cards deal in once the shards are mostly gone, from the left, growing in from DEAL_FROM.
 	DEAL_DELAY = 0.12,
 	DEAL_STAGGER = 0.045,
 	DEAL = 0.34,
@@ -129,7 +129,7 @@ function Tray.CardAt(index: number, count: number): Vector2
 	return Vector2.new(math.round(x), math.round(rowTop() + rowHeight() / 2))
 end
 
--- How much of the souls' section is on show, 0 to 1: it makes way as a batch is poured and comes back once the
+-- How much of the shards' section is on show, 0 to 1: it makes way as a batch is poured and comes back once the
 -- tray has gone. 1 with no batch.
 function Tray.SoulsShown(state: Types.TLabState): () -> number
 	return derive(function(): number
@@ -143,14 +143,14 @@ function Tray.SoulsShown(state: Types.TLabState): () -> number
 	end)
 end
 
--- How far below their place the souls are while they make way, in px.
+-- How far below their place the shards are while they make way, in px.
 function Tray.SoulsDrop(shown: () -> number): () -> number
 	return function(): number
 		return Timing.SOULS_DROP * (1 - shown())
 	end
 end
 
--- The souls' header while the tray is up: what is brewing, then what was brewed; and how many have opened.
+-- The shards' header while the tray is up: what is brewing, then what was brewed; and how many have opened.
 function Tray.Title(state: Types.TLabState, soulsShown: () -> number): () -> string
 	return derive(function(): string
 		if soulsShown() > 0.5 then return "SELECT SHARDS" end

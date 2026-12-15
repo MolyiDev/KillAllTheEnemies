@@ -1401,6 +1401,34 @@ wrapping its fx modules to print each cue).
 - **It greets a clear field only**: `Rounds.Cleared`'s `isAllKilled` (no round left open), never a wave cleared under
   a skipped one still pouring in, never the boss's way filling.
 
+### The drop pods (`Review/DropPod/`, 9 cues shipped in three rounds)
+
+- **A thing of the pod's make fills its blanks from the machines' shipped cues**: every round 1 d (a machine's shipped
+  cue with the pod families' new layers) was picked where the moment had a machine twin (brake, legs, visor,
+  power-on, hum, charge-up). Name the new cues for their own thing (`DropPod*`): the upgrade pod already owns
+  `PodPowerOn` and `PodHum`.
+- **A moment with no machine twin starts from its real object**: a lever built from the pod's unlatch and a grip bolt
+  "doesn't sound like a lever"; round 2 offered eight real levers and the pick was a wench lever with a hand brake's
+  ratchet, a bolt and the pod's own slam and unlatch under it.
+- **Check every bag before a round goes out** (`Review/DropPod/alike_check.py`): rounds 1-2 rolled a file per take and
+  the user heard it at once ("take1 is something going up, not settling"); "Bag takes are one sound" above.
+- **A small metal rattle under a roar reads as "two cans hitting each other"**: keep a cabin's shake in its roar.
+- **A cue riding the camera's own vehicle is played on it** (`PlayNamedOnPart` on the pod's heart): the shipped fall
+  stays where it was played and fades as the view falls away.
+- **The audio quota is the key owner's**: 2,000 a month for an ID-verified account, 100 for one that is not
+  (2026-12-14: the group key's owner hit 100; verifying lifted it the same day).
+
+### The mummies (`Review/Mummies/`, two rounds out, nothing picked)
+
+- **A cue for a climb out of the floor ends as the body is out of it, not as its clip ends** ("goes for a lot more than
+  the actual going out of the ground"): the Spawn clip's last part is the body settling into its Idle. Measure it off
+  the mesh (`out_of_sand.py`: the share of its points under the floor, frame by frame); the clip's own `out` runs up to
+  0.35 s late.
+- **A horde's feet are a bed, never a cue a body** (334 steps a second with 150 walking): two loops on one emitter,
+  their level by how many walk near, and the nearest few bodies' own steps (round 2's README; a proposal, not wired).
+- **ffmpeg's AAC encoder hung forever on a mono track at `-b:a 192k`**: a review's video takes a stereo track and no
+  bitrate.
+
 ### Sources
 
 The library is `/mnt/HDD/Assets/Sounds`, each pack's archive beside its unpacked folder (older packs' in `Zips/`).

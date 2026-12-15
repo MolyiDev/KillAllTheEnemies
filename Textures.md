@@ -882,6 +882,61 @@ game draws her at the file's size), `turn.py` films her turning.
   (cause untested). Every vertex is on one bone already. A cut is tidiness, not frame rate.
 - `film_cut.py` films the refitted clips, 70 bones on the left and 49 on the right (`preview/pixel/bones/*.mp4`).
 
+### The same boss as another character: chitin, shards grown where her spikes stood (the Web of Fortune's queen, 2026-12-15)
+
+`SPIDER_VARIANT=market blender -b Spider.blend --python pixel/spider_pixel.py` (`pixel/market.py`): the Spider Queen
+as the black market's seller (PlanBlackMarket.md), asked for as "different colors and aesthetic, maybe some shards here
+and there in its body", with the meteor's crystal as the shards' model. Writes `tex/SpiderPixelMarket_*.png` and
+`SpiderPixelMarket.blend`. **Round 1: rendered offline, not uploaded, not in any place, not judged by the user yet.**
+The match's build is untouched (its two maps come out byte for byte the same).
+
+- **Her shape and rig are the boss's**, so every clip plays and her bounds are the same (24.2 x 16.6 x 22): the variant
+  only swaps ramps and grows shards on the copy's mesh before the lean pass. 4,744 triangles to 4,978, 49 bones, one
+  part, a 256 x 276 map at 7.98 pixels a stud.
+- **One colour and one fire, as the boss has** (bone and red there, pearl chitin and gold here): gold is the Boss
+  shard's colour (`Data/Shards/Boss`), what she grows herself. The seven shard colours are only in her ribs.
+- **Judged where she stands, not on a plain ground** (`lair_views.py`: the cave planned afresh, her at
+  `LairCore.QUEEN`, six stand-in cocoons; `preview/market/lair/`). The first body was a slate four tones deeper,
+  liked on the grey ground ("I like it") and lost in the cave, whose rock is as dark: only her blades and crown were
+  read. The user picked the paler one ("paler and gold"); `SPIDER_CHITIN=slate` still builds the other.
+- **Gold where the door sees it**: from the way in a player sees her head on, so the ridge and her ribs are behind
+  her skull and her gold was a crown and two eyes. The tall spike over each knee is gold from its point down
+  (`paint_knee`, `market.KNEE_GOLD`: paint on the leg's own faces, a lit line over a dark one where it starts), four
+  a side framing her.
+- **A shard is the meteor crystal's prism and its paint** ("A cut gem", above): a root narrower than its shoulder, a
+  tone a facet round its own line, slanted light and dark bands, a lit edge, one glint a shard, its point white for a
+  pixel only (2 pixels read as snow caps). Lit sides start at the colour itself: a ramp whose tones 4 to 6 went to
+  orange made every shard amber.
+- **Where they stand**: one where each of the eight spine spikes stood (same bone, line and foot; the big ones with a
+  small one leaning out a side), a crown of five on the back of the skull, one small growth a side on the abdomen's
+  shell. A second pair of growths made a ring of eight studs round her back and went.
+- **A shard on the middle line is half a six-sided prism with two corners on the line**, so the Mirror closes it and no
+  face spans the seam.
+- **A root is seated just under the face it grows from, and every corner of it proved inside** (`market.seat`: a look
+  from the corner along the shard meets a face from behind). Sunk to the old spike's foot it came out of the plate's
+  underside: a plate is half a stud thick.
+- **The hoard in her ribs is the old fire's mesh, painted as packed shards** (`paint_hoard`): every pixel belongs to
+  the nearest of a jittered grid of seeds in space, 1.3 studs apart, so a cell is an angular shard that carries on
+  from face to face; a cell one shard's ramp, a dark line between two, its upper left edge lit. At 0.85 studs with a
+  tone a cell it was confetti. What it throws on the ribs is the nearest cell's colour (`heat_of`).
+- **`market_check.py` poses every clip** and counts points of a shard inside another bone's piece and the other way
+  round, from 0.35 studs out of its own face: clear in all 22 of her clips but her Death (a heap), once the first
+  ridge shard stood upright and the growth sat low on the flank. **A shard that goes where its own plate goes is not
+  counted**: when she curls her abdomen up to spit (BroodRise, BroodWeb, ExecuteWeb, WebVolley) the shell at its end
+  sweeps up through the rear plates, in the match's model too, and their shards sink into it with them
+  (`preview/market/clips/`). ExecuteWeb is the lair's restock stand-in: her own lobby clips should not curl that far.
+- `lean_check.py` with `SPIDER_VARIANT=market`: 900,000 rays, none differ. `export_local.py`: no triangle wound
+  against its face. `game_views.py market` draws her beside the match's painted model (`preview/market/game/`); her
+  glow is tinted white at 0.3, since one colour of tint would turn her eight into it.
+- **In the Lobby place since 2026-12-15** ("Yes, upload her"): `export_game.py -- market_fbx rig` (the rig alone:
+  she is the same 49 bones, so she plays `Animations.Enemies.Spider`; read back by `fbx_check.py`: 4,979 triangles,
+  50 bones, every vertex on one), `upload.py market --go` (a Model and two Decals: `pixel/market_fbx/ids.json`),
+  `anim/place_build.py market lobby` (`Models.Enemies.SpiderQueenMarket`, beside `SpiderQueen`: the same size and
+  Root, 50 bones, no blank mesh, glow white at 0.3), the place saved. `Lair.buildQueen` clones her, or the boss
+  where a place has no such model. **Not played**: nobody has walked into the cave with her in it yet.
+- **Owed**: the AFK place (`place_build.py market afk`, with its cave); the user's eye in the game. In the cave the web's bright hub is right behind her head and the cave's own
+  yellow crystals share her gold: the lair's to answer, not her paint's.
+
 ### A boss delivered as two meshes with both halves, painted the same way (the Skeleton T-Rex's variant, 2026-12-12)
 
 `Assets/models/Bosses/TRex/pixel/trex_pixel.py`, run in Blender on `TRex.blend` (never saved): the Spider Queen's

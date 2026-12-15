@@ -1,6 +1,7 @@
 -- The bodies in the drop pods (PodController): a copy of each body stands in for it, its root held in its pod's seat
 -- and its whole move the clip's (podClips: getting in, sitting, the ride down, the touchdown, getting out), the real
--- body hidden on this client meanwhile. A plain module: PodController keeps each rider and steps it.
+-- body hidden on this client meanwhile, its feet heard as they land (podClips' Steps). A plain module: PodController
+-- keeps each rider and steps it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -8,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 -- By the PlayerScripts path: fxBudget and BodyPoseController read the same copy's hidden bodies.
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
+local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 
 local Tune = table.freeze({
@@ -17,7 +19,13 @@ local Tune = table.freeze({
 	HOLD_BEFORE_END = 0.05,
 	-- A clip this far off its clock (seconds) is put back on it.
 	DRIFT = 0.08,
+	-- A step this far behind the clip's clock is let go silent: a clip begun part way, or a hitch, plays no burst.
+	STEP_LATE = 0.2,
 })
+
+-- What a rider's feet come down on in the pod: its metal cabin and ramp, whose parts take no ray. Past the ramp's foot
+-- a step is on the floor under it.
+local POD_FLOOR = Enum.Material.Metal
 
 export type TRider = {
 	-- Nil in a film, which has no players.
@@ -34,6 +42,8 @@ export type TRider = {
 	-- os.clock the clip playing would have begun at: a clip that does not loop is kept on that clock, however late
 	-- its animation arrived.
 	ClipAt: number,
+	-- The clip's next foot to come down (an index into its Steps).
+	NextStep: number,
 	Seat: CFrame,
 	-- What reaches the real body after it was copied, put on the copy too.
 	Dressing: RBXScriptConnection,
@@ -123,6 +133,7 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 		Clip = nil,
 		Track = nil,
 		ClipAt = 0,
+		NextStep = 1,
 		Seat = seat,
 		Dressing = dressing,
 	}
@@ -131,6 +142,7 @@ end
 -- The copy gone and its real body shown again.
 function Riders.Destroy(rider: TRider)
 	rider.Dressing:Disconnect()
+	FootstepsController.Forget(rider.Puppet)
 	rider.Puppet:Destroy()
 	Riders.Hide(rider, false)
 end
@@ -186,6 +198,20 @@ function Riders.Play(rider: TRider, name: string, from: number?)
 	rider.Clip = name
 	rider.Track = track
 	rider.ClipAt = os.clock() - (from or 0)
+	rider.NextStep = 1
+end
+
+-- The clip's feet that came down by `since` seconds into it, each heard once.
+local function stepFeet(rider: TRider, clip: podClips.TClip, since: number)
+	local steps = clip.Steps
+	local nextStep = steps[rider.NextStep]
+	while nextStep and nextStep.At <= since do
+		rider.NextStep += 1
+		if since - nextStep.At < Tune.STEP_LATE then
+			FootstepsController.StepOn(rider.Puppet, nextStep.Foot, if nextStep.OnPod then POD_FLOOR else nil)
+		end
+		nextStep = steps[rider.NextStep]
+	end
 end
 
 -- One frame of it: its root in its seat (`seat`: PodCore.SeatRoot of its pod as it is drawn now), and a clip that
@@ -198,9 +224,12 @@ function Riders.Step(rider: TRider, seat: CFrame)
 	local track = rider.Track
 	local clip = if rider.Clip then podClips.CLIPS[rider.Clip] else nil
 	if not track or not clip or clip.IsLooped or track.Length <= 0 then return end
+	local since = os.clock() - rider.ClipAt
+	stepFeet(rider, clip, since)
+
 	-- On its own clock: an animation that arrived late is caught up, never played from its start behind its beat.
 	local last = clip.Seconds - Tune.HOLD_BEFORE_END
-	local wanted = math.min(os.clock() - rider.ClipAt, last)
+	local wanted = math.min(since, last)
 	if wanted >= last then
 		if track.Speed ~= 0 then
 			track.TimePosition = last

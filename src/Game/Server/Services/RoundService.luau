@@ -16,16 +16,21 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local AOIService = require(script.Parent.AOIService)
+local CharacterService = require(script.Parent.CharacterService)
 local BossIntroService = require(script.Parent.BossIntroService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
+local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local NavService = require(script.Parent.NavService)
+local crowdFlow = require(script.Parent.Parent.Utils.crowdFlow)
+local director = require(script.Parent.Parent.Utils.director)
 local passives = require(script.Parent.Parent.Utils.passives)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local BannerCore = require(ReplicatedStorage.Shared.Core.BannerCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -33,6 +38,8 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local getPlayerFromCharacterEntity =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -47,6 +54,11 @@ local ENEMIES = DataCore.Enemies.ById
 -- The players bodies enter round: standing. With nobody left, the spawns wait.
 local CharactersQuery =
 	World:query(Components.HumanoidRootPart, Components.InstanceId):with(Tags.Character, Tags.Alive):cached()
+local EnemyPositionsQuery = EnemyWorld:query(Components.Position):with(Tags.Enemy):cached()
+local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
+local BearersQuery = EnemyWorld:query(Components.Position):with(Tags.Enemy, Tags.Banner):cached()
+-- The director's phases as the client hears them (Rounds.Pace).
+local PHASE_CODES = table.freeze({ Build = 0, Peak = 1, Rest = 2 })
 
 local Tune = table.freeze({
 	-- Bodies enter on a ring around a random living player.
@@ -58,7 +70,25 @@ local Tune = table.freeze({
 	-- A body taken out for an event's room (MakeRoom) is best this far from every standing player: one just behind a
 	-- player is missed even unseen.
 	RECYCLE_CLEAR_STUDS = 30,
+	-- How often the crowd is looked over for bodies out of the fight (crowdFlow), and how many go under at most each
+	-- time: a stream of them, never the whole back of the crowd at once.
+	FLOW_SECONDS = 0.5,
+	MOVES_A_PASS = 2,
+	-- How long a run is averaged over before bodies come up ahead of it (steadyRuns).
+	STEADY_SECONDS = 2,
+	-- A body taken under comes up this far from its player: nearer than the spawn ring, so it is back in the fight
+	-- before a runner has turned away (tools/lune/swarm.luau, FLOW=1: the spawn ring's 60-85 cost a kiter blows).
+	UP_MIN_RADIUS = 35,
+	UP_MAX_RADIUS = 55,
+	-- A surge (director): the floor rumbles this long, then its bodies climb out together this far round the player,
+	-- spread evenly round them: near enough to read as a ring closing, out of reach while they climb.
+	SURGE_RISE = 1.5,
+	SURGE_MIN_RADIUS = 26,
+	SURGE_MAX_RADIUS = 36,
 })
+
+-- A flow pass's step of steadyRuns' average.
+local STEADY_BLEND = 1 - math.exp(-Tune.FLOW_SECONDS / Tune.STEADY_SECONDS)
 
 local ERoundState = table.freeze({
 	Idle = 0,
@@ -150,6 +180,31 @@ local reusableRecycled: { jecs.Entity<any> } = {}
 local reusableTiers: { number } = {}
 local reusableDistancesSq: { number } = {}
 local reusableRootPositions: { vector } = {}
+-- The crowd's flow (crowdFlow): bodies watched for being stuck behind it, those under the floor and the game clock each
+-- comes up at, and a pass's counts round each standing player and its bodies out of the fight, each one's distance,
+-- player and sector at one index.
+local flowWatch = crowdFlow.NewWatch()
+local burrowing: { [jecs.Entity<any>]: number } = {}
+-- Each standing character's run averaged over about STEADY_SECONDS, the way a body coming up leans toward: a run held
+-- one way, never one turning back and forth (which averages out to nothing).
+local steadyRuns: { [number]: vector } = {}
+-- The director's read of each player, the share of the wave's rate it pours at (the fastest any standing player's pace
+-- asks), and the surges on their way: the bodies gone under for them and how many of the wave's owed come with them.
+local paces: { [Player]: director.TPlayer } = {}
+local wavePour = 1
+type TSurge = { Player: Player, RiseAt: number, Bodies: { jecs.Entity<any> }, Owed: number }
+local surges: { TSurge } = {}
+local reusableRootPlayers: { Player? } = {}
+local reusableSpots: { vector } = {}
+local nearCount = 0
+local flowAccumulator = 0
+local reusableCounts: { number } = table.create(crowdFlow.SECTORS, 0)
+local reusableRefused: { [number]: boolean } = {}
+local reusableFlowCounts: { { number } } = {}
+local reusableStuck: { jecs.Entity<any> } = {}
+local reusableStuckDistances: { number } = {}
+local reusableStuckPlayers: { number } = {}
+local reusableStuckSectors: { number } = {}
 local sentRemaining = 0
 local nextRemainingAt = 0
 -- Oldest first, and the kills counted since the last round was reached (OnRoundKilled).
@@ -377,8 +432,9 @@ function RoundService.StartNext()
 	if RoundService.State == ERoundState.Preparing then fight() end
 end
 
--- A boss whose way is done waits while held, and comes BOSS_ARRIVE_SECONDS after it is let go: an event running holds
--- it (EventsService), so the boss never cuts an event short and the two never share the bar. Still its boss time
+-- A boss whose way is done waits while held, and comes BOSS_ARRIVE_SECONDS after it is let go: an event running or its
+-- end's show playing holds it (EventsService), so the boss never cuts an event or its prize short and the two never
+-- share the bar. Still its boss time
 -- (IsBossTime): no wave is skipped and no pod comes while it waits.
 function RoundService.HoldBossArrival(isHeld: boolean)
 	if isBossHeld == isHeld then return end
@@ -439,6 +495,13 @@ function RoundService.Stop()
 	table.clear(openRounds)
 	table.clear(roundOf)
 	table.clear(bosses)
+	table.clear(burrowing)
+	flowWatch = crowdFlow.NewWatch()
+	table.clear(reusableFlowCounts)
+	table.clear(steadyRuns)
+	table.clear(paces)
+	table.clear(surges)
+	wavePour = 1
 	table.clear(loneBosses)
 	table.clear(votes)
 	table.clear(uncountedRounds)
@@ -475,18 +538,61 @@ local function pickReachableFloor(nav: ArenaCore.TNavGrid, field: NavService.TNa
 	return nil
 end
 
--- On a ring around one living player, on a floor that leads to them: enemies come to the players, wherever they are,
--- and drop in where they land (EnemiesController's arrival).
-local function pickSpawnPosition(minRadius: number?, maxRadius: number?): vector?
+-- Every standing player's root and character id into reusableRoots and reusableRootIds, at one index; how many.
+local function gatherRoots(): number
 	table.clear(reusableRoots)
 	table.clear(reusableRootIds)
-	for _, rootPart, instanceId in CharactersQuery do
-		reusableRoots[#reusableRoots + 1] = rootPart
-		reusableRootIds[#reusableRootIds + 1] = instanceId
+	table.clear(reusableRootPlayers)
+	local count = 0
+	for characterEntity, rootPart, instanceId in CharactersQuery do
+		count += 1
+		reusableRoots[count] = rootPart
+		reusableRootIds[count] = instanceId
+		reusableRootPlayers[count] = getPlayerFromCharacterEntity(characterEntity)
 	end
 
-	if #reusableRoots == 0 then return nil end
-	local pick = random:NextInteger(1, #reusableRoots)
+	return count
+end
+
+-- The difficulty's director tune.
+local function paceTune(): director.TDirectorTune
+	return director.ByDifficulty[RoundService.Difficulty] or director.ByDifficulty.Normal
+end
+
+local function paceOf(player: Player): director.TPlayer
+	local known = paces[player]
+	if known then return known end
+	local pace = director.NewPlayer()
+	paces[player] = pace
+
+	return pace
+end
+
+-- A standing player for a wave's body to come on round (an index into the roots gathered, `count` of them): picked
+-- by how fast their pace pours, so the wave goes round a player resting far less than round one it is not troubling.
+local function pickPacedRoot(count: number): number
+	local tune = paceTune()
+	local total = 0
+	for i = 1, count do
+		local player = reusableRootPlayers[i]
+		total += if player then director.Pour(paceOf(player), tune) else 1
+	end
+	local at = random:NextNumber(0, total)
+	for i = 1, count do
+		local player = reusableRootPlayers[i]
+		at -= if player then director.Pour(paceOf(player), tune) else 1
+		if at <= 0 then return i end
+	end
+
+	return count
+end
+
+-- On a ring around one living player, on a floor that leads to them: enemies come to the players, wherever they are,
+-- and drop in where they land (EnemiesController's arrival).
+local function pickSpawnPosition(minRadius: number?, maxRadius: number?, isPaced: boolean?): vector?
+	local count = gatherRoots()
+	if count == 0 then return nil end
+	local pick = if isPaced then pickPacedRoot(count) else random:NextInteger(1, count)
 	local center = reusableRoots[pick].Position
 	local field = NavService.CharacterFields[reusableRootIds[pick]]
 	local nav = ArenaCore.Nav
@@ -498,6 +604,29 @@ local function pickSpawnPosition(minRadius: number?, maxRadius: number?): vector
 		local z = center.Z + math.sin(angle) * radius
 		local floorY = if nav then pickReachableFloor(nav, field, x, z) else ArenaCore.FlatY
 		if floorY then return vector.create(x, floorY, z) end
+	end
+
+	return nil
+end
+
+-- `minRadius` to `maxRadius` round a standing player's `center`, the way round them the crowd is thinnest and their
+-- run heads (crowdFlow.PickWay), on a floor that leads to them: where a body stuck behind the crowd comes up.
+local function pickFlowSpot(center: vector, characterId: number, minRadius: number, maxRadius: number): vector?
+	crowdFlow.Count(reusableCounts, center, EnemyPositionsQuery)
+	table.clear(reusableRefused)
+	local run = steadyRuns[characterId]
+	local field = NavService.CharacterFields[characterId]
+	local nav = ArenaCore.Nav
+
+	for _ = 1, Tune.SPAWN_TRIES do
+		local angle, sector = crowdFlow.PickWay(reusableCounts, run, random, reusableRefused)
+		if not angle or not sector then return nil end
+		local radius = random:NextNumber(minRadius, maxRadius)
+		local x = center.x + math.cos(angle) * radius
+		local z = center.z + math.sin(angle) * radius
+		local floorY = if nav then pickReachableFloor(nav, field, x, z) else ArenaCore.FlatY
+		if floorY then return vector.create(x, floorY, z) end
+		reusableRefused[sector] = true
 	end
 
 	return nil
@@ -614,6 +743,19 @@ local function spawnBosses()
 	end
 end
 
+-- The form a wave body of `enemyData` comes with on `round` (BannerCore): the Banner Bearer's standard one in CHANCE_IN
+-- for a type that can bear it, from FROM_ROUND, while fewer than MOST carry one; else none (0).
+local function rollForm(enemyData: TData.TEnemy, round: number): number
+	if round < BannerCore.FROM_ROUND or not BannerCore.CanBear(enemyData) then return 0 end
+	if random:NextInteger(1, BannerCore.CHANCE_IN) ~= 1 then return 0 end
+	local bearers = 0
+	for _ in BearersQuery do
+		bearers += 1
+	end
+
+	return if bearers < BannerCore.MOST then BannerCore.FORM else 0
+end
+
 -- Oldest round first, so a skipped wave finishes pouring in before the next one starts.
 local function spawnBodies(dt: number)
 	local toSpawn = 0
@@ -627,14 +769,15 @@ local function spawnBodies(dt: number)
 		return
 	end
 
-	spawnAccumulator += TimeCore.GetDeltaTime(dt) * RoundCore.SPAWNS_PER_SECOND
+	spawnAccumulator += TimeCore.GetDeltaTime(dt) * RoundCore.SPAWNS_PER_SECOND * wavePour
 	for _, open in openRounds do
 		while spawnAccumulator >= 1 and open.ToSpawn > 0 and EnemiesService.HasRoom() do
 			local enemyData = RoundCore.Draw(open.Pool, open.PoolWeight, random:NextNumber())
-			local position = pickSpawnPosition()
+			local position = pickSpawnPosition(nil, nil, true)
 			if not enemyData or not position then break end
+			local form = rollForm(enemyData, open.Round)
 			local _, enemyEntity =
-				EnemiesService.Spawn(enemyData.Id, position, open.HealthScale, open.DamageScale, open.SpeedScale)
+				EnemiesService.Spawn(enemyData.Id, position, open.HealthScale, open.DamageScale, open.SpeedScale, form)
 			track(open, enemyEntity)
 			spawnAccumulator -= 1
 			open.ToSpawn -= 1
@@ -643,6 +786,267 @@ local function spawnBodies(dt: number)
 
 	-- Held at the cap: no banked burst for the moment room opens.
 	if not EnemiesService.HasRoom() then spawnAccumulator = math.min(spawnAccumulator, 1) end
+end
+
+-- The standing player nearest `position` (an index into the roots gathered, `count` of them) and the flat distance.
+local function nearestRoot(position: vector, count: number): (number, number)
+	local nearest, nearestSq = 1, math.huge
+	for i = 1, count do
+		local at = reusableRoots[i].Position
+		local dx, dz = position.x - at.X, position.z - at.Z
+		local dd = dx * dx + dz * dz
+		if dd < nearestSq then
+			nearest, nearestSq = i, dd
+		end
+	end
+
+	return nearest, math.sqrt(nearestSq)
+end
+
+-- A body under the floor comes up near its nearest standing player, the thin way (pickFlowSpot); where it went down
+-- when nowhere is found (nobody standing, no floor).
+local function bringUp(enemyEntity: jecs.Entity<any>)
+	local position = EnemyWorld:get(enemyEntity, Components.Position)
+	if not position then return end
+	local spot: vector? = nil
+	local count = gatherRoots()
+	if count > 0 then
+		local nearest = nearestRoot(position, count)
+		local at = reusableRoots[nearest].Position
+		local player = reusableRootPlayers[nearest]
+		-- A player resting gets it back on the spawn ring, out of their way.
+		local isNear = not player or director.TakesBodiesUp(paceOf(player))
+		local minRadius = if isNear then Tune.UP_MIN_RADIUS else Tune.RING_MIN_RADIUS
+		local maxRadius = if isNear then Tune.UP_MAX_RADIUS else Tune.RING_MAX_RADIUS
+		spot = pickFlowSpot(vector.create(at.X, at.Y, at.Z), reusableRootIds[nearest], minRadius, maxRadius)
+	end
+
+	EnemiesService.Resurface(enemyEntity, spot or position)
+end
+
+-- Whether a body is free to be taken under: a wave body of a type that climbs out of the floor, on foot, not climbing
+-- out, winding up a blow or under already.
+local function isTakeable(enemyEntity: jecs.Entity<any>): boolean
+	if bosses[enemyEntity] or burrowing[enemyEntity] then return false end
+	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+	if not enemyData or not enemyData.RiseSeconds or enemyData.Flight or enemyData.StandOff then return false end
+
+	return (EnemyWorld:get(enemyEntity, Components.AttackWindup) or 0) <= 0
+end
+
+local function countNear()
+	nearCount += 1
+end
+
+-- A surge round `player`, standing at `center` (the roots gathered, `count` of them): up to the tune's SurgeCount of
+-- the bodies farthest from every player go under now, and they and as many of the wave's owed bodies climb out
+-- together SURGE_RISE seconds later (riseSurge), the floor rumbling for everyone meanwhile. Nothing to bring: no surge.
+local function startSurge(player: Player, center: Vector3, count: number)
+	local want = paceTune().SurgeCount
+	local found = 0
+	for enemyEntity in roundOf do
+		if not isTakeable(enemyEntity) then continue end
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		if not position then continue end
+		local _, distance = nearestRoot(position, count)
+		if distance < crowdFlow.Tune.FAR_STUDS then continue end
+		found += 1
+		reusableStuck[found] = enemyEntity
+		reusableStuckDistances[found] = distance
+	end
+
+	local surge: TSurge = { Player = player, RiseAt = TimeCore.GameClock + Tune.SURGE_RISE, Bodies = {}, Owed = 0 }
+	for _ = 1, math.min(want, found) do
+		local best, bestDistance = 0, -1
+		for i = 1, found do
+			if reusableStuckDistances[i] > bestDistance then
+				best, bestDistance = i, reusableStuckDistances[i]
+			end
+		end
+		reusableStuckDistances[best] = -2
+		local enemyEntity = reusableStuck[best]
+		crowdFlow.Forget(flowWatch, enemyEntity)
+		EnemiesService.Burrow(enemyEntity, Tune.SURGE_RISE)
+		burrowing[enemyEntity] = math.huge
+		table.insert(surge.Bodies, enemyEntity)
+	end
+	local owed = 0
+	for _, open in openRounds do
+		owed += open.ToSpawn
+	end
+	surge.Owed = math.min(want - #surge.Bodies, owed)
+	if #surge.Bodies + surge.Owed == 0 then return end
+
+	table.insert(surges, surge)
+	ServerNetworkRounds.Surge.FireAll(center, Tune.SURGE_RISE)
+end
+
+-- A surge's bodies climb out at once, spread evenly round its player where they stand now; a spot with no floor that
+-- leads to them sends its body up as any stuck one, and a player no longer standing sends them all so.
+local function riseSurge(surge: TSurge)
+	gatherRoots()
+	local index = table.find(reusableRootPlayers, surge.Player)
+	local room = EnemiesService.MAX_ALIVE - EnemiesService.GetCount()
+	local owed = if index then math.min(surge.Owed, room) else 0
+	local total = #surge.Bodies + owed
+	table.clear(reusableSpots)
+	if index and total > 0 then
+		local at = reusableRoots[index].Position
+		local field = NavService.CharacterFields[reusableRootIds[index]]
+		local nav = ArenaCore.Nav
+		local offset = random:NextNumber(0, 2 * math.pi)
+		local step = 2 * math.pi / total
+		for k = 1, total do
+			local spot: vector | false = false
+			for _ = 1, Tune.SPAWN_TRIES do
+				local angle = offset + (k - 1 + random:NextNumber(-0.3, 0.3)) * step
+				local radius = random:NextNumber(Tune.SURGE_MIN_RADIUS, Tune.SURGE_MAX_RADIUS)
+				local x = at.X + math.cos(angle) * radius
+				local z = at.Z + math.sin(angle) * radius
+				local floorY = if nav then pickReachableFloor(nav, field, x, z) else ArenaCore.FlatY
+				if floorY then
+					spot = vector.create(x, floorY, z)
+					break
+				end
+			end
+			reusableSpots[k] = spot :: any
+		end
+	end
+
+	for k, enemyEntity in surge.Bodies do
+		burrowing[enemyEntity] = nil
+		if not EnemyWorld:contains(enemyEntity) then continue end
+		local spot = reusableSpots[k]
+		if spot then
+			EnemiesService.Resurface(enemyEntity, spot)
+		else
+			bringUp(enemyEntity)
+		end
+	end
+
+	local k = #surge.Bodies
+	for _, open in openRounds do
+		while owed > 0 and open.ToSpawn > 0 do
+			k += 1
+			owed -= 1
+			local spot = reusableSpots[k]
+			local enemyData = RoundCore.Draw(open.Pool, open.PoolWeight, random:NextNumber())
+			if not spot or not enemyData then continue end
+			local form = rollForm(enemyData, open.Round)
+			local _, enemyEntity =
+				EnemiesService.Spawn(enemyData.Id, spot, open.HealthScale, open.DamageScale, open.SpeedScale, form)
+			track(open, enemyEntity)
+			open.ToSpawn -= 1
+		end
+	end
+end
+
+-- Each standing player's pace a step on (director): the bodies near them read off the hash, their phase sent to them
+-- when it moves, a surge started when it asks for one, and the wave's rate set by the fastest pace.
+local function stepPaces(count: number, now: number)
+	local tune = paceTune()
+	local pour = 0
+	for i = 1, count do
+		local player = reusableRootPlayers[i]
+		if not player then continue end
+		local pace = paceOf(player)
+		local at = reusableRoots[i].Position
+		nearCount = 0
+		EnemiesSpatialHash:QueryRadius(at.X, at.Z, director.Tune.NEAR_STUDS, countNear)
+		local phase = pace.Phase
+		local isSurge = director.Step(pace, tune, Tune.FLOW_SECONDS, now, nearCount)
+		if pace.Phase ~= phase then ServerNetworkRounds.Pace.Fire(player, PHASE_CODES[pace.Phase]) end
+		local tactics = director.TacticsOf(pace, tune, RoundService.Difficulty)
+		EnemyMovementService.SetTargetTactics(reusableRootIds[i], tactics)
+		if isSurge then startSurge(player, at, count) end
+		pour = math.max(pour, director.Pour(pace, tune))
+	end
+	wavePour = if pour > 0 then pour else 1
+end
+
+-- Bodies out of the fight (crowdFlow) go under the floor, at most MOVES_A_PASS each pass and the farthest first, and
+-- come up the thin way round their nearest player once under: the same bodies, so a wave never stands still behind
+-- its own crowd. One no client holds goes straight up.
+local function flowCrowd(dt: number)
+	local now = TimeCore.GameClock
+	for enemyEntity, upAt in burrowing do
+		if now < upAt then continue end
+		burrowing[enemyEntity] = nil
+		bringUp(enemyEntity)
+	end
+	for index = #surges, 1, -1 do
+		local surge = surges[index]
+		if now < surge.RiseAt then continue end
+		table.remove(surges, index)
+		riseSurge(surge)
+	end
+
+	flowAccumulator += TimeCore.GetDeltaTime(dt)
+	if flowAccumulator < Tune.FLOW_SECONDS then return end
+	flowAccumulator = 0
+	local count = gatherRoots()
+	if count == 0 then return end
+	for i = 1, count do
+		local characterId = reusableRootIds[i]
+		local counts = reusableFlowCounts[characterId]
+		if not counts then
+			counts = table.create(crowdFlow.SECTORS, 0)
+			reusableFlowCounts[characterId] = counts
+		end
+		local at = reusableRoots[i].Position
+		crowdFlow.Count(counts, vector.create(at.X, at.Y, at.Z), EnemyPositionsQuery)
+		local run = EnemyMovementService.RunOf(characterId) or vector.zero
+		local steady = steadyRuns[characterId]
+		steadyRuns[characterId] = if steady then steady + (run - steady) * STEADY_BLEND else run
+	end
+	stepPaces(count, now)
+
+	local found = 0
+	for enemyEntity in roundOf do
+		if not isTakeable(enemyEntity) then continue end
+		local position = EnemyWorld:get(enemyEntity, Components.Position)
+		local health = EnemyWorld:get(enemyEntity, Components.CurrentHealth)
+		if not position or not health then continue end
+		local nearest, distance = nearestRoot(position, count)
+		local stalled = crowdFlow.Watch(flowWatch, enemyEntity, distance, health, now)
+		if stalled < crowdFlow.Tune.STALL_SECONDS then continue end
+		local at = reusableRoots[nearest].Position
+		local characterId = reusableRootIds[nearest]
+		local sector = crowdFlow.SectorOf(position.x - at.X, position.z - at.Z)
+		if not crowdFlow.IsOutOfFight(reusableFlowCounts[characterId], sector, distance, stalled) then continue end
+		found += 1
+		reusableStuck[found] = enemyEntity
+		reusableStuckDistances[found] = distance
+		reusableStuckPlayers[found] = characterId
+		reusableStuckSectors[found] = sector
+	end
+
+	-- A pick of the farthest each time, each taken off its way's count, so the next is judged on the crowd it leaves.
+	for _ = 1, math.min(Tune.MOVES_A_PASS, found) do
+		local best, bestDistance = 0, -1
+		for i = 1, found do
+			if reusableStuckDistances[i] > bestDistance then
+				best, bestDistance = i, reusableStuckDistances[i]
+			end
+		end
+		if best == 0 then break end
+		reusableStuckDistances[best] = -2
+		local counts = reusableFlowCounts[reusableStuckPlayers[best]]
+		local sector = reusableStuckSectors[best]
+		if not crowdFlow.IsOutOfFight(counts, sector, bestDistance, math.huge) then continue end
+		counts[sector] -= 1
+		local enemyEntity = reusableStuck[best]
+		crowdFlow.Forget(flowWatch, enemyEntity)
+		local instanceId = EnemyWorld:get(enemyEntity, Components.InstanceId)
+		local enemyData = EnemyWorld:get(enemyEntity, Components.Data) :: TData.TEnemy
+		if instanceId and AOIService.IsShown(instanceId) then
+			local seconds = enemyData.BurrowSeconds or EnemiesCore.BURROW_SECONDS
+			EnemiesService.Burrow(enemyEntity, seconds)
+			burrowing[enemyEntity] = now + seconds
+		else
+			bringUp(enemyEntity)
+		end
+	end
 end
 
 local function payClear(round: number)
@@ -749,6 +1153,8 @@ end
 -- A kill and a removal alike: a body that fell out of the map is no longer one to kill.
 EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>)
 	loneBosses[enemyEntity] = nil
+	burrowing[enemyEntity] = nil
+	crowdFlow.Forget(flowWatch, enemyEntity)
 	local open = roundOf[enemyEntity]
 	if not open then return end
 	roundOf[enemyEntity] = nil
@@ -784,6 +1190,7 @@ end :: TPlayerEvents.OnPlayerConnected
 
 RoundService.OnPlayerDisconnected = function(player: Player)
 	votes[player] = nil
+	paces[player] = nil
 	lateJoiners[player] = nil
 	-- Leaving can be what makes the rest of the party "everyone".
 	task.defer(checkVotes)
@@ -805,6 +1212,22 @@ ClientNetworkRounds.SetAutoSkip.On(function(player: Player, isOn: boolean)
 	end)
 
 	checkVotes()
+end)
+
+-- The director's mercy (director.Mercy): what a blow takes below the line of a player's bar counts less, by the run's
+-- difficulty. Every blow that lands adds to the player's intensity as it is felt.
+CharacterService.AddGuard(function(characterEntity: jecs.Entity<any>, player: Player, amount: number): number
+	if RoundService.State == ERoundState.Idle then return amount end
+	local current = World:get(characterEntity, Components.CurrentHealth) or 0
+	local max = World:get(characterEntity, Components.MaxHealth) or 0
+	local left = director.Mercy(paceTune(), current, max, amount)
+	if max > 0 then director.Hurt(paceOf(player), left / max) end
+
+	return left
+end)
+
+CharacterService.OnCharacterDied:Connect(function(_, player: Player?)
+	if player then director.Fell(paceOf(player)) end
 end)
 
 RunService.Heartbeat:Connect(function(dt: number)
@@ -839,6 +1262,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if not RoundService.IsSpawningPaused and next(loneBosses) == nil then
 		spawnBosses()
 		spawnBodies(dt)
+		flowCrowd(dt)
 	end
 
 	local remaining = countRemaining()

@@ -121,14 +121,16 @@ function Parts.Lift(state: Types.TWeaponsState, elapsed: () -> number): () -> nu
 end
 
 -- How a gun not owned is got, on its bottom slab: bought with Gems, given on a day of the daily rewards, in a shop
--- bundle (its Robux card), claimed by a Roblox Plus member, or the free rewards' prize for doing every step.
-export type TWay = "Gems" | "Daily" | "Bundle" | "Plus" | "Free"
+-- bundle (its Robux card), claimed by a Roblox Plus member, the free rewards' prize for doing every step, or sold only
+-- in the black market's cocoons.
+export type TWay = "Gems" | "Daily" | "Bundle" | "Plus" | "Free" | "Market"
 
 function Parts.WayOf(gun: TData.TGun): TWay
 	if gun.IsDailyPrize then return "Daily" end
 	if gun.IsFreeReward then return "Free" end
 	if gun.Bundle then return "Bundle" end
 	if gun.IsPlus then return "Plus" end
+	if gun.IsBlackMarket then return "Market" end
 	return "Gems"
 end
 
@@ -142,7 +144,7 @@ function Parts.HasOffer(state: Types.TWeaponsState, guns: { TData.TGun }): boole
 		if not level and gun.Price == 0 then continue end
 		local way = Parts.WayOf(gun)
 		if not level and way == "Plus" and state.IsPlusMember() then return true end
-		-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards'.
+		-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards', the black market's.
 		if not level and way ~= "Gems" then continue end
 		local cost = if level then LoadoutCore.UpgradeCost(gun, level) else gun.Price
 		if cost and cost <= gems then return true end

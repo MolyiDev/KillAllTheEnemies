@@ -105,6 +105,14 @@ local EOutcome = table.freeze({
 	Gone = 3,
 })
 
+-- Game seconds its end's show plays once it is over, for Settles (lifted off, or its wreck's husk smoking and sunk).
+-- Gone: none.
+local SETTLE_SECONDS: { [number]: number } = table.freeze({
+	[EOutcome.Done] = 3.5,
+	[EOutcome.Broken] = 3.5,
+	[EOutcome.Recalled] = 2.5,
+})
+
 -- Its outline, its front +Z: a square OUTLINE each way, wound the way +X turns toward +Z.
 local SHAPE: { Vector3 } = table.freeze({
 	Vector3.new(-Tune.OUTLINE, 0, -Tune.OUTLINE),
@@ -148,6 +156,8 @@ type TDrill = {
 }
 
 local active: TDrill? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 local random = Random.new()
 local reusableBodies: { any } = {}
 local reusableOne: { any } = table.create(1)
@@ -157,6 +167,10 @@ local reusableGems: { number } = {}
 
 function Drill.Running(): number?
 	return if active then EEventsIds.GemDrill else nil
+end
+
+function Drill.Settles(): number
+	return settlesAt
 end
 
 -- Whether every standing player is CLEAR_STUDS (flat) from (x, z).
@@ -322,6 +336,7 @@ end
 -- Ends it now, as `outcome` says, telling each player what it paid them: its ward taken down.
 local function finish(drill: TDrill, outcome: number)
 	active = nil
+	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[outcome] or 0)
 	if drill.IsStanding then
 		DefenseService.RemoveWard(drill.WardId)
 	else
@@ -344,6 +359,7 @@ end
 function Drill.Stop()
 	local drill = active
 	if drill then finish(drill, EOutcome.Gone) end
+	settlesAt = 0
 end
 
 local function collectBody(enemyEntity: any)
@@ -408,13 +424,13 @@ local function land(drill: TDrill, now: number)
 	table.clear(reusableBodies)
 	EnemiesSpatialHash:QueryRadius(drill.At.x, drill.At.z, Tune.THROW_STUDS, collectBody)
 	if #reusableBodies == 0 then return end
-	EnemyMovementService.Toss(reusableBodies, Tune.THROW_UP)
+	EnemyMovementService.Throw(reusableBodies, Tune.THROW_UP)
 	for _, enemyEntity in reusableBodies do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		if not position then continue end
 		local away = position - drill.At
 		reusableOne[1] = enemyEntity
-		EnemyMovementService.Push(reusableOne, Vector3.new(away.x, 0, away.z), Tune.THROW_PUSH)
+		EnemyMovementService.Push(reusableOne, Vector3.new(away.x, 0, away.z), Tune.THROW_PUSH, true)
 	end
 	table.clear(reusableOne)
 	table.clear(reusableBodies)

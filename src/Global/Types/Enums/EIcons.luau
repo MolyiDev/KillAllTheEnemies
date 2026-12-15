@@ -300,4 +300,5 @@ return table.freeze({
 	EnemyFalconDiverSilhouette = "EnemyFalconDiverSilhouette",
 	EnemyStoneColossus = "EnemyStoneColossus",
 	EnemyStoneColossusSilhouette = "EnemyStoneColossusSilhouette",
+	WebOfFortune = "WebOfFortune",
 })

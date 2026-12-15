@@ -226,11 +226,10 @@ function Parts.RelicRarity(relic: TData.TRelic)
 	return RELIC_RARITIES[relic.Rarity] or RELIC_RARITIES[ERarities.Common]
 end
 
--- A recipe's colour: its first energy's, as a recipe has no rarity of its own.
+-- A recipe's colour: its first type of shards', as a recipe has no rarity of its own.
 function Parts.PotionColor(recipe: TData.TPotion): Color3
-	local enemy = DataCore.Enemies.ById[recipe.Energies[1]]
-	local energy = if enemy then enemy.Energy else nil
-	return if energy then energy.Color else Palette.Violet
+	local shard = DataCore.Shards.ById[recipe.Shards[1]]
+	return if shard then shard.Color else Palette.Violet
 end
 
 -- Whether `recipeId` wears NEW: found and not shown yet, or shown this session and not picked since.

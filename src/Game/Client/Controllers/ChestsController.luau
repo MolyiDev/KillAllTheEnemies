@@ -22,6 +22,7 @@ local MatchController = require(script.Parent.MatchController)
 local chestBeam = require(script.Parent.Parent.Utils.chestBeam)
 local chestFx = require(script.Parent.Parent.Utils.chestFx)
 local huntPieces = require(script.Parent.Parent.Utils.huntPieces)
+local sceneProps = require(script.Parent.Parent.Utils.sceneProps)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -443,6 +444,8 @@ local function release(chest: TShown)
 		connection:Disconnect()
 	end
 	chest.Unmount()
+	sceneProps.Remove(chest.Beam.Anchor)
+	sceneProps.Remove(chest.Piece.Drawn.Model)
 	chestBeam.Destroy(chest.Beam)
 	chest.Piece.Drawn.Model:Destroy()
 end
@@ -620,6 +623,10 @@ ServerNetworkChests.ChestPlaced.On(
 			end)
 		)
 		shown[id] = chest
+		-- Out of a scene camera's way (clearView): the chest by its bounds, its stream of light by its halo.
+		local _, bounds = piece.Drawn.Model:GetBoundingBox()
+		sceneProps.Add(piece.Drawn.Model, feet, Vector2.new(bounds.X, bounds.Z).Magnitude * 0.5, bounds.Y)
+		sceneProps.Add(beam.Anchor, feet, chestBeam.RadiusOf(beam), beam.Tall)
 		if isNew then return end
 		huntPieces.Raise(piece, true)
 		chest.NudgeAt = chestClock + random:NextNumber(Tune.NUDGE_MIN, Tune.NUDGE_MAX)

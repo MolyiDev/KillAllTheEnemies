@@ -167,7 +167,16 @@ local PLACES = table.freeze({
 		Picked = {
 			{
 				Folder = { "Sounds", "Events" },
-				Prefixes = { "Pod", "Chest", "HuntChest", "HuntTooFar", "HuntRattle", "HuntReveal", "SiegePrize" },
+				Prefixes = {
+					"Pod",
+					"DropPod",
+					"Chest",
+					"HuntChest",
+					"HuntTooFar",
+					"HuntRattle",
+					"HuntReveal",
+					"SiegePrize",
+				},
 			},
 		},
 		-- The pod's dome plays the T-Rex's shield cues, whichever boss is next. Every enemy's clips come now, its Spawn
@@ -204,7 +213,21 @@ local PLACES = table.freeze({
 	Lobby = {
 		Sounds = { "Footsteps", "Equip", "Build", "Craft", "Weapons", "Enemies", "Impacts", "Casings", "Debris" },
 		Effects = { "StepFx", "EnemyFx", "LeaderboardFx" },
-		Picked = {},
+		-- The drop bays' pods (DropBayController): their doors, the launch's charge, hatch, fall and ride.
+		Picked = {
+			{
+				Folder = { "Sounds", "Events" },
+				Prefixes = {
+					"PodDoorClose",
+					"PodUnlatch",
+					"PodCharge",
+					"PodDoorSlam",
+					"PodFall",
+					"DropPodChargeUp",
+					"DropPodRide",
+				},
+			},
+		},
 		-- The range's dummies and the shows' monsters: their clips, and their bodies staged as the Game place's.
 		Fetched = { { "Animations", "Enemies" } },
 		Drawn = { { "Models", "Enemies" } },

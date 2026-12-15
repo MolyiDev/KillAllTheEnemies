@@ -1,7 +1,7 @@
 -- What stands in a scene camera's way (a boss's intro, an execution), taken out of this client's view and nobody
--- else's: enemies, other players' avatars, the arena's smaller pieces and the floor a blow broke up are faded out of
--- the shot, and the eye is brought in front of what cannot be faded (a wall, BossesCore.IsViewWall, and the floor the
--- scene is played on).
+-- else's: enemies, other players' avatars, the arena's smaller pieces, the floor a blow broke up and what stands
+-- outside the arena (Utils/sceneProps: a chest and its stream of light) are faded out of the shot, and the eye is
+-- brought in front of what cannot be faded (a wall, BossesCore.IsViewWall, and the floor the scene is played on).
 --
 -- Only LocalTransparencyModifier is written: it never replicates, and whoever owns a piece's Transparency (an
 -- arrival's fade, a scene's own hiding) is untouched. The player's own body is left alone: the PlayerModule writes
@@ -12,6 +12,7 @@ local Workspace = game:GetService("Workspace")
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
 local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local wornLooks = require(script.Parent.Parent.Parent.GlobalClient.Utils.wornLooks)
+local sceneProps = require(script.Parent.sceneProps)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
@@ -70,9 +71,9 @@ export type TShot = {
 	FloorY: number,
 }
 
--- Something faded: an enemy's rig, an avatar, an arena part, a slab of broken floor.
+-- Something faded: an enemy's rig, an avatar, an arena part, a slab of broken floor, a scene prop.
 type TFaded = {
-	-- Its parts and their decals.
+	-- Its parts and their decals (a prop's beams and emitters too).
 	Pieces: { Instance },
 	Amount: number,
 	IsWanted: boolean,
@@ -186,13 +187,28 @@ local function piecesOf(holder: Instance): { Instance }
 	return pieces
 end
 
-local function want(view: TView, holder: Instance, enemyId: number)
+-- A scene prop's pieces: its holder's and every one under it, its light's beams and emitters included (each has a
+-- LocalTransparencyModifier of its own).
+local function propPiecesOf(holder: Instance): { Instance }
+	local pieces: { Instance } = {}
+	if holder:IsA("BasePart") then pieces[1] = holder end
+	for _, piece in holder:GetDescendants() do
+		if piece:IsA("BasePart") or piece:IsA("Decal") or piece:IsA("Beam") or piece:IsA("ParticleEmitter") then
+			table.insert(pieces, piece)
+		end
+	end
+
+	return pieces
+end
+
+local function want(view: TView, holder: Instance, enemyId: number, isProp: boolean?)
 	local entry = view.Faded[holder]
 	if entry then
 		entry.IsWanted = true
 		return
 	end
-	view.Faded[holder] = { Pieces = piecesOf(holder), Amount = 0, IsWanted = true, EnemyId = enemyId }
+	local pieces = if isProp then propPiecesOf(holder) else piecesOf(holder)
+	view.Faded[holder] = { Pieces = pieces, Amount = 0, IsWanted = true, EnemyId = enemyId }
 end
 
 -- A ball at `centre` stands on one of the shot's sight lines, no nearer what the line looks at than `short`.
@@ -223,6 +239,45 @@ local function isInWay(centre: Vector3, radius: number): boolean
 	end
 
 	return isOnLine(centre, radius, 0)
+end
+
+-- An upright column standing on `feet`, `radius` round and `tall` high, is in the shot's way: within a subject's
+-- reach (flat, its height near the subject's) or crossed by a sight line on the way to what the line looks at.
+local function isColumnInWay(feet: Vector3, radius: number, tall: number): boolean
+	local bottom, top = feet.Y, feet.Y + tall
+	for i, subject in subjects do
+		if reaches[i] <= 0 then continue end
+		local reach = reaches[i] + radius
+		if bottom > subject.Y + Tune.REACH_LEVEL or top < subject.Y - Tune.REACH_LEVEL then continue end
+		local dx, dz = feet.X - subject.X, feet.Z - subject.Z
+		if dx * dx + dz * dz <= reach * reach then return true end
+	end
+
+	-- Along a line eye + way * t (t from 0 to 1, the subject), the flat distance to the column's axis squared is
+	-- a t^2 + 2 b t + c: the stretch of t inside its radius, then whether the line's height there meets the column's.
+	local hx, hz = shotEye.X - feet.X, shotEye.Z - feet.Z
+	local radiusSquared = radius * radius
+	-- `ways` keeps a longer shot's lines past this one's subjects: read it by theirs.
+	for i in subjects do
+		local way = ways[i]
+		local a = way.X * way.X + way.Z * way.Z
+		local b = hx * way.X + hz * way.Z
+		local c = hx * hx + hz * hz - radiusSquared
+		local from, to = 0, 1
+		if a < 1e-6 then
+			if c > 0 then continue end
+		else
+			local disc = b * b - a * c
+			if disc < 0 then continue end
+			local root = math.sqrt(disc)
+			from, to = math.max((-b - root) / a, 0), math.min((-b + root) / a, 1)
+			if from > to then continue end
+		end
+		local y0, y1 = shotEye.Y + way.Y * from, shotEye.Y + way.Y * to
+		if math.max(y0, y1) >= bottom and math.min(y0, y1) <= top then return true end
+	end
+
+	return false
 end
 
 -- Every faded piece a step toward where it is wanted (`isAtOnce`: all the way), and forgotten once it is back.
@@ -299,6 +354,10 @@ function clearView.Step(view: TView, shot: TShot, dt: number, isCut: boolean)
 				want(view, slabParts[i], 0)
 			end
 		end
+	end
+
+	for holder, prop in sceneProps.All() do
+		if isColumnInWay(prop.Feet, prop.Radius, prop.Tall) then want(view, holder, 0, true) end
 	end
 
 	if findArena() then

@@ -2,10 +2,19 @@
 -- for the drop pod (Animations.md, "The drop pod's player clips"): each holds the HumanoidRootPart still at the pod's
 -- seat root (SEAT_ROOT, in the pod Model's frame: the door toward -Z) and carries the Torso from there, so a body
 -- playing one is stood by putting its root on the pod. Events are seconds into the clip where a sound or an effect
--- belongs. POSES are the lobby's loops; PoseDoor and PoseEdge are out of the seat and go back to it through their Out.
+-- belongs; Steps are where a foot comes down on the floor, in order. POSES are the lobby's loops; PoseDoor and
+-- PoseEdge are out of the seat and go back to it through their Out.
 local podClips = {}
 
-export type TClip = { Id: string, Seconds: number, IsLooped: boolean, Events: { [string]: number } }
+-- OnPod: the foot lands on the pod's cabin or ramp, not the ground past the ramp's foot.
+export type TStep = { At: number, Foot: string, OnPod: boolean }
+export type TClip = {
+	Id: string,
+	Seconds: number,
+	IsLooped: boolean,
+	Events: { [string]: number },
+	Steps: { TStep },
+}
 
 podClips.SEAT_ROOT = CFrame.new(0, 3.5, -0.4)
 
@@ -20,84 +29,109 @@ podClips.CLIPS = table.freeze({
 		Seconds = 3.26,
 		IsLooped = false,
 		Events = table.freeze({ Step1 = 0.49, Step2 = 1.04, Step3 = 1.59, Step4 = 2.14, Grip = 2.94, Sit = 2.86 }),
+		Steps = table.freeze({
+			table.freeze({ At = 0.49, Foot = "Left", OnPod = true }),
+			table.freeze({ At = 1.04, Foot = "Right", OnPod = true }),
+			table.freeze({ At = 1.59, Foot = "Left", OnPod = true }),
+			table.freeze({ At = 2.14, Foot = "Right", OnPod = true }),
+		}),
 	}) :: TClip,
 	Seat = table.freeze({
 		Id = "rbxassetid://75313646088149",
 		Seconds = 4,
 		IsLooped = true,
 		Events = table.freeze({}),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	GetOut = table.freeze({
 		Id = "rbxassetid://77323410364175",
 		Seconds = 2.85,
 		IsLooped = false,
 		Events = table.freeze({ Rise = 0.5, Step1 = 1.45, Step2 = 2, Land = 2.55 }),
+		Steps = table.freeze({
+			table.freeze({ At = 0.58, Foot = "Right", OnPod = true }),
+			table.freeze({ At = 0.7, Foot = "Left", OnPod = true }),
+			table.freeze({ At = 1.45, Foot = "Left", OnPod = true }),
+			table.freeze({ At = 2, Foot = "Right", OnPod = false }),
+			table.freeze({ At = 2.55, Foot = "Left", OnPod = false }),
+		}),
 	}) :: TClip,
 	Ride = table.freeze({
 		Id = "rbxassetid://138880638883066",
 		Seconds = 0.8,
 		IsLooped = true,
 		Events = table.freeze({}),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	Impact = table.freeze({
 		Id = "rbxassetid://122085715609277",
 		Seconds = 0.7,
 		IsLooped = false,
 		Events = table.freeze({ Hit = 0 }),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	Launch = table.freeze({
 		Id = "rbxassetid://106938641634774",
 		Seconds = 1,
 		IsLooped = false,
 		Events = table.freeze({ Float = 0.12, Slam = 0.6 }),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	PoseBoss = table.freeze({
 		Id = "rbxassetid://86288535844632",
 		Seconds = 6,
 		IsLooped = true,
 		Events = table.freeze({}),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	PoseLounge = table.freeze({
 		Id = "rbxassetid://134139889333375",
 		Seconds = 6,
 		IsLooped = true,
 		Events = table.freeze({}),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	PoseLean = table.freeze({
 		Id = "rbxassetid://118915609449289",
 		Seconds = 5.5,
 		IsLooped = true,
 		Events = table.freeze({}),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	PoseKick = table.freeze({
 		Id = "rbxassetid://113851760748378",
 		Seconds = 6,
 		IsLooped = true,
 		Events = table.freeze({}),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	PoseDoor = table.freeze({
 		Id = "rbxassetid://92590819910824",
 		Seconds = 5.5,
 		IsLooped = true,
 		Events = table.freeze({}),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	PoseEdge = table.freeze({
 		Id = "rbxassetid://127030215916388",
 		Seconds = 6,
 		IsLooped = true,
 		Events = table.freeze({}),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	PoseDoorOut = table.freeze({
 		Id = "rbxassetid://117692147776834",
 		Seconds = 0.5,
 		IsLooped = false,
 		Events = table.freeze({ Sit = 0.4 }),
+		Steps = table.freeze({}),
 	}) :: TClip,
 	PoseEdgeOut = table.freeze({
 		Id = "rbxassetid://110262526456017",
 		Seconds = 0.5,
 		IsLooped = false,
 		Events = table.freeze({ Sit = 0.4 }),
+		Steps = table.freeze({}),
 	}) :: TClip,
 })
 

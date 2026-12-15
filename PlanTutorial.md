@@ -269,7 +269,7 @@ JoinData token for the teleport.
 | The new player's first lobby join sends them straight to the tutorial (no menu before the fun) | Lobby server |
 | The intro scene: shots, events, the player's body and clips, the radio and its subtitles, the title card, the landing ring | Client |
 | The guide card with the Pilot's portrait, the spotlight (dim, one lit target, key on the target) | Client UI, shared with the lobby |
-| The command deck and its vitals screen, the drop bay set, the pod (section 4b: window, seat, hinged door, ring of lights, name plate, legs and boosters; one model for every use), Bravo's four troopers, the satellite, the dig site (the first map, which shot 1 and the landing are filmed on), the planet from orbit | Models, map |
+| The commander's headset (round 1 in Blockbench, Models.md 105), the command deck and its vitals screen, the drop bay set, the pod (section 4b: window, seat, hinged door, ring of lights, name plate, legs and boosters; one model for every use), Bravo's four troopers, the satellite, the dig site (the first map, which shot 1 and the landing are filmed on), the planet from orbit | Models, map |
 | R6 clips: the commander at the console, the punch on the desk, the headset off, the walk to the pod, sit calm, look up, the Decoy thrown from the door, the walk out, the draw, the wave to the pod, the minigun drawn, the device, the two-finger goodbye, the run back, getting into and out of the pod, sat in it, the look out of the window; the troopers' fight, the survivor's stumble and limp, slumped in the pod | Animations |
 | The scenes' sounds, and the voices (four troopers, the Pilot; the commander has none) | Listening round, a voice round |
 

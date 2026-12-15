@@ -244,9 +244,13 @@ export type TEnemy = {
 	Flight: TEnemyFlight?,
 	-- It keeps its distance (the Cursed Priest, the Embalmer).
 	StandOff: TEnemyStandOff?,
-	-- It climbs out of the floor as it arrives: its set's Spawn clip plays and it stands this long, unstaggered,
-	-- before it walks or attacks (EnemiesService.Spawn). nil: it drops in.
+	-- It climbs out of the floor as it arrives: its set's Spawn clip plays, this long, and it stands unstaggered until
+	-- the clip's settle into its Idle, where its walk or a blow takes over (EnemiesService.Spawn). nil: it drops in.
 	RiseSeconds: number?,
+	-- How long it takes to go back under the floor when a body stuck behind the crowd is taken round it to climb out
+	-- again on the thin side (RoundService, crowdFlow): its set's Burrow clip, which ends with it under the floor; with
+	-- none it sinks straight down. nil: EnemiesCore.BURROW_SECONDS. Only a body RiseSeconds brings out goes under.
+	BurrowSeconds: number?,
 
 	-- Rounds (RoundCore): first round it can appear in and how often it is drawn against the others. A boss is never
 	-- drawn: RoundCore adds it to every BOSS_EVERY-th round.
@@ -261,8 +265,8 @@ export type TEnemy = {
 
 	-- Gold its killer earns (GDD 17), before the round's scaling.
 	GoldDrop: number,
-	-- The energy its kills drop for the Mutation Lab's brews (PotionsCore); nil for none.
-	Energy: TEnemyEnergy?,
+	-- The shards its kills drop (the Mutation Lab's brews, the black market's prices); nil for none.
+	Shard: TEnemyShard?,
 
 	-- Clips under ReplicatedStorage.Animations.Enemies.<AnimationSet>: Idle, Walk, and each attack's AnimationName
 	-- ("Attack" when it has none). A set rather than a clip per enemy: every R6 zombie shares one (tools/rig), since
@@ -514,19 +518,26 @@ export type TEnemyBossIntro = {
 	End: number,
 }
 
--- What a kind's energy is (PotionsCore): the run upgrades a potion brewed from it adds to (EUpgradesIds values: one
--- for a crowd's kind, two for a boss's, so a boss's souls make potions of three or four effects), how much of it one
--- brew takes, the chance one kill drops one for its killer (a boss's drops for everybody in the match,
--- each on their own roll), and its colour on the lab's cards. A crowd's kind drops rarely and costs more; a boss's
--- drops often and costs little, since there are few of them.
-export type TEnemyEnergy = {
+-- The shards an enemy's kills drop: their type (Data/Shards: what it does in a horde, never who it is, so a new enemy
+-- takes a type that is there), and the chance one kill drops one for its killer (a boss's drops for everybody in the
+-- match, each on their own roll).
+export type TEnemyShard = {
+	Type: number,
+	Chance: number,
+}
+
+-- A type of shards (PotionsCore): the run upgrades a brew of it adds, how many one brew takes, its colour wherever it
+-- is drawn, and the enemy whose Index render stands for it on the lab's card. `Name` is its save key
+-- (TMutation.Energy) and its word on every screen.
+export type TShard = {
+	Id: number,
+	Name: string,
+	-- false keeps it from players (DataCore's All).
+	Enabled: boolean,
 	Upgrades: { number },
 	Cost: number,
-	Chance: number,
 	Color: Color3,
-	-- Its word on the lab's cards and the match's soul chip, where the enemy's name is too long for them (a boss).
-	-- Nil: the name without "Zombie".
-	Word: string?,
+	Face: number,
 }
 
 -- Head, arms and bare skin; the torso's clothes; the legs'.
@@ -834,6 +845,9 @@ export type TGun = {
 	-- The free rewards' prize for doing every step (FreeRewardsCore) and the only way to get it: never sold for Gems, a
 	-- day's prize, featured or in a bundle. Its Price is only its worth (its levels' costs).
 	IsFreeReward: boolean?,
+	-- Sold only at the black market (BlackMarketCore), for shards in a cocoon or for Robux any time: never sold for
+	-- Gems, a day's prize, featured or in a bundle. Its Price is only its worth (its shards' and its levels' costs).
+	IsBlackMarket: boolean?,
 	-- A shot's damage, split between its pellets.
 	Damage: number,
 	FireInterval: number,
@@ -1269,14 +1283,14 @@ export type TRelic = {
 
 -- ============================== Potions ==============================
 
--- A Mutation Lab recipe (PotionsCore): the two kinds of energy it is brewed from (enemy data Ids, either order), each
+-- A Mutation Lab recipe (PotionsCore): the two types of shards it is brewed from (EShardsIds, either order), each
 -- adding its own run upgrade for a whole match. Found the first time it is brewed, and then shown in the index.
 export type TPotion = {
 	Id: number,
 	Name: string,
 	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
 	Enabled: boolean,
-	Energies: { number },
+	Shards: { number },
 	-- One line for the index: what it is like to drink.
 	Description: string,
 }

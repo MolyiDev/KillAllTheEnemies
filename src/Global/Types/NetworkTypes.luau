@@ -159,6 +159,7 @@ export type Server_Game_DataId_Type = number
 export type Server_Game_Player_Type = Player
 export type Server_Game_Vec_Type = Vector3
 export type Server_Game_Results = { Wave: number, IsNewBest: boolean, SquadKills: number, SecondsSurvived: number, Gems: number, DoubleProductId: number, ReviveProductId: number, ReturnSeconds: number }
+export type Server_Rounds_Vec_Type = Vector3
 export type Server_Characters_CharacterInstanceId_Type = number
 export type Server_Characters_Player_Type = Player
 export type Server_Enemies_CharacterInstanceId_Type = number
@@ -265,6 +266,8 @@ return {
 			},
 		},
 		Rounds = {
+			Vec = {
+			},
 		},
 		Characters = {
 			CharacterInstanceId = {

@@ -5,7 +5,9 @@
 -- THE WARNING IS THE HITBOX: what resolves is exactly the shape sent as the ground warning, same centre, same size,
 -- same floor (TelegraphCore's footprint), same moment. Once shown it resolves on schedule even if its caster is
 -- staggered, frozen, knocked away or killed (GDD 13), except an exploding body killed during its fuse and a boss,
--- whose warnings are taken back: its moves stop with it (BossController lets their sounds and effects go).
+-- whose warnings are taken back: its moves stop with it (BossController lets their sounds and effects go). A body an
+-- event throws off its wind-up (EnemyMovementService.Throw) takes its warnings back too: what it was winding up is
+-- gone with it.
 --
 -- A Wrap (the Embalmer's) has no warning: near the graves of fallen bodies it can raise it stops and winds them up,
 -- and they rise again unless it is killed first. Graves are where a player's kill fell (OnEnemyDied), so a body it
@@ -217,6 +219,36 @@ function EnemyAttacksService.NearestGrave(at: vector, raises: { number }, range:
 	return best
 end
 
+-- `entity`'s graves, if it was winding some up, unclaimed and left for another wrapper.
+local function releaseWrap(entity: any)
+	local wrap = wraps[entity]
+	if not wrap then return end
+	wraps[entity] = nil
+	for _, grave in wrap.Graves do
+		grave.IsClaimed = false
+	end
+end
+
+-- `entity`'s warnings taken back: every one with `isEvery`, else only a fuse's and a boss's (what a body's death
+-- takes with it).
+local function takeBack(entity: any, isEvery: boolean)
+	for i = #pending, 1, -1 do
+		local entry = pending[i]
+		if entry.Entity ~= entity then continue end
+		if not isEvery and entry.Attack.Kind ~= "Explode" and not entry.Warning.IsBoss then continue end
+		ServerNetworkEnemies.TelegraphEnded.FireAll(entry.TelegraphId)
+		table.remove(pending, i)
+		table.remove(warnings, i)
+	end
+end
+
+-- `entity` thrown off what it was winding up: its warnings taken back, and a wrapper's graves left for another to
+-- find.
+function EnemyAttacksService.Drop(entity: any)
+	releaseWrap(entity)
+	takeBack(entity, true)
+end
+
 -- The warnings still winding up, for enemiesUpdate to keep new ones off. Read only.
 function EnemyAttacksService.GetWarnings(): { TelegraphCore.TWarning }
 	return warnings
@@ -387,21 +419,8 @@ end)
 -- Kill-to-cancel: a fuse or a boss whose body is gone takes its warnings back with it, and a wrapper its graves, left
 -- for another to find.
 EnemiesService.OnEnemyRemoving:Connect(function(entity)
-	local wrap = wraps[entity]
-	if wrap then
-		wraps[entity] = nil
-		for _, grave in wrap.Graves do
-			grave.IsClaimed = false
-		end
-	end
-
-	for i = #pending, 1, -1 do
-		local entry = pending[i]
-		if entry.Entity ~= entity or (entry.Attack.Kind ~= "Explode" and not entry.Warning.IsBoss) then continue end
-		ServerNetworkEnemies.TelegraphEnded.FireAll(entry.TelegraphId)
-		table.remove(pending, i)
-		table.remove(warnings, i)
-	end
+	releaseWrap(entity)
+	takeBack(entity, false)
 end)
 
 RunService.Heartbeat:Connect(function(dt: number)

@@ -1132,7 +1132,7 @@ local function burnWall(charge: TCharge, finish: Vector3, endWay: Vector3, since
 		if since >= charge.Pulsed then
 			charge.Pulsed = since + Tune.PULSE_EVERY
 			-- One, whatever the frame's length (a hair over, or a rounding leaves it owed).
-			lichFx.Feed(hit, "Pulse", 1.01 / dt, dt, true)
+			lichFx.Feed(hit, "Pulse", 1.01, 1, true)
 		end
 	end
 	local light = charge.HitLight

@@ -8,7 +8,7 @@
 -- picked 0.2 s in), New (the screen opening on three found and not picked yet: their NEW ribbons slap in as their cards
 -- land and the page's NEW as its card does), Read (New at rest, the Basic Zombie picked at 1 s and its ribbon pulled
 -- off), Potions (the POTIONS page at rest, four recipes brewed, one of them new and wearing NEW, Vampire's Kiss
--- picked), PotionUnknown (the same with a recipe not brewed yet picked), PotionBoss (the same with Queen's Hoard brewed
+-- picked), PotionUnknown (the same with a recipe not brewed yet picked), PotionBoss (the same with Archmage brewed
 -- and picked: two bosses' souls, four effects), Events (the EVENTS page opening 0.2 s in, three events met, the Gold
 -- Zombie picked), EventReveal (the EVENTS page opening on two events met in a run, the Meteor Shower on the stage
 -- popping as it comes through), EventUnknown (an event not met yet picked), EventModels (every event met, the one the
@@ -163,7 +163,7 @@ return {
 			[EPotionsIds.IronHide] = { Brewed = 12, IsNew = false },
 			[EPotionsIds.GoldRush] = { Brewed = 1, IsNew = isPotions },
 			[EPotionsIds.VampiresKiss] = { Brewed = 2, IsNew = false },
-			[EPotionsIds.QueensHoard] = { Brewed = 7, IsNew = false },
+			[EPotionsIds.Archmage] = { Brewed = 7, IsNew = false },
 		}
 		local isEventModels = moment == "EventModels"
 		local isEvents = moment == "Events" or moment == "EventReveal" or moment == "EventUnknown" or isEventModels
@@ -236,7 +236,7 @@ return {
 			SelectedPotion = source(
 				if moment == "PotionUnknown"
 					then EPotionsIds.KingsFeast
-					elseif moment == "PotionBoss" then EPotionsIds.QueensHoard
+					elseif moment == "PotionBoss" then EPotionsIds.Archmage
 					else EPotionsIds.VampiresKiss
 			),
 			Potions = source(potions),

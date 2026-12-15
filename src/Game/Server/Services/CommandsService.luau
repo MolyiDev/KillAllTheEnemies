@@ -15,6 +15,7 @@ local DebuffsService = require(script.Parent.DebuffsService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EventsService = require(script.Parent.EventsService)
+local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local MatchService = require(script.Parent.MatchService)
 local NavService = require(script.Parent.NavService)
 local QuestProgressService = require(script.Parent.QuestProgressService)
@@ -29,6 +30,7 @@ local passives = require(script.Parent.Parent.Utils.passives)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
@@ -203,6 +205,27 @@ local function registerPause()
 				RoundService.IsSpawningPaused = false
 				Conch.log("normal", "All pauses reset.")
 			end
+		end,
+	})
+end
+
+-- The crowd's tactics only (EnemyMovementService.SetDifficulty): a Studio run has no lobby to pick a difficulty in.
+-- The run's own difficulty, its health and its records stay as they were.
+local function registerTactics()
+	Conch.register("tactics", {
+		permissions = { PERMISSION_DEV },
+		description = "Make the crowd hunt as cleverly as a difficulty does (normal, hard, nightmare, hell).",
+		arguments = function()
+			return CommandTypes.difficulty("difficulty", "The difficulty whose tactics the crowd uses.")
+		end,
+		callback = function(name: string)
+			for _, difficulty in MapsCore.DIFFICULTIES do
+				if string.lower(difficulty) ~= name then continue end
+				EnemyMovementService.SetDifficulty(difficulty)
+				Conch.log("normal", `The crowd hunts as on {difficulty}.`)
+				return
+			end
+			Conch.log("error", `Unknown difficulty: {name}`)
 		end,
 	})
 end
@@ -1101,6 +1124,7 @@ CommandsService.OnStart = function()
 	registerDebuff()
 	registerPause()
 	registerTimeScale()
+	registerTactics()
 	registerEnemy()
 	registerBoss()
 	registerBossMove()

@@ -1,9 +1,8 @@
 -- The Mutation Lab in the lobby (PotionsCore): each player's lab told to their screen (Mutation.Sync), brewing potions
--- from two kinds of souls (Energy in the data), dissolving them back, putting them in and out of the slots, the slot
--- sold for Gems, brews sold for Robux, the index's potion reveals marked as played, and the `potions` console
--- command. The energy is dropped and the potions drunk in the Game
--- place (its MutationService). The rarity is rolled here and the potion written in the same write that spends the
--- energy and the brew.
+-- from two types of shards (Data/Shards), dissolving them back, putting them in and out of the slots, the slot sold for
+-- Gems, brews sold for Robux, the index's potion reveals marked as played, and the `potions` console command. The
+-- shards are dropped and the potions drunk in the Game place (its MutationService). The rarity is rolled here and the
+-- potion written in the same write that spends the shards and the brew.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -18,8 +17,8 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -49,11 +48,11 @@ local function send(player: Player, profile: TProfile.TProfile)
 	local mutation = profile.Mutation
 
 	local discovered, energyIds, energyCounts = {}, {}, {}
-	for _, enemy in PotionsCore.ENERGIES do
-		if profile.Index and profile.Index[enemy.Name] then table.insert(discovered, enemy.Id) end
-		local held = if mutation then mutation.Energy[enemy.Name] or 0 else 0
+	for _, shard in PotionsCore.SHARDS do
+		if PotionsCore.IsShardMet(profile.Index, shard.Id) then table.insert(discovered, shard.Id) end
+		local held = if mutation then mutation.Energy[shard.Name] or 0 else 0
 		if held <= 0 then continue end
-		table.insert(energyIds, enemy.Id)
+		table.insert(energyIds, shard.Id)
 		table.insert(energyCounts, held)
 	end
 
@@ -136,21 +135,20 @@ local function addPotion(mutation: TProfile.TMutation, recipe: TData.TPotion, ra
 	return id
 end
 
--- Brews `recipe` into `mutation`: spends both energies and a brew (the day's free ones first, then a bought one), rolls
--- the rarity, and returns the new potion's Id, or 0 when the energy or the brew is not there.
+-- Brews `recipe` into `mutation`: spends both types' shards and a brew (the day's free ones first, then a bought one),
+-- rolls the rarity, and returns the new potion's Id, or 0 when the shards or the brew are not there.
 local function brew(mutation: TProfile.TMutation, recipe: TData.TPotion, today: number, perDay: number, luck: number)
 	if PotionsCore.BrewsLeft(mutation, today, perDay) <= 0 then return 0 end
-	for _, enemyId in recipe.Energies do
-		local enemy = DataCore.Enemies.ById[enemyId]
-		local energy = enemy.Energy :: TData.TEnemyEnergy
-		if (mutation.Energy[enemy.Name] or 0) < energy.Cost then return 0 end
+	for _, shardId in recipe.Shards do
+		local shard = DataCore.Shards.ById[shardId]
+		if (mutation.Energy[shard.Name] or 0) < shard.Cost then return 0 end
 	end
 
 	local held: { [string]: number? } = mutation.Energy
-	for _, enemyId in recipe.Energies do
-		local enemy = DataCore.Enemies.ById[enemyId]
-		local left = mutation.Energy[enemy.Name] - (enemy.Energy :: TData.TEnemyEnergy).Cost
-		held[enemy.Name] = if left > 0 then left else nil
+	for _, shardId in recipe.Shards do
+		local shard = DataCore.Shards.ById[shardId]
+		local left = mutation.Energy[shard.Name] - shard.Cost
+		held[shard.Name] = if left > 0 then left else nil
 	end
 
 	if PotionsCore.FreeBrewsLeft(mutation, today, perDay) > 0 then
@@ -175,7 +173,7 @@ local function holds(mutation: TProfile.TMutation, potionId: number): boolean
 	return false
 end
 
--- Takes the potion `potionId` out of `mutation` and gives back its share of souls. False when it is not held, or is in
+-- Takes the potion `potionId` out of `mutation` and gives back its share of shards. False when it is not held, or is in
 -- a slot.
 local function dissolve(mutation: TProfile.TMutation, potionId: number): boolean
 	if table.find(mutation.Equipped, potionId) then return false end
@@ -193,20 +191,20 @@ local function dissolve(mutation: TProfile.TMutation, potionId: number): boolean
 	if not recipe or not rarity then return true end
 	for at, amount in PotionsCore.Refund(recipe, rarity) do
 		if amount <= 0 then continue end
-		local enemy = DataCore.Enemies.ById[recipe.Energies[at]]
-		mutation.Energy[enemy.Name] = (mutation.Energy[enemy.Name] or 0) + amount
+		local shard = DataCore.Shards.ById[recipe.Shards[at]]
+		mutation.Energy[shard.Name] = (mutation.Energy[shard.Name] or 0) + amount
 	end
 	return true
 end
 
--- The kinds of energy a command names: every kind for "all" (or none named), else the one whose EEnemiesIds key it is
--- in lower case, if it drops energy.
-local function energiesNamed(target: string?): { TData.TEnemy }
-	if not target or target == "all" then return PotionsCore.ENERGIES end
-	for key, id in EEnemiesIds :: { [string]: number } do
+-- The types of shards a command names: every one for "all" (or none named), else the one whose EShardsIds key it is
+-- in lower case.
+local function shardsNamed(target: string?): { TData.TShard }
+	if not target or target == "all" then return PotionsCore.SHARDS end
+	for key, id in EShardsIds :: { [string]: number } do
 		if string.lower(key) ~= target then continue end
-		local enemy = DataCore.Enemies.ById[id]
-		return if enemy and enemy.Energy then { enemy } else {}
+		local shard = DataCore.Shards.ById[id]
+		return if shard then { shard } else {}
 	end
 
 	return {}
@@ -240,11 +238,11 @@ local function registerPotions()
 		arguments = function()
 			return args.overload({
 				{
-					description = "Give shards of every kind, or of one",
+					description = "Give shards of every type, or of one",
 					arguments = {
 						args.literal("shards"),
-						args.number("amount", "How much of each kind."),
-						args.optional(CommandTypes.enemyOrAll("kind", "The enemy whose shards, or all (default all).")),
+						args.number("amount", "How many of each type."),
+						args.optional(CommandTypes.shardOrAll("type", "The type of shards, or all (default all).")),
 					},
 				},
 				{
@@ -265,12 +263,12 @@ local function registerPotions()
 					arguments = { args.literal("slot") },
 				},
 				{
-					description = "Empty the lab: no energy, potions, found recipes or bought slot",
+					description = "Empty the lab: no shards, potions, found recipes or bought slot",
 					arguments = { args.literal("clear") },
 				},
 			})
 		end,
-		-- The overloads' arguments after the action, by position: energy (amount, kind), give (recipe, rarity, count).
+		-- The overloads' arguments after the action, by position: shards (amount, type), give (recipe, rarity, count).
 		callback = function(action: string, first: any?, second: any?, third: any?)
 			local player = (Conch.get_command_context() :: any).executor.player :: Player?
 			if not player then return end
@@ -284,11 +282,11 @@ local function registerPotions()
 				profile.Mutation = mutation
 				if action == "shards" then
 					local amount = math.max(math.floor(first or 0), 0)
-					local kinds = energiesNamed(second)
-					for _, enemy in kinds do
-						mutation.Energy[enemy.Name] = (mutation.Energy[enemy.Name] or 0) + amount
+					local types = shardsNamed(second)
+					for _, shard in types do
+						mutation.Energy[shard.Name] = (mutation.Energy[shard.Name] or 0) + amount
 					end
-					summary = `{amount} energy of {#kinds} kind(s) given`
+					summary = `{amount} shards of {#types} type(s) given`
 				elseif action == "give" then
 					local recipes = recipesNamed(first or "")
 					local rarity = rarityNamed(second)
@@ -339,12 +337,12 @@ MutationService.OnDataLoaded = function(player: Player)
 	if profile then send(player, profile) end
 end :: TPlayerEvents.OnDataLoaded
 
--- A brew, a slot, a pass bought or a match's energy written changes what the screen shows.
+-- A brew, a slot, a pass bought or a match's shards written changes what the screen shows.
 DatabaseService.OnProfileChanged:Connect(send)
 
 -- Needs no character: the lab is a menu. Every Brew is answered with a Brewed, a refused one too, so the screen
 -- waiting on it always settles; it follows the Sync of the same write, in the same frame. A batch brews one at a time
--- and stops at the first the souls or the brews cannot pay for.
+-- and stops at the first the shards or the brews cannot pay for.
 ClientNetworkMutation.Brew.On(function(player: Player, first: number, second: number, count: number)
 	local recipe = PotionsCore.RecipeOf(first, second)
 	local made: { number } = {}

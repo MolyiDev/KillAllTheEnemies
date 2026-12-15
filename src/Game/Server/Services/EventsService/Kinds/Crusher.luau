@@ -87,6 +87,13 @@ local EOutcome = table.freeze({
 	Gone = 2,
 })
 
+-- Game seconds its end's show plays once it is over, for Settles (its plate pulled in and the press lifted most of the
+-- way off). Gone: none.
+local SETTLE_SECONDS: { [number]: number } = table.freeze({
+	[EOutcome.Done] = 3,
+	[EOutcome.Recalled] = 3,
+})
+
 -- Where it is in its loop: falling to its landing; holding its plate down after a crush, then rising and charging
 -- (Cycle: armed at ArmedAt, slamming on its own at AutoAt); winding up to a slam (at ImpactAt).
 type TPhase = "Falling" | "Holding" | "Cycle" | "Winding"
@@ -120,6 +127,8 @@ type TCrusher = {
 }
 
 local active: TCrusher? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 local random = Random.new()
 local reusableBodies: { jecs.Entity<any> } = {}
 local reusableCrushed: { jecs.Entity<any> } = {}
@@ -131,6 +140,10 @@ local reusableShooter: { Player } = {}
 
 function Crusher.Running(): number?
 	return if active then EEventsIds.Crusher else nil
+end
+
+function Crusher.Settles(): number
+	return settlesAt
 end
 
 -- A random standing player's feet, or nil with nobody standing.
@@ -307,6 +320,7 @@ end
 -- Ends it now, as `outcome` says, telling each player what it paid them: its button taken away.
 local function finish(crusher: TCrusher, outcome: number)
 	active = nil
+	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[outcome] or 0)
 	local button = crusher.Button
 	crusher.Button = nil
 	if button and EnemyWorld:contains(button) then EnemiesService.Remove(button, true) end
@@ -327,6 +341,7 @@ end
 function Crusher.Stop()
 	local crusher = active
 	if crusher then finish(crusher, EOutcome.Gone) end
+	settlesAt = 0
 end
 
 local function collectBody(enemyEntity: jecs.Entity<any>)

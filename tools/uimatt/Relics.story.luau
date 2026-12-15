@@ -158,6 +158,7 @@ return {
 		local toast = {
 			Kind = source("New"),
 			Relic = source(nil),
+			Gun = source(0),
 			Copies = source(1),
 			At = source(-math.huge),
 			Hold = source(Toast.HOLD),

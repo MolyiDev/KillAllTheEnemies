@@ -90,7 +90,10 @@ local ROOT_HEIGHT = 3
 local RING_MIN, RING_MAX = 60, 85
 local ARC = math.rad(120)
 local REACH = 3
-local SPACING = 2.6
+-- How far apart (centre to centre) the crowd stands as it closes, fitted to the bodies a blast at the nearest catches in
+-- the game's crowd (swarm.luau: 2.1, 6.8 and 13.8 within 4, 6 and 10 studs at 255, where 5 here gives 2.3, 5.2 and
+-- 14.5). 2.6 before the crowd kept its gap (2026-12-14), when the game's crowd overlapped far past it (18.7 within 4).
+local SPACING = 5
 local DT = 0.05
 local SECONDS = 60
 -- A wave that is never cleared (a gun that cannot keep up) stops here.

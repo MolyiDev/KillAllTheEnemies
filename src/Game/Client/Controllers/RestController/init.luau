@@ -29,6 +29,9 @@ local source = vide.source
 local EChoices = RestCore.EChoices
 -- The rest's last seconds each tick.
 local HOT_SECONDS = 5
+-- The server opens the rest as the boss falls; it is shown once the bar has held DEFEATED, as it tucks up behind the
+-- plate (HudController's BossBar: TUCK_AFTER 1.5, with margin for the HUD stamping the fall a step late).
+local AFTER_FALL_SECONDS = 1.6
 
 local RestController = {}
 
@@ -37,6 +40,8 @@ local RestController = {}
 RestController.IsUp = source(false)
 RestController.SecondsShown = source(0)
 RestController.IsPaused = source(false)
+-- The server has opened the rest, and it waits to be shown until the boss's bar has gone (AFTER_FALL_SECONDS).
+RestController.IsWaiting = false
 -- The bosses the run has beaten (what extracting pays by).
 RestController.Bosses = source(0)
 
@@ -51,9 +56,14 @@ local counts = source({} :: { [number]: number })
 local countedAt = source({} :: { [number]: number })
 local squad = source(1)
 
+-- The cards leave with the rest, or as soon as this player has sent their pod back: their choice is made for good.
+local function isPanelUp(): boolean
+	return RestController.IsUp() and myChoice() ~= EChoices.Continue
+end
+
 local state: Panel.TState = {
 	Now = now,
-	IsUp = RestController.IsUp,
+	IsUp = isPanelUp,
 	UpAt = upAt,
 	DownAt = downAt,
 	IsPaused = RestController.IsPaused,
@@ -118,7 +128,7 @@ local function mount()
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 		DisplayOrder = 5,
 		Enabled = function()
-			local isShowing = RestController.IsUp() or state.Now() - state.DownAt() < Panel.Timing.OUT
+			local isShowing = isPanelUp() or state.Now() - state.DownAt() < Panel.Timing.OUT
 			return isShowing and UiFade.IsUp()
 		end,
 		UiFade.Group({ root }),
@@ -126,17 +136,32 @@ local function mount()
 end
 
 local function close()
+	RestController.IsWaiting = false
 	if not RestController.IsUp() then return end
+	-- Cards already gone with the pod sent back are not lifted out again.
+	if isPanelUp() then downAt(UiClock.Now()) end
 	RestController.IsUp(false)
-	downAt(UiClock.Now())
 end
 
--- The countdown on the game clock, as the server's: an upgrade hand being picked holds it. The HUD's plate shows each
--- second; the last few tick here.
+-- The boss's health reaches the client a tick after the rest opens (EnemiesService's BOSS_BAR_SECONDS), so a rest
+-- waits while a boss is still up here too.
+local function isBossBarGone(t: number): boolean
+	if MatchController.BossDataId ~= 0 then return false end
+	return t >= UiClock.FromOs(MatchController.BossFellAt) + AFTER_FALL_SECONDS
+end
+
+-- The countdown on the game clock, as the server's, running while the rest waits to be shown: an upgrade hand being
+-- picked holds it. The HUD's plate shows each second; the last few tick here.
 local function step(dt: number)
 	local t = UiClock.Now()
 	now(t)
-	if not RestController.IsUp() or state.IsPaused() then return end
+	if RestController.IsWaiting and isBossBarGone(t) then
+		RestController.IsWaiting = false
+		RestController.IsUp(true)
+		upAt(t)
+	end
+	if not RestController.IsUp() and not RestController.IsWaiting then return end
+	if state.IsPaused() then return end
 	secondsLeft = math.max(secondsLeft - TimeCore.GetDeltaTime(dt), 0)
 	local shown = math.ceil(secondsLeft)
 	if shown == RestController.SecondsShown() then return end
@@ -155,8 +180,7 @@ ServerNetworkRest.Started.On(function(seconds: number, beaten: number)
 	bosses(beaten)
 	myChoice(EChoices.None)
 	recount()
-	RestController.IsUp(true)
-	upAt(math.max(UiClock.Now(), UiClock.FromOs(MatchController.BossFellAt) + Panel.Timing.AFTER_FALL))
+	RestController.IsWaiting = true
 end)
 
 ServerNetworkRest.Timer.On(function(seconds: number, isHeld: boolean, hostUserId: number)
@@ -171,6 +195,7 @@ end)
 ServerNetworkRest.Choice.On(function(player: Player, choice: number)
 	choices[player] = if choice ~= EChoices.None then choice else nil
 	if player == LocalPlayer then
+		if choice == EChoices.Continue and isPanelUp() then downAt(UiClock.Now()) end
 		myChoice(choice)
 		pickedAt(UiClock.Now())
 		SoundsCore.PlayUINamed("UI.UpgradePick", if choice == EChoices.None then "Tick" else "Deal")

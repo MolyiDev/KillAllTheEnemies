@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Epic",
 	Tier = 1,
 	Price = 1500,
+	IsBlackMarket = true,
 	Kinds = { "Fire", "Blast" },
 	-- Balance.md section 3 (2026-12-03): 1.15 between the Multi Pistol's 1.00 and the Spatula's 1.43, room left for the
 	-- tier's Legendary, 47 a second into a boss. What the body it bursts in takes (a wave 1 Basic's 33 in one), the

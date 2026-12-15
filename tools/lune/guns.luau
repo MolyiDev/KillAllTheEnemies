@@ -47,10 +47,35 @@ local SEEDS = 4
 local overrides = {}
 if process.args[2] then overrides = luau.load(luau.compile(fs.readFile(process.args[2])))() end
 
+-- Every area a gun has grown as the game grows it for the spaced crowd (PassivesCore.CROWD_AREA), or AREA=<k> times.
+local PassivesCore = H.require("ReplicatedStorage/GlobalShared/Core/PassivesCore")
+local AREA = tonumber(process.env.AREA) or PassivesCore.CROWD_AREA
+
+local function scaledRadius(record, fields: { string })
+	if not record then return nil end
+	local grown = table.clone(record)
+	for _, field in fields do
+		if grown[field] then
+			grown[field] *= AREA
+		end
+	end
+	return grown
+end
+
 local function gunOf(step)
 	local gun = table.clone(DataCore.Weapons.ById[step.Gun])
 	for field, value in overrides[gun.Name] or {} do
 		gun[field] = value
+	end
+	if AREA ~= 1 then
+		if gun.SplashRadius then
+			gun.SplashRadius *= AREA
+		end
+		gun.Chain = scaledRadius(gun.Chain, { "Radius" })
+		gun.Strike = scaledRadius(gun.Strike, { "Radius" })
+		gun.Stick = scaledRadius(gun.Stick, { "Radius", "RadiusPerBolt" })
+		gun.Puddle = scaledRadius(gun.Puddle, { "Radius" })
+		gun.AreaScale = AREA
 	end
 	return gun
 end

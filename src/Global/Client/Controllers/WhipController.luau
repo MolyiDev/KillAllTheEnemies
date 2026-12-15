@@ -19,6 +19,7 @@ local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
+local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local whipFx = require(script.Parent.Parent.Utils.whipFx)
 local whipLash = require(script.Parent.Parent.Utils.whipLash)
 local whipMotion = require(script.Parent.Parent.Utils.whipMotion)
@@ -388,7 +389,8 @@ local function track()
 		if helds[character] then drop(character) end
 		local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
 		if not tool or not gun or gun.Hold ~= "Whip" then continue end
-		local made = newHeld(character, tool, gun)
+		-- As its holder has it (their passives, the crowd's bigger area: PassivesCore.Shape), as the server deals it.
+		local made = newHeld(character, tool, wornEquipment.Shape(gun, Players:GetPlayerFromCharacter(character)))
 		if made then helds[character] = made end
 	end
 

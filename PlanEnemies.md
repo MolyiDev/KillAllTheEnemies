@@ -107,8 +107,29 @@ to shoot first.
 | Fire | its hits set the player alight: Burn (exists) on damage | charred black with orange embers in its cracks, in bright paint | keep it off you | each look's texture painted again, the mesh shared |
 | Volatile | blows up when killed, hurting monsters and players round it (new: the Exploding's blast on death) | a charge on its back in the family's look: a bundle of dynamite, an oil jar, a swollen gas sac, a firework rocket | kill it far from you, or in a crowd of monsters | each look with the charge on its back |
 | Frenzied | at half health it runs and strikes faster (new) | a roar and the run's lean at the switch | finish it, never leave it hurt | none: a sound and the clips sped |
-| Banner Bearer | monsters near it move faster (new) | the family's banner on a pole on its back | kill it first | each look with the banner |
+| Banner Bearer | monsters near it move faster (new) | the family's banner on a pole on its back | kill it first | ONE model a family, snapped onto any type at that type's mount (the mummies': Models.md 104, in Blockbench, not uploaded) |
 
+- **The mummies' banner** (Models.md 104, round 2, 2026-12-14): **one model of its own, snapped onto its bearer**
+  (the user's: "the flag should go for any type of mummy"), never a variant of each look: a type names only where
+  the pole stands on its back (`banner.py`'s `MOUNTS`: the Mummy's five looks, the Guard, the Embalmer, the Priest,
+  the cat, the crocodile, the statue and the Falcon have one; the Colossus and the Fossil Guard take no form). A war
+  standard twice the body's height (the user's references: a pillager captain's banner, a commander's flag; round
+  1's small teal flag "looks goofy"): an ebony pole in a gold socket, a gold bar, a spear's blade on top, and a
+  black pall as wide as the chest hung in front of the pole, the tomb's own face on it (a gold brow drawn down over
+  two burning eyes), three torn ends. **Not through the body**: the torso is 9.5 pixels deep, so a pole through it
+  lies at 45 degrees or flatter and its cloth cannot stand over a crowd.
+- **The Banner Bearer is in the game** (2026-12-14; Architecture.md, "The Banner Bearer"): one wave body in 30 of a
+  type with a mount (`BannerCore.MOUNTS`, banner.py's), from wave 4, at most 3 at once; the crowd within 18 studs
+  walks 1.35 times as fast; the standard drawn on the bearer's Torso each frame, toppling, clattering and fading
+  when it dies. Not yet: a sound and an aura of its own for the haste (the hasted bodies show it only by their
+  pace), a bounty for the kill, and its Index entry (section 7's "Forms in the Index").
+- **A form that is a thing carried is snapped on; a form that is the body changed is built** (proposed from the
+  banner): the Banner, the Volatile's charge and maybe the Armoured's plates are models of their own on a mount a
+  type names (one model a family, where a variant of each look was about 11); Heavy is the body at another size and
+  Toxic and Fire are its paint, so those stay builds. **To write, in the game**: the client places a bearer's
+  standard at its Torso bone's place each frame (a bearer that plays no clip: its rest pose), outside the rig's
+  model, so it takes no part in the hit flash; it can then have cloth bones and a wave of its own, and fall when its
+  bearer dies.
 - **One form a body** (proposed): a body is a type with at most one form, so it reads at a glance; a Heavy Volatile is
   an elite for later, if ever.
 - **Not on its own type's double**: no Volatile Exploding (the type already blows up), no Heavy Fast (below).
@@ -318,7 +339,106 @@ head and stem, a torn cloak and a sickle; `Assets/models/Bosses/preview/scenes_a
 not the T-Rex's and Spider Queen's pixel paint. Its rework (PlanBosses.md, "Order of work": parts as one-bone meshes,
 the pixel paint pass, the 14-stud size check) comes before the scarecrows, so they are designed beside it.
 
-## 6. Open
+## 6. Going back under: a body stuck behind the crowd comes up again elsewhere
+
+The user, 2026-12-14: Survive a Million Monkeys brings its monkeys on where the crowd is not; at the cap, bodies at the
+back of the crowd should dive into the ground and come up again elsewhere, **the same body with the same health**, so
+nothing is killed and the wave keeps moving and never reads as a stalemate, and the going under has **each type's
+personality, as its Spawn has**.
+
+**In the code** (RoundService's `flowCrowd` over `Utils/crowdFlow`, `EnemiesService.Burrow` and `Resurface`,
+`EnemiesController`'s `Tomb.Burrow` and `Tomb.Sink`; measured headless, not played in Studio):
+
+- **Who goes under:** a wave body (never a boss, an event's body, a flier or a type that keeps its distance; only a
+  type with `RiseSeconds`) more than 45 studs from every player, no 4 studs nearer its nearest player in 4 s and not
+  hurt meanwhile, and either 110 studs off or on a way round that player (of 8, counting the bodies within 90) holding
+  8 more than their emptiest way. At most 2 every half second, the farthest first, each taken off its way's count so
+  the next is judged on the crowd it leaves: the stream stops on its own once the crowd stands evenly round.
+- **Going under:** the server holds it where it stands for `BurrowSeconds` (and 0.5 more), as a body climbing out is
+  held, and tells the clients holding it (`Enemies.Burrowed`): sand heaves at its feet (`mummyFx.Rise`), and it plays
+  its set's `Burrow` clip if it is among the bodies that animate, or sinks straight down (slow to start, wholly under
+  by 80% of `BurrowSeconds`). A body no client holds goes straight to coming up.
+- **Coming up:** 35 to 55 studs from its nearest player (nearer than the spawn ring's 60 to 85), the way round them
+  holding the fewest bodies, leaning toward where they run (a way straight behind them costs 6 bodies more, wholly
+  from 16 studs a second), on a floor that leads to them. It arrives as a spawn does (`Added` with isArriving: its
+  Spawn clip, held for its rise), and it is the same entity and id: its health, debuffs and place in its wave's count
+  are kept.
+- **The wave's own spawns stay as they were** (a random way round a random standing player): spawning them the thin
+  way measured no better (below).
+
+**Measured** (`tools/lune/swarm.luau`, 255 Mummies, 60 s, the last 15 read, three seeds each, `FLOW=0` against `FLOW=1`;
+"stuck" is more than 45 studs off and no 4 studs nearer in 4 s; `KILL=4` the player killing 4 a second in front of
+them, each coming on again a random way on the spawn ring):
+
+| The player | Stuck out of the fight | Within 45 studs | Blows a second | Gone under a second |
+| --- | --- | --- | --- | --- |
+| standing | 67 -> 44 | 183 -> 199 | 2.4 -> 2.6 | 1.9 |
+| standing, 4 kills a second | 47 -> 36 | 156 -> 170 | 1.4 -> 1.4 | 2.2 |
+| standing, the crowd from one side (walls) | 66 -> 40 | 184 -> 202 | 2.5 -> 2.9 | 2.0 |
+| the same, 4 kills a second | 53 -> 39 | 168 -> 177 | 1.4 -> 1.4 | 2.2 |
+| kiting a 30-stud circle at 22 studs a second | 49 -> 36 | 116 -> 118 | 3.7 -> 3.9 | 3.8 |
+| the same, 4 kills a second | 40 -> 37 | 114 -> 112 | 1.9 -> 2.0 | 3.9 |
+| running back and forth across 120 studs at 16 | 66 -> 58 | 122 -> 123 | 2.3 -> 2.4 | 3.2 |
+| the same, 4 kills a second | 60 -> 56 | 116 -> 113 | **1.2 -> 0.8** | 3.3 |
+
+- **Standing is where it pays**: a third of the stuck bodies back in the fight, 14 to 18 more within 45 studs. About
+  45 stay stuck there whatever is done: 255 bodies 5 studs apart do not fit within 45 studs of one player, so the
+  outer ring always waits, and it stands evenly round (nothing out of balance to move).
+- **The one loss, fixed**: a player running back and forth while killing took 0.8 blows a second where 1.2 were
+  (every seed): the bodies came up ahead of the run, and the run turned round behind them. They now lean toward the
+  run averaged over 2 s, which a run turning back and forth averages out of: 1.17 a second, the other cases as they
+  were (standing 199 within 45, kiting 3.8 blows a second).
+- One-sidedness and the ways left open round the player did not change: the go-round and the crowd's field already
+  wrap a standing player (0.02 to 0.09 one-sided, no way open within 25 studs).
+
+**Tried and dropped:**
+- The wave's spawns the thin way, with or without the lean toward the run: no gain once bodies go under, and with the
+  player killing, fewer bodies went under and more stayed stuck (standing, 4 kills a second: 48 stuck against 38 with
+  random spawns): the thin way fills from the spawns, so nothing is out of balance to move.
+- Coming up on the spawn ring (60 to 85): a kiter lost blows (3.7 to 2.9 a second), the bodies arriving after the
+  runner had turned away.
+- Coming up round where a runner will be in 2 s (along their arc): no gain.
+- 4 a pass instead of 2: no clear gain, the swings swinging both ways with the seed.
+
+### The Burrow clips (for the session that makes them)
+
+What the game needs of each set's `Burrow`:
+
+- **Named `Burrow`** in the set's clips, beside its `Spawn`: `EnemiesCore`'s `Named` picks it up with no code change.
+  The type's data then says its length in `BurrowSeconds` (`TData`; nil today: `EnemiesCore.BURROW_SECONDS`, 1.2).
+- **The root never moves** (the server holds the body still): the body goes down by the clip's own slides, as the
+  Spawn climbs it out, and **ends wholly under the floor** (the Spawn's `DEEP`, the torso 5.7 units down, or deeper).
+  Once the clip ends the game holds it 1.1 of its heights under until it comes up elsewhere, so a pose left above the
+  floor at the end would show for a frame.
+- **It starts from whatever was playing** (its Idle, or its Walk: it was stuck, so mostly the Idle), blended in over
+  0.2 s (`LOCOMOTION_FADE`): its first pose near the Idle's, as the Spawn's last is (Animations.md 58, round 2).
+- **Only the nearest bodies play it** (the animated set); the rest of a big crowd sinks straight down. So most of
+  the going under a player sees at the back of a crowd is the plain sink, and the clip is for the ones that go under
+  near them (a small crowd, a teammate's crowd next to them).
+- **Its personality is its Spawn's, the other way**: each type gets itself in as it gets itself out (Animations.md
+  58's table), never the Spawn played backwards (the root held, the snaps and the "spat out" read return). Ideas, one
+  each:
+
+  | Set | Going under |
+  | --- | --- |
+  | `Mummy` | sinks as into quicksand, the good left hand clawing at the floor to the last, the dead right arm gone first |
+  | `MummyEmbalmer` | dives in head first with both hands, scrabbling down as if digging, the feet kicking last |
+  | `MummyCat` | digs as a cat does, front paws throwing sand back between its legs, and slips into the hole |
+  | `MummyCroc` | rolls in sideways as a crocodile into water, the tail sweeping, the snout last |
+  | `MummyUshabti` | screws itself down rocking edge to edge of its base, a step lower each rock |
+  | `MummyGuard` | lays its lid flat over itself and sinks under it, the lid going down last (it rides its own bone) |
+  | `MummyPriest` | plants its staff and slides down it as a pole, the crystal going under last |
+  | `MummyColossus` | sinks slowly and heavily, each lurch stopping hard, the stone grinding, the head last |
+
+  The Falcon (it flies) and the Fossil Guard (the boss's, never a wave body) never go under.
+- **Its beats**: the sand each hand, foot, lid or staff throws up as it breaks the floor going down, as the Spawn's
+  `riseBeats` (a `burrowBeats` table from the clip's `beats`, thrown by a `mummyFx.BurrowBeats` beside `RiseBeats`;
+  today one heave of sand at its feet as it starts).
+- **Its sound**: one going-under cue a type, in its family (Sounds.md); none today.
+- **Before showing**: the Spawns' checks (`mummy_clips.py measure`, `snaps.py`, filmed over a solid floor as
+  `rise_film.py` does, the root still), and in a playtest a body going under near the camera.
+
+## 7. Open
 
 - **Does a map spawn only its boss's family, or zombies mixed with it** (for example zombies with scarecrows coming in
   more and more as the Gardener nears)? The Spider Queen is the second boss on both Pirate Cove and Grass Lands

@@ -141,12 +141,15 @@ local Tune = table.freeze({
 	BOSS_BLEND = 0.35,
 	-- A spider's legs go from the IK to a move's clip, and back, over this long.
 	LEG_HANDOVER = 0.25,
-	-- A body climbing out of the floor (TEnemy.RiseSeconds) starts this many of its own heights under it, so nothing
-	-- of it shows (the statues' Spawns stand their full height), and is out by this share of its rise: the Spawn clips
-	-- haul themselves upright by about then. Eased out: fastest while still under, so its reach breaks the floor at
-	-- once (Mummy/rise_film.py).
+	-- A body climbing out of the floor (TEnemy.RiseSeconds) that does not play its Spawn clip (it is past the animated
+	-- radius, or its clip is still loading) starts this many of its own heights under it and is out by this share of
+	-- its rise, eased out: fastest while still under. One that plays it is climbed out by the clip alone (Tomb.Sink;
+	-- Mummy/rise_film.py).
 	RISE_DEPTH = 1.1,
 	RISE_OUT_SHARE = 0.45,
+	-- A body going back under with no Burrow clip (Tomb.Burrow) is wholly under by this share of its BurrowSeconds,
+	-- before the server brings it up elsewhere.
+	BURROW_UNDER_SHARE = 0.8,
 	-- A look's rig key is its type's id plus its index times this (ids go on the wire as a u16: rigKeyOf).
 	LOOK_KEY_STEP = 65536,
 	-- A body's idle and walk play this share faster or slower than their speed, its own (Loops.Of), so a crowd that
@@ -314,10 +317,18 @@ local flinchStartedAt: { [number]: number } = {}
 local flinchAway: { [number]: Vector3 } = {}
 -- The mummies' own moments, one table so the main chunk stays under Luau's 200 locals: the EnemyClock each body that
 -- climbs out of the floor (TEnemy.RiseSeconds) arrived at, until its rise is through (its Spawn clip is played from
--- there each time it is shown, and it is drawn sunk under the floor meanwhile: Sink); each Wrap clip looping and the enemy clock it stops at, the end of its wind-up; and
--- their functions (Rise, Sink, StripsToGraves, Step, IsFromFront), defined below.
+-- there each time it is shown, and it is drawn sunk under the floor meanwhile: Sink); the Spawn track of each body
+-- whose clip is climbing it out on its own (the clip starts it under the floor: no sink while it plays); the EnemyClock
+-- each body going back under (Burrowed) went down at, and the Burrow track of each whose clip takes it under; each Wrap
+-- clip looping and the enemy clock it stops at, the end of its wind-up; and their functions (Rise, Burrow, Sink,
+-- StripsToGraves, Step, IsFromFront), defined below.
 local Tomb = {
 	RisingFrom = {} :: { [number]: number },
+	Climbing = {} :: { [number]: AnimationTrack },
+	BurrowingFrom = {} :: { [number]: number },
+	Diving = {} :: { [number]: AnimationTrack },
+	-- The Banner Bearers' standards (Client/Utils/bannerShow): here, not a local of its own, for the 200 locals.
+	Banners = require(script.Parent.Parent.Utils.bannerShow),
 	Wrapping = {} :: { [AnimationTrack]: number },
 	-- Each rig's bones by name (mummyMoves' BoneOf), weak so a destroyed rig's go with it.
 	Bones = setmetatable({}, { __mode = "k" }) :: { [Model]: { [string]: Bone } },
@@ -1292,6 +1303,9 @@ local function forgetId(instanceId: number)
 	flinchAway[instanceId] = nil
 	hitSoundAt[instanceId] = nil
 	Tomb.RisingFrom[instanceId] = nil
+	Tomb.Climbing[instanceId] = nil
+	Tomb.BurrowingFrom[instanceId] = nil
+	Tomb.Diving[instanceId] = nil
 	mummyMoves.Forget(instanceId)
 	stiffYaws[instanceId] = nil
 	walkPaces[instanceId] = nil
@@ -1494,6 +1508,8 @@ local function removeEnemy(
 	local cframe = EnemyWorld:get(entity, Components.CFrame)
 	local isOnScreen = cframe ~= nil and cframe.Position.X ~= FAR_AWAY_X
 	local at = if isOnScreen then (cframe :: CFrame).Position else positions[instanceId]
+	-- A bearer's standard topples away from whoever killed it, or goes with a body gone without dying.
+	Tomb.Banners.Remove(instanceId, if killerId then killerPosition or at else nil, TimeCore.EnemyClock)
 	-- A body set stiff has nothing loose to fall with: it breaks apart. One killed frozen through shatters.
 	if stiffYaws[instanceId] and killerId then isOverkill = true end
 	local isShattered = killerId ~= nil and killerId ~= 0 and freezeFx.IsFrozen(instanceId, TimeCore.EnemyClock)
@@ -1652,7 +1668,7 @@ local function hitPosition(instanceId: number): (Vector3?, vector?, CFrame?, TDa
 	return cframe.Position + Vector3.new(0, aim.x, 0), aim, cframe, enemyData
 end
 
-local function addEnemy(instanceId: number, dataId: number, position: Vector3, isArriving: boolean)
+local function addEnemy(instanceId: number, dataId: number, position: Vector3, isArriving: boolean, form: number)
 	local enemyData = ENEMIES[dataId]
 	if not enemyData then return end
 	if EnemyWorldRef:Search(instanceId) then removeEnemy(instanceId, nil) end
@@ -1688,6 +1704,7 @@ local function addEnemy(instanceId: number, dataId: number, position: Vector3, i
 		EnemiesCore.AimShape(enemyData),
 	})
 	if enemyData.AimPieces then EnemyWorld:set(entity, Components.AimPieces, enemyData.AimPieces) end
+	Tomb.Banners.Add(instanceId, enemyData, form)
 
 	rigQueueTail += 1
 	rigQueue[rigQueueTail] = instanceId
@@ -1898,12 +1915,13 @@ local function flinched(instanceId: number, cf: CFrame, elapsed: number): CFrame
 		* cf.Rotation
 end
 
--- Kept small (performance/optimization-2026-10-22/RESULTS.md): a target is rebuilt only when a packet moved or turned
--- the body, and walk / idle is tracked here rather than by asking a track IsPlaying.
 -- A body climbing out of the floor as it is first shown, `age` seconds into its rise (TEnemy.RiseSeconds): its Spawn
--- clip from there if it animates, and the sand it heaves up if it is still coming out.
+-- clip from there if it animates (the clip climbs it out from under the floor on its own: Sink leaves it alone, and the
+-- sand its hands and feet throw up as they break the floor or land on it is timed to it), and the sand it heaves up if
+-- it is still coming out.
 function Tomb.Rise(
 	entity: jecs.Entity<any>,
+	instanceId: number,
 	enemyData: TData.TEnemy,
 	clips: EnemiesCore.TClips,
 	feet: Vector3,
@@ -1918,32 +1936,104 @@ function Tomb.Rise(
 	if not isAnimating or not spawn or not model then return end
 	local track = getTrack(model, spawn, ATTACK_PRIORITY, false)
 	play(track, 0)
-	-- A clip still loading has no length yet: how far into its rise the body is, owed until it has (Loops.Step).
-	if track.Length > 0 then
-		track.TimePosition = math.min(age, track.Length)
+	Tomb.Climbing[instanceId] = track
+	mummyFx.RiseBeats(enemyData.AnimationSet, buildTarget(feet, yaws[instanceId] or 0), age)
+	local length = track.Length
+	if length > 0 then
+		local at = math.min(age, length)
+		track.TimePosition = at
+		-- The Spawn's last half second is its Idle moving, reaching the Idle's first frame as it ends: the Idle under
+		-- it is set to be there then, at its own pace, so the climb hands over in one motion (Animations.md 58).
+		local idle = clips.Idle
+		local idleTrack = if idle then getTrack(model, idle, IDLE_PRIORITY, true) else nil
+		local idleLength = if idleTrack then idleTrack.Length else 0
+		if idleTrack and idleLength > 0 then
+			local _, pace = Loops.Of(instanceId)
+			idleTrack.TimePosition = (-(length - at) * pace) % idleLength
+			Loops.Owed[idleTrack] = nil
+		end
 	elseif age > 0 then
+		-- A clip still loading has no length yet: how far into its rise the body is, owed until it has (Loops.Step).
 		Loops.Owed[track] = age / seconds
 	end
 	blendOut(track)
 end
 
+-- A body's rig, nil while it has none (bannerShow rides a bearer's).
+function Tomb.ModelOf(instanceId: number): Model?
+	local entity = EnemyWorldRef:Search(instanceId)
+	return if entity then EnemyWorld:get(entity, Components.Model) :: any else nil
+end
+
+-- A body let go while its Spawn clip still settles into its Idle (the server starts its walk or a blow over that
+-- settle: EnemiesService's RISE_WALKS_EARLY): the climb blended out into what takes over. Call it before playing that.
+function Tomb.Release(instanceId: number)
+	local track = Tomb.Climbing[instanceId]
+	if not track then return end
+	Tomb.Climbing[instanceId] = nil
+	-- One that ran out was cut by its blend's watch, which leaves `stop` thinking it plays.
+	if track.IsPlaying then stop(track, Tune.LOCOMOTION_FADE) end
+end
+
+-- A body stuck behind the crowd going back under the floor where it stands (EnemiesService.Burrow), to come up
+-- elsewhere as a new arrival: the sand heaves, and one that animates plays its set's Burrow clip if it has one, which
+-- takes it under on its own (Sink). The rest sink straight down.
+function Tomb.Burrow(instanceId: number)
+	local entity = EnemyWorldRef:Search(instanceId)
+	if not entity then return end
+	local enemyData = EnemyWorld:get(entity, Components.Data)
+	if not enemyData then return end
+	Tomb.BurrowingFrom[instanceId] = TimeCore.EnemyClock
+	Tomb.Release(instanceId)
+	moving[instanceId] = false
+	local feet = positions[instanceId]
+	if feet then mummyFx.Rise(feet, EnemiesCore.AimShape(enemyData).y) end
+
+	local clips = clipsById[enemyData.Id]
+	local clip = if clips then clips.Named.Burrow else nil
+	local model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel?
+	if not clip or not model or not isAnimated[instanceId] then return end
+	local track = getTrack(model, clip, ATTACK_PRIORITY, false)
+	play(track, Tune.LOCOMOTION_FADE)
+	Tomb.Diving[instanceId] = track
+end
+
 -- How far under the floor a body climbing out of it is drawn, `height` its rig's: its whole height and more as it
--- arrives, nothing once out. Its rise is let go once through.
+-- arrives, nothing once out; nothing while its Spawn clip plays, which starts it under the floor and climbs it out
+-- itself (a lift on top of it reads as the floor spitting the body out). Its rise is let go once through. A body going
+-- back under (Burrow) sinks the other way, slow to start, all of it under by BURROW_UNDER_SHARE of its time; one whose
+-- Burrow clip takes it under is left to the clip and held under once the clip is through.
 function Tomb.Sink(instanceId: number, enemyData: TData.TEnemy, height: number, enemyClock: number): number
+	local burrowedAt = Tomb.BurrowingFrom[instanceId]
+	if burrowedAt then
+		local diving = Tomb.Diving[instanceId]
+		if diving and diving.IsPlaying and diving.Length > 0 then return 0 end
+		local depth = height * Tune.RISE_DEPTH
+		if diving then return depth end
+		local seconds = enemyData.BurrowSeconds or EnemiesCore.BURROW_SECONDS
+		local down = math.clamp((enemyClock - burrowedAt) / (seconds * Tune.BURROW_UNDER_SHARE), 0, 1)
+		return depth * down * down
+	end
+
 	local risenAt = Tomb.RisingFrom[instanceId]
 	if not risenAt then return 0 end
 	local seconds = enemyData.RiseSeconds or 0
 	local age = enemyClock - risenAt
 	if age >= seconds then
 		Tomb.RisingFrom[instanceId] = nil
+		Tomb.Climbing[instanceId] = nil
 		return 0
 	end
+	local climbing = Tomb.Climbing[instanceId]
+	if climbing and climbing.IsPlaying and climbing.Length > 0 then return 0 end
 
 	local left = 1 - math.clamp(age / (seconds * Tune.RISE_OUT_SHARE), 0, 1)
 
 	return height * Tune.RISE_DEPTH * left * left
 end
 
+-- Kept small (performance/optimization-2026-10-22/RESULTS.md): a target is rebuilt only when a packet moved or turned
+-- the body, and walk / idle is tracked here rather than by asking a track IsPlaying.
 local function update(dt: number)
 	debug.profilebegin("EnemiesRender")
 	renderFrame += 1
@@ -2160,7 +2250,9 @@ local function update(dt: number)
 				if stiffYaws[instanceId] then idleTrack:AdjustSpeed(0) end
 			end
 			local risenAt = Tomb.RisingFrom[instanceId]
-			if risenAt then Tomb.Rise(entity, enemyData, clips, targetPos, enemyClock - risenAt, shouldAnimate) end
+			if risenAt then
+				Tomb.Rise(entity, instanceId, enemyData, clips, targetPos, enemyClock - risenAt, shouldAnimate)
+			end
 		elseif shouldAnimate ~= isAnimated[instanceId] then
 			isAnimated[instanceId] = shouldAnimate
 			isWalking[instanceId] = nil
@@ -2185,6 +2277,7 @@ local function update(dt: number)
 			model = model or EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel
 			local walkTrack = getTrack(model :: TData.TEnemyModel, walkClip, WALK_PRIORITY, true)
 			if isMoving then
+				Tomb.Release(instanceId)
 				local boss = enemyData.Boss
 				if boss then
 					play(walkTrack, Tune.LOCOMOTION_FADE, bossWalkSpeed(instanceId, enemyData, boss))
@@ -2209,7 +2302,7 @@ local function update(dt: number)
 		-- Held still past the distance: drawn on each packet's spot and left alone between packets, since no clip
 		-- rewrites its root.
 		local isHeldFar = not isAnimated[instanceId] and cameraDistSq > animationDistanceSq
-		local isRising = Tomb.RisingFrom[instanceId] ~= nil
+		local isRising = Tomb.RisingFrom[instanceId] ~= nil or Tomb.BurrowingFrom[instanceId] ~= nil
 		if isHeldFar and cf == target and not flinchStartedAt[instanceId] and not isRising then continue end
 
 		if driven then
@@ -2244,6 +2337,8 @@ local function update(dt: number)
 
 	-- The count grows with the radius squared, so one rescale lands near the cap. Growing back is slow and stops short
 	-- of the cap, so bodies at the edge do not start and stop every frame.
+	Tomb.Banners.Step(enemyClock, Tomb.ModelOf)
+
 	if animatedCount > maxAnimated then
 		animatedRadiusSq *= maxAnimated / animatedCount
 	elseif animatedCount < maxAnimated * Tune.ANIMATED_REGROW then
@@ -2252,13 +2347,17 @@ local function update(dt: number)
 	debug.profileend()
 end
 
-ServerNetworkEnemies.Added.On(function(instanceId: number, dataId: number, position: Vector3, isArriving: boolean)
-	addEnemy(instanceId, dataId, position, isArriving)
-end)
+ServerNetworkEnemies.Added.On(
+	function(instanceId: number, dataId: number, position: Vector3, isArriving: boolean, form: number)
+		addEnemy(instanceId, dataId, position, isArriving, form)
+	end
+)
 
 ServerNetworkEnemies.Removed.On(function(instanceId: number)
 	removeEnemy(instanceId, nil)
 end)
+
+ServerNetworkEnemies.Burrowed.On(Tomb.Burrow)
 
 ServerNetworkEnemies.Killed.On(function(killerId: number, instanceId: number, damage: number, isOverkill: boolean)
 	local at, enemyData = onKilled(killerId, characterPosition(killerId), instanceId, damage, isOverkill, false, false)
@@ -2455,6 +2554,7 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 	local model = EnemyWorld:get(entity, Components.Model) :: TData.TEnemyModel?
 	local animation = if enemyData then EnemiesCore.GetClips(enemyData).Attacks[attackIndex] else nil
 	if not model or not attack or not animation then return end
+	Tomb.Release(instanceId)
 
 	-- A Wrap loops its clip for the whole wind-up, the strips out to the graves it winds.
 	if attack.Kind == "Wrap" then

@@ -1,13 +1,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TPotion = {
 	Id = EPotionsIds.TriggerStorm,
 	Name = "Trigger Storm",
 	Enabled = true,
-	Energies = { EEnemiesIds.Fast, EEnemiesIds.Exploding },
+	Shards = { EShardsIds.Fast, EShardsIds.Explosive },
 	Description = "Crackles on the tongue. Hit harder and never stop moving.",
 }
 

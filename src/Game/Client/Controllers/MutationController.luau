@@ -139,7 +139,7 @@ local drunkAt = source(-math.huge)
 -- was drawn last (for its streak).
 type TShard = {
 	IsLive: boolean,
-	Enemy: number,
+	Type: number,
 	Color: Color3,
 	World: Vector3,
 	Out: Vector2,
@@ -161,7 +161,7 @@ local lastLandAt = -math.huge
 local flightRandom = Random.new()
 -- Drops told this frame, thrown together at the next step grouped by kind, so a blast's shards land a kind at a time
 -- and the chip counts each kind up instead of turning to another on every landing.
-local dropped: { { Enemy: number, At: Vector3 } } = {}
+local dropped: { { Type: number, At: Vector3 } } = {}
 -- The design frame the chip is laid out in: where a shard lands is measured off it.
 local root: Frame? = nil
 
@@ -222,8 +222,8 @@ local function chip(): Frame
 		return 1 + 0.18 * (1 - Motion.Decelerate(Progress(now(), chipAt(), Timing.PUNCH)))
 	end)
 	local color = derive(function(): Color3
-		local enemy = DataCore.Enemies.ById[chipKind()]
-		return if enemy and enemy.Energy then enemy.Energy.Color else Palette.White
+		local kind = DataCore.Shards.ById[chipKind()]
+		return if kind then kind.Color else Palette.White
 	end)
 	-- The words' drawn width in design px: TextBounds is screen px under every UIScale above the label (the root's, the
 	-- chip's punch), so it is read as a share of the label's own drawn width.
@@ -274,9 +274,9 @@ local function chip(): Frame
 					TextXAlignment = Enum.TextXAlignment.Left,
 					TextColor3 = color,
 					Text = function()
-						local enemy = DataCore.Enemies.ById[chipKind()]
-						if not enemy then return "" end
-						local word = PotionsCore.ShardWord(enemy)
+						local kind = DataCore.Shards.ById[chipKind()]
+						if not kind then return "" end
+						local word = PotionsCore.ShardWord(kind)
 						return `+{chipCount()} {word} {if chipCount() == 1 then "SHARD" else "SHARDS"}`
 					end,
 					vide.action(function(instance: Instance)
@@ -455,15 +455,15 @@ local function banner(): Frame
 	})
 end
 
--- A shard of `enemyId` arrives: the chip counts it, punched, and sounds. A chip up on another kind turns to this one in
+-- A shard of `shardId` arrives: the chip counts it, punched, and sounds. A chip up on another kind turns to this one in
 -- place; only a chip that had gone comes in again.
-local function land(enemyId: number)
+local function land(shardId: number)
 	local at = clock
 	local isChipUp = at - chipAt() < Timing.CHIP
-	local isStacking = isChipUp and chipKind() == enemyId
+	local isStacking = isChipUp and chipKind() == shardId
 	vide.batch(function()
 		if not isStacking then
-			chipKind(enemyId)
+			chipKind(shardId)
 			chipCount(0)
 		end
 		if not isChipUp then chipStartedAt(at) end
@@ -495,12 +495,12 @@ local function hideShard(index: number)
 	flying(flying() - 1)
 end
 
--- Throws a shard of `enemyId` out of the body that died at `at`. With nowhere to draw it (REWARD FLIGHTS off, the HUD
--- hidden, no layer yet) it lands at once; with every slot up, the oldest lands to make room.
-local function launch(enemyId: number, at: Vector3)
-	local enemy = DataCore.Enemies.ById[enemyId]
-	if not rewardFlights.IsShown or not isUp() or not root or not enemy or not enemy.Energy then
-		land(enemyId)
+-- Throws a shard of `shardId` out of the body that died at `at`. With REWARD FLIGHTS off it lands at once; with every
+-- slot up, the oldest lands to make room.
+local function launch(shardId: number, at: Vector3)
+	local kind = DataCore.Shards.ById[shardId]
+	if not rewardFlights.IsShown or not kind then
+		land(shardId)
 		return
 	end
 
@@ -514,9 +514,9 @@ local function launch(enemyId: number, at: Vector3)
 	end
 	if not slot then
 		slot = oldest :: number
-		local enemyOut = shards[slot].Enemy
+		local typeOut = shards[slot].Type
 		hideShard(slot)
-		land(enemyOut)
+		land(typeOut)
 	end
 
 	local angle = math.rad(-90 + flightRandom:NextNumber(-Flight.SPREAD, Flight.SPREAD))
@@ -525,8 +525,8 @@ local function launch(enemyId: number, at: Vector3)
 	lastLandAt = landAt
 	local shard = shards[slot]
 	shard.IsLive = true
-	shard.Enemy = enemyId
-	shard.Color = enemy.Energy.Color
+	shard.Type = shardId
+	shard.Color = kind.Color
 	shard.World = at + Vector3.new(0, Flight.LIFT, 0)
 	shard.Out = Vector2.new(math.cos(angle), math.sin(angle))
 	shard.Reach = flightRandom:NextNumber(Flight.REACH_MIN, Flight.REACH_MAX)
@@ -537,7 +537,6 @@ local function launch(enemyId: number, at: Vector3)
 	shard.LandAt = landAt
 	shard.Hang = nil
 	shard.Last = nil
-	shardIcons[slot].ImageColor3 = Palette.White
 	shardStreaks[slot].BackgroundColor3 = shard.Color
 	flying(flying() + 1)
 	stir(landAt - clock + 0.05)
@@ -547,19 +546,19 @@ end
 local function throwDropped()
 	local showing = chipKind()
 	table.sort(dropped, function(a, b)
-		if a.Enemy == b.Enemy then return false end
-		if a.Enemy == showing then return true end
-		if b.Enemy == showing then return false end
-		return a.Enemy < b.Enemy
+		if a.Type == b.Type then return false end
+		if a.Type == showing then return true end
+		if b.Type == showing then return false end
+		return a.Type < b.Type
 	end)
 	for _, drop in dropped do
-		launch(drop.Enemy, drop.At)
+		launch(drop.Type, drop.At)
 	end
 	table.clear(dropped)
 end
 
--- Moves every shard in the air; one that is due lands.
-local function stepFlights(dt: number)
+-- Moves every shard in the air by the clock's `step`; one that is due lands.
+local function stepFlights(step: number)
 	if #dropped > 0 then throwDropped() end
 	if flying() == 0 or not root then return end
 	local camera = Workspace.CurrentCamera
@@ -576,9 +575,9 @@ local function stepFlights(dt: number)
 	for index, shard in shards do
 		if not shard.IsLive then continue end
 		if clock >= shard.LandAt then
-			local enemyId = shard.Enemy
+			local shardId = shard.Type
 			hideShard(index)
-			land(enemyId)
+			land(shardId)
 			continue
 		end
 
@@ -619,7 +618,10 @@ local function stepFlights(dt: number)
 		icon.Position = UDim2.fromOffset(at.X, at.Y)
 		icon.Size = UDim2.fromOffset(side, side)
 		icon.Rotation = shard.Spin / Flight.SPIN_DECAY * (1 - math.exp(-Flight.SPIN_DECAY * age))
-		icon.ImageColor3 = Palette.White:Lerp(shard.Color, math.clamp(age / Flight.FLASH, 0, 1))
+		-- White-hot, cooling to its colour: written until the first frame past the flash, then left.
+		if age - step < Flight.FLASH then
+			icon.ImageColor3 = Palette.White:Lerp(shard.Color, math.min(age / Flight.FLASH, 1))
+		end
 		icon.Visible = true
 
 		-- The streak: the motion it has just made, centred half a streak back, since a frame turns about its middle.
@@ -627,7 +629,7 @@ local function stepFlights(dt: number)
 		shard.Last = at
 		local moved = at - last
 		local length =
-			math.min(moved.Magnitude / math.max(dt, 1 / 240) * Flight.STREAK_SECONDS, Flight.STREAK_MAX * unit)
+			math.min(moved.Magnitude / math.max(step, 1 / 240) * Flight.STREAK_SECONDS, Flight.STREAK_MAX * unit)
 		if length > 2 then
 			local heading = moved.Unit
 			local middle = at - heading * (length / 2)
@@ -644,10 +646,11 @@ end
 -- The layer the shards fly on: a ScreenGui of its own, on only while one is up, since every write in a ScreenGui lays
 -- out all of it again. Screen px with no inset, as the camera projects.
 local function flights(): ScreenGui
+	local picture = Icons.Pictures[EIcons.Shard]
 	for index = 1, Flight.POOL do
 		shards[index] = {
 			IsLive = false,
-			Enemy = 0,
+			Type = 0,
 			Color = Palette.White,
 			World = Vector3.zero,
 			Out = Vector2.zero,
@@ -662,8 +665,8 @@ local function flights(): ScreenGui
 			Name = "Shard",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			BackgroundTransparency = 1,
-			Image = Icons.Pictures[EIcons.Shard].Image,
-			ImageRectOffset = Icons.Pictures[EIcons.Shard].Offset,
+			Image = picture.Image,
+			ImageRectOffset = picture.Offset,
 			ImageRectSize = Icons.PICTURE_CELL_SIZE,
 			ScaleType = Enum.ScaleType.Fit,
 			Visible = false,
@@ -742,21 +745,22 @@ MutationController.OnStart = function()
 		end
 		if clock >= motionUntil then return end
 
-		clock += math.min(dt, UiClock.MAX_STEP)
+		local step = math.min(dt, UiClock.MAX_STEP)
+		clock += step
 		now(clock)
-		stepFlights(dt)
+		stepFlights(step)
 	end))
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	updateScale()
 end
 
-ServerNetworkMutation.EnergyDropped.On(function(enemyId: number, at: Vector3)
+ServerNetworkMutation.EnergyDropped.On(function(shardId: number, at: Vector3)
 	-- Hidden, nothing steps: it lands at once, and the chip waits for the HUD.
 	if not isUp() then
-		land(enemyId)
+		land(shardId)
 		return
 	end
-	dropped[#dropped + 1] = { Enemy = enemyId, At = at }
+	dropped[#dropped + 1] = { Type = shardId, At = at }
 	stir(0.1)
 end)
 

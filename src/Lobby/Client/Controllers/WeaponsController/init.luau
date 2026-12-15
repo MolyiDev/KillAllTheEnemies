@@ -77,6 +77,10 @@ WeaponsController.DayAsked = Signal.new()
 -- screen again on the gun once it is shut.
 WeaponsController.FreeRewardsAsked = Signal.new()
 
+-- A gun sold only at the black market asked for (its slab, BLACK MARKET): the gun. The lobby shuts the screens: the
+-- way to it is the cave mouth's stairs.
+WeaponsController.MarketAsked = Signal.new()
+
 -- Where the lobby's Gems counter docks on this page (LobbyController), in the page's 1920 x 1080.
 WeaponsController.GEMS_DOCK = Screen.GEMS_DOCK
 
@@ -135,6 +139,11 @@ local root: Frame? = nil
 -- Whether the screen is up, or only covered by the offer card. Reads vide sources, so a view that calls it follows it.
 function WeaponsController.IsOpen(): boolean
 	return state.IsOpen() or isCovered()
+end
+
+-- Each gun held, by data Id, with its level (the black market marks what is owned). Reads a vide source.
+function WeaponsController.Levels(): { [number]: number }
+	return state.Levels()
 end
 
 -- The UiClock time it last opened or shut at. Reads a vide source.
@@ -309,6 +318,8 @@ local actions: Types.TWeaponsActions = {
 			end
 		elseif way == "Free" then
 			WeaponsController.FreeRewardsAsked:Fire(gun.Id)
+		elseif way == "Market" then
+			WeaponsController.MarketAsked:Fire(gun.Id)
 		elseif way == "Plus" and state.IsPlusMember() then
 			claim(gun.Id)
 		elseif way == "Plus" then

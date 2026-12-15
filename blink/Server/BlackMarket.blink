@@ -1,0 +1,41 @@
+import "../Types/Player.blink"
+
+-- To one player: what only the server knows of their black market, once their profile loads and when it changes. The
+-- stock itself is never sent: every side works it out from the clock (BlackMarketCore.Stock). (the half hours this
+-- server's stock is ahead of the clock's, 0 but for the console's `market window`; the half hour their own restock
+-- lasts, 0 for none; its weapons' data Ids in cocoon order; whether a restock is offered to them: the product is on
+-- sale, paid random items are allowed them and they do not own the whole pool)
+event Sync {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (i16, u32, u8[], boolean)
+}
+
+-- To one player, after every Buy, after the syncs of the same write: the weapon bought, 0 when refused, so a screen
+-- waiting on an answer always gets one. (gun data Id)
+event Bought {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- To everybody: a player bought a weapon out of a cocoon, so whoever stands in the lair sees her cut it down.
+-- (the buyer, gun data Id)
+event Sold {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8)
+}
+
+-- To one player in a match (the Game place's BlackMarketService), as a half hour turns: the best weapon they do not
+-- own that hangs in a cocoon for it, a Legendary or a Mythic, so a run longer than a half hour does not hide a
+-- restock. (gun data Id)
+event Stocked {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

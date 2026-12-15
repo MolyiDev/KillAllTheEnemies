@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- GDD 11, required: a red clay statue that runs in and blows up. The fuse shows its blast circle on the ground for its whole length, and
@@ -40,17 +40,11 @@ local data: TData.TEnemy = {
 		},
 	},
 	HitStunTime = nil,
-	RiseSeconds = 1.3,
+	RiseSeconds = 1.7,
 	IntroRound = 4,
 	SpawnWeight = 2,
 	GoldDrop = 5,
-	Energy = {
-		Upgrades = { EUpgradesIds.Damage },
-		Cost = 8,
-		Chance = 0.05,
-		Color = Color3.fromRGB(255, 46, 139),
-		Word = "STATUE",
-	},
+	Shard = { Type = EShardsIds.Explosive, Chance = 0.05 },
 }
 
 return table.freeze(data)

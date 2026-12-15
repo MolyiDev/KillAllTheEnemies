@@ -256,6 +256,16 @@ local function expireWarnings()
 end
 local aggro = {}
 local times = {}
+-- Every character's field floods again over the crowd as it stands, twice a second, as EnemyMovementService has them.
+local stepsSinceReflood = 0
+local function refloodCrowded()
+	stepsSinceReflood += 1
+	if stepsSinceReflood < 5 then return end
+	stepsSinceReflood = 0
+	for _, field in NavService.CharacterFields do
+		NavService.Flood(nav, field)
+	end
+end
 for t = 1, 600 do
 	table.clear(aggro)
 	local c0 = os.clock()
@@ -263,6 +273,7 @@ for t = 1, 600 do
 	local n = enemiesUpdate(query, tick, aggro)
 	times[t] = os.clock() - c0
 	assert(n == EnemiesCore.MAX_ALIVE)
+	refloodCrowded()
 end
 table.sort(times)
 print(
@@ -331,6 +342,7 @@ for _ = 1, 600 do
 	table.clear(aggro)
 	expireWarnings()
 	enemiesUpdate(query, tick, aggro)
+	refloodCrowded()
 end
 local deck2, under2, stair2, ground2 = 0, 0, 0, 0
 local stairX0, stairX1 = cellCenter(38, 0) - 1, cellCenter(41, 0) + 1
@@ -577,6 +589,7 @@ local function bossTicks(n)
 		table.clear(aggro)
 		expireWarnings()
 		enemiesUpdate(query, tick, aggro)
+		refloodCrowded()
 	end
 	return EnemyWorld:get(bossEntity, Components.Position)
 end
@@ -701,7 +714,9 @@ bossTicks(30)
 local awayAfter = flatTo(runner, feet[2])
 local spotId = 3000
 local runnerAt = EnemyWorld:get(runner, Components.Position)
-local spotAt = vector.create(runnerAt.x + 25, ArenaCore.FlatY, runnerAt.z + 25)
+-- Toward the map's middle, so a runner near an edge is never sent off the map (no node, no field).
+local spotAt =
+	vector.create(runnerAt.x - math.sign(runnerAt.x) * 25, ArenaCore.FlatY, runnerAt.z - math.sign(runnerAt.z) * 25)
 local spotNode = ArenaCore.NodeAt(nav, spotAt.x, math.huge, spotAt.z, 0)
 if spotNode ~= ArenaCore.NO_NODE then
 	spotAt = vector.create(spotAt.x, ArenaCore.NodeHeight(nav, spotNode), spotAt.z)

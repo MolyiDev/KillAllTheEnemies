@@ -110,6 +110,11 @@ PassivesCore.CARDS = table.freeze({
 
 -- What a beam keeps past each body more for each point of Pierce (TGun.PierceKeep), up to all of it.
 local BEAM_KEEP_PER_PIERCE = 0.1
+-- Every area a gun's shot catches the crowd in (a blast, a chain's jump, a stuck bolt's, a puddle, and AreaScale: every
+-- spell gun's reaches and radii, its Core's) is this much bigger with no passive at all: the crowd stands spaced (enemiesUpdate's CROWD_GAP, 2026-12-14), about a third
+-- as thick as when these radii were set, and a blast this size catches about what the old one did against it
+-- (tools/lune/guns.luau, which grows its guns by it too). A bullet's own hit radius is not an area.
+PassivesCore.CROWD_AREA = 1.25
 -- The fewest shots a big move can come every, however much Charge.
 local LEAST_EVERY = 2
 
@@ -184,9 +189,17 @@ function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark 
 		end
 	end
 
+	local hasArea = gun.SplashRadius ~= nil
+		or gun.Chain ~= nil
+		or gun.Strike ~= nil
+		or gun.Stick ~= nil
+		or gun.Puddle ~= nil
+		or gun.Harpoon ~= nil
+		or gun.Spell ~= nil
 	local isPlain = main == 1
 		and second == 1
 		and area == 1
+		and not hasArea
 		and pierce == 0
 		and pellets == 0
 		and shove == 1
@@ -199,13 +212,14 @@ function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark 
 	if isPlain then return gun end
 
 	local isBullet = isPlainBullet(gun)
+	local blast = area * PassivesCore.CROWD_AREA
 	local shaped = table.clone(gun)
 	-- More pellets keep each pellet's share of the shot: the shot grows with them.
 	shaped.Damage = gun.Damage * main * (gun.Pellets + pellets) / gun.Pellets
 	shaped.Pellets = gun.Pellets + pellets
 	shaped.PartScale = second / main
 	if gun.HoleDamage then shaped.HoleDamage = gun.HoleDamage * main end
-	if gun.SplashRadius then shaped.SplashRadius = gun.SplashRadius * area end
+	if gun.SplashRadius then shaped.SplashRadius = gun.SplashRadius * blast end
 	if isBullet then shaped.HitRadius = gun.HitRadius * area end
 	if gun.Knockback then shaped.Knockback = gun.Knockback * shove end
 	if gun.ProjectileSpeed then shaped.ProjectileSpeed = gun.ProjectileSpeed * speed end
@@ -218,13 +232,13 @@ function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark 
 	if chain then
 		local more = table.clone(chain)
 		more.Jumps = chain.Jumps + pierce
-		more.Radius = chain.Radius * area
+		more.Radius = chain.Radius * blast
 		shaped.Chain = table.freeze(more)
 	end
 	local strike = gun.Strike
 	if strike then
 		local more = table.clone(strike)
-		more.Radius = strike.Radius * area
+		more.Radius = strike.Radius * blast
 		more.Knockback = strike.Knockback * shove
 		more.Every = sooner(strike.Every, charge)
 		shaped.Strike = table.freeze(more)
@@ -233,8 +247,8 @@ function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark 
 	if stick then
 		local more = table.clone(stick)
 		more.Damage = stick.Damage * second
-		more.Radius = stick.Radius * area
-		more.RadiusPerBolt = stick.RadiusPerBolt * area
+		more.Radius = stick.Radius * blast
+		more.RadiusPerBolt = stick.RadiusPerBolt * blast
 		more.Knockback = stick.Knockback * shove
 		shaped.Stick = table.freeze(more)
 	end
@@ -256,12 +270,12 @@ function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark 
 	local puddle = gun.Puddle
 	if puddle then
 		local more = table.clone(puddle)
-		more.Radius = puddle.Radius * area
+		more.Radius = puddle.Radius * blast
 		more.Seconds = puddle.Seconds * duration
 		more.Damage = puddle.Damage * main
 		shaped.Puddle = table.freeze(more)
 	end
-	shaped.AreaScale = area
+	shaped.AreaScale = if hasArea then blast else area
 	shaped.ShoveScale = shove
 	shaped.DurationScale = duration
 	shaped.ChargeShots = charge

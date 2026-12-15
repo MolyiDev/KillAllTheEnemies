@@ -23,12 +23,15 @@ BoulderRunCore.Tune = table.freeze({
 	DRIFT_ANGLE = 2.0,
 	DRIFT_BRAKE = 2.5,
 	-- Its radius in studs at size 0, RADIUS_STEP more each step up to STEPS; a step every KILLS_PER_STEP monsters
-	-- flattened (a wave 6 crowd gave it 130 in its 30 s). It flattens a monster whose feet are within its radius and REACH_PAST more.
-	RADIUS = 3.5,
-	RADIUS_STEP = 0.35,
+	-- flattened. 10 was set on a crowd that gave it 130 in its 30 s; the spaced crowd (2026-12-14) stands about a sixth
+	-- as thick in its reach (tools/lune/swarm.luau CIRCLE=6.65: 4 bodies round one, 26 before), so it is bigger and
+	-- reaches further past what is drawn (3.5 and 0.35 a step, 1.5 past, before), and grows a step every 3. It flattens a
+	-- monster whose feet are within its radius and REACH_PAST more.
+	RADIUS = 4.5,
+	RADIUS_STEP = 0.45,
 	STEPS = 9,
-	KILLS_PER_STEP = 10,
-	REACH_PAST = 1.5,
+	KILLS_PER_STEP = 3,
+	REACH_PAST = 3.5,
 	-- What it strikes is felt PROBE_REACH of its radius out of its middle, straight ahead and PROBE_SPREAD rad either
 	-- side; the wall's face is read from the floor NORMAL_PROBE studs round the point struck.
 	PROBE_REACH = 0.95,

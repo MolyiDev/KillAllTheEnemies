@@ -2,7 +2,7 @@
 
 How the guns, bosses, runs, rewards and classes are balanced, by measuring them with the headless tools in
 `tools/lune/` (`guns.luau`, `one_gun.luau`, `crowd.luau`, `aim.luau`, `areaaim.luau`, `boss.luau`, `run.luau`,
-`worn.luau`, `classes.luau`). Read it before adding a gun or changing numbers in `src/Global/Data/Weapons`,
+`worn.luau`, `classes.luau`, `blackmarket.luau`). Read it before adding a gun or changing numbers in `src/Global/Data/Weapons`,
 `Data/Enemies`, `Data/Abilities` or `RoundCore`. Current tuning lives in the data and the Cores: this file keeps the
 rules, the methods, the scores to keep spacing against, and why values sit where they do. Section 9 is the order of
 work for a rebalance.
@@ -45,6 +45,8 @@ Each gun's price and rarity are in its data file.
 - **A gun only the daily rewards give** (`TGun.IsDailyPrize`: the Rocket Launcher, week 1's day 7) and **one only a
   bundle gives** (`Bundle`) keep a price as their worth (their place in the tier, their upgrades' cost), but no Gems
   buy them and no shop features them (section 10).
+- **Gems buy Uncommon and Rare weapons only** (the user's, 2026-12-15): every Epic, Legendary and Mythic they bought is
+  the black market's (`TGun.IsBlackMarket`, section 16), its price kept as its worth in shards and its levels' cost.
 - **A bundle weapon's Gems twin is plainer**, never better than the paid one (the Fireball under the flask).
 - **The rarity is also a folder.** `GunsCore.GetModel` loads the model from `Assets/models/Guns/<rarity>/`, so a
   rarity change moves the model file.
@@ -998,3 +1000,79 @@ What placed each class (the numbers are in the data and the Cores):
 - **Bosses**: an ability on a boss is not counted (run.luau's boss fights are the gun's). The Orbital Cannon's boss
   share is a share a tick, so its shorter beam takes a third less off a boss.
 - **Health levels, cards other than Damage, potions and equipment** are not in it.
+
+## 16. The black market
+
+The Spider Queen's shop (PlanBlackMarket.md): six weapons a half hour for shards. `BlackMarketCore` holds the rules,
+`tools/lune/run.luau`'s last table what a run pays in shards, `tools/lune/blackmarket.luau` the pool, the prices and the
+odds. Set on 2026-12-14, the shards made types and the Epic to Mythic weapons the market's alone on 2026-12-15.
+
+**What a run pays in shards** (`run.luau <players> 60 none`, the Baseplate, a player's from the run's start). A wave
+body's shard goes to its killer (`Chance` 3-5%), so a party's player gets their share of the wave; a boss's to every
+player at 50%. Gems: the waves' 10 a wave (treasure bodies off).
+
+| Players, wave | Gems | Basic | Fast | Explosive | Heavy | Armored | Magic | Boss |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 1, 20 | 194 | 11.8 | 7.8 | 3.7 | 4.1 | 3.5 | 3.9 | 0.5 |
+| 1, 40 | 388 | 42.6 | 30.4 | 13.9 | 18.2 | 13.8 | 16.7 | 1.0 |
+| 1, 60 | 582 | 93.2 | 67.6 | 30.8 | 41.4 | 30.7 | 37.8 | 1.5 |
+| 2, 40 | 388 | 32.2 | 23.0 | 10.5 | 13.8 | 10.4 | 12.6 | 1.0 |
+| 4, 40 | 388 | 26.6 | 19.0 | 8.7 | 11.4 | 8.6 | 10.5 | 1.0 |
+| 4, 60 | 582 | 58.3 | 42.2 | 19.3 | 25.9 | 19.2 | 23.6 | 1.5 |
+
+**The seven types** (`Data/Shards`): Basic (Mummy), Fast (Tomb Cat, Falcon Diver), Explosive (Statue), Heavy (Croc Brute
+5%, Stone Colossus 25%), Armored (Sarcophagus Guard), Magic (Cursed Priest, Embalmer), Boss (every boss). **A new enemy
+raises its type's income**: give it a lower `Chance`, or measure again and copy the row below.
+
+- **A shard price takes 0.85 of the time the weapon's Gems take** (`TIME_SHARE`): each kind asks for its Gems price
+  times the shards that kind pays a Gem, times 0.85 (rounded to 5 under 100, 10 under 1,000, 100 above: what a card can write). The kinds are
+  earned side by side, so each one alone takes the 0.85, not half of it. **The rate is a party of two's run to wave
+  40** (`SHARDS_PER_GEM`): a solo player gets a third more a Gem, four players a fifth less, and every kind pays more a
+  Gem the deeper a run goes (wave counts grow, a wave's Gems do not).
+- **Two horde types a weapon, always the same two** (`KINDS`), spread so each type is asked for by seven to nine
+  weapons; a Legendary or Mythic also asks for Boss shards, by the same rule: 4 to 55. **A Boss shard comes only from a
+  run that reaches a boss**: a player of short runs gets horde shards and no Boss shards.
+- Today's prices run from the UZI's 50 Basic and 35 Fast to the Eye Book's 1,800 Basic, 720 Magic and 55 Boss. **The lab
+  spends the same shards** (a brew takes `Cost` of each of its two types, 10 Basic for one): a player who saves for a
+  weapon brews less.
+- Measure again after a drop chance, a spawn weight, an `IntroRound`, the boss order or a wave's Gems changes, and
+  copy the 2-player, wave-40 row into `SHARDS_PER_GEM`.
+
+**Robux, any time** (`BlackMarketCore.ROBUX`, 2026-12-15; the user asked for other games' prices): tier 1 Fireball 49,
+Hand Crossbow 79, Spatula 99; tier 2 Whip 129, Boombox 149, Dice Cup 199; tier 3 Freeze Ray 299, Lightning Staff 349,
+Electric Guitar 449; tier 4 Harpoon Gun 499, Laser Cannon 649, Eye Book 799. The dearest stays under a class bundle (Lich
+899) and the Harpoon Gun under the Arsenal Bundle (599), which holds it. Looked up that day: Grow a Garden 2's seeds about
+34 (Uncommon) to 899-1,199 (Mythic) and 1,499-1,599 for its Robux-only Super, from one fan wiki; Grow a Garden's restock
+79; Survive a Million Monkeys' class bundles 899 and 949, no single gun for Robux found.
+
+**The odds** (`blackmarket.luau`, worked out exactly by `BlackMarketCore.Odds` and matched by 200,000 windows rolled):
+each weapon weighs its rarity's weight (Uncommon 40, Rare 25, Epic 18, Legendary 11, Mythic 6), one cocoon a tier and
+two of any tier.
+
+| | Uncommon | Rare | Epic | Legendary | Mythic |
+| --- | --- | --- | --- | --- | --- |
+| A cocoon | 60.0% | 14.6% | 11.0% | 9.3% | 5.1% |
+| A stock holds one | 99.9% | 66.0% | 53.4% | 46.0% | 27.9% |
+| Each weapon of it, a stock holds it | 42-47% | 28-31% | 21-23% | 14-16% | 8-9% |
+
+(With the Freeze Ray held until Christmas: 22 weapons. Switched on, a cocoon's are 57.9, 14.0, 14.2, 8.9 and 4.9%.)
+
+- **A Mythic is in about one stock in four**: a player who looks 3 times a day spread over it sees one on 65% of
+  days, 6 times 86%, once 30% (with the guarantees, below). Most days for one who checks back, never every time.
+- **Guaranteed: a Mythic at least every 8 half hours (4 hours), a Legendary every 4 (2 hours)** (the user's,
+  2026-12-14; `BlackMarketCore.GUARANTEED`). A stretch that would run longer has one put into its last window's any-tier
+  cocoon (the one of lower rarity). The roll alone leaves a Mythic out of 8 stocks running 1 time in 12, a Legendary out
+  of 4 running 1 time in 10, so the guarantees move the odds a little: a stock holds a Mythic 30.1% of the time (27.9%
+  by its roll), a Legendary 50.2% (46.0%). The table above is the roll alone; `blackmarket.luau` prints both and
+  asserts the longest stretch. The screen's GUARANTEED line counts down to the latest stock each is sure
+  to be in (`BlackMarketCore.GuaranteedIn`: the last stock that held one, plus its stretch), never to the next one the
+  roll brings (the user's, 2026-12-14): any half hour before it may hold one by chance, and the countdown starts again
+  from it.
+- **The weight is each weapon's, not its rarity's** (the user's, 2026-12-14): a rarity's weight split among its
+  weapons put each Rare (one a tier) ahead of each Uncommon (two a tier), the Multi Pistol in 41% of windows and the
+  UZI in 31%. Weighed by weapon, a rarer weapon is always rarer to see; a rarity's share of a cocoon grows with how
+  many weapons it has (four Epics against three Rares: the two rarities are 14% each). Tier 4 has no Rare for Gems
+  (the Rocket Launcher is the daily prize), so its weapons show up 10-15% more than the other tiers' of the same
+  rarity.
+- A restock skips what its buyer owns; its odds are worked out for their pool (`Odds(owned)`, about 5 ms under lune:
+  once as the screen opens, never a frame).

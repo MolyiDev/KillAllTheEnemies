@@ -7,13 +7,14 @@ local data: TData.TGun = {
 	Id = EWeaponsIds.FreezeRay,
 	Name = "Freeze Ray",
 	-- Out until Christmas (the user's, 2026-12-09): the console's `gun` still hands it out.
-	Enabled = true,
+	Enabled = false,
 	ModelName = "FreezeRay",
 	Icon = EIcons.WeaponFreezeRay,
 	Rarity = "Epic",
 	Tier = 3,
 	-- The Poison Flask's place on Gems since the flask went to the Witch: tier 3's Epic, its price.
 	Price = 10000,
+	IsBlackMarket = true,
 	Kinds = { "Ice" },
 	-- Balance.md section 3 (2026-12-07): 4.62 between the Grenade Launcher's 4.52 and the Lightning Staff's 4.65, in the
 	-- Poison Flask's band (4.60), 253 a second into a boss. A charged ray a second: its worth is the crowd on its line,

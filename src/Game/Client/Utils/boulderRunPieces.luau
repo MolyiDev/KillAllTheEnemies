@@ -32,7 +32,7 @@ local Palette = table.freeze({
 
 local Tune = table.freeze({
 	-- Pixels of its map a stud as built: a stone and the face move a whole one at a time.
-	PIXELS = 11,
+	PIXELS = 15,
 	-- Each stone's own share of an opening, so they do not open as one shell.
 	STONE_REACH = NumberRange.new(0.8, 1.2),
 	-- A rattle: each stone on its own wobble this fast (a second).

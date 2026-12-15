@@ -60,6 +60,7 @@ local LevelRewardsController = require(script.Parent.LevelRewardsController)
 local ShopController = require(script.Parent.ShopController)
 local InviteGiftController = require(script.Parent.InviteGiftController)
 local MutationController = require(script.Parent.MutationController)
+local BlackMarketController = require(script.Parent.BlackMarketController)
 local RangeController = require(script.Parent.RangeController)
 local panelTop = require(script.Parent.Parent.Utils.panelTop)
 local pageSpread = require(script.Parent.Parent.Utils.pageSpread)
@@ -146,19 +147,22 @@ local InviteTune = table.freeze({
 	FRIEND_REFUSED_SECONDS = 3,
 })
 -- The keys swallowed while the body is held on a pad (updateControls), over everything else bound to them.
-local HOLD_ACTION = "PadHold"
-local HOLD_PRIORITY = Enum.ContextActionPriority.High.Value + 1
-local HOLD_KEYS = {
-	Enum.KeyCode.W,
-	Enum.KeyCode.A,
-	Enum.KeyCode.S,
-	Enum.KeyCode.D,
-	Enum.KeyCode.Up,
-	Enum.KeyCode.Down,
-	Enum.KeyCode.Left,
-	Enum.KeyCode.Right,
-	Enum.KeyCode.Space,
-}
+-- One table: this file's main chunk is at Luau's 200 locals.
+local HOLD = table.freeze({
+	ACTION = "PadHold",
+	PRIORITY = Enum.ContextActionPriority.High.Value + 1,
+	KEYS = table.freeze({
+		Enum.KeyCode.W,
+		Enum.KeyCode.A,
+		Enum.KeyCode.S,
+		Enum.KeyCode.D,
+		Enum.KeyCode.Up,
+		Enum.KeyCode.Down,
+		Enum.KeyCode.Left,
+		Enum.KeyCode.Right,
+		Enum.KeyCode.Space,
+	}),
+})
 
 type TPadState = {
 	Phase: number,
@@ -485,6 +489,7 @@ local function isPlayerScreenUp(): boolean
 		or FreeRewardsController.IsOpen()
 		or ShopController.IsOpen()
 		or MutationController.IsOpen()
+		or BlackMarketController.IsOpen()
 end
 
 -- On a pad the queue (or the party screen) takes the whole view, and the last run's results take it on arrival. A
@@ -531,14 +536,14 @@ local function updateControls()
 	holdStill(isHeld)
 	if isHeld then
 		ContextActionService:BindActionAtPriority(
-			HOLD_ACTION,
+			HOLD.ACTION,
 			sinkMovement,
 			false,
-			HOLD_PRIORITY,
-			table.unpack(HOLD_KEYS)
+			HOLD.PRIORITY,
+			table.unpack(HOLD.KEYS)
 		)
 	else
-		ContextActionService:UnbindAction(HOLD_ACTION)
+		ContextActionService:UnbindAction(HOLD.ACTION)
 	end
 end
 
@@ -679,6 +684,7 @@ local function closeScreens(): boolean
 	FreeRewardsController.Close()
 	ShopController.Close()
 	MutationController.Close()
+	BlackMarketController.Close()
 	return true
 end
 
@@ -1735,10 +1741,10 @@ ServerNetworkLobby.PadState.On(
 )
 
 -- Whether the top bar's Daily, Codes and Settings are up: they step aside while the Gems counter is docked on the classes or
--- weapons page. Roblox draws them at a fixed size in px while the page scales, so on a smaller screen they would sit on
+-- weapons page, and for the Spider Queen's shop, whose header reaches both ends of the screen. Roblox draws them at a fixed size in px while the page scales, so on a smaller screen they would sit on
 -- the counter, and moving the counter would take it off the panel and the tabs it lines up with. Reads a vide source.
 local function isTopbarShown(): boolean
-	return not state.IsGemsDocked() and state.CurrentPad() == 0
+	return not state.IsGemsDocked() and state.CurrentPad() == 0 and not BlackMarketController.IsOpen()
 end
 
 -- Batched: vide runs effects as each source is set, so CurrentPad alone would open the queue screen (EXIT live)
@@ -2426,6 +2432,19 @@ LobbyController.OnStart = function()
 		openFreeRewards()
 		swap.Back = { IsOpen = FreeRewardsController.IsOpen, Gun = gunId }
 	end)
+	-- The black market's screen comes up by itself while the body is in her zone, so it never takes the place of a
+	-- screen the player opened: it is asked for again until none is up. A black-market-only gun's slab on the weapons
+	-- screen brings her ALL page in its place, wherever the player stands.
+	BlackMarketController.Asked:Connect(function()
+		if isPlayerScreenUp() then return end
+		BlackMarketController.Open()
+	end)
+	WeaponsController.MarketAsked:Connect(function(gunId: number)
+		swapTo(function()
+			BlackMarketController.OpenAll(gunId)
+		end, BlackMarketController.IsOpen)
+		swap.Back = { IsOpen = BlackMarketController.IsOpen, Gun = gunId }
+	end)
 	-- A daily reward's gun asked for on the weapons screen: the daily screen in its place, on that day's card.
 	WeaponsController.DayAsked:Connect(function(day: number, gunId: number)
 		DailyRewardsController.Focus(day)
@@ -2473,6 +2492,7 @@ LobbyController.OnStart = function()
 		vide.effect(function()
 			FreeRewardsController.IsOpen()
 			DailyController.IsOpen()
+			BlackMarketController.IsOpen()
 			vide.untrack(backToWeapons)
 		end)
 		vide.effect(function()
@@ -2510,6 +2530,7 @@ LobbyController.OnStart = function()
 			ShopController.IsOpen()
 			ShopController.IsPopupUp()
 			MutationController.IsOpen()
+			BlackMarketController.IsOpen()
 			vide.untrack(updateCover)
 		end)
 		-- In the shooting range the gun's crosshair takes the pointer's place, as in a match; anywhere else, and over

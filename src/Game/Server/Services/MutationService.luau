@@ -1,8 +1,8 @@
--- The Mutation Lab's part of a match (PotionsCore): the energy kills drop, and the potions each player drinks as a run
--- starts. A kill drops its kind's energy for its killer on its kind's chance; a boss's drops for everybody in the match,
--- each on their own roll. A drop is told to its player at once (Mutation.EnergyDropped) and gathered in memory, written
--- every FLUSH_SECONDS and once more as the player leaves, since a nuke can drop a dozen in one frame and a profile
--- write clones the whole profile.
+-- The Mutation Lab's part of a match (PotionsCore): the shards kills drop, and the potions each player drinks as a run
+-- starts. A kill drops a shard of its type (TEnemy.Shard) for its killer on its own chance; a boss's drops for everybody
+-- in the match, each on their own roll. A drop is told to its player at once (Mutation.EnergyDropped) and gathered in
+-- memory, written every FLUSH_SECONDS and once more as the player leaves, since a nuke can drop a dozen in one frame
+-- and a profile write clones the whole profile.
 --
 -- A potion drunk adds its effects to the run upgrades' sums (upgradeStats), so every service that reads an upgrade
 -- reads the potion too, from the run's start. It is used up by one match (a Mythic by two), counted only once the player
@@ -32,7 +32,7 @@ local SPEND_AFTER_ROUNDS = 5
 local MutationService = {}
 
 local random = Random.new()
--- Per player: energy dropped and not written yet, by enemy data Name.
+-- Per player: shards dropped and not written yet, by shard type Name.
 local pending: { [Player]: { [string]: number } } = {}
 local nextFlushAt = 0
 -- Per player: the Ids of the potions drunk this run and not spent yet.
@@ -104,14 +104,14 @@ local function spendAll()
 	table.clear(unspent)
 end
 
-local function drop(player: Player, enemy: TData.TEnemy, at: vector)
+local function drop(player: Player, shard: TData.TShard, at: vector)
 	local counts = pending[player]
 	if not counts then
 		counts = {}
 		pending[player] = counts
 	end
-	counts[enemy.Name] = (counts[enemy.Name] or 0) + 1
-	ServerNetworkMutation.EnergyDropped.Fire(player, enemy.Id, Vector3.new(at.x, at.y, at.z))
+	counts[shard.Name] = (counts[shard.Name] or 0) + 1
+	ServerNetworkMutation.EnergyDropped.Fire(player, shard.Id, Vector3.new(at.x, at.y, at.z))
 end
 
 -- Kept when the profile is not open, so it goes in with the next flush.
@@ -150,15 +150,16 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 end)
 
 EnemiesService.OnEnemyDied:Connect(function(position: vector, enemy: TData.TEnemy, killer: Player?)
-	local energy = enemy.Energy
-	if not energy then return end
+	local dropped = enemy.Shard
+	local shard = PotionsCore.ShardOf(enemy)
+	if not dropped or not shard then return end
 	if not enemy.IsBoss then
-		if killer and random:NextNumber() < energy.Chance then drop(killer, enemy, position) end
+		if killer and random:NextNumber() < dropped.Chance then drop(killer, shard, position) end
 		return
 	end
 
 	for _, player in Players:GetPlayers() do
-		if random:NextNumber() < energy.Chance then drop(player, enemy, position) end
+		if random:NextNumber() < dropped.Chance then drop(player, shard, position) end
 	end
 end)
 

@@ -26,6 +26,7 @@ local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local BoulderCore = require(ReplicatedStorage.GlobalShared.Core.BoulderCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
@@ -373,7 +374,9 @@ local function cast(gun: TData.TGun, shooter: Model, target: Vector3, count: num
 	if timed then boulderFx.Snap(shooter) end
 
 	local eye = root.Position + Vector3.yAxis * GunsCore.Tune.EYE_HEIGHT
-	local _, radius, width = BoulderCore.Blow(count, timed, gun.Damage, gun.SplashRadius or 0, gun.HitRadius)
+	-- Drawn as dealt: every blast is the crowd's bigger (PassivesCore.CROWD_AREA).
+	local splash = (gun.SplashRadius or 0) * PassivesCore.CROWD_AREA
+	local _, radius, width = BoulderCore.Blow(count, timed, gun.Damage, splash, gun.HitRadius)
 	table.clear(alongs)
 	table.clear(bosses)
 	local met, length, wall =

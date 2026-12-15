@@ -208,6 +208,8 @@ local ok, err = pcall(function()
 	local checked = 0
 	for _, part in root:GetDescendants() do
 		if not part:IsA("BasePart") or not seen(part) or part.Material ~= Enum.Material.Neon then continue end
+		-- The black market's silk and crystals hang and grow in the air: threads and prisms, not lines laid on a floor.
+		if part:FindFirstAncestor("BlackMarket") then continue end
 		if part:FindFirstAncestor("DropBays") then continue end
 		local low, high = worldBox(part)
 		if high.Y > GROUND_TOP or high.Y - low.Y > 0.6 then continue end

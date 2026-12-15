@@ -17,6 +17,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
+local padInUse = require(ReplicatedStorage.GlobalShared.Utils.padInUse)
 local Pad = require(script.Parent.Parent.UI.Pad)
 local PadMarker = require(script.Parent.Parent.UI.PadMarker)
 local Scrollbar = require(script.Parent.Parent.UI.Scrollbar)
@@ -190,7 +191,7 @@ local Sticker = table.freeze({
 })
 
 function GamepadController.IsGamepad(): boolean
-	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
+	return padInUse.Get()
 end
 
 -- Which way the pad is held across: -1 or 1 for the d-pad's left or right or the left stick tilted past STICK_TILT
@@ -1011,8 +1012,8 @@ GamepadController.OnStart = function()
 	playerGui.DescendantAdded:Connect(guard)
 
 	-- Picking up the pad puts the selection back where it is wanted; putting it down takes it away.
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(applyFocus)
-	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(placeStickers)
+	padInUse.OnChanged:Connect(applyFocus)
+	padInUse.OnChanged:Connect(placeStickers)
 	RunService.Heartbeat:Connect(frameLabel("GamepadController1", function()
 		if #stickers == 0 then return end
 		local now = os.clock()

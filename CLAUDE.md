@@ -73,10 +73,16 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   an engine object at load, `RaycastParams.new()`, breaks it: make it on first use); `tools/lune/ragdoll.luau`,
   `coins.luau`; `tools/lune/guns.luau` after changing a ladder gun (no paid gun may fall under its tier's free one into
   a boss), `one_gun.luau "<Gun>" [Field=value ...]` to tune one in seconds; `aim.luau "<Gun>"` after changing how a shot
-  is aimed; `siege.luau` after changing the Crystal Siege's rush, health or layout (Balance.md section 9); `run.luau
-  [players] [last wave]` after changing `RoundCore`, enemy or boss health, a starter gun or `GunsCore.LADDER_PRICES`,
-  and with `none <Class> <level> <pro|normal|noob>` after changing an ability (Balance.md section 15). `Balance.md` is
-  the method and the numbers to keep, section 9 the order of a rebalance.
+  is aimed; `siege.luau` after changing the Crystal Siege's rush, health or layout (Balance.md section 9);
+  `blackmarket.luau` after changing a weapon's price, rarity or gate, a shard drop or `BlackMarketCore` (Balance.md
+  section 16); `run.luau [players] [last wave]` after changing `RoundCore`, enemy or boss health, a starter gun or
+  `GunsCore.LADDER_PRICES`, and with `none <Class> <level> <pro|normal|noob>` after changing an ability (Balance.md
+  section 15). `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
+  the crowd's contact, steering or tactics: `swarm.luau` (spacing, readability and surround: run `stand`, `side`,
+  `run`, `heavy` and `errand`, a crowd from one side above all; `FLOW=1 KILL=4` with `stand`, `side`, `run` and
+  `kite`, against `FLOW=0`, over three `SEED`s, for the bodies taken under; `DIRECTOR=1` against `HEALTH=1` with
+  `kite mix`, `KITE_SPEED=16`, `MEASURE=120`, for the pacing), `passby.luau` (blows on a player running
+  past, by difficulty and speed) and `warnings.luau` (warned attacks on a moving player).
 - **Performance benches:** `performance/optimization-2026-11-26/harness/` runs the game's modules in ree (`mounts.sh`
   server code, `runfx.sh` client utils, `Context.StandIn` for a before / after, priced by `Context.WorkSeconds()`). ree
   runs no GC: judge allocation-bound work by `--profile alloc`. The `studio_*_bench.py` ones were written for the
@@ -268,7 +274,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
   walking into a teammate, killing its holder, never the last one up, and the monsters round them); each one a kind (`EventsService/Kinds`, drawn by `EventsController/Kinds`) and on the
   boss's bar in its place (the hunt and the shower each on a panel of its own kept up the whole event,
   `HudController/HuntPanel`, `MeteorPanel` and `DrillPanel`, all built by `EventPanel`), so **an event never runs with a boss** (none starts in
-  a boss's wave, and a boss whose kills are made while one runs waits for it to end: `RoundService.HoldBossArrival`) **nor with the upgrade pod** (one thing at a time: none starts with one out or due, a pod waits for one, and
+  a boss's wave, and a boss whose kills are made while one runs waits for it to end, its prize or failure's show included: `Settles`, `RoundService.HoldBossArrival`) **nor with the upgrade pod** (one thing at a time: none starts with one out or due, a pod waits for one, and
   neither comes for 12 s after the other ends). The Crusher (`EventsService/Kinds/Crusher`) is shot through a prop body whose only aim piece is high on it
   (`TEnemy.AimPieces`), immune until armed. **HudController's main chunk is at Luau's 200-local limit**: it reaches
   every event panel through `HudController/EventPanels`; a new panel goes there and keeps its sync in its own module. **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
@@ -371,6 +377,20 @@ This is the part that makes the game: keep its rules when the enemies change. Ar
   warning is a dodge for a player who looks and a hit for one who doesn't**, measured, not felt (PlanBosses.md).
 - **ArenaCore** bakes `Workspace.Arena` into a LAYERED nav grid once per match; **NavService** floods one flowfield per
   living character plus one for all barricades, "nearest" being path cost.
+- **The crowd stays spaced and surrounds** (the user's, 2026-12-14; Architecture.md, "The crowd's spacing" and on):
+  only the QUEUE behind the ring round a target keeps `CROWD_GAP` and waits (a stream through a gap pushes as ever),
+  a body stuck behind the queue goes round it, and the crowd walks each field's `CrowdDist` (the floor the crowd
+  stands stalled on costs more), while bosses, unstoppable and errand bodies and every other reader keep `Dist`. **Every
+  prediction of a player is in seconds of their smoothed run along its arc, never studs** (`CharacterRuns`,
+  `CharacterTurns`); how clever the crowd is comes from the run's difficulty (`Utils/crowdTactics`, console `tactics`).
+  **A body stuck out of the fight goes under and comes up again, the same body** (the user's, 2026-12-14;
+  `Utils/crowdFlow`, RoundService): far behind the crowd, no nearer for 4 s, on a side much fuller than another; its
+  health and all kept, never a kill or a spawn. A type that climbs out of the floor goes back under with its set's
+  `Burrow` clip (`TEnemy.BurrowSeconds`) or a plain sink past the animated radius. **The run is paced a player at a
+  time, by how they play, never by what they spend** (`Utils/director`; difficulty or deaths tied to spending deceive
+  the player: PlanMonetization.md section 1): build-up, peak and rest change what comes at a player and how cleverly
+  the crowd round them hunts, never a body's numbers, and its mercy only thickens the last of the health bar. Offers
+  may follow spending (PlanMonetization.md).
 - `Enemies.Positions` is an `EnemyPacker` buffer of absolute records or deltas from the last position sent, kept per id
   on both ends: **anything that forgets a body for a player must clear its `sentAt`**.
 - **Only the nearest bodies animate** (~20x dearer on a phone): **never start a looping clip on a body outside the
@@ -455,6 +475,11 @@ dummies, the SHOP's theatre, the offer card, MISSIONS, the free rewards).
 - **The lobby has no `Workspace.Arena`**, and `sightCast` with no params casts at the arena: a client that needs the
   lobby's floor or walls casts with params including `Workspace.Lobby` (`stepFx`, `WhipController`,
   `RangeCore.SightParams`).
+- **The black market** (`BlackMarketCore`, `BlackMarketService`, `BlackMarketController`, `LairCore`; Architecture.md,
+  The black market): its stock is worked out from the clock on every side and never sent; the place holds the cave's
+  rock (`tools/lobby/black_market.py`, Maps.md 17) and each client draws the Queen, her cocoons and the mist in the
+  door at `LairCore`'s places, so the generator and `LairCore` change together. It is walked into: no teleport, no
+  stairs, no prompt (the screen is up while the body is in the cave).
 - The lobby's screens are one up at a time: opening one over another goes through `LobbyController`'s `swapTo`, and a
   new screen joins `isPlayerScreenUp` and `closeScreens` (UI.md, "A screen's life").
 - **Titles are worked out from the profile, never granted** (`TitlesCore.ProgressOf`: a new title is owned at once
@@ -588,6 +613,11 @@ the disabled too, for the console and for lookups of what something already hold
 loadout tier holding a disabled gun holds its starter (`LoadoutCore.EquippedOf`). Content waiting for a date is added
 with `Enabled = false` and switched on then (the Freeze Ray, until Christmas). Enemies name their models (`ModelName`)
 rather than holding them, so data loads before the art is in the place.
+
+**Shards are a type, never an enemy's own** (the user's, 2026-12-15): `TEnemy.Shard` names one of the seven in
+`Data/Shards` (Basic, Fast, Explosive, Heavy, Armored, Magic, Boss) by what the enemy does, so a new enemy or boss adds no
+shard, potion or price. **Every Epic, Legendary and Mythic weapon Gems sold is sold only at the black market**
+(`TGun.IsBlackMarket`): for shards in a cocoon, or for Robux any time (`BlackMarketCore.ROBUX`).
 
 **A gun's `Name` is plain words a kid reads at a glance** (the user's rule, after Survive a Million Monkeys' list): what
 it is (`Pistol`, `SMG`, `Pump Shotgun`, `Assault Rifle`, `Sniper`, `Heavy Sniper`, `Machine Gun`), or a real name only

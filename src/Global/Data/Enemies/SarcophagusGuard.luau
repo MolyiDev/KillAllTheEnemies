@@ -1,7 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
-local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- A mummy behind its coffin's lid (Models.md 94), held out ahead on a bone of its own: a blow from in front takes
@@ -46,17 +46,11 @@ local data: TData.TEnemy = {
 	},
 	HitStunTime = 0.2,
 	FrontGuard = 0.35,
-	RiseSeconds = 1.5,
+	RiseSeconds = 2.2,
 	IntroRound = 5,
 	SpawnWeight = 2,
 	GoldDrop = 10,
-	Energy = {
-		Upgrades = { EUpgradesIds.Armor },
-		Cost = 4,
-		Chance = 0.05,
-		Color = Color3.fromRGB(158, 186, 217),
-		Word = "GUARD",
-	},
+	Shard = { Type = EShardsIds.Armored, Chance = 0.05 },
 }
 
 return table.freeze(data)

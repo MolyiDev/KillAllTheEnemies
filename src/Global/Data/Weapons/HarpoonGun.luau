@@ -14,6 +14,7 @@ local data: TData.TGun = {
 	-- Between the Rocket Launcher's 16,000 and the Laser Cannon's 21,000, as its score is between theirs. Also in the
 	-- Arsenal Bundle, and on Gems as the bundle's other guns are.
 	Price = 18500,
+	IsBlackMarket = true,
 	-- The harpoon is a bolt; its slam a blast.
 	Kinds = { "Bullet", "Blast" },
 	-- Balance.md section 3 (2026-12-06): 6.44 between the Rocket Launcher's 6.42 and the Laser Cannon's 6.48, 579 a

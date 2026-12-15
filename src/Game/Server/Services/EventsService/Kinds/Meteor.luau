@@ -129,6 +129,13 @@ local EOutcome = table.freeze({
 	Gone = 2,
 })
 
+-- Game seconds its end's show plays once it is over, for Settles (the last crystal's burst or bonus seen, or the
+-- crystals fizzled). Gone: none.
+local SETTLE_SECONDS: { [number]: number } = table.freeze({
+	[EOutcome.Done] = 2.5,
+	[EOutcome.Sank] = 1.5,
+})
+
 type TFalling = {
 	Id: number,
 	At: vector,
@@ -186,6 +193,8 @@ type TShower = {
 }
 
 local active: TShower? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 -- Ids the clients match a crystal to its meteor's crater by, and draw a meteor's own fall from.
 local nextMeteorId = 0
 local random = Random.new()
@@ -204,6 +213,10 @@ end
 
 function Meteor.Running(): number?
 	return if active then EEventsIds.MeteorShower else nil
+end
+
+function Meteor.Settles(): number
+	return settlesAt
 end
 
 -- A random standing player's feet, or nil with nobody standing.
@@ -459,13 +472,13 @@ local function blast(at: vector, radius: number, damage: number, monsterDamage: 
 		if not EnemyWorld:contains(reusableBodies[i]) then table.remove(reusableBodies, i) end
 	end
 	if #reusableBodies == 0 then return end
-	EnemyMovementService.Toss(reusableBodies, Tune.THROW_UP)
+	EnemyMovementService.Throw(reusableBodies, Tune.THROW_UP)
 	for _, enemyEntity in reusableBodies do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		if not position then continue end
 		local away = position - at
 		reusableOne[1] = enemyEntity
-		EnemyMovementService.Push(reusableOne, Vector3.new(away.x, 0, away.z), Tune.THROW_PUSH)
+		EnemyMovementService.Push(reusableOne, Vector3.new(away.x, 0, away.z), Tune.THROW_PUSH, true)
 	end
 	table.clear(reusableBodies)
 end
@@ -596,6 +609,7 @@ end
 -- (taken out) and its meteors still falling burn up.
 local function finish(shower: TShower, outcome: number)
 	active = nil
+	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[outcome] or 0)
 	local crystals = shower.Crystals
 	shower.Crystals = {}
 	table.clear(shower.Falling)
@@ -620,6 +634,7 @@ end
 function Meteor.Stop()
 	local shower = active
 	if shower then finish(shower, EOutcome.Gone) end
+	settlesAt = 0
 end
 
 -- Once a frame from EventsService's step, with the match's game clock.

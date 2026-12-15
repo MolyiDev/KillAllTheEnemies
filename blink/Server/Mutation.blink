@@ -3,9 +3,9 @@ import "../Types/Vec.blink"
 
 -- Everything the lab and the index's potions page show of one player's lab (PotionsCore), in arrays read side by side.
 struct Lab {
-	-- The kinds that drop energy this player has met (in the index): the rest are drawn locked.
+	-- The types of shards this player has met a dropper of (in the index): the rest are drawn locked. (EShardsIds)
 	Discovered: DataId.Type[],
-	-- Energy held: enemy data Ids, and how much of each.
+	-- Shards held: their types (EShardsIds), and how many of each.
 	EnergyIds: DataId.Type[],
 	EnergyCounts: u32[],
 	-- Potions held: each one's Id, recipe, rarity (ERarities) and matches left.
@@ -57,7 +57,7 @@ event Dissolved {
 	data: u16[]
 }
 
--- To one player in a match: a kill dropped a shard for them. (enemy data Id, where the body died: the shard flies
+-- To one player in a match: a kill dropped a shard for them. (its type, an EShardsIds value, where the body died: the shard flies
 -- from it into the HUD's chip)
 event EnergyDropped {
 	from: Server,

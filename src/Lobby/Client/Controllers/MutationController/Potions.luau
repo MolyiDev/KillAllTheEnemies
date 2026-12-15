@@ -2,8 +2,8 @@
 -- The POTIONS page on his panel: the slots (what is drunk as the next match starts) and every potion held, built from
 -- his pieces (the section headers, his cards and flat tags). A potion card pressed goes into the first free slot, or
 -- out of its slot; a slot pressed lets its potion go, or, closed, is bought (the Gems' slot) or prompts its pass.
--- DISSOLVE turns the grid to picking potions to give back a share of their souls: picked cards go red, and the second
--- press crunches them and throws their souls into the MUTATE tab.
+-- DISSOLVE turns the grid to picking potions to give back a share of their shards: picked cards go red, and the second
+-- press crunches them and throws their shards into the MUTATE tab.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -38,7 +38,7 @@ local Layout = table.freeze({
 	SLOT_BOTTLE = Vector2.new(62, 62),
 	SLOT_BOTTLE_SIZE = 84,
 	SLOT_TEXT_X = 120,
-	-- The slot's lines under its title, by how many there are (a boss's souls make three or four): each line's top
+	-- The slot's lines under its title, by how many there are (a boss's shards make three or four): each line's top
 	-- and the letters.
 	SLOT_LINES = {
 		[1] = { Y = { 60 }, Text = 16 },
@@ -345,7 +345,7 @@ end
 
 -- ============================== Grid ==============================
 
--- The souls a potion gives back, of every kind together.
+-- The shards a potion gives back, of every kind together.
 local function refundOf(potion: Types.TPotion): number
 	local total = 0
 	for _, amount in PotionsCore.Refund(DataCore.Potions.ById[potion.Recipe], potion.Rarity) do
@@ -447,7 +447,7 @@ local function potionCard(
 			Layout.WINDOW_PAD + row * (Layout.CARD_SIZE.Y + Layout.CARD_GAP) + Layout.CARD_SIZE.Y / 2
 		)
 	end)
-	-- Where it stands on the screen, for its souls to leave from.
+	-- Where it stands on the screen, for its shards to leave from.
 	state.Locate[potionId] = function(): Vector2?
 		local frame = window()
 		if not frame then return nil end

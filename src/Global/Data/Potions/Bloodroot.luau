@@ -1,13 +1,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TPotion = {
 	Id = EPotionsIds.Bloodroot,
 	Name = "Bloodroot",
 	Enabled = true,
-	Energies = { EEnemiesIds.Basic, EEnemiesIds.Slammer },
+	Shards = { EShardsIds.Basic, EShardsIds.Heavy },
 	Description = "Earthy and warm. Kills feed you, and you mend on your own between them.",
 }
 

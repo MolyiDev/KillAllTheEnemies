@@ -11,10 +11,12 @@ local DefenseService = require(script.Parent.DefenseService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyAttacksService = require(script.Parent.EnemyAttacksService)
 local NavService = require(script.Parent.NavService)
+local crowdTactics = require(ServerScriptService.Server.Utils.crowdTactics)
 local enemiesUpdate = require(ServerScriptService.Server.Utils.enemiesUpdate)
 local CharacterCore = require(ReplicatedStorage.GlobalShared.Core.CharacterCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local BannerCore = require(ReplicatedStorage.Shared.Core.BannerCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EnemyPacker = require(ReplicatedStorage.Shared.Packers.EnemyPacker)
@@ -56,6 +58,7 @@ local FrozenQuery = EnemyWorld:query(Components.InstanceId, Components.Position,
 	:cached()
 
 -- Bodies that go to graves on their own (a Wrap's), with what each raises.
+local BearersQuery = EnemyWorld:query(Components.Position):with(Tags.Enemy, Tags.Banner):cached()
 local SeekersQuery = EnemyWorld:query(Components.Position, Components.AttackWindup, Components.Data)
 	:with(Tags.Enemy)
 	:without(Tags.Submerged)
@@ -66,12 +69,18 @@ local CharactersQuery = World:query(Components.HumanoidRootPart, Components.Huma
 	:with(Tags.Character, Tags.Alive)
 	:cached()
 
--- Targets are led by this much of their velocity, so a crowd meets a runner ahead.
-local TARGET_LEAD_SECONDS = 1 / 6
+-- A player's run is read smoothed over about this many seconds (BossService's VELOCITY_SMOOTHING): one frame's
+-- velocity is a jump, a dodge's first step or a knockback, and a prediction off it goes to the wrong side.
+local RUN_SMOOTHING = 0.35
+-- A run slower than this (studs a second) has no way to turn: a standing player's jitter is not a circle.
+local RUN_TURNING = 4
 -- A shove is spent a tick at a time: this share of what is left, until under PUSH_REST studs are. Counted in ticks,
 -- not seconds, so a shove travels the same distance wherever in a tick it lands.
 local PUSH_SHARE = 0.5
 local PUSH_REST = 0.25
+-- A body an event throws starts nothing for this long (enemy seconds): a swing started mid-throw would hold it on its
+-- warning, the throw's shove thrown away (a toss is in the air ~0.3 s, a shove spent in ~0.7 s).
+local THROWN_SECONDS = 0.8
 -- A crowd body's Charge (TEnemyAttack.HoldSeconds): its run ends in a skid this far past the line's end, slowing all the
 -- way; it reaches into a player its half-width plus REACH ahead, or half its line's width plus WIDTH_SLACK to the side; whoever it runs into flies along its way, up and
 -- out of its lane (studs a second); a monster in its lane is shoved RUSH_SHOVE studs out of it, half as far ahead.
@@ -185,6 +194,11 @@ end
 local tick: enemiesUpdate.TTick = {
 	Dt = TimeCore.FIXED_DT,
 	CharacterFeet = {},
+	CharacterRuns = {},
+	CharacterTurns = {},
+	Tactics = crowdTactics.Normal,
+	TargetTactics = {},
+	Hastes = {},
 	Lures = {},
 	Sheltered = {},
 	Focuses = {},
@@ -251,28 +265,66 @@ tick.Carries = carries
 -- Reset to 0 after each step rather than carrying the remainder: carrying it raises the effective rate ~17% and
 -- changes movement pace, for no frame-time gain (performance/audit-2026-10-21/REPORT.md).
 local accumulator = 0
+-- Ticks since every character's field last flooded over the crowd as it stands (NavService.RefloodCrowded): twice a
+-- second, so the bodies behind a stalled crowd route round it as it grows.
+local CROWD_REFLOOD_TICKS = 5
+local ticksSinceReflood = 0
 
 -- Whether a blow may move it at all: a boss stands its ground, and so does a rooted body (Tags.Rooted, the Cursed
--- Totem) and an unstoppable one (TEnemy.IsUnstoppable, the Stone Colossus).
-local function isMovable(enemyEntity: any): boolean
+-- Totem) and an unstoppable one (TEnemy.IsUnstoppable, the Stone Colossus). An event's throw (`isForced`: a set piece
+-- landing, a dome, a blast) moves the unstoppable too, never a prop or a body that never walks (an Egg Sac).
+local function isMovable(enemyEntity: any, isForced: boolean?): boolean
 	if not EnemyWorld:contains(enemyEntity) then return false end
 	if EnemyWorld:has(enemyEntity, Tags.Boss) or EnemyWorld:has(enemyEntity, Tags.Rooted) then return false end
 	local data = EnemyWorld:get(enemyEntity, Components.Data)
+	if isForced then return data ~= nil and not data.IsProp and data.BaseMovementSpeed > 0 end
 	return not (data and data.IsUnstoppable)
+end
+
+-- Throws `enemyEntities` as an event does, before it pushes (Push) or carries (Carry) them out with isForced: each body
+-- it may move taken off whatever it was winding up (its warning taken back, a leap or a charge dropped: a body held on
+-- its warning would keep its ground), starting nothing for THROWN_SECONDS, and tossed up at `up` studs a second.
+function EnemyMovementService.Throw(enemyEntities: { any }, up: number)
+	for _, enemyEntity in enemyEntities do
+		if not isMovable(enemyEntity, true) then continue end
+		local data, windup, index, velocity = EnemyWorld:get(
+			enemyEntity,
+			Components.Data,
+			Components.AttackWindup,
+			Components.AttackIndex,
+			Components.Velocity
+		)
+		local windingUp = if data and windup and windup > 0 and index then data.Attacks[index] else nil
+		-- A wind-up with nothing winding up is a body climbing out of the floor: it rises where it is.
+		if windup and windup > 0 and not windingUp then continue end
+
+		if windingUp or rushes[enemyEntity] then
+			EnemyAttacksService.Drop(enemyEntity)
+			leaps[enemyEntity] = nil
+			rushes[enemyEntity] = nil
+			locks[enemyEntity] = nil
+			EnemyMovementService.Carry(enemyEntity, nil)
+		end
+		local moving = velocity or vector.zero
+		EnemyWorld:set(enemyEntity, Components.AttackWindup, math.min(windup or 0, -THROWN_SECONDS))
+		EnemyWorld:set(enemyEntity, Components.Velocity, vector.create(moving.x, up, moving.z))
+	end
 end
 
 -- Shoves `enemyEntities` `studs` across the floor along `direction` over the next few ticks, most of it in the first.
 -- The movement update divides it by Mass, so a heavy body gives less ground, and refuses any step off its floor. A
--- boss stands its ground.
-function EnemyMovementService.Push(enemyEntities: { any }, direction: Vector3, studs: number)
+-- boss stands its ground. An event's throw (`isForced`, after Throw) sends every body it moves the whole way, as its
+-- carry does (Shockwave): a dome's raise must clear even the Stone Colossus out past its wall.
+function EnemyMovementService.Push(enemyEntities: { any }, direction: Vector3, studs: number, isForced: boolean?)
 	local flat = vector.create(direction.X, 0, direction.Z)
 	local length = vector.magnitude(flat)
 	if length < 1e-3 or studs <= 0 then return end
 
 	local shove = flat * (studs / length)
 	for _, enemyEntity in enemyEntities do
-		if not isMovable(enemyEntity) then continue end
-		pushes[enemyEntity] = (pushes[enemyEntity] or vector.zero) + shove
+		if not isMovable(enemyEntity, isForced) then continue end
+		local mass = if isForced then EnemyWorld:get(enemyEntity, Components.Mass) or 1 else 1
+		pushes[enemyEntity] = (pushes[enemyEntity] or vector.zero) + shove * mass
 	end
 end
 
@@ -294,10 +346,10 @@ end
 -- Takes body `enemyEntity` to `to` (a point on its floor) over the next tick whatever its Mass, its own walk held
 -- meanwhile, and again each tick until it is given another spot or let go with nil: a body taken along (a charge's
 -- heap), never one stood still. It still refuses a step off its floor, so what carries it can leave it behind. A boss
--- is not carried.
-function EnemyMovementService.Carry(enemyEntity: any, to: vector?)
+-- is not carried; an event's throw (`isForced`, after Throw) carries the unstoppable too.
+function EnemyMovementService.Carry(enemyEntity: any, to: vector?, isForced: boolean?)
 	if to then
-		if not isMovable(enemyEntity) then return end
+		if not isMovable(enemyEntity, isForced) then return end
 		carries[enemyEntity] = to
 		pushes[enemyEntity] = nil
 		return
@@ -389,6 +441,40 @@ function EnemyMovementService.TakeWay(enemyEntity: any): number?
 	local way = ways[enemyEntity]
 	ways[enemyEntity] = nil
 	return way
+end
+
+-- A standing character's run as the crowd reads it (flat studs a second, smoothed), or nil.
+function EnemyMovementService.RunOf(characterId: number): vector?
+	return (tick.CharacterRuns :: { [number]: vector })[characterId]
+end
+
+-- The crowd hunts `characterId` as cleverly as `tactics` asks instead of the run's (RoundService's director); nil: as
+-- the run's.
+function EnemyMovementService.SetTargetTactics(characterId: number, tactics: crowdTactics.TTactics?)
+	local targetTactics = tick.TargetTactics :: { [number]: crowdTactics.TTactics }
+	if tactics then
+		targetTactics[characterId] = tactics
+	else
+		targetTactics[characterId] = nil
+	end
+end
+
+-- The crowd hunts as cleverly as `difficulty` (MapsCore.DIFFICULTIES) asks (crowdTactics); an unknown one as Normal.
+function EnemyMovementService.SetDifficulty(difficulty: string)
+	tick.Tactics = crowdTactics[difficulty] or crowdTactics.Normal
+end
+
+local function haste(enemyEntity: any)
+	(tick.Hastes :: { [any]: number })[enemyEntity] = BannerCore.HASTE
+end
+
+-- The crowd round every Banner Bearer walks faster this tick (BannerCore), the bearer too.
+local function findHastes()
+	local hastes = tick.Hastes :: { [any]: number }
+	table.clear(hastes)
+	for _, position in BearersQuery do
+		EnemiesSpatialHash:QueryRadius(position.x, position.z, BannerCore.RADIUS, haste)
+	end
 end
 
 -- Every slow whose time is up lets its body go.
@@ -603,14 +689,38 @@ local function gatherTargets()
 	table.clear(sheltered)
 	local isAnyDome = domes.IsAny()
 	local nav = ArenaCore.Nav
+	local runs = tick.CharacterRuns :: { [number]: vector }
+	local turns = tick.CharacterTurns :: { [number]: number }
+	local blend = 1 - math.exp(-TimeCore.FIXED_DT / RUN_SMOOTHING)
 	for _, rootPart, humanoid, characterId in CharactersQuery do
-		local at = getCharacterFeet(rootPart, humanoid, TARGET_LEAD_SECONDS)
+		local at = getCharacterFeet(rootPart, humanoid, 0)
 		feet[characterId] = at
+		local velocity = rootPart.AssemblyLinearVelocity
+		local flat = vector.create(velocity.X, 0, velocity.Z)
+		local last = runs[characterId]
+		local run = if last then last + (flat - last) * blend else flat
+		runs[characterId] = run
+		-- How fast the run turns (radians a second), smoothed as the run is: none while either step stands.
+		local turnNow = 0
+		if last and vector.magnitude(last) >= RUN_TURNING and vector.magnitude(run) >= RUN_TURNING then
+			local step = math.atan2(run.x, run.z) - math.atan2(last.x, last.z)
+			turnNow = ((step + math.pi) % (2 * math.pi) - math.pi) / TimeCore.FIXED_DT
+		end
+		local lastTurn = turns[characterId] or 0
+		turns[characterId] = lastTurn + (turnNow - lastTurn) * blend
 		if isAnyDome then
 			local shelter = domes.Around(rootPart.Position)
 			if shelter then sheltered[characterId] = shelter end
 		end
 		if nav then NavService.SetCharacterNode(characterId, ArenaCore.NodeAt(nav, at.x, at.y, at.z, 0.75)) end
+	end
+
+	local targetTactics = tick.TargetTactics :: { [number]: crowdTactics.TTactics }
+	for characterId in runs do
+		if feet[characterId] then continue end
+		runs[characterId] = nil
+		turns[characterId] = nil
+		targetTactics[characterId] = nil
 	end
 
 	-- A lure is a target like a character: its feet, and a flowfield of its own to be walked down.
@@ -673,8 +783,14 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if next(SEEKS) ~= nil then seekGraves() end
 	if next(carries) ~= nil then applyCarries() end
 	if next(slowedUntil) ~= nil then expireSlows() end
+	findHastes()
 	table.clear(aggroCounts)
 	stream(enemiesUpdate(WalkQuery, tick, aggroCounts))
+	ticksSinceReflood += 1
+	if ticksSinceReflood >= CROWD_REFLOOD_TICKS then
+		ticksSinceReflood = 0
+		NavService.RefloodCrowded()
+	end
 end)
 
 return Ignis.Register(EnemyMovementService)

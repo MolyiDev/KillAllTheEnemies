@@ -14,26 +14,27 @@ local data: TData.TAbility = {
 	CostStepGrowth = 4,
 	Cooldown = 14,
 	Range = 45,
-	Radius = 32,
+	-- Lure and blast grown since the crowd stands spaced (2026-12-14: 32 and 12 before), so a pop takes as many.
+	Radius = 44,
 	Duration = 6,
 	Blows = 12,
 	FlightSeconds = 0.5,
 	Damage = 100,
-	BlastRadius = 12,
+	BlastRadius = 18,
 	Levels = {
 		{ { Stat = "Damage", Label = "POP DAMAGE", Value = 140 } },
 		{
-			{ Stat = "Radius", Label = "LURE RANGE", Value = 40 },
+			{ Stat = "Radius", Label = "LURE RANGE", Value = 55 },
 			{ Stat = "Blows", Label = "BLOWS", Value = 18 },
 		},
 		{
 			{ Stat = "Damage", Label = "POP DAMAGE", Value = 190 },
-			{ Stat = "BlastRadius", Label = "BLAST SIZE", Value = 15 },
+			{ Stat = "BlastRadius", Label = "BLAST SIZE", Value = 22 },
 		},
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 11 } },
 		{
 			{ Stat = "Damage", Label = "POP DAMAGE", Value = 250 },
-			{ Stat = "Radius", Label = "LURE RANGE", Value = 44 },
+			{ Stat = "Radius", Label = "LURE RANGE", Value = 60 },
 		},
 	},
 }

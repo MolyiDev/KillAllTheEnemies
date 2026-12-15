@@ -287,6 +287,20 @@ boss's wave, with the pod out or due, or right after another of the four.
      20 s of 30). Ten sizes (9 steps, radius 3.5 to 6.65). Filmed (`preview.sh slam`); run once in a Studio playtest from the server on the Baseplate (it chased, ground along walls, slammed twice for 1.9 and 2.2 s and burst, no error), not yet played by a person. Open:
      a cue of its own for the slam and the stun (now `BoulderBump` under `BoulderHit`, the stun silent), props on the
      maps to slam it into (the Baseplate has its edges and a few props), a playtest of the numbers.
+   - **Round 3, asked for 2026-12-15, not built: its reach is smoke it gathers with speed.** The user: "something in
+     front and sides like the mist / smoke of the bull rush ability and take that area as hitbox too ... make the
+     velocity greater, so it starts at nothing and as it goes faster and faster there is more smoke and it has a
+     bigger hitbox until a cap that seems reasonable and don't kills enemies like 8 meters away".
+     - Faster at its top than today's 36 studs a second (`BoulderRunCore`'s MOST; it sets off at 13).
+     - Smoke off its front and both sides, none as it sets off, more the faster it goes; what the smoke covers is what
+       it flattens. It replaces the fixed REACH_PAST (3.5 studs past the rock at any speed, which nothing shows), one
+       number of speed read by both sides, so what is drawn is what is dealt.
+     - Capped close round the rock: to judge by eye, well short of the user's 8 meters.
+     - The look to start from is Bull Rush's floor thrown aside and dust (`bullRushFx`: Plough and RushDust).
+     - Only the monsters: a player is still hit by the rock alone, or its last-moment sidestep is gone
+       (proposed). `tools/lune/boulder.luau` again after a new top speed: turning and sidestep were tuned on 36.
+     - Its rock can go back to its size of before 2026-12-14 (3.5, 0.35 a step) once the smoke is the reach, and then
+       its texture is right as it is (Plan.md, "Textures to paint again").
    - **Its mark is a model of its own** (2026-12-12, the user's "make it an actual model with our style ... the most
      satisfying and juicier it can be"; Models.md 91, VFX.md 92): a stone arrowhead cut from the boulder, scowling
      down with its gold eyes, spat from its mouth at its prey, beating faster the nearer the boulder is, broken as the

@@ -599,6 +599,8 @@ export type THudState = {
 	Toast: {
 		Kind: Source<string>,
 		Relic: Source<TRelicSlot?>,
+		-- The weapon a black market toast tells of (a gun data Id), 0 for none.
+		Gun: Source<number>,
 		Copies: Source<number>,
 		At: Source<number>,
 		Hold: Source<number>,

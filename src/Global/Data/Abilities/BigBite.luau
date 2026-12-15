@@ -13,17 +13,18 @@ local data: TData.TAbility = {
 	CostStep = 10,
 	Cooldown = 12,
 	Range = 60,
-	Radius = 12,
+	-- Its area 1.3 times what it was since the crowd stands spaced (2026-12-14), so it takes as many.
+	Radius = 15.6,
 	Duration = 4,
 	Damage = 180,
 	BossShare = 0.04,
 	Levels = {
 		{ { Stat = "Damage", Label = "BITE DAMAGE", Value = 220 } },
-		{ { Stat = "Radius", Label = "BITE SIZE", Value = 13 } },
+		{ { Stat = "Radius", Label = "BITE SIZE", Value = 16.9 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 10 } },
 		{
 			{ Stat = "Damage", Label = "BITE DAMAGE", Value = 290 },
-			{ Stat = "Radius", Label = "BITE SIZE", Value = 14 },
+			{ Stat = "Radius", Label = "BITE SIZE", Value = 18.2 },
 		},
 		{
 			{ Stat = "Damage", Label = "BITE DAMAGE", Value = 350 },

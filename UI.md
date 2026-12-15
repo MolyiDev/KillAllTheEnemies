@@ -230,6 +230,9 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
   hitch a gesture goes on from where it was. `Motion(clock)` returns `stir(untilAt)`: written every frame up to
   `untilAt` and once at or past it, so a gesture always lands. `Wake(stepper)` is for a clock that also runs for its
   own reasons: write first, answer whether to go on after, write once more when it stops.
+- **vide's springs are stepped by `GraphicsQualityController`**, a long frame held to `UiClock.MAX_STEP`: on its own
+  vide steps all the time that went by at 120 a second for every spring in one frame: 200 springs after an hour away
+  took 5.6 s on a PC, and the error report of 2026-12-13 has clients over 15 s in it.
 - **Stamps and clocks are UiClock time** (`...At`, every clock source, `stir(UiClock.Now() + seconds)`), child modules
   comparing a time with a state stamp included.
 - **Real time stays on `os.clock()`** (countdowns from server seconds, a purchase dialog's wait, input repeat, the
@@ -442,6 +445,7 @@ part, made once for every screen.
 | A details panel's ?, cost block, SHOW / HIDE, a slab's glyph and spaced word | `GlobalClient.UI.DetailParts` | the weapons screen is the model |
 | A stat, a bonus | `GlobalClient.UI.StatParts` | `Meter`, `Bonus` (`IsStacked`), `LevelRow` |
 | The way out | `Components.Exit` driven by `ScreenMotion.Gone` | one spot on every screen |
+| A paid random prize's odds | `GlobalClient.UI.OddsPanel` | the black market's RESTOCK is the model |
 | A countdown's words | `formatCountdown` (`GlobalShared.Utils.Functions`) | "6D 2H", "13H 24M", "45S" |
 | A word on colour (a header over a card's edge, a price, NEW BEST, a count) | `Components.Tag`; stamped on, `UI/Stamp` (`IsHeader` for a card's header) | the gloss plate CLAIMED and COMPLETE wear, never a flat Frame with a label |
 
@@ -6603,9 +6607,13 @@ picture, or in a place without its models, draws its mark as before. Previews: `
 
 Game: D-pad Up / Down health / gun upgrade, X / B / Y ability 1 / ability 2 / ultimate, A jump, RT fire, LB / RB the
 hotbar, R3 zoom steps (22, 12.5, first person), D-pad Right SKIP WAVE, Left AUTO-SKIP, Select the HUD cursor (onto
-SQUAD; again to Settings; with either up it swaps; B lets go). The shoulder lock is always on with a pad. Upgrade cards:
-the hand lands on the middle card, D-pad or stick walks, A takes, X rerolls; the selection under them is put away and
-handed back (`PushFocus(nil)`).
+SQUAD; again to Settings; with either up it swaps; B lets go). The shoulder lock is always on with a pad in use.
+Upgrade cards: the hand lands on the middle card, D-pad or stick walks, A takes, X rerolls; the selection under them is
+put away and handed back (`PushFocus(nil)`).
+
+**A pad only plugged in is not in use**: Roblox makes it the `PreferredInput` from the join until a key is pressed, so a
+mouse player started shoulder-locked with the pad's pictures on the HUD. Whether the player is on a pad is asked of
+`GlobalShared.Utils.padInUse` (through `GamepadController.IsGamepad` or `Pad.IsActive`), never of `PreferredInput`.
 
 Lobby: each HUD button has its own pad button, worn as a sticker on its top right corner (a "!" notice takes the top
 left): SHOP / QUESTS / INDEX / LAB on the d-pad, INVITE on X, WEAPONS / PLAY / CLASSES on LB / Y / RB
@@ -7095,3 +7103,56 @@ lever or monkeys. Picked by the user over five rounds of mock-ups (2026-12-09/10
 - **The match notice**: the picture in a framed tile, DAILY MISSION or WEEKLY MISSION in gold (never "COMPLETE": the
   stamp says it), the name, the prizes on a dark strip, no bar; each prize flashes after the slam. Its Gems are already
   paid.
+
+## Kill All The Monsters: the black market (`BlackMarketController/Screen`, built 2026-12-14, rendered in rur, not played by eye)
+
+The Spider Queen's shop in her lair (PlanBlackMarket.md section 6). Story `tools/uimatt/BlackMarket.story.luau`
+(Rest, Poor, Own, Refused, Sale, Restock, Last, Open, Close, All, Away, Switch, Robux), renders in `Assets/ui/blackmarket/preview`.
+
+- **No dim: the world behind it is the show.** The camera stays the player's, so the screen is
+  a row of six cards along the bottom (ending at 940, as every panel does), a header under the top bar and a shade
+  that fades up from the bottom. The card picked is the cocoon lit.
+- **A card** is the shared `Components.Card` in its weapon's rarity: the rarity and tier tags, the weapon's render,
+  its name, its price (a row a type of shards: the shard in the type's colour, the type's word, held/asked, green once
+  held), and BUY, NOT ENOUGH or the OWNED plate. Counts past 999 are written 1.2K so the longest row fits.
+- **A sale stands the cards aside**: they step down and fade for the lair's show (`Timing.SALE`), the header and EXIT
+  with them; the sold card stays readable, and OWNED pops on as the weapon reaches its buyer. A refused BUY shakes its
+  card.
+- **A restock deals the six again** (`DealtAt`), as the screen's open does.
+- **The header**: the sign (below) with the time to the next six from the server's clock, red in its last minute; over a
+  restock of the player's own it reads YOUR ROLL ENDS IN. RESTOCK with its price and, under it, each rarity's odds a
+  cocoon (`BlackMarketCore.Odds` with what is owned left out), shown only where the server offers it.
+- **The match's toast** is `HudController/Toast`'s card (kind "Market": NEW IN THE BLACK MARKET, the weapon, one
+  line), held while a boss or an execution is up.
+- **The ALL page** (`All`, 2026-12-15): two rows of six small cards in the cocoon cards' band, on their columns; the whole
+  card buys. Tags stand down the left (rarity, tier, IN STOCK while it hangs in a cocoon), the weapon on the right, the
+  Robux slab under its name. Past 12 weapons it needs to scroll. In the cave it is a tab (`TabBar`, in the header's
+  middle); from a weapon's slab it is all there is, that weapon's brackets closed, and EXIT goes back.
+- **The odds are a list, not a line** (`GlobalClient/UI/OddsPanel`, 2026-12-15, after Last Wave's drop rates: a row a
+  rarity, best first, its colour and name left, its chance right): a glass panel under RESTOCK, as wide as it, a row an
+  outcome (its tag as the cards wear it, a bar as long as its chance, its percent), an outcome that cannot come kept,
+  faded, saying why (ALL OWNED): left out, a missing RARE read as forgotten (the user, 2026-12-15). No words under it.
+  **A paid random item shows every outcome's odds, adding up to 100%** (Roblox's rule): the percents are tenths that always
+  do. Any screen that sells a random prize places this panel, never a list of its own.
+- **A header stands on the edges of what is under it** (the user, 2026-12-15): the sign and the first card share the left
+  edge (66), RESTOCK, its odds and the last card the right one (1854).
+- **WEB OF FORTUNE is the name players read** (2026-12-15, the user asked for one that is the spider and the rolls; the
+  code stays BlackMarket). Its sign (`BlackMarketController/Sign`) is a panel as wide and tall as RESTOCK and its odds
+  across from it, since bare words lay unread on her bright web: the emblem (`EIcons.WebOfFortune`, a wheel of fortune spun
+  of silk), the match's web in its corner, the time over a thread that burns away, the guaranteed rows with the odds' tags.
+  The wheel ticks a notch a second, turns once as the screen opens and three times as new cocoons come; the last minute
+  beats red. Both panels wear the corner brackets every panel does, and neither the line inset round its face (sent back
+  as "the inner stroke").
+- **Owned is a level dark plate, never the slanted stamp** (`BlackMarketController/OwnedPlate`, the user, 2026-12-15): a green
+  tick and OWNED, as big as the BUY slab it stands in for, so a row of cards keeps one line along its foot. It pops on as a
+  sale lands. The stamp stays on the daily rewards and the missions.
+- **Everything on a screen is in one FadeGroup on `ScreenMotion.Shown`**: the cards and the tabs only grow in (`Piece` is 1
+  while a screen shuts), so with no group round them they stood there whole until the screen was gone.
+- **A screen whose header reaches the top right puts itself in `isTopbarShown`** (LobbyController), or Daily, Codes and
+  Settings stay up over it.
+- **The hand on a card moves its cocoon** (`Lair.Pick`, let go by `actions.Leave`): light runs down its thread (0.13 s), it
+  is pulled 5.5 studs toward the player on a spring (peak 1.16 at 0.35 s, settled by 0.53), its window and its weapon's
+  side turn to the camera over a dark pane, it burns in its rarity and throws its pixels, the others go dark. One owned
+  answers too. **A hover drives a spring between two places, never a shove**: each pick added to the cocoon's swing, and
+  hovered on and off it swung up to 17 studs, into her. Now never more than a stud nearer her than it hangs.
+- **Not done**: a phone in the hand, a pad played.

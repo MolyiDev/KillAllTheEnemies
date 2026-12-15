@@ -28,6 +28,8 @@ local Tags = {
 	-- An aim magnet (TEnemy.IsAimMagnet, set at spawn on the server): a straight shot aimed into it goes into it
 	-- (WeaponService's shootMagnet).
 	AimMagnet = jecs.tag(),
+	-- A body carrying its family's standard (the Banner Bearer form, BannerCore): the crowd round it walks faster.
+	Banner = jecs.tag(),
 }
 
 for key, component in Tags :: { [string]: jecs.Entity<any> } do

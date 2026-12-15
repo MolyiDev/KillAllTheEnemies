@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Mythic",
 	Tier = 1,
 	Price = 2000,
+	IsBlackMarket = true,
 	Kinds = { "Melee" },
 	-- Balance.md section 3 (2026-12-02): 1.43, between the Multi Pistol's 1.00 and the Double Barrel's 1.59, 74 a second
 	-- into a boss. What a smack does to the body it meets; the bowling, the flip and the landing are shares of it

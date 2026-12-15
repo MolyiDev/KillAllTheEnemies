@@ -14,6 +14,7 @@ local DamageNumbersController =
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.MusicController)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
+local surgeShow = require(script.Parent.Parent.Utils.surgeShow)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
@@ -67,6 +68,14 @@ MatchController.SKIP_ACTION = EKeybinds.SkipWave
 -- The fight's track: silent while a wave is prepared, in with the first fight and at its peak by the first boss.
 local TENSION_FIRST = 0.15
 local TENSION_PEAK = 0.6
+-- The run's pacing round this player (Rounds.Pace) on top: its peak swells the track, the rest after it lets it
+-- breathe, each over its own fade.
+local TENSION_PEAK_ADD = 0.35
+local TENSION_REST_SHARE = 0.45
+local PEAK_FADE, REST_FADE = 1.2, 4
+-- The wave's tension and the pace's phase (0 build-up, 1 peak, 2 rest).
+local baseTension = 0
+local pacePhase = 0
 
 MatchController.IsRunning = false
 -- The map this match is played on (a MapsCore name), from MatchStarted.
@@ -85,7 +94,7 @@ MatchController.VotesNeeded = 0
 MatchController.Remaining = 0
 MatchController.Gold = 0
 MatchController.BossDataId = 0
--- os.clock() the last boss went (its id to 0): the rest's cards wait for its bar to be read (RestController).
+-- os.clock() the last boss went (its id to 0): the rest waits for its bar to be read (RestController).
 MatchController.BossFellAt = -math.huge
 MatchController.BossHealth = 0
 MatchController.BossMaxHealth = 0
@@ -166,6 +175,16 @@ end
 -- A purchase prompt opened from the results is up, or was closed: the countdown waits for it.
 function MatchController.SetBuying(isBuying: boolean)
 	if MatchController.Results then ClientNetworkGame.SetBuying.Fire(isBuying) end
+end
+
+-- The track at the wave's tension as the pace's phase shapes it.
+local function setTension(fadeSeconds: number?)
+	if baseTension <= 0 then return end
+	local level = if pacePhase == 1
+		then math.min(baseTension + TENSION_PEAK_ADD, 1)
+		elseif pacePhase == 2 then baseTension * TENSION_REST_SHARE
+		else baseTension
+	MusicController.SetLevel("Tension", level, fadeSeconds)
 end
 
 local function changed()
@@ -279,6 +298,7 @@ ServerNetworkRounds.Preparing.On(function(round: number, seconds: number)
 	MatchController.Round = round
 	MatchController.IsPreparing = true
 	MatchController.PrepareEndsAt = TimeCore.GameClock + seconds
+	baseTension = 0
 	MusicController.SetLevel("Tension", 0)
 	-- The countdown is the quiet moment to fetch again what the client has let go of since (warmAssets.Refresh).
 	warmAssets.Refresh()
@@ -292,9 +312,17 @@ ServerNetworkRounds.Started.On(function(round: number, bodies: number, skipInSec
 	MatchController.Remaining = bodies
 	MatchController.ReviveProductId = 0
 	local climb = math.min(1, (round - 1) / (RoundCore.BOSS_EVERY - 1))
-	MusicController.SetLevel("Tension", TENSION_FIRST + (TENSION_PEAK - TENSION_FIRST) * climb)
+	baseTension = TENSION_FIRST + (TENSION_PEAK - TENSION_FIRST) * climb
+	setTension(nil)
 	changed()
 end)
+
+ServerNetworkRounds.Pace.On(function(phase: number)
+	pacePhase = phase
+	setTension(if phase == 1 then PEAK_FADE elseif phase == 2 then REST_FADE else nil)
+end)
+
+ServerNetworkRounds.Surge.On(surgeShow.Play)
 
 ServerNetworkRounds.Remaining.On(function(remaining: number)
 	MatchController.Remaining = remaining

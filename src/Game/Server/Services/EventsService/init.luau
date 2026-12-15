@@ -4,7 +4,9 @@
 -- made while one runs waits for it to end (RoundService.HoldBossArrival; the user, 2026-12-12: a boss never cuts an
 -- event short). Nor with the upgrade pod (the user, 2026-12-11: one thing at a time, so a pick is never cut into): none
 -- starts while a pod is out or due, and a pod due while one runs waits for it; after either ends the fight is left
--- alone a while (QUIET_SECONDS). Their bodies are out of the wave's budget (the 255 cap)
+-- alone a while (QUIET_SECONDS). An event's end is its end's show played out (each kind's Settles: its prize paid and
+-- its chest sunk, its wreck down): the boss, the pod and the next event all wait for it (the user, 2026-12-14: a boss
+-- coming on the prize took the moment away). Their bodies are out of the wave's budget (the 255 cap)
 -- and count toward no wave. The next kind is drawn as the last one ends, so every client fetches its assets the while
 -- before it comes (Events.InPlay).
 local Players = game:GetService("Players")
@@ -75,9 +77,10 @@ local random = Random.new()
 local reusableKinds: { Types.TEventKind } = {}
 -- Whether the pod was last told to wait for an event (UpgradesService.HoldForEvent).
 local isPodHeld = false
--- Whether an event ran and the pod was out or due last frame, and the game clock nothing new may come before and no
--- event may start before (QUIET_SECONDS, EVENT_GAP_SECONDS).
+-- Last frame: whether an event ran, whether one ran or its end's show still played, and whether the pod was out or due;
+-- and the game clock nothing new may come before and no event may start before (QUIET_SECONDS, EVENT_GAP_SECONDS).
 local wasRunning = false
+local wasBusy = false
 local wasPodDue = false
 local quietUntil = 0
 local eventAfter = 0
@@ -89,6 +92,17 @@ local function runningKind(): Types.TEventKind?
 	end
 
 	return nil
+end
+
+-- The game clock the last event's end's show plays to (each kind's Settles), 0 for none: the console's `event` waits
+-- for it as a wave's does.
+local function settlesAt(): number
+	local at = 0
+	for _, kind in KINDS do
+		at = math.max(at, kind.Settles())
+	end
+
+	return at
 end
 
 -- Tells every client (or `player` alone) the kinds whose assets to hold: the one running and the one coming next.
@@ -153,6 +167,7 @@ end
 local function start(kind: Types.TEventKind, choice: number?): (boolean, string?)
 	local running = runningKind()
 	if running then return false, `the {running.Name} event is running (event clear ends it).` end
+	if TimeCore.GameClock < settlesAt() then return false, "the last event's end is still playing." end
 	if UpgradesService.IsPodDue() then return false, "the upgrade pod is out or due (pod clear ends it)." end
 	if RoundService.IsBossTime() then return false, "a boss is coming or up." end
 	-- The event it runs is only known once it started (a treasure picks its body then).
@@ -255,7 +270,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 
 	if RoundService.State == RoundService.ERoundState.Idle then
 		pendingAt = nil
-		wasRunning, wasPodDue = false, false
+		wasRunning, wasBusy, wasPodDue = false, false, false
 		for _, kind in KINDS do
 			kind.Stop()
 		end
@@ -267,21 +282,24 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	local isRunning = false
+	local settles = 0
 	for _, kind in KINDS do
 		kind.Step(now, dt)
 		if kind.Running() then isRunning = true end
+		settles = math.max(settles, kind.Settles())
 	end
+	local isBusy = isRunning or now < settles
 	local isPodDue = UpgradesService.IsPodDue()
-	if wasRunning and not isRunning then
+	if wasRunning and not isRunning then drawUpcoming(math.max(nextRound, RoundService.Round)) end
+	if wasBusy and not isBusy then
 		quietUntil = math.max(quietUntil, now + Tune.QUIET_SECONDS)
 		eventAfter = now + Tune.EVENT_GAP_SECONDS
-		drawUpcoming(math.max(nextRound, RoundService.Round))
 	end
 	if wasPodDue and not isPodDue then quietUntil = math.max(quietUntil, now + Tune.QUIET_SECONDS) end
-	wasRunning, wasPodDue = isRunning, isPodDue
-	holdPod(isRunning or now < quietUntil)
-	-- A boss waits only for the event itself, never the quiet after it.
-	RoundService.HoldBossArrival(isRunning)
+	wasRunning, wasBusy, wasPodDue = isRunning, isBusy, isPodDue
+	holdPod(isBusy or now < quietUntil)
+	-- A boss waits only for the event and its end's show, never the quiet after it.
+	RoundService.HoldBossArrival(isBusy)
 
 	local at = pendingAt
 	if not at or now < at then return end
@@ -290,7 +308,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	if RoundService.IsBossTime() or RoundCore.IsBossRound(RoundService.Round) then
 		pendingAt = nil
 		nextRound = RoundService.Round + 1
-	elseif startNext(RoundService.Round, now) then
+	elseif not isBusy and startNext(RoundService.Round, now) then
 		pendingAt = nil
 	end
 end)

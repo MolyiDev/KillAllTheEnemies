@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Mythic",
 	Tier = 2,
 	Price = 4500,
+	IsBlackMarket = true,
 	Kinds = { "Blast" },
 	-- Balance.md section 3 (2026-12-03): 2.83 between the Boombox's 2.77 and the next tier's Assault Rifle's 2.85, 136
 	-- a second into a boss (the Double Barrel's 127). Each die's blow by its face (DiceCore FACE_SHARE: 0.55 a 1 to

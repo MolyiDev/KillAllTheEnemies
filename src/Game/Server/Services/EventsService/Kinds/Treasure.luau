@@ -59,6 +59,12 @@ local EOutcome = table.freeze({
 	Gone = 2,
 })
 
+-- Game seconds its end's show plays once it is over, for Settles (its loot flown in, or it dug under). Gone: none.
+local SETTLE_SECONDS: { [number]: number } = table.freeze({
+	[EOutcome.Killed] = 2.5,
+	[EOutcome.DugOut] = 1.5,
+})
+
 -- The event (Data/Events) each treasure body is.
 local TREASURE_EVENTS: { [number]: number } = table.freeze({
 	[EEnemiesIds.GoldZombie] = EEventsIds.GoldZombie,
@@ -103,6 +109,8 @@ Treasure.Group = "Treasure"
 Treasure.FirstRound = 1
 
 local active: TTreasure? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 -- A kill whose payout waits for its killer: OnEnemyDied comes right after the body's removal, with the player.
 local dying: TTreasure? = nil
 local dyingAt = vector.zero
@@ -116,6 +124,10 @@ local sharesAccumulator = 0
 function Treasure.Running(): number?
 	local treasure = active
 	return if treasure then treasure.EventId else nil
+end
+
+function Treasure.Settles(): number
+	return settlesAt
 end
 
 local function pay(player: Player, treasure: TData.TEnemyTreasure, amount: number): number
@@ -340,7 +352,7 @@ local function dig(treasure: TTreasure, now: number)
 end
 
 -- The console's `event clear`: it digs now. A boss already due (its wave's kills made while this one ran, waiting for
--- it): gone this frame, so the boss comes at once.
+-- it): gone this frame, so the boss comes once its digging out is seen (Settles).
 function Treasure.Sink()
 	local treasure = active
 	if not treasure then return end
@@ -381,6 +393,7 @@ end
 
 -- The run ended: a kill still waiting for its killer is paid. Its body goes with the run's (OnEnemyRemoving).
 function Treasure.Stop()
+	settlesAt = 0
 	payUnclaimed()
 end
 
@@ -438,13 +451,16 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 	active = nil
 	EnemyMovementService.ClearLure(Tune.LURE_ID)
 	local at = EnemyWorld:get(enemyEntity, Components.Position) or vector.zero
+	local now = TimeCore.GameClock
 	if isKilled then
+		settlesAt = now + SETTLE_SECONDS[EOutcome.Killed]
 		dying = treasure
 		dyingAt = at
 		return
 	end
 
-	local outcome = if TimeCore.GameClock >= treasure.GoneAt then EOutcome.DugOut else EOutcome.Gone
+	local outcome = if now >= treasure.GoneAt then EOutcome.DugOut else EOutcome.Gone
+	settlesAt = now + (SETTLE_SECONDS[outcome] or 0)
 	ServerNetworkEvents.TreasureEnded.FireAll(treasure.InstanceId, treasure.Data.Id, outcome, at :: any, 0)
 end)
 

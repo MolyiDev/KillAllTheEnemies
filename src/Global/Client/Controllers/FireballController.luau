@@ -23,6 +23,7 @@ local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
@@ -276,7 +277,8 @@ local function release(held: THeld, handle: CFrame, isOwn: boolean)
 		Stop = cast.Stop,
 		Seconds = seconds,
 		Surface = cast.Surface,
-		Radius = cast.Gun.SplashRadius or 0,
+		-- Drawn as dealt: every blast is the crowd's bigger (PassivesCore.CROWD_AREA).
+		Radius = (cast.Gun.SplashRadius or 0) * PassivesCore.CROWD_AREA,
 		IsClose = isOwn,
 	})
 

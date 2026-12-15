@@ -196,6 +196,11 @@ local Tune = table.freeze({
 	MOST_SHOTS = 3,
 	-- Over: its rush crumbles from it outward over CRUMBLE_SECONDS.
 	CRUMBLE_SECONDS = 0.7,
+	-- Its end's show, which the boss, the upgrade pod and the next event wait out (Settles): it and its turrets sink
+	-- SETTLE_SECONDS after its last prize stands (siegeShow's SINK_FROM and most of its SINK_SECONDS), and a chest
+	-- stands open CHEST_SETTLE after it pops (chestFx's longest Hold and most of huntPieces' sink).
+	SETTLE_SECONDS = 2.4,
+	CHEST_SETTLE = 4.8,
 	-- Each turret's foot on the nav grid once its dome is down (it walls the floor until then): a wall every field
 	-- routes round, so the crowd walks round a turret and its gunner instead of through them (the user, 2026-12-12: a
 	-- body inside the gun could not be aimed at). Its pedestal and its gunner swung round the pivot.
@@ -314,6 +319,8 @@ type TSiege = {
 }
 
 local active: TSiege? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 -- Its rush still to crumble once it is over: each body and the game clock it goes at.
 local crumbling: { [jecs.Entity<any>]: number } = {}
 -- The turret firing now, while its shot is dealt: a body that dies meanwhile is its kill (OnEnemyRemoving).
@@ -345,6 +352,10 @@ local chestsDue: { { Player: Player, Chest: number, At: Vector3, Due: number } }
 
 function Siege.Running(): number?
 	return if active then EEventsIds.CrystalSiege else nil
+end
+
+function Siege.Settles(): number
+	return settlesAt
 end
 
 -- Whether every standing player is CLEAR_STUDS (flat) from (x, z).
@@ -798,6 +809,14 @@ local function finish(siege: TSiege, outcome: number)
 	end
 
 	if outcome ~= EOutcome.Broken then dueChests(siege, now, count) end
+	settlesAt = now
+	if isPaid then
+		local lastPrize = Layout.SHUDDER + Layout.PRIZE_FROM + math.max(count - 1, 0) * Layout.PRIZE_EVERY
+		settlesAt = now + lastPrize + Tune.SETTLE_SECONDS
+		for _, due in chestsDue do
+			settlesAt = math.max(settlesAt, due.Due + Tune.CHEST_SETTLE)
+		end
+	end
 
 	for _, player in players do
 		local index = table.find(reusablePlayers, player)
@@ -856,6 +875,7 @@ end
 function Siege.Stop()
 	local siege = active
 	if siege then finish(siege, EOutcome.Gone) end
+	settlesAt = 0
 	table.clear(crumbling)
 	table.clear(chestsDue)
 	stepFlung(0, true)

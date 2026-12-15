@@ -880,14 +880,13 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		end)
 	end
 
-	-- A recipe's souls as its tags, one plus the other; hidden until it is brewed.
+	-- A recipe's shards as its tags, one plus the other; hidden until it is brewed.
 	local function recipeTags(recipe, isShown: boolean, widths: { [string]: number }): { Instance }
 		local row = {}
-		for index, enemyId in recipe.Energies do
-			local energyEnemy = ENEMIES[enemyId]
-			local energy = if energyEnemy then energyEnemy.Energy else nil
-			local word = if isShown and energyEnemy then LabParts.ShardsWord(energyEnemy) else Parts.UNKNOWN
-			local color = if isShown and energy then energy.Color else Palette.Lavender
+		for index, shardId in recipe.Shards do
+			local shard = DataCore.Shards.ById[shardId]
+			local word = if isShown then LabParts.ShardsWord(shard) else Parts.UNKNOWN
+			local color = if isShown then shard.Color else Palette.Lavender
 			if index > 1 then
 				table.insert(
 					row,
@@ -983,6 +982,9 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 				for index, word in Parts.AttackWords(current) do
 					row[index + 1] = tag(word, Parts.Threat(current).Accent, false, index + 1)
 				end
+				-- What its kills drop for the lab and the black market.
+				local shard = PotionsCore.ShardOf(current)
+				if shard then row[#row + 1] = tag(LabParts.ShardsWord(shard), shard.Color, false, #row + 1) end
 			end
 			vide.cleanup(function()
 				for _, item in row do
@@ -1069,7 +1071,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 						vide.action(function(instance: Instance)
 							tagsRoom = instance :: Frame
 						end),
-						-- Shrunk from its left to fit the panel: two bosses' souls are wider than it.
+						-- Shrunk from its left to fit the panel: two bosses' shards are wider than it.
 						create("Frame")({
 							Name = "Row",
 							AnchorPoint = Vector2.new(0, 0.5),

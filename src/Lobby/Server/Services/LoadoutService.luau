@@ -90,14 +90,16 @@ end :: TPlayerEvents.OnDataLoaded
 -- Each check is made again inside the write, on the profile as it is then.
 ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
 	local gun = DataCore.Weapons.ById[gunId]
-	-- A gun kept for a shop bundle (TGun.Bundle), the daily rewards (TGun.IsDailyPrize), Plus members (TGun.IsPlus) or
-	-- the free rewards (TGun.IsFreeReward) is never sold for Gems, nor is a disabled one.
+	-- A gun kept for a shop bundle (TGun.Bundle), the daily rewards (TGun.IsDailyPrize), Plus members (TGun.IsPlus),
+	-- the free rewards (TGun.IsFreeReward) or the black market alone (TGun.IsBlackMarket) is never sold for Gems, nor
+	-- is a disabled one.
 	local hasBought = gun ~= nil
 		and gun.Enabled
 		and gun.Bundle == nil
 		and not gun.IsDailyPrize
 		and not gun.IsPlus
 		and not gun.IsFreeReward
+		and not gun.IsBlackMarket
 		and DatabaseService.Update(player, function(profile)
 			if LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
 			if profile.Gems < gun.Price then return false end

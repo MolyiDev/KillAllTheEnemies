@@ -1,3 +1,5 @@
+import "../Types/Vec.blink"
+
 -- The rounds (Game/Server/Services/RoundService). Fired to everybody unless said otherwise.
 
 -- Preparation before a round opened. (round, seconds)
@@ -69,4 +71,22 @@ event RestOwed {
 	type: Reliable,
 	call: SingleAsync,
 	data: boolean
+}
+
+-- The run's pacing round this player moved (RoundService's director): 0 the build-up, 1 its peak, 2 the rest after it.
+-- The music's tension follows it. To that player only.
+event Pace {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- A surge: bodies climb out of the floor together round a player in `seconds`, the floor rumbling until then. (the
+-- player's feet, seconds)
+event Surge {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32)
 }

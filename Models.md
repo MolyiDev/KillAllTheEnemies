@@ -5820,7 +5820,8 @@ python3 Assets/models/Events/Crusher/put_crusher.py               # ReplicatedSt
 - Every part wears the colour map Pixelated and its glow twin, unlit; the cells' and lamps' appearance `Color` their
   off tone (`crusher_views.py`'s `CELL_OFF`, `LAMP_OFF`), the plate's `EmissiveTint` its heat. `crusherPieces`
   drives each as `crusher_views.py`'s `STATES` judged them (VFX.md 93). The press casts shadows, no light does.
-- 1,138 triangles in 13 MeshParts; model 103373291084491, colour 75645056398167, glow 119426870660394 (at 8 a stud,
+- 1,138 triangles in 13 MeshParts (the ids in use since 2026-12-15, at 22 a stud, are in section 90). Before: model
+  103373291084491, colour 75645056398167, glow 119426870660394 (at 8 a stud,
   section 90; the 11 a stud upload's ids are under `px11`: model 113810680178882, colour 95735833622991, glow
   72347446858530) (`crusher_ids.json`). A changed mesh needs `model` out of it (and the upload files deleted); a changed
   map, `color` and `emissive`.
@@ -6321,6 +6322,30 @@ TOTEM_PX=11 python3 <generator>.py     # an event model at the pixel it was firs
   (the old ids kept under `px11` in the model's ids file), and the model's builder and `put_*.py` as before.
 - **Before any of it, the old state is copied aside**: `Assets/` is not in git. `Assets/models/_before_px8/` holds
   every one of these folders as it was at 11 (read-only), and each model's `preview/px11/` its old pictures.
+
+### Painting a model again finer (the Crusher 11 to 22, the Boulder Run's boulder 11 to 15, 2026-12-15)
+
+The game draws both bigger since 2026-12-14 (the Crusher 2.75 times its file, the boulder 1.29 to 2.44), so their pixels
+were 4 a stud and 4.5. Uploaded and in the Game place (Crusher: model 79725239028198, colour 78743258701428, glow
+125009899887014, the ones before under `px11` in its ids file; boulder: model 84638069201699, colour 122188622648339,
+glow 70615946369145, the ones before under `at11`), `boulderRunPieces`' `PIXELS` 11 to 15 with it. Not playtested. With
+Studio's viewport drawing nothing, the upload was proved by data: the images' pixels read back through
+`CreateEditableImageAsync` against the files, the pixels a stud from the meshes' UVs (`CreateEditableMeshAsync`).
+`ContentProvider:PreloadAsync` on bare ids says Failure for every asset, good ones too: hand it the instances.
+The files as they were: `Assets/models/_before_px22/`; before and
+after: each `preview/before_after.png`.
+
+- **Going finer is not `S()` alone.** "A line of one or two pixels stays one or two" is the rule for a coarser pixel;
+  at twice the pixels it left hairs for edges, specks for bolts, three slits squashed into one and seams of two
+  widths. **A mark keeps its size in the world and the pixels it gains go into its shape** (`crusher.py`'s `L(n)`): an
+  edge is two tones, the outer the stronger; a bolt a dome of 5 x 5 with its shadow; a slit a slot with a lit lip; a
+  polished bar a glint that fades. Nothing is added that was not there, but a line or two on a face left blank by the
+  size (the belt's channel, a tile's sunk line, a hoop round a bell).
+- **Rows are counted by the face, not down each column** (`top`, `foot`): on a wall with slanted ends a column's first
+  pixel is on the slant, and drew a row of dots down it. A stone's rim is measured from its skin's own sides (`rim`).
+- **The kit's `shade` reaches a pixel**: finer, its crease and shadow are scaled too (`shade` in `crusher.py`).
+- All of it is behind `FINE` / `BIG`, so the old pixels still paint the old maps byte for byte (Crusher 11 and 8,
+  boulder 14 and 11); meshes, bones and triangles are the same. The Crusher's map is 448 x 864, the boulder's 512 x 208.
 
 ### What the repaint taught (four families, 2026-12-11)
 
@@ -7760,3 +7785,233 @@ MUMMY_DESIGN=fossil blender -b --factory-startup --python export.py # fbx/MummyF
   4.85 up and 1.8 ahead, measured through the clips; the rest pose's 5.95 and 1.35 sat above the chest). Not played in
   Studio. The beam is to leave the green stone (2.6 pixels proud of
   the chest at (0, 47.6) pixels in the Torso's own numbers).
+
+## 103. The pod's make hung over the planet with its gun down: four rails on pins that open round a crystal, every light a mesh of its own (the Orbital Cannon's satellite): in Blockbench, round 1, not uploaded (2026-12-14)
+
+What fires the Human's ultimate, for the tutorial's last scene (PlanTutorial.md, the Orbital Cannon as a scene: the
+stand-in is `Assets/cinematics/intro/src/Shots/Cannon.luau`'s `buildSatellite`) and the Human class's picture.
+`Assets/models/Abilities/Satellite/satellite.py` and `satellite_views.py`, on the pod's kit (`pod.py`, imported as the
+Hot Potato does, whose file this one's checks are copied from; sections 81, 89, 100).
+
+```sh
+cd Assets/models/Abilities/Satellite
+python3 satellite.py            # Satellite.bbmodel, tex/ (the colour map and its glow map), rig.json; exits 1 on any
+                                # of the kit's checks, a piece not joined to the rest, a block with a face twice
+python3 satellite.py preview    # the same, and preview/*.png; `preview hero states` writes only those
+python3 satellite.py joins buried
+```
+
+- **One make with the pods** (the squad's own machine): their `hull`, `navy`, `gold`, `steel` and `cyan`, a fin up
+  each corner, the gold band, hazard bumpers, roof vents, the collar, the aerial's gold point. What is its own is
+  the ray's red (`ray`, tone 3 the beam's, `orbitalFx`) and the panels' blue.
+- **It hangs with its gun DOWN**, the beam leaving the origin along -y (the rails' points, shut, are y = 0): the kit
+  paints by a light from above and rows that run level, and so it stands as its ability's picture has it. The scene
+  turns the whole model.
+- **What it is**, the gun up: four rails (a bone each: a blade on a pin between two lugs on the breech's corner,
+  swept in under the breech to hang beside the barrel, a gold claw, five cells of the ray down its outer face and a
+  conduit down its inner one); the chamber, the wound barrel, the muzzle's flare; the focus ring (a bone, riding the
+  barrel) and the lens (a bone: a long cut crystal, point down, sliding out of the muzzle); the breech in hazard; the
+  sink (three steel discs on a neck, between the fins' feet, which are the struts that carry the bus); the bus (a
+  white wall each way, the sight on its front, a hatch on its back, a hub each side, four cells of cyan up each fin);
+  a wing each side (a bone each: a rod, a yoke, three panels); the dish (a bone).
+- **1,552 triangles (1,576 before its survey), 10 bones, 73 meshes, one 128 x 352 map** at 8 a stud (measured: `tools/pixel_density.py`, 8.0).
+  29.5 studs over its wings, 22.3 tall, 6.9 deep. `Root`, `Rail1` to `Rail4`, `Ring`, `Lens`, `WingR`, `WingL`,
+  `Dish`; what each moves by is `rig.json`'s `moves` and `poses` (`Rest`, `Charge`, `Fire`: the rails swing out 17
+  degrees, the ring rides 1.9 down the barrel and turns, the lens slides 0.9 and turns, a wing turns about its rod).
+- **What glows is its own mesh** (section 76): `Charge 1` to `5` (level k is on all four rails, 1 by the breech),
+  `Lens`, `Barrel` (its windings), `Ring`, `Sink` (the discs' rims: its heat after the shot), `Eye`, `Power 1` to
+  `4`. A rail's conduit and claw are in the rail's own glow map. `satellite_views.STATES` draws idle, charging,
+  firing and spent.
+- **Two mirrored wings are not each other's twins**: a panel's sunny face and a back are the same picture's size
+  and look the same way out of frames that mirror each other, so the second wing took the first's paint and showed
+  its back to the front. A panel's twin key has which way it looks in the world.
+- **A bar's side is one tone here too** (section 100's rule): a groove two pixels in from a rail's edge was a line
+  in steps wherever the rail tapers, seen in Blockbench and not in the offline pictures. Hazard on a fin's foot was
+  scraps.
+- **A lens of slopes nearly facing the viewer is asked by `nl[2] > 0.99`**, not 0.9: the eye's eight facets took its
+  pupil's paint.
+- **A band's foot is the core's own ring, in the core**: 0.02 wider, its underside was six triangles for a sliver.
+- **In Blockbench** as the tab `Satellite` (73 meshes there as in the file), looked at through an offscreen view from
+  its front, from under the gun, at the breech and from behind and above.
+- **The three lists** (`unseen.py [caller] [faces]`, 7 cameras' places by 120 angles in the three poses, and
+  `satellite.py buried`): nothing drawn is never seen. Seen only as strips, 68 triangles: the band's faces under the
+  fins (30: **a band round a body whose corners are under fins is a bar a side, its ends IN the fins**, the core
+  carried up behind it; 54 triangles to 24), and kept as the outline of a join, the roof's and the collar's corner
+  faces under the fins' ends (16), the pins' sides in the gaps between lug and rail (32: the pin is what holds the
+  rail), the two rods' ends (4): 52 left, the survey run again after the cut. Under half a pixel: the sixteen ends of the light columns, a triangle each, as the pods'
+  are (section 100). **Hipped a pixel they were worse**: the end cells' slopes were cut on a slant and the column's
+  rim came out notched, so they stay upright. The caller: nothing unseen, nothing under half a pixel, its band's top
+  a strip (2).
+- **Not done**: a film of its moves, the model's upload and the game's code (the scene, the Human class's picture).
+
+### Its ability's picture, and the device that calls it (2026-12-14)
+
+- **The Orbital Cannon's picture is the model's own** (`icon.py`, as the Hot Potato's is its): firing, from under it
+  and between two rails so the lens is seen whole, drawn by `bbrender` at 2048 on black and on white (what differs is
+  not the model: its alpha) with a pass of what is alight, laid on the canvas by the heads' `compose.py`
+  (`Assets/ui/rendered/ability_orbital_cannon.png`; the toy it replaced is `preview/icon/before_toy.png`). Uploaded
+  with `build.py --upload` (page `Pictures15`, Image 90033951059596); `Icons.luau` was run through StyLua after, as
+  the build writes its long lines whole.
+- **The caller** (`Assets/models/Abilities/OrbitalCaller/caller.py`, in Blockbench as the tab `OrbitalCaller`, not
+  uploaded): what the commander takes out and presses in the tutorial's last scene. A slab that fills a hand (0.96 x
+  1.5 x 0.4 studs, 2.26 to its aerial's point): a navy case, a white plate with hazard along its foot, a steel guard
+  with a gold line round its face and in it the button (a bone: a red dome, 0.06 in when pressed, still proud of the guard), a cyan lamp
+  over it (the link), the gold band, three grip ribs a side, a clip down its back, the pods' gold point on an
+  aerial. 264 triangles, 2 bones, 9 meshes, a 128 x 48 map at the held things' 20 a stud (measured). `Button` and
+  `Lamp` glow by themselves; `rig.json` has the grip, the button's face and its press.
+- **A second model on a generator's kit runs that generator's own build**: `caller.py` imports `satellite.py`, sets
+  its `rig`, `blocks_of`, `PAINTERS` and sets, and calls its `build`, `paint_model` and `write` (which takes the
+  other model's `rig_of`). The pixel is the kit's `TOTEM_PX`, set in the environment before the first import.
+- **A line round a face is counted in from the face's own edge, a strip up from its own foot** (the user's, round 1:
+  "the left and right don't go up all the way ... it doesn't have the yellow line on the bottom", "the lower warning
+  line doesn't go to the left and right at its fullest"): the guard's hazard was sectors round the picture's middle,
+  whose last row the face only touches, so it was gold on three sides and short on two; the plate's strip left out
+  its edge columns. `pd.EDGE(p)` for the ring, the last two rows the plate fills for the strip.
+- **A button that goes in keeps its back in its guard and its crown out of it**: a plug as deep as its press went
+  through the plate behind the guard, and a crown as proud as its press was gone when pressed.
+
+
+## 104. A form that is a thing carried is ONE model snapped onto its bearer, not a variant of each look: a war standard twice the body's height, its cloth in front of its pole (the mummies' Banner Bearer): in Blockbench, round 2, not uploaded (2026-12-14)
+
+`Assets/models/Enemies/Mummy/banner.py`: PlanEnemies.md's Banner Bearer form (section 4, "Forms"), asked for as "the
+model of the flag that an enemy will have to potentiate closer enemies ... the most satisfying and juicier it can be".
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_FORM=banner MUMMY_ALONE=1 python3 mummy.py [buried]      # THE model: MummyStandard.bbmodel, tex/MummyStandard_color.png
+MUMMY_FORM=banner MUMMY_DESIGN=croc python3 mummy.py [cross]   # the same standard built ON a type, at its mount: its checks
+python3 banner_sheet.py [design]                               # preview/banner_sheet.png
+python3 banner_types.py                                        # every type that bears it: preview/banner_types.png
+```
+
+### What round 1 was sent back for (the user's, with a pillager captain's banner and a commander's flag as references)
+
+1. **"The flag should go for any type of mummy, not only the default ones."** Round 1 built it into the Mummy's five
+   looks. It is now ONE model in its own frame (the origin where its socket holds the pole, y up the pole), and a
+   type names only where that origin is on its back and how far the pole leans (`MOUNTS`). `MUMMY_FORM` builds it on
+   a design to check that mount; `MUMMY_ALONE` builds it with no body, which is the model the game is to place.
+2. **"It doesn't feel like the flag is intimidating ... like a leader flag, it's just like a normal flag, it looks
+   goofy even."** Round 1 was a cloth 12 by 18 pixels in a pastel teal with two chevrons, a lozenge on top and bows.
+   What the two references have and it had not: SIZE (the cloth as tall as the body under it, the whole thing twice
+   the body's height), a DARK ground, a FACE or a weapon on it, and wear. Now: a black pall 18 by 30 with three torn
+   ends to 39, a gold brow drawn down over two burning eyes whose fire runs down (the tomb's own face, in the
+   family's fire), a spear's blade on top, 70 pixels from socket to point (8.8 studs on a 5.1 stud body).
+3. **"Make a model variant of each enemy with the flag or snap the flag onto them?"** Snapped on: one model a family
+   where variants were one a look (11 for the mummies), and a model of its own can have cloth bones and a wave, and
+   fall when its bearer dies. To write in the game: placed at the bearer's Torso bone each frame, outside the rig's
+   model. The standalone file still carries the body's seven bones with everything on `Torso`: its own rig (a root
+   and cloth bones) comes with its clips.
+
+### What it is
+
+- `Standard`: an ebony pole 2 pixels square, a gold socket (a bracket 5.75 deep, a row of enamel round it, its front
+  in the bearer's back), a gold head, a gold bar 22 long half a pixel into the pole's front, its ends in its lashings, a flat leaf blade 11
+  tall.
+- `Banner`: one slab clamped in the bar and hanging IN FRONT of the pole, parallel to it, and three torn ends (9, 4
+  and 6.5 long). The face is on its front only; its back is the ground and the gold edges, the pole down its middle.
+- `Banner Ties`: a linen lashing at each end of the bar, each one's end hanging (the lashing's front layer carried on, torn across in one slant), 13 and 8 long.
+- **Where the cloth goes against a pole that leans** (three tries): behind it, the pole runs down the middle of the
+  face from the front, where the player stands; beside it, the face is whole and the standard is lopsided and small;
+  in front of it and parallel to it, the pole is hidden from the front and nothing crosses. The lean itself (12
+  degrees) is for what the heads carry behind them: measure every type's head and back before a mount
+  (the pharaoh's headcloth 7.4 behind the head's middle, the queen's crown 9.9, the statue's headcloth down to 25).
+- **The mounts**: the Mummy's looks, the Guard and the Priest over the hips; the queen 16 degrees; the statue a
+  pixel lower; the Embalmer ON its roll of linen; the cat over its tail's root; the crocodile over its scutes; the
+  Falcon over its tail's root. The Colossus and the Fossil Guard take no form. The standard is one size on all of
+  them (an object, not a body: its pixels stay 8 a stud).
+- **152 triangles** alone (`Standard` 62, `Banner` 46, `Banner Ties` 44), of a budget of its own: a bearer is one
+  body in a crowd.
+- **The lean pass** ("make sure it's the most optimized it can be"), section 93's three lists on the model alone
+  (`banner_unseen.py`: the survey's cameras set for a thing 8.8 studs tall, one pose, it is rigid):
+  1. The camera survey: nothing drawn goes unseen, no face is drawn for a strip.
+  2. `buried`: only the two ties' points, 0.7 of a square pixel each.
+  3. Every drawn face by its narrow side: none under half a pixel, and two things drawn for less than they cost.
+     **The bar ended 0.3 of a pixel past its lashings** (4 triangles of end cap for a sliver: its ends are now in
+     them). **A tie's end was torn to a point** as `tail` builds one, and on an end 1.6 wide the point's short facet
+     was 0.95 by 0.7: one slant instead (4 triangles an end).
+  164 to **152**. Weighed and left: the socket's two cut corners (0.85 wide, 8 triangles: every part's upright edges
+  are cut, and they show); the cut between the cloth and its torn ends (4 triangles of side wall: it is where the
+  ends hinge when the cloth gets bones); the socket's front, which is in the bearer's back in the game and open to
+  the air in the file (it stays: only what is wholly inside another part goes); the pole's front behind the cloth
+  (one face from socket to head, seen under the cloth). **Its rig is not lean yet**: the file carries the body's
+  seven bones with everything on one; rigid as it is now it should go up as a plain MeshPart with no bones.
+- **Checked**: alone and on ten designs (the wrapped one, the pharaoh, the queen, the Guard, the Embalmer, the
+  Priest, the cat, the crocodile, the statue, the Falcon) the build's checks pass (the Embalmer's first mount put the
+  pole's side in the plane of its strap: flicker; raised half a pixel). `cross` on the queen, the statue, the
+  Embalmer and the Priest: all in the Spawn, the deepest the queen's crown 0.18 studs in the cloth and the Embalmer's
+  headcloth 0.19 in the pole (the pharaoh's own headcloth is 0.27 in his collar there). `buried`: nothing after the lean pass. 8.0 pixels a stud; the colour map only. Seen offline (`preview/banner_sheet.png`, `banner_types.png`) and in
+  Blockbench from over and under (`preview/blockbench_standard.png`; tabs `MummyStandard` and `MummyBanner`). The camera survey of the model alone: nothing unseen. Not
+  run: the FBX export of the standalone model, `cross` on the other six. Not uploaded, not in the game.
+- **Seen and left**: the eyes read a little as wings at a glance; on a build ON the statue the eyes take that
+  design's orange fire (the standalone model's are the family's turquoise).
+- **Uploaded and in the game** (2026-12-14): `MUMMY_FORM=banner MUMMY_ALONE=1 blender -b --factory-startup --python
+  export_standard.py` writes it as a plain mesh with no bones (rigid) and prints the socket's place from the mesh's
+  middle, `BannerCore.SOCKET_TO_MIDDLE` (0, 4.0875, 0.140625); `upload.py --go MummyStandard` sent it (Model
+  108660767490452, colour map image 139112011101695), and it is a plain MeshPart `ReplicatedStorage.Models.Enemies.
+  MummyStandard` in the Game place (Pixelated, saved as version 1701). The game places it from the bearer's Torso
+  bone (`BannerCore.FromTorso`: `MOUNTS` are from the root on the floor, so the bone's rest height comes off; an enemy
+  rig faces +Z in its own space, so behind it is -Z: the first take put the standard on their chests).
+
+## 105. The station's make worn on a round head: cushions that follow the head, a band in gold cuffs on real hinges, a boom and an aerial on bones (the commander's headset): in Blockbench, round 3, not uploaded (2026-12-14)
+
+What the commander wears at the big screen and drops on the dented desk (PlanTutorial.md section 2; the stand-in is
+`Assets/cinematics/intro/src/Hero.luau`'s `Headset` parts). `Assets/models/Equipment/CommanderHeadset/headset.py`, on
+the satellite's file as its kit, as the caller is (section 103).
+
+```sh
+cd Assets/models/Equipment/CommanderHeadset
+python3 headset.py            # CommanderHeadset.bbmodel, CommanderHeadsetOnHead.bbmodel (a stand-in head in it, to
+                              # look at only), tex/, rig.json; exits 1 on any of the kit's checks or a corner in the head
+python3 headset.py preview    # the same, and preview/*.png (worn, alone, the map)
+python3 headset.py joins buried
+python3 unseen.py [faces]     # the survey's three lists, over and under it (it lies on the desk), in the three poses
+```
+
+- **One make with the pods and the caller**: navy drums, white plates, steel fittings, the house gold, the power's
+  cyan. Worn, so 8 pixels a stud (section 22), its origin the Head part's middle, cut round `HEAD` (section 41's
+  numbers); `check_head` prints the nearest corner to the head's round and fails one inside it.
+- **What it is**: a cup on each ear (an eight-sided drum 8 pixels across, a white plate with a gold line round a
+  square well, the link lamp in it); **each cushion is three strips whose inner faces follow the head's round** (a
+  flat pad stands a pixel off the head at its front and back); the band, one mitred bar in five stretches, a navy
+  track down its top, its underside dark, the gold crest on its crown; each end in a gold cuff standing on a steel
+  hinge barrel; the boom on the left cup (a clamp round the drum's front, an arm out of its middle, the
+  mic's capsule and its lamp); the aerial on the right cup's upper back face (a collar sunk in the slope, a mast
+  upright up the collar's middle, its head in the pods' gold point).
+- **What the user sent back (round 1)**: "'Boom' doesn't seem connected to 'Boom Hub' nor 'Mic'. 'Socket' should be
+  centered with 'Aerial' ... The crystal of aerial doesn't seem connected to it." The arm was as thick as its hub
+  and ended a pixel into the mic; its last leg ran along the hint `rings_along` was given, so its section came out
+  turned cornerwise; the socket was square to a slanted face and the mast upright beside its middle; the point's
+  tip was thinner than the mast's head, which stood out of it. Now:
+  - **`check_held`: every end is IN its seat, every corner by 0.03 studs** (13 asked: the arm's two ends, the
+    mast's foot, its way up through the bracket and its head, the band's ends, the hinges' feet and heads, the
+    crest, the mic's lamp). `joins` passed all of round 1: a piece a fifth of a pixel into another is "joined" and
+    reads as loose.
+  - **A seat is bigger than what stands in it, and what stands in it leaves through its middle**: the clamp is
+    wider than the drum and the arm leaves its front's middle; the bracket's middle is the mast's line.
+  - **An arm's legs run along the axes and each bend is cut at 45 degrees**, so its section stays square to the
+    world on every leg; **`rings_along`'s hint is never a leg's own direction**.
+  - **A point holds its mast**: the mast's head is under the gem's girdle where the gem is wider than it, the gem
+    square to the mast.
+- **What the user sent back (round 2)**: "I liked more the antenna on the diagonal part of the headset like it was
+  before, you just needed to fix the centering of the socket." I had moved it to the back flat to centre it.
+  **A fault in how two pieces meet is fixed where they meet, never by moving the thing**: the collar is now the
+  mast's own (upright, one middle line for both) and stands sunk in the slope.
+- **The three lists, round 3** (460 triangles to 424): nothing unseen, nothing under half a pixel. The lamps are a
+  square sloping in to its crown (a wall under the slope was a third of a pixel: 18 triangles to 10 each); the
+  hinge is one six-sided barrel, half in the cup and half in the cuff (a box with a pin through it was 28, most of
+  it under the cuff: 12 now, each); the mic is eight-sided along the arm (its eight corner cuts were a fifth of a
+  pixel: 44 to 28); the clamp's bevel and the arm's bends were grown until no face of them is under half a pixel.
+  Seen only as strips and kept, 10 triangles: the left drum's back round its cushion (it is what shows when the
+  headset is off) and one end of the left hinge's barrel in the gap under its cuff.
+- **424 triangles, 3 bones (`Root`, `Boom`, `Aerial`), 21 meshes, a 128 x 16 map at 8 a stud (measured).** 2.1 studs over its cups, 2.0
+  from a cup's foot to the aerial's point. `Link L`, `Link R` and `Mic Lamp` glow by themselves (the scene turns
+  them red and out with SIGNAL LOST); `rig.json` has the lamps' places, the boom's swing (70 degrees up about x) and
+  the desk's foot.
+- **At 8 a stud a lamp two pixels across is a square with its crown cut in**: as an eight-sided dome it was 44
+  triangles of faces under half a pixel. The pin is four-sided, the hub one ring.
+- **Every piece painted in its own light** (`BRIGHT` is every kind): a crease or a cast shadow at this size is a
+  whole plate a tone down.
+- **In Blockbench** as the tabs `CommanderHeadset` and `CommanderHeadsetOnHead`, looked at through an offscreen view
+  from its front, from under it and from behind and above.
+- **Not done**: the paint slots (it is a scene's prop, not a cosmetic), the upload, the
+  scene's code (the headset off, the drop on the desk), a film of the boom and the aerial's whip.

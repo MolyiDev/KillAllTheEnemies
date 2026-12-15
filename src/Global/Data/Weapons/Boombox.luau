@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Legendary",
 	Tier = 2,
 	Price = 4200,
+	IsBlackMarket = true,
 	Kinds = { "Sound" },
 	-- Every shot is one beat (BoomboxCore): a ring out to SplashRadius round the holder's feet, each body it passes taking
 	-- Damage and slowed a moment; every 4th the bass drop, wider and harder, shoving what it leaves standing out by

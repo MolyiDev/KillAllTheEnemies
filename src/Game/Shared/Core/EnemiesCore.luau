@@ -34,6 +34,10 @@ EnemiesCore.ATTACK_CLIP_IMPACT = 0.6
 -- is within this cosine of the way it faces: 60 degrees either side, the lid's width held out ahead.
 EnemiesCore.FRONT_GUARD_COS = 0.5
 
+-- How long a body takes to go under the floor when it is taken round the crowd to climb out again elsewhere
+-- (TEnemy.BurrowSeconds unset): the server holds it this long, the client sinks it in this long.
+EnemiesCore.BURROW_SECONDS = 1.2
+
 -- The Nuke All blast: it rolls out from where it was set off at this many studs a second, killing what it reaches, and
 -- after this long everything still alive goes with it. The server kills by them and the client draws its front by them.
 EnemiesCore.NUKE_SPEED = 110

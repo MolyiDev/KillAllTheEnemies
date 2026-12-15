@@ -27481,6 +27481,243 @@
           </Properties>
         </Item>
       </Item>
+      <Item class="Folder" referent="3080">
+        <Properties>
+          <string name="Name">DropPodBrake</string>
+        </Properties>
+        <Item class="Sound" referent="3081">
+          <Properties>
+            <string name="Name">Events_DropPodBrake_1</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">150</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.066</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3082">
+          <Properties>
+            <string name="Name">Events_DropPodBrake_2</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">150</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.091</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3083">
+        <Properties>
+          <string name="Name">DropPodHum</string>
+        </Properties>
+        <Item class="Sound" referent="3084">
+          <Properties>
+            <string name="Name">Events_DropPodHum_1</string>
+            <bool name="Looped">true</bool>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">45</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.243</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3085">
+          <Properties>
+            <string name="Name">Events_DropPodHum_2</string>
+            <bool name="Looped">true</bool>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">45</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.251</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3086">
+        <Properties>
+          <string name="Name">DropPodChargeUp</string>
+        </Properties>
+        <Item class="Sound" referent="3087">
+          <Properties>
+            <string name="Name">Events_DropPodChargeUp_1</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.859</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3088">
+          <Properties>
+            <string name="Name">Events_DropPodChargeUp_2</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.882</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3089">
+        <Properties>
+          <string name="Name">DropPodLegs</string>
+        </Properties>
+        <Item class="Sound" referent="3090">
+          <Properties>
+            <string name="Name">Events_DropPodLegs_1</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.772</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3091">
+          <Properties>
+            <string name="Name">Events_DropPodLegs_2</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.796</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3092">
+        <Properties>
+          <string name="Name">DropPodPowerOn</string>
+        </Properties>
+        <Item class="Sound" referent="3093">
+          <Properties>
+            <string name="Name">Events_DropPodPowerOn_1</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.323</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3094">
+          <Properties>
+            <string name="Name">Events_DropPodPowerOn_2</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.487</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3095">
+        <Properties>
+          <string name="Name">DropPodVisor</string>
+        </Properties>
+        <Item class="Sound" referent="3096">
+          <Properties>
+            <string name="Name">Events_DropPodVisor_1</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">90</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.996</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3097">
+          <Properties>
+            <string name="Name">Events_DropPodVisor_2</string>
+            <float name="PlaybackSpeed">0.97</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">90</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.996</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3098">
+        <Properties>
+          <string name="Name">DropPodSettle</string>
+        </Properties>
+        <Item class="Sound" referent="3099">
+          <Properties>
+            <string name="Name">Events_DropPodSettle_1</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.658</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3100">
+          <Properties>
+            <string name="Name">Events_DropPodSettle_2</string>
+            <float name="PlaybackSpeed">0.97</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">0.658</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3101">
+        <Properties>
+          <string name="Name">DropPodLever</string>
+        </Properties>
+        <Item class="Sound" referent="3102">
+          <Properties>
+            <string name="Name">Events_DropPodLever_1</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">80</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.08</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3103">
+          <Properties>
+            <string name="Name">Events_DropPodLever_2</string>
+            <float name="PlaybackSpeed">0.97</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">80</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.08</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3104">
+          <Properties>
+            <string name="Name">Events_DropPodLever_3</string>
+            <float name="PlaybackSpeed">1.03</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">80</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">2.08</float>
+          </Properties>
+        </Item>
+      </Item>
+      <Item class="Folder" referent="3105">
+        <Properties>
+          <string name="Name">DropPodRide</string>
+        </Properties>
+        <Item class="Sound" referent="3106">
+          <Properties>
+            <string name="Name">Events_DropPodRide_1</string>
+            <float name="PlaybackSpeed">1</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.047</float>
+          </Properties>
+        </Item>
+        <Item class="Sound" referent="3107">
+          <Properties>
+            <string name="Name">Events_DropPodRide_2</string>
+            <float name="PlaybackSpeed">0.97</float>
+            <float name="xmlRead_MaxDistance_3">500</float>
+            <float name="EmitterSize">100</float>
+            <token name="RollOffMode">0</token>
+            <float name="Volume">1.047</float>
+          </Properties>
+        </Item>
+      </Item>
     </Item>
   </Item>
 </roblox>

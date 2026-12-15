@@ -1,6 +1,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- A falcon-headed servant with a gold wing on each arm (Models.md 98). It flies (Flight), circling over the crowd, and
@@ -48,10 +49,11 @@ local data: TData.TEnemy = {
 		},
 	},
 	HitStunTime = 0.25,
-	RiseSeconds = 1.3,
+	RiseSeconds = 1.6,
 	IntroRound = 9,
 	SpawnWeight = 1.5,
 	GoldDrop = 3,
+	Shard = { Type = EShardsIds.Fast, Chance = 0.04 },
 }
 
 return table.freeze(data)

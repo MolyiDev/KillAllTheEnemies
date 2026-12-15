@@ -1,14 +1,14 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local data: TData.TPotion = {
 	Id = EPotionsIds.KingsFeast,
 	Name = "King's Feast",
 	Enabled = true,
-	Energies = { EEnemiesIds.Slammer, EEnemiesIds.TRex },
-	Description = "The Bone Tyrant's own cup. Kills heal you, fill your pockets and charge your ultimate.",
+	Shards = { EShardsIds.Heavy, EShardsIds.Boss },
+	Description = "A boss's own cup. Kills heal you and fill your pockets, your gun fires faster, your ultimate fills sooner.",
 }
 
 return table.freeze(data)

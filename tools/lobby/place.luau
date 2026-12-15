@@ -19,7 +19,10 @@ local ENUMS = {
 	TonemapperPreset = "TonemapperPreset",
 	MeshType = "MeshType",
 	SizingMode = "SurfaceGuiSizingMode",
+	ResampleMode = "ResamplerMode",
 }
+-- Content properties (a SurfaceAppearance's maps): written from a URI.
+local CONTENTS = { ColorMapContent = true, EmissiveMaskContent = true }
 local COLORS = {
 	Color = true,
 	Color3 = true,
@@ -67,7 +70,10 @@ for index, entry in data.list do
 	for key, value in entry do
 		if SKIP[key] then continue end
 		pcall(function()
-			if COLORS[key] then
+			if CONTENTS[key] then
+				any[key] = (roblox :: any).Content.fromUri(localize(value))
+				if key == "ColorMapContent" then any.ColorMap = localize(value) end
+			elseif COLORS[key] then
 				any[key] = Color3.new(value[1], value[2], value[3])
 			elseif ENUMS[key] then
 				any[key] = (Enum :: any)[ENUMS[key]][value]

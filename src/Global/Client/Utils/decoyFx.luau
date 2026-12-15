@@ -13,6 +13,8 @@ local copyCharacter = require(script.Parent.copyCharacter)
 local equipmentPieces = require(script.Parent.equipmentPieces)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EAbilitiesIds = require(ReplicatedStorage.Types.Enums.Data.EAbilitiesIds)
 
 local decoyFx = {}
 
@@ -83,8 +85,9 @@ local Tune = table.freeze({
 		DarkSlit = NumberRange.new(3, 3),
 		Molten = NumberRange.new(5, 7),
 	}),
-	-- The blast under a standing doll's pop (DecoyBlast, on the floor): its rings are drawn as wide as the Decoy's
-	-- BlastRadius in Data/Classes/Human, so what is seen is what is struck.
+	-- The blast under a standing doll's pop (DecoyBlast, on the floor): its rings were made for a BlastRadius of
+	-- BLAST_MADE_FOR, and are grown to the Decoy's own (Data/Abilities/Decoy), so what is seen is what is struck.
+	BLAST_MADE_FOR = 12,
 	BLAST_PILLAR = NumberRange.new(10, 14),
 	BLAST_PIXELS = NumberRange.new(18, 23),
 	BLAST_SHADES = NumberRange.new(8, 11),
@@ -153,6 +156,19 @@ local hasWarned = false
 local decoys: { [number]: TDecoy } = {}
 local folder: Folder? = nil
 
+-- Every particle of `layers` grown `factor` times, in size and in how far it flies: one copy, grown once.
+local function grow(layers: TLayers, factor: number)
+	if factor == 1 then return end
+	for _, emitter in layers.Emitters do
+		local points = {}
+		for _, point in emitter.Size.Keypoints do
+			points[#points + 1] = NumberSequenceKeypoint.new(point.Time, point.Value * factor, point.Envelope * factor)
+		end
+		emitter.Size = NumberSequence.new(points)
+		emitter.Speed = NumberRange.new(emitter.Speed.Min * factor, emitter.Speed.Max * factor)
+	end
+end
+
 -- The kit's templates; nil (said once) while they are not in the place, when the doll stands and goes with no burst.
 -- A miss is asked again, so templates that reach the client late are still found.
 local function kitOf(): TKit?
@@ -180,13 +196,16 @@ local function kitOf(): TKit?
 		end
 	end
 
+	local blast = layersOf(templates:FindFirstChild("DecoyBlast"))
+	local decoy = DataCore.Abilities.ById[EAbilitiesIds.Decoy]
+	if blast and decoy and decoy.BlastRadius then grow(blast, decoy.BlastRadius / Tune.BLAST_MADE_FOR) end
 	local found = {
 		Bricks = bricks,
 		Land = land,
 		Ping = ping,
 		Squeak = squeak,
 		Pop = pop,
-		Blast = layersOf(templates:FindFirstChild("DecoyBlast")),
+		Blast = blast,
 	}
 	kit = found
 	return found

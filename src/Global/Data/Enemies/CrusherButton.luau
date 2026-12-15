@@ -25,8 +25,8 @@ local data: TData.TEnemy = {
 	},
 	CollisionSize = Vector3.new(0.2, 0.2, 0.2),
 	AimPieces = {
-		-- crusherTune's BUTTON_* (32.5, 4 and 2.8 in its file) drawn at its SCALE, 11 / 8.
-		{ Ahead = 0, Bottom = 44.6875, Height = 5.5, Radius = 3.85 },
+		-- crusherTune's BUTTON_* (32.5, 4 and 2.8 in its file) drawn at its SCALE, 11 / 4.
+		{ Ahead = 0, Bottom = 89.375, Height = 11, Radius = 7.7 },
 	},
 	Mass = 100000,
 	-- Never worn down: each blow that slams the press gives it all back.

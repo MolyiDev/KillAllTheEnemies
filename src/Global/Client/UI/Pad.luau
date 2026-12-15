@@ -1,11 +1,12 @@
 --!nonstrict
 -- Whether the player is on a gamepad, as vide sources any UI piece can read (a key shown as the pad's button, a hint
 -- only a pad needs, a glyph that dips while its button is held), and the pad's brand its glyphs are drawn in. Read off
--- the engine's own state, so the copy a view requires through StarterPlayer and the one a controller requires through
--- PlayerScripts agree.
+-- padInUse and the engine's own state, so the copy a view requires through StarterPlayer and the one a controller
+-- requires through PlayerScripts agree.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
+local padInUse = require(ReplicatedStorage.GlobalShared.Utils.padInUse)
 
 local source = vide.source
 
@@ -13,15 +14,11 @@ local Pad = {}
 
 local STICK_DEADZONE = 0.2
 
-local function isGamepad(): boolean
-	return UserInputService.PreferredInput == Enum.PreferredInput.Gamepad
-end
-
 local function isPadInput(input: InputObject): boolean
 	return string.sub(input.UserInputType.Name, 1, 7) == "Gamepad"
 end
 
-Pad.IsActive = source(isGamepad())
+Pad.IsActive = source(padInUse.Get())
 -- Whether the player is on a touch screen, where a keyboard's keys mean nothing: a key badge is not drawn.
 Pad.IsTouch = source(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 -- What the pad calls its A button: a pad answers the Xbox labels until one of its buttons is pressed, and a DualSense
@@ -45,7 +42,7 @@ end
 -- The right stick's tilt (x right, y up, each -1 to 1), zero inside its dead zone or off a pad: what a screen turns
 -- what it shows with (the guns' and the avatar's turntables). Read when wanted, not a source.
 function Pad.RightStick(): Vector2
-	if not isGamepad() then return Vector2.zero end
+	if not padInUse.Get() then return Vector2.zero end
 	for _, gamepad in UserInputService:GetConnectedGamepads() do
 		for _, input in UserInputService:GetGamepadState(gamepad) do
 			if input.KeyCode ~= Enum.KeyCode.Thumbstick2 then continue end
@@ -57,8 +54,11 @@ function Pad.RightStick(): Vector2
 	return Vector2.zero
 end
 
+padInUse.OnChanged:Connect(function(isInUse: boolean)
+	Pad.IsActive(isInUse)
+end)
+
 UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(function()
-	Pad.IsActive(isGamepad())
 	Pad.IsTouch(UserInputService.PreferredInput == Enum.PreferredInput.Touch)
 end)
 

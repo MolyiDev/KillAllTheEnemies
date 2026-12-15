@@ -13,11 +13,12 @@ local data: TData.TAbility = {
 	CostStep = 8,
 	Cooldown = 6,
 	Range = 70,
-	Radius = 7,
+	-- Its area 1.3 times what it was since the crowd stands spaced (2026-12-14), so it takes as many.
+	Radius = 9.1,
 	Duration = 0,
 	Heal = 35,
 	Damage = 40,
-	BlastRadius = 8,
+	BlastRadius = 10.4,
 	EmpoweredCooldown = 0.4,
 	Levels = {
 		{ { Stat = "Heal", Label = "HEALING", Value = 45 } },
@@ -30,7 +31,7 @@ local data: TData.TAbility = {
 		{
 			{ Stat = "Heal", Label = "HEALING", Value = 70 },
 			{ Stat = "Damage", Label = "SPLASH DAMAGE", Value = 72 },
-			{ Stat = "BlastRadius", Label = "SPLASH SIZE", Value = 10 },
+			{ Stat = "BlastRadius", Label = "SPLASH SIZE", Value = 13 },
 		},
 	},
 }

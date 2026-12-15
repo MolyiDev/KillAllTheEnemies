@@ -182,6 +182,8 @@ end
 -- stepped again.
 function Ragdoll.Step(body: TBody, dt: number, gravity: number): boolean
 	if body.isSettled then return true end
+	-- A frame can report no time at all, and the speeds below are worked out by dividing by it.
+	if dt <= 0 then return false end
 	body.elapsed += dt
 
 	local rig = body.rig

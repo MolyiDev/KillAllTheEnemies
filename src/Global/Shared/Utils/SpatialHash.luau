@@ -10,7 +10,24 @@ export type Buckets = { [number]: Bucket }
 
 export type RecordPoint = { x: number, y: number, z: number, shape: number }
 export type RecordCircle = { x: number, y: number, z: number, radius: number, shape: number }
-export type RecordAABB = { x: number, y: number, z: number, halfx: number, halfy: number, halfz: number, shape: number }
+export type RecordAABB = {
+	x: number,
+	y: number,
+	z: number,
+	halfx: number,
+	halfy: number,
+	halfz: number,
+	shape: number,
+	-- A crowd body's TEnemy.Mass, whether it walks at all, its last step's flat velocity and whether it is in the queue
+	-- round a target, written by enemiesUpdate as it steps it, for its neighbours' pushes. nil until then.
+	mass: number?,
+	isStill: boolean?,
+	vx: number?,
+	vz: number?,
+	isQueued: boolean?,
+	-- How far a queued body stood between it and its target on its last step (0 to 1): it goes round the crowd.
+	blocked: number?,
+}
 
 export type Records = { [EntityId]: RecordPoint | RecordCircle | RecordAABB }
 export type RecordInfo = { hash: number, index: number, coarseHash: number, coarseIndex: number }

@@ -134,6 +134,13 @@ local EOutcome = table.freeze({
 	Gone = 2,
 })
 
+-- Game seconds its end's show plays once it is over, for Settles (burst, its stones down and its riches flown into the
+-- players). Gone: none.
+local SETTLE_SECONDS: { [number]: number } = table.freeze({
+	[EOutcome.Burst] = 3,
+	[EOutcome.Crumbled] = 2,
+})
+
 type TPhase = "Rising" | "Rolling" | "Cracking"
 
 type TBoulder = {
@@ -176,6 +183,8 @@ type TBoulder = {
 }
 
 local active: TBoulder? = nil
+-- The game clock its last end's show plays to (Settles), 0 for none.
+local settlesAt = 0
 local random = Random.new()
 local reusableBodies: { any } = {}
 local reusableSquash: { any } = {}
@@ -192,6 +201,10 @@ local probeFrom = vector.zero
 
 function Boulder.Running(): number?
 	return if active then EEventsIds.BoulderRun else nil
+end
+
+function Boulder.Settles(): number
+	return settlesAt
 end
 
 -- Its radius now: grown a step every KILLS_PER_STEP it flattened.
@@ -446,6 +459,7 @@ end
 -- Ends it now, as `outcome` says: burst, it pays every player their part of its pot first.
 local function finish(boulder: TBoulder, outcome: number)
 	active = nil
+	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[outcome] or 0)
 	table.clear(reusableTakers)
 	table.clear(reusableGold)
 	table.clear(reusableGems)
@@ -489,6 +503,7 @@ end
 function Boulder.Stop()
 	local boulder = active
 	if boulder then finish(boulder, EOutcome.Gone) end
+	settlesAt = 0
 end
 
 -- ============================== Rolling

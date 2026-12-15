@@ -12,6 +12,7 @@ local data: TData.TGun = {
 	Rarity = "Legendary",
 	Tier = 4,
 	Price = 21000,
+	IsBlackMarket = true,
 	Kinds = { "Beam" },
 	-- Balance.md section 3 (2026-12-02): 6.48 between the Rocket Launcher's 6.42 and the Eye Book's 6.60, 594 a second
 	-- into a boss. A tick every 0.1 s down the whole line, each body behind the first taking 40% of the one before:

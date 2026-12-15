@@ -280,7 +280,7 @@ end
 -- Each of `bodies` shoved `studs` (or, past `radius`, `studs` past it) away from `at` and tossed `up`.
 local function throwOut(bodies: { any }, at: vector, radius: number, studs: number, up: number)
 	if #bodies == 0 then return end
-	EnemyMovementService.Toss(bodies, up)
+	EnemyMovementService.Throw(bodies, up)
 	for _, enemyEntity in bodies do
 		local position = EnemyWorld:get(enemyEntity, Components.Position)
 		if not position then continue end
@@ -289,7 +289,7 @@ local function throwOut(bodies: { any }, at: vector, radius: number, studs: numb
 		local distance = vector.magnitude(flat)
 		reusableOne[1] = enemyEntity
 		local direction = if distance > 1e-3 then flat else vector.create(1, 0, 0)
-		EnemyMovementService.Push(reusableOne, direction, if radius > 0 then radius - distance + studs else studs)
+		EnemyMovementService.Push(reusableOne, direction, if radius > 0 then radius - distance + studs else studs, true)
 	end
 end
 
