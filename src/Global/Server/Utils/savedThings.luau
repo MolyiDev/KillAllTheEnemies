@@ -32,11 +32,19 @@ function savedThings.Named(ids: any, collection: any, word: string): { any }
 	return found
 end
 
--- Owns `word`'s guns at the top level.
-function savedThings.GiveGuns(profile: TProfile.TProfile, word: string): number
+function savedThings.GunsNamed(word: string): { TData.TGun }
+	return savedThings.Named(EWeaponsIds, DataCore.Weapons, word)
+end
+
+function savedThings.ClassesNamed(word: string): { TData.TClass }
+	return savedThings.Named(EClassesIds, DataCore.Classes, word)
+end
+
+-- Owns `guns` at the top level.
+function savedThings.GiveGuns(profile: TProfile.TProfile, guns: { TData.TGun }): number
 	local owned = profile.Loadout.Owned
 	local given = 0
-	for _, gun: TData.TGun in savedThings.Named(EWeaponsIds, DataCore.Weapons, word) do
+	for _, gun in guns do
 		if owned[gun.Name] == LoadoutCore.MAX_LEVEL then continue end
 		owned[gun.Name] = LoadoutCore.MAX_LEVEL
 		given += 1
@@ -46,10 +54,10 @@ function savedThings.GiveGuns(profile: TProfile.TProfile, word: string): number
 end
 
 -- A starter is everybody's: it only loses its levels. Out of the tier it was picked for, and off the back.
-function savedThings.TakeGuns(profile: TProfile.TProfile, word: string): number
+function savedThings.TakeGuns(profile: TProfile.TProfile, guns: { TData.TGun }): number
 	local loadout = profile.Loadout
 	local taken = 0
-	for _, gun: TData.TGun in savedThings.Named(EWeaponsIds, DataCore.Weapons, word) do
+	for _, gun in guns do
 		if not loadout.Owned[gun.Name] then continue end
 		loadout.Owned[gun.Name] = nil
 		taken += 1
@@ -62,11 +70,11 @@ function savedThings.TakeGuns(profile: TProfile.TProfile, word: string): number
 	return taken
 end
 
--- Owns `word`'s classes with every ability at the top level.
-function savedThings.GiveClasses(profile: TProfile.TProfile, word: string): number
+-- Owns `classes` with every ability at the top level.
+function savedThings.GiveClasses(profile: TProfile.TProfile, classes: { TData.TClass }): number
 	local levels = profile.AbilityLevels or {}
 	local given = 0
-	for _, class: TData.TClass in savedThings.Named(EClassesIds, DataCore.Classes, word) do
+	for _, class in classes do
 		local isChanged = false
 		if not table.find(profile.OwnedClasses, class.Id) then
 			table.insert(profile.OwnedClasses, class.Id)
@@ -88,10 +96,10 @@ function savedThings.GiveClasses(profile: TProfile.TProfile, word: string): numb
 end
 
 -- With its abilities' levels; the Human is everybody's, and whoever played a class taken is the Human again.
-function savedThings.TakeClasses(profile: TProfile.TProfile, word: string): number
+function savedThings.TakeClasses(profile: TProfile.TProfile, classes: { TData.TClass }): number
 	local levels = profile.AbilityLevels or {}
 	local taken = 0
-	for _, class: TData.TClass in savedThings.Named(EClassesIds, DataCore.Classes, word) do
+	for _, class in classes do
 		local at = table.find(profile.OwnedClasses, class.Id)
 		if not at or class.Id == EClassesIds.Human then continue end
 		table.remove(profile.OwnedClasses, at)

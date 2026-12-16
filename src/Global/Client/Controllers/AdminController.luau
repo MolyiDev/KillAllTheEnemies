@@ -431,6 +431,7 @@ actions = {
 			state.JumpTo(section)
 			actions.PickTab(index)
 			state.JumpTo("")
+			return
 		end
 	end,
 	SetAmount = setAmount,
@@ -755,11 +756,18 @@ ServerNetworkAdmin.Holdings.On(function(userId: number, list: { { Key: string, C
 	-- Somebody else has been picked since.
 	local looked = Parts.Looked(state)
 	if not looked or looked.UserId ~= userId then return end
+	local before = state.Held() or {}
 	local held = {}
+	local isSame = true
 	for _, entry in list do
 		held[entry.Key] = entry.Count
+		if before[entry.Key] ~= entry.Count then isSame = false end
 	end
-	state.Held(held)
+	for key in before do
+		if held[key] == nil then isSame = false end
+	end
+	-- Asked again every few seconds: every card reads it, so it is written only when something changed.
+	if not isSame then state.Held(held) end
 end)
 
 return Ignis.Register(AdminController)

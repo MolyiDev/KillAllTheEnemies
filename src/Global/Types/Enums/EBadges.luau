@@ -32,4 +32,10 @@ return table.freeze({
 	Shapeshifter = 0,
 	HellAndBack = 0,
 	Apocalypse = 0,
+	NotAScratch = 0,
+	LoneWolf = 0,
+	Flawless = 0,
+	KingOfHell = 0,
+	Impossible = 0,
+	HundredPercent = 0,
 })

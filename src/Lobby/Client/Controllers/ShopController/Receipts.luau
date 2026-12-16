@@ -9,11 +9,13 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local Parts = require(script.Parent.Parts)
 local EquipmentParts = require(script.Parent.Parent.EquipmentController.Parts)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 
 local Palette = Theme.Palette
 local GEM = Color3.fromRGB(89, 191, 255)
@@ -352,6 +354,74 @@ function Receipts.Invite(name: string, gems: number, friends: number, most: numb
 				Picture = EIcons.AddFriend,
 			},
 		},
+	}
+end
+
+-- A purchase that could not be given (Shop.Undelivered), by its product: its name as the screen that sold it says it,
+-- and its picture.
+local UNDELIVERED: { [number]: { Name: string, Picture: string } } = table.freeze({
+	[EProducts.Revive] = { Name = "REVIVE", Picture = EIcons.Revive },
+	[EProducts.QuickRevive] = { Name = "REVIVE", Picture = EIcons.Revive },
+	[EProducts.ChargeUltimate] = { Name = "CHARGE NOW", Picture = EIcons.UltimateBurst },
+	[EProducts.DoubleGemsSmall] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsMedium] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsLarge] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
+	[EProducts.RunWeapon] = { Name = "OP WEAPON", Picture = EIcons.Rifle },
+	[EProducts.GoldPackSmall] = { Name = "$1,000", Picture = EIcons.GoldSack },
+	[EProducts.GoldPackLarge] = { Name = "$99,999", Picture = EIcons.GoldSack },
+	[EProducts.HealAll] = { Name = "HEAL ALL", Picture = EIcons.Potion },
+	[EProducts.NukeAll] = { Name = "NUKE ALL", Picture = EIcons.Bomb },
+	[EProducts.OutfitSlot] = { Name = "OUTFIT SLOT", Picture = EIcons.Hanger },
+})
+
+-- The most purchases one card tells of: five lines with the one that says why, the tallest a receipt gets.
+Receipts.MAX_UNDELIVERED = 4
+
+-- The receipt for purchases that could not be given and paid Gems in their place, all on one card: what a crash cost
+-- is told once, and their Gems land together. Nil with none this client knows.
+function Receipts.Undelivered(purchases: { Types.TUndelivered }): Types.TReceipt?
+	local rows: { Types.TReceiptRow } = {}
+	local robux = 0
+	local isSlot = false
+	local only: { Name: string, Picture: string }? = nil
+	for _, purchase in purchases do
+		local words = UNDELIVERED[purchase.ProductId]
+		if not words then continue end
+		local product = RunProductsCore.ById[purchase.ProductId]
+		robux += if product then product.Robux else EquipmentCore.OUTFIT_SLOT_ROBUX
+		isSlot = isSlot or not product
+		only = words
+		local row = gemsRow(purchase.Gems, true)
+		row.Picture = words.Picture
+		row.Text = `GEMS FOR {words.Name}`
+		table.insert(rows, row)
+	end
+	if not only then return nil end
+
+	local isOne = #rows == 1
+	if isOne then
+		rows[1].Picture = EIcons.Gem
+		rows[1].Text = "GEMS INSTEAD"
+	end
+	local why = if isOne and isSlot
+		then "YOU HAVE EVERY SLOT ALREADY"
+		elseif isSlot then "YOU COULD NOT USE THESE"
+		elseif isOne then "IT DID NOT WORK IN YOUR RUN"
+		else "THEY DID NOT WORK IN YOUR RUN"
+	table.insert(rows, 1, { Text = why, Accent = GEM, Picture = EIcons.Exclamation })
+
+	return {
+		Offer = "",
+		Theme = "Gems",
+		Section = "Gems",
+		Tab = "GEMS FOR YOU!",
+		Name = if isOne then only.Name else `{#rows - 1} THINGS YOU BOUGHT`,
+		Accent = GEM,
+		Picture = if isOne then only.Picture else EIcons.GemChest,
+		Art = "Orbit",
+		ArtAccent = GEM,
+		Rows = rows,
+		Tier = tierOf(robux),
 	}
 end
 

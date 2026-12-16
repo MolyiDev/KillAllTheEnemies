@@ -64,8 +64,8 @@ over a planet being overrun, dropping squads on missions**. The tutorial tells t
   speedrunner races.
 - What helps them comes from the same orbit: upgrade pods, the max gun, the Orbital Cannon. **The squad comes down and
   goes home the same way: in pods, one a player**, with a window and a seat (section 4b), in place of the aircraft. A
-  run's map is picked the way the game picks it today; **a map of the planet to pick drop zones on is for much later**
-  and not part of this plan.
+  run is picked as a mission on a map of the planet (asked for 2026-12-16: PlanMissions.md), which is not part of this
+  plan.
 
 The first map is **a fossil dig in a desert canyon**: Bravo was on guard there, bored, when the meteor fell on it. Red
 rock at dusk (the mockup's tuned orange light), floodlights, scaffolds, cranes, half-dug bones, the meteor's crater and
@@ -168,6 +168,8 @@ slow motion's prompt keeps Ballarc's section 4.4 fallback ladder: bigger at 4 s,
 ## 3b. The rescue: the first map's goal and ending (real runs)
 
 On the dig, every real run carries the same goal: **bring Bravo home**. It is what the map is for, and the run's win.
+
+Since 2026-12-16 this is one of the missions a run can be (PlanMissions.md section 2): the pods come once it is done.
 
 - **Four troopers**, each holed up in a place of their own across the map: the crane's cab, a trailer turned over in
   the camp, a ledge in the bone pit, their own pod half buried, the drill rig (four of these five, picked each run). The tutorial's
@@ -331,8 +333,8 @@ Each phase is checked on touch, pad and keyboard, and reported as linted, played
 
 Decided: what is happening (the meteor on the dig, its crystals waking the dead; 2026-12-15), the Pilot as the station's voice, the T-Rex as the boss (stunned by the Orbital Cannon, never killed in the
 tutorial), the dig as the first map, the player as the commander who never speaks, four troopers in Bravo and their
-rescue as the map's goal, the tutorial as one story with no wave count, the escape by the pod, no map of the planet
-for now; the pod in place of the aircraft, one a player, extracting by getting in and refusing by leaving it
+rescue as the map's goal, the tutorial as one story with no wave count, the escape by the pod, the map of the planet
+in a plan of its own (PlanMissions.md); the pod in place of the aircraft, one a player, extracting by getting in and refusing by leaving it
 (section 4b), the survivor in a pod of their own.
 
 1. **The card's word:** "COMMANDER" (proposed) or the squad's call sign for the player.

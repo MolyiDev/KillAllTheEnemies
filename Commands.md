@@ -7,17 +7,26 @@ fits two players is refused.
 
 **Using a server command takes your run off the leaderboards** (no kills or wave posted, no record, trophy or NEW
 BEST, achievement or badge), and silences the analytics: the whole squad's for that run, yours until you leave the server.
-The console says so the first time. Commands aimed at other players take their runs off too. `analytics`, `imacheater`, `kick`,
-`nav`, `switch` and `titles` don't count.
+The console says so the first time. Commands aimed at other players take their runs off too. `analytics`, `announce`, `ban`,
+`imacheater`, `kick`, `nav`, `resetdata`, `switch`, `titles` and `unban` don't count.
 `imacheater` turns all of it back on, whatever you use.
 
 ## The admin panel
 
 The same commands to press instead of type, for everybody who gets the console: the badge at the top left, after SQUAD in
 a match and alone in the lobby. Pick players on the left, a card in the middle, how much on the right, and press the
-button. It says what it will do, and why when it can't; a red one has to be pressed twice. A moderator sees only what a
-moderator may do (BRING, GO TO, KICK). Nothing on it takes away anything a player has saved: the `clear` commands are the
-console's alone, and only ever clear yours.
+button. It says what it will do, and why when it can't; a red one may have to be pressed twice. A moderator sees only what
+a moderator may do (BRING, GO TO, KICK).
+
+- **Pick one player and the panel shows what they have**: the PLAYER tab opens on their level, Gems, missions, weapons,
+  classes, gear, cosmetics and potions (press one to see the list), and every card says how much of it they have.
+- **GIVE and TAKE**, beside the search, turns every card round: TAKE takes Gems, levels, shards, potions, weapons, classes,
+  gear, cosmetics, bundles and passes away, and starts missions over. It goes back to GIVE when the panel shuts.
+- **MISSIONS** has each of the player's ten missions on a card of its own.
+- **STORE** (OWNED in a match) gives every bundle, pass, slot and Gem pack for free. The player sees it as a gift from you.
+- **CAREFUL** has KICK and BAN, with a reason the player reads, UNBAN by username, and RESET DATA.
+- **ABUSE** is admin abuse: each thing is short, says who did it and ends by itself. WHERE sets it loose in this server or in
+  every server of the game. Use it now and then: in the games that run it all the time, players stop caring for the rest.
 
 Giving something that is kept (Gems, XP, owned weapons, classes, gear, potions) leaves the player you gave it to on the
 leaderboards; anything that helps their run takes them off. Yours comes off either way.
@@ -42,7 +51,15 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
 | `policy on\|off\|reset` | Paid random items off (on) or allowed (off) |
-| `kick <who> [reason]` | Kick a player, or several (moderators too); never you, nor anybody ranked over you |
+| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `mission <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you) |
+| `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `mission` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin |
+| `resetdata <who>` | Delete their saved data and kick them: they rejoin as a new player, off the leaderboards. Receipts stay, and passes they bought on Roblox come back as they rejoin. Roblox keeps a save's old versions for 30 days |
+| `kick <who> [reason]` | Kick a player, or several (moderators too), you included; never anybody ranked over you. Roblox filters the reason |
+| `ban <who> <days> [reason]` | Ban from the whole game, on their other accounts too (0 days: for ever); never you, nor anybody ranked over you. Not in Studio |
+| `unban <username>` | Let a banned player back in |
+| `abuse <kind> [seconds] [here\|everywhere] [who]` | Admin abuse for a while: `disco`, `moon`, `gemrain` and `goldrain` (how much each player gets, in place of seconds) for everybody; `giant`, `tiny`, `speed`, `power` and `launch` for players. `goldrain` and `power` only in a match. `everywhere`: every server of the game |
+| `abuse stop` | End all of it here |
+| `announce "<text>" [here\|everywhere]` | Put your words across everybody's screen, filtered by Roblox, one a minute |
 | `switch` | What is turned off live, as this server has it (Architecture.md, "Turning something off live") |
 | `switch names <kind>` | The names a kind has: Weapons, Classes, Maps, Difficulties, Enemies, Bosses, Events, Relics, Upgrades, Potions, Equipment, Cosmetics, Products, Systems |
 | `switch off <kind> "<name\|all>"` / `switch on <kind> "<name\|all>"` / `switch clear` | Studio only: try turning something off or on, for everybody in this server, as a live change would. The live config is not touched |
@@ -69,10 +86,12 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `execute` | Die to the boss to see its execution |
 | `enemy spawn <name> [amount] [random]` | Spawn enemies round you (`true`: anywhere) |
 | `enemy clear` | Remove every enemy |
+| `horde <amount>` | Monsters of every kind climb out all over the map at once |
+| `nuke` | Blow up every monster, bosses too: the Nuke All without buying it |
 | `nav show [radius]` / `nav hide` | Draw the way enemies walk to you |
 | `nav stats` / `nav rebuild` | Nav grid numbers, flood every field again |
 | `weapon give <name> [who]` (or `weapon hold`) | Put a weapon in a player's hands, until they buy their next one |
-| `gold <amount> [who]` | Give run Gold |
+| `gold <amount> [who]` | Give run Gold (below 0 takes it) |
 | `goldpack <amount> [who]` | Give a Gold pack with its show |
 | `event gold\|gem\|totem\|hunt\|meteor\|drill\|potato\|boulder\|siege\|crusher` | Start a run event now, as a wave brings it: a Gold or Gem Enemy, the Cursed Totem, the treasure hunt, the meteor shower, the Gem Drill, the Hot Potato (from the console it comes for one player too: its blast then spares them), the Boulder Run, the Crystal Siege, or the Crusher. A refusal says why (an event running, the pod, too few standing) |
 | `event clear` | End the event running now, as a boss's wave does (what it paid is kept), so another can be started |

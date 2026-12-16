@@ -395,7 +395,8 @@ enemies and recipes) and the lobby HUD's rail. Four near-copies had drifted ("al
   from its left edge, a root filling its parent whose UIScale is a layout scale, a list stacking down from its top. A
   piece a UIListLayout places ignores its AnchorPoint: a centred row already grows from its middle, otherwise the
   scale goes on a child anchored in the slot. Before calling a piece done, read the AnchorPoint of every element
-  with a UIScale or a function `Size` in it.
+  with a UIScale or a function `Size` in it. **`python3 tools/uimatt/anchors.py` lists every one that does not** (written
+  2026-12-16, after the achievement card's medal went out popping from its corner): run it after any UI change.
 - **One ring.** A shockwave is a single outline growing by pixels at one weight; the two-ring echo described for Last
   Wave is not used. A shape that is not round throws itself: a star lit throws one echo of the star (the user: "the
   echo should have the same star shape as the star"; `LevelStars`).
@@ -1150,6 +1151,13 @@ a time, once Roblox's dialog has closed and the lobby is not showing the last ru
   tools/lune/bundles.luau "$PWD"` checks every class bundle's description against what it gives, and what a buyer, a
   friend and a player holding part of it are paid). Wing Flight was folded into the Stone Wings on the card, and its
   receipt line had an empty picture: a look with neither picture nor render is its place's mark.
+- **A purchase that could not be given has a receipt of its own** (2026-12-16; `Receipts.Undelivered`,
+  `Shop.Undelivered`: Architecture.md, Persistence): GEMS FOR YOU!, what was bought as the card's name and picture, why in
+  one plain line (IT DID NOT WORK IN YOUR RUN, YOU HAVE EVERY SLOT ALREADY), then its Gems, which fly to the counter.
+  **Several share one card** (4 THINGS YOU BOUGHT, a line each, up to `MAX_UNDELIVERED`): one crash leaves them all and
+  they come together as the player joins, so it is told once; one that comes while the card still waits its turn joins it
+  (`enqueueUndelivered`). Its lines are the Gems' accent, which is baked. Rendered at a desk's and the phone's shape:
+  `Assets/ui/shop/preview/undelivered/`.
 - **What a receipt says is the server's**: a bundle's gun or class already owned is paid as Gems, and Shop.Granted carries that
   refund as its own line.
 - **A line comes out from under the line above it** (ZIndex falling down the list), never over the landed ones.
@@ -1317,6 +1325,8 @@ by `Assets/ui/edge_mark/render.sh`.
   necessary? We can remove them?": the pointer and its tap say where). The pointer is a square turned so a corner
   points the way, sunk behind the card's
   edge, lit toward its tip by a gradient in its own space: any angle, never a picture turned (the rotation traps).
+  It is `Components.Pointer`, shared with the results' UPGRADES AVAILABLE tag (pointing up at LOBBY): any piece that
+  points at another takes it.
 - **Juice on our motion rules**: grows from nothing past its size (a card holding a picture never fades), born white,
   one ring, the picture punched in, the brackets closing in from 12 px out while they light, the pointer sliding out
   from behind the card, the light across it. Every 2.4 s it calls with the one move that says what it is: a tap toward
@@ -1471,7 +1481,7 @@ flair, so they may be loud (a face of their own, ramps, glow, particles); the ch
 
 ### The admin panel: who, what, how much (2026-12-16, rendered in rur, played in both places)
 
-`GlobalClient/UI/AdminUI` (Players, Cards, Details, Flights), story `tools/uimatt/Admin.story.luau`, previews
+`GlobalClient/UI/AdminUI` (Players, Cards, Profile, Details, Options, Flights), story `tools/uimatt/Admin.story.luau`, previews
 `Assets/ui/admin/preview`. For somebody who does not want to learn commands:
 
 - **It reads left to right as the sentence it does**: who, what, how much, the button. Every card is a whole thing to do
@@ -1484,6 +1494,17 @@ flair, so they may be loud (a face of their own, ramps, glow, particles); the ch
   while it asks, lets go, the pieces land a whole tone apart, the row flashes and throws up what it got, and quick presses
   add up on that tag.
 - **One line carries who it is for and then the server's answer**; the one going is gone before the one coming shows.
+- **One switch turns the whole catalogue round** (GIVE / TAKE, over the cards): a second set of cards for taking would double
+  every list. Taking, the button is red, the pieces fly out of the row and home into the picture, which gulps each, the
+  notes going down; the row flashes red. It is back on GIVE whenever the panel shuts.
+- **What somebody has is on the cards that give it** (a tag: 19.2K, LV 6, 3/10, OWNED), so there is no separate list to
+  compare with; the strip over the PLAYER tab is the sum, each tile a way to its list. With TAKE on, what they have none of
+  stands back.
+- **As many pieces fly as were given, five at most**: one potion threw eight pictures and read as eight potions (the user).
+- What an action needs besides a number (a rarity, how long, a reason) comes up in its own box over the number's, and the
+  picture makes room: the least a picture is left is 96 px.
+- **The banner for admin abuse** (`UI/AbuseBanner`, story `AbuseBanner`): the admin's head, what it is, who did it, and the
+  picture breaking out of the plate. It opens sideways from its middle, so it never drops over what is being read.
 - A story's `SWAPS` run as it mounts: a picture that changes later needs its `Image` followed too.
 - On the top bar a screen's dim (the settings', this one's) lies over the icons: a press on one shuts the screen first.
 
@@ -7162,15 +7183,26 @@ The third tab of MISSIONS (the user's: "add a new tab on the missions as 'achiev
 Finish... moments), `Hud` (Achievement...). Renders and films in `Assets/ui/achievements/preview/`; the look not built
 (a list, two to a row) is `Assets/ui/achievements/mockup/`.
 
-- **The medal is the thing** (`UI/Medal`): a round rim in the rarity's metal, the picture over rays. **It fills with its
+- **The medal is the thing** (`UI/Medal`): a hexagon of flat facets in the rarity's colour, the picture in its dish (the
+  user's pick over a circle, an octagon and a shield, 2026-12-16: a smooth ring is the one shape the icons never use).
+  Two pictures, one tinted with the rarity and one white laid over it, draw every rarity
+  (`Assets/ui/achievements/badges/plate.py`, `Icons.MEDAL`); what it throws is its own shape (`Medal.Ring`). **It fills with its
   colour from the foot up as its goal is got**, so a wall of them says what is near at a glance with no bar on any. A
   Common one is silver: the rarity's grey beside a blank read as not earned. The badge on Roblox is the same medal.
 - **The wall** (`Wall`): every one in a fixed order, easiest first, on the house's grid card (`ItemCard`), so it lights up
-  from the top as a player goes on. Earned, the plate takes the rarity's colour and the corner the house tick. The
+  from the top as a player goes on. Earned, the plate takes the rarity's colour and the corner the seal. The
   card beside it is a mission's (`QuestsController/Card.Face`, shared), and opens on the one nearest its goal.
 - **The card says how rare and since when**: the rarity's tag carries how many players have it ("RARE 4.2%") once enough
   badges were given, and a done one's count gives way to the day it was earned. The stage spells the share out.
 - **A secret one** hangs as ? with no name and tells only a hint, its progress hidden (a medal filling would tell).
+- **Nothing is stamped on its card** (the user, 2026-12-16: "a player that completed an achievement needs to go outside of
+  the game to know what was that achievement"): the missions' COMPLETE lay over the words, and a done achievement is read
+  as often as any. A done one wears the seal on its medal, the full green bar and the day it was earned.
+- **The seal** (`Medal.Seal`) is the medal's own hexagon, small and green, with the tick on it. The house tick (a flat green
+  square, `WeaponsController/Parts.Badge`) stood here first and did not go with the medals (the user, 2026-12-16): a mark
+  laid on a faceted thing is cut as it is.
+- **A name longer than its card** is drawn at the size that fits one line (`ItemCard.LineFit`), the card's words under it at
+  their own: NOBODY LEFT BEHIND ran past both edges. `WallOff:<Name>` in the Quests story shows any one's card.
 - **A finish has the screen to itself** (`Stage`), since a mission's stamp on its card is what happens every day: the room
   goes dark, its medal comes off the wall still a blank, its colour rises while it shakes, it draws in and is struck:
   lit white, the whole room in its colour a moment, rays, one ring, square chips; the name falls, the prizes fly to the

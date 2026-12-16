@@ -6,7 +6,6 @@
 -- arrival's token picks the map (arenaMap), so every map is played in this one place. While the run takes friends it
 -- is listed for the lobby (JoinData.OpenAsync), which sends on whoever its players invite.
 local AdService = game:GetService("AdService")
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,6 +13,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local TeleportService = game:GetService("TeleportService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
@@ -402,6 +402,8 @@ end
 -- every player on a fresh body where the map spawns them.
 function MatchService.Restart()
 	resetRun()
+	-- Not in resetRun: the results' doubling is still granted while the squad is on its way to the lobby.
+	PurchasesService.ForgetAsked()
 	MatchService.State = EMatchState.Waiting
 
 	-- Every body is replaced: each registers again through OnCharacterReady, which calls tryStart.
@@ -1006,7 +1008,7 @@ end)
 
 -- The results' revive, once the whole squad is down: charged only there, where it picks the held run back up. Both
 -- revives wait for the purchase dialog's OK, so the player sees the body built instead of the dialog over it.
-PurchasesService.Register(EProducts.Revive, function(player: Player)
+PurchasesService.RegisterForRun(EProducts.Revive, function(player: Player)
 	if MatchService.State ~= EMatchState.Ended then return false, nil end
 	if CharacterService.IsAlive(player) then return false, nil end
 	return true,
@@ -1019,7 +1021,7 @@ end, true)
 
 -- The buyer's own revive during the run: charged only while they are still down in a running match (a free revive at the
 -- wave's end, or a squadmate's HEAL ALL, may have beaten the receipt).
-PurchasesService.Register(EProducts.QuickRevive, function(player: Player)
+PurchasesService.RegisterForRun(EProducts.QuickRevive, function(player: Player)
 	if MatchService.State ~= EMatchState.Running or not CharacterService.CanRevive(player) then return false, nil end
 	return true,
 		function()
@@ -1036,7 +1038,7 @@ end)
 -- under the results, and only for the product that amount is priced at. Never made to wait for the dialog: the run may
 -- be gone by its OK, and WATCH AD's receipt has none (the buyer's client holds the show instead, MatchController).
 local function registerDoubleGems(productId: number)
-	PurchasesService.Register(productId, function(player: Player, profile)
+	PurchasesService.RegisterForRun(productId, function(player: Player, profile)
 		local state = MatchService.State
 		if state ~= EMatchState.Ended and state ~= EMatchState.Returning then return false, nil end
 		local bonus = bonusGems[player] or 0
@@ -1049,6 +1051,7 @@ local function registerDoubleGems(productId: number)
 		local lastMatch = profile.LastMatch
 		if lastMatch then
 			lastMatch.Gems += gems
+			lastMatch.IsDoubled = true
 			local run = runs[player]
 			local record = profile.Records[RoundService.RecordKey]
 			if record and run and not run.IsLate and not runCheats.IsMarked(player) then
@@ -1072,14 +1075,14 @@ registerDoubleGems(EProducts.DoubleGemsLarge)
 -- the buyer instead of under the dialog.
 --
 -- Charged only with something to kill.
-PurchasesService.Register(EProducts.NukeAll, function(player: Player)
+PurchasesService.RegisterForRun(EProducts.NukeAll, function(player: Player)
 	if MatchService.State ~= EMatchState.Running or EnemiesService.GetCount() == 0 then return false, nil end
 	return true, function()
 		MatchService.Nuke(player)
 	end
 end, true)
 
-PurchasesService.Register(EProducts.HealAll, function(player: Player)
+PurchasesService.RegisterForRun(EProducts.HealAll, function(player: Player)
 	if MatchService.State ~= EMatchState.Running then return false, nil end
 	return true, function()
 		ServerNetworkGame.HealedAll.FireAll(player)
@@ -1088,7 +1091,7 @@ PurchasesService.Register(EProducts.HealAll, function(player: Player)
 end, true)
 
 -- CHARGE NOW: charged only while the buyer's meter has room and no beam is out, in a running match (ResetRun empties it).
-PurchasesService.Register(EProducts.ChargeUltimate, function(player: Player)
+PurchasesService.RegisterForRun(EProducts.ChargeUltimate, function(player: Player)
 	if MatchService.State ~= EMatchState.Running or not AbilityService.CanFillUltimate(player) then
 		return false, nil
 	end
@@ -1099,7 +1102,7 @@ end, true)
 
 -- Run Gold, so only during a run: before it starts, ResetRun would wipe it.
 local function registerGoldPack(productId: number, amount: number)
-	PurchasesService.Register(productId, function(player: Player)
+	PurchasesService.RegisterForRun(productId, function(player: Player)
 		if MatchService.State ~= EMatchState.Running then return false, nil end
 		return true, function()
 			MatchService.GrantGold(player, amount)
@@ -1109,7 +1112,7 @@ end
 
 -- A weapon for this run alone (the weapon pads): the one the pad showed as its purchase was opened. Not charged with
 -- nothing better left to give.
-PurchasesService.Register(WeaponPadCore.PRODUCT, function(player: Player)
+PurchasesService.RegisterForRun(WeaponPadCore.PRODUCT, function(player: Player)
 	local gun = WeaponPadService.PickOf(player)
 	if MatchService.State ~= EMatchState.Running or not gun then return false, nil end
 	return true,
@@ -1122,12 +1125,16 @@ end, true)
 registerGoldPack(EProducts.GoldPackSmall, 1000)
 registerGoldPack(EProducts.GoldPackLarge, 99999)
 
+-- The HUD is about to open Roblox's dialog for one of the run's products. Nothing to validate: it grants nothing, it only
+-- lets a receipt of theirs for it be given in this run.
+NetworkMeta.Client.Shop.Asked.On(PurchasesService.Ask)
+
 -- A downed player asking to buy their own revive, in a running match.
 ClientNetworkCharacters.Revive.On(function(player: Player)
 	if EProducts.QuickRevive == 0 or not SwitchesCore.IsProductOn(EProducts.QuickRevive) then return end
 	if MatchService.State ~= EMatchState.Running or not CharacterService.CanRevive(player) then return end
 	AnalyticsEventsService.LogOffer(player, "QuickRevive", "Asked")
-	MarketplaceService:PromptProductPurchase(player, EProducts.QuickRevive)
+	PurchasesService.Prompt(player, EProducts.QuickRevive)
 end)
 
 -- The client's loading screen has its assets in and its listeners are up. Nothing to validate: it only gates the
@@ -1160,6 +1167,7 @@ ClientNetworkGame.WatchAd.On(function(player: Player)
 	if not tier or not SwitchesCore.IsProductOn(tier.ProductId) then return end
 
 	buying[player] = true
+	PurchasesService.Ask(player, tier.ProductId)
 	local ok, result = pcall(function()
 		return AdService:ShowRewardedVideoAdAsync(player, AdService:CreateAdRewardFromDevProductId(tier.ProductId))
 	end)

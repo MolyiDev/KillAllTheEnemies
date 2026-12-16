@@ -76,6 +76,8 @@ UPLOADS = {
     "PanelTexture": ("PanelTexture.png", "PANEL_TEXTURE"),
     "Showcase": ("Showcase.png", "SHOWCASE"),
     "ShowcaseFloor": ("ShowcaseFloor.png", "SHOWCASE_FLOOR"),
+    # Drawn by Assets/ui/achievements/badges/plate.py.
+    "Medal": ("Medal.png", "MEDAL"),
 }
 # The floors under a thing on show, each an ellipse at the stages' floor shape (his 470 x 84) seen in perspective, as
 # Icons.luau's ShowcaseFloorCells has them. Drawn about twice the size they are shown at, so their lines are twice

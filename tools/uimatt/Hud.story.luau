@@ -185,6 +185,7 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
+	[Icons.MEDAL] = ROOT .. "Medal.png",
 }
 -- The gloss faces' atlas pages are group-owned and 403 offline: without their files every baked face drew only its glow.
 for page, image in BakedLooks.Pages do
@@ -422,7 +423,7 @@ local function state(phase: string, moment: string)
 			Word = source("Rest"),
 		},
 		RunSeconds = source(0),
-		EnemyCount = source(0),
+		IsNukeIdle = source(moment == "NukeIdle"),
 		Downed = source(table.freeze({})),
 		CanQuickRevive = true,
 		Down = {
@@ -710,6 +711,7 @@ return {
 			"Arrive",
 			"Swap",
 			"Nuke",
+			"NukeIdle",
 			"Heal",
 			"HealthBuy",
 			"HealthMaxed",

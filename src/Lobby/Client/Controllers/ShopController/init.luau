@@ -163,7 +163,8 @@ local popupPlayed = { Land = false, Row = false }
 -- What a press on the Plus card's CLAIM FREE does: the weapons screen's claim of its gun.
 local plusClaim: (() -> ())? = nil
 -- The receipts waiting their turn, each with when its grant came in.
-local queue: { { Receipt: Types.TReceipt, At: number } } = {}
+-- `Undelivered`: what a card of purchases that could not be given tells of, while more may join it.
+local queue: { { Receipt: Types.TReceipt, At: number, Undelivered: { Types.TUndelivered }? } } = {}
 -- How dim the screen was under the dialog when that last changed, so a turn mid-fade carries on from there.
 local promptDimFrom = 0
 -- When the light next crosses the receipt's card.
@@ -548,6 +549,28 @@ local function enqueue(receipt: Types.TReceipt)
 	local gems = Receipts.GemsPaid(receipt)
 	if gems > 0 then heldGems(heldGems() + gems) end
 	table.insert(queue, { Receipt = receipt, At = os.clock() })
+end
+
+-- Queues the card of a purchase that could not be given, or puts it on the one still waiting its turn: after a crash they
+-- all come as the player joins.
+local function enqueueUndelivered(purchase: Types.TUndelivered)
+	for _, entry in queue do
+		local purchases = entry.Undelivered
+		if not purchases or #purchases >= Receipts.MAX_UNDELIVERED then continue end
+		local joined = table.clone(purchases)
+		table.insert(joined, purchase)
+		local receipt = Receipts.Undelivered(joined)
+		if not receipt then return end
+		heldGems(heldGems() + Receipts.GemsPaid(receipt) - Receipts.GemsPaid(entry.Receipt))
+		entry.Receipt = receipt
+		entry.Undelivered = joined
+		return
+	end
+
+	local receipt = Receipts.Undelivered({ purchase })
+	if not receipt then return end
+	enqueue(receipt)
+	queue[#queue].Undelivered = { purchase }
 end
 
 -- The receipt for `offer`, granted to this player (`giver` "" when bought) or given by them to `receiver`.
@@ -1143,6 +1166,11 @@ ServerNetworkShop.GiftResult.On(function(index: number, receiver: string, result
 	end
 
 	enqueue(receiptOf(offer, "", receiver, 0))
+end)
+
+-- In the same frame as the profile it paid, as Granted.
+ServerNetworkShop.Undelivered.On(function(productId: number, gems: number)
+	enqueueUndelivered({ ProductId = productId, Gems = gems })
 end)
 
 -- In the same frame as the profile it paid, as Granted.

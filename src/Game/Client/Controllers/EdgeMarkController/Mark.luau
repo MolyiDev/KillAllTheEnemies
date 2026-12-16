@@ -296,24 +296,21 @@ function Mark.Build(view: Types.TView): Frame
 		}),
 	})
 
-	-- The pointer: a square turned so a corner points along the angle, its middle just inside the card's edge, slid
-	-- out from behind the card as it arrives and reaching further on each call. It is lit toward its tip (the
-	-- gradient runs corner to corner in the square's own space, so it turns with it), whitening at each tap.
-	local pointerRotation = derive(function(): number
-		return math.deg(view.Angle()) - 45
-	end)
 	local tapLight = derive(function(): number
 		local call = callAge()
 		return if call >= 0 then tapOf(call / Timing.CALL) else 0
 	end)
-	local pointer = create("Frame")({
-		Name = "Pointer",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(Layout.POINTER, Layout.POINTER),
-		BorderSizePixel = 0,
-		BackgroundColor3 = Palette.White,
+	-- Its middle just inside the card's edge, slid out from behind the card as it arrives, reaching further and
+	-- whitening at its tip on each call.
+	local pointer = Components.Pointer({
+		Accent = accentNow,
+		Degrees = function(): number
+			return math.deg(view.Angle())
+		end,
+		Light = tapLight,
+		Size = Layout.POINTER,
+	}, {
 		ZIndex = 1,
-		Rotation = pointerRotation,
 		Position = function()
 			local toward = direction()
 			local slid = Motion.OutBack(Progress(age(), Timing.POINTER_DELAY, Timing.POINTER))
@@ -324,26 +321,6 @@ function Mark.Build(view: Types.TView): Frame
 			local half = Layout.CARD / 2
 			return UDim2.fromOffset(math.round(half + toward.X * reach), math.round(half + toward.Y * reach))
 		end,
-		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-		create("UIGradient")({
-			Rotation = 45,
-			Color = function()
-				local color = accentNow()
-				local tip = color:Lerp(Palette.White, 0.55 + 0.4 * tapLight())
-				return ColorSequence.new({
-					ColorSequenceKeypoint.new(0, color:Lerp(Color3.new(), 0.4)),
-					ColorSequenceKeypoint.new(0.55, color),
-					ColorSequenceKeypoint.new(1, tip),
-				})
-			end,
-		}),
-		create("UIStroke")({
-			Thickness = 1,
-			Transparency = 0.2,
-			Color = function()
-				return accentNow():Lerp(Color3.new(), 0.6)
-			end,
-		}),
 	})
 
 	local flash = create("Frame")({

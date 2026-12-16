@@ -612,7 +612,8 @@ function Moves.Combo(show, beat)
 						Color = show.FloorColor,
 						Params = show.FloorParams,
 						IsClose = false,
-						IsOwn = true,
+						-- Never the player's own: theirs dims the whole view, and the theatre's plays out in the lobby.
+						IsOwn = false,
 					})
 					show.Blasts.Add(points[1], radius)
 					show.Cue("Axe", "Slam", points[1])

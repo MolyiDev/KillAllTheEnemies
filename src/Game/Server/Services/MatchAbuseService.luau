@@ -1,6 +1,5 @@
 -- What admin abuse does that only a match has (AbuseService runs it): the disco's double Gold, the rain of Gold,
 -- OVERPOWERED's passives; and the two commands that are the monsters', `horde` and `nuke`.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
@@ -15,6 +14,7 @@ local arenaFloor = require(script.Parent.Parent.Utils.arenaFloor)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -26,30 +26,14 @@ local PERMISSION_DEV = "command.dev"
 local HORDE_BATCH = 8
 local HORDE_GAP = 0.12
 
--- Which horde is pouring in: a newer one, or a stop, ends the one before.
+-- Which horde is pouring in: a newer one, or a nuke, ends the one before.
 local horde = 0
--- The same for a rain of Gold.
-local rain = 0
 
 local function setPower(players: { Player }, isOn: boolean)
 	for _, player in players do
 		if not player.Parent then continue end
 		for passive, value in AbuseCore.POWER :: { [string]: number } do
 			UpgradesService.SetPassive(player, passive :: TData.TPassive, if isOn then value else 0)
-		end
-	end
-end
-
--- A part of the rain of Gold to everybody here, until it is over.
-local function payGold(amount: number)
-	rain += 1
-	local mine = rain
-	local part = math.max(amount // AbuseCore.RAIN_PARTS, 1)
-	for _ = 1, AbuseCore.RAIN_PARTS do
-		task.wait(AbuseCore.RAIN_SECONDS / AbuseCore.RAIN_PARTS)
-		if rain ~= mine then return end
-		for _, player in Players:GetPlayers() do
-			EconomyService.AddGold(player, part, EEconomySources.Console)
 		end
 	end
 end
@@ -72,8 +56,10 @@ local function registerHorde()
 			return CommandTypes.count("amount", "How many.")
 		end,
 		callback = function(amount: number)
+			local whole = commandContext.WholeAmount(amount)
+			if not whole then return end
 			local ids = hordeTypes()
-			local count = math.clamp(math.floor(amount), 1, 255)
+			local count = math.min(whole, EnemiesCore.MAX_ALIVE)
 			local first = arenaFloor.Random()
 			if not first or not EnemiesService.Spawn(ids[math.random(#ids)], first) then
 				commandContext.Log("error", "None came: the arena is full, or not ready yet.")
@@ -118,13 +104,15 @@ MatchAbuseService.OnStart = function()
 	registerNuke()
 end
 
-AbuseService.OnStarted:Connect(function(kind: AbuseCore.TKind, players: { Player }, amount: number)
+AbuseService.Payers.Gold = function(player: Player, amount: number)
+	EconomyService.AddGold(player, amount, EEconomySources.Console)
+end
+
+AbuseService.OnStarted:Connect(function(kind: AbuseCore.TKind, players: { Player })
 	if kind.Name == "Disco" then
 		RoundService.KillGold = AbuseCore.DISCO_GOLD
 	elseif kind.Name == "Power" then
 		setPower(players, true)
-	elseif kind.Pays == "Gold" then
-		task.spawn(payGold, amount)
 	end
 end)
 

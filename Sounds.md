@@ -1095,6 +1095,13 @@ thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort
 
 - **Two low layers landing together can cancel**: seven of the eight baked takes were stronger with one layer turned over, five of
   them twice as loud. Lay each pair both ways and keep the louder (`ship_picks.py`).
+- **In the game, the user: "the snort ... was pretty low", and of the steps, "I don't know if I can tell the sound of
+  its footsteps are like 'c'"** (2026-12-16). Measured as played (body level with Volume, `Pistol/levels.py`): the snort
+  sat 12 dB under the bull's floor step it plays with and 10 under the Minotaur's Rip, and fades from 5 studs where the
+  class's own cues fade from 40; the hoof layer that makes c sat 2.5 dB under the pitched floor step, low thumps that
+  read weaker still. The stomp went up 5 dB (now 2.5 over the step), the snort 12 (level with it): a layer that carries
+  the pick leads what it is laid over, and a small cue is levelled against what it plays beside, never against the film
+  alone.
 
 ### The Lich class (`Review/Lich/`, 30 cues shipped)
 

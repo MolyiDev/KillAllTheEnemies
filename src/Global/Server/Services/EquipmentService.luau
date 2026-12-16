@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(script.Parent.AnalyticsEventsService)
 local DatabaseService = require(script.Parent.DatabaseService)
 local PurchasesService = require(script.Parent.PurchasesService)
 local bodySize = require(script.Parent.Parent.Utils.bodySize)
@@ -20,6 +21,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
@@ -29,6 +31,7 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkEquipment = NetworkMeta.Server.Equipment
 local ClientNetworkEquipment = NetworkMeta.Client.Equipment
+local ServerNetworkShop = NetworkMeta.Server.Shop
 
 type TSave = TProfile.TEquipmentSave
 type TLook = EquipmentCore.TLook
@@ -471,13 +474,21 @@ function EquipmentService.OpenOutfitSlot(profile: TProfile.TProfile): boolean
 end
 
 -- An outfit slot opens once the purchase dialog has closed, so the locker's padlock breaks in front of the player.
--- One bought past the last slot cannot be granted: Roblox keeps the receipt pending and never refunds it, so the
--- locker sells none past the last.
+-- One past the last (a gift or a bundle opened it while the dialog was up) pays its worth in Gems, as a bundle's does:
+-- Roblox never refunds a receipt that is declined.
 local function grantOutfitSlot(player: Player, profile: TProfile.TProfile): (boolean, (() -> ())?)
-	if not EquipmentService.OpenOutfitSlot(profile) then return false end
+	if EquipmentService.OpenOutfitSlot(profile) then
+		return true, function()
+			EquipmentService.SyncLooks(player)
+		end
+	end
+
+	local gems = ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
+	profile.Gems += gems
+	AnalyticsEventsService.SetSource(profile, EEconomySources.Robux, "OutfitSlot")
 
 	return true, function()
-		EquipmentService.SyncLooks(player)
+		ServerNetworkShop.Undelivered.Fire(player, EProducts.OutfitSlot, gems)
 	end
 end
 

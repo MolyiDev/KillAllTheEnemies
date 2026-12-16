@@ -16,6 +16,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local HealthUpgrade = require(script.Parent.HealthUpgrade)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local WeaponUpgrade = require(script.Parent.WeaponUpgrade)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -79,8 +80,18 @@ local JOLT = 7
 local PICTURE_RISE = 0.08
 
 local PACKS = table.freeze({
-	{ Value = "+$99,999", Amount = 99999, Robux = 367, ProductId = EProducts.GoldPackLarge },
-	{ Value = "+$1,000", Amount = 1000, Robux = 67, ProductId = EProducts.GoldPackSmall },
+	{
+		Value = "+$99,999",
+		Amount = 99999,
+		Robux = RunProductsCore.ROBUX.GoldPackLarge,
+		ProductId = EProducts.GoldPackLarge,
+	},
+	{
+		Value = "+$1,000",
+		Amount = 1000,
+		Robux = RunProductsCore.ROBUX.GoldPackSmall,
+		ProductId = EProducts.GoldPackSmall,
+	},
 })
 -- A pack as it is bought (state.GoldPack): its slab swells and goes white, and a light crosses it.
 local BOUGHT_SECONDS = 0.5

@@ -23,13 +23,25 @@ local args = Conch.args
 
 local AbuseService = {}
 
--- (kind, the players it is for, what each is paid) as one begins, and (kind, its players) as it ends.
+-- Profile.Sync sends Gems as a u32.
+local MAX_GEMS = 2 ^ 32 - 1
+
+-- (kind, the players it is for) as one begins, and as it ends.
 AbuseService.OnStarted = Signal.new()
 AbuseService.OnEnded = Signal.new()
+-- How a rain of each thing pays a player a part of it. Gold's is the match's (MatchAbuseService).
+AbuseService.Payers = {
+	Gems = function(player: Player, amount: number)
+		commandSaves.WriteTo(player, function(profile)
+			profile.Gems = math.min(profile.Gems + amount, MAX_GEMS)
+			return true
+		end)
+	end,
+} :: { [string]: (player: Player, amount: number) -> () }
 
 local PERMISSION_DEV = "command.dev"
 local TOPIC = "AdminAbuse"
-local MAX_GEMS = 2 ^ 32 - 1
+local DEFAULT_SECONDS = 30
 
 -- Who did it, kept as words: they may be in another server.
 type TBy = { Name: string, UserId: number }
@@ -69,6 +81,14 @@ local function tell(entry: TRunning, player: Player?)
 	end
 end
 
+-- `player` is out of `entry`, which ends once it has nobody left.
+local function leave(entry: TRunning, player: Player)
+	local at = table.find(entry.Players, player)
+	if not at then return end
+	table.remove(entry.Players, at)
+	if #entry.Players == 0 then AbuseService.Stop(entry.Kind.Id) end
+end
+
 function AbuseService.Stop(kindId: number)
 	local entry = running[kindId]
 	if not entry then return end
@@ -77,26 +97,21 @@ function AbuseService.Stop(kindId: number)
 	AbuseService.OnEnded:Fire(entry.Kind, entry.Players)
 end
 
--- A part of the rain of Gems to everybody here, until it is over.
-local function payGems(entry: TRunning)
-	local part = math.max(entry.Amount // AbuseCore.RAIN_PARTS, 1)
-	local paid: { [Player]: number } = {}
-	for index = 1, AbuseCore.RAIN_PARTS do
-		task.wait(AbuseCore.RAIN_SECONDS / AbuseCore.RAIN_PARTS)
+-- Pays a rain out in equal parts to everybody here, then ends it: ended by a clock of its own, it stopped just short of its
+-- last part.
+local function rain(entry: TRunning, pay: (player: Player, amount: number) -> ())
+	local parts = AbuseCore.RAIN_PARTS
+	for index = 1, parts do
+		task.wait(AbuseCore.RAIN_SECONDS / parts)
 		if running[entry.Kind.Id] ~= entry then return end
+		-- What is due by now less what was by the part before: the sum comes out whole however it divides.
+		local amount = entry.Amount * index // parts - entry.Amount * (index - 1) // parts
+		if amount == 0 then continue end
 		for _, player in Players:GetPlayers() do
-			local before = paid[player] or 0
-			-- The last part is what is left, for whoever was here for all of it.
-			local isWhole = index == AbuseCore.RAIN_PARTS and before == part * (index - 1)
-			local amount = if isWhole then entry.Amount - before else math.min(part, entry.Amount - before)
-			if amount <= 0 then continue end
-			local isPaid = commandSaves.WriteTo(player, function(profile)
-				profile.Gems = math.min(profile.Gems + amount, MAX_GEMS)
-				return true
-			end)
-			if isPaid then paid[player] = before + amount end
+			pay(player, amount)
 		end
 	end
+	AbuseService.Stop(entry.Kind.Id)
 end
 
 -- Begins `kind` here: `value` is the seconds it lasts, or what it pays each player. `players` for one that is personal.
@@ -104,15 +119,16 @@ end
 function AbuseService.Start(kind: AbuseCore.TKind, value: number, by: TBy, players: { Player }): boolean
 	if kind.IsMatchOnly and game.PlaceId ~= EPlaceIds.Game then return false end
 
+	local pay = if kind.Pays then AbuseService.Payers[kind.Pays] else nil
 	local seconds = if kind.Pays
 		then AbuseCore.RAIN_SECONDS
-		else math.clamp(math.floor(value), 1, AbuseCore.MAX_SECONDS)
-	local amount = if kind.Pays then math.clamp(math.floor(value), 1, AbuseCore.MAX_RAIN[kind.Pays]) else 0
+		elseif kind.IsInstant then 0
+		else math.clamp(value, 1, AbuseCore.MAX_SECONDS)
 	local entry: TRunning = {
 		Kind = kind,
 		By = by,
-		Until = os.clock() + (if kind.IsInstant then 0 else seconds),
-		Amount = amount,
+		Until = os.clock() + seconds,
+		Amount = if kind.Pays then math.clamp(value, 1, AbuseCore.MAX_RAIN[kind.Pays]) else 0,
 		Players = players,
 	}
 	if kind.IsInstant then
@@ -120,21 +136,29 @@ function AbuseService.Start(kind: AbuseCore.TKind, value: number, by: TBy, playe
 		return true
 	end
 
-	local opposite = AbuseCore.OPPOSITES[kind.Id]
-	if opposite then AbuseService.Stop(opposite) end
+	-- Made one thing, they are no longer the other; whoever else is stays it.
+	local opposite = running[AbuseCore.OPPOSITES[kind.Id] or 0]
+	if opposite then
+		for _, player in players do
+			leave(opposite, player)
+		end
+	end
 	local before = running[kind.Id]
 	if before then
 		for _, player in before.Players do
-			if player.Parent and not table.find(players, player) then table.insert(players, player) end
+			if not table.find(players, player) then table.insert(players, player) end
 		end
 	end
 	running[kind.Id] = entry
 	tell(entry)
-	AbuseService.OnStarted:Fire(kind, players, amount)
-	if kind.Pays == "Gems" then task.spawn(payGems, entry) end
-	task.delay(seconds, function()
-		if running[kind.Id] == entry then AbuseService.Stop(kind.Id) end
-	end)
+	AbuseService.OnStarted:Fire(kind, players)
+	if pay then
+		task.spawn(rain, entry, pay)
+	else
+		task.delay(seconds, function()
+			if running[kind.Id] == entry then AbuseService.Stop(kind.Id) end
+		end)
+	end
 
 	return true
 end
@@ -159,7 +183,10 @@ local function registerAbuse()
 		arguments = function()
 			return CommandTypes.abuseKind("kind", "What to set loose, or stop."),
 				args.optional(
-					CommandTypes.seconds("value", "How many seconds, or how much a rain pays each (default 30).")
+					CommandTypes.seconds(
+						"value",
+						`How many seconds, or how much a rain pays each (default {DEFAULT_SECONDS}).`
+					)
 				),
 				args.optional(CommandTypes.serverScope("where", "here, or everywhere: every server of the game.")),
 				CommandTypes.whoOrYou()
@@ -189,7 +216,8 @@ local function registerAbuse()
 			-- What helps nobody's score marks nobody: OVERPOWERED does.
 			local targets = if kind.IsPersonal then commandTargets.Of(who, kind.Name ~= "Power") else {}
 			if kind.IsPersonal and #targets == 0 then return end
-			local asked = value or 30
+			local asked = commandContext.WholeAmount(value or DEFAULT_SECONDS)
+			if not asked then return end
 			local isOn = AbuseService.Start(kind, asked, byOf(player), targets)
 			if not isOn and not isEverywhere then
 				commandContext.Log("error", "That one is only for a match.")
@@ -287,9 +315,8 @@ AbuseService.OnPlayerConnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerConnected
 
 AbuseService.OnPlayerDisconnected = function(player: Player)
-	for _, entry in running do
-		local at = table.find(entry.Players, player)
-		if at then table.remove(entry.Players, at) end
+	for _, entry in table.clone(running) do
+		leave(entry, player)
 	end
 end :: TPlayerEvents.OnPlayerDisconnected
 

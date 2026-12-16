@@ -37,7 +37,7 @@ export type TAchievement = {
 
 local AchievementsCore = {}
 
--- What each rarity pays. The whole list comes to 32,550 Gems (Balance.md section 17, which is where a change is argued).
+-- What each rarity pays. The whole list comes to 68,050 Gems (Balance.md section 17, which is where a change is argued).
 local XP: { [TData.TRarity]: number } = table.freeze({
 	Common = 10,
 	Uncommon = 20,
@@ -325,7 +325,7 @@ AchievementsCore.LIST = table.freeze({
 		Name = "DressedToKill",
 		Title = "DRESSED TO KILL",
 		Description = "Own a boss's whole set",
-		Note = "Bosses drop what they wear.",
+		Note = "Each boss drops its own set, piece by piece.",
 		Picture = EIcons.BossSigil,
 		Rarity = "Epic",
 		Gems = 750,
@@ -397,6 +397,28 @@ AchievementsCore.LIST = table.freeze({
 		Goal = { Kind = "Classes" },
 	}),
 	achievement({
+		Id = 31,
+		Name = "NotAScratch",
+		Title = "NOT A SCRATCH",
+		Description = "Beat a boss alone without getting hit",
+		Note = "No Robux items. Just you and it.",
+		Picture = EIcons.UpgradeArmor,
+		Rarity = "Legendary",
+		Gems = 1500,
+		Goal = { Kind = "Feat", Of = EFeats.CleanBosses, Target = 1 },
+	}),
+	achievement({
+		Id = 32,
+		Name = "LoneWolf",
+		Title = "LONE WOLF",
+		Description = "Clear wave 50 alone",
+		Note = "No Robux items. One life. Good luck.",
+		Picture = EIcons.Helmet,
+		Rarity = "Legendary",
+		Gems = 2500,
+		Goal = { Kind = "Feat", Of = EFeats.WaveAlone, Target = 50 },
+	}),
+	achievement({
 		Id = 29,
 		Name = "HellAndBack",
 		Title = "HELL AND BACK",
@@ -417,6 +439,51 @@ AchievementsCore.LIST = table.freeze({
 		Rarity = "Mythic",
 		Gems = 10000,
 		GivesTitle = "Apocalypse",
+	}),
+	-- The hardest there is, for whoever collects them: each skill alone, so nothing bought in the run helps (EFeats).
+	achievement({
+		Id = 33,
+		Name = "Flawless",
+		Title = "FLAWLESS",
+		Description = "Clear wave 20 alone without getting hit",
+		Note = "No Robux items. One scratch ends it.",
+		Picture = EIcons.PrismCore,
+		Rarity = "Mythic",
+		Gems = 4000,
+		Goal = { Kind = "Feat", Of = EFeats.WaveUnhit, Target = 20 },
+	}),
+	achievement({
+		Id = 34,
+		Name = "KingOfHell",
+		Title = "KING OF HELL",
+		Description = "Clear wave 50 on Hell",
+		Note = "No Robux items. Bring your best squad.",
+		Picture = EIcons.Crown,
+		Rarity = "Mythic",
+		Gems = 7500,
+		Goal = { Kind = "Feat", Of = EFeats.WaveHellUnbought, Target = 50 },
+	}),
+	achievement({
+		Id = 35,
+		Name = "Impossible",
+		Title = "IMPOSSIBLE",
+		Description = "Clear wave 20 on Hell alone, with no hits",
+		Note = "No Robux items. Prove the name wrong.",
+		Picture = EIcons.AuraGrand,
+		Rarity = "Mythic",
+		Gems = 10000,
+		Goal = { Kind = "Feat", Of = EFeats.WaveHellUnhit, Target = 20 },
+	}),
+	achievement({
+		Id = 36,
+		Name = "HundredPercent",
+		Title = "100%",
+		Description = "Finish every other achievement",
+		Note = "All of them. Yes, that one too.",
+		Picture = EIcons.Star,
+		Rarity = "Mythic",
+		Gems = 10000,
+		Goal = { Kind = "Achievements" },
 	}),
 } :: { TAchievement })
 AchievementsCore.COUNT = #AchievementsCore.LIST
@@ -586,11 +653,22 @@ end
 
 -- What `entry`'s count must reach.
 function AchievementsCore.TargetOf(entry: TAchievement): number
+	if entry.Goal.Kind == "Achievements" then return AchievementsCore.COUNT - 1 end
 	return TitlesCore.TargetOf(entry)
 end
 
 -- How far a profile has got toward `entry`, held to its target. `clean` is the profile's Clean.
 function AchievementsCore.ProgressOf(clean: TProfile.TProfile, entry: TAchievement): number
+	if entry.Goal.Kind == "Achievements" then
+		local finished = 0
+		for _, other in AchievementsCore.LIST do
+			-- One a console command gave is 0, and counts for nothing.
+			if other ~= entry and (clean.Achievements[other.Name] or 0) > 0 then
+				finished += 1
+			end
+		end
+		return finished
+	end
 	return TitlesCore.ProgressOf(clean, entry)
 end
 

@@ -24,6 +24,8 @@ return table.freeze({
 	Robux = "Robux",
 	Gift = "Gift",
 	DoubleGems = "DoubleGems",
+	-- A run's product that never reached its run, paid as Gems in the lobby.
+	Undelivered = "Undelivered",
 
 	-- Spent.
 	Weapon = "Weapon",

@@ -66,11 +66,41 @@ gift taken out of the inbox. Never for Gems, drops or a pass (`syncPasses` asks 
 - **A gift's steps**, each saved before the next starts: the pick (`PendingGift`), the receipt with `GiftsOut`, the
   receiver's inbox, their profile (a receipt of its own, `gift:<id>`), the inbox emptied. An offer the receiver's server
   does not know stays in the inbox.
-- **The run's products** (revives, HEAL ALL, NUKE, CHARGE NOW, Gold, the pad's weapon) die with a crashed server; what
-  is saved is only that they were answered.
+- **What is bought for a run is given in that run or paid in Gems in the lobby** (2026-12-16; run headless, not
+  playtested). The run's products (revives, HEAL ALL, NUKE, CHARGE NOW, Gold, the doubling, the pad's weapon) and their
+  prices are `RunProductsCore`, the one list the HUD's tags and the lobby read; one missing there fails as the match
+  loads.
+  - **A match gives only what was asked for in its own run**: `PurchasesService.RegisterForRun`, with `Prompt` (the
+    server opens the dialog) or `Ask` (the client is about to: `Shop.Asked`, sent by the HUD first; WATCH AD). A receipt
+    left by another server comes as the player joins, before they can ask for anything, and is marked as not from here
+    the first time it is heard of, so it stays out even once they ask for the same product. PLAY AGAIN forgets what was
+    asked (`ForgetAsked`). One asked for in this run that cannot be given yet (NUKE with nothing to kill) still goes off
+    later in the same run. **A new prompt for a run's product must go through one of the two, or it pays Gems in the
+    lobby.**
+  - **The lobby and the AFK world pay the rest** (`UndeliveredService`): `ShopCore.RobuxToGems` of the listed price, in
+    the one write with the receipt. The listed price and not the receipt's `CurrencySpent`: every other thing paid back
+    goes by it, a regional price would pay less than the screen said, and Studio spends nothing. An ad's doubling cost
+    nobody anything, so it pays at most the last run's Gems. The dearest doubling pays what it would have doubled when
+    that is more than its price, once a run (`TMatchRecord.IsDoubled`). The client is told by `Shop.Undelivered` (UI.md, "A Robux
+    purchase's receipt").
+  - Who gets what:
 
-`tools/lune/purchases.luau` plays all of it on the real services with crashes, outages, shutdowns and random runs: run
-it after changing a product's handler, a gift's path or how the profile is saved.
+    | What happened | The player is left with |
+    | --- | --- |
+    | Given in the run, saved, answered or not | The item. The receipt is in the profile, so the lobby only answers it |
+    | Given in the run, and the server died (or lost the profile) before the save | The item and its Gems: nothing is left that says it was given |
+    | Never given (the run over, already up, left under the dialog, a crash first) | Its Gems, in the lobby |
+    | Left over, and a match is reached first (a friend's invite, a reconnect) | Nothing goes off there; its Gems, in the next lobby |
+    | Bought on the game's own page | Its Gems, in the lobby |
+- **An outfit slot past the last** (a bundle opened it while the dialog was up) pays its Gems the same way, with the same
+  card, as a restock with nothing left to roll does.
+- **A join waits for the one before it** (`opening`, DatabaseService): a player who left while their document was being
+  opened and came back to the same server had it closed under them by their first join, and everything they bought from
+  then on was kept nowhere, yet answered. And a join whose player has gone never steals the lock: it was taking it from
+  the server they were on.
+
+`tools/lune/purchases.luau` plays all of it on the real services, lobbies and matches, with crashes, outages, shutdowns
+and random runs: run it after changing a product's handler, a gift's path or how the profile is saved.
 
 ### Turning something off live
 
@@ -1840,6 +1870,9 @@ that ends as the card's does; the Shark Launcher's `TheatreController/SharkShow`
   `TKit.Room`), its bricks landing silent while the sound is off (`thrownPieces.TRoom.IsHushed`).
 - A beat's effects-module callback is routed by its negative caster id (`Show/Routes`) and never reaches the lobby
   kinds' own handlers (their sounds and shakes).
+- **A show never writes the place's Lighting** (a tint or a dim is the whole lobby's, not the case's): a module that has
+  one is told to leave it (`rideFx.Mount`'s `isNightless`, `doomsdayFx.Call`'s `isGradeless`, `axeFx.Slam`'s `IsOwn`
+  false).
 
 #### The offer card
 
@@ -1861,7 +1894,7 @@ learns of them until they land. A list of prizes on screen is `UI/PrizeParts`, a
 
 #### Achievements and badges (2026-12-16: run headless and rendered, not playtested; no badge exists on Roblox yet)
 
-Thirty goals finished once and for good, the third tab of MISSIONS, each with a Roblox badge (`AchievementsCore.LIST`;
+Thirty-six goals finished once and for good, the third tab of MISSIONS, each with a Roblox badge (`AchievementsCore.LIST`;
 UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
 
 - **Goals are the titles'** (`TitlesCore.TGoal`, counted by `TitlesCore.ProgressOf` for both): worked out from what the
@@ -1878,6 +1911,10 @@ UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
   last one standing clearing a wave, a boss with four in the run, the longest streak with no blow landed (one blow adds
   20 at most, so a bought nuke is no streak), the Hot Potato in hand, going down to a boss, the Boulder's and the
   Crusher's monsters, the best wave a difficulty (`DifficultyBest` is also written by runs with commands).
+- **The hardest count only in a run nothing was bought for** (`PurchasesService.HasSoldForRun`: any run product given to
+  anybody in it, until PLAY AGAIN), and their cards say so: alone is a run nobody else was ever in, one who left again
+  counted; unhit is no blow landed since wave 1, or while a boss was up. HELL AND BACK and the rest take any run. 100% asks
+  for every other one, so one added later is asked of whoever has not finished it yet.
 - **A console command finishes none**: while its runner is marked (`runCheats.IsMarked`), or in a match while anybody has
   used one in the run (`runCheats.IsRunTouched`: a wave skipped is skipped for the squad), nothing is judged, and what
   the counts gain is kept in `TProfile.Cheated` and taken off for good (`AchievementsCore.SetAside`, `Clean`), as kills
@@ -2096,10 +2133,18 @@ guns, abilities and dummies, every screen, the pads, the player list and head ta
 The console's commands to press instead of type, in both places, for whoever the server gave a console.
 
 - **`AdminCore`** (global Shared) is the one list, built the same on both sides from the data tables: a tab, a section, an
-  action. An action names its console command and how its arguments are made from `who` and a number, its bounds
-  (`TAmount`), whose it is (`Players`, `One`, `Server`), and whether it is dangerous or never one's own. A new weapon,
-  relic, class, event (with its word in `EVENT_WORDS`) or Index enemy is on the panel by itself. **Nothing on it takes
-  away what a player has saved.**
+  action. An action names its console command and how its arguments are made from `who`, a number, a choice and a line
+  typed, its bounds (`TAmount`, `TChoice`, `TText`), whose it is (`Players`, `One`, `Server`), and whether it is dangerous or
+  never one's own. One that gives may be taken too (`Take`: the same card with the switch on TAKE); both sides read what a
+  press does through `AdminCore.FormOf`. A new weapon, relic, class, store offer (its picture in `OFFER_ICONS`), event
+  (with its word in `EVENT_WORDS`) or Index enemy is on the panel by itself. The bar has room for six tabs.
+- **What a player has** is `AdminCore.Holdings`: one number a key, out of their profile, the keys being the actions' own
+  (`TAction.Held`), with what is only in the run added by `AdminService.RunHoldings` (the Game place's). The client asks
+  (`Admin.Look`) on every press and every 2 s while one player is picked, and each card and the profile strip read their key.
+- **`SaveCommandsService`** has `gift`, `take` and `resetdata`: the changes to a draft are `Utils/savedThings`' (the lobby's
+  own commands use them too), equipment and offers their services'. Its `OnChanged` is what the lobby sends its screens on.
+  **`DatabaseService.Reset`** seals the profile: whatever this server still had to write (the run they leave) is refused, or
+  it would land on the new save. It keeps the receipts: Roblox sending one again would pay it twice.
 - **`AdminService`** answers `Admin.Run` (Meta network): the sender has a role (else silence), a budget (12 presses, 6 back
   a second), the action is this place's, the number is inside its bounds (one outside is refused, not bent to fit), the
   players are still here. Players go over as UserIds and reach the command as exact `@Name`s, so a press never lands on
@@ -2115,7 +2160,20 @@ The console's commands to press instead of type, in both places, for whoever the
   tells it when its button steps aside, how it opens and how far down the top strip reaches (`SetPlace`): the lobby's
   `AdminButtonController` joins it to the lobby's screens through `LobbyController.AddScreen` and `SwapTo`, which is how
   any controller that requires `LobbyController` adds a screen.
-- Tested 2026-12-16 in the Game place: every give, relic and weapon through the network, hostile and flooded requests, and
+- **Admin abuse**: `AbuseCore` lists the kinds, `AbuseService` (global) starts, pays and ends them and tells every other
+  server through MessagingService when asked, `AbuseController` (global client) shows the banner (`UI/AbuseBanner`) and steps
+  one effect a kind (`Disco`, `Moon`, `Rain`, `Bodies`), and `MatchAbuseService` does what only a match has (the disco's double
+  Gold, the rain of Gold, OVERPOWERED's passives, `horde`, `nuke`). The local body's weight and walk go through
+  `GlobalClient/Utils/bodyPull`: in a match TimeController lays them on, in the lobby AbuseController writes them. Sizes are
+  each client's own (`bodyScale`), GIANT and TINY one table, so one goes straight into the other. LAUNCH holds the walk until
+  the body stands again: nobody lands on a roof. **A rain ends itself once its last part is paid** (a clock of its own beat
+  that part to it, and a sixth was never paid); what it pays with is `AbuseService.Payers`. An announcement is filtered and held to one a minute (Roblox's rule for
+  text everybody reads).
+- Tested 2026-12-16 after GIVE / TAKE and ABUSE were added, with one player in both places: every kind of give and take,
+  missions, a pass and a bundle both ways, hostile requests, kick with a reason, announce, every abuse (a nuke of 20 Mummies
+  pays 132 Gold, 263 under the disco), a horde of 100; the reset on a made-up account. Not yet: a second player, a ban
+  (Studio refuses them) or another server.
+- Tested 2026-12-16 in the Game place, before that: every give, relic and weapon through the network, hostile and flooded requests, and
   with two players (give, god, down, revive, bring, goto, kick); and in the Lobby, every gift and the swap with its other
   screens. **On a join the panel is built before the screen has a size**: `AdminUI.TopFor` keeps the panels a least
   height, or their layout throws and the button never comes (the story's `Joining`).

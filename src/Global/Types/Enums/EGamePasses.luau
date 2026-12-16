@@ -22,7 +22,7 @@ return table.freeze({
 	-- 0 until tools/shop/create_bundles.py makes them: meanwhile drawn only on the shop's bench and in Studio
 	-- (Parts.IsShown).
 	GargoyleBundle = 2123683300,
-	BogMonsterBundle = 0,
+	BogMonsterBundle = 2126662825,
 	WitchBundle = 2113485430,
 	-- The store's exclusive weapon, on a card of its own.
 	SharkLauncher = 2113346669,

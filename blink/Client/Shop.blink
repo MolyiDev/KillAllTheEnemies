@@ -16,3 +16,12 @@ event GetPlus {
 	call: SingleAsync,
 	data: u8
 }
+
+-- In a match: Roblox's dialog for one of the run's products (its id) is about to open on this client. A receipt for one
+-- nobody asked for in the run was left by another, and is not given in it (PurchasesService.Ask).
+event Asked {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: f64
+}

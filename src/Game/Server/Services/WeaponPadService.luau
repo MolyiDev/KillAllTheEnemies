@@ -4,7 +4,6 @@
 -- this run alone, for Robux. The server picks the points and what each player is offered, opens the purchase for one
 -- who held their pad's prompt and keeps which weapon it was for; MatchService grants it through Give. A weapon left
 -- unbought climbs to the next better one every few waves. Nothing better to offer: that player has no pad.
-local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,6 +12,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local RoundService = require(script.Parent.RoundService)
 local WeaponService = require(script.Parent.WeaponService)
 local levelFloor = require(script.Parent.Parent.Utils.levelFloor)
@@ -298,7 +298,7 @@ ClientNetworkPads.Ask.On(function(player: Player)
 		if (root.Position - spot).Magnitude > WeaponPadCore.REACH + Tune.ASK_SLACK then continue end
 		picks[player.UserId] = gun
 		AnalyticsEventsService.LogOffer(player, "RunWeapon", "Asked")
-		MarketplaceService:PromptProductPurchase(player, WeaponPadCore.PRODUCT)
+		PurchasesService.Prompt(player, WeaponPadCore.PRODUCT)
 		return
 	end
 end)

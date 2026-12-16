@@ -467,10 +467,10 @@ export type THudState = {
 	-- Whole seconds since the run began.
 	RunSeconds: Source<number>,
 
-	-- Enemies this client holds (EnemiesController.Count), and which buy-all item is asking to be bought: the nuke
+	-- No monster up and none on its way: the nuke is drawn off, and still sold. And which buy-all item is asking: the nuke
 	-- when the crowd is big, the heal when a squadmate is down (as REVIVE ALL) or health is low. One at a time: a
 	-- squadmate down first, then the nuke.
-	EnemyCount: Source<number>,
+	IsNukeIdle: Source<boolean>,
 	IsNukePrompted: Source<boolean>,
 	IsHealPrompted: Source<boolean>,
 

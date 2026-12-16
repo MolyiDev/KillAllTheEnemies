@@ -112,13 +112,17 @@ AdminCore.MODERATOR_COMMANDS = table.freeze({ kick = true, bring = true, ["goto"
 -- The match's Core is only in the Game place's tree.
 AdminCore.IsMatch = ReplicatedStorage.Shared.Core:FindFirstChild("RoundCore") ~= nil
 
--- Each id's word in the console: its enum key, lowercased (CommandTypes).
+-- Each id's word in the console: its enum key, lowercased (CommandTypes). Worked out once an enum.
+local wordsByIds: { [any]: { [number]: string } } = {}
 local function wordsOf(ids: any): { [number]: string }
-	local words = {}
+	local words = wordsByIds[ids]
+	if words then return words end
+
+	words = {}
 	for key, id in ids :: { [string]: number } do
 		words[id] = string.lower(key)
 	end
-
+	wordsByIds[ids] = words
 	return words
 end
 
@@ -250,7 +254,7 @@ local BAN: TAction = {
 			{ Word = "FOREVER", Short = "EVER", Value = 0 },
 		},
 	},
-	Text = { Caption = "REASON", Hint = "WHY? THEY'LL SEE IT", Max = 400 },
+	Text = { Caption = "REASON", Hint = "WHY? THEY'LL SEE IT", Max = 200 },
 	IsDangerous = true,
 	IsLeaving = true,
 	Command = "ban",
@@ -264,7 +268,7 @@ local UNBAN: TAction = {
 	Name = "UNBAN",
 	About = "Lets somebody who was banned play again.",
 	Verb = "UNBAN",
-	Icon = EIcons.LockShackle,
+	Icon = EIcons.Unban,
 	Accent = "Green",
 	Target = "Server",
 	Text = { Caption = "WHO", Hint = "THEIR USERNAME", Max = 20, IsNeeded = true },
@@ -1075,7 +1079,7 @@ local function match(): TTab
 						Id = "GoToWave",
 						Name = "GO TO WAVE",
 						About = "Jumps to a wave's countdown. Every monster goes, and the waves skipped pay nothing.",
-						Verb = "JUMP",
+						Verb = "JUMP TO",
 						Icon = EIcons.WaveFlag,
 						Accent = "Violet",
 						Target = "Server",
@@ -1463,6 +1467,12 @@ function AdminCore.FormOf(action: TAction, isTaking: boolean): TForm
 	return if isTaking and take then take :: any else action :: any
 end
 
+-- A potion is saved by its recipe's Name.
+local potionIds: { [string]: number } = {}
+for _, potion in DataCore.Potions.Every do
+	potionIds[potion.Name] = potion.Id
+end
+
 -- What a player has, by the key its card reads it with (TAction.Held), out of their saved profile; what is only in the run
 -- is its place's to add. A thing they have none of is left out. Besides the cards' own keys: Level, Xp, Trophies, how many
 -- of each kind of thing (Guns, Classes, Gears, Cosmetics, Potions), and the mission on each place of the boards (Quest:Daily:1,
@@ -1515,14 +1525,11 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 	end
 	held.Potions = #mutation.Potions
 	local potionWords = wordsOf(EPotionsIds)
-	for _, potion in DataCore.Potions.Every do
-		local amount = 0
-		for _, each in mutation.Potions do
-			if each.Name == potion.Name then
-				amount += 1
-			end
-		end
-		if amount > 0 then held[`Potion:{potionWords[potion.Id]}`] = amount end
+	for _, potion in mutation.Potions do
+		local id = potionIds[potion.Name]
+		if not id then continue end
+		local key = `Potion:{potionWords[id]}`
+		held[key] = (held[key] or 0) + 1
 	end
 
 	for _, board in QuestsCore.BOARDS do

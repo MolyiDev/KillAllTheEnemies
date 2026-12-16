@@ -1,6 +1,7 @@
 -- The shop's Robux receipt (ShopController/Receipt) on its own, over a stand-in for the blurred lobby. Offer picks
 -- what was bought (a bought offer, a gift received, a gift sent, a bundle with a gun already owned) or a friend's
--- join by an invite (InvitesService), the surprise gift's included; Moment: Play
+-- join by an invite (InvitesService), the surprise gift's included, or purchases that could not be given and paid Gems
+-- (UndeliveredService); Moment: Play
 -- (the whole reveal from MOMENT_AT), Hurry (a press 0.8 s in lands it all), Done (it is over, waiting for CONTINUE),
 -- Leave (CONTINUE pressed once it is over). Every change plays it again. The Gems' flight and the sounds are the
 -- controller's, so neither is here.
@@ -16,9 +17,13 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local UILabs = require(ReplicatedStorage.Packages.UILabs)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
 local Receipt = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Receipt)
 local Receipts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Receipts)
@@ -76,6 +81,9 @@ local BACKDROP_FILES = {
 for key: string, file: string in BACKDROP_FILES do
 	SWAPS[Backdrop.IMAGES[key]] = BACKDROPS .. file
 end
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 -- The Shark Launcher's, not uploaded: pointed at their files straight away (an empty id cannot be swapped).
 for key: string, file: string in
 	{
@@ -128,7 +136,11 @@ local BACKGROUND = Color3.fromRGB(40, 40, 60)
 
 -- Each pick: the offer, and who it was from or for, and the Gems paid in place of what was held; or the friend who
 -- joined by an invite and how many have paid of the most.
-local OFFERS = {
+-- The ids of purchases that could not be given (Shop.Undelivered), each paid its price in Gems: the widest words, and as
+-- many as one card tells of.
+local UNDELIVERED_FOUR =
+	{ EProducts.NukeAll, EProducts.ChargeUltimate, EProducts.GoldPackLarge, EProducts.DoubleGemsLarge }
+local OFFERS: { any } = {
 	{ Label = "Gem pack", Offer = "GemsHuge", Giver = "", Refund = 0 },
 	{ Label = "Mega Gem pack", Offer = "GemsMega", Giver = "", Refund = 0 },
 	{ Label = "Minotaur bundle", Offer = "MinotaurBundle", Giver = "", Refund = 0 },
@@ -165,6 +177,10 @@ local OFFERS = {
 		Refund = 0,
 		Invite = { Name = "Builderman", Friends = 1, Most = 20, Gems = 5000, IsGift = true },
 	},
+	{ Label = "Undelivered nuke", Undelivered = { EProducts.NukeAll } },
+	{ Label = "Undelivered weapon", Undelivered = { EProducts.RunWeapon } },
+	{ Label = "Undelivered four", Undelivered = UNDELIVERED_FOUR },
+	{ Label = "Outfit slot past the last", Undelivered = { EProducts.OutfitSlot } },
 }
 local OFFER_LABELS = {}
 for index, pick in OFFERS do
@@ -194,12 +210,30 @@ local function pickOf(label: string)
 	return OFFERS[1]
 end
 
+local function undelivered(productIds: { number }): { any }
+	local purchases = {}
+	for index, productId in productIds do
+		local product = RunProductsCore.ById[productId]
+		local robux = if product then product.Robux else EquipmentCore.OUTFIT_SLOT_ROBUX
+		purchases[index] = { ProductId = productId, Gems = ShopCore.RobuxToGems(robux) }
+	end
+
+	return purchases
+end
+
 local function bench(target: Frame, label: string, moment: string, isOffline: boolean, shark: string): Frame
 	local pick = pickOf(label)
 	Parts.Looks.Shark = shark
 	local invite = pick.Invite
-	local receipt = if invite
-		then Receipts.Invite(invite.Name, invite.Gems or 1000, invite.Friends, invite.Most, invite.IsGift == true)
+	local receipt = if pick.Undelivered
+		then Receipts.Undelivered(undelivered(pick.Undelivered))
+		elseif invite then Receipts.Invite(
+			invite.Name,
+			invite.Gems or 1000,
+			invite.Friends,
+			invite.Most,
+			invite.IsGift == true
+		)
 		else Receipts.Build(ShopCore.ByName[pick.Offer], {
 			Giver = pick.Giver,
 			Receiver = pick.Receiver,

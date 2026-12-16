@@ -110,6 +110,7 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.Robux] = "IAP",
 	[EEconomySources.Gift] = "IAP",
 	[EEconomySources.DoubleGems] = "IAP",
+	[EEconomySources.Undelivered] = "IAP",
 	[EEconomySources.Weapon] = "Shop",
 	[EEconomySources.WeaponLevel] = "Shop",
 	[EEconomySources.MarketWeapon] = "Shop",

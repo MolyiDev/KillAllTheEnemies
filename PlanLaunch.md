@@ -71,9 +71,12 @@ Filled in as the work is reviewed.
 
 **Purchase safety** (nothing to upload):
 
-- **What a run product that could not be delivered pays.** Roblox never refunds a purchase the game declines, so one
-  whose run ended in a crash before it was answered stays owed, and a paid nuke or heal may go off by itself in a later
-  match. Proposed: the lobby pays it as Gems at `ShopCore.RobuxToGems` of its price, with a receipt card.
+- **A run product that never reached its run: built 2026-12-16** (Architecture.md, Persistence; pictures in
+  `Assets/ui/shop/preview/undelivered/`), checked headless, not playtested. The lobby pays it as Gems at its listed price,
+  with a card, and a match gives only what was asked for in its own run. Playtest every purchase button in a match first:
+  one the server is not told of would pay Gems instead. Publish the three places together.
+- DOUBLE GEMS pays what the doubling was worth when that is more than its price, once a run; NUKE is grey with nothing to
+  kill and can still be bought (the user, 2026-12-16; both built).
 - **Creator Hub: which developer products are Listed.** Listed ones can be bought outside the game. Gifts, run products
   and random items should be Unlisted. Not looked at.
 
@@ -93,21 +96,31 @@ Filled in as the work is reviewed.
 
 - **Gargoyle: created 2026-12-16 at 799** (the user's yes): pass 2123683300, gift 3746624794. In the game's shop from the
   next publish.
-- **Mandrake**: never the Gargoyle's price (the user, 2026-12-16: "different tiers of weapons and classes"): 749 in the
-  code, not created. Open: sell it now, or hold it until Toad Ride is built (it has no accessory and no movement).
-  `python3 tools/shop/create_bundles.py --create BogMonsterBundle`.
-- Approved, in progress: the gargoyles' newest models and the flight in the Gargoyle's show, a class already owned paying
-  its Gems price back, the Witch's hero out from behind her card's words.
+- **Mandrake: created 2026-12-16 at 749** (the user's: "different tiers of weapons and classes", then "Sell"): pass
+  2126662825, gift 3746818880. In the game's shop from the next publish. Toad Ride joins it when built.
+- Done 2026-12-16, not playtested (films: `bundles_launch/round2/`): the Gargoyle's show flies and its statues wear their
+  paint (the models were only wrong in the film, the flight was made plainer in the show too), a class already owned pays
+  its Gems price back in every bundle, and no bundle's hero stands behind its card's words (0 s in all five).
 - On Roblox now: Premium Rewards (LevelPass) is off sale though the shop lists it; the Colors pass says 27 colors and
   has 32. Never turn on pass free trials: the game would keep what a trial gives for good.
 
-**CLAUDE.md**, proposed lines:
+**Badges** (pictures and films: `Assets/ui/achievements/preview/`; rules read 2026-12-16: `tools/badges/README.md`):
 
-- Live configs: the `Disabled` key, and that whatever sells, deals, drops, spawns or takes an id from a client asks
-  `SwitchesCore.IsOn` beside `Enabled`.
-- The Persistence paragraph, to say that Robux purchases are the one thing saved at once.
-- A write that moves Gems, shards or Gold names its source for the analytics, and the new headless checks
-  (`purchases.luau`, `analytics.luau`, `switches.luau`, `bundles.luau`).
+- **The first five have the user's yes (2026-12-16)**: Pest Control, Baby Steps, Extinct, Finders Keepers, Party Crasher. Not
+  made: the key lacks `legacy-universe.badge:manage-and-spend-robux`, which the user has to add on Creator Hub.
+- `python3 tools/badges/publish.py --create --limit 5` makes a day's free five and stops: thirty-six in eight days for
+  nothing, or all at once for 3,100 Robux (`--max-cost 3100`). Every badge is on the game's page from the moment it is made, and shows in the
+  order they were made. The ids need a publish to reach players; who earned one before gets it in the lobby.
+- The icons' monsters stay a mix: enemies of every type are coming, not only mummies or zombies (the user, 2026-12-16).
+- The medal and the badges are a hexagon (the user's pick, 2026-12-16; `Assets/ui/achievements/mockup/shapes/shapes.png`
+  has the others). Redrawn, with a done card no longer stamped over its words. Its picture is uploaded
+  (`Icons.MEDAL`); not seen in Studio yet.
+- The tab: A, the wall of medals (built), or B, a list (`tab_B_rows_not_built.png`). The finish: A, on a stage of its own
+  (built), or B, struck where it hangs on the wall.
+- **Six hard ones for badge collectors** (the user asked, 2026-12-16), last to be made: NOT A SCRATCH, LONE WOLF, FLAWLESS,
+  KING OF HELL, IMPOSSIBLE, 100%. Nothing bought with Robux in the run counts. Play them before their badges exist.
+- The list, the goals and the prizes: 68,050 Gems in all, 35,500 of them the six hardest's (Balance.md section 17).
+- A listening round for the finish's own sound: `Assets/sounds/Review/Achievements/` (it borrows the weekly stamp today).
 
 ## 6. Also worth having
 
@@ -115,7 +128,7 @@ Filled in as the work is reviewed.
 | --- | --- |
 | **Purchase safety** | Built 2026-12-16, checked headless (`tools/lune/purchases.luau`: crashes, outages and shutdowns on the real services), not played. Roblox is told a purchase was granted only once it is saved; before, a server crash could lose up to 150 s of them. Architecture.md, Persistence |
 | **The Gargoyle and Mandrake bundles** | Ready 2026-12-16, rendered and checked headless, not playtested: cards, shows, receipts and store pictures done, hidden until their ids exist (section 5) |
-| **Badges and achievements** | Ballarc has `BadgesService` and `tools/badges`; here nothing. In progress, with an ACHIEVEMENTS tab in MISSIONS |
+| **Badges and achievements** | Built 2026-12-16: thirty-six achievements on MISSIONS' third tab, the match's notice, `BadgesService`, the icons. Rendered in rur and checked headless (`tools/lune/achievements.luau`), not playtested. No badge made on Roblox yet (section 5) |
 | **A test universe** | `EPlaceIds`' TEST ids are 0 and `upload.py` knows only the live universe, so a config or an update goes straight to players |
 | **An exploit and bug audit** | Ballarc's (`../Ballarc/data/audit/REPORT.md`) found a way for any player to kick anybody from any lobby. The same pass over this game, last, once the features stop moving |
 | **The store page** | Icon, thumbnails, description, social links, the content questionnaire, and "Allow Mesh / Image APIs" on in the experience's settings (off, every painted cosmetic fails on live servers). `../Ballarc/Marketing.md` has what the user liked and sent back in artwork |

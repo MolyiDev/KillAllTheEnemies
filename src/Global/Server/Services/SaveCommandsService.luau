@@ -16,17 +16,16 @@ local commandSaves = require(ServerScriptService.GlobalServer.Utils.commandSaves
 local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
 local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
-local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
-local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
-local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local args = Conch.args
@@ -38,9 +37,11 @@ SaveCommandsService.OnChanged = Signal.new()
 
 local PERMISSION_DEV = "command.dev"
 local MAX_POTIONS = 100
+-- How many arguments a thing takes before who it is for, where it is not one.
+local PLACES = table.freeze({ potion = 3, shards = 2, mission = 2 }) :: { [string]: number }
 
--- How one thing is given or taken: done to `player`, `words` being what came after its name. Returns how much changed and
--- what it was ("3 potions", "the Pistol").
+-- How one thing is given to `player` or taken from them, handed what was typed after its name. Returns how much changed and
+-- what it was ("every weapon", "Pistol", "3 missions").
 type TDo = (player: Player, ...any) -> (number, string)
 
 local random = Random.new()
@@ -50,7 +51,7 @@ local function wordsFor(list: { any }, what: string): string
 	return if #list == 1 then list[1].Name else `every {what}`
 end
 
--- One write to `player`'s save; `mutate` answers how much changed.
+-- One write to `player`'s save; `mutate` answers how much changed, and for nothing there is no write.
 local function write(player: Player, mutate: (profile: TProfile.TProfile) -> number): number
 	local changed = 0
 	commandSaves.WriteTo(player, function(profile)
@@ -61,12 +62,41 @@ local function write(player: Player, mutate: (profile: TProfile.TProfile) -> num
 	return changed
 end
 
--- A write that changes guns or classes, the lobby's screens told after it.
-local function writeKit(player: Player, mutate: (profile: TProfile.TProfile) -> number): number
-	local changed = write(player, mutate)
-	if changed > 0 then SaveCommandsService.OnChanged:Fire(player) end
+-- Guns or classes: those `find` has for the word changed in one write, and the lobby's screens told after it.
+local function inKit<T>(
+	find: (word: string) -> { T },
+	what: string,
+	change: (profile: TProfile.TProfile, list: { T }) -> number
+): TDo
+	return function(player: Player, word: string)
+		local list = find(word)
+		local changed = write(player, function(profile)
+			return change(profile, list)
+		end)
+		if changed > 0 then SaveCommandsService.OnChanged:Fire(player) end
 
-	return changed
+		return changed, wordsFor(list, what)
+	end
+end
+
+-- Equipment or cosmetics: EquipmentService changes them one at a time. `isOne`: it is the only one given.
+local function inLocker(
+	ids: any,
+	collection: any,
+	what: string,
+	change: (player: Player, item: any, isOne: boolean) -> boolean
+): TDo
+	return function(player: Player, word: string)
+		local list = savedThings.Named(ids, collection, word)
+		local changed = 0
+		for _, item in list do
+			if change(player, item, #list == 1) then
+				changed += 1
+			end
+		end
+
+		return changed, wordsFor(list, what)
+	end
 end
 
 local function boardsOf(word: string): { QuestsCore.TBoardKind }
@@ -78,17 +108,13 @@ local function boardsOf(word: string): { QuestsCore.TBoardKind }
 	return boards
 end
 
--- A mission's place, nil for every one (0, or none typed).
-local function slotOf(value: number?): number?
-	return if value and value >= 1 then math.floor(value) else nil
-end
-
-local function rarityOf(word: string?): number?
+-- A rarity by its word, its key as a save holds it too; nil for any (or a brew's roll).
+local function rarityOf(word: string): (number?, string?)
 	for rarity, name in PotionsCore.RARITY_NAMES do
-		if string.lower(name) == word then return rarity end
+		if string.lower(name) == word then return rarity, name end
 	end
 
-	return nil
+	return nil, nil
 end
 
 local function offerOf(word: string): ShopCore.TOffer?
@@ -99,80 +125,53 @@ local function offerOf(word: string): ShopCore.TOffer?
 	return nil
 end
 
+local function shardWords(shards: { any }, amount: number): string
+	return `{wordsFor(shards, "kind of")} shards x{commandContext.Number(amount)}`
+end
+
 local GIVE: { [string]: TDo } = {
-	weapon = function(player, word: string)
-		local guns = savedThings.Named(EWeaponsIds, DataCore.Weapons, word)
-		return writeKit(player, function(profile)
-			return savedThings.GiveGuns(profile, word)
-		end),
-			wordsFor(guns, "weapon")
-	end,
-	class = function(player, word: string)
-		local classes = savedThings.Named(EClassesIds, DataCore.Classes, word)
-		return writeKit(player, function(profile)
-			return savedThings.GiveClasses(profile, word)
-		end),
-			wordsFor(classes, "class")
-	end,
-	gear = function(player, word: string)
-		local items = savedThings.Named(EEquipmentIds, DataCore.Equipment, word)
-		local given = 0
-		for _, item: TData.TEquipment in items do
-			if EquipmentService.Grant(player, item) then
-				given += 1
-			end
-		end
-		return given, wordsFor(items, "piece")
-	end,
-	cosmetic = function(player, word: string)
-		local cosmetics = savedThings.Named(ECosmeticsIds, DataCore.Cosmetics, word)
-		local given = 0
-		for _, cosmetic: TData.TCosmetic in cosmetics do
-			if EquipmentService.GrantCosmetic(player, cosmetic, #cosmetics == 1) then
-				given += 1
-			end
-		end
-		return given, wordsFor(cosmetics, "cosmetic")
-	end,
+	weapon = inKit(savedThings.GunsNamed, "weapon", savedThings.GiveGuns),
+	class = inKit(savedThings.ClassesNamed, "class", savedThings.GiveClasses),
+	gear = inLocker(EEquipmentIds, DataCore.Equipment, "piece", EquipmentService.Grant),
+	-- One alone is put on too.
+	cosmetic = inLocker(ECosmeticsIds, DataCore.Cosmetics, "cosmetic", EquipmentService.GrantCosmetic),
 	shards = function(player, word: string, amount: number)
 		local shards = savedThings.Named(EShardsIds, DataCore.Shards, word)
-		local given = write(player, function(profile)
+		return write(player, function(profile)
 			return savedThings.AddShards(profile, shards, amount)
-		end)
-		return given, `{wordsFor(shards, "kind of")} shards x{commandContext.Number(amount)}`
+		end),
+			shardWords(shards, amount)
 	end,
 	potion = function(player, word: string, rarityWord: string, count: number)
 		local recipes = savedThings.Named(EPotionsIds, DataCore.Potions, word)
-		local rarity = rarityOf(rarityWord)
-		count = math.clamp(math.floor(count), 1, MAX_POTIONS)
-		local luck = 1
-		local profileNow = DatabaseService.Get(player)
-		if profileNow then luck = ShopCore.Luck(profileNow, ShopService.IsRandomRestricted(player)) end
+		local rarity, rarityName = rarityOf(rarityWord)
+		local each = math.min(count, MAX_POTIONS)
 		local given = write(player, function(profile)
+			local luck = ShopCore.Luck(profile, ShopService.IsRandomRestricted(player))
 			local mutation = profile.Mutation or PotionsCore.Empty()
 			profile.Mutation = mutation
 			for _, recipe in recipes do
-				for _ = 1, count do
+				for _ = 1, each do
 					savedThings.AddPotion(mutation, recipe, rarity or PotionsCore.RollRarity(random:NextNumber(), luck))
 				end
 			end
-			return #recipes * count
+			return #recipes * each
 		end)
-		local kind = if rarity then `{PotionsCore.RARITY_NAMES[rarity]} ` else ""
-		return given, `{kind}{wordsFor(recipes, "potion")} x{count}`
+		local kind = if rarityName then `{rarityName} ` else ""
+		return given, `{kind}{wordsFor(recipes, "potion")} x{each}`
 	end,
-	mission = function(player, board: string, slotWord: number?)
-		local slot = slotOf(slotWord)
-		local finished = SaveCommandsService.FinishMissions(player, boardsOf(board), slot)
+	mission = function(player, board: string, slot: number)
+		local finished = SaveCommandsService.FinishMissions(player, boardsOf(board), if slot > 0 then slot else nil)
 		return #finished, if #finished == 1 then `"{finished[1].Title}"` else commandContext.Count(#finished, "mission")
 	end,
 	offer = function(player, word: string)
 		local offer = offerOf(word)
 		local caller = commandContext.Player()
-		if not offer then return 0, word end
-		local isGiven = ShopService.GiveOffer(player, offer, if caller then caller.DisplayName else "")
-		if isGiven then SaveCommandsService.OnChanged:Fire(player) end
-		return if isGiven then 1 else 0, ShopCore.FullTitle(offer)
+		if not offer or not caller or not ShopService.GiveOffer(player, offer, caller.DisplayName) then
+			return 0, word
+		end
+		SaveCommandsService.OnChanged:Fire(player)
+		return 1, ShopCore.FullTitle(offer)
 	end,
 }
 
@@ -191,65 +190,34 @@ local TAKE: { [string]: TDo } = {
 		end)
 		return taken, commandContext.Count(taken, "level")
 	end,
-	weapon = function(player, word: string)
-		local guns = savedThings.Named(EWeaponsIds, DataCore.Weapons, word)
-		return writeKit(player, function(profile)
-			return savedThings.TakeGuns(profile, word)
-		end),
-			wordsFor(guns, "weapon")
-	end,
-	class = function(player, word: string)
-		local classes = savedThings.Named(EClassesIds, DataCore.Classes, word)
-		return writeKit(player, function(profile)
-			return savedThings.TakeClasses(profile, word)
-		end),
-			wordsFor(classes, "class")
-	end,
-	gear = function(player, word: string)
-		local items = savedThings.Named(EEquipmentIds, DataCore.Equipment, word)
-		local taken = 0
-		for _, item: TData.TEquipment in items do
-			if EquipmentService.Take(player, item) then
-				taken += 1
-			end
-		end
-		return taken, wordsFor(items, "piece")
-	end,
-	cosmetic = function(player, word: string)
-		local cosmetics = savedThings.Named(ECosmeticsIds, DataCore.Cosmetics, word)
-		local taken = 0
-		for _, cosmetic: TData.TCosmetic in cosmetics do
-			if EquipmentService.TakeCosmetic(player, cosmetic) then
-				taken += 1
-			end
-		end
-		return taken, wordsFor(cosmetics, "cosmetic")
-	end,
+	weapon = inKit(savedThings.GunsNamed, "weapon", savedThings.TakeGuns),
+	class = inKit(savedThings.ClassesNamed, "class", savedThings.TakeClasses),
+	gear = inLocker(EEquipmentIds, DataCore.Equipment, "piece", EquipmentService.Take),
+	cosmetic = inLocker(ECosmeticsIds, DataCore.Cosmetics, "cosmetic", EquipmentService.TakeCosmetic),
 	shards = function(player, word: string, amount: number)
 		local shards = savedThings.Named(EShardsIds, DataCore.Shards, word)
 		local taken = write(player, function(profile)
 			return savedThings.AddShards(profile, shards, -amount)
 		end)
-		return taken, `{wordsFor(shards, "kind of")} shards x{commandContext.Number(taken)}`
+		return taken, shardWords(shards, taken)
 	end,
 	potion = function(player, word: string, rarityWord: string, count: number)
 		local recipes = savedThings.Named(EPotionsIds, DataCore.Potions, word)
-		local rarity = rarityOf(rarityWord)
+		local _, rarityName = rarityOf(rarityWord)
 		local taken = write(player, function(profile)
 			local sum = 0
 			for _, recipe in recipes do
-				local name = if rarity then PotionsCore.RARITY_NAMES[rarity] else nil
-				sum += savedThings.TakePotions(profile, recipe, name, count)
+				sum += savedThings.TakePotions(profile, recipe, rarityName, count)
 			end
 			return sum
 		end)
 		return taken, `{wordsFor(recipes, "potion")} x{taken}`
 	end,
-	mission = function(player, board: string, slotWord: number?)
+	mission = function(player, board: string, slot: number)
 		local reset = write(player, function(profile)
 			local sum = 0
 			for _, kind in boardsOf(board) do
-				sum += savedThings.ResetQuests(profile, player.UserId, kind, slotOf(slotWord))
+				sum += savedThings.ResetQuests(profile, player.UserId, kind, if slot > 0 then slot else nil)
 			end
 			return sum
 		end)
@@ -260,34 +228,22 @@ local TAKE: { [string]: TDo } = {
 		local offer = offerOf(word)
 		if not offer or not ShopService.TakeOffer(player, offer) then return 0, word end
 		write(player, function(profile)
-			local taken = 1
+			local taken = 0
 			for _, content in offer.Contents do
 				if content.Kind == "Gun" then
-					for key, id in EWeaponsIds :: { [string]: number } do
-						local gun = DataCore.Weapons.ById[id]
-						if gun and gun.Name == content.Name then
-							taken += savedThings.TakeGuns(profile, string.lower(key))
-						end
-					end
+					taken += savedThings.TakeGuns(profile, { LoadoutCore.ByName[content.Name :: string] })
 				elseif content.Kind == "Class" then
-					for key, id in EClassesIds :: { [string]: number } do
-						if id == content.ClassId then
-							taken += savedThings.TakeClasses(profile, string.lower(key))
-						end
-					end
+					taken += savedThings.TakeClasses(profile, { DataCore.Classes.ById[content.ClassId :: number] })
 				end
 			end
 			return taken
 		end)
 		for _, content in offer.Contents do
-			for _, item in DataCore.Equipment.Every do
-				if content.Kind == "Equipment" and item.Name == content.Name then
-					EquipmentService.Take(player, item)
-				end
-			end
-			for _, cosmetic in DataCore.Cosmetics.Every do
-				if content.Kind == "Cosmetic" and cosmetic.Name == content.Name then
-					EquipmentService.TakeCosmetic(player, cosmetic)
+			if content.Kind == "Equipment" then
+				EquipmentService.Take(player, EquipmentCore.ByName[content.Name :: string])
+			elseif content.Kind == "Cosmetic" then
+				for _, cosmetic in DataCore.Cosmetics.Every do
+					if cosmetic.Name == content.Name then EquipmentService.TakeCosmetic(player, cosmetic) end
 				end
 			end
 		end
@@ -362,9 +318,18 @@ local function registerChange(name: string, description: string, things: { [stri
 		callback = function(thing: string, ...: any)
 			-- Who it is for comes last, after what the thing takes.
 			local values = { ... }
-			local count = select("#", ...)
-			local places = if thing == "potion" then 3 elseif thing == "shards" or thing == "mission" then 2 else 1
-			local who: string? = if count > places then values[places + 1] else nil
+			local places = PLACES[thing] or 1
+			local who: string? = values[places + 1]
+			for place = 1, places do
+				local value = values[place]
+				if type(value) ~= "number" then continue end
+				-- Whole, and never below 0 (a mission's place 0 is every one): taking less than nothing would give.
+				if not (value >= 0 and value < math.huge) then
+					commandContext.Log("error", "That number can't be used.")
+					return
+				end
+				values[place] = math.floor(value)
+			end
 			local targets = commandTargets.Of(who, true)
 			if #targets == 0 then return end
 
@@ -452,13 +417,9 @@ function SaveCommandsService.FinishMissions(
 	local finished = {}
 	write(player, function(profile)
 		for _, kind in boards do
-			table.move(
-				savedThings.FinishQuests(profile, player.UserId, kind, slot),
-				1,
-				QuestsCore.BOARD_SIZE,
-				#finished + 1,
-				finished
-			)
+			for _, quest in savedThings.FinishQuests(profile, player.UserId, kind, slot) do
+				table.insert(finished, quest)
+			end
 		end
 		return #finished
 	end)

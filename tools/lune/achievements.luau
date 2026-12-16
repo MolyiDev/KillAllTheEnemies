@@ -479,8 +479,23 @@ H.Stub("ReplicatedStorage/GlobalShared/ECS/Worlds/EnemyWorld", {
 	get = function(_, entity)
 		return World[entity]
 	end,
+	-- The bosses up, the one thing FeatsService asks for.
+	query = function()
+		local bosses = {}
+		for entity, data in World do
+			if data.IsBoss then bosses[entity] = data end
+		end
+		return bosses
+	end,
 })
 H.Stub("ReplicatedStorage/GlobalShared/ECS/Components", {})
+H.Stub("ReplicatedStorage/GlobalShared/ECS/Tags", {})
+local hasSoldForRun = false
+H.Stub("ServerScriptService/GlobalServer/Services/PurchasesService", {
+	HasSoldForRun = function()
+		return hasSoldForRun
+	end,
+})
 local CharacterService = { OnHurt = signal(), OnCharacterDied = signal(), OnCharacterReady = signal() }
 local alive = {}
 function CharacterService.IsAlive(player)
@@ -556,6 +571,110 @@ settle()
 check(feat(squad[4], EFeats.Bowled) == 0, "a marked run's feat was written")
 judge()
 check(has(squad[1], "NobodyLeftBehind") and has(squad[2], "SnackTime"), "the feats finish theirs")
+
+-- ============================== The hardest: alone, unhit, nothing bought
+
+local function emptyRun()
+	for _, player in table.clone(players) do
+		FeatsService.OnPlayerDisconnected(player)
+		leave(player)
+	end
+	World = {}
+	runCheats.ClearRun()
+	hasSoldForRun = false
+end
+local function comeIn(): any
+	local player = join(newProfile())
+	FeatsService.OnPlayerConnected(player)
+	alive[player] = true
+	CharacterService.OnCharacterReady:Fire(1, player)
+	return player
+end
+local function clear(first: number, last: number)
+	for round = first, last do
+		RoundService.OnRoundStarted:Fire(round)
+		RoundService.OnRoundCleared:Fire(round)
+	end
+end
+local HARDEST = { "WaveAlone", "WaveUnhit", "WaveHellUnhit", "CleanBosses", "WaveHellUnbought" }
+-- `want` in HARDEST's order.
+local function reads(player: any, what: string, want: { number })
+	settle()
+	for index, name in HARDEST do
+		check(feat(player, EFeats[name]) == want[index], `{what}: {name} reads {feat(player, EFeats[name])}`)
+	end
+end
+
+emptyRun()
+RoundService.Difficulty = "Hell"
+local lone = comeIn()
+clear(1, 19)
+World.Rex = { IsBoss = true }
+RoundService.OnRoundStarted:Fire(20)
+EnemiesService.OnEnemyDied:Fire(nil, { IsBoss = true })
+World.Rex = nil
+RoundService.OnRoundCleared:Fire(20)
+reads(lone, "alone on Hell, unhit", { 20, 20, 20, 1, 20 })
+judge()
+for _, name in { "NotAScratch", "Flawless", "Impossible", "HellAndBack" } do
+	check(has(lone, name), `unhit on Hell did not finish {name}`)
+end
+check(not has(lone, "LoneWolf") and not has(lone, "KingOfHell"), "finished by wave 20")
+
+-- A blow between bosses ends the waves' and not the next boss's; one while it is up ends both.
+CharacterService.OnHurt:Fire(1, lone)
+clear(21, 39)
+World.Queen = { IsBoss = true }
+EnemiesService.OnEnemyDied:Fire(nil, { IsBoss = true })
+reads(lone, "hit after wave 20", { 39, 20, 20, 2, 39 })
+CharacterService.OnHurt:Fire(1, lone)
+EnemiesService.OnEnemyDied:Fire(nil, { IsBoss = true })
+reads(lone, "hit by a boss", { 39, 20, 20, 2, 39 })
+
+-- Something bought: none of them from here on.
+hasSoldForRun = true
+clear(40, 50)
+EnemiesService.OnEnemyDied:Fire(nil, { IsBoss = true })
+reads(lone, "after a purchase", { 39, 20, 20, 2, 39 })
+check(feat(lone, EFeats.WaveHell) == 50, "a purchase took the plain wave's")
+
+-- A friend who came and went; and a run begun after they had gone.
+emptyRun()
+local host = comeIn()
+clear(1, 5)
+local friend = comeIn()
+FeatsService.OnPlayerDisconnected(friend)
+leave(friend)
+clear(6, 10)
+reads(host, "a friend came and went", { 5, 5, 5, 0, 10 })
+RoundService.Difficulty = "Normal"
+clear(1, 12)
+reads(host, "the next run, alone", { 12, 12, 5, 0, 10 })
+
+-- A command's run leaves nothing.
+emptyRun()
+local cheat = comeIn()
+runCheats.Mark(cheat)
+clear(1, 50)
+reads(cheat, "a command's run", { 0, 0, 0, 0, 0 })
+
+-- 100%: every other one, none of them the console's.
+emptyRun()
+local all = newProfile()
+for _, entry in Core.LIST do
+	if entry.Name ~= "HundredPercent" then all.Achievements[entry.Name] = os.time() end
+end
+all.Achievements.Impossible = 0
+local collector = join(all)
+judge()
+check(states[collector].Progress[Core.COUNT] == Core.COUNT - 2, "100% counted a given one")
+check(not has(collector, "HundredPercent"), "100% with one given")
+DatabaseService.Update(collector, function(profile)
+	profile.Achievements.Impossible = os.time()
+	return true
+end)
+judge()
+check(has(collector, "HundredPercent"), "every other one did not finish 100%")
 
 -- ============================== The tab (AchievementsController), its pieces and its flights faked
 

@@ -1086,7 +1086,7 @@ two of any tier.
 
 ## 17. The achievements
 
-`AchievementsCore.LIST`, set on 2026-12-16. Thirty, each paid once: **32,550 Gems and 1,420 XP (14 levels) in all**.
+`AchievementsCore.LIST`, set on 2026-12-16. Thirty-six, each paid once: **68,050 Gems and 2,020 XP (20 levels) in all**.
 
 | Rarity | How many | Gems each | Gems in all | XP each |
 | --- | --- | --- | --- | --- |
@@ -1094,13 +1094,17 @@ two of any tier.
 | Uncommon | 7 | 100-300 | 1,400 | 20 |
 | Rare | 7 | 300-750 | 2,750 | 40 |
 | Epic | 6 | 750-1,000 | 5,000 | 75 |
-| Legendary | 3 | 2,000-4,000 | 8,000 | 100 |
-| Mythic | 2 | 5,000 and 10,000 | 15,000 | 100 |
+| Legendary | 5 | 1,500-4,000 | 12,000 | 100 |
+| Mythic | 6 | 4,000-10,000 | 46,500 | 100 |
 
 - **Against the rest**: the missions pay about 4,000 Gems a week (a daily board about 295, a weekly one about 2,000), six
   days of the daily rewards 3,400. A first week's achievements (Common and most Uncommon) come to about 1,500: a tier 1
-  weapon and a half. Everything together is about eight weeks of missions, over the months it takes.
+  weapon and a half. Everything but the six hardest is about eight weeks of missions, over the months it takes.
 - **The far ones are sized to what they ask**: a million kills is some hundred and seventy hours of solo waves, about 150,000
   Gems of them, so its 10,000 is the biggest prize here and still 7% on top; its title is the rest. Owning every class
   costs 73,000 Gems and gives 4,000 back.
+- **The six hardest** (NOT A SCRATCH, LONE WOLF, FLAWLESS, KING OF HELL, IMPOSSIBLE and 100%, 35,500 Gems) are for the
+  players who collect hard badges. A solo run to wave 20 is about 880 kills, so FLAWLESS is six times UNTOUCHABLE's 150 in
+  a row and a boss; Hell opens at wave 50 on Nightmare. Their waves are estimates: nobody has played them, so see that a
+  good player can reach them before their badges are made.
 - A prize is Gems and XP alone: no spins or brews, so `PolicyService` never changes one.

@@ -60,6 +60,9 @@ export type TReceipt = {
 	Tier: string,
 }
 
+-- A purchase that could not be given, and the Gems paid in its place (Shop.Undelivered).
+export type TUndelivered = { ProductId: number, Gems: number }
+
 -- When each beat of a receipt plays, in UiClock time. Replaced whole (never changed in place) when a press hurries it.
 export type TReceiptRowPlan = {
 	-- It starts sliding out from under the card, lands home (its count starts rolling), and stamps.

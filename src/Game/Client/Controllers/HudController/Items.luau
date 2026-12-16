@@ -4,7 +4,8 @@
 -- phone once the cards grew to read there. The one the moment calls for asks to be bought: it leaves its slot for a
 -- spot beside the pair, grows, breathes and catches the light until the moment passes (init decides which: the heal
 -- with a squadmate down, then the nuke over a big crowd, then the heal at low health). HEAL ALL also brings back who is
--- down, so while a squadmate is it says REVIVE ALL: the same product, a name for what it does now.
+-- down, so while a squadmate is it says REVIVE ALL: the same product, a name for what it does now. NUKE ALL is grey with
+-- nothing to kill, and still takes a press: it goes off as the next ones come.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -58,6 +59,11 @@ local LOWEST = 572 - CLEAR - EXTENT.Y - TOP
 -- The move out to the spot: a little past and back, the one flourish here.
 local PROMPT_SPRING = 0.42
 local PROMPT_DAMPING = 0.68
+-- A card that is off (IsOff): its accent, how dark its picture, how far the hand over it brings it back, and the fade.
+local OFF_ACCENT = Palette.Grey:Lerp(Palette.Ink, 0.35)
+local OFF_PICTURE = Color3.fromRGB(92, 92, 112)
+local OFF_LIT = 0.6
+local OFF_PERIOD = 0.3
 -- Under the hand: how much the glyph grows with the card's rise.
 local GLYPH_RISE = 0.12
 -- On a pad, the button that takes the selection to a prompted card (Select, HudController) on its top right corner,
@@ -78,6 +84,8 @@ type TItem = {
 	Accent: Color3,
 	Home: Vector2,
 	IsPrompted: () -> boolean,
+	-- Drawn grey, for a card with nothing to do now. It is pressed as ever.
+	IsOff: (() -> boolean)?,
 	ProductId: number,
 }
 
@@ -87,6 +95,20 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 	local emphasis = Hand.Spring(function()
 		return if item.IsPrompted() then 1 else 0
 	end, PROMPT_SPRING, PROMPT_DAMPING)
+
+	local isOff = item.IsOff
+	local off: (() -> number)? = if isOff
+		then Hand.Spring(function(): number
+			return if isOff() then 1 - OFF_LIT * hand.Light() else 0
+		end, OFF_PERIOD)
+		else nil
+	-- `color` while on, toward `grey` as the card goes off: a source only for a card that can, so the others stay baked.
+	local function shaded(color: Color3, grey: Color3): any
+		if not off then return color end
+		return function(): Color3
+			return color:Lerp(grey, math.clamp(off(), 0, 1))
+		end
+	end
 
 	local wave = function(): number
 		local e = emphasis()
@@ -144,11 +166,13 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 			end,
 		}),
 		Components.Card({
-			Accent = item.Accent,
+			Accent = shaded(item.Accent, OFF_ACCENT),
 			Tint = 0.45,
 			GlowTransparency = function()
 				local e = math.clamp(emphasis(), 0, 1)
-				return 0.7 - math.max(0.4 * e + 0.12 * wave(), 0.4 * hand.Light())
+				return 0.7
+					+ (if off then 0.2 * math.clamp(off(), 0, 1) else 0)
+					- math.max(0.4 * e + 0.12 * wave(), 0.4 * hand.Light())
 			end,
 			Brackets = hand.Rise,
 			BracketTransparency = function()
@@ -178,6 +202,7 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(GLYPH.X, GLYPH.Y),
 			Size = Components.PictureBox(PICTURE_SIZE),
+			ImageColor3 = shaded(Palette.White, OFF_PICTURE),
 			ZIndex = 2,
 			create("UIScale")({
 				Scale = function()
@@ -192,7 +217,7 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 			BackgroundTransparency = 1,
 			FontFace = Font.Display,
 			TextSize = item.LabelSize or LABEL_TEXT,
-			TextColor3 = Palette.White,
+			TextColor3 = shaded(Palette.White, Palette.Grey),
 			Text = item.Label,
 			ZIndex = 2,
 		}),
@@ -247,6 +272,7 @@ function Items.Build(state: Types.THudState, actions: Types.TActions, reach: () 
 			Accent = Palette.Gold,
 			Home = Vector2.new(CARD.X / 2, CARD.Y * 1.5 + GAP),
 			IsPrompted = state.IsNukePrompted,
+			IsOff = state.IsNukeIdle,
 			ProductId = EProducts.NukeAll,
 		}, drop),
 	})

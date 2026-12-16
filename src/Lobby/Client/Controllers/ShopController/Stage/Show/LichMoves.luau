@@ -935,7 +935,7 @@ function LichMoves.Doomsday(show, beat)
 			isCast = true
 			show.Way = way
 			show.Cue("Ability", "DoomsdayCall", hero.Root.Position)
-			fx.doomsdayFx.Call(id, false, feet, way, tune.GUARDS, guardSeconds, guardSize)
+			fx.doomsdayFx.Call(id, false, feet, way, tune.GUARDS, guardSeconds, guardSize, true)
 			fx.doomRayFx.Charge(id, feet, way)
 			show.HeroModule.Kick(hero, 0.8)
 			for index = 1, tune.GUARDS do

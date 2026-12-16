@@ -37,6 +37,8 @@ export type TMatchRecord = {
 	Gems: number,
 	-- Nil in a run saved before they were added: the screen shows this run as the best and stamps no NEW BEST.
 	BestGemsBefore: number?,
+	-- Its Gems have been doubled, or the doubling bought for them paid in the lobby (UndeliveredService).
+	IsDoubled: boolean?,
 	Kills: number,
 	BestKillsBefore: number?,
 	SquadKills: number,

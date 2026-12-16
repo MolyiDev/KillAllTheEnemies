@@ -445,4 +445,5 @@ return table.freeze({
 	GemRain = "GemRain",
 	GoldRain = "GoldRain",
 	MegaphoneWhite = "MegaphoneWhite",
+	Unban = "Unban",
 })

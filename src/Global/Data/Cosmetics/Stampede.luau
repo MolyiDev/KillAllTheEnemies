@@ -12,8 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Legendary",
 	Description = "Run like a bull. Every step stamps a hoof print into the ground.",
 	Movement = "Stampede",
-	-- Until its own picture is in the atlas (Assets/ui/rendered/stampede.png).
-	Picture = EIcons.ClassMinotaur,
+	Picture = EIcons.Stampede,
 }
 
 return table.freeze(data)

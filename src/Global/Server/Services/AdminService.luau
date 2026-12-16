@@ -22,11 +22,10 @@ local REFILL_PER_SECOND = 6
 -- The answer's words are one line or two on the panel.
 local MAX_ANSWER = 160
 -- The least time between two looks at what somebody has.
-local LOOK_SPACING = 0.25
+local LOOK_SPACING = 0.1
 
 -- What each player has left of MAX_BURST, and when that was worked out (os.clock).
 local budgets: { [Player]: { Left: number, At: number } } = {}
-
 -- When each player last looked.
 local lookedAt: { [Player]: number } = {}
 

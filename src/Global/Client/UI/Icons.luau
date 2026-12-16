@@ -88,6 +88,18 @@ Icons.ShowcaseFloorCells = table.freeze({
 	Glow = table.freeze({ Offset = Vector2.new(0, 768), Size = Vector2.new(1024, 184) }),
 })
 
+-- An achievement's hexagon (Medal, Assets/ui/achievements/badges/plate.py): Shade is tinted with the rarity's colour,
+-- Light laid over it white; Shape is its outline filled, and Glow its outline blurred, MEDAL_GLOW_SHARE of its cell.
+Icons.MEDAL = "rbxassetid://121766465372439"
+Icons.MEDAL_CELL_SIZE = Vector2.new(512, 512)
+Icons.MEDAL_GLOW_SHARE = 0.62
+Icons.MedalCells = table.freeze({
+	Shade = Vector2.new(0, 0),
+	Light = Vector2.new(512, 0),
+	Shape = Vector2.new(0, 512),
+	Glow = Vector2.new(512, 512),
+})
+
 -- icons.py fits each glyph's longer side to this much of its cell.
 Icons.GLYPH_SHARE = 116 / 128
 
@@ -568,18 +580,19 @@ Icons.Pictures = table.freeze({
 	RifleWhite = table.freeze({ Image = "rbxassetid://125849709889551", Offset = Vector2.new(256, 768) }),
 	ZombieWhite = table.freeze({ Image = "rbxassetid://125849709889551", Offset = Vector2.new(512, 768) }),
 	WaveFlagWhite = table.freeze({ Image = "rbxassetid://125849709889551", Offset = Vector2.new(768, 768) }),
-	DiscoBall = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(0, 0) }),
-	Megaphone = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(256, 0) }),
-	Rocket = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(512, 0) }),
-	SpaceHelmet = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(768, 0) }),
-	BanHammer = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(0, 256) }),
-	Trash = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(256, 256) }),
-	KickBoot = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(512, 256) }),
-	GiantMushroom = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(768, 256) }),
-	TinyMushroom = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(0, 512) }),
-	GemRain = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(256, 512) }),
-	GoldRain = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(512, 512) }),
-	MegaphoneWhite = table.freeze({ Image = "rbxassetid://107741201457953", Offset = Vector2.new(768, 512) }),
+	DiscoBall = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(0, 0) }),
+	Megaphone = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(256, 0) }),
+	Rocket = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(512, 0) }),
+	SpaceHelmet = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(768, 0) }),
+	BanHammer = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(0, 256) }),
+	Trash = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(256, 256) }),
+	KickBoot = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(512, 256) }),
+	GiantMushroom = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(768, 256) }),
+	TinyMushroom = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(0, 512) }),
+	GemRain = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(256, 512) }),
+	GoldRain = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(512, 512) }),
+	MegaphoneWhite = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(768, 512) }),
+	Unban = table.freeze({ Image = "rbxassetid://117253743706470", Offset = Vector2.new(0, 768) }),
 })
 -- END Pictures
 

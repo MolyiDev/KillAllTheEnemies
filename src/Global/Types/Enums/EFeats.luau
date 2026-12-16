@@ -19,4 +19,14 @@ return table.freeze({
 	WaveHard = "WaveHard",
 	WaveNightmare = "WaveNightmare",
 	WaveHell = "WaveHell",
+	-- The hardest, counted only in a run nothing was bought for with Robux (PurchasesService.HasSoldForRun). Alone is a
+	-- run nobody else was ever in: the best wave cleared so, the best with no blow landed since the first wave, and the
+	-- same on Hell.
+	WaveAlone = "WaveAlone",
+	WaveUnhit = "WaveUnhit",
+	WaveHellUnhit = "WaveHellUnhit",
+	-- Bosses beaten alone with no blow landed while they were up.
+	CleanBosses = "CleanBosses",
+	-- The best wave cleared on Hell, in a squad or not.
+	WaveHellUnbought = "WaveHellUnbought",
 })

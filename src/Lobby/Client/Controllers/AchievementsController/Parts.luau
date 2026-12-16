@@ -22,6 +22,8 @@ Parts.Wall = table.freeze({
 	TILE = Vector2.new(190, 180),
 	STEP = Vector2.new(215, 205),
 	MEDAL = 120,
+	-- The seal in a tile's corner.
+	SEAL = 36,
 	-- The wall's own panel space (Scrollbar.Window): its left edge from the tab's, its width, and the first tile's
 	-- corner in it.
 	LEFT = 304,

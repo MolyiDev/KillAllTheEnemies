@@ -4,11 +4,16 @@
 -- TOLD ONLY ONCE THEY ARE IN THE DATASTORE (SaveAsync): it never sends a granted receipt again, so one told early is
 -- lost with a server that crashes. Until then the receipt comes back (to this server or the next), where it is granted
 -- if the profile does not hold it, and only saved and answered if it does.
+--
+-- WHAT IS BOUGHT FOR A RUN (RegisterForRun) is given only in the run it was asked for in: a receipt left from another is
+-- sent as the buyer joins, and a paid nuke would go off by itself. A match declines it; the lobby pays its worth in Gems
+-- (UndeliveredService).
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local DatabaseService = require(script.Parent.DatabaseService)
+local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -16,8 +21,13 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 -- by then and ROBLOX NEVER REFUNDS IT: the receipt stays pending and comes back until some server grants it, so decline
 -- only what a later try can give. `afterGrant` runs once a receipt, as soon as the grant is in the profile and before
 -- it is saved, for run-side effects (respawn the player, add Gold). `receiptId` names the purchase, for a grant that
--- travels on (a gift).
-export type THandler = (player: Player, profile: TProfile.TProfile, receiptId: string) -> (boolean, (() -> ())?)
+-- travels on (a gift). `isAd`: nobody paid, the product is a rewarded ad's prize.
+export type THandler = (
+	player: Player,
+	profile: TProfile.TProfile,
+	receiptId: string,
+	isAd: boolean
+) -> (boolean, (() -> ())?)
 
 type TDialogWait = { Thread: thread, ProductId: number, Timeout: thread }
 
@@ -43,6 +53,15 @@ local dialogClosed: { [Player]: { ProductId: number, At: number } } = {}
 local dialogSkipped: { [Player]: number } = {}
 -- The receipts that have had their wait: one declined comes back every few seconds, its dialog long gone.
 local dialogDone: { [Player]: { [string]: boolean } } = {}
+-- The products bought for the run alone, and the ones each player has been asked to buy in this run.
+local forRun: { [number]: boolean } = {}
+local asked: { [Player]: { [number]: boolean } } = {}
+-- Every receipt heard of on this server: whose it is if its product had been asked for by then, else false. One left by
+-- another server comes as its buyer joins, before they can ask for anything, so it is told apart from one they buy here
+-- even of the same product.
+local askedBy: { [string]: Player | false } = {}
+-- Whether anybody's purchase for this run has been given in it.
+local hasSoldForRun = false
 
 -- `isAfterDialog`: the grant waits for the purchase dialog to close, and checks it can be fulfilled only then. A
 -- function answers for each receipt as it comes (the buyer's): some grants cannot wait.
@@ -54,6 +73,62 @@ function PurchasesService.Register(
 	if productId == 0 then return end
 	handlers[productId] = handler
 	afterDialog[productId] = isAfterDialog or false
+end
+
+-- As Register, for a product whose handler gives it to the run being played: only a purchase asked for in this run
+-- (Ask, Prompt) reaches it.
+function PurchasesService.RegisterForRun(
+	productId: number,
+	handler: THandler,
+	isAfterDialog: (boolean | (player: Player) -> boolean)?
+)
+	if productId == 0 then return end
+	-- With no price there, one that never reached its run would pay nothing.
+	assert(RunProductsCore.ById[productId], `no price in RunProductsCore for the run's product {productId}`)
+	forRun[productId] = true
+	PurchasesService.Register(productId, handler, isAfterDialog)
+end
+
+-- `player` is being asked to buy `productId` for the run they are in: called before Roblox's dialog opens, whichever side
+-- opens it. A dialog turned down leaves it asked for, which lets in nothing but what they buy next.
+function PurchasesService.Ask(player: Player, productId: number)
+	if not forRun[productId] then return end
+	local products = asked[player] or {}
+	products[productId] = true
+	asked[player] = products
+end
+
+-- Opens Roblox's dialog for one of the run's products.
+function PurchasesService.Prompt(player: Player, productId: number)
+	PurchasesService.Ask(player, productId)
+	MarketplaceService:PromptProductPurchase(player, productId)
+end
+
+-- Whether anybody has been given something bought for this run: the hardest feats count only in one without
+-- (FeatsService).
+function PurchasesService.HasSoldForRun(): boolean
+	return hasSoldForRun
+end
+
+-- The run starts over: what was asked for in the last one and never given is the lobby's to pay.
+function PurchasesService.ForgetAsked()
+	table.clear(asked)
+	hasSoldForRun = false
+	for receiptId in askedBy do
+		askedBy[receiptId] = false
+	end
+end
+
+-- Notes, the first time `player`'s receipt is heard of, whether its product had been asked for.
+local function hear(player: Player, productId: number, receiptId: string)
+	if askedBy[receiptId] ~= nil then return end
+	local products = asked[player]
+	askedBy[receiptId] = if products and products[productId] then player else false
+end
+
+-- Whether `player`'s receipt may be given here: one for a run only in the run it was asked for in.
+local function isGivable(player: Player, productId: number, receiptId: string): boolean
+	return not forRun[productId] or askedBy[receiptId] == player
 end
 
 -- Resumes a receipt waiting on `player`'s dialog, telling it whether they are still here.
@@ -108,9 +183,9 @@ local function awaitProfile(player: Player): boolean
 end
 
 -- Puts what the receipt paid for into the profile, with the receipt. False when it cannot be fulfilled right now.
-local function grant(player: Player, productId: number, receiptId: string): boolean
+local function grant(player: Player, productId: number, receiptId: string, isAd: boolean): boolean
 	local handler = handlers[productId]
-	if not handler then return false end
+	if not handler or not isGivable(player, productId, receiptId) then return false end
 
 	local done = dialogDone[player] or {}
 	dialogDone[player] = done
@@ -122,6 +197,8 @@ local function grant(player: Player, productId: number, receiptId: string): bool
 		elseif not awaitDialog(player, productId) then
 			return false
 		end
+		-- The run may have started over under the dialog.
+		if not isGivable(player, productId, receiptId) then return false end
 	end
 
 	local isHeld = false
@@ -132,10 +209,11 @@ local function grant(player: Player, productId: number, receiptId: string): bool
 			isHeld = true
 			return false
 		end
-		local ok, after = handler(player, profile, receiptId)
+		local ok, after = handler(player, profile, receiptId, isAd)
 		afterGrant = after
 		return ok
 	end)
+	if isGranted and forRun[productId] then hasSoldForRun = true end
 	if isGranted and afterGrant then task.spawn(afterGrant) end
 
 	return isGranted or isHeld
@@ -143,13 +221,16 @@ end
 
 local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(receipt.PlayerId)
-	if not player or not awaitProfile(player) then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	if not player then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	local receiptId = tostring(receipt.PurchaseId)
+	hear(player, receipt.ProductId, receiptId)
+	if not awaitProfile(player) then return Enum.ProductPurchaseDecision.NotProcessedYet end
 
 	-- One held already is only saved and answered, even by a place that does not sell its product.
-	local receiptId = tostring(receipt.PurchaseId)
 	local profile = DatabaseService.Get(player)
 	local isHeld = profile ~= nil and DatabaseService.HasReceipt(profile, receiptId)
-	if not isHeld and not grant(player, receipt.ProductId, receiptId) then
+	local isAd = receipt.ProductPurchaseChannel == Enum.ProductPurchaseChannel.AdReward
+	if not isHeld and not grant(player, receipt.ProductId, receiptId, isAd) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 
@@ -162,6 +243,10 @@ PurchasesService.OnPlayerDisconnected = function(player: Player)
 	dialogClosed[player] = nil
 	dialogSkipped[player] = nil
 	dialogDone[player] = nil
+	asked[player] = nil
+	for receiptId, buyer in askedBy do
+		if buyer == player then askedBy[receiptId] = false end
+	end
 	-- Declined, and sent again where they join next: their document is closing.
 	for _, waiting in table.clone(dialogWaits[player] or {}) do
 		endDialogWait(player, waiting, false)

@@ -152,7 +152,7 @@
     {
       "name_in_code": "DressedToKill",
       "name": "Dressed to Kill",
-      "description": "Own a boss's whole set. Bosses drop what they wear.",
+      "description": "Own a boss's whole set. Each boss drops its own set, piece by piece.",
       "icon": "Assets/ui/achievements/badges/DressedToKill.png",
       "badgeId": 0
     },
@@ -210,6 +210,48 @@
       "name": "Apocalypse",
       "description": "Kill 1,000,000 monsters. You are what the monsters fear.",
       "icon": "Assets/ui/achievements/badges/Apocalypse.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "NotAScratch",
+      "name": "Not a Scratch",
+      "description": "Beat a boss alone without getting hit. No Robux items. Just you and it.",
+      "icon": "Assets/ui/achievements/badges/NotAScratch.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "LoneWolf",
+      "name": "Lone Wolf",
+      "description": "Clear wave 50 alone. No Robux items. One life. Good luck.",
+      "icon": "Assets/ui/achievements/badges/LoneWolf.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Flawless",
+      "name": "Flawless",
+      "description": "Clear wave 20 alone without getting hit. No Robux items. One scratch ends it.",
+      "icon": "Assets/ui/achievements/badges/Flawless.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "KingOfHell",
+      "name": "King of Hell",
+      "description": "Clear wave 50 on Hell. No Robux items. Bring your best squad.",
+      "icon": "Assets/ui/achievements/badges/KingOfHell.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Impossible",
+      "name": "Impossible",
+      "description": "Clear wave 20 on Hell alone, with no hits. No Robux items. Prove the name wrong.",
+      "icon": "Assets/ui/achievements/badges/Impossible.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "HundredPercent",
+      "name": "100%",
+      "description": "Finish every other achievement. All of them. Yes, that one too.",
+      "icon": "Assets/ui/achievements/badges/HundredPercent.png",
       "badgeId": 0
     }
   ]

@@ -64,7 +64,7 @@ return table.freeze({
 	GiftMinotaurBundle = 3739919416,
 	GiftLichBundle = 3740362909,
 	GiftGargoyleBundle = 3746624794,
-	GiftBogMonsterBundle = 0,
+	GiftBogMonsterBundle = 3746818880,
 	GiftWitchBundle = 3741946964,
 	GiftSharkLauncher = 3741498231,
 	GiftDoubleGems = 3735379234,

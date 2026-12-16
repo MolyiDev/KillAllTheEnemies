@@ -552,6 +552,19 @@ local function registerKick()
 	})
 end
 
+-- One of Roblox's ban calls. False, the console told why, when it did not go through. Yields.
+local function tryBans(method: "BanAsync" | "UnbanAsync", config: { [string]: any }): boolean
+	local isOk, err = pcall((Players :: any)[method], Players, config)
+	if isOk then return true end
+
+	warn(`[GlobalCommandsService] {method}: {err}`)
+	commandContext.Log(
+		"error",
+		if RunService:IsStudio() then "Roblox doesn't ban in Studio." else "Roblox did not take it. Try again."
+	)
+	return false
+end
+
 -- `ban <who> <days> [reason]` and `unban <username>`: Roblox's own bans, from every place of the game and on the accounts
 -- it takes for theirs. Roblox filters the reason itself.
 local function registerBans()
@@ -579,28 +592,32 @@ local function registerBans()
 			local banned = GlobalCommandsService.NotOutranking(found)
 			if not caller or #banned == 0 then return end
 
+			-- Anything but 0 is whole days: half a day must not come out as for ever.
+			local isForever = days == 0
+			if not isForever and not (days >= 1 and days < math.huge) then
+				commandContext.Log("error", "Whole days, or 0 for ever.")
+				return
+			end
+			local why = if reason and string.match(reason, "%S") then reason else "Banned by a moderator."
+			if (utf8.len(why) or math.huge) > MAX_BAN_REASON then
+				commandContext.Log("error", `The reason is {MAX_BAN_REASON} letters at most.`)
+				return
+			end
+
 			local userIds = table.create(#banned)
 			for index, player in banned do
 				userIds[index] = player.UserId
 			end
+			-- Read before they go.
 			local names = commandTargets.Names(banned)
-			local why = if reason and string.match(reason, "%S") then reason else "Banned by a moderator."
-			local isOk, err = pcall(
-				Players.BanAsync,
-				Players,
-				{
-					UserIds = userIds,
-					Duration = if days >= 1 then math.floor(days) * DAY_SECONDS else -1,
-					DisplayReason = string.sub(why, 1, MAX_BAN_REASON),
-					PrivateReason = `By {caller.Name} ({caller.UserId}), from the admin panel or console.`,
-				} :: any
-			)
-			if not isOk then
-				warn(`[GlobalCommandsService] ban: {err}`)
-				commandContext.Log("error", "Roblox did not take the ban. Bans don't work in Studio.")
-				return
-			end
-			local long = if days >= 1 then `for {commandContext.Count(math.floor(days), "day")}` else "for ever"
+			local isDone = tryBans("BanAsync", {
+				UserIds = userIds,
+				Duration = if isForever then -1 else math.floor(days) * DAY_SECONDS,
+				DisplayReason = why,
+				PrivateReason = `By {caller.Name} ({caller.UserId}), from the admin panel or console.`,
+			})
+			if not isDone then return end
+			local long = if isForever then "for ever" else `for {commandContext.Count(math.floor(days), "day")}`
 			commandContext.Log("normal", `Banned {names} {long}.`)
 		end,
 	})
@@ -620,12 +637,7 @@ local function registerBans()
 				commandContext.Log("error", `Nobody on Roblox is called {username}.`)
 				return
 			end
-			local isOk, err = pcall(Players.UnbanAsync, Players, { UserIds = { userId } } :: any)
-			if not isOk then
-				warn(`[GlobalCommandsService] unban: {err}`)
-				commandContext.Log("error", "Roblox did not take it. Bans don't work in Studio.")
-				return
-			end
+			if not tryBans("UnbanAsync", { UserIds = { userId } }) then return end
 			commandContext.Log("normal", `{name} can play again.`)
 		end,
 	})

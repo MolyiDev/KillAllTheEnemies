@@ -14,6 +14,8 @@ the squad in, results, daily rewards, the free rewards gift (like, favorite, not
 - **The tutorial**: a guide portrait with two lines at the bottom centre, one lit button, no menu before the fun
   (`TProfile.Tutorial` is saved, nothing reads it yet; memory: onboarding is action first). Proposed in
   PlanTutorial.md ("The Commander Goes Down": the player as the commander who hears squad Bravo go dark and drops alone; the Decoy out of the pod, the survivor and the minigun hold, the first of four rescues, the T-Rex stopped by the Orbital Cannon and the escape by pod, on the first map, the fossil dig, whose goal is bringing Bravo home).
+- **Missions on a planet map** (PlanMissions.md, 2026-12-16): a run's goal and ending, extracting only once it is done;
+  the screen is filmed as a mock-up (`Assets/ui/missionmap/`), nothing is built.
 - **A wave goal with a count** ("SURVIVE WAVES 0/5") and a final timed wave.
 - **The upgrade pod** in place of the hand that pauses the match: PlanEvents.md section 3.
 

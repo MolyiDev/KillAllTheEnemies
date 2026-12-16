@@ -2,7 +2,8 @@
 -- The picked achievement's card, left of the wall: a mission's card (QuestsController/Card.Face) with the medal where
 -- its picture goes, its rarity over it (and how many players have it, once Roblox's count of its badge says), the day
 -- it was earned in place of its count and, for one that gives a title, the title as its wearer will have it. A secret
--- one tells only its hint until it is done. Struck, it is stamped COMPLETE as a mission is, once its medal is home.
+-- one tells only its hint until it is done. Nothing is stamped on it: a done one is read as often as any (what was that
+-- one for?), and a stamp lay over the words. It wears the seal (Medal.Seal) on its medal, and the day, instead.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -33,8 +34,11 @@ local LIST = AchievementsCore.LIST
 local Look = table.freeze({
 	TAG_Y = 30,
 	TAG_HEIGHT = 28,
-	MEDAL = 156,
+	MEDAL = 166,
 	MEDAL_DROP = 12,
+	-- The seal's middle from the medal's, on its lower right corner, and its height.
+	SEAL = Vector2.new(66, 40),
+	SEAL_SIZE = 56,
 	TITLE_Y = 458,
 	TITLE_TEXT = 23,
 	TITLE_PLATE = 32,
@@ -260,6 +264,8 @@ function Feature.Build(
 
 	local medal = create("Frame")({
 		Name = "MedalPlace",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.new(0.5, 0, 0.5, Look.MEDAL_DROP),
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		create("UIScale")({
@@ -284,7 +290,20 @@ function Feature.Build(
 			end,
 			ZIndex = 3,
 		}, {
-			Position = UDim2.new(0.5, 0, 0.5, Look.MEDAL_DROP),
+			Position = UDim2.fromScale(0.5, 0.5),
+		}),
+		Medal.Seal(Look.SEAL_SIZE, {
+			Name = "Earned",
+			Position = UDim2.new(0.5, Look.SEAL.X, 0.5, Look.SEAL.Y),
+			Visible = function()
+				return motion.Marked() > 0
+			end,
+			ZIndex = 14,
+			create("UIScale")({
+				Scale = function()
+					return math.max(Motion.OutBack(motion.Marked()), 0.01)
+				end,
+			}),
 		}),
 	})
 
@@ -380,6 +399,7 @@ function Feature.Build(
 				Now = state.Now,
 				Hand = hand,
 				Picture = medal,
+				IsStamped = false,
 				Mark = function(order: number, picture: GuiObject)
 					actions.MarkPrize("Card", order, picture)
 				end,

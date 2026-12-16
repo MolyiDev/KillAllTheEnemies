@@ -4,7 +4,7 @@
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (a match's panel, Gold for two of four), Loot, Monsters, Match (each tab at rest), Lobby and
 -- LobbyGear (the lobby's panel), Profile (one player picked: what they have), Taking (the switch on TAKE), Mission, Potion
--- and Ban (a mission, the rarities, a reason), Owned and Store, Abuse and Announce, TakeFly (Gold taken), Search (RIFLE searched), Alone (nobody picked: the button says why), Crowd (twenty in
+-- Ban and Unban (a mission, the rarities, a reason, a username), Owned and Store, Abuse and Announce, TakeFly (Gold taken), Search (RIFLE searched), Alone (nobody picked: the button says why), Crowd (twenty in
 -- the server), Long (the longest names and words), Open, Give (a press answered: the flights), Refuse (one turned down),
 -- Danger (one press on a dangerous one), Tab (another tab picked), Shut, Joining (built before the client's screen has a
 -- size, as it is on a join: it must only not throw), for `rur-native sequence`. It writes the
@@ -95,6 +95,7 @@ local PICKED = {
 	Mission = "Mission:Daily:1",
 	Potion = "Potion:secondwind",
 	Ban = "Ban",
+	Unban = "Unban",
 	Announce = "Announce",
 	Abuse = "Abuse:Disco",
 }
@@ -145,6 +146,7 @@ return {
 			"Mission",
 			"Potion",
 			"Ban",
+			"Unban",
 			"Owned",
 			"Store",
 			"Abuse",

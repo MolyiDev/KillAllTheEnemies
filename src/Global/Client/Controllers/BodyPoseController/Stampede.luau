@@ -85,14 +85,16 @@ local Tune = table.freeze({
 	REACH_SLOW = 0.45,
 	PLANT_LEAST = 0.27,
 	PLANT_MOST = 0.5,
-	-- The leg's swing as it lands and as it leaves; each foot this far out from under its hip, running and standing.
-	LAND_SWING = math.rad(-26),
-	LEAVE_SWING = math.rad(36),
-	RUN_OUT = 0.1,
-	-- Kicked up behind, a leg goes round wide, KICK_OUT further out at LEAVE_SWING past it: a heavy body's, and clear of
-	-- a tail that hangs between the legs (Assets/effects/stampede/check_tail.py).
-	KICK_OUT = 0.3,
-	STAND_OUT = 0.2,
+	-- The leg's swing as it lands and as it leaves: the reference run's (Animations.md 56), which leaves the floor with
+	-- its top under the hip. Leaving at less, the top trails behind and the legs read as doing the splits.
+	LAND_SWING = math.rad(-32),
+	LEAVE_SWING = math.rad(55),
+	-- Each foot this far out, the leg turned out from its hip (never slid off it: that opens a gap at the crotch),
+	-- running and standing. Kicked up behind, up to KICK_OUT further out (from 0.4 of LEAVE_SWING to 1.4 of it), clear
+	-- of a tail that hangs between the legs (Assets/effects/stampede/check_tail.py).
+	RUN_OUT = 0,
+	KICK_OUT = 0.15,
+	STAND_OUT = 0.16,
 	-- The torso's lean at full speed, LEAN_FAST more by FAST_SPEED; BACK_LEAN of it on a backpedal. A held tool keeps
 	-- ARMED_LEAN of the lean, ARMED_TWIST of the twist and ARMED_ROLL of the roll: a gun rides a steadier chest.
 	LEAN = math.rad(23),
@@ -190,23 +192,24 @@ local Tune = table.freeze({
 	SNORT_GAP = 3.5,
 })
 
--- A foot through the air, from leaving the floor to landing: kicked up behind, carried under the hip, the knee hung
--- high ahead, then slammed down flat. Ahead is in shares of REACH (positive) and TRAIL (negative); it leaves and meets
--- the floor near the floor's own speed.
-local SWING_TIMES = { 0, 0.16, 0.32, 0.48, 0.64, 0.8, 0.92, 1 }
+-- A foot through the air, from leaving the floor to landing (studs at the full stride): the heel flicked up behind
+-- with the leg's top coming forward under the hip (the reference run's kick, Animations.md 56), the knee driven up
+-- and hung high ahead, then slammed down flat. It leaves and meets the floor near the floor's own speed.
+local SWING_TIMES = { 0, 0.13, 0.27, 0.4, 0.53, 0.66, 0.8, 0.92, 1 }
 local SWING = table.freeze({
-	Ahead = curve(SWING_TIMES, { -2.1, -2.55, -2.3, -1.4, -0.08, 1.1, 1.68, 1.6 }, false, -6, -5),
-	Height = curve(SWING_TIMES, { 0, 0.72, 0.9, 0.46, 0.34, 0.6, 0.4, 0 }, false, 5, -6.5),
+	Ahead = curve(SWING_TIMES, { -2.1, -2.4, -2.15, -1.85, -1.4, -0.35, 0.95, 1.68, 1.6 }, false, -6, -5),
+	Height = curve(SWING_TIMES, { 0, 0.85, 1.25, 1.05, 0.5, 0.45, 0.62, 0.4, 0 }, false, 5, -6.5),
 	Swing = curve(SWING_TIMES, {
-		math.rad(36),
-		math.rad(63),
+		math.rad(55),
+		math.rad(82),
+		math.rad(98),
+		math.rad(96),
 		math.rad(72),
-		math.rad(51),
-		math.rad(18),
-		math.rad(-9),
-		math.rad(-22),
-		math.rad(-26),
-	}, false, math.rad(170), math.rad(30)),
+		math.rad(30),
+		math.rad(-8),
+		math.rad(-24),
+		math.rad(-32),
+	}, false, math.rad(235), math.rad(30)),
 })
 
 -- The torso over a step (0: a foot lands): how far it is sunk, carried ahead, leaned past its lean, and the head's nod,
@@ -441,13 +444,19 @@ local function toward(foot: TFoot, ahead: number, height: number, swing: number,
 	foot.Out += (out - foot.Out) * share
 end
 
--- The leg that stands `foot` there: its top slid off its hip (that slide is R6's knee), hung from it at its swing.
+-- The leg that stands `foot` there: its top slid up or down off its hip (that slide is R6's knee), hung from it at its
+-- swing and turned out from it, so the foot goes out and the top stays under the hip.
 local function legOf(foot: TFoot, side: number, scale: number): CFrame
 	local sin, cos = math.sin(foot.Swing), math.cos(foot.Swing)
-	-- A leg is 2 long and 1 deep, its hip 2 over the floor: its lowest corner is half its depth past its sole's middle.
-	local up = foot.Height + 2 * cos + 0.5 * math.abs(sin) - 2
-	local ahead = foot.Ahead + 2 * sin
-	return CFrame.new(Vector3.new(foot.Out * side, up, -ahead) * scale) * CFrame.Angles(-foot.Swing, 0, 0)
+	-- Out is never under 0.
+	local outSin = math.min(foot.Out / 2, 1)
+	local outCos = math.sqrt(1 - outSin * outSin)
+	-- A leg is 2 long, 1 deep and 1 wide, its hip 2 over the floor: its lowest corner is half its depth past its sole's
+	-- middle, and turned out, its inner edge is lower than the middle by half its width.
+	local up = foot.Height + 2 * outCos * cos + 0.5 * math.abs(sin) + 0.5 * outSin - 2
+	local ahead = foot.Ahead + 2 * outCos * sin
+	-- Angles turns about Z first: out in the leg's own frame, then swung.
+	return CFrame.new(Vector3.new(0, up, -ahead) * scale) * CFrame.Angles(-foot.Swing, 0, math.asin(outSin) * side)
 end
 
 -- No paw now, and when the next is due.

@@ -553,8 +553,10 @@ local function textBox(
 		caption(function(): string
 			local current = text()
 			if not current then return "" end
-			local left = current.Max - (utf8.len(state.Text()) or 0)
-			return if left <= 20 then `{current.Caption}: {left} LETTERS LEFT` else current.Caption
+			local typed = utf8.len(state.Text()) or 0
+			local left = current.Max - typed
+			-- Said once the end is near, never over an empty field that is short to begin with.
+			return if left <= 20 and typed > left then `{current.Caption}: {left} LETTERS LEFT` else current.Caption
 		end),
 		Parts.Field({
 			AnchorPoint = Vector2.new(0.5, 0.5),

@@ -16,6 +16,15 @@ event Granted {
 	data: (u8, string, u32)
 }
 
+-- To one player, once a purchase that could not be given has paid its worth in Gems: a run's product that never reached
+-- its run (UndeliveredService), an outfit slot past the last. (the product's id, gems)
+event Undelivered {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f64, u32)
+}
+
 -- To the giver: how a gift went. (offer, the receiver's display name, 0 sent, 1 refused before the prompt: they left or
 -- already hold it)
 event GiftResult {

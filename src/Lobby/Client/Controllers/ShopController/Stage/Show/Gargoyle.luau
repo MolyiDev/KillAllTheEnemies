@@ -200,7 +200,9 @@ return {
 	-- What it looks at stands at the card's picture (FocusX): the Gargoyle a little left of it, the crowds to its right,
 	-- seen from a little behind its shoulder through the fight so the far crowds stand nearer it in the picture.
 	Lens = {
-		{ At = 0, Look = V(-8, 5.6, -7), Distance = 30, Height = 4.5, Turn = 0.1 },
+		-- The Gargoyle held right of the words, wings and all, as it flies in.
+		{ At = 0, Look = V(-15.5, 5.6, -9), Distance = 31, Height = 4.5, Turn = 0.1 },
+		{ At = 0.9, Look = V(-9, 5.8, -6), Distance = 33, Height = 5.5, Turn = 0.04 },
 		{ At = 1.8, Look = ahead(11.5) + V(0, 4, 0), Distance = 34, Height = 7, Turn = -0.05 },
 		{ At = 3.6, Look = ahead(16, -1) + V(0, 4.5, 0), Distance = 42, Height = 10, Turn = -0.2 },
 		-- The throws: their bursts on the picture, the third's out on the right.

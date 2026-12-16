@@ -12,6 +12,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
 local SegmentBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.SegmentBar)
@@ -86,6 +87,8 @@ export type TFaceSpec = {
 	Picture: Instance?,
 	-- Told the picture each prize is drawn with, so its payout flies out of it.
 	Mark: (order: number, picture: GuiObject) -> (),
+	-- False for a card with nothing stamped on it once done: the stamp lies over the tip.
+	IsStamped: boolean?,
 	Children: { any }?,
 }
 
@@ -275,7 +278,11 @@ local function words(motion: TCardMotion): Frame
 			Name = "Title",
 			LayoutOrder = 1,
 			Size = UDim2.fromOffset(width, Layout.NAME_TEXT + 4),
-			TextSize = Layout.NAME_TEXT,
+			-- The longest names run past the card at their own size.
+			TextSize = derive(function(): number
+				local quest = motion.Quest()
+				return ItemCard.LineFit(if quest then quest.Title else "", width, Layout.NAME_TEXT)
+			end),
 			Text = function()
 				local quest = motion.Quest()
 				return if quest then quest.Title else ""
@@ -400,15 +407,17 @@ function Card.Face(spec: TFaceSpec): Frame
 			Mark = spec.Mark,
 			ZIndex = 5,
 		}),
-		Stamp.Build({
-			Text = "COMPLETE",
-			Fall = stampFall,
-			Struck = stampStruck,
-			Scale = Layout.STAMP_SCALE,
-			ZIndex = 12,
-		}, {
-			Position = UDim2.fromOffset(size.X / 2, Layout.STAMP_Y),
-		}),
+		if spec.IsStamped ~= false
+			then Stamp.Build({
+				Text = "COMPLETE",
+				Fall = stampFall,
+				Struck = stampStruck,
+				Scale = Layout.STAMP_SCALE,
+				ZIndex = 12,
+			}, {
+				Position = UDim2.fromOffset(size.X / 2, Layout.STAMP_Y),
+			})
+			else nil,
 		spec.Children,
 	})
 end

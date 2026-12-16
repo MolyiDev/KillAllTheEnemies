@@ -11,6 +11,7 @@ local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local Upgrades = require(script.Parent.Upgrades)
 local Items = require(script.Parent.Items)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -37,7 +38,6 @@ local BUY_TEXT_LEFT = 46
 local BUY_TEXT = 20
 -- Offered from this round on.
 local BUY_FROM_ROUND = 11
-local BUY_ROBUX = 19
 -- Room round the slab for its glow (about 40 px), brackets and tag while it fades in a group that clips, and its drop.
 local BUY_MARGIN = 52
 -- In and out of the way (before its round, once the meter is full or the beam is out): faded, grown from this and
@@ -163,7 +163,7 @@ local function chargeNow(state: Types.THudState, actions: Types.TActions, top: n
 				ZIndex = 3,
 				Text = "CHARGE NOW",
 			}),
-			Upgrades.PriceTag(BUY_ROBUX),
+			Upgrades.PriceTag(RunProductsCore.ROBUX.ChargeUltimate),
 		}),
 	})
 

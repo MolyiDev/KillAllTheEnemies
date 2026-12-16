@@ -339,7 +339,7 @@ local state: Types.THudState = {
 		Word = source("Rest"),
 	},
 	RunSeconds = source(0),
-	EnemyCount = source(0),
+	IsNukeIdle = source(true),
 	IsNukePrompted = source(false),
 	IsHealPrompted = source(false),
 	Announce = {
@@ -1081,7 +1081,7 @@ local function updateHealth(now: number, dt: number)
 	local isRevive = canPrompt and #state.Downed() > 0
 	local isNuke = canPrompt and not isRevive and EnemiesController.Count > Tune.NUKE_PROMPT_ENEMIES
 	local isHeal = canPrompt and not isNuke and maxHealth > 0 and share < Tune.HEAL_PROMPT_SHARE
-	state.EnemyCount(EnemiesController.Count)
+	state.IsNukeIdle(EnemiesController.Count == 0 and MatchController.Remaining == 0)
 	state.IsNukePrompted(isNuke)
 	state.IsHealPrompted(isRevive or isHeal)
 end
@@ -1775,6 +1775,8 @@ local function prompt(productId: number)
 	if productId == 0 then return end
 	if MatchController.Results then MatchController.SetBuying(true) end
 
+	-- Told before the dialog opens: the server gives this run only what was asked for in it.
+	NetworkMeta.Client.Shop.Asked.Fire(productId)
 	MarketplaceService:PromptProductPurchase(LocalPlayer, productId)
 end
 
@@ -1794,9 +1796,7 @@ local actions: Types.TActions = {
 		-- Read here, not kept in a local: the main chunk is at Luau's 200-local limit.
 		Network.Client.Characters.Revive.Fire()
 	end,
-	BuyProduct = function(productId: number)
-		if productId ~= 0 then MarketplaceService:PromptProductPurchase(LocalPlayer, productId) end
-	end,
+	BuyProduct = prompt,
 	CloseSquad = function()
 		if squadIcon then squadIcon:deselect() end
 	end,

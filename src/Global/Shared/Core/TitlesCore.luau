@@ -20,7 +20,8 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 -- What a goal counts. Of names the boss (Boss), the class (ClassMax), the shop offer (Bundle) or the feat (Feat:
 -- TProfile.Feats, what a run did that nothing else keeps). Events counts every event completed, EventKinds the
 -- different ones; Guns the weapons got (never the free starters), GunLevel the most levels bought for one; AnyClassMax the
--- ability levels of the class that has the most; Set the pieces held of the boss's set nearest whole.
+-- ability levels of the class that has the most; Set the pieces held of the boss's set nearest whole. Achievements is
+-- every other achievement, which only AchievementsCore can count: no title asks for it.
 export type TGoalKind =
 	"Level"
 	| "Kills"
@@ -44,6 +45,7 @@ export type TGoalKind =
 	| "Set"
 	| "Market"
 	| "Feat"
+	| "Achievements"
 
 export type TGoal = {
 	Kind: TGoalKind,

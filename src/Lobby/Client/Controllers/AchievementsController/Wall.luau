@@ -13,7 +13,6 @@ local Medal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Medal)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
-local WeaponParts = require(script.Parent.Parent.WeaponsController.Parts)
 local Feature = require(script.Parent.Feature)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
@@ -180,10 +179,9 @@ local function tile(
 			end),
 		}),
 		Children = {
-			-- The house tick of a thing that is yours, struck on as its medal lands.
-			WeaponParts.Badge("Check", ItemCard.BADGE, {
+			-- The seal of one earned, struck on as its medal lands.
+			Medal.Seal(Layout.SEAL, {
 				Name = "Earned",
-				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(TICK.X, TICK.Y),
 				Visible = function()
 					return earned() > 0

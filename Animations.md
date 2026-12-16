@@ -3389,13 +3389,21 @@ Movement look is Stampede. A pose only, as the Glide is: the root, hitbox and sp
   the planted foot fast and comes up slowly, the head nods a beat after, the arms after that. 2.4 steps a second at 22
   studs a second: past it the stride grows more than the rate.
 - **Keyed, not sines** (section 20's lesson): curves through keys on the cycle, the legs by section 56's table (a top
-  0.98 ahead of the hip as it lands, 0.67 behind as it leaves, the torso sat 0.4 back), each part on its own beat.
+  0.81 ahead of the hip as it lands, under it as it leaves, the torso sat 0.4 back), each part on its own beat.
 - **A planted foot goes back at the floor's own speed**: its share of the cycle is worked out from the stride and speed
   (0.06 studs of slip a frame at 22, 0.17 at the lobby's 33, where the share is held at 0.27).
 - **A step is told by the foot coming down** (off the floor past 0.16, then under 0.03), so a stride, a stop's last stamp
   and a paw's stamp all land on their sound. Two feet down within a tenth of a second are one stamp, and none is told
   just after a landing, which has its own. The clip's own markers are ignored (`FootstepsController.Tread`).
-- **A kicked-back leg slides 0.3 out**: straight behind, it went 0.24 into the tail (`Assets/effects/stampede/check_tail.py`).
+- **Round 2, the user: "separates the legs too much"** (2026-12-16). Read against `run_v1` and `run_v2` in the Stampede's
+  own foot terms (sole ahead of the root, its height, swing, the top off the rest hip): the foot left the floor at a
+  swing of 36 with the leg's top 0.7 behind the hip and stayed straight back to 2.55 (the splits from the side), and
+  each leg was SLID 0.1 to 0.4 out of its hip (a gap at the crotch from the front). Now it leaves at 55 with its top
+  under the hip, the heel flicks up behind to 98 while the top comes forward (the reference's kick), then the hung knee
+  and the slam as before; the tops range -0.15 to +1.0 off the hip (the reference -0.44 to +1.17, before -0.70 to
+  +1.07). A leg goes out by being TURNED from its hip (`legOf`), never slid: running 0, kicked up 0.15 more, standing
+  0.16. The tail goes no deeper than before (0.24 at most, `check_tail.py`). The stride's length is the reference's
+  and was kept. Not played yet.
 - **Written on the joints' Transforms after the Animator** (`Motion.Stampede`), laid between the lean and the chest's own
   twist, the legs brought back from under it; `Aim.Hold` takes it back off, so a gun stays on its line.
 - Standing it heaves, and with empty hands paws the floor every 5 to 10 s; a landing throws the torso, its lean and the

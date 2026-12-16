@@ -245,6 +245,8 @@ type TDoom = {
 	-- on meanwhile) or only go.
 	EndedAt: number?,
 	IsCollapse: boolean,
+	-- A show's in the world: the storm's light is not laid on this client's Lighting (Call).
+	IsGradeless: boolean,
 }
 
 local dooms: { [number]: TDoom } = {}
@@ -314,7 +316,7 @@ end
 -- A Doomsday begins for Lich `casterId` (`isLocal`: the local player's own), who stands at `at` facing the flat unit
 -- `way`: `guards` of them rise at their posts and stand `guardSeconds` once they strike. `size`: how many times the
 -- model they are drawn (DoomTune.SIZE when nil; a show under a low ceiling draws them smaller, their posts as much
--- nearer).
+-- nearer). `isGradeless`: the place's light is left as it is (a shop show's storm, which stays behind its glass).
 function doomsdayFx.Call(
 	casterId: number,
 	isLocal: boolean,
@@ -322,7 +324,8 @@ function doomsdayFx.Call(
 	way: Vector3,
 	guards: number,
 	guardSeconds: number,
-	size: number?
+	size: number?,
+	isGradeless: boolean?
 )
 	local drawn = size or DoomTune.SIZE
 	-- Its posts stand as far out as its size has them.
@@ -382,6 +385,7 @@ function doomsdayFx.Call(
 		),
 		EndedAt = nil,
 		IsCollapse = false,
+		IsGradeless = isGradeless == true,
 	}
 	dooms[casterId] = doom
 	local onCalled = doomsdayFx.OnCalled
@@ -786,6 +790,7 @@ end
 local function gradeShare(eye: Vector3): number
 	local most = 0
 	for _, doom in dooms do
+		if doom.IsGradeless then continue end
 		local age = doom.Age
 		local inShare = math.clamp(age / Tune.GRADE_IN, 0, 1)
 		local outShare = 1 - math.clamp((age - DoomTune.RAY_AT - Tune.GRADE_HOLD) / Tune.GRADE_OUT, 0, 1)

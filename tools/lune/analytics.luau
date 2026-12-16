@@ -785,6 +785,7 @@ local MOVES = { "%.Gems %+=", "%.Gems %-=", "rizes%.Grant%(", "Energy%[.-%] = " 
 -- Where the source is named further off, by whoever calls this.
 local KNOWN: { [string]: string } = {
 	["src/Global/Server/Utils/prizes.luau"] = "every caller of Grant names its own",
+	["src/Global/Server/Utils/savedThings.luau"] = "commandSaves and QuestProgressService do, as the console's",
 	["src/Global/Server/Services/ShopService.luau"] = "grant names it on its first line",
 	["src/Lobby/Server/Services/LevelRewardsService.luau"] = "pay's caller does, once for both rows",
 	["src/Lobby/Server/Services/MutationService.luau"] = "dissolve's caller does",

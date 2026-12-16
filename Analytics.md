@@ -111,6 +111,7 @@ amounts.
 | `Robux` | Gems, Gold | IAP | the offer | Packs, bundles, and what a purchase already owned is paid back as |
 | `Gift` | Gems | IAP | the offer | Given by another player |
 | `DoubleGems` | Gems | IAP | | The results' doubling, bought or by its ad |
+| `Undelivered` | Gems | IAP | the product (`NukeAll`) | A purchase for a run that never reached it, paid as Gems in the lobby: each is a run that failed a buyer |
 
 **Spent**
 

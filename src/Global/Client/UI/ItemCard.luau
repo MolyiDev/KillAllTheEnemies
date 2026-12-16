@@ -224,6 +224,13 @@ function ItemCard.TitleFit(titles: { string }, size: Vector2, isCompact: boolean
 	return fitted
 end
 
+-- The size `text` is drawn at on one line `width` px wide, `most` where it fits: for a name on a card of its own.
+-- Read inside a derive.
+function ItemCard.LineFit(text: string, width: number, most: number): number
+	local laid = layoutOf(text, Vector2.new(width, most * 2), most, true)()
+	return if laid then laid.Size else most
+end
+
 -- A badge's middle in the top left corner, and in the top right of a card `width` px wide.
 function ItemCard.TopLeft(): Vector2
 	local half = Look.BADGE / 2

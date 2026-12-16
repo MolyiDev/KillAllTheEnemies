@@ -7,10 +7,12 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local CharacterService = require(script.Parent.CharacterService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
@@ -34,6 +36,11 @@ local streaks: { [Player]: number } = {}
 local bestStreaks: { [Player]: number } = {}
 -- Who is down, as against not in the run yet (a friend still loading in).
 local downed: { [Player]: true } = {}
+-- Who a blow has landed on this run, and while a boss was up since the last one fell.
+local hitInRun: { [Player]: true } = {}
+local hitByBoss: { [Player]: true } = {}
+-- Whether anybody has been in the run beside its first player: one who leaves again has helped all the same.
+local wasShared = false
 
 -- Adds `amount` to `player`'s `feat`.
 function FeatsService.Count(player: Player, feat: string, amount: number)
@@ -102,6 +109,26 @@ local function lastStanding(): Player?
 	return if isAnyDown then standing else nil
 end
 
+-- The player of a run nobody else was ever in and nothing was bought for, nil in any other.
+local function loneStanding(): Player?
+	if wasShared or PurchasesService.HasSoldForRun() then return nil end
+	return Players:GetPlayers()[1]
+end
+
+-- A blow landed on `player`, standing or down by it.
+local function noteHit(player: Player)
+	streaks[player] = nil
+	hitInRun[player] = true
+	for _ in EnemyWorld:query(Tags.Boss) do
+		hitByBoss[player] = true
+		break
+	end
+end
+
+FeatsService.OnPlayerConnected = function(_: Player)
+	if #Players:GetPlayers() > 1 then wasShared = true end
+end :: TPlayerEvents.OnPlayerConnected
+
 FeatsService.OnPlayerDisconnected = function(player: Player)
 	flush(player)
 	sums[player] = nil
@@ -109,6 +136,8 @@ FeatsService.OnPlayerDisconnected = function(player: Player)
 	streaks[player] = nil
 	bestStreaks[player] = nil
 	downed[player] = nil
+	hitInRun[player] = nil
+	hitByBoss[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 RunService.Heartbeat:Connect(function()
@@ -130,27 +159,35 @@ EnemiesService.OnEnemyKilled:Connect(function(killer: Player?, count: number)
 end)
 
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
+	if not enemyData.IsBoss then return end
+	local lone = loneStanding()
+	if lone and not hitByBoss[lone] then FeatsService.Count(lone, EFeats.CleanBosses, 1) end
+	table.clear(hitByBoss)
+
 	local players = Players:GetPlayers()
-	if not enemyData.IsBoss or #players < FULL_SQUAD then return end
+	if #players < FULL_SQUAD then return end
 	for _, player in players do
 		FeatsService.Count(player, EFeats.SquadBosses, 1)
 	end
 end)
 
--- A new run's streak starts from nothing.
+-- A new run starts from nothing.
 RoundService.OnRoundStarted:Connect(function(round: number)
 	if round > 1 then return end
 	table.clear(streaks)
 	table.clear(bestStreaks)
+	table.clear(hitInRun)
+	table.clear(hitByBoss)
+	wasShared = #Players:GetPlayers() > 1
 end)
 
 CharacterService.OnHurt:Connect(function(_, player: Player)
-	streaks[player] = nil
+	noteHit(player)
 end)
 
 CharacterService.OnCharacterDied:Connect(function(_, player: Player?, source: any)
 	if not player then return end
-	streaks[player] = nil
+	noteHit(player)
 	downed[player] = true
 	local enemyData = if source and EnemyWorld:contains(source) then EnemyWorld:get(source, Components.Data) else nil
 	if enemyData and enemyData.IsBoss then FeatsService.Count(player, EFeats.BossDowns, 1) end
@@ -164,11 +201,24 @@ RoundService.OnRoundCleared:Connect(function(round: number)
 	local last = lastStanding()
 	if last then FeatsService.Count(last, EFeats.LastStands, 1) end
 
+	local isHell = RoundService.Difficulty == "Hell"
+	local lone = loneStanding()
+	if lone then
+		FeatsService.Reach(lone, EFeats.WaveAlone, round)
+		if not hitInRun[lone] then
+			FeatsService.Reach(lone, EFeats.WaveUnhit, round)
+			if isHell then FeatsService.Reach(lone, EFeats.WaveHellUnhit, round) end
+		end
+	end
+
+	local isUnbought = not PurchasesService.HasSoldForRun()
 	local feat = (EFeats :: { [string]: string })[`Wave{RoundService.Difficulty}`]
 	if not feat then return end
 	for _, player in Players:GetPlayers() do
 		-- As the records have it: a friend who came in part way did not clear the way here.
-		if not RoundService.IsLateJoiner(player) then FeatsService.Reach(player, feat, round) end
+		if RoundService.IsLateJoiner(player) then continue end
+		FeatsService.Reach(player, feat, round)
+		if isHell and isUnbought then FeatsService.Reach(player, EFeats.WaveHellUnbought, round) end
 	end
 end)
 

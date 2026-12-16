@@ -206,8 +206,9 @@ local function registerWeapon()
 				return
 			end
 
+			local guns = savedThings.GunsNamed(target or ALL)
 			local written, given = commandSaves.Write(lookOrWho, function(profile)
-				return savedThings.GiveGuns(profile, target or ALL)
+				return savedThings.GiveGuns(profile, guns)
 			end, syncGuns)
 			tellGiven(written, given, nameOf(EWeaponsIds, DataCore.Weapons, target), "weapons")
 		end,
@@ -256,15 +257,16 @@ local function registerClasses()
 				end
 				local classId: number = picked
 				local isDone = commit(function(profile)
-					savedThings.GiveClasses(profile, target :: string)
+					savedThings.GiveClasses(profile, savedThings.ClassesNamed(target :: string))
 					profile.SelectedClass = classId
 				end, syncClasses)
 				if isDone then commandContext.Log("normal", `Playing as {target}.`) end
 				return
 			end
 
+			local classes = savedThings.ClassesNamed(target or ALL)
 			local written, given = commandSaves.Write(who, function(profile)
-				return savedThings.GiveClasses(profile, target or ALL)
+				return savedThings.GiveClasses(profile, classes)
 			end, ClassesService.Sync)
 			tellGiven(written, given, nameOf(EClassesIds, DataCore.Classes, target), "classes")
 		end,
@@ -297,8 +299,8 @@ local function registerUnlock()
 			end
 
 			local written, given = commandSaves.Write(who, function(profile)
-				return savedThings.GiveGuns(profile, ALL)
-					+ savedThings.GiveClasses(profile, ALL)
+				return savedThings.GiveGuns(profile, savedThings.GunsNamed(ALL))
+					+ savedThings.GiveClasses(profile, savedThings.ClassesNamed(ALL))
 					+ giveEquipment(profile)
 			end, syncAll)
 			tellGiven(written, given, nil, "weapons, classes and pieces of equipment")

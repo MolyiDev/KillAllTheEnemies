@@ -1,7 +1,9 @@
 -- Headless check that a Robux purchase is granted exactly once: the real PurchasesService, DatabaseService, ShopService
 -- and DocumentService on servers that crash, against a stand-in for the DataStore and for Roblox's receipts, on a clock
 -- of its own. Every case prints what the player holds and what Roblox was told; then random runs of crashes, outages,
--- server hops and shutdowns. Run after changing a product's handler, a gift's path or how the profile is saved.
+-- server hops and shutdowns. A server is a lobby (with the real UndeliveredService) or a match, whose handlers are
+-- stand-ins for MatchService's: a run's product must end as its effect or its worth in Gems.
+-- Run after changing a product's handler, a gift's path or how the profile is saved.
 --   lune run tools/lune/purchases.luau "$PWD" [random runs] [folder of other copies of the three services to run]
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -12,6 +14,9 @@ local RUNS = tonumber(process.args[2]) or 300
 local OTHER = process.args[3]
 local H = require("./harness")(ROOT)
 local ShopCore = H.require("ReplicatedStorage/GlobalShared/Core/ShopCore")
+local RunProductsCore = H.require("ReplicatedStorage/GlobalShared/Core/RunProductsCore")
+local EquipmentCore = H.require("ReplicatedStorage/GlobalShared/Core/EquipmentCore")
+local EProducts = H.require("ReplicatedStorage/Types/Enums/EProducts")
 
 local PACKAGE = "Packages/_Index/anthony0br_documentservice@1.2.2/documentservice/target/roblox"
 local SERVICES = "ServerScriptService/GlobalServer/Services/"
@@ -24,10 +29,13 @@ local POLL_SECONDS = 10
 local SMALL = ShopCore.ByName.GemsSmall
 local SMALL_GEMS = SMALL.Contents[1].Amount
 local STARTER = ShopCore.ByName.StarterPack
--- Products of the check's own: one that waits for its dialog, and one that lives in the run alone.
+-- A product of the check's own, that waits for its dialog.
 local DIALOG_PRODUCT = 900001
 local DIALOG_GEMS = 7
-local RUN_PRODUCT = 900002
+
+local function worthOf(productId: number): number
+	return ShopCore.RobuxToGems(RunProductsCore.ById[productId].Robux)
+end
 
 local failures = 0
 local function check(ok: any, what: string)
@@ -65,7 +73,10 @@ function World.new(hasPoll: boolean?)
 		IsAnswerLost = false,
 		HasPoll = hasPoll ~= false,
 		IsQuiet = false,
-		RunEffects = 0,
+		-- What the lobby told clients it paid in place of a purchase (Shop.Undelivered).
+		Cards = {},
+		-- EquipmentService itself in place of its stand-in.
+		HasEquipment = false,
 	}, World)
 end
 
@@ -157,7 +168,7 @@ local function taskOf(world: any, server: any)
 	return task
 end
 
-local function dataStoreOf(world: any, task: any, name: string)
+local function dataStoreOf(world: any, server: any, task: any, name: string)
 	local store = {}
 	local function reach()
 		task.wait(LATENCY / 2)
@@ -173,6 +184,7 @@ local function dataStoreOf(world: any, task: any, name: string)
 		local ok, value = pcall(transform, copy(world.Data[path]), {})
 		if not ok then error(value, 0) end
 		if value ~= nil then
+			world:NoteStored(server, world.Data[path], value)
 			world.Data[path] = copy(value)
 			world.Writes[path] = world.Writes[path] or {}
 			table.insert(world.Writes[path], world.Now)
@@ -209,8 +221,69 @@ local function compiled(path: string)
 	return sources[path]
 end
 
-function World:Start()
-	local server: any = { Errors = {}, Players = {}, Closers = {}, IsRunning = false, Logs = {} }
+-- Which server first wrote each receipt into its buyer's profile: what came with it is what they are left with.
+function World:NoteStored(server: any, before: any, after: any)
+	if type(after) ~= "table" or type(after.data) ~= "table" or not after.data.Receipts then return end
+	local held = if type(before) == "table" and before.data then before.data.Receipts else {}
+	for _, id in after.data.Receipts do
+		local receipt = self.Receipts[tonumber(string.match(id, "^r(%d+)$"))]
+		if receipt and not table.find(held, id) then receipt.StoredBy = server end
+	end
+end
+
+-- The stand-ins for MatchService's handlers (RegisterForRun), as it asks for them: the dialog waited for, and what each
+-- needs of the run. Each effect is written down on its receipt.
+local function registerRun(world: any, server: any)
+	local function effect(receiptId: string)
+		local receipt = world.Receipts[tonumber(string.sub(receiptId, 2))]
+		table.insert(receipt.Effects, { Server = server, Run = server.Run })
+	end
+	local function register(productId: number, can: (player: any) -> boolean, isAfterDialog: any)
+		server.Purchases.RegisterForRun(productId, function(player, _, receiptId)
+			if not server.IsRunning or not can(player) then return false end
+			return true, function()
+				effect(receiptId)
+			end
+		end, isAfterDialog)
+	end
+	register(EProducts.NukeAll, function()
+		return server.HasMonsters
+	end, true)
+	for _, name in { "HealAll", "ChargeUltimate", "RunWeapon", "GoldPackSmall", "GoldPackLarge" } do
+		register(EProducts[name], function()
+			return true
+		end, true)
+	end
+	register(EProducts.QuickRevive, function(player)
+		return server.IsDown[player.UserId] == true
+	end, function()
+		return not server.IsClaimed
+	end)
+	server.Purchases.RegisterForRun(EProducts.DoubleGemsLarge, function(_, profile, receiptId)
+		if server.IsRunning or server.RunGems == 0 then return false end
+		profile.Gems += server.RunGems
+		server.RunGems = 0
+		return true, function()
+			effect(receiptId)
+		end
+	end)
+end
+
+-- A lobby, or a match (`isMatch`) with its run going.
+function World:Start(isMatch: boolean?)
+	local server: any = {
+		Errors = {},
+		Players = {},
+		Closers = {},
+		Logs = {},
+		IsMatch = isMatch == true,
+		IsRunning = isMatch == true,
+		Run = 1,
+		HasMonsters = true,
+		IsClaimed = false,
+		IsDown = {},
+		RunGems = 0,
+	}
 	local task = taskOf(self, server)
 	server.Task = task
 	table.insert(self.Servers, server)
@@ -234,7 +307,7 @@ function World:Start()
 		MarketplaceService = server.Marketplace,
 		DataStoreService = {
 			GetDataStore = function(_, name)
-				return dataStoreOf(self, task, name)
+				return dataStoreOf(self, server, task, name)
 			end,
 			GetRequestBudgetForRequestType = function()
 				return 100
@@ -288,7 +361,16 @@ function World:Start()
 			end,
 		},
 		["ServerScriptService/GlobalServer/NetworkMeta"] = {
-			Server = silent,
+			Server = setmetatable({
+				Shop = setmetatable({
+					Undelivered = {
+						Fire = function(player, productId, gems)
+							local card = { UserId = player.UserId, ProductId = productId, Gems = gems, At = self.Now }
+							table.insert(self.Cards, card)
+						end,
+					},
+				}, { __index = silent }),
+			}, { __index = silent }),
 			Client = setmetatable({}, {
 				__index = function()
 					return setmetatable({}, {
@@ -315,6 +397,8 @@ function World:Start()
 		}, { __index = silent }),
 	}
 
+	if self.HasEquipment then stubs[SERVICES .. "EquipmentService"] = nil end
+
 	local cache = {}
 	local proxyOf
 	local env
@@ -325,7 +409,9 @@ function World:Start()
 		local name = string.match(path, "^" .. SERVICES .. "(.+)$")
 		if OTHER and name and fs.isFile(`{OTHER}/{name}.luau`) then return `{OTHER}/{name}.luau` end
 		local rest = string.match(path, "^ServerScriptService/GlobalServer/(.+)$")
-		return if rest then `{ROOT}/src/Global/Server/{rest}.luau` else nil
+		if rest then return `{ROOT}/src/Global/Server/{rest}.luau` end
+		local lobby = string.match(path, "^ServerScriptService/Server/(.+)$")
+		return if lobby then `{ROOT}/src/Lobby/Server/{lobby}.luau` else nil
 	end
 	local function load(proxy)
 		local path = rawget(proxy, "Path")
@@ -392,12 +478,11 @@ function World:Start()
 		profile.Gems += DIALOG_GEMS
 		return true
 	end, true)
-	server.Purchases.Register(RUN_PRODUCT, function()
-		if not server.IsRunning then return false end
-		return true, function()
-			self.RunEffects += 1
-		end
-	end)
+	if server.IsMatch then
+		registerRun(self, server)
+	else
+		load(proxyOf("ServerScriptService/Server/Services/UndeliveredService"))
+	end
 	for _, module in modules do
 		if module.OnStart then task.spawn(module.OnStart) end
 	end
@@ -407,6 +492,7 @@ end
 
 function World:Crash(server: any)
 	server.IsDead = true
+	if not server.IsClosed then server.IsCrashed = true end
 	for _, receipt in self.Receipts do
 		receipt.Running[server] = nil
 	end
@@ -444,7 +530,8 @@ function World:Deliver(server: any, receipt: any)
 			PurchaseId = receipt.Id,
 			PlayerId = receipt.UserId,
 			ProductId = receipt.ProductId,
-			CurrencySpent = 1,
+			CurrencySpent = if receipt.IsAd then 0 else 1,
+			ProductPurchaseChannel = if receipt.IsAd then "AdReward" else "InExperience",
 		})
 		receipt.Running[server] = nil
 		receipt.Answer = if ok then decision else `error ({decision})`
@@ -471,11 +558,37 @@ function World:DeliverAll(server: any, userId: number)
 	end
 end
 
-function World:Buy(server: any, userId: number, productId: number)
-	local receipt = { Id = `r{#self.Receipts + 1}`, UserId = userId, ProductId = productId, Running = {} }
+function World:Buy(server: any, userId: number, productId: number, isAd: boolean?)
+	local receipt = {
+		Id = `r{#self.Receipts + 1}`,
+		UserId = userId,
+		ProductId = productId,
+		IsAd = isAd == true,
+		Running = {},
+		Effects = {},
+	}
 	table.insert(self.Receipts, receipt)
 	self:DeliverAll(server, userId)
 	return receipt
+end
+
+-- Asks for `productId` as the HUD does, pays, and closes the dialog `closeAfter` seconds later (nil: never heard of).
+function World:BuyInRun(server: any, userId: number, productId: number, closeAfter: number?)
+	server.Purchases.Ask(server.Players[userId], productId)
+	local receipt = self:Buy(server, userId, productId)
+	if closeAfter then
+		self:At(closeAfter, server, function()
+			server.DialogClosed:Fire(userId, productId, true)
+		end)
+	end
+	return receipt
+end
+
+-- PLAY AGAIN: another run on the same server.
+function World:PlayAgain(server: any)
+	server.Run += 1
+	server.IsRunning = true
+	server.Purchases.ForgetAsked()
 end
 
 -- ============================== Players ==============================
@@ -743,25 +856,294 @@ case("Two receipts waiting on their dialogs at once", function()
 	finish(world, receipts, 2 * DIALOG_GEMS)
 end)
 
+-- ---- What is bought for a run ----
+
+-- A match with A in it, a moment into its run.
+local function openRun(hasPoll: boolean?): (any, any)
+	local world = World.new(hasPoll)
+	local server = world:Start(true)
+	world:Join(server, A)
+	world:Run(8)
+	return world, server
+end
+
+-- Everybody through a lobby twice: what `receipt` left its buyer with, as it is printed.
+local function settled(world: any, what: string, receipts: { any }, effects: number, gems: number)
+	world:Settle({ A })
+	local used = 0
+	for _, receipt in receipts do
+		used += #receipt.Effects
+		check(receipt.IsTold, `{receipt.Id} never granted`)
+	end
+	local held = world:Stored(A).Gems
+	print(string.format("    %-58s effects: %d, Gems: %d", what, used, held))
+	check(used == effects, `{used} effects, {effects} expected`)
+	check(held == gems, `{held} Gems, {gems} expected`)
+end
+
+case("Every run's product: priced in RunProductsCore, given by MatchService for its own run only", function()
+	local match = fs.readFile(`{ROOT}/src/Game/Server/Services/MatchService.luau`)
+	check(not string.find(match, "PurchasesService.Register(", 1, true), "MatchService registers one for any run")
+	for name in RunProductsCore.ROBUX do
+		local isThere = string.find(match, `%(EProducts%.{name}%f[%W]`) ~= nil
+			or (name == "RunWeapon" and string.find(match, "(WeaponPadCore.PRODUCT", 1, true) ~= nil)
+		check(isThere, `{name} is not registered by MatchService`)
+	end
+end)
+
+case("A nuke that goes off: used, saved, told, and nothing more in the lobby", function()
+	local world, server = openRun()
+	local receipt = world:BuyInRun(server, A, EProducts.NukeAll, 1)
+	world:Run(5)
+	check(receipt.IsTold and #receipt.Effects == 1, "not used and told within 5 s")
+	settled(world, "used", { receipt }, 1, 0)
+	check(#world.Cards == 0, "the lobby told of it")
+end)
+
 case(
-	"A receipt of the run alone: declined in the lobby, granted in a run, its effect once through an outage",
+	"The server crashes at each step of a nuke: its effect or its Gems, both only when its save never went in",
 	function()
-		local world, server = open()
-		local receipt = world:Buy(server, A, RUN_PRODUCT)
-		world:Run(30)
-		say("no run", world, server, receipt)
-		check(not receipt.IsTold, "told with no run")
-		server.IsRunning = true
-		world.IsDown = true
-		world:Run(60)
-		print(`    in a run, DataStore down: effects {world.RunEffects}, Roblox told {told(receipt)}`)
-		world.IsDown = false
-		world:Run(60)
-		print(`    back: effects {world.RunEffects}, Roblox told {told(receipt)}`)
-		check(world.RunEffects == 1, `its effect ran {world.RunEffects} times`)
-		check(receipt.IsTold, "never told")
+		local worth = worthOf(EProducts.NukeAll)
+		local counts = { ["not used, Gems"] = 0, ["used, saved, no Gems"] = 0, ["used, lost with the crash, Gems"] = 0 }
+		for step = 0, 120 do
+			local world, server = openRun(step % 2 == 0)
+			local receipt = world:BuyInRun(server, A, EProducts.NukeAll, 1)
+			world:Run(step * 0.02)
+			local stored = world:Stored(A)
+			local isSaved = table.find(stored.Receipts, receipt.Id) ~= nil
+			local isUsed = #receipt.Effects > 0
+			world:Crash(server)
+			world:Settle({ A })
+			local held = world:Stored(A).Gems
+			local what = if not isUsed
+				then "not used, Gems"
+				elseif isSaved then "used, saved, no Gems"
+				else "used, lost with the crash, Gems"
+			counts[what] += 1
+			check(held == (if isSaved then 0 else worth), `crash at {step * 0.02} s ({what}): {held} Gems`)
+			check(receipt.IsTold and #receipt.Effects <= 1, `crash at {step * 0.02} s: {#receipt.Effects} effects`)
+			check(#world.Cards == (if isSaved then 0 else 1), `crash at {step * 0.02} s: {#world.Cards} cards`)
+		end
+		for what, count in counts do
+			print(string.format("    %-40s %d crashes", what, count))
+			check(count > 0, `no crash landed on "{what}"`)
+		end
 	end
 )
+
+case("Bought, and the run is over before it can be given", function()
+	local world, server = openRun()
+	server.IsRunning = false
+	local receipt = world:BuyInRun(server, A, EProducts.HealAll, 1)
+	world:Run(5)
+	check(not receipt.IsTold, "told with nothing given")
+	settled(world, "paid in the lobby", { receipt }, 0, worthOf(EProducts.HealAll))
+	check(#world.Cards == 1 and world.Cards[1].Gems == worthOf(EProducts.HealAll), "no card, or a wrong one")
+end)
+
+case("Left over from another run and a match is reached first: it never goes off there", function()
+	for _, hasPoll in { true, false } do
+		local world, server = openRun(hasPoll)
+		local old = world:BuyInRun(server, A, EProducts.NukeAll, 5)
+		world:Run(1)
+		world:Crash(server)
+		local nextMatch = world:Start(true)
+		world:Join(nextMatch, A)
+		world:Run(60)
+		check(#old.Effects == 0, "it went off by itself")
+		-- The dialog of another opened and turned down, which sends what is pending again.
+		nextMatch.Purchases.Ask(nextMatch.Players[A], EProducts.NukeAll)
+		world:DeliverAll(nextMatch, A)
+		nextMatch.DialogClosed:Fire(A, EProducts.NukeAll, false)
+		world:Run(30)
+		check(#old.Effects == 0, "it went off as another was turned down")
+		local new = world:BuyInRun(nextMatch, A, EProducts.NukeAll, 1)
+		world:Run(30)
+		check(#new.Effects == 1 and #old.Effects == 0, "the one bought here is not the one used")
+		settled(world, "the old one paid, the new one used", { old, new }, 1, worthOf(EProducts.NukeAll))
+	end
+end)
+
+case("PLAY AGAIN: what the last run never gave does not go off in the next", function()
+	local world, server = openRun()
+	server.HasMonsters = false
+	local old = world:BuyInRun(server, A, EProducts.NukeAll, 1)
+	world:Run(5)
+	-- And one whose dialog is still up as the run starts over.
+	local under = world:BuyInRun(server, A, EProducts.HealAll, 6)
+	world:Run(1)
+	server.HasMonsters = true
+	world:PlayAgain(server)
+	world:Run(60)
+	check(#old.Effects == 0 and #under.Effects == 0, "it went off in the next run")
+	local new = world:BuyInRun(server, A, EProducts.NukeAll, 1)
+	world:Run(30)
+	local gems = worthOf(EProducts.NukeAll) + worthOf(EProducts.HealAll)
+	settled(world, "two paid, the new one used", { old, under, new }, 1, gems)
+end)
+
+case("In its own run, one that had to wait is still given", function()
+	local world, server = openRun()
+	server.HasMonsters = false
+	local receipt = world:BuyInRun(server, A, EProducts.NukeAll, 1)
+	world:Run(15)
+	check(#receipt.Effects == 0, "used with nothing to kill")
+	server.HasMonsters = true
+	world:Run(15)
+	settled(world, "used once there were monsters", { receipt }, 1, 0)
+end)
+
+case("QUICK REVIVE: before the dialog's OK under a boss, after it otherwise, beaten to it by a free one", function()
+	for _, isClaimed in { true, false } do
+		local world, server = openRun()
+		server.IsDown[A], server.IsClaimed = true, isClaimed
+		local receipt = world:BuyInRun(server, A, EProducts.QuickRevive, 3)
+		world:Run(0.5)
+		check((#receipt.Effects == 1) == isClaimed, "the wrong side of its dialog")
+		world:Run(5)
+		settled(world, if isClaimed then "a boss on them" else "down", { receipt }, 1, 0)
+	end
+	local world, server = openRun()
+	server.IsDown[A] = true
+	local receipt = world:BuyInRun(server, A, EProducts.QuickRevive, 3)
+	server.IsDown[A] = false
+	world:Run(10)
+	settled(world, "up already, never down again", { receipt }, 0, worthOf(EProducts.QuickRevive))
+end)
+
+case("An effect once through an outage, and its answer once it is over", function()
+	local world, server = openRun()
+	world.IsDown = true
+	local receipt = world:BuyInRun(server, A, EProducts.GoldPackSmall, 1)
+	world:Run(60)
+	check(#receipt.Effects == 1 and not receipt.IsTold, "not used once, or told with nothing saved")
+	world.IsDown = false
+	world:Run(60)
+	check(receipt.IsTold, "not told once it was back")
+	settled(world, "used", { receipt }, 1, 0)
+end)
+
+case("The lobby pays through an outage and a crash of its own", function()
+	local world, server = openRun()
+	server.IsRunning = false
+	local receipt = world:BuyInRun(server, A, EProducts.RunWeapon, 1)
+	world:Run(5)
+	world:Leave(server, A)
+	world:Run(5)
+	local lobby = world:Start()
+	world:Join(lobby, A)
+	world:Run(0.5)
+	world.IsDown = true
+	world:Run(60)
+	world:Crash(lobby)
+	settled(world, "paid once", { receipt }, 0, worthOf(EProducts.RunWeapon))
+end)
+
+case("The buyer hops to the lobby with the dialog still up in the match", function()
+	for _, after in { 0, 0.5, 2, 9.9, 10.1, 10.3 } do
+		local world, server = openRun()
+		local receipt = world:BuyInRun(server, A, EProducts.NukeAll, nil)
+		world:Run(after)
+		local isUsed = #receipt.Effects > 0
+		world:Leave(server, A)
+		local lobby = world:Start()
+		world:Join(lobby, A)
+		world:Run(30)
+		local gems = if isUsed then 0 else worthOf(EProducts.NukeAll)
+		settled(world, `left {after} s after paying`, { receipt }, if isUsed then 1 else 0, gems)
+	end
+end)
+
+case("Four left by one crash: paid together, as the player joins", function()
+	local world, server = openRun()
+	local receipts, gems = {}, 0
+	for index, name in { "NukeAll", "HealAll", "GoldPackLarge", "ChargeUltimate" } do
+		receipts[index] = world:BuyInRun(server, A, EProducts[name], nil)
+		gems += worthOf(EProducts[name])
+	end
+	world:Crash(server)
+	local lobby = world:Start()
+	world:Join(lobby, A)
+	world:Run(40)
+	local first, last = world.Cards[1], world.Cards[#world.Cards]
+	print(string.format("    %d told, %.2f s apart", #world.Cards, last.At - first.At))
+	check(#world.Cards == 4 and last.At - first.At < 0.3, "not told together")
+	settled(world, "paid", receipts, 0, gems)
+end)
+
+case("DOUBLE YOUR GEMS, bought or by its ad, under the results or never given", function()
+	local double = EProducts.DoubleGemsLarge
+	local world, server = openRun()
+	server.IsRunning, server.RunGems = false, 300
+	local receipt = world:BuyInRun(server, A, double, 1)
+	world:Run(5)
+	settled(world, "bought, doubled", { receipt }, 1, 300)
+	for _, at in { { Last = 150, Pays = 150 }, { Last = 5000, Pays = 5000 }, { Pays = 0 } } do
+		for _, isAd in { true, false } do
+			world, server = openRun()
+			server.Database.Update(server.Players[A], function(profile)
+				if at.Last then profile.LastMatch = { Gems = at.Last } end
+				return true
+			end)
+			server.Purchases.Ask(server.Players[A], double)
+			receipt = world:Buy(server, A, double, isAd)
+			world:Leave(server, A)
+			world:Run(5)
+			local how = `{if isAd then "its ad" else "bought"}, left; the last run's Gems: {at.Last or "none"}`
+			settled(world, how, { receipt }, 0, if isAd then at.Pays else math.max(at.Pays, worthOf(double)))
+		end
+	end
+
+	-- A run's Gems are doubled once: the second bought for the same run pays its price.
+	world, server = openRun()
+	server.Database.Update(server.Players[A], function(profile)
+		profile.LastMatch = { Gems = 5000 }
+		return true
+	end)
+	local pair = {}
+	for index = 1, 2 do
+		server.Purchases.Ask(server.Players[A], double)
+		pair[index] = world:Buy(server, A, double)
+	end
+	world:Leave(server, A)
+	world:Run(5)
+	settled(world, "two for one run", pair, 0, 5000 + worthOf(double))
+end)
+
+case("Bought on the game's own page, so a lobby has it first", function()
+	local world, server = open()
+	local receipt = world:Buy(server, A, EProducts.NukeAll)
+	world:Run(5)
+	settled(world, "paid", { receipt }, 0, worthOf(EProducts.NukeAll))
+end)
+
+case("Outfit slots up to the last, and one past it (EquipmentService itself)", function()
+	local world = World.new()
+	world.HasEquipment = true
+	local server = world:Start()
+	world:Join(server, A)
+	world:Run(5)
+	local receipts = {}
+	local sold = EquipmentCore.OUTFITS - EquipmentCore.FREE_OUTFITS
+	for index = 1, sold + 1 do
+		receipts[index] = world:Buy(server, A, EProducts.OutfitSlot)
+		server.DialogClosed:Fire(A, EProducts.OutfitSlot, true)
+		world:Run(8)
+	end
+	for _, err in server.Errors do
+		check(false, err)
+	end
+	local slots = EquipmentCore.OutfitSlotsOf(world:Stored(A).Equipment)
+	check(slots == EquipmentCore.OUTFITS, `{slots} slots`)
+	check(#world.Cards == 1 and world.Cards[1].ProductId == EProducts.OutfitSlot, "not told once")
+	settled(
+		world,
+		`{sold} slots opened, one more paid`,
+		receipts,
+		0,
+		ShopCore.RobuxToGems(EquipmentCore.OUTFIT_SLOT_ROBUX)
+	)
+end)
 
 -- The giver picks, the dialog comes up, they pay. `crashAfter`: from the payment, nil for none.
 local function giftCase(crashAfter: number?, whose: string?)
@@ -816,8 +1198,11 @@ end)
 
 -- ============================== Random runs ==============================
 
-print(`\n{RUNS} random runs: purchases, gifts, hops between servers, crashes, shutdowns, outages`)
+print(`\n{RUNS} random runs: purchases, a run's products, gifts, hops between lobbies and matches, crashes, outages`)
+-- What the random runs buy for the run they are in.
+local RUN_PRODUCTS = { EProducts.NukeAll, EProducts.HealAll, EProducts.GoldPackSmall, EProducts.QuickRevive }
 local totals = { Receipts = 0, Crashes = 0, Outages = 0, Hops = 0, Lost = 0, Twice = 0, Early = 0 }
+local runTotals = { Receipts = 0, Used = 0, Paid = 0, Both = 0 }
 for seed = 1, RUNS do
 	local random = H.Random.new(seed * 7919)
 	local world = World.new(random:NextNumber() < 0.5)
@@ -832,7 +1217,7 @@ for seed = 1, RUNS do
 				and not other.IsClosed
 				and random:NextNumber() < 0.6
 			then other
-			else world:Start()
+			else world:Start(random:NextNumber() < 0.5)
 		where[userId] = server
 		world:Join(server, userId)
 	end
@@ -847,8 +1232,33 @@ for seed = 1, RUNS do
 		local userId = random:NextInteger(1, 2)
 		local other = if userId == A then B else A
 		local server = where[userId]
+		if server.IsMatch then
+			-- The run moves on: it ends, another starts on the same server, they fall, they are up.
+			server.HasMonsters = random:NextNumber() < 0.7
+			server.IsDown[userId] = random:NextNumber() < 0.5
+			server.IsClaimed = random:NextNumber() < 0.3
+			local turn = random:NextNumber()
+			if turn < 0.12 then
+				server.IsRunning = false
+			elseif turn < 0.3 then
+				world:PlayAgain(server)
+			end
+			if random:NextNumber() < 0.5 then
+				local productId = RUN_PRODUCTS[random:NextInteger(1, #RUN_PRODUCTS)]
+				local closeAfter = if random:NextNumber() < 0.8 then random:NextNumber(0, 12) else nil
+				local run = server.Run
+				world:Run(random:NextNumber(0, 1))
+				if server.IsDead or not server.Players[userId] then continue end
+				local receipt = world:BuyInRun(server, userId, productId, closeAfter)
+				receipt.Asked = { Server = server, Run = run }
+				continue
+			end
+		end
 		local roll = random:NextNumber()
-		if roll < 0.3 then
+		if roll < 0.04 and not server.IsMatch then
+			-- On the game's own page: nobody asked for it in a run.
+			world:Buy(server, userId, RUN_PRODUCTS[random:NextInteger(1, #RUN_PRODUCTS)])
+		elseif roll < 0.3 then
 			for _ = 1, random:NextInteger(1, 3) do
 				world:Buy(server, userId, SMALL.ProductId)
 				owed[userId] += SMALL_GEMS
@@ -879,6 +1289,7 @@ for seed = 1, RUNS do
 			local key = if random:NextNumber() < 0.6 then "IsDown" else "IsAnswerLost"
 			(world :: any)[key] = true
 			totals.Outages += 1
+			world.HasOutage = true
 			world:At(random:NextNumber(1, 60), nil, function()
 				(world :: any)[key] = false
 			end)
@@ -896,6 +1307,33 @@ for seed = 1, RUNS do
 			totals.Early += 1
 		end
 		if not receipt.IsTold then check(false, `seed {seed}: {receipt.Id} never granted`) end
+		if not RunProductsCore.ById[receipt.ProductId] then continue end
+
+		-- Its effect or its Gems, by whose write it is in the profile with.
+		local name = `seed {seed}: {receipt.Id} ({RunProductsCore.ById[receipt.ProductId].Name})`
+		local isPaid = receipt.StoredBy ~= nil and not receipt.StoredBy.IsMatch
+		runTotals.Receipts += 1
+		if isPaid then
+			owed[receipt.UserId] += worthOf(receipt.ProductId)
+			runTotals.Paid += 1
+		end
+		local isUsed = false
+		local usedOn = {}
+		for _, effect in receipt.Effects do
+			local asked = receipt.Asked
+			check(asked and asked.Server == effect.Server and asked.Run == effect.Run, `{name} went off in another run`)
+			check(not usedOn[effect.Server], `{name} went off twice on one server`)
+			usedOn[effect.Server] = true
+			isUsed = true
+			if effect.Server == receipt.StoredBy then continue end
+			runTotals.Both += 1
+			-- Both, only by a crash or an outage before the save.
+			check(effect.Server.IsCrashed or world.HasOutage, `{name} was used and paid with nothing lost`)
+		end
+		if isUsed then
+			runTotals.Used += 1
+		end
+		check(isPaid or usedOn[receipt.StoredBy], `{name} left neither its effect nor its Gems`)
 	end
 	for userId, gems in owed do
 		local held = world:Stored(userId).Gems
@@ -912,6 +1350,11 @@ check(totals.Early == 0, `{totals.Early} receipts told granted before they were 
 print(
 	`    {totals.Receipts} receipts through {totals.Crashes} crashes, {totals.Outages} outages and {totals.Hops} hops: `
 		.. `{totals.Early} told early, {totals.Lost} players short, {totals.Twice} paid twice`
+)
+
+print(
+	`    {runTotals.Receipts} for a run: {runTotals.Used} used, {runTotals.Paid} paid in Gems, `
+		.. `{runTotals.Both} both (a crash or an outage before the save)`
 )
 
 print(if failures == 0 then "\nEvery purchase granted exactly once." else `\n{failures} FAILED`)

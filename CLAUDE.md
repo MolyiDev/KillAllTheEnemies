@@ -66,7 +66,9 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
 - **Configs:** `python3 tools/configs/upload.py [Key ...]` publishes `MainConfig.json` to the universe's Experience
   Configs (no test universe yet: add it first in `UNIVERSES`), with `ROBLOX_CONFIGS_API_KEY_PROD` (or
   `ROBLOX_CONFIGS_API_KEY`) from `.env` (`universe:read`, `universe:write`). A new key also needs an `EConfigKeys` entry
-  and an observer.
+  and an observer. `--off` / `--on <Kind> "<Name>"`, `--live` and `--names` are the live switches.
+- **Badges, passes and bundles:** `tools/badges/publish.py` and `tools/shop/create_bundles.py`, dry runs until `--create`,
+  and `--create` only on the user's yes.
 - **Headless checks** (`lune run <file> "$PWD"`): `tools/lune/compile.luau src` (the 200-local limit Selene cannot see);
   `tools/lune/sim.luau` (rounds, nav graph and flowfields on a synthetic map, 255 enemies through the real
   `enemiesUpdate`, the packer, the warnings' footprints; it loads the Shared Cores with no engine, so a Core that makes
@@ -77,7 +79,10 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   `blackmarket.luau` after changing a weapon's price, rarity or gate, a shard drop or `BlackMarketCore` (Balance.md
   section 16); `lair.luau` after changing when the market's queen plays what (`BlackMarketController/Lair`); `run.luau [players] [last wave]` after changing `RoundCore`, enemy or boss health, a starter gun or
   `GunsCore.LADDER_PRICES`, and with `none <Class> <level> <pro|normal|noob>` after changing an ability (Balance.md
-  section 15). `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
+  section 15); `purchases.luau` after changing a product's handler, a gift's path or how the profile is saved (crashes and
+  outages on the real services); `analytics.luau` after changing a funnel or a write that moves Gems or shards;
+  `switches.luau` after adding anything that gives something out; `bundles.luau` after changing a class bundle's contents
+  or words; `achievements.luau` after changing an achievement or what it counts. `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
   the crowd's contact, steering or tactics: `swarm.luau` (spacing, readability and surround: run `stand`, `side`,
   `run`, `heavy` and `errand`, a crowd from one side above all; `FLOW=1 KILL=4` with `stand`, `side`, `run` and
   `kite`, against `FLOW=0`, over three `SEED`s, for the bodies taken under; `DIRECTOR=1` against `HEALTH=1` with
@@ -223,9 +228,14 @@ Animator and the Head, and stores the first three on the entity (`Components.Hum
 `DatabaseService`: one session-locked DocumentService document per player (`TProfile`), with the open / steal / kick
 flow. The cache is deep-frozen: write through `DatabaseService.Update(player, mutate)`. **Nothing saves on a grant**:
 DocumentService writes the cache on its own autosave (150 s) and when the document closes (the player leaving, the
-server shutting down). Never add a save of our own: Roblox takes one write a key every 6 s and queues the rest, and a
-save per grant fills that queue. `PurchasesService` is the one `ProcessReceipt`: a product's grant and its receipt id
-are one write to the cache, so a retried receipt is never granted twice. `ProfileSyncService` mirrors the HUD's part
+server shutting down). **The one exception is what was paid for with Robux**: `DatabaseService.SaveAsync` (a receipt, a
+gift's pick, a gift sent or taken; one at a time a player, 6 s apart, shared by whoever asks meanwhile). Never call it for
+anything else. `PurchasesService` is the one `ProcessReceipt`: a product's grant and its receipt id are one write to the
+cache, so the player has it at once and a retried receipt is never granted twice, and Roblox is told only once that write
+is in the DataStore. **Roblox never refunds a receipt we decline**: a handler returns false only for what a later try can
+grant. **A write that moves Gems or shards names its source** (`AnalyticsEventsService.SetSource(profile,
+EEconomySources.X, item?)` inside the `Update`), as `EconomyService.AddGold` and `TrySpendGold` take one: without it the
+dashboard says `Unknown`. `ProfileSyncService` mirrors the HUD's part
 of the profile (`Profile.Sync`, Meta network) to `ProfileController`. Run Gold and abilities are never saved. **Once
 the game is live, every schema change needs a migration.** The store is `KillAllTheMonsters_Live` / `_Studio`
 (`getStoreName`). The old places save in this universe through ProfileStore under `"Profiles"`: a different store this
@@ -237,6 +247,14 @@ game never opens (carrying old saves over would be a deliberate migration).
 `ConfigsService` sends the values to clients (Meta network). `MainConfig.json` is the source of every key's value. The
 callback gets nil when the key is not set, so every observer keeps its own default (see `EnemiesService`'s
 `Enemies.MaxAlive`, which can only lower the cap).
+
+**Turning something off live** is the `Disabled` key (Architecture.md, "Turning something off live";
+`tools/configs/upload.py --off <Kind> "<Name>"`). **Whatever sells, deals, drops, spawns or takes an id from a client asks
+`SwitchesCore.IsOn` beside `Enabled`**, a screen through `UI/Switched`; what a player already carries asks `IsHeldOn`.
+Never filter `DataCore.All` (the titles count it) or a save's own reading with it. A receipt is always granted.
+
+**`Analytics.md` is every event and the question it answers**: ask before adding one; names, never ids; three fields at
+most. A console command silences the analytics of the whole squad's run (`imacheater` lifts it).
 
 ### The run (Game place)
 
@@ -534,8 +552,8 @@ never from Wally.
   grows its frame from its `AnchorPoint`, so on (0, 0) it grows right and down, and the user reads that as a piece made
   without care. Anchor it at its middle (or left / right middle when aligned that way) and place it by that point, at
   the same rest. Top-left only where the corner is the point (a bar fill from its left edge, a root filling its
-  parent); a list-placed piece scales a child anchored in its slot. Read the AnchorPoint of every element with a
-  UIScale or function `Size` before calling a piece done (UI.md, "Motion in this style").
+  parent); a list-placed piece scales a child anchored in its slot. **Run `tools/uimatt/anchors.py` after any UI change**:
+  it lists every piece with a UIScale and no AnchorPoint (UI.md, "Motion in this style").
 - **An edge or a thin line is drawn in whole screen px, never as frames**: below 1080 a UIScale makes a 1-3 px frame a
   fraction of a px, and Roblox snaps each frame edge alone. An edge is `Components.Border` over a frame painted the
   face's colour; a 1-3 px line is `Components.Hairline` (never inside an AutomaticSize frame); a thickness worked out

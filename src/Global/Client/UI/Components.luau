@@ -1799,6 +1799,44 @@ function Components.TagPair(spec: TProps, props: TProps?): Frame
 	})
 end
 
+-- The corner a piece points with (an edge mark's, the results' tag's): a square turned so a corner points the way, put
+-- behind the piece with its middle just inside the piece's edge. It is lit toward its tip by a gradient in the square's
+-- own space, so any angle works. `spec`: Accent, Degrees (where it points: 0 right, 90 down, -90 up) and Light (0 to 1,
+-- whitens the tip), each a value or a source; Size, the square's side in px (it stands out about 0.7 of it).
+function Components.Pointer(spec: TProps, props: TProps): Frame
+	return create("Frame")({
+		Name = "Pointer",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(spec.Size, spec.Size),
+		BorderSizePixel = 0,
+		BackgroundColor3 = Palette.White,
+		Rotation = function()
+			return read(spec.Degrees) - 45
+		end,
+		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+		create("UIGradient")({
+			Rotation = 45,
+			Color = function()
+				local color = read(spec.Accent)
+				local tip = color:Lerp(Palette.White, 0.55 + 0.4 * (read(spec.Light) or 0))
+				return ColorSequence.new({
+					ColorSequenceKeypoint.new(0, color:Lerp(Color3.new(), 0.4)),
+					ColorSequenceKeypoint.new(0.55, color),
+					ColorSequenceKeypoint.new(1, tip),
+				})
+			end,
+		}),
+		create("UIStroke")({
+			Thickness = 1,
+			Transparency = 0.2,
+			Color = function()
+				return read(spec.Accent):Lerp(Color3.new(), 0.6)
+			end,
+		}),
+		props,
+	})
+end
+
 -- The number row by its digit, whatever the board prints for it, and the keys whose names are too long for a cap by a
 -- short word (any key can be bound to an action, KeybindsCore).
 local DIGITS = table.freeze({

@@ -1,7 +1,7 @@
 --!nonstrict
 -- An achievement's medal, one look wherever it is drawn (the wall, its card, its moment, the match's notice), and the
--- shape of its Roblox badge (Assets/ui/achievements/badges): a round rim in the rarity's metal, a dark groove, and the
--- picture over rays on a face of the rarity's colour.
+-- shape of its Roblox badge: a hexagon of flat facets in the rarity's colour, as the icons and the mission crests are
+-- cut (Assets/ui/achievements/badges/plate.py draws both), with the picture in its dish.
 --
 -- It fills with its colour from the foot up as its goal is got: under the line it is as it will be once earned, over it
 -- a dark blank with the picture dimmed on it. A secret one shows no picture until it is earned.
@@ -15,32 +15,27 @@ local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
--- Shares of the medal's width, so it is drawn alike at any size.
+-- Shares of the medal's height, so it is drawn alike at any size.
 local Look = table.freeze({
-	-- The rim's width, the groove's inside it.
-	RIM = 0.075,
-	GROOVE = 0.022,
-	PICTURE = 0.74,
+	PICTURE = 0.66,
 	SECRET_TEXT = 0.5,
-	-- The rim's metal, light to deep down it, off the rarity's colour.
-	RIM_LIGHT = 0.62,
-	RIM_DEEP = 0.52,
-	FACE_HIGH = 0.1,
-	FACE_LOW = 0.58,
-	RAYS = 0.72,
-	-- A blank's own metal and face, and how dark its picture is.
-	BLANK_RIM = Color3.fromRGB(88, 76, 128),
-	BLANK_FACE = Color3.fromRGB(26, 20, 48),
+	-- What of its width the rim leaves for the line the colour has risen to.
+	INSIDE = 0.8,
+	-- A blank's own metal, and how dark its picture is.
+	BLANK = Color3.fromRGB(88, 76, 128),
 	BLANK_PICTURE = Color3.fromRGB(74, 66, 110),
-	GROOVE_INK = Color3.fromRGB(12, 8, 26),
-	-- The line the colour has risen to.
 	LEVEL = 2,
-	HALO = 34,
+	-- The seal's mark, and the dark line that parts it from what it lies on.
+	SEAL_MARK = 0.56,
+	SEAL_EDGE = 1.16,
 })
+-- Half the hexagon's width against its height, one corner up.
+local HALF_WIDTH = math.sqrt(3) / 4
 
 export type TSpec = {
-	-- Its width in px at 1080.
+	-- Its height in px at 1080.
 	Size: number,
 	-- The rarity's colour.
 	Accent: () -> Color3,
@@ -55,81 +50,43 @@ export type TSpec = {
 	ZIndex: number?,
 }
 
+export type TRing = {
+	-- Its height in px at 1080, corner to corner.
+	Side: () -> number,
+	Line: number,
+	Color: () -> Color3,
+	Transparency: () -> number,
+}
+
 local Medal = {}
 
-local ROUND = UDim.new(1, 0)
-
-local function disc(inset: number, props: { [any]: any }): Frame
-	return create("Frame")({
+-- One of the atlas's pictures, as big as the medal.
+local function cell(offset: Vector2, props: { [any]: any }): ImageLabel
+	return create("ImageLabel")({
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = UDim2.fromScale(1 - 2 * inset, 1 - 2 * inset),
-		BackgroundColor3 = Palette.White,
-		BorderSizePixel = 0,
-		create("UICorner")({ CornerRadius = ROUND }),
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		Image = Icons.MEDAL,
+		ImageRectOffset = offset,
+		ImageRectSize = Icons.MEDAL_CELL_SIZE,
 		props,
 	})
 end
 
-local function ramp(keys: () -> ColorSequence): UIGradient
-	return create("UIGradient")({ Rotation = 90, Color = keys })
-end
-
-local function dark(color: Color3, share: number): Color3
-	return Color3.new(color.R * share, color.G * share, color.B * share)
-end
-
--- One side of it, whole: earned (its colours, rays and all) or a blank.
+-- One side of it, whole: earned (its colour) or a blank.
 local function side(spec: TSpec, isEarned: boolean, zIndex: number): { Instance }
-	local function metal(): Color3
-		return if isEarned then spec.Accent() else Look.BLANK_RIM
-	end
 	local isSecret = derive(function(): boolean
 		return not isEarned and spec.IsSecret ~= nil and spec.IsSecret()
 	end)
 
 	return {
-		disc(0, {
-			Name = "Rim",
+		cell(Icons.MedalCells.Shade, {
+			Name = "Plate",
+			ImageColor3 = if isEarned then spec.Accent else Look.BLANK,
 			ZIndex = zIndex,
-			ramp(function(): ColorSequence
-				local color = metal()
-				return ColorSequence.new({
-					ColorSequenceKeypoint.new(0, color:Lerp(Palette.White, Look.RIM_LIGHT)),
-					ColorSequenceKeypoint.new(0.42, color),
-					ColorSequenceKeypoint.new(1, dark(color, Look.RIM_DEEP)),
-				})
-			end),
 		}),
-		disc(Look.RIM, { Name = "Groove", BackgroundColor3 = Look.GROOVE_INK, ZIndex = zIndex + 1 }),
-		disc(Look.RIM + Look.GROOVE, {
-			Name = "Face",
-			ZIndex = zIndex + 2,
-			ramp(function(): ColorSequence
-				if not isEarned then
-					return ColorSequence.new(Look.BLANK_FACE:Lerp(Look.BLANK_RIM, 0.3), Look.BLANK_FACE)
-				end
-				local color = spec.Accent()
-				return ColorSequence.new(dark(color, Look.FACE_HIGH + 0.18), dark(color, Look.FACE_LOW + 0.12))
-			end),
-		}),
-		if isEarned
-			then create("ImageLabel")({
-				Name = "Rays",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromScale(1 - 2 * (Look.RIM + Look.GROOVE), 1 - 2 * (Look.RIM + Look.GROOVE)),
-				BackgroundTransparency = 1,
-				Image = Icons.SHOWCASE,
-				ImageRectOffset = Icons.ShowcaseCells.Rays.Offset,
-				ImageRectSize = Icons.ShowcaseCells.Rays.Size,
-				ImageColor3 = function()
-					return spec.Accent():Lerp(Palette.White, 0.45)
-				end,
-				ImageTransparency = 1 - Look.RAYS,
-				ZIndex = zIndex + 3,
-			})
-			else nil,
+		cell(Icons.MedalCells.Light, { Name = "Light", ZIndex = zIndex + 1 }),
 		Components.Picture(spec.Picture, {
 			Name = "Picture",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -144,11 +101,13 @@ local function side(spec: TSpec, isEarned: boolean, zIndex: number): { Instance 
 		if not isEarned and spec.IsSecret
 			then create("TextLabel")({
 				Name = "Secret",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				FontFace = Font.Display,
 				TextSize = math.round(spec.Size * Look.SECRET_TEXT),
-				TextColor3 = Look.BLANK_RIM:Lerp(Palette.Lavender, 0.45),
+				TextColor3 = Look.BLANK:Lerp(Palette.Lavender, 0.45),
 				Text = "?",
 				Visible = isSecret,
 				ZIndex = zIndex + 4,
@@ -177,7 +136,8 @@ function Medal.Build(spec: TSpec, props: { [any]: any }): Frame
 		return 0
 	end
 
-	-- The light along the top of what has its colour, as wide as the medal is there.
+	-- The light along the top of what has its colour, as wide as the hexagon is there: its slopes take a quarter of its
+	-- height at each end.
 	local level = Components.Hairline(Look.LEVEL, Palette.White, 0.15, {
 		Name = "Level",
 		AnchorPoint = Vector2.new(0.5, 0),
@@ -185,9 +145,8 @@ function Medal.Build(spec: TSpec, props: { [any]: any }): Frame
 			return UDim2.new(0.5, 0, 1, -math.round(size * fill()))
 		end,
 		Size = function()
-			local from = fill() * 2 - 1
-			local half = math.sqrt(math.max(1 - from * from, 0)) * size / 2 * (1 - 2 * Look.RIM)
-			return UDim2.fromOffset(math.round(2 * half), Look.LEVEL)
+			local slope = math.min(math.min(fill(), 1 - fill()) * 4, 1)
+			return UDim2.fromOffset(math.round(2 * HALF_WIDTH * size * Look.INSIDE * slope), Look.LEVEL)
 		end,
 		Visible = function()
 			return hasBlank() and hasColor()
@@ -210,25 +169,22 @@ function Medal.Build(spec: TSpec, props: { [any]: any }): Frame
 		Size = UDim2.fromOffset(size, size),
 		BackgroundTransparency = 1,
 		ZIndex = zIndex,
-		disc(0.02, {
+		cell(Icons.MedalCells.Glow, {
 			Name = "Halo",
-			BackgroundColor3 = Look.GROOVE_INK,
-			ZIndex = zIndex,
+			Size = UDim2.fromScale(1 / Icons.MEDAL_GLOW_SHARE, 1 / Icons.MEDAL_GLOW_SHARE),
+			ImageColor3 = spec.Accent,
+			ImageTransparency = function()
+				return 1 - halo()
+			end,
 			Visible = function()
 				return halo() > 0.01
 			end,
-			create("UIShadow")({
-				BlurRadius = UDim.new(0, Look.HALO),
-				Color = spec.Accent,
-				Spread = UDim2.new(),
-				Transparency = function()
-					return 1 - halo()
-				end,
-				ZIndex = -1,
-			}),
+			ZIndex = zIndex,
 		}),
 		create("Frame")({
 			Name = "Blank",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			Visible = hasBlank,
@@ -257,16 +213,84 @@ function Medal.Build(spec: TSpec, props: { [any]: any }): Frame
 			}),
 		}),
 		level,
-		disc(0, {
+		cell(Icons.MedalCells.Shape, {
 			Name = "Flash",
-			ZIndex = zIndex + 7,
+			ImageTransparency = function()
+				return 1 - flash()
+			end,
 			Visible = function()
 				return flash() > 0.01
 			end,
-			BackgroundTransparency = function()
-				return 1 - flash()
-			end,
+			ZIndex = zIndex + 7,
 		}),
+		props,
+	})
+end
+
+-- The mark of one earned, `size` px high: the medal's own hexagon, small and green, with the tick on it. Placed by `props`
+-- (by its middle).
+function Medal.Seal(size: number, props: { [any]: any }): Frame
+	return create("Frame")({
+		Name = "Seal",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundTransparency = 1,
+		cell(Icons.MedalCells.Shape, {
+			Name = "Edge",
+			Size = UDim2.fromScale(Look.SEAL_EDGE, Look.SEAL_EDGE),
+			ImageColor3 = Palette.Ink,
+			ZIndex = 1,
+		}),
+		cell(Icons.MedalCells.Shade, { Name = "Plate", ImageColor3 = Palette.Green, ZIndex = 2 }),
+		cell(Icons.MedalCells.Light, { Name = "Light", ZIndex = 3 }),
+		Components.Picture(EIcons.Check, {
+			Name = "Tick",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = Components.PictureBox(math.round(size * Look.SEAL_MARK)),
+			ZIndex = 4,
+		}),
+		props,
+	})
+end
+
+-- A ring in the medal's own shape, its line one weight however big it is thrown, placed by `props` (by its middle).
+function Medal.Ring(spec: TRing, props: { [any]: any }): Frame
+	local edges = table.create(6)
+	for index = 1, 6 do
+		local turn = 60 * index - 30
+		local out = Vector2.new(math.sin(math.rad(turn)), -math.cos(math.rad(turn))) * HALF_WIDTH
+		edges[index] = create("Frame")({
+			Name = `Edge{index}`,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				local at = out * spec.Side()
+				return UDim2.new(0.5, at.X, 0.5, at.Y)
+			end,
+			-- Long enough for its corners to close.
+			Size = function()
+				return UDim2.fromOffset(spec.Side() / 2 + spec.Line * 0.577, spec.Line)
+			end,
+			Rotation = turn,
+			BackgroundColor3 = spec.Color,
+			BorderSizePixel = 0,
+		})
+	end
+
+	-- Faded as one picture: its edges lie over each other at the corners.
+	return create("CanvasGroup")({
+		Name = "Ring",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = function()
+			local room = math.ceil(spec.Side()) + 2 * spec.Line
+			return UDim2.fromOffset(room, room)
+		end,
+		BackgroundTransparency = 1,
+		GroupTransparency = spec.Transparency,
+		Visible = function()
+			return spec.Transparency() < 1
+		end,
+		edges,
 		props,
 	})
 end

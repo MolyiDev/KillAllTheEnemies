@@ -57,6 +57,8 @@ DatabaseService.OnProfileChanged = Signal.new()
 -- Players whose profile was reset (Reset): nothing more is written to it until they join again, as another Player.
 local sealed: { [Player]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local saves: { [any]: TSave } = setmetatable({}, { __mode = "k" }) :: any
+-- The documents one join is still opening (or closing again, its player gone meanwhile).
+local opening: { [any]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 -- Shallow structural check: every top-level key the default has, with the same type. Strict enough to catch a
 -- corrupt or foreign document, loose enough that adding a key to DEFAULT is a migration rather than a rejection.
@@ -221,8 +223,9 @@ end
 
 DatabaseService.Store = store
 
-DatabaseService.OnPlayerConnected = function(player: Player)
-	local document = store:GetDocument(tostring(player.UserId))
+-- Opens `document` for `player` and returns whether it is theirs: they are kicked when it cannot be, and it is closed
+-- again when they left meanwhile.
+local function openFor(player: Player, document: any): boolean
 	-- The same document comes back to a player who rejoins before it is collected.
 	if not saves[document] then
 		local save: TSave = { Waiting = {}, IsRunning = false, At = 0 }
@@ -236,7 +239,7 @@ DatabaseService.OnPlayerConnected = function(player: Player)
 	if RunService:IsStudio() then pcall(document.Steal, document) end
 	if document:IsOpen() then
 		player:Kick("This server is in a bad state. Please rejoin in a minute.")
-		return
+		return false
 	end
 
 	local function tryOpen(): { success: boolean, reason: string? }
@@ -246,22 +249,39 @@ DatabaseService.OnPlayerConnected = function(player: Player)
 	end
 
 	local result = tryOpen()
-	if not result.success and result.reason == "SessionLockedError" then
+	-- Never for a player who has gone: the lock may be the server's they are on by now, and taken from it nothing they
+	-- do there could be saved.
+	if not result.success and result.reason == "SessionLockedError" and player.Parent then
 		local stolen, err: any = pcall(document.Steal, document)
 		result = if stolen then tryOpen() else { success = false, reason = `StealThrew: {err}` }
 	end
 
 	if not result.success then
 		player:Kick(`Failed to load data: {result.reason}. Please rejoin.`)
-		return
+		return false
 	end
 
 	if not player.Parent then
-		document:Close()
-		return
+		pcall(document.Close, document)
+		return false
 	end
 
-	onDataLoaded:Fire(player)
+	return true
+end
+
+DatabaseService.OnPlayerConnected = function(player: Player)
+	local document = store:GetDocument(tostring(player.UserId))
+	-- A player who left as it was opening and is back on this server already: the close their last join still owes would
+	-- shut it under this one, with everything they buy from then on kept nowhere.
+	while opening[document] do
+		task.wait()
+	end
+	if not player.Parent then return end
+
+	opening[document] = true
+	local isOpen = openFor(player, document)
+	opening[document] = nil
+	if isOpen then onDataLoaded:Fire(player) end
 end :: TPlayerEvents.OnPlayerConnected
 
 DatabaseService.OnPlayerDisconnected = function(player: Player)

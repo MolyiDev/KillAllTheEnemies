@@ -253,6 +253,14 @@ ServerNetworkAbuse.Started.On(function(start)
 		return
 	end
 
+	-- Made one thing, they are no longer the other (AbuseCore.OPPOSITES): a body that comes back is only the last.
+	local opposite = running[AbuseCore.OPPOSITES[start.Kind] or 0]
+	if opposite then
+		for _, player in players do
+			local at = table.find(opposite.Players, player)
+			if at then table.remove(opposite.Players, at) end
+		end
+	end
 	running[start.Kind] = { Players = players }
 	EFFECTS[kind.Name].Start({ Seconds = start.Seconds, Amount = start.Amount, Players = players })
 	run(kind.Name)

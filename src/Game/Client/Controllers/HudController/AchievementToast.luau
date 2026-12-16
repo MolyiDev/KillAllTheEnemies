@@ -37,7 +37,7 @@ local Layout = table.freeze({
 	TOP = 864,
 	SIZE = Vector2.new(540, 136),
 	MEDAL = Vector2.new(86, 68),
-	MEDAL_SIZE = 168,
+	MEDAL_SIZE = 178,
 	RAYS = 430,
 	WORDS_X = 188,
 	KICKER_Y = 14,
@@ -339,29 +339,20 @@ function AchievementToast.Build(state: Types.THudState, isMine: () -> boolean): 
 				}),
 			}),
 		}),
-		create("Frame")({
-			Name = "Ring",
-			AnchorPoint = Vector2.new(0.5, 0.5),
+		Medal.Ring({
+			Side = function()
+				return Layout.MEDAL_SIZE + 2 * Timing.RING_REACH * Motion.Out(ring())
+			end,
+			Line = 5,
+			Color = function()
+				return accent():Lerp(Palette.White, 0.45)
+			end,
+			Transparency = function()
+				return if ring() > 0 then 0.05 + 0.95 * ring() else 1
+			end,
+		}, {
 			Position = UDim2.fromOffset(Layout.MEDAL.X, Layout.MEDAL.Y),
-			Size = function()
-				local side = Layout.MEDAL_SIZE + 2 * math.round(Timing.RING_REACH * Motion.Out(ring()))
-				return UDim2.fromOffset(side, side)
-			end,
-			BackgroundTransparency = 1,
-			Visible = function()
-				return ring() > 0 and ring() < 1
-			end,
 			ZIndex = 7,
-			create("UICorner")({ CornerRadius = UDim.new(1, 0) }),
-			create("UIStroke")({
-				Color = function()
-					return accent():Lerp(Palette.White, 0.45)
-				end,
-				Thickness = 5,
-				Transparency = function()
-					return 0.05 + 0.95 * ring()
-				end,
-			}),
 		}),
 		chips,
 		create("Frame")({

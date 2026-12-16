@@ -4,7 +4,7 @@
 -- run's Gems fly out of their card into the total, and a bought doubling pours as many again into them. Under the
 -- hand a button swells and its glow comes up; REVIVE's heart beats for as long as the screen is up. The player's own
 -- avatar stands on the wave card with its arms folded (ours, not his: his card is empty there). UPGRADES AVAILABLE
--- is drawn as he drew it and does nothing: there are no lobby upgrades yet.
+-- points at LOBBY and does nothing: there are no lobby upgrades yet.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -132,6 +132,9 @@ local Layout = table.freeze({
 	UPGRADES = Vector2.new(35, 746),
 	UPGRADES_TAG = Vector2.new(290, 42),
 	UPGRADES_TEXT = 21,
+	-- The corner out of its top that points at LOBBY: its side, and how far its middle is under the tag's top edge.
+	UPGRADES_POINTER = 32,
+	UPGRADES_POINTER_SINK = 4,
 
 	-- The room round a piece inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
 	MARGIN = 48,
@@ -423,7 +426,7 @@ local function dealt(
 	at: Vector2,
 	size: Vector2,
 	delay: number,
-	child: Instance
+	child: Instance | { Instance }
 ): CanvasGroup
 	local margin = Layout.MARGIN
 	return create("CanvasGroup")({
@@ -1516,13 +1519,11 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 					end,
 				})
 			),
-			dealt(
-				state,
-				clock,
-				"UpgradesTag",
-				Layout.UPGRADES,
-				Layout.UPGRADES_TAG,
-				Timing.UPGRADES_DELAY,
+			dealt(state, clock, "UpgradesTag", Layout.UPGRADES, Layout.UPGRADES_TAG, Timing.UPGRADES_DELAY, {
+				Components.Pointer({ Accent = Palette.Gold, Degrees = -90, Size = Layout.UPGRADES_POINTER }, {
+					Position = UDim2.new(0.5, 0, 0, Layout.UPGRADES_POINTER_SINK),
+					ZIndex = 1,
+				}),
 				Components.Tag({
 					Accent = Palette.Gold,
 					IsInk = true,
@@ -1531,11 +1532,10 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 					Height = Layout.UPGRADES_TAG.Y,
 					TextSize = Layout.UPGRADES_TEXT,
 				}, {
-					Name = "Upgrades",
 					AnchorPoint = Vector2.new(0.5, 0),
 					Position = UDim2.fromScale(0.5, 0),
-				})
-			),
+				}),
+			}),
 			flights(gems),
 		}),
 	})

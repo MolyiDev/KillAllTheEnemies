@@ -9951,7 +9951,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">1.078</float>
+              <float name="Volume">1.918</float>
             </Properties>
           </Item>
           <Item class="Sound" referent="1117">
@@ -9961,7 +9961,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">1.078</float>
+              <float name="Volume">1.918</float>
             </Properties>
           </Item>
           <Item class="Sound" referent="1118">
@@ -9971,7 +9971,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">1.078</float>
+              <float name="Volume">1.918</float>
             </Properties>
           </Item>
           <Item class="Sound" referent="1119">
@@ -9981,7 +9981,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">1.078</float>
+              <float name="Volume">1.918</float>
             </Properties>
           </Item>
           <Item class="Sound" referent="1120">
@@ -9991,7 +9991,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">1.078</float>
+              <float name="Volume">1.918</float>
             </Properties>
           </Item>
           <Item class="Sound" referent="1121">
@@ -10001,7 +10001,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">1.078</float>
+              <float name="Volume">1.918</float>
             </Properties>
           </Item>
           <Item class="Sound" referent="1122">
@@ -10011,7 +10011,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">1.078</float>
+              <float name="Volume">1.918</float>
             </Properties>
           </Item>
           <Item class="Sound" referent="1123">
@@ -10021,7 +10021,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">1.078</float>
+              <float name="Volume">1.918</float>
             </Properties>
           </Item>
         </Item>
@@ -10036,7 +10036,7 @@
               <float name="xmlRead_MaxDistance_3">60</float>
               <float name="EmitterSize">5</float>
               <token name="RollOffMode">3</token>
-              <float name="Volume">0.431</float>
+              <float name="Volume">1.717</float>
             </Properties>
           </Item>
         </Item>

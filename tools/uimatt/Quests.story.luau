@@ -11,7 +11,8 @@
 -- The ACHIEVEMENTS tab: Wall (at rest, a player of some weeks, the nearest on the card), WallNone (a new player's),
 -- WallAll (every one done), WallSecret (a secret one picked), WallTitle (one that gives a title picked), WallScroll
 -- (scrolled to its end 0.6 s in), WallTab (picked 0.2 s in from DAILY), WallOpen (the screen opening on it 0.2 s in,
--- nothing new), Finish (opening on one just finished: BUG SPRAY, Rare), FinishMythic (APOCALYPSE, which gives its
+-- nothing new), WallHard (scrolled to its end, all done but the hardest, IMPOSSIBLE on the card), WallLong (the longest
+-- name on the card, done; "WallDone:<Name>" or "WallOff:<Name>" for any other, done or not), Finish (opening on one just finished: BUG SPRAY, Rare), FinishMythic (APOCALYPSE, which gives its
 -- title), FinishCommon, FinishSkip (the same, pressed 2.6 s in), FinishMany (seven finished: four struck on the wall, the three rarest
 -- staged), FinishClose (the screen shut 3 s in, on the stage), FinishOnWall (the other look of a finish: every one struck on the wall, no stage).
 -- The group-owned images 403 offline, so they are swapped for the local PNGs they were made from.
@@ -50,7 +51,7 @@ local SWAPS = {
 	["rbxassetid://97937910191948"] = RENDERED .. "Pictures4.png",
 	["rbxassetid://91545896495335"] = RENDERED .. "Pictures5.png",
 	["rbxassetid://84093583395783"] = RENDERED .. "Pictures6.png",
-	["rbxassetid://87745576291229"] = RENDERED .. "Pictures7.png",
+	[Icons.Pictures.ClassLich.Image] = RENDERED .. "Pictures7.png",
 	[Icons.Pictures.AuraLichWhite.Image] = RENDERED .. "Pictures8.png",
 	[Icons.Pictures.WaveTally.Image] = RENDERED .. "Pictures9.png",
 	[Icons.Pictures.MeteorCrystal.Image] = RENDERED .. "Pictures10.png",
@@ -66,6 +67,7 @@ local SWAPS = {
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.SHOWCASE] = REPO .. "Assets/ui/hud/Showcase.png",
+	[Icons.MEDAL] = REPO .. "Assets/ui/hud/Medal.png",
 	[Icons.IMAGE] = REPO .. "Assets/ui/hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = REPO .. "Assets/ui/hud/PanelTexture.png",
 }
@@ -158,10 +160,25 @@ local function achievementsOf(moment: string)
 		progress[index] = AchievementsCore.TargetOf(list[index])
 	end
 
+	local shownState, shownName = string.match(moment, "^Wall(%a+):(%w+)$")
+	if moment == "WallLong" then
+		shownState, shownName = "Done", "NobodyLeftBehind"
+	end
 	if moment == "WallAll" then
 		for _, entry in list do
 			finish(entry.Name)
 		end
+	elseif moment == "WallHard" then
+		for index, entry in list do
+			if index <= #list - 8 then finish(entry.Name) end
+		end
+		for name, count in
+			{ LoneWolf = 31, Flawless = 12, HellAndBack = 9, KingOfHell = 9, Impossible = 4, Apocalypse = 431200 }
+		do
+			progress[indexOf(name)] = count
+		end
+		progress[indexOf("HundredPercent")] = #list - 8
+		picked = indexOf("Impossible")
 	elseif moment ~= "WallNone" then
 		for _, name in
 			{
@@ -197,6 +214,10 @@ local function achievementsOf(moment: string)
 		do
 			progress[indexOf(name)] = count
 		end
+	end
+	if shownName then
+		picked = indexOf(shownName)
+		if shownState == "Done" then finish(shownName) end
 	end
 	seen = table.clone(progress)
 
@@ -356,6 +377,8 @@ return {
 			"WallScroll",
 			"WallTab",
 			"WallOpen",
+			"WallHard",
+			"WallLong",
 			"Finish",
 			"FinishCommon",
 			"FinishMythic",
@@ -601,7 +624,8 @@ return {
 				hasSkipped = true
 				play.Skip(now)
 			end
-			if moment == "WallScroll" and not hasScrolled and now >= start + CLOSE_AT and wallWindow then
+			local isScrolling = moment == "WallScroll" or moment == "WallHard"
+			if isScrolling and not hasScrolled and now >= start + CLOSE_AT and wallWindow then
 				hasScrolled = true
 				Scrollbar.Follow(wallWindow, AchievementsWall.SpanOf(#AchievementsCore.LIST, 0))
 			end

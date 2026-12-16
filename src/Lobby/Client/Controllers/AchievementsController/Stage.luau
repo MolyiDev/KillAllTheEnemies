@@ -336,30 +336,22 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 			rays(Look.RAYS_TURN, 1),
 			rays(-Look.RAYS_TURN * 0.7, 0.82),
 		})
-		local function circle(name: string, reach: () -> number, shown: () -> number, line: number): Frame
-			return create("Frame")({
+		local function thrown(name: string, reach: () -> number, shown: () -> number, line: number): Frame
+			return Medal.Ring({
+				Side = function()
+					return Layout.SIZE + 2 * reach()
+				end,
+				Line = line,
+				Color = function()
+					return accent():Lerp(Palette.White, 0.45)
+				end,
+				Transparency = function()
+					return 1 - shown()
+				end,
+			}, {
 				Name = name,
-				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(Layout.MEDAL.X, Layout.MEDAL.Y),
-				Size = function()
-					local side = Layout.SIZE + 2 * math.round(reach())
-					return UDim2.fromOffset(side, side)
-				end,
-				BackgroundTransparency = 1,
-				Visible = function()
-					return shown() > 0
-				end,
 				ZIndex = 5,
-				create("UICorner")({ CornerRadius = UDim.new(1, 0) }),
-				create("UIStroke")({
-					Color = function()
-						return accent():Lerp(Palette.White, 0.45)
-					end,
-					Thickness = line,
-					Transparency = function()
-						return 1 - shown()
-					end,
-				}),
 			})
 		end
 		local ring = landed(0, Beat.RING)
@@ -511,12 +503,12 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 				Activated = actions.Skip,
 			}),
 			behind,
-			circle("Gather", function(): number
+			thrown("Gather", function(): number
 				return Look.GATHER * (1 - charged())
 			end, function(): number
 				return if isStruck() then 0 else 0.55 * Motion.Bump(charged())
 			end, 4),
-			circle("Ring", function(): number
+			thrown("Ring", function(): number
 				return Beat.RING_REACH * Motion.Out(ring())
 			end, function(): number
 				local t = ring()

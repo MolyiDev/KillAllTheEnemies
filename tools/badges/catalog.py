@@ -18,7 +18,7 @@ ENUM = ROOT / "src/Global/Types/Enums/EBadges.luau"
 ICONS = "Assets/ui/achievements/badges"
 UNIVERSE = 10768635421
 GROUP = 34796361
-SMALL_WORDS = {"And", "To"}
+SMALL_WORDS = {"A", "And", "Of", "To"}
 # The order they are made in, five free a day: what a first evening finishes comes first, so a new player has badges to
 # earn from the first day the game is open, and the ones that take months last.
 ORDER = [
@@ -28,6 +28,8 @@ ORDER = [
     "Strike", "Pancakes", "FullyLoaded", "Untouchable", "ToughCookie",
     "SeenItAll", "DressedToKill", "MasterClass", "RelicHunter", "Curator",
     "Unbreakable", "NightTerror", "HellAndBack", "Shapeshifter", "Apocalypse",
+    "NotAScratch", "LoneWolf", "Flawless", "KingOfHell", "Impossible",
+    "HundredPercent",
 ]
 
 
