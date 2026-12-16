@@ -268,7 +268,7 @@ Legendary, with a passive. The bundle's Double Axe is optional: the horns and a 
 `BullRushCore`, `GhostAxeCore`, `FrenzyCore` and `Data/Abilities`; effects VFX.md 66 (kit `MinotaurFx`); sounds
 Sounds.md, the Minotaur class. The class wears bull horns and a bull's tail (cosmetics owned with the class; horns
 Models.md 43): **one place on the head whatever else is worn there**, overlapping it (the user's, 2026-12-04: a place
-fitted to each head piece was too much to keep up). Its bundle's movement is to be the Stampede (not built). **Its
+fitted to each head piece was too much to keep up). Its bundle's movement is the Stampede (Animations.md 62). **Its
 body is 1.12 times an avatar's** (`TClass.BodySize`: the user's "a little bit bigger by default"), so everything a
 client hangs on a body reads the root's size (`bodyFit`, Animations.md 34).
 

@@ -16,7 +16,7 @@ local data: TData.TEnemy = {
 	IndexIcon = EIcons.EnemyBasic,
 	IndexSilhouette = EIcons.EnemyBasicSilhouette,
 	AnimationSet = "Mummy",
-	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
+	Sounds = { Group = "Enemies.Mummy", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
 		Skin = Color3.fromRGB(220, 198, 156),
 		Top = Color3.fromRGB(196, 170, 136),

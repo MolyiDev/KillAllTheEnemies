@@ -9,7 +9,8 @@
 -- CHARGE NOW bought (UltBought from 62%,
 -- UltBoughtEmpty from nothing), CHARGE NOW coming in as wave 11 starts (ChargeArrive) and going as the meter fills
 -- (ChargeLeave), a quest finished (Quest, QuestWeekly,
--- QuestLong), the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
+-- QuestLong), an achievement finished (Achievement, Rare; AchievementMythic; AchievementLong, the longest name, Rare),
+-- the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
 -- SquadKill opens it and scores on the second row a second later, SquadClose shuts it, SquadJoin opens it with two and
 -- a third comes in a second later, SquadInvite presses INVITE, SquadLeave holds RETURN TO LOBBY until it sends, and
 -- SquadTap lets go of it too soon; SquadScroll scrolls the first row's relics along; SquadTip pins a relic card's tip on one of the local player's, SquadTipMate on a
@@ -21,7 +22,8 @@
 -- BossFall (the Knight Shoulders won half a second after it, the Hip Pack missed), BossOwned (still, its second
 -- drop owned already), BossShield (its guards' shield up, one of four down), Way (kills streaming onto the way to the next boss,
 -- completing its second segment), WayFull (the last kills fill it, it charges, and the boss comes on); the player's:
--- Hurt, Heal. They run through BossBar.Update and BarJuice.Step as the HUD does, off a scripted
+-- Hurt, Heal; the squadmates' over their heads (Teammates): Mates (one whole, one hit twice, one with bought levels
+-- nearly down, then down). They run through BossBar.Update and BarJuice.Step as the HUD does, off a scripted
 -- server. A treasure body on the same bar (EventsController.Treasure.Bar): Treasure (the Gold Zombie's banner, flying
 -- into its bar as it comes on, and two players start on it), TreasureRace (mid-run: the local player passes the leader
 -- as its last seconds tick red), TreasureGems (the same, a Gem Zombie), TreasureDig (digging, a few last hits),
@@ -130,6 +132,7 @@ local DebugInfoUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.D
 local hud = StarterPlayer.StarterPlayerScripts.Client.Controllers.HudController
 local Wave = require(hud.Wave)
 local Items = require(hud.Items)
+local Down = require(hud.Down)
 local Announce = require(hud.Announce)
 local HuntPanel = require(hud.HuntPanel)
 local MeteorPanel = require(hud.MeteorPanel)
@@ -146,6 +149,8 @@ local Hotbar = require(hud.Hotbar)
 local Gold = require(hud.Gold)
 local HealthBar = require(hud.HealthBar)
 local Squad = require(hud.Squad)
+local Teammates = require(hud.Teammates)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local QuestToast = require(hud.QuestToast)
 local Toast = require(hud.Toast)
 local BarJuice = require(hud.BarJuice)
@@ -175,9 +180,16 @@ local SWAPS = {
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
+	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
+	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 }
+-- The gloss faces' atlas pages are group-owned and 403 offline: without their files every baked face drew only its glow.
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 -- The pad's buttons' pictures, from the art they were uploaded from (a keyboard's key is drawn as a cap, no picture).
 local PAD_ART = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/keys/art/"
 for _, keyCode in Enum.KeyCode:GetEnumItems() do
@@ -308,6 +320,7 @@ local function state(phase: string, moment: string)
 	return {
 		Scale = source(1),
 		TopbarRight = source(0),
+		ScreenWidth = source(0),
 		Now = source(os.clock()),
 		Breath = source(os.clock()),
 		Phase = source(phase),
@@ -388,6 +401,7 @@ local function state(phase: string, moment: string)
 		IsDown = source(false),
 		Head = source(nil),
 		IsFirstPerson = source(false),
+		Mates = Teammates.NewState(),
 		Vignette = source(0),
 		VignetteColor = source(Color3.new()),
 		Squad = source(squad()),
@@ -409,6 +423,20 @@ local function state(phase: string, moment: string)
 		},
 		RunSeconds = source(0),
 		EnemyCount = source(0),
+		Downed = source(table.freeze({})),
+		CanQuickRevive = true,
+		Down = {
+			Clock = source(0),
+			At = source(-math.huge),
+			SwitchedAt = source(-math.huge),
+			RebuildAt = source(-math.huge),
+			StoodAt = source(-math.huge),
+			IsRebuilding = source(false),
+			Watched = source(""),
+			WatchedHealth = source(0),
+			WatchedMax = source(0),
+			Mates = source(0),
+		},
 		IsNukePrompted = source(false),
 		IsHealPrompted = source(false),
 		Announce = {
@@ -670,6 +698,8 @@ return {
 		Pad = false,
 		-- The debug readout up in the corner, as the settings' DEBUG INFO draws it in a match.
 		Debug = false,
+		-- Three squadmates down: their chips by the boss strip, and HEAL ALL asking to be bought as REVIVE ALL.
+		Downed = false,
 		Moment = {
 			"Rest",
 			"Ready",
@@ -721,6 +751,7 @@ return {
 			"SiegeDone",
 			"Hurt",
 			"Heal",
+			"Mates",
 			"GoldPack",
 			"GoldPackBig",
 			"Coins",
@@ -746,6 +777,9 @@ return {
 			"Quest",
 			"QuestWeekly",
 			"QuestLong",
+			"Achievement",
+			"AchievementMythic",
+			"AchievementLong",
 			"Go",
 			"RestIn",
 			"Resting",
@@ -761,6 +795,14 @@ return {
 		Pad.IsActive(props.controls.Pad())
 		local moment = props.controls.Moment()
 		local hudState = state(props.controls.Phase(), moment)
+		if props.controls.Downed() then
+			hudState.Downed(table.freeze({
+				{ DisplayName = "Player2" },
+				{ DisplayName = "ChapexEZ" },
+				{ DisplayName = "xXDragonSlayerXx99" },
+			}))
+			hudState.IsHealPrompted(true)
+		end
 		-- The squad screen, once built (SquadScroll scrolls a row of it).
 		local squadFrame: Frame? = nil
 		-- Built with the column below; the moments that throw it run later.
@@ -1380,6 +1422,12 @@ return {
 			hudState.Quest.Board(if moment == "QuestWeekly" then 2 else 1)
 			hudState.Quest.Id(id)
 			hudState.Quest.At(at)
+		elseif string.sub(moment, 1, 11) == "Achievement" then
+			local id = if moment == "AchievementMythic" then 30 elseif moment == "AchievementLong" then 15 else 13
+			hudState.Quest.Board(QuestToast.ACHIEVEMENT)
+			hudState.Quest.Hold(QuestToast.HoldOf(QuestToast.ACHIEVEMENT, false))
+			hudState.Quest.Id(id)
+			hudState.Quest.At(at)
 		elseif moment == "GoldPack" or moment == "GoldPackBig" then
 			-- The counter lands on the new amount as the last coin does (CoinsController holds it back until then).
 			local amount = if moment == "GoldPack" then 1000 else 99999
@@ -1674,6 +1722,28 @@ return {
 
 		local memory = BossBar.NewMemory()
 		local healthChase = BarJuice.NewChase(hudState.BarHealth())
+		-- The squadmates of the Mates moment, each a stand-in holding the health Step is told of it.
+		local mateBars = {}
+		if moment == "Mates" then
+			local function mate(index: number, max: number, healthAt: (t: number) -> number)
+				local player: any = { Max = max, HealthAt = healthAt }
+				local row = Teammates.Add(hudState.Mates, player, Instance.new("Model"), Instance.new("Part"))
+				mateBars[index] = Teammates.Bar(hudState, row, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(460 + 250 * index, 420),
+					Size = UDim2.fromOffset(Teammates.WIDTH, Teammates.HEIGHT),
+				})
+			end
+			mate(1, 100, function()
+				return 100
+			end)
+			mate(2, 100, function(t)
+				return 82 - (if t >= MOMENT_AT then 18 else 0) - (if t >= MOMENT_AT + 0.5 then 25 else 0)
+			end)
+			mate(3, 180, function(t)
+				return if t >= MOMENT_AT + 1 then 0 else 30
+			end)
+		end
 		local seen = {
 			DataId = 0,
 			Name = "",
@@ -1875,6 +1945,9 @@ return {
 				end, function() end)
 			end
 			if chargeFlight then chargeFlight.Step(now) end
+			Teammates.Step(hudState.Mates, function(player: any)
+				return player.HealthAt(t), player.Max
+			end, now, dt)
 			hudState.Now(os.clock())
 			hudState.Breath(os.clock())
 			hudState.Relics.Clock(os.clock())
@@ -1904,8 +1977,8 @@ return {
 			return frame
 		end
 		-- Built in the HUD's own order (each card's marks are drawn at random in build order), then layered.
-		local wave, eventBarDrop, barBottom, clearOfSquare = Wave.Build(hudState, ACTIONS)
-		local items = Items.Build(hudState, ACTIONS)
+		local wave, eventBarDrop, barBottom, clearOfSquare, barReach = Wave.Build(hudState, ACTIONS)
+		local down = Down.Build(hudState, ACTIONS, barReach)
 		local huntPanel, huntBottom = HuntPanel.Build(hudState, barBottom, clearOfSquare)
 		local meteorPanel, meteorBottom = MeteorPanel.Build(hudState, barBottom, clearOfSquare)
 		local drillPanel, drillBottom = DrillPanel.Build(hudState, barBottom, clearOfSquare)
@@ -1913,7 +1986,7 @@ return {
 		local boulderPanel, boulderBottom = BoulderPanel.Build(hudState, barBottom, clearOfSquare)
 		local crusherPanel, crusherBottom = CrusherPanel.Build(hudState, barBottom, clearOfSquare)
 		local siegePanel, siegeBottom = SiegePanel.Build(hudState, barBottom, clearOfSquare)
-		local announce = Announce.Build(hudState, eventBarDrop, function()
+		local function middleBottom(): number
 			return math.max(
 				huntBottom(),
 				meteorBottom(),
@@ -1923,7 +1996,9 @@ return {
 				crusherBottom(),
 				siegeBottom()
 			)
-		end, clearOfSquare)
+		end
+		local items = Items.Build(hudState, ACTIONS, barReach, middleBottom)
+		local announce = Announce.Build(hudState, eventBarDrop, middleBottom, clearOfSquare)
 		local upgrades = Upgrades.Build(hudState, ACTIONS)
 		local abilities, ultimate, flight = Shop.Abilities(hudState, ACTIONS)
 		chargeFlight = flight
@@ -1931,10 +2006,10 @@ return {
 		local weaponUpgrade =
 			WeaponUpgrade.Build(hudState, Upgrades.WEAPON_PICTURE, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
 		local healthUpgrade = HealthUpgrade.Build(hudState, Upgrades.HEALTH_PICTURE, Upgrades.HEALTH_PICTURE_SIZE)
-		-- Where the designer drew the bar over his character.
+		-- Where a match draws it: over the character, in the middle of the screen (the designer's stood right of it).
 		local healthBar = HealthBar.Build(hudState, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(1241, 505),
+			Position = UDim2.new(0.5, 0, 0, 465),
 			Size = UDim2.fromOffset(200, 22),
 		})
 		local squad = Squad.Build(
@@ -1951,8 +2026,15 @@ return {
 			Name = "Root",
 			BackgroundTransparency = 1,
 			Size = UDim2.fromScale(1, 1),
-			layer(1, { upgrades, hotbar, healthBar }),
+			layer(1, { upgrades, hotbar, healthBar, table.unpack(mateBars) }),
 			layer(2, { wave, items, abilities, ultimate, Gold.Build(hudState) }),
+			create("Frame")({
+				Name = "Down",
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 2,
+				down,
+			}),
 			layer(3, {
 				huntPanel,
 				meteorPanel,
@@ -1993,6 +2075,10 @@ return {
 			layer(4, { debugUi }).Parent = root
 		end
 		swapImages(root)
+		RunService.Heartbeat:Connect(function()
+			local width = math.round(root.AbsoluteSize.X)
+			if hudState.ScreenWidth() ~= width then hudState.ScreenWidth(width) end
+		end)
 		return root
 	end,
 }

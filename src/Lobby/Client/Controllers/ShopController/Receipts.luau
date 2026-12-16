@@ -104,7 +104,7 @@ local Receipts = {}
 Receipts.Timing = Timing
 
 -- Who a receipt is for: Giver is who gave it to this player ("" for none), Receiver who this player gave it to (nil
--- for none). Refund is the Gems the server paid in place of what this player held already (a gun owned, a pass held:
+-- for none). Refund is the Gems the server paid in place of what this player held already (a gun or a class owned, a pass held:
 -- Shop.Granted's). IsRestricted hides what paid random items give.
 export type TContext = {
 	Giver: string,
@@ -164,7 +164,7 @@ end
 local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.TReceiptRow }
 	local paysGems = context.Receiver == nil
 	-- A pass or bundle given to a player who held it is paid whole as its Robux in Gems (ShopService's grant), which
-	-- no gun's price refunded beside a bundle's contents comes to.
+	-- no gun's and class's prices refunded beside a bundle's contents come to (tools/lune/bundles.luau).
 	if offer.GamePassId ~= 0 and context.Refund == ShopCore.RobuxToGems(offer.Robux) then
 		return { gemsRow(context.Refund, paysGems) }
 	end
@@ -201,13 +201,14 @@ local function contentRows(offer: ShopCore.TOffer, context: TContext): { Types.T
 		elseif content.Kind == "Cosmetic" then
 			local look = EquipmentCore.LookByName[content.Name :: string]
 			local rarity = Parts.RARITIES[look.Rarity]
-			-- An aura has no model: its picture stands in it.
+			-- An aura has no model: its picture stands in it. A look with neither picture nor render (Wing Flight, whose
+			-- wings are a line of their own) is its place's mark: its render drew an empty box.
 			local icon = EquipmentParts.IconOf(look.Id)
 			table.insert(rows, {
 				Text = string.upper(look.Name),
 				Accent = rarity.Accent,
 				Picture = icon or EquipmentParts.SLOT_GLYPHS[look.Place],
-				Look = if icon then nil else look.Id,
+				Look = if icon or not look.Icon then nil else look.Id,
 				Tag = { Text = Parts.LookKind(look), Color = rarity.Accent, IsInk = rarity.IsInk },
 			})
 		elseif content.Kind == "Spins" or content.Kind == "Brews" then

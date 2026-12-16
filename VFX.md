@@ -3506,7 +3506,8 @@ The rules (CLAUDE.md, "A glow that moves never lives inside a Humanoid's model o
 - **A ViewportFrame rebuilds on every glow write, inside a Humanoid's model or not** (0.38 ms in it, 0.15 ms beside
   it): stage avatars and the shop's bundle shows pay that while their screen is up.
 - **A size write is a rebuild too**: `Size` on an avatar copy's Torso or a worn piece in it, 2.05 ms with the worn set,
-  0.28 ms bare. The Decoy's doll strips worn pieces first (`equipmentPieces.Strip`).
+  0.28 ms bare: strip a copy's worn pieces first (`equipmentPieces.Strip`). The Decoy, which resizes as it squeaks
+  and swells, is its own doll of six MeshParts with no Humanoid (Models.md 106).
 - **The sweep for the rest**: enemies and bosses take only event writes (tints and flashes are Highlights); bolts,
   flares, skulls, shields and the Bite's heads are loose parts in folders of their own; `lookPaint` writes a glow only
   on a repaint.
@@ -4329,7 +4330,15 @@ its track, `track.py`, then on it). The HUD panel's rur renders are in `preview/
   0.15 of it (`brokenFloor.Crater` of stud bricks out to 2.2 of its radius, standing 6 s), it coming up out of it from
   0.45 (a dirt ring, chunks, dust and 14 bricks thrown; a spring overshooting its radius), awake at 0.8 (eyes lit, a
   roar, a lens punch).
-- **Rolling**: the server's word (20 a second) carried on at most 0.25 s and eased in at 14 a second; its rock turned
+- **Its smoke** (2026-12-15, the user's: Bull Rush's smoke, "really close to the boulder"; `boulderRunFx.Skirt`): what
+  it flattens past the rock, drawn as thick as it deals (`BoulderRunCore.Smoke`: none at 13 studs a second, 2 studs at
+  44). Ten spots round its front and sides, at two heights, send puffs of the floor's dust back along its skin, slow at
+  the front and a fast stream at the sides. **The puffs ride with it (`LockedToPart`)**: left in the world, the rock
+  runs through a puff before it opens. The first take sent them slowly off fixed spots and read as balls stuck to its
+  sides. Filmed from straight above with the rock's edge, the smoke's and the reach drawn on (`preview.sh smoke`).
+- **Rolling**: the server's word (20 a second) carried on at most 0.25 s, moved at its own speed with only what is left
+  eased in at 14 a second (eased alone it trailed its blow by 3 studs at full speed: **anything fast that is eased
+  toward a moving place lags it by its speed over the rate**); its rock turned
   about the axis across its way by what it rolled over its radius; a bob over its stones; dust off the floor behind
   it and chips kicked up (by its speed), a stud brick of stone kicked up behind it every radius it rolls past 0.45 of
   its top speed, embers at speed; within 28 studs the view shakes with it.
@@ -4719,6 +4728,30 @@ stand-in bodies: `Assets/effects/mummy/preview.sh [dive|dive_slow|charge|charge_
   along its flight). Now only the soft puffs turn. ror cannot show this (section 25): copy a shipped kit's numbers.
 - What it costs: bursts through `fxBudget`; the orb's and the curse fire's emitters have a `Rate` and are pooled (8
   each), so a crowd of priests draws at most 8 orbs at once.
+- **The Colossus's throw** (2026-12-16, filmed in ror through the real modules on a 2x stand-in whose right arm follows
+  the clip: `preview.sh throw|throw_slow`, the rock its local build, Models.md 108): at the clip's smash its fist breaks
+  the floor (granite chips, the flat rings, sand, teal pixels out of the break and the floor broken up round it in its
+  own colour by `brokenFloor`); the rock rides the fist on the clip's own arm (`colossusThrow.TRACK`, drawn only where
+  the body is animated), sand poured off it as it comes out, its seams beating open on a quickening beat and its
+  light growing (the squared share of the way to the release); each foot of the stride stamps dust; at the release a
+  teal flash and pixels, and a trail on the rock's heart (grit falling, sand, teal pixels); it tumbles forward on its
+  arc and lands on its foot as the wind-up ends: its plates thrown off their lines (the meteor's way, two low bounces),
+  teal bars and pixels, chips, the rings, sand, and the floor broken up 0.75 of the warning out. A Colossus killed
+  holding it drops it apart where it is; one already thrown flies on. At most 4 rocks out. **Silent until its sound
+  round**: the body's own Attack voice still plays on the wind-up.
+- **The whole throw on film** (`Assets/effects/mummy/throw_film.sh`, 2026-12-16, after the user asked for "a complete
+  video with the animation, model, effects"): the uploaded Colossus rig and its clips (`fetch_rig.py`, the shop shows'
+  fetcher), mummies round the player on their own rigs in their Idle, the ground warning by the real
+  TelegraphController, the rock and its effects by the real `mummyMoves` and `mummyFx`, and the player thrown up as
+  the attack's `KnockUp` throws them; over the shoulder and from the side, into `preview/throw_full.mp4`. Two traps:
+  - **A rig stands only when its Root bone carries the world frame** (`Root.Transform = (part.CFrame * Root.CFrame):
+    Inverse() * world`, rewritten every frame after the Animator, as `RangeController/Rigs` does): moving the model by
+    its pivot laid every mummy on its side.
+  - **ror now lays a Top-face Texture with only its V the other way to the engine** (its U as the engine's): the
+    telegraph preview's half turn (made for an older ror, `Assets/effects/telegraphs/README.md`) mirrors each piece's
+    slice side to side, so a circle cut in strips drew as a disc between two crescents (the "square" or torn warning).
+    The film flips the pictures top to bottom and rewrites only V (`-(depth) - offset`), again whenever a piece
+    grows. The telegraph preview still turns both and tears today's warnings the same way.
 
 ## 100. Kill All The Monsters: the way to a rest's pod, arrows on the floor (built 2026-12-14, played in the Game place)
 
@@ -4794,3 +4827,68 @@ never one a script moves**), `upgradepod/preview/before_land` and `land`, `meteo
 Open: not played in Studio (a playtest of another session's held the Lobby's Studio), not under the lobby's own sky,
 not seen by the user.
 
+## 102. Kill All The Monsters: the weapon pads (built 2026-12-15)
+
+After SAMM's pad (`ui/SAMM/WeaponPad.png`), in our look: `Client/Utils/weaponPadShow`, filmed by
+`Assets/effects/weaponpad/preview.sh` (`buy`: it comes up, is walked onto, fills, is bought, climbs and sinks; `row`:
+every weapon on sale, with its sign).
+
+- **The plate is its own model in the pods' make** (Models.md section 107), its lights tinted with the weapon's rarity.
+  The first take was a plate of Parts with Neon edges, sent back ("make the vfx, ui, pod model and everything else in
+  our style").
+- **The weapon is the size it is held at** (round 3; at one length for all, the Eye Book was three times its own), its
+  lowest point 1.5 studs up, in a small house fire, **its side always to the camera** (it sways 16 degrees: a gun turning
+  all the way round is seen end on half the time), pixels of its rarity streaming into it off the four claws (what holds
+  it up is seen to), a soft glow behind it in place of an outline (no Highlight).
+- **Left alone it beckons** every 7 s: the rim's levels run in from the corners and as they meet the weapon jumps a
+  little on a spring.
+- Its prompt held, the three levels light one by one (each a flash easing back, the weapon hopping, the pods' strip cue a
+  whole tone higher), then the deck drops with a kick of pixels. Bought, the weapon bursts and streaks into its buyer,
+  its place empty 1.1 s; climbing, the old one spins and shrinks and the next pops out.
+- **It comes up, moves and climbs in silence** (the user, 2026-12-16): it follows its player all match, so a cue on it
+  coming up played as they walked. Only the hold, the purchase opening and the buy sound.
+- **The sign is one word** (the user: "there is too much text"): OP! in the display face standing on a block of the
+  rarity's deep tone, its face split white over the rarity's pale, leaning 4 degrees, with the house arrow under it.
+- **A sign over a thing in the world is sized in studs, never in pixels of the screen** (round 3, the user: "its
+  bothersome that the 'op' and the arrow scale with the camera distance ... they should feel optional"): a BillboardGui
+  with an offset Size keeps its pixels as the camera goes back and so grows beside the thing. It is a SurfaceGui on an
+  unseen board turned to the camera (a stud-sized BillboardGui keeps its strokes in pixels), over the weapon's measured
+  top, hidden by what stands before it, gone past 36 studs.
+- **A move is drawn in steps but kept whole** (the deck's drop): rounded to tenths as it was kept, a step of a fast
+  frame (240 a second) rounded to nothing and the deck never moved, while 60 a second hid it.
+- **A burst's ring is the rarity's colour, flat on the floor and half clear**: wide and white it read as a blow's warning.
+- **An attachment moved between two bursts of one frame throws both from where it ended**: the ring meant for the
+  plate burst at the weapon's height. What bursts in another place has an attachment of its own.
+- A film draws a gui in the world only with `RUR_HOME` (or `ROR_RUR`) set, and only one enabled on its first frame.
+
+## 103. Kill All The Monsters: the Web of Fortune's camera and its sale (built 2026-12-15)
+
+The user: the camera "should slightly turn towards the selected weapon ... and do some effects (with the camera, and
+with other things if needed) with it while is being opened". `BlackMarketController/Lens` (Architecture.md, The black
+market) and `Cocoon`'s build and bursts.
+
+- **The pick**: the look turns 20% of the way to the cocoon, the eye steps 8% of its way aside and 1.2 studs in, the
+  lens shuts 2 degrees, on a spring (5.2 radians a second, damping 0.85: 95% in 0.72 s, past by under 1%). Hovered on
+  and off at any rate it never goes past the turn. Measured in a Lobby playtest: 4.2 degrees on cocoon 1, at most
+  17.5 degrees a second.
+- **The sale** (`Timing`'s beats): up with the hauled cocoon (42% of the way, 3 studs in, 5 degrees shut), creeping
+  1.2 studs and 1.5 degrees further toward the cut; a shake at her rear; **the cut** a shake (0.5), the lens knocked
+  out (95 degrees a second into a fast spring: 3 degrees at Epic, 4.7 at Mythic) and the eye knocked back; the look
+  down with the weapon into the hands; **the catch** a small shake and a knock in and down; back by `Timing.SOLD`. Every
+  knock and shake by the weapon's grade (`Cocoon.Grade`: Uncommon 0.7, Epic 1, Mythic 1.6). Measured on an Uncommon:
+  7.5 degrees and 54 at the most, the cut's knock 2.2 degrees.
+- **The cocoon**: hauled, its light builds toward the cut in a fast pulse (to 55% of a flash) and its pixels leak out
+  of it, more as the cut comes; cut, they burst out of it (30 by its grade), twice for a Legendary or a Mythic.
+- **The restock**: the look goes 7 studs up into the roof and 4 degrees wider as she flings the old cocoons up (shakes
+  at her fling and heave), and down again as the new drop. Played 2026-12-16: 13 degrees up and 64 at the most, 21
+  degrees a second at the fastest. Its cards leave with their cocoons (Screen's `LEAVE`, one after another,
+  `Timing.REEL_GAP` apart, shrinking and fading, out of the renderer under 6%) and the new six are dealt as hers come
+  down (`Timing.SPIN - 0.9`); before, the new six replaced the old the moment she started, and waited at a speck.
+- **A cocoon shows its weapon as its icon does** (the user, 2026-12-16: the Eye Book showed its back): turned by its
+  picture frame (`GunPicture.OfGun`, which the icon was rendered from), centred on its visible parts, never by its
+  Handle (a book's is its hinge, its cover on -Z). Measured over every gun: the book, the Fireball, Dice Cup, Potion
+  Flask, Skull Staff and Boulder had been shown from behind (142 to 176 degrees off), the Minigun and Machine Gun 18
+  off, the Spatula, Lightning Staff, Electric Guitar, Whip and Double Axe 25 to 35 off in their roll. One posed for
+  its picture (`PictureView`) climbs as on its card (18 degrees), the rest 52.
+- **Open**: nothing of it seen by eye: Studio's captures on this machine draw the UI over a blank world, so the camera
+  and the cocoons were read as numbers.

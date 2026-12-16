@@ -67,9 +67,10 @@ end
 
 -- Moves `copy` (a Dress) as `movement` does, as players' bodies do (BodyPoseController's glide, winged for Wing
 -- Flight; rideFx's broom), nil for the plain walk. Changed on the same copy, a glide eases in or out and a broom goes
--- in a puff.
+-- in a puff; the Stampede runs on the spot a moment as it is put on, then stands.
 function classAvatar.Move(copy: Model, movement: TData.TMovement?)
 	BodyPoseController.Glide(copy, movement == "Glide" or movement == "WingFlight", movement == "WingFlight")
+	BodyPoseController.Stampede(copy, movement == "Stampede")
 	if movement == "BroomRide" then
 		rideFx.Stage(copy, classAvatar.WornFolder(copy))
 	else
@@ -91,6 +92,7 @@ function classAvatar.PutOn(copy: Model, dress: EquipmentCore.TDress, pictureScal
 	local folder = classAvatar.WornFolder(copy)
 	local scale = equipmentPieces.BodyScale(copy)
 	local covered = {}
+	local sitsOn = {}
 	local paintings = {}
 	local looks = EquipmentCore.DressLooks(dress)
 	for _, look in looks do
@@ -105,6 +107,7 @@ function classAvatar.PutOn(copy: Model, dress: EquipmentCore.TDress, pictureScal
 				accessory:Destroy()
 				continue
 			end
+			sitsOn[piece.Attachment.Name] = true
 			if EquipmentCore.Covers(look) then covered[piece.Attachment.Name] = true end
 			table.insert(handles, piece.Handle)
 			table.insert(pieces, piece)
@@ -122,7 +125,7 @@ function classAvatar.PutOn(copy: Model, dress: EquipmentCore.TDress, pictureScal
 		local painting = if isPainted then lookPaint.Live(handles, look.ModelName, paints :: any) else nil
 		if painting then table.insert(paintings, painting) end
 	end
-	equipmentPieces.CoverAvatar(copy, covered)
+	equipmentPieces.CoverAvatar(copy, covered, sitsOn)
 	if not pictureScale then classAvatar.Move(copy, EquipmentCore.MovementOf(looks)) end
 
 	if #paintings == 0 then return end

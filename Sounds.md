@@ -172,8 +172,8 @@ one-shot decay to its file's end; a region only skips a lead-in.
 - To judge repetition, render a sequence of casts that rolls the takes as the game would.
 - Keep each round in `roundN/`, the picks and the reasons in the user's words in the README: they pick the next
   round's candidates.
-- A cue voicing something that moves is judged on a video of the move with the cue laid on, from the first round
-  (section 8, "A boss or giant creature").
+- A cue voicing something that moves is judged on a video of the move with the cue laid on, from the first round, on the
+  review page: section 8, "How a new sound is made here", which is the order to work in for any sound.
 - A helper imported by another round is loaded by path (`importlib.util.spec_from_file_location`), never by a module
   name two scripts share.
 - Downmix stereo with `pan=mono|c0=0.5*c0+0.5*c1`: FFmpeg's `-ac 1` reads correlated stereo 3 dB hot.
@@ -291,6 +291,97 @@ score landing) stays under the enemy hit.
   session does not repeat it.
 
 ## 8. Kill All The Monsters
+
+### How a new sound is made here: start here, whatever it is
+
+Worked out over the mummies' eight rounds (`Review/Mummies/`, 2026-12-14 to 16: 10 enemies, 57 cues, 212 files). Each
+round was sent back for a reason that could have been known in round 1: these, in the user's words.
+
+| What came back | The cause | So, from round 1 |
+| --- | --- | --- |
+| "goes for a lot more than the actual going out of the ground" | Cut to the clip's length | Cut to what is seen (2, 3) |
+| "I'm hearing the sound of something that I'm not seeing" | Layers laid to fill the time | Silence while it waits (3) |
+| "I don't hear anything of what he is doing" | A move left silent | A sound for every move seen (3) |
+| "for one big enemy there shouldn't be like a deeper rise?" | One recording for every size | Size is weight and material (5) |
+| "its like ceramic ... the land is sand" | The floor's sound over the body's | Its material leads (4) |
+| "you made them play two times at almost the same time" | One recording landing on itself | Once a cue (7) |
+| "it will sound a LOT different" | Two series of recordings in one variant | One series a variant (6) |
+| "its too acute", "too acute for how big he is" | High clicks and whooshes | Measure the pitch first (9) |
+| "The slam ... is underwhelming" | A landing at -12, 0.45 s long | A blow at a blow's level and length (10) |
+| "doesn't have a sound for the slam" | The preview stopped at the blow | Film past it, with the game's own sounds (11) |
+| "you forgot to give me the leather wings option" | A material offered in one move only | Each version in every move (8) |
+
+**The order.**
+
+1. **Read what the game does**, not its film: the animation's function says in words what each move is (a roar, a knock,
+   a shake stayed silent for four rounds), its data file says when (`Delay`, `LeaveShare`, `ThrowShare`), and the
+   code that starts it says how. **Find what already plays there**: a warned blow lands with the crowd's `Slam` until it names its own
+   (`BlowSound`), and the Falcon's and the Priest's landings would have been heard twice.
+2. **Measure the motion** (`motion.py <type> <clip>`: each piece's height and speed) and look at a sheet of its frames.
+3. **Write a score, then choose sounds for it** (`make_round6.moments`): a `hit` on the frame something lands, a `move`
+   swelling and dying over the frames it moves, a `turn` for one that comes in beats, a `cry` with the frame it is
+   loudest by. Every sound answers "what do I see there?". Nothing while it waits; no two moves in a row the same kind
+   of sound.
+4. **The thing's own material leads, the floor is under it.** Say what it is made of and give it that: clay knocks and
+   rings, stone lands as stone, a wing beats on its downstroke. A thing named for an object (a sarcophagus) has that
+   object loudest: 4 dB under the rest it "don't sounds enough", 3 to 4 over it was picked.
+5. **Size is weight and material, never a filter.** Big: slower, a low hit under it, 0.6 to 0.85 of its speed. Small:
+   the same sound at its own speed with less weight; sped 1.2x with a 400 Hz high pass it was "weak, like gravel".
+6. **A variant is one series of recordings** (`footstep_sand_land_01` to `_04`) in every job. Another series is another
+   variant to pick. Names lie: a series of growls ran from 150 to 2,400 Hz, so take those nearest each other in pitch
+   (`make_round6.ranked`), and one recording comes under two names (`copies.correlation` over 0.75).
+7. **No recording twice in a cue**, and things landing within 0.15 s are one sound, the biggest.
+8. **Offer two or three versions a moment, each a different idea with a name** ("the floor breaking under it", "a boom
+   that rolls away"), never one idea at three levels. An idea goes into every move of its thing. A moment sent back gets
+   four or five other kinds. Where the game is silent today, "none, as today" is one of them; where it plays something,
+   that is.
+9. **Measure every candidate before it is offered** (`features.py`: length, separate hits, pitch centre, shares). What
+   is all under 60 Hz is not heard on a phone.
+10. **Level and length by what it is** ("Loudness"): a groan -18, a wind-up -15, a blow landing -9.5 and over a second
+    long, a step of something big -15, a wing beat -20, a death -15 and then the 0.6 the game plays it at.
+11. **Show it on the page from round 1**, on its film, with the game's own sounds and every earlier pick playing round
+    it.
+12. **Ship what was reviewed**: a cue's parts baked into one file, at its level (below).
+
+**The page** (`review7.py` from `review_moments.html`; `test_page7.mjs` drives it in Chrome): one HTML file. A thing at
+a time; its moments, each with its versions' takes to play on the film and a Pick; the whole film with the picks; every
+recording alone with "Don't like"; "Copy my list". The user asked for each part of it and answers with its list, so keep
+them all. **A recording keeps its number for good** (`numbers.json`, carried from round to round): the user answers in
+numbers, and a name they give may go with another's number (they wrote "Whip whoosh 4 (874)"; 4 was 871), so check both.
+A later round's page holds only what is open and what was changed as asked.
+
+**To make one for something new**, copy these five from `Review/Mummies/` and replace what they say about mummies:
+`film.py` (or any film with a `.json` of `{cue, at, seconds}`: ror's `events.json` will do), `make_round6.py` (`POOLS`,
+the series by name; `moments`, the scores; `GUESS`), `review7.py` (`ORDER`, `WITH`, `REPLACED`, `LEAD`, `TEXT`),
+`ship_voices.py` (`FOLDERS`, `CUES`, `BLOWS`) and `film_voices.py` (the last film, off the shipped files, each held
+against its review).
+
+**Reading the answer.** A moment they leave out of their list is still open, not accepted: ask for it again. "Try
+getting the first of f, the second of h and d" is a mix to build, sent back with only its balance to choose. A barred
+recording inside a picked take is played by another of its series in the same place (`make_round7.SWAPS`): drawing the
+take again changes everything else in it. Apply a complaint to every cue that has the recording.
+
+**What was picked**, for a first guess: each move heard over landings alone; breaths and low growls over groans, dry
+ghostly breaths and snarls; a deep roar over a guttural one; a cry with the body's move under it over the cry alone;
+stone over wood, leather over feathers, soft paws over claws; linen over rope; a boom that rolls on over a hard short
+hit; rocks breaking loose after a giant's blow; shadowy, raw low magic over sparkle, fire and wind. Whooshes kept: 480
+to 650 Hz.
+
+**Shipping.**
+
+1. `ship_voices.py copy`, then `python3 tools/sounds/upload.py $(python3 .../ship_voices.py new)` in the background
+   (about ten files a minute), then `ship_voices.py lines` into `Sounds.txt` and `build.luau`. **A changed file takes a
+   new name**: audio takes no new version. `late_swell.py` on the folder first.
+2. **One wind-up is one file**: a cry and the move under it start together, and a body makes one sound at a time.
+3. **The bank's place picks its bus**: under `Enemies/<Type>` it is the crowd's, under `Enemies/Attacks` a blow's
+   (Focus).
+4. **Fetch it where it is heard**: the Game place takes all of `Enemies`; the lobby only the bodies it shows
+   (`warmAssets`).
+5. **Check with no engine**: the lune tests, `compile.luau` (`EnemiesController` is at the 200-local limit: one line put
+   it over, and the whole controller stops loading), every name in the data against the bank, and each upload's
+   moderation.
+6. **Then in a match**: a server script that spawns each thing and a client one that prints every Sound starting under
+   `Workspace.Terrain` (name, `IsLoaded`, bus). A film says nothing about the code.
 
 ### This repo's bank and review pipeline
 
@@ -592,6 +683,19 @@ What the user took, in the order to offer it next time:
 19. **A cue of layers each levelled by its peak ships at its own track's level**: Volume only undoes the bake's gain,
     then the mix offset.
 
+### A horde creature's voice (`Review/Mummies/`)
+
+The order is "How a new sound is made here"; this is what only a crowd's body adds.
+
+- **A type's voice is one creature in every cry it has**: the one picked for its first cue (its climb), in other moods
+  for its groan, wind-up and death. Offer voices apart from the rest of a cue.
+- **A voice goes on the frame its head or arms give one** (a roar with the mouth open, a breath as it stands up). A
+  groan is the calm one: it plays every two or three seconds, where a roar or a screech would tire.
+- **A wind-up's cry is gone by its blow** (`Delay`), and tells the blow: what moves in it is heard under the cry.
+- **Many die at once**: a death is 1 to 1.5 s and checked in a crowd under fire (`film6.py`'s second film).
+- **Types differ by pitch centre** (`alike.py`: from 100 Hz for the Colossus to 800 for the cat), and two types on one
+  creature by speed (the Priest is the Mummy's at 0.88).
+
 ### A boss's scene with a player in it (`Review/TRexExecution/`, 27 files shipped)
 
 - **Name every sound on the video** ("I don't know for what this sound is"): each video shows the cue's name and letter
@@ -718,12 +822,13 @@ Overwatch's importance system), duck the rest under them, and cap how often a st
    hits, kills, crits, cries, casings, debris, steps, an ability's `*Hit`, an ally's shots). `SoundsCore`'s `busFor`
    routes the bank by folder: a new top folder of streams goes in `CROWD_FOLDERS`; anything else is Focus.
 2. **A loop is a bed on Effects itself**, neither ducking nor ducked (a `Looped` line is routed there): the totem's hum
-   (-14) on Focus would have held Crowd down for the whole event.
+   (-14) on Focus would have held Crowd down for the whole event. A Crowd folder's loops (the horde's feet) are Crowd's.
 3. **A Sound made outside the bank takes its bus itself** (`heliRig`'s `sound`, `arenaMap`'s `busSounds`). One with
    no `SoundGroup` plays straight to the output, past the Effects bus (0.5), the slider and the duck: the aircraft's
    rotor did, at -3.9 near it, as loud as the nuke for a whole scene.
 4. **An ally's copy of a cue plays under the player's own**: ally shots from pools made on Crowd
-   (`CreateVariantPools(..., ESoundGroups.Crowd)`), ally hits, kills and crits at `OTHERS_BLOW_VOLUME` (half).
+   (`CreateVariantPools(..., ESoundGroups.Crowd)`), ally hits, kills and crits at `OTHERS_BLOW_VOLUME` (half),
+   a squadmate hurt from a bag of its own at half (`Squad/Hurt`: `UI/Hurt` is flat and plays on remove).
 5. **A stream is rate-capped where it plays**, never once a frame: coins and Gems at most ten a second
    (`LAND_SOUND_GAP_SECONDS`); three layers a frame summed to -13.5, over a shot's -17.
 6. **A bed or a track is levelled against what must read over it**: the rotor at -16 near it, under its scene's cues;
@@ -981,6 +1086,15 @@ wrapping its fx modules to print each cue).
 - **A recording of a throw hits late**: play it from its hit (`from_peak`).
 - **The Ghost Axe's jumps climb**: each jump's ring grows from 6 dB under the pop to even, 4 dB a jump, and deepens
   (speeds 1.06 / 1 / 0.92), as the user asked ("I Like x, but make it with the w pitch drops").
+
+### The Stampede's feet (`Review/Stampede/`, c shipped in one round)
+
+The Minotaur bundle's run. The user asked for "a heavier pitch" and took the heaviest of three on the movement's film:
+the floor's own step at 0.72 of its speed and 1.45 times as loud, a soft body (FilmCow's soft thuds at 0.7) and a low
+thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort (`Hoof.Snort`).
+
+- **Two low layers landing together can cancel**: seven of the eight baked takes were stronger with one layer turned over, five of
+  them twice as loud. Lay each pair both ways and keep the louder (`ship_picks.py`).
 
 ### The Lich class (`Review/Lich/`, 30 cues shipped)
 
@@ -1418,16 +1532,53 @@ wrapping its fx modules to print each cue).
 - **The audio quota is the key owner's**: 2,000 a month for an ID-verified account, 100 for one that is not
   (2026-12-14: the group key's owner hit 100; verifying lifted it the same day).
 
-### The mummies (`Review/Mummies/`, two rounds out, nothing picked)
+### The Stone Colossus's throw (`Review/ColossusThrow/`, round 1 out)
+
+- **A new attack of a creature already voiced is built on its round's kit**: `make_round1.py` loads the Mummies' round 6
+  (`p`, `hit`, `move`, `cry`, `take`) and adds its pools to it; its page is theirs on the move's own film, which prints a
+  `[cue]` line where the game would play each sound (`Assets/effects/mummy/throw_film.luau`), so the round's times are the
+  film's and never typed.
+- **Its voice is the series of its creature no cue ships yet** (the stone life form's winning roar), on the frames the
+  clip heaves; its body is its own body's series, shared with its other blows on purpose.
+- **A take written for a review is 24-bit, brought under full scale**: a take levelled by its body peaks over it, the
+  late-swell check reads no float WAV, and the ship sets its level by Volume anyway; the page plays it at its level.
+
+### The mummies (`Review/Mummies/`, eight rounds, all shipped; `preview/Mummies_final.mp4`)
 
 - **A cue for a climb out of the floor ends as the body is out of it, not as its clip ends** ("goes for a lot more than
   the actual going out of the ground"): the Spawn clip's last part is the body settling into its Idle. Measure it off
   the mesh (`out_of_sand.py`: the share of its points under the floor, frame by frame); the clip's own `out` runs up to
   0.35 s late.
+- **A climb is one sound a body** (`Sounds.Horde.Rise.<set>`, 3 takes a type, the Mummy 4): its landings and its voice
+  are in the take, so it is one voice where it was four or five, always whole, and as it was reviewed.
+  `Client/Utils/riseCues` (`lune run tools/lune/risecues.luau "$PWD"`) plays it from a body's arrival, drawn or not: 3
+  at once on High, 2 on Medium, 1 on Low, one more for a close one; a held match holds it. **A changed Spawn clip needs
+  its takes made again** (`make_round5.py`'s `score` and `VOICES`, then `ship_picks.py copy`, upload, `ship_picks.py
+  lines`).
+- **A cue picked close up is checked at the distance the game plays it**: waves climb out 60-85 studs off, where the
+  rise at Min 16 came 12-15 dB down, under the player's steps. It ships at Min 32, filmed on a wave (`wave_film.py`).
 - **A horde's feet are a bed, never a cue a body** (334 steps a second with 150 walking): two loops on one emitter,
-  their level by how many walk near, and the nearest few bodies' own steps (round 2's README; a proposal, not wired).
+  their level by how many walk near, and the nearest three bodies' own steps (none on Low), each as its foot lands
+  (`Client/Utils/hordeFeet`, `Sounds.Horde`; `lune run tools/lune/hordefeet.luau "$PWD"` after changing it).
+- **The horde's feet stay under the player's own** (the user's, 2026-12-15). A step of the player's is -19 at its Volume
+  but -28 at the 12.5-stud camera (its Min is 5), where the picked film's horde was -21: level against a cue as it is
+  heard there, not by its line. The horde ships 3.4 dB under at its loudest (`make_final.py` stops under 3) and fades
+  with the zoom as the player's steps do. To make the horde louder, raise the player's steps first.
+- **Fired clay**: the library has one ceramic statue and some plates; a dry brick knock or scrape rung through a pot's
+  tones (`make_round4.fired`) makes the rest, one clay for every knock.
 - **ffmpeg's AAC encoder hung forever on a mono track at `-b:a 192k`**: a review's video takes a stereo track and no
   bitrate.
+- **A round is built in memory, not a process a filter**: hp, lp, speed and the body level run through ffmpeg had not
+  finished a round in ten minutes; the same in numpy (`make_round4.hp`, `lp`, `speed`, `body_db`, equal to ffmpeg's)
+  took a minute.
+- **A type's voices are its own bank** (`Sounds.Enemies.<Type>`: `Idle`, `Attack`, `Death` and its own moves;
+  `ship_voices.py`). **An attack whose wind-up differs names its own** (`TEnemyAttack.Sound`: the Embalmer's `Wrap`, the
+  Guard's `Charge`). It is the body's one sound (`Client/Utils/bodyCues`, `Tomb.Say`): the next takes its place (charge,
+  run, skid), the Roblox menu holds it, and it dies with the body, so a statue shot in its fuse goes quiet. Swings and
+  leaps are thinned to one every 0.25 s; a bigger blow is always heard. The Colossus's steps and the Falcon's wings are
+  their own, apart from the horde's feet (`hordeFeet`, `TOwn`). **A blow's own landing is `TEnemyAttack.BlowSound`**, a
+  bag under `Enemies/Attacks` (the Focus bus), in place of its shape's: without it every warned blow lands with the
+  crowd's `Slam`, so a landing made for one type is heard on top of it.
 
 ### Sources
 
@@ -1435,6 +1586,11 @@ The library is `/mnt/HDD/Assets/Sounds`, each pack's archive beside its unpacked
 Packs the user buys land in `~/Downloads/sounds`. Each review's README names the files its picks use. What the library
 holds for a need, and what it lacks:
 
+- **Voices with many takes of one creature** (a groan, a wind-up and a death in one voice): Gamemaster's `troll_monster_*`
+  (breath 6, growl 18, growl_long 12, attack_fast 11, hurt_pain_short 23, death_slow 9, ...) and `zombie_voice_*`; Fusehive's
+  `<Small|Medium|Large> <MAMMAL|LIZARD|BIRD|FISH> or REPTILE Voice` (idle, warning, attack, hurt, dead: 4-11 each; no DEAD
+  for the small bird). `zapsplat_horror_ghostly_breath_male_dry_low_pitched` (11, dry). zapsplat's `horror_monster_deep_*`
+  and `demon_monster_*` are one take a name: no series, so no variant.
 - **Creatures**: `Dinosaurs/` (KingBell, Ririsaurus, Smartsound's colossus steps, Fusehive's Creatures, Monsters,
   Beasts, Dragons & Dinosaurs: every creature in every mood, plus falls, thumps, throws, bites, breaths). The only real
   T-Rex is 344 Audio's (`Sonniss/`). `Insects/` (Leohpaz's Insectoid Creatures, zapsplat bugs), `Monsters/` (zapsplat

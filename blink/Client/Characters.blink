@@ -1,5 +1,4 @@
 import "../Types/CharacterInstanceId.blink"
-import "../Types/Player.blink"
 
 event CharacterReady {
 	from: Client,
@@ -17,11 +16,11 @@ event UpgradeHealth {
 	data: ()
 }
 
--- Buy a downed player's revive during a run (EProducts.QuickRevive): the buyer's own, or a squadmate's. Only the pick:
--- the server checks it (that player down in a running match), keeps it and prompts the product.
+-- Buy the sender's own revive during a run (EProducts.QuickRevive). Only the intent: the server checks they are down
+-- in a running match and prompts the product.
 event Revive {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: Player.Type
+	data: ()
 }

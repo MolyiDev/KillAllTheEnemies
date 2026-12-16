@@ -114,9 +114,15 @@ table.freeze(FILTER_MARKS)
 
 local Grid = {}
 
--- The cards under filter `filter`: every piece, or one slot's.
-local function itemsOf(filter: Types.TFilter): { any }
-	return if filter == "All" then EquipmentCore.All else EquipmentCore.BySlot[filter] or {}
+-- The cards under filter `filter`: every piece, or one slot's. One switched off live only for a player who owns it (its
+-- slab then says it is unavailable). Reads vide sources.
+local function itemsOf(state: Types.TEquipmentState, filter: Types.TFilter): { any }
+	local items = {}
+	for _, item in if filter == "All" then EquipmentCore.All else EquipmentCore.BySlot[filter] or {} do
+		if Parts.IsOwned(state, item.Id, false) or not Parts.IsOff(item) then table.insert(items, item) end
+	end
+
+	return items
 end
 
 -- One filter tab: his dark plate, its brackets closed while it is picked, and its mark over the slab, lavender and
@@ -415,7 +421,9 @@ local function page(
 		end)
 	end
 
-	local items = itemsOf(filter)
+	local items = vide.untrack(function()
+		return itemsOf(state, filter)
+	end)
 	local room = source(1)
 	local cards = table.create(#items)
 	for order, item in items do
@@ -448,7 +456,7 @@ end
 -- How many of the filter's pieces are owned, out of how many.
 local function countText(state: Types.TEquipmentState): () -> string
 	return function(): string
-		local items = itemsOf(state.Filter())
+		local items = itemsOf(state, state.Filter())
 		local count = 0
 		for _, item in items do
 			if Parts.IsOwned(state, item.Id, false) then

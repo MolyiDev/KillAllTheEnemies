@@ -11,17 +11,21 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local TeleportService = game:GetService("TeleportService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
 local LobbyService = require(script.Parent.LobbyService)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EConfigKeys = require(ReplicatedStorage.Types.Enums.EConfigKeys)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkAfk = NetworkMeta.Server.Afk
@@ -56,12 +60,18 @@ local sessions: { [Player]: TSession } = {}
 local movedAt: { [Player]: number } = {}
 local moving: { [Player]: true } = {}
 
+-- What an interval pays `player` now: nothing with the payout switched off (SwitchesCore).
+local function payoutOf(player: Player): (number, number)
+	if not SwitchesCore.IsSystemOn(ESystems.AfkPay) then return 0, 0 end
+	return AfkCore.Payout(rates, ShopService.IsPremium(player))
+end
+
 -- Sends a player the session as it stands.
 function AfkService.SendSession(player: Player)
 	local session = sessions[player]
 	if not session or not session.IsLoaded then return end
 	local now = os.clock()
-	local gems, xp = AfkCore.Payout(rates, ShopService.IsPremium(player))
+	local gems, xp = payoutOf(player)
 	ServerNetworkAfk.Session.Fire(
 		player,
 		math.floor(now - session.StartedAt),
@@ -91,9 +101,11 @@ local function carriedOver(player: Player): (number, number, number)
 end
 
 local function pay(player: Player, session: TSession)
-	local gems, xp = AfkCore.Payout(rates, ShopService.IsPremium(player))
+	local gems, xp = payoutOf(player)
+	if gems <= 0 and xp <= 0 then return end
 	local isPaid = DatabaseService.Update(player, function(profile)
 		prizes.Grant(profile, { PrizesCore.Gems(gems), PrizesCore.Xp(xp) })
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Afk)
 		return true
 	end)
 	if not isPaid then return end
@@ -211,6 +223,12 @@ end :: TPlayerEvents.OnPlayerDisconnected
 -- A new interval applies from the next payout on.
 ConfigsCore.Observe(EConfigKeys.Afk, function(raw: any)
 	rates = AfkCore.ReadRates(raw)
+	for player in sessions do
+		AfkService.SendSession(player)
+	end
+end)
+
+SwitchesCore.Observe(function()
 	for player in sessions do
 		AfkService.SendSession(player)
 	end

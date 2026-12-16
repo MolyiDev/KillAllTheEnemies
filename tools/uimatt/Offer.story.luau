@@ -2,7 +2,7 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Offer.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Plus"}' --dir <out>
--- Moment: Minotaur / Lich (a class bundle's card, landed), Starter (the Starter Pack's), Plus (the Flare Gun's Plus
+-- Moment: Minotaur / Lich / Gargoyle / Mandrake / Witch (a class bundle's card, landed), Starter (the Starter Pack's), Plus (the Flare Gun's Plus
 -- card to a player who is no member), Member (to one who is), Joined (no member, becoming one 0.4 s in: the cheer and
 -- the button turning), Prompting (GET PLUS pressed: Roblox's prompt up over it), Enter (the Plus card opening 0.2 s in),
 -- Leave (shutting 0.2 s in), Gift (the gift list over the Minotaur's card), Colors (the COLORS pass's card, as the
@@ -50,6 +50,8 @@ local SWAPS = {
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
+	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -160,6 +162,9 @@ end)
 local KEYS = {
 	Minotaur = "MinotaurBundle",
 	Lich = "LichBundle",
+	Gargoyle = "GargoyleBundle",
+	Mandrake = "BogMonsterBundle",
+	Witch = "WitchBundle",
 	Starter = "StarterPack",
 	Gift = "MinotaurBundle",
 	Colors = "Colors",
@@ -195,6 +200,9 @@ return {
 			"Leave",
 			"Minotaur",
 			"Lich",
+			"Gargoyle",
+			"Mandrake",
+			"Witch",
 			"Starter",
 			"Gift",
 			"Colors",

@@ -12,6 +12,7 @@ local meteorFx = require(script.Parent.meteorFx)
 local upgradePodFx = require(script.Parent.upgradePodFx)
 local dropPodRig = require(script.Parent.Parent.Parent.GlobalClient.Utils.dropPodRig)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 
 local dropPodShow = {}
 
@@ -19,11 +20,9 @@ local UP = Vector3.yAxis
 local SOUNDS = "Events"
 
 dropPodShow.Tune = table.freeze({
-	-- The fall is drawn over its last FALL_SHOWN seconds, down a path FALL_LENGTH long that leans back ELEVATION from
-	-- the floor, turning SPIN of a turn and punching a shock ring every SHOCK_EVERY.
+	-- The fall is drawn over its last FALL_SHOWN seconds, down a path FALL_LENGTH long (PodCore.FallWay), turning SPIN of a turn and punching a shock ring every SHOCK_EVERY.
 	FALL_SHOWN = 2.2,
 	FALL_LENGTH = 320,
-	ELEVATION = math.rad(62),
 	SPIN = 0.5,
 	SHOCK_EVERY = 0.15,
 	-- Over the last of it: it comes upright, its legs come down and its bells burn to brake.
@@ -193,9 +192,7 @@ function dropPodShow.New(at: CFrame, landAt: number, name: string?): TPod?
 	if not rig then return nil end
 	if name then dropPodRig.Name(rig, name) end
 
-	-- Down out of the sky behind it, so it comes in over its own back toward whoever watches its door.
-	local back = at.ZVector
-	local way = (back * math.cos(Tune.ELEVATION) + UP * math.sin(Tune.ELEVATION)).Unit
+	local way = PodCore.FallWay(at)
 	local isDown = landAt == -math.huge
 	local pod: TPod = {
 		Rig = rig,
@@ -294,6 +291,12 @@ function dropPodShow.Stand(pod: TPod, clock: number)
 	end
 end
 
+-- Where a pod standing at `at` and landing at `landAt` is on its way down at `clock`.
+function dropPodShow.FallAt(at: CFrame, landAt: number, clock: number): Vector3
+	local share = math.max(landAt - clock, 0) / Tune.FALL_SHOWN
+	return at.Position + PodCore.FallWay(at) * Tune.FALL_LENGTH * share
+end
+
 -- How many of its lights to show, and its walls' strip (nil: off).
 function dropPodShow.Timer(pod: TPod, lit: number, slit: Color3?)
 	pod.LightsGoal = lit
@@ -367,7 +370,7 @@ local function stepFall(pod: TPod, clock: number, left: number)
 
 	local share = left / Tune.FALL_SHOWN
 	local way = pod.Way
-	local at = pod.At.Position + way * Tune.FALL_LENGTH * share
+	local at = dropPodShow.FallAt(pod.At, pod.LandAt, clock)
 	-- Leaned down its path, coming upright over the last of it as it brakes.
 	local upright = 1 - ease(share / Tune.UPRIGHT_FROM)
 	local lean = pod.Lean:Lerp(CFrame.identity, upright)

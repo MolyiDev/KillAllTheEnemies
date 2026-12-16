@@ -5,11 +5,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local LoadoutService = require(script.Parent.LoadoutService)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -64,16 +68,19 @@ DatabaseService.OnProfileChanged:Connect(send)
 ClientNetworkDailyRewards.Claim.On(function(player: Player)
 	local today = DailyRewardsCore.Today(os.time())
 	local claimedDay, gems, gunId = 0, 0, 0
-	local hasClaimed = DatabaseService.Update(player, function(profile)
-		local day, isClaimable = DailyRewardsCore.Current(profile.Daily, today)
-		if not isClaimable then return false end
-		local paid = prizes.Grant(profile, { DailyRewardsCore.REWARDS[day] })
-		gems = paid.Gems
-		gunId = paid.GunIds[1] or 0
-		profile.Daily = { Day = day, LastDay = today }
-		claimedDay = day
-		return true
-	end)
+	local isOn = SwitchesCore.IsSystemOn(ESystems.DailyRewards)
+	local hasClaimed = isOn
+		and DatabaseService.Update(player, function(profile)
+			local day, isClaimable = DailyRewardsCore.Current(profile.Daily, today)
+			if not isClaimable then return false end
+			local paid = prizes.Grant(profile, { DailyRewardsCore.REWARDS[day] })
+			AnalyticsEventsService.SetSource(profile, EEconomySources.DailyReward)
+			gems = paid.Gems
+			gunId = paid.GunIds[1] or 0
+			profile.Daily = { Day = day, LastDay = today }
+			claimedDay = day
+			return true
+		end)
 
 	-- The write sent the new State (OnProfileChanged); a refused one sends the State as it stands, so the screen
 	-- waiting on an answer is put right.

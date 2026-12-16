@@ -1,0 +1,22 @@
+import "../Types/Vec.blink"
+
+-- The run's weapon pads (Game/Server/Services/WeaponPadService), each player told their own.
+
+-- To one player: the weapon their pad offers them now (gun data Id, 0 for none: no pad is drawn), the points it may
+-- stand at (their client keeps it at the nearest) and the weapons it will show, fetched ahead (gun data Ids: the one on
+-- it now or once it is placed, the next it climbs to, the next if this one is bought). Sent as the points are found,
+-- as the weapon climbs or is bought, and to a player who comes in.
+event Offer {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type[0..16], u8[0..3])
+}
+
+-- To one player: the weapon they bought for this run is theirs, just handed over. (gun data Id)
+event Bought {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

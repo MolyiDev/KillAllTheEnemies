@@ -14,6 +14,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local CharacterService = require(script.Parent.Parent.Parent.CharacterService)
 local EconomyService = require(script.Parent.Parent.Parent.EconomyService)
 local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
+local FeatsService = require(script.Parent.Parent.Parent.FeatsService)
 local NavService = require(script.Parent.Parent.Parent.NavService)
 local RoundService = require(script.Parent.Parent.Parent.RoundService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -26,10 +27,14 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local crusherTune = require(ReplicatedStorage.Shared.Utils.crusherTune)
+local getPlayerFromCharacterEntity =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
 local Shares = require(script.Parent.Parent.Shares)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 
 local ServerNetworkEvents = Network.Server.Events
 
@@ -79,6 +84,7 @@ local Crusher = {}
 Crusher.Name = "Crusher"
 Crusher.Group = "Picked"
 Crusher.FirstRound = Tune.FIRST_ROUND
+Crusher.Events = table.freeze({ EEventsIds.Crusher })
 
 -- How it ended (Events.CrusherEnded).
 local EOutcome = table.freeze({
@@ -411,8 +417,8 @@ local function pay(crusher: TCrusher, count: number)
 
 	local taken = 0
 	for _, player in Players:GetPlayers() do
-		EconomyService.AddGold(player, gold)
-		local paidGems = if gems > 0 then EconomyService.AddGameplayGems(player, gems) else 0
+		EconomyService.AddGold(player, gold, EEconomySources.Event)
+		local paidGems = if gems > 0 then EconomyService.AddGameplayGems(player, gems, EEconomySources.Event) else 0
 		crusher.PaidGold[player] = (crusher.PaidGold[player] or 0) + gold
 		crusher.PaidGems[player] = (crusher.PaidGems[player] or 0) + paidGems
 		taken += 1
@@ -434,6 +440,8 @@ local function crush(crusher: TCrusher, slam: number, now: number)
 		local shooter = crusher.Shooter
 		local inflictor = if shooter and World:contains(shooter) then shooter else nil
 		EnemiesService.KillMultiple(inflictor, reusableCrushed, toughest * Tune.CRUSH_OVERKILL)
+		local shotBy = if inflictor and slam > 0 then getPlayerFromCharacterEntity(inflictor) else nil
+		if shotBy then FeatsService.Reach(shotBy, EFeats.Crushed, count) end
 	end
 	table.clear(reusableCrushed)
 	pancake(crusher)

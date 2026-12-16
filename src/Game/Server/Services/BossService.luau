@@ -22,6 +22,7 @@ local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local NavService = require(script.Parent.NavService)
 local TimeService = require(script.Parent.TimeService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
@@ -38,6 +39,7 @@ local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EBossMoves = require(ReplicatedStorage.Types.Enums.EBossMoves)
 local EExecutionStages = require(ReplicatedStorage.Types.Enums.EExecutionStages)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -199,7 +201,7 @@ local Tune = table.freeze({
 	EXECUTION_CLEAR = 0.05,
 	-- It walks to its spot at this many times its speed when that is a clear line at most EXECUTION_WALK_MAX long,
 	-- turning onto the body at EXECUTION_TURN radians a second, and pounces there otherwise (one that cannot leap
-	-- walks a clear line of any length). A spot not reached
+	-- walks a clear line of any length, and dives under a wall in the way). A spot not reached
 	-- within EXECUTION_SECONDS of setting off is given up: the body bursts as any other.
 	EXECUTION_WALK = 1.6,
 	EXECUTION_WALK_MAX = 34,
@@ -219,10 +221,13 @@ local Tune = table.freeze({
 	-- walks slower to stand there as it may start, or waits on its spot.
 	EXECUTION_BUY_SECONDS = 11,
 	-- With somebody else standing it fights on, and sets off for the body this long before the scene may start: a
-	-- walk of EXECUTION_WALK_MAX at 0.7 of its speed, or all but the last of a pounce's landing. Meanwhile it starts
-	-- no move that would not be over by then; one of no set length (a leap, a run) counts as EXECUTION_MOVE_SECONDS.
+	-- walk of EXECUTION_WALK_MAX at 0.7 of its speed, or all but the last of a pounce's landing (a boss that dives
+	-- there instead: its dive's own length, diveSeconds). Meanwhile it starts no move that would not be over by then;
+	-- one of no set length (a leap, a run) counts as EXECUTION_MOVE_SECONDS.
 	EXECUTION_APPROACH = 3.5,
 	EXECUTION_MOVE_SECONDS = 4,
+	-- A dive to the body's spot: about this long under the floor on top of its sink, warning and rise.
+	EXECUTION_DIVE_UNDER = 1,
 	-- A body whose legs are a walk clip goes to its spot at one pace, never under this share of its own speed: with
 	-- more time in hand than that walk takes it waits where it is first. Slower, the clip crawled; unpaced, the feet
 	-- slid (the T-Rex stepping on the spot for 7 s over a walk of 0.1 studs a second, read back in a playtest).
@@ -303,6 +308,9 @@ type TBurrow = {
 	TargetFeet: vector,
 	LegFrom: vector,
 	LegAt: number,
+	-- A dive to a body it is to finish: up exactly on Spot, facing Face, after nobody.
+	Spot: vector?,
+	Face: number?,
 }
 
 -- A pounce in the air (stepLeap): from where it left to where it lands, over Flight seconds from LeftAt.
@@ -334,10 +342,11 @@ type TBrood = {
 type TPatch = { Center: vector, Radius: number, From: number, Until: number }
 
 -- A player killed while it is up, being finished (TEnemyExecution): waiting for the move it is in to end (fighting
--- on until SetOffAt while somebody else stands), going to where it stands for the scene, then the scene from
--- StartedAt. A revive asked for before the ending is locked makes it the escape; one asked for after, on a kill, is
--- given once the scene is over. A kill's clip over, the boss is back in its fight while the player's view of it runs
--- out (View): only they are still held.
+-- on until SetOffAt while somebody else stands), going to where it stands for the scene (on its legs, or leaping or
+-- diving there whatever its cooldown when it cannot walk it), then the scene from StartedAt. A revive asked for
+-- before the ending is locked makes it the escape; one asked for after, on a kill, is given once the scene is over. A
+-- kill's clip over, the boss is back in its fight while the player's view of it runs out (View): only they are still
+-- held.
 type TExecution = {
 	Player: Player,
 	Kit: TData.TEnemyExecution,
@@ -372,6 +381,9 @@ type TExecution = {
 	IsLocked: boolean,
 	IsEscape: boolean,
 	ReviveAfter: boolean,
+	-- Killed while the boss was finishing somebody else: it waited its turn down, so its time to buy the escape is
+	-- counted from its death (clockExecution).
+	IsQueued: boolean,
 }
 
 type TStep = { At: number, Run: () -> () }
@@ -427,8 +439,10 @@ type TBoss = {
 	SkitterPace: number,
 	SkitterSide: number,
 	WalkWritten: number,
-	-- The player it is finishing, and everyone it has: once per player per arrival.
+	-- The player it is finishing, the ones killed meanwhile that it finishes next in turn (oldest first), and everyone
+	-- it has: once per player per arrival.
 	Execution: TExecution?,
+	Queue: { TExecution },
 	Executed: { [Player]: boolean },
 }
 
@@ -1207,8 +1221,17 @@ local function beginCharge(
 end
 
 -- Down through the floor where it stands, its circle shown for its Delay once it comes up, at any tempo: the sink and
--- the run under already give its target seconds to see it coming. Under the floor stepBurrow steers it after them.
-local function startDive(boss: TBoss, index: number, attack: TData.TEnemyAttack, now: number, targetFeet: vector)
+-- the run under already give its target seconds to see it coming. Under the floor stepBurrow steers it after them, or
+-- to `spot` (a body's scene, faced at `face`) after nobody.
+local function startDive(
+	boss: TBoss,
+	index: number,
+	attack: TData.TEnemyAttack,
+	now: number,
+	targetFeet: vector,
+	spot: vector?,
+	face: number?
+)
 	setBusy(boss, index, math.huge)
 	schedule(boss, now + boss.Kit.DiveUnder, function()
 		local entity = boss.Entity
@@ -1219,7 +1242,10 @@ local function startDive(boss: TBoss, index: number, attack: TData.TEnemyAttack,
 		EnemiesSpatialHash:Remove(entity)
 
 		-- Off the way it went down, curving onto whoever is nearest now.
-		local feet, characterEntity = nearestTarget(from)
+		local feet, characterEntity = nil, nil
+		if not spot then
+			feet, characterEntity = nearestTarget(from)
+		end
 		local yaw = EnemyWorld:get(entity, Components.Yaw) or 0
 		local clock = TimeCore.EnemyClock
 		boss.Burrow = {
@@ -1230,9 +1256,11 @@ local function startDive(boss: TBoss, index: number, attack: TData.TEnemyAttack,
 			Head = from,
 			Heading = yaw,
 			Target = characterEntity,
-			TargetFeet = feet or targetFeet,
+			TargetFeet = spot or feet or targetFeet,
 			LegFrom = from,
 			LegAt = clock,
+			Spot = spot,
+			Face = face,
 		}
 	end)
 end
@@ -1274,7 +1302,7 @@ local function surface(boss: TBoss, burrow: TBurrow, now: number, isCaught: bool
 	local head, target = burrow.Head, burrow.TargetFeet
 	boss.Burrow = nil
 
-	local spot = if isCaught then diveAim(burrow) else head
+	local spot = if isCaught then burrow.Spot or diveAim(burrow) else head
 	local fromY = if isCaught then spot.y + 0.75 else head.y
 	local landing = vector.create(spot.x, fromY, spot.z)
 	local nav = ArenaCore.Nav
@@ -1297,7 +1325,7 @@ local function surface(boss: TBoss, burrow: TBurrow, now: number, isCaught: bool
 		if not EnemyWorld:contains(entity) then return end
 		local toward = nearestTarget(landing)
 		local direction = if toward then flatDirection(landing, toward) else nil
-		local yaw = if direction then yawOf(direction) else burrow.Heading
+		local yaw = burrow.Face or if direction then yawOf(direction) else burrow.Heading
 		EnemyWorld:remove(entity, Tags.Submerged)
 		local halfExtents = EnemyWorld:get(entity, Components.HalfExtents) :: vector
 		EnemiesSpatialHash:AddAABB(entity, landing, halfExtents)
@@ -1314,12 +1342,14 @@ end
 
 -- A frame of the tunnel: turned toward its target as far as its turn allows, then on along its heading.
 local function stepBurrow(boss: TBoss, burrow: TBurrow, now: number, dt: number)
-	-- Whom it went down for while they stand, then whoever is nearest its head.
-	local feet = feetOf(burrow.Target)
-	if not feet then
-		feet, burrow.Target = nearestTarget(burrow.Head)
+	-- Whom it went down for while they stand, then whoever is nearest its head; a spot stays where it is.
+	if not burrow.Spot then
+		local feet = feetOf(burrow.Target)
+		if not feet then
+			feet, burrow.Target = nearestTarget(burrow.Head)
+		end
+		if feet then burrow.TargetFeet = feet end
 	end
-	if feet then burrow.TargetFeet = feet end
 
 	local head, target = burrow.Head, burrow.TargetFeet
 	local toTarget = vector.create(target.x - head.x, 0, target.z - head.z)
@@ -1357,6 +1387,13 @@ local function summonScale(boss: TBoss): number
 	if scale then return scale end
 	local health = EnemyWorld:get(boss.Entity, Components.MaxHealth) or boss.Data.BaseMaxHealth
 	return health / boss.Data.BaseMaxHealth
+end
+
+-- The type a boss's move brings (its guards, its sacs, their young): nil for none or one switched off, which the move
+-- then does without: a roar with no guard puts up no shield, and a brood with no sac comes straight back down.
+local function minionOf(dataId: number?): TData.TEnemy?
+	local enemyData = if dataId then ENEMIES[dataId] else nil
+	return if enemyData and SwitchesCore.IsEnemyOn(enemyData) then enemyData else nil
 end
 
 local function guardSpot(center: vector, yaw: number, i: number, count: number): vector?
@@ -1421,8 +1458,7 @@ local function startSummon(
 	schedule(boss, now + attack.Delay, function()
 		local entity = boss.Entity
 		if not EnemyWorld:contains(entity) then return end
-		local summons = attack.Summons
-		local guardData = if summons then ENEMIES[summons] else nil
+		local guardData = minionOf(attack.Summons)
 		if not guardData then return end
 
 		local damage = EnemyWorld:get(entity, Components.Damage) or boss.Data.BaseDamage
@@ -1651,7 +1687,7 @@ local function startBrood(
 		brood.IsLaid = true
 		brood.EndsAt = TimeCore.EnemyClock + (attack.ShieldSeconds or 16)
 		if attack.Web then brood.NextWebAt = TimeCore.EnemyClock + attack.Web.First end
-		local sacData = if attack.Summons then ENEMIES[attack.Summons] else nil
+		local sacData = minionOf(attack.Summons)
 		if not sacData then return end
 
 		local healthScale = summonScale(boss)
@@ -1679,7 +1715,7 @@ end
 -- clients show as the pop's burst spilling them). Returns them.
 local function spawnYoung(boss: TBoss, attack: TData.TEnemyAttack, at: vector, isPopped: boolean): { any }
 	local hatched = {}
-	local young = if attack.HatchType then ENEMIES[attack.HatchType] else nil
+	local young = minionOf(attack.HatchType)
 	if not young then return hatched end
 
 	fireMove(boss, EBossMoves.Hatch, 0, at, at, if isPopped then 1 else 0)
@@ -2143,11 +2179,17 @@ local function endPace(boss: TBoss, execution: TExecution)
 	fireMove(boss, EBossMoves.Pace, 0, position, position, if boss.SlowUntil > 0 then Tune.SLOW_PACE else 1)
 end
 
--- The scene over, played out or not (`isAborted`: every client bursts the body where it is): the boss is let go,
--- and so is its hold on the player's revives. One asked for that the scene did not answer is given now.
+-- The scene over, played out or not (`isAborted`: every client bursts the body where it is), or a body still waiting
+-- its turn let go: the boss is let go, and so is its hold on the player's revives. One asked for that the scene did
+-- not answer is given now. The next body waiting is the boss's to go for.
 local function endExecution(boss: TBoss, execution: TExecution, isAborted: boolean)
-	if boss.Execution ~= execution then return end
-	boss.Execution = nil
+	if boss.Execution == execution then
+		boss.Execution = nil
+	else
+		local index = table.find(boss.Queue, execution)
+		if not index then return end
+		table.remove(boss.Queue, index)
+	end
 	local player = execution.Player
 	if isAborted then
 		sendExecution(boss, execution, EExecutionStages.Abort, execution.Stand, 0)
@@ -2170,12 +2212,18 @@ local function endExecution(boss: TBoss, execution: TExecution, isAborted: boole
 	local isOwed = execution.ReviveAfter or (execution.IsEscape and not execution.IsLocked)
 	CharacterService.Unclaim(player, isEscaped or isOwed)
 	if isOwed and player.Parent then task.spawn(CharacterService.Revive, player) end
+	if not boss.Execution and EnemyWorld:contains(boss.Entity) then boss.Execution = table.remove(boss.Queue, 1) end
 end
 
 -- A revive of the player it is finishing: before the ending is locked it makes it the escape; after, on a kill, it
 -- waits for the scene to end, and is given at once when only the player's view of it is still running.
 local function reviveExecuted(boss: TBoss, execution: TExecution)
-	if boss.Execution ~= execution then return end
+	-- Still waiting its turn: up from where it crawled to, as a revive of a body nobody has.
+	if boss.Execution ~= execution then
+		execution.ReviveAfter = true
+		endExecution(boss, execution, true)
+		return
+	end
 	if not execution.IsLocked then
 		execution.IsEscape = true
 	elseif not execution.IsEscape then
@@ -2309,14 +2357,55 @@ local function startSnare(boss: TBoss, execution: TExecution, snare: TData.TEnem
 	end)
 end
 
+-- How it gets to a body it cannot walk to (a leap, else a dive): its index and attack, whatever their cooldowns.
+local function travelOf(boss: TBoss): (number?, TData.TEnemyAttack?)
+	local diveIndex, dive = nil, nil
+	for index, attack in boss.Data.Attacks do
+		if attack.Kind == "Pounce" then return index, attack end
+		if attack.Kind == "Dive" and not dive then
+			diveIndex, dive = index, attack
+		end
+	end
+
+	return diveIndex, dive
+end
+
+-- Under the floor from `position` to `spot` whatever its cooldown, up there facing `face`: a body's scene it cannot
+-- walk to.
+local function diveToBody(
+	boss: TBoss,
+	index: number,
+	attack: TData.TEnemyAttack,
+	now: number,
+	position: vector,
+	spot: vector,
+	face: number
+)
+	local toward = flatDirection(position, spot)
+	local yaw = if toward then yawOf(toward) else face
+	boss.StrandedSince = nil
+	EnemyWorld:set(boss.Entity, Components.Yaw, yaw)
+	fireMove(boss, EBossMoves.Attack, index, position, position, yaw)
+	startDive(boss, index, attack, now, spot, spot, face)
+end
+
+-- About how long a dive to a body takes, from its sink to its feet found again.
+local function diveSeconds(boss: TBoss, attack: TData.TEnemyAttack): number
+	local kit = boss.Kit
+	return kit.DiveUnder + Tune.EXECUTION_DIVE_UNDER + attack.Delay + kit.DiveRiseLength + kit.ReassembleLength
+end
+
 -- Free of the move the kill found it in: its time over the body is counted from here. A boss that brings the body
 -- to it has the whole wait for that, so it plans its throw now; false when it has nowhere to throw from.
 local function clockExecution(boss: TBoss, execution: TExecution, now: number): boolean
 	local kit = execution.Kit
-	execution.StartAt = now + math.max(Tune.EXECUTION_BUY_SECONDS - (kit.Trigger - kit.Lock), 0)
+	local from = if execution.IsQueued then execution.ClaimedAt else now
+	execution.StartAt = math.max(from + math.max(Tune.EXECUTION_BUY_SECONDS - (kit.Trigger - kit.Lock), 0), now)
 	local snare = kit.Snare
 	if not snare then
-		execution.SetOffAt = execution.StartAt - Tune.EXECUTION_APPROACH
+		local _, travel = travelOf(boss)
+		local approach = if travel and travel.Kind == "Dive" then diveSeconds(boss, travel) else 0
+		execution.SetOffAt = execution.StartAt - math.max(Tune.EXECUTION_APPROACH, approach)
 		return true
 	end
 	execution.SetOffAt = now
@@ -2396,14 +2485,20 @@ local function stepExecution(
 		execution.HasPounced = true
 		local isClear = traceBody(boss.Kit, position, direction, distance) >= distance - 1
 		if not isClear or distance > Tune.EXECUTION_WALK_MAX then
-			for index, attack in boss.Data.Attacks do
-				if attack.Kind ~= "Pounce" then continue end
+			-- Leapt there whatever its cooldown, or dived under a wall in the way (a clear line it walks however
+			-- long: the T-Rex stands 40 studs and more off after his intro).
+			local index, attack = travelOf(boss)
+			local isLeap = attack ~= nil and attack.Kind == "Pounce"
+			if index and attack and (isLeap or not isClear) then
 				execution.Phase = "Wait"
-				launchPounce(boss, index, attack, now, position, stand, share, 0)
+				if isLeap then
+					launchPounce(boss, index, attack, now, position, stand, share, 0)
+				else
+					diveToBody(boss, index, attack, now, position, stand, execution.Yaw)
+				end
 				return
 			end
-			-- Nothing to leap with: a clear line is walked however long (the T-Rex stands 40 studs and more off
-			-- after its intro, and gave up every body past EXECUTION_WALK_MAX), and with no way on foot the body
+			-- Nothing to leap or dive with: a clear line is walked however long, and with no way on foot the body
 			-- is left.
 			if not isClear then
 				endExecution(boss, execution, true)
@@ -2454,14 +2549,17 @@ local function stepExecution(
 end
 
 -- The boss that finishes `player`, killed at `body` by enemy `source`'s blow: `source` itself when it is a boss free
--- to, else the nearest that is (the crowd's kill, a guard's or its young's is its meal too).
+-- to, else the nearest that is (the crowd's kill, a guard's or its young's is its meal too). Busy finishing somebody
+-- else is free to: the body waits its turn.
 local function executioner(player: Player, source: any, body: vector): TBoss?
+	if not SwitchesCore.IsSystemOn(ESystems.Executions) then return nil end
 	local best, bestDistance = nil, math.huge
 	for entity, boss in bosses do
 		-- No scene, or this player has had theirs this arrival.
 		if not boss.Kit.Execution or boss.Executed[player] then continue end
-		-- Finishing somebody else, up its line, under the floor or behind its shield.
-		if boss.Execution or boss.Brood or boss.Burrow or EnemyWorld:has(entity, Tags.Shielded) then continue end
+		-- Up its line, under the floor (but on its way to a body) or behind its shield. One finishing somebody else
+		-- takes it in turn.
+		if boss.Brood or (boss.Burrow and not boss.Execution) or EnemyWorld:has(entity, Tags.Shielded) then continue end
 		if entity == source then return boss end
 		local position = EnemyWorld:get(entity, Components.Position)
 		local distance = if position then vector.magnitude(position - body) else math.huge
@@ -3006,6 +3104,7 @@ local function adopt(entity: any, data: TData.TEnemy, position: vector): TBoss?
 		SkitterSide = if math.random() < 0.5 then 1 else -1,
 		WalkWritten = 0,
 		Execution = nil,
+		Queue = {},
 		Executed = {},
 	}
 	bosses[entity] = boss
@@ -3099,9 +3198,9 @@ EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 end)
 
 -- A player an enemy's blow killed while a boss is up is that boss's to finish, its own kill or not, once per player
--- per arrival: when it has the scene (TEnemyExecution), is not finishing somebody else, behind its shield, up its
--- line or under the floor, and there is floor for it to stand on before the body. Told to every client before the
--- health that downs the body, so it is never burst.
+-- per arrival: when it has the scene (TEnemyExecution), is not behind its shield, up its line or under the floor,
+-- and there is floor for it to stand on before the body. Killed while it finishes somebody else, the body crawls and
+-- waits its turn (TBoss.Queue). Told to every client before the health that downs the body, so it is never burst.
 CharacterService.OnCharacterDied:Connect(function(characterEntity: any, player: Player?, source: any)
 	if not player or not source or next(bosses) == nil then return end
 	local rootPart = World:get(characterEntity, Components.HumanoidRootPart)
@@ -3156,8 +3255,13 @@ CharacterService.OnCharacterDied:Connect(function(characterEntity: any, player: 
 		IsLocked = false,
 		IsEscape = false,
 		ReviveAfter = false,
+		IsQueued = boss.Execution ~= nil,
 	}
-	boss.Execution = execution
+	if boss.Execution then
+		table.insert(boss.Queue, execution)
+	else
+		boss.Execution = execution
+	end
 	CharacterService.Claim(player, function()
 		reviveExecuted(boss, execution)
 	end)
@@ -3171,6 +3275,10 @@ end)
 EnemiesService.OnEnemyRemoving:Connect(function(entity)
 	local boss = bosses[entity]
 	if not boss then return end
+	-- The waiting first, so none is made its next as the one it has goes.
+	while boss.Queue[1] do
+		endExecution(boss, boss.Queue[1], true)
+	end
 	if boss.Execution then endExecution(boss, boss.Execution, true) end
 	bosses[entity] = nil
 	local guards = boss.Guards
@@ -3263,6 +3371,11 @@ end)
 -- The player it was finishing left: the scene is off.
 BossService.OnPlayerDisconnected = function(player: Player)
 	for _, boss in bosses do
+		for _, waiting in boss.Queue do
+			if waiting.Player ~= player then continue end
+			endExecution(boss, waiting, true)
+			break
+		end
 		local execution = boss.Execution
 		if execution and execution.Player == player then endExecution(boss, execution, true) end
 		boss.Executed[player] = nil

@@ -329,6 +329,15 @@ local Tomb = {
 	Diving = {} :: { [number]: AnimationTrack },
 	-- The Banner Bearers' standards (Client/Utils/bannerShow): here, not a local of its own, for the 200 locals.
 	Banners = require(script.Parent.Parent.Utils.bannerShow),
+	-- The crowd's footsteps (Client/Utils/hordeFeet): here for the 200 locals too.
+	Feet = require(script.Parent.Parent.Utils.hordeFeet),
+	-- What its climbs out of the floor sound like (Client/Utils/riseCues).
+	RiseCues = require(script.Parent.Parent.Utils.riseCues),
+	-- The one sound each body is making in its attack, dropped as it dies (Tomb.Say).
+	BodyCues = require(script.Parent.Parent.Utils.bodyCues),
+	Cues = require(script.Parent.Parent.Utils.bodyCues).New(),
+	-- Read from here, as a closure below reading TelegraphController itself put the file past its 200 locals.
+	SetBlow = TelegraphController.SetBlow,
 	Wrapping = {} :: { [AnimationTrack]: number },
 	-- Each rig's bones by name (mummyMoves' BoneOf), weak so a destroyed rig's go with it.
 	Bones = setmetatable({}, { __mode = "k" }) :: { [Model]: { [string]: Bone } },
@@ -1306,6 +1315,9 @@ local function forgetId(instanceId: number)
 	Tomb.Climbing[instanceId] = nil
 	Tomb.BurrowingFrom[instanceId] = nil
 	Tomb.Diving[instanceId] = nil
+	Tomb.Feet.Remove(instanceId)
+	Tomb.RiseCues.Stop(instanceId)
+	Tomb.BodyCues.Stop(Tomb.Cues, instanceId)
 	mummyMoves.Forget(instanceId)
 	stiffYaws[instanceId] = nil
 	walkPaces[instanceId] = nil
@@ -1685,6 +1697,7 @@ local function addEnemy(instanceId: number, dataId: number, position: Vector3, i
 	-- rebuilds its whole cluster (performance/06, 17).
 	if isArriving and not enemyData.IsBoss and enemyData.RiseSeconds then
 		Tomb.RisingFrom[instanceId] = TimeCore.EnemyClock
+		Tomb.RiseCues.Start(instanceId, enemyData.AnimationSet, position, TimeCore.EnemyClock)
 	end
 
 	viewSpheresById[enemyData.Id] = EnemiesCore.ViewSphere(enemyData)
@@ -1705,6 +1718,7 @@ local function addEnemy(instanceId: number, dataId: number, position: Vector3, i
 	})
 	if enemyData.AimPieces then EnemyWorld:set(entity, Components.AimPieces, enemyData.AimPieces) end
 	Tomb.Banners.Add(instanceId, enemyData, form)
+	Tomb.Feet.Add(instanceId, enemyData)
 
 	rigQueueTail += 1
 	rigQueue[rigQueueTail] = instanceId
@@ -1963,6 +1977,19 @@ end
 function Tomb.ModelOf(instanceId: number): Model?
 	local entity = EnemyWorldRef:Search(instanceId)
 	return if entity then EnemyWorld:get(entity, Components.Model) :: any else nil
+end
+
+-- Where body `instanceId` is in its Walk clip (0 to 1), nil while it plays none (hordeFeet).
+function Tomb.StrideOf(instanceId: number): number?
+	-- A flier's Walk clip runs on under its dive.
+	if not isWalking[instanceId] or mummyMoves.IsDiving(instanceId) then return nil end
+	local model = Tomb.ModelOf(instanceId) :: TData.TEnemyModel?
+	local enemyData = enemyDataOf(instanceId)
+	local clips = if enemyData then clipsById[enemyData.Id] else nil
+	if not model or not clips or not clips.Walk then return nil end
+	local track = getTrack(model, clips.Walk, WALK_PRIORITY, true)
+
+	return if track.Length > 0 then track.TimePosition / track.Length else nil
 end
 
 -- A body let go while its Spawn clip still settles into its Idle (the server starts its walk or a blow over that
@@ -2464,6 +2491,20 @@ function Tomb.Step(dt: number)
 	local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
 	mummyFx.Step(enemyDt, TimeCore.TimeScale * TimeCore.EnemyTimeScale)
 	mummyMoves.Step(enemyDt)
+	debug.profilebegin("Enemies.sounds")
+	Tomb.RiseCues.Step(dt, enemyDt)
+	Tomb.BodyCues.Step(Tomb.Cues, dt, enemyDt)
+	Tomb.Feet.Step(dt, enemyDt, positions, moving, Tomb.StrideOf)
+	debug.profileend()
+end
+
+-- Body `instanceId` makes its type's sound `name` (TEnemySounds.Group) from `at`, in place of the one it is making.
+function Tomb.Say(instanceId: number, name: string, at: Vector3)
+	local enemyData = enemyDataOf(instanceId)
+	local sounds = if enemyData then enemyData.Sounds else nil
+	if not sounds then return end
+	local _, sound = SoundsCore.PlayWorldNamed(sounds.Group, name, at)
+	if sound then Tomb.BodyCues.Start(Tomb.Cues, instanceId, sound) end
 end
 
 -- What mummyMoves reads off a body and plays on it.
@@ -2497,17 +2538,30 @@ mummyMoves.Bind({
 	StopClip = function(instanceId: number, name: string)
 		EnemiesController.StopClip(instanceId, name, Tune.ATTACK_FADE)
 	end,
+	Say = Tomb.Say,
 })
 
 -- A body's warning shown: what a mummy throws, dives or runs down onto it.
 TelegraphController.OnShown:Connect(
-	function(casterId: number, kind: number, center: Vector3, yaw: number, size: number, _: number, seconds: number)
+	function(
+		casterId: number,
+		kind: number,
+		center: Vector3,
+		yaw: number,
+		size: number,
+		_: number,
+		seconds: number,
+		warningId: number
+	)
 		local entity = EnemyWorldRef:Search(casterId)
 		local enemyData = if entity then EnemyWorld:get(entity, Components.Data) else nil
 		-- A boss's moves are BossController's.
-		if not enemyData or enemyData.IsBoss or not isShown[casterId] then return end
+		if not enemyData or enemyData.IsBoss then return end
 		local attack = mummyMoves.AttackOf(enemyData, kind, size)
-		if attack then mummyMoves.Shown(casterId, enemyData, attack, kind, center, yaw, size, seconds) end
+		if attack and attack.BlowSound then Tomb.SetBlow(warningId, attack.BlowSound) end
+		if attack and isShown[casterId] then
+			mummyMoves.Shown(casterId, enemyData, attack, kind, center, yaw, size, seconds)
+		end
 	end
 )
 
@@ -2520,12 +2574,17 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 	if enemyData and attack then mummyMoves.AttackStarted(instanceId, enemyData, attack) end
 
 	-- On the wind-up, not the blow, while it can still be answered.
-	local sounds = if enemyData then enemyData.Sounds else nil
 	local at = positions[instanceId]
-	local now = os.clock()
-	if sounds and sounds.Attack and at and now >= nextAttackSnarl then
-		nextAttackSnarl = now + Tune.ATTACK_SNARL_GAP
-		SoundsCore.PlayWorldNamed(sounds.Group, sounds.Attack, at)
+	if enemyData and attack and at then
+		local sounds = enemyData.Sounds
+		local cue = attack.Sound or (if sounds then sounds.Attack else nil)
+		-- A crowd's swings and leaps are thinned out; a bigger blow (a fuse, a charge, a flier's dive) never waits.
+		local isSmall = attack.Kind == "Melee" or (attack.Kind == "Pounce" and not enemyData.Flight)
+		local now = os.clock()
+		if cue and (now >= nextAttackSnarl or not isSmall) then
+			nextAttackSnarl = now + Tune.ATTACK_SNARL_GAP
+			Tomb.Say(instanceId, cue, at)
+		end
 	end
 
 	-- A melee swing pressed up against a dome ripples its outer wall as the punch lands.

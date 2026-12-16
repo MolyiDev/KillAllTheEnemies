@@ -34,11 +34,13 @@ local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
+local playerPresence = require(ReplicatedStorage.GlobalShared.Utils.playerPresence)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -105,6 +107,10 @@ local heldUntil: { [Player]: number } = {}
 -- The downed players whose body somebody has taken for a scene (a boss's execution), by what a revive of them does
 -- meanwhile instead of reviving.
 local claims: { [Player]: () -> () } = {}
+-- A run has begun on this server: who joins now joins a fight.
+local hasRunBegun = false
+-- Late joiners still behind a pre-roll ad, with no body until it is over.
+local arriving: { [Player]: true } = {}
 
 -- A character's max health with no HEALTH level bought: the base and what the equipment it wears adds.
 local function baseMaxHealth(player: Player?): number
@@ -135,6 +141,12 @@ end
 -- Alive and in the fight: not down, and not a revived body still being built.
 function CharacterService.IsStanding(player: Player): boolean
 	return heldUntil[player] == nil and CharacterService.IsAlive(player)
+end
+
+-- Whether a revive of `player` would do anything: down, and not already on the way back up (a body still loading is
+-- not alive yet) or behind a pre-roll ad.
+function CharacterService.CanRevive(player: Player): boolean
+	return not (heldUntil[player] or arriving[player] or CharacterService.IsAlive(player))
 end
 
 -- Where a body that fell at `fell` stands up: on the floor under it, facing the way it faced.
@@ -211,7 +223,7 @@ end
 -- Brings `player` back if down: the new body stands where the old one fell, held still and unhurt while the clients
 -- build it. One whose body was never seen to fall (never spawned) spawns as at the start. Yields.
 function CharacterService.Revive(player: Player)
-	if heldUntil[player] or CharacterService.IsAlive(player) then return end
+	if not CharacterService.CanRevive(player) then return end
 	local claimed = claims[player]
 	if claimed then
 		claimed()
@@ -253,6 +265,7 @@ function CharacterService.RespawnAll()
 	table.clear(fellAt)
 	table.clear(heldUntil)
 	table.clear(claims)
+	table.clear(arriving)
 	for _, player in Players:GetPlayers() do
 		task.spawn(CharacterService.Spawn, player)
 	end
@@ -295,11 +308,13 @@ function CharacterService.SendAll(player: Player)
 	end
 end
 
--- Toggles the `god` command's immunity to every blow. Returns whether it is now on.
-function CharacterService.ToggleGod(player: Player): boolean
-	local isGod = not godPlayers[player]
+-- The `god` command's immunity to every blow, on or off.
+function CharacterService.SetGod(player: Player, isGod: boolean)
 	godPlayers[player] = if isGod then true else nil
-	return isGod
+end
+
+function CharacterService.IsGod(player: Player): boolean
+	return godPlayers[player] == true
 end
 
 -- Health just reached 0: the body is frozen where it fell and passed through (every client hides it under its pile of
@@ -355,8 +370,10 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 			amount = guard(characterEntity, player, amount, source)
 			if amount <= 0 then return end
 		end
-		-- The cards' and the relics' armour share one cap; the equipment's is on top.
-		local armor = upgradeStats.Get(player, EUpgradesIds.Armor) + relicsHeld.Stat(player, "Armor")
+		-- The cards', the relics' and the console's armour share one cap; the equipment's is on top.
+		local armor = upgradeStats.Get(player, EUpgradesIds.Armor)
+			+ relicsHeld.Stat(player, "Armor")
+			+ passives.Console(player, "Armor")
 		amount *= 1 - math.min(armor, UpgradesCore.MAX_ARMOR)
 		amount *= 1 - EquipmentService.StatOf(player, "Armor")
 	end
@@ -449,6 +466,7 @@ end
 
 -- A new run: everyone's bought HEALTH levels are gone, and a body still standing is back to the base maximum.
 function CharacterService.ResetRun()
+	hasRunBegun = true
 	for player in healthLevels do
 		ServerNetworkCharacters.HealthLevel.FireAll(player, 0)
 	end
@@ -472,9 +490,23 @@ function CharacterService.ResetRun()
 	end
 end
 
+-- Before the run the body loads behind whatever covers the join, and the run waits for the player (MatchService). Into
+-- a run it waits for them instead: a body nobody is watching would be killed behind their ad.
 -- Players.CharacterAutoLoads is false in game.project.json, so it holds before the first player arrives.
 CharacterService.OnPlayerConnected = function(player: Player)
-	task.spawn(CharacterService.Spawn, player)
+	if not hasRunBegun or playerPresence.IsHere(player) then
+		task.spawn(CharacterService.Spawn, player)
+		return
+	end
+
+	arriving[player] = true
+	task.spawn(function()
+		playerPresence.WaitAsync(player)
+		-- They left, or a run started over gave them a body.
+		if not arriving[player] then return end
+		arriving[player] = nil
+		CharacterService.Spawn(player)
+	end)
 end :: TPlayerEvents.OnPlayerConnected
 
 -- A profile that opens after its body spawned (a late joiner) brings its equipment's health now: the max rises and the
@@ -501,6 +533,7 @@ CharacterService.OnDataLoaded = function(player: Player)
 end :: TPlayerEvents.OnDataLoaded
 
 CharacterService.OnPlayerDisconnected = function(player: Player)
+	arriving[player] = nil
 	healthLevels[player] = nil
 	godPlayers[player] = nil
 	fellAt[player] = nil
@@ -588,7 +621,7 @@ ClientNetworkCharacters.UpgradeHealth.On(function(player: Player)
 	if not current or not max or current <= 0 then return end
 	local level = (healthLevels[player] or 0) + 1
 	local price = healthUpgrades.PRICES[level]
-	if not price or not EconomyService.TrySpendGold(player, price) then return end
+	if not price or not EconomyService.TrySpendGold(player, price, EEconomySources.Health) then return end
 
 	healthLevels[player] = level
 	max += healthUpgrades.GAIN

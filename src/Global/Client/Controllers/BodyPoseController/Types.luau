@@ -1,5 +1,6 @@
 -- One R6 body as the pose drives it: its joints, their rest C0s, and the pose's running state.
 local Glide = require(script.Parent.Glide)
+local Stampede = require(script.Parent.Stampede)
 local gunGrips = require(script.Parent.Parent.Parent.Utils.gunGrips)
 
 -- A hold's third-person stance (Tune.HOLDS).
@@ -145,10 +146,20 @@ export type TRig = {
 	SeatFrame: CFrame,
 	SeatPose: TSeatPose?,
 	-- Its glide (BodyPoseController.Glide: a Lich's, a Gargoyle's on wings), made the first time one is asked for (again
-	-- for the other kind), and whether it holds a Tool this frame (looked at only while it glides: an empty-handed
-	-- glider's arms hang).
+	-- for the other kind), and whether it holds a Tool this frame (empty hands' arms are the glide's or the
+	-- stampede's).
 	Glide: Glide.TGlide?,
 	HasTool: boolean,
+	-- Its stampede (BodyPoseController.Stampede), made the first time one is asked for; where its torso's twist, drop and
+	-- chest put it off the lean, and the legs' turn, as Motion.Pose last wrote them (the stampede is laid under both);
+	-- what is left of the clip's own torso; how the stampede turned the torso this frame, and the torso's frame with it,
+	-- for the hold (nil: the part's own).
+	Stampede: Stampede.TStampede?,
+	ChestFrame: CFrame,
+	LegTurn: number,
+	ClipTorso: CFrame,
+	StampedeTurn: CFrame,
+	TorsoNow: CFrame?,
 	-- Pancaked (BodyPoseController.Flatten: the Crusher's plate): how flat it lies, 0 to 1, and until when (os.clock)
 	-- it is held flat before it pops back up.
 	Flat: number,

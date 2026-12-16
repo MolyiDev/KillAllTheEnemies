@@ -1,8 +1,8 @@
 --!nonstrict
 -- A health bar over something in the world, in a BillboardGui at the HUD's scale (HealthBar): the player's own over his
--- head, and the same bar over a thing the squad keeps alive (the Gem Drill: DrillPanel.Overhead). No number on it: GDD
--- 9 and 16 forbid numeric HP over heads. In first person the head is the camera, so his hides and Hotbar shows the bar
--- instead.
+-- head, a squadmate's over theirs (Teammates), and the same bar over a thing the squad keeps alive (the Gem Drill:
+-- DrillPanel.Overhead). No number on it: GDD 9 and 16 forbid numeric HP over heads. In first person the head is the
+-- camera, so his hides and Hotbar shows the bar instead.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)

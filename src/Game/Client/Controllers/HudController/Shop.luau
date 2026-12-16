@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
@@ -71,7 +72,7 @@ local function chargeNow(state: Types.THudState, actions: Types.TActions, top: n
 	local isOffered = vide.derive(function(): boolean
 		local phase = state.Phase()
 		if phase ~= "Preparing" and phase ~= "Fighting" then return false end
-		if state.Round() < BUY_FROM_ROUND then return false end
+		if state.Round() < BUY_FROM_ROUND or not Switched.IsProductOn(EProducts.ChargeUltimate) then return false end
 		return not ult.IsReady() and ult.Burning() == 0
 	end)
 	local shown = Hand.Spring(function()

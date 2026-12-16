@@ -16,7 +16,13 @@ local data: TData.TEnemy = {
 	IndexIcon = EIcons.EnemyExploding,
 	IndexSilhouette = EIcons.EnemyExplodingSilhouette,
 	AnimationSet = "MummyUshabti",
-	Sounds = { Group = "Enemies.Zombie", Attack = "Attack", IsBloodless = true },
+	Sounds = {
+		Group = "Enemies.ExplodingStatue",
+		Idle = "Idle",
+		Attack = "Attack",
+		Death = "Death",
+		IsBloodless = true,
+	},
 	Colors = {
 		Skin = Color3.fromRGB(197, 58, 46),
 		Top = Color3.fromRGB(163, 42, 42),

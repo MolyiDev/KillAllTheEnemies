@@ -26,6 +26,8 @@ PodCore.RADIUS = 5.6
 -- steps out fanned toward one front.
 PodCore.ARC_RADIUS = 17
 PodCore.ARC_STEP = math.rad(38)
+-- A pod falls in from behind it, down a path leaning back this far from the floor.
+PodCore.FALL_ELEVATION = math.rad(62)
 
 -- A rest's pod: it falls this far from its player (flat studs), lands this long after the rest opens, and a player
 -- gets in from no further than this from the ramp's foot.
@@ -48,6 +50,13 @@ local function turnOf(index: number, count: number): number
 	local shown = math.min(count, PodCore.SLOTS)
 	local slot = (index - 1) % PodCore.SLOTS + 1
 	return (slot - (shown + 1) / 2) * PodCore.ARC_STEP
+end
+
+-- The way back up a pod's fall (a unit vector) from where it stands at `frame`: over its own back, so it comes in
+-- toward whoever watches its door.
+function PodCore.FallWay(frame: CFrame): Vector3
+	local elevation = PodCore.FALL_ELEVATION
+	return (frame.ZVector * math.cos(elevation) + Vector3.yAxis * math.sin(elevation)).Unit
 end
 
 -- Slot `index` of `count`'s pod on the arrival's arc, in the landing frame `landing` (on the floor, -Z the way the

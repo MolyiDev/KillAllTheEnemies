@@ -19,6 +19,7 @@ local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopController = require(script.Parent.ShopController)
 local Parts = require(script.Parts)
@@ -344,13 +345,14 @@ local function pressLook(lookId: number)
 		stamp(state.PickedAt)
 	end)
 	local look = LOOKS[lookId]
-	if look and not owns(look) then
+	local dress = EquipmentCore.CloneDress(state.Dress())
+	local was = dress.Slots[slot] or 0
+	-- One switched off live may be taken off, never put on.
+	if look and (not owns(look) or (Parts.IsOff(look) and was ~= lookId)) then
 		refuse()
 		return
 	end
 
-	local dress = EquipmentCore.CloneDress(state.Dress())
-	local was = dress.Slots[slot] or 0
 	if not look or was == lookId then
 		if was == 0 then return end
 		EquipmentCore.TakeOff(dress, slot)
@@ -640,6 +642,8 @@ local actions: Types.TEquipmentActions = {
 		end
 		if state.Equipped()[item.Slot] == item.Id then
 			unequip(item.Id, item.Slot)
+		elseif Parts.IsOff(item) then
+			refuse()
 		else
 			ask("Equip", item.Id, item.Slot)
 			ClientNetworkEquipment.Equip.Fire(item.Id)
@@ -846,7 +850,7 @@ local actions: Types.TEquipmentActions = {
 	-- Roblox's dialog for the next slot; the card for sale waits on it, and the slot opens once the server has it.
 	BuyOutfitSlot = function()
 		if state.OutfitSlots() >= EquipmentCore.OUTFITS or state.IsBuyingSlot() then return end
-		if EProducts.OutfitSlot == 0 then
+		if EProducts.OutfitSlot == 0 or not SwitchesCore.IsProductOn(EProducts.OutfitSlot) then
 			refuse()
 			return
 		end

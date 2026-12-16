@@ -8,6 +8,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -125,6 +126,23 @@ end
 -- in the black market's cocoons.
 export type TWay = "Gems" | "Daily" | "Bundle" | "Plus" | "Free" | "Market"
 
+-- Tier `tier`'s guns as the list shows them: one switched off live only to a player who owns it (its slab then says it
+-- is unavailable: IsOff). Reads vide sources.
+function Parts.Listed(state: Types.TWeaponsState, tier: number): { TData.TGun }
+	local levels = state.Levels()
+	local guns = {}
+	for _, gun in LoadoutCore.ByTier[tier] do
+		if levels[gun.Id] or not Parts.IsOff(gun) then table.insert(guns, gun) end
+	end
+
+	return guns
+end
+
+-- Whether `gun` is switched off live: not sold, raised, tried, worn nor held. Reads a vide source.
+function Parts.IsOff(gun: TData.TGun): boolean
+	return not Switched.IsOn("Weapons", gun.Name)
+end
+
 function Parts.WayOf(gun: TData.TGun): TWay
 	if gun.IsDailyPrize then return "Daily" end
 	if gun.IsFreeReward then return "Free" end
@@ -141,7 +159,7 @@ function Parts.HasOffer(state: Types.TWeaponsState, guns: { TData.TGun }): boole
 	for _, gun in guns do
 		local level = levels[gun.Id]
 		-- A starter is always owned; before the first Sync it is only not listed yet.
-		if not level and gun.Price == 0 then continue end
+		if (not level and gun.Price == 0) or Parts.IsOff(gun) then continue end
 		local way = Parts.WayOf(gun)
 		if not level and way == "Plus" and state.IsPlusMember() then return true end
 		-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards', the black market's.

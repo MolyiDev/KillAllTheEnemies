@@ -15,6 +15,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local auraPaint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.auraPaint)
 local lookPaint = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.lookPaint)
@@ -339,6 +340,14 @@ function Parts.Accent(state: Types.TEquipmentState): Color3
 	end
 
 	return if subject then Parts.RARITIES[subject.Rarity].Accent else Palette.Grey
+end
+
+-- Whether `subject` (a piece, or a look: EquipmentCore.TLook) is switched off live: not dropped, sold, put on, counted nor
+-- drawn. What a player owns of it they keep. Reads a vide source.
+function Parts.IsOff(subject: any): boolean
+	if subject.Cosmetic then return not Switched.IsOn("Cosmetics", subject.Cosmetic.Name) end
+	local piece = subject.Piece or subject
+	return not Switched.IsOn("Equipment", piece.Name)
 end
 
 -- The offer only a bundle is the way to `subject` by, or nil: a piece (or a piece's look, EquipmentCore.TLook) no boss

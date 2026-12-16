@@ -2,8 +2,8 @@
 -- by upgrade id in upgradeStats, each read as the passive its card adds to), the equipment they wear, their relics
 -- (relicsHeld), what an ultimate adds while it lasts (AbilityService/Empower) and what the console set. And each
 -- weapon's record with their passives laid on (PassivesCore.Shape), kept by what it was shaped for (the outfit, the
--- relics, the ultimate's passives), so a new one is shaped again. A leaf holding state on purpose: the services that
--- read a passive require it, and it requires none of theirs.
+-- relics, the ultimate's passives), so a new one is shaped again. A leaf holding state on purpose: the
+-- services that read a passive require it, and it requires none of theirs.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Empower = require(ServerScriptService.GlobalServer.Services.AbilityService.Empower)
@@ -54,10 +54,9 @@ function passives.SetTrick(player: Player, name: TData.TPassive, value: number)
 	tricks[player] = if next(own) then own else nil
 end
 
--- `gun` as `player` holds it. Only the equipment, the relics and an ultimate shape it (no card or potion changes a
--- weapon's shape or kind), since every client shapes it too from what each player wears, the relics they hold and the
--- ultimate they are in (the client's Utils/wornEquipment): what is dealt is what is drawn. The console's passives shape
--- it here alone.
+-- `gun` as `player` holds it. Only the equipment, the relics, an ultimate and the console shape it (no card or potion
+-- changes a weapon's shape or kind), since every client shapes it too from those four (its Utils/wornEquipment): what is
+-- dealt is what is drawn.
 function passives.Shape(player: Player, gun: TData.TGun): TData.TGun
 	local outfit = EquipmentService.WornOf(player)
 	local relics = relicsHeld.Sums(player)
@@ -81,7 +80,19 @@ function passives.Shape(player: Player, gun: TData.TGun): TData.TGun
 	return result
 end
 
--- The console's: `value` more of `name` for `player` (0 takes it off), shaping their weapons again.
+-- What the console added to `name` for `player`.
+function passives.Console(player: Player, name: TData.TPassive): number
+	local own = console[player]
+	return if own then own[name] or 0 else 0
+end
+
+-- What the console added to everybody, by player and name: for a client that joins after.
+function passives.EveryConsole(): { [Player]: { [string]: number } }
+	return console
+end
+
+-- The console's: `value` more of `name` for `player` (0 takes it off), shaping their weapons again. Called through
+-- UpgradesService.SetPassive alone, which tells the clients.
 function passives.SetConsole(player: Player, name: TData.TPassive, value: number)
 	local own = console[player] or {}
 	own[name] = if value == 0 then nil else value

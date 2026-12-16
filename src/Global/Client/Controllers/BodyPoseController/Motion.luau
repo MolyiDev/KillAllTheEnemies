@@ -1,6 +1,7 @@
 -- How a body moves under the aim: the lean from the feet (toward its acceleration, and a little toward its speed, on
 -- springs that overshoot once), the hips turned toward the walk (a backpedal past BACKPEDAL_ANGLE), and every
 -- C0 of the torso, hips and head. Plain functions over a rig; init owns the rigs and calls these once a frame.
+local Stampede = require(script.Parent.Stampede)
 local Tune = require(script.Parent.Tune)
 local Types = require(script.Parent.Types)
 
@@ -77,6 +78,14 @@ function Motion.Step(rig: Types.TRig, dt: number)
 	rig.LegYaw += (legTarget - rig.LegYaw) * (1 - math.exp(-Tune.LEG_RATE * dt))
 end
 
+-- How much of the walk's lean from the feet `rig` is drawn with: none seated or gliding, a little stampeding.
+function Motion.Standing(rig: Types.TRig): number
+	local glide, stampede = rig.Glide, rig.Stampede
+	return (1 - rig.Seat)
+		* (if glide then 1 - glide.Share else 1)
+		* (if stampede then 1 - (1 - Tune.STAMPEDE_LEAN) * stampede.Share else 1)
+end
+
 local function stanceSpring(position: number, velocity: number, target: number, dt: number): (number, number)
 	local omega = Tune.STANCE_FREQUENCY
 	velocity += (omega * omega * (target - position) - 2 * Tune.STANCE_DAMPING * omega * velocity) * dt
@@ -135,7 +144,7 @@ function Motion.Pose(rig: Types.TRig)
 	local seat = rig.Seat
 	local glide = rig.Glide
 	local gliding = if glide then glide.Share else 0
-	local standing = (1 - seat) * (1 - gliding)
+	local standing = Motion.Standing(rig)
 	local lean = rig.SeatFrame
 		* (if glide and gliding > 0 then glide.Frame else CFrame.identity)
 		* rig.UnfeetCFrame
@@ -147,8 +156,7 @@ function Motion.Pose(rig: Types.TRig)
 	local rootJoint = rig.RootJoint
 	local base = rig.Bases[rootJoint]
 	-- A swing's drop sinks the torso over the legs, which stand where they stood (an R6 landing).
-	local rootC0 = lean
-		* CFrame.new(0, -(rig.SwingDrop + rig.StanceDrop) * rig.Scale, 0)
+	local chest = CFrame.new(0, -(rig.SwingDrop + rig.StanceDrop) * rig.Scale, 0)
 		* rig.HipCFrame
 		* CFrame.fromAxisAngle(Vector3.yAxis, rig.Twist + rig.SwingTwist)
 		* CFrame.fromAxisAngle(
@@ -156,16 +164,19 @@ function Motion.Pose(rig: Types.TRig)
 			rig.Kick * Tune.KICK_CHEST + rig.RoarChest + rig.SwingChest + rig.StanceChest + seatChest
 		)
 		* rig.UnhipCFrame
-		* base
+	rig.ChestFrame = chest
+	local rootC0 = lean * chest * base
 	setC0(rootJoint, rootC0)
 
 	-- The legs keep the lean but not the twist or kick, and turn about the torso's centre toward the walk; they pivot
 	-- with LEG_SWING of a held tool's swing, as feet turn under a full-body swing. Seated, they stay on the broom.
-	local rest = rootJoint.Transform * rootJoint.C1:Inverse()
+	local clip = if rig.Stampede then rig.ClipTorso else rootJoint.Transform
+	local rest = clip * rootJoint.C1:Inverse()
 	-- Seated, the legs (and the broom: SeatOf was handed this turn) still turn toward the walk, so a turn reads at once.
 	local legTurn = -rig.LegYaw * (1 - gliding)
-		+ rig.SwingTwist * Tune.LEG_SWING * standing
+		+ rig.SwingTwist * Tune.LEG_SWING * (1 - seat) * (1 - gliding)
 		+ (if glide and gliding > 0 then glide.LegTwist else 0)
+	rig.LegTurn = legTurn
 	local hipFrame = (rootC0 * rest):Inverse() * (lean * base * rest) * CFrame.Angles(0, legTurn, 0)
 	for _, hip in rig.Hips do
 		local hipBase = rig.Bases[hip]
@@ -234,6 +245,63 @@ function Motion.Pose(rig: Types.TRig)
 		)
 		* neckBase.Rotation
 	setC0(rig.Neck, neckC0)
+end
+
+-- `rig`'s stampede written over what the clips left on its joints (after the Animator), its arms only with empty hands. It is laid between the lean and the torso's own twist, in the frame the legs walk in, so a chest turned to a gun
+-- still leans the way the body goes; the legs are then brought back from under it and the head held level over it. A
+-- Transform a joint, never a C0: it moves every frame (performance/18).
+function Motion.Stampede(rig: Types.TRig, stampede: Stampede.TStampede)
+	local share = stampede.Share * (1 - rig.Seat)
+	local rootJoint = rig.RootJoint
+	local clip = rootJoint.Transform
+	rig.ClipTorso = clip:Lerp(CFrame.identity, share)
+	if share <= 0 then
+		rig.StampedeTurn, rig.TorsoNow = CFrame.identity, nil
+		return
+	end
+
+	local heave = (1 - Tune.STAMPEDE_LEAN) * Tune.STAMPEDE_HEAVE
+	local legTurn = CFrame.Angles(0, rig.LegTurn, 0)
+	local laid = rig.HipCFrame
+		* CFrame.Angles(-rig.LeanPitch * heave, 0, 0)
+		* CFrame.Angles(0, 0, -rig.LeanRoll * heave)
+		* rig.UnhipCFrame
+		* legTurn
+		* stampede.Torso
+		* legTurn:Inverse()
+	local chest = rig.ChestFrame
+	local base = rig.Bases[rootJoint]
+	local over = chest:Inverse() * laid * chest
+	local torso = clip:Lerp(base:Inverse() * over * base, share)
+	rootJoint.Transform = torso
+	rig.StampedeTurn = CFrame.identity:Lerp(over.Rotation, share)
+	rig.TorsoNow = rig.Root.CFrame * rootJoint.C0 * torso * rootJoint.C1:Inverse()
+
+	local underLegs = legTurn:Inverse() * laid:Inverse() * legTurn
+	for _, hip in rig.Hips do
+		local hipBase = rig.Bases[hip]
+		local leg = stampede.Legs[if hipBase.Position.X >= 0 then 1 else 2]
+		local wanted = hipBase:Inverse() * underLegs * CFrame.new(hipBase.Position) * leg * hipBase.Rotation
+		hip.Transform = hip.Transform:Lerp(wanted, share)
+	end
+
+	-- The head: what the torso was turned by taken back, then its own nod (+ down) and roll about its own axes.
+	local neck = rig.Neck
+	local aimed = neck.C0.Rotation
+	local rotation = rig.Bases[neck].Rotation
+	local undo = over.Rotation:Inverse()
+	local level = aimed:Inverse() * undo * aimed
+	local nod = CFrame.Angles(-stampede.HeadNod, 0, 0) * CFrame.Angles(0, 0, -stampede.HeadRoll)
+	neck.Transform = neck.Transform:Lerp(level * rotation:Inverse() * nod * rotation, share)
+	if rig.HasTool then return end
+
+	-- The arms hang level with the body's root, whatever the torso does over it, off shoulders that go with it.
+	for index = 1, 2 do
+		local joint = if index == 1 then rig.Right else rig.Left
+		local armRotation = rig.Bases[joint].Rotation
+		local slid = CFrame.new(stampede.ArmSlides[index]) * undo * stampede.Arms[index]
+		joint.Transform = joint.Transform:Lerp(armRotation:Inverse() * slid * armRotation, share)
+	end
 end
 
 return Motion

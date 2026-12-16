@@ -182,7 +182,12 @@ type TSwap = {
 	-- A screen a gun's slab on the weapons screen opened (the free rewards, the daily rewards: its IsOpen) and that gun:
 	-- shut by its own EXIT, the weapons screen comes back on it, as it does from under the offer card.
 	Back: { IsOpen: () -> boolean, Gun: number }?,
+	-- The screens of controllers this one does not know (AddScreen), and how far right their buttons reach on the top
+	-- bar's left, in screen px (SetTopbarLeft).
+	Screens: vide.Source<{ TScreen }>,
+	TopbarLeft: number,
 }
+export type TScreen = { IsOpen: () -> boolean, Close: () -> () }
 
 local LobbyController = {}
 
@@ -297,6 +302,7 @@ local state: Types.TLobbyState = {
 	ClassLevels = source({} :: { [number]: { number } }),
 	OwnedClasses = source({ [Classes.STARTING_CLASS] = true } :: { [number]: boolean }),
 	EquippedClass = source(Classes.STARTING_CLASS),
+	PickedClass = source(Classes.STARTING_CLASS),
 	ClassEquippedAt = source(-math.huge),
 	Gems = source(0),
 	UpgradeAsks = source({} :: { Types.TUpgradeAsk }),
@@ -344,7 +350,7 @@ local hasOpenedDaily = false
 -- Whether the classes screen has left for the offer card over it (ShopController's) and comes back as the card goes: it
 -- still counts as up, keeping its blur, its sound under water and the class on show.
 local isClassesCovered = false
-local swap: TSwap = { At = 0 }
+local swap: TSwap = { At = 0, Screens = source({} :: { TScreen }), TopbarLeft = 0 }
 -- Every character's root, to see who stands on which spot of a pad.
 local bodies: { [Model]: BasePart } = {}
 -- While on a pad: the spots the camera's shot frames (Shot.Taken's bits) and the viewport shape it was framed for.
@@ -477,6 +483,10 @@ end
 
 -- Whether a screen the player opened is up: the ones closeScreens shuts. A new screen joins both lists.
 local function isPlayerScreenUp(): boolean
+	for _, screen in swap.Screens() do
+		if screen.IsOpen() then return true end
+	end
+
 	return state.IsClassesOpen()
 		or isClassesCovered
 		or WeaponsController.IsOpen()
@@ -496,7 +506,11 @@ end
 -- screen swapping in for another (swapTo) counts from the moment it is asked: between the one leaving and the one
 -- coming, the HUD came back for a moment and went again.
 local function isScreenUp(): boolean
-	return state.CurrentPad() ~= 0 or LobbyEnteringController.IsOpen() or isPlayerScreenUp() or swap.Open ~= nil
+	return state.CurrentPad() ~= 0
+		or LobbyEnteringController.IsOpen()
+		or isPlayerScreenUp()
+		or swap.Open ~= nil
+		or BlackMarketController.IsVisiting()
 end
 
 -- Only presses are swallowed. The key the body walked onto the pad with is still down when this is bound, and
@@ -584,6 +598,7 @@ local function updateCover()
 			or state.CurrentPad() ~= 0
 			or SettingsController.IsOpen()
 			or ShopController.IsPopupUp()
+			or (BlackMarketController.IsVisiting() and not BlackMarketController.IsOpen())
 	)
 	if not restamp(state.IsCovered, state.CoveredAt, isCovered) then return end
 
@@ -629,7 +644,7 @@ local function setClassesOpen(isOpen: boolean)
 	vide.batch(function()
 		state.IsClassesOpen(isOpen)
 		state.ClassesToggledAt(now)
-		-- The CLASSES slab opens the screen on its own page and the player's own class, whichever was left up, the
+		-- The CHARACTER slab opens the screen on its own page and the player's own class, whichever was left up, the
 		-- description shut.
 		if isOpen then
 			state.ClassesPage("Classes")
@@ -685,13 +700,17 @@ local function closeScreens(): boolean
 	ShopController.Close()
 	MutationController.Close()
 	BlackMarketController.Close()
+	for _, screen in swap.Screens() do
+		screen.Close()
+	end
 	return true
 end
 
 -- Opens a screen in place of whichever is up: that one leaves first, then `open` runs (update), so one screen is up
 -- at a time and two never fade through each other. With nothing up it opens at once; already up (`isOpen`), it stays.
-local function swapTo(open: () -> (), isOpen: () -> boolean)
-	if isOpen() then return end
+-- `system` (an ESystems value): what the screen is for, which says it is closed in its place while it is switched off live.
+local function swapTo(open: () -> (), isOpen: () -> boolean, system: string?)
+	if isOpen() or LobbyController.IsClosed(system) then return end
 	-- Asked before the screens shut: their shutting updates the HUD's cover at once, and the swap keeps it covered.
 	swap.Open = open
 	swap.At = UiClock.Now() + SWAP_SECONDS
@@ -701,14 +720,35 @@ local function swapTo(open: () -> (), isOpen: () -> boolean)
 	end
 end
 
-local function showToast(text: string)
+-- A screen of a controller that requires this one (the admin panel's): it counts as a screen the player opened, shut for
+-- another and covering the HUD as the rest do, and is opened through SwapTo.
+function LobbyController.AddScreen(screen: TScreen)
+	local screens = table.clone(swap.Screens())
+	table.insert(screens, screen)
+	swap.Screens(screens)
+end
+LobbyController.SwapTo = swapTo
+
+local function showToast(text: string, seconds: number?)
 	state.ToastText(text)
 	state.IsToastShown(true)
 	if toastThread then task.cancel(toastThread) end
-	toastThread = task.delay(TOAST_SECONDS, function()
+	toastThread = task.delay(seconds or TOAST_SECONDS, function()
 		toastThread = nil
 		state.IsToastShown(false)
 	end)
+end
+
+-- The line at the top of the lobby, for `seconds` (a short notice's by default).
+LobbyController.ShowToast = showToast
+
+-- Whether `system` (an ESystems value) is switched off live: the player is told, and what it opens stays shut.
+function LobbyController.IsClosed(system: string?): boolean
+	local word = if system then Hud.ClosedWord(system) else nil
+	if not word then return false end
+	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	showToast(word)
+	return true
 end
 
 local function isMapOpen(map: MapsCore.TMap): boolean
@@ -725,7 +765,7 @@ end
 -- The map the party screen opens on: the first along the path whose unlock is still to play, so each plays in turn,
 -- or else the furthest open.
 local function openingMap(): number
-	local furthest = 1
+	local furthest = MapsCore.INDEX[MapsCore.FirstOn().Name]
 	for index, map in MapsCore.LIST do
 		if isUnlockDue(index) then return index end
 		if isMapOpen(map) then furthest = index end
@@ -828,12 +868,13 @@ local function stunOnPad(now: number)
 	local root = selfRoot
 	if state.CurrentPad() ~= 0 or not root or now < stunnedUntil then return end
 	local isOnPad = PadsCore.IsOnPad
+	local reach = PadsCore.STEP_REACH
 	local position = root.Position
 	local unanswered = pads[unansweredPad]
-	if unanswered and not isOnPad(unanswered.Part, position) then unansweredPad = 0 end
+	if unanswered and not isOnPad(unanswered.Part, position, reach) then unansweredPad = 0 end
 	for index, pad in pads do
 		if index == unansweredPad then continue end
-		if not isOnPad(pad.Part, position) or not isOpenToMe(index) then continue end
+		if not isOnPad(pad.Part, position, reach) or not isOpenToMe(index) then continue end
 		stunnedUntil = now + STUN_SECONDS
 		stunnedPad = index
 		local velocity = root.AssemblyLinearVelocity
@@ -871,7 +912,8 @@ local function difficultyFor(index: number): string
 		picked -= 1
 	end
 
-	return MapsCore.DIFFICULTIES[picked]
+	-- The easiest itself may be switched off live: then the first one left on.
+	return MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[picked])
 end
 
 -- Shows map `index` (as far as the path goes: the '?' past its end too), the showcase turning `step`'s way to it, and
@@ -921,7 +963,7 @@ end
 local function upgradeAbility(classId: number, slot: number)
 	local class = DataCore.Classes.ById[classId]
 	if buyAsked or not class or not AbilitiesCore.AbilityAt(class, slot) then return end
-	if not state.OwnedClasses()[classId] then
+	if not state.OwnedClasses()[classId] or Classes.IsOff(class) then
 		refuseUpgrade()
 		return
 	end
@@ -939,6 +981,8 @@ local function upgradeAbility(classId: number, slot: number)
 	if not cost then return end
 	if state.Gems() - owed < cost then
 		refuseUpgrade()
+		local ability = AbilitiesCore.AbilityAt(class, slot)
+		if ability then WeaponsController.CannotAfford("AbilityLevel", ability.Id) end
 		return
 	end
 
@@ -951,7 +995,7 @@ end
 -- Checked here first only to answer at once: the server checks it again, and its answer (Classes.Equipped) puts it on.
 local function equipClass(classId: number)
 	if equipAsked or not DataCore.Classes.ById[classId] or state.EquippedClass() == classId then return end
-	if not state.OwnedClasses()[classId] then
+	if not state.OwnedClasses()[classId] or Classes.IsOff(DataCore.Classes.ById[classId]) then
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
 		return
 	end
@@ -971,9 +1015,10 @@ local function getClass(classId: number)
 	end
 	local class = DataCore.Classes.ById[classId]
 	if buyAsked or not class or #state.UpgradeAsks() > 0 then return end
-	local price = class.Price
+	local price = if Classes.IsOff(class) then nil else class.Price
 	if not price or state.Gems() < price then
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		if price then WeaponsController.CannotAfford("Class", classId) end
 		return
 	end
 
@@ -1313,12 +1358,13 @@ local actions: Types.TLobbyActions = {
 		QuestsController.Open()
 	end,
 	OpenLevels = function()
-		swapTo(LevelRewardsController.Open, LevelRewardsController.IsOpen)
+		swapTo(LevelRewardsController.Open, LevelRewardsController.IsOpen, "LevelRewards")
 	end,
 	OpenIndex = function()
 		IndexController.Open()
 	end,
 	OpenLab = function()
+		if LobbyController.IsClosed("MutationLab") then return end
 		MutationController.Open()
 	end,
 	-- Over the shop it glides to `section`; over any other screen it takes that screen's place.
@@ -1435,11 +1481,18 @@ local function updateScale()
 		local pageScale = math.max(math.min(viewport.Y / Theme.DESIGN_HEIGHT, viewport.X / DESIGN_WIDTH), 0.01)
 		state.PageScale(pageScale)
 		state.PageTop((viewport.Y - Theme.DESIGN_HEIGHT * pageScale) / 2)
-		state.TopbarRoom((viewport.X / 2 - GuiService.TopbarInset.Min.X) / scale)
+		state.TopbarRoom((viewport.X / 2 - math.max(GuiService.TopbarInset.Min.X, swap.TopbarLeft)) / scale)
 	end)
 	updateTopbarRoomRight()
 	updateTopbarRightEdge()
 	updateRightMargin()
+end
+
+-- The top bar's left as far as a button of ours there reaches, in screen px: the level plate stops short of it.
+function LobbyController.SetTopbarLeft(right: number)
+	if swap.TopbarLeft == right then return end
+	swap.TopbarLeft = right
+	updateScale()
 end
 
 -- Every place of an open party, taken or not, as Shot.Taken's bits: the server hands out the lowest spots first, so a
@@ -1603,6 +1656,7 @@ end
 local function canUpgradeClasses(): boolean
 	local gems, byClass, owned = state.Gems(), state.ClassLevels(), state.OwnedClasses()
 	for _, class in DataCore.Classes.All do
+		if Classes.IsOff(class) then continue end
 		if not owned[class.Id] then
 			if class.Price and class.Price <= gems then return true end
 			continue
@@ -1744,8 +1798,13 @@ ServerNetworkLobby.PadState.On(
 -- weapons page, and for the Spider Queen's shop, whose header reaches both ends of the screen. Roblox draws them at a fixed size in px while the page scales, so on a smaller screen they would sit on
 -- the counter, and moving the counter would take it off the panel and the tabs it lines up with. Reads a vide source.
 local function isTopbarShown(): boolean
-	return not state.IsGemsDocked() and state.CurrentPad() == 0 and not BlackMarketController.IsOpen()
+	return not state.IsGemsDocked()
+		and state.CurrentPad() == 0
+		and not BlackMarketController.IsOpen()
+		and not BlackMarketController.IsVisiting()
 end
+
+LobbyController.IsTopbarShown = isTopbarShown
 
 -- Batched: vide runs effects as each source is set, so CurrentPad alone would open the queue screen (EXIT live)
 -- for the moment before IsChoosing follows.
@@ -1895,7 +1954,10 @@ end)
 
 -- The class worn: on joining and from the console as it is, or the answer to an Equip, stamped and sounded in the
 -- class's rarity when it is the one asked for.
-ServerNetworkClasses.Equipped.On(function(classId: number)
+ServerNetworkClasses.Equipped.On(function(pickedId: number)
+	state.PickedClass(pickedId)
+	-- Switched off live, it is not the one worn (the server plays the default meanwhile, as here).
+	local classId = AbilitiesCore.PlayedClass(pickedId).Id
 	local asked = equipAsked
 	equipAsked = nil
 	if not asked then
@@ -1941,6 +2003,24 @@ ServerNetworkLobby.MapRecords.On(
 		playUnlock(state.PickMap(), UiClock.Now())
 	end
 )
+
+-- What is turned off live has changed (SwitchNoticeController: this main chunk has no local left to hear it): the class
+-- worn, what the host had picked on the party screen, and which pads are open.
+function LobbyController.FollowSwitches()
+	local map = MapsCore.LIST[state.PickMap()]
+	vide.batch(function()
+		state.EquippedClass(AbilitiesCore.PlayedClass(state.PickedClass()).Id)
+		state.PickDifficulty(MapsCore.DifficultyOn(state.PickDifficulty()))
+		if map and not MapsCore.IsOn(map) then state.PickMap(openingMap()) end
+	end)
+	tintPads()
+end
+
+-- The class picked while it is switched off live, nil when it is the one worn.
+function LobbyController.PickedOff(): { Id: number, Name: string }?
+	local picked = AbilitiesCore.ClassOf(state.PickedClass())
+	return if AbilitiesCore.PlayedClass(picked.Id) ~= picked then picked else nil
+end
 
 LobbyController.OnSelfCharacterAdded = function(character)
 	selfRoot = character.HumanoidRootPart
@@ -2085,6 +2165,11 @@ LobbyController.OnStart = function()
 		:setCaption("Codes")
 		:align("Right")
 		:bindEvent("selected", function()
+			-- Let go of once its own press is over: nothing it opened shuts to let go of it.
+			if LobbyController.IsClosed("Codes") then
+				task.defer(codesIcon.deselect, codesIcon)
+				return
+			end
 			swapTo(CodesController.Open, CodesController.IsOpen)
 		end)
 		:bindEvent("deselected", CodesController.Close)
@@ -2425,21 +2510,28 @@ LobbyController.OnStart = function()
 	-- The free rewards, asked for by the plaza's gift or by their gun's slab on the weapons screen, in place of any screen
 	-- up.
 	local function openFreeRewards()
-		swapTo(FreeRewardsController.Open, FreeRewardsController.IsOpen)
+		swapTo(FreeRewardsController.Open, FreeRewardsController.IsOpen, "FreeRewards")
 	end
 	FreeRewardsController.Asked:Connect(openFreeRewards)
 	WeaponsController.FreeRewardsAsked:Connect(function(gunId: number)
+		if LobbyController.IsClosed("FreeRewards") then return end
 		openFreeRewards()
 		swap.Back = { IsOpen = FreeRewardsController.IsOpen, Gun = gunId }
 	end)
-	-- The black market's screen comes up by itself while the body is in her zone, so it never takes the place of a
-	-- screen the player opened: it is asked for again until none is up. A black-market-only gun's slab on the weapons
-	-- screen brings her ALL page in its place, wherever the player stands.
+	-- The black market's screen comes up by itself while she holds the player, so it never takes the place of a screen
+	-- the player opened: it is asked for again until none is up. A black-market-only gun's slab on the weapons screen
+	-- calls the player into her legs, the screens shut (the screen then opens on that gun); where she cannot take them,
+	-- it brings her ALL page in its place.
 	BlackMarketController.Asked:Connect(function()
 		if isPlayerScreenUp() then return end
 		BlackMarketController.Open()
 	end)
 	WeaponsController.MarketAsked:Connect(function(gunId: number)
+		if LobbyController.IsClosed("BlackMarket") then return end
+		if BlackMarketController.Summon(gunId) then
+			closeScreens()
+			return
+		end
 		swapTo(function()
 			BlackMarketController.OpenAll(gunId)
 		end, BlackMarketController.IsOpen)
@@ -2531,6 +2623,10 @@ LobbyController.OnStart = function()
 			ShopController.IsPopupUp()
 			MutationController.IsOpen()
 			BlackMarketController.IsOpen()
+			BlackMarketController.IsVisiting()
+			for _, screen in swap.Screens() do
+				screen.IsOpen()
+			end
 			vide.untrack(updateCover)
 		end)
 		-- In the shooting range the gun's crosshair takes the pointer's place, as in a match; anywhere else, and over

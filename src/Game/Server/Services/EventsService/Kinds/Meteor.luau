@@ -33,6 +33,7 @@ local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
 local Shares = require(script.Parent.Parent.Shares)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 
 local ServerNetworkEvents = Network.Server.Events
 
@@ -121,6 +122,7 @@ local Meteor = {}
 Meteor.Name = "Meteor"
 Meteor.Group = "Dig"
 Meteor.FirstRound = Tune.FIRST_ROUND
+Meteor.Events = table.freeze({ EEventsIds.MeteorShower })
 
 -- How it ended (Events.MeteorEnded).
 local EOutcome = table.freeze({
@@ -533,8 +535,8 @@ local function land(shower: TShower, falling: TFalling, now: number)
 end
 
 local function credit(shower: TShower, player: Player, gold: number, gems: number): (number, number)
-	if gold > 0 then EconomyService.AddGold(player, gold) end
-	local gemsPaid = if gems > 0 then EconomyService.AddGameplayGems(player, gems) else 0
+	if gold > 0 then EconomyService.AddGold(player, gold, EEconomySources.Event) end
+	local gemsPaid = if gems > 0 then EconomyService.AddGameplayGems(player, gems, EEconomySources.Event) else 0
 	shower.PaidGold[player] = (shower.PaidGold[player] or 0) + gold
 	shower.PaidGems[player] = (shower.PaidGems[player] or 0) + gemsPaid
 	return gold, gemsPaid

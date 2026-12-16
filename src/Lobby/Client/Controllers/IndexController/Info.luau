@@ -352,7 +352,8 @@ local function stage(
 	local function grab(input: InputObject)
 		local isPointer = input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
-		if isPointer then poke() end
+		-- Begin: a finger sliding in from elsewhere fires InputBegan too, and presses nothing.
+		if isPointer and input.UserInputState == Enum.UserInputState.Begin then poke() end
 	end
 
 	-- An event or a relic pops as its reveal comes through (each one's since is nil off its page).

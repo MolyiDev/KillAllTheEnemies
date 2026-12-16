@@ -1,0 +1,33 @@
+-- The admin panel's requests (AdminService). Whether the sender may, whether the action is this place's, its number's
+-- bounds, its choice and who is still here are the server's.
+
+-- Do an action of AdminCore's to the players picked.
+struct Request {
+	-- The panel's own count, sent back with the answer.
+	Id: u32,
+	Action: string(1..64),
+	-- The players picked, by UserId; none for an action on the whole server.
+	Players: f64[0..100],
+	Amount: f64,
+	-- Which of the action's choices, from 1; 0 for an action with none.
+	Choice: u8,
+	-- What was typed: a reason, an announcement, a username.
+	Text: string(0..400),
+	-- Taken away rather than given.
+	IsTaking: boolean,
+}
+
+event Run {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: Request
+}
+
+-- What a player has (their UserId), to show on the cards.
+event Look {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: f64
+}

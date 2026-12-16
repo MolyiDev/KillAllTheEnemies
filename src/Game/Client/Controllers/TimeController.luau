@@ -16,6 +16,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local UpgradePickController = require(script.Parent.UpgradePickController)
 local Steer = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Steer)
+local bodyPull = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyPull)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -64,7 +65,7 @@ local function stepBody()
 	-- An ability running the body (a charge, a leap) sets its own pace over the walk's.
 	local speed = UpgradesCore.WalkScale(
 		UpgradePickController.GetStat(EUpgradesIds.Speed) + wornEquipment.StatOf("WalkSpeed")
-	) * Steer.Pace
+	) * Steer.Pace * bodyPull.Walk
 
 	local walkScale = if isStill
 		then 0
@@ -74,7 +75,8 @@ local function stepBody()
 		writtenWalkScale = walkScale
 		body.WalkSpeed = baseWalkSpeed * walkScale
 	end
-	local jumpScale = if isStill then 0 elseif isJumpPower then scale else 1
+	-- A lighter body (bodyPull) leaves the floor at the same speed: a JumpHeight has to say so, a JumpPower already does.
+	local jumpScale = if isStill then 0 elseif isJumpPower then scale else 1 / bodyPull.Gravity
 	if jumpScale ~= writtenJumpScale then
 		writtenJumpScale = jumpScale
 		if isJumpPower then
@@ -121,8 +123,14 @@ ServerNetworkBosses.Webbed.On(function(seconds: number)
 	webbedUntil = math.max(webbedUntil, TimeCore.GameClock + seconds)
 end)
 
+local function writeGravity()
+	Workspace.Gravity = TimeCore.GRAVITY * TimeCore.TimeScale * TimeCore.TimeScale * bodyPull.Gravity
+end
+
+bodyPull.OnGravity:Connect(writeGravity)
+
 TimeCore.OnTimeScaleChange:Connect(function(scale: number)
-	Workspace.Gravity = TimeCore.GRAVITY * scale * scale
+	writeGravity()
 	-- The world heard dull while the match is slowed; not while it is stopped (an intro's own sounds play over a
 	-- stopped match, and the cards muffle theirs).
 	SoundsCore.SetDulled(if scale > 0.01 and scale < 1 then math.min((1 - scale) / SLOWEST_DULL, 1) else 0)

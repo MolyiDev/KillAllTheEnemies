@@ -14,10 +14,12 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(script.Parent.DatabaseService)
 local PurchasesService = require(script.Parent.PurchasesService)
 local bodySize = require(script.Parent.Parent.Utils.bodySize)
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
@@ -60,6 +62,26 @@ local wornPieces: { [Player]: { TData.TEquipment } } = {}
 local ownedCounts: { [Player]: number } = {}
 local classCounts: { [Player]: number } = {}
 
+-- The pieces `save` wears that count and are drawn: none switched off (SwitchesCore). What the save says is worn stays,
+-- so a piece is back on its player with its switch. Never filter EquipmentCore's own reading of a save instead: the
+-- locker writes back what it reads (EquipmentCore.Wear, ForgetUndrawn), and a look read as none loses its slot and paint.
+local function countedOf(save: TSave): { TData.TEquipment }
+	local pieces = {}
+	for _, item in EquipmentCore.WornOf(save) do
+		if SwitchesCore.IsHeldOn("Equipment", item.Name) then table.insert(pieces, item) end
+	end
+
+	return pieces
+end
+
+-- Whether `look` is drawn: its piece, or the cosmetic it is, not switched off.
+local function isDrawable(look: TLook): boolean
+	local piece = look.Piece
+	return if piece
+		then SwitchesCore.IsHeldOn("Equipment", piece.Name)
+		else SwitchesCore.IsHeldOn("Cosmetics", look.Name)
+end
+
 -- The pieces `player` wears, one a slot that holds one; none while their profile is not open.
 function EquipmentService.WornOf(player: Player): { TData.TEquipment }
 	local known = wornPieces[player]
@@ -67,7 +89,7 @@ function EquipmentService.WornOf(player: Player): { TData.TEquipment }
 	local profile = DatabaseService.Get(player)
 	if not profile then return {} end
 
-	known = table.freeze(EquipmentCore.WornOf(EquipmentCore.SaveOf(profile.Equipment)))
+	known = table.freeze(countedOf(EquipmentCore.SaveOf(profile.Equipment)))
 	wornPieces[player] = known
 	return known
 end
@@ -80,7 +102,7 @@ function EquipmentService.StatOf(player: Player, stat: TData.TEquipmentStat): nu
 	local profile = DatabaseService.Get(player)
 	if not profile then return 0 end
 
-	total = EquipmentCore.StatOf(EquipmentCore.SaveOf(profile.Equipment), stat)
+	total = EquipmentCore.StatOfPieces(EquipmentService.WornOf(player), stat)
 	if not known then
 		known = {}
 		totals[player] = known
@@ -209,6 +231,41 @@ function EquipmentService.Grant(player: Player, item: TData.TEquipment): boolean
 	return true
 end
 
+-- Takes `item` back from `player` (the console's `take gear`), off their body too. Returns whether they had it; a piece
+-- everybody has (EarlyUnlock) is never taken.
+function EquipmentService.Take(player: Player, item: TData.TEquipment): boolean
+	local look = EquipmentCore.LookByName[item.Name]
+	local isTaken = change(player, function(save)
+		if not save.Owned[item.Name] then return false end
+		if look then takeOffDrawn(save, look) end
+		save.Owned[item.Name] = nil
+		if save.Equipped[item.Slot] == item.Name then save.Equipped[item.Slot] = "" end
+		return true
+	end)
+	if not isTaken then return false end
+
+	EquipmentService.Sync(player)
+	EquipmentService.SyncLooks(player)
+	return true
+end
+
+-- Takes `cosmetic` back from `player` (the console's `take cosmetic`), off their body too. Returns whether they had it.
+function EquipmentService.TakeCosmetic(player: Player, cosmetic: TData.TCosmetic): boolean
+	local look = EquipmentCore.LookByName[cosmetic.Name]
+	local isTaken = change(player, function(save)
+		local owned, holds = save.CosmeticsOwned, save.CosmeticsHeldUntil
+		if not owned or not owned[cosmetic.Name] then return false end
+		if look then takeOffDrawn(save, look) end
+		owned[cosmetic.Name] = nil
+		if holds then holds[cosmetic.Name] = nil end
+		return true
+	end)
+	if not isTaken then return false end
+
+	EquipmentService.SyncLooks(player)
+	return true
+end
+
 -- Gives `player` `cosmetic` for good (the console's `gear cosmetic`). With `isWorn`, it is put on too (its place's
 -- first slot when none is empty). Returns whether anything changed.
 function EquipmentService.GrantCosmetic(player: Player, cosmetic: TData.TCosmetic, isWorn: boolean?): boolean
@@ -327,10 +384,18 @@ end
 -- PassivesCore.Shape); the look Ids drawn on the avatar (DrawnList); and how those are painted and moved (PackLooks).
 local function wornOf(save: TSave): ({ number }, { number }, { number })
 	local worn = {}
-	for _, item in EquipmentCore.WornOf(save) do
+	for _, item in countedOf(save) do
 		table.insert(worn, item.Id)
 	end
-	local list = EquipmentCore.DrawnList(EquipmentCore.DrawnOf(save))
+	local slots = {}
+	for slot, look in EquipmentCore.DrawnOf(save) do
+		if isDrawable(look) then slots[slot] = look end
+	end
+	-- Looked over again: what a movement brings (TCosmetic.Brings) is in no slot.
+	local list = {}
+	for _, look in EquipmentCore.DrawnList(slots) do
+		if isDrawable(look) then table.insert(list, look) end
+	end
 	local drawn = table.create(#list)
 	for index, look in list do
 		drawn[index] = look.Id
@@ -357,7 +422,7 @@ end
 
 local function broadcast(player: Player, profile: TProfile.TProfile)
 	local worn, drawn, looks = wornOf(EquipmentCore.SaveOf(profile.Equipment))
-	local class = profile.SelectedClass
+	local class = AbilitiesCore.PlayedClass(profile.SelectedClass).Id
 	local key = `{table.concat(worn, ",")}/{table.concat(drawn, ",")}/{class}/{table.concat(looks, ",")}`
 	local last = sent[player]
 	if last and last.Key == key then return end
@@ -406,7 +471,8 @@ function EquipmentService.OpenOutfitSlot(profile: TProfile.TProfile): boolean
 end
 
 -- An outfit slot opens once the purchase dialog has closed, so the locker's padlock breaks in front of the player.
--- One bought past the last slot cannot be granted: Roblox keeps it pending and refunds it.
+-- One bought past the last slot cannot be granted: Roblox keeps the receipt pending and never refunds it, so the
+-- locker sells none past the last.
 local function grantOutfitSlot(player: Player, profile: TProfile.TProfile): (boolean, (() -> ())?)
 	if not EquipmentService.OpenOutfitSlot(profile) then return false end
 
@@ -454,6 +520,16 @@ EquipmentService.OnPlayerDisconnected = function(player: Player)
 	classCounts[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
+-- A switch changed what players carry (in a match, as its run starts): what each wears is worked out and told again.
+SwitchesCore.ObserveHeld(function()
+	table.clear(totals)
+	table.clear(wornPieces)
+	for player in sent do
+		local profile = DatabaseService.Get(player)
+		if profile then broadcast(player, profile) end
+	end
+end)
+
 DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProfile.TProfile)
 	totals[player] = nil
 	wornPieces[player] = nil
@@ -473,7 +549,7 @@ end)
 -- into an empty slot of its place, else left as dressed.
 ClientNetworkEquipment.Equip.On(function(player: Player, itemId: number)
 	local item = PIECES[itemId]
-	if item then
+	if item and item.Enabled and SwitchesCore.IsOn("Equipment", item.Name) then
 		change(player, function(save)
 			if not EquipmentCore.IsOwned(save, item) or EquipmentCore.IsEquipped(save, item) then return false end
 			local old = EquipmentCore.EquippedOf(save, item.Slot)
@@ -527,6 +603,11 @@ ClientNetworkEquipment.Dress.On(function(player: Player, bytes: { number })
 	local hasPass = profile ~= nil and ShopCore.HasPass(profile, ColorsCore.PASS)
 	change(player, function(save)
 		if not EquipmentCore.CanWear(save, dress, hasPass) then return false end
+		-- Nothing switched off is put on; one worn already stays in the save, undrawn.
+		local worn = EquipmentCore.DressOf(save).Slots
+		for _, look in EquipmentCore.DressLooks(dress) do
+			if not isDrawable(look) and not EquipmentCore.SlotWith(worn, look.Id) then return false end
+		end
 		EquipmentCore.Wear(save, dress)
 		return true
 	end)

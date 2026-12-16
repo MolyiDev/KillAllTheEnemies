@@ -32,6 +32,7 @@ local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
 local Shares = require(script.Parent.Parent.Shares)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEvents = Network.Server.Events
@@ -108,6 +109,7 @@ local Totem = {}
 Totem.Name = "Totem"
 Totem.Group = "Totem"
 Totem.FirstRound = Tune.FIRST_ROUND
+Totem.Events = table.freeze({ EEventsIds.CursedTotem })
 
 -- How it ended (Events.TotemEnded).
 local EOutcome = table.freeze({
@@ -579,7 +581,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 	local paid = Shares.ByDamage(totem.Pot, totem.Damage, totem.Killer)
 	for player, amount in paid do
 		if amount <= 0 then continue end
-		EconomyService.AddGold(player, amount)
+		EconomyService.AddGold(player, amount, EEconomySources.Event)
 		totem.Complete(player)
 	end
 	sendShares(totem, paid)

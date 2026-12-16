@@ -164,9 +164,13 @@ export type Server_Mutation_DataId_Type = number
 export type Server_Mutation_Vec_Type = Vector3
 export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
 export type Server_BlackMarket_Player_Type = Player
+export type Server_WeaponPads_Vec_Type = Vector3
+export type Server_Admin_Held = { Key: string, Count: number }
+export type Server_Abuse_Start = { Kind: number, Seconds: number, By: string, ById: number, Amount: number, Players: { number }, IsLate: boolean }
 export type Client_Index_DataId_Type = number
 export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
+export type Client_Admin_Request = { Id: number, Action: string, Players: { number }, Amount: number, Choice: number, Text: string, IsTaking: boolean }
 
 
 
@@ -234,6 +238,16 @@ return {
 			Player = {
 			},
 		},
+		WeaponPads = {
+			Vec = {
+			},
+		},
+		Achievements = {
+		},
+		Admin = {
+		},
+		Abuse = {
+		},
 	},
 	Client = {
 		Lobby = {
@@ -279,6 +293,14 @@ return {
 		Titles = {
 		},
 		BlackMarket = {
+		},
+		WeaponPads = {
+		},
+		Achievements = {
+		},
+		Analytics = {
+		},
+		Admin = {
 		},
 	},
 

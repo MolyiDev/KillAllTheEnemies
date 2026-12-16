@@ -53,16 +53,7 @@ local BarJuice = {}
 -- The blows a track remembers at once: their chips fly on while the next ones land.
 BarJuice.BLOWS = 4
 
--- How a bar's numbers move, in its own units (health, or a share). Plain values, stepped by Step.
-export type TChase = {
-	Fill: number,
-	FillVelocity: number,
-	Ghost: number,
-	GhostVelocity: number,
-	Target: number,
-	HoldUntil: number,
-	IsHealing: boolean,
-}
+export type TChase = Types.TChase
 
 -- What a bar's chips look like. Sizes in design px, speeds in px a second.
 export type TChipLook = {

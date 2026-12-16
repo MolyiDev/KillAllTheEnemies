@@ -44,13 +44,16 @@ local function zombie(
 	}
 end
 
--- Where the Gargoyle hovers for its casts, and the way it casts: across to the picture's side (the card's right), a
--- little back into the field, so the lens sees it three quarters on and every throw crossing the picture.
+-- What the field is laid out from, and the way the Gargoyle casts over it: across to the picture's side (the card's
+-- right), a little back into the field, so the lens sees it three quarters on and every throw crossing the picture.
 local HOME = V(0, 0, 0)
 local AHEAD = V(0.92, 0, -0.39).Unit
 local function ahead(studs: number, aside: number?): Vector3
 	return HOME + AHEAD * studs + V(-AHEAD.Z, 0, AHEAD.X) * (aside or 0)
 end
+-- Where it hovers for its casts: up the line from HOME, so it and its throws' bursts fit the picture's side together,
+-- clear of the card's words (Assets/ui/shop/show/framing.py).
+local PERCH = ahead(6)
 -- The statues' spots: across the field in front of it, the crowds walking in past them.
 local WARD_1 = ahead(22, -5)
 local WARD_2 = ahead(31, 6)
@@ -59,7 +62,7 @@ local WARD_3 = ahead(20, -16)
 -- statues' biters (the timed one reaches 23 studs).
 local THROW_1 = ahead(40, -1) + V(0, 3, 0)
 local THROW_2 = V(50, 3, -4)
-local THROW_3 = V(48, 3, 10)
+local THROW_3 = V(45, 3, 7)
 -- The ending: flown forward to the field's front, clear of the statues settling behind it, facing the lens (its last
 -- keys' turn).
 local FRONT = V(-4, 0, 4)
@@ -112,10 +115,10 @@ return {
 		zombie("Cat", V(58, 0, -1), nil, 7, 5.4),
 		zombie("Mummy", V(56, 0, -8), nil, 5, 5.5),
 		zombie("Statue", V(58, 0, -6), nil, 5, 5.6),
-		zombie("Mummy", V(54, 0, 9), nil, 5, 7.15),
-		zombie("Mummy", V(56, 0, 11), nil, 5, 7.0),
-		zombie("Croc", V(55, 0, 6), nil, 4, 7.05),
-		zombie("Cat", V(57, 0, 8), nil, 7, 7.1),
+		zombie("Mummy", V(49, 0, 8), nil, 5, 7.15),
+		zombie("Mummy", V(51, 0, 10), nil, 5, 7.0),
+		zombie("Croc", V(50, 0, 5), nil, 4, 7.05),
+		zombie("Cat", V(52, 0, 7), nil, 7, 7.1),
 		-- The bodies that walk up to the statues and bite them, Shatter's shards' as it bursts: each in once the rocks'
 		-- bursts near it are spent.
 		zombie("Mummy", ahead(31, -9), nil, 5, 6.6),
@@ -164,9 +167,10 @@ return {
 	},
 	Beats = {
 		{ Move = "Statues", At = 0 },
-		{ Move = "Fly", At = 0.2, Seconds = 1.6, To = HOME, Face = AHEAD },
-		-- The rock forms over the palm as it flies in: the throws before the first, so the first thrown is the fifth.
-		{ Move = "Rock", At = 0.2, Count = 4 },
+		{ Move = "Fly", At = 0.2, Seconds = 1.6, To = PERCH, Face = AHEAD, Rise = 3.8 },
+		-- The rock forms over the palm as it flares in, not before: its fire hid the flight. Count: the throws before the
+		-- first, so the first thrown is the fifth.
+		{ Move = "Rock", At = 1.3, Count = 4 },
 		{ Move = "Ward", At = 1.9, Spot = WARD_1, Pose = 1 },
 		{ Move = "Ward", At = 2.7, Spot = WARD_2, Pose = 3 },
 		{ Move = "Ward", At = 3.5, Spot = WARD_3, Pose = 2 },
@@ -177,7 +181,7 @@ return {
 		{ Move = "Throw", At = 7.5, Aim = THROW_3, Timed = true },
 		{ Move = "Shatter", At = 9.9 },
 		-- A fourth statue crashes down behind the Gargoyle (the lens's far side), and all four wake.
-		{ Move = "Awaken", At = 11.9, Seconds = 6.2, Spots = { ahead(5, -13) } },
+		{ Move = "Awaken", At = 11.9, Seconds = 6.2, Spots = { ahead(9, -14) } },
 		-- Up off its hover and round onto the front on an arc bowed back into the field, turning to the lens as it
 		-- goes and flaring in toward it (a straight slide turned in place read as a robot's).
 		{
@@ -190,27 +194,29 @@ return {
 			Bow = V(-1.2, 0, -2),
 			TurnFrom = 0,
 		},
-		{ Move = "Reign", At = 19.8, Face = LENS_WAY, Snap = 1.6 },
+		{ Move = "Reign", At = 19.8, Face = LENS_WAY, Snap = 1.6, Lift = 2.6 },
 	},
 	-- The lens (Minotaur.luau's terms): what it looks at, from how far, how high over that, turned how far round it.
-	-- What it looks at stands at the card's picture (FocusX): the Gargoyle a little left of it, the crowds to its right.
+	-- What it looks at stands at the card's picture (FocusX): the Gargoyle a little left of it, the crowds to its right,
+	-- seen from a little behind its shoulder through the fight so the far crowds stand nearer it in the picture.
 	Lens = {
-		{ At = 0, Look = V(-8, 4, -6), Distance = 28, Height = 5, Turn = 0.1 },
-		{ At = 1.8, Look = V(6, 4, -4), Distance = 34, Height = 7, Turn = 0.04 },
-		{ At = 3.6, Look = V(12, 4.5, -7), Distance = 42, Height = 11, Turn = 0 },
+		{ At = 0, Look = V(-8, 5.6, -7), Distance = 30, Height = 4.5, Turn = 0.1 },
+		{ At = 1.8, Look = ahead(11.5) + V(0, 4, 0), Distance = 34, Height = 7, Turn = -0.05 },
+		{ At = 3.6, Look = ahead(16, -1) + V(0, 4.5, 0), Distance = 42, Height = 10, Turn = -0.2 },
 		-- The throws: their bursts on the picture, the third's out on the right.
-		{ At = 5.6, Look = V(18, 5, -5), Distance = 48, Height = 12, Turn = -0.03 },
-		{ At = 7.6, Look = V(21, 5, -2), Distance = 50, Height = 12, Turn = -0.02 },
+		{ At = 5.6, Look = ahead(18.5) + V(0, 5, 0), Distance = 47, Height = 12, Turn = -0.26 },
+		{ At = 8.2, Look = ahead(22.5, 3) + V(0, 5, 0), Distance = 57, Height = 14, Turn = -0.17 },
 		-- Shatter: the statues and their biters.
-		{ At = 9.8, Look = V(12, 6, -6), Distance = 44, Height = 12, Turn = 0 },
+		{ At = 9.8, Look = ahead(17, -2) + V(0, 6, 0), Distance = 44, Height = 11, Turn = -0.24 },
 		-- The Awakening: the roar and the wake, then wide over the swoops.
-		{ At = 11.9, Look = V(10, 8, -9), Distance = 52, Height = 14, Turn = 0.05 },
-		{ At = 14.0, Look = V(20, 8, -14), Distance = 62, Height = 17, Turn = 0.08 },
-		{ At = 16.8, Look = V(18, 7, -12), Distance = 58, Height = 15, Turn = 0.1 },
-		{ At = 18.6, Look = V(2, 5.5, -2), Distance = 34, Height = 7, Turn = 0.22 },
-		-- The ending, close on the Gargoyle from its front, low and tilted a little, the boulder over its palm in view.
-		{ At = 19.8, Look = FRONT + V(0.2, 5, 0), Distance = 21, Height = 1.8, Turn = 0.28 },
-		{ At = 21.0, Look = FRONT + V(0.3, 5.4, 0), Distance = 18, Height = 0.6, Turn = 0.3 },
-		{ At = 21.8, Look = FRONT + V(0.3, 5.6, 0), Distance = 17.5, Height = 0.2, Turn = 0.32, Roll = 0.03 },
+		{ At = 11.9, Look = ahead(17, -2) + V(0, 7.5, 0), Distance = 48, Height = 13, Turn = -0.2 },
+		{ At = 14.0, Look = ahead(21, -2) + V(0, 7.5, 0), Distance = 58, Height = 15, Turn = -0.2 },
+		{ At = 16.8, Look = ahead(19, -1) + V(0, 7, 0), Distance = 54, Height = 14, Turn = -0.1 },
+		{ At = 18.6, Look = V(4, 5.5, -2), Distance = 34, Height = 7, Turn = 0.14 },
+		-- The ending, on the Gargoyle from its front, low and tilted a little, the boulder over its palm in view: its
+		-- feet and the floor well under them in the picture, or a hover reads as standing.
+		{ At = 19.8, Look = FRONT + V(0.2, 5.4, 0), Distance = 23, Height = 1.6, Turn = 0.28 },
+		{ At = 21.0, Look = FRONT + V(0.3, 6.7, 0), Distance = 23, Height = 0.2, Turn = 0.3 },
+		{ At = 21.8, Look = FRONT + V(0.3, 6.9, 0), Distance = 22.5, Height = -0.2, Turn = 0.32, Roll = 0.03 },
 	},
 }

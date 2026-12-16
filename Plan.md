@@ -174,9 +174,11 @@ One line each; the doc pointer has the rest.
   finer"): uploaded and in the Game place, not seen in a match yet. If the boulder's next round puts its size back
   (PlanEvents.md item 20, round 3), its 11 a stud is right again: the `at11` ids in `boulder_ids.json`, and
   `boulderRunPieces`' `PIXELS` back to 11.
-- **The Boulder Run's smoke that grows with its speed and is its reach**: PlanEvents.md item 20, round 3 (not built).
+- **To play in a match** (built 2026-12-15): the weapon pads (PlanMonetization.md section 6) and the Boulder Run's smoke (PlanEvents.md item 20, round 3).
+- **The VFX rework in the ability icons' style** (asked 2026-12-15; the Minotaur liked on film with studded voxels
+  2026-12-16, nothing in the game, no upload until the user says): PlanVfxRework.md.
 - **Offers and spending**: PlanMonetization.md (planned, not built), with the mythic chest, the "get more" and CHARGE
-  NOW buttons that wobble on a refusal, and the pads to a final tier 4 weapon (its section 6).
+  NOW buttons that wobble on a refusal (its section 6).
 - **AFK milestones**: PlanAfk.md. **Events, modifiers and the upgrade pod**: PlanEvents.md. **Level road chests**:
   PlanLevels.md. **Equipment content, bundles and free twins**: PlanEquipment.md section 12. **The black market**
   (the Spider Queen's six cocoons for shards, restocked every 30 minutes): built through its screen and service on

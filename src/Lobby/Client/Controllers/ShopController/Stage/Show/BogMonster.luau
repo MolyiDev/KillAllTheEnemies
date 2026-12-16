@@ -6,9 +6,10 @@
 -- bullfrog slamming the floor; Big Bite, roots dragging a marching crowd into a knot, the giant jaws bursting up round
 -- it and the pods spitting into it as they snap, the brutes that live spat out over the swamp; Overgrowth, every pod
 -- mended and overgrown and the Giant Pod erupting behind the last wave, slamming it away and raining thorns and balls of
--- sap on the rest; and the ending, turned to the lens: standing in its garden, the launcher raised over its shoulder
--- with the bullfrog sitting in the dish, croaking, the pods on its shoulders breathing. The lobby theatre's scene
--- (BogMonsterCase.luau) plays the same beats.
+-- sap on the rest; and the ending, turned to the lens: a seed lobbed down beside it and the plant raised out of the
+-- floor by its hand, then standing in its garden, the launcher raised over its shoulder with the bullfrog sitting in the
+-- dish, croaking, the pods on its shoulders breathing. The lobby theatre's scene (BogMonsterCase.luau) plays the same
+-- beats.
 --
 -- Everything here is data: change a beat's time or place, a zombie, a lens key, and render again. Positions are
 -- studs on the floor (the lens looks from +Z toward -Z, so +X is the card's right); times are seconds of the scene.
@@ -69,9 +70,9 @@ local SKY = HOME + LENS_WAY * 12 + LENS_RIGHT * 6 + V(0, 7.5, 0)
 
 return {
 	Class = "BogMonster",
-	Seconds = 26.5,
+	Seconds = 28.8,
 	-- The closing loop (scene seconds): standing in its garden, the bullfrog croaking in the launcher.
-	Loop = { From = 20.5, Seconds = 6 },
+	Loop = { From = 22.8, Seconds = 6 },
 	-- When the fight's leftover particles are cleared, the lens close on the Mandrake.
 	Clear = 19.8,
 	FocusX = (1000 - 3) / 1770,
@@ -165,27 +166,29 @@ return {
 		{ Move = "Shoot", At = 15.2, Aim = V(37, 0, -41), Count = 10 },
 		{ Move = "Shoot", At = 16.6, Aim = V(38, 0, -43), Count = 11 },
 		{ Move = "Stand", At = 18.8, Face = LENS_WAY, Look = SKY },
+		{ Move = "Raise", At = 19.9, Spot = HOME - LENS_RIGHT * 4.1 - LENS_WAY * 1, Face = LENS_WAY },
 	},
 	-- The lens (Minotaur.luau's terms): what it looks at, from how far, how high over that, turned how far round it.
-	-- What it looks at stands at the card's picture (FocusX): the Mandrake a little left of it, the crowds to its right.
+	-- Over the Mandrake's left shoulder through the fight, down the line it casts along: seen square on, what it casts at
+	-- is half the card away, and held in the picture it left the Mandrake behind the card's words (framing.py).
 	Lens = {
-		{ At = 0, Look = V(-8, 4, -10), Distance = 30, Height = 6, Turn = 0.1 },
-		{ At = 1.8, Look = V(0, 4, -12), Distance = 38, Height = 9, Turn = 0.05 },
-		{ At = 3.6, Look = V(8, 4, -14), Distance = 44, Height = 11, Turn = 0 },
-		-- The launcher's toads across the field, the bullfrog's slam out on the right.
-		{ At = 5.4, Look = V(18, 4, -16), Distance = 50, Height = 12, Turn = -0.03 },
-		{ At = 7.8, Look = V(24, 4, -14), Distance = 50, Height = 12, Turn = -0.02 },
-		-- Big Bite: the jaws round the knot.
-		{ At = 9.4, Look = V(14, 6, -26), Distance = 46, Height = 12, Turn = 0.02 },
-		{ At = 11.0, Look = V(14, 6, -24), Distance = 48, Height = 12, Turn = 0.04 },
-		-- Overgrowth: wide and high for the giant.
-		{ At = 12.6, Look = V(18, 10, -20), Distance = 62, Height = 15, Turn = 0.06 },
-		{ At = 15.0, Look = V(22, 11, -20), Distance = 66, Height = 16, Turn = 0.08 },
-		{ At = 17.4, Look = V(4, 6, -14), Distance = 40, Height = 9, Turn = 0.18 },
+		{ At = 0, Look = ahead(5) + V(0, 4, 0), Distance = 30, Height = 6, Turn = -0.25 },
+		{ At = 1.8, Look = ahead(9) + V(0, 4, 0), Distance = 36, Height = 9, Turn = -0.45 },
+		{ At = 3.6, Look = ahead(12) + V(0, 4, 0), Distance = 40, Height = 11, Turn = -0.55 },
+		-- The launcher's toads out over the crowd, the bullfrog's slam down on the right.
+		{ At = 5.4, Look = ahead(14) + V(0, 4, 0), Distance = 42, Height = 12, Turn = -0.6 },
+		{ At = 7.8, Look = ahead(14) + V(0, 4, 0), Distance = 43, Height = 12, Turn = -0.6 },
+		-- Big Bite: the jaws round the knot, past the Mandrake's shoulder.
+		{ At = 9.4, Look = ahead(13, -4) + V(0, 6.5, 0), Distance = 46, Height = 10, Turn = -0.5 },
+		{ At = 11.0, Look = ahead(13, -4) + V(0, 6.5, 0), Distance = 46, Height = 10, Turn = -0.45 },
+		-- Overgrowth: back and low, the giant towering over its Mandrake.
+		{ At = 13.0, Look = ahead(17) + V(0, 11, 0), Distance = 62, Height = 9, Turn = -0.5 },
+		{ At = 15.2, Look = ahead(18) + V(0, 11.4, 0), Distance = 66, Height = 9, Turn = -0.5 },
+		{ At = 17.2, Look = ahead(10) + V(0, 7, 0), Distance = 46, Height = 7, Turn = -0.3 },
 		-- The ending, close on the Mandrake from its front, from mid-thigh up, low and tilted a little, the launcher
 		-- raised over its shoulder.
 		{ At = 18.8, Look = HOME + V(0.2, 4.6, 0), Distance = 19, Height = 1.4, Turn = 0.28 },
-		{ At = 19.8, Look = HOME + V(0.1, 4.8, 0), Distance = 15, Height = 0.5, Turn = 0.3 },
-		{ At = 20.5, Look = HOME + V(0.1, 4.9, 0), Distance = 14.5, Height = 0.2, Turn = 0.31, Roll = 0.03 },
+		{ At = 19.8, Look = HOME + V(0.1, 4.8, 0), Distance = 16, Height = 0.5, Turn = 0.3 },
+		{ At = 20.5, Look = HOME + V(0.1, 4.9, 0), Distance = 15.6, Height = 0.2, Turn = 0.31, Roll = 0.03 },
 	},
 }

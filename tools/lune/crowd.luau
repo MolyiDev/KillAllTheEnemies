@@ -280,6 +280,10 @@ return function(H)
 	-- got to the player first, and the health their blows would take from a player who never steps away (every body
 	-- in reach striking as often as its attack allows, the hardest blow of each hurt window).
 	local function fight(gun, round, seed, alive, count, worn)
+		-- The spells' own reaches as this gun has them (TGun.AreaScale, PassivesCore.Area), as WeaponService deals them.
+		local gatherRadius, eyeBurst = EyeBookCore.EyeRadii(gun)
+		local pullRadius, holeBurst = EyeBookCore.HoleRadii(gun)
+		local bowlRadius = SpatulaCore.Bowl(gun)
 		-- A set changes the gun's damage as it plays (a damage stack): its own copy.
 		if worn then gun = table.clone(gun) end
 		local random = H.Random.new(seed)
@@ -527,11 +531,11 @@ return function(H)
 		-- back) and its pyro's arc of fire behind it.
 		local function stepWaves(now)
 			local knockback = gun.Knockback or 0
-			local done = Guitar.REACH + Guitar.GRACE
+			local done = GuitarCore.Reach(gun) + Guitar.GRACE
 			for index = #waves, 1, -1 do
 				local wave = waves[index]
 				local age = now - wave.StrumAt
-				local front = GuitarCore.HitFront(age)
+				local front = GuitarCore.HitFront(age, gun)
 				local damage = {}
 				for _, body in crowd do
 					if wave.Struck[body] then continue end
@@ -544,10 +548,10 @@ return function(H)
 				if next(damage) then
 					land(damage, nil)
 					shoveOff(damage, 0, 0, function(distance)
-						return GuitarCore.Shove(knockback, distance)
+						return GuitarCore.Shove(knockback, distance, gun)
 					end)
 				end
-				local fire = if wave.IsPyro then GuitarCore.FireHitFront(age) else 0
+				local fire = if wave.IsPyro then GuitarCore.FireHitFront(age, gun) else 0
 				local burnt = {}
 				for _, body in crowd do
 					if fire <= 0 or wave.Burnt[body] then continue end
@@ -577,7 +581,7 @@ return function(H)
 				table.remove(cracks, index)
 				local damage, tips = {}, {}
 				for _, body in crowd do
-					local place = WhipCore.Place(body.x, body.z, body.aim.z, crack.Way.X, crack.Way.Z, crack.Reach)
+					local place = WhipCore.Place(body.x, body.z, body.aim.z, crack.Way.X, crack.Way.Z, crack.Reach, gun)
 					if place == "None" then continue end
 					damage[body] = crack.Damage * WhipCore.Share(place, crack.Reach)
 					if place == "Tip" then tips[body] = true end
@@ -813,7 +817,7 @@ return function(H)
 		-- Each swing's blows that are due: a sweep's on each body as the blade reaches it, the slam's as the burst and
 		-- the crack reach it; the survivors shoved away from the player (a sweep) or the head's impact (the slam).
 		local function stepChops(now)
-			local reach = AxeCore.Reach() + Axe.GRACE
+			local reach = AxeCore.Reach(gun) + Axe.GRACE
 			for index = #chops, 1, -1 do
 				local chop = chops[index]
 				local age = now - chop.CastAt
@@ -823,7 +827,7 @@ return function(H)
 					if chop.Struck[body] then continue end
 					local at = nil
 					if isSlam then
-						at = AxeCore.SlamAt(body.x, body.z, body.aim.z, chop.Way.X, chop.Way.Z)
+						at = AxeCore.SlamAt(body.x, body.z, body.aim.z, chop.Way.X, chop.Way.Z, gun)
 					else
 						local bearing = AxeCore.Bearing(body.x, body.z, body.aim.z, chop.Way.X, chop.Way.Z, reach)
 						at = if bearing
@@ -845,7 +849,7 @@ return function(H)
 					body.x += dx / distance * shove / body.mass
 					body.z += dz / distance * shove / body.mass
 				end
-				local ends = if isSlam then AxeCore.SlamEnd() else AxeCore.SweepEnd()
+				local ends = if isSlam then AxeCore.SlamEnd(gun) else AxeCore.SweepEnd(gun)
 				if age >= ends then table.remove(chops, index) end
 			end
 		end
@@ -961,7 +965,7 @@ return function(H)
 						for _, body in crowd do
 							if struck[body] then continue end
 							local dx, dz = body.x - at.X, body.z - at.Z
-							if dx * dx + dz * dz > Dice.CONTACT_RADIUS * Dice.CONTACT_RADIUS then continue end
+							if dx * dx + dz * dz > DiceCore.Contact(gun) ^ 2 then continue end
 							struck[body] = true
 							damage[body] = thrown.Damage * Dice.ROLL_SHARE
 						end
@@ -969,12 +973,12 @@ return function(H)
 					end
 					if throw.IsFused[dieIndex] or thrown.Blown[dieIndex] or t < die.BlowAt then continue end
 					thrown.Blown[dieIndex] = true
-					local radius, share = DiceCore.Blow(die.Face)
+					local radius, share = DiceCore.Blow(die.Face, gun)
 					diceBlow(thrown, die.Stop, radius, share)
 				end
 				if throw.IsDouble and not thrown.IsGiantDone and t >= throw.GiantAt then
 					thrown.IsGiantDone = true
-					local radius, share = DiceCore.Giant(throw.GiantFace, #throw.Fused)
+					local radius, share = DiceCore.Giant(throw.GiantFace, #throw.Fused, gun)
 					diceBlow(thrown, throw.Giant, radius, share)
 				end
 				local isDone = thrown.IsGiantDone or not throw.IsDouble
@@ -1073,7 +1077,7 @@ return function(H)
 		local function smack(target, count, isCrit, now)
 			local way = SpatulaCore.Away(Vector3.zero, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1))
 			local isFlip = SpatulaCore.IsFlip(count)
-			local reach, cosHalf, most = SpatulaCore.Sector(count)
+			local reach, cosHalf, most = SpatulaCore.Sector(count, gun)
 			local figure = gun.Damage * (if isFlip then Spatula.FLIP_SCALE else 1)
 			local hit = {}
 			for _, body in crowd do
@@ -1113,7 +1117,7 @@ return function(H)
 					local hit = {}
 					for _, body in crowd do
 						local dx, dz = body.x - at.X, body.z - at.Z
-						if dx * dx + dz * dz <= Spatula.LAND_RADIUS * Spatula.LAND_RADIUS then hit[#hit + 1] = body end
+						if dx * dx + dz * dz <= SpatulaCore.LandRadius(gun) ^ 2 then hit[#hit + 1] = body end
 					end
 					smackDeal(hit, chainBlow(spell, Spatula.LAND_SHARE, true, at), now)
 					continue
@@ -1128,7 +1132,7 @@ return function(H)
 					for _, body in crowd do
 						if spell.Struck[body] or body.hp <= 0 then continue end
 						local dx, dz = body.x - point.X, body.z - point.Z
-						if dx * dx + dz * dz <= Spatula.BOWL_RADIUS * Spatula.BOWL_RADIUS then
+						if dx * dx + dz * dz <= bowlRadius * bowlRadius then
 							spell.Struck[body] = true
 							hit[#hit + 1] = body
 						end
@@ -1156,9 +1160,9 @@ return function(H)
 				local isHole = spell.Kind == "Hole"
 				if now < spell.EndAt then
 					if not isHole then
-						drag(spell, Eye.GATHER_RADIUS, eyeSpeed, Eye.GATHER_STOP, now)
+						drag(spell, gatherRadius, eyeSpeed, Eye.GATHER_STOP, now)
 					elseif now >= spell.LandAt + PULL_AT and now < spell.EndAt - Eye.COLLAPSE_SECONDS then
-						drag(spell, Eye.PULL_RADIUS, EyeBookCore.PullSpeed, Eye.PULL_STOP, now)
+						drag(spell, pullRadius, EyeBookCore.PullSpeed, Eye.PULL_STOP, now)
 					end
 					continue
 				end
@@ -1311,7 +1315,7 @@ return function(H)
 					end
 					continue
 				end
-				local radius = if isHole then Eye.HOLE_BURST_RADIUS else Eye.BURST_RADIUS
+				local radius = if isHole then holeBurst else eyeBurst
 				local figure = if isHole then gun.HoleDamage or gun.Damage else gun.Damage
 				local damage = {}
 				for _, body in crowd do
@@ -1560,7 +1564,7 @@ return function(H)
 			if now < harpoonHomeAt then continue end
 			-- A swing waits for a body in its reach: swung at the air it would only be spent.
 			if gun.Spell == "Smack" then
-				local reach = SpatulaCore.Sector(shots + 1)
+				local reach = SpatulaCore.Sector(shots + 1, gun)
 				local isNear = false
 				for _, body in crowd do
 					local far = reach + body.aim.z
@@ -1588,7 +1592,7 @@ return function(H)
 			if gun.Spell == "Strum" then
 				local isNear = false
 				for _, body in crowd do
-					local far = Guitar.REACH + Guitar.GRACE + body.aim.z
+					local far = GuitarCore.Reach(gun) + Guitar.GRACE + body.aim.z
 					if body.x * body.x + body.z * body.z <= far * far then
 						isNear = true
 						break
@@ -1612,7 +1616,7 @@ return function(H)
 			if gun.Spell == "Chop" then
 				local isNear = false
 				for _, body in crowd do
-					local far = AxeCore.Reach() + Axe.GRACE + body.aim.z
+					local far = AxeCore.Reach(gun) + Axe.GRACE + body.aim.z
 					if body.x * body.x + body.z * body.z <= far * far then
 						isNear = true
 						break
@@ -1642,7 +1646,7 @@ return function(H)
 					local cx, cz = if mark then mark.x else spell.X, if mark then mark.z else spell.Z
 					for _, body in crowd do
 						local dx, dz = body.x - cx, body.z - cz
-						if dx * dx + dz * dz <= Eye.BURST_RADIUS * Eye.BURST_RADIUS then taken[body] = true end
+						if dx * dx + dz * dz <= eyeBurst * eyeBurst then taken[body] = true end
 					end
 				end
 			end

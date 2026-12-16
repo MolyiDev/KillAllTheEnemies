@@ -2,12 +2,14 @@
 -- HEAL ALL and NUKE ALL (UIMatt.md, Usable Items), one over the other in a strip beside the abilities column, its
 -- first two cards' height: over the column, where he drew them, they pushed its ULT card onto Roblox's jump button on a
 -- phone once the cards grew to read there. The one the moment calls for asks to be bought: it leaves its slot for a
--- spot beside the pair, grows, breathes and catches the light until the moment passes (init decides which: the nuke
--- over a big crowd, the heal at low health, the nuke first).
+-- spot beside the pair, grows, breathes and catches the light until the moment passes (init decides which: the heal
+-- with a squadmate down, then the nuke over a big crowd, then the heal at low health). HEAL ALL also brings back who is
+-- down, so while a squadmate is it says REVIVE ALL: the same product, a name for what it does now.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -17,6 +19,7 @@ local Upgrades = require(script.Parent.Upgrades)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
+local derive = vide.derive
 local Palette = Theme.Palette
 local Font = Theme.Font
 
@@ -35,6 +38,8 @@ local GLYPH = Vector2.new(56, 44)
 local PICTURE_SIZE = 62
 local LABEL_Y = 90
 local LABEL_TEXT = 20
+-- REVIVE ALL's: at 20 it ran to the card's edges. The card is always grown while it says it, so it still reads bigger.
+local REVIVE_TEXT = 18
 -- 136 px out: grown, breathing and under the hand, its brackets still stand 14 px off the strip's.
 local SPOT = Vector2.new(-136, CARD.Y + GAP / 2)
 -- A prompted card's size, its breath (share and beats a second) and how often the light runs across it.
@@ -43,6 +48,13 @@ local BREATH = 0.035
 local BREATH_HZ = 1.2
 local SHEEN_EVERY = 2.2
 local SHEEN_SECONDS = 0.7
+-- On a narrow screen the boss's bar, or an event's panel, comes out as far as the spot: the card then stands CLEAR
+-- under it instead, its centre no lower than LOWEST (over a phone's fire button, whose top is 572 down the screen).
+-- EXTENT is how far it comes out from its centre: grown, at the top of its breath, with its brackets open.
+local CLEAR = 14
+local BRACKETS = Components.BRACKET.OUTSET + Components.BRACKET.OPEN
+local EXTENT = (CARD / 2 + Vector2.one * BRACKETS) * (GROWN + BREATH)
+local LOWEST = 572 - CLEAR - EXTENT.Y - TOP
 -- The move out to the spot: a little past and back, the one flourish here.
 local PROMPT_SPRING = 0.42
 local PROMPT_DAMPING = 0.68
@@ -59,15 +71,18 @@ Items.STRIP_WIDTH = CARD.X
 
 type TItem = {
 	Name: string,
-	Picture: string,
-	Label: string,
+	-- Either may be a source, for a card whose name follows the moment.
+	Picture: string | () -> string,
+	Label: string | () -> string,
+	LabelSize: (number | () -> number)?,
 	Accent: Color3,
 	Home: Vector2,
 	IsPrompted: () -> boolean,
 	ProductId: number,
 }
 
-local function card(state: Types.THudState, actions: Types.TActions, item: TItem): TextButton
+-- `drop`: how far under its spot a prompted card stands now.
+local function card(state: Types.THudState, actions: Types.TActions, item: TItem, drop: () -> number): TextButton
 	local hand = Hand.React("Take")
 	local emphasis = Hand.Spring(function()
 		return if item.IsPrompted() then 1 else 0
@@ -90,7 +105,7 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 		Size = UDim2.fromOffset(CARD.X, CARD.Y),
 		BackgroundTransparency = 1,
 		Position = function()
-			local at = item.Home:Lerp(SPOT, emphasis())
+			local at = item.Home:Lerp(SPOT + Vector2.new(0, drop()), emphasis())
 			return UDim2.fromOffset(math.round(at.X), math.round(at.Y))
 		end,
 		ZIndex = function()
@@ -99,6 +114,9 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 		Activated = function()
 			hand.Commit()
 			actions.BuyProduct(item.ProductId)
+		end,
+		Visible = function()
+			return Switched.IsProductOn(item.ProductId)
 		end,
 		hand.Events,
 		create("Frame")({
@@ -173,7 +191,7 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 			Size = UDim2.new(1, -8, 0, LABEL_TEXT),
 			BackgroundTransparency = 1,
 			FontFace = Font.Display,
-			TextSize = LABEL_TEXT,
+			TextSize = item.LabelSize or LABEL_TEXT,
 			TextColor3 = Palette.White,
 			Text = item.Label,
 			ZIndex = 2,
@@ -181,7 +199,22 @@ local function card(state: Types.THudState, actions: Types.TActions, item: TItem
 	}) :: TextButton
 end
 
-function Items.Build(state: Types.THudState, actions: Types.TActions): Frame
+-- `reach` and `bottom`: how far the piece under the wave plate comes out from the screen's middle, and how far down.
+function Items.Build(state: Types.THudState, actions: Types.TActions, reach: () -> number, bottom: () -> number): Frame
+	local isCrowded = derive(function(): boolean
+		local width = state.ScreenWidth()
+		if width <= 0 then return false end
+		local left = width - STRIP_RIGHT - CARD.X + SPOT.X - EXTENT.X
+		return left < width / 2 + reach() + CLEAR
+	end)
+	local drop = Hand.Spring(function(): number
+		if not isCrowded() then return 0 end
+		return math.clamp(bottom() + CLEAR + EXTENT.Y - TOP, SPOT.Y, LOWEST) - SPOT.Y
+	end, PROMPT_SPRING)
+	local isReviving = derive(function(): boolean
+		return #state.Downed() > 0
+	end)
+
 	return create("Frame")({
 		Name = "Items",
 		Position = UDim2.new(1, -STRIP_RIGHT - CARD.X, 0, TOP),
@@ -193,13 +226,20 @@ function Items.Build(state: Types.THudState, actions: Types.TActions): Frame
 		end,
 		card(state, actions, {
 			Name = "HealAll",
-			Picture = EIcons.Potion,
-			Label = "HEAL ALL",
+			Picture = function(): string
+				return if isReviving() then EIcons.Revive else EIcons.Potion
+			end,
+			Label = function(): string
+				return if isReviving() then "REVIVE ALL" else "HEAL ALL"
+			end,
+			LabelSize = function(): number
+				return if isReviving() then REVIVE_TEXT else LABEL_TEXT
+			end,
 			Accent = Palette.Green,
 			Home = CARD / 2,
 			IsPrompted = state.IsHealPrompted,
 			ProductId = EProducts.HealAll,
-		}),
+		}, drop),
 		card(state, actions, {
 			Name = "NukeAll",
 			Picture = EIcons.Bomb,
@@ -208,7 +248,7 @@ function Items.Build(state: Types.THudState, actions: Types.TActions): Frame
 			Home = Vector2.new(CARD.X / 2, CARD.Y * 1.5 + GAP),
 			IsPrompted = state.IsNukePrompted,
 			ProductId = EProducts.NukeAll,
-		}),
+		}, drop),
 	})
 end
 

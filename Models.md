@@ -2051,16 +2051,18 @@ charger); `horns_preview.py` writes `preview/horns/`.
 
 ## 41. The head is round: every avatar on R6's own body, head pieces refitted
 
-The stand-in's head was a 1.25 stud box; R6's is not ("the head model of the r6 is not like rounded?"). **Every avatar
-wears the body equipment is cut to** (`fitBodyAsync`, called by `loadCharacter` and the lobby's squad preview): the
-description's torso and four limbs set to 0, the head kept. **A player's face is part of their head** (Dynamic Heads,
-March 2026: a description's `Head` is the face; setting it to 0 gave everybody the default smile, "not the one I have in
-my character"). So a picked head shape is cleared (`BodyPartDescription.HeadShape = ""`: Blockhead, Roundy and Trim are
-shapes worn over a head; without one nearly every head is the classic round one, 1.16 x 1.18 studs), and only a head
-wider than 1.2 or taller than 1.24 is replaced by R6's default (its face lost). Nothing reports an R6 head's mesh size,
-so the head alone is built once as R15, where it is a MeshPart as big as its mesh (0.35 s, cached by asset id). A small
-non-round head (old Blockhead, 1.09) passes: nothing tells its shape. Before this, avatar head meshes ran up to 1.6
-wide, wider than the Knight Helmet's inside.
+The stand-in's head was a 1.25 stud box; R6's is not ("the head model of the r6 is not like rounded?"). **The pieces are
+cut to R6's own body and round head, and a body part is drawn as R6's own only while a piece sits on it**
+(2026-12-15, the user: hats, hair, glasses, custom heads, torsos and arms as players have them in other R6 games;
+`equipmentPieces.CoverAvatar`, Architecture.md, Avatars). Until then every avatar wore R6's own torso and limbs all the
+time. **A player's face is part of their head** (Dynamic Heads, March 2026: a description's `Head` is the face;
+setting it to 0 gave everybody the default smile, "not the one I have in my character"). So a picked head shape is
+cleared (`fitBody`: `BodyPartDescription.HeadShape = ""`; Blockhead, Roundy and Trim are shapes worn over a head;
+without one nearly every head is the classic round one, 1.16 x 1.18 studs), and only a head wider than 1.2 or taller
+than 1.24 is drawn as R6's default under a head piece (its face lost there). Nothing reports an R6 head's mesh size,
+so the head alone is built once as R15 on the client, where it is a MeshPart as big as its mesh (`headFit`, cached by
+asset id and by the mesh it draws). A small non-round head (old Blockhead, 1.09) passes: nothing tells its shape.
+Avatar head meshes run up to 1.6 wide, wider than the Knight Helmet's inside.
 
 - **The head's numbers** (`blocky/bbfile.py`, `HEAD_PROFILE`): Studio's `content/avatar/heads/head.mesh` at the size the
   engine draws it at Scale 1.25. An upright cylinder 0.598 studs in radius for 0.309 above and below the Head part's
@@ -3516,10 +3518,11 @@ it. The gun's breathing rebuilt the viewmodel 14 times in 60 frames in the Human
 by side. Not in the model (its swing-on `ScaleTo` would scale a weld inside it); not in the torso (a body's copy would
 weld itself to the real gun).
 
-**A copy of a body** (`copyCharacter`: the Decoy, the execution's puppet, the heli squad, the HUD).
+**A copy of a body** (`copyCharacter`: the execution's puppet, the heli squad, the HUD; the Decoy was one until it
+became its own doll, section 106).
 - It keeps its Humanoid, which the clothes need, and its worn pieces inside it.
-- Write nothing on it per frame: a `Size` write on such a copy cost 2.05 ms with the worn set in it, 0.28 ms without.
-  The Decoy, which resizes as it squeaks and swells, strips the worn pieces first (`equipmentPieces.Strip`).
+- Write nothing on it per frame: a `Size` write on such a copy cost 2.05 ms with the worn set in it, 0.28 ms without
+  (strip the worn pieces first, `equipmentPieces.Strip`, as the Decoy did while it was a copy).
 - A ViewportFrame (the classes, equipment and shop stages) rebuilds on any glow write, in a Humanoid's model or out:
   0.38 ms in, 0.15 ms out.
 
@@ -3922,8 +3925,8 @@ stud on a 64 x 32 map of its own (`tools/pixel_density.py --units 4` reads 8.0; 
   the shop's shows needed nothing. Read back in both Studios: 166 faces, both maps 64 x 32. **The AFK place was not
   open: run `put_model.py afk` there.**
 - **Its card** (`ability_spitter_pod`): `effects/bog/make_bog_rig.py` now builds the painted seed (its maps blown up 8
-  times by nearest, as ror samples smooth), then the cards' `harness.py`, `live/capture.py Ability:SpitterPod` and
-  `build.py --upload` (Pictures15: Image 92941324229255; the page's other cells differ only in bled pixels under
+  times by nearest, as ror samples smooth), then the cards' `harness.py`, `live/capture.py Ability:SpitterPod` (the
+  abilities' pictures left it on 2026-12-15: `Assets/ui/rendered/abilities`) and `build.py --upload` (Pictures15: Image 92941324229255; the page's other cells differ only in bled pixels under
   transparency). Not playtested.
 
 ## 70. A root that hooks a monster, one rigid part that comes out of the floor whole (the Mandrake's roots): uploaded (section 71)
@@ -7846,12 +7849,20 @@ python3 satellite.py joins buried
 
 ### Its ability's picture, and the device that calls it (2026-12-14)
 
-- **The Orbital Cannon's picture is the model's own** (`icon.py`, as the Hot Potato's is its): firing, from under it
-  and between two rails so the lens is seen whole, drawn by `bbrender` at 2048 on black and on white (what differs is
-  not the model: its alpha) with a pass of what is alight, laid on the canvas by the heads' `compose.py`
-  (`Assets/ui/rendered/ability_orbital_cannon.png`; the toy it replaced is `preview/icon/before_toy.png`). Uploaded
-  with `build.py --upload` (page `Pictures15`, Image 90033951059596); `Icons.luau` was run through StyLua after, as
-  the build writes its long lines whole.
+- **The Orbital Cannon's picture** (`icon.py`, round 2: `Assets/ui/rendered/ability_orbital_cannon.png`, uploaded with
+  `build.py --upload`, page `Pictures15`, Image 104987306078527; the rounds side by side at a slot's sizes are
+  `preview/icon/rounds.png`). Round 1 was a render of the model firing, and the user liked the toy it replaced better
+  ("I don't like the ultimate image compared to the old one"). Side by side at 64 and 128 px the reasons were plain,
+  and they go for any ability's picture: **it shows what the ability does** (the beam and what it hits, which the
+  toy had and round 1 had not), **it is bright** (round 1's mean tone was 86 of 255, the toy's 158, this one 132),
+  it leans and is seen from over it, and its subject is big: long thin wings had shrunk the body to a third of the
+  canvas. So the picture is the model posed and lit for itself: two panels a wing, their faces turned up and their
+  blues nearer each other, the rails at 22 degrees, its own light (`Light`: a gamma that lifts the navy, and the
+  saturation that lifting takes), a twelve-sided beam square to the camera that flares out of the crystal, a slab, a
+  burst and a few cubes, rolled 14 degrees, with the other pictures' shadow. Its alpha is the picture on black against
+  the picture on white.
+- **Every ability's picture is made the same way now** (2026-12-15, in the game: `Assets/ui/rendered/abilities/`, its
+  README first): the class's own models posed, what the ability does drawn round them as low painted models.
 - **The caller** (`Assets/models/Abilities/OrbitalCaller/caller.py`, in Blockbench as the tab `OrbitalCaller`, not
   uploaded): what the commander takes out and presses in the tutorial's last scene. A slab that fills a hand (0.96 x
   1.5 x 0.4 studs, 2.26 to its aerial's point): a navy case, a white plate with hazard along its foot, a steel guard
@@ -8015,3 +8026,126 @@ python3 unseen.py [faces]     # the survey's three lists, over and under it (it 
   from its front, from under it and from behind and above.
 - **Not done**: the paint slots (it is a scene's prop, not a cosmetic), the upload, the
   scene's code (the headset off, the drop on the desk), a film of the boom and the aerial's whip.
+
+## 106. The Human's two gadgets: the Decoy, an R6 body with the doll in its paint, and the Foam Cannon, a pressurised tank on a gun's frame: in Blockbench, the Decoy's round 2 and the cannon's round 1, not uploaded (2026-12-15)
+
+Asked for from the abilities' pictures ("build the decoy and foam cannon models like these but better and in the style
+of other things"). `Assets/models/Abilities/Decoy/decoy.py` and `FoamCannon/foam_cannon.py`, on the satellite's kit
+(section 103) through `Abilities/human_kit.py` (their bright ramps, `setup`, `run`, the pictures).
+
+```sh
+cd Assets/models/Abilities/Decoy && python3 decoy.py preview                # Decoy.bbmodel, tex/, rig.json, preview/
+cd Assets/models/Abilities/FoamCannon && python3 foam_cannon.py preview     # FoamCannon.bbmodel, the same
+cd Assets/models/Abilities && python3 human_unseen.py decoy|foam_cannon faces
+```
+
+- **The Decoy's round 1 was sent back**: "I don't think the decoy should have a pod below and a 'pop' at the back, that's
+  only for the icon, I also think it should be like a normal r6 model but with our texture." It had cushion-shaped
+  limbs, a launcher puck and the icon's burst. **What surrounds a thing in its picture (a burst, a glow, a base) is the
+  picture's, not the model's**, and a body is R6's own shape with the idea in its paint.
+- **The Decoy**: R6's blocks to the number, read off the user's rig (`/mnt/HDD/Assets/Models/Rigs/Blender R6.blend`: the
+  Blocky parts, every edge cut 0.065; the 2016 head, 1.2 across, its shoulder a quarter circle of 0.3). Paint: welds
+  down the sides and back, gathers at the ends, a gloss, a target on the chest, a patch on the leg, a patch and the
+  maker's label on the back; a valve on the head is the one piece that is not R6's. 514 triangles (head 228, valve 66),
+  a bone a part at R6's joints, a 160 x 32 map at 9.6 a stud (below).
+- **In the game since 2026-12-16** (the user: "Repaint at 9.6, keep 1.2x", then "add it to the lobby, afk and game with
+  the new paint"): the thrown Decoy is this doll, no longer a copy of its thrower's avatar. **Painted at 9.6 a stud**
+  (`decoy.py` sets `TOTEM_PX` 9.6 before the kit loads, and every count of pixels its painters lay out at 8 goes
+  through `R()`; the head's face is laid on a grid of a pixel's angle, so the slit eyes stay slits): `decoyFx` draws it
+  at 1.2, so 8 as drawn (`tools/pixel_density.py --units 4 --scale 1.2`). `export.py` (six MeshParts, a bone's group
+  each, R6's names: the file's ArmL, at +X, is `Right Arm`), the Witch's `to_fbx.py`, `upload.py`, `build_model.luau`
+  and `put_model.py` into all three places as `ReplicatedStorage.Models.Decoy` (Studio-owned, never Rojo's); `build.sh`
+  runs them (`--go` uploads). Model 131118351925370, map 77351369777953 (`asset_ids.json`). Its scraps are its paint's
+  tones (`decoyFx`'s `DOLL_COLORS`), as its parts are white under the map.
+- **Its poses are the game's** (2026-12-15): `decoy.py` reads `src/Global/Client/Utils/decoyPose.luau` (eleven poses,
+  the two dances at their rest, and the Tuck it flies in) and draws each (`preview/poses.png`, `_side`, `_above`); `rig.json` carries them. The old
+  `Call` (an arm swung 128 out sideways about R6's inner shoulder, its top behind the head) is the game's `Hello`,
+  the arm up its own column. A leg turned on its hip lifts a top corner 0.06-0.28 into the torso, inside its stud of
+  depth as on any R6 body: the file lets that pair through the crossing check, nothing else.
+- **R6's parts stand face to face in one plane**, so the kit's checks for faces lying on each other and for pieces joined
+  are switched off for this body. An arm swung dead level puts its front in the torso's plane and the two flicker: a
+  pose leans it a few degrees ahead.
+- **A face on a round head of two-pixel sides is laid on a grid that goes round it** (`paint_head`: the column is the
+  pixel's angle), never on x: by x the mouth broke at every edge.
+- **The Foam Cannon**, held, so 20 pixels a stud: the red tank in two gold bands with a handle between them, four levels
+  of foam in a sight each side (`Level 1` to `4`, a mesh each, in the glow map), a pressure dial on its back facing its
+  holder (`Needle`, a bone), a navy frame with the grip, trigger (a bone), guard and fore grip, a hose to the neck, and
+  a hollow gold bell (`Nozzle`, a bone) with foam swelling out. The grips are 1.3 studs apart (section 23). The
+  spray is on a bone of its own, `Spray` (234 of the 978 triangles). `rig.json` has the moves and the hands' points.
+- **A line across a facet that widens comes out in steps** (the bell's ribs, the domes' shadows): such a facet is one tone.
+- **The survey**: the Decoy's unseen faces are only the legs' inner ones, which a step shows. The cannon has 20 triangles
+  nothing sees (the collar's front, seen if the foam is hidden, and foam blocks' backs) and 46 seen as strips (bands,
+  foam, a ring): not cut.
+- **Their icons are drawn from these models** (2026-12-15, uploaded: `Assets/ui/rendered/abilities/pictures.py`; the
+  Decoy in its `Hello`). **Not done**: the cannon held by the game's hold code, uploads, the game's code.
+
+## 107. The pods' make laid flat: a plate a player steps onto, its deck sinking, four claws holding a weapon up (the weapon pad): round 2, uploaded and in the Game place (2026-12-15)
+
+What a better weapon floats over (PlanMonetization.md section 6; VFX.md 102). `Assets/models/Events/WeaponPad/`:
+`weapon_pad.py` runs the satellite's build, checks and writer with its own pieces, as the orbital caller does (section
+103), so the file is its sizes, its blocks and its painters.
+
+```sh
+cd Assets/models/Events/WeaponPad
+python3 weapon_pad.py preview        # WeaponPad.bbmodel, tex/, rig.json, preview/; exits 1 on any of the kit's checks
+python3 export_weapon_pad.py         # the Hot Potato's chain (section 89), its files copied and renamed
+TO_FBX_EXPORT=$PWD/export_weapon_pad blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_weapon_pad.py --go    # ids in pad_ids.json: model 138300223744463
+# tools/uimatt/strip.py upload.rbxm upload_stripped.rbxm Tags, then from the repo's root:
+lune run Assets/models/Events/WeaponPad/build_weapon_pad.luau [local]
+python3 Assets/models/Events/WeaponPad/put_weapon_pad.py    # the Game place open in Studio, in Edit
+```
+
+- **What it is**: a navy skirt with a line of light on its ledge, a white rim with the charge's cells in a dark channel
+  (three levels either side of each side's middle, closing on it), a deck (a bone: it sinks 0.12) with a gold arrow a
+  side and the emitter in its middle, a claw out of each corner with a gold point and a cell of light on its back.
+- **414 triangles, 2 bones, 8 MeshParts, one 128 x 48 map** at 8 a stud; 4.4 across, 1.25 to its claws, its deck 0.34 up.
+- **What the game tints is painted in greys** (the pod's `glass` ramp): `Line`, `Edge`, `Core`, `Charge1` to `Charge3`.
+- **Hazard is the claws' feet's alone**: on the deck's edge too it was a building site (Textures.md, the upgrade pod).
+- **A ridge of light stops short of its ledge's cut corner**: over it, its back is a face in the open lying on the ledge.
+- **Round 1 was 7.6 across** ("the pad itself is also too big"; kept in `round1/`): what a player stands beside is
+  sized against the player (4 wide) before it is designed. Made smaller it was drawn again at the same 8 a stud, not
+  scaled, so its marks got fewer: the deck's arrows went, and a cell three pixels long has one dark pixel, not two.
+
+## 108. The Stone Colossus's rock: the meteor's make at its own size, in its granite round its light (2026-12-16, uploaded and in the Game place)
+
+`Assets/models/Enemies/Mummy/rock/`: the boulder the Colossus throws (Animations.md 61). `rock.py` runs the meteor's
+generator and painters (section 79) with its own numbers: TEN plates round a heart, 5.4 x 5.3 x 5.6 studs, 200
+triangles, its seams, cut edges and opening the meteor's scaled 0.9, the break the best of 200 seeds (`ROCK_SEED` 125,
+its shortest seam 0.89). Painted at the game's 8 a stud (built at the size it is drawn) in the Colossus's granite with
+its pink feldspar flecked on (6%) and a heart of the mummies' teal (their eyes, the stone in its chest).
+
+```sh
+cd Assets/models/Enemies/Mummy/rock
+python3 rock.py [preview|search]     # ColossusRock.bbmodel, tex/, preview/rock.png
+python3 export.py                    # export/ in the meteor's format, src/Game/Client/Utils/colossusRockShapes.luau
+cd ../../../../.. && TO_FBX_EXPORT=$PWD/Assets/models/Enemies/Mummy/rock/export blender -b --factory-startup --python Assets/models/Abilities/Witch/to_fbx.py
+python3 Assets/models/Enemies/Mummy/rock/upload.py [--go]                       # asset_ids.json
+python3 tools/uimatt/strip.py Assets/models/Enemies/Mummy/rock/export/ColossusRock/upload.rbxm Assets/models/Enemies/Mummy/rock/export/ColossusRock/upload_stripped.rbxm Tags
+lune run Assets/models/Enemies/Mummy/rock/build_model.luau [local]   # rock.rbxm (rock_local.rbxmx for ror)
+python3 Assets/models/Enemies/Mummy/rock/put_model.py                 # ReplicatedStorage.Models.Enemies.ColossusRock
+```
+
+- **The meteor's plates are painted on its rock's darker tones** (3 and 4): on the granite's own ramp they drew a tone
+  under the Colossus's body (granite 3) in ror, so the rock's ramp is the granite one tone lighter (`LIGHTER`).
+- It is a thrown prop, not an enemy's body: a loose part (no Humanoid, no skin), so its glow map is kept and written
+  (mummyFx's `PlaceRock`: in steps of 0.1, only on a change), the rule against emissive maps on enemies not touching it.
+
+## 109. A first-aid kit for one picture, on the relics' kit: a heart of green alight in a gold setting (the HEALTH upgrade): its icon uploaded (2026-12-16)
+
+`Assets/models/Upgrades/health_kit.py` (`preview`, `survey`, `icon`), from the user's "remake the 'health' upgrade model
+(only for the icon) ... the most satisfying and juicier it can be". The first was nine plain Parts. 606 triangles, 21
+pieces, a 96 x 96 map; no mesh of it is in any place, and `ReplicatedStorage.Models.Upgrades.Health` is still the old one.
+
+- **A new prop for an icon is one function on `relickit`** (section 85): `rk.build(rk.Relic(...))` gives its culling,
+  its painted pictures and every build check, and `Relics/icon_render.py` draws it (`ICON_EXPORT`: another model's
+  export folder; a mesh's `light` in the manifest: its own two shares of light).
+- **What a case is told by at 60 px**: its white, then ONE mark. Guards that ran far along the edges left no white and
+  it read as a green box; they cover the cut corner and a pixel more. The heart and its setting stand inside the front's
+  flat, and the cross inside the heart's table.
+- **White goes grey in the relics' light** (0.62 + 0.38 N.L: a front at 25 degrees gets 0.8): this one is 0.9 + 0.14.
+- **The mark's ground is deep and only its rim glints**: with the heart on its light tones and its glow laid back over
+  it, the white cross was lost at slot size. The heart's table is tone 4, the glint two rows on its upper facets.
+- **Contact shadows off** (`shade=False`) on a small model of many facets: they were stray squares on the bevels.
+- **One page of the icon atlas can go up alone** when another session has an icon half added: rebuild that page's 16
+  cells, check that only yours changed, upload it and replace its one id in `Icons.luau` and `asset_ids.json`.

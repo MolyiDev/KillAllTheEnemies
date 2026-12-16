@@ -6,13 +6,17 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local grantPrizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -76,6 +80,7 @@ end
 
 local function pay(profile: TProfile.TProfile, prize: SpinsCore.TPrize)
 	grantPrizes.Grant(profile, { { Kind = prize.Kind, Amount = prize.Amount } })
+	AnalyticsEventsService.SetSource(profile, EEconomySources.Spin)
 end
 
 SpinsService.OnStart = function()
@@ -106,7 +111,10 @@ DatabaseService.OnProfileChanged:Connect(send)
 ClientNetworkSpins.Spin.On(function(player: Player, count: number)
 	local today = DailyRewardsCore.Today(os.time())
 	local prizes: { number } = {}
+	-- Switched off (SwitchesCore): no spin is used, and none bought is lost.
+	local isOn = SwitchesCore.IsSystemOn(ESystems.DailySpins)
 	DatabaseService.Update(player, function(profile)
+		if not isOn then return false end
 		local luck = ShopCore.Luck(profile, ShopService.IsRandomRestricted(player))
 		local free = perDay(player, profile)
 		for _ = 1, math.clamp(count, 0, SpinsCore.MAX_COUNT) do

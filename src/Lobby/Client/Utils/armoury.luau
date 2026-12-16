@@ -16,10 +16,10 @@ local Workspace = game:GetService("Workspace")
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local heldSize = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.heldSize)
 local showRoom = require(script.Parent.showRoom)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
-local TData = require(ReplicatedStorage.Types.TData)
 
 local Progress = Motion.Progress
 
@@ -194,24 +194,6 @@ function armoury.Cheer(color: Color3)
 	showRoom.Flash(Tune.FLASH_PAID)
 	showRoom.Kick(Tune.KICK_PAID)
 	surgeAt = UiClock.Now()
-end
-
--- Scales `model` to the size `gun` is held at in a match: its length along its barrel (GunsCore.FindAxes) is the data's
--- Length, as buildGunTool makes the Tool (a book is built at its model's own size).
-local function heldSize(model: Model, gun: TData.TGun)
-	if not gun.Length or gun.Hold == "Book" then return end
-	local frame = GunsCore.FindAxes(model, gun)
-	local low, high = math.huge, -math.huge
-	for _, part in model:GetDescendants() do
-		if not part:IsA("BasePart") then continue end
-		local half = part.Size / 2
-		for _, corner in CORNERS do
-			local along = frame:PointToObjectSpace(part.CFrame * (half * corner)).X
-			low = math.min(low, along)
-			high = math.max(high, along)
-		end
-	end
-	if high > low then model:ScaleTo(model:GetScale() * gun.Length / (high - low)) end
 end
 
 -- The body's looks of `model` (its MeshParts named `Body...`) to show in turn, the one it is built showing first, the

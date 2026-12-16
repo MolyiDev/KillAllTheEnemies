@@ -3,13 +3,18 @@
 -- (LoadingGate: the lobby's profile, a run's start), pays off and lifts off the world. A teleport in carries the still
 -- copy of the cover the last place drew (TeleportCoverController): it goes up first and the screen opens under it as
 -- an arrival, so the place change shows one unbroken screen.
+-- A pre-roll ad may cover all of it (playerPresence): the screen loads behind the ad and lifts only once it is over,
+-- with the game's sound held until then.
 local Players = game:GetService("Players")
 local ReplicatedFirst = game:GetService("ReplicatedFirst")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TeleportService = game:GetService("TeleportService")
+local TweenService = game:GetService("TweenService")
 
-local PlayerGui = Players.LocalPlayer:WaitForChild("PlayerGui")
+local LocalPlayer = Players.LocalPlayer
+local PlayerGui = LocalPlayer:WaitForChild("PlayerGui")
 
 -- LoadingScreen's Backdrop.BASE: this cover goes up before any module can be required.
 local BASE = Color3.fromRGB(22, 16, 44)
@@ -17,8 +22,12 @@ local SKIP_AFTER_SECONDS = 2
 -- The assets fill the bar this far, within this budget; the place's readiness fills the rest.
 local ASSETS_SHARE = 0.65
 local ASSETS_SECONDS = 15
--- Past this, the screen pays off and lifts whatever the place says.
-local READY_CAP_SECONDS = 60
+-- Past this, the screen pays off and lifts whatever the place says. Counted from the end of this player's own ad, and
+-- over playerPresence's cap and MatchService's waits together: a run starts once a squadmate's ad is over too.
+local READY_CAP_SECONDS = 75
+-- The sound held under an ad: an equalizer's floor, and how fast it comes back.
+local SILENT_GAIN = -80
+local SOUND_BACK_SECONDS = 0.4
 
 -- The first cover, made by hand: vide and the UI's modules have not replicated yet. Up before the default screen goes,
 -- so the join shows no gap; the real screen draws over it in the same colour and then it goes.
@@ -50,7 +59,36 @@ local LoadingScreen = require(UI:WaitForChild("LoadingScreen"))
 local preloadAssets = require(UI.Parent:WaitForChild("Utils"):WaitForChild("preloadAssets"))
 local SoundsCore =
 	require(ReplicatedStorage:WaitForChild("GlobalShared"):WaitForChild("Core"):WaitForChild("SoundsCore"))
+local playerPresence = require(ReplicatedStorage.GlobalShared:WaitForChild("Utils"):WaitForChild("playerPresence"))
 local EPlaceIds = require(ReplicatedStorage:WaitForChild("Types"):WaitForChild("Enums"):WaitForChild("EPlaceIds"))
+
+-- The lobby's music and the world's cues play from here on, over an ad with a sound of its own. Held by an equalizer on
+-- each bus, as the volume settings write the buses' Volume.
+local function holdSoundAsync()
+	local held: { EqualizerSoundEffect } = {}
+	for _, bus in SoundService:GetChildren() do
+		if not bus:IsA("SoundGroup") then continue end
+		local equalizer = Instance.new("EqualizerSoundEffect")
+		equalizer.Name = "AdHold"
+		equalizer.HighGain = SILENT_GAIN
+		equalizer.MidGain = SILENT_GAIN
+		equalizer.LowGain = SILENT_GAIN
+		equalizer.Parent = bus
+		table.insert(held, equalizer)
+	end
+
+	playerPresence.WaitAsync(LocalPlayer)
+	local info = TweenInfo.new(SOUND_BACK_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	for _, equalizer in held do
+		TweenService:Create(equalizer, info, { HighGain = 0, MidGain = 0, LowGain = 0 }):Play()
+	end
+	task.wait(SOUND_BACK_SECONDS)
+	for _, equalizer in held do
+		equalizer:Destroy()
+	end
+end
+
+if not playerPresence.IsHere(LocalPlayer) then task.spawn(holdSoundAsync) end
 
 -- Only a cover's copy is an arrival; the plain base a teleport carries when it left first is the first cover's colour.
 local isArrival = arriving ~= nil and arriving.Name == LoadingScreen.SNAPSHOT_NAME
@@ -144,7 +182,10 @@ end
 -- Never in a run: its start waits for every screen to lift, and the arrival plays as they do.
 if game.PlaceId ~= EPlaceIds.Game then
 	task.delay(SKIP_AFTER_SECONDS, function()
-		if screen.IsLeaving() then return end
+		-- The skip hears every tap, those on an ad's own buttons too.
+		playerPresence.WaitAsync(LocalPlayer)
+		-- All of it came in behind the ad: the screen is on its way out, with nothing left to skip.
+		if screen.IsLeaving() or (LoadingGate.IsLoaded and LoadingGate.IsReady) then return end
 		screen.ShowSkip(leave)
 	end)
 end
@@ -158,12 +199,19 @@ LoadingGate.MarkLoaded()
 LoadingGate.OnWaiting(function(text: string)
 	if not LoadingGate.IsReady then screen.SetPhase(text, ASSETS_SHARE, 1) end
 end)
+playerPresence.WaitAsync(LocalPlayer)
+
+-- A run's late joiner is given a body only once their ad is over (CharacterService): the screen waits for it.
+local function isPlaceReady(): boolean
+	return LoadingGate.IsReady and (game.PlaceId ~= EPlaceIds.Game or LocalPlayer.Character ~= nil)
+end
+
 local waited = 0
-while not LoadingGate.IsReady and not screen.IsLeaving() and waited < READY_CAP_SECONDS do
+while not isPlaceReady() and not screen.IsLeaving() and waited < READY_CAP_SECONDS do
 	waited += task.wait()
 end
 if screen.IsLeaving() then return end
-if not LoadingGate.IsReady then warn("[LoadingScreen] The place never said it was ready; lifting anyway") end
+if not isPlaceReady() then warn("[LoadingScreen] The place never said it was ready; lifting anyway") end
 
 screen.Complete()
 leave()

@@ -13,6 +13,7 @@ local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementSe
 local NavService = require(script.Parent.Parent.Parent.NavService)
 local RoundService = require(script.Parent.Parent.Parent.RoundService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
@@ -23,6 +24,7 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local Shares = require(script.Parent.Parent.Shares)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEvents = Network.Server.Events
@@ -107,6 +109,7 @@ local Treasure = {}
 Treasure.Name = "Treasure"
 Treasure.Group = "Treasure"
 Treasure.FirstRound = 1
+Treasure.Events = table.freeze({ EEventsIds.GoldZombie, EEventsIds.GemZombie })
 
 local active: TTreasure? = nil
 -- The game clock its last end's show plays to (Settles), 0 for none.
@@ -132,16 +135,24 @@ end
 
 local function pay(player: Player, treasure: TData.TEnemyTreasure, amount: number): number
 	if amount <= 0 then return 0 end
-	if treasure.Currency == "Gems" then return EconomyService.AddGameplayGems(player, amount) end
-	EconomyService.AddGold(player, amount)
+	if treasure.Currency == "Gems" then return EconomyService.AddGameplayGems(player, amount, EEconomySources.Event) end
+	EconomyService.AddGold(player, amount, EEconomySources.Event)
 	return amount
+end
+
+-- Whether the event `enemyData` is the treasure of may come (SwitchesCore).
+local function isEventOn(enemyData: TData.TEnemy): boolean
+	return SwitchesCore.IsOn("Events", DataCore.Events.ById[TREASURE_EVENTS[enemyData.Id]].Name)
 end
 
 local function pickTreasure(round: number): TData.TEnemy?
 	local gem = ENEMIES[EEnemiesIds.GemZombie]
-	if gem and gem.Enabled and round >= gem.IntroRound and random:NextNumber() < Tune.GEM_CHANCE then return gem end
 	local gold = ENEMIES[EEnemiesIds.GoldZombie]
-	return if gold and gold.Enabled then gold else nil
+	local isGoldIn = gold ~= nil and gold.Enabled and isEventOn(gold)
+	local isGemIn = gem ~= nil and gem.Enabled and round >= gem.IntroRound and isEventOn(gem)
+	-- With the Gold Zombie switched off, every treasure is a Gem one.
+	if isGemIn and (random:NextNumber() < Tune.GEM_CHANCE or not isGoldIn) then return gem end
+	return if isGoldIn then gold else nil
 end
 
 -- Brings a treasure body on near the party now, with the loot of wave `round`: the console's `choice` (an enemy's data

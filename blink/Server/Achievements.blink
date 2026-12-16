@@ -1,0 +1,28 @@
+-- To one player, in the lobby (AchievementsService): where they stand, once their profile loads and after every change
+-- to any of it. (the Ids of the ones finished and, in the same order, the os.time() each was, 0 for one the console
+-- gave; how far each has got, then how far each had got when the ACHIEVEMENTS tab last showed it, both in
+-- AchievementsCore.LIST's order)
+event State {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8[], u32[], u32[], u32[])
+}
+
+-- To one player, in the lobby: how many players have each one's badge, in thousandths of those with the one most have
+-- (BadgesService.ReadSharesAsync), in AchievementsCore.LIST's order; 65535 where it is not known. As they come in and
+-- each time it is read again, about once an hour. Never sent while no badge has been given to enough players.
+event Shares {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u16[]
+}
+
+-- To one player, in either place: an achievement just finished and was paid. (its Id)
+event Completed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

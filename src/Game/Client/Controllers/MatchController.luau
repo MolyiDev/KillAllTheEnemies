@@ -17,6 +17,7 @@ local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.
 local surgeShow = require(script.Parent.Parent.Utils.surgeShow)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
@@ -76,6 +77,9 @@ local PEAK_FADE, REST_FADE = 1.2, 4
 -- The wave's tension and the pace's phase (0 build-up, 1 peak, 2 rest).
 local baseTension = 0
 local pacePhase = 0
+-- Whether a purchase prompt opened from the results is up, and the Gems of a doubling that came in under it (0: none).
+local isPromptUp = false
+local heldDoubling = 0
 
 MatchController.IsRunning = false
 -- The map this match is played on (a MapsCore name), from MatchStarted.
@@ -172,9 +176,25 @@ function MatchController.RestStarted()
 	MatchController.OnChanged:Fire()
 end
 
--- A purchase prompt opened from the results is up, or was closed: the countdown waits for it.
+local function showDoubled(gems: number)
+	local results = MatchController.Results
+	if not results then return end
+	results.Doubled = gems
+	results.DoubledAt = os.clock()
+	results.DoubleProductId = 0
+	MatchController.OnChanged:Fire()
+end
+
+-- A purchase prompt opened from the results is up, or was closed: the countdown waits for it, and so does the show of
+-- a doubling bought through it. A prompt opened anywhere else closing changes nothing.
 function MatchController.SetBuying(isBuying: boolean)
+	if not isBuying and not isPromptUp then return end
+	isPromptUp = isBuying
 	if MatchController.Results then ClientNetworkGame.SetBuying.Fire(isBuying) end
+	if isBuying or heldDoubling == 0 then return end
+	local gems = heldDoubling
+	heldDoubling = 0
+	showDoubled(gems)
 end
 
 -- The track at the wave's tension as the pace's phase shapes it.
@@ -207,6 +227,7 @@ local function leaveResults()
 	MatchController.IsRunning = true
 	MatchController.IsEnded = false
 	MatchController.Results = nil
+	heldDoubling = 0
 end
 
 ServerNetworkGame.MatchStarted.On(function(mapIndex: number)
@@ -268,12 +289,21 @@ ServerNetworkGame.ReturnTimer.On(function(seconds: number, isHeld: boolean)
 	changed()
 end)
 
+-- Granted as soon as it is paid for, never after the prompt's OK as other products are: the run it doubles may be gone
+-- by then, and an ad's doubling has no prompt to close. Only its show waits for the prompt.
 ServerNetworkGame.GemsDoubled.On(function(gems: number)
+	if isPromptUp then
+		heldDoubling = gems
+		return
+	end
+	showDoubled(gems)
+end)
+
+-- What the results sell, switched off while they are up: gone, as if it had never been offered.
+SwitchesCore.Observe(function()
+	if not SwitchesCore.IsProductOn(MatchController.ReviveProductId) then MatchController.ReviveProductId = 0 end
 	local results = MatchController.Results
-	if not results then return end
-	results.Doubled = gems
-	results.DoubledAt = os.clock()
-	results.DoubleProductId = 0
+	if results and not SwitchesCore.IsProductOn(results.DoubleProductId) then results.DoubleProductId = 0 end
 	changed()
 end)
 

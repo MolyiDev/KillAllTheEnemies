@@ -97,6 +97,8 @@ type TBody = {
 	Walked: number,
 	Foot: number,
 	IsFrenzied: boolean,
+	-- Its pose tells its footfalls (Stepped: a stampeding giant), not how far it has walked.
+	IsTold: boolean,
 }
 
 local bodies: { [number]: TBody } = {}
@@ -165,6 +167,7 @@ function frenzyFx.Leap(casterId: number, root: BasePart, head: BasePart?, torso:
 		Walked = 0,
 		Foot = 1,
 		IsFrenzied = false,
+		IsTold = false,
 	}
 	if head then
 		for _ = 1, 2 do
@@ -287,6 +290,31 @@ function frenzyFx.Drop(casterId: number)
 	if ground then minotaurFx.Unride(ground, 1) end
 end
 
+-- One of the giant's footfalls, `out` from under its middle: the floor's blow, a glowing print and its sound.
+local function footfall(casterId: number, body: TBody, out: Vector3)
+	local root, size = body.Root, sizeOf(body)
+	local at = minotaurFx.Floor(root.Position + out)
+	minotaurFx.Burst("Footfall", Tune.FOOTFALL, at, UP, minotaurFx.Sized(size * 0.75))
+	local look = root.CFrame.LookVector
+	local ahead = Vector3.new(look.X, 0, look.Z).Unit * (Tune.PRINT_LONG * size / 2)
+	minotaurFx.Prints(at - ahead, at + ahead, Tune.PRINT_WIDTH * size, 0, 0)
+	local told = frenzyFx.OnFootfall
+	if told then told(casterId, at) end
+end
+
+-- `foot` ("Left" or "Right") of `model` came down (the Stampede's, whose pose says when): a giant's footfall from then on,
+-- in place of one by how far it walked. Nothing for a body in no frenzy.
+function frenzyFx.Stepped(model: Model, foot: string)
+	for casterId, body in bodies do
+		if body.Root.Parent ~= model or not body.IsFrenzied then continue end
+		local leg = model:FindFirstChild(foot .. " Leg")
+		if not leg or not leg:IsA("BasePart") then return end
+		body.IsTold = true
+		footfall(casterId, body, (leg.Position - body.Root.Position) * FLAT)
+		return
+	end
+end
+
 -- Every leaping and frenzied body, `dt` game seconds on; `timeScale` is the match's.
 function frenzyFx.Step(dt: number, timeScale: number)
 	for casterId, aim in aims do
@@ -323,16 +351,10 @@ function frenzyFx.Step(dt: number, timeScale: number)
 		body.Last = position
 		if math.abs(root.AssemblyLinearVelocity.Y) > Tune.FLOOR_SPEED then continue end
 		body.Walked += moved
-		if body.Walked < Tune.STRIDE * size then continue end
+		if body.IsTold or body.Walked < Tune.STRIDE * size then continue end
 		body.Walked = 0
 		body.Foot = -body.Foot
-		local at = minotaurFx.Floor(position + root.CFrame.RightVector * (Tune.FOOT_OUT * size * body.Foot))
-		minotaurFx.Burst("Footfall", Tune.FOOTFALL, at, UP, minotaurFx.Sized(size * 0.75))
-		local look = root.CFrame.LookVector
-		local ahead = Vector3.new(look.X, 0, look.Z).Unit * (Tune.PRINT_LONG * size / 2)
-		minotaurFx.Prints(at - ahead, at + ahead, Tune.PRINT_WIDTH * size, 0, 0)
-		local footfall = frenzyFx.OnFootfall
-		if footfall then footfall(casterId, at) end
+		footfall(casterId, body, root.CFrame.RightVector * (Tune.FOOT_OUT * size * body.Foot))
 	end
 	minotaurFx.Step(timeScale)
 end

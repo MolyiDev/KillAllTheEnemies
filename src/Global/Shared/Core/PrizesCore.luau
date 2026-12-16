@@ -13,7 +13,7 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 export type TKind = "Gems" | "Xp" | "Spins" | "Brews" | "Gun" | "Class" | "Equipment" | "Cosmetic" | "OutfitSlots"
 
 -- Amount for a counted kind (Gems, Xp, Spins, Brews, OutfitSlots); Name for a gun, piece or cosmetic; ClassId for a
--- class. A thing held already pays GemsIfOwned instead (a gun with none set: its price; anything else: nothing).
+-- class. A thing held already pays GemsIfOwned instead (a gun or a class with none set: its price; else nothing).
 -- IsEquipped puts a gun given in its tier's slot, as a gun bought is.
 export type TPrize = {
 	Kind: TKind,

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local thrownPieces = require(script.Parent.thrownPieces)
 local fxBudget = require(script.Parent.fxBudget)
+local hoofPrints = require(script.Parent.hoofPrints)
 
 local stepFx = {}
 
@@ -58,6 +59,18 @@ local Tune = table.freeze({
 	LAND_BRICKS = NumberRange.new(2, 3),
 	LAND_HEAVY_SCALE = 1.5,
 	LAND_HEAVY_BRICKS = 2.2,
+	-- A hoof stamped down (Stomp) at its hardest: the landing's own dust, pixels and deep thirds at STOMP_SCALE of their
+	-- size, with none of its light or rings (it comes twice a second), the dust rolled out all round and a little back,
+	-- and a brick knocked loose this often.
+	STOMP_SCALE = 1,
+	STOMP_PUFFS = NumberRange.new(6, 8),
+	STOMP_PIXELS = NumberRange.new(3, 5),
+	STOMP_SHADES = NumberRange.new(2, 3),
+	STOMP_BACK = 0.45,
+	STOMP_RING = 0.75,
+	STOMP_BRICKS = 0.6,
+	STOMP_BRICK_SHARE = 0.7,
+	STOMP_BRICK_BACK = 14,
 	-- A layer is sized for a scale rounded to this, so the sequences are built a few times, not once a landing.
 	SCALE_STEP = 0.25,
 	-- Dust leaves the feet along the floor tilted up by this (the tangent of the angle), from this far out.
@@ -100,7 +113,8 @@ type TPool = {
 }
 
 -- Skid is nil in a place whose templates were pasted before there was one: the rest still draws.
-type TKit = { Bricks: { BasePart }, Step: TPool, Skid: TPool?, Jump: TPool, Land: TPool }
+-- Stomp is the Land template again, in copies of its own: a run's stomps would take a landing's from under it.
+type TKit = { Bricks: { BasePart }, Step: TPool, Skid: TPool?, Jump: TPool, Land: TPool, Stomp: TPool }
 
 -- A floor's colours as emitters take them, by the name RECOLORED gives a layer.
 type TColors = { [string]: ColorSequence }
@@ -133,7 +147,8 @@ local function kitOf(): TKit?
 	local step = if templates then newPool(templates:FindFirstChild("Step")) else nil
 	local jump = if templates then newPool(templates:FindFirstChild("Jump")) else nil
 	local land = if templates then newPool(templates:FindFirstChild("Land")) else nil
-	if not templates or not step or not jump or not land then
+	local stomp = if templates then newPool(templates:FindFirstChild("Land")) else nil
+	if not templates or not step or not jump or not land or not stomp then
 		if not hasWarned then
 			hasWarned = true
 			warn(`[stepFx] no ReplicatedStorage.Effects.{KIT}; footsteps, jumps and landings draw nothing`)
@@ -149,8 +164,14 @@ local function kitOf(): TKit?
 		end
 	end
 
-	local found =
-		{ Bricks = bricks, Step = step, Skid = newPool(templates:FindFirstChild("Skid")), Jump = jump, Land = land }
+	local found = {
+		Bricks = bricks,
+		Step = step,
+		Skid = newPool(templates:FindFirstChild("Skid")),
+		Jump = jump,
+		Land = land,
+		Stomp = stomp,
+	}
 	kit = found
 	return found
 end
@@ -325,6 +346,56 @@ function stepFx.Step(position: Vector3, normal: Vector3, color: Color3, back: Ve
 	emit(copy, "Pixels", roll(if isRun then Tune.RUN_PIXELS else Tune.STEP_PIXELS, 1))
 end
 
+-- A hoof is stamped down on the floor at `position` by a body `size` times an avatar's facing `ahead` (a unit vector),
+-- going from `back` (as Step's): its print cracked into the floor, dust rolled out round it, the floor's pixels thrown
+-- up and now and then a brick. `strength` is how hard, 0 to 1.
+function stepFx.Stomp(
+	position: Vector3,
+	normal: Vector3,
+	color: Color3,
+	back: Vector3,
+	ahead: Vector3,
+	size: number,
+	strength: number
+)
+	local distance = (position - cameraPosition).Magnitude
+	if stepsLeft <= 0 or distance > Tune.STEP_RANGE then return end
+	local found = kitOf()
+	if not found then return end
+	stepsLeft -= 1
+
+	local pool = found.Stomp
+	local copy = take(pool)
+	colorFor(pool, copy, color)
+	sizeFor(pool, copy, Tune.STOMP_SCALE * size)
+	local center = position + normal * Tune.LIFT
+	local share = 0.4 + 0.6 * strength
+	dustRing(copy, center + back * Tune.STOMP_BACK, normal, roll(Tune.STOMP_PUFFS, share), Tune.STOMP_RING * size)
+	copy.Attachment.CFrame = facing(center, (normal * 2 + back).Unit)
+	emit(copy, "Pixels", roll(Tune.STOMP_PIXELS, share))
+	emit(copy, "Shade", roll(Tune.STOMP_SHADES, share))
+	hoofPrints.Lay(position, normal, ahead, size)
+
+	local bricks = found.Bricks
+	if #bricks == 0 or random:NextNumber() > Tune.STOMP_BRICKS * strength then return end
+	if thrownPieces.Allowed(pieces, 1, distance) == 0 then return end
+	-- Back and to one side: ahead of the foot it flew through the body running over it.
+	pieces.FloorParams = landParams()
+	local side = ahead:Cross(normal) * random:NextNumber(-1, 1)
+	local velocity = side * Tune.BRICK_OUT_MIN
+		+ back * Tune.STOMP_BRICK_BACK
+		+ Vector3.new(0, random:NextNumber(Tune.BRICK_LIFT_MIN, Tune.BRICK_LIFT_MAX), 0)
+	local brick = bricks[random:NextInteger(1, #bricks)]
+	thrownPieces.Throw(
+		pieces,
+		brick,
+		color,
+		center + back * Tune.BRICK_RING,
+		velocity * Tune.STOMP_BRICK_SHARE,
+		position.Y
+	)
+end
+
 -- A body going `along` (flat, a unit vector) turns hard at `position`: the dust and pixels its feet tear off the
 -- floor keep going the way it was, low, in a fan. `sharpness` is 0 for the gentlest turn that counts, 1 for straight
 -- back.
@@ -424,6 +495,7 @@ function stepFx.BeginFrame()
 	stepsLeft = Tune.STEPS_PER_FRAME
 	burstsLeft = Tune.BURSTS_PER_FRAME
 	thrownPieces.Step(pieces)
+	hoofPrints.Step()
 end
 
 return stepFx

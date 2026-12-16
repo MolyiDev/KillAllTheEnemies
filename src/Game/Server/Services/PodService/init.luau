@@ -88,7 +88,10 @@ function PodService.Arrive(players: { Player }): boolean
 	local landing = Spots.Landing(roots)
 	if not landing or #arriving == 0 then return false end
 
-	local frames = Spots.Arc(landing, #arriving)
+	local frames, hasRoom = Spots.Arc(landing, #arriving, roots[1].Position - Vector3.yAxis * PodCore.ROOT_HEIGHT)
+	if not hasRoom then
+		warn("[PodService] no room on this map for the arrival and its camera: landed on the best spot")
+	end
 	for i, root in roots do
 		-- The root's CFrame, never PivotTo: a body loaded from a description pivots on its Head.
 		root.CFrame = PodCore.FootRoot(frames[i])

@@ -46,9 +46,12 @@ export type TEntrance = {
 	Away: () -> number,
 }
 
+-- What a card says, whatever it is a card of: a mission, or an achievement.
+export type TWords = { Title: string, Description: string, Note: string, Picture: string }
+
 -- Everything a card's pieces read, derived once a card.
-type TCardMotion = {
-	Quest: () -> QuestsCore.TQuest?,
+export type TCardMotion = {
+	Quest: () -> TWords?,
 	Goal: () -> number,
 	Prizes: () -> { PrizesCore.TPrize },
 	IsPaid: () -> boolean,
@@ -71,6 +74,19 @@ type TCardMotion = {
 	Accent: () -> Color3,
 	-- On a board never seen: the deal's progress (nil on any other).
 	Dealt: () -> number?,
+	-- What stands under the bar in place of the count, while it answers (the day an achievement was earned).
+	Caption: (() -> string?)?,
+}
+
+export type TFaceSpec = {
+	Motion: TCardMotion,
+	Now: () -> number,
+	Hand: Hand.TReaction,
+	-- What stands where a mission's picture does (PICTURE_Y), by its middle; nil for the picture itself.
+	Picture: Instance?,
+	-- Told the picture each prize is drawn with, so its payout flies out of it.
+	Mark: (order: number, picture: GuiObject) -> (),
+	Children: { any }?,
 }
 
 local Card = {}
@@ -205,10 +221,10 @@ local function motionOf(state: Types.TQuestsState, board: number, slot: number):
 end
 
 -- The count under the bar: pops and goes pink on each tick, green once full.
-local function countLabel(state: Types.TQuestsState, motion: TCardMotion, y: number): TextLabel
+local function countLabel(clock: () -> number, motion: TCardMotion, y: number): TextLabel
 	local function hot(length: number): number
 		local at = motion.TickAt()
-		return if at == -math.huge then 0 else punch(state.Now(), at, length)
+		return if at == -math.huge then 0 else punch(clock(), at, length)
 	end
 
 	return Label({
@@ -219,6 +235,8 @@ local function countLabel(state: Types.TQuestsState, motion: TCardMotion, y: num
 		TextSize = Layout.COUNT_TEXT,
 		ZIndex = 5,
 		Text = function()
+			local caption = if motion.Caption then motion.Caption() else nil
+			if caption then return caption end
 			local shown = math.floor(motion.Count() + 1e-6)
 			return `{Components.Commas(shown)} / {Components.Commas(motion.Goal())}`
 		end,
@@ -300,6 +318,101 @@ local function words(motion: TCardMotion): Frame
 	})
 end
 
+-- A card whole and at rest on its place, filling the frame it is put in: the missions' and the achievements'.
+function Card.Face(spec: TFaceSpec): Frame
+	local motion = spec.Motion
+	local hand = spec.Hand
+	local now = spec.Now
+	local size = Layout.SIZE
+	local barY = Layout.BAR_Y
+	local stampFall, stampStruck = Stamp.FromMoment(now, motion.StampAt)
+
+	return Components.Card({
+		Accent = motion.Accent,
+		GlowTransparency = function()
+			local glow = GLOW - GLOW_DONE * motion.Marked() - GLOW_LIT * hand.Light()
+			return math.max(glow - GLOW_FLASH * motion.FullFlash(), 0)
+		end,
+		Tint = 0.3,
+		Tall = true,
+		Brackets = hand.Rise,
+		BracketLength = Layout.BRACKET_LENGTH,
+		BracketTransparency = function()
+			return 0.6 - 0.3 * hand.Light()
+		end,
+	}, {
+		Name = "Card",
+		Size = UDim2.fromScale(1, 1),
+		Hand.WashLayer(hand, 3, 3),
+		create("Frame")({
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(size.X / 2, Layout.PICTURE_Y),
+			Size = UDim2.fromOffset(Layout.PICTURE, Layout.PICTURE),
+			BackgroundTransparency = 1,
+			ZIndex = 3,
+			spec.Picture or Components.Picture(function(): string
+				local quest = motion.Quest()
+				return if quest then quest.Picture else EIcons.Scroll
+			end, { Size = UDim2.fromScale(1, 1) }),
+			create("UIScale")({
+				Scale = function()
+					return 1 + 0.06 * hand.Rise()
+				end,
+			}),
+		}),
+		words(motion),
+		SegmentBar.Build({
+			Width = size.X - 2 * Layout.BAR_INSET,
+			Now = now,
+			Of = motion.Goal,
+			Count = motion.Count,
+			Goal = motion.Progress,
+			TimeOf = motion.TimeOf,
+			FullAt = motion.FullAt,
+			ZIndex = 4,
+		}, {
+			Position = UDim2.fromOffset(Layout.BAR_INSET, barY),
+		}),
+		countLabel(now, motion, barY + SegmentBar.HEIGHT + Layout.COUNT_GAP),
+		-- The light across the card's face as its bar fills, and the hand's glint, inside the face as every sheen is.
+		create("Frame")({
+			Name = "Face",
+			Position = UDim2.fromOffset(Layout.FACE_INSET, Layout.FACE_INSET),
+			Size = UDim2.new(1, -2 * Layout.FACE_INSET, 1, -2 * Layout.FACE_INSET),
+			BackgroundTransparency = 1,
+			ZIndex = 8,
+			Components.Sheen(
+				Hand.Sheen(hand, function(): number
+					local at = motion.FullAt()
+					return if at then Progress(now(), at, Beat.FULL_SHEEN) else 1
+				end),
+				8,
+				(size.X - 2 * Layout.FACE_INSET) / (size.Y - 2 * Layout.FACE_INSET)
+			),
+		}),
+		PrizeParts.Band({
+			Prizes = motion.Prizes,
+			Accent = motion.Accent,
+			Lit = motion.Lit,
+			Flash = motion.Flash,
+			Wash = motion.Wash,
+			Mark = spec.Mark,
+			ZIndex = 5,
+		}),
+		Stamp.Build({
+			Text = "COMPLETE",
+			Fall = stampFall,
+			Struck = stampStruck,
+			Scale = Layout.STAMP_SCALE,
+			ZIndex = 12,
+		}, {
+			Position = UDim2.fromOffset(size.X / 2, Layout.STAMP_Y),
+		}),
+		spec.Children,
+	})
+end
+
 -- One mission's card, placed by its middle at `middle` (px in the board's frame). `entrance` is how it comes and goes
 -- with the screen.
 function Card.Build(
@@ -324,93 +437,15 @@ function Card.Build(
 		local deal = motion.Dealt()
 		return if deal then deal else 1
 	end)
-	local stampFall, stampStruck = Stamp.FromMoment(state.Now, motion.StampAt)
-	local barY = Layout.BAR_Y
 	local size = Layout.SIZE
 	local pad = Layout.PAD
-
-	local face = Components.Card({
-		Accent = motion.Accent,
-		GlowTransparency = function()
-			local glow = GLOW - GLOW_DONE * motion.Marked() - GLOW_LIT * hand.Light()
-			return math.max(glow - GLOW_FLASH * motion.FullFlash(), 0)
+	local face = Card.Face({
+		Motion = motion,
+		Now = state.Now,
+		Hand = hand,
+		Mark = function(order: number, picture: GuiObject)
+			actions.MarkPrize(board, slot, order, picture)
 		end,
-		Tint = 0.3,
-		Tall = true,
-		Brackets = hand.Rise,
-		BracketLength = Layout.BRACKET_LENGTH,
-		BracketTransparency = function()
-			return 0.6 - 0.3 * hand.Light()
-		end,
-	}, {
-		Name = "Card",
-		Size = UDim2.fromScale(1, 1),
-		Hand.WashLayer(hand, 3, 3),
-		Components.Picture(function(): string
-			local quest = motion.Quest()
-			return if quest then quest.Picture else EIcons.Scroll
-		end, {
-			Name = "Picture",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(size.X / 2, Layout.PICTURE_Y),
-			Size = UDim2.fromOffset(Layout.PICTURE, Layout.PICTURE),
-			ZIndex = 3,
-			create("UIScale")({
-				Scale = function()
-					return 1 + 0.06 * hand.Rise()
-				end,
-			}),
-		}),
-		words(motion),
-		SegmentBar.Build({
-			Width = size.X - 2 * Layout.BAR_INSET,
-			Now = state.Now,
-			Of = motion.Goal,
-			Count = motion.Count,
-			Goal = motion.Progress,
-			TimeOf = motion.TimeOf,
-			FullAt = motion.FullAt,
-			ZIndex = 4,
-		}, {
-			Position = UDim2.fromOffset(Layout.BAR_INSET, barY),
-		}),
-		countLabel(state, motion, barY + SegmentBar.HEIGHT + Layout.COUNT_GAP),
-		-- The light across the card's face as its bar fills, and the hand's glint, inside the face as every sheen is.
-		create("Frame")({
-			Name = "Face",
-			Position = UDim2.fromOffset(Layout.FACE_INSET, Layout.FACE_INSET),
-			Size = UDim2.new(1, -2 * Layout.FACE_INSET, 1, -2 * Layout.FACE_INSET),
-			BackgroundTransparency = 1,
-			ZIndex = 8,
-			Components.Sheen(
-				Hand.Sheen(hand, function(): number
-					local at = motion.FullAt()
-					return if at then Progress(state.Now(), at, Beat.FULL_SHEEN) else 1
-				end),
-				8,
-				(size.X - 2 * Layout.FACE_INSET) / (size.Y - 2 * Layout.FACE_INSET)
-			),
-		}),
-		PrizeParts.Band({
-			Prizes = motion.Prizes,
-			Accent = motion.Accent,
-			Lit = motion.Lit,
-			Flash = motion.Flash,
-			Wash = motion.Wash,
-			Mark = function(order: number, picture: GuiObject)
-				actions.MarkPrize(board, slot, order, picture)
-			end,
-			ZIndex = 5,
-		}),
-		Stamp.Build({
-			Text = "COMPLETE",
-			Fall = stampFall,
-			Struck = stampStruck,
-			Scale = Layout.STAMP_SCALE,
-			ZIndex = 12,
-		}, {
-			Position = UDim2.fromOffset(size.X / 2, Layout.STAMP_Y),
-		}),
 	})
 
 	return Components.FadeGroup(`Mission{slot}`, shown, {

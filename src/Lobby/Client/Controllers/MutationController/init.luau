@@ -34,6 +34,7 @@ local Potions = require(script.Potions)
 local Screen = require(script.Screen)
 local Tray = require(script.Tray)
 local Types = require(script.Types)
+local cannotAfford = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cannotAfford)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkMutation = NetworkMeta.Server.Mutation
@@ -533,6 +534,7 @@ local actions: Types.TLabActions = {
 					`Slot{index}`,
 					`NOT ENOUGH GEMS: THIS SLOT COSTS {Components.Commas(PotionsCore.GEM_SLOT_PRICE)}`
 				)
+				cannotAfford("PotionSlot")
 				return
 			end
 			ClientNetworkMutation.BuySlot.Fire()
@@ -540,7 +542,7 @@ local actions: Types.TLabActions = {
 			return
 		end
 		local passId = ShopCore.ByName.PotionSlot.GamePassId
-		if passId == 0 then
+		if passId == 0 or not ShopCore.IsOnSale(ShopCore.ByName.PotionSlot) then
 			refuse(`Slot{index}`, "THE 3RD SLOT IS NOT ON SALE YET")
 			return
 		end

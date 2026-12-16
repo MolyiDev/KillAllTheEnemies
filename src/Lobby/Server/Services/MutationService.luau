@@ -9,18 +9,26 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
+local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
+local commandSaves = require(ServerScriptService.GlobalServer.Utils.commandSaves)
+local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
+local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -39,6 +47,11 @@ local random = Random.new()
 local potionsByName: { [string]: TData.TPotion } = {}
 for _, potion in DataCore.Potions.Every do
 	potionsByName[potion.Name] = potion
+end
+
+-- Whether the lab brews and dissolves at all (SwitchesCore). Off, everything in it stays as it is.
+local function isOpen(): boolean
+	return SwitchesCore.IsSystemOn(ESystems.MutationLab)
 end
 
 local function send(player: Player, profile: TProfile.TProfile)
@@ -114,27 +127,6 @@ local function rollOver()
 	task.delay(DailyRewardsCore.SecondsLeft(os.time()) + ROLLOVER_MARGIN, rollOver)
 end
 
--- Puts a potion of `recipe` at `rarity` in `mutation` and counts the recipe found. Returns the new potion's Id.
-local function addPotion(mutation: TProfile.TMutation, recipe: TData.TPotion, rarity: number): number
-	local id = mutation.NextId
-	mutation.NextId += 1
-	table.insert(mutation.Potions, {
-		Id = id,
-		Name = recipe.Name,
-		Rarity = PotionsCore.RARITY_NAMES[rarity],
-		Matches = PotionsCore.MatchesOf(rarity),
-	})
-
-	local found = mutation.Found[recipe.Name]
-	if found then
-		found.Brewed += 1
-	else
-		mutation.Found[recipe.Name] = { Brewed = 1, IsNew = true }
-	end
-
-	return id
-end
-
 -- Brews `recipe` into `mutation`: spends both types' shards and a brew (the day's free ones first, then a bought one),
 -- rolls the rarity, and returns the new potion's Id, or 0 when the shards or the brew are not there.
 local function brew(mutation: TProfile.TMutation, recipe: TData.TPotion, today: number, perDay: number, luck: number)
@@ -162,7 +154,7 @@ local function brew(mutation: TProfile.TMutation, recipe: TData.TPotion, today: 
 		mutation.BrewsBought = if bought > 0 then bought else nil
 	end
 
-	return addPotion(mutation, recipe, PotionsCore.RollRarity(random:NextNumber(), luck))
+	return savedThings.AddPotion(mutation, recipe, PotionsCore.RollRarity(random:NextNumber(), luck))
 end
 
 local function holds(mutation: TProfile.TMutation, potionId: number): boolean
@@ -231,6 +223,9 @@ local function rarityNamed(target: string?): number?
 	return nil
 end
 
+-- The most of one recipe `potions give` hands over at once.
+local MAX_GIVEN_POTIONS = 100
+
 local function registerPotions()
 	Conch.register("potions", {
 		permissions = { PERMISSION_DEV },
@@ -241,8 +236,9 @@ local function registerPotions()
 					description = "Give shards of every type, or of one",
 					arguments = {
 						args.literal("shards"),
-						args.number("amount", "How many of each type."),
+						CommandTypes.amount("amount", "How many of each type."),
 						args.optional(CommandTypes.shardOrAll("type", "The type of shards, or all (default all).")),
+						CommandTypes.whoOrYou(),
 					},
 				},
 				{
@@ -251,7 +247,8 @@ local function registerPotions()
 						args.literal("give"),
 						CommandTypes.potionOrAll("recipe", "The potion, or all."),
 						args.optional(CommandTypes.rarityOrRandom("rarity", "Its rarity, or random (default random).")),
-						args.optional(args.number("count", "How many of each (default 1).")),
+						args.optional(CommandTypes.count("count", "How many of each (default 1).")),
+						CommandTypes.whoOrYou(),
 					},
 				},
 				{
@@ -268,15 +265,15 @@ local function registerPotions()
 				},
 			})
 		end,
-		-- The overloads' arguments after the action, by position: shards (amount, type), give (recipe, rarity, count).
-		callback = function(action: string, first: any?, second: any?, third: any?)
-			local player = (Conch.get_command_context() :: any).executor.player :: Player?
-			if not player then return end
+		-- The overloads' arguments after the action, by position: shards (amount, type, who), give (recipe, rarity, count,
+		-- who). Only those two reach anybody else: the rest change your own lab.
+		callback = function(action: string, first: any?, second: any?, third: any?, fourth: any?)
+			local who = if action == "shards" then third elseif action == "give" then fourth else nil
 			local summary = "the lab is empty"
-			DatabaseService.Update(player, function(profile)
+			local written = commandSaves.Write(who, function(profile, player)
 				if action == "clear" then
 					profile.Mutation = nil
-					return true
+					return nil
 				end
 				local mutation = profile.Mutation or PotionsCore.Empty()
 				profile.Mutation = mutation
@@ -286,18 +283,25 @@ local function registerPotions()
 					for _, shard in types do
 						mutation.Energy[shard.Name] = (mutation.Energy[shard.Name] or 0) + amount
 					end
-					summary = `{amount} shards of {#types} type(s) given`
+					summary = if #types == 1
+						then `{commandContext.Count(amount, `{types[1].Name} shard`)} given`
+						else `{commandContext.Number(amount)} of every shard given`
 				elseif action == "give" then
 					local recipes = recipesNamed(first or "")
 					local rarity = rarityNamed(second)
-					local count = math.max(math.floor(third or 1), 1)
+					local count = math.clamp(math.floor(third or 1), 1, MAX_GIVEN_POTIONS)
 					local luck = ShopCore.Luck(profile, ShopService.IsRandomRestricted(player))
 					for _, recipe in recipes do
 						for _ = 1, count do
-							addPotion(mutation, recipe, rarity or PotionsCore.RollRarity(random:NextNumber(), luck))
+							savedThings.AddPotion(
+								mutation,
+								recipe,
+								rarity or PotionsCore.RollRarity(random:NextNumber(), luck)
+							)
 						end
 					end
-					summary = `{#recipes * count} potion(s) given`
+					local what = if #recipes == 1 then `{recipes[1].Name} potion` else "potion"
+					summary = `{commandContext.Count(#recipes * count, what)} given`
 				elseif action == "brews" then
 					mutation.BrewsUsed = 0
 					summary = "today's brews are back"
@@ -310,9 +314,10 @@ local function registerPotions()
 					end
 					summary = if mutation.HasGemSlot then "the Gems slot is open" else "the Gems slot is closed"
 				end
-				return true
+				return nil
 			end)
-			Conch.log("normal", `Potions: {summary}.`)
+			if #written == 0 then return end
+			commandContext.Log("normal", `For {commandTargets.Names(written)}: {summary}.`)
 		end,
 	})
 end
@@ -346,7 +351,7 @@ DatabaseService.OnProfileChanged:Connect(send)
 ClientNetworkMutation.Brew.On(function(player: Player, first: number, second: number, count: number)
 	local recipe = PotionsCore.RecipeOf(first, second)
 	local made: { number } = {}
-	if recipe and count > 0 then
+	if recipe and count > 0 and isOpen() and SwitchesCore.IsOn("Potions", recipe.Name) then
 		local today = DailyRewardsCore.Today(os.time())
 		local isRestricted = ShopService.IsRandomRestricted(player)
 		DatabaseService.Update(player, function(profile)
@@ -359,6 +364,7 @@ ClientNetworkMutation.Brew.On(function(player: Player, first: number, second: nu
 				if potionId == 0 then break end
 				table.insert(made, potionId)
 			end
+			AnalyticsEventsService.SetSource(profile, EEconomySources.Brew, recipe.Name)
 			return #made > 0
 		end)
 	end
@@ -371,10 +377,11 @@ ClientNetworkMutation.Dissolve.On(function(player: Player, potionIds: { number }
 	local gone: { number } = {}
 	DatabaseService.Update(player, function(profile)
 		local mutation = profile.Mutation
-		if not mutation then return false end
+		if not mutation or not isOpen() then return false end
 		for _, potionId in potionIds do
 			if dissolve(mutation, potionId) then table.insert(gone, potionId) end
 		end
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Dissolve)
 		return #gone > 0
 	end)
 
@@ -412,8 +419,9 @@ end)
 ClientNetworkMutation.BuySlot.On(function(player: Player)
 	local isBought = DatabaseService.Update(player, function(profile)
 		local mutation = profile.Mutation or PotionsCore.Empty()
-		if mutation.HasGemSlot or profile.Gems < PotionsCore.GEM_SLOT_PRICE then return false end
+		if not isOpen() or mutation.HasGemSlot or profile.Gems < PotionsCore.GEM_SLOT_PRICE then return false end
 		profile.Gems -= PotionsCore.GEM_SLOT_PRICE
+		AnalyticsEventsService.SetSource(profile, EEconomySources.PotionSlot)
 		mutation.HasGemSlot = true
 		profile.Mutation = mutation
 		return true

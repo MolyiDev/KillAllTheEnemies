@@ -11,27 +11,32 @@ BoulderRunCore.Tune = table.freeze({
 	-- Studs a second: it sets off at START, builds ACCEL a second up to MOST, and never rolls slower than LEAST (it
 	-- never stands but stunned). A player walks at 22.
 	START = 13,
-	ACCEL = 8,
-	MOST = 36,
+	ACCEL = 10,
+	MOST = 44,
 	LEAST = 9,
 	-- Rad a second its heading turns at most: TURN_SLOW at START, TURN_FAST at MOST, so it can never make a corner a
-	-- player cuts close at full speed (its arc 36 / TURN_FAST studs round), and a player stepping aside 0.5 to 0.9 s
-	-- before it arrives is clear of it even at its biggest. A turn costs it nothing: only once where it wants to go is
-	-- more than DRIFT_ANGLE rad off its way does it drift, braking DRIFT_BRAKE a second (exp) so it turns tighter.
+	-- player cuts close at full speed (its arc MOST / TURN_FAST studs round), and a player stepping aside 0.5 to 0.9 s
+	-- before it arrives is clear of it (0.7 at its biggest): after raising MOST, lower TURN_FAST until that holds
+	-- (tools/lune/boulder.luau). A turn costs it nothing: only once where it wants to go is more than DRIFT_ANGLE rad off
+	-- its way does it drift, braking DRIFT_BRAKE a second (exp) so it turns tighter.
 	TURN_SLOW = 3.4,
-	TURN_FAST = 0.7,
+	TURN_FAST = 0.5,
 	DRIFT_ANGLE = 2.0,
 	DRIFT_BRAKE = 2.5,
 	-- Its radius in studs at size 0, RADIUS_STEP more each step up to STEPS; a step every KILLS_PER_STEP monsters
 	-- flattened. 10 was set on a crowd that gave it 130 in its 30 s; the spaced crowd (2026-12-14) stands about a sixth
-	-- as thick in its reach (tools/lune/swarm.luau CIRCLE=6.65: 4 bodies round one, 26 before), so it is bigger and
-	-- reaches further past what is drawn (3.5 and 0.35 a step, 1.5 past, before), and grows a step every 3. It flattens a
-	-- monster whose feet are within its radius and REACH_PAST more.
+	-- as thick in its reach (tools/lune/swarm.luau CIRCLE=6.65: 4 bodies round one, 26 before), so it is bigger
+	-- and grows a step every 3 (3.5 and 0.35 a step before).
 	RADIUS = 4.5,
 	RADIUS_STEP = 0.45,
 	STEPS = 9,
 	KILLS_PER_STEP = 3,
-	REACH_PAST = 3.5,
+	-- The smoke it gathers with speed (the user's, 2026-12-15): a skirt off its front and sides, nothing at START and
+	-- SMOKE studs thick at MOST, really close to the rock. It flattens what the rock or the smoke touches: a monster
+	-- whose feet are within Reach of its radius, TOUCH (half a body) past the smoke's edge. Players are hit by the rock
+	-- alone, or a last-moment sidestep would never clear it.
+	SMOKE = 2,
+	TOUCH = 1,
 	-- What it strikes is felt PROBE_REACH of its radius out of its middle, straight ahead and PROBE_SPREAD rad either
 	-- side; the wall's face is read from the floor NORMAL_PROBE studs round the point struck.
 	PROBE_REACH = 0.95,
@@ -73,6 +78,16 @@ end
 -- Its size step with `kills` flattened.
 function BoulderRunCore.StepsOf(kills: number): number
 	return math.min(kills // Tune.KILLS_PER_STEP, Tune.STEPS)
+end
+
+-- How thick its smoke is at `speed`, studs past the rock: what the client draws and Reach deals.
+function BoulderRunCore.Smoke(speed: number): number
+	return Tune.SMOKE * math.clamp((speed - Tune.START) / (Tune.MOST - Tune.START), 0, 1)
+end
+
+-- How far past its radius a monster's feet are flattened at `speed`.
+function BoulderRunCore.Reach(speed: number): number
+	return Tune.TOUCH + BoulderRunCore.Smoke(speed)
 end
 
 -- How fast its heading may turn at `speed`, rad a second.

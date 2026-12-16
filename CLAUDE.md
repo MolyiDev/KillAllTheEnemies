@@ -75,7 +75,7 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   a boss), `one_gun.luau "<Gun>" [Field=value ...]` to tune one in seconds; `aim.luau "<Gun>"` after changing how a shot
   is aimed; `siege.luau` after changing the Crystal Siege's rush, health or layout (Balance.md section 9);
   `blackmarket.luau` after changing a weapon's price, rarity or gate, a shard drop or `BlackMarketCore` (Balance.md
-  section 16); `run.luau [players] [last wave]` after changing `RoundCore`, enemy or boss health, a starter gun or
+  section 16); `lair.luau` after changing when the market's queen plays what (`BlackMarketController/Lair`); `run.luau [players] [last wave]` after changing `RoundCore`, enemy or boss health, a starter gun or
   `GunsCore.LADDER_PRICES`, and with `none <Class> <level> <pro|normal|noob>` after changing an ability (Balance.md
   section 15). `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
   the crowd's contact, steering or tactics: `swarm.luau` (spacing, readability and surround: run `stand`, `side`,
@@ -106,6 +106,9 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   (`GameOld.rbxl`, `LobbyOld.rbxl` in Vinegar's `Documents/KillAllTheMonsters`: every script as a file, `_tree.txt`,
   `_assets.txt`): grep them instead of reading scripts through the Studio MCP; regenerate with
   `tools/oldplaces/dump.luau`. `research/Review-*.md` review what to port.
+- **Sounds:** any new one is made as Sounds.md 8, "How a new sound is made here": read the move, measure, score what is
+  seen, two or three named versions on the review page, ship what was reviewed. An enemy's are `Sounds.Enemies.<Type>`
+  (`TEnemy.Sounds`, `TEnemyAttack.Sound` for an attack of its own), its blow's landing `TEnemyAttack.BlowSound`.
 - **Assets:** the source of every sound, image, animation, effect and model lives under `Assets/` (its own disk, outside
   the repo's git; `Assets/README.md`), uploaded by group 34796361. **Upload without asking** when the work needs the
   asset; ask first only for what costs Robux (a video: 2,000 Robux). An upload is permanent, so a take still being
@@ -200,6 +203,9 @@ Player, a character Model or a network InstanceId to its entity. Character and e
 the entities and fire `OnPlayerConnected`, `OnPlayerDisconnected`, `OnCharacterAdded`, `OnCharacterRemoving`, and on
 the client `OnSelfCharacterAdded` / `OnSelfCharacterRemoving`; `DatabaseService` fires `OnDataLoaded`. Use them; never
 hand-wire `Players` connections. Types: `Types/Events/TPlayerEvents` / `TCharacterEvents`.
+**A player connected is not a player watching**: a pre-roll ad may cover the join while the client runs behind it, so
+anything that starts for them (a run, a late joiner's body, a timer, a scene) waits on `GlobalShared.Utils.playerPresence`
+on the server, and on `LoadingGate.OnLifted` on the client (UI.md, The loading screen).
 
 `CharacterEvents` fires the character hooks only after waiting for the Humanoid, HumanoidRootPart, the Humanoid's
 Animator and the Head, and stores the first three on the entity (`Components.Humanoid`, `.HumanoidRootPart`,
@@ -282,8 +288,9 @@ Who owns what (Architecture.md, The run, has each one's detail):
   Crystal Siege takes every kill while it stands and pays it at its end), so a new kill reward hangs on those or checks
   the tag.
 - **CharacterService**: ECS health (the Humanoid only mirrors it), the hurt window, regeneration, no auto-respawn,
-  avatars (`GlobalServer.Utils.loadCharacter`: R6, the player's own head kept, **which is their face**; never set
-  `Head` to 0 for everybody or strip the rest of the description). `OnCharacterDied` fires before the downing health
+  avatars (`GlobalServer.Utils.loadCharacter`: R6, the player's own avatar whole, packages and head, **which is their
+  face**; never set `Head` to 0 for everybody or strip the rest of the description: a client draws a part as R6's own
+  only while a worn piece sits on it, `equipmentPieces.CoverAvatar`). `OnCharacterDied` fires before the downing health
   is sent; what must run after every listener is deferred.
 - **EnemiesService** (spawn, damage, kill, batched per volley, events only to AOI subscribers), **AOIService** (a client
   only holds enemies it has been shown), **EnemyAttacksService** + **TelegraphCore** (**the ground warning is the
@@ -303,6 +310,9 @@ Who owns what (Architecture.md, The run, has each one's detail):
   on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
   leaves each player a chest by their share of its damage. **A chest's rarity is never written on a screen**: its
   model, light and sounds tell it.
+- **WeaponPadService** + **WeaponPadCore**: one pad a player, at the nearest of the map's points to them, selling a
+  last-tier weapon for the run alone, **always dearer and measured stronger than theirs** (`WeaponPadCore.POWER`: copy `guns.luau`'s scores into it
+  after changing a last-tier gun, then run `tools/lune/pads.luau`).
 - **AbilityService** + **AbilitiesCore**: classes; cooldowns, the ultimate's meter (kills, never time) and every effect
   are the server's. **DefenseService**: the wards abilities stand (statues, pods), bitten as barricades (no placed
   defenses of their own since 2026-12-09).
@@ -314,7 +324,8 @@ Who owns what (Architecture.md, The run, has each one's detail):
 
 - **What a cast does is its kind's**: a `TAbilityKind` module in `AbilityService/Kinds` and one in
   `AbilityController/Kinds` (contracts in each folder's `Types.luau`), a line in both `KINDS` tables and its family in
-  `GlobalClient/Utils/warmAssets`. One that only changes numbers is a data file.
+  `GlobalClient/Utils/warmAssets`, **with every model its effects clone** (one left out draws nothing on its first
+  cast: the Decoy flew invisible). One that only changes numbers is a data file.
 - **Every ability aims at what is under the crosshair** (`Local.AimPoint`, the guns' rule), a charge's steering too:
   the point where the crosshair's ray meets the arena, or the point on the body the crosshair is on
   (`WeaponController.AimOnBody`), never the first body along the head's line.
@@ -478,8 +489,11 @@ dummies, the SHOP's theatre, the offer card, MISSIONS, the free rewards).
 - **The black market** (`BlackMarketCore`, `BlackMarketService`, `BlackMarketController`, `LairCore`; Architecture.md,
   The black market): its stock is worked out from the clock on every side and never sent; the place holds the cave's
   rock (`tools/lobby/black_market.py`, Maps.md 17) and each client draws the Queen, her cocoons and the mist in the
-  door at `LairCore`'s places, so the generator and `LairCore` change together. It is walked into: no teleport, no
-  stairs, no prompt (the screen is up while the body is in the cave).
+  door at `LairCore`'s places, so the generator and `LairCore` change together. **A visit never waits on the
+  server**: a body that walks into the mist is hers on its own client the frame it is out of sight (the server told
+  after, `Enter`), the way out starts on the press (`Leave`), and a market weapon's slab calls the body in under her
+  mist over the screen (`Visit`); she holds them while the screen is up (`BlackMarketController/Visit`; the server's
+  `Grab` and `Let`), no prompt, and the camera hides every swap of the body for its copy.
 - The lobby's screens are one up at a time: opening one over another goes through `LobbyController`'s `swapTo`, and a
   new screen joins `isPlayerScreenUp` and `closeScreens` (UI.md, "A screen's life").
 - **Titles are worked out from the profile, never granted** (`TitlesCore.ProgressOf`: a new title is owned at once
@@ -600,6 +614,11 @@ lobby's own and the shared `GlobalCommandsService`; the camera's are in `CameraC
 cannot change a score goes in `GlobalCommandsService`'s `UNMARKED`; one that saves or ends the run inside its own
 callback (`win`, `wave`) marks first itself, as the hook runs after it. **No console benches**: effects are judged on
 offline films (VFX.md section 1).
+**The admin panel presses the same commands** (`AdminCore` lists them, `AdminController` and `UI/AdminUI` draw them,
+`AdminService` checks and runs them; Architecture.md, The admin panel): a command reads its runner and logs through
+`GlobalServer/Utils/commandContext`, never conch, or the panel cannot run it or read its answer; one that can be aimed at
+somebody ends in `CommandTypes.whoOrYou()` and finds them with `commandTargets.Of` (a gift that is kept: `commandSaves.Write`),
+and one that did nothing logs an `error` saying why. A new command worth pressing gets a line in `AdminCore`.
 
 ### Data
 

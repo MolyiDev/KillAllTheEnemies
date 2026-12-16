@@ -14,6 +14,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
@@ -400,11 +401,13 @@ local function countMenu(state: Types.TSpinsState, actions: Types.TSpinsActions)
 		IsReachable = function(wanted: number): boolean
 			local left = state.FreeLeft() + state.Bought()
 			if left > 0 then return wanted <= left end
-			return state.CanBuy() and (SpinsCore.PRODUCTS[wanted] or 0) ~= 0
+			local productId = SpinsCore.PRODUCTS[wanted] or 0
+			return state.CanBuy() and productId ~= 0 and Switched.IsProductOn(productId)
 		end,
 		Price = function(wanted: number): number?
 			if state.FreeLeft() + state.Bought() > 0 or not state.CanBuy() then return nil end
-			if (SpinsCore.PRODUCTS[wanted] or 0) == 0 then return nil end
+			local productId = SpinsCore.PRODUCTS[wanted] or 0
+			if productId == 0 or not Switched.IsProductOn(productId) then return nil end
 			return SpinsCore.PRICES[wanted]
 		end,
 		SetOpen = actions.SetMenu,

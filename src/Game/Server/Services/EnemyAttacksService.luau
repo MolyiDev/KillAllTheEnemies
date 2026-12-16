@@ -22,6 +22,7 @@ local DefenseService = require(script.Parent.DefenseService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TelegraphCore = require(ReplicatedStorage.Shared.Core.TelegraphCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -378,6 +379,8 @@ local function raise(entity: any, wrap: TWrap)
 	for _, grave in wrap.Graves do
 		local index = table.find(graves, grave)
 		if index then table.remove(graves, index) end
+		-- Switched off since it fell.
+		if not SwitchesCore.IsEnemyOn(DataCore.Enemies.ById[grave.DataId]) then continue end
 		local _, raised = EnemiesService.Spawn(grave.DataId, grave.At, healthScale, damageScale)
 		if raised then EnemyWorld:add(raised, Tags.Cursed) end
 	end
@@ -402,7 +405,7 @@ end
 
 -- A raisable body a player put down leaves a grave where it fell.
 EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.TEnemy)
-	if not RAISABLE[enemyData.Id] then return end
+	if not RAISABLE[enemyData.Id] or not SwitchesCore.IsEnemyOn(enemyData) then return end
 	if #graves >= MAX_GRAVES then
 		for i, grave in graves do
 			if grave.IsClaimed then continue end

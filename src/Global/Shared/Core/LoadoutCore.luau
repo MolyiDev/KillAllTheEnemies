@@ -2,6 +2,7 @@
 -- the next one costs and adds. The profile keeps guns by Name (TProfile.Loadout); the wire carries their Ids.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -59,9 +60,20 @@ function LoadoutCore.LevelOf(owned: { [string]: number }, gun: TData.TGun): numb
 	return if gun.Price == 0 then 1 else nil
 end
 
--- The gun a tier holds. `equipped` is the profile's tier ("1".."4") -> Name; a tier never picked holds its starter, and
--- so does one holding a disabled gun (TGun.Enabled): no screen, range or run shows it, the console's `gun` alone.
+-- `gun` as a tier picked for it holds it: itself, or the tier's starter while it is switched off (SwitchesCore).
+function LoadoutCore.HeldOf(gun: TData.TGun): TData.TGun
+	return if SwitchesCore.IsHeldOn("Weapons", gun.Name) then gun else LoadoutCore.Starters[gun.Tier]
+end
+
+-- The gun a tier is played with: its pick (PickedOf), or its starter while that is switched off.
 function LoadoutCore.EquippedOf(equipped: { [string]: string }, tier: number): TData.TGun
+	return LoadoutCore.HeldOf(LoadoutCore.PickedOf(equipped, tier))
+end
+
+-- The gun the player picked for a tier. `equipped` is the profile's tier ("1".."4") -> Name; a tier never picked holds
+-- its starter, and so does one holding a disabled gun (TGun.Enabled): no screen, range or run shows it, the console's
+-- `gun` alone.
+function LoadoutCore.PickedOf(equipped: { [string]: string }, tier: number): TData.TGun
 	local name = equipped[tostring(tier)]
 	local gun = if name then LoadoutCore.ByName[name] else nil
 	return if gun and gun.Tier == tier and gun.Enabled then gun else LoadoutCore.Starters[tier]

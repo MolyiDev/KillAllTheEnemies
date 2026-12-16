@@ -15,7 +15,7 @@ local data: TData.TEnemy = {
 	IndexIcon = EIcons.EnemyCursedPriest,
 	IndexSilhouette = EIcons.EnemyCursedPriestSilhouette,
 	AnimationSet = "MummyPriest",
-	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
+	Sounds = { Group = "Enemies.CursedPriest", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
 		Skin = Color3.fromRGB(220, 198, 156),
 		Top = Color3.fromRGB(53, 68, 158),
@@ -37,6 +37,7 @@ local data: TData.TEnemy = {
 			Radius = 6,
 			AtTarget = true,
 			AnimationName = "Cast",
+			BlowSound = "CurseBurst",
 			-- The clip's thrust sends the orb, which flies the rest of the wind-up onto the circle.
 			ClipImpact = 0.9,
 			Thrown = "Orb",

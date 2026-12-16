@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local passives = require(script.Parent.Parent.Utils.passives)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -28,18 +29,24 @@ function EconomyService.GetGold(player: Player): number
 	return gold[player] or 0
 end
 
-function EconomyService.AddGold(player: Player, amount: number)
+-- `source` (EEconomySources) says where it came from and `item` which of them, for the analytics.
+function EconomyService.AddGold(player: Player, amount: number, source: string, item: string?)
 	if amount <= 0 or not player.Parent then return end
-	gold[player] = (gold[player] or 0) + math.floor(amount)
+	local added = math.floor(amount)
+	local balance = (gold[player] or 0) + added
+	gold[player] = balance
 	sendGold(player)
+	AnalyticsEventsService.LogGold(player, added, balance, source, item)
 end
 
 -- Takes `amount` if he has it. The one way Gold is spent, so a cost is checked and paid in a single step.
-function EconomyService.TrySpendGold(player: Player, amount: number): boolean
+-- `source` and `item` are what it buys (AddGold's).
+function EconomyService.TrySpendGold(player: Player, amount: number, source: string, item: string?): boolean
 	local balance = gold[player] or 0
 	if amount < 0 or balance < amount then return false end
 	gold[player] = balance - amount
 	sendGold(player)
+	AnalyticsEventsService.LogGold(player, -amount, balance - amount, source, item)
 	return true
 end
 
@@ -56,13 +63,15 @@ end
 
 -- Gems from playing (a cleared round, a boss), and returns what was paid. The Double Gems and VIP passes, the Gems
 -- passive and friends in the run scale these and only these: packs and bundles grant their advertised amount (GDD 19).
-function EconomyService.AddGameplayGems(player: Player, amount: number): number
+-- `source` is AddGold's.
+function EconomyService.AddGameplayGems(player: Player, amount: number, source: string): number
 	if amount <= 0 then return 0 end
 	local boost = 1 + passives.Get(player, "Gems") + countFriends(player) * ShopCore.FRIEND_GEMS
 	local granted = 0
 	local isGranted = DatabaseService.Update(player, function(profile)
 		granted = math.floor(amount * ShopCore.RunGemsScale(profile) * boost)
 		profile.Gems += granted
+		AnalyticsEventsService.SetSource(profile, source)
 		return true
 	end)
 	if not isGranted then return 0 end

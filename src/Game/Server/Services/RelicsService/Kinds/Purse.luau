@@ -5,6 +5,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local EconomyService = require(ServerScriptService.Server.Services.EconomyService)
 local Shared = require(script.Parent.Shared)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
 
@@ -16,7 +17,7 @@ local Purse: Types.TKind = {
 		local interest = math.min(math.floor(EconomyService.GetGold(player) * RelicsCore.Number(relic, copies)), cap)
 		if interest <= 0 then return end
 
-		EconomyService.AddGold(player, interest)
+		EconomyService.AddGold(player, interest, EEconomySources.Relic, relic.Name)
 		local _, root = Shared.Standing(player)
 		local at = if root then root.Position else Vector3.zero
 		Shared.Tell(player, relic.Id, vector.create(at.X, at.Y, at.Z), interest, true)

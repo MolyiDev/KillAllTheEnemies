@@ -4,8 +4,9 @@
 --
 -- A GIFT GOES THROUGH THE RECEIVER'S INBOX, a DataStore key of their own that any server may write: the receipt moves
 -- the buyer's pick (PendingGift) into their GiftsOut in the write that claims it, the inbox is written from there, and
--- the receiver takes it into their profile with a receipt of its own. Each step can be retried, so a gift is never
--- lost or granted twice, and one to a player who has left reaches them the next time they load.
+-- the receiver takes it into their profile with a receipt of its own. Each step is in the DataStore before the next one
+-- starts (SaveAsync) and can be retried, so a gift is never lost or granted twice, and one to a player who has left
+-- reaches them the next time they load.
 local DataStoreService = game:GetService("DataStoreService")
 local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
@@ -14,14 +15,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(script.Parent.AnalyticsEventsService)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local PurchasesService = require(script.Parent.PurchasesService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local prizes = require(script.Parent.Parent.Utils.prizes)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -53,6 +58,8 @@ local restricted: { [Player]: boolean } = {}
 local lastState: { [Player]: string } = {}
 local vips: { [Player]: boolean } = {}
 local isClaiming: { [Player]: boolean } = {}
+-- A gift that came in while its receiver's inbox was being taken: it is read again.
+local isClaimDue: { [Player]: boolean } = {}
 local isDelivering: { [Player]: boolean } = {}
 -- The console's stand-ins for what Roblox says of a player (`plus`, `premium`, `policy`); none keeps Roblox's word.
 local plusOverrides: { [Player]: boolean? } = {}
@@ -85,8 +92,8 @@ function ShopService.IsPremium(player: Player): boolean
 	return player.MembershipType == Enum.MembershipType.Premium
 end
 
--- Puts what `offer` gives into the profile. A pass or bundle gives its contents once; a gun already owned is paid as
--- its price in Gems, and so is an outfit slot past the last at its Robux. `isGift`: a pass the receiver got meanwhile
+-- Puts what `offer` gives into the profile. A pass or bundle gives its contents once; a gun or a class already
+-- owned is paid as its price in Gems, and an outfit slot past the last as its Robux. `isGift`: a pass the receiver got meanwhile
 -- is paid as its Robux in Gems, so a gift is never wasted. `isRandomRestricted`: spins and brews are paid as
 -- ShopCore.RANDOM_ITEM_GEMS each (the receipt words them so, not as a refund). Returns the Gems paid in place of what
 -- was held already, for the receipt to say.
@@ -96,6 +103,11 @@ local function grant(
 	isGift: boolean,
 	isRandomRestricted: boolean
 ): number
+	AnalyticsEventsService.SetSource(
+		profile,
+		if isGift then EEconomySources.Gift else EEconomySources.Robux,
+		offer.Name
+	)
 	local refund = 0
 	if offer.GamePassId ~= 0 then
 		if ShopCore.HasPass(profile, offer.Name) then
@@ -171,6 +183,35 @@ local function grantPass(player: Player, offer: ShopCore.TOffer)
 	ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], "", refund)
 end
 
+-- Gives `player` `offer` for nothing (the console's `gift offer`), their screen showing it as a gift from `from`. False
+-- for a pass or bundle they hold, or a profile not open.
+function ShopService.GiveOffer(player: Player, offer: ShopCore.TOffer, from: string): boolean
+	local refund = 0
+	local isGiven = DatabaseService.Update(player, function(profile)
+		if ShopCore.IsOwned(profile, offer) then return false end
+		refund = grant(profile, offer, true, ShopService.IsRandomRestricted(player))
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Console, offer.Name)
+		return true
+	end)
+	if not isGiven then return false end
+	syncSlots(player, offer)
+
+	ServerNetworkShop.Granted.Fire(player, offerIndex[offer.Name], from, refund)
+	return true
+end
+
+-- Takes a pass or bundle back from `player` (the console's `take offer`). What came in it is the caller's to take. One
+-- they own on Roblox comes back, contents and all, the next time they join (syncPasses).
+function ShopService.TakeOffer(player: Player, offer: ShopCore.TOffer): boolean
+	return DatabaseService.Update(player, function(profile)
+		if not ShopCore.IsOwned(profile, offer) then return false end
+		-- Gone from the list rather than kept as false.
+		local entitlements: { [string]: boolean? } = profile.Entitlements
+		entitlements[offer.Name] = nil
+		return true
+	end)
+end
+
 -- The cosmetics of the bundles `player` holds that their profile lacks: one added to a bundle after they got it (the
 -- Lich Aura, 2026-12-07) reaches them as they load. A bundle's cosmetic is never taken back, so one missing was never
 -- given.
@@ -209,63 +250,85 @@ local function syncPasses(player: Player)
 	end
 end
 
--- Takes every gift waiting in `player`'s inbox into their profile, then empties it of them. A gift whose receipt is
--- already in the profile was taken before a crash: it is only cleared.
-local function claim(player: Player)
-	if isClaiming[player] then return end
-	isClaiming[player] = true
-
+-- Takes every gift waiting in `player`'s inbox into their profile, then empties it of them once they are saved. A gift
+-- whose receipt is already in the profile was taken before a crash: it is only cleared. One this server does not know
+-- (an offer newer than it) stays for one that does.
+local function takeInbox(player: Player)
 	local key = tostring(player.UserId)
 	local ok, entries = pcall(inbox.GetAsync, inbox, key)
-	if not ok or type(entries) ~= "table" or #entries == 0 then
-		isClaiming[player] = nil
-		return
-	end
+	if not ok or type(entries) ~= "table" or #entries == 0 then return end
 
+	local ids: { [string]: boolean } = {}
 	local taken: { TInboxEntry } = {}
 	local refunds: { number } = {}
 	local isWritten = DatabaseService.Update(player, function(profile)
 		for _, entry: TInboxEntry in entries do
 			local offer = ShopCore.ByName[entry.Offer]
-			if not offer or not DatabaseService.ClaimReceipt(profile, `gift:{entry.Id}`) then continue end
+			if not offer then continue end
+			ids[entry.Id] = true
+			if not DatabaseService.ClaimReceipt(profile, `gift:{entry.Id}`) then continue end
 			table.insert(refunds, grant(profile, offer, true, ShopService.IsRandomRestricted(player)))
 			table.insert(taken, entry)
 		end
 		return true
 	end)
 
-	if isWritten then
-		local ids = {}
-		for _, entry: TInboxEntry in entries do
-			ids[entry.Id] = true
-		end
-		pcall(inbox.UpdateAsync, inbox, key, function(current: { TInboxEntry }?)
-			local kept = {}
-			for _, entry in current or {} do
-				if not ids[entry.Id] then table.insert(kept, entry) end
-			end
-			return kept
-		end)
+	if not isWritten then return end
 
-		for index, entry in taken do
-			if not player.Parent then continue end
-			syncSlots(player, ShopCore.ByName[entry.Offer])
-			ServerNetworkShop.Granted.Fire(player, offerIndex[entry.Offer], entry.From, refunds[index])
+	for index, entry in taken do
+		if not player.Parent then continue end
+		syncSlots(player, ShopCore.ByName[entry.Offer])
+		ServerNetworkShop.Granted.Fire(player, offerIndex[entry.Offer], entry.From, refunds[index])
+	end
+
+	-- Left in the inbox, they are found in the profile or taken again the next time they load.
+	if not next(ids) or not DatabaseService.SaveAsync(player) then return end
+	pcall(inbox.UpdateAsync, inbox, key, function(current: { TInboxEntry }?)
+		local kept = {}
+		for _, entry in current or {} do
+			if not ids[entry.Id] then table.insert(kept, entry) end
 		end
+		return kept
+	end)
+end
+
+local function claim(player: Player)
+	isClaimDue[player] = true
+	if isClaiming[player] then return end
+	isClaiming[player] = true
+
+	while isClaimDue[player] do
+		isClaimDue[player] = nil
+		takeInbox(player)
 	end
 
 	isClaiming[player] = nil
 end
 
--- Writes the gifts `giver` paid for into their receivers' inboxes, then out of the giver's profile. Run after a gift
--- receipt is granted and as the giver loads, so one a crash left behind still goes.
+-- The next gift `giver` paid for that is not in `tried` yet.
+local function nextGift(giver: Player, tried: { [string]: boolean }): { Id: string, Offer: string, UserId: number }?
+	local profile = DatabaseService.Get(giver)
+	local outgoing = if profile then profile.GiftsOut else nil
+	for _, gift in outgoing or {} do
+		if not tried[gift.Id] then return gift end
+	end
+
+	return nil
+end
+
+-- Writes the gifts `giver` paid for into their receivers' inboxes, then out of the giver's profile. Run once a gift
+-- receipt is saved and as the giver loads, so one a crash left behind still goes.
 local function deliver(giver: Player)
 	if isDelivering[giver] then return end
 	isDelivering[giver] = true
 
-	local profile = DatabaseService.Get(giver)
-	local outgoing = if profile then profile.GiftsOut else nil
-	for _, gift in outgoing or {} do
+	local tried: { [string]: boolean } = {}
+	while true do
+		-- Read again each time: a gift paid for meanwhile goes too.
+		local gift = nextGift(giver, tried)
+		if not gift then break end
+		tried[gift.Id] = true
+
 		local isIn = false
 		local ok = pcall(inbox.UpdateAsync, inbox, tostring(gift.UserId), function(current: { TInboxEntry }?)
 			local entries = current or {}
@@ -334,9 +397,11 @@ local function registerProducts()
 			table.insert(outgoing, { Id = receiptId, Offer = offer.Name, UserId = pending.UserId })
 			profile.GiftsOut = outgoing
 			profile.PendingGift = nil
-			return true, function()
-				deliver(player)
-			end
+			return true,
+				function()
+					-- Unsaved, it would be in the inbox with the giver's pick still to be granted again.
+					if DatabaseService.SaveAsync(player) then deliver(player) end
+				end
 		end)
 	end
 end
@@ -407,6 +472,7 @@ ShopService.OnPlayerDisconnected = function(player: Player)
 	restrictedOverrides[player] = nil
 	lastState[player] = nil
 	isClaiming[player] = nil
+	isClaimDue[player] = nil
 	isDelivering[player] = nil
 	if vips[player] then
 		vips[player] = nil
@@ -435,7 +501,7 @@ end)
 -- member is only told so. Prompted from the server, as Roblox's own examples do.
 ClientNetworkShop.GetPlus.On(function(player: Player, gunId: number)
 	local gun = DataCore.Weapons.ById[gunId]
-	if not gun or not gun.IsPlus then return end
+	if not gun or not gun.IsPlus or not SwitchesCore.IsOn("Weapons", gun.Name) then return end
 	if ShopService.IsPlusMember(player) then
 		sendPlus(player)
 		return
@@ -448,8 +514,9 @@ ClientNetworkShop.GetPlus.On(function(player: Player, gunId: number)
 end)
 
 -- A gift pick: the giver's and the receiver's profiles loaded, the receiver here and not the giver, able to hold it
--- (not held already, nothing random where it is restricted for either). The pick is kept in the giver's profile, so
--- the receipt finds it on any server, then the gift product is prompted.
+-- (not held already, nothing random where it is restricted for either). The pick is saved in the giver's profile, so
+-- the receipt finds it on any server, and only then is the gift product prompted: with the pick lost to a crash, the
+-- giver would get the gift themselves.
 ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number)
 	local offer = ShopCore.OFFERS[index]
 	if not offer or offer.GiftProductId == 0 then return end
@@ -463,8 +530,12 @@ ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number
 	local isRandomRefused = if offer.IsRandomItem
 		then isGiverRestricted or (receiver ~= nil and ShopService.IsRandomRestricted(receiver))
 		else ShopCore.HasRandomContent(offer) and isGiverRestricted
+	local isOff = not SwitchesCore.IsSystemOn(ESystems.Gifts)
+		or not ShopCore.IsOnSale(offer)
+		or not SwitchesCore.IsProductOn(offer.GiftProductId)
 	if
 		not receiver
+		or isOff
 		or receiver == player
 		or not receiverProfile
 		or ShopCore.IsOwned(receiverProfile, offer)
@@ -479,6 +550,10 @@ ClientNetworkShop.Gift.On(function(player: Player, index: number, userId: number
 		return true
 	end)
 	if not isKept then return end
+	if not DatabaseService.SaveAsync(player) then
+		ServerNetworkShop.GiftResult.Fire(player, index, name, GIFT_REFUSED)
+		return
+	end
 	MarketplaceService:PromptProductPurchase(player, offer.GiftProductId)
 end)
 

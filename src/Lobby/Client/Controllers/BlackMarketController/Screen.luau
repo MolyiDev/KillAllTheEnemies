@@ -1,9 +1,11 @@
 --!nonstrict
 -- The WEB OF FORTUNE screen (PlanBlackMarket.md section 6). STOCK: the six cocoons as a row of cards along the bottom,
--- each with its weapon, its price in shards against what the player holds and BUY or OWNED. ALL: every weapon sold
--- only here in the same band (All), for Robux whether it hangs in a cocoon or not. Over them the sign with the time to
--- the next six (Sign) at the left, the tabs, and RESTOCK with its odds at the right; the middle is left to the lair,
--- where the card under the hand is the cocoon pulled out. No dim: the world behind it is the show.
+-- each with its weapon breaking out over its top, its name, its rarity and tier, its price in shards against what the
+-- player holds and BUY or OWNED (dark once owned: OwnedPlate.Face); short, so she and the player she holds show over
+-- them. ALL: every weapon sold only here in the same band (All), for Robux whether it hangs in a cocoon or not. Over
+-- them the sign with the time to the next six (Sign) at the left, the tabs, and RESTOCK with its odds at the right; the
+-- middle is left to the lair, where the card under the hand is the cocoon pulled out. No dim: the world behind it is
+-- the show.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -15,6 +17,7 @@ local OddsPanel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Odd
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -49,16 +52,20 @@ local Layout = table.freeze({
 	-- Operate (peak 1.05): its brackets reach 139 x 0.05 + 8 x 1.05 = 15 toward a neighbour standing 6 off at rest,
 	-- so the gap is 24 (UI.md, "Brackets, picked and side by side"), the row as wide as it was. The BUY slab stands as
 	-- far off the card's bottom as off its sides (19), so its brackets clear the card's lip.
-	CARD = Vector2.new(278, 404),
+	CARD = Vector2.new(278, 310),
 	CARD_GAP = 24,
 	CARDS_BOTTOM = 940,
-	PICTURE = Vector2.new(204, 204),
-	PICTURE_Y = 110,
+	-- Its weapon in the standard box (GunPicture.FIT), centred on its top edge so it breaks out over it, and how far
+	-- the card's fade reaches over the top for it; its name right under it, its rarity and tier as one tag under that
+	-- (the user's pick of four, 2026-12-15).
+	PICTURE_Y = 0,
+	PICTURE_ROOM = 72,
 	TAG_HEIGHT = 30,
 	TAG_TEXT = 20,
-	NAME_Y = 178,
+	NAME_Y = 50,
 	NAME_TEXT = 28,
-	COST_Y = 222,
+	TAGS_Y = 88,
+	COST_Y = 124,
 	COST_ROW = 34,
 	-- A price row's inset from the card's sides: its shard's picture has air of its own, so it lines up with the tags
 	-- at 14, and the type's word keeps the 126 px the longest (EXPLOSIVE) fits in.
@@ -69,7 +76,7 @@ local Layout = table.freeze({
 	COUNT_WIDTH = 98,
 	SHARD = 28,
 	SLAB = Vector2.new(240, 54),
-	SLAB_Y = 358,
+	SLAB_Y = 263,
 	SLAB_TEXT = 28,
 	OWNED_TEXT = 24,
 	RESTOCK = Vector2.new(388, 66),
@@ -79,14 +86,20 @@ local Layout = table.freeze({
 	ROBUX = 26,
 	-- The tabs stand in the header's row, in its middle: a tab's middle from the bar's own top.
 	TAB_MIDDLE = TabBar.Layout.TAB_Y + TabBar.Layout.TAB_SIZE.Y / 2,
-	-- A card not picked while a sale plays: this much gone, and this far down.
-	HUSH = 0.82,
+	-- While a sale plays every card is gone, the one sold too (the user, 2026-12-16: the lair's show is the screen
+	-- then), stepping this far down as it goes.
 	HUSH_DROP = 36,
+	-- A restock's old cards shrink and fade away over this, each as its cocoon goes up (Timing.REEL_GAP apart).
+	LEAVE = 0.32,
 })
 local TABS = table.freeze({
 	table.freeze({ Word = "STOCK", Glyph = EIcons.Shard }),
 	table.freeze({ Word = "ALL", Glyph = EIcons.ShoppingBag }),
 })
+-- What is left of an owned card's price: it asks for nothing now.
+local OWNED_FADE = 0.55
+-- The rim round a card's weapon at rest (GunPicture.Gun's Rim): nearly solid.
+local RIM_TRANSPARENCY = 0.05
 -- The tabs leave over the top while a sale's show plays, as the header fades.
 local HUSH_LIFT = 260
 -- The header's rise to just under the top bar.
@@ -110,17 +123,23 @@ local function short(amount: number): string
 	return string.format("%.1fK", math.floor(amount / 100) / 10)
 end
 
--- 0 to 1: how far a sale's show has the cards stood aside (in over 0.25 s, back as the weapon flies to its buyer).
+-- 0 to 1: how far a sale's show has the cards stood aside (in over 0.25 s, back once the weapon has been held up).
 local function hushOf(state: Types.TState): () -> number
 	return derive(function(): number
 		local since = state.Now() - state.SoldAt()
-		if since < 0 or since > ShowTiming.SALE + 0.4 then return 0 end
-		return Motion.Out(Progress(since, 0, 0.25)) * (1 - Motion.Out(Progress(since, ShowTiming.SALE - 0.15, 0.4)))
+		if since < 0 or since > ShowTiming.SOLD + 0.4 then return 0 end
+		return Motion.Out(Progress(since, 0, 0.25)) * (1 - Motion.Out(Progress(since, ShowTiming.SOLD - 0.15, 0.4)))
 	end)
 end
 
 -- One type of shards a price asks for: its shard in the type's colour, the type's word, held / asked.
-local function costRow(state: Types.TState, cost: BlackMarketCore.TCost, y: number, isOwned: () -> boolean): Frame
+local function costRow(
+	state: Types.TState,
+	cost: BlackMarketCore.TCost,
+	y: number,
+	isOwned: () -> boolean,
+	dim: () -> number
+): Frame
 	local held = derive(function(): number
 		return state.Energy()[cost.Shard.Id] or 0
 	end)
@@ -142,6 +161,9 @@ local function costRow(state: Types.TState, cost: BlackMarketCore.TCost, y: numb
 			Position = UDim2.fromScale(0, 0.5),
 			Size = Components.PictureBox(Layout.SHARD),
 			ImageColor3 = cost.Shard.Color,
+			ImageTransparency = function()
+				return OWNED_FADE * dim()
+			end,
 			ZIndex = 4,
 		}),
 		Label({
@@ -150,6 +172,9 @@ local function costRow(state: Types.TState, cost: BlackMarketCore.TCost, y: numb
 			Size = UDim2.new(1, -(Layout.SHARD + 6 + Layout.COUNT_WIDTH), 1, 0),
 			TextSize = Layout.KIND_TEXT,
 			TextColor3 = Palette.Lavender,
+			TextTransparency = function()
+				return OWNED_FADE * dim()
+			end,
 			Text = PotionsCore.ShardWord(cost.Shard),
 		}),
 		Label({
@@ -165,11 +190,57 @@ local function costRow(state: Types.TState, cost: BlackMarketCore.TCost, y: numb
 				if isOwned() then return Palette.Lavender end
 				return if isEnough() then Palette.Green else Palette.White
 			end,
+			TextTransparency = function()
+				return OWNED_FADE * dim()
+			end,
 			Text = function()
 				return `{short(math.round(count()))}<font transparency="0.45">/{short(cost.Amount)}</font>`
 			end,
 		}),
 	})
+end
+
+-- What crowns a card: its weapon breaking out over its top, in the standard box with its even shadow and its rim in
+-- the rarity's colour (UI.md, "Guns in the standard box"), and its rarity and tier as one tag under its name.
+local function cardTop(rarity: any, gun: TData.TGun, dim: () -> number, wash: () -> number): { Instance }
+	return {
+		Components.TagPair({
+			Accent = rarity.Accent,
+			Text = rarity.Text,
+			Kind = `TIER {gun.Tier}`,
+			IsInk = rarity.IsInk,
+			Height = Layout.TAG_HEIGHT,
+			TextSize = Layout.TAG_TEXT,
+		}, {
+			Name = "Tags",
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.TAGS_Y),
+			ZIndex = 5,
+		}),
+		GunPicture.Gun(function()
+			return gun
+		end, {
+			Lean = GunPicture.FIT_LEAN,
+			Fit = GunPicture.FIT,
+			Even = true,
+			Rim = rarity.Accent,
+			-- Pressed, it flashes white with the card it breaks out of.
+			Wash = wash,
+			-- Owned, it goes over with the card: the gun dimmed, its rim gone.
+			RimTransparency = function()
+				return RIM_TRANSPARENCY + (1 - RIM_TRANSPARENCY) * dim()
+			end,
+			Transparency = function()
+				return 0.45 * dim()
+			end,
+		}, {
+			Name = "Gun",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.PICTURE_Y),
+			Size = UDim2.fromOffset(GunPicture.FIT.X, GunPicture.FIT.Y),
+			ZIndex = 3,
+		}),
+	}
 end
 
 -- The card of the cocoon `index` holding `gun`.
@@ -198,18 +269,26 @@ local function card(
 	local isSelling = function(): boolean
 		return state.SoldGun() == gun.Id and hush() > 0
 	end
+	-- 0 to 1: how far it has gone for a restock's new six (its cocoon goes up with the others, one after another).
+	local leaving = derive(function(): number
+		local leftAt = state.LeftAt()
+		if leftAt <= state.DealtAt() then return 0 end
+		return Motion.Accelerate(Progress(state.Now() - leftAt, (index - 1) * ShowTiming.REEL_GAP, Layout.LEAVE))
+	end)
 	local isLive = function(): boolean
-		return not isOwned() and canPay() and state.Pending() == 0 and hush() == 0
+		return not isOwned() and canPay() and state.Pending() == 0 and hush() == 0 and leaving() == 0
 	end
 	local hand = Hand.React("Operate", function(): boolean
-		return hush() == 0
+		return hush() == 0 and leaving() == 0
 	end)
 	local buyHand = Hand.React("Operate", isLive)
+	-- Dealt as the screen opens, as a new six come, and as its tab is picked again (as the ALL page's are).
 	local elapsed = derive(function(): number
-		return math.min(state.Now() - math.max(state.ToggledAt(), state.DealtAt()), Timing.SETTLED)
+		local since = state.Now() - math.max(state.ToggledAt(), state.DealtAt(), state.TabAt())
+		return math.min(since, Timing.SETTLED)
 	end)
 	local dealt = derive(function(): number
-		return ScreenMotion.Piece(state.IsOpen(), elapsed(), ScreenMotion.Deal(0, 1, index))
+		return ScreenMotion.Piece(state.IsOpen(), elapsed(), ScreenMotion.Deal(0, 1, index)) * (1 - leaving())
 	end)
 	local shake = derive(function(): number
 		if state.Refused() ~= index then return 0 end
@@ -221,7 +300,7 @@ local function card(
 	-- from the start.
 	local stampedAt = derive(function(): number?
 		if not isOwned() then return nil end
-		if state.SoldGun() == gun.Id then return state.SoldAt() + ShowTiming.SALE - 0.1 end
+		if state.SoldGun() == gun.Id then return state.SoldAt() + ShowTiming.SOLD - 0.1 end
 		return -math.huge
 	end)
 	local fall, struck = Stamp.FromMoment(state.Now, stampedAt)
@@ -233,15 +312,15 @@ local function card(
 
 	local rows = {}
 	for at, cost in costs do
-		rows[at] = costRow(state, cost, costTop + (at - 1) * Layout.COST_ROW, isOwned)
+		rows[at] = costRow(state, cost, costTop + (at - 1) * Layout.COST_ROW, isOwned, dim)
 	end
 
 	return Components.Button({
 		Name = `Card{index}`,
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
-			-- The cards not being sold step down out of the lair's way while she cuts the cocoon.
-			local aside = if isSelling() then 0 else hush()
+			-- The cards step down out of the lair's way while she cuts the cocoon.
+			local aside = hush()
 			return UDim2.fromOffset(
 				Layout.CARD.X / 2 + math.round(shake()),
 				Layout.CARD.Y / 2 + math.round(Layout.HUSH_DROP * aside)
@@ -250,6 +329,9 @@ local function card(
 		Size = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
+		Visible = function()
+			return dealt() >= ScreenMotion.SHOWN_FROM and hush() < 1
+		end,
 		Activated = function()
 			actions.Pick(index)
 		end,
@@ -272,114 +354,106 @@ local function card(
 				return math.max(dealt(), 0.001) * hand.Scale()
 			end,
 		}),
+		-- Taller than the card by the picture's reach over its top: a CanvasGroup cuts what lies outside it, and the gun
+		-- was cut off its top while the cards faded.
 		Components.FadeGroup("Fade", function(): number
-			return 1 - Layout.HUSH * (if isSelling() then 0.35 else 1) * hush()
-		end, { Size = UDim2.fromScale(1, 1) }, {
-			Components.Card({
-				Accent = rarity.Accent,
-				Tint = 0.3,
-				Brackets = hand.Rise,
-				BracketsClosed = isPicked,
-				GlowTransparency = function()
-					return if isPicked() then 0.4 else 0.78 - 0.25 * hand.Light()
-				end,
-			}, {
-				Name = "Card",
-				Size = UDim2.fromScale(1, 1),
-				Hand.WashLayer(hand, 6, 2),
-				Components.Tag({
+			return (1 - hush()) * (1 - leaving())
+		end, {
+			Position = UDim2.fromOffset(0, -Layout.PICTURE_ROOM),
+			Size = UDim2.new(1, 0, 1, Layout.PICTURE_ROOM),
+		}, {
+			create("Frame")({
+				Name = "Body",
+				Position = UDim2.fromOffset(0, Layout.PICTURE_ROOM),
+				Size = UDim2.new(1, 0, 1, -Layout.PICTURE_ROOM),
+				BackgroundTransparency = 1,
+				Components.Card({
 					Accent = rarity.Accent,
-					Text = rarity.Text,
-					IsInk = rarity.IsInk,
-					Height = Layout.TAG_HEIGHT,
-					TextSize = Layout.TAG_TEXT,
-				}, { Name = "Rarity", Position = UDim2.fromOffset(14, 14), ZIndex = 5 }),
-				Components.Tag({
-					Accent = Palette.Steel,
-					Text = `TIER {gun.Tier}`,
-					IsInk = true,
-					IsQuiet = true,
-					Height = Layout.TAG_HEIGHT,
-					TextSize = Layout.TAG_TEXT,
-				}, {
-					Name = "Tier",
-					AnchorPoint = Vector2.new(1, 0),
-					Position = UDim2.new(1, -14, 0, 14),
-					ZIndex = 5,
-				}),
-				GunPicture.Gun(function()
-					return gun
-				end, {
-					Rotation = GunPicture.CARD_TILT,
-					Transparency = function()
-						return 0.45 * dim()
+					Tint = 0.3,
+					Brackets = hand.Rise,
+					BracketsClosed = isPicked,
+					GlowTransparency = function()
+						if isPicked() then return 0.4 end
+						-- Owned, it throws no light past its edge: that light asks to be pressed.
+						local rest = 0.78 - 0.25 * hand.Light()
+						return rest + (1 - rest) * dim()
 					end,
 				}, {
-					Name = "Gun",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.PICTURE_Y),
-					Size = UDim2.fromOffset(Layout.PICTURE.X, Layout.PICTURE.Y),
-					ZIndex = 3,
-				}),
-				Label({
-					Name = "Name",
-					AnchorPoint = Vector2.new(0.5, 0),
-					Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.NAME_Y),
-					Size = UDim2.fromOffset(Layout.CARD.X - 24, Layout.NAME_TEXT + 6),
-					TextSize = Layout.NAME_TEXT,
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextScaled = #gun.Name > 14,
-					TextColor3 = function()
-						return Palette.White:Lerp(Palette.Lavender, dim())
-					end,
-					Text = string.upper(gun.Name),
-				}),
-				rows,
-				Components.Button({
-					Name = "Buy",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.SLAB_Y),
-					Size = UDim2.fromOffset(Layout.SLAB.X, Layout.SLAB.Y),
-					BackgroundTransparency = 1,
-					ZIndex = 5,
+					Name = "Card",
+					Size = UDim2.fromScale(1, 1),
 					Visible = function()
-						return not isOwned() or fall() < 1
+						return dim() < 1
 					end,
-					Activated = function()
-						if isLive() then buyHand.Commit() end
-						actions.Buy(index)
-					end,
-					buyHand.Events,
-					create("UIScale")({ Scale = buyHand.Scale }),
-					Components.Slab({
-						Kind = function()
-							return if not isOwned() and canPay() then "Go" else "Off"
+				}),
+				OwnedPlate.Face(dim, hand.Rise, isPicked),
+				-- The words over whichever face it wears.
+				create("Frame")({
+					Name = "Content",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					ZIndex = 3,
+					Hand.WashLayer(hand, 6, 2),
+					cardTop(rarity, gun, dim, hand.Wash),
+					Label({
+						Name = "Name",
+						AnchorPoint = Vector2.new(0.5, 0),
+						Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.NAME_Y),
+						Size = UDim2.fromOffset(Layout.CARD.X - 24, Layout.NAME_TEXT + 6),
+						TextSize = Layout.NAME_TEXT,
+						TextXAlignment = Enum.TextXAlignment.Center,
+						TextScaled = #gun.Name > 14,
+						TextColor3 = function()
+							return Palette.White:Lerp(Palette.Lavender, dim())
 						end,
-						Brackets = buyHand.Rise,
-						GlowTransparency = function()
-							return if isLive() then 0.6 - 0.3 * buyHand.Light() else 0.85
+						Text = string.upper(gun.Name),
+					}),
+					rows,
+					Components.Button({
+						Name = "Buy",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.SLAB_Y),
+						Size = UDim2.fromOffset(Layout.SLAB.X, Layout.SLAB.Y),
+						BackgroundTransparency = 1,
+						ZIndex = 5,
+						Visible = function()
+							return not isOwned() or fall() < 1
 						end,
-					}, {
-						Name = "Slab",
-						Size = UDim2.fromScale(1, 1),
-						Hand.WashLayer(buyHand, 3, 3),
-						Label({
-							Name = "Word",
+						Activated = function()
+							if isLive() then buyHand.Commit() end
+							actions.Buy(index)
+						end,
+						buyHand.Events,
+						create("UIScale")({ Scale = buyHand.Scale }),
+						Components.Slab({
+							Kind = function()
+								return if not isOwned() and canPay() then "Go" else "Off"
+							end,
+							Brackets = buyHand.Rise,
+							GlowTransparency = function()
+								return if isLive() then 0.6 - 0.3 * buyHand.Light() else 0.85
+							end,
+						}, {
+							Name = "Slab",
 							Size = UDim2.fromScale(1, 1),
-							TextSize = Layout.SLAB_TEXT,
-							TextXAlignment = Enum.TextXAlignment.Center,
-							TextColor3 = function()
-								return if not isOwned() and canPay() then Palette.White else Palette.Lavender
-							end,
-							Text = function()
-								if state.Pending() == gun.Id or isSelling() then return "SOLD" end
-								return if canPay() then "BUY" else "NOT ENOUGH"
-							end,
+							Hand.WashLayer(buyHand, 3, 3),
+							Label({
+								Name = "Word",
+								Size = UDim2.fromScale(1, 1),
+								TextSize = Layout.SLAB_TEXT,
+								TextXAlignment = Enum.TextXAlignment.Center,
+								TextColor3 = function()
+									return if not isOwned() and canPay() then Palette.White else Palette.Lavender
+								end,
+								Text = function()
+									if state.Pending() == gun.Id or isSelling() then return "SOLD" end
+									return if canPay() then "BUY" else "NOT ENOUGH"
+								end,
+							}),
 						}),
 					}),
-				}),
-				OwnedPlate.Build(Layout.SLAB, Layout.OWNED_TEXT, fall, struck, {
-					Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.SLAB_Y),
+					OwnedPlate.Build(Layout.SLAB, Layout.OWNED_TEXT, fall, struck, {
+						Position = UDim2.fromOffset(Layout.CARD.X / 2, Layout.SLAB_Y),
+					}),
 				}),
 			}),
 		}),
@@ -387,8 +461,9 @@ local function card(
 end
 
 -- The header's right end: the RESTOCK slab with its price and, under it, a panel of every rarity's odds in each cocoon
--- it rolls. Only for a player it is offered to (the server's word: paid random items allowed, the pool not all owned).
-local function restock(state: Types.TState, actions: Types.TActions, shown: () -> number): Instance
+-- it rolls. Only for a player it is offered to (the server's word: paid random items allowed, the pool not all owned),
+-- and only on the STOCK page (`isOn`; its group fades it on the way). `shown`: the header's own, as a sale hushes it.
+local function restock(state: Types.TState, actions: Types.TActions, shown: () -> number, isOn: () -> boolean): Instance
 	local hand = Hand.React("Operate", function(): boolean
 		return state.CanRestock()
 	end)
@@ -397,7 +472,8 @@ local function restock(state: Types.TState, actions: Types.TActions, shown: () -
 		local owned = {}
 		local levels = state.Levels()
 		for _, gun in BlackMarketCore.Pool do
-			if levels[gun.Id] then owned[gun.Name] = 1 end
+			-- Read here so the odds shown are worked out again as a weapon is switched off live: a restock never rolls it.
+			if levels[gun.Id] or not Switched.IsOn("Weapons", gun.Name) then owned[gun.Name] = 1 end
 		end
 		return BlackMarketCore.Odds(owned).Each
 	end)
@@ -426,7 +502,7 @@ local function restock(state: Types.TState, actions: Types.TActions, shown: () -
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		Visible = function()
-			return state.CanRestock() and shown() > 0.01
+			return state.CanRestock() and shown() > 0.01 and isOn()
 		end,
 		Components.Button({
 			Name = "Button",
@@ -522,18 +598,34 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 	local isStock = derive(function(): boolean
 		return state.Tab() == 1
 	end)
+	-- RESTOCK and its odds are the cocoons': they leave and come back with them as the tabs change, faded and dropped
+	-- exactly as the whole screen goes at EXIT (from a tab pick; opened on a page, they are simply there or not).
+	local sinceTab = derive(function(): number
+		return math.min(state.Now() - state.TabAt(), Timing.SETTLED)
+	end)
 	local stockShown = derive(function(): number
-		return if isStock() then headerShown() else 0
+		return ScreenMotion.Shown(isStock(), sinceTab())
+	end)
+	local stockDrop = derive(function(): number
+		return ScreenMotion.Drop(isStock(), sinceTab())
+	end)
+
+	-- The row's left edge: a stock of fewer than six stands in the middle, under the cocoons it hangs in.
+	local rowLeft = derive(function(): number
+		local count = #state.Stock()
+		return (Layout.LEFT + Layout.RIGHT - count * Layout.CARD.X - (count - 1) * Layout.CARD_GAP) / 2
 	end)
 
 	local slots = {}
 	for index = 1, BlackMarketCore.COCOONS do
 		slots[index] = create("Frame")({
 			Name = `Slot{index}`,
-			Position = UDim2.fromOffset(
-				Layout.LEFT + (index - 1) * (Layout.CARD.X + Layout.CARD_GAP),
-				Layout.CARDS_BOTTOM - Layout.CARD.Y
-			),
+			Position = function()
+				return UDim2.fromOffset(
+					rowLeft() + (index - 1) * (Layout.CARD.X + Layout.CARD_GAP),
+					Layout.CARDS_BOTTOM - Layout.CARD.Y
+				)
+			end,
 			Size = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
 			BackgroundTransparency = 1,
 			ZIndex = 3,
@@ -558,7 +650,7 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 			BackgroundColor3 = Color3.new(),
 			BorderSizePixel = 0,
 			BackgroundTransparency = function()
-				return 1 - 0.85 * shown() * (1 - 0.6 * hush())
+				return 1 - 0.85 * shown() * (1 - hush())
 			end,
 			create("UIGradient")({
 				Rotation = 90,
@@ -584,7 +676,17 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 				end,
 				ZIndex = 4,
 			}),
-			restock(state, actions, stockShown),
+			Components.FadeGroup("StockHeader", stockShown, {
+				Position = function()
+					return UDim2.fromOffset(0, math.round(stockDrop()))
+				end,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 4,
+			}, {
+				restock(state, actions, headerShown, function(): boolean
+					return stockShown() > 0.01
+				end),
+			}),
 			-- Standing before her; anywhere else the ALL page is all there is.
 			vide.show(function()
 				return not state.IsAway()

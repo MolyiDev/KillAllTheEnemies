@@ -4,6 +4,7 @@
 -- run it after changing one.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local RoundCore = {}
@@ -155,23 +156,49 @@ function RoundCore.IsOnMap(enemyData: TData.TEnemy, mapName: string): boolean
 	return maps == nil or table.find(maps, mapName) ~= nil
 end
 
+-- Whether `enemyData` is one a wave of `mapName` can draw at all.
+local function isOrdinary(enemyData: TData.TEnemy, mapName: string): boolean
+	return not enemyData.IsBoss and enemyData.SpawnWeight > 0 and RoundCore.IsOnMap(enemyData, mapName)
+end
+
+-- The type that stands in for a wave whose every type is switched off (SwitchesCore), so one never comes empty and the
+-- run never hangs on it: the earliest of the map's still on, its wave come or not; with all of them off, the map's
+-- first whatever its switch says. nil on a map no type comes on.
+local function standIn(mapName: string, all: { TData.TEnemy }): TData.TEnemy?
+	local first: TData.TEnemy? = nil
+	local firstOn: TData.TEnemy? = nil
+	for _, enemyData in all do
+		if not isOrdinary(enemyData, mapName) then continue end
+		if not first or enemyData.IntroRound < first.IntroRound then first = enemyData end
+		if not SwitchesCore.IsEnemyOn(enemyData) then continue end
+		if not firstOn or enemyData.IntroRound < firstOn.IntroRound then firstOn = enemyData end
+	end
+
+	return firstOn or first
+end
+
 -- Every ordinary type that can appear in `round` on `mapName` into `out` (cleared first), with its weight summed into
--- the return.
+-- the return. None switched off, but for the one that stands in when they all are (standIn).
 function RoundCore.GetPool(round: number, mapName: string, all: { TData.TEnemy }, out: { TData.TEnemy }): number
 	table.clear(out)
 	local totalWeight = 0
 	for _, enemyData in all do
-		if enemyData.IsBoss or enemyData.IntroRound > round or enemyData.SpawnWeight <= 0 then continue end
-		if not RoundCore.IsOnMap(enemyData, mapName) then continue end
+		if enemyData.IntroRound > round or not isOrdinary(enemyData, mapName) then continue end
+		if not SwitchesCore.IsEnemyOn(enemyData) then continue end
 		out[#out + 1] = enemyData
 		totalWeight += enemyData.SpawnWeight
 	end
+	if #out > 0 then return totalWeight end
 
-	return totalWeight
+	local only = standIn(mapName, all)
+	if not only then return 0 end
+	out[1] = only
+	return only.SpawnWeight
 end
 
 -- The boss for boss round `round` on `mapName`: its bosses (MapsCore) take turns, the principal on the first, and one
--- `isReady` refuses (its rig not in the place yet) is left out of the turn. nil on a map with none.
+-- `isReady` refuses (its rig not in the place yet) or that is switched off (SwitchesCore) is left out of the turn. nil
+-- on a map with none: its boss rounds are ordinary ones.
 function RoundCore.GetBoss(
 	round: number,
 	mapName: string,
@@ -183,9 +210,8 @@ function RoundCore.GetBoss(
 	local ready: { TData.TEnemy } = {}
 	for _, id in map.Bosses do
 		local enemyData = byId[id]
-		if enemyData and enemyData.Enabled and (not isReady or isReady(enemyData)) then
-			ready[#ready + 1] = enemyData
-		end
+		local isIn = enemyData ~= nil and enemyData.Enabled and SwitchesCore.IsEnemyOn(enemyData)
+		if isIn and (not isReady or isReady(enemyData)) then ready[#ready + 1] = enemyData end
 	end
 
 	if #ready == 0 then return nil end

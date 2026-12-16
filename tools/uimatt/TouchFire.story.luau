@@ -40,6 +40,8 @@ local SWAPS = {
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = RENDERED .. "Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = RENDERED .. "Pictures18.png",
 	[Icons.Pictures.Shard.Image] = RENDERED .. "Pictures19.png",
+	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 }
 local MOMENT_AT = 0.2
 -- The phone the story stands for, in its own px, and its jump button (TouchJump, a short side of 500 or less).

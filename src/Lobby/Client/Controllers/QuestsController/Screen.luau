@@ -1,6 +1,7 @@
 --!nonstrict
 -- The missions screen on his 1920 x 1080: the lobby dimmed as every lobby screen dims it, the board's panel with its
--- DAILY / WEEKLY tabs and the time until new missions, the board's five missions side by side (Card), and EXIT. The
+-- DAILY / WEEKLY / ACHIEVEMENTS tabs and the time until new missions, the board's five missions side by side (Card) or
+-- the achievements' page (AchievementsController), and EXIT. The
 -- HUD's Gems counter and level plate stay up over it: a mission's Gems and XP fly into them. The panel arrives first and
 -- its cards grow in along the wave (a board never seen is dealt instead, Card); its header is every tabbed screen's
 -- (TabBar).
@@ -12,6 +13,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Card = require(script.Parent.Card)
@@ -132,7 +134,11 @@ local function secondsLeftOf(state: Types.TQuestsState, index: number): number
 	return if view then math.max(0, math.ceil(view.EndsAt - os.clock())) else 0
 end
 
-function Screen.Build(state: Types.TQuestsState, actions: Types.TQuestsActions): { any }
+function Screen.Build(
+	state: Types.TQuestsState,
+	actions: Types.TQuestsActions,
+	achievements: Types.TAchievementsTab
+): { any }
 	local elapsed = Parts.Elapsed(state)
 	local dimFaded = Parts.Faded(state, elapsed, 0)
 	-- What stands on the panel (its header, the cards) comes and goes with it: its drop and its fade both ways.
@@ -147,6 +153,14 @@ function Screen.Build(state: Types.TQuestsState, actions: Types.TQuestsActions):
 		pages[board] = function(present)
 			return page(state, actions, board, present)
 		end
+	end
+	pages[Parts.ACHIEVEMENTS] = function(present)
+		return achievements.BuildPage({
+			Panel = Layout.PANEL,
+			PanelSize = Layout.PANEL_SIZE,
+			Lift = lift,
+			Cards = Layout.CARDS,
+		}, present)
 	end
 
 	return {
@@ -177,6 +191,7 @@ function Screen.Build(state: Types.TQuestsState, actions: Types.TQuestsActions):
 				Tabs = {
 					{ Word = "DAILY", Glyph = EIcons.Scroll, Gesture = "Hop" },
 					{ Word = "WEEKLY", Glyph = EIcons.Star, Gesture = "Turn" },
+					{ Word = "ACHIEVEMENTS", Glyph = EIcons.Trophy, Gesture = "Hop" },
 				},
 				Picked = state.Board,
 				PickedAt = state.BoardAt,
@@ -191,12 +206,16 @@ function Screen.Build(state: Types.TQuestsState, actions: Types.TQuestsActions):
 				Width = Layout.PANEL_SIZE.X,
 				-- Each board's own clock, so the words going out keep their board's time.
 				Info = function(index: number): string
+					if index == Parts.ACHIEVEMENTS then
+						return `{achievements.DoneCount()} / {AchievementsCore.COUNT} DONE`
+					end
 					return `NEW MISSIONS IN {formatCountdown(secondsLeftOf(state, index))}`
 				end,
 				HasRule = true,
-				-- What the other board has finished that the player has not seen yet.
+				-- What another tab has finished that the player has not seen yet.
 				Badge = function(index: number): number
 					if index == state.Board() then return 0 end
+					if index == Parts.ACHIEVEMENTS then return achievements.UnseenCount() end
 					return Parts.UnseenCount(state.Boards()[index])
 				end,
 				-- On a pad the tabs stand right of LB's picture, inside the panel.
@@ -216,6 +235,7 @@ function Screen.Build(state: Types.TQuestsState, actions: Types.TQuestsActions):
 			end),
 			actions.Close
 		),
+		achievements.BuildStage(),
 	}
 end
 

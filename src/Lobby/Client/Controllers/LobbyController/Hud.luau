@@ -1,7 +1,7 @@
 --!nonstrict
 -- The lobby's HUD (UIMatt.md, Lobby HUD), on the designer's drawn rects at 1080: the rail of five cards on the right
 -- (he drew it on the left, which a touch screen's thumbstick takes: one place on every device) and
--- WEAPONS / PLAY / CLASSES along the bottom, and the top row (BuildTop, a gui of its own over the lobby's screens): the
+-- WEAPONS / PLAY / CHARACTER along the bottom, and the top row (BuildTop, a gui of its own over the lobby's screens): the
 -- Gems counter top centre, docked at the right on the classes and weapons pages, and the level plate left of it. The screens not
 -- built yet (and the counter's +) are drawn and answer the hand but do nothing; INVITE FRIENDS opens Roblox's invite,
 -- and PLAY puts the player on a pad. The daily rewards and spins are on the top bar's Daily button (init).
@@ -20,8 +20,10 @@ local Notice = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Notice
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Twinkle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Twinkle)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 
 local create = vide.create
 local derive = vide.derive
@@ -97,10 +99,10 @@ local Layout = table.freeze({
 	-- A card's picture's longer side.
 	CARD_PICTURE = 80,
 	-- The action row: each slab's left from the screen's middle, their bottom from the screen's bottom.
-	-- Each slab is laid out at his size inside and drawn at its spec's Scale: PLAY up, WEAPONS and CLASSES down, so
+	-- Each slab is laid out at his size inside and drawn at its spec's Scale: PLAY up, WEAPONS and CHARACTER down, so
 	-- PLAY is the one the eye lands on. Their middles from the screen's middle and their bottoms on one line. 58 px
 	-- between their drawn edges (UI.md's reach check): the worst case is PLAY under the hand while the Notice on
-	-- CLASSES's corner, 19 px out past its edge, is still popping in; the row stays symmetric.
+	-- CHARACTER's corner, 19 px out past its edge, is still popping in; the row stays symmetric.
 	SLAB_MIDDLES = { -420, 0, 420 },
 	SLAB_SCALES = { 0.86, 1.12, 0.86 },
 	SLAB_BOTTOM = 22,
@@ -262,16 +264,16 @@ local SLABS: { TSlabSpec } = table.freeze({
 		IsPlay = true,
 	},
 	{
-		Name = "CLASSES",
+		Name = "CHARACTER",
 		PadKey = Enum.KeyCode.ButtonR1,
 		Face = SLAB_GREEN,
 		Picture = EIcons.Helmet,
 		PictureSize = 50,
 		PictureWidth = 39,
 		PictureY = 48,
-		Gap = 16,
+		Gap = 10,
 		TextSize = Layout.SLAB_TEXT,
-		Tracking = 2,
+		Tracking = 1,
 		Action = "OpenClasses",
 		Notice = "Classes",
 	},
@@ -513,6 +515,23 @@ Hud.RAIL_CLEAR = 0
 -- The HUD's scale, its top row's included: his 1080 fitted to the screen's whole height, as the match's HUD is, within
 -- Theme's bounds. Fitted to the height under Roblox's top bar it drew everything 15% smaller on a phone, whose bar is
 -- 58 of its 394 points.
+-- Each system as the player knows it (Hud.ClosedWord).
+local CLOSED_NAMES = table.freeze({
+	[ESystems.BlackMarket] = "The Web of Fortune",
+	[ESystems.MutationLab] = "The Mutation Lab",
+	[ESystems.LevelRewards] = "This screen",
+	[ESystems.FreeRewards] = "This screen",
+	[ESystems.Codes] = "Codes",
+} :: { [string]: string })
+
+-- What the lobby says in place of opening a screen whose system is switched off live (SwitchesCore), nil while it is on.
+-- Here for LobbyController, whose main chunk has no local left to require either module.
+function Hud.ClosedWord(system: string): string?
+	if SwitchesCore.IsSystemOn(system) then return nil end
+	if system == ESystems.Codes then return "Codes are closed for now." end
+	return `{CLOSED_NAMES[system] or "This"} is closed for now.`
+end
+
 function Hud.ScaleFor(viewportHeight: number): number
 	return Theme.HudScale(viewportHeight)
 end

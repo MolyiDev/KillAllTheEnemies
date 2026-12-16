@@ -352,11 +352,45 @@ export type TCrusherState = {
 	GemsAt: Source<number>,
 }
 
+-- How a bar's numbers move, in its own units (health, or a share). Plain values, stepped by BarJuice.Step.
+export type TChase = {
+	Fill: number,
+	FillVelocity: number,
+	Ghost: number,
+	GhostVelocity: number,
+	Target: number,
+	HoldUntil: number,
+	IsHealing: boolean,
+}
+
+-- One squadmate's bar over their head (Teammates): whose it is and the body it stands over, their health moved by
+-- BarJuice and its max, and the UiClock times it last came up and went.
+export type TMate = {
+	Player: Player,
+	Body: Model,
+	Head: BasePart,
+	Chase: TChase,
+	Max: Source<number>,
+	Track: TBarTrack,
+	ShownAt: Source<number>,
+	HiddenAt: Source<number>,
+}
+
+-- The squadmates with a body, and the bars' own UiClock clock, run (Stir) only while one of them moves: a squadmate's
+-- blow never redraws what reads the HUD's Now.
+export type TMates = {
+	List: Source<{ TMate }>,
+	Clock: Source<number>,
+	Stir: (untilAt: number) -> (),
+}
+
 export type THudState = {
 	Scale: Source<number>,
 	-- How far the top bar's right icons (Settings) reach in from the HUD's right edge, in its 1080 px. They keep their
 	-- own size while the HUD scales, so on a phone they stand where SKIP WAVE's block was drawn.
 	TopbarRight: Source<number>,
+	-- The screen's width in the HUD's design px, 0 before it is measured.
+	ScreenWidth: Source<number>,
 	-- UiClock time, written only in frames where something is moving (init's motion window), so a quiet HUD redraws
 	-- nothing. Every timed gesture reads it against one of the *At stamps below.
 	Now: Source<number>,
@@ -414,6 +448,7 @@ export type THudState = {
 	-- The local character's head, for the health over it, and whether the camera is inside it.
 	Head: Source<BasePart?>,
 	IsFirstPerson: Source<boolean>,
+	Mates: TMates,
 	-- The screen edge (GDD 9): a hit flashes it red, low health holds a little red, a wave done flashes it green.
 	Vignette: Source<number>,
 	VignetteColor: Source<Color3>,
@@ -433,7 +468,8 @@ export type THudState = {
 	RunSeconds: Source<number>,
 
 	-- Enemies this client holds (EnemiesController.Count), and which buy-all item is asking to be bought: the nuke
-	-- when the crowd is big, the heal when health is low, the nuke first.
+	-- when the crowd is big, the heal when a squadmate is down (as REVIVE ALL) or health is low. One at a time: a
+	-- squadmate down first, then the nuke.
 	EnemyCount: Source<number>,
 	IsNukePrompted: Source<boolean>,
 	IsHealPrompted: Source<boolean>,
@@ -627,12 +663,11 @@ export type THudState = {
 	Ultimate: TUltimate,
 	ClassId: Source<number>,
 
-	-- The results' revive (EProducts.Revive) and the one during a run, own or a squadmate's (EProducts.QuickRevive), are
-	-- on sale.
+	-- The results' revive (EProducts.Revive) and the one during a run (EProducts.QuickRevive) are on sale.
 	CanRevive: boolean,
 	CanQuickRevive: boolean,
 	Down: TDown,
-	-- The squadmates down, for a player standing to buy their revive (the chips by the boss strip).
+	-- The squadmates down, for a player standing (the chips by the boss strip, and HEAL ALL as REVIVE ALL).
 	Downed: Source<{ Player }>,
 	-- The bindings the HUD draws caps for, the player's own.
 	Keys: { Skip: TKey, Upgrade: TKey, Health: TKey, Gun: TKey },
@@ -656,10 +691,9 @@ export type TActions = {
 	UpgradeHealth: () -> (),
 	CastAbility: (slot: number) -> (),
 	Revive: () -> (),
-	-- While down: watch the next squadmate (1) or the one before (-1). During a run: buy a downed player's revive, the
-	-- player's own (nil) or a squadmate's.
+	-- While down: watch the next squadmate (1) or the one before (-1). During a run: buy their own revive.
 	Spectate: (step: number) -> (),
-	QuickRevive: (player: Player?) -> (),
+	QuickRevive: () -> (),
 	BuyProduct: (productId: number) -> (),
 	CloseSquad: () -> (),
 	-- The squad screen's INVITE: Roblox's invite screen, into this run.

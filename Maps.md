@@ -674,7 +674,7 @@ python3 tools/lobby/black_market.py push <out> lobby|afk               # in Edit
   at the crown (`VAULT_STEPS`). **The dome** (`CENTER`, 44 in from the front, radius 28): a round wall in four courses to
   14, then twelve rings stepping in to a cap at 38 (`ring()`: blocks turned round the middle, each its own depth,
   left out where the corridor comes in). She stands on an eight-sided dais 10 behind its middle (`QUEEN_BACK`), her
-  orb web behind her, six cocoons on an arc before her, each thread tied to the dome over it (`LairCore.TIES`);
+  orb web behind her, six cocoons in a bowl before her (the shop's shot, PlanBlackMarket.md 12), each thread tied to the dome over it (`LairCore.TIES`);
   crystals, webs and stalagmites are laid the same either side. The lobby is lit indoors as outdoors (Ambient
   250), so its dark is its rock's own colours (`INNER`).
 - **Round 8, what the user found by eye** ("a lot of z-fighting", "if the player zooms out he can see how the dome
@@ -750,7 +750,7 @@ python3 tools/lobby/black_market.py push <out> lobby|afk               # in Edit
   walls bound another shape (a 56 by 52 block with a pillar in its corner, pads east of it), so it needs a layout of
   its own (`PLACES["afk"]` still holds the small cave's numbers), and its place still holds round 2's stairs.
 - **Nothing in it moves, and nothing in it is found by code**: the Queen, the cocoons and the mist in the door are
-  the client's, at `LairCore`'s numbers. **Change the mouth, the room, `QUEEN`, `DOOR_IN` and the cocoons' arc in
+  the client's, at `LairCore`'s numbers. **Change the mouth, the room, `QUEEN`, `DOOR_IN` and the cocoons' places in
   the generator and in `src/Lobby/Shared/Core/LairCore.luau` together** (the generator asserts every cocoon hangs
   clear of the rock).
 - **The audit** leaves the market's Neon out of OVERHANG (threads and prisms hang in the air).

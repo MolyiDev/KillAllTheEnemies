@@ -19,8 +19,9 @@ return table.freeze({
 	ArsenalBundle = 2092963531,
 	MinotaurBundle = 2108251656,
 	LichBundle = 2107970739,
-	-- Not created on Roblox yet: its offer is drawn only on the shop's bench (Parts.IsShown).
-	GargoyleBundle = 0,
+	-- 0 until tools/shop/create_bundles.py makes them: meanwhile drawn only on the shop's bench and in Studio
+	-- (Parts.IsShown).
+	GargoyleBundle = 2123683300,
 	BogMonsterBundle = 0,
 	WitchBundle = 2113485430,
 	-- The store's exclusive weapon, on a card of its own.

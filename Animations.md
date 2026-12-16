@@ -2933,7 +2933,7 @@ lune run clips_to_rbxm.luau clips/<Set>.json     # clips/<Set>/<Clip>.rbxm: Keyf
 | `MummyGuard` | Idle, Walk, Attack (0.6), Spawn, Charge (0.6), Run, Skid | the lid is authored (`sh_t`, `sh_r`) and the arms solved onto its grips; the bash is the whole body behind it; the charge a bull's: down behind the lid, the back foot pawing at 0.3 (where `mummyMoves` kicks the dirt), its end the Run's first steps; the Skid braces, thumps the lid down, slumps on it heaving and looks back over its shoulder for who it missed |
 | `MummyPriest` | Idle, Walk, Cast (0.9), Spawn | the staff stays upright whatever the arm does (`st_r` is in the torso's frame) and its foot on the floor (`st_ground`); the Cast hauls it overhead with the free hand open on the other side, whips it over at 0.9 (the orb let go), points at the mark while the head follows the orb's arc, and closes a fist as it lands (1.8) |
 | `MummyFalcon` | Idle (a hover), Walk (its flight), Dive (1.2), Stun (loop), TakeOff, Spawn | its arms are wings that never stop beating (`wing`, `_tw` below); the game tilts and lifts it (`mummyMoves.Tilt`, `flightLift`), so it is judged in `falcon_flight.py`, never on its sheets alone |
-| `MummyColossus` | Idle, Walk, Slam (1.2), Spawn, Stomp (0.6) | stone moves late and stops hard: each footfall rings through it (`decay`); the Stomp a sumo's, the knee hauled up 1.5 over the standing leg |
+| `MummyColossus` | Idle, Walk, Slam (1.2), Spawn, Stomp (0.6), Throw (1.6) | stone moves late and stops hard: each footfall rings through it (`decay`); the Stomp a sumo's, the knee hauled up 1.5 over the standing leg; the Throw a bowler's straight arm (section 61) |
 | `MummyFossil` | Idle, Walk, Attack (0.6), Spawn | a raptor of sandstone: hunched, arms held up, the head kept level and still while the body moves under it, turned in snaps (`raw`), the tail swung by the hips; a lunging bite; a screech on rising |
 
 - **`anim_kit.py`**: a clip is a function of time returning CONTROLS (its docstring lists them); `Body.pose` turns
@@ -3248,3 +3248,160 @@ Fossil's hips landed 1.05 ahead and were pulled back in 0.2 s, the Embalmer's 0.
   floor to the grips; now nothing but the hands closing on the grips (0.20 for a moment, its Idle's grip 0.13).
 - Re-uploaded: the Cat's, Embalmer's, Fossil's and Guard's Spawns; the others are round 2's.
 
+
+## 59. The market queen's own clips: a shopkeeper who holds her cocoons by their lines (2026-12-15, filmed in Blender; SUPERSEDED the same day: she holds the player while they choose, PlanBlackMarket.md section 12, `held_clips.py`)
+
+The Spider Queen's lobby set (PlanBlackMarket.md section 5), in place of four match clips standing in. Section 19's
+deforms and leg solver, on the 49-bone rig; `Animations.Enemies.SpiderMarket` in the Lobby place.
+
+```sh
+cd Assets/models/Bosses/Spider/anim
+python3 market_clips.py measure [Clip ...]    # section 19's checks, the head clear, each blade on what it was aimed at
+python3 market_clips.py stalls [Clip ...]     # body, abdomen and blades' speed every 0.1 s: no row all still
+blender -b ../pixel/SpiderPixelMarket.blend --python market_film.py -- <work> player|front|side|high sale2 restock ...
+python3 market_film.py <work> ../preview/market/own_clips        # the films, her cocoons moved as Cocoon.luau moves them
+python3 market_clips.py json; cd ../pixel
+blender -b SpiderPixelMarket.blend --python export_game.py -- market_fbx market [Clip ...]
+python3 upload.py market --go                                    # from the repo's root; then anim/place_build.py market lobby
+lune run tools/lune/lair.luau "$PWD"                             # which clip Lair plays when, with no engine
+```
+
+| Clip | Length | What it is |
+| --- | --- | --- |
+| Idle (loop) | 4.8 s | breathing, her weight side to side, a foot tapped |
+| Drum, Preen | 1.9 / 3.7 s | left alone 6 to 12 s: the feet of one side tapped front to back like fingers on a counter; a blade drawn through her jaws, as spiders clean a leg |
+| Greet | 2.75 s | starts up tall, comes down low and near, her head on one side, and calls with a blade twice |
+| Offer1..6 | 3.5 s | a foreleg has that cocoon's line by 0.3 s and holds it out; 0.9 to 3.3 is a loop `Lair` goes round |
+| Haul1..6 | 1.45 s | the same blade hauls it in and up over the others; runs on 0.3 s into the slice |
+| SliceR, SliceL | 3.2 s | by the side it came from: reared, the other blade drawn right back and trembling, through it at 0.85, the weapon shown between two open blades, sent off at 2.1 |
+| Restock | 4.3 s | low, then up with both blades flung at the roof (the old ones go up with them, 0.3), threads pulled hand over hand, hauled down (1.74), and a blade passing over each new one as it lands |
+
+What it took:
+
+- **What she does is the reason the cocoon moves.** A cocoon's hang, pull and haul are written again in
+  `market_clips.py` (`cocoon`, `hauled`) and a blade that has its line is solved onto it every frame, so a change to
+  `LairCore`'s places, `Cocoon.luau`'s `OUT`, `HAUL_TO` or `hauled`, or `Timing` is a change to the clips. The tip holds
+  the LINE over the knot, never the silk: a camera near the cocoons lets one out less far, and a blade over it then
+  passes a thread and not a body.
+- **A show is staged where its buyer stands.** Hauled to before her face, the sale was behind the two middle cocoons;
+  hauled to 12.7 up it is over them, and gave her the rear-up. The beckoning was lost the same way and went up too.
+- **One side is written, the other mirrored** (`mirrored`: the pose through x, names swapped, twists negated).
+- **A blade at the roof is the femur turned up and the knee opened** (`bend`, section 19), with its target left by its
+  rest spot: aimed at a point up there the foreleg folded into a W.
+- **Pulling on threads at the strike's speed** (170 studs a second) took the strike's place: three pulls at 90.
+- **A pose held for as long as the hand stays is one clip with an entry and a loop inside it**, `TimePosition` taken
+  back by the loop's length; its first and last poses are one, so nothing is blended.
+- **Two clips of one priority both pose the rig**: `Lair`'s `play` stops the one on show before the next.
+
+## 60. The Decoy's poses: one held pose a throw, sprung open, on the R6 doll (2026-12-15, filmed in ror through the real decoyFx, not played)
+
+Asked for as "random positions when it is thrown ... not an animation, only a pose ... the most satisfying and juicier
+it can be", with the wave fixed. `src/Global/Client/Utils/decoyPose.luau` holds them (the champions' key format,
+section 45) and how they place the six parts; `decoyFx` stands the thrower's copied avatar (or the block doll) in
+them and `Assets/models/Abilities/Decoy/decoy.py` draws the doll's own model in them from the same file.
+
+- **Nine silhouettes that read from the front, where the thrower sees it** (it lands facing them): Hello, Dab, T-Pose,
+  Disco, Zombie (mocking the crowd), Victory, Handstand (taller than the doll standing), and Arabesque and Running
+  turned side on with the head looking back (`Facing`): seen from the front a stride or a raised back leg is hidden.
+- **The Dab is the R6 one** (the user's references, round 3): the bent arm laid LEVEL across the mouth with its elbow
+  end out past the body and the head bowed and tipped about 30 over onto it, looking at it. A block arm can only
+  cross a bowed face about 1.25 ahead of its shoulder, as Roblox's own R6 dabs float theirs; tucked nearer, it cut
+  0.1 to 0.45 into the head. Rounds 1 and 2 (the arm slanting up from the chest, the head turned away) were "too far".
+- **Two dances move on their pose** (`MOVES`; round 3, after "the legs don't move anything like in the video": round 2
+  was read off the user's `67.mp4` and `GangnamStyle.mp4` at 4 to 10 frames a second, which hid what leads what and
+  what stays planted; **a reference video is read every second to fourth frame, whole body**). What the videos do:
+  - **67** (the second character, frame 68 on): a hand takes 8 frames to trade places and rests at each end. The
+    shoulder end goes up and down too (0.38 studs each way) and the PALM further (0.6) and FIRST: both are written as
+    heights, the shoulder 0.75 rad later, and the arm's tilt is what is left between them. Hands rolled outward, more
+    when raised; the body sways and rolls on planted feet. 1.3 to 7.5 a second over the doll's life, into the pop.
+  - **Gangnam Style**, 27 frames a beat (132 a minute), three moves of four beats: **no hop**. The body sinks 0.4 on
+    planted feet every beat, bowing. A step: the hips swing off the standing foot, the chest tips back over it, the
+    other leg is lifted WHOLE, its top ahead of the hip and its foot tucked behind; right left right right, left right
+    left left. Ride: elbows out at the shoulders, the hands tilted 39 down to the belly on the beat and whipped 21 up
+    to the chin, the fists PRESSED INTO EACH OTHER throughout. Lasso: a cone of about 50 from the shoulder (in by the hat, up, out, forward), a turn a beat. Side
+    kick: the arms beside the body, shoulders close in, each hand on the MIDDLE of the waist's side (swung 24 back
+    was "too much at the back"), one straight leg swept 52 out from its hip, twice a leg.
+  - **A touch is worked out, never a fixed slide**: `reach` slides an arm so its hand's inner corner is where it
+    should be at the arm's angle that frame; fixed slides left a gap as the arms turned.
+  - `plant` lays a leg from where its SOLE is, whatever the torso does (it slides up into the torso by the dip).
+- **A dance is checked as the game moves it**: `decoy.py dances [preview]` runs the module's own MOVES in lune
+  (`dance_rows.luau`) every 15th of a second of a 6 s life through the build's crossing check (28 s on every core),
+  prints how near the head comes to each arm, and draws a strip (`preview/dance_*.png`).
+- **The id picks it**: the server's decoy id counts up a throw, and the golden ratio's step lands consecutive ids a
+  third of the list apart (`decoyPose.Of`).
+- **Joints chosen for blocks**: an arm turns about the middle of its top half a stud down (not R6's inner face, whose
+  sideways raise sank the old wave's arm behind the head), a leg about the middle of its top; an overhead arm goes up
+  its column. The lowest corner of the six parts is put on the floor after posing, so a lean, a stride or a handstand
+  stands on its own.
+- **A torso tilt adds to every limb hung on it**: Disco's raised arm read near level until its Z was cut by the lean.
+- **The juice is in the change, not a clip**: it flies folded (`TUCK`), opens on landing on a spring a part (a third
+  past and back, each part a beat apart at its own rate, the facing too, so the Handstand cartwheels over), flops its
+  limbs on every blow, and spreads its arms and legs as it swells to burst. Once settled the pose is laid once.
+- **Films**: `Assets/effects/abilities/preview.sh decoy_poses_1|2|3|4` (three at a time; 4 the Dab and the dances
+  through a whole life), `decoy_dances` (the two dances close, to the pop), `decoy_67` and `decoy_gangnam` (each alone, from the front; set
+  beside its reference in `preview/decoy_*_vs_reference.mp4`), `decoy_poses_open` (the landing a quarter
+  speed), `decoy_poses` (all eleven). The harness now mounts client Utils under PlayerScripts and
+  `ReplicatedStorage.Data` (copyCharacter's `wornLooks`, decoyFx's DataCore): without them every Decoy scene drew
+  nothing.
+
+## 61. The Stone Colossus's Throw: a boulder ripped out of the floor on the fist and bowled overhand (2026-12-16, filmed offline with its rock, uploaded and in the Game place, not played)
+
+Asked for as "a throw rock attack ... It snaps the ground with its hand and grabs a massive boulder that throws to the
+player, mostly because he is too slow" (Data/Enemies/StoneColossus's third attack). `mummy_clips.py`'s `col_throw`,
+the rock's frame on the fist written out by `throw_track.py` (src/Game/Client/Utils/colossusThrow.luau), filmed with
+the rock by `throw_film.py` (`preview/throw_colossus.mp4`, `_sheet.png`).
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=colossus python3 mummy_clips.py measure only=Throw
+MUMMY_DESIGN=colossus python3 throw_film.py sheet          # the clip with its rock: clearances printed first
+MUMMY_DESIGN=colossus python3 mummy_clips.py bb game        # never `only=` with game or bb: they write the set's file whole
+lune run clips_to_rbxm.luau clips/MummyColossus.json
+cd ../../../.. && python3 Assets/models/Enemies/Mummy/throw_track.py
+```
+
+- **R6's arms raised straight up end level with the top of its head** (the hand 1.55 units down the arm from a
+  shoulder 1.5 under the head's top), so no rock held overhead on the palms clears the head: the meteor's 5.8-stud rock
+  sank half a stud into the headcloth, and a 4.2-stud one too. Worked out on numbers before any film. **The throw is
+  one straight arm** (a cricket bowler's, the one an elbowless arm makes read), the rock at its end past the fist
+  (`ROCK_IN`), its plane 0.66 out from the shoulder (`ra_o` 30), where a 5.3-stud rock clears the head.
+- The beats: the fist cocked out to the side and hammered through the floor (key 0.48, landed by the springs at 0.52:
+  `THROW_HIT`, where the game breaks the floor), the rock hauled up out of the break on the fist, swung back low past the
+  hip as the body turns away and the left arm points at the target, a hang, a stride (the left foot down at 1.42),
+  the arm wheeled up the back and **let go just short of upright** (1.6: the rock leaves on a line forward and a little
+  up, the lob it flies; released past upright it left heading down), over the top and down across the body, the back
+  foot brought through as a bowler's is (down at 1.9: planted, the lunge took its leg 0.4 out of the torso's back), and
+  both feet home.
+- **A fist reaches the floor from a lean only with the shoulder tipped down** (`roll` 15 toward the arm): with the
+  torso leaned 38 and dropped a unit the arm's lowest point stayed 0.95 studs up at every pitch; the slam's roll is why
+  its fist lands. `ra_p` is the arm's pitch against the TORSO: pointing it straight down in the world is not `+lean`.
+- **The arm's pitch climbs the whole way round** (0, back, over, front, down to 357) and is written after `ends`,
+  which would mix it with the rest's -3 through half a turn; no spring ever sees a jump.
+- Read before looking (`throw_film.py`): the rock's inscribed ball never nearer the body than 0.38 studs, out of the
+  floor by 0.85 s. `measure`: a leg 0.37 out of the torso at the smash's crouch (the Slam's 0.44, the Stomp's 0.78).
+
+## 62. The Minotaur bundle's run: a bull that hammers the floor, in code (the Stampede, 2026-12-16, filmed in ror, its sounds picked; checked live on a standing body and on a copy running, not yet played)
+
+`BodyPoseController/Stampede` (numbers and keys in it), switched on by the Horns passive's client for every body whose
+Movement look is Stampede. A pose only, as the Glide is: the root, hitbox and speed are anybody's.
+
+- **One idea: it hammers the floor.** The knee is carried up and hung a beat, then slammed flat; the torso sinks 0.6 over
+  the planted foot fast and comes up slowly, the head nods a beat after, the arms after that. 2.4 steps a second at 22
+  studs a second: past it the stride grows more than the rate.
+- **Keyed, not sines** (section 20's lesson): curves through keys on the cycle, the legs by section 56's table (a top
+  0.98 ahead of the hip as it lands, 0.67 behind as it leaves, the torso sat 0.4 back), each part on its own beat.
+- **A planted foot goes back at the floor's own speed**: its share of the cycle is worked out from the stride and speed
+  (0.06 studs of slip a frame at 22, 0.17 at the lobby's 33, where the share is held at 0.27).
+- **A step is told by the foot coming down** (off the floor past 0.16, then under 0.03), so a stride, a stop's last stamp
+  and a paw's stamp all land on their sound. Two feet down within a tenth of a second are one stamp, and none is told
+  just after a landing, which has its own. The clip's own markers are ignored (`FootstepsController.Tread`).
+- **A kicked-back leg slides 0.3 out**: straight behind, it went 0.24 into the tail (`Assets/effects/stampede/check_tail.py`).
+- **Written on the joints' Transforms after the Animator** (`Motion.Stampede`), laid between the lean and the chest's own
+  twist, the legs brought back from under it; `Aim.Hold` takes it back off, so a gun stays on its line.
+- Standing it heaves, and with empty hands paws the floor every 5 to 10 s; a landing throws the torso, its lean and the
+  head down on three springs, each slower. A stage's copy runs on the spot 2.6 s as it is put on.
+- **Measure**: `lune run tools/lune/stampede.luau "$PWD"` (legs.py's columns, the sharpest change of speed, slip, cues).
+  **Film**: `Assets/effects/stampede/preview_stampede.sh <scene> <seconds> "<views>" [armed]`, the real Motion and
+  Stampede on real Motor6Ds.
+- **Live**: a copy ran at lean 18 to 28 with its soles at 0.00. A body looked bolt upright on the results screen only
+  because the camera stands 707 studs off, past `POSE_RANGE`: read the camera's distance before doubting a pose.

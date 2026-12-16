@@ -3,11 +3,13 @@
 -- steps are heard too), Wander as a scuff when turning or stopping on the spot, Skid on a hard turn and Start on
 -- setting off from a stand (both the Skid takes), Jump on takeoff and Land on touchdown, both off the Humanoid's state.
 -- Each is also seen: the floor's dust at the feet (Utils/stepFx). A copy whose clip walks it while its root stays put
--- (a pod's rider) steps through StepOn, at the times its clip gives.
+-- (a pod's rider) steps through StepOn, at the times its clip gives. A body that treads like a bull (Tread: the
+-- Stampede) is stepped by its pose instead of its clip (Stomp), every sound of its feet lower and louder.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
 local stepFx = require(script.Parent.Parent.Utils.stepFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -17,6 +19,8 @@ local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local AnimationsFolder = ReplicatedStorage:WaitForChild("Animations")
+
+local FLAT = Vector3.new(1, 0, 1)
 
 local FOOTSTEP_MARKER = "Footstep"
 -- A locomotion clip whose name starts with this is a run; any other with the marker is a walk. Read off the clip, so
@@ -72,6 +76,22 @@ local Tune = table.freeze({
 	SOLE_ABOVE = 1,
 	SOLE_REACH = 3,
 	BODY_RADIUS = 0.9,
+	-- A bull's tread: every take of the feet played at TREAD_PITCH of its speed and TREAD_VOLUME times as loud, and a
+	-- landing drawn this much harder than its fall.
+	TREAD_PITCH = 0.72,
+	TREAD_VOLUME = 1.45,
+	TREAD_LANDING = 0.35,
+	-- Its own weight under the floor's step (Sounds.Footsteps.Hoof.Stomp: a soft body and a low thump), a landing's this
+	-- much louder; and its snort (Hoof.Snort), one recording, so its pitch is varied this much either way.
+	HOOF = "Footsteps.Hoof",
+	HOOF_LANDING = 1.5,
+	SNORT_PITCH = 0.07,
+	-- The softest hoof and snort are these shares of the hardest's volume.
+	STOMP_LEAST = 0.55,
+	SNORT_LEAST = 0.6,
+	-- A hoof dragged back over the floor (Paw) tears up this much of a skid, at this share of its volume.
+	PAW_SHARPNESS = 0.15,
+	PAW_VOLUME = 0.7,
 })
 
 -- Roblox material -> its set, Sounds.Footsteps.<Set>. Only Stone, Sand and Grass are this game's group's uploads:
@@ -202,6 +222,11 @@ standInParams.FilterType = Enum.RaycastFilterType.Exclude
 standInParams.RespectCanCollide = true
 -- Bodies whose feet are off the floor for show (a Witch on her broom): their steps are neither heard nor seen.
 local hushed: { [Model]: true } = {}
+-- What a bull's hoof and nose add (Sounds.Footsteps.Hoof), nil while the tree lacks them.
+local hoofTakes: { Sound }? = nil
+local snortTakes: { Sound }? = nil
+-- Bodies that tread like a bull (Tread).
+local treads: { [Model]: true } = {}
 -- Every floor's gaits, resolved once in OnStart, so a step reads two tables instead of walking the tree by name.
 local gaitsByMaterial: { [Enum.Material]: TGaits } = {}
 local defaultGaits: TGaits = {}
@@ -221,27 +246,59 @@ function FootstepsController.Hush(model: Model, isHushed: boolean)
 	hushed[model] = if isHushed then true else nil
 end
 
+-- `model` treads like a bull: the sounds of its feet low and heavy, its steps told by its pose (Stomp) and no longer by
+-- its clip, or (false) walks as anybody again.
+function FootstepsController.Tread(model: Model, isHeavy: boolean)
+	treads[model] = if isHeavy then true else nil
+end
+
+-- `take`'s voice of a body's `voices`, made on `parent` on first use.
+local function voiceOf(voices: { [Sound]: Sound }, parent: BasePart, take: Sound): Sound
+	local voice = voices[take]
+	if voice then return voice end
+
+	voice = take:Clone()
+	voice.Parent = parent
+	voices[take] = voice
+	return voice
+end
+
+-- A hoof's own weight, under the floor's step: `share` of its volume.
+local function playHoof(voices: { [Sound]: Sound }, parent: BasePart, share: number)
+	local takes = hoofTakes
+	if not takes then return end
+
+	local take = SoundsCore.RollTake(takes)
+	local voice = voiceOf(voices, parent, take)
+	voice.Volume = take.Volume * share
+	voice.PlaybackSpeed = take.PlaybackSpeed * (Tune.MIN_SPEED + math.random() * (Tune.MAX_SPEED - Tune.MIN_SPEED))
+	voice:Play()
+end
+
 -- Each take plays from the body's own voice of it (`voices`, on `parent`), cloned on first use and replayed after (a
 -- Sound's Play restarts it). A take never rolls twice running and seldom within a few plays, so a replay almost never
--- cuts its own tail, and when it does the new step covers the cut.
-local function playTake(voices: { [Sound]: Sound }, parent: BasePart, gait: string, material: Enum.Material)
+-- cuts its own tail, and when it does the new step covers the cut. `isHeavy`: a bull's tread; `share` of its volume.
+local function playTake(
+	voices: { [Sound]: Sound },
+	parent: BasePart,
+	gait: string,
+	material: Enum.Material,
+	isHeavy: boolean?,
+	share: number?
+)
 	local gaits = gaitsByMaterial[material] or defaultGaits
 	local takes = gaits[gait]
 	if not takes then return end
 
 	local take = SoundsCore.RollTake(takes)
-	local voice = voices[take]
-	if not voice then
-		voice = take:Clone()
-		voice.Parent = parent
-		voices[take] = voice
-	end
-
+	local voice = voiceOf(voices, parent, take)
 	local maxSpeed = if gait == "Run" then Tune.RUN_MAX_SPEED else Tune.MAX_SPEED
 	local boost = GAIT_VOLUME_SCALE[gait] or 1
 	local jitter = Tune.MIN_VOLUME_SCALE + math.random() * (Tune.MAX_VOLUME_SCALE - Tune.MIN_VOLUME_SCALE)
-	voice.Volume = take.Volume * jitter * boost
-	voice.PlaybackSpeed = take.PlaybackSpeed * (Tune.MIN_SPEED + math.random() * (maxSpeed - Tune.MIN_SPEED))
+	local tread = if isHeavy then Tune.TREAD_VOLUME else 1
+	local pitch = if isHeavy then Tune.TREAD_PITCH else 1
+	voice.Volume = take.Volume * jitter * boost * tread * (share or 1)
+	voice.PlaybackSpeed = take.PlaybackSpeed * (Tune.MIN_SPEED + math.random() * (maxSpeed - Tune.MIN_SPEED)) * pitch
 	voice:Play()
 end
 
@@ -335,7 +392,7 @@ local function floorUnder(state: TFootsteps, isLanding: boolean?): RaycastResult
 end
 
 local function playStep(state: TFootsteps, gait: string, floor: RaycastResult)
-	playTake(state.Voices, state.Root, gait, floor.Material)
+	playTake(state.Voices, state.Root, gait, floor.Material, treads[state.Root.Parent :: Model])
 end
 
 -- Where on the floor the foot that just stepped is. Which foot: the one its clip's marker names (`foot`, "Left" or
@@ -384,6 +441,8 @@ local function showStep(state: TFootsteps, floor: RaycastResult, isRun: boolean,
 end
 
 local function step(state: TFootsteps, gait: string, foot: string?)
+	-- Its pose tells its steps (Stomp): the clip still plays under it.
+	if treads[state.Root.Parent :: Model] then return end
 	local now = os.clock()
 	if now - state.LastFootstepTime < Tune.FOOTSTEP_COOLDOWN then return end
 	state.LastFootstepTime = now
@@ -392,6 +451,75 @@ local function step(state: TFootsteps, gait: string, foot: string?)
 
 	playStep(state, gait, floor)
 	showStep(state, floor, gait == "Run", foot)
+end
+
+-- `model`'s voices: a character's, or a stage copy's own, dropped as it goes.
+local function voicesOf(model: Model): { [Sound]: Sound }
+	local state = footsteps[model]
+	local voices = if state then state.Voices else standInVoices[model]
+	if voices then return voices end
+
+	voices = {}
+	standInVoices[model] = voices
+	model.Destroying:Once(function()
+		FootstepsController.Forget(model)
+	end)
+	return voices
+end
+
+-- `foot` ("Left" or "Right") of `model` on its floor: the floor, the point of it under the sole, and the body's root; nil
+-- off the floor or hushed.
+local function hoofOn(model: Model, foot: string): (RaycastResult?, Vector3, BasePart?)
+	local leg = model:FindFirstChild(foot .. " Leg")
+	local root = model:FindFirstChild("HumanoidRootPart")
+	if not leg or not leg:IsA("BasePart") or not root or not root:IsA("BasePart") then return nil, Vector3.zero, nil end
+	local state = footsteps[model]
+	local floor = if state then floorUnder(state) else floorUnderSole(model, leg)
+	if not floor then return nil, Vector3.zero, nil end
+
+	local sole = leg.CFrame * Vector3.new(0, -leg.Size.Y / 2, 0)
+	return floor, sole - floor.Normal * (sole - floor.Position):Dot(floor.Normal), root
+end
+
+-- A hoof of `model` (a body that treads: Tread) comes down, as hard as `strength` (0 to 1), heard and seen on the floor
+-- under it.
+function FootstepsController.Stomp(model: Model, foot: string, strength: number)
+	local floor, at, root = hoofOn(model, foot)
+	if not floor or not root then return end
+
+	local voices = voicesOf(model)
+	local share = Tune.STOMP_LEAST + (1 - Tune.STOMP_LEAST) * strength
+	playTake(voices, root, "Run", floor.Material, true, share)
+	playHoof(voices, root, share)
+	local color = floorColorOf(floor)
+	if not color then return end
+
+	local flat = root.AssemblyLinearVelocity * FLAT
+	local back = if flat.Magnitude > 1 then -flat.Unit else Vector3.zero
+	stepFx.Stomp(at, floor.Normal, color, back, root.CFrame.LookVector, bodyFit.Of(root), strength)
+end
+
+-- A hoof of `model` is dragged back over the floor: the skid's take, low and soft, and the floor torn up behind it.
+function FootstepsController.Paw(model: Model, foot: string)
+	local floor, at, root = hoofOn(model, foot)
+	if not floor or not root then return end
+
+	playTake(voicesOf(model), root, "Start", floor.Material, true, Tune.PAW_VOLUME)
+	local color = floorColorOf(floor)
+	if color then stepFx.Skid(at, floor.Normal, color, -root.CFrame.LookVector, Tune.PAW_SHARPNESS) end
+end
+
+-- `model` (a body that treads) snorts, as hard as `strength`, heard at its head.
+function FootstepsController.Snort(model: Model, strength: number)
+	local takes = snortTakes
+	local head = model:FindFirstChild("Head")
+	if not takes or not head or not head:IsA("BasePart") or hushed[model] then return end
+
+	local take = SoundsCore.RollTake(takes)
+	local voice = voiceOf(voicesOf(model), head, take)
+	voice.Volume = take.Volume * (Tune.SNORT_LEAST + (1 - Tune.SNORT_LEAST) * strength)
+	voice.PlaybackSpeed = take.PlaybackSpeed * (1 + (math.random() * 2 - 1) * Tune.SNORT_PITCH)
+	voice:Play()
 end
 
 local function learnMarkerTime(times: { number }, track: AnimationTrack)
@@ -514,6 +642,8 @@ local function onMoveDirection(state: TFootsteps)
 
 	-- The skid's take and dust are the scuff's, and more of them.
 	if hasSkidded or flatSq > Tune.WANDER_MAX_SPEED_SQ then return end
+	-- A bull stamps to a stand: its pose says when (Stomp).
+	if treads[state.Root.Parent :: Model] then return end
 	-- A start or a stop always qualifies: one side is the zero vector.
 	if previous:Dot(current) >= Tune.WANDER_DOT_THRESHOLD then return end
 	if now - state.LastWanderTime < Tune.WANDER_COOLDOWN then return end
@@ -558,7 +688,10 @@ local function onStateChanged(state: TFootsteps, new: Enum.HumanoidStateType)
 	playStep(state, "Land", floor)
 	-- A jump always lands as one, even onto a ledge as high as it went; a fall has to come down some way.
 	local drop = math.max(state.PeakY - state.Root.Position.Y, 0)
-	if not didJump and drop < Tune.LAND_DROP then
+	local isStep = not didJump and drop < Tune.LAND_DROP
+	local isHeavy = treads[state.Root.Parent :: Model]
+	if isHeavy then playHoof(state.Voices, state.Root, if isStep then 1 else Tune.HOOF_LANDING) end
+	if isStep then
 		showStep(state, floor, false)
 		return
 	end
@@ -566,7 +699,8 @@ local function onStateChanged(state: TFootsteps, new: Enum.HumanoidStateType)
 	if not color then return end
 
 	local heavy = (drop - Tune.HEAVY_DROP_MIN) / (Tune.HEAVY_DROP_MAX - Tune.HEAVY_DROP_MIN)
-	stepFx.Land(floor.Position, floor.Normal, color, math.clamp(heavy, 0, 1))
+	local strength = math.clamp(heavy, 0, 1) + (if isHeavy then Tune.TREAD_LANDING else 0)
+	stepFx.Land(floor.Position, floor.Normal, color, math.min(strength, 1))
 end
 
 -- A set's takes per gait, the first bag down GAIT_FALLBACKS that exists, else `fallback`'s for that gait. A gait
@@ -589,6 +723,8 @@ end
 -- The tree is whole by now (SoundsCore read all of it when it loaded), and it does not change in a session.
 FootstepsController.OnStart = function()
 	defaultGaits = resolveSet(DEFAULT_MATERIAL, {})
+	hoofTakes = SoundsCore.FindTakes(Tune.HOOF, "Stomp")
+	snortTakes = SoundsCore.FindTakes(Tune.HOOF, "Snort")
 
 	-- Several materials share a set: each set is resolved once.
 	local bySet: { [string]: TGaits } = { [DEFAULT_MATERIAL] = defaultGaits }
@@ -679,6 +815,7 @@ end :: TCharacterEvents.OnCharacterAdded
 
 FootstepsController.OnCharacterRemoving = function(character: TCharacter.TCharacter)
 	hushed[character] = nil
+	treads[character] = nil
 	local state = footsteps[character]
 	if not state then return end
 	footsteps[character] = nil

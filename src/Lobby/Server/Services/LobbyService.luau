@@ -8,7 +8,8 @@
 -- JOIN on the invite puts them on its pad from wherever they stand.
 --
 -- The client only carries a one-time token (GlobalServer.Utils.JoinData), so nothing it can edit reaches the match.
--- Zones are polled, not Touched: a poll cannot miss a player who teleported or respawned onto a pad.
+-- A body's own client says when it stepped onto a pad (StepOnPad), and is joined as soon as the server's copy of it is
+-- there too; zones are also polled, not Touched: a poll cannot miss a player who teleported or respawned onto a pad.
 local HttpService = game:GetService("HttpService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,10 +18,12 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local TeleportService = game:GetService("TeleportService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -54,9 +57,12 @@ local Tune = table.freeze({
 	STAND_HEIGHT = 3,
 	-- Where Exit puts him: this far out from the pad's +Z side, so every pad is turned with its +Z to the way out.
 	EXIT_STUDS = 5,
-	-- How far outside a pad's zone (studs) a body that says it stepped in may still be here: its position arrives a
-	-- frame or two after its request.
-	STEP_SLACK = 3,
+	-- How far outside a pad's zone (studs) a body that says it stepped in may still be: its client counts it on once
+	-- its feet reach the edge (PadsCore.STEP_REACH) and stops it there, and the server's copy of a body running in is
+	-- the replication buffer behind its client (0.27 s in Studio: 9 studs at the lobby's run). A claim it cannot believe
+	-- yet is held this long for a laggier copy to come in.
+	STEP_SLACK = 10,
+	STEP_WAIT = 0.6,
 	-- A JOIN this late on an invite still counts: it left the invitee's screen up to a round trip ago.
 	INVITE_SLACK_SECONDS = 1.5,
 	-- How soon the same player may invite the same player again: a press held down is one invite.
@@ -112,6 +118,8 @@ local random = Random.new()
 local arrivingUntil: { [Player]: number } = {}
 -- The last refusal sent per player, so standing on a pad he cannot join tells him once rather than every poll.
 local refusalSent: { [Player]: TPad } = {}
+-- Bodies whose clients said they stepped onto a pad before the server's copy of them got there: the pad, and until when.
+local steppedOn: { [Player]: { Pad: TPad, Until: number } } = {}
 -- player -> other UserId -> friends (a pad's host, the rest of its party). Filled asynchronously: IsFriendsWithAsync is
 -- a web call, so each pair is fetched once, and the poll every 0.2 s waits on the one fetch in flight.
 local friendsOf: { [Player]: { [number]: boolean } } = {}
@@ -171,8 +179,8 @@ local function resetPad(pad: TPad)
 	pad.Host = nil
 	table.clear(pad.Spots)
 	pad.MaxPlayers = PadsCore.DEFAULT_PLAYERS
-	pad.Map = MapsCore.LIST[1]
-	pad.Difficulty = MapsCore.DIFFICULTIES[1]
+	pad.Map = MapsCore.FirstOn()
+	pad.Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
 	pad.IsFriendsOnly = false
 	pad.EndsAt = nil
 	pad.ReleaseAt = nil
@@ -401,6 +409,7 @@ function LobbyService.Join(player: Player, pad: TPad, isInvited: boolean?)
 	pad.Members[#pad.Members + 1] = player
 	pad.Spots[player] = spot
 	padOfPlayer[player] = pad
+	AnalyticsEventsService.LogOnboarding(player, "PadEntered")
 	arrivingUntil[player] = os.clock() + Tune.ARRIVAL_GRACE_SECONDS
 
 	-- Sat in its pod at once; a body still loading is held by the first poll that finds its root.
@@ -531,6 +540,9 @@ local function startTeleport(pad: TPad)
 	end)
 
 	if ok then
+		for _, member in players do
+			AnalyticsEventsService.LogOnboarding(member, "SentToRun")
+		end
 		-- The code is spent on this party; the next one reserves its own. The members stay on the pad, shown as
 		-- teleporting, until they leave the server or TELEPORT_TIMEOUT_SECONDS runs out.
 		pad.ReservedCode = nil
@@ -569,6 +581,20 @@ local function findPadForPlay(player: Player): TPad?
 	return nil
 end
 
+-- Joins each body whose client said it stepped onto a pad once the server's copy of it is there, every frame until it
+-- is or the claim runs out: the zone poll alone answered a quarter of a second late or, for a body its client stopped
+-- on the edge, not at all.
+local function checkSteps()
+	local now = os.clock()
+	for player, step in steppedOn do
+		local rootPart = getRoot(player)
+		local isOn = rootPart ~= nil and PadsCore.IsOnPad(step.Pad.Part, rootPart.Position, Tune.STEP_SLACK)
+		if not isOn and now < step.Until and not padOfPlayer[player] then continue end
+		steppedOn[player] = nil
+		if isOn and not padOfPlayer[player] then LobbyService.Join(player, step.Pad) end
+	end
+end
+
 local function poll()
 	local now = os.clock()
 	for _, player in Players:GetPlayers() do
@@ -589,7 +615,7 @@ local function poll()
 
 		local isOnAny = false
 		for _, pad in pads do
-			if not PadsCore.IsOnPad(pad.Part, position) then continue end
+			if not PadsCore.IsOnPad(pad.Part, position, PadsCore.STEP_REACH) then continue end
 			isOnAny = true
 			LobbyService.Join(player, pad)
 			break
@@ -633,8 +659,8 @@ LobbyService.OnStart = function()
 			Members = {},
 			Spots = {},
 			MaxPlayers = PadsCore.DEFAULT_PLAYERS,
-			Map = MapsCore.LIST[1],
-			Difficulty = MapsCore.DIFFICULTIES[1],
+			Map = MapsCore.FirstOn(),
+			Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1]),
 			IsFriendsOnly = false,
 			EndsAt = nil,
 			ReservedCode = nil,
@@ -648,6 +674,7 @@ LobbyService.OnStart = function()
 	if #pads == 0 then warn("[LobbyService] no pads under Workspace.Lobby.Pads") end
 
 	RunService.Heartbeat:Connect(function(dt: number)
+		if next(steppedOn) then checkSteps() end
 		pollAccumulator += dt
 		if pollAccumulator < Tune.ZONE_POLL_SECONDS then return end
 		pollAccumulator = 0
@@ -695,6 +722,7 @@ end :: TPlayerEvents.OnDataLoaded
 
 LobbyService.OnPlayerDisconnected = function(player: Player)
 	LobbyService.Leave(player)
+	steppedOn[player] = nil
 	arrivingUntil[player] = nil
 	refusalSent[player] = nil
 	friendsOf[player] = nil
@@ -713,12 +741,12 @@ end)
 
 -- The client asks the moment its body crosses into a pad's zone, so it is put on its spot then rather than at the
 -- next poll. The poll still finds anyone who never asks.
+-- Its client stopped it on a pad: joined as soon as the server's copy of the body is there too (checkSteps).
 ClientNetworkLobby.StepOnPad.On(function(player: Player, index: number)
 	local pad = pads[index]
 	if not pad or padOfPlayer[player] then return end
-	local rootPart = getRoot(player)
-	if not rootPart or not PadsCore.IsOnPad(pad.Part, rootPart.Position, Tune.STEP_SLACK) then return end
-	LobbyService.Join(player, pad)
+	steppedOn[player] = { Pad = pad, Until = os.clock() + Tune.STEP_WAIT }
+	checkSteps()
 end)
 
 ClientNetworkLobby.Play.On(function(player: Player)
@@ -807,6 +835,22 @@ TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum
 	local pad = padOfPlayer[player]
 	if not pad or pad.Phase ~= EPhase.Teleporting then return end
 	LobbyService.Leave(player)
+end)
+
+-- A map or difficulty switched off while a party waits for it: the party goes to the first map left on instead (open to
+-- everybody), or plays the next easier difficulty. One already on its way is put right where it lands (MatchService).
+SwitchesCore.Observe(function()
+	for _, pad in pads do
+		if pad.Phase == EPhase.Teleporting then continue end
+		local difficulty = MapsCore.DifficultyOn(pad.Difficulty)
+		if MapsCore.IsOn(pad.Map) and difficulty == pad.Difficulty then continue end
+		if not MapsCore.IsOn(pad.Map) then
+			pad.Map = MapsCore.FirstOn()
+			difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
+		end
+		pad.Difficulty = difficulty
+		sendState(pad)
+	end
 end)
 
 -- Only an open map's unlock can have played. Not answered: the screen marked it on its side as it played.

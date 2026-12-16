@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local equipmentPieces = require(script.Parent.Parent.Utils.equipmentPieces)
 local lookPaint = require(script.Parent.Parent.Utils.lookPaint)
@@ -58,6 +59,13 @@ GunPicture.FLAT_LIGHT = Color3.fromRGB(150, 146, 136)
 -- How far a gun on a card is turned in its own plane, in degrees (a `Rotation`): the barrel climbs to the right.
 -- One value, so a gun stands the same on the weapon upgrade card in a match and on the lobby's weapons screen.
 GunPicture.CARD_TILT = -18
+-- The standard fitted box: a gun leaned FIT_LEAN in a box this shape is drawn as big as its leaned outline lets it, so a
+-- long gun fills the width and a short one the height and they read the same size side by side (in a square a revolver
+-- came out twice a rifle). Each gun's `Even` picture puts its shadow as far under it on screen as any other's and its
+-- `Rim` picture rings it, both baked for this box's shape (Assets/ui/rendered/guns/even.py): a box of another shape or
+-- lean draws them unevenly again. UI.md, "Guns in the standard box".
+GunPicture.FIT = Vector2.new(252, 132)
+GunPicture.FIT_LEAN = -GunPicture.CARD_TILT
 -- The shadow's drop and fade, for another picture drawn the same way (an enemy's in the Index).
 GunPicture.SHADOW_DROP = SHADOW_DROP
 GunPicture.SHADOW_TRANSPARENCY = SHADOW_TRANSPARENCY
@@ -361,11 +369,18 @@ end
 -- ViewportFrame), the size Build fits its live picture to and turned by its lean: the render is the level picture of a
 -- square box, so it is drawn as big as the leaned fit makes the gun, measured from the model's parts (no camera, no
 -- copy). `spec` is Build's: Lean, Fit, and the sources Rotation, Transparency and Tint; Yaw and Pitch turn nothing
--- (the render is still). `props` are the box's own.
+-- (the render is still). In the standard box (FIT, FIT_LEAN), `Even` draws the gun's Even picture (its shadow as far under
+-- it as every other gun's) and `Rim`, a colour (or a source of one), rings it in that colour, faded by `RimTransparency`
+-- (a source; Transparency's by default). A gun with no such picture draws its own and no rim. `Wash` (a source, 0 to 1:
+-- a pressed card's Hand.Wash) whitens the Even picture as much as the card it is on, its white twin faded in over it
+-- and its rim taken to white: a tint cannot whiten a picture in colour. `props` are the box's own.
 function GunPicture.Gun(gun: () -> TData.TGun?, spec: { [any]: any }, props: { [any]: any }): Frame
 	local leanDeg = spec.Lean or 0
 	local aspect = if spec.Fit then spec.Fit.X / spec.Fit.Y else nil
 	local rotation = spec.Rotation
+	local isEven = spec.Even == true
+	local rim = spec.Rim
+	local wash = spec.Wash
 	-- Level in a square box it is the render as it was taken; anything else is measured off the gun's parts.
 	local size = if leanDeg == 0 and aspect == nil
 		then UDim2.fromScale(1, 1)
@@ -375,27 +390,77 @@ function GunPicture.Gun(gun: () -> TData.TGun?, spec: { [any]: any }, props: { [
 			return UDim2.fromScale(scale, scale)
 		end
 
+	local turned = if type(rotation) == "function"
+		then function(): number
+			return rotation() - leanDeg
+		end
+		else (rotation or 0) - leanDeg
+	-- One of the gun's pictures by its Icon and a suffix, the gun's own where it has none.
+	local function named(suffix: string, fallback: boolean): () -> string?
+		return function()
+			local current = gun()
+			if not current then return nil end
+			local wanted = `{current.Icon}{suffix}`
+			if Icons.Pictures[wanted] then return wanted end
+			return if fallback then current.Icon else nil
+		end
+	end
+
 	return create("Frame")({
 		BackgroundTransparency = 1,
 		props,
-		Components.Picture(function()
-			local current = gun()
-			return if current then current.Icon else nil
-		end, {
-			Name = "Render",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.5),
-			-- As Build's camera: the box's height sets the scale.
-			SizeConstraint = Enum.SizeConstraint.RelativeYY,
-			Size = size,
-			Rotation = if type(rotation) == "function"
-				then function(): number
-					return rotation() - leanDeg
-				end
-				else (rotation or 0) - leanDeg,
-			ImageTransparency = spec.Transparency,
-			ImageColor3 = spec.Tint,
-		}),
+		if rim
+			then Components.Picture(named("Rim", false), {
+				Name = "Rim",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				SizeConstraint = Enum.SizeConstraint.RelativeYY,
+				Size = size,
+				Rotation = turned,
+				ImageTransparency = spec.RimTransparency or spec.Transparency,
+				ImageColor3 = if wash
+					then function(): Color3
+						local color = if type(rim) == "function" then rim() else rim
+						return color:Lerp(Palette.White, math.clamp(wash(), 0, 1))
+					end
+					else rim,
+			})
+			else nil,
+		Components.Picture(
+			if isEven
+				then named("Even", true)
+				else function()
+					local current = gun()
+					return if current then current.Icon else nil
+				end,
+			{
+				Name = "Render",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				-- As Build's camera: the box's height sets the scale.
+				SizeConstraint = Enum.SizeConstraint.RelativeYY,
+				Size = size,
+				Rotation = turned,
+				ImageTransparency = spec.Transparency,
+				ImageColor3 = spec.Tint,
+			}
+		),
+		if wash and isEven
+			then Components.Picture(named("EvenWhite", false), {
+				Name = "Washed",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				SizeConstraint = Enum.SizeConstraint.RelativeYY,
+				Size = size,
+				Rotation = turned,
+				Visible = function()
+					return wash() > 0.001
+				end,
+				ImageTransparency = function()
+					return 1 - math.clamp(wash(), 0, 1)
+				end,
+			})
+			else nil,
 	}) :: Frame
 end
 

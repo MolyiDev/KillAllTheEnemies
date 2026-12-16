@@ -523,10 +523,11 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		if not current then return { Kind = "Off", Picture = EIcons.Lock, Word = "UPGRADE" } end
 		-- In the batch that makes a gun owned, `asked` can still be nil from before it was: this reruns as it updates.
 		if (asked() or current) >= LoadoutCore.MAX_LEVEL then return { Kind = "Off", Word = "MAXED" } end
+		if Parts.IsOff(gun()) then return { Kind = "Off", Picture = EIcons.Lock, Word = "UPGRADE" } end
 		return { Kind = if canPay() then "Gold" else "Off", Picture = EIcons.Rank, Word = "UPGRADE" }
 	end)
 	local equipHand = Hand.React("Operate", function()
-		if state.Pending() ~= nil then return false end
+		if state.Pending() ~= nil or Parts.IsOff(gun()) then return false end
 		if level() then return ownsLook() and not isEquipped() end
 		local kind = way()
 		return if kind == "Gems" then canBuy() else true
@@ -534,6 +535,7 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	-- A gun not owned: how it is got (Parts.WayOf). A bundle's slab is its offer's name, Plus's what a press does.
 	local equipLook = derive(function()
 		local current = gun()
+		if Parts.IsOff(current) then return { Kind = "Off", Picture = EIcons.Lock, Word = "UNAVAILABLE" } end
 		if not level() then
 			local kind = way()
 			if kind == "Daily" then

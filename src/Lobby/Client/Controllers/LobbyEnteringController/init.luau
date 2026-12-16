@@ -26,7 +26,7 @@ local Types = require(script.Types)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
-local fitBodyAsync = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBodyAsync)
+local fitBody = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBody)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
@@ -135,7 +135,7 @@ local function loadAvatar(member: Types.TMember, shownGeneration: number)
 		fetched, description = pcall(Players.GetHumanoidDescriptionFromUserIdAsync, Players, member.UserId)
 	end
 	if not fetched then description = Instance.new("HumanoidDescription") end
-	fitBodyAsync(description)
+	fitBody(description)
 
 	-- R6, as the lobby loads its players.
 	local built, model =

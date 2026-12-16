@@ -142,6 +142,10 @@ local function sureRow(state: Types.TState, name: string, index: number, windows
 	local look = Theme.Rarities[name]
 	return create("Frame")({
 		Name = name,
+		-- Nothing is promised of a rarity whose every weapon is switched off (BlackMarketCore.GuaranteedIn).
+		Visible = function()
+			return windows() > 0
+		end,
 		Position = UDim2.fromOffset(Layout.PAD, Layout.ROWS_Y + (index - 1) * Layout.ROW),
 		Size = UDim2.new(1, -2 * Layout.PAD, 0, Layout.ROW),
 		BackgroundTransparency = 1,

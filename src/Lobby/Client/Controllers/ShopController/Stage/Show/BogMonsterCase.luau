@@ -5,7 +5,7 @@
 -- fed twice; four shots of the launcher, the toads hopping through a crowd packed tight enough that their hops stay in
 -- the case, the fourth the bullfrog; Big Bite on the crowd along the back wall; Overgrowth, every pod overgrown and the
 -- Giant Pod erupting at the right, drawn at half its size under the case's ceiling; and the card's ending, in the
--- middle of the case turned to the glass, the pods behind it.
+-- middle of the case turned to the glass, a plant raised out of the floor beside it, the pods behind.
 --
 -- Data only, as BogMonster.luau. Positions are studs on the stage: its middle at the origin, +Z toward the glass (the
 -- audience, as the card's lens looks from +Z), +X the audience's right; Show.Placed lays it in the world. The stage
@@ -66,8 +66,8 @@ return {
 	Class = "BogMonster",
 	-- A world show's caster id is negative (Routes): no player's cast is mistaken for it.
 	CasterId = -113,
-	Seconds = 27,
-	Loop = { From = 21, Seconds = 6 },
+	Seconds = 29.4,
+	Loop = { From = 23.4, Seconds = 6 },
 	Clear = 20.4,
 	FocusX = 0.5,
 	Weapon = "FrogLauncher",
@@ -144,6 +144,7 @@ return {
 		-- To the middle of the case for the ending, as the Minotaur's ends there, turned to the glass.
 		{ Move = "Walk", At = 18.2, Seconds = 1.5, To = FRONT, Steps = 4 },
 		{ Move = "Stand", At = 19.8, Face = GLASS_WAY, Look = SKY },
+		{ Move = "Raise", At = 20.8, Spot = FRONT + V(4.6, 0, -0.6), Face = GLASS_WAY },
 	},
 	-- From the glass, the stage's width in view: the theatre moves no camera, but the Director's lens needs keys.
 	Lens = {

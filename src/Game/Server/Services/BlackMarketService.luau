@@ -11,7 +11,9 @@ local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -38,6 +40,7 @@ BlackMarketService.OnStart = function()
 	task.spawn(function()
 		while true do
 			task.wait(BlackMarketCore.SecondsLeft(Workspace:GetServerTimeNow()) + TURN_MARGIN)
+			if not SwitchesCore.IsSystemOn(ESystems.BlackMarket) then continue end
 			local window = BlackMarketCore.WindowAt(Workspace:GetServerTimeNow())
 			for _, player in Players:GetPlayers() do
 				local profile = DatabaseService.Get(player)

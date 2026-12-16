@@ -31,8 +31,8 @@ local BUS_BY_FOLDER: { [string]: string } = {
 }
 -- What is heard first (Sounds.md section 8, "What is heard first"): every world cue is Focus (a moment: a shot, a
 -- blow, an event, a boss) or Crowd (a stream the fight makes many of a second: coins, Gems, hits, kills, the crowd's
--- own cries, casings, debris, steps), and Crowd ducks while Focus plays. These top folders are all Crowd, and so is
--- all of Enemies but its Attacks (a threat's blow) and an ability's hits (a folder ending in Hit).
+-- own cries, casings, debris, steps, a squadmate hurt), and Crowd ducks while Focus plays. These top folders are all
+-- Crowd, and so is all of Enemies but its Attacks (a threat's blow) and an ability's hits (a folder ending in Hit).
 local CROWD_FOLDERS: { [string]: true } = {
 	Coin = true,
 	Gem = true,
@@ -40,6 +40,8 @@ local CROWD_FOLDERS: { [string]: true } = {
 	Debris = true,
 	Impacts = true,
 	Footsteps = true,
+	Horde = true,
+	Squad = true,
 }
 -- An event's streams (Sounds.Events.<name>): the Gem Drill's bites (a crowd bites many a second) and its motor's chugs,
 -- the Crystal Siege's souls and bites, the Crusher's button hit (each shot on it, as the enemies' hits are).
@@ -109,12 +111,12 @@ local buses: { [string]: SoundGroup } = {}
 
 -- The bus a clip plays on, from its top folder and what sits under it (the bag, or the clip itself). A loop is a bed,
 -- not a moment: on Effects itself, it neither ducks Crowd nor is ducked (the totem's hum would hold Crowd down for the
--- whole event).
+-- whole event). But the Crowd folders' own (the horde's feet): the crowd is what a moment takes down.
 local function busFor(sound: Sound, top: Instance, second: Instance?): string
 	local bus = BUS_BY_FOLDER[top.Name]
 	if bus then return bus end
-	if sound.Looped then return ESoundGroups.Effects end
 	if CROWD_FOLDERS[top.Name] then return ESoundGroups.Crowd end
+	if sound.Looped then return ESoundGroups.Effects end
 	local secondName = if second then second.Name else ""
 	if top.Name == "Enemies" and secondName ~= "Attacks" then return ESoundGroups.Crowd end
 	if top.Name == "Abilities" and string.sub(secondName, -3) == "Hit" then return ESoundGroups.Crowd end

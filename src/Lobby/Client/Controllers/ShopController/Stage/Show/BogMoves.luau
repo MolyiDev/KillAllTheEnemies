@@ -12,6 +12,7 @@
 -- id, CharacterHand by the scene's caster id: Routes); their sound and shake hooks carry no caster: one fired near the
 -- show's hero is the show's, and is voiced only while the show is heard (show.IsHeard). A toad's hooks carry its frog,
 -- whose Holder is the hero's model. Zombies that pass a standing pod go for it and bite it, as a match's do.
+local Keys = require(script.Parent:WaitForChild("Keys"))
 local Zombies = require(script.Parent:WaitForChild("Zombies"))
 
 local BogMoves = {}
@@ -74,6 +75,59 @@ local HAND = table.freeze({
 	Floor = Vector3.new(-1.45, -1.55, -1.05),
 	Sky = Vector3.new(-1.35, 2.35, -0.35),
 	Side = Vector3.new(-1.45, -1.05, 0.15),
+})
+
+-- Raise's left hand (torso space, off HAND.Side) and the body with it, in seconds from the seed leaving the hand: wound
+-- low behind, the seed lobbed underarm, the hand down over where it landed, and up with the plant in two pulls (RAISE_1
+-- and RAISE_2, when it grows), the second thrown to the sky; then home to the hip. Round the shoulder, never across it
+-- (a rigid arm's reach, 1.31 to 2.36 studs of it).
+local RAISE_1 = 1.05
+local RAISE_2 = 1.55
+local RAISE = Keys.Build({
+	{ At = -0.6, Hand = HAND.Side, Chest = 0, Twist = 0, Drop = 0, Head = 0, Turn = 0 },
+	{
+		At = -0.18,
+		Hand = Vector3.new(-1.35, -1.0, 0.95),
+		Chest = 0.07,
+		Twist = 0.3,
+		Drop = 0.2,
+		Head = -0.05,
+		Turn = 0.25,
+	},
+	{ At = 0, Hand = Vector3.new(-1.6, -0.85, -0.9), Chest = -0.06, Twist = 0, Drop = 0.08 },
+	{
+		At = 0.14,
+		Hand = Vector3.new(-1.65, 0.75, -1.4),
+		Chest = -0.02,
+		Twist = -0.18,
+		Drop = 0,
+		Head = 0.12,
+		Turn = 0.4,
+	},
+	{
+		At = 0.62,
+		Hand = Vector3.new(-1.9, -1.0, -0.95),
+		Chest = -0.1,
+		Twist = -0.08,
+		Drop = 0.15,
+		Head = -0.1,
+		Turn = 0.5,
+	},
+	{ At = 0.92, Hand = Vector3.new(-1.85, -1.2, -0.95), Chest = -0.14, Twist = -0.05, Drop = 0.28, Head = -0.12 },
+	{ At = 1.1, Hand = Vector3.new(-2.15, 0.35, -1.05), Chest = -0.02, Twist = 0, Drop = 0.08, Head = 0.02 },
+	{ At = 1.36, Hand = Vector3.new(-2.1, 0.05, -1.05), Chest = -0.06, Drop = 0.16, Head = 0 },
+	{ At = 1.62, Hand = Vector3.new(-1.7, 2.2, -0.75), Chest = 0.16, Twist = 0.1, Drop = 0, Head = 0.16, Turn = 0.35 },
+	{ At = 1.95, Hand = Vector3.new(-1.6, 2.3, -0.45), Chest = 0.14, Twist = 0.08, Head = 0.14, Turn = 0.2 },
+	{
+		At = 2.45,
+		Hand = Vector3.new(-2.1, 0.1, -0.5),
+		Chest = 0.02,
+		Twist = 0.02,
+		Drop = 0.05,
+		Head = 0.02,
+		Turn = 0.05,
+	},
+	{ At = 2.85, Hand = HAND.Side, Chest = 0, Twist = 0, Drop = 0, Head = 0, Turn = 0 },
 })
 
 local function flat(v: Vector3): Vector3
@@ -347,13 +401,14 @@ local function volley(show, bog, pod, picked: { any }, t: number)
 end
 
 -- A pod sprouted at `at` facing away from the hero, its seed flying `seconds` (Spitter Pod's), or the giant (level
--- BogCore.Giant.LEVEL) erupting after its rumble, drawn `size` times its size (a case's ceiling).
-local function sprout(show, bog, at: Vector3, level: number, seconds: number, t: number, size: number?)
+-- BogCore.Giant.LEVEL) erupting after its rumble, drawn `size` times its size (a case's ceiling). `way`: where it faces
+-- instead.
+local function sprout(show, bog, at: Vector3, level: number, seconds: number, t: number, size: number?, way: Vector3?)
 	local core = show.Cores.BogCore
 	bog.NextPod += 1
 	local id = podId(bog.NextPod)
 	local floor = at * FLAT + UP * show.FloorY
-	local yaw = core.Yaw(flat(floor - show.Feet))
+	local yaw = core.Yaw(way or flat(floor - show.Feet))
 	local isGiant = level == core.Giant.LEVEL
 	show.Fx.podFx.Sprout(id, bog.Id, floor, yaw, level, seconds, size)
 	local pod = {
@@ -917,6 +972,44 @@ function BogMoves.Stand(show, beat)
 		pose.HeadTurn += 0.12 * math.sin(since * 2 * math.pi / 6) - 0.05
 		pose.HeadPitch += 0.03 + 0.02 * breathe
 		return true
+	end
+end
+
+-- The ending's trick (beat: At, the seed leaving the hand; Spot; Face, where the plant looks), laid over Stand: a seed
+-- lobbed underarm down beside the Mandrake, the pod it bursts into raised out of the floor by the hand in two pulls, a
+-- level each, the second thrown up to the sky, and the hand home to the hip, the plant left standing by it.
+function BogMoves.Raise(show, beat)
+	local bog = bogOf(show)
+	local hero = show.Hero
+	local sample = {}
+	local pod = nil
+	local grown = 0
+	return function(t: number, _, pose)
+		local since = t - beat.At
+		if since < RAISE[1].At or since > RAISE[#RAISE].At then return false end
+		Keys.Sample(RAISE, since, sample)
+		pose.Hand = (pose.Hand or HAND.Side) + sample.Hand - HAND.Side
+		pose.Chest += sample.Chest
+		pose.Twist += sample.Twist
+		pose.Drop += sample.Drop
+		pose.HeadPitch += sample.Head
+		pose.HeadTurn += sample.Turn
+		if since >= 0 and not pod then
+			local seconds = show.Abilities.SpitterPod.FlightSeconds
+			pod = sprout(show, bog, beat.Spot, 1, seconds, t, nil, beat.Face and flat(beat.Face))
+			show.HeroModule.SpittersCue(hero, "Toss")
+			show.HeroModule.Kick(hero, 0.2)
+			show.Cue("Ability", "PodThrowCall", show.Feet)
+		end
+		local pulls = if since >= RAISE_2 then 2 elseif since >= RAISE_1 then 1 else 0
+		if pod and grown < pulls then
+			grown = pulls
+			pod.Level += 1
+			show.Fx.podFx.Grow(pod.Id, pod.Level)
+			show.Shake(0.15 * pulls)
+			if pulls == 2 then show.HeroModule.SpittersCue(hero, "Bite") end
+		end
+		return false
 	end
 end
 

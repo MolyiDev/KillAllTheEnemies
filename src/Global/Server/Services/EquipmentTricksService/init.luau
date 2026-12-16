@@ -19,7 +19,9 @@ local SoulJar = require(script.Tricks.SoulJar)
 local Stomp = require(script.Tricks.Stomp)
 local Trophies = require(script.Tricks.Trophies)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local Types = require(script.Types)
@@ -72,8 +74,9 @@ local function refresh(player: Player)
 	local characterEntity, root, instanceId = field.Standing(player)
 	local pieces = EquipmentService.WornOf(player)
 	local tricks: { TData.TEquipmentTrick } = {}
+	local isOn = SwitchesCore.IsSystemOn(ESystems.Tricks)
 	for _, item in pieces do
-		if item.Trick then table.insert(tricks, item.Trick) end
+		if item.Trick and isOn then table.insert(tricks, item.Trick) end
 	end
 	local set = EquipmentCore.WholeSet(pieces)
 	local setName = if set then set.Name else nil

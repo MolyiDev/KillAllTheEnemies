@@ -276,6 +276,7 @@ local function foot(
 		local look = picked()
 		if look and isLocked() then return (Items.WayTo(look)) end
 		if not look then return if isWorn() then "EMPTY" else "TAKE OFF" end
+		if Parts.IsOff(look) then return "UNAVAILABLE" end
 		return if isWorn() then "WORN" else "WEAR"
 	end)
 	local kind = derive(function(): string
@@ -285,6 +286,7 @@ local function foot(
 			return if isGot then "Gold" else "Off"
 		end
 		if not look then return if isWorn() then "Off" else "Red" end
+		if Parts.IsOff(look) then return "Off" end
 		return "Go"
 	end)
 	local hand = Hand.React("Operate", function(): boolean

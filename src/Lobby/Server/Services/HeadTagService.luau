@@ -8,6 +8,8 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -51,7 +53,7 @@ local function broadcast(player: Player, profile: TProfile.TProfile)
 	local worn = TitlesCore.WornOf(profile)
 	local public = {
 		Level = profile.Level,
-		ClassId = profile.SelectedClass,
+		ClassId = AbilitiesCore.PlayedClass(profile.SelectedClass).Id,
 		Kills = TitlesCore.TotalKills(profile),
 		BestWave = math.min(TitlesCore.BestWave(profile), 65535),
 		Gems = profile.Gems,
@@ -88,5 +90,13 @@ HeadTagService.OnPlayerDisconnected = function(player: Player)
 end :: TPlayerEvents.OnPlayerDisconnected
 
 DatabaseService.OnProfileChanged:Connect(broadcast)
+
+-- A class switched off reads as the one its player plays meanwhile.
+SwitchesCore.ObserveHeld(function()
+	for player in sent do
+		local profile = DatabaseService.Get(player)
+		if profile then broadcast(player, profile) end
+	end
+end)
 
 return Ignis.Register(HeadTagService)

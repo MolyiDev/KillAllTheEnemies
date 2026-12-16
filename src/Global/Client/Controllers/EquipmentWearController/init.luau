@@ -628,10 +628,12 @@ end
 -- comes back once the helm that hid it is gone, not as it starts to go.
 local function cover(wearer: TWearer)
 	local attachments = {}
+	local sitsOn = {}
 	local function mark(worn: TWorn)
-		if not EquipmentCore.Covers(worn.Look) then return end
+		local isCovering = EquipmentCore.Covers(worn.Look)
 		for _, part in worn.Parts do
-			attachments[part.Attachment.Name] = true
+			sitsOn[part.Attachment.Name] = true
+			if isCovering then attachments[part.Attachment.Name] = true end
 		end
 	end
 	for _, worn in wearer.Worn do
@@ -640,7 +642,7 @@ local function cover(wearer: TWearer)
 	for _, worn in moving do
 		if worn.IsLeaving and worn.Character == wearer.Character then mark(worn) end
 	end
-	equipmentPieces.CoverAvatar(wearer.Character, attachments, wearer.Kept)
+	equipmentPieces.CoverAvatar(wearer.Character, attachments, sitsOn, wearer.Kept)
 end
 
 -- How `player` has `look` moved (ADJUST's values, at rest for none) and as a key.
@@ -1070,7 +1072,8 @@ EquipmentWearController.OnCharacterAdded = function(character: TCharacter.TChara
 	table.insert(
 		wearer.Connections,
 		character.ChildAdded:Connect(function(child: Instance)
-			if child:IsA("Accessory") then cover(wearer) end
+			-- A package's CharacterMesh put back by CoverAvatar comes in here too: covering again leaves it.
+			if child:IsA("Accessory") or child:IsA("CharacterMesh") then cover(wearer) end
 			if child:IsA("Tool") then holdTool(wearer, child) end
 		end)
 	)

@@ -8,3 +8,28 @@ event Buy {
 	call: SingleAsync,
 	data: u8
 }
+
+-- My body walked into her mist: it is on her thread already on my screen. The server takes it if it believes it.
+event Enter {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
+-- Take me to her legs from wherever I stand: a weapon's slab on the weapons screen asked for her. The mist covers my
+-- screen meanwhile.
+event Visit {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
+-- Let this player out of her legs: thrown out, or down a line with what they bought. The server knows which.
+event Leave {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

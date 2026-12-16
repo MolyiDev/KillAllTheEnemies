@@ -49,8 +49,8 @@ local Layout = table.freeze({
 	-- At 50 it keeps about a digit's air, and its punch stays inside the face.
 	GO_TEXT = 50,
 	-- The skip block, x from the screen's right edge to each piece's left.
-	SKIP = Vector2.new(545, 15),
-	-- 12 px narrower than his 302, so it stands 19 off VOTES: at his 7, its brackets under the hand landed on VOTES.
+	SKIP = Vector2.new(546, 15),
+	-- 12 px narrower than his 302, so it stands 20 off VOTES: at his 7, its brackets under the hand landed on VOTES.
 	SKIP_SIZE = Vector2.new(290, 74),
 	SKIP_TEXT = 29,
 	SKIP_ICON = 13,
@@ -61,8 +61,8 @@ local Layout = table.freeze({
 	VOTES_SIZE = Vector2.new(92, 72),
 	VOTES_TEXT = 29,
 	-- 4 px lower than his: SKIP WAVE's brackets reach 10 px down under a press.
-	AUTO = Vector2.new(544, 102),
-	AUTO_SIZE = Vector2.new(380, 52),
+	AUTO_TOP = 102,
+	AUTO_HEIGHT = 52,
 	AUTO_TEXT = 21,
 	AUTO_LABEL = 20,
 	-- On a pad the button that turns it stands before the word, which moves over for it.
@@ -73,6 +73,11 @@ local Layout = table.freeze({
 	KNOB = Vector2.new(32, 28),
 	KNOB_INSET = 3,
 })
+
+-- The skip block's right edge (VOTES') from the screen's right.
+local SKIP_BLOCK_RIGHT = Layout.VOTES.X - Layout.VOTES_SIZE.X
+-- AUTO-SKIP is as wide as the two pieces over it. Keep it even: placed by its middle, an odd width lands on half a pixel.
+local AUTO_WIDTH = Layout.SKIP.X - SKIP_BLOCK_RIGHT
 
 -- His toggle's colours: a violet-edged track and a pale knob.
 local TRACK_EDGE = Color3.fromRGB(110, 90, 180)
@@ -686,8 +691,8 @@ local function autoSkip(state: Types.THudState, actions: Types.TActions): TextBu
 	return create("TextButton")({
 		Name = "AutoSkip",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(1, -Layout.AUTO.X + Layout.AUTO_SIZE.X / 2, 0, Layout.AUTO.Y + Layout.AUTO_SIZE.Y / 2),
-		Size = UDim2.fromOffset(Layout.AUTO_SIZE.X, Layout.AUTO_SIZE.Y),
+		Position = UDim2.new(1, -Layout.SKIP.X + AUTO_WIDTH / 2, 0, Layout.AUTO_TOP + Layout.AUTO_HEIGHT / 2),
+		Size = UDim2.fromOffset(AUTO_WIDTH, Layout.AUTO_HEIGHT),
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
 		Text = "",
@@ -772,13 +777,10 @@ end
 
 -- The block steps left as far as the top bar's right icons need: on a phone they reached into the vote count.
 local function skipBlock(state: Types.THudState, actions: Types.TActions): Frame
-	-- The block's right edge (VOTES') from the screen's right.
-	local clear = Layout.VOTES.X - Layout.VOTES_SIZE.X
-
 	return create("Frame")({
 		Name = "Skip",
 		Position = function()
-			return UDim2.fromOffset(-math.max(0, state.TopbarRight() + Theme.EDGE - clear), 0)
+			return UDim2.fromOffset(-math.max(0, state.TopbarRight() + Theme.EDGE - SKIP_BLOCK_RIGHT), 0)
 		end,
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
@@ -793,10 +795,14 @@ local function skipBlock(state: Types.THudState, actions: Types.TActions): Frame
 end
 
 -- Returns the top of the screen, and for the banners under it (Announce): how far an event's bar stands lowered, the
--- bar's bottom edge now, and the highest a piece may stand clear of the countdown's square (px at 1080 from the top).
-function Wave.Build(state: Types.THudState, actions: Types.TActions): (Frame, () -> number, () -> number, () -> number)
+-- bar's bottom edge now, and the highest a piece may stand clear of the countdown's square (px at 1080 from the top);
+-- and how far the piece under the plate reaches to each side of the middle (BossBar).
+function Wave.Build(
+	state: Types.THudState,
+	actions: Types.TActions
+): (Frame, () -> number, () -> number, () -> number, () -> number)
 	local plateParts, eventDrop = plate(state)
-	local bossWindow, barDrop, barBottom = BossBar.Build(state, eventDrop)
+	local bossWindow, barDrop, barBottom, barReach = BossBar.Build(state, eventDrop)
 	local clearOfSquare = derive(function(): number
 		return BossBar.TOP + eventDrop()
 	end)
@@ -810,7 +816,8 @@ function Wave.Build(state: Types.THudState, actions: Types.TActions): (Frame, ()
 	}),
 		barDrop,
 		barBottom,
-		clearOfSquare
+		clearOfSquare,
+		barReach
 end
 
 return Wave

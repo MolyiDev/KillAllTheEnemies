@@ -78,6 +78,13 @@ The scores, the spacing to keep (2026-12-09), with each gun's damage a second in
 | 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), Sniper 4.29 (224), SCAR 4.42 (299), Grenade Launcher 4.52 (236), Freeze Ray 4.62 (253), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304), Boulder 4.72 (364, every press timed; 4.27 on the plain rhythm, the Gargoyle bundle's) |
 | 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Harpoon Gun 6.44 (579), Laser Cannon 6.48 (594), Eye Book 6.60 (933), Double Axe 6.63 (616, the Minotaur bundle's), Skull Staff 6.69 (604, the Lich bundle's), Shark Launcher 7.21 (615, its own bundle's) |
 
+**Since every area grew 1.25 times (2026-12-14) the numbers above are old** (2026-12-15, `crowd.luau` now dealing the
+spells' own reaches at the gun's `AreaScale`, which it had left out, so every spell gun read low). Tier 4: Minigun 4.67,
+Heavy Sniper 5.09, Machine Gun 6.15, Rocket Launcher 6.38, Harpoon Gun 6.87, Laser Cannon 6.51 (it has no area to
+grow), Eye Book 7.14, Skull Staff 7.15, Double Axe 7.60, Shark Launcher 8.94. **The Rocket Launcher's blast went 25 to
+21 studs** (the user's yes): at 25 it scored 8.18, a Rare over every Epic, Legendary and all the Mythics but the Shark.
+The Laser Cannon still sits under the Harpoon Gun. The weapon pads sell by these scores (`WeaponPadCore.POWER`).
+
 A new paid gun goes between its tier's starter and the next tier's starter, at the place its price gives it, with room
 on both sides: about 5-15% over the gun priced just below it. Tier 2's band between its Legendary and the next starter
 is thin (the Dice Cup and the Frog Launcher both sit at 2.83-2.84 under the Assault Rifle's 2.85): real room there means
@@ -1076,3 +1083,24 @@ two of any tier.
   rarity.
 - A restock skips what its buyer owns; its odds are worked out for their pool (`Odds(owned)`, about 5 ms under lune:
   once as the screen opens, never a frame).
+
+## 17. The achievements
+
+`AchievementsCore.LIST`, set on 2026-12-16. Thirty, each paid once: **32,550 Gems and 1,420 XP (14 levels) in all**.
+
+| Rarity | How many | Gems each | Gems in all | XP each |
+| --- | --- | --- | --- | --- |
+| Common | 5 | 50-100 | 400 | 10 |
+| Uncommon | 7 | 100-300 | 1,400 | 20 |
+| Rare | 7 | 300-750 | 2,750 | 40 |
+| Epic | 6 | 750-1,000 | 5,000 | 75 |
+| Legendary | 3 | 2,000-4,000 | 8,000 | 100 |
+| Mythic | 2 | 5,000 and 10,000 | 15,000 | 100 |
+
+- **Against the rest**: the missions pay about 4,000 Gems a week (a daily board about 295, a weekly one about 2,000), six
+  days of the daily rewards 3,400. A first week's achievements (Common and most Uncommon) come to about 1,500: a tier 1
+  weapon and a half. Everything together is about eight weeks of missions, over the months it takes.
+- **The far ones are sized to what they ask**: a million kills is some hundred and seventy hours of solo waves, about 150,000
+  Gems of them, so its 10,000 is the biggest prize here and still 7% on top; its title is the rest. Owning every class
+  costs 73,000 Gems and gives 4,000 back.
+- A prize is Gems and XP alone: no spins or brews, so `PolicyService` never changes one.

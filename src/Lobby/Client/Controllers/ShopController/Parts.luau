@@ -111,22 +111,20 @@ function Parts.SharkLook(): TSharkLook
 end
 
 -- Whether `offer` is drawn: one not created on Roblox yet (EGamePasses / EProducts at 0) has nothing to sell it with,
--- but the bench shows it (Looks.Unmade).
+-- but the bench shows it (Looks.Unmade). Nor one switched off live, or holding something that is (ShopCore.IsOnSale).
 function Parts.IsShown(offer: ShopCore.TOffer?): boolean
-	if not offer then return false end
+	if not offer or not ShopCore.IsOnSale(offer) then return false end
 	return offer.GamePassId ~= 0 or offer.ProductId ~= 0 or Parts.Looks.Unmade
 end
 
 -- The class bundles the hero card turns through, and how long each is on show before it turns on by itself (paused while
 -- the hand is on the card). A bundle not created on Roblox yet (EGamePasses at 0) has nothing to sell it with, so it is
--- left out (but on the bench, Looks.Unmade).
+-- left out (but on the bench, Looks.Unmade), and so is one not on sale now (IsShown): read again each time the shop opens.
 Parts.HERO = {} :: { string }
 function Parts.FillHero()
 	table.clear(Parts.HERO)
 	for _, key in { "LichBundle", "MinotaurBundle", "GargoyleBundle", "BogMonsterBundle", "WitchBundle" } do
-		local offer = ShopCore.ByName[key]
-		local isUnmade = offer and offer.GamePassId == 0 and offer.ProductId == 0
-		if isUnmade and not Parts.Looks.Unmade then continue end
+		if not Parts.IsShown(ShopCore.ByName[key]) then continue end
 		table.insert(Parts.HERO, key)
 	end
 end

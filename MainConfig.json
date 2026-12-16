@@ -13,5 +13,21 @@
         "Gems": 2,
         "XpPercent": 0.5,
         "PremiumGems": 2
+    },
+    "Disabled": {
+        "Weapons": [],
+        "Classes": [],
+        "Maps": [],
+        "Difficulties": [],
+        "Enemies": [],
+        "Bosses": [],
+        "Events": [],
+        "Relics": [],
+        "Upgrades": [],
+        "Potions": [],
+        "Equipment": [],
+        "Cosmetics": [],
+        "Products": [],
+        "Systems": []
     }
 }

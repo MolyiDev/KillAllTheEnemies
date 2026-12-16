@@ -54,12 +54,15 @@ when the UI is modern-looking":
 - **Place it on his geometry exactly**: a badge's middle on the button's corner or a spot he uses, never "a few px
   in" half over a stroke. Size it against its nearest sibling (a little bigger than the key badge), not by eye.
 - **A badge hanging past a corner is part of the piece in the reach check** ("Brackets, picked and side by side"):
-  count its half side and its arrival pop toward the neighbour (the CLASSES chip once stood 19 px into a 28 px gap).
+  count its half side and its arrival pop toward the neighbour (the CHARACTER button's chip once stood 19 px into a 28 px gap).
 - **Bench it before shipping**: next to the control in a story, rendered in rur on the real buttons, at rest and in
   motion, beside his render: "would he have drawn this?"
 
 ### Engine facts found here
 
+- **A finger sliding onto a GuiObject fires its `InputBegan`** (its `UserInputState` is `Change`), so one touch can
+  begin on every control it crosses: a drag on a volume slider that strayed down moved all three. A press handler on
+  a UI piece returns unless the state is `Begin`. `UserInputService.InputBegan` fires for a real press only.
 - **A UIGradient blends its keys in squared space at 8 bits** (rur `docs/images.md`, measured against Studio): a dark
   key's channel under about 16 renders as 0 ((18, 11, 34) came out (16, 0, 36), a magenta cast). `Components.Gradient`
   puts each channel's brightest on the frame and lets the keys only scale it down. Every dark ramp goes through it.
@@ -203,7 +206,7 @@ reorganised for mobile where it helps, not a phone-only layout or a text floor. 
 - **Use a wide screen's width**: side panels stand `pageSpread.Spread()` further out past 16:9; a position worked out
   in the page's 1920 adds the spread for a side panel.
 - **SAMM is the bar for sizes and arrangement**: lobby rail a two-column grid on the left with INVITE FRIENDS under
-  it, the invite card and gift toast on the right, PLAY / WEAPONS / CLASSES 22 px off the bottom, EXIT 380 x 84, the
+  it, the invite card and gift toast on the right, PLAY / WEAPONS / CHARACTER 22 px off the bottom, EXIT 380 x 84, the
   hotbar slot 156, the tier tabs 170 x 150.
 - **On a PC the HUDs draw at 0.8** (2026-12-01): `Theme.HudScale` multiplies by `Theme.DESK_SCALE` when
   `GuiService.ViewportDisplaySize` is `Medium` (laptops, monitors; physical size, not resolution) with no touch.
@@ -261,6 +264,14 @@ said not to let any icon escape, even ones left flat "on purpose":
 - **`ImageColor3` multiplies**: on a coloured picture it only darkens. The white-plastic marks (Check, Arrow, Replay,
   Skip) take a colour; anything else changes state by darkening, transparency or scale. Design a state change as one
   of those three, never a recolour.
+- **A picked tab's icon goes white with its word** (the user, 2026-12-15: "the icon of the button doesn't put itself
+  white too"): a tint cannot whiten a coloured picture, so every picture a tab bar wears has a white twin
+  (`<Name>White`: its shape and shading in white and light grey, made from it on every build by `build.py`'s
+  `whiten`, listed in its `WHITE`), and `TabBar` fades the twin in over the picture as the tab is picked. A new tab's
+  picture goes in `WHITE` (the Shard is white already). **A pressed card's weapon whitens with the card** the same
+  way: every weapon's standard-box picture has a twin (`<Weapon>EvenWhite`, its shadow kept dark), faded in by
+  `GunPicture.Gun`'s `Wash` (the card's `Hand.Wash`), its rim taken to white: the card's wash covered only the part of
+  the weapon on the card, never what breaks out over its top.
 - **A picture whose name changes is `Components.Picture(function() ... end, props)`** (several atlases: the `Image`
   follows the name as well as the offset).
 - **Below about 18 px a picture is its biggest shape**: for a small slot pick the take whose main shape says the thing
@@ -286,9 +297,12 @@ said not to let any icon escape, even ones left flat "on purpose":
     the weapon card and its flight, the weapons screen, the shop's cards and receipt, the daily and free rewards, the
     range's strip. A turn on hover or in a showcase is gone; a claim's spin and the receipt's sway turn in the plane.
   - **Abilities and passives**: `TAbility.Icon` (`AbilityPicture.Icon`, at the kind's zoom) on the match's column, the
-    range's and the classes screen; a passive drawn as a scene has `TClassPassive.Scene`. **The Decoy's card is a
-    plain body** in the doll's pose (the doll thrown is the player's own).
-  - **The health kit** (`EIcons.HealthKit`), **relics** (`TRelic.Icon`, `Assets/models/Relics/icons.py`: the squad
+    range's and the classes screen; a passive drawn as a scene has `TClassPassive.Scene`. **The abilities' are no live
+    render since 2026-12-15**: each shows what its ability does, drawn offline from the class's own models with
+    painted spikes, lights and broken floor round them (`Assets/ui/rendered/abilities/`, its README first: the user's
+    rules are there, no enemy in any and every effect painted in pixels). A changed one is `pictures.py`, `zoom.py` (its
+    Zoom into `VIEWS`) and `build.py --upload`; `capture.py` leaves them alone.
+  - **The health kit** (`EIcons.HealthKit`, `Assets/models/Upgrades/health_kit.py icon`: Models.md section 109), **relics** (`TRelic.Icon`, `Assets/models/Relics/icons.py`: the squad
     screen, the toast, the Index) and **events** (`TEvent.Icon`, `Assets/ui/rendered/events/`) everywhere.
   - **The Index's enemies**: `TEnemy.IndexIcon`, standing mid stride as a card at rest drew it, over its white
     silhouette `TEnemy.IndexSilhouette` (`IndexController/Picture.Still`: the silhouette tinted and burned as before,
@@ -303,14 +317,14 @@ said not to let any icon escape, even ones left flat "on purpose":
     (`Parts.Picture`), so a screen holds at most a live picture a worn slot.
   - A picture inside a CanvasGroup is drawn, where a ViewportFrame draws nothing: the squad screen's relic cards hold
     their pictures again.
-  - A new gun, skin, ability, passive scene, Index enemy, piece or cosmetic, or a changed model or view, needs
+  - A new gun, skin, passive scene, Index enemy, piece or cosmetic, or a changed model or view, needs
     `capture.py` (and `export.py` for an enemy) and `build.py --upload`. **Still live**: the results' avatar and the
     classes screen's, the dressing room, the outfits, a painted worn look and the shop's theatre.
 
 ### Notices: what waits behind a button (2026-11-23)
 
 `GlobalClient/UI/Notice` is the chip a button wears while something waits behind it, in both places: an up arrow while
-the Gems held buy or raise something there (WEAPONS, CLASSES, a weapons tier tab, an owned gun's corner), "!" while
+the Gems held buy or raise something there (WEAPONS, CHARACTER, a weapons tier tab, an owned gun's corner), "!" while
 something is new or ready (QUESTS, INDEX, LAB, the top bar's Daily). **One sign for "something waits", never a count
 beside a "!"** (the user, 2026-11-26). The weapons slab and tabs share one rule, `WeaponsController/Parts.HasOffer`;
 the signals are written into the lobby state (`CanUpgradeWeapons`, `CanUpgradeClasses`, `IndexCount`, `QuestsReady`).
@@ -787,7 +801,7 @@ rest, hover, picked, mid-sheen, the cards, flat slab, Gems counter, a plaque, CR
 | Piece | For | Built from |
 | --- | --- | --- |
 | `Slab(spec)` | words on colour (CREATE, EXIT, BUY, a glider under the picked tile, the Gems counter and its +) | `gloss()` with its kind's `GLOSS` colours |
-| `FlatSlab(spec)` | the lobby's PLAY / WEAPONS / CLASSES (one colour, `Face`) | `gloss()` with colours worked out of `Face` |
+| `FlatSlab(spec)` | the lobby's PLAY / WEAPONS / CHARACTER (one colour, `Face`) | `gloss()` with colours worked out of `Face` |
 | `Card(spec)` | anything carrying a picture (every `ItemCard`, HEAL ALL, ability and upgrade cards, the mode plate) | its own, a name plate when `Band` is set |
 | `DarkPlate(spec)` | every button NOT picked (tabs, tiles, TRY / SHOW, REROLL, week tabs, the count picker) | its own |
 | `Panel(spec)` | a window or surface, never a button | its own, the glass look (picked off `tools/uimatt/Panels.story.luau`) |
@@ -843,7 +857,7 @@ the piece's edge ("the selected outline is too close"). Closing, the legs run in
 ### PLAY in his MENU's place (2026-11-23)
 
 The middle slab of the lobby HUD's row (`LobbyController/Hud`, `Play`): the word alone, heavy and centred (an icon
-beside it read as a gap), drawn at 1.12 with WEAPONS / CLASSES at 0.78, bottoms on one line (the user's call). It sends
+beside it read as a gap), drawn at 1.12 with WEAPONS / CHARACTER at 0.78, bottoms on one line (the user's call). It sends
 `Lobby.Play`: a free pad as host first, else an open party.
 
 - **A press is beats off a stamp (`PlayAt`), not springs**: rur films it with no click and it costs nothing once over.
@@ -910,8 +924,8 @@ Every screen in both places follows these; a new piece follows them before it is
 The peaks come from a spring sim of `Hand` (its pop was halved for this: Take 0.03, Operate 0.02). A piece scaled
 whole scales its brackets too. At OUTSET 6: a 120 px Take card needs 22, a 200 px one 26, a 364 px Operate slab 26; a
 piece whose brackets only open (it does not grow: quest cards, settings and squad rows) reaches OUTSET + OPEN, so two
-stand 16 apart. Every screen's gaps were set from this formula (the lobby's WEAPONS | PLAY | CLASSES row is 58, the
-Notice on CLASSES's corner counted). Check the same reach against what has no brackets too: a badge or section word
+stand 16 apart. Every screen's gaps were set from this formula (the lobby's WEAPONS | PLAY | CHARACTER row is 58, the
+Notice on CHARACTER's corner counted). Check the same reach against what has no brackets too: a badge or section word
 above the first row, a price tag over a slab's edge, a title over a column, the clipping edge of a `ScrollingFrame` (a
 sealing outline adds its 2 px).
 
@@ -1132,7 +1146,11 @@ a time, once Roblox's dialog has closed and the lobby is not showing the last ru
 | Finale | Light and art cheer again, the card thumps, the light crosses it | +0.25 |
 | AWESOME! | His green slab grows in from 0.6; idle, the light crosses every 2.6 s | +0.35 |
 
-- **What a receipt says is the server's**: a bundle's gun already owned is paid as Gems, and Shop.Granted carries that
+- **A bundle's words, its card and its receipt list the same things, one line each** (2026-12-16; `lune run
+  tools/lune/bundles.luau "$PWD"` checks every class bundle's description against what it gives, and what a buyer, a
+  friend and a player holding part of it are paid). Wing Flight was folded into the Stone Wings on the card, and its
+  receipt line had an empty picture: a look with neither picture nor render is its place's mark.
+- **What a receipt says is the server's**: a bundle's gun or class already owned is paid as Gems, and Shop.Granted carries that
   refund as its own line.
 - **A line comes out from under the line above it** (ZIndex falling down the list), never over the landed ones.
 - **A hurry ripples**: lines still to come land 40 ms apart, AWESOME! 0.12 s after the last (all in one frame blurred).
@@ -1349,6 +1367,11 @@ Bench `tools/uimatt/Loading.story.luau`.
 - **The place says when it is ready, the screen says when it lifts** (`UI/LoadingGate`, required by the StarterPlayer
   path from both sides so there is one copy): the lobby on the profile, a run on `MatchStarted`. The lobby's HUD
   enters on `OnLifted`; anything new that pops up on joining waits on it too. The gate lifts itself after 120 s.
+- **A pre-roll ad plays over the join, and the game runs behind it** (Roblox, mobile, from 2026-12-15; no opting out):
+  the screen loads under the ad and lifts only once `Player.Presence` is Connected (`GlobalShared.Utils.playerPresence`,
+  45 s at most), the tap to skip is not offered before then (it hears the taps on the ad's own buttons), and every
+  sound bus is held silent by an `AdHold` equalizer. Checked on a simulated 20 s ad (a probe answering `IsHere`); the
+  real one is the Player Emulator's Show Preroll Ad, which only a person can turn on.
 - **Every moment is a stamp, math.huge until it happens, and an infinite age is NaN** in any curve that does more than
   clamp (`cos`, `sin`, `%`): ages go through `clock.Since`, -1 before the moment.
 - **A loading screen is a loading screen**: skulls, kicks, rings and a sound per letter were "too much to be just a
@@ -1445,6 +1468,24 @@ flair, so they may be loud (a face of their own, ramps, glow, particles); the ch
 - Stories: `tools/uimatt/Titles.story.luau` (every title, All / Big / Still / Stop), `TitlesLocker` (the locker's section
   alone, the head's title left of it; the classes screen's story waits offline in OUTFITS' requires), `TitleToast`, `HeadTag` (Title, TitleOff).
   Renders in `Assets/ui/titles/preview/`.
+
+### The admin panel: who, what, how much (2026-12-16, rendered in rur, played in both places)
+
+`GlobalClient/UI/AdminUI` (Players, Cards, Details, Flights), story `tools/uimatt/Admin.story.luau`, previews
+`Assets/ui/admin/preview`. For somebody who does not want to learn commands:
+
+- **It reads left to right as the sentence it does**: who, what, how much, the button. Every card is a whole thing to do
+  (an item with its verb), so there is no second list to open.
+- **The button says what it will do** ("GIVE 1,000") with who for over it, and says why when it cannot ("PICK A PLAYER"),
+  in grey. A refused press shakes it.
+- **A dangerous press asks in place**: the same button turns to SURE? PRESS AGAIN with the wait draining along its foot (3 s;
+  a second press under 0.35 s is a double click and does nothing). No modal.
+- **The payoff is the thing flying into the player's row** (5j), on the server's answer, never before it: the picture dips
+  while it asks, lets go, the pieces land a whole tone apart, the row flashes and throws up what it got, and quick presses
+  add up on that tag.
+- **One line carries who it is for and then the server's answer**; the one going is gone before the one coming shows.
+- A story's `SWAPS` run as it mounts: a picture that changes later needs its `Image` followed too.
+- On the top bar a screen's dim (the settings', this one's) lies over the icons: a press on one shuts the screen first.
 
 ### Superseded here
 
@@ -6407,7 +6448,10 @@ ours are JSONC, so `tools/uimatt/compare.py`'s `plain_project` strips the commen
 The output folder is `--dir`. A story that indexes something only Studio holds fails with "X is not a valid member"
 and needs a placeholder. `--time` runs the story's clock to that moment (about 0.2 s a render), so a loop over times
 makes a video (`ffmpeg -framerate 30 -i %05d.png`). Judge layout, sizes, overlaps and motion there; group images and
-private meshes do not load.
+private meshes do not load. **That includes the baked gloss faces' atlas** (`BakedLooks.Pages`): a story that does not
+swap its pages for `Assets/ui/baked/BakedPage<n>.png` draws every baked card, plate and slab as nothing but its glow,
+and only the looks missing from the bake (drawn live) look right. The market's cards were judged blank that way for a
+round (2026-12-15): swap them in every story, as `TitleToast` and `Pause` do.
 
 ## Last Wave: the pixel keycaps (`../Ballarc/Assets/ui/keys/authorkeys.py`, 2026-11-16, in game as `KeyImages`)
 
@@ -6616,7 +6660,7 @@ mouse player started shoulder-locked with the pad's pictures on the HUD. Whether
 `GlobalShared.Utils.padInUse` (through `GamepadController.IsGamepad` or `Pad.IsActive`), never of `PreferredInput`.
 
 Lobby: each HUD button has its own pad button, worn as a sticker on its top right corner (a "!" notice takes the top
-left): SHOP / QUESTS / INDEX / LAB on the d-pad, INVITE on X, WEAPONS / PLAY / CLASSES on LB / Y / RB
+left): SHOP / QUESTS / INDEX / LAB on the d-pad, INVITE on X, WEAPONS / PLAY / CHARACTER on LB / Y / RB
 (`Hud.PAD_KEYS`), quiet while a screen, the cursor or the range is up. Select brings a cursor onto PLAY, again to the
 top bar.
 
@@ -6793,6 +6837,13 @@ Settled over the Minotaur's eight rounds and the Lich's, Gargoyle's, Mandrake's 
 - A giant stays the giant to the end ("being tiny doesn't sell much").
 
 **Camera and framing**
+- **Judge the framing on the whole card, words on, never on the bare film** (2026-12-16): `Assets/ui/shop/show/card.sh
+  <bundle>` films the live show between the card's face and its words at the card's size today (1776 x 546), and
+  `framing.py <bundle>/out_live 0.36` prints where the hero stands and for how long it is behind the words. Seen so, the
+  Mandrake had spent 16 of its 18 fighting seconds behind its own list, the Witch 11 and the Gargoyle 7 (the Minotaur
+  and the Lich none; all five none now): square on, what a hero casts at is half the card away, so a lens holding both loses one.
+  **The lens goes round behind the hero's shoulder** (`Turn` -0.2 to -0.6, the cast's line running into the picture):
+  the hero stands nearer and bigger, and the far crowd comes in beside it.
 - Smooth as the boss intros (keys on `cameraPath`, never eased key to key); never pulled wide. **The card's words cover
   its left 45%**: subjects stand together on the picture's side (`FocusX` 0.563), the hero a little left of it, every
   crowd and throw to its right; a move's direction is mirrored to put its crowd there; what flanks the hero (Doomsday's
@@ -6804,7 +6855,8 @@ Settled over the Minotaur's eight rounds and the Lich's, Gargoyle's, Mandrake's 
 
 **The ending**
 - **Animated, not a still pose** (SAMM's cards always move): a trick and an idle (the Minotaur's axe tossed and planted,
-  a lean, breathing). For a film the idle is periodic (`Hero.TAIL_RATE`) and the lens still, the seam measured.
+  a lean, breathing; the Mandrake's seed lobbed down beside it and the plant pulled up out of the floor by its hand in
+  two pulls, `BogMoves.Raise`, 2026-12-16). For a film the idle is periodic (`Hero.TAIL_RATE`) and the lens still, the seam measured.
 - **Nothing of the fight in the ending's close shot**: whatever still stands is thrown by the ending's blow; an
   ultimate ends before the ending as the game ends it; what a move leaves standing goes behind the hero; summons that
   outlive their caster's part run on until the last is done; a held-off crowd turns on the hero once its hunters are
@@ -6963,7 +7015,7 @@ after SAMM's room; not Ballarc's kind (backend, filters, run cards). Architectur
 - **The title is ours**: the board's mark either side of its name, white rimmed in the board's colour, a light
   crossing it, on the plaza's studded band. Never another game's piece restyled (a scrolling marquee off a black box
   was SAMM's copy).
-- **The statue is the player's real R15 avatar**, layered clothing and all (never `fitBodyAsync`'s R6 body), 1.25x
+- **The statue is the player's real R15 avatar**, layered clothing and all (never the match's R6 body), 1.25x
   life size, never colliding or queried, posed by each client on its board's keyed loop in its board's aura. A new #1:
   the old one sinks into the plinth, the new one falls on, lands with a square ring, pixels and a thud, and cheers.
 - **Everything drawn is made inside a `vide.mount`**: a board built outside one fails at its first derive.
@@ -7104,21 +7156,65 @@ lever or monkeys. Picked by the user over five rounds of mock-ups (2026-12-09/10
   stamp says it), the name, the prizes on a dark strip, no bar; each prize flashes after the slam. Its Gems are already
   paid.
 
+## Kill All The Monsters: ACHIEVEMENTS (`AchievementsController`, `UI/Medal`, `HudController/AchievementToast`, built 2026-12-16, rendered in rur, not playtested, not seen by the user)
+
+The third tab of MISSIONS (the user's: "add a new tab on the missions as 'achievements'"). Stories: `Quests` (Wall... and
+Finish... moments), `Hud` (Achievement...). Renders and films in `Assets/ui/achievements/preview/`; the look not built
+(a list, two to a row) is `Assets/ui/achievements/mockup/`.
+
+- **The medal is the thing** (`UI/Medal`): a round rim in the rarity's metal, the picture over rays. **It fills with its
+  colour from the foot up as its goal is got**, so a wall of them says what is near at a glance with no bar on any. A
+  Common one is silver: the rarity's grey beside a blank read as not earned. The badge on Roblox is the same medal.
+- **The wall** (`Wall`): every one in a fixed order, easiest first, on the house's grid card (`ItemCard`), so it lights up
+  from the top as a player goes on. Earned, the plate takes the rarity's colour and the corner the house tick. The
+  card beside it is a mission's (`QuestsController/Card.Face`, shared), and opens on the one nearest its goal.
+- **The card says how rare and since when**: the rarity's tag carries how many players have it ("RARE 4.2%") once enough
+  badges were given, and a done one's count gives way to the day it was earned. The stage spells the share out.
+- **A secret one** hangs as ? with no name and tells only a hint, its progress hidden (a medal filling would tell).
+- **A finish has the screen to itself** (`Stage`), since a mission's stamp on its card is what happens every day: the room
+  goes dark, its medal comes off the wall still a blank, its colour rises while it shakes, it draws in and is struck:
+  lit white, the whole room in its colour a moment, rays, one ring, square chips; the name falls, the prizes fly to the
+  counters, the title it gives moves as it does over a head; then it flies home, its place flashes and the light runs
+  out over every medal earned. Chips, shake and time grow with the rarity (`Parts`' `HOLD`, `SHAKES`, `CHIPS`).
+- **Three at most, the rarest last**; the others are struck where they hang first, a tick a whole tone higher each, their
+  prizes flying together. A press sends the one on the stage home as soon as its prizes have left.
+- **What plays it is `Play`**, hooks handed in, so the story plays the game's own beats.
+- **The match's notice** takes its turn in the missions' queue and corner, bigger, the medal breaking out of the card and
+  struck in place of the stamp. On a touch screen it stands right of the thumbstick (a mission's is under the thumb).
+- The strike's sound is borrowed (the weekly stamp, with the rarity's reveal from Epic up); seven candidates wait for a
+  listening round in `Assets/sounds/Review/Achievements/`.
+- vide: a child that depends on which thing is picked and builds reactive pieces is a `vide.switch`, never a function
+  child ("cannot create a new reactive scope inside another reactive scope").
+
 ## Kill All The Monsters: the black market (`BlackMarketController/Screen`, built 2026-12-14, rendered in rur, not played by eye)
 
 The Spider Queen's shop in her lair (PlanBlackMarket.md section 6). Story `tools/uimatt/BlackMarket.story.luau`
 (Rest, Poor, Own, Refused, Sale, Restock, Last, Open, Close, All, Away, Switch, Robux), renders in `Assets/ui/blackmarket/preview`.
 
-- **No dim: the world behind it is the show.** The camera stays the player's, so the screen is
-  a row of six cards along the bottom (ending at 940, as every panel does), a header under the top bar and a shade
+- **No dim: the world behind it is the show.** The camera is the shop's own shot (`LairCore.EYE`): the cocoons over
+  their cards, she and the player in her legs behind them. So the screen is a row of six cards along the bottom (ending at 940, as every panel does), a header under the top bar and a shade
   that fades up from the bottom. The card picked is the cocoon lit.
-- **A card** is the shared `Components.Card` in its weapon's rarity: the rarity and tier tags, the weapon's render,
-  its name, its price (a row a type of shards: the shard in the type's colour, the type's word, held/asked, green once
-  held), and BUY, NOT ENOUGH or the OWNED plate. Counts past 999 are written 1.2K so the longest row fits.
-- **A sale stands the cards aside**: they step down and fade for the lair's show (`Timing.SALE`), the header and EXIT
-  with them; the sold card stays readable, and OWNED pops on as the weapon reaches its buyer. A refused BUY shakes its
-  card.
-- **A restock deals the six again** (`DealtAt`), as the screen's open does.
+- **A card** is the shared `Components.Card` in its weapon's rarity, 310 high: **its weapon breaking out over its top**
+  (the standard box, below: "Guns in the standard box", with the rim in the rarity's colour), its name right under it,
+  its rarity and tier as one `TagPair`, its price (a row a type of shards: the shard in the type's colour, the type's
+  word, held/asked, green once held), and BUY, NOT ENOUGH or the OWNED plate. Counts past 999 are written 1.2K so the
+  longest row fits. The user's pick of four layouts, 2026-12-15 (`Assets/ui/blackmarket/preview/picture_looks/`): a
+  card with no picture, on the idea that the cocoon over it was its picture, read wrong ("like it's not supposed to be
+  like this"), since only the middle two cocoons hang over their cards and the guns in them are small and dark.
+- **A card's fade reaches over its top** (`PICTURE_ROOM`): the per-card `FadeGroup` is a CanvasGroup while it fades,
+  and one the card's size cut the gun off its top whenever the cards faded (a sale, a deal).
+- **A sale takes the whole screen away**: every card steps down and fades out, the sold one too, with the header, the
+  tabs, EXIT and the shade behind the cards, for the lair's show (`Timing.SALE`); OWNED pops on as the cards come back
+  (`Timing.SOLD`). The user, 2026-12-16: the lower UI "should disappear completely, not only partially" (the sold card
+  had stayed readable, the rest at 18%). A refused BUY shakes its card.
+- **A stock of fewer than six stands in the middle**: its cards centred on the six's middle, its weapons in the cocoons
+  nearest the middle (`Lair`'s `Offset`: four in cocoons 2 to 5, one in cocoon 3); an empty cocoon has no line and
+  stays up in the dark through a restock, unheard.
+- **A restock deals the six again** (`DealtAt`), as the screen's open does, **once the old have left**: the old cards
+  shrink and fade away as their cocoons go up (`LeftAt`, `Timing.REEL_GAP` apart), and the new six are dealt as hers
+  come down (`Timing.SPIN - 0.9`). Swapped the moment she started (the user, 2026-12-16), the old vanished in a snap
+  and the new waited 3.7 s at a UIScale of 0.001, which drew a speck of their strokes and baked edges, as every card
+  waiting for its deal did on a tab change: **a card under 6% of its size is `Visible` false** (both pages).
 - **The header**: the sign (below) with the time to the next six from the server's clock, red in its last minute; over a
   restock of the player's own it reads YOUR ROLL ENDS IN. RESTOCK with its price and, under it, each rarity's odds a
   cocoon (`BlackMarketCore.Odds` with what is owned left out), shown only where the server offers it.
@@ -7143,16 +7239,57 @@ The Spider Queen's shop in her lair (PlanBlackMarket.md section 6). Story `tools
   The wheel ticks a notch a second, turns once as the screen opens and three times as new cocoons come; the last minute
   beats red. Both panels wear the corner brackets every panel does, and neither the line inset round its face (sent back
   as "the inner stroke").
+- **The ALL page's weapon lies across the card** (the user's pick, 2026-12-15), in the standard box as tall as the square
+  it had (198 x 104): a compact weapon as big as before, a long one about twice as long, as far right as the longest
+  leaves room so it clears the rarity and tier tags; IN STOCK in the top right corner. Shrinking the compact ones to
+  match the long ones in a half-size box was sent back ("not really good").
 - **Owned is a level dark plate, never the slanted stamp** (`BlackMarketController/OwnedPlate`, the user, 2026-12-15): a green
   tick and OWNED, as big as the BUY slab it stands in for, so a row of cards keeps one line along its foot. It pops on as a
   sale lands. The stamp stays on the daily rewards and the missions.
+- **An owned card goes dark** (`OwnedPlate.Face`, the user, 2026-12-15: "things already bought should look different"):
+  its rarity's face gives way to the dark plate, its words in a layer of their own over whichever face it wears, the
+  rarity tag kept, the price or picture faded, no glow. **The face swaps, never lies over the other**: the faces are
+  glass, so a dark plate over the rarity's showed the rarity through. On STOCK and ALL alike. Rendered over the cave:
+  `Assets/ui/blackmarket/preview/owned_r1`.
 - **Everything on a screen is in one FadeGroup on `ScreenMotion.Shown`**: the cards and the tabs only grow in (`Piece` is 1
   while a screen shuts), so with no group round them they stood there whole until the screen was gone.
 - **A screen whose header reaches the top right puts itself in `isTopbarShown`** (LobbyController), or Daily, Codes and
   Settings stay up over it.
 - **The hand on a card moves its cocoon** (`Lair.Pick`, let go by `actions.Leave`): light runs down its thread (0.13 s), it
-  is pulled 5.5 studs toward the player on a spring (peak 1.16 at 0.35 s, settled by 0.53), its window and its weapon's
+  is pulled 3.2 studs toward the shop's eye on a spring (peak 1.16 at 0.35 s, settled by 0.53), its window and its weapon's
   side turn to the camera over a dark pane, it burns in its rarity and throws its pixels, the others go dark. One owned
   answers too. **A hover drives a spring between two places, never a shove**: each pick added to the cocoon's swing, and
   hovered on and off it swung up to 17 studs, into her. Now never more than a stud nearer her than it hangs.
+- **Called in from the weapons screen, her mist covers the screen** (`BlackMarketController/Veil`, 2026-12-15, played by
+  probe in a Lobby playtest, not seen by eye): a dark ground under thirteen of the house puffs (the `puff` sheet's cells,
+  in the door mist's own two tones), rushing in from the screen's edges and growing over 0.24 s (`1 - (1 - t)^3`, each
+  12 ms after the last, the dark solid by 0.2 s); the server is asked only once it covers, so the body is never seen
+  leave. Out over her shop's shot: the dark gone in 0.3 s, the puffs thrown outward, swelling 1.8x and thinning over
+  0.55 s, so the shot is seen through them as if the camera came in through her door. It steps on `UiClock.Wake` while
+  it moves and is switched off when clear.
 - **Not done**: a phone in the hand, a pad played.
+
+## Kill All The Monsters: guns in the standard box (`GunPicture.FIT`, 2026-12-15)
+
+Picked on the Web of Fortune's cards, built there and on its ALL page. A weapon's picture (`TGun.Icon`, captured level in
+a square) is drawn in a box by `GunPicture.Gun`; three things went wrong with guns side by side, and each has its fix:
+
+- **Size.** In a square box every gun fills it by its longest side, so a revolver came out twice a rifle. In the
+  standard box (`GunPicture.FIT`, 252 x 132, leaned `FIT_LEAN`) a long gun fills the width and a short one the height,
+  and they read the same size. A box of another size keeps the shape (the ALL page's is 198 x 104). **Even them by
+  growing the long ones, never by shrinking the short ones** (the user, 2026-12-15): give the box more width where the
+  card has it, and where it has none (the weapons screen's 120 px cards) leave the guns as they were.
+- **The shadow.** The capture bakes its shadow 8 px under the gun in the picture, so wherever guns are drawn at
+  different scales it comes out 4 px under a revolver and 7.6 px under a rifle. `Even = true` draws the gun's
+  `<Icon>Even` picture instead, its shadow placed 7 px (at a box 132 high) under it on screen whatever its scale.
+- **Dark guns on a dark card.** `Rim = <colour>` rings the gun in its `<Icon>Rim` picture: an even stroke round the gun
+  and its shadow (the user's: round corners, the shadow inside the rim with the rim's colour under it, the gun's holes
+  open), as wide round every gun on screen. Picked over a halo, a square-spread rim ("not smooth"), bevelled and square
+  corners, and the shadow drawn over the rim (`Assets/ui/blackmarket/preview/picture_looks/glow_r*`).
+
+Both pictures are baked for the standard box's SHAPE by `Assets/ui/rendered/guns/even.py` from each gun's measured
+scale there (`even.py measure`, `GunScales.story.luau`): drawn in a box of another shape or lean they are uneven again,
+so a screen that wants them takes the standard box. A gun captured again (`live/capture.py`) or a new one needs
+`even.py` and `build.py --upload` after it. Tried on the weapons screen's list and tier tabs and put back: in cards about
+120 px wide every gun came out small (a pistol 65 px high:
+`Assets/ui/blackmarket/preview/picture_final/weapons_screen_standard_box_tryout.png`).

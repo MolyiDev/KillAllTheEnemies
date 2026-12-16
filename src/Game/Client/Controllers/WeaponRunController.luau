@@ -33,6 +33,7 @@ local WhipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Co
 local MatchController = require(script.Parent.MatchController)
 local TweensController = require(script.Parent.TweensController)
 local UpgradePickController = require(script.Parent.UpgradePickController)
+local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -106,6 +107,7 @@ function WeaponRunController.Upgrade()
 	local now = os.clock()
 	if not offer or not isStanding or MatchController.Gold < offer.Price then
 		WeaponRunController.UpgradeDeniedAt = now
+		if offer and isStanding then cannotAfford("RunWeapon", offer.Gun) end
 		return
 	end
 

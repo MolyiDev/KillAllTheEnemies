@@ -1,0 +1,662 @@
+-- What the game tells Roblox Analytics (Analytics.md has every event and the question it answers): the onboarding
+-- funnel, a funnel a run, what Gold, Gems and shards come from and go to, and a few custom events.
+--
+-- CURRENCIES ARE ADDED UP, never logged a change at a time: a kill pays Gold dozens of times a second, and Roblox takes
+-- 20 events a minute a player. What moved goes out summed by source and item: at each fifth wave cleared and as a run
+-- ends for somebody, or every so often outside a run. Gems and shards are read off the profile as it changes
+-- (DatabaseService.OnProfileChanged), so no change is missed; the write that moves them names why (SetSource), and one
+-- that does not is logged as Unknown.
+--
+-- A CONSOLE COMMAND SILENCES (runCheats): its runner until they leave the server, and in a match everybody until the
+-- next run, unless they were let through (`imacheater`). Studio sends nothing either (Roblox takes no events from it); the console's `analytics` prints them.
+local AnalyticsService = game:GetService("AnalyticsService")
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local DatabaseService = require(script.Parent.DatabaseService)
+local runCheats = require(script.Parent.Parent.Utils.runCheats)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local ECannotAfford = require(ReplicatedStorage.Types.Enums.ECannotAfford)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
+local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
+
+local ClientNetworkAnalytics = NetworkMeta.Client.Analytics
+
+local IS_STUDIO = RunService:IsStudio()
+local IS_MATCH = game.PlaceId == EPlaceIds.Game
+local IS_AFK = game.PlaceId == EPlaceIds.Afk
+
+export type TCurrency = "Gold" | "Gems" | "Shards"
+
+-- How a run ended for a player: the squad fell, they went home in a pod, they went back to the lobby with it going on,
+-- or they were gone from the server standing or down.
+export type TRunResult = "Wiped" | "Extracted" | "LeftToLobby" | "LeftStanding" | "LeftDowned"
+
+export type TRunStart = {
+	MapName: string,
+	Difficulty: string,
+	ClassName: string,
+	PartySize: number,
+	-- Came in on a run under way: out of the Run funnel, and its end is an event of its own.
+	IsLate: boolean,
+	-- What they brought, by tier.
+	Weapons: { { Name: string, Level: number } },
+}
+
+type TRun = {
+	Id: string,
+	Start: TRunStart,
+	-- "Baseplate Normal": one field for both.
+	Place: string,
+	-- Which of the player's runs it is ("First", "Second", "Later").
+	Number: string,
+	Logged: { [string]: boolean },
+	HasBought: boolean,
+}
+
+type TMoved = {
+	Currency: TCurrency,
+	IsSpent: boolean,
+	Source: string,
+	Item: string?,
+	-- A shard's type, the potion brewed, or which event, offer or code paid.
+	Detail: string?,
+	Amount: number,
+}
+
+type TSource = { Name: string, Item: string? }
+
+type TOnboarding = {
+	Done: { [string]: boolean },
+	-- False for who played before the funnel was, or began it under other steps: nothing more of theirs is logged.
+	IsCounted: boolean,
+	IsDirty: boolean,
+}
+
+local AnalyticsEventsService = {}
+
+local Tune = table.freeze({
+	-- How often the currencies moved go out in the lobby and in the AFK world (which pays every minute).
+	LOBBY_FLUSH_SECONDS = 60,
+	AFK_FLUSH_SECONDS = 600,
+	-- The most times a session a thing a client can ask for over and over is logged.
+	MOST_ASKED = 5,
+	MOST_UNPAID = 20,
+})
+
+-- Roblox's own types, which the Economy dashboard groups by (at most 20 are told apart); the source rides a field.
+local TRANSACTION_TYPES: { [string]: string } = table.freeze({
+	[EEconomySources.Kill] = "Gameplay",
+	[EEconomySources.Wave] = "Gameplay",
+	[EEconomySources.Event] = "Gameplay",
+	[EEconomySources.Relic] = "Gameplay",
+	[EEconomySources.Extract] = "Gameplay",
+	[EEconomySources.Mission] = "Gameplay",
+	[EEconomySources.Achievement] = "Gameplay",
+	[EEconomySources.LevelReward] = "Gameplay",
+	[EEconomySources.Dissolve] = "Shop",
+	[EEconomySources.DailyReward] = "TimedReward",
+	[EEconomySources.Spin] = "TimedReward",
+	[EEconomySources.Afk] = "TimedReward",
+	[EEconomySources.Code] = "Code",
+	[EEconomySources.Unknown] = "Unknown",
+	[EEconomySources.FreeReward] = "Onboarding",
+	[EEconomySources.Invite] = "Onboarding",
+	[EEconomySources.Robux] = "IAP",
+	[EEconomySources.Gift] = "IAP",
+	[EEconomySources.DoubleGems] = "IAP",
+	[EEconomySources.Weapon] = "Shop",
+	[EEconomySources.WeaponLevel] = "Shop",
+	[EEconomySources.MarketWeapon] = "Shop",
+	[EEconomySources.Class] = "Shop",
+	[EEconomySources.AbilityLevel] = "Shop",
+	[EEconomySources.PotionSlot] = "Shop",
+	[EEconomySources.Brew] = "Shop",
+	[EEconomySources.Health] = "Shop",
+	-- Paid for in the moment.
+	[EEconomySources.Ability] = "ContextualPurchase",
+	[EEconomySources.Reroll] = "ContextualPurchase",
+})
+
+-- THE RUN'S FUNNEL: what every run that goes on passes, in this order. Roblox counts every earlier step as done once a
+-- later one is logged, so nothing a run can skip may be a step (a first purchase is an event of its own, FirstBuy).
+-- "Cleared" is the wave cleared, never reached: the opening waves can be skipped the moment they start.
+local RUN_FUNNEL = "Run"
+local RUN_STEPS = table.freeze({
+	"Started",
+	"FirstKill",
+	"Cleared1",
+	"Cleared2",
+	"Cleared3",
+	"Cleared5",
+	"FirstPodPick",
+	"Cleared10",
+	"Cleared15",
+	"BossArrived",
+	"BossBeaten",
+	-- Stayed past the rest after it; who does not may have gone home with the prize (RunEnded says).
+	"WentOn",
+	"Cleared30",
+	"Cleared40",
+	"Cleared60",
+	"Cleared100",
+})
+
+-- THE ONBOARDING FUNNEL, each step named for what the player has done. Roblox counts each once a player for good, so
+-- the ones done are kept in the profile by name, with the version of the list they began under.
+--
+-- CHANGING THE STEPS (the tutorial's: PlanTutorial.md section 7): put them in their place here and raise the version.
+-- Whoever began under another version is logged no further, so the new numbers hold only players who could pass them.
+local ONBOARDING_VERSION = 1
+local ONBOARDING_STEPS = table.freeze({
+	"LobbyLoaded",
+	"PadEntered",
+	"SentToRun",
+	"ArrivedInRun",
+	"RunStarted",
+	"FirstKill",
+	"FirstWaveCleared",
+	"FirstRunOver",
+	"BackInLobby",
+	"SecondRun",
+	"SecondRunCleared5",
+})
+
+-- The last wave of each band a wave is told by, where its number alone would be too many values.
+local BANDS = table.freeze({
+	{ Last = 5, Name = "1-5" },
+	{ Last = 10, Name = "6-10" },
+	{ Last = 15, Name = "11-15" },
+	{ Last = 20, Name = "16-20" },
+	{ Last = 40, Name = "21-40" },
+	{ Last = 60, Name = "41-60" },
+	{ Last = math.huge, Name = "61+" },
+})
+
+-- What a press a player could not pay for was, by its ECannotAfford number: the kind's name and the data its thing is
+-- in (none for a kind with only one).
+type TUnpaid = { Name: string, Things: { [number]: { Name: string } }? }
+local UNPAID_THINGS: { [string]: any } = table.freeze({
+	Weapon = DataCore.Weapons.ById,
+	WeaponLevel = DataCore.Weapons.ById,
+	MarketWeapon = DataCore.Weapons.ById,
+	RunWeapon = DataCore.Weapons.ById,
+	Class = DataCore.Classes.ById,
+	AbilityLevel = DataCore.Abilities.ById,
+	RunAbility = DataCore.Abilities.ById,
+})
+local UNPAID: { [number]: TUnpaid } = {}
+for name, kind in ECannotAfford :: { [string]: number } do
+	UNPAID[kind] = { Name = name, Things = UNPAID_THINGS[name] }
+end
+
+local runs: { [Player]: TRun } = {}
+local onboarding: { [Player]: TOnboarding } = {}
+-- Each player's profile as it was last seen: what the next change is measured against.
+local lastProfiles: { [Player]: TProfile.TProfile } = {}
+local goldOf: { [Player]: number } = {}
+local moved: { [Player]: { [string]: TMoved } } = {}
+-- Why a write moves its currencies, by the draft it changes, which is the profile OnProfileChanged then hands over.
+local sources: { [TProfile.TProfile]: TSource } = setmetatable({}, { __mode = "k" }) :: any
+-- Times each capped thing was logged, by player and what it was.
+local asked: { [Player]: { [string]: number } } = {}
+-- Leaving, silenced by a command of their own: runCheats forgets them before their last events go out.
+local silenced: { [Player]: boolean } = {}
+-- The newest wave opened, and the run's event that came last (one runs at a time).
+local wave = 1
+local eventName: string? = nil
+local isPrinting = false
+local failed: { [string]: boolean } = {}
+
+local function isSilent(player: Player): boolean
+	if silenced[player] or runCheats.HasUsedCommand(player) then return true end
+	return IS_MATCH and runCheats.IsRunTouched()
+end
+
+-- Roblox refuses an event with a comma or a quote in a field ("Giant's Club").
+local function clean(value: any): string
+	return (string.gsub(tostring(value), "[,\"']", ""))
+end
+
+local function fields(first: any?, second: any?, third: any?): { [string]: string }
+	local result = {}
+	if first ~= nil then result[Enum.AnalyticsCustomFieldKeys.CustomField01.Name] = clean(first) end
+	if second ~= nil then result[Enum.AnalyticsCustomFieldKeys.CustomField02.Name] = clean(second) end
+	if third ~= nil then result[Enum.AnalyticsCustomFieldKeys.CustomField03.Name] = clean(third) end
+	return result
+end
+
+local function deliver(player: Player, isKnownSilent: boolean, method: string, ...: any)
+	local isHeard = not isKnownSilent and not isSilent(player)
+	if isPrinting then
+		print(`[Analytics] {player.Name} {method}{if isHeard then "" else " (silenced by a command)"}`, ...)
+	end
+	if not isHeard or IS_STUDIO then return end
+
+	local ok, err = pcall((AnalyticsService :: any)[method], AnalyticsService, player, ...)
+	if ok or failed[method] then return end
+	failed[method] = true
+	warn(`[AnalyticsEventsService] {method} failed: {err}`)
+end
+
+-- The one way out to Roblox, by the name of AnalyticsService's method. Deferred: nothing it does reaches who called, and
+-- a console command marks its runner only once its callback is done, so what the callback itself set off is silenced
+-- too. Who is silent is asked now as well: by then a player leaving may have been forgotten.
+local function send(player: Player, method: string, ...: any)
+	task.defer(deliver, player, isSilent(player), method, ...)
+end
+
+local function logCustom(player: Player, name: string, value: number, first: any?, second: any?, third: any?)
+	send(player, "LogCustomEvent", name, value, fields(first, second, third))
+end
+
+-- Whether `player` has been logged for `what` `most` times already; counts this one when not.
+local function isCapped(player: Player, what: string, most: number): boolean
+	local counts = asked[player]
+	if not counts then
+		counts = {}
+		asked[player] = counts
+	end
+	local count = counts[what] or 0
+	if count >= most then return true end
+	counts[what] = count + 1
+	return false
+end
+
+local function bandOf(number: number): string
+	for _, band in BANDS do
+		if number <= band.Last then return band.Name end
+	end
+
+	return BANDS[#BANDS].Name
+end
+
+-- Where a thing outside any run's count happens: the wave band in a match, else the place.
+local function where(): string
+	if IS_MATCH then return bandOf(wave) end
+	return if IS_AFK then "AFK" else "Lobby"
+end
+
+-- ============================== Currencies ==============================
+
+local function add(player: Player, currency: TCurrency, change: number, source: string, item: string?, detail: string?)
+	if change == 0 or source == EEconomySources.Console then return end
+	-- Roblox tells 100 items apart: they are kept for what is bought, and which event or code paid rides a field.
+	if change > 0 and not detail then
+		detail, item = item, nil
+	end
+	local entries = moved[player]
+	if not entries then
+		entries = {}
+		moved[player] = entries
+	end
+
+	local isSpent = change < 0
+	local key = `{currency}|{isSpent}|{source}|{item}|{detail}`
+	local entry = entries[key]
+	if not entry then
+		entry = { Currency = currency, IsSpent = isSpent, Source = source, Item = item, Detail = detail, Amount = 0 }
+		entries[key] = entry
+	end
+	entry.Amount += math.abs(change)
+end
+
+local function heldShards(profile: TProfile.TProfile?): number
+	local held: { [string]: number } = if profile and profile.Mutation then profile.Mutation.Energy else {}
+	local total = 0
+	for _, amount in held do
+		total += amount
+	end
+
+	return total
+end
+
+-- Sends what `player`'s currencies moved since the last time, `at` the wave band or place it moved in. Each event's
+-- balance is the wallet as it stands now. `isRunGoingOn` keeps the shards for its end: a kind of them an event, and
+-- seven kinds, for what a wave band says little about.
+local function flush(player: Player, at: string, isRunGoingOn: boolean?)
+	local entries = moved[player]
+	if not entries then return end
+	moved[player] = nil
+	local kept: { [string]: TMoved } = {}
+
+	local profile = lastProfiles[player]
+	local balances: { [TCurrency]: number } = {
+		Gold = goldOf[player] or 0,
+		Gems = if profile then profile.Gems else 0,
+		Shards = heldShards(profile),
+	}
+	for key, entry in entries do
+		if isRunGoingOn and entry.Currency == "Shards" then
+			kept[key] = entry
+			continue
+		end
+		send(
+			player,
+			"LogEconomyEvent",
+			if entry.IsSpent then Enum.AnalyticsEconomyFlowType.Sink else Enum.AnalyticsEconomyFlowType.Source,
+			entry.Currency,
+			entry.Amount,
+			balances[entry.Currency],
+			-- A source both earned and spent (a boss's chest, one for sale) is the shop's when it costs.
+			TRANSACTION_TYPES[entry.Source] or (if entry.IsSpent then "Shop" else "Gameplay"),
+			clean(entry.Item or entry.Source),
+			fields(entry.Source, at, entry.Detail)
+		)
+	end
+	if next(kept) ~= nil then moved[player] = kept end
+end
+
+-- Names why the write in hand moves Gems or shards: called inside DatabaseService.Update on the draft it hands over.
+-- `source` is an EEconomySources, `item` what was bought or which of them paid. One name a write, the last one said.
+function AnalyticsEventsService.SetSource(profile: TProfile.TProfile, source: string, item: string?)
+	sources[profile] = { Name = source, Item = item }
+end
+
+-- `player`'s run Gold changed by `change` (below 0 when spent) to `balance`, for `source` (an EEconomySources) and the
+-- `item` bought. An event's is told by the event that came last.
+function AnalyticsEventsService.LogGold(player: Player, change: number, balance: number, source: string, item: string?)
+	goldOf[player] = balance
+	local named = if source == EEconomySources.Event then eventName else item
+	add(player, "Gold", change, source, named)
+
+	local run = runs[player]
+	if change >= 0 or not run or run.HasBought or run.Start.IsLate then return end
+	run.HasBought = true
+	logCustom(player, "FirstBuy", wave, source, run.Number)
+end
+
+-- ============================== Onboarding ==============================
+
+-- Whether a profile with no onboarding kept has been in a run: a player from before the funnel.
+local function hasPlayed(profile: TProfile.TProfile): boolean
+	return profile.LastMatch ~= nil or profile.Stats ~= nil or profile.Index ~= nil or next(profile.Records) ~= nil
+end
+
+local function readOnboarding(profile: TProfile.TProfile): TOnboarding
+	local saved = profile.Onboarding
+	if not saved then return { Done = {}, IsCounted = not hasPlayed(profile), IsDirty = false } end
+
+	return { Done = table.clone(saved.Done), IsCounted = saved.Version == ONBOARDING_VERSION, IsDirty = false }
+end
+
+-- `player` has done `step` (ONBOARDING_STEPS), the first time it is told.
+function AnalyticsEventsService.LogOnboarding(player: Player, step: string)
+	local state = onboarding[player]
+	if not state or not state.IsCounted or state.Done[step] or isSilent(player) then return end
+	local index = table.find(ONBOARDING_STEPS, step)
+	if not index then return end
+
+	state.Done[step] = true
+	state.IsDirty = true
+	send(player, "LogOnboardingFunnelStepEvent", index, step)
+end
+
+local function saveOnboarding(player: Player)
+	local state = onboarding[player]
+	if not state or not state.IsDirty then return end
+	DatabaseService.Update(player, function(profile)
+		profile.Onboarding = { Version = ONBOARDING_VERSION, Done = state.Done }
+		return true
+	end)
+end
+
+-- ============================== The run ==============================
+
+function AnalyticsEventsService.LogRunStep(player: Player, step: string)
+	local run = runs[player]
+	if not run or run.Start.IsLate or run.Logged[step] then return end
+	local index = table.find(RUN_STEPS, step)
+	if not index then return end
+
+	run.Logged[step] = true
+	send(player, "LogFunnelStepEvent", RUN_FUNNEL, run.Id, index, step)
+end
+
+-- A kill of `player`'s own. Called for every one.
+function AnalyticsEventsService.LogKill(player: Player)
+	AnalyticsEventsService.LogRunStep(player, "FirstKill")
+	AnalyticsEventsService.LogOnboarding(player, "FirstKill")
+end
+
+-- Wave `number` cleared with `player` in the run. A wave with no step of its own is none of the funnel's.
+function AnalyticsEventsService.LogWaveCleared(player: Player, number: number)
+	AnalyticsEventsService.LogRunStep(player, `Cleared{number}`)
+	AnalyticsEventsService.LogOnboarding(player, "FirstWaveCleared")
+	local run = runs[player]
+	if run and run.Number == "Second" and number >= 5 then
+		AnalyticsEventsService.LogOnboarding(player, "SecondRunCleared5")
+	end
+end
+
+-- A run begins for `player`: one session of the funnel, whose breakdowns Roblox reads off this first step alone.
+function AnalyticsEventsService.StartRun(player: Player, start: TRunStart)
+	local state = onboarding[player]
+	local done = if state and state.IsCounted then state.Done else nil
+	local number = "Later"
+	if done and not done.RunStarted then
+		number = "First"
+	elseif done and not done.SecondRun then
+		number = "Second"
+	end
+
+	local run: TRun = {
+		Id = HttpService:GenerateGUID(false),
+		Start = start,
+		Place = `{start.MapName} {start.Difficulty}`,
+		Number = number,
+		Logged = { Started = true },
+		HasBought = false,
+	}
+	runs[player] = run
+	goldOf[player] = 0
+
+	if not start.IsLate then
+		local breakdown = fields(run.Place, start.ClassName, number)
+		send(player, "LogFunnelStepEvent", RUN_FUNNEL, run.Id, 1, "Started", breakdown)
+	end
+	for tier, weapon in start.Weapons do
+		logCustom(player, "WeaponTaken", weapon.Level, `Tier {tier}`, weapon.Name)
+	end
+	if number ~= "Later" then
+		AnalyticsEventsService.LogOnboarding(player, if number == "First" then "RunStarted" else "SecondRun")
+	end
+end
+
+-- The run is over for `player` at wave `reached` after `seconds`. Once a run: a player already out of it is passed over.
+function AnalyticsEventsService.EndRun(player: Player, result: TRunResult, reached: number, seconds: number)
+	local run = runs[player]
+	if not run then return end
+	runs[player] = nil
+
+	local band = bandOf(reached)
+	flush(player, band)
+	if run.Start.IsLate then
+		logCustom(player, "LateRunEnded", reached, result, run.Place, band)
+		return
+	end
+	logCustom(player, "RunEnded", reached, result, run.Place, band)
+	logCustom(player, "RunMinutes", math.floor(seconds / 60 + 0.5), result, run.Place, `Party of {run.Start.PartySize}`)
+	logCustom(player, "ClassRun", reached, run.Start.ClassName, result, run.Place)
+end
+
+-- A wave opened: what is told by a wave from now on is told by this one.
+function AnalyticsEventsService.SetWave(number: number)
+	wave = math.max(number, 1)
+end
+
+-- Everybody's Gold and Gems go out, told by the band of wave `number`.
+function AnalyticsEventsService.FlushRun(number: number)
+	for player in table.clone(moved) do
+		flush(player, bandOf(number), true)
+	end
+end
+
+-- The run's event that came last (its data Name), nil as a run starts: what its Gold and Gems are told by.
+function AnalyticsEventsService.SetEvent(name: string?)
+	eventName = name
+end
+
+function AnalyticsEventsService.LogEvent(player: Player, name: string, isCompleted: boolean, number: number)
+	logCustom(player, "EventEnded", 1, name, if isCompleted then "Completed" else "Missed", bandOf(number))
+end
+
+-- `cause` is what downed them: an enemy's Name, or the event's.
+function AnalyticsEventsService.LogDeath(player: Player, cause: string, className: string)
+	logCustom(player, "PlayerDeath", wave, cause, className, bandOf(wave))
+end
+
+-- A boss's fight is over for `player`, `seconds` after it came: "Beaten", "Wiped" or "Left".
+function AnalyticsEventsService.LogBoss(player: Player, name: string, outcome: string, seconds: number)
+	local run = runs[player]
+	logCustom(player, "BossFight", math.floor(seconds + 0.5), name, outcome, if run then run.Place else nil)
+end
+
+-- A card of the upgrade pod's, kept by hand or dealt to them as its time ran out.
+function AnalyticsEventsService.LogUpgradePicked(player: Player, card: string, rarity: string, isAuto: boolean)
+	AnalyticsEventsService.LogRunStep(player, "FirstPodPick")
+	logCustom(player, "UpgradePicked", 1, card, rarity, if isAuto then "Auto" else "Hand")
+end
+
+-- What `player` did with their pod at the rest after boss number `bosses`: "Extracted", "SentBack" or "LeftEmpty".
+function AnalyticsEventsService.LogRestChoice(player: Player, choice: string, bosses: number)
+	logCustom(player, "RestChoice", bosses, choice, if bosses >= 4 then "Boss 4+" else `Boss {bosses}`)
+end
+
+-- ============================== Anywhere ==============================
+
+function AnalyticsEventsService.LogMission(player: Player, board: string, name: string)
+	logCustom(player, "MissionDone", 1, board, name)
+end
+
+function AnalyticsEventsService.LogAchievement(player: Player, name: string)
+	logCustom(player, "AchievementDone", 1, name)
+end
+
+-- An offer the server put in front of `player` ("Shown"), one they asked the price of ("Asked") or paid for
+-- ("Bought"). The Robux are Roblox's to count.
+function AnalyticsEventsService.LogOffer(player: Player, offer: string, stage: "Shown" | "Asked" | "Bought")
+	if stage ~= "Bought" and isCapped(player, `{offer} {stage}`, Tune.MOST_ASKED) then return end
+	logCustom(player, "Offer", 1, offer, stage, where())
+end
+
+-- A press their client refused as they could not pay, for a thing of `kind` (ECannotAfford) with data Id `id`. The
+-- client's word, so each thing is told once a session and only so many of them.
+function AnalyticsEventsService.LogCannotAfford(player: Player, kind: number, id: number)
+	local unpaid = UNPAID[kind]
+	if not unpaid then return end
+	local things = unpaid.Things
+	local thing = if things then things[id] else nil
+	if things and not thing then return end
+
+	local item = if thing then thing.Name else unpaid.Name
+	if isCapped(player, `Unpaid {unpaid.Name} {item}`, 1) or isCapped(player, "Unpaid", Tune.MOST_UNPAID) then
+		return
+	end
+	logCustom(player, "CannotAfford", 1, unpaid.Name, item, where())
+end
+
+-- The black market's Queen let `player` go: how they came to her and whether they leave with a weapon.
+function AnalyticsEventsService.LogMarketVisit(player: Player, way: string, hasBought: boolean)
+	if isCapped(player, "MarketVisit", Tune.MOST_ASKED) then return end
+	logCustom(player, "MarketVisit", 1, way, if hasBought then "Bought" else "Nothing")
+end
+
+-- The console's `analytics`: prints every event in the server's output as it would go out. Returns whether it is on.
+function AnalyticsEventsService.TogglePrint(): boolean
+	isPrinting = not isPrinting
+	return isPrinting
+end
+
+AnalyticsEventsService.OnStart = function()
+	if IS_MATCH then return end
+	task.spawn(function()
+		while true do
+			task.wait(if IS_AFK then Tune.AFK_FLUSH_SECONDS else Tune.LOBBY_FLUSH_SECONDS)
+			for player in moved do
+				flush(player, where())
+			end
+		end
+	end)
+end
+
+AnalyticsEventsService.OnDataLoaded = function(player: Player)
+	local profile = DatabaseService.Get(player)
+	if not profile then return end
+	lastProfiles[player] = profile
+	onboarding[player] = readOnboarding(profile)
+
+	if IS_MATCH then
+		AnalyticsEventsService.LogOnboarding(player, "ArrivedInRun")
+	elseif not IS_AFK then
+		AnalyticsEventsService.LogOnboarding(player, "LobbyLoaded")
+		if onboarding[player].Done.RunStarted then AnalyticsEventsService.LogOnboarding(player, "BackInLobby") end
+	end
+end :: TPlayerEvents.OnDataLoaded
+
+AnalyticsEventsService.OnPlayerDisconnected = function(player: Player)
+	-- Read now: the console's service forgets who used a command on this same event.
+	if runCheats.HasUsedCommand(player) then silenced[player] = true end
+	saveOnboarding(player)
+	-- After the other hooks: they end the run they walk out of and write the last of what they gathered.
+	task.defer(function()
+		flush(player, where())
+		runs[player] = nil
+		onboarding[player] = nil
+		lastProfiles[player] = nil
+		goldOf[player] = nil
+		moved[player] = nil
+		asked[player] = nil
+		silenced[player] = nil
+	end)
+end :: TPlayerEvents.OnPlayerDisconnected
+
+DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProfile.TProfile)
+	local before = lastProfiles[player]
+	lastProfiles[player] = profile
+	local said = sources[profile]
+	sources[profile] = nil
+	if not before or before == profile then return end
+
+	local source = if said then said.Name else EEconomySources.Unknown
+	local item = if said then said.Item else nil
+	if source == EEconomySources.Event then item = eventName end
+	local gems = profile.Gems - before.Gems
+	add(player, "Gems", gems, source, item)
+
+	-- A potion is brewed from two types, which its name says: told whole, under one item (Roblox tells 100 apart).
+	local isBrew = source == EEconomySources.Brew
+	local function addShards(shard: string, change: number)
+		add(player, "Shards", change, source, if isBrew then nil else item, if isBrew then item else shard)
+	end
+
+	local hasMoved = gems ~= 0
+	local held: { [string]: number } = if profile.Mutation then profile.Mutation.Energy else {}
+	local heldBefore: { [string]: number } = if before.Mutation then before.Mutation.Energy else {}
+	for shard, amount in held do
+		local change = amount - (heldBefore[shard] or 0)
+		if change == 0 then continue end
+		hasMoved = true
+		addShards(shard, change)
+	end
+	for shard, amount in heldBefore do
+		if held[shard] then continue end
+		hasMoved = true
+		addShards(shard, -amount)
+	end
+	if hasMoved and not said and IS_STUDIO then
+		warn("[AnalyticsEventsService] Gems or shards moved by a write that names no source (SetSource)")
+	end
+end)
+
+-- Needs nothing checked but that the thing exists: it is a count and changes nothing.
+ClientNetworkAnalytics.CannotAfford.On(function(player: Player, kind: number, id: number)
+	AnalyticsEventsService.LogCannotAfford(player, kind, id)
+end)
+
+return Ignis.Register(AnalyticsEventsService)

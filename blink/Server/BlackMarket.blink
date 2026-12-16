@@ -39,3 +39,23 @@ event Stocked {
 	call: SingleAsync,
 	data: u8
 }
+
+-- To everybody: the market's Queen takes a player; their body stands anchored behind the mist from now until a Let, and
+-- their own client draws a copy of it in her legs. (the player, how they came: 0 walked into her mist, 1 called in from
+-- the weapons screen)
+event Grab {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8)
+}
+
+-- To everybody: she lets them go. (the player, how: 0 dropped at once with nothing to see, their body having been taken
+-- elsewhere, or to that player alone: she would not take them; 1 thrown out, 2 down a line with the last weapon they
+-- were Sold)
+event Let {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8)
+}

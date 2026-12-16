@@ -8,6 +8,7 @@ local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
@@ -127,7 +128,7 @@ local function edit(
 	changeEvent: ((entry: TProfile.TEventEntry?) -> TProfile.TEventEntry?)?,
 	changeRelic: ((entry: TProfile.TRelicEntry?) -> TProfile.TRelicEntry?)?
 ): number
-	local player = (Conch.get_command_context() :: any).executor.player :: Player?
+	local player = commandContext.Player()
 	local targets = named(target)
 	local enemies = targets.Enemies
 	local potions: { TData.TPotion } = if changePotion then targets.Potions else {}
@@ -207,7 +208,7 @@ local function registerIndex()
 					arguments = {
 						args.literal("kills"),
 						CommandTypes.enemyName("name", "The enemy."),
-						args.number("amount", "How many defeated."),
+						CommandTypes.amount("amount", "How many defeated."),
 					},
 				},
 			})
@@ -223,10 +224,10 @@ local function registerIndex()
 				end, function(entry)
 					return entry or { Found = 1, IsNew = true }
 				end)
-				Conch.log("normal", `Discovered {count}: open the index to see them revealed.`)
+				commandContext.Log("normal", `Discovered {count}: open the index to see them revealed.`)
 			elseif action == "forget" then
 				local count = edit(target or "all", none, none, none, none)
-				Conch.log("normal", `Forgot {count}.`)
+				commandContext.Log("normal", `Forgot {count}.`)
 			elseif action == "replay" then
 				local count = edit("all", function(entry)
 					return if entry then { Kills = entry.Kills, IsNew = true } else nil
@@ -237,16 +238,16 @@ local function registerIndex()
 				end, function(entry)
 					return if entry then { Found = entry.Found, IsNew = true } else nil
 				end)
-				Conch.log("normal", `Everything found is new again ({count} checked): open the index.`)
+				commandContext.Log("normal", `Everything found is new again ({count} checked): open the index.`)
 			elseif action == "kills" then
 				local kills = math.max(math.floor(amount or 0), 0)
 				local count = edit(target or "", function(entry)
 					return { Kills = kills, IsNew = if entry then entry.IsNew else true }
 				end)
 				if count == 0 then
-					Conch.log("error", `Unknown enemy: {target}`)
+					commandContext.Log("error", `Unknown enemy: {target}`)
 				else
-					Conch.log("normal", `{target} defeated: {kills}.`)
+					commandContext.Log("normal", `{target} defeated: {kills}.`)
 				end
 			end
 		end,

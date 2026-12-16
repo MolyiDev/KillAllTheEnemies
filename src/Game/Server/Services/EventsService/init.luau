@@ -18,6 +18,8 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local RoundService = require(script.Parent.RoundService)
 local UpgradesService = require(script.Parent.UpgradesService)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local Boulder = require(script.Kinds.Boulder)
@@ -122,13 +124,23 @@ local function sendInPlay(player: Player?)
 	ServerNetworkEvents.InPlay.FireAll(names)
 end
 
--- The kinds that may come on wave `round`: any whose first wave has come but one of the last event's group, into
--- reusableKinds. Returns how many.
-local function eligibleKinds(round: number): number
+-- Whether any of the events `kind` runs may come (Enabled, and not switched off live).
+local function isOn(kind: Types.TEventKind): boolean
+	for _, eventId in kind.Events do
+		local event = DataCore.Events.ById[eventId]
+		if event and event.Enabled and SwitchesCore.IsOn("Events", event.Name) then return true end
+	end
+
+	return false
+end
+
+-- The kinds that may come on wave `round`: any whose first wave has come but one of the last event's group
+-- (`isAnyGroup`: that one too), into reusableKinds. Returns how many.
+local function eligibleKinds(round: number, isAnyGroup: boolean?): number
 	table.clear(reusableKinds)
 	local count = 0
 	for _, kind in KINDS do
-		if kind.Group == lastGroup or round < kind.FirstRound then continue end
+		if (kind.Group == lastGroup and not isAnyGroup) or round < kind.FirstRound or not isOn(kind) then continue end
 		count += 1
 		reusableKinds[count] = kind
 	end
@@ -225,12 +237,13 @@ function EventsService.SendState(player: Player)
 end
 
 -- The next event: the kind drawn ahead when it may come now, or else any whose first wave has come but one of the
--- last one's group (the first kind again when nothing else may come yet: the console brought one early). None while
--- the pod is out or due, or in the quiet after the last event or pod (`now`): it is tried again.
+-- last one's group (the first kind again when nothing else may come yet: the console brought one early; with that one
+-- switched off, whatever is left on). None while the pod is out or due, or in the quiet after the last event or pod
+-- (`now`): it is tried again. True, done with, when every event is switched off.
 local function startNext(round: number, now: number): boolean
 	if UpgradesService.IsPodDue() or now < quietUntil or now < eventAfter then return false end
 	local coming = upcoming
-	if coming and coming.Group ~= lastGroup and round >= coming.FirstRound then
+	if coming and coming.Group ~= lastGroup and round >= coming.FirstRound and isOn(coming) then
 		if start(coming) then return true end
 		-- Refused (nobody standing, no room): drawn afresh from the next frame on, as one not drawn ahead is.
 		upcoming = nil
@@ -238,9 +251,12 @@ local function startNext(round: number, now: number): boolean
 	end
 
 	local count = eligibleKinds(round)
-	if count == 0 then
+	if count == 0 and isOn(KINDS[1]) then
 		count = 1
 		reusableKinds[1] = KINDS[1]
+	elseif count == 0 then
+		count = eligibleKinds(round, true)
+		if count == 0 then return true end
 	end
 
 	local isStarted = start(reusableKinds[random:NextInteger(1, count)])
@@ -262,6 +278,17 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 	if runningKind() or pendingAt or round < nextRound or RoundCore.IsBossRound(round) then return end
 	pendingAt = TimeCore.GameClock + random:NextNumber(Tune.DELAY_MIN, Tune.DELAY_MAX)
 	nextRound = round + random:NextInteger(Tune.GAP_MIN, Tune.GAP_MAX)
+end)
+
+-- An event switched off never comes, and one running ends now (what it paid is kept, as the console's `event clear`):
+-- the boss, the pod and the waves wait for an event, so a broken one left to run would hold the run for good.
+SwitchesCore.Observe(function()
+	if RoundService.State == RoundService.ERoundState.Idle then return end
+	local running = runningKind()
+	local eventId = if running then running.Running() else nil
+	local event = if eventId then DataCore.Events.ById[eventId] else nil
+	if running and event and not SwitchesCore.IsOn("Events", event.Name) then running.Sink() end
+	if upcoming and not isOn(upcoming) then drawUpcoming(math.max(nextRound, RoundService.Round)) end
 end)
 
 RunService.Heartbeat:Connect(function(dt: number)

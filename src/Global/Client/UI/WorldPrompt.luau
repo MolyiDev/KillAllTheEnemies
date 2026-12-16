@@ -839,6 +839,8 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 		InputBegan = function(input: InputObject)
 			local kind = input.UserInputType
 			if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then return end
+			-- Not a finger sliding in (the camera's, the thumbstick's), which fires InputBegan too.
+			if input.UserInputState ~= Enum.UserInputState.Begin then return end
 			spec.Hold(true)
 			local watch: RBXScriptConnection
 			watch = input:GetPropertyChangedSignal("UserInputState"):Connect(function()

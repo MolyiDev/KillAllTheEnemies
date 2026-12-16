@@ -20,8 +20,8 @@ export type TField = {
 	Caster: (player: Player) -> (jecs.Entity<any>?, BasePart?, number?),
 	-- The root of a character while it stands where abilities play, or nil: what is out of a caster gone goes too.
 	Root: (characterEntity: jecs.Entity<any>) -> BasePart?,
-	-- Takes `gold` of `player`'s run Gold, or says no when it is short.
-	Pay: (player: Player, gold: number) -> boolean,
+	-- Takes `gold` of `player`'s run Gold for the ability `name`, or says no when it is short.
+	Pay: (player: Player, gold: number, name: string) -> boolean,
 	-- What `player`'s run cards and equipment add up to for one passive.
 	Stat: (player: Player, name: TData.TPassive) -> number,
 	-- A cast counted toward the player's quests.

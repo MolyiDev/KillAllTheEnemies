@@ -1,8 +1,8 @@
--- Spawns a player as their avatar on the body equipment is cut to (fitBodyAsync), R6 as the place's avatar type says.
+-- Spawns a player as their own avatar (fitBody), R6 as the place's avatar type says.
 -- Yields on the web.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local fitBodyAsync = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBodyAsync)
+local fitBody = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBody)
 
 return function(player: Player)
 	-- Loading from the description dresses the body before it appears; a plain load shows the default body first and
@@ -11,7 +11,7 @@ return function(player: Player)
 	if player.UserId > 0 then
 		fetched, description = pcall(Players.GetHumanoidDescriptionFromUserIdAsync, Players, player.UserId)
 	end
-	if fetched then fitBodyAsync(description) end
+	if fetched then fitBody(description) end
 	if not player.Parent then return end
 
 	if fetched then

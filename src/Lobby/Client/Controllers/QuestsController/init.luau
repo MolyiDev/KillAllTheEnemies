@@ -6,6 +6,9 @@
 -- HeldXp), from the moment the lobby learns of them, so the counter climbs only as they land. Once a board's replay has
 -- played the server is told it was seen (Quests.Seen). While it is up the world behind is blurred and heard under
 -- water.
+--
+-- Its third tab is the achievements', which AchievementsController owns whole: this tells it when it is on show and
+-- counts what it holds back with the missions' own, so the lobby asks one controller.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -25,6 +28,7 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local AchievementsController = require(script.Parent.AchievementsController)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
@@ -113,10 +117,10 @@ function QuestsController.IsOpen(): boolean
 	return state.IsOpen()
 end
 
--- How many missions on both boards were finished and not shown yet: the MISSIONS card wears the count. Reads a vide
--- source.
+-- How many missions on both boards, and achievements, were finished and not shown yet: the MISSIONS card wears the
+-- count. Reads a vide source.
 function QuestsController.UnseenCount(): number
-	local count = 0
+	local count = AchievementsController.UnseenCount()
 	for _, view in state.Boards() do
 		count += Parts.UnseenCount(view)
 	end
@@ -124,29 +128,32 @@ function QuestsController.UnseenCount(): number
 	return count
 end
 
--- The Gems missions paid that are still to fly to the HUD's counter: it shows that many fewer. Reads a vide source.
+-- The Gems the screen's missions and achievements paid that are still to fly to the HUD's counter: it shows that many
+-- fewer. Reads a vide source.
 function QuestsController.HeldGems(): number
-	return heldGems()
+	return heldGems() + AchievementsController.HeldGems()
 end
 
--- The XP missions paid that are still to fly to the level plate. Reads a vide source.
+-- The XP they paid that is still to fly to the level plate. Reads a vide source.
 function QuestsController.HeldXp(): number
-	return heldXp()
+	return heldXp() + AchievementsController.HeldXp()
 end
 
--- Whether a mission's Gems are landing in the counter now. Reads a vide source.
+-- Whether their Gems are landing in the counter now. Reads a vide source.
 function QuestsController.IsLandingGems(): boolean
-	return isLanding()
+	return isLanding() or AchievementsController.IsLandingGems()
 end
 
 -- Where the Gems fly to: the glyph on the HUD's Gems counter.
 function QuestsController.SetGemsTarget(glyph: GuiObject)
 	gemsTarget = glyph
+	AchievementsController.SetGemsTarget(glyph)
 end
 
 -- Where the XP flies to: the level plate's bar.
 function QuestsController.SetXpTarget(bar: GuiObject)
 	xpTarget = bar
+	AchievementsController.SetXpTarget(bar)
 end
 
 local function secondsLeftOf(board: number): number
@@ -339,7 +346,8 @@ local function tickFills(now: number)
 	end
 end
 
--- The board a look opens on: the one on show, unless only the other has news.
+-- The tab a look opens on: the one on show, unless only another has news; the missions' before the achievements', whose
+-- moments are the bigger.
 local function boardToShow(): number
 	local board = state.Board()
 	local views = state.Boards()
@@ -348,7 +356,7 @@ local function boardToShow(): number
 		if Parts.UnseenCount(view) > 0 then return index end
 	end
 
-	return board
+	return if AchievementsController.UnseenCount() > 0 then Parts.ACHIEVEMENTS else board
 end
 
 function QuestsController.Open()
@@ -361,6 +369,8 @@ function QuestsController.Open()
 		state.Replays({})
 		state.Board(boardToShow())
 		state.SecondsLeft(secondsLeftOf(state.Board()))
+		AchievementsController.SetOpen(true, now)
+		AchievementsController.SetShown(state.Board() == Parts.ACHIEVEMENTS, now)
 		startReplay(state.Board(), now)
 	end)
 	table.clear(shownCounts)
@@ -375,6 +385,8 @@ function QuestsController.Close()
 	vide.batch(function()
 		state.IsOpen(false)
 		state.ToggledAt(now)
+		AchievementsController.SetOpen(false, now)
+		AchievementsController.SetShown(false, now)
 	end)
 	-- What was still to play is let through and told seen: a look cut short is still a look.
 	playJobs(now)
@@ -392,6 +404,7 @@ local actions: Types.TQuestsActions = {
 			state.Board(board)
 			state.BoardAt(now)
 			state.SecondsLeft(secondsLeftOf(board))
+			AchievementsController.SetShown(board == Parts.ACHIEVEMENTS, now)
 			startReplay(board, now)
 		end)
 		table.clear(shownCounts)
@@ -410,10 +423,10 @@ local actions: Types.TQuestsActions = {
 	end,
 }
 
--- The board `step` on from the one up, round past the end (the pad's shoulders): DAILY and WEEKLY.
+-- The tab `step` on from the one up, round past the end (the pad's shoulders).
 function QuestsController.TurnTab(step: number)
 	if not state.IsOpen() then return end
-	actions.PickBoard((state.Board() - 1 + step) % #QuestsCore.BOARDS + 1)
+	actions.PickBoard((state.Board() - 1 + step) % Parts.ACHIEVEMENTS + 1)
 end
 
 -- Holds back from the HUD the Gems and XP of every mission paid and not shown yet, as the State tells of it.
@@ -474,7 +487,11 @@ QuestsController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = QuestsController.IsOpen,
 		Close = QuestsController.Close,
-		First = GamepadController.FirstIn("Quests", { "Quest1", "Exit" }),
+		First = GamepadController.FirstIn("Quests", { "Quest1", "Achievement1", "Exit" }),
+		-- The cards under the selection go with their tab: it lands on the new one's first.
+		Refocus = function(): number
+			return state.Board()
+		end,
 		Prev = function()
 			QuestsController.TurnTab(-1)
 		end,
@@ -483,13 +500,16 @@ QuestsController.OnStart = function()
 		end,
 		Root = GamepadController.RootOf("Quests"),
 		Gui = "Quests",
-		Tabs = { First = "Tab1", Last = "Tab2" },
+		Tabs = { First = "Tab1", Last = "Tab3" },
 	})
 	local isPayingOut = source(false)
 	vide.mount(function()
 		-- Drawn only while it is up, still leaving, or its prizes are still in the air: shut, it costs nothing.
 		local isDrawn = vide.derive(function(): boolean
-			return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS or isPayingOut()
+			return state.IsOpen()
+				or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS
+				or isPayingOut()
+				or AchievementsController.IsPayingOut()
 		end)
 		local layers = table.create(2 * QuestsCore.BOARD_SIZE)
 		for slot = 1, QuestsCore.BOARD_SIZE do
@@ -529,9 +549,10 @@ QuestsController.OnStart = function()
 				Size = UDim2.fromOffset(Tune.DESIGN.X, Tune.DESIGN.Y),
 				BackgroundTransparency = 1,
 				create("UIScale")({ Scale = state.Scale }),
-				Screen.Build(state, actions),
+				Screen.Build(state, actions, AchievementsController),
 			}),
 			layers,
+			AchievementsController.BuildPayouts(state.Scale),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 

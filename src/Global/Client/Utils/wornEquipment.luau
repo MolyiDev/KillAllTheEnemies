@@ -1,9 +1,10 @@
 -- The pieces each player wears, for what a client works out the way the server does: the local player's as the server
 -- last sent them (Equipment.Sync, written by whoever hears it in the place: a match's EquipmentDropController), and
 -- everybody's, drawn or not, as Equipment.Worn tells them (EquipmentWearController). A match's relics add to the same
--- passives (SetRelics: RelicsController), so a reader of StatOf (walk speed, fire rate, haste) gets both. A weapon's
--- record is shaped by its holder's (PassivesCore.Shape) from what they wear, their relics and what an ultimate adds to
--- their passives meanwhile (SetBoosts: Frenzy's Area), as the server shapes it, so what is drawn is what is dealt.
+-- passives (SetRelics: RelicsController), and so does its console (SetConsole: `passive`), so a reader of StatOf (walk
+-- speed, fire rate, haste) gets them all. A weapon's record is shaped by its holder's (PassivesCore.Shape) from what
+-- they wear, their relics, the console's and what an ultimate adds to their passives meanwhile (SetBoosts: Frenzy's
+-- Area), as the server shapes it, so what is drawn is what is dealt.
 -- It holds state, so every side requires the running copy (Players.LocalPlayer.PlayerScripts.GlobalClient), never the
 -- StarterPlayer template: those are two modules.
 local Players = game:GetService("Players")
@@ -24,6 +25,8 @@ local wornBy: { [Player]: { TData.TEquipment } } = {}
 local boosts: { [Player]: { [TData.TPassive]: number } } = {}
 -- What each player's relics add to their passives, by name (RelicsCore.Sum of their copies).
 local relics: { [Player]: { [TData.TPassive]: number } } = {}
+-- What the console added to each player's passives, by name.
+local console: { [Player]: { [TData.TPassive]: number } } = {}
 -- Each player's weapons with their passives laid on, by the plain record: forgotten when what they wear or what
 -- boosts them changes.
 local shaped: { [Player]: { [TData.TGun]: TData.TGun } } = {}
@@ -44,6 +47,7 @@ function wornEquipment.Forget(player: Player)
 	wornBy[player] = nil
 	boosts[player] = nil
 	relics[player] = nil
+	console[player] = nil
 	shaped[player] = nil
 end
 
@@ -51,6 +55,14 @@ end
 -- shot.
 function wornEquipment.SetRelics(player: Player, added: { [TData.TPassive]: number }?)
 	relics[player] = added
+	shaped[player] = nil
+end
+
+-- The console's `value` more of `name` for `player` (0 takes it off). Their weapons are shaped again from the next shot.
+function wornEquipment.SetConsole(player: Player, name: TData.TPassive, value: number)
+	local own = console[player] or {}
+	own[name] = if value == 0 then nil else value
+	console[player] = own
 	shaped[player] = nil
 end
 
@@ -67,16 +79,16 @@ local function piecesOf(player: Player): { TData.TEquipment }
 	return wornBy[player] or NONE
 end
 
--- What a player's relics add to `stat`.
-local function relicStat(player: Player, stat: TData.TPassive): number
-	local own = relics[player]
-	return if own then own[stat] or 0 else 0
+-- What a player's relics and the console add to `stat`.
+local function addedStat(player: Player, stat: TData.TPassive): number
+	local held, set = relics[player], console[player]
+	return (if held then held[stat] or 0 else 0) + (if set then set[stat] or 0 else 0)
 end
 
--- What the local player's worn pieces add to `stat`, a whole set's own with them (EquipmentCore.StatOfPieces), and
--- their relics.
+-- What the local player's worn pieces add to `stat`, a whole set's own with them (EquipmentCore.StatOfPieces), their
+-- relics and the console.
 function wornEquipment.StatOf(stat: TData.TEquipmentStat): number
-	return EquipmentCore.StatOfPieces(piecesOf(LocalPlayer), stat) + relicStat(LocalPlayer, stat)
+	return EquipmentCore.StatOfPieces(piecesOf(LocalPlayer), stat) + addedStat(LocalPlayer, stat)
 end
 
 -- What `player` wears, drawn or not.
@@ -84,13 +96,13 @@ function wornEquipment.PiecesOf(player: Player): { TData.TEquipment }
 	return piecesOf(player)
 end
 
--- What `player`'s worn pieces add to `stat`, a whole set's own with them, and their relics.
+-- What `player`'s worn pieces add to `stat`, a whole set's own with them, their relics and the console.
 function wornEquipment.StatOfPlayer(player: Player, stat: TData.TEquipmentStat): number
-	return EquipmentCore.StatOfPieces(piecesOf(player), stat) + relicStat(player, stat)
+	return EquipmentCore.StatOfPieces(piecesOf(player), stat) + addedStat(player, stat)
 end
 
--- `gun` as `player` holds it: their worn pieces' passives and marks, their relics, and an ultimate's boosts, laid on
--- (PassivesCore.Shape). Nobody's holder is the plain record.
+-- `gun` as `player` holds it: their worn pieces' passives and marks, their relics, the console's and an
+-- ultimate's boosts, laid on (PassivesCore.Shape). Nobody's holder is the plain record.
 function wornEquipment.Shape(gun: TData.TGun, player: Player?): TData.TGun
 	if not player then return gun end
 	local own = shaped[player]
@@ -99,10 +111,9 @@ function wornEquipment.Shape(gun: TData.TGun, player: Player?): TData.TGun
 
 	local pieces = piecesOf(player)
 	local added = boosts[player]
-	local held = relics[player]
 	local result = PassivesCore.Shape(gun, function(name)
 		return EquipmentCore.StatOfPieces(pieces, name)
-			+ (if held then held[name] or 0 else 0)
+			+ addedStat(player, name)
 			+ (if added then added[name] or 0 else 0)
 	end, EquipmentCore.MarksOfPieces(pieces))
 	if not own then

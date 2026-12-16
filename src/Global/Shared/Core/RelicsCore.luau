@@ -3,6 +3,7 @@
 -- way), a relic rolled by rarity, and its line.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(script.Parent.DataCore)
+local SwitchesCore = require(script.Parent.SwitchesCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -105,8 +106,42 @@ function RelicsCore.Describe(relic: TRelic, copies: number): string
 	return text
 end
 
--- A relic rolled on `odds` from what players can get (DataCore's All): a rarity by weight, then any relic of it; a
--- rarity with none falls to the next one down that has some. Nil with no relic at all.
+-- Whether a relic may be given now: one of DataCore's All and not switched off (SwitchesCore).
+local function isGiven(relic: TRelic): boolean
+	return SwitchesCore.IsOn("Relics", relic.Name)
+end
+
+-- Whether any relic may be given now: with every one switched off, a chest has nothing to sell.
+function RelicsCore.HasAny(): boolean
+	for _, relic in DataCore.Relics.All do
+		if isGiven(relic) then return true end
+	end
+	return false
+end
+
+-- Any relic of `rarity` that may be given, nil with none.
+local function anyOf(rarity: number, random: Random): TRelic?
+	local all = DataCore.Relics.All
+	local count = 0
+	for _, relic in all do
+		if relic.Rarity == rarity and isGiven(relic) then
+			count += 1
+		end
+	end
+	if count == 0 then return nil end
+
+	local index = random:NextInteger(1, count)
+	for _, relic in all do
+		if relic.Rarity ~= rarity or not isGiven(relic) then continue end
+		index -= 1
+		if index == 0 then return relic end
+	end
+
+	return nil
+end
+
+-- A relic rolled on `odds` from what players can get (isGiven): a rarity by weight, then any relic of it; a rarity with
+-- none falls to the next one down that has some, or with none under it the next one up. Nil with no relic at all.
 function RelicsCore.Roll(odds: TOdds, random: Random): TRelic?
 	local total = 0
 	for _, entry in odds do
@@ -124,21 +159,13 @@ function RelicsCore.Roll(odds: TOdds, random: Random): TRelic?
 		end
 	end
 
-	local all = DataCore.Relics.All
 	for wanted = rarity, ERarities.Common, -1 do
-		local count = 0
-		for _, relic in all do
-			if relic.Rarity == wanted then
-				count += 1
-			end
-		end
-		if count == 0 then continue end
-		local index = random:NextInteger(1, count)
-		for _, relic in all do
-			if relic.Rarity ~= wanted then continue end
-			index -= 1
-			if index == 0 then return relic end
-		end
+		local relic = anyOf(wanted, random)
+		if relic then return relic end
+	end
+	for wanted = rarity + 1, ERarities.Mythic do
+		local relic = anyOf(wanted, random)
+		if relic then return relic end
 	end
 
 	return nil

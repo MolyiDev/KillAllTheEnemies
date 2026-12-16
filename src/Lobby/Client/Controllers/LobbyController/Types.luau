@@ -136,6 +136,8 @@ export type TLobbyState = {
 	PartyRefusedAt: Source<number>,
 	-- When the light last crossed CREATE (every few seconds while the screen is up).
 	PartyCallAt: Source<number>,
+	-- The class picked (Classes.Equipped), which is not the one worn while it is switched off live (EquippedClass).
+	PickedClass: Source<number>,
 	ToastText: Source<string>,
 	IsToastShown: Source<boolean>,
 	-- The invite list over the queue: whether it is up and when it last opened or shut; every other player in this

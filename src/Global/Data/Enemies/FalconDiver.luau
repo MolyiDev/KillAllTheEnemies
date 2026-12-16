@@ -17,7 +17,7 @@ local data: TData.TEnemy = {
 	IndexIcon = EIcons.EnemyFalconDiver,
 	IndexSilhouette = EIcons.EnemyFalconDiverSilhouette,
 	AnimationSet = "MummyFalcon",
-	Sounds = { Group = "Enemies.Zombie", Attack = "Attack", Death = "Death" },
+	Sounds = { Group = "Enemies.FalconDiver", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
 		Skin = Color3.fromRGB(80, 90, 118),
 		Top = Color3.fromRGB(186, 122, 30),
@@ -41,6 +41,7 @@ local data: TData.TEnemy = {
 			Radius = 5,
 			AtTarget = true,
 			AnimationName = "Dive",
+			BlowSound = "FalconSlam",
 			ClipImpact = 1.2,
 			-- It rears up for this share of the wind-up, then dives for the rest.
 			LeaveShare = 0.55,

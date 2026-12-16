@@ -6,14 +6,21 @@
 --
 -- Saved by Name (the worn one, the seen ones): changing a Name renames it in every save. Id is the wire's, never
 -- reused.
+--
+-- The achievements (AchievementsCore) are met by the same goals: a goal is counted here, once, for both.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
--- What a goal counts. Of names the boss (Boss), the class (ClassMax) or the shop offer (Bundle).
+-- What a goal counts. Of names the boss (Boss), the class (ClassMax), the shop offer (Bundle) or the feat (Feat:
+-- TProfile.Feats, what a run did that nothing else keeps). Events counts every event completed, EventKinds the
+-- different ones; Guns the weapons got (never the free starters), GunLevel the most levels bought for one; AnyClassMax the
+-- ability levels of the class that has the most; Set the pieces held of the boss's set nearest whole.
 export type TGoalKind =
 	"Level"
 	| "Kills"
@@ -29,13 +36,24 @@ export type TGoalKind =
 	| "Friends"
 	| "Equipment"
 	| "Bundle"
+	| "EventKinds"
+	| "Guns"
+	| "GunLevel"
+	| "Classes"
+	| "AnyClassMax"
+	| "Set"
+	| "Market"
+	| "Feat"
 
 export type TGoal = {
 	Kind: TGoalKind,
-	-- Nil for Index, Relics, ClassMax and Bundle, whose target is worked out (TitlesCore.TargetOf).
+	-- Nil for a kind whose target is worked out (TitlesCore.TargetOf).
 	Target: number?,
 	Of: string?,
 }
+
+-- Anything with a goal: a title, an achievement.
+export type TWithGoal = { Goal: TGoal }
 
 -- How the words are drawn (GlobalClient/UI/TitleText). Colors: one is a flat colour, more a ramp left to right.
 -- Flow: seconds the ramp takes to travel once across the word (nil: it stands). Shine: a light runs through the
@@ -415,6 +433,11 @@ for _, class in DataCore.Classes.Every do
 	classesByName[class.Name] = class
 end
 
+-- The ability levels past the first a class can be given in all.
+local function levelsOf(class: TData.TClass): number
+	return (#class.Abilities + 1) * (AbilitiesCore.MAX_LEVEL - 1)
+end
+
 local function commas(value: number): string
 	local text = tostring(math.floor(value))
 	while true do
@@ -434,16 +457,20 @@ function TitlesCore.OfBundle(offerName: string): TTitle?
 end
 
 -- What a goal's count must reach.
-function TitlesCore.TargetOf(entry: TTitle): number
+function TitlesCore.TargetOf(entry: TWithGoal): number
 	local goal = entry.Goal
 	if goal.Target then return goal.Target end
 	if goal.Kind == "Index" then return #INDEXED end
 	if goal.Kind == "Relics" then return #DataCore.Relics.All end
 	if goal.Kind == "ClassMax" then
 		local class = classesByName[goal.Of or ""]
-		if not class then return 1 end
-		return (#class.Abilities + 1) * (AbilitiesCore.MAX_LEVEL - 1)
+		return if class then levelsOf(class) else 1
 	end
+	if goal.Kind == "AnyClassMax" then return levelsOf(DataCore.Classes.All[1]) end
+	if goal.Kind == "EventKinds" then return #DataCore.Events.All end
+	if goal.Kind == "GunLevel" then return LoadoutCore.MAX_LEVEL - 1 end
+	if goal.Kind == "Classes" then return #DataCore.Classes.All end
+	if goal.Kind == "Set" then return #EquipmentCore.SET_SLOTS end
 
 	return 1
 end
@@ -511,7 +538,7 @@ function TitlesCore.BestWave(profile: TProfile.TProfile): number
 end
 
 -- How far `profile` has got toward `entry`'s goal, held to its target (a bundle's: 1 once bought).
-function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TTitle): number
+function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): number
 	local goal = entry.Goal
 	local kind = goal.Kind
 	local value = 0
@@ -568,6 +595,57 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TTitle): numbe
 		value = if profile.Equipment then count(profile.Equipment.Owned) else 0
 	elseif kind == "Bundle" then
 		value = if profile.Entitlements[goal.Of or ""] then 1 else 0
+	elseif kind == "EventKinds" then
+		local events = profile.Events
+		if events then
+			for _, event in DataCore.Events.All do
+				local met = events[event.Name]
+				if met and (met.Completed or 0) > 0 then
+					value += 1
+				end
+			end
+		end
+	elseif kind == "Guns" then
+		for name in profile.Loadout.Owned do
+			local gun = LoadoutCore.ByName[name]
+			if gun and gun.Price > 0 then
+				value += 1
+			end
+		end
+	elseif kind == "GunLevel" then
+		for _, level in profile.Loadout.Owned do
+			value = math.max(value, level - 1)
+		end
+	elseif kind == "Classes" then
+		for _, class in DataCore.Classes.All do
+			if table.find(profile.OwnedClasses, class.Id) then
+				value += 1
+			end
+		end
+	elseif kind == "AnyClassMax" then
+		for _, class in DataCore.Classes.All do
+			local levels = 0
+			for _, level in AbilitiesCore.SlotLevels(profile.AbilityLevels, class) do
+				levels += level - 1
+			end
+			value = math.max(value, levels)
+		end
+	elseif kind == "Set" then
+		local owned = if profile.Equipment then profile.Equipment.Owned else nil
+		if owned then
+			local bySet = {}
+			for _, piece in EquipmentCore.All do
+				if piece.Set and owned[piece.Name] then
+					bySet[piece.Set] = (bySet[piece.Set] or 0) + 1
+					value = math.max(value, bySet[piece.Set])
+				end
+			end
+		end
+	elseif kind == "Market" then
+		value = if profile.HasMetQueen then 1 else 0
+	elseif kind == "Feat" then
+		local feats = profile.Feats
+		value = if feats then feats[goal.Of or ""] or 0 else 0
 	end
 
 	return math.clamp(value, 0, TitlesCore.TargetOf(entry))

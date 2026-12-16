@@ -12,6 +12,8 @@ export type TState = {
 	Stock: ({ TData.TGun }?) -> { TData.TGun },
 	-- When the cards were last dealt again (a restock), on UI time.
 	DealtAt: (number?) -> number,
+	-- When the cards on show began to leave for a new six (a restock), on UI time; the new are dealt at DealtAt.
+	LeftAt: (number?) -> number,
 	-- Each gun held, by data Id (WeaponsController), and the shards held by EShardsIds (MutationController).
 	Levels: () -> { [number]: number },
 	Energy: () -> { [number]: number },
@@ -35,7 +37,7 @@ export type TState = {
 	CanRestock: (boolean?) -> boolean,
 	IsOwnStock: (boolean?) -> boolean,
 	-- The page on show (1 STOCK, 2 ALL) and when it was last picked. Away from her cave (asked for by a weapon's slab)
-	-- the screen is the ALL page alone: the cocoons are only sold standing before them.
+	-- the screen is the ALL page alone: the cocoons are only sold in her legs.
 	Tab: (number?) -> number,
 	TabAt: (number?) -> number,
 	IsAway: (boolean?) -> boolean,

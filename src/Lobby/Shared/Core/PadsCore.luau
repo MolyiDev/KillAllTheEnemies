@@ -64,6 +64,8 @@ PadsCore.COUNTDOWN_SECONDS = 15
 PadsCore.FULL_COUNTDOWN_SECONDS = 3
 -- How tall the zone above a pad's top face is.
 PadsCore.ZONE_HEIGHT = 8
+-- A body is on a pad once its feet reach the edge: its root is this far (studs) outside the zone then.
+PadsCore.STEP_REACH = 1
 
 -- Behind each pad stands its drop bay: a pod a place, side by side, each standing on the hatch it falls through as the
 -- party leaves. The bays are built into the place (Workspace.Lobby.DropBays, tools/lobby/drop_bays.py, which cuts the

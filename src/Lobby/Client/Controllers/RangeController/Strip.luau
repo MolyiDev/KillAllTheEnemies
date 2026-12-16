@@ -33,7 +33,7 @@ local Layout = table.freeze({
 	SLOT = 124,
 	-- The slot in hand, grown and under the hand (Operate), with its white frame, reaches 14 px out: 22 leaves it air.
 	GAP = 22,
-	-- Over the lobby HUD's WEAPONS / PLAY / CLASSES row, which stays up in the range: PLAY reaches 142 up
+	-- Over the lobby HUD's WEAPONS / PLAY / CHARACTER row, which stays up in the range: PLAY reaches 142 up
 	-- (LobbyController/Hud: SLAB_BOTTOM 22, SLAB_SIZE.Y 101 and brackets 7 at its 1.12), and the slot in hand grows
 	-- below its own.
 	BOTTOM = 168,

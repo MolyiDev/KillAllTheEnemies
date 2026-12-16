@@ -231,6 +231,9 @@ export type TProfile = {
 	-- rather than its seed so a weapon bought from it rolls nothing again. Nil for none, so adding it needed no store
 	-- wipe.
 	BlackMarket: { Window: number, Stock: { string } }?,
+	-- Whether the market's Queen has met this player: kept for her voice's first line, which greets only the first visit
+	-- (PlanBlackMarket.md section 12; not made yet). Nil until the first, so adding it needed no store wipe.
+	HasMetQueen: boolean?,
 	-- The codes redeemed (CodesCore.Normalize'd), each true. Nil until the first, so adding it needed no store wipe.
 	RedeemedCodes: { [string]: boolean }?,
 	-- Who invited this player (InvitesService), by user id, written on their first load: 0 when nobody did or the
@@ -251,7 +254,18 @@ export type TProfile = {
 	-- The free rewards' steps claimed (FreeRewardsCore.STEPS' Keys, and Grand for the prize after them all), each true.
 	-- Nil until the first, so adding it needed no store wipe.
 	FreeRewards: { [string]: boolean }?,
+	-- The achievements finished and paid (AchievementsCore), by Name: the os.time() of it, or 0 for one the console gave
+	-- (it has no badge). How far an unfinished one has got is worked out from the rest of the profile, never kept.
 	Achievements: { [string]: number },
+	-- How far each had got the last time its player looked at the ACHIEVEMENTS tab, by Name: the tab replays what
+	-- happened since. Nil until the first look, so adding it needed no store wipe.
+	AchievementsSeen: { [string]: number }?,
+	-- What a run did that nothing else here keeps (EFeats), by feat name: a sum or a best, counted by the Game place's
+	-- FeatsService, never in a run with console commands in it. Nil until the first, so adding it needed no store wipe.
+	Feats: { [string]: number }?,
+	-- What console commands added to the counts above and below, by count (AchievementsCore.CountsOf): taken off before
+	-- an achievement is judged, so no command ever finishes one. Nil for whoever never used one.
+	Cheated: { [string]: number }?,
 	Records: { [string]: TRecord },
 	-- How many times this player was in the run as a boss fell, by map Name: what opens the map after it (MapsCore).
 	-- Nil until the first, so adding it needed no store wipe.
@@ -276,6 +290,9 @@ export type TProfile = {
 	Tutorial: {
 		Step: number,
 	},
+	-- The steps of the first sessions' funnel this player has done (AnalyticsEventsService), each true, and which version
+	-- of the steps they began it under. Nil until the first, so adding it needed no store wipe.
+	Onboarding: { Version: number, Done: { [string]: boolean } }?,
 	Settings: {
 		IsAutoSkip: boolean,
 		CameraMode: number,

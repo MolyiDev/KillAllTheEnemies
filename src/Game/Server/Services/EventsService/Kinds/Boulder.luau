@@ -1,14 +1,14 @@
 -- The Boulder Run (PlanEvents.md section 6, item 20): a living boulder heaves out of the floor some way off the party
--- and hunts one player at a time along their flowfield (NavService), so it goes round walls, never through: slower than
--- a player at first, it builds speed until it outruns one and keeps it through its turns, but turns wider the faster
--- it goes (BoulderRunCore): a player escapes it by stepping aside late, and above all by making it strike a wall (head
--- on and fast it slams, flattening the monsters round where it struck, and is stunned a while, then enraged a while
--- more, when no wall stuns it). Every monster it rolls over is flattened, paying the player it chases, and grows it a step
--- (to a cap); a player it runs over is thrown and loses a big bite of health, never the last of it. It changes target
--- every few seconds, when its target gets well ahead, falls or was just run over. When its time is up it cracks and
--- bursts into Gold and Gems for everybody, more the bigger it grew. One event at a time: EventsService (init) schedules
--- it and steps it, and it never runs with a boss (a boss due waits for it). It adds no body: nothing of it counts
--- against the cap.
+-- and hunts one player at a time along their flowfield (NavService), so it goes round walls, never through: slower
+-- than a player at first, it builds speed until it outruns one and keeps it through its turns, but turns wider the
+-- faster it goes (BoulderRunCore): a player escapes it by stepping aside late, and above all by making it strike a
+-- wall (head on and fast it slams, flattening the monsters round where it struck, and is stunned a while, then enraged
+-- a while more, when no wall stuns it). Every monster it or the smoke it gathers with speed touches is flattened,
+-- paying the player it chases, and grows it a step (to a cap); a player it runs over is thrown and loses a big bite of
+-- health, never the last of it. It changes target every few seconds, when its target gets well ahead, falls or was
+-- just run over. When its time is up it cracks and bursts into Gold and Gems for everybody, more the bigger it grew.
+-- One event at a time: EventsService (init) schedules it and steps it, and it never runs with a boss (a boss due waits
+-- for it). It adds no body: nothing of it counts against the cap.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -16,6 +16,7 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local CharacterService = require(script.Parent.Parent.Parent.CharacterService)
 local EconomyService = require(script.Parent.Parent.Parent.EconomyService)
 local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
+local FeatsService = require(script.Parent.Parent.Parent.FeatsService)
 local NavService = require(script.Parent.Parent.Parent.NavService)
 local RoundService = require(script.Parent.Parent.Parent.RoundService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -33,6 +34,8 @@ local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 
 local ServerNetworkEvents = Network.Server.Events
 local ServerNetworkBosses = Network.Server.Bosses
@@ -126,6 +129,7 @@ local Boulder = {}
 Boulder.Name = "Boulder"
 Boulder.Group = "Picked"
 Boulder.FirstRound = Tune.FIRST_ROUND
+Boulder.Events = table.freeze({ EEventsIds.BoulderRun })
 
 -- How it ended (Events.BoulderEnded).
 local EOutcome = table.freeze({
@@ -478,8 +482,8 @@ local function finish(boulder: TBoulder, outcome: number)
 		local gems = math.max(math.floor(gemPot * share / players), 1)
 		local count = 0
 		for _, player in Players:GetPlayers() do
-			EconomyService.AddGold(player, gold)
-			local paidGems = EconomyService.AddGameplayGems(player, gems)
+			EconomyService.AddGold(player, gold, EEconomySources.Event)
+			local paidGems = EconomyService.AddGameplayGems(player, gems, EEconomySources.Event)
 			count += 1
 			reusableTakers[count] = player
 			reusableGold[count] = math.min(gold, 65535)
@@ -545,6 +549,8 @@ local function squash(boulder: TBoulder, centre: vector, reach: number)
 		else nil
 	EnemiesService.KillMultiple(inflictor, reusableSquash, math.max(toughest, 1))
 	table.clear(reusableSquash)
+	local bait = if inflictor then getPlayerFromCharacterEntity(inflictor) else nil
+	if bait then FeatsService.Count(bait, EFeats.Bowled, count) end
 end
 
 -- Every standing player under it run over: thrown, and a big bite of their health, never the last point. Its own
@@ -784,7 +790,7 @@ function Boulder.Step(now: number, dt: number)
 		if now < boulder.RollsAt then return end
 		boulder.Phase = "Rolling"
 		-- What stood where it broke out is flattened under it.
-		squash(boulder, boulder.At, radiusOf(boulder) + Roll.REACH_PAST)
+		squash(boulder, boulder.At, radiusOf(boulder) + BoulderRunCore.Reach(boulder.Speed))
 	end
 
 	if boulder.Phase == "Rolling" and now >= boulder.CracksAt then
@@ -822,7 +828,7 @@ function Boulder.Step(now: number, dt: number)
 	end
 	move(boulder, gameDt, now)
 	checkStall(boulder, now)
-	squash(boulder, boulder.At, radiusOf(boulder) + Roll.REACH_PAST)
+	squash(boulder, boulder.At, radiusOf(boulder) + BoulderRunCore.Reach(boulder.Speed))
 	-- Stunned, it hurts nobody: walking up to it is the slam's reward.
 	if boulder.Phase == "Rolling" and not isDazed then runOver(boulder, now) end
 	send(boulder, gameDt)

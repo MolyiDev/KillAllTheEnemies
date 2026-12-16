@@ -12,6 +12,8 @@ local MOUNTS = {
 	["ReplicatedStorage/Types"] = "src/Global/Types",
 	["ReplicatedStorage/Data"] = "src/Global/Data",
 	["ServerScriptService/Server"] = "src/Game/Server",
+	["ServerScriptService/GlobalServer"] = "src/Global/Server",
+	["ServerScriptService/GlobalServer"] = "src/Global/Server",
 	["StarterPlayer/StarterPlayerScripts/Client"] = "src/Game/Client",
 	["StarterPlayer/StarterPlayerScripts/GlobalClient"] = "src/Global/Client",
 }
@@ -40,7 +42,9 @@ local STUBS = {
 	},
 }
 
-local Harness = { Gravity = 196.2, Heartbeats = {} }
+-- PlaceId: what `game.PlaceId` reads, for a module that does one thing in the lobby and another in a match.
+-- Task: the `task` modules are given.
+local Harness = { Gravity = 196.2, Heartbeats = {}, PlaceId = 0, Task = require("@lune/task") }
 local cache = {}
 local proxyOf
 
@@ -130,6 +134,13 @@ function Harness.Replace(path: string, file: string)
 	REPLACED[path] = file
 end
 
+-- Every module loaded is loaded again from here on: a module that reads its place (Harness.PlaceId) as it loads, tried
+-- in another.
+function Harness.Forget()
+	table.clear(cache)
+	table.clear(Harness.Heartbeats)
+end
+
 local function requireModule(proxy)
 	local path = rawget(proxy, "__path")
 	if STUBS[path] then return STUBS[path] end
@@ -146,9 +157,10 @@ local function requireModule(proxy)
 		Vector2 = roblox.Vector2,
 		Random = Random,
 		Color3 = roblox.Color3,
+		Enum = (roblox :: any).Enum,
 		debug = { profilebegin = function() end, profileend = function() end },
 		warn = print,
-		task = require("@lune/task"),
+		task = Harness.Task,
 	}, { __index = _G })
 	local fn =
 		luau.load(luau.compile(fs.readFile(file)), { debugName = path, environment = env, codegenEnabled = true })
@@ -164,11 +176,13 @@ function proxyOf(path: string)
 				local parent = string.match(path, "^(.*)/[^/]+$")
 				return proxyOf(parent or "game")
 			end
+			if key == "PlaceId" and path == "game" then return Harness.PlaceId end
 			if key == "GetService" then
 				return function(_, name)
 					return services[name] or proxyOf(name)
 				end
 			end
+			if key == "PlaceId" and Harness.PlaceId then return Harness.PlaceId end
 			if key == "WaitForChild" then
 				return function(_, child)
 					return proxyOf(path .. "/" .. child)

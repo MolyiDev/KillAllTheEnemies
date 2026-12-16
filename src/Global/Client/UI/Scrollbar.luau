@@ -361,6 +361,8 @@ function Scrollbar.Build(frame: ScrollingFrame, spec: TSpec, props: { [any]: any
 	local function grab(input: InputObject)
 		local kind = input.UserInputType
 		if kind ~= Enum.UserInputType.MouseButton1 and kind ~= Enum.UserInputType.Touch then return end
+		-- Not a finger sliding in, which fires InputBegan too: it would jump the list to itself.
+		if input.UserInputState ~= Enum.UserInputState.Begin then return end
 		if not isNeeded() then return end
 		-- On the thumb, it is held where it was caught; on the groove, the thumb's middle jumps to the hand.
 		local at = along(input)

@@ -86,7 +86,8 @@ class Studio:
             text = "".join(piece.get("text", "") for piece in result.get("content", []))
             studios = [] if result.get("isError") else json.loads(text)["studios"]
             if place_id is not None:
-                studios = [s for s in studios if f"(placeId: {place_id})" in s["name"]]
+                # A multiplayer test's windows are listed with no name.
+                studios = [s for s in studios if f"(placeId: {place_id})" in (s["name"] or "")]
             if len(studios) == 1:
                 return studios[0]["id"]
             if len(studios) > 1:

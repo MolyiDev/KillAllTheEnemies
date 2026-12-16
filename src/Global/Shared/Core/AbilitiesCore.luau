@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -30,6 +31,13 @@ local leveled: { [TData.TAbility]: { [number]: TData.TAbility } } = {}
 -- The class `classId` names, or the default for an id with no class (a profile saved before classes: 0).
 function AbilitiesCore.ClassOf(classId: number?): TData.TClass
 	return CLASSES[classId or 0] or CLASSES[AbilitiesCore.DEFAULT_CLASS]
+end
+
+-- The class a player who picked `classId` (TProfile.SelectedClass) plays: theirs, or the default while it is switched
+-- off (SwitchesCore). The pick stays theirs and is back with the switch.
+function AbilitiesCore.PlayedClass(classId: number?): TData.TClass
+	local class = AbilitiesCore.ClassOf(classId)
+	return if SwitchesCore.IsHeldOn("Classes", class.Name) then class else CLASSES[AbilitiesCore.DEFAULT_CLASS]
 end
 
 -- The ultimate's slot: the one after the abilities.

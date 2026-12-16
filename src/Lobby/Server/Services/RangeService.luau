@@ -25,6 +25,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DebuffsCore = require(ReplicatedStorage.GlobalShared.Core.DebuffsCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
 local SpatulaCore = require(ReplicatedStorage.GlobalShared.Core.SpatulaCore)
@@ -2575,6 +2576,7 @@ ClientNetworkRange.Try.On(function(player: Player, gunId: number, look: number)
 	local characterEntity = getCharacterEntityFromPlayer(player)
 	local root = if characterEntity then getStandingRoot(characterEntity) else nil
 	if not gun or not gun.Enabled or not characterEntity or not root or root.Anchored then return end
+	if not SwitchesCore.IsOn("Weapons", gun.Name) then return end
 	local character = World:get(characterEntity, Components.Model)
 	if not character then return end
 

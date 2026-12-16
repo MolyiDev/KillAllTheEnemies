@@ -13,7 +13,7 @@ local data: TData.TEnemy = {
 	IndexTags = { "RUNS AWAY", "DROPS GEMS" },
 	ModelName = "MummyGem",
 	AnimationSet = "Mummy",
-	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Death = "Death" },
+	Sounds = { Group = "Enemies.Mummy", Idle = "Idle", Death = "Death" },
 	Colors = {
 		Skin = Color3.fromRGB(166, 230, 255),
 		Top = Color3.fromRGB(78, 168, 230),

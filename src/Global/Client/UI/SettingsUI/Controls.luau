@@ -179,6 +179,9 @@ function Controls.Slider(
 	local function grab(input: InputObject)
 		local isMouse = input.UserInputType == Enum.UserInputType.MouseButton1
 		if held or (not isMouse and input.UserInputType ~= Enum.UserInputType.Touch) then return end
+		-- A finger already down fires InputBegan on every slider it slides onto (its state then is Change): only the one
+		-- it landed on is held, or a drag that strays up or down moves them all.
+		if input.UserInputState ~= Enum.UserInputState.Begin then return end
 		held = if isMouse then true else input
 		moved = UserInputService.InputChanged:Connect(function(changed: InputObject)
 			local isHeld = if isMouse

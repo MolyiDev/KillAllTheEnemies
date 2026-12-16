@@ -9,6 +9,8 @@ export type TEventKind = {
 	Group: string,
 	-- The first wave it can come on (the events themselves begin at init.luau's FIRST_ROUND).
 	FirstRound: number,
+	-- The events (Data/Events ids) it can run: with every one of them switched off (SwitchesCore) the kind never comes.
+	Events: { number },
 	-- Starts it now, for wave `round`; `choice` is the console's pick among its variants (Treasure: an enemy's data
 	-- id). Returns whether it is done with: false to try again later (nobody standing, no floor, no room), and then
 	-- why, for the console (nil: no word of its own). `complete` is told of each player it paid as it ends, unless the

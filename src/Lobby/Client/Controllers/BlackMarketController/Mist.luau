@@ -1,6 +1,7 @@
 -- The mist in the black market's door (LairCore.DOOR), drawn by each client for itself: thick enough that nobody sees
--- her from the plaza, blown apart as this player's body walks in, back once it is well away. A plain module:
--- BlackMarketController makes one, says whether it is drawn and clear, and steps it.
+-- her from the plaza, blown apart as this player's body goes in through it, back once they are out again. A body walks
+-- into it (she has it the moment it is out of sight); its sheet stops one only while she could not take it. A plain
+-- module: BlackMarketController makes one, says whether it is drawn, clear and solid, and steps it.
 --
 -- What hides the cave is one dark sheet behind the fog (puffs alone never close: there is always a gap between two);
 -- the fog in front of it is what is seen. Everything is a loose anchored part, so the fade's writes cost nothing else.
@@ -48,6 +49,8 @@ export type TMist = {
 	BurstOut: ParticleEmitter?,
 	-- Whether it is clear, how clear the sheet is drawn (0 shut, 1 gone), and when it last changed (os.clock()).
 	IsClear: boolean,
+	-- Whether its sheet stops this player's body.
+	IsSolid: boolean,
 	Shown: number,
 	ChangedAt: number,
 	SteppedAt: number,
@@ -64,6 +67,7 @@ function Mist.New(): TMist
 		BurstIn = nil,
 		BurstOut = nil,
 		IsClear = false,
+		IsSolid = true,
 		Shown = 0,
 		ChangedAt = -math.huge,
 		SteppedAt = 0,
@@ -129,6 +133,7 @@ local function build(mist: TMist)
 	)
 	sheet.Color = Tune.DARK
 	sheet.Material = Enum.Material.SmoothPlastic
+	sheet.CanCollide = mist.IsSolid
 	local light = Instance.new("PointLight")
 	light.Color = Tune.RED
 	light.Range = Tune.LIGHT_RANGE
@@ -250,7 +255,15 @@ function Mist.SetDrawn(mist: TMist, isDrawn: boolean, isClear: boolean)
 	folder.Parent = Workspace
 end
 
--- Blows the mist apart (a body walks in) or lets it close again.
+-- Whether its sheet stops this player's body: only while she could not take it (its profile not loaded yet).
+function Mist.SetSolid(mist: TMist, isSolid: boolean)
+	if isSolid == mist.IsSolid then return end
+	mist.IsSolid = isSolid
+	local sheet = mist.Sheet
+	if sheet then sheet.CanCollide = isSolid end
+end
+
+-- Blows the mist apart (a body is pulled in) or lets it close again.
 function Mist.SetClear(mist: TMist, isClear: boolean, now: number)
 	if isClear == mist.IsClear or not Mist.IsDrawn(mist) then return end
 	mist.IsClear = isClear
@@ -264,6 +277,12 @@ function Mist.SetClear(mist: TMist, isClear: boolean, now: number)
 	fxBudget.Emit(mist.BurstIn :: ParticleEmitter, Tune.BURST_IN, at)
 	fxBudget.Emit(mist.BurstOut :: ParticleEmitter, Tune.BURST_OUT, at)
 	SoundsCore.PlayWorldNamed(SOUNDS, "Whoosh", at, 0.8)
+end
+
+-- A puff of it thrown out over the plaza: somebody else goes in or comes out, and it stays shut.
+function Mist.Puff(mist: TMist)
+	local burst = mist.BurstOut
+	if burst and Mist.IsDrawn(mist) then fxBudget.Emit(burst, Tune.BURST_OUT, LairCore.DOOR.Position) end
 end
 
 -- Fades the sheet and the door's red toward where they should be. Writes only while something is moving.

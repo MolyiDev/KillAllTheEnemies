@@ -27,6 +27,7 @@ local drillTune = require(ReplicatedStorage.Shared.Utils.drillTune)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 
 local ServerNetworkEvents = Network.Server.Events
 
@@ -96,6 +97,7 @@ local Drill = {}
 Drill.Name = "Drill"
 Drill.Group = "Drill"
 Drill.FirstRound = Tune.FIRST_ROUND
+Drill.Events = table.freeze({ EEventsIds.GemDrill })
 
 -- How it ended (Events.DrillEnded).
 local EOutcome = table.freeze({
@@ -454,8 +456,8 @@ local function strike(drill: TDrill, vein: number)
 	table.clear(reusableGems)
 	local count = 0
 	for _, player in Players:GetPlayers() do
-		if gold > 0 then EconomyService.AddGold(player, gold) end
-		local paidGems = if gems > 0 then EconomyService.AddGameplayGems(player, gems) else 0
+		if gold > 0 then EconomyService.AddGold(player, gold, EEconomySources.Event) end
+		local paidGems = if gems > 0 then EconomyService.AddGameplayGems(player, gems, EEconomySources.Event) else 0
 		drill.PaidGold[player] = (drill.PaidGold[player] or 0) + gold
 		drill.PaidGems[player] = (drill.PaidGems[player] or 0) + paidGems
 		count += 1

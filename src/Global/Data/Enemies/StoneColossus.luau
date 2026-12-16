@@ -5,17 +5,19 @@ local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- A granite pharaoh at twice R6 (Models.md 99), a miniboss among the crowd: slow, and nothing staggers or moves it
--- (IsUnstoppable), so the answer is to clear what walks with it, then focus it.
+-- (IsUnstoppable), so the answer is to clear what walks with it, then focus it. Too slow to catch anyone who keeps
+-- away, it tears a boulder out of the floor and throws it at them (its Throw), aimed as the crowd's warnings are
+-- (crowdTactics: ahead of a runner, onto an escape a partner's warning leaves open).
 local data: TData.TEnemy = {
 	Id = EEnemiesIds.StoneColossus,
 	Name = "Stone Colossus",
 	Enabled = true,
-	Description = "A granite pharaoh twice your height. Nothing pushes it back, and the ground shakes where it stamps.",
+	Description = "A granite pharaoh twice your height. Nothing pushes it back, the ground shakes where it stamps, and running away earns you a boulder.",
 	ModelName = "MummyColossus",
 	IndexIcon = EIcons.EnemyStoneColossus,
 	IndexSilhouette = EIcons.EnemyStoneColossusSilhouette,
 	AnimationSet = "MummyColossus",
-	Sounds = { Group = "Enemies.Troll", Attack = "Attack", IsBloodless = true },
+	Sounds = { Group = "Enemies.StoneColossus", Idle = "Idle", Attack = "Attack", Death = "Death", IsBloodless = true },
 	Colors = {
 		Skin = Color3.fromRGB(155, 134, 141),
 		Top = Color3.fromRGB(125, 105, 117),
@@ -35,6 +37,7 @@ local data: TData.TEnemy = {
 			DamageScale = 1,
 			Radius = 11,
 			AnimationName = "Slam",
+			BlowSound = "ColossusSlam",
 			ClipImpact = 1.2,
 		},
 		-- Its stamp: a short ring rolling out of the floor round it, every few steps it takes.
@@ -47,6 +50,30 @@ local data: TData.TEnemy = {
 			Radius = 10,
 			Speed = 26,
 			AnimationName = "Stomp",
+			Sound = "Stomp",
+			BlowSound = "ColossusStomp",
+		},
+		-- Its throw, only at someone out of its reach (MinRange): the fist through the floor, the boulder hauled out on
+		-- it, swung back and wheeled over the top, let go at 1.6 of its clip (two thirds of the wind-up), landing as the
+		-- wind-up ends. Whoever it lands on is thrown up off the floor.
+		{
+			Kind = "Slam",
+			Range = 36,
+			MinRange = 14,
+			Delay = 2.4,
+			Cooldown = 6,
+			DamageScale = 0.8,
+			Radius = 7,
+			AtTarget = true,
+			KnockUp = 30,
+			AnimationName = "Throw",
+			-- Its body all through the wind-up and its roar as it heaves (its fist through the floor and the rock in the
+			-- air are mummyFx's, the landing its BlowSound).
+			Sound = "Throw",
+			BlowSound = "ColossusRockLand",
+			ClipImpact = 1.6,
+			Thrown = "Rock",
+			ThrowShare = 1.6 / 2.4,
 		},
 	},
 	IsUnstoppable = true,

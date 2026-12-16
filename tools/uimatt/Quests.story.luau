@@ -7,16 +7,32 @@
 -- match, opening 0.2 s in: three bars fill from where they were seen, two finished missions are stamped one after
 -- the other and pay their Gems into the counter and their XP into the level plate), Deal (a new day's board, never
 -- looked at, dealt in), Weekly (the weekly board at rest), Tab (WEEKLY picked 0.2 s in, its finished mission replayed),
--- Close (shutting 0.6 s in). The group-owned images 403 offline, so they are swapped for the local PNGs they were made
--- from.
+-- Close (shutting 0.6 s in).
+-- The ACHIEVEMENTS tab: Wall (at rest, a player of some weeks, the nearest on the card), WallNone (a new player's),
+-- WallAll (every one done), WallSecret (a secret one picked), WallTitle (one that gives a title picked), WallScroll
+-- (scrolled to its end 0.6 s in), WallTab (picked 0.2 s in from DAILY), WallOpen (the screen opening on it 0.2 s in,
+-- nothing new), Finish (opening on one just finished: BUG SPRAY, Rare), FinishMythic (APOCALYPSE, which gives its
+-- title), FinishCommon, FinishSkip (the same, pressed 2.6 s in), FinishMany (seven finished: four struck on the wall, the three rarest
+-- staged), FinishClose (the screen shut 3 s in, on the stage), FinishOnWall (the other look of a finish: every one struck on the wall, no stage).
+-- The group-owned images 403 offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local achievements = StarterPlayer.StarterPlayerScripts.Client.Controllers.AchievementsController
+local AchievementsPage = require(achievements.Page)
+local AchievementsParts = require(achievements.Parts)
+local AchievementsPlay = require(achievements.Play)
+local AchievementsStage = require(achievements.Stage)
+local AchievementsWall = require(achievements.Wall)
 local Hud = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Hud)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.QuestsController.Parts)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.QuestsController.Screen)
@@ -47,9 +63,15 @@ local SWAPS = {
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = RENDERED .. "Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = RENDERED .. "Pictures18.png",
 	[Icons.Pictures.Shard.Image] = RENDERED .. "Pictures19.png",
+	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.SHOWCASE] = REPO .. "Assets/ui/hud/Showcase.png",
 	[Icons.IMAGE] = REPO .. "Assets/ui/hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = REPO .. "Assets/ui/hud/PanelTexture.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `{REPO}Assets/ui/baked/BakedPage{page}.png`
+end
 local BACKGROUND = REPO .. "Assets/ui/missions/mockup/lobby_blur.png"
 local MOMENT_AT = 0.2
 local CLOSE_AT = 0.6
@@ -60,10 +82,15 @@ local XP = 62
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
-		if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
-			local path = SWAPS[instance.Image]
-			if path then instance.Image = path end
+		if not instance:IsA("ImageLabel") and not instance:IsA("ImageButton") then return end
+		local image = instance :: ImageLabel
+		local function point()
+			local path = SWAPS[image.Image]
+			if path then image.Image = path end
 		end
+		point()
+		-- A picture whose name changes (the achievement on the card) writes its atlas again.
+		image:GetPropertyChangedSignal("Image"):Connect(point)
 	end
 
 	for _, instance in root:GetDescendants() do
@@ -113,6 +140,116 @@ local function boardsOf(moment: string, now: number)
 	end
 
 	return { daily, weekly }
+end
+
+-- The achievements each moment of the tab shows: which are done, how far each has got, how far each had when last seen,
+-- the one on the card (nil: the nearest), and how many may take the stage (nil: the game's).
+local function achievementsOf(moment: string)
+	local list = AchievementsCore.LIST
+	local done, progress, seen = {}, table.create(#list, 0), {}
+	local picked: number? = nil
+	local mostStaged: number? = nil
+	local function indexOf(name: string): number
+		return AchievementsCore.IndexOf[AchievementsCore.ByName[name].Id]
+	end
+	local function finish(name: string)
+		local index = indexOf(name)
+		done[list[index].Id] = true
+		progress[index] = AchievementsCore.TargetOf(list[index])
+	end
+
+	if moment == "WallAll" then
+		for _, entry in list do
+			finish(entry.Name)
+		end
+	elseif moment ~= "WallNone" then
+		for _, name in
+			{
+				"PestControl",
+				"BabySteps",
+				"FindersKeepers",
+				"PartyCrasher",
+				"SpidersGuest",
+				"Extinct",
+				"NewMe",
+				"SnackTime",
+				"SquadGoals",
+			}
+		do
+			finish(name)
+		end
+		for name, count in
+			{
+				GunShow = 4,
+				Diehard = 22,
+				HordeBreaker = 7340,
+				FullyLoaded = 3,
+				RelicHunter = 14,
+				SeenItAll = 6,
+				Untouchable = 88,
+				DressedToKill = 1,
+				MasterClass = 7,
+				Curator = 11,
+				Unbreakable = 22,
+				Shapeshifter = 2,
+				Apocalypse = 7340,
+			}
+		do
+			progress[indexOf(name)] = count
+		end
+	end
+	seen = table.clone(progress)
+
+	local function finishNow(name: string, from: number)
+		finish(name)
+		seen[indexOf(name)] = from
+	end
+	if moment == "Finish" or moment == "FinishSkip" or moment == "FinishClose" then
+		finishNow("BugSpray", 0)
+		seen[indexOf("HordeBreaker")] = 4100
+	elseif moment == "FinishCommon" then
+		finishNow("PestControl", 64)
+	elseif moment == "FinishMythic" then
+		finishNow("Apocalypse", 731200)
+	elseif moment == "FinishMany" or moment == "FinishOnWall" then
+		for name, from in
+			{
+				GunShow = 4,
+				HotHands = 0,
+				Diehard = 22,
+				HordeBreaker = 7340,
+				BugSpray = 0,
+				SeenItAll = 6,
+				NightTerror = 0,
+			}
+		do
+			finishNow(name, from)
+		end
+		if moment == "FinishOnWall" then mostStaged = 0 end
+	elseif moment == "WallSecret" then
+		picked = indexOf("HotHands")
+	elseif moment == "WallTitle" then
+		picked = indexOf("HordeBreaker")
+	end
+
+	-- Every badge made and given for a while, but for a new player's wall and FinishCommon: before any is.
+	local doneAt, shares = {}, {}
+	if moment ~= "WallNone" and moment ~= "FinishCommon" then
+		for index, entry in list do
+			if done[entry.Id] then doneAt[entry.Id] = 1797379200 - index * 86400 end
+			shares[index] = math.ceil(1000 * 0.8 ^ (index - 1) * (1 - 0.03 * index))
+		end
+	end
+
+	return {
+		Done = done,
+		DoneAt = doneAt,
+		Progress = progress,
+		Seen = seen,
+		Shares = shares,
+		Picked = picked,
+		MostStaged = mostStaged,
+	}
 end
 
 -- The HUD's top row (the Gems counter and the level plate) as the lobby draws it over a screen, fed `gems()` and
@@ -204,15 +341,39 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Return", "Deal", "Weekly", "Tab", "Close" },
+		Moment = {
+			"Rest",
+			"Return",
+			"Deal",
+			"Weekly",
+			"Tab",
+			"Close",
+			"Wall",
+			"WallNone",
+			"WallAll",
+			"WallSecret",
+			"WallTitle",
+			"WallScroll",
+			"WallTab",
+			"WallOpen",
+			"Finish",
+			"FinishCommon",
+			"FinishMythic",
+			"FinishSkip",
+			"FinishMany",
+			"FinishOnWall",
+			"FinishClose",
+		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local start = os.clock()
 		local at = start + MOMENT_AT
 		local boards = boardsOf(moment, start)
-		local isOpening = moment == "Return" or moment == "Deal"
-		local board = if moment == "Weekly" then 2 else 1
+		local isFinish = string.sub(moment, 1, 6) == "Finish"
+		local isWall = isFinish or string.sub(moment, 1, 4) == "Wall"
+		local isOpening = moment == "Return" or moment == "Deal" or moment == "WallOpen" or isFinish
+		local board = if moment == "Weekly" then 2 elseif isWall and moment ~= "WallTab" then Parts.ACHIEVEMENTS else 1
 
 		local state = {
 			Scale = source(1),
@@ -227,14 +388,16 @@ return {
 			Replays = source({}),
 		}
 		-- A board at rest was replayed long ago; an opening one replays from the open.
-		state.Replays({ [board] = Parts.Replay(boards[board], if isOpening then at else start - 100) })
+		if boards[board] then
+			state.Replays({ [board] = Parts.Replay(boards[board], if isOpening then at else start - 100) })
+		end
 
 		-- What the HUD holds back: each paid mission's Gems and XP not shown yet.
 		local owedGems, owedXp = source(0), source(0)
 		local isFed = source(false)
 		for index, view in boards do
 			for slot in view.Ids do
-				if not Parts.IsUnseenPaid(view, slot) or (index == board and not isOpening) then continue end
+				if isWall or not Parts.IsUnseenPaid(view, slot) or (index == board and not isOpening) then continue end
 				local quest = QuestsCore.ById[view.Ids[slot]]
 				owedGems(owedGems() + PrizesCore.AmountOf(quest.Prizes, "Gems"))
 				owedXp(owedXp() + PrizesCore.AmountOf(quest.Prizes, "Xp"))
@@ -306,13 +469,155 @@ return {
 			end
 		end
 
+		-- The achievements' tab, its beats played by its own Play, its prizes thrown as its controller throws them.
+		local shown = achievementsOf(moment)
+		local root: Frame? = nil
+		local wallWindow: ScrollingFrame? = nil
+		local medals, stagePrizes = {}, {}
+		local nextPayout = 1
+		-- The window's glide (Scrollbar.Follow) is on the UI's clock, the story's on os.clock: they tick alike here.
+		local tab = {
+			Now = state.Now,
+			IsOpen = state.IsOpen,
+			OpenedAt = state.OpenedAt,
+			ShownAt = source(-math.huge),
+			LeftAt = source(-math.huge),
+			Done = source(shown.Done),
+			DoneAt = source(shown.DoneAt),
+			Shares = source(shown.Shares),
+			Progress = source(shown.Progress),
+			Picked = source(shown.Picked or AchievementsParts.Nearest(shown.Done, shown.Progress)),
+			PickedAt = source(-math.huge),
+			Replay = source(nil),
+			Place = source({ At = AchievementsParts.Stage.MEDAL, Size = AchievementsParts.Wall.MEDAL }),
+		}
+		local unseenAchievements = 0
+		for index, entry in AchievementsCore.LIST do
+			if not AchievementsParts.IsUnseen(shown.Done, shown.Seen, index) then continue end
+			unseenAchievements += 1
+			owedGems(owedGems() + PrizesCore.AmountOf(entry.Prizes, "Gems"))
+			owedXp(owedXp() + PrizesCore.AmountOf(entry.Prizes, "Xp"))
+		end
+		if isWall then
+			paidGems, paidXp = owedGems(), owedXp()
+		end
+		local function throw(kind: string, amount: number, from: GuiObject?)
+			if amount <= 0 or not from then return end
+			local middle = from.AbsolutePosition + from.AbsoluteSize / 2
+			local last = amount
+			local owed = if kind == "Gems" then owedGems else owedXp
+			if kind == "Gems" then
+				isFed(true)
+			else
+				local shownXp = LEVEL + (XP - owedXp()) / 100
+				local after = shownXp + amount / 100
+				xpRanges[nextPayout] =
+					Vector2.new(shownXp % 1, if math.floor(after) > math.floor(shownXp) then 1 else after % 1)
+			end
+			local payout = (if kind == "Gems" then gemPayouts else xpPayouts)[nextPayout]
+			payout.Burst(middle, amount, os.clock(), function(left: number)
+				owed(owed() - (last - left))
+				last = left
+				if kind == "Gems" and left == 0 then isFed(false) end
+			end)
+		end
+		local play = AchievementsPlay.New(tab :: any, {
+			Sound = noop,
+			Follow = function(index: number)
+				if wallWindow then Scrollbar.Follow(wallWindow, AchievementsWall.SpanOf(index, 0)) end
+			end,
+			Locate = function(index: number)
+				local medal = medals[index]
+				if not medal or not root then return nil end
+				local middle = medal.AbsolutePosition + medal.AbsoluteSize / 2 - root.AbsolutePosition
+				return { At = middle, Size = medal.AbsoluteSize.X }
+			end,
+			Pay = function(index: number, order: number)
+				local prize = AchievementsCore.LIST[index].Prizes[order]
+				throw(prize.Kind, prize.Amount, stagePrizes[order])
+				if order == 2 then nextPayout = nextPayout % 3 + 1 end
+			end,
+			PayTogether = function(indexes: { number })
+				local sums = { Gems = 0, Xp = 0 }
+				for _, index in indexes do
+					for _, prize in AchievementsCore.LIST[index].Prizes do
+						sums[prize.Kind] += prize.Amount
+					end
+				end
+				for kind, amount in sums do
+					throw(kind, amount, medals[indexes[#indexes]])
+				end
+				nextPayout = nextPayout % 3 + 1
+			end,
+			Seen = noop,
+		})
+		local function startLook(now: number)
+			tab.ShownAt(now)
+			tab.Replay(AchievementsParts.Replay(shown.Done, shown.Progress, shown.Seen, now, shown.MostStaged) :: any)
+			play.Start()
+		end
+		if isFinish or moment == "WallOpen" then startLook(at) end
+		local tabActions = {
+			Pick = noop,
+			Skip = noop,
+			MarkMedal = function(index: number, medal: GuiObject)
+				medals[index] = medal
+			end,
+			MarkPrize = function(place: string, order: number, picture: GuiObject)
+				if place == "Stage" then stagePrizes[order] = picture end
+			end,
+			MarkWindow = function(window: ScrollingFrame)
+				wallWindow = window
+			end,
+			Stir = noop,
+		}
+		local achievementsTab = {
+			BuildPage = function(place: any, present: () -> boolean)
+				return AchievementsPage.Build(tab :: any, tabActions, place, present)
+			end,
+			BuildStage = function()
+				return AchievementsStage.Build(tab :: any, tabActions)
+			end,
+			DoneCount = function(): number
+				local count = 0
+				for _ in tab.Done() do
+					count += 1
+				end
+				return count
+			end,
+			UnseenCount = function(): number
+				return unseenAchievements
+			end,
+		}
+		local hasSkipped, hasScrolled = false, false
+
 		RunService.Heartbeat:Connect(function()
 			local now = os.clock()
 			state.Now(now)
-			state.SecondsLeft(math.ceil(state.Boards()[state.Board()].EndsAt - now))
-			if moment == "Close" and state.IsOpen() and now >= start + CLOSE_AT then
+			local view = state.Boards()[state.Board()]
+			if view then state.SecondsLeft(math.ceil(view.EndsAt - now)) end
+			play.Step(now)
+			if moment == "FinishSkip" and not hasSkipped and now >= at + 2.6 then
+				hasSkipped = true
+				play.Skip(now)
+			end
+			if moment == "WallScroll" and not hasScrolled and now >= start + CLOSE_AT and wallWindow then
+				hasScrolled = true
+				Scrollbar.Follow(wallWindow, AchievementsWall.SpanOf(#AchievementsCore.LIST, 0))
+			end
+			if moment == "WallTab" and not isTabbed and now >= at then
+				isTabbed = true
+				state.Board(Parts.ACHIEVEMENTS)
+				state.BoardAt(now)
+				startLook(now)
+			end
+			local isClosing = moment == "Close" and now >= start + CLOSE_AT
+				or moment == "FinishClose" and now >= start + 3
+			if isClosing and state.IsOpen() then
 				state.IsOpen(false)
 				state.ToggledAt(now)
+				tab.LeftAt(now)
+				play.Settle()
 			end
 			if moment == "Tab" and not isTabbed and now >= at then
 				isTabbed = true
@@ -329,7 +634,7 @@ return {
 			end
 		end)
 
-		local root = create("Frame")({
+		local built = create("Frame")({
 			Name = "Root",
 			BackgroundTransparency = 1,
 			Size = UDim2.fromOffset(1920, 1080),
@@ -353,7 +658,7 @@ return {
 						pictures[index][slot][order] = picture
 					end,
 					Stir = noop,
-				}),
+				}, achievementsTab),
 			}),
 			create("Frame")({
 				Name = "Hud",
@@ -374,7 +679,8 @@ return {
 				layers,
 			}),
 		})
-		swapImages(root)
-		return root
+		root = built
+		swapImages(built)
+		return built
 	end,
 }

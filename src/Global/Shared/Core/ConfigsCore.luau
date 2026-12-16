@@ -38,6 +38,17 @@ function ConfigsCore.Get(key: string): any
 	return values[key]
 end
 
+-- Yields until `key` has loaded (set or not), `seconds` at most, for what cannot be put right later by its observer.
+-- Returns whether it has.
+function ConfigsCore.WaitFor(key: string, seconds: number): boolean
+	local untilAt = os.clock() + seconds
+	while not loadedKeys[key] and os.clock() < untilAt do
+		task.wait()
+	end
+
+	return loadedKeys[key] == true
+end
+
 local function set(key: string, value: any)
 	local oldValue = values[key]
 	values[key] = value
@@ -48,6 +59,13 @@ local function set(key: string, value: any)
 	for _, callback in list do
 		task.spawn(callback, value, oldValue)
 	end
+end
+
+-- The console's `switch`, in Studio: `key` reads as `value` on this server and, through ConfigsService, on its clients,
+-- as a published change would. Nothing live is written, and the next published change puts the live value back.
+function ConfigsCore.Simulate(key: string, value: any)
+	assert(RunService:IsStudio() and RunService:IsServer(), "ConfigsCore.Simulate is Studio's server alone")
+	set(key, value)
 end
 
 local function loadSnapshot(): ConfigSnapshot

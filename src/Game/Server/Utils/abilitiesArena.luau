@@ -30,6 +30,7 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 local BossesQuery = EnemyWorld:query(Components.Position):with(Tags.Boss):cached()
@@ -141,7 +142,9 @@ function abilitiesArena.Install()
 		end,
 		Caster = caster,
 		Root = standingRoot,
-		Pay = EconomyService.TrySpendGold,
+		Pay = function(player: Player, gold: number, name: string): boolean
+			return EconomyService.TrySpendGold(player, gold, EEconomySources.Ability, name)
+		end,
 		Stat = passives.Get,
 		Count = function(player: Player, metric)
 			QuestProgressService.Add(player, metric, 1)

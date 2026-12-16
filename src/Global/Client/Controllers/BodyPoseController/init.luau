@@ -13,6 +13,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local Aim = require(script.Aim)
 local Glide = require(script.Glide)
 local Motion = require(script.Motion)
+local Stampede = require(script.Stampede)
 local Tune = require(script.Tune)
 local Types = require(script.Types)
 local Wingbeat = require(script.Wingbeat)
@@ -57,6 +58,10 @@ local gliders: { [Model]: boolean } = {}
 -- Stage copies (Adopt): drawn as they already are, so a glide asked of one is fully in from its first frame (a stage
 -- stands it where its hover puts it, HoverOf).
 local copies: { [Model]: true } = {}
+-- The bodies asked to stampede, kept apart from the rigs as the gliders are.
+local stampeders: { [Model]: true } = {}
+-- The stage copies just put on it, each running on the spot (Tune.SHOW_WAY) until then (os.clock).
+local shows: { [Model]: number } = {}
 local random = Random.new()
 -- The local body's playing walk clip (the default Animate's), to turn backwards while backpedalling.
 local walkTrack: AnimationTrack? = nil
@@ -117,6 +122,27 @@ function BodyPoseController.Glide(model: Model?, isGliding: boolean, isWinged: b
 		rig.Glide = glide
 	end
 	if glide then glide.Want = if isGliding then 1 else 0 end
+end
+
+-- Fired as a stampeding body does something with its feet or its head (Stampede's cues): its model, which, the foot
+-- ("Left" or "Right") and how hard (0 to 1).
+BodyPoseController.StampedeCued = Signal.new() :: Signal.Signal<Model, Stampede.TCue, string, number>
+
+-- `model` runs, stands, jumps and lands like a bull instead of walking (the Stampede movement), eased there, until given
+-- back with false. A stage's copy first runs on the spot a moment: standing still, it would show half of it.
+function BodyPoseController.Stampede(model: Model?, isStampeding: boolean)
+	if not model then return end
+	stampeders[model] = if isStampeding then true else nil
+	local rig = rigs[model]
+	if not rig then return end
+	local stampede = rig.Stampede
+	if isStampeding and not stampede then
+		stampede = Stampede.New(random:NextInteger(1, 1e6))
+		rig.Stampede = stampede
+	end
+	if not stampede then return end
+	if isStampeding and copies[model] and stampede.Want == 0 then shows[model] = os.clock() + Tune.SHOW_SECONDS end
+	stampede.Want = if isStampeding then 1 else 0
 end
 
 -- How high `model`'s glide at rest holds its feet over its floor at the lowest of its bob (studs), 0 for a body that
@@ -286,6 +312,12 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		WantNod = 0,
 		Seat = 0,
 		WantSeat = 0,
+		Stampede = nil,
+		ChestFrame = CFrame.identity,
+		LegTurn = 0,
+		ClipTorso = CFrame.identity,
+		StampedeTurn = CFrame.identity,
+		TorsoNow = nil,
 		Flat = 0,
 		FlatUntil = -math.huge,
 		SeatFrame = CFrame.identity,
@@ -310,6 +342,8 @@ function BodyPoseController.Adopt(model: Model)
 	model.Destroying:Once(function()
 		rigs[model] = nil
 		gliders[model] = nil
+		stampeders[model] = nil
+		shows[model] = nil
 		copies[model] = nil
 	end)
 end
@@ -388,6 +422,21 @@ local function isUnseen(model: Model, rig: Types.TRig, camera: Vector3): boolean
 	return offset:Dot(offset) > POSE_RANGE_SQUARED
 end
 
+-- `rig`'s stampede one frame, and its cues told: none of a seated body (its feet are off the floor) or of a copy in a
+-- ViewportFrame, whose place is nowhere in the world.
+local function stepStampede(model: Model, rig: Types.TRig, stampede: Stampede.TStampede, dt: number, now: number)
+	local showUntil = shows[model]
+	local velocity = if showUntil and now < showUntil then Tune.SHOW_WAY else rig.Root.AssemblyLinearVelocity
+	Stampede.Step(stampede, velocity, rig.Scale, rig.IsBackpedalling, rig.HasTool, dt)
+	if #stampede.Cues == 0 or rig.Seat > 0 then return end
+	if copies[model] and not model:IsDescendantOf(Workspace) then return end
+
+	for index, cue in stampede.Cues do
+		local foot = if stampede.CueFeet[index] == 1 then "Right" else "Left"
+		BodyPoseController.StampedeCued:Fire(model, cue, foot, stampede.Strengths[index])
+	end
+end
+
 local function render(dt: number)
 	dt = math.min(dt, MAX_DT)
 	local alpha = 1 - math.exp(-Tune.RATE * dt)
@@ -408,6 +457,7 @@ local function render(dt: number)
 		local scale = bodyFit.Of(rig.Root)
 		if math.abs(scale - rig.Scale) > Tune.SCALE_STEP then resize(rig, scale) end
 		local held = model:FindFirstChildOfClass("Tool")
+		rig.HasTool = held ~= nil
 		rig.Handle = findHandle(held)
 		equip(rig, rig.Handle)
 		local tool = rig.Tool
@@ -450,7 +500,6 @@ local function render(dt: number)
 		local glide = rig.Glide
 		if glide then
 			local cue, strength = Glide.Step(glide, rig.Root, scale, dt, now)
-			rig.HasTool = held ~= nil
 			-- A body a scene hides (hiddenBodies) makes no sound or dust where it waits.
 			local isHeard = not hiddenBodies.Is(model)
 			if cue and isHeard then BodyPoseController.GlideCued:Fire(model, cue, strength) end
@@ -461,6 +510,8 @@ local function render(dt: number)
 				end
 			end
 		end
+		local stampede = rig.Stampede
+		if stampede then stepStampede(model, rig, stampede, dt, now) end
 		Motion.Pose(rig)
 	end
 
@@ -504,6 +555,9 @@ local function animate()
 	local camera = Workspace.CurrentCamera.CFrame.Position
 	for model, rig in rigs do
 		if isUnseen(model, rig, camera) then continue end
+		-- Before anything else that writes a joint: the arms' grips and hold go over it.
+		local stampede = rig.Stampede
+		if stampede and rig.Humanoid.Health > 0 then Motion.Stampede(rig, stampede) end
 		-- Seated or gliding, the walk and fall clips are taken off the legs, after the Animator has written them.
 		local glide = rig.Glide
 		local gliding = if glide then glide.Share else 0
@@ -562,11 +616,13 @@ BodyPoseController.OnCharacterAdded = function(character)
 	rigs[character] = rig
 	local winged = gliders[character]
 	if winged ~= nil then BodyPoseController.Glide(character, true, winged) end
+	if stampeders[character] then BodyPoseController.Stampede(character, true) end
 end :: TCharacterEvents.OnCharacterAdded
 
 BodyPoseController.OnCharacterRemoving = function(character)
 	rigs[character] = nil
 	gliders[character] = nil
+	stampeders[character] = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 BodyPoseController.OnSelfCharacterAdded = function(character)

@@ -46,7 +46,7 @@ ServerNetworkAbilities.DecoyThrown.On(
 			then hand.Position
 			elseif model then model:GetPivot().Position
 			else feet + Vector3.new(0, 3, 0)
-		decoyFx.Throw(decoyId, model, from, feet, flightSeconds, lifeSeconds)
+		decoyFx.Throw(decoyId, from, feet, flightSeconds, lifeSeconds)
 		if throwerId == Local.Id then return end
 		if hand then
 			Cues.PlayOnPart("DecoyThrow", hand)

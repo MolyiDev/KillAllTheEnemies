@@ -48,16 +48,23 @@ local Layout = table.freeze({
 	TOUCH_EDGE = 64,
 	-- How far past the plate its brackets and glow reach: parked off screen by this too, or they peek in at the edge.
 	OVERHANG = 32,
-	SIZE = Vector2.new(318, 66),
+	HEIGHT = 66,
 	KEY = 38,
 	KEY_X = 16,
 	KEY_GAP = 12,
-	-- The keyboard's cap is a wide key (SPACE by default); the plate grows by what it adds over a square one.
+	-- The keyboard's cap is a wide key (SPACE by default).
 	SPACE_KEY = 76,
 	SPACE_TEXT = 16,
 	TEXT = 25,
+	-- HOLD TO SKIP's room at TEXT: 185 drawn at 1080, more on a small screen, where each letter's box rounds up to a
+	-- whole px. Measure it again after changing the words or TEXT.
+	WORDS = 197,
+	-- From the words to the plate's right edge, with no count there.
+	WORDS_EDGE = 55,
 	COUNT = Vector2.new(70, 40),
 	COUNT_TEXT = 24,
+	COUNT_GAP = 14,
+	COUNT_EDGE = 12,
 	-- The fill's bar along the bottom of the face.
 	BAR = 5,
 })
@@ -185,11 +192,19 @@ local function plate()
 	local keyWidth = derive(function(): number
 		return if isKeyboard() then Layout.SPACE_KEY else Layout.KEY
 	end)
+	-- The squad's count shows only with somebody else to wait for.
+	local hasCount = function(): boolean
+		return needed() > 1
+	end
+	local wordsX = function(): number
+		return Layout.KEY_X + keyWidth() + Layout.KEY_GAP
+	end
 	local width = function(): number
-		return Layout.SIZE.X - Layout.KEY + keyWidth()
+		local past = if hasCount() then Layout.COUNT_GAP + Layout.COUNT.X + Layout.COUNT_EDGE else Layout.WORDS_EDGE
+		return wordsX() + Layout.WORDS + past
 	end
 	local textX = function(): UDim2
-		return UDim2.new(0, Layout.KEY_X + keyWidth() + Layout.KEY_GAP, 0.5, 0)
+		return UDim2.new(0, wordsX(), 0.5, 0)
 	end
 
 	-- Laid out at 1080 and scaled to the screen about its middle.
@@ -213,12 +228,14 @@ local function plate()
 				return UDim2.new(1, -edge - w / 2 + away, 1 - bar() / 2, 0)
 			end,
 			Size = function()
-				return UDim2.fromOffset(width(), Layout.SIZE.Y)
+				return UDim2.fromOffset(width(), Layout.HEIGHT)
 			end,
 			BackgroundTransparency = 1,
 			AutoButtonColor = false,
 			Text = "",
 			InputBegan = function(input: InputObject)
+				-- Not a finger sliding in, which fires InputBegan too.
+				if input.UserInputState ~= Enum.UserInputState.Begin then return end
 				local kind = input.UserInputType
 				if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then hold(true) end
 			end,
@@ -282,7 +299,6 @@ local function plate()
 					Color = Palette.Lavender,
 					Visible = isSent,
 				}),
-				-- The squad's count, once anybody has held.
 				Components.Slab({
 					Kind = function()
 						return if isSent() then "Pink" else "Steel"
@@ -290,11 +306,9 @@ local function plate()
 				}, {
 					Name = "Count",
 					AnchorPoint = Vector2.new(1, 0.5),
-					Position = UDim2.new(1, -12, 0.5, 0),
+					Position = UDim2.new(1, -Layout.COUNT_EDGE, 0.5, 0),
 					Size = UDim2.fromOffset(Layout.COUNT.X, Layout.COUNT.Y),
-					Visible = function()
-						return needed() > 1
-					end,
+					Visible = hasCount,
 					create("TextLabel")({
 						Size = UDim2.fromScale(1, 1),
 						BackgroundTransparency = 1,

@@ -1,15 +1,31 @@
 -- Who has used a console command this run: their kills and wave never reach the leaderboards, and the run writes no
--- record, trophy or NEW BEST (the lobby posts its all-time boards from the records). `imacheater` lets a player through
--- anyway, to try the boards with a big score; it lasts until they say so again or leave this server.
+-- record, trophy or NEW BEST (the lobby posts its all-time boards from the records). Achievements and the analytics ask
+-- here too. `imacheater` lets a player through anyway, in all of it, to try them with commands; it lasts until they say so
+-- again or leave this server.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Signal = require(ReplicatedStorage.Packages.Signal)
+
 local runCheats = {}
+
+-- (player) as a command takes them off all of it, once until the next run: GlobalCommandsService tells them.
+runCheats.OnMarked = Signal.new()
 
 local marked: { [number]: true } = {}
 local allowed: { [number]: true } = {}
+-- Who has used a command on this server, until they leave, and who has in this run, gone since or not: what the
+-- analytics leave out (AnalyticsEventsService).
+local used: { [number]: true } = {}
+local touched: { [number]: true } = {}
 
 -- `player` has used a command: this run no longer counts for them, unless they asked for it to.
 function runCheats.Mark(player: Player)
-	if allowed[player.UserId] then return end
-	marked[player.UserId] = true
+	local userId = player.UserId
+	if allowed[userId] then return end
+	used[userId] = true
+	touched[userId] = true
+	if marked[userId] then return end
+	marked[userId] = true
+	runCheats.OnMarked:Fire(player)
 end
 
 -- Whether `player`'s run is kept off the leaderboards and the records.
@@ -17,29 +33,43 @@ function runCheats.IsMarked(player: Player): boolean
 	return marked[player.UserId] == true
 end
 
--- `imacheater`: on, `player`'s runs count whatever commands they use, this one included; off, this run no longer does
--- (it had commands let through). Returns whether it is now on.
+-- Whether `player` has used a command on this server without being let through.
+function runCheats.HasUsedCommand(player: Player): boolean
+	return used[player.UserId] == true
+end
+
+-- Whether anybody has used a command in this run: it is not the run the squad would have had.
+function runCheats.IsRunTouched(): boolean
+	return next(touched) ~= nil
+end
+
+-- `imacheater`: on, `player`'s runs count whatever commands they use or have used, this one included; off, this run no
+-- longer does (it had commands let through). Returns whether it is now on.
 function runCheats.Toggle(player: Player): boolean
 	local userId = player.UserId
 	if allowed[userId] then
 		allowed[userId] = nil
-		marked[userId] = true
+		runCheats.Mark(player)
 		return false
 	end
 
 	allowed[userId] = true
 	marked[userId] = nil
+	used[userId] = nil
+	touched[userId] = nil
 	return true
 end
 
 -- A new run: nobody has used a command in it yet.
 function runCheats.ClearRun()
 	table.clear(marked)
+	table.clear(touched)
 end
 
 function runCheats.Forget(player: Player)
 	marked[player.UserId] = nil
 	allowed[player.UserId] = nil
+	used[player.UserId] = nil
 end
 
 return runCheats

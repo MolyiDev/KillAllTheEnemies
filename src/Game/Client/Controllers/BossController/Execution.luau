@@ -2109,15 +2109,23 @@ end
 
 local function finish(scene: TScene)
 	scenes[scene.Player] = nil
-	EnemiesController.Hush(scene.Boss.InstanceId, false)
-	EnemiesController.StopClip(scene.Boss.InstanceId, "ExecuteStalk", Tune.STALK_FADE)
+	-- A boss can have a body waiting its turn (or already stalked: this client's clock runs a ping behind the
+	-- server's) while this one ends: the boss's voice, clips and drool are that one's then.
+	local isNext, isNextStalked = false, false
+	for _, other in scenes do
+		if other.Boss ~= scene.Boss then continue end
+		isNext = true
+		isNextStalked = isNextStalked or other.IsStalking
+	end
+	if not isNext then EnemiesController.Hush(scene.Boss.InstanceId, false) end
+	if not isNextStalked then EnemiesController.StopClip(scene.Boss.InstanceId, "ExecuteStalk", Tune.STALK_FADE) end
 	if scene.Snared and scene.Stage == "Lying" then
 		-- Cut short in its snare: whichever of its clips was on lets go.
 		for _, clip in SNARE_CLIPS do
 			EnemiesController.StopClip(scene.Boss.InstanceId, clip, Tune.STALK_FADE)
 		end
 	end
-	if scene.IsStalking then
+	if scene.IsStalking and not isNextStalked then
 		trexFx.DroolOver()
 		trexSounds.FadeOut(scene.Boss.InstanceId, TREX.HUSH)
 	end

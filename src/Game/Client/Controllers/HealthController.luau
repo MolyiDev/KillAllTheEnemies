@@ -36,6 +36,7 @@ local getPlayerFromCharacterEntity =
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local ESoundsIds = require(ReplicatedStorage.Types.Enums.Sounds.ESoundsIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
+local cannotAfford = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cannotAfford)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkCharacters = Network.Server.Characters
@@ -116,6 +117,7 @@ function HealthController.Upgrade()
 	local now = os.clock()
 	if not price or HealthController.Health <= 0 or MatchController.Gold < price then
 		HealthController.UpgradeDeniedAt = now
+		if price and HealthController.Health > 0 then cannotAfford("RunHealth") end
 		return
 	end
 
@@ -139,7 +141,8 @@ local function jolt(lost: number, max: number)
 	CameraController.Shake(shake, HIT_SHAKE_ROUGHNESS, Tune.HIT_SHAKE_SECONDS)
 end
 
--- Any player's body going down or a new one standing, and a blow it took flinching what it wears.
+-- Any player's body going down or a new one standing, and a blow it took: what it wears flinches, and a squadmate's is
+-- heard where they stand, under the player's own (Sounds.Squad).
 local function trackDown(instanceId: number, current: number, max: number)
 	local characterEntity = getCharacterEntityFromInstanceId(instanceId)
 	if not characterEntity then return end
@@ -147,9 +150,12 @@ local function trackDown(instanceId: number, current: number, max: number)
 	if not player then return end
 	local was = healthOf[player]
 	healthOf[player] = Vector2.new(current, max)
-	if was and max > 0 and current > 0 and current < was.X then
+	-- Health lost with a lower max is a new run taking bought levels back, never a blow.
+	if was and max > 0 and max >= was.Y and current < was.X then
 		local body = World:get(characterEntity, Components.Model)
-		if body then EquipmentWearController.Flinch(body, (was.X - current) / max) end
+		if body and current > 0 then EquipmentWearController.Flinch(body, (was.X - current) / max) end
+		local root = World:get(characterEntity, Components.HumanoidRootPart)
+		if root and player ~= LocalPlayer then SoundsCore.PlayWorldNamed("Squad", "Hurt", root.Position) end
 	end
 	local isDown = max > 0 and current <= 0
 	if isDown == (downs[player] == true) then return end

@@ -1,0 +1,38 @@
+-- The whole systems a live switch can turn off (SwitchesCore's "Systems", MainConfig.json's Disabled). What each one
+-- stops is written beside it: that is what Architecture.md's page on the switches tells whoever is on call.
+return table.freeze({
+	-- The Web of Fortune: nobody is taken in, nothing is bought there for shards or Robux, no restock, no match toast.
+	BlackMarket = "BlackMarket",
+	-- The run's weapon pads.
+	WeaponPads = "WeaponPads",
+	-- The chests for sale on the map and the ones a boss leaves.
+	Chests = "Chests",
+	-- The upgrade pod: hands stay owed and come once it is back on.
+	UpgradePod = "UpgradePod",
+	-- The Mutation Lab: no brewing, dissolving or slot sold, and no potion is drunk (none is used up either).
+	MutationLab = "MutationLab",
+	DailySpins = "DailySpins",
+	-- The daily streak's claim. Off for two days or more, streaks break (DailyRewardsCore.MAX_GAP).
+	DailyRewards = "DailyRewards",
+	LevelRewards = "LevelRewards",
+	FreeRewards = "FreeRewards",
+	Codes = "Codes",
+	-- Missions neither count nor pay, and achievements are neither finished nor paid.
+	Missions = "Missions",
+	-- The gift for inviting friends: who came waits in the inbox and is paid once it is back on.
+	Invites = "Invites",
+	-- The AFK world's Gems and XP: players may stay there, unpaid.
+	AfkPay = "AfkPay",
+	-- Buying an offer of the shop for somebody else. A gift already paid for still arrives.
+	Gifts = "Gifts",
+	-- What worn pieces do of themselves (TEquipment.Trick); their stats stay.
+	Tricks = "Tricks",
+	-- Posting to the boards and reading them; crowns are neither given nor taken back meanwhile.
+	Leaderboards = "Leaderboards",
+	-- A boss finishing a player it killed in a scene: they go down as by any blow.
+	Executions = "Executions",
+	-- The host's Roblox menu holding the match.
+	HostPause = "HostPause",
+	-- Monsters going under the floor and coming up nearer, and the surges climbing out round a player.
+	Burrowing = "Burrowing",
+})

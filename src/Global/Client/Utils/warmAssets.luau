@@ -21,14 +21,19 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- What one class's abilities share: kits under ReplicatedStorage.Effects, model folders under Models, uploaded clips
--- (name -> id) and the sounds under Sounds.Abilities whose names start with one of `Sounds`. A cast of any of its kinds
--- can reach the whole set (the Spitter Pod's level-up throws bogFx's kit, the Giant Pod's clips are BogCore's).
+-- What one class's abilities share: kits under ReplicatedStorage.Effects, models under Models (a folder's children each,
+-- or a model of its own), the guns whose models its kinds borrow (EWeaponsIds), uploaded clips (name -> id) and the
+-- sounds under Sounds.Abilities whose names start with one of `Sounds`. A cast of any of its kinds can reach the whole
+-- set (the Spitter Pod's level-up throws bogFx's kit, the Giant Pod's clips are BogCore's). Every model a kind's
+-- effects clone goes here: one left out is fetched by its first cast, which draws nothing until it comes (the Decoy
+-- flew and stood invisible, 2026-12-15).
 type TFamily = {
 	Effects: { string },
 	Models: { string },
+	Guns: { number }?,
 	Clips: { [string]: number }?,
 	Sounds: { string },
 }
@@ -44,8 +49,14 @@ type TGunExtra = {
 local warmAssets = {}
 
 local FAMILIES = table.freeze({
-	Human = { Effects = { "HumanFx" }, Models = {}, Sounds = { "Decoy", "Foam", "Orbital" } },
-	Minotaur = { Effects = { "MinotaurFx" }, Models = {}, Sounds = { "BullRush", "GhostAxe", "Frenzy", "Horns" } },
+	Human = { Effects = { "HumanFx" }, Models = { "Decoy" }, Sounds = { "Decoy", "Foam", "Orbital" } },
+	-- The Ghost Axe is the Double Axe's mesh (ghostAxeFx).
+	Minotaur = {
+		Effects = { "MinotaurFx" },
+		Models = {},
+		Guns = { EWeaponsIds.DoubleAxe },
+		Sounds = { "BullRush", "GhostAxe", "Frenzy", "Horns" },
+	},
 	Lich = {
 		Effects = { "LichFx" },
 		Models = { "Lich" },
@@ -143,8 +154,10 @@ local PLACES = table.freeze({
 			"Casings",
 			"Debris",
 			"Footsteps",
+			"Horde",
 			"Equip",
 			"Revive",
+			"Squad",
 			"Items",
 			"Upgrades",
 			"Executions",
@@ -175,7 +188,9 @@ local PLACES = table.freeze({
 					"HuntTooFar",
 					"HuntRattle",
 					"HuntReveal",
+					-- A weapon pad's (WeaponPadController): a better weapon landing on it, and a buy.
 					"SiegePrize",
+					"CrusherPay",
 				},
 			},
 		},
@@ -188,9 +203,15 @@ local PLACES = table.freeze({
 			{ "Sounds", "Bosses", "TRex", "ShieldBreak" },
 		},
 		-- Every enemy's body staged (each is textured by a SurfaceAppearance, which PreloadAsync skips): the first of a
-		-- type would otherwise come in untextured and its paint snap on.
+		-- type would otherwise come in untextured and its paint snap on. So is whatever any run shows, event or none:
+		-- the arrival's drop pods, the coins and Gems of the first kill, the weapon pads, the relics chests give.
 		Drawn = {
 			{ "Models", "Enemies" },
+			{ "Models", "Events", "DropPod" },
+			{ "Models", "Events", "WeaponPad" },
+			{ "Models", "Coin" },
+			{ "Models", "Gem" },
+			{ "Models", "Relics" },
 			{ "Models", "Events", "UpgradePod" },
 			{ "Models", "Events", "Dome" },
 			{ "Models", "Events", "WoodenChest" },
@@ -211,10 +232,25 @@ local PLACES = table.freeze({
 	},
 	-- The AFK world is the lobby's code.
 	Lobby = {
-		Sounds = { "Footsteps", "Equip", "Build", "Craft", "Weapons", "Enemies", "Impacts", "Casings", "Debris" },
+		Sounds = { "Footsteps", "Equip", "Build", "Craft", "Weapons", "Impacts", "Casings", "Debris" },
 		Effects = { "StepFx", "EnemyFx", "LeaderboardFx" },
 		-- The drop bays' pods (DropBayController): their doors, the launch's charge, hatch, fall and ride.
 		Picked = {
+			-- The blows, and the voices of the bodies the lobby has: the range's stand-ins (RangeCore) and the shows'
+			-- crowd (their KINDS). The rest of the horde's comes down with the Game place.
+			{
+				Folder = { "Sounds", "Enemies" },
+				Prefixes = {
+					"Hit",
+					"Crit",
+					"Kills",
+					"Mummy",
+					"TombCat",
+					"ExplodingStatue",
+					"CrocBrute",
+					"StoneColossus",
+				},
+			},
 			{
 				Folder = { "Sounds", "Events" },
 				Prefixes = {
@@ -227,9 +263,32 @@ local PLACES = table.freeze({
 					"DropPodRide",
 				},
 			},
+			-- The Web of Fortune's (BlackMarketController): her cues as she takes, holds, sells and sends a player off,
+			-- and the screen's. Its first visit is a walk into her mist, and every cue of it played late.
+			{
+				Folder = { "Sounds", "Bosses", "SpiderQueen" },
+				Prefixes = {
+					"Bind",
+					"BladeHit",
+					"Click",
+					"FeetLand",
+					"Flop",
+					"Grip",
+					"Haul",
+					"Look",
+					"Rear",
+					"Reel",
+					"Spit",
+					"Taut",
+					"Tear",
+					"Whoosh",
+				},
+			},
+			{ Folder = { "Sounds", "UI", "UpgradePick" }, Prefixes = { "Open", "Deal", "Denied", "Reveal", "Pick" } },
 		},
-		-- The range's dummies and the shows' monsters: their clips, and their bodies staged as the Game place's.
-		Fetched = { { "Animations", "Enemies" } },
+		-- The range's dummies and the shows' monsters: their clips, and their bodies staged as the Game place's. The
+		-- market's held body plays clips of its own.
+		Fetched = { { "Animations", "Enemies" }, { "Animations", "MarketHeld" } },
 		Drawn = { { "Models", "Enemies" } },
 	},
 } :: { [string]: TPlace })
@@ -441,8 +500,14 @@ local function addFamily(family: TFamily, into: { Instance }, drawn: { Instance 
 	end
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	for _, name in family.Models do
-		local folder = if models then models:FindFirstChild(name) else nil
-		if folder then addDrawn(folder, into, drawn, folder:GetChildren()) end
+		local found = if models then models:FindFirstChild(name) else nil
+		if not found then continue end
+		local copies = if found:IsA("Folder") then found:GetChildren() else nil
+		addDrawn(found, into, drawn, copies)
+	end
+	for _, gunId in family.Guns or {} do
+		local gun = DataCore.Weapons.ById[gunId]
+		addDrawn(if gun then GunsCore.GetModel(gun) else nil, into, drawn)
 	end
 	for _, id in family.Clips or {} do
 		if id ~= 0 then addClip(`rbxassetid://{id}`, into) end

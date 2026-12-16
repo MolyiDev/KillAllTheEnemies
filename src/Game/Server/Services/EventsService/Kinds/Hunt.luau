@@ -32,6 +32,7 @@ local Shares = require(script.Parent.Parent.Shares)
 local Shockwave = require(script.Parent.Parent.Shockwave)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 
 local ServerNetworkEvents = Network.Server.Events
 
@@ -111,6 +112,7 @@ local Hunt = {}
 Hunt.Name = "Hunt"
 Hunt.Group = "Dig"
 Hunt.FirstRound = Tune.FIRST_ROUND
+Hunt.Events = table.freeze({ EEventsIds.TreasureHunt })
 
 -- How it ended (Events.HuntEnded).
 local EOutcome = table.freeze({
@@ -451,8 +453,8 @@ local function pay(hunt: THunt, opening: TOpening)
 		local goldPaid = gold[player] or 0
 		local gemsWanted = gems[player] or 0
 		if goldPaid <= 0 and gemsWanted <= 0 then continue end
-		EconomyService.AddGold(player, goldPaid)
-		local gemsPaid = EconomyService.AddGameplayGems(player, gemsWanted)
+		EconomyService.AddGold(player, goldPaid, EEconomySources.Event)
+		local gemsPaid = EconomyService.AddGameplayGems(player, gemsWanted, EEconomySources.Event)
 		hunt.PaidGold[player] = (hunt.PaidGold[player] or 0) + goldPaid
 		hunt.PaidGems[player] = (hunt.PaidGems[player] or 0) + gemsPaid
 		count += 1
@@ -558,7 +560,7 @@ local function payCoins(mound: TMound, player: Player?, throws: number)
 		coins += random:NextInteger(Tune.COINS_MIN, Tune.COINS_MAX)
 	end
 	local gold = coins * hunt.CoinWorth
-	EconomyService.AddGold(player, gold)
+	EconomyService.AddGold(player, gold, EEconomySources.Event)
 	ServerNetworkEvents.HuntCoins.FireAll(mound.InstanceId, mound.At :: any, player, coins, math.min(gold, 65535))
 end
 

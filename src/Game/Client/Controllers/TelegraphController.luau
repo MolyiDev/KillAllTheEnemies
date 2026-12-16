@@ -36,8 +36,8 @@ local TelegraphsFolder = Workspace:WaitForChild("Telegraphs")
 
 local TelegraphController = {}
 
--- A warning shown for a body's attack (casterId, ETelegraphs kind, centre, yaw, size, width, seconds): what the body
--- throws, dives or runs down onto it is drawn by whoever listens (EnemiesController, a mummy's moves).
+-- A warning shown for a body's attack (casterId, ETelegraphs kind, centre, yaw, size, width, seconds, the warning's id):
+-- what the body throws, dives or runs down onto it is drawn by whoever listens (EnemiesController, a mummy's moves).
 TelegraphController.OnShown = Signal.new()
 
 -- Measured against the map's floors (VFX.md section 15): red vanishes on the track, and violet is the hits' colour.
@@ -776,6 +776,12 @@ function TelegraphController.Show(
 	appear(telegraph)
 end
 
+-- Warning `id` lands with the blow sound `name` (Tune.BLOW_GROUP) in place of its shape's.
+function TelegraphController.SetBlow(id: number, name: string)
+	local telegraph = active[id]
+	if telegraph then telegraph.Blow = name end
+end
+
 -- The server says a warning is over. Far from its hit it was taken back and greys out; near it, it lands now if it
 -- has not already. A rolling shockwave runs out on its own.
 function TelegraphController.End(id: number)
@@ -916,7 +922,9 @@ ServerNetworkEnemies.Telegraph.On(
 		casterId: number
 	)
 		TelegraphController.Show(id, kind, center, yaw, size, width, seconds, speed, isBoss, isExplosion)
-		if casterId ~= 0 then TelegraphController.OnShown:Fire(casterId, kind, center, yaw, size, width, seconds) end
+		if casterId ~= 0 then
+			TelegraphController.OnShown:Fire(casterId, kind, center, yaw, size, width, seconds, id)
+		end
 	end
 )
 

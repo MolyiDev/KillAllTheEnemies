@@ -1,12 +1,15 @@
 -- Where the drop pods land (PodService): the arrival's arc, and a rest's pod by each player. A pod stands on a floor
--- the nav grid knows, level under its foot, with room for its body and a floor at its ramp's foot. A plain module: it
--- keeps nothing.
+-- the nav grid knows, level under its foot, with room for its body and a floor at its ramp's foot. The arrival is also
+-- watched, so its arc lands only where the sky it falls out of and the whole way its camera takes (podViews) are clear.
+-- A plain module: it keeps nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local NavService = require(script.Parent.Parent.NavService)
 local mapRoom = require(script.Parent.Parent.Parent.Utils.mapRoom)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local podViews = require(ReplicatedStorage.Shared.Utils.podViews)
+local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local Tune = table.freeze({
 	-- A floor is looked for on the nav grid from FLOOR_LOOK over the height asked and kept within FLOOR_DROP of it; a
@@ -18,8 +21,21 @@ local Tune = table.freeze({
 	-- Its body's room clear of the map's parts (mapRoom), BODY_LIFT over its floor.
 	BODY_ROOM = Vector3.new(8.4, 9, 8.4),
 	BODY_LIFT = 1.5,
-	-- The arrival's arc is tried turned by each of these about its middle (radians), the first with every pod on a
-	-- good floor taken, else the one with the most.
+	-- The arrival's arc is tried at its landing, then every ARC_STEP studs on rings as far apart round it, out to
+	-- ARC_FAR, turned about its middle by each of TURNS (radians): the first with every pod on a good floor and its
+	-- whole view clear is taken, else the one that came nearest to it.
+	ARC_STEP = 8,
+	ARC_FAR = 120,
+	-- The sky a pod falls out of and leaves by, clear this far from SKY_LIFT over its floor.
+	SKY_REACH = 120,
+	SKY_LIFT = 10,
+	-- The camera's room clear of the map's parts, the moments of the turn asked about, and the share of it from which
+	-- nothing may stand between the camera and its player. Their own view is taken at the game's usual zoom.
+	EYE_ROOM = Vector3.new(3, 3, 3),
+	TURN_SAMPLES = 10,
+	TURN_SEES_FROM = 0.4,
+	ZOOM = 12.5,
+	HEAD = 1.5,
 	TURNS = table.freeze({
 		0,
 		math.pi / 4,
@@ -50,12 +66,17 @@ local FOOTPRINT = table.freeze({
 
 local Spots = {}
 
+-- The nav grid's node for the floor at (`x`, `z`) near height `y`, or ArenaCore.NO_NODE.
+local function nodeNear(nav: ArenaCore.TNavGrid, x: number, y: number, z: number): number
+	return ArenaCore.NodeAt(nav, x, y + Tune.FLOOR_LOOK, z, 0)
+end
+
 -- The floor's height at (`x`, `z`) near height `y` on the nav grid, or nil off it or on a blocked cell. With no grid
 -- (a bare test place) every point is floor at `y`.
 local function floorAt(x: number, y: number, z: number): number?
 	local nav = ArenaCore.Nav
 	if not nav or nav.NodeCount == 0 then return y end
-	local node = ArenaCore.NodeAt(nav, x, y + Tune.FLOOR_LOOK, z, 0)
+	local node = nodeNear(nav, x, y, z)
 	if node == ArenaCore.NO_NODE or buffer.readu8(NavService.Blocked, node) ~= 0 then return nil end
 	local height = ArenaCore.NodeHeight(nav, node)
 	if math.abs(height - y) > Tune.FLOOR_DROP then return nil end
@@ -108,30 +129,127 @@ function Spots.Landing(roots: { BasePart }): CFrame?
 	return CFrame.lookAt(middle, middle + look.Unit)
 end
 
--- Each of `count` pods' frames on the arrival's arc about `landing`, turned about its middle to where the most of
--- them find a good floor; one that finds none stands at the landing's height all the same.
-function Spots.Arc(landing: CFrame, count: number): { CFrame }
-	local best: { CFrame } = {}
-	local bestGood = -1
-	for _, turn in Tune.TURNS do
-		local turned = landing * CFrame.Angles(0, turn, 0)
-		local frames = table.create(count)
-		local good = 0
-		for index = 1, count do
-			local frame = PodCore.ArcFrame(turned, index, count)
-			local onFloor = settled(frame)
-			if onFloor then
-				good += 1
-			end
-			frames[index] = onFloor or frame
-		end
-		if good > bestGood then
-			best, bestGood = frames, good
-		end
-		if good == count then break end
+-- Whether nothing that can be seen of the map stands between two points.
+local function isSeen(from: Vector3, to: Vector3): boolean
+	return sightCast(from, to - from) == nil
+end
+
+local function isEyeClear(eye: Vector3): boolean
+	return mapRoom.IsClear((eye - Vector3.yAxis * Tune.EYE_ROOM.Y / 2) :: any, Tune.EYE_ROOM, 0)
+end
+
+-- The player's own view as the arrival hands back to it, stood at their ramp's foot (CameraController.ReturnPose).
+local function ownView(frame: CFrame, pod: CFrame): CFrame
+	local root = PodCore.FootRoot(pod).Position
+	local subject = root + Vector3.yAxis * Tune.HEAD
+	local toward = root + frame.LookVector * 10 - subject
+	local look = Vector3.new(toward.X, toward.Y * 0.2, toward.Z).Unit
+	local behind = (Vector3.yAxis * 0.2 - look).Unit
+	return CFrame.lookAt(subject + behind * Tune.ZOOM, subject)
+end
+
+-- How far through what the arrival shows `pods` come before something of the map is in the way (a count of checks), and
+-- whether they came through all of it: the sky over each, the front shot's eyes, and the turn round each player.
+local function viewOf(pods: { CFrame }): (number, boolean)
+	local passed = 0
+	local lift = Vector3.yAxis * Tune.SKY_LIFT
+	for _, pod in pods do
+		local top = pod.Position + lift
+		if not isSeen(top, top + PodCore.FallWay(pod) * Tune.SKY_REACH) then return passed, false end
+		if not isSeen(top, top + Vector3.yAxis * Tune.SKY_REACH) then return passed, false end
+		passed += 1
 	end
 
-	return best
+	local frame = podViews.Frame(pods)
+	local front = podViews.Front(frame, pods)
+	for _, eye in { front.Low, front.Far, front.Near, front.Squad, front.Last } do
+		if not isEyeClear(eye) then return passed, false end
+		for _, pod in pods do
+			local body = PodCore.FootRoot(pod).Position
+			if not isSeen(eye, body) or not isSeen(eye, pod.Position + lift / 2) then return passed, false end
+		end
+		passed += 1
+	end
+
+	for _, pod in pods do
+		local pose = ownView(frame, pod)
+		local body = PodCore.FootRoot(pod).Position
+		local before = front.Last
+		for sample = 1, Tune.TURN_SAMPLES do
+			local u = sample / Tune.TURN_SAMPLES
+			local eye = podViews.Turn(frame, front.Last, front.LastLook, pose, u)
+			if not isEyeClear(eye) or not isSeen(before, eye) then return passed, false end
+			if u >= Tune.TURN_SEES_FROM and not isSeen(eye, body) then return passed, false end
+			before = eye
+		end
+		passed += 1
+	end
+
+	return passed, true
+end
+
+-- Each node's cost to walk to the floor at `at`, or nil with no grid or no floor there.
+local function walkTo(at: Vector3): buffer?
+	local nav = ArenaCore.Nav
+	if not nav or nav.NodeCount == 0 then return nil end
+	local node = nodeNear(nav, at.X, at.Y, at.Z)
+	return if node == ArenaCore.NO_NODE then nil else NavService.DistTo(nav, node)
+end
+
+-- Whether the floor at `at` is joined to the one `walk` leads to: never a roof or an island nothing walks to.
+local function isJoined(walk: buffer?, at: Vector3): boolean
+	local nav = ArenaCore.Nav
+	if not walk or not nav then return true end
+	local node = nodeNear(nav, at.X, at.Y, at.Z)
+	return node ~= ArenaCore.NO_NODE and buffer.readu32(walk, node * 4) ~= NavService.INF
+end
+
+-- `count` pods' frames on the arc about `middle`, and how many stand on a good floor (the others at `middle`'s
+-- height). Nil once fewer than `least` can.
+local function arcOn(middle: CFrame, count: number, walk: buffer?, least: number): ({ CFrame }?, number)
+	local frames = table.create(count)
+	local good = count
+	for index = 1, count do
+		local frame = PodCore.ArcFrame(middle, index, count)
+		local onFloor = settled(frame)
+		if not onFloor or not isJoined(walk, onFloor.Position) then
+			good -= 1
+			if good < least then return nil, good end
+		end
+		frames[index] = onFloor or frame
+	end
+
+	return frames, good
+end
+
+-- Each of `count` pods' frames on an arrival's arc: at `landing`, or as near it as there is room for the pods and for
+-- the camera that shows them. Whether it found that room; without it, the best seen, a pod on no good floor standing at
+-- the landing's height all the same. `squadAt`: a floor players stand on now, which the landing must be joined to.
+function Spots.Arc(landing: CFrame, count: number, squadAt: Vector3): ({ CFrame }, boolean)
+	local walk = walkTo(squadAt)
+	local best: { CFrame } = {}
+	local bestGood, bestPassed = 0, -1
+	for reach = 0, Tune.ARC_FAR, Tune.ARC_STEP do
+		local samples = math.max(math.ceil(2 * math.pi * reach / Tune.ARC_STEP), 1)
+		for sample = 1, samples do
+			local angle = sample * 2 * math.pi / samples
+			local middle = landing * CFrame.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
+			for _, turn in Tune.TURNS do
+				local frames, good = arcOn(middle * CFrame.Angles(0, turn, 0), count, walk, bestGood)
+				if not frames then continue end
+				local passed, isClear = 0, false
+				if good == count then
+					passed, isClear = viewOf(frames)
+				end
+				if isClear then return frames, true end
+				if good > bestGood or passed > bestPassed then
+					best, bestGood, bestPassed = frames, good, passed
+				end
+			end
+		end
+	end
+
+	return best, false
 end
 
 -- A rest's pod for the body at `feet`: on a ring round it, its door toward it, clear of the pods in `taken` and of

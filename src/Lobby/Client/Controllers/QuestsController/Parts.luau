@@ -18,6 +18,9 @@ local Font = Theme.Font
 
 local Parts = {}
 
+-- The third tab, after the two boards (QuestsCore.BOARDS): the achievements, AchievementsController's.
+Parts.ACHIEVEMENTS = #QuestsCore.BOARDS + 1
+
 -- The panel's top in px at 1080, and how far it is raised to just under the top bar, its bottom staying put: the
 -- header rides up with its top and the cards stand in the middle of the room under it.
 Parts.PANEL_TOP = 169

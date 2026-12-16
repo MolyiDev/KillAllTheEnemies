@@ -135,9 +135,9 @@ local function chargeKillsOf(player: Player, loadout: TLoadout): number
 	return UpgradesCore.ChargeKills(kills, if field then field.Stat(player, "UltimateCharge") else 0)
 end
 
--- The class `profile` wears (the default with none), each slot's level and the ability it casts at that level.
+-- The class `profile` plays (the default with none, or with its own switched off), each slot's level and the ability it casts at that level.
 local function classOf(profile: TProfile.TProfile?): (TData.TClass, { number }, { TData.TAbility })
-	local class = AbilitiesCore.ClassOf(if profile then profile.SelectedClass else nil)
+	local class = AbilitiesCore.PlayedClass(if profile then profile.SelectedClass else nil)
 	local levels = AbilitiesCore.SlotLevels(if profile then profile.AbilityLevels else nil, class)
 	local abilities = table.create(#levels)
 	for slot, level in levels do
@@ -372,11 +372,12 @@ local function castPaid(
 	local kind = KINDS[ability.Kind]
 	local own = if kind and kind.Price then kind.Price(player, ability, aimPoint) else nil
 	if own then
-		if not field.Pay(player, UpgradesCore.Cost(own, field.Stat(player, "Discount"))) then return false end
+		local cost = UpgradesCore.Cost(own, field.Stat(player, "Discount"))
+		if not field.Pay(player, cost, ability.Name) then return false end
 	elseif not empower then
 		local price = AbilitiesCore.CastCost(ability, loadout.Casts[slot])
 		local cost = UpgradesCore.Cost(price, field.Stat(player, "Discount"))
-		if not field.Pay(player, cost) then return false end
+		if not field.Pay(player, cost, ability.Name) then return false end
 		loadout.Casts[slot] += 1
 	end
 	local haste = field.Stat(player, "Haste")

@@ -24,7 +24,7 @@ local data: TData.TClass = {
 		Kind = "Horns",
 		Scene = EIcons.PassiveSceneHorns,
 	},
-	Looks = { "Horns", "Bull Tail" },
+	Looks = { "Horns", "Bull Tail", "Stampede" },
 	BodySize = 1.12,
 }
 

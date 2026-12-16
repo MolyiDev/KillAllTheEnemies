@@ -37,6 +37,8 @@ local SWAPS = {
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = ROOT .. "rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = ROOT .. "rendered/Pictures18.png",
 	[Icons.Pictures.Shard.Image] = ROOT .. "rendered/Pictures19.png",
+	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
@@ -112,7 +114,9 @@ return {
 			Name = "Root",
 			BackgroundTransparency = 1,
 			Size = UDim2.fromScale(1, 1),
-			Down.Build(state, actions),
+			Down.Build(state, actions, function()
+				return 250
+			end),
 		})
 		swapImages(root)
 		return root

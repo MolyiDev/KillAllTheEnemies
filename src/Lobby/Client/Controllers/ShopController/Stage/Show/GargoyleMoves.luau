@@ -992,7 +992,7 @@ end
 
 -- ============================== The ending ==============================
 
--- The ending (beat: At, Face): turned to the lens, hovering on its wings, a rock formed over the open palm out of the
+-- The ending (beat: At, Face, Lift: studs it climbs over its hover): turned to the lens, hovering on its wings, a rock formed over the open palm out of the
 -- floor's stones and snapped whole with a burst of light (the timed press's), whatever still stands shot down by shards
 -- out of its chest, then held there floating as the wings beat on, the hand breathing under it.
 function GargoyleMoves.Reign(show, beat)
@@ -1010,6 +1010,7 @@ function GargoyleMoves.Reign(show, beat)
 		pose.At = show.Feet
 		pose.Way = lerpWay(show.Way, lens, since / 0.6)
 		if since >= 0.6 then show.Way = lens end
+		pose.Lift += (beat.Lift or 0) * smooth(since / 1.2)
 		if since >= snapAt and not isSnapped then
 			isSnapped = true
 			fx.boulderFx.Perfect(hero.Model)

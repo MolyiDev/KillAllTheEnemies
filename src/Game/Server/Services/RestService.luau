@@ -11,6 +11,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
@@ -22,6 +23,12 @@ local ServerNetworkRest = Network.Server.Rest
 local ClientNetworkRest = Network.Client.Rest
 
 local EChoices = RestCore.EChoices
+-- What each choice left standing as the rest ends is called in the analytics.
+local CHOICE_NAMES = table.freeze({
+	[EChoices.None] = "LeftEmpty",
+	[EChoices.Continue] = "SentBack",
+	[EChoices.Extract] = "Extracted",
+})
 
 local RestService = {}
 
@@ -92,7 +99,9 @@ local function finish()
 
 	local leaving: { Player } = {}
 	for _, player in Players:GetPlayers() do
-		if choices[player] == EChoices.Extract then leaving[#leaving + 1] = player end
+		local choice = choices[player]
+		if choice == EChoices.Extract then leaving[#leaving + 1] = player end
+		AnalyticsEventsService.LogRestChoice(player, CHOICE_NAMES[choice or EChoices.None], bossesBeaten)
 	end
 	table.clear(choices)
 	if #leaving == 0 then

@@ -200,7 +200,7 @@ local function card(
 	end)
 	local canUpgrade = derive(function(): boolean
 		local current = level()
-		if not current then return false end
+		if not current or Parts.IsOff(gun) then return false end
 		local cost = LoadoutCore.UpgradeCost(gun, current)
 		return cost ~= nil and state.Gems() >= cost
 	end)
@@ -335,7 +335,9 @@ local function tierPage(
 	shown: () -> number,
 	windowHeight: () -> number
 )
-	local guns = LoadoutCore.ByTier[tier]
+	local guns = vide.untrack(function()
+		return Parts.Listed(state, tier)
+	end)
 	-- Only a page whose tier has the purchase reads the clock for it.
 	local held = derive(function(): number
 		local bought = GUNS[state.BoughtGun()]
@@ -587,12 +589,12 @@ function List.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 		return ScreenMotion.Rule(state.IsOpen(), since(), Timing.HEADER_DELAY)
 	end)
 	local total = derive(function(): number
-		return #LoadoutCore.ByTier[state.Tier()]
+		return #Parts.Listed(state, state.Tier())
 	end)
 	local owned = derive(function(): number
 		local count = 0
 		local levels = state.Levels()
-		for _, gun in LoadoutCore.ByTier[state.Tier()] do
+		for _, gun in Parts.Listed(state, state.Tier()) do
 			if levels[gun.Id] then
 				count += 1
 			end

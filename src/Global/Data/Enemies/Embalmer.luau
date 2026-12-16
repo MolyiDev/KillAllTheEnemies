@@ -15,7 +15,7 @@ local data: TData.TEnemy = {
 	IndexIcon = EIcons.EnemyEmbalmer,
 	IndexSilhouette = EIcons.EnemyEmbalmerSilhouette,
 	AnimationSet = "MummyEmbalmer",
-	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
+	Sounds = { Group = "Enemies.Embalmer", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
 		Skin = Color3.fromRGB(69, 50, 63),
 		Top = Color3.fromRGB(220, 198, 156),
@@ -39,6 +39,7 @@ local data: TData.TEnemy = {
 			Count = 3,
 			Raises = { EEnemiesIds.Basic },
 			AnimationName = "Wrap",
+			Sound = "Wrap",
 		},
 	},
 	HitStunTime = 0.3,

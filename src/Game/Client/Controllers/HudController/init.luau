@@ -36,6 +36,7 @@ local gemDrillPieces = require(script.Parent.Parent.Utils.gemDrillPieces)
 -- Ignis refuses as already registered (the first playtest of the HUD).
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local DebugInfoController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DebugInfoController)
+local AdminController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AdminController)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
@@ -75,6 +76,7 @@ local Relics = require(script.Relics)
 local Results = require(script.Results)
 local Shop = require(script.Shop)
 local Squad = require(script.Squad)
+local Teammates = require(script.Teammates)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
@@ -227,6 +229,7 @@ end
 local state: Types.THudState = {
 	Scale = source(1),
 	TopbarRight = source(0),
+	ScreenWidth = source(0),
 	Now = source(UiClock.Now()),
 	Breath = source(UiClock.Now()),
 	Phase = source("Waiting" :: Types.TPhase),
@@ -320,6 +323,7 @@ local state: Types.THudState = {
 	Downed = source(table.freeze({}) :: { Player }),
 	Head = source(nil :: BasePart?),
 	IsFirstPerson = source(false),
+	Mates = Teammates.NewState(),
 	Vignette = source(0),
 	VignetteColor = source(Theme.Color.Hurt),
 	Shock = source(0),
@@ -585,10 +589,8 @@ local questUntil = -math.huge
 -- Seconds the HUD has been drawn: a card on show stands still while the HUD is hidden (the upgrade cards over it), so
 -- it is never missed.
 local questClock = 0
--- The UiClock time until which the results' clock runs (the last of their one-off gestures to end), and whether a
--- purchase prompt opened from them is up.
+-- The UiClock time until which the results' clock runs (the last of their one-off gestures to end).
 local resultsUntil = -math.huge
-local isBuyingFromResults = false
 local runStartedAt = 0
 local lastCountdown = 0
 -- A rest has opened and no countdown has followed it yet: the plate reads REST through an extraction too.
@@ -1074,13 +1076,14 @@ local function updateHealth(now: number, dt: number)
 	local shock = DownedController.Shock(os.clock())
 	if shock ~= state.Shock() then state.Shock(shock) end
 
-	-- The nuke is the bigger save, so it asks first.
-	local isNuke = MatchController.IsRunning and not isDown and EnemiesController.Count > Tune.NUKE_PROMPT_ENEMIES
+	-- A squadmate down asks first (HEAL ALL as REVIVE ALL), then the nuke, then the player's own low health.
+	local canPrompt = MatchController.IsRunning and not isDown
+	local isRevive = canPrompt and #state.Downed() > 0
+	local isNuke = canPrompt and not isRevive and EnemiesController.Count > Tune.NUKE_PROMPT_ENEMIES
+	local isHeal = canPrompt and not isNuke and maxHealth > 0 and share < Tune.HEAL_PROMPT_SHARE
 	state.EnemyCount(EnemiesController.Count)
 	state.IsNukePrompted(isNuke)
-	state.IsHealPrompted(
-		MatchController.IsRunning and not isNuke and not isDown and maxHealth > 0 and share < Tune.HEAL_PROMPT_SHARE
-	)
+	state.IsHealPrompted(isRevive or isHeal)
 end
 
 -- The announcements waiting for the toast (Toast), oldest first, when the one up has gone (UiClock), and what runs its
@@ -1478,16 +1481,16 @@ local function updateResults(now: number)
 	results.HasVoted(run.HasVoted)
 end
 
--- Whether the HUD is drawn. The settings screen stands over the items, the wave and the hotbar, so the HUD gives way to
--- it. A boss's intro fades it out (UiFade).
+-- Whether the HUD is drawn. The settings screen and the admin panel stand over the items, the wave and the hotbar, so
+-- the HUD gives way to them. A boss's intro fades it out (UiFade).
 local function isHudUp(): boolean
-	return not SettingsController.IsOpen() and UiFade.IsUp()
+	return not SettingsController.IsOpen() and not AdminController.IsOpen() and UiFade.IsUp()
 end
 
 -- The squad screen can be opened over the upgrade cards (its own root, over theirs), so only the settings screen and a
 -- boss's intro take it away.
 local function isSquadUp(): boolean
-	return not SettingsController.IsOpen() and UiFade.IsUp()
+	return not SettingsController.IsOpen() and not AdminController.IsOpen() and UiFade.IsUp()
 end
 
 -- Runs the quest card on show, and brings up the next one waiting once it has gone, only while the HUD is drawn (a
@@ -1509,8 +1512,8 @@ local function updateQuest(dt: number)
 	local nextQuest = questQueue[1]
 	if not nextQuest then return end
 	table.remove(questQueue, 1)
-	local hold = if questQueue[1] then QuestToast.SHORT_HOLD else QuestToast.HOLD
-	questUntil = now + QuestToast.Seconds(hold)
+	local hold = QuestToast.HoldOf(nextQuest[1], questQueue[1] ~= nil)
+	questUntil = now + QuestToast.Seconds(hold, nextQuest[1])
 	notice.Board(nextQuest[1])
 	notice.Hold(hold)
 	notice.At(now)
@@ -1518,7 +1521,8 @@ local function updateQuest(dt: number)
 	notice.Id(nextQuest[2])
 end
 
--- The down's fields (DownedController), each written only as it changes, and the squadmates down for the chips.
+-- The down's fields (DownedController), each written only as it changes, and the squadmates down for the chips and
+-- REVIVE ALL.
 local downedList: { Player } = {}
 local function updateDown(now: number)
 	local down = state.Down
@@ -1564,12 +1568,15 @@ end
 
 -- The top bar's icons keep their own size while the HUD scales with the screen: on a phone SQUAD (after Roblox's own
 -- buttons) ran into the wave plate, and Settings into SKIP WAVE's vote count. SQUAD drops its word while its worded
--- width would reach the widest middle piece (the boss's bar), and the skip block steps left (state.TopbarRight).
+-- width, with the admin panel's button after it for who has one, would reach the widest middle piece (the boss's bar),
+-- and the skip block steps left (state.TopbarRight). The screen's design width (state.ScreenWidth) is measured with it.
 local function updateTopbarRoom()
 	local gui = liveGui
 	if not gui or not squadIcon or not settingsIcon then return end
 	local scale = state.Scale()
 	local left, width = gui.AbsolutePosition.X, gui.AbsoluteSize.X
+	local designWidth = math.round(width / scale)
+	if state.ScreenWidth() ~= designWidth then state.ScreenWidth(designWidth) end
 
 	local right = math.max(0, math.round((left + width - settingsIcon.widget.AbsolutePosition.X) / scale))
 	if state.TopbarRight() ~= right then state.TopbarRight(right) end
@@ -1577,7 +1584,7 @@ local function updateTopbarRoom()
 	local squad = squadIcon.widget
 	if isSquadLabelled then squadLabelRight = squad.AbsolutePosition.X + squad.AbsoluteSize.X end
 	local middleLeft = left + width / 2 - (BossBar.WIDTH / 2 + Theme.EDGE) * scale
-	local shouldLabel = squadLabelRight <= middleLeft
+	local shouldLabel = squadLabelRight + AdminController.IconWidth() <= middleLeft
 	if shouldLabel == isSquadLabelled then return end
 	isSquadLabelled = shouldLabel
 	squadIcon:setLabel(if shouldLabel then "SQUAD" else "")
@@ -1706,6 +1713,7 @@ local function update(dt: number)
 	debug.profilebegin("Hud.health")
 	updateVital(now)
 	updateHealth(now, dt)
+	Teammates.Step(state.Mates, HealthController.HealthOf, now, dt)
 	debug.profileend()
 	debug.profilebegin("Hud.gun")
 	updateGun(now, updateWeapon(now))
@@ -1765,10 +1773,7 @@ end
 -- countdown to the lobby waits, so nobody is sent away in the middle of paying.
 local function prompt(productId: number)
 	if productId == 0 then return end
-	if MatchController.Results then
-		isBuyingFromResults = true
-		MatchController.SetBuying(true)
-	end
+	if MatchController.Results then MatchController.SetBuying(true) end
 
 	MarketplaceService:PromptProductPurchase(LocalPlayer, productId)
 end
@@ -1785,9 +1790,9 @@ local actions: Types.TActions = {
 		prompt(EProducts.Revive)
 	end,
 	Spectate = DownedController.Spectate,
-	QuickRevive = function(player: Player?)
+	QuickRevive = function()
 		-- Read here, not kept in a local: the main chunk is at Luau's 200-local limit.
-		Network.Client.Characters.Revive.Fire(player or LocalPlayer)
+		Network.Client.Characters.Revive.Fire()
 	end,
 	BuyProduct = function(productId: number)
 		if productId ~= 0 then MarketplaceService:PromptProductPurchase(LocalPlayer, productId) end
@@ -2011,8 +2016,6 @@ MatchController.OnNukedAll:Connect(function(buyer: Player, _, bodies: number)
 end)
 
 MarketplaceService.PromptProductPurchaseFinished:Connect(function()
-	if not isBuyingFromResults then return end
-	isBuyingFromResults = false
 	MatchController.SetBuying(false)
 end)
 
@@ -2023,6 +2026,11 @@ end)
 
 NetworkMeta.Server.Quests.Completed.On(function(board: number, questId: number)
 	table.insert(questQueue, { board, questId })
+end)
+
+-- An achievement finished: its card waits its turn among the missions'.
+NetworkMeta.Server.Achievements.Completed.On(function(achievementId: number)
+	table.insert(questQueue, { QuestToast.ACHIEVEMENT, achievementId })
 end)
 
 -- A treasure body: on, down with this player's share counted up (none if they never hit it), or gone into the floor (a run ending says nothing).
@@ -2397,6 +2405,7 @@ end :: TPlayerEvents.OnPlayerConnected
 
 HudController.OnPlayerDisconnected = function(player: Player)
 	if not squadMembers[player] then return end
+	Teammates.Drop(state.Mates, player)
 	squadMembers[player] = nil
 	squadCash[player] = nil
 	relicCards.ByPlayer[player] = nil
@@ -2417,6 +2426,20 @@ local function copyAvatar(character: Model)
 	AvatarPose.Apply(folded, AvatarPose.CROSSED)
 	state.Results.Avatar(folded)
 end
+
+-- A squadmate's body takes a bar over its head, in the place of Roblox's own name and health over it.
+HudController.OnCharacterAdded = function(character: TCharacter.TCharacter)
+	local player = Players:GetPlayerFromCharacter(character)
+	if not player or player == LocalPlayer then return end
+	character.Humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	character.Humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+
+	Teammates.Add(state.Mates, player, character, character.Head)
+end :: TCharacterEvents.OnCharacterAdded
+
+HudController.OnCharacterRemoving = function(character: TCharacter.TCharacter)
+	Teammates.Drop(state.Mates, character)
+end :: TCharacterEvents.OnCharacterRemoving
 
 HudController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
 	state.Head(character.Head)
@@ -2518,8 +2541,7 @@ HudController.OnStart = function()
 
 		-- Built in this order (each card's marks are drawn at random as it is built), then split by how often they are
 		-- written (hudRoot).
-		local wave, eventBarDrop, barBottom, clearOfSquare = Wave.Build(state, actions)
-		local items = Items.Build(state, actions)
+		local wave, eventBarDrop, barBottom, clearOfSquare, barReach = Wave.Build(state, actions)
 		local huntPanel, huntBottom = EventPanels.Hunt.Build(state, barBottom, clearOfSquare)
 		local meteorPanel, meteorBottom = EventPanels.Meteor.Build(state, barBottom, clearOfSquare)
 		local drillPanel, drillBottom = EventPanels.Drill.Build(state, barBottom, clearOfSquare)
@@ -2528,7 +2550,7 @@ HudController.OnStart = function()
 		local boulderPanel, boulderBottom = EventPanels.Boulder.Build(state, barBottom, clearOfSquare)
 		local siegePanel, siegeBottom = EventPanels.Siege.Build(state, barBottom, clearOfSquare)
 		-- One event at a time: the banners stand under whichever panel is up.
-		local announceBanner = Announce.Build(state, eventBarDrop, function()
+		local function middleBottom(): number
 			return math.max(
 				huntBottom(),
 				meteorBottom(),
@@ -2538,7 +2560,9 @@ HudController.OnStart = function()
 				boulderBottom(),
 				siegeBottom()
 			)
-		end, clearOfSquare)
+		end
+		local items = Items.Build(state, actions, barReach, middleBottom)
+		local announceBanner = Announce.Build(state, eventBarDrop, middleBottom, clearOfSquare)
 		local upgrades = Upgrades.Build(state, actions)
 		local abilitySlots, ultimateSlot, flight = Shop.Abilities(state, actions)
 		chargeFlight = flight
@@ -2548,7 +2572,7 @@ HudController.OnStart = function()
 			WeaponUpgrade.Build(state, Upgrades.WEAPON_PICTURE, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
 		local healthUpgrade = HealthUpgrade.Build(state, Upgrades.HEALTH_PICTURE, Upgrades.HEALTH_PICTURE_SIZE)
 		local squad = Squad.Build(state, actions)
-		local down = Down.Build(state, actions)
+		local down = Down.Build(state, actions, barReach)
 		-- The gold, the hotbar and the upgrade and ability columns step aside while down; so does everything about the
 		-- fight (the wave plate, the boss bar, SKIP WAVE, HEAL ALL and NUKE ALL, the squad's banners), lifting off the
 		-- top, and YOU DIED takes the wave plate's place. The top comes back as the body shows, so the wave plate drops
@@ -2618,6 +2642,7 @@ HudController.OnStart = function()
 			Overlays.Vignette(state),
 			Overlays.Shock(state),
 			Overhead.Build(state),
+			Teammates.Build(state),
 			EventPanels.Drill.Overhead(state, gemDrillPieces.BAR_AT),
 			EventPanels.Potato.Marker(state),
 			Relics.NearTip(state),

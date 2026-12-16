@@ -224,10 +224,11 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 	local function cover()
 		if not model then return end
 		local attachments = {}
+		local sitsOn = {}
 		local function mark(entry: TDressed)
-			if not entry.Covers then return end
 			for _, part in entry.Parts do
-				attachments[part.Attachment.Name] = true
+				sitsOn[part.Attachment.Name] = true
+				if entry.Covers then attachments[part.Attachment.Name] = true end
 			end
 		end
 		for _, entry in dressed do
@@ -236,7 +237,7 @@ local function dress(state: Types.TEquipmentState, avatar: () -> Model?, celebra
 		for _, entry in moving do
 			if entry.IsLeaving then mark(entry) end
 		end
-		equipmentPieces.CoverAvatar(model, attachments)
+		equipmentPieces.CoverAvatar(model, attachments, sitsOn)
 	end
 
 	-- `entry`'s moving parts (a tail, a jaw, wings, a crown, a jar) moved as a player's are, a rig of its own; or no

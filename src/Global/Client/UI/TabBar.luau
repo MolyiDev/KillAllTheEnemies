@@ -16,6 +16,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
 local Heading = require(script.Parent.Heading)
+local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local Notice = require(script.Parent.Notice)
 local ScreenMotion = require(script.Parent.ScreenMotion)
@@ -314,6 +315,17 @@ local function tab(spec: TSpec, metrics: TMetrics, index: number, shift: () -> n
 					Size = Components.PictureBox(metrics.Glyph),
 					Rotation = turn,
 					ImageColor3 = ink,
+					-- Picked, it goes white with its word: a tint cannot whiten a picture in colour, so its white twin
+					-- (Assets/ui/rendered/build.py's WHITE) fades in over it, turning and hopping with it.
+					if Icons.Pictures[info.Glyph .. "White"]
+						then Components.Picture(info.Glyph .. "White", {
+							Name = "White",
+							Size = UDim2.fromScale(1, 1),
+							ImageTransparency = function()
+								return 1 - math.clamp(picked(), 0, 1)
+							end,
+						})
+						else nil,
 					create("UIScale")({
 						Scale = function()
 							local punch = 0

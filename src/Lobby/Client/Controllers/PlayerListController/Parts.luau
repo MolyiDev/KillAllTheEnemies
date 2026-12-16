@@ -8,7 +8,7 @@ local Parts = {}
 -- right edge level with the top bar's Settings button's (the user's call, 2026-11-30), or RIGHT in from the page's
 -- until that is laid out. Near Roblox's own list in size (318 wide, rows 41 apart at 1080): at 440 with rows 50 apart
 -- it was "too large" (the user, 2026-11-30); its words stay at the 20 px floor. Its top stands TOP_GAP under Roblox's
--- top bar, never over TOP_MIN (clear of the Gems counter's row); its bottom stops at BOTTOM (clear of CLASSES and a
+-- top bar, never over TOP_MIN (clear of the Gems counter's row); its bottom stops at BOTTOM (clear of CHARACTER and a
 -- phone's jump button), or CARD_CLEAR over a card on the right while one is up.
 Parts.Layout = table.freeze({
 	RIGHT = 12,

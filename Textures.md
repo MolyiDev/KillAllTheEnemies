@@ -924,7 +924,7 @@ The match's build is untouched (its two maps come out byte for byte the same).
   ridge shard stood upright and the growth sat low on the flank. **A shard that goes where its own plate goes is not
   counted**: when she curls her abdomen up to spit (BroodRise, BroodWeb, ExecuteWeb, WebVolley) the shell at its end
   sweeps up through the rear plates, in the match's model too, and their shards sink into it with them
-  (`preview/market/clips/`). ExecuteWeb is the lair's restock stand-in: her own lobby clips should not curl that far.
+  (`preview/market/clips/`). Her own lobby clips (Animations.md 59) do not curl that far.
 - `lean_check.py` with `SPIDER_VARIANT=market`: 900,000 rays, none differ. `export_local.py`: no triangle wound
   against its face. `game_views.py market` draws her beside the match's painted model (`preview/market/game/`); her
   glow is tinted white at 0.3, since one colour of tint would turn her eight into it.
@@ -1351,8 +1351,9 @@ GARG_BONES=18 blender -b ../Gargoyle.blend --python gargoyle_pixel.py   # Gargoy
   the Game place's edit view every clip loads at its length and drives 16 bones (Root stays). The four cards'
   pictures (`ability_stone_ward`, `ability_shatter`, `ability_awakening`, `passive_scene_stone_heart`) are drawn from
   `effects/gargoyle/make_statue_rig.py pixel` (the painted mesh read out of the blend by `dump_pixel_rig.py`), which
-  the cards harness now mounts; the effects' and shop's films still mount the flat `GargoyleLocal.rbxmx` and its
-  18-bone clips. Not yet seen in a match.
+  the cards harness now mounts. The effects', theatre's and shop's films mounted the flat `GargoyleLocal.rbxmx` until
+  2026-12-16 (the user saw it: "the gargoyles don't have their new texture"); they now build from the places' own file
+  and clips (`Assets/ui/shop/show/place_models.py`). Not yet seen in a match.
 
 ### A hand that is rigid pieces the game moves itself, at a size that changes (the Grasp of the Grave's hand variant, 2026-12-12)
 

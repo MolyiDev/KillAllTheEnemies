@@ -12,13 +12,14 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
-local NavService = require(script.Parent.NavService)
 local RelicsService = require(script.Parent.RelicsService)
 local RoundService = require(script.Parent.RoundService)
 local Shockwave = require(script.Parent.EventsService.Shockwave)
+local levelFloor = require(script.Parent.Parent.Utils.levelFloor)
 local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
@@ -30,6 +31,8 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -113,11 +116,7 @@ local flung: { Shockwave.TFlung } = {}
 local flungAt = 0
 local random = Random.new()
 -- Round a chest's middle, where its floor must be level (FOOTPRINT out, eight ways).
-local FOOTPRINT: { vector } = table.create(8)
-for i = 0, 7 do
-	local angle = i * math.pi / 4
-	FOOTPRINT[i + 1] = vector.create(math.cos(angle) * Tune.FOOTPRINT, 0, math.sin(angle) * Tune.FOOTPRINT)
-end
+local FOOTPRINT = levelFloor.Footprint(Tune.FOOTPRINT)
 local SPACING_SQUARED = Tune.SPACING * Tune.SPACING
 local CLEAR_SQUARED = Tune.CLEAR * Tune.CLEAR
 
@@ -194,26 +193,9 @@ local function nearestTo(at: vector): (number, number)
 	return nearestChest, nearestPlayer
 end
 
--- The floor of `node` if a chest may stand on it: some player's field reaches it (never a roof or a ledge nothing
--- climbs to) and its floor runs level round it. Its room is asked apart (mapRoom: a query of the map).
+-- The floor of `node` if a chest may stand on it. Its room is asked apart (mapRoom: a query of the map).
 local function floorOf(nav: ArenaCore.TNavGrid, node: number): vector?
-	local isReached = false
-	for _, field in NavService.CharacterFields do
-		if field.IsReady and buffer.readu32(field.Dist, node * 4) ~= NavService.INF then
-			isReached = true
-			break
-		end
-	end
-	if not isReached then return nil end
-
-	local x, z = ArenaCore.NodeXZ(nav, node)
-	local y = ArenaCore.NodeHeight(nav, node)
-	for _, offset in FOOTPRINT do
-		local other = ArenaCore.NodeAt(nav, x + offset.x, y + Tune.LEVEL, z + offset.z, 0)
-		if other == ArenaCore.NO_NODE or math.abs(ArenaCore.NodeHeight(nav, other) - y) > Tune.LEVEL then return nil end
-	end
-
-	return vector.create(x, y, z)
+	return levelFloor.At(nav, node, FOOTPRINT, Tune.LEVEL)
 end
 
 -- How far the nearest part of the map standing over the floor at `at` is (flat), math.huge past WALL_GAP.
@@ -378,8 +360,10 @@ local function open(chest: TChest, player: Player, isBought: boolean)
 			else 0
 		chest.Gold = math.floor(gold * pay)
 		chest.Gems = math.floor(gems * pay)
-		if chest.Gold > 0 then EconomyService.AddGold(player, chest.Gold) end
-		chest.Gems = if chest.Gems > 0 then EconomyService.AddGameplayGems(player, chest.Gems) else 0
+		if chest.Gold > 0 then EconomyService.AddGold(player, chest.Gold, EEconomySources.Chest) end
+		chest.Gems = if chest.Gems > 0
+			then EconomyService.AddGameplayGems(player, chest.Gems, EEconomySources.Chest)
+			else 0
 	end
 	ServerNetworkChests.ChestOpened.FireAll(
 		chest.Id,
@@ -420,6 +404,11 @@ local function mostOnMap(): number
 	return Layout.MOST_BASE + #Players:GetPlayers() // Layout.MOST_PLAYERS
 end
 
+-- Whether chests are for sale: not with them switched off (SwitchesCore), or every relic one could hold.
+local function canSell(): boolean
+	return SwitchesCore.IsSystemOn(ESystems.Chests) and RelicsCore.HasAny()
+end
+
 -- A map chest when one is due, the fight on and no boss about; tried again a moment later with no floor or no room.
 local function stepMapChests(now: number)
 	if nextChestAt == math.huge then
@@ -428,6 +417,7 @@ local function stepMapChests(now: number)
 	end
 	if now < nextChestAt then return end
 	nextChestAt = now + random:NextNumber(Layout.EVERY_MIN, Layout.EVERY_MAX)
+	if not canSell() then return end
 	if RoundService.IsBossTime() or RoundCore.IsBossRound(RoundService.Round) then return end
 	local forSale = 0
 	for _, chest in chests do
@@ -471,11 +461,22 @@ end
 -- A boss put down: its chests owed.
 EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.TEnemy)
 	if not enemyData.IsBoss or RoundService.State == RoundService.ERoundState.Idle then return end
+	if not SwitchesCore.IsSystemOn(ESystems.Chests) then return end
 	owedBy(position, RoundService.Round)
 end)
 
 RoundService.OnRoundStarted:Connect(function(round: number)
 	if round <= 1 then clearAll() end
+end)
+
+-- Switched off, the chests for sale sink; one already bought pops, and a boss's stays its player's to open.
+SwitchesCore.Observe(function()
+	if canSell() then return end
+	for id, chest in chests do
+		if chest.Owner or chest.Opener then continue end
+		chests[id] = nil
+		ServerNetworkChests.ChestGone.FireAll(id)
+	end
 end)
 
 RunService.Heartbeat:Connect(function()
@@ -512,8 +513,10 @@ ClientNetworkChests.OpenChest.On(function(player: Player, id: number)
 	if math.abs(root.Position.Y - chest.Feet.y) > Layout.REACH then return end
 	local isBought = chest.Owner == nil
 	if isBought then
+		if not canSell() then return end
 		local price = ChestsCore.Price(chest.Round, chest.Grade, opened[player] or 0)
-		if not EconomyService.TrySpendGold(player, price) then return end
+		local name = ChestsCore.NAMES[chest.Grade]
+		if not EconomyService.TrySpendGold(player, price, EEconomySources.Chest, name) then return end
 	end
 	open(chest, player, isBought)
 end)

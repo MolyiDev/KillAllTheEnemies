@@ -1,0 +1,412 @@
+--!nonstrict
+-- The picked achievement's card, left of the wall: a mission's card (QuestsController/Card.Face) with the medal where
+-- its picture goes, its rarity over it (and how many players have it, once Roblox's count of its badge says), the day
+-- it was earned in place of its count and, for one that gives a title, the title as its wearer will have it. A secret
+-- one tells only its hint until it is done. Struck, it is stamped COMPLETE as a mission is, once its medal is home.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Medal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Medal)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
+local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
+local Card = require(script.Parent.Parent.QuestsController.Card)
+local QuestParts = require(script.Parent.Parent.QuestsController.Parts)
+local Parts = require(script.Parent.Parts)
+local Types = require(script.Parent.Types)
+
+local create = vide.create
+local derive = vide.derive
+local Palette = Theme.Palette
+local Progress = Motion.Progress
+local Beat = Parts.Beat
+local Layout = QuestParts.Card
+local LIST = AchievementsCore.LIST
+
+-- From the card's top left, in px at 1080: the rarity's tag (its middle), the medal's width, the title's middle between
+-- the count and the prizes.
+local Look = table.freeze({
+	TAG_Y = 30,
+	TAG_HEIGHT = 28,
+	MEDAL = 156,
+	MEDAL_DROP = 12,
+	TITLE_Y = 458,
+	TITLE_TEXT = 23,
+	TITLE_PLATE = 32,
+	TITLE_PAD = 10,
+	-- A pick turns the card over to another: its medal pops.
+	POP = 0.16,
+	POP_PERIOD = 0.32,
+	POP_DAMPING = 0.5,
+	-- Its bar fills in the last of the medal's way home.
+	FILL = 0.4,
+})
+local SECRET_NOTE = "A secret one. Find out how."
+
+local Feature = {}
+
+-- Everything the shared card reads (Card.TCardMotion), of whichever achievement is picked.
+local function motionOf(state: Types.TAchievementsState): Card.TCardMotion
+	local entry = derive(function(): AchievementsCore.TAchievement
+		return LIST[state.Picked()] or LIST[1]
+	end)
+	local isDone = derive(function(): boolean
+		return state.Done()[entry().Id] == true
+	end)
+	local finish = derive(function(): Types.TFinish?
+		return Parts.FinishOf(state.Replay(), state.Picked())
+	end)
+	-- Told only once it is done and its moment has played.
+	local isSecret = derive(function(): boolean
+		if not entry().Hint then return false end
+		local its = finish()
+		return not isDone() or (its ~= nil and state.Now() < its.StrikeAt)
+	end)
+	local goal = derive(function(): number
+		return if isSecret() then 1 else AchievementsCore.TargetOf(entry())
+	end)
+	local reached = derive(function(): number
+		return if isSecret() then 0 else math.min(state.Progress()[state.Picked()] or 0, goal())
+	end)
+	local from = derive(function(): number
+		local replay = state.Replay()
+		local its = finish()
+		-- One struck on the wall is on the card only from its strike: it comes up whole.
+		if not replay or isSecret() or (its and not its.IsStaged) then return reached() end
+		return math.min(replay.From[state.Picked()] or 0, reached())
+	end)
+	local fillAt = derive(function(): number
+		local its = finish()
+		if its then return its.LandAt - (if its.IsStaged then Look.FILL else 0) end
+		local replay = state.Replay()
+		return if replay then replay.FillAt else -math.huge
+	end)
+	local fillSeconds = derive(function(): number
+		return if finish() then Look.FILL else Beat.FILL
+	end)
+	local isFilling = derive(function(): boolean
+		return from() < reached()
+	end)
+	local count = derive(function(): number
+		if not isFilling() then return reached() end
+		local start = from()
+		return start + (reached() - start) * QuestParts.FillCurve((state.Now() - fillAt()) / fillSeconds())
+	end)
+	local function timeOf(value: number): number?
+		local start, last = from(), reached()
+		if value <= start or value > last then return nil end
+		return fillAt() + fillSeconds() * QuestParts.FillTimeOf((value - start) / (last - start))
+	end
+	local stampAt = derive(function(): number?
+		if not isDone() then return nil end
+		local its = finish()
+		return if its then its.LandAt else -math.huge
+	end)
+	local marked = derive(function(): number
+		local at = stampAt()
+		if not at then return 0 end
+		if at == -math.huge then return 1 end
+		return Progress(state.Now(), at + Stamp.LANDS_AFTER, QuestParts.Beat.MARK)
+	end)
+	-- Reads the clock only for a moment of this look: a card at rest follows no tick.
+	local function pulse(at: number?, length: number): number
+		if not at or at == -math.huge then return 0 end
+		return Parts.Punch(state.Now(), at, length)
+	end
+
+	return {
+		Quest = derive(function(): Card.TWords?
+			local current = entry()
+			if not isSecret() then return current end
+			return {
+				Title = "???",
+				Description = current.Hint or "",
+				Note = SECRET_NOTE,
+				Picture = current.Picture,
+			}
+		end),
+		Goal = goal,
+		Prizes = derive(function()
+			return entry().Prizes
+		end),
+		IsPaid = isDone,
+		Count = count,
+		Progress = reached,
+		TimeOf = timeOf,
+		TickAt = derive(function(): number
+			if not isFilling() then return -math.huge end
+			return timeOf(math.floor(count() + 1e-6)) or -math.huge
+		end),
+		FullAt = derive(function(): number?
+			if not isFilling() or reached() < goal() then return nil end
+			return fillAt() + fillSeconds()
+		end),
+		StampAt = stampAt,
+		Marked = marked,
+		Lit = function(_: number): number
+			return if marked() > 0 then 1 else 0
+		end,
+		Flash = function(order: number): number
+			local at = stampAt()
+			return if at and at ~= -math.huge
+				then pulse(
+					at + Stamp.LANDS_AFTER + QuestParts.Beat.PRIZE_STEP * (order - 1),
+					QuestParts.Beat.PRIZE_FLASH
+				)
+				else 0
+		end,
+		Wash = function(): number
+			local at = stampAt()
+			return if at then pulse(at + Stamp.LANDS_AFTER, QuestParts.Beat.WASH) else 0
+		end,
+		FullFlash = function(): number
+			local at = stampAt()
+			return if at then pulse(at, QuestParts.Beat.FULL_FLASH) else 0
+		end,
+		Dip = function(): number
+			local at = stampAt()
+			return if at then QuestParts.Beat.DIP * pulse(at + Stamp.LANDS_AFTER, QuestParts.Beat.DIP_SECONDS) else 0
+		end,
+		Accent = derive(function(): Color3
+			return Parts.AccentOf(state.Picked()):Lerp(Parts.DONE, marked())
+		end),
+		Dealt = function(): number?
+			return nil
+		end,
+		-- The day it was earned, once it is stamped: "10,000 / 10,000" says nothing the bar does not.
+		Caption = function(): string?
+			local at = state.DoneAt()[entry().Id]
+			if not at or at <= 0 or marked() <= 0 then return nil end
+			return string.upper(os.date("%b %d, %Y", at))
+		end,
+	}
+end
+
+-- How far the medal at `index` has its colour now (the wall's, the card's): filling from where it was last seen, whole
+-- from its strike, and a secret one's never told before that.
+function Feature.FillOf(state: Types.TAchievementsState, index: number): number
+	local entry = LIST[index]
+	local target = AchievementsCore.TargetOf(entry)
+	local finish = Parts.FinishOf(state.Replay(), index)
+	local isDone = state.Done()[entry.Id] == true
+	if isDone and (not finish or state.Now() >= finish.StrikeAt) then return 1 end
+	if entry.Hint then return 0 end
+
+	local replay = state.Replay()
+	local reached = state.Progress()[index] or 0
+	if replay then
+		local from = replay.From[index] or 0
+		if finish then
+			reached = from
+		elseif from < reached then
+			local t = (state.Now() - replay.FillAt) / Beat.FILL
+			reached = from + (reached - from) * QuestParts.FillCurve(t)
+		end
+	end
+
+	-- Short of its goal it never looks whole, and the first step toward it is seen.
+	return if reached > 0 then math.clamp(reached / target, 0.07, 0.95) else 0
+end
+
+-- The card, placed by its middle by `props`. `grown` is its way in and out with the tab (0 to 1).
+function Feature.Build(
+	state: Types.TAchievementsState,
+	actions: Types.TAchievementsActions,
+	grown: () -> number,
+	props: { [any]: any }
+): Frame
+	local hand = Hand.React("Operate")
+	local motion = motionOf(state)
+	local pop, strikePop = Hand.Kick(Look.POP_PERIOD, Look.POP_DAMPING)
+	vide.effect(function()
+		local at = state.PickedAt()
+		vide.untrack(function()
+			if at > state.ShownAt() then strikePop(Look.POP) end
+		end)
+	end)
+	local entry = derive(function(): AchievementsCore.TAchievement
+		return LIST[state.Picked()] or LIST[1]
+	end)
+	local accent = derive(function(): Color3
+		return Parts.AccentOf(state.Picked())
+	end)
+
+	-- The rarity's word, and beside it how many players have it once that is known.
+	local share = derive(function(): number?
+		return state.Shares()[state.Picked()]
+	end)
+	local rarityTag = {
+		Accent = accent,
+		Text = function(): string
+			return Theme.Rarities[entry().Rarity].Text
+		end,
+		IsInk = function(): boolean
+			return Theme.Rarities[entry().Rarity].IsInk
+		end,
+		Height = Look.TAG_HEIGHT,
+		TextSize = 20,
+	}
+	local tagPlace = {
+		Name = "Rarity",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(Layout.SIZE.X / 2, Look.TAG_Y),
+		ZIndex = 6,
+	}
+
+	local medal = create("Frame")({
+		Name = "MedalPlace",
+		Size = UDim2.fromScale(1, 1),
+		BackgroundTransparency = 1,
+		create("UIScale")({
+			Scale = function()
+				return 1 + pop()
+			end,
+		}),
+		Medal.Build({
+			Size = Look.MEDAL,
+			Accent = accent,
+			Picture = function(): string
+				return entry().Picture
+			end,
+			Fill = function(): number
+				return Feature.FillOf(state, state.Picked())
+			end,
+			IsSecret = function(): boolean
+				return entry().Hint ~= nil
+			end,
+			Halo = function(): number
+				return if Feature.FillOf(state, state.Picked()) >= 1 then 0.45 else 0
+			end,
+			ZIndex = 3,
+		}, {
+			Position = UDim2.new(0.5, 0, 0.5, Look.MEDAL_DROP),
+		}),
+	})
+
+	-- Each title some achievement gives, built as one that gives it is picked.
+	local titles = {}
+	for _, each in LIST do
+		local title = if each.GivesTitle then TitlesCore.ByName[each.GivesTitle] else nil
+		if not title then continue end
+		titles[title.Name] = function()
+			local width = TitleText.Width(title, Look.TITLE_TEXT)
+			return create("Frame")({
+				Name = "Title",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(Layout.SIZE.X / 2, Look.TITLE_Y),
+				Size = UDim2.fromOffset(Layout.SIZE.X, Look.TITLE_PLATE),
+				BackgroundTransparency = 1,
+				ZIndex = 6,
+				create("UIListLayout")({
+					FillDirection = Enum.FillDirection.Horizontal,
+					HorizontalAlignment = Enum.HorizontalAlignment.Center,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 8),
+				}),
+				QuestParts.Label({
+					Name = "Caption",
+					LayoutOrder = 1,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, 20),
+					TextSize = 20,
+					TextColor3 = Palette.Lavender,
+					Text = "TITLE",
+					ZIndex = 6,
+				}),
+				create("Frame")({
+					Name = "Plate",
+					LayoutOrder = 2,
+					Size = function()
+						return UDim2.fromOffset(width() + 2 * Look.TITLE_PAD, Look.TITLE_PLATE)
+					end,
+					BackgroundColor3 = Palette.Ink,
+					BorderSizePixel = 0,
+					ZIndex = 6,
+					create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
+					Components.Border(4, { { Name = "Edge", Px = 2, Color = Theme.Rarities[title.Rarity].Accent } }, 8),
+					TitleText.Build({
+						Title = title,
+						TextSize = Look.TITLE_TEXT,
+						Clock = state.Now,
+						IsAnimated = function(): boolean
+							return false
+						end,
+					}, {
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						ZIndex = 7,
+					}),
+				}),
+			})
+		end
+	end
+
+	return create("Frame")({
+		Name = "Feature",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		create("UIScale")({
+			Scale = function()
+				return math.max(grown() * hand.Scale(), 0.001)
+			end,
+		}),
+		Components.Button({
+			Name = "Hit",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			-- It picks nothing: it only answers the hand, as a mission's card does, and is no stop for a pad.
+			Selectable = false,
+			Activated = hand.Commit,
+			hand.Events,
+		}),
+		create("Frame")({
+			Name = "Dipped",
+			Size = UDim2.fromScale(1, 1),
+			Position = function()
+				return UDim2.fromOffset(0, math.round(motion.Dip()))
+			end,
+			BackgroundTransparency = 1,
+			Interactable = false,
+			Card.Face({
+				Motion = motion,
+				Now = state.Now,
+				Hand = hand,
+				Picture = medal,
+				Mark = function(order: number, picture: GuiObject)
+					actions.MarkPrize("Card", order, picture)
+				end,
+				Children = {
+					vide.switch(function(): string
+						return if share() then "Shared" else "Alone"
+					end)({
+						Alone = function()
+							return Components.Tag(rarityTag, tagPlace)
+						end,
+						Shared = function()
+							local pair = table.clone(rarityTag)
+							pair.Kind = function(): string
+								return Parts.ShareWords(share() or 0)
+							end
+							return Components.TagPair(pair, tagPlace)
+						end,
+					}),
+					-- The title it gives, as the head tag draws it. It stands: nothing here keeps a clock running.
+					vide.switch(function(): string
+						return entry().GivesTitle or ""
+					end)(titles),
+				},
+			}),
+		}),
+		props,
+	})
+end
+
+return Feature

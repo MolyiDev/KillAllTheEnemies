@@ -16,7 +16,7 @@ local data: TData.TEnemy = {
 	IndexIcon = EIcons.EnemySarcophagusGuard,
 	IndexSilhouette = EIcons.EnemySarcophagusGuardSilhouette,
 	AnimationSet = "MummyGuard",
-	Sounds = { Group = "Enemies.Zombie", Idle = "Idle", Attack = "Attack", Death = "Death" },
+	Sounds = { Group = "Enemies.SarcophagusGuard", Idle = "Idle", Attack = "Attack", Death = "Death" },
 	Colors = {
 		Skin = Color3.fromRGB(220, 198, 156),
 		Top = Color3.fromRGB(186, 122, 30),
@@ -42,6 +42,7 @@ local data: TData.TEnemy = {
 			Speed = 26,
 			HoldSeconds = 1.3,
 			AnimationName = "Charge",
+			Sound = "Charge",
 		},
 	},
 	HitStunTime = 0.2,

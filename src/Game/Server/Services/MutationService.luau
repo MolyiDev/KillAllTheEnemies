@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
@@ -20,8 +21,11 @@ local UpgradesService = require(script.Parent.UpgradesService)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkMutation = NetworkMeta.Server.Mutation
@@ -45,7 +49,7 @@ end
 -- `player` drinks what is in their slots: its effects go on the run's sums, and the match it costs is spent later
 -- (spendAll). Called for a friend who comes into a running match; once a run, so their potions never add twice.
 function MutationService.Drink(player: Player)
-	if unspent[player] then return end
+	if unspent[player] or not SwitchesCore.IsSystemOn(ESystems.MutationLab) then return end
 	local profile = DatabaseService.Get(player)
 	local mutation = if profile then profile.Mutation else nil
 	if not mutation then return end
@@ -55,6 +59,8 @@ function MutationService.Drink(player: Player)
 	for _, potion in mutation.Potions do
 		local data = potionsByName[potion.Name]
 		if not data or not table.find(mutation.Equipped, potion.Id) then continue end
+		-- Switched off: not drunk, so not used up.
+		if not SwitchesCore.IsOn("Potions", data.Name) then continue end
 		local rarity = (ERarities :: any)[potion.Rarity] or ERarities.Common
 		-- Through SetStat so the client is told: it works its ultimate's kills, cooldowns and prices from its own sums.
 		for _, effect in PotionsCore.Effects(data, rarity) do
@@ -124,6 +130,7 @@ local function flush(player: Player)
 			mutation.Energy[name] = (mutation.Energy[name] or 0) + amount
 		end
 		profile.Mutation = mutation
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Kill)
 		return true
 	end)
 

@@ -23,6 +23,7 @@ local chestBeam = require(script.Parent.Parent.Utils.chestBeam)
 local chestFx = require(script.Parent.Parent.Utils.chestFx)
 local huntPieces = require(script.Parent.Parent.Utils.huntPieces)
 local sceneProps = require(script.Parent.Parent.Utils.sceneProps)
+local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -432,6 +433,7 @@ local function onTriggered(chest: TShown)
 		chest.FlashUntil = chestClock + Tune.REFUSE_FLASH
 		DamageNumbersController.ShowWord(mouthOf(chest) + UP * 2, "NOT ENOUGH GOLD")
 		play(EVENTS, "HuntTooFar", mouthOf(chest))
+		cannotAfford("Chest")
 		return
 	end
 	ClientNetworkChests.OpenChest.Fire(chest.Id)

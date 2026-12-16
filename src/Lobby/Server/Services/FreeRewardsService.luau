@@ -6,11 +6,15 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local LoadoutService = require(script.Parent.LoadoutService)
 local RangeService = require(script.Parent.RangeService)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local FreeRewardsCore = require(ReplicatedStorage.Shared.Core.FreeRewardsCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -61,12 +65,13 @@ local function pay(profile: TProfile.TProfile, index: number, key: string): numb
 	claimed[key] = true
 	profile.FreeRewards = claimed
 	prizes.Grant(profile, FreeRewardsCore.PrizesOf(index))
+	AnalyticsEventsService.SetSource(profile, EEconomySources.FreeReward, key)
 	return Status.Paid
 end
 
 local function claim(player: Player, index: number): number
 	local key = FreeRewardsCore.KeyOf(index)
-	if not key then return Status.Failed end
+	if not key or not SwitchesCore.IsSystemOn(ESystems.FreeRewards) then return Status.Failed end
 	local profile = DatabaseService.Get(player)
 	if not profile then return Status.Failed end
 	if profile.FreeRewards and profile.FreeRewards[key] then return Status.Already end

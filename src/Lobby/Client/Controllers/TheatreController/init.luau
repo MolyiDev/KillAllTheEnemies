@@ -93,6 +93,17 @@ local STEP_SETS: { [Enum.Material]: string } = {
 }
 local STEP_SET = "Footsteps.Stone"
 
+-- What the scene's hero is built from (Show/Hero): a body still replicating, or falling out of the world, lacks some.
+local HERO_PARTS = table.freeze({
+	"HumanoidRootPart",
+	"Torso",
+	"Head",
+	"Left Arm",
+	"Right Arm",
+	"Left Leg",
+	"Right Leg",
+})
+
 -- The shows, by offer: what plays it (Bundle: a class bundle's scene, through Show.InWorld; Shark: SharkShow).
 local ALL_SHOWS = {
 	{ Offer = "LichBundle", Kind = "Bundle", Scene = LichCase },
@@ -141,17 +152,27 @@ local inViewAt = -math.huge
 
 -- The local body's copy as the scene's hero: the character as the lobby dresses it, less what it holds and wears
 -- from the equipment screen (ShopController's avatarCopy). None until the body's appearance is in: a copy taken just
--- after a spawn stayed bare for the whole show (no clothes, the default face), so the show is tried again later.
+-- after a spawn stayed bare for the whole show (no clothes, the default face), so the show is tried again later. Nor
+-- until every part is: the appearance can be in before them, and a hero without its root threw half set up, its body
+-- left standing in the lobby.
 local function avatarCopy(): Model?
 	local character = LocalPlayer.Character
 	if not character or not LocalPlayer:HasAppearanceLoaded() then return nil end
+	for _, name in HERO_PARTS do
+		if not character:FindFirstChild(name) then return nil end
+	end
+
 	local wasArchivable = character.Archivable
 	character.Archivable = true
 	local copy = character:Clone()
 	character.Archivable = wasArchivable
 	if not copy then return nil end
 	for _, child in copy:GetChildren() do
-		if child:IsA("Tool") or child:IsA("BaseScript") or child.Name == "Equipment" then child:Destroy() end
+		-- A hat whose Handle has not replicated: the scene reads every accessory's.
+		local isEmptyHat = child:IsA("Accessory") and not child:FindFirstChild("Handle")
+		if isEmptyHat or child:IsA("Tool") or child:IsA("BaseScript") or child.Name == "Equipment" then
+			child:Destroy()
+		end
 	end
 	return copy
 end

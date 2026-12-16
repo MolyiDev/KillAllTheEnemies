@@ -111,6 +111,8 @@ local function dragOn(move: (across: number, down: number) -> (), release: () ->
 	return function(input: InputObject)
 		local isMouse = input.UserInputType == Enum.UserInputType.MouseButton1
 		if held or (not isMouse and input.UserInputType ~= Enum.UserInputType.Touch) then return end
+		-- Not a finger sliding in from another control, which fires InputBegan too: the square's drag moved the hue.
+		if input.UserInputState ~= Enum.UserInputState.Begin then return end
 		held = if isMouse then true else input
 		moved = UserInputService.InputChanged:Connect(function(changed: InputObject)
 			local isHeld = if isMouse

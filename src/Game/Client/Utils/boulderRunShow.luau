@@ -2,7 +2,8 @@
 -- server's word, and `Assets/effects/boulderrun` films it through this module): the floor trembling and breaking open
 -- where it heaves up, its eyes coming on and its mouth roaring; rolling as the server streams it (carried on between
 -- words and eased in), turning under a face that looks where it goes and at who it hunts, its molten core glowing
--- through its stones hotter the faster it goes, dust and rubble kicked up behind it; skidding round turns (dust and
+-- through its stones hotter the faster it goes, smoke gathering off its front and sides with its speed as far as it
+-- flattens (BoulderRunCore.Smoke), dust and rubble kicked up behind it; skidding round turns (dust and
 -- grit off its outer side, a squint); flattening monsters (they are batted away whole, launches), growing a step with
 -- a pop; striking walls and players; slamming into a wall (held a beat as it strikes, a crash, the floor broken) and
 -- stunned (swaying, its eyes rolling, golden pixels circling over it), then shaking it off, turning on its prey with a
@@ -46,7 +47,8 @@ local Tune = table.freeze({
 	CRATER_AT = 0.15,
 	EMERGE_AT = 0.45,
 	WAKE_AT = 0.8,
-	-- Its middle eased toward where the server's word carries it at FOLLOW a second, carried on at most CARRY seconds.
+	-- Its middle moves at the server's word's speed, what it is off by eased in at FOLLOW a second, carried on at most
+	-- CARRY seconds.
 	FOLLOW = 14,
 	CARRY = 0.25,
 	-- Its face's way eased toward the way it rolls at FACE_RATE a second (rad), its pitch down FACE_DIP rad.
@@ -581,8 +583,11 @@ local function stepRolling(current: TShown, dt: number)
 	if clock < current.HeldUntil then return 0, 0 end
 	local before = current.Drawn
 	-- Cracking, it lets go of the server's word as it comes to rest.
-	local follow = Tune.FOLLOW * (1 - crackOf(current))
-	local drawn = before:Lerp(carried(current), 1 - math.exp(-follow * dt))
+	local hold = 1 - crackOf(current)
+	-- Carried on at its own speed, and only what is left eased in: eased alone, it was drawn 3 studs behind where it
+	-- flattens at full speed, and monsters died ahead of it.
+	local led = if clock - current.HeardAt < Tune.CARRY then before + current.Velocity * (dt * hold) else before
+	local drawn = led:Lerp(carried(current), 1 - math.exp(-Tune.FOLLOW * hold * dt))
 	current.Drawn = drawn
 	local moved = drawn - before
 	local flat = Vector3.new(moved.X, 0, moved.Z)
@@ -850,6 +855,8 @@ function boulderRunShow.Step(realDt: number)
 	stepRoll(current, share)
 	local runWay = if clock < current.DazedUntil then current.FaceWay else current.Way
 	boulderRunFx.Run(current.Runner, current.Drawn, middle, radius, runWay, share, current.Heat, smoke, rolled)
+	-- By the speed it moves at, never the share: spinning in place before it launches, it gathers none.
+	boulderRunFx.Skirt(current.Runner, current.Drawn, radius, current.Way, BoulderRunCore.Smoke(current.Speed))
 end
 
 -- ============================== The server's word

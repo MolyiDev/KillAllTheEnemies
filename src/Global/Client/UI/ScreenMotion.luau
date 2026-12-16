@@ -62,6 +62,9 @@ local Timing = table.freeze({
 ScreenMotion.Timing = Timing
 -- How long a screen is still drawn after it is shut, for its way out.
 ScreenMotion.LEAVE_SECONDS = Timing.OUT + 0.05
+-- A piece dealt or leaving is out of the renderer (`Visible` false) under this share of its size: its strokes and
+-- baked edges still draw a speck at a UIScale of 0.001 (UI.md, "Out of the renderer under 6% of its size").
+ScreenMotion.SHOWN_FROM = 0.06
 
 local Progress = Motion.Progress
 local Decelerate = Motion.Decelerate

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -19,7 +20,7 @@ export type TContext = {
 }
 
 -- What a grant paid. Gems: all of them, refunds and stand-ins included. Refund: the Gems paid for things held already
--- (a gun owned, an outfit slot past the last). GunIds: the guns given, for the loadout's sync. Prizes: what was paid,
+-- (a gun or a class owned, an outfit slot past the last). GunIds: the guns given, for the loadout's sync. Prizes: what was paid,
 -- merged, Gems paid in place of a thing counted as Gems.
 export type TPaid = {
 	Gems: number,
@@ -92,7 +93,8 @@ function prizes.Grant(profile: TProfile.TProfile, list: { PrizesCore.TPrize }, c
 			-- EquipmentService gives the class's looks as the profile's class count changes.
 			local classId = prize.ClassId :: number
 			if table.find(profile.OwnedClasses, classId) then
-				local instead = prize.GemsIfOwned or 0
+				-- The Human has no price.
+				local instead = prize.GemsIfOwned or DataCore.Classes.ById[classId].Price or 0
 				gems += instead
 				refund += instead
 				continue

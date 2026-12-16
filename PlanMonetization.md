@@ -66,7 +66,7 @@ Pressure the player meets in the fight stays the director's, and never changes b
 - Analytics through AnalyticsService (the rbx-instrument-analytics skill) and the `MainConfig.json` keys to tune
   without a release (Live configs).
 
-## 6. The user's additions (2026-12-15: noted, not built)
+## 6. The user's additions (2026-12-15)
 
 The user likes the whole plan above, and adds:
 
@@ -82,13 +82,28 @@ The user likes the whole plan above, and adds:
   Today the refused card itself shakes (`Motion.Shake`: `AbilityColumn`, `HudController/Upgrades`) and the Gold counter
   answers; the offer does nothing. One shared gesture in `UI/Motion` for every screen. It is a light invitation beside
   the card's hard knock, which stays the refusal (UI.md: "a refusal is a jolt, not a swing").
-- **Pads to go straight to a final tier 4 weapon**, better than what the player holds, "just like SAMM does". A paid
-  jump to the end of the run's ladder (`GunsCore.Ladder`; its last step is 9,000 Gold today). Before designing it:
-  - what SAMM's pads look like and where they stand: a web search (2026-12-15) found nothing on them, and no screenshot
-    in `ui/SAMM` shows one, so it needs a screenshot or a clip from the user;
-  - to decide: which weapon it gives (the player's own equipped tier 4, or one fixed for everybody), for this run only
-    or kept, its price, and how many pads stand on a map and when;
-  - the pad says what it gives and its price before it is stepped on, and stepping on it opens the purchase, never buys.
+- **Pads to go straight to a final tier 4 weapon** ("just like SAMM does": `ui/SAMM/WeaponPad.png`). **Built
+  2026-12-15** (Architecture.md, "The weapon pads"); run in a Studio match by probe (it came up, followed, opened its
+  purchase, handed the weapon over and the next run took it back), not played by a person yet. The user's rules: the weapon is for
+  that run only; it is always better than the one the player has and one they do not own; it starts at a Rare or an Epic
+  and goes up in rarity along the run while they do not buy it; with the best weapon in the game there is no pad.
+  "The player always have the thought of 'I should buy this?'".
+  - **One product at one price for every weapon** (the user's, 2026-12-15): "OP Weapon - one run only", 79 Robux
+    (SAMM's RPG is 80), `EProducts.RunWeapon` 3746553157, created and on sale. The pad climbs to better weapons, so each
+    is a better deal than the last. **The pad itself says only OP!** (the user: "there is too much text"): Roblox's
+    dialog tells the price and the one run. Its icon is still Roblox's grey box.
+  - **One pad a player, that follows them** (the user's, from SAMM: "mostly to not have the map full of pads"): the map
+    has points, and the pad is at the nearest.
+  - **"Better" is measured** (`WeaponPadCore.POWER`, `tools/lune/guns.luau`): the pad offers only what is dearer and
+    scores higher. The Rocket Launcher was brought back under the Epics for it (Balance.md section 3). Still out of
+    order: the Laser Cannon (6.51) scores under the Harpoon Gun (6.87), so a pad climbing from one to the other goes up
+    in rarity and not in strength.
+  - **Round 3** (the user's, 2026-12-15, on seeing it in a match): the weapon the size it is held at, the pad about a
+    player wide (7.6 studs across to 4.4), bought by a held prompt and not by standing on it, and OP! small in the world
+    ("they should feel optional"), never of one size on the screen.
+  - **It comes up, moves and changes its weapon in silence** (the user's, 2026-12-16: "its really bothersome how I walk
+    and its appearing with a sound everytime"). It sounds only for what the player does at it: the upgrade pod's strip
+    charge a level as its prompt is held, the unlatch as the purchase opens, the Crusher's pay as it is bought.
 
 ## 7. Order of work
 

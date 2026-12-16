@@ -113,8 +113,7 @@ local function offersOf(state: Types.TShopState, section: ShopCore.TSection): { 
 	local list = {}
 	for _, offer in ShopCore.OFFERS do
 		if offer.Section ~= section then continue end
-		-- Not created on Roblox yet (EGamePasses / EProducts at 0): nothing to sell it with.
-		if offer.GamePassId == 0 and offer.ProductId == 0 then continue end
+		if not Parts.IsShown(offer) then continue end
 		if offer.IsRandomItem and state.IsRestricted() then continue end
 		table.insert(list, offer)
 	end
@@ -154,11 +153,14 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 		end, 0, y, CardLayout.FEATURED)
 		y += CardLayout.FEATURED.Y + Layout.GAP
 	end
-	local hero = Cards.HeroSize()
-	place(function(spec)
-		return Cards.Hero(state, actions, spec)
-	end, 0, y, hero)
-	y += hero.Y + Layout.SECTION_GAP
+	if #Parts.HERO > 0 then
+		local hero = Cards.HeroSize()
+		place(function(spec)
+			return Cards.Hero(state, actions, spec)
+		end, 0, y, hero)
+		y += hero.Y + Layout.GAP
+	end
+	y += Layout.SECTION_GAP - Layout.GAP
 
 	-- BUNDLES.
 	local bestSaving = 0
@@ -168,13 +170,23 @@ local function layout(state: Types.TShopState, actions: Types.TShopActions)
 	header(2, function(): string
 		return `SAVE UP TO {math.floor(bestSaving * 100)}%`
 	end)
-	place(function(spec)
-		return Cards.StarterPack(state, actions, spec)
-	end, 0, y, CardLayout.BUNDLE)
-	place(function(spec)
-		return Cards.Arsenal(state, actions, spec)
-	end, half + Layout.GAP, y, CardLayout.BUNDLE)
-	y += CardLayout.BUNDLE.Y + Layout.SECTION_GAP
+	local bundleX = 0
+	for _, entry in
+		{
+			{ Name = "StarterPack", Build = Cards.StarterPack },
+			{ Name = "ArsenalBundle", Build = Cards.Arsenal },
+		}
+	do
+		if not Parts.IsShown(ShopCore.ByName[entry.Name]) then continue end
+		place(function(spec)
+			return entry.Build(state, actions, spec)
+		end, bundleX, y, CardLayout.BUNDLE)
+		bundleX += half + Layout.GAP
+	end
+	if bundleX > 0 then
+		y += CardLayout.BUNDLE.Y
+	end
+	y += Layout.SECTION_GAP
 
 	-- GEMS: two packs to a row, the biggest across the row under them.
 	local packs = offersOf(state, "Gems")

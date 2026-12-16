@@ -17,8 +17,7 @@ local ARRIVAL = {
 	DRAW = 0,
 	SHUT = 0,
 	LIFT = 0,
-	-- The cut to the shot behind the squad, and the blend onto each player's own view.
-	SHOT_BEHIND = 0,
+	-- The turn from the front round to each player's own view begins.
 	HAND_BACK = 0,
 	-- A skip cuts to here, the pods down and shut just before they lift off.
 	SKIP_TO = 0,
@@ -28,10 +27,10 @@ local ARRIVAL = {
 	}),
 }
 ARRIVAL.DRAW = ARRIVAL.LAST_LAND + ARRIVAL.OUT_AFTER + podClips.CLIPS.GetOut.Seconds + 0.1
-ARRIVAL.SHOT_BEHIND = ARRIVAL.DRAW - 0.25
-ARRIVAL.SHUT = ARRIVAL.DRAW + 0.3
-ARRIVAL.LIFT = ARRIVAL.DRAW + 0.75
-ARRIVAL.HAND_BACK = ARRIVAL.DRAW + 1.8
+ARRIVAL.SHUT = ARRIVAL.DRAW + 0.05
+ARRIVAL.LIFT = ARRIVAL.DRAW + 0.4
+-- After every pod has left the floor: the turn comes round to where they stood.
+ARRIVAL.HAND_BACK = ARRIVAL.DRAW + 1.2
 ARRIVAL.SKIP_TO = ARRIVAL.LIFT - 0.2
 Timeline.ARRIVAL = table.freeze(ARRIVAL)
 

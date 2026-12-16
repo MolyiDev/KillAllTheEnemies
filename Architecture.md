@@ -37,12 +37,139 @@ Services/RelicsService/init.luau, Types.luau, Kinds/Shared.luau, Kinds/Proc.luau
   the events went wrong: the treasure in `init.luau`, then the Totem, the hunt, the shower and the drill each as a new
   Controller and one more line in every `init.luau` list.
 
+### Persistence
+
+`DatabaseService` holds the profile, `PurchasesService` is the one `ProcessReceipt`, `ShopService` the offers, passes and
+gifts. Grants of play reach the DataStore with the autosave (150 s) or the close. **What was paid for with Robux is
+written before Roblox is told it was granted**, since a receipt told granted never comes again:
+
+1. The receipt's handler and its id go into the cache in one `Update`, so the player has it in the same frame and
+   `afterGrant` runs (a revive, a nuke).
+2. `DatabaseService.SaveAsync(player)` writes the profile and yields until it is there. One save a player at a time, 6 s
+   after the document's last write at the soonest (the autosave's counts); everybody who asks meanwhile shares the next.
+3. Written: `PurchaseGranted`. Not written (an outage, the lock lost): `NotProcessedYet`. The receipt comes back, is
+   found in the cache, and is only saved and answered: neither its grant nor its `afterGrant` runs twice. A server that
+   died first leaves nothing in the store, and the next one grants it.
+
+`SaveAsync` is called in four places and stays there: a receipt, a gift picked (before its dialog opens), a gift sent, a
+gift taken out of the inbox. Never for Gems, drops or a pass (`syncPasses` asks Roblox for those again on every load).
+
+- **What Roblox does** (its docs and staff, read 2026-12-16): a receipt is sent as it is bought, at the buyer's next
+  purchase and as they join any server; staff say it is polled every 10 s too. `ProcessReceipt` may yield with no limit
+  (past 10 s the console says "already being processed", harmless). **An unanswered receipt is never refunded.** So a
+  handler that returns false keeps the buyer's Robux until a later try can grant it: decline only what one can.
+- **A receipt left by another server comes before the profile is open** (a crashed server holds the lock, about 15 s to
+  be given up on), so it waits for the profile rather than being declined.
+- **A lock lost is lost for good** (`guardSessions`, round the DataStore DocumentService is given): DocumentService
+  refuses to save over a lock another session holds, but wrote over that session's save once it had closed. A close that
+  failed leaves an autosave running here, which then put back a profile without what was bought in the other server.
+- **A gift's steps**, each saved before the next starts: the pick (`PendingGift`), the receipt with `GiftsOut`, the
+  receiver's inbox, their profile (a receipt of its own, `gift:<id>`), the inbox emptied. An offer the receiver's server
+  does not know stays in the inbox.
+- **The run's products** (revives, HEAL ALL, NUKE, CHARGE NOW, Gold, the pad's weapon) die with a crashed server; what
+  is saved is only that they were answered.
+
+`tools/lune/purchases.luau` plays all of it on the real services with crashes, outages, shutdowns and random runs: run
+it after changing a product's handler, a gift's path or how the profile is saved.
+
+### Turning something off live
+
+**At 3 a.m., something is broken in the live game: turn it off.** From the repo's root:
+
+```
+python3 tools/configs/upload.py --off Weapons "Eye Book"     turn it off
+python3 tools/configs/upload.py --live                       what is off now, read back from Roblox
+python3 tools/configs/upload.py --on Weapons "Eye Book"      turn it back on, once the fix is published
+python3 tools/configs/upload.py --names Weapons              how the names are spelled (no kind: all of them)
+```
+
+- **It goes straight to the live game: there is no test universe.** Add `--dry-run` to see what would be sent.
+- No publish and no restart: servers already running take it by themselves (Roblox tells each one the configs changed;
+  how long that takes was not measured, expect about a minute).
+- A wrong name, or one that can never be off, is refused before anything is sent, with the right spelling.
+- **It worked** when the command ends with `verified 1 keys live` and `--live` lists the name. To see it in a live server,
+  open its console (backquote) and type `switch`: it prints what that server has off.
+- It needs `lune` on the PATH and the Configs key in `.env` (the tool says which).
+- **The tool will not run** (no lune, or `src` is broken halfway through an edit: it never sends a name it could not
+  check): do it by hand in the Creator Hub, Configs, the `Disabled` key: add the name to its kind's list and publish. A
+  name spelled wrong there does nothing, and the server's log says so.
+- The command also writes the name into `MainConfig.json`'s `Disabled`. Commit that file later: whoever uploads next sends
+  what the file says.
+
+The kinds, and what a name in each does:
+
+| Kind | Names | Off, right away | What a player has of it |
+| --- | --- | --- | --- |
+| `Weapons` | as shown: `Eye Book`, `AK-47` | not sold, claimed, levelled, tried, in a cocoon or on a pad; its bundle leaves the shop | from the next run its tier is the starter |
+| `Classes` | `Lich`, `Mandrake` | not sold, raised or picked; its bundle leaves the shop | from the next run they are Human |
+| `Maps` | `MapsCore.LIST`'s Name: `Baseplate` | closed; a waiting party goes to the first map left on | a run on it plays out, then the lobby |
+| `Difficulties` | `Normal`, `Hard`, `Nightmare`, `Hell` | closed; a waiting party plays the next easier one | a run plays out |
+| `Enemies` | `Mummy`, `Egg Sac` (a boss's helpers too) | not spawned: what is still owed of a wave is drawn from the rest | those standing stay |
+| `Bosses` | `Skeleton T-Rex`, `Spider Queen` | the map's other boss takes its turns | one that is up stays |
+| `Events` | `Gem Drill`, `Gold Enemy` | never comes, **and one running ends at once** | what it paid is kept |
+| `Relics`, `Upgrades` | `Imp Bomb`; `Fire Rate` | not rolled, not dealt | kept for the run |
+| `Potions` | `Hex Bomb` | not brewed | not drunk, so not used up |
+| `Equipment`, `Cosmetics` | `Rex Skull`; `Wing Flight` | not dropped, sold or put on | from the next run it neither counts nor is drawn |
+| `Products` | an offer's name or an `EProducts` key: `LichBundle`, `GemsSmall`, `NukeAll`, `QuickRevive` | not offered; `Gift` before an offer's name stops its gift alone | **a receipt is always granted** |
+| `Systems` | below | below | |
+
+`"all"` in a list is the whole kind (`--off Events all`). The lobby counts as "not in a run": there everything applies at
+once. A player whose class or weapon is off is told so once a visit, in the line at the top of the lobby.
+
+| System | Off |
+| --- | --- |
+| `BlackMarket` | the Web of Fortune takes nobody in and sells nothing, shards or Robux |
+| `WeaponPads`, `Chests` | none turn up (the chests for sale sink; a boss leaves none) |
+| `UpgradePod` | none comes and one out takes off; the hands stay owed until it is back |
+| `MutationLab` | no brewing or dissolving, no potion drunk |
+| `DailySpins`, `DailyRewards`, `LevelRewards`, `FreeRewards`, `Codes` | nothing claimed or sold there. **`DailyRewards` off for two days breaks every streak** |
+| `Missions` | missions neither count nor pay, achievements are neither finished nor paid |
+| `Invites` | friends who come wait in the inbox, and pay once it is back |
+| `AfkPay` | the AFK world pays nothing |
+| `Gifts` | no offer bought for somebody else; one paid for still arrives |
+| `Tricks` | worn pieces do nothing of themselves; their stats stay |
+| `Leaderboards` | neither posted nor read; crowns stay as they are |
+| `Executions` | a boss's kill is a plain down, no scene |
+| `HostPause` | the host's Roblox menu holds nothing |
+| `Burrowing` | no monster goes under to come up nearer, and no surges |
+
+**What can never be off:** Human, each tier's starter weapon, the last map and the last difficulty. With every boss of a
+map off its boss waves are plain ones (the rest after them still comes). With every type of a wave off, the map's
+earliest type left on comes in its place; with all of them off, the Mummy, so a wave is never empty. A map or difficulty
+off locks nothing behind it: what comes after asks for the nearest one before it that is on.
+
+**How it works.** `Disabled` is one config key, read by `SwitchesService` and, relayed by ConfigsService, by
+`SwitchesController`, both through `SwitchesCatalog.Resolve` (the names, taken from the data itself; what may never go), into
+`SwitchesCore`, a leaf every Core may ask. It only takes away: a record that ships `Enabled = false` stays off whatever the
+config says. `DataCore`'s lists stay whole, so no title's or the Index's total moves; **whatever deals, drops, sells,
+spawns or takes an id from a client asks `SwitchesCore.IsOn` beside `Enabled`.**
+
+- `IsOn` is what is offered now; `IsHeldOn` is what a player carries. In a match the second changes only as a run starts
+  (`Settle`, in `MatchService.startMatch`; `HoldChanges`), so nothing leaves a player's hands mid-run. Saves are never
+  touched: filter what is drawn or counted, never `EquipmentCore`'s or `LoadoutCore.PickedOf`'s reading of a save.
+- The first value can come after a server has begun: the arena waits for it up to 5 s (`ConfigsCore.WaitFor`), then plays
+  with everything on; what comes later applies as any change does.
+- The black market's stock is still worked out on every side: a weapon off is stood in for in its own cocoon
+  (`BlackMarketCore.Stock`), the other five unmoved. The server has a change first and refuses what it no longer sells.
+- A screen asks `GlobalClient/UI/Switched` (the same questions through a vide source): what is off is not listed, or reads
+  UNAVAILABLE to who owns it. A lobby screen whose system is off says it is closed (`LobbyController.IsClosed`).
+- Try it in Studio with the console: `switch off Weapons "Eye Book"`, `switch on ...`, `switch clear` (Commands.md): it goes
+  the same way as a live change, and the live config is not touched.
+- **A new kind of thing players get, or a new system worth a switch**: its names in `SwitchesCatalog` (a system in `ESystems`),
+  the check where it is given, then `lune run tools/lune/switches.luau "$PWD"`, which turns off each name, then all of
+  them, and fails if a draw, stock, pool or loadout returns one or comes empty.
+
 ### The run (Game place)
 
 #### MatchService and RoundService
 
 - **MatchService**: arrival (handshake via `GlobalServer.Utils.JoinData`), run setup and teardown, the wipe, revive
   offers after a clear (`EProducts.Revive`).
+- **Pre-roll ads** (Roblox's, over a mobile join; `GlobalShared.Utils.playerPresence`): a run starts only once nobody here
+  is behind one (`herePlayers`, 45 s at most from their join), so the squad comes down together. A player who joins a run
+  already going has no body until their ad is over (`CharacterService`'s `arriving`: no revive gives them one either), as
+  one nobody watches would be killed; a squad all down meanwhile is no wipe (`MatchService`'s `reviving`). Before the run the body loads behind the ad as ever. `LoadingScreen.client`'s
+  `READY_CAP_SECONDS` (75) has to outlast that cap and the party's waits together.
 - **RoundService** + **RoundCore**: wave sizes, scales, the boss, rewards (Gold, Gems, XP %, records per map and party
   category) paid once per clear; kill Gold on each kill with its coin picture (`Economy.Coins`), a jackpot now and
   then (`RoundCore.JACKPOT_*`: several kills' Gold thrown as a fountain).
@@ -413,9 +540,9 @@ user's pick of the new events; its boulder the uploaded model since the same day
   round walls, `tools/lune/boulder_map.luau` runs the real kind on the Baseplate from a saved Game place and reports
   every second it stands; redesigned 2026-12-12, the user's: "too easy, you just go around the boulder ... make the boulder don't
   have the problem of the turns, but instead the player needs to make it slam into walls or props"): it sets off at 13
-  studs a second and builds 8 a second up to 36 (a player walks 22), and **a turn costs it nothing**; its heading turns
-  at most 3.4 rad a second slow and 0.7 at full speed (an arc 51 studs round), so a player stepping aside 0.55 to 0.9 s
-  before it arrives (20 to 32 studs) is clear of it at every size, and only once its prey is more than 2 rad off its way
+  studs a second and builds 10 a second up to 44 (a player walks 22), and **a turn costs it nothing**; its heading turns
+  at most 3.4 rad a second slow and 0.5 at full speed (an arc 88 studs round), so a player stepping aside 0.55 to 0.9 s
+  before it arrives (24 to 40 studs) is clear of it (0.7 s at its biggest), and only once its prey is more than 2 rad off its way
   does it drift round (braking 2.5 a second, exp, so it turns tighter) to charge again. In the open it runs a player
   over every few seconds; walls are the escape. It steers down its target's flowfield (`NavService.CharacterFields`) up
   to 12 nodes ahead, aimed at the farthest it rolls to in a straight line (string-pulled), and straight at their feet
@@ -433,11 +560,13 @@ user's pick of the new events; its boulder the uploaded model since the same day
   it cannot roll past; hunting and never 3 studs from where it was 0.75 s before, it feels walls only round its middle
   for 1 s and squeezes on (the Baseplate's terraces, crates and pit stood it for good before, 2026-12-12); a ledge is
   fallen off.
-- **What it does**: every monster under it (its radius and 1.5 more, at its height; never a boss, a prop or a treasure)
+- **What it does**: every monster it or its smoke touches (`BoulderRunCore.Reach` past its radius: half a
+  body, and the smoke it gathers with speed, none at 13 studs a second to 2 at 44, drawn as thick as it deals by
+  `boulderRunFx.Skirt`; at its height; never a boss, a prop or a treasure)
   is killed in its current target's name (`EnemiesService.KillMultiple`: their kill and Gold, never an overkill),
   never slowing it (a crowd that did kept it under a player's speed in a playtest); `Events.BoulderSquash` goes ahead
-  of the kills so each client throws the bodies away from it whole (`launches.Landed`). Every 10 flattened it grows a
-  step, 9 at most: radius 3.5 up by 0.35 a step (a wave 6 crowd gave it 130 in its 30 s). A standing player under it (radius and 0.8) loses 45% of their max health, never their last
+  of the kills so each client throws the bodies away from it whole (`launches.Landed`). Every 3 flattened it grows a
+  step, 9 at most: radius 4.5 up by 0.45 a step. A standing player under it (radius and 0.8) loses 45% of their max health, never their last
   point (`CharacterService.Damage`), and is thrown along its way and out from its line (`Bosses.Knocked`), once every
   4 s each; it keeps 80% of its speed, and its own target run over, it rolls on with nobody for 3 s (at 1.6 and 1.6 a
   playtest's lone player was run over every 2 to 3 s, pinned at their last points).
@@ -482,6 +611,35 @@ user's pick of the new events; its boulder the uploaded model since the same day
   the point struck, the looped `BoulderDizzy` over its head from STUNNED! (faded over 0.25 s as it wakes or cracks),
   `BoulderRev` at the wake (built to peak on the launch), `BoulderLaunch` at the launch; a cue missing from the bank
   falls back to its stand-in (the bump under the hit, the roar, the skid).
+
+**The weapon pads** (`WeaponPadService`, `Shared/Core/WeaponPadCore`, `WeaponPadController` and
+`Client/Utils/weaponPadShow`; built 2026-12-15, PlanMonetization.md section 6): a plate on the floor that sells a player a
+last-tier weapon for this run alone, for Robux.
+
+- **What is offered is each player's own**, worked out by the server (`WeaponPadCore.Offers`): dearer in the lobby and
+  stronger as measured (`POWER`) than the weapon their ladder ends on (`WeaponService.TopGun`), and not owned; the
+  cheapest first, the next one every 5 waves it is not bought (`OfferAt`), starting over from a purchase. Nothing to
+  offer: no pads. `tools/lune/pads.luau` prints every case and fails on an owned or weaker offer.
+- **Where**: the server finds up to 12 points once the squad is out of its pods: the first 12 to 24 studs ahead of where
+  it looks, the others one every 0.1 s anywhere walkable at least 45 apart, each on level floor (`Utils/levelFloor`, the
+  chests' too) with room over it. They go to each player with their offer (`WeaponPads.Offer`, Meta network). **A player
+  has one pad, at the point nearest them**: their client moves it (the same pad sinks and
+  comes up at the other, never a new one built) once another is 14
+  studs nearer, no sooner than 2.5 s after it came up, and never while its prompt is held or its purchase open.
+- **Buying is a prompt** (BUY, `WeaponPadCore.PROMPT`, drawn by `PromptController`): from 9 studs, held 0.6 s, the pad's
+  three levels lighting with the hold and its deck dropping as it is through; then it asks (`WeaponPads.Ask`), its lights
+  staying on while the dialog is open. It was standing on the plate first; the user: "I want it to be activated with a
+  prompt, not by the player being inside of the pad". The server checks the body is by a point, keeps which
+  weapon the purchase is for (`picks`: the pad may climb before it is paid) and opens Roblox's dialog. One product at one
+  price sells them all (`WeaponPadCore.PRODUCT`); `MatchService` registers it, and a receipt gives the weapon
+  kept, or what the pad offers now for one left from another server; with nothing better left it is not charged.
+- **The plate** is `ReplicatedStorage.Models.Events.WeaponPad` (Models.md section 107), drawn by each client for itself;
+  an unseen block on this client alone lets its own player's feet step onto the deck. **The weapon is the size it
+  is held at** (`GlobalClient/Utils/heldSize`, the armoury's too, times the body's own size).
+- **The weapon for the run** (`WeaponService.GiveForRun`): the last step of the player's ladder, climbed to at once, so
+  the HUD's card, a revive and every client's fetching follow as for any step; kept by UserId, so it survives leaving
+  and coming back; gone with `ResetRun`. Never written to the profile.
+- Console: `pad climb`, `pad buy`.
 
 **The Crystal Siege** (`EventsService/Kinds/Siege.luau`, PlanEvents.md section 6 item 21, built 2026-12-11, the
 user's design, on its uploaded models since that evening (Models.md 88); banner DEFEND THE CRYSTAL; started in a
@@ -854,6 +1012,8 @@ hunt chest, `EventsService/Kinds/Hunt`'s `relicTaker`: Common, a 10% Rare), kept
 PlanBosses.md has the design. A player any enemy's blow kills while a boss is up is not burst: the boss claims the body
 (`CharacterService.Claim`: a revive of them meanwhile is the scene's to answer, and the wipe waits), goes to it, plays
 its scene, and settles the ending a little before the clips' trigger; a revive asked for by then is the escape.
+A player killed while it finishes somebody else is claimed too and waits in `TBoss.Queue`, taken in turn as each
+scene ends; a revive of a body waiting is a plain one from where it crawled to.
 
 - **The body is awake meanwhile.** Killed by the boss's own blow at arm's length, it is first thrown clear (onto floor
   the boss can walk a straight line to); it goes down on its front and crawls away, where `BossesCore.CrawlDistance`
@@ -884,10 +1044,13 @@ acknowledged by every client, then registered).
 
 - **The hurt window**: after a blow, 0.35 s in which only a harder one lands, for what it is over the hardest so far. A
   crowd costs its hardest blow a window, and a scratch never shields a body from a boss's.
-- **Avatars** are loaded by `GlobalServer.Utils.loadCharacter`: R6 from the place's avatar type, on the body equipment
-  is cut to. `fitBodyAsync` sets the description's torso and limbs to 0 and keeps the player's own head, **which is
-  their face**, on its own round shape, replacing only one that measures bigger than the round head. Never set `Head`
-  to 0 for everybody or strip the rest of the description.
+- **Avatars** are loaded by `GlobalServer.Utils.loadCharacter`: R6 from the place's avatar type, the player's own
+  avatar whole (packages, head, accessories; `fitBody` clears only a picked head shape). **Each client draws a body part
+  as R6's own only while a worn piece sits on it** (`equipmentPieces.CoverAvatar`'s `plainParts`, from every look's
+  attachments, covering or not): a package's CharacterMesh moves into the body's `OwnParts` folder, and a head measured
+  bigger than the round one (`GlobalShared.Utils.headFit`, by the mesh it draws, measured the first time a head piece
+  goes on it) is drawn round, its face lost, under a head piece. A copy of a body carries `OwnParts`, so `Strip` puts them back. The head is **their face**: never set
+  `Head` to 0 for everybody or strip the rest of the description.
 
 #### EnemiesService, AOIService, EnemyAttacksService
 
@@ -1042,6 +1205,9 @@ aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and 
   reach prefer to any player); foam holds a body and makes it `Components.Brittle`; the Orbital Cannon lands where
   aimed, then goes after the nearest boss in its reach or the thickest crowd at a capped speed, and overkills what it
   touches. Client: `AbilityController` and its kinds over `Utils/decoyFx`, `foamFx`, `orbitalFx`.
+  A thrown Decoy is the inflatable doll (`ReplicatedStorage.Models.Decoy`, Studio-owned in all three places,
+  Models.md 106), a block one standing in while it is missing. It stands in one of eleven poses, two of them dances (`Utils/decoyPose`, Animations.md 60), picked from
+  its decoy id so every client shows the same one and two throws in a row differ: no network change.
 - **A kind that picks a body aimed at** sends the point on the body the crosshair is on (`WeaponController.AimOnBody`,
   through the kind's `AimAt`), never the first body along the head's line (a camera above sees past the one in front:
   Potion Toss).
@@ -1174,11 +1340,11 @@ Brood) adds its own stats, or ties its pieces' tricks together, once one of its 
   old piece's was drawn or into an empty slot.
 - **A class's own parts are cosmetics owned with the class** (`TCosmetic.Class`: the Minotaur's Horns and Bull Tail, the
   Lich Crown, the Witch Hat, the Spitter Shoulders, given by EquipmentService as a class is owned); **its movement is
-  its bundle's** (Glide, Wing Flight with the Stone Wings, Broom Ride: PlanCosmetics.md section 8). Whether a look hides
+  its bundle's** (Glide, Wing Flight with the Stone Wings, Broom Ride, Stampede: PlanCosmetics.md section 8). Whether a look hides
   the avatar's own accessories is `TCosmetic.OverAccessories`; a class's own part hides none of them
   (`EquipmentCore.Covers`). What a class comes with (`TClass.Looks`, an aura too) goes into empty slots as it is picked
   and leaves as another is, while still on (`EquipmentCore.ChangeClass`).
-- **How a body moves is its Movement look** (`EquipmentWearController.MovementOf`, read by the Doom and Stone Heart
+- **How a body moves is its Movement look** (`EquipmentWearController.MovementOf`, read by the Doom, Horns and Stone Heart
   passives' clients and the Midnight Ride kind), and an ability borrows its part for the cast (a Gargoyle with no wings
   is lent them by `WingsCue`, a Witch riding no broom one for the ride; the Lich's crown cues need a crown worn).
 - A whole look travels as one `EquipmentCore.TDress` (`PackDress`: a look Id a slot, then each look's paint and ADJUST),
@@ -1278,9 +1444,15 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
 
 - **`PodCore`** (shared): a pod's frame stands on the floor under its middle, its door toward -Z. `SEAT` is where a
   body's root is held, `FOOT` where it stands at the ramp's foot, `ArcFrame` the arrival's arc, `LightsLit` the timer.
-- **`PodService`**: `Arrive` (lays the arc out on the map's old helipad when it has one, else where the squad stands:
-  `PodService/Spots` tries eight turns for floors that are level, clear and reached; each body is stood at its ramp's
-  foot; `Cutscenes.Arrival` carries each pod's place and turn), `OpenRest` (a pod on a ring 12 to 20 studs from each
+- **`podViews`** (shared, `Shared/Utils`): where the arrival is seen from, worked out from where its pods stand: the
+  front shot's eyes (each the nearest that holds everybody, whatever the count) and the turn round a player onto their
+  own view. Shared, because the server tests the very way the client flies; a narrower screen widens its field of view
+  (`FovOn`) instead of moving the eyes.
+- **`PodService`**: `Arrive` (lays the arc out on the map's old helipad when it has one, else where the squad stands.
+  `PodService/Spots.Arc` takes the first place with **room for the pods and for the camera**: eight turns there, then
+  every 8 studs out to 120; each floor level, clear and joined to the squad's, the sky over each pod clear, nothing at
+  or between the front shot's eyes and the squad, nor in any player's turn. With none it lands on the nearest to it and
+  warns. Each body is stood at its ramp's foot; `Cutscenes.Arrival` carries each pod's place and turn), `OpenRest` (a pod on a ring 12 to 20 studs from each
   standing player, door toward them: `Rest.Pods`), `Board` / `Unboard` / `SendBack` (RestService's handlers: the root
   is anchored in the seat, freed `GET_OUT_DELAY` plus the clip after it asks to leave), `Extract` (the lift-off's
   scene, then `OnExtractionDone`).
@@ -1289,7 +1461,11 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
   `RestCore.CHOSEN_SECONDS` (a choice taken back puts it where it was). A player with no pod (down as it opened) is
   not waited for. The panel's cards are read, never pressed.
 - **`PodController`**: the arrival and the lift-off are scenes on their own clocks (`Timeline`, `Shots` on
-  `cameraPath`); a rest's pods stand in the world with this player's own prompts (`PodCore.PROMPT_*`, drawn by
+  `cameraPath`). **The arrival is one move from the front** (2026-12-16): down with the pods, the squad walking out, the
+  pods leaving behind it, then from `HAND_BACK` a turn round each player's outer side onto their own view. Until then
+  it cut to a shot from behind the squad at offsets made for one count: it stood against a pod's back wall with two and
+  three players and inside one with four. A scene's shot is placed from its pods, never from numbers of its own, and
+  filmed for every count (`Assets/effects/podarrival/film.sh`). A rest's pods stand in the world with this player's own prompts (`PodCore.PROMPT_*`, drawn by
   `PromptController`), two edge marks (the EXTRACT card's green chest over its door, the KEEP GOING card's pink flag
   over its lever, each folding into its own prompt as that comes up), the way to it on the floor (`Utils/podGuide`,
   VFX.md 100), the ring of lights as `RestController.SecondsShown`, and the seat's view
@@ -1367,6 +1543,14 @@ The rules are in CLAUDE.md; this is the detail behind them.
     `mummyMoves` (a Priest's orb thrown at `ThrowShare` of the wind-up, its clip sped so its blow is the throw; the
     Falcon's slam, daze and climb; the Guard's kicks and skid; a crowd Shockwave's stamp). Their effects are
     `mummyFx`'s, filmed in `Assets/effects/mummy/preview.sh`.
+- **What the crowd sounds like**: each type has its bank (`Sounds.Enemies.<Type>`). One body in view groans every 1.6 to
+  3.4 s; an attack's wind-up is its type's `Attack` or its own (`TEnemyAttack.Sound`), swings and leaps thinned to one every
+  0.25 s. `Tomb.Say` plays it as the body's one sound (`Client/Utils/bodyCues`): its next takes the last one's place (the
+  Guard's charge, run and skid), a held match holds it, and it dies with the body. `riseCues` plays the climbs on the same
+  module, a few at once. `hordeFeet` is everybody's feet (two loops and the nearest few's steps) and, apart from them, a
+  type's own (`TOwn`: the Colossus's steps, the Falcon's wings). A warned blow lands with its shape's sound
+  (`TelegraphController`'s `Blow`) or its own (`BlowSound`, set through `SetBlow` as the warning is shown). How they are made:
+  Sounds.md 8. Checks: `tools/lune/hordefeet.luau`, `risecues.luau`.
 - **Parking rigs** (`EnemiesController`'s `retireRig`): in the scene the crowd's skinned meshes are drawn as shared
   FastClusters, and destroying one rig or parenting a new one rebuilds its cluster (measured 2026-12-07, 60 rigs:
   ~4.6 ms a destroy, 3-4 rebuilds a new rig), where parking it (Root far away, clips stopped at once, bones at rest,
@@ -1475,9 +1659,9 @@ The rules are in CLAUDE.md; this is the detail behind them.
   as dealt (the Fireball's, the Boulder's and the Whip's controllers shape it themselves); a bullet's hit radius is
   not an area. The events grow instead of paying less, measured against the crowd as committed before the spacing
   (`swarm.luau PLATE=` and `CIRCLE=`): the Crusher twice as big (`crusherTune` SCALE 11/4, the plate's pad a stud
-  more a SCALE: about 100 bodies under it at most, as before; its button's aim box with it; its model drawn at 4
-  pixels a stud until painted again at 22), the Hot Potato's blast 18 to 26 (56 bodies at most, its prize back to
-  30 kills), the Boulder Run 4.5 and 0.45 a step with 3.5 past it (a step every 3 kills: a ball cannot flatten a
+  more a SCALE: about 100 bodies under it at most, as before; its button's aim box with it; its model painted
+  for it at 22 pixels a stud), the Hot Potato's blast 18 to 26 (56 bodies at most, its prize back to
+  30 kills), the Boulder Run 4.5 and 0.45 a step with 1 to 3 past it by its speed (a step every 3 kills: a ball cannot flatten a
   crowd a quarter as thick as it did without being several times as wide). Abilities: the Decoy's lure 32 to 44 and
   blast 12 to 18 (its levels with them; `decoyFx` grows its blast's particles to the data's radius), the Orbital
   Cannon 22 studs a second for 8 s (16 for 4, its size kept), Big Bite, Frenzy and Potion Toss 1.3 times their
@@ -1543,7 +1727,12 @@ The rules are in CLAUDE.md; this is the detail behind them.
 - **LobbyService**: pads under `Workspace.Lobby.Pads`, numbered by name order. The first player on an empty pad (walked
   on, or put there by PLAY) is its host and picks size, map and access in the party menu; the rest join until it is
   full, when the countdown drops to `PadsCore.FULL_COUNTDOWN_SECONDS`. A player on a pad is anchored there until EXIT.
-  The pads' rim and glow are built on each client (`LobbyController/PadArt`).
+  The pads' rim and glow are built on each client (`LobbyController/PadArt`). **Stepping on is the client's word**
+  (2026-12-15, measured in a Lobby playtest): its body counts as on once its feet reach the edge
+  (`PadsCore.STEP_REACH`), its client stops it there and says `StepOnPad`, and the server joins it the frame its own copy
+  of the body is within `STEP_SLACK` (held `STEP_WAIT` for a laggy copy). The server's copy of a body running at the
+  lobby's 33 studs a second is 9 studs behind its client in Studio: the claim was refused, and the 0.2 s poll (inside
+  the pad only) found the stopped body only once its 1.2 s stop ran out. 1.2 s from the stop to the seat, now 0.02.
 - **Titles** (`GlobalShared.Core.TitlesCore`, the lobby's `TitlesService`, `TitlesController`, `TitleToastController`):
   words worn over the name on the head tags, after Survive a Million Monkeys' (the user's, 2026-12-13). Each one is a
   record in `TitlesCore.TITLES` (Id on the wire, never reused; Name saved), its goal and its look.
@@ -1661,13 +1850,52 @@ membership is `Player.HasRobloxSubscription` (ShopService, `Shop.Plus`), never `
 
 #### MISSIONS
 
-The quests on screen (`QuestsCore`; UI.md, "Kill All The Monsters: MISSIONS") are paid, never claimed: a mission pays its `Prizes`
+The quests on screen (`QuestsCore`; UI.md, "Kill All The Monsters: MISSIONS"; the screen's third tab is the achievements',
+below) are paid, never claimed: a mission pays its `Prizes`
 (`PrizesCore`, through `GlobalServer/Utils/prizes`, which every payer uses) the moment it finishes in a match
 (`QuestProgressService`), and the match's notice stamps it (`HudController/QuestToast`). The lobby's screen
 (`QuestsController`) replays each board from what its player last saw (`TQuestBoard.Seen`, written by `Quests.Seen` once
 the replay has played): bars fill, missions finished since are stamped (`UI/Stamp`, the daily rewards' CLAIMED too)
 and their Gems and XP fly into the counter and the level plate, both held back from the HUD from the moment the lobby
 learns of them until they land. A list of prizes on screen is `UI/PrizeParts`, a count toward a goal `UI/SegmentBar`.
+
+#### Achievements and badges (2026-12-16: run headless and rendered, not playtested; no badge exists on Roblox yet)
+
+Thirty goals finished once and for good, the third tab of MISSIONS, each with a Roblox badge (`AchievementsCore.LIST`;
+UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
+
+- **Goals are the titles'** (`TitlesCore.TGoal`, counted by `TitlesCore.ProgressOf` for both): worked out from what the
+  profile keeps, so one added later is finished at once by whoever already met it. **An achievement that is also a
+  title's goal names the title** (`GivesTitle`) and reads its goal and target from there, so the two never differ and
+  the title is shown as one of its prizes; every other achievement is a first or a feat no title asks for
+  (`tools/lune/achievements.luau` fails on a goal written twice). No goal counts levels (the AFK world pays XP) or asks
+  for a purchase.
+- **One place decides, in either place**: `AchievementsService` (global) reads a player's goals again half a second after
+  their profile changes; a met one is written down (`TProfile.Achievements`, the time), paid in the same write
+  (`prizes.Grant`), told (`Achievements.Completed`) and its badge given. The lobby's `AchievementsBoardService` sends
+  the tab its counts (`Achievements.State`) and keeps what it has shown (`AchievementsSeen`).
+- **What only a run knows** is `FeatsService`'s (Game place): `Count` and `Reach` into `TProfile.Feats` (`EFeats`): the
+  last one standing clearing a wave, a boss with four in the run, the longest streak with no blow landed (one blow adds
+  20 at most, so a bought nuke is no streak), the Hot Potato in hand, going down to a boss, the Boulder's and the
+  Crusher's monsters, the best wave a difficulty (`DifficultyBest` is also written by runs with commands).
+- **A console command finishes none**: while its runner is marked (`runCheats.IsMarked`), or in a match while anybody has
+  used one in the run (`runCheats.IsRunTouched`: a wave skipped is skipped for the squad), nothing is judged, and what
+  the counts gain is kept in `TProfile.Cheated` and taken off for good (`AchievementsCore.SetAside`, `Clean`), as kills
+  and bosses of such a run are written all the same. A best wave such a run reached counts once a wave past it is
+  reached. `achievements finish` (Commands.md) marks one 0: paid, no badge, and the real
+  thing still comes. What a command gave and is spent later (Gems on a weapon after rejoining) is not caught.
+- **Badges**: `BadgesService` gives one as its achievement is finished, asks again after 5, 30 and 120 s when Roblox will
+  not, and in the lobby gives every one the profile earned and Roblox does not show (one `GetUserBadgesAsync` list a
+  visit, a second between two), every wait with a share of chance in it. **How rare one is** (`Achievements.Shares`, the
+  card's "RARE 4.2%", the stage's "4.2% OF PLAYERS HAVE IT") is each badge's `AwardCount` over the most given one's, read
+  by each lobby server about once an hour and shown from 100 players on; Roblox's own `Rarity` is one day's visitors
+  given it that day, which falls to nothing. The day one was earned is the profile's, no call. `EBadges` holds the ids; 0 is one not made yet, passed over. None in Studio. They are made by `tools/badges`
+  (its README), never without the user's yes. **Roblox's own badge notice is off**
+  (`BadgesNotificationsActive`, `DefaultRobloxUI.client`): it came up over the abilities, in a boss's scene too.
+- Switched off with the missions (`ESystems.Missions`): nothing is finished meanwhile, and all that was met is once it is
+  back on.
+- **Adding one**: an entry at its rarity's place in `LIST` with a new Id, then `lune run tools/lune/achievements.luau
+  "$PWD"`, `Assets/ui/achievements/badges/build.py`, `tools/badges/catalog.py`, and the badge with the user's yes.
 
 #### The free rewards
 
@@ -1686,12 +1914,59 @@ and opens the screen).
   generator's `OPEN` pose (a Blockbench turn is about X first). Story: `tools/uimatt/FreeRewards.story.luau`, renders
   `Assets/ui/freerewards/preview/`.
 
-#### The black market (2026-12-14: the cave walked in a Lobby playtest by probes; its buys probed before the cave moved)
+#### The black market (2026-12-15: the walk in, the way out and the call from the weapons screen played in a Lobby playtest and read by probes; the buys probed before the cave moved)
 
 `BlackMarketCore` (global: the pool, the weapons sold only here and their Robux prices, the six of each half hour worked out from the clock, a restock's roll, the odds,
 each weapon's shard price), the lobby's `BlackMarketService`, `BlackMarketController` and `LairCore`, and the Game
-place's own small `BlackMarketService`. PlanBlackMarket.md is the design, its section 11 what is owed.
+place's own small `BlackMarketService`. PlanBlackMarket.md is the design, its section 12 the visit.
 
+- **A visit is taken, choose, out, and nothing of it waits on the server** (the user's, 2026-12-15: the plaza snatch
+  and the wind-ups were too long). **In**: the body walks into the mist (its sheet stops a body only before its profile
+  has loaded); the frame its root is `LairCore.IsPastMist` its own client anchors it, draws the copy on her thread
+  (her Snatch from its start) and dives the camera in after it, then tells the server `Enter`. The server believes a
+  body whose copy of it (behind its client) is `LairCore.IsAtDoor` (in the door's width up to 8 studs out, or inside),
+  anchors it, puts it behind the mist (`LairCore.PARK`) at once and tells everybody `Grab` (0: walked in); refused, it
+  tells that player `Let` 0 and the client gives the body back (or after `CONFIRM_WAIT`). Its 0.1 s look at the cave
+  only takes a body inside that never said so (a teleport, a respawn). **Called**: a market weapon's slab on the
+  weapons screen (`BlackMarketController.Summon`) shuts the screens and rolls her mist over the screen
+  (`BlackMarketController/Veil`); once it covers, `Visit` asks the server, which streams the cave round `PARK`
+  (`RequestStreamAroundAsync`) and takes the body from wherever it stood (`Grab` 1; everybody else sees a burst of silk
+  where it stood). The copy is caught already flying (`Timing.CALLED_FROM`), the camera opens just inside the door
+  (`LairCore.CALLED_EYE`) as the mist blows apart, and the screen opens on that weapon (its cocoon, or its ALL card).
+  Where she cannot take them (the AFK world, a pad, no profile, no answer in `SUMMON_WAIT`) the slab opens the ALL page
+  where they stand. **Out**: EXIT, B or a jump begins the way out on the client at once and tells the server `Leave`
+  (taken from `LEAVE_AFTER`); she throws (or sends down her line, anything bought that visit) from just before her
+  throw (`Timing.FLING`/`SLIDE`'s `From`, blended in from her Hold over `SEND_BLEND`; the slide at 1.2x), the camera
+  backs out through the mist ahead of the body, and the server sets the real body down as the copy lands and frees it
+  as it gets up. The line out is pinned on the plaza and bent through the hands (`Visit`'s `drawLine`); the get-up
+  brings the copy's joints to rest by hand (`Body.Stand`, `Body.Rise`: a clip stopped leaves its joints where they
+  were, so a blend from it lands nowhere); the weapon it came out with is put away into it (`Body.Stow`) before the
+  real body takes its place. **A held body found moved is let
+  go at once** (`Let` 0): a party's pod or a console teleport has it, and is left to hold it.
+- **Every client draws a copy** (`BlackMarketController/Visit` the stages and the one uncut camera,
+  `BlackMarketController/Body` the copy). This player's own is carried on her rig's `Victim` bone, its limbs on the clip
+  of the same name (`Animations.MarketHeld`, hers in `Enemies.SpiderMarketHeld`), so a blend of her grip blends it too;
+  its RootJoint is never blended. **Her catch is a cut** (`Lair.Catch`, from any time into the Snatch): blended from her
+  Hold, her bone carried the body out to the door and back. Anybody else's is drawn on the plaza only, its way out read
+  from `HeldPaths` (GENERATED by `held_clips.py paths`, as the camera's way out is; the way in is `Visit`'s own dive,
+  from wherever the player's camera stood). The plaza's clips (`Meet`, `Shrug`, `Open`, `Hop`) are still uploaded and
+  no longer played.
+- **The shop's shot answers her shows** (`BlackMarketController/Lens`, laid over `Visit.View` while she holds the player,
+  on springs, so nothing it looks at jumps): a little turn, step aside and push toward the cocoon the hand is on (5
+  degrees for the outer ones, 2 for the middle: the cards under them stay where they are); a sale's look up with the
+  cocoon she hauls, creeping in toward the cut, a knock out at the cut and a dip at the catch (by the weapon's
+  `Cocoon.Grade`), then down with the weapon into the hands and back as the cards return; a restock's look up into
+  the roof. `Lair.Show` is the show running, `Lair.Subject` what it follows.
+- **`Lair` counts in cocoons, its callers in stock slots**: `SetStock`, `Pick`, `Sell` and `Stir` take a slot and hang
+  a short stock in the middle cocoons (`Offset`); `Show.Index`, `Picked` and the clips' names (`Offer3`, `Sale3`) are
+  cocoons.
+- **A cocoon's weapon is turned by its icon's frame** (`Cocoon`'s `poseOf`: `GunPicture.OfGun`, the frame its render
+  was drawn from), never by its Handle: a book's Handle is its hinge with its cover on -Z. **A restock's new six wait
+  for their deal** (`nextStock`, dealt at `Timing.SPIN - 0.9`) while the old cards leave from `LeftAt`; nothing is
+  bought from the old ones meanwhile. The market's cues and the held body's clips are warmed with the lobby
+  (`warmAssets`' `Lobby` place).
+- **Her rig is stood by its Root, not by its mesh's middle**, which is 1.45 studs behind it: stood by the mesh, she held
+  everything that far off the marks her clips are made to.
 - **The stock is never sent.** Every side works out `BlackMarketCore.Stock(window)` from
   `Workspace:GetServerTimeNow()`; `BlackMarket.Sync` carries only what the clock cannot say: the console's window
   offset, a restock of the player's own (`TProfile.BlackMarket`: its half hour and its weapons' Names) and whether a
@@ -1700,33 +1975,35 @@ place's own small `BlackMarketService`. PlanBlackMarket.md is the design, its se
 - **The server** takes `Buy` (guards inside the write: priced here, not owned, in this player's stock now or within
   `BUY_GRACE_SECONDS` of the turn, the shards held; the gun goes straight into its tier, as a Gems buy does, and
   `LoadoutService.Sync` and `RangeService.LoadoutChanged` follow), answers every one with `Bought` (0 refused) and
-  tells everybody `Sold`. Nothing moves a body: the cave is walked into. The restock is `PurchasesService`'s
-  (`EProducts.MarketRestock`).
+  tells everybody `Sold`. The restock is `PurchasesService`'s
+  (`EProducts.MarketRestock`), granted once Roblox's purchase dialog has closed, so she never spins it under it.
 - **The cave is two halves.** The place holds what stands still (`Workspace.Lobby.BlackMarket`: Maps.md section
   17). Each client draws what moves at `LairCore`'s places, only while its own body is near the cave
-  (`LairCore.IsNear`): the Queen (`BlackMarketController/Lair`: her match rig, her mesh stood on her dais and her
-  Root left where her clips key it, so nothing writes it each frame), six cocoons
+  (`LairCore.IsNear`): the Queen (`BlackMarketController/Lair`: her match rig on her dais, her Root left where her clips
+  key it, so nothing writes it each frame; her clips are **made to `LairCore`'s places and `Cocoon` and `Timing`'s
+  numbers: change them together**, `Assets/models/Bosses/Spider/anim/held_clips.py`), six cocoons
   (`BlackMarketController/Cocoon`: the net is ONE mesh, `Models.Cocoon`, welded with its cap and bead to one anchored
   shell; the weapon inside a `backGunModel` on its Handle, a line to the roof, a light in its rarity under the soft-glow
   cap), their shows on `Timing`'s clock (a sale, a restock, a pick), and the mist in the door
-  (`BlackMarketController/Mist`: a dark sheet behind puffs of fog, loose parts; `LairCore.IsMistClear` says when
-  this player's body has walked in, and the mist is blown apart for that client alone, silently if it is drawn
-  already clear).
+  (`BlackMarketController/Mist`: a dark sheet behind puffs of fog, loose parts; `Visit.IsMistOpen` says when this
+  player goes through it, and it is blown apart for that client alone).
 - **What the lair costs** (measured 2026-12-15 on a PC): 130 loose threads a cocoon were 850 parts moved every frame; as
   one mesh each it is 70 parts, 3 ms to build (15 before), 0.04 ms of script a frame (0.07 to 0.10). **Behind the shut mist
   nothing is stepped** (`Lair.Step`'s `isSeen`, `Mist.IsShut`): the cocoons hang still, her idle stands at speed 0, and no
   restock or sale is played or heard, since nobody can see one. The mesh is made by `tools/lobby/cocoon_net.py`; after
   `model` run its `push` and save the place, as Rojo's live sync cannot write a mesh's id and leaves the part blank.
-- **The screen comes by itself** while the body is in the cave (`LairCore.IsInZone`), `GREET_SECONDS` after it came
-  in, so it never takes the camera or the pad's selection (`KeepsRunKeys`, X hands the selection to the cards).
+- **The screen comes by itself** once she has the player (`Timing.SCREEN_AT` into the Snatch, a beat after her grab), asked for again while
+  another screen the player opened is up. The body cannot walk, so the pad's selection goes to the cards at once, and A
+  and D or the arrows walk them.
 - **The screen** (`BlackMarketController/Screen`, UI.md) joins `LobbyController`'s `isPlayerScreenUp`, `closeScreens`
-  and cover; it is asked for through `BlackMarketController.Asked` and opens only in the cave. It reads the shards
+  and cover; it is asked for through `BlackMarketController.Asked` and opens only in her legs. It reads the shards
   from `MutationController.Energy()` and the guns held from `WeaponsController.Levels()` (a Blink event has one
   listener: a second `Sync.On` would take the first's place).
 - **Players read WEB OF FORTUNE** (2026-12-15); the code, the console and the docs say black market.
 - **The ALL page** (`BlackMarketController/All`): every weapon sold only here, for Robux in stock or not. In the cave it
-  is the second tab; **the weapons screen opens it alone anywhere, the AFK world too** (a market weapon's slab:
-  `WeaponsController.MarketAsked` -> `OpenAll`, its EXIT back to the weapons screen). The cocoons are only sold in the
+  is the second tab; **a market weapon's slab on the weapons screen calls the player into her legs** (above), and opens
+  it alone only where she cannot take them (`WeaponsController.MarketAsked` -> `OpenAll`, its EXIT back to the weapons
+  screen). The cocoons are only sold in the
   cave. Each weapon is a product granted by `BlackMarketService` (after Roblox's dialog shuts); one already owned by then
   is paid back as Gems.
 - **Shards are types** (`Data/Shards`, `PotionsCore.SHARDS`; 2026-12-15): an enemy says which it drops and how often
@@ -1738,7 +2015,7 @@ place's own small `BlackMarketService`. PlanBlackMarket.md is the design, its se
 - **`LobbyController` freed a local for it** (the pad-hold constants are one `HOLD` table): a number constant costs
   no register at -O2, a table does, so folding two numbers into a table made the count worse.
 - Console: `market`, `market restock`, `market window <offset>`, `market clear`. Headless:
-  `tools/lune/blackmarket.luau`. Story: `tools/uimatt/BlackMarket.story.luau`, the toast `Hud.story`'s `Market`.
+  `tools/lune/blackmarket.luau`, and `tools/lune/lair.luau` for which clip of hers plays when. Story: `tools/uimatt/BlackMarket.story.luau`, the toast `Hud.story`'s `Market`.
 
 #### The drop bays (DropBayController, 2026-12-14 round 2: launched in the AFK place by probe, the lobby's rendered in ror from the plan)
 
@@ -1773,6 +2050,26 @@ the floor, its `Clouds` shell turned by the client.
   --afk` and `push <out> afk` again (its hall is not stretched, its bays stand side by side), and `put_planet.py`.
 - **Not done**: the launch has the upgrade pod's cues only (a listening round is owed).
 
+### Analytics
+
+`Analytics.md` lists every event and what it answers. `AnalyticsEventsService` (global, all three places) is the one
+way to Roblox's AnalyticsService; a failure in it never reaches who called.
+
+- **Gold** is counted where it changes: `EconomyService.AddGold` and `TrySpendGold` take an `EEconomySources` and an item.
+- **Gems and shards are read off the profile**: the service compares each `DatabaseService.OnProfileChanged` with the
+  profile before it, so no write is missed. The write says why with `SetSource(profile, EEconomySources.X, item?)` on the
+  draft it changes, which is the very table `OnProfileChanged` hands over (a `DatabaseService.Update` that cloned it again
+  would make every source `Unknown`). **A new write that moves either names its source**; `tools/lune/analytics.luau`
+  finds one that does not.
+- What moved is summed and sent at every fifth wave cleared, as a run ends for a player, and on a timer outside a run.
+- **`RunAnalyticsService`** (Game place) works the run's funnel and events out of signals that exist already
+  (`RoundService`, `EnemiesService`, `CharacterService`, `EventsService`); `MatchService` tells it when a run begins
+  (`Begin`) and ends for a player (`End`, `Leave`, `EndAll`). An event of the run is logged once the next comes or the
+  run ends, since nothing says one ended without paying; bosses are looked for once a second, since nothing says one came.
+- The onboarding steps done are in the profile (`TProfile.Onboarding`: a version and their names), written as the player
+  leaves: one write a session. Changing the steps raises the version (Analytics.md).
+- `runCheats.HasUsedCommand` and `IsRunTouched` silence it, apart from the marks the leaderboards read.
+
 ### The AFK world (AFK place)
 
 The lobby's code in a place of its own (`AfkCore.IsAfkWorld`), so everything the lobby has works there: the range's
@@ -1793,6 +2090,35 @@ guns, abilities and dummies, every screen, the pads, the player list and head ta
   as the lobby is. The beds left in the air float on a force (`AfkController/Levitation`: a client-only bob on the
   server's clock over a field of light).
 - The panel's story is `tools/uimatt/Afk.story.luau`, its renders `Assets/ui/afk/preview/`.
+
+### The admin panel
+
+The console's commands to press instead of type, in both places, for whoever the server gave a console.
+
+- **`AdminCore`** (global Shared) is the one list, built the same on both sides from the data tables: a tab, a section, an
+  action. An action names its console command and how its arguments are made from `who` and a number, its bounds
+  (`TAmount`), whose it is (`Players`, `One`, `Server`), and whether it is dangerous or never one's own. A new weapon,
+  relic, class, event (with its word in `EVENT_WORDS`) or Index enemy is on the panel by itself. **Nothing on it takes
+  away what a player has saved.**
+- **`AdminService`** answers `Admin.Run` (Meta network): the sender has a role (else silence), a budget (12 presses, 6 back
+  a second), the action is this place's, the number is inside its bounds (one outside is refused, not bent to fit), the
+  players are still here. Players go over as UserIds and reach the command as exact `@Name`s, so a press never lands on
+  somebody with a similar name. Then `GlobalCommandsService.Run` asks conch for the command's own permission, runs its
+  callback and marks the run as a typed command does. Every press is printed on the server (`[Admin] who: what`).
+- **`commandContext`** is what lets one callback serve both: it holds who runs it and where its words go. The last line
+  logged is the panel's answer, and an `error` makes it a failure, so a command that did nothing must say so as one.
+- **`commandSaves.Write`** is every gift that is kept (Gems, XP, weapons, classes, shards): one write a player, and none of
+  them taken off the leaderboards for it.
+- **`bodyMoves.Gather`** (`bring`, `goto`) writes the root's CFrame on clear floor round the host, or exactly where they
+  stand when none is clear; an anchored body (a pad, a pod, a scene) is left to whoever holds it.
+- **`AdminController`** is mounted only once `ConsoleController.IsDeveloper` is known, so nobody else pays for it. A place
+  tells it when its button steps aside, how it opens and how far down the top strip reaches (`SetPlace`): the lobby's
+  `AdminButtonController` joins it to the lobby's screens through `LobbyController.AddScreen` and `SwapTo`, which is how
+  any controller that requires `LobbyController` adds a screen.
+- Tested 2026-12-16 in the Game place: every give, relic and weapon through the network, hostile and flooded requests, and
+  with two players (give, god, down, revive, bring, goto, kick); and in the Lobby, every gift and the swap with its other
+  screens. **On a join the panel is built before the screen has a size**: `AdminUI.TopFor` keeps the panels a least
+  height, or their layout throws and the button never comes (the story's `Joining`).
 
 ### UI and the top bar
 
@@ -1831,6 +2157,10 @@ guns, abilities and dummies, every screen, the pads, the player list and head ta
   `Height`) nearer than its `ShowFrom` (18 studs unless it says), or while its `IsWanted` says no; folded, it comes
   back arriving again. `Mark` draws it; `Stories/EdgeMark.story.luau` benches it. Every event but the treasure hunt
   adds one from its client kind, each with its own rule (UI.md, "Edge marks", has the table).
+- **A squadmate's health** (`HudController/Teammates`, 2026-12-16): a smaller copy of the player's own bar over
+  their head, through walls to 250 studs, with no name (the user's), Roblox's own there turned off. It draws `HealthController.HealthOf` on
+  a clock of its own (`state.Mates.Clock`), and goes while the body is down or hidden (a pod, a revive). A blow on them
+  is heard where they stand (`Sounds.Squad.Hurt`, the player's own takes at half, on Crowd).
 - **The screen's edge** (`HudController/Overlays`, read in `updateHealth`, Game place): one wash of colour over the
   world, under every screen-space layer (DisplayOrder -5, the shock's dim -6), reaching 45% of the screen's height in
   from every side on the reference's measured falloff (a bright rim, a long soft tail; `EDGE_FALLOFF`). Its sources:

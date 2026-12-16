@@ -1,0 +1,844 @@
+-- Headless check of the analytics (Analytics.md): the real AnalyticsEventsService, RunAnalyticsService, EconomyService,
+-- DatabaseService and runCheats against a stand-in for Roblox's AnalyticsService, through a 4-player run to wave 40, a
+-- late joiner, a player who quits mid run, one whole first session across the places, and a console command. Checks that
+-- every step is logged once and in order, that what is logged of each currency adds up to each wallet, that nothing
+-- leaves a silenced run, and every event against Roblox's limits; then reads the server code for a write that moves
+-- Gems or shards and names no source.
+-- Run from the repo root:
+--   lune run tools/lune/analytics.luau "$PWD" [events]
+-- `events` prints one player's, as they would go out.
+local fs = require("@lune/fs")
+local process = require("@lune/process")
+local roblox = require("@lune/roblox")
+local task = require("@lune/task")
+
+local Enum = (roblox :: any).Enum
+
+local ROOT = process.args[1]
+local H = require("./harness")(ROOT)
+local SHOW = process.args[2] == "events"
+
+-- Roblox's limits (create.roblox.com/docs/production/analytics/event-types), read 2026-12-16.
+local LIMIT = table.freeze({ Base = 120, PerPlayer = 20, Names = 100, Skus = 100, Types = 20, Fields = 8000 })
+-- Seconds the fight of a wave takes a squad of four (tools/lune/run.luau 4 40, a little under it: faster waves are more
+-- events a minute), and the countdown before the next.
+local function fightSeconds(wave: number): number
+	return 4 + 0.9 * wave
+end
+local COUNTDOWN_SECONDS = 5
+local PLACES = table.freeze({ Lobby = 105859632802526, Game = 113327793187086, Afk = 74888852793140 })
+
+local failures = 0
+local function check(isRight: boolean, what: string)
+	print(if isRight then "  ok    " else "  WRONG ", what)
+	if not isRight then
+		failures += 1
+	end
+end
+
+-- ============================== Stand-ins ==============================
+
+type TLogged = { Player: string, Method: string, Args: { any }, At: number }
+local logged: { TLogged } = {}
+local clock = 0
+local isBroken = false
+local AnalyticsService = setmetatable({}, {
+	__index = function(_, method: string)
+		return function(_, player, ...)
+			if isBroken then error("Roblox says no") end
+			table.insert(logged, { Player = player.Name, Method = method, Args = { ... }, At = clock })
+		end
+	end,
+})
+
+local function newSignal()
+	local listeners = {}
+	return {
+		Connect = function(_, fn)
+			table.insert(listeners, fn)
+			return { Disconnect = function() end }
+		end,
+		Fire = function(_, ...)
+			for _, fn in listeners do
+				fn(...)
+			end
+		end,
+	}
+end
+
+local function deepFreeze(value: any)
+	if type(value) ~= "table" or table.isfrozen(value) then return value end
+	table.freeze(value)
+	for _, inner in value do
+		deepFreeze(inner)
+	end
+	return value
+end
+
+-- The DataStore: a profile by user id, kept across the places.
+local saved: { [string]: any } = {}
+
+local function newStore(options: any)
+	local documents = {}
+	return {
+		GetDocument = function(_, key: string)
+			if documents[key] then return documents[key] end
+			local cache: any = nil
+			local document = {}
+			function document.IsOpen()
+				return cache ~= nil
+			end
+			function document.IsClosing()
+				return false
+			end
+			function document.HookBefore() end
+			function document.Open()
+				cache = saved[key] or deepFreeze(table.clone(options.default))
+				return { success = true }
+			end
+			function document.Close()
+				saved[key] = cache
+				cache = nil
+			end
+			function document.GetCache()
+				return cache
+			end
+			-- As DocumentService's own: the table it is given, frozen.
+			function document.SetCache(_, new)
+				cache = deepFreeze(new)
+				return cache
+			end
+			documents[key] = document
+			return document
+		end,
+	}
+end
+
+local here: { any } = {}
+local lastGuid = 0
+H.StubService("AnalyticsService", AnalyticsService)
+H.StubService("HttpService", {
+	GenerateGUID = function()
+		lastGuid += 1
+		return `guid-{lastGuid}`
+	end,
+})
+H.StubService("Players", {
+	GetPlayers = function()
+		return table.clone(here)
+	end,
+})
+H.StubService("DataStoreService", {
+	GetDataStore = function()
+		return {}
+	end,
+})
+H.StubService("RunService", {
+	Heartbeat = { Connect = function() end },
+	IsStudio = function()
+		return false
+	end,
+})
+
+-- Each lifecycle's hooks in the order their modules register, as Ignis fires them.
+local registered: { any } = {}
+local function fireLifecycle(name: string, ...)
+	for _, module in registered do
+		if module[name] then module[name](...) end
+	end
+end
+H.Stub("ReplicatedStorage/Packages/Ignis", {
+	Register = function(module)
+		table.insert(registered, module)
+		return module
+	end,
+	RegisterLifecycle = function(name: string)
+		return {
+			Fire = function(_, ...)
+				fireLifecycle(name, ...)
+			end,
+		}
+	end,
+})
+H.Stub("ReplicatedStorage/Packages/Signal", { new = newSignal })
+H.Stub("ReplicatedStorage/Packages/DocumentService", { DocumentStore = { new = newStore } })
+local silentNetwork = setmetatable({}, {
+	__index = function(self)
+		return self
+	end,
+	__call = function() end,
+})
+H.Stub("ServerScriptService/GlobalServer/Network", silentNetwork)
+local onUnpaid: any = nil
+H.Stub("ServerScriptService/GlobalServer/NetworkMeta", {
+	Client = {
+		Analytics = {
+			CannotAfford = {
+				On = function(fn)
+					onUnpaid = fn
+				end,
+			},
+		},
+	},
+	Server = silentNetwork,
+})
+H.Stub("ServerScriptService/Server/Utils/passives", {
+	Get = function()
+		return 0
+	end,
+})
+H.Stub("ServerScriptService/GlobalServer/Services/AbilityService", {
+	GetClass = function()
+		return { Name = "Witch" }
+	end,
+})
+
+-- The run's own services are their signals.
+local Round = { OnRoundCleared = newSignal(), OnRoundStarted = newSignal(), OnRestStarted = newSignal(), Round = 0 }
+local Enemies = { OnEnemyDied = newSignal(), OnEnemyRemoving = newSignal() }
+local Characters = { OnCharacterReady = newSignal(), OnCharacterDied = newSignal() }
+local Events = { OnEventMet = newSignal(), OnEventCompleted = newSignal() }
+local bodies: { [any]: any } = {}
+
+local function load(place: number): { [string]: any }
+	H.Forget()
+	H.PlaceId = place
+	table.clear(registered)
+	for _, owner in { Round, Enemies, Characters, Events } do
+		for name in owner do
+			if string.sub(name, 1, 2) == "On" then (owner :: any)[name] = newSignal() end
+		end
+	end
+	H.Stub("ServerScriptService/Server/Services/RoundService", Round)
+	H.Stub("ServerScriptService/Server/Services/EnemiesService", Enemies)
+	H.Stub("ServerScriptService/Server/Services/CharacterService", Characters)
+	H.Stub("ServerScriptService/Server/Services/EventsService", Events)
+	H.Stub("ReplicatedStorage/GlobalShared/ECS/Worlds/EnemyWorld", {
+		query = function()
+			return {
+				with = function(self)
+					return self
+				end,
+				cached = function()
+					return bodies
+				end,
+			}
+		end,
+		contains = function(_, entity)
+			return bodies[entity] ~= nil
+		end,
+		get = function(_, entity)
+			return bodies[entity]
+		end,
+	})
+	H.Stub("ReplicatedStorage/GlobalShared/ECS/Components", {})
+	H.Stub("ReplicatedStorage/GlobalShared/ECS/Tags", {})
+
+	return {
+		Database = H.require("ServerScriptService/GlobalServer/Services/DatabaseService"),
+		Analytics = H.require("ServerScriptService/GlobalServer/Services/AnalyticsEventsService"),
+		Cheats = H.require("ServerScriptService/GlobalServer/Utils/runCheats"),
+		Economy = if place == PLACES.Game then H.require("ServerScriptService/Server/Services/EconomyService") else nil,
+		Run = if place == PLACES.Game
+			then H.require("ServerScriptService/Server/Services/RunAnalyticsService")
+			else nil,
+		Data = H.require("ReplicatedStorage/GlobalShared/Core/DataCore"),
+		RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore"),
+		Sources = H.require("ReplicatedStorage/Types/Enums/EEconomySources"),
+		Time = H.require("ReplicatedStorage/GlobalShared/Core/TimeCore"),
+	}
+end
+
+local lastUserId = 0
+local function newPlayer(name: string): any
+	lastUserId += 1
+	return {
+		Name = name,
+		UserId = lastUserId,
+		Parent = true,
+		IsFriendsWithAsync = function()
+			return false
+		end,
+		Kick = function(_, why)
+			error(why)
+		end,
+	}
+end
+
+local function join(player: any)
+	player.Parent = true
+	table.insert(here, player)
+	fireLifecycle("OnPlayerConnected", player)
+end
+
+-- The player gone, as the engine and MatchService have it (`onLeave`: MatchService's own hook, after the analytics').
+local function leave(G: any, player: any, onLeave: (() -> ())?)
+	table.remove(here, table.find(here, player) :: number)
+	player.Parent = nil
+	fireLifecycle("OnPlayerDisconnected", player)
+	if onLeave then onLeave() end
+	G.Cheats.Forget(player)
+	task.wait()
+end
+
+-- Events go out a moment after what they tell of.
+local function mark(): number
+	task.wait()
+	return #logged
+end
+
+-- What was logged after `from`, of `player` and `method` when given.
+local function since(from: number, player: any?, method: string?): { TLogged }
+	task.wait()
+	local out = {}
+	for index = from + 1, #logged do
+		local entry = logged[index]
+		if player and entry.Player ~= player.Name then continue end
+		if method and entry.Method ~= method then continue end
+		table.insert(out, entry)
+	end
+	return out
+end
+
+local function customs(from: number, player: any?, name: string): { TLogged }
+	local out = {}
+	for _, entry in since(from, player, "LogCustomEvent") do
+		if entry.Args[1] == name then table.insert(out, entry) end
+	end
+	return out
+end
+
+local function field(entry: TLogged, number: number): string?
+	local fields = entry.Args[#entry.Args]
+	return if type(fields) == "table" then fields[`CustomField0{number}`] else nil
+end
+
+-- What is logged of `currency` since `from`: earned less spent, and the last balance told.
+local function netOf(from: number, player: any, currency: string): (number, number?)
+	local net, last = 0, nil
+	for _, entry in since(from, player, "LogEconomyEvent") do
+		if entry.Args[2] ~= currency then continue end
+		net += if entry.Args[1] == Enum.AnalyticsEconomyFlowType.Source then entry.Args[3] else -entry.Args[3]
+		last = entry.Args[4]
+	end
+	return net, last
+end
+
+local function shardsOf(profile: any): number
+	local total = 0
+	for _, amount in if profile.Mutation then profile.Mutation.Energy else {} do
+		total += amount
+	end
+	return total
+end
+
+-- ============================== A run ==============================
+
+local random = H.Random.new(7)
+
+-- Plays waves `first` to `last` for everybody here, a busier run than most: an event every other wave, a gun step, a
+-- level of health, an ability and a chest bought along the way, both cards at each pod, a death now and then, missions,
+-- shards of every type, and the boss at 20 and 40.
+local function playWaves(G: any, first: number, last: number)
+	local events = G.Data.Events.All
+	local shards = G.Data.Shards.All
+	local guns = G.Data.Weapons.All
+	for wave = first, last do
+		Round.Round = wave
+		Round.OnRoundStarted:Fire(wave)
+		local count = G.RoundCore.GetCount(wave, #here)
+		local eventAt = if wave >= 4 and wave % 2 == 0 and wave % 20 ~= 0 then count // 3 else 0
+		for kill = 1, count do
+			clock += fightSeconds(wave) / count
+			G.Time.GameClock = clock
+			local killer = here[kill % #here + 1]
+			Enemies.OnEnemyDied:Fire(nil, { Name = "Mummy" }, killer)
+			G.Economy.AddGold(killer, 3, G.Sources.Kill)
+			if kill == eventAt then
+				local event = events[(wave // 2) % #events + 1]
+				for _, player in here do
+					Events.OnEventMet:Fire(player, event.Id)
+				end
+				for _, player in here do
+					G.Economy.AddGold(player, 100, G.Sources.Event)
+					G.Economy.AddGameplayGems(player, 12, G.Sources.Event)
+					if random:NextNumber() < 0.7 then Events.OnEventCompleted:Fire(player, event.Id) end
+				end
+			end
+			if random:NextNumber() < 0.05 then
+				G.Database.Update(killer, function(profile)
+					local mutation = profile.Mutation
+						or {
+							Energy = {},
+							Potions = {},
+							Equipped = {},
+							NextId = 1,
+							BrewDay = 0,
+							BrewsUsed = 0,
+							Found = {},
+						}
+					local shard = shards[random:NextInteger(1, #shards)].Name
+					mutation.Energy[shard] = (mutation.Energy[shard] or 0) + 1
+					profile.Mutation = mutation
+					G.Analytics.SetSource(profile, G.Sources.Kill)
+					return true
+				end)
+			end
+		end
+
+		if wave % 20 == 0 then
+			local boss = { Name = "Skeleton T-Rex", IsBoss = true }
+			bodies[boss] = boss
+			-- The service's own poll.
+			for _, player in here do
+				Characters.OnCharacterDied:Fire(nil, player, if random:NextNumber() < 0.5 then boss else nil)
+				Characters.OnCharacterReady:Fire(nil, player)
+			end
+			H.PollBosses()
+			clock += 60
+			G.Time.GameClock = clock
+			Enemies.OnEnemyRemoving:Fire(boss, true)
+			bodies[boss] = nil
+		end
+		for _, player in here do
+			G.Economy.AddGold(player, 25 + 5 * (wave - 1), G.Sources.Wave)
+			G.Economy.AddGameplayGems(player, if wave % 20 == 0 then 80 else 6, G.Sources.Wave)
+			if wave % 3 == 2 then
+				G.Economy.TrySpendGold(player, 60, G.Sources.Weapon, guns[wave % #guns + 1].Name)
+				G.Economy.TrySpendGold(player, 20, G.Sources.Health)
+			end
+			for _ = 1, 3 do
+				G.Economy.TrySpendGold(player, 10, G.Sources.Ability, "Potion Toss")
+			end
+			if wave % 7 == 0 then G.Economy.TrySpendGold(player, 50, G.Sources.Chest, "RareChest") end
+			if random:NextNumber() < 0.15 then
+				local cause = { Name = "Croc Brute" }
+				bodies[cause] = cause
+				Characters.OnCharacterDied:Fire(nil, player, cause)
+				bodies[cause] = nil
+				Characters.OnCharacterReady:Fire(nil, player)
+			end
+			if wave % 10 == 0 then G.Analytics.LogMission(player, "Daily", "ZombieSlayer") end
+		end
+		Round.OnRoundCleared:Fire(wave)
+		-- The pod falls once the wave's kills are made.
+		for _, player in if wave % 5 == 0 then here else {} do
+			for _ = 1, 2 do
+				G.Analytics.LogUpgradePicked(player, "Fire Rate", "Rare", random:NextNumber() < 0.3)
+			end
+		end
+		task.wait()
+		clock += COUNTDOWN_SECONDS
+		if wave % 20 == 0 then
+			for _, player in here do
+				G.Analytics.LogRestChoice(player, "LeftEmpty", wave // 20)
+			end
+			Round.OnRestStarted:Fire(wave + 1)
+			clock += 45
+		end
+	end
+end
+
+-- RunAnalyticsService looks for bosses on its Heartbeat: kept here to be stepped by hand.
+local polls: { any } = {}
+H.StubService("RunService", {
+	Heartbeat = {
+		Connect = function(_, fn)
+			table.insert(polls, fn)
+		end,
+	},
+	IsStudio = function()
+		return false
+	end,
+})
+function H.PollBosses()
+	for _, fn in polls do
+		fn(1)
+	end
+end
+
+local function startRun(G: any, players: { any })
+	for _, player in players do
+		G.Run.Begin(player, "Baseplate", "Normal", false)
+	end
+	G.Economy.ResetRun()
+end
+
+local RUN_ORDER =
+	{ "Started", "FirstKill", "Cleared1", "Cleared2", "Cleared3", "Cleared5", "FirstPodPick", "Cleared10" }
+for _, step in { "Cleared15", "BossArrived", "BossBeaten", "WentOn", "Cleared30", "Cleared40" } do
+	table.insert(RUN_ORDER, step)
+end
+
+print("\nA run of four to wave 40, one coming in at wave 9, one quitting down at wave 13")
+table.clear(polls)
+local G = load(PLACES.Game)
+local squad = { newPlayer("Ana"), newPlayer("Ben"), newPlayer("Cho"), newPlayer("Dee") }
+for _, player in squad do
+	join(player)
+end
+local from = mark()
+startRun(G, squad)
+playWaves(G, 1, 8)
+local late = newPlayer("Eve")
+join(late)
+G.Run.Begin(late, "Baseplate", "Normal", true)
+playWaves(G, 9, 12)
+Round.Round = 13
+Round.OnRoundStarted:Fire(13)
+Characters.OnCharacterDied:Fire(nil, squad[4], nil)
+local goldLeft, gemsLeft = G.Economy.GetGold(squad[4]), G.Database.Get(squad[4]).Gems
+leave(G, squad[4], function()
+	G.Run.Leave(squad[4], false, 13, 400)
+end)
+playWaves(G, 13, 40)
+for _, player in { squad[1], squad[2], squad[3] } do
+	G.Run.End(player, "Extracted", 40, clock)
+	-- Sent back as the run's end goes round again: told once.
+	G.Run.End(player, "Wiped", 40, clock)
+end
+G.Run.EndAll("Wiped", 40, clock)
+
+for _, player in squad do
+	local steps = {}
+	local sessions = {}
+	for _, entry in since(from, player, "LogFunnelStepEvent") do
+		table.insert(steps, entry.Args[4])
+		sessions[entry.Args[2]] = true
+	end
+	local count = 0
+	for _ in sessions do
+		count += 1
+	end
+	local wanted = if player == squad[4]
+		then table.concat(RUN_ORDER, " ", 1, table.find(RUN_ORDER, "Cleared10"))
+		else table.concat(RUN_ORDER, " ")
+	check(table.concat(steps, " ") == wanted, `{player.Name}'s funnel, each step once and in order: {#steps} steps`)
+	check(count == 1, `{player.Name} has one session`)
+end
+check(#since(from, late, "LogFunnelStepEvent") == 0, "who came in late is in no funnel")
+check(
+	#customs(from, late, "LateRunEnded") == 1 and #customs(from, late, "RunEnded") == 0,
+	"and their end is LateRunEnded"
+)
+local quit = customs(from, squad[4], "RunEnded")
+check(#quit == 1 and field(quit[1], 1) == "LeftDowned" and quit[1].Args[2] == 13, "who quit down is LeftDowned at 13")
+check(#customs(from, squad[1], "RunEnded") == 1, "a run ends once")
+check(field(customs(from, squad[1], "RunEnded")[1], 1) == "Extracted", "as it first ended")
+check(#customs(from, squad[1], "BossFight") == 2, "two bosses, two fights")
+check(#customs(from, squad[1], "FirstBuy") == 1, "one first buy")
+
+for _, player in { squad[1], squad[2], squad[3], late } do
+	local profile = G.Database.Get(player)
+	local gold, goldTold = netOf(from, player, "Gold")
+	local gems, gemsTold = netOf(from, player, "Gems")
+	local shards, shardsTold = netOf(from, player, "Shards")
+	check(
+		gold == G.Economy.GetGold(player) and goldTold == gold,
+		`{player.Name}'s Gold adds up: {gold} logged, {G.Economy.GetGold(player)} held`
+	)
+	check(gems == profile.Gems and gemsTold == gems, `{player.Name}'s Gems add up: {gems}`)
+	check(shards == shardsOf(profile) and shardsTold == shards, `{player.Name}'s shards add up: {shards}`)
+end
+check(netOf(from, squad[4], "Gold") == goldLeft, "the quitter's Gold adds up too")
+check(netOf(from, squad[4], "Gems") == gemsLeft, "and their Gems")
+
+local runLogged = since(from)
+local minutes: { [number]: number } = {}
+for _, entry in runLogged do
+	local minute = entry.At // 60
+	minutes[minute] = (minutes[minute] or 0) + 1
+end
+local busiest = 0
+for _, count in minutes do
+	busiest = math.max(busiest, count)
+end
+local runMinutes = clock / 60
+local average = #runLogged / runMinutes
+local allowed = LIMIT.Base + LIMIT.PerPlayer * 4
+print(string.format("\nEvents: %d in %.1f minutes with four in the run", #runLogged, runMinutes))
+print(
+	string.format("  %.1f a minute on average (%.1f a player), %d in the busiest minute", average, average / 4, busiest)
+)
+print(string.format("  Roblox allows %d a minute with 4 players, %d a player on top of the first %d", allowed, 20, 120))
+local byMethod: { [string]: number } = {}
+for _, entry in runLogged do
+	local name = if entry.Method == "LogCustomEvent" then entry.Args[1] else entry.Method
+	byMethod[name] = (byMethod[name] or 0) + 1
+end
+local names = {}
+for name in byMethod do
+	table.insert(names, name)
+end
+table.sort(names, function(a, b)
+	return byMethod[a] > byMethod[b]
+end)
+for _, name in names do
+	print(string.format("    %4d  %s", byMethod[name], name))
+end
+check(busiest < allowed, "the busiest minute is inside the limit")
+check(average / 4 < LIMIT.PerPlayer / 2, "and the average is under half of what each player adds to it")
+
+-- ============================== Silence, gaps and failures ==============================
+
+print("\nA console command")
+for _, player in table.clone(here) do
+	leave(G, player)
+end
+G.Cheats.ClearRun()
+local dev, guest = newPlayer("Dev"), newPlayer("Guest")
+join(dev)
+join(guest)
+from = mark()
+startRun(G, { dev, guest })
+playWaves(G, 1, 3)
+check(#since(from, guest, "LogFunnelStepEvent") == 5, "counted until it is used")
+local touched = mark()
+-- What the command itself does comes before its runner is marked.
+Characters.OnCharacterDied:Fire(nil, guest, nil)
+G.Cheats.Mark(dev)
+playWaves(G, 4, 12)
+G.Run.EndAll("Wiped", 12, 300)
+check(#since(touched) == 0, "nothing of anybody's after it")
+G.Cheats.ClearRun()
+startRun(G, { dev, guest })
+playWaves(G, 1, 2)
+check(#since(touched, guest) > 0, "the next run counts for the rest of the squad")
+check(#since(touched, dev) == 0, "and not for who used it")
+leave(G, dev)
+check(#since(touched, dev) == 0, "nor as they leave")
+
+print("\nA write that names no source, and Roblox refusing")
+touched = mark()
+G.Database.Update(guest, function(profile)
+	profile.Gems += 10
+	return true
+end)
+G.Database.Update(guest, function(profile)
+	profile.Gems += 500
+	G.Analytics.SetSource(profile, G.Sources.Console)
+	return true
+end)
+G.Analytics.FlushRun(3)
+local unknown = 0
+for _, entry in since(touched, guest, "LogEconomyEvent") do
+	if entry.Args[2] ~= "Gems" then continue end
+	if field(entry, 1) == "Unknown" and entry.Args[3] == 10 then
+		unknown += 1
+	end
+	check(entry.Args[3] ~= 500, "the console's Gems are not logged")
+end
+check(unknown == 1, "Gems with no source are logged as Unknown")
+onUnpaid(guest, 7, G.Data.Weapons.All[1].Id)
+onUnpaid(guest, 7, G.Data.Weapons.All[1].Id)
+onUnpaid(guest, 7, 250)
+onUnpaid(guest, 99, 1)
+check(#customs(touched, guest, "CannotAfford") == 1, "a press they could not pay for, once, and only for a real thing")
+isBroken = true
+local isSafe = pcall(function()
+	playWaves(G, 3, 6)
+	task.wait()
+end)
+isBroken = false
+check(isSafe, "a run goes on with every call refused")
+leave(G, guest)
+
+-- ============================== A first session ==============================
+
+print("\nA first session: the lobby, a run, the lobby, a second run")
+from = mark()
+local new = newPlayer("New")
+G = load(PLACES.Lobby)
+join(new)
+G.Analytics.LogOnboarding(new, "PadEntered")
+G.Analytics.LogOnboarding(new, "PadEntered")
+G.Analytics.LogOnboarding(new, "SentToRun")
+leave(G, new)
+table.clear(polls)
+G = load(PLACES.Game)
+join(new)
+startRun(G, { new })
+playWaves(G, 1, 3)
+G.Analytics.LogOnboarding(new, "FirstRunOver")
+leave(G, new, function()
+	G.Run.End(new, "Wiped", 4, 100)
+end)
+G = load(PLACES.Lobby)
+join(new)
+G.Database.Update(new, function(profile)
+	profile.Gems -= 10
+	G.Analytics.SetSource(profile, G.Sources.Weapon, 'Giant\'s "Club"')
+	return true
+end)
+G.Analytics.LogOnboarding(new, "PadEntered")
+leave(G, new)
+G = load(PLACES.Game)
+join(new)
+startRun(G, { new })
+playWaves(G, 1, 6)
+leave(G, new, function()
+	G.Run.Leave(new, false, 7, 100)
+end)
+G = load(PLACES.Lobby)
+join(new)
+leave(G, new)
+
+local steps, indices = {}, {}
+for _, entry in since(from, new, "LogOnboardingFunnelStepEvent") do
+	table.insert(indices, entry.Args[1])
+	table.insert(steps, entry.Args[2])
+end
+print("    " .. table.concat(steps, " "))
+check(#steps == 11, `every step, once across five servers: {#steps} of 11`)
+local isAscending = true
+for at, index in indices do
+	if index ~= at then isAscending = false end
+end
+check(isAscending, "in order")
+local numbers = {}
+for _, entry in since(from, new, "LogFunnelStepEvent") do
+	if entry.Args[4] == "Started" then table.insert(numbers, field(entry, 3)) end
+end
+check(table.concat(numbers, " ") == "First Second", "their runs are told First and Second")
+local bought = false
+for _, entry in since(from, new, "LogEconomyEvent") do
+	if entry.Args[6] == "Giants Club" and field(entry, 2) == "Lobby" then bought = true end
+end
+check(bought, "a name with quotes goes out without them, in the lobby")
+
+print("\nPlayers from before the funnel, and from before its steps changed")
+local veteran, renumbered = newPlayer("Old"), newPlayer("Renumbered")
+saved[tostring(veteran.UserId)] = deepFreeze({
+	Version = 1,
+	Gems = 5,
+	Xp = 0,
+	Level = 3,
+	OwnedClasses = {},
+	SelectedClass = 1,
+	Loadout = { Owned = {}, Equipped = {} },
+	Quests = {},
+	Achievements = {},
+	Records = { ["Baseplate:Solo"] = { HighestReached = 9, HighestCompleted = 8 } },
+	Entitlements = {},
+	Receipts = {},
+	Tutorial = { Step = 0 },
+	Settings = { IsAutoSkip = false, CameraMode = 0 },
+})
+local other = table.clone(saved[tostring(veteran.UserId)])
+other.Records = {}
+other.Onboarding = { Version = 0, Done = { LobbyLoaded = true } }
+saved[tostring(renumbered.UserId)] = deepFreeze(other)
+from = mark()
+G = load(PLACES.Lobby)
+for _, player in { veteran, renumbered } do
+	join(player)
+	G.Analytics.LogOnboarding(player, "PadEntered")
+	leave(G, player)
+end
+check(#since(from, nil, "LogOnboardingFunnelStepEvent") == 0, "neither is logged in it")
+
+-- ============================== Roblox's limits ==============================
+
+print("\nEverything above against Roblox's other limits")
+local custom, skus, types, combinations, currencies = {}, {}, {}, {}, {}
+local function size(of: { [any]: any }): number
+	local count = 0
+	for _ in of do
+		count += 1
+	end
+	return count
+end
+local isClean = true
+for _, entry in logged do
+	local fields = entry.Args[#entry.Args]
+	if type(fields) == "table" then
+		local parts = {}
+		for key, value in fields do
+			if string.find(value, "[,\"']") or type(value) ~= "string" then isClean = false end
+			table.insert(parts, `{key}={value}`)
+		end
+		table.sort(parts)
+		combinations[table.concat(parts, "|")] = true
+	end
+	if entry.Method == "LogCustomEvent" then custom[entry.Args[1]] = true end
+	if entry.Method ~= "LogEconomyEvent" then continue end
+	currencies[entry.Args[2]] = true
+	types[entry.Args[5]] = true
+	skus[entry.Args[6]] = true
+	if entry.Args[3] <= 0 then isClean = false end
+end
+check(isClean, "every field is a string with no comma or quote, every amount above 0")
+check(size(custom) <= LIMIT.Names, `custom event names seen: {size(custom)} of {LIMIT.Names}`)
+check(size(currencies) == 3, "currencies: 3 of 10")
+check(size(types) <= LIMIT.Types, `transaction types seen: {size(types)} of {LIMIT.Types}`)
+local Data = G.Data
+local most = #Data.Weapons.All + #Data.Classes.All + #Data.Abilities.All + size(G.Sources) + 4
+check(most <= LIMIT.Skus, `items (itemSku) at the very most: {most} of {LIMIT.Skus}`)
+print(`    field combinations seen: {size(combinations)} of {LIMIT.Fields}`)
+
+-- ============================== Writes with no source ==============================
+
+print("\nServer code that moves Gems or shards")
+-- Looked for this many lines either side of the write.
+local NEAR = 14
+local MOVES = { "%.Gems %+=", "%.Gems %-=", "rizes%.Grant%(", "Energy%[.-%] = " }
+-- Where the source is named further off, by whoever calls this.
+local KNOWN: { [string]: string } = {
+	["src/Global/Server/Utils/prizes.luau"] = "every caller of Grant names its own",
+	["src/Global/Server/Services/ShopService.luau"] = "grant names it on its first line",
+	["src/Lobby/Server/Services/LevelRewardsService.luau"] = "pay's caller does, once for both rows",
+	["src/Lobby/Server/Services/MutationService.luau"] = "dissolve's caller does",
+	["src/Lobby/Server/Services/CommandsService.luau"] = "commit does, for every command",
+}
+local unnamed = 0
+local function scan(dir: string)
+	for _, name in fs.readDir(dir) do
+		local path = `{dir}/{name}`
+		if fs.isDir(path) then
+			scan(path)
+			continue
+		end
+		if string.sub(name, -5) ~= ".luau" then continue end
+		local lines = string.split(fs.readFile(path), "\n")
+		for number, line in lines do
+			local isMove = false
+			for _, pattern in MOVES do
+				if string.find(line, pattern) and not string.find(line, "^%s*%-%-") then isMove = true end
+			end
+			if not isMove then continue end
+			local isNamed = false
+			for at = math.max(number - NEAR, 1), math.min(number + NEAR, #lines) do
+				if string.find(lines[at], "SetSource(", 1, true) then isNamed = true end
+			end
+			local shown = string.sub(path, #ROOT + 2)
+			if not isNamed and not KNOWN[shown] then
+				unnamed += 1
+				print(`    no SetSource near  {shown}:{number}  {string.gsub(line, "^%s+", "")}`)
+			end
+		end
+	end
+end
+for _, dir in { "Game", "Lobby", "Global" } do
+	scan(`{ROOT}/src/{dir}/Server`)
+end
+check(unnamed == 0, "each names its source (SetSource), here or in its caller")
+
+task.wait()
+if SHOW then
+	print("\nWhat one player sent")
+	for _, entry in logged do
+		if entry.Player ~= "New" then continue end
+		local parts = {}
+		for _, value in entry.Args do
+			if type(value) == "table" then
+				table.insert(parts, `[{value.CustomField01}; {value.CustomField02}; {value.CustomField03}]`)
+			else
+				table.insert(parts, tostring(value))
+			end
+		end
+		print(`    {entry.Method}  {table.concat(parts, "  ")}`)
+	end
+end
+
+print(if failures == 0 then "\nAll right." else `\n{failures} WRONG.`)
+process.exit(if failures == 0 then 0 else 1)

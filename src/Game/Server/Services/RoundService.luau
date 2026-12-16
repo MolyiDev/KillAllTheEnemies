@@ -29,6 +29,7 @@ local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local BannerCore = require(ReplicatedStorage.Shared.Core.BannerCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
@@ -41,6 +42,8 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -137,6 +140,8 @@ RoundService.MapName = MapsCore.DEFAULT
 RoundService.Difficulty = MapsCore.DIFFICULTIES[1]
 -- Set from the console. The wave being fought stays open, since what it has still to spawn is not cleared.
 RoundService.IsSpawningPaused = false
+-- What every kill pays is times this (the admins' disco: MatchAbuseService).
+RoundService.KillGold = 1
 
 -- (round), after its rewards are paid.
 RoundService.OnRoundCleared = Signal.new()
@@ -719,7 +724,9 @@ local function spawnBosses()
 		if not EnemiesService.HasRoom() then return end
 		local boss = getBoss(open.Round)
 		if not boss then
+			-- Every boss of the map switched off since the wave opened: its way is done without one, as bringBoss does.
 			open.IsBossPending = false
+			wayDoneRound = math.max(wayDoneRound, open.Round)
 			continue
 		end
 
@@ -958,7 +965,7 @@ local function stepPaces(count: number, now: number)
 		if pace.Phase ~= phase then ServerNetworkRounds.Pace.Fire(player, PHASE_CODES[pace.Phase]) end
 		local tactics = director.TacticsOf(pace, tune, RoundService.Difficulty)
 		EnemyMovementService.SetTargetTactics(reusableRootIds[i], tactics)
-		if isSurge then startSurge(player, at, count) end
+		if isSurge and SwitchesCore.IsSystemOn(ESystems.Burrowing) then startSurge(player, at, count) end
 		pour = math.max(pour, director.Pour(pace, tune))
 	end
 	wavePour = if pour > 0 then pour else 1
@@ -1000,6 +1007,8 @@ local function flowCrowd(dt: number)
 		steadyRuns[characterId] = if steady then steady + (run - steady) * STEADY_BLEND else run
 	end
 	stepPaces(count, now)
+	-- Those under already come up all the same, above.
+	if not SwitchesCore.IsSystemOn(ESystems.Burrowing) then return end
 
 	local found = 0
 	for enemyEntity in roundOf do
@@ -1056,8 +1065,8 @@ local function payClear(round: number)
 
 	for _, player in Players:GetPlayers() do
 		local paidGold = math.floor(gold * (1 + upgradeStats.Get(player, EUpgradesIds.Greed)) + 0.5)
-		EconomyService.AddGold(player, paidGold)
-		local paidGems = EconomyService.AddGameplayGems(player, gems)
+		EconomyService.AddGold(player, paidGold, EEconomySources.Wave)
+		local paidGems = EconomyService.AddGameplayGems(player, gems, EEconomySources.Wave)
 		local paidXp = xpPercent
 		local isLate = lateJoiners[player] == true
 		-- A run with console commands in it opens difficulties as any does, but writes no record.
@@ -1111,8 +1120,9 @@ EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.T
 	local jackpotChance = RoundCore.JACKPOT_CHANCE * (1 + passives.Get(killer, "JackpotChance"))
 	local isJackpot = not enemyData.IsBoss and random:NextNumber() < jackpotChance
 	local jackpot = if isJackpot then RoundCore.JACKPOT_GOLD else 1
-	local amount = math.floor(RoundCore.GetKillGold(enemyData, RoundService.Round) * greed * jackpot + 0.5)
-	EconomyService.AddGold(killer, amount)
+	local amount =
+		math.floor(RoundCore.GetKillGold(enemyData, RoundService.Round) * greed * jackpot * RoundService.KillGold + 0.5)
+	EconomyService.AddGold(killer, amount, EEconomySources.Kill)
 	-- The coins are a picture of Gold already credited (GDD 17): they fly to the killer whatever happens to them.
 	ServerNetworkEconomy.Coins.Fire(killer, position :: any, amount, isJackpot)
 end)
@@ -1224,6 +1234,14 @@ CharacterService.AddGuard(function(characterEntity: jecs.Entity<any>, player: Pl
 	if max > 0 then director.Hurt(paceOf(player), left / max) end
 
 	return left
+end)
+
+-- A type switched off (or back on) leaves the waves already pouring at once: what is out stays, what is owed is drawn
+-- from the rest.
+SwitchesCore.Observe(function()
+	for _, open in openRounds do
+		open.PoolWeight = RoundCore.GetPool(open.Round, RoundService.MapName, ALL_ENEMIES, open.Pool)
+	end
 end)
 
 CharacterService.OnCharacterDied:Connect(function(_, player: Player?)

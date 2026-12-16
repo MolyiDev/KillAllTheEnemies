@@ -17,6 +17,9 @@ local Text = Components.Text
 -- Below the platform's top bar (UI.md: 58 tall), centred, so it never meets it.
 local TOAST_TOP = 72
 local FADE_PERIOD = 0.25
+-- The plate's width, and px a letter it grows by for a longer line.
+local TOAST_WIDTH = 460
+local LETTER = 10.5
 
 local Bar = {}
 
@@ -29,7 +32,9 @@ local function toast(state: Types.TLobbyState): CanvasGroup
 		Name = "Notice",
 		AnchorPoint = Vector2.new(0.5, 0),
 		Position = UDim2.fromOffset(0, TOAST_TOP) + UDim2.fromScale(0.5, 0),
-		Size = UDim2.fromOffset(460, 52),
+		Size = function()
+			return UDim2.fromOffset(math.max(TOAST_WIDTH, math.ceil(#state.ToastText() * LETTER) + 40), 52)
+		end,
 		BackgroundTransparency = 1,
 		GroupTransparency = function()
 			return 1 - shown()

@@ -23,7 +23,9 @@ local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local Payout = require(script.Payout)
 local Reel = require(script.Reel)
 local ReelMotion = require(script.ReelMotion)
@@ -210,7 +212,8 @@ end
 local function packFor(count: number): number
 	for index = #SpinsCore.COUNTS, 1, -1 do
 		local pack = SpinsCore.COUNTS[index]
-		if pack <= count and (SpinsCore.PRODUCTS[pack] or 0) ~= 0 then return pack end
+		local productId = SpinsCore.PRODUCTS[pack] or 0
+		if pack <= count and productId ~= 0 and SwitchesCore.IsProductOn(productId) then return pack end
 	end
 	return 0
 end
@@ -220,15 +223,17 @@ local function updateMode()
 	local spinning = #state.Spins()
 	local left = state.FreeLeft() + state.Bought()
 	local pack = if state.CanBuy() then packFor(state.Count()) else 0
+	-- Switched off live, a press is refused and no spin is sold.
+	local isOn = SwitchesCore.IsSystemOn(ESystems.DailySpins)
 	local mode: Types.TMode
 	local batch
 	if spinning > 0 then
 		mode = "Busy"
 		batch = spinning
-	elseif left > 0 then
+	elseif left > 0 and isOn then
 		mode = "Spin"
 		batch = math.min(state.Count(), left)
-	elseif pack > 0 then
+	elseif pack > 0 and isOn then
 		mode = "Buy"
 		batch = pack
 	else
@@ -594,6 +599,7 @@ local function updateScale()
 end
 
 SpinsController.OnStart = function()
+	SwitchesCore.Observe(updateMode)
 	task.spawn(function()
 		local ok, policy = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, LocalPlayer)
 		if not ok or policy.ArePaidRandomItemsRestricted then return end

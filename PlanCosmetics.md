@@ -136,7 +136,7 @@ walks. All of it is drawn only, so a bundle never plays better.
 
 | Class | Its own (free with the class) | Its bundle's |
 | --- | --- | --- |
-| Minotaur | Horns, Bull Tail | Stampede (to build) |
+| Minotaur | Horns, Bull Tail | Stampede |
 | Lich | Lich Crown | Glide, Lich Aura |
 | Gargoyle | Stone Horns, Stone Tail | Stone Wings, Wing Flight |
 | Witch | Witch Hat | Broom Ride |
@@ -149,13 +149,8 @@ not, and its bundle's looks only once owned (its Gems price never buys the wings
 movement through the borrowed parts (section 5), and the locker's foot on a locked movement reads GET THE <BUNDLE>.
 Test profiles that owned a class before keep its movement (nothing takes a look back; not live).
 
-To build (both proposed, **not yet passed by the user**):
+The Stampede was built 2026-12-16 (Animations.md 62). To build (proposed, **not yet passed by the user**):
 
-- **Minotaur: Stampede** (chosen over a war bull to ride, a four-legged rig and a second ride). A heavy head-down run on
-  the shared rig (`BodyPoseController`): each footfall a hoof stomp with dust and a small cracked print (`brokenFloor`'s
-  look scaled down), a snort of steam setting off, pawing the ground standing; its own hoof thuds replace the footsteps
-  (`FootstepsController.Hush`, as the broom's hover does). Works with a gun held (the arms stay on the aim). Needs a
-  `TMovement` value, its cosmetic in the Minotaur bundle, its pose, effects and sounds.
 - **Mandrake: Toad Ride** (chosen over Swamp Wade, knee deep in a bog puddle that follows, kept as the cheaper
   fallback). A giant toad from the Frog Launcher's kit, ridden in a hop with a splash and ripples on each landing: a
   rhythm no other movement has (the Lich floats, the Gargoyle hovers, the broom glides). Needs the toad at riding size,

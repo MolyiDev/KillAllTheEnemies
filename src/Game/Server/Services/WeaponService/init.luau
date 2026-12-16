@@ -34,6 +34,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
@@ -44,6 +45,7 @@ local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -186,6 +188,8 @@ type TArmed = {
 	IsPressSpent: boolean,
 }
 
+type TLoadout = typeof((({} :: any) :: TProfile.TProfile).Loadout)
+
 local WeaponService = {}
 
 local armed: { [Player]: TArmed } = {}
@@ -198,7 +202,9 @@ local ladders: { [Player]: { GunsCore.TLadderStep } } = {}
 local templates: { [string]: Tool | false } = {}
 -- Each player's lobby loadout as their profile loaded with it (frozen, and no match changes it): the look each of
 -- their guns is held in.
-local loadouts: { [Player]: typeof((({} :: any) :: TProfile.TProfile).Loadout) } = {}
+local loadouts: { [Player]: TLoadout } = {}
+-- The weapon each player (by UserId, so it waits for one who left) bought for this run alone (GiveForRun).
+local runGuns: { [number]: TData.TGun } = {}
 -- Players holding the aim button (Weapons.Focus), as last relayed. Every client forgets it with the character.
 local focused: { [Player]: true } = {}
 -- The players whose shot is charging (Weapons.Charge), as last told.
@@ -305,10 +311,67 @@ local function ladderOf(player: Player): { GunsCore.TLadderStep }
 	return ladders[player] or GunsCore.STARTER_LADDER
 end
 
+-- The wire's ladder of `player`: each step's gun and the look they hold it in.
+local function ladderWire(player: Player, ladder: { GunsCore.TLadderStep }): ({ number }, { number })
+	local gunIds = table.create(#ladder)
+	local looks = table.create(#ladder)
+	for index, step in ladder do
+		gunIds[index] = step.Gun
+		local gun = GUNS[step.Gun]
+		looks[index] = if gun then lookOf(player, gun) else 0
+	end
+
+	return gunIds, looks
+end
+
+-- Works `player`'s ladder out again from `loadout`, its last step the weapon bought for this run if there is one, and
+-- tells everybody, so every client fetches the guns it will draw.
+local function makeLadder(player: Player, loadout: TLoadout)
+	local ladder = GunsCore.Ladder(loadout.Equipped)
+	local bought = runGuns[player.UserId]
+	if bought then
+		ladder = table.clone(ladder)
+		ladder[#ladder] = GunsCore.LadderStep(bought, #ladder)
+		table.freeze(ladder)
+	end
+	ladders[player] = ladder
+
+	local gunIds, looks = ladderWire(player, ladder)
+	ServerNetworkWeapons.Ladder.FireAll(player, gunIds, looks)
+end
+
+-- The gun `player`'s ladder ends on: their loadout's, or the one they bought for this run.
+function WeaponService.TopGun(player: Player): TData.TGun
+	local ladder = ladderOf(player)
+	return GUNS[ladder[#ladder].Gun]
+end
+
+-- `gun` is `player`'s until the run ends (a weapon pad's): their ladder's last step, climbed to at once, in their hands
+-- now or as they stand up again. It outlives their leaving and coming back to this run.
+function WeaponService.GiveForRun(player: Player, gun: TData.TGun)
+	local loadout = loadouts[player]
+	if not loadout then return end
+	runGuns[player.UserId] = gun
+	makeLadder(player, loadout)
+	steps[player] = #ladders[player]
+	chosen[player] = gun.Id
+
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	if characterEntity and World:has(characterEntity, Tags.Alive) then equip(player, characterEntity, gun) end
+end
+
 -- A new run: everyone back on the first step, the first step's gun in hand.
 function WeaponService.ResetRun()
 	table.clear(steps)
 	table.clear(chosen)
+	-- The weapons bought for the last run are over: those ladders end on their loadouts' again.
+	if next(runGuns) ~= nil then
+		local bought = table.clone(runGuns)
+		table.clear(runGuns)
+		for player, loadout in loadouts do
+			if bought[player.UserId] then makeLadder(player, loadout) end
+		end
+	end
 	table.clear(projectiles)
 	table.clear(chainHops)
 	table.clear(strikes)
@@ -934,19 +997,6 @@ local function sendAims()
 	if count > 0 then ServerNetworkWeapons.Aims.FireAll(aims) end
 end
 
--- The wire's ladder of `player`: each step's gun and the look they hold it in.
-local function ladderWire(player: Player, ladder: { GunsCore.TLadderStep }): ({ number }, { number })
-	local gunIds = table.create(#ladder)
-	local looks = table.create(#ladder)
-	for index, step in ladder do
-		gunIds[index] = step.Gun
-		local gun = GUNS[step.Gun]
-		looks[index] = if gun then lookOf(player, gun) else 0
-	end
-
-	return gunIds, looks
-end
-
 -- The intent only: where the crosshair was. The guards are this side's: a standing character holding this gun, not
 -- picking an upgrade (it cannot be hurt meanwhile), its rate, the match not paused. The shot leaves from the server's
 -- head, never a point the client names.
@@ -1060,7 +1110,7 @@ ClientNetworkWeapons.Upgrade.On(function(player: Player)
 	local offer = ladderOf(player)[step]
 	local gun = if offer then GUNS[offer.Gun] else nil
 	if not gun or not getTemplate(gun) then return end
-	if not EconomyService.TrySpendGold(player, offer.Price) then return end
+	if not EconomyService.TrySpendGold(player, offer.Price, EEconomySources.Weapon, gun.Name) then return end
 
 	steps[player] = step
 	chosen[player] = gun.Id
@@ -1079,24 +1129,31 @@ WeaponService.OnDataLoaded = function(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 
-	local ladder = GunsCore.Ladder(profile.Loadout.Equipped)
-	ladders[player] = ladder
 	loadouts[player] = profile.Loadout
-
-	-- Everybody hears it, so every client fetches the guns it will draw; the new client hears the others' too.
-	local gunIds, looks = ladderWire(player, ladder)
-	ServerNetworkWeapons.Ladder.FireAll(player, gunIds, looks)
+	makeLadder(player, profile.Loadout)
+	-- The new client hears the others' too.
 	for other, otherLadder in ladders do
 		if other == player then continue end
 		local otherIds, otherLooks = ladderWire(other, otherLadder)
 		ServerNetworkWeapons.Ladder.Fire(player, other, otherIds, otherLooks)
 	end
 
+	local ladder = ladderOf(player)
 	local entry = armed[player]
+	-- Back in the run they bought a weapon for: it is theirs still.
+	if runGuns[player.UserId] then steps[player] = #ladder end
 	if not entry or chosen[player] then return end
 	local gun = GUNS[ladder[steps[player] or 1].Gun]
 	if entry.Gun ~= gun or lookOf(player, gun) ~= 0 then equip(player, entry.CharacterEntity, gun) end
 end :: TPlayerEvents.OnDataLoaded
+
+-- What players carry took a switch, as a run starts (SwitchesCore.Settle): a tier whose pick is switched off ends on its
+-- starter, or on the pick again. ResetRun, right after, puts each ladder's first step in hand.
+SwitchesCore.ObserveHeld(function()
+	for player, loadout in loadouts do
+		makeLadder(player, loadout)
+	end
+end)
 
 WeaponService.OnCharacterRemoving = function(character)
 	local player = Players:GetPlayerFromCharacter(character)

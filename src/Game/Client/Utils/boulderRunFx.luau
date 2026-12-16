@@ -1,6 +1,7 @@
 -- The Boulder Run's own look (boulderRunShow draws with it), in the house look (VFX.md 30, 51, 68): dust rolling off
--- under it and chips of the floor kicked up behind it as it rolls, harder the faster it goes, embers trailing off its
--- molten core at speed and smoke as it cracks; a spray of dust and grit off its outer side as it skids round a turn;
+-- under it and chips of the floor kicked up behind it as it rolls, harder the faster it goes, smoke gathering close
+-- round its front and sides with its speed, embers trailing off its molten core at speed and smoke as it cracks; a
+-- spray of dust and grit off its outer side as it skids round a turn;
 -- a puff, grit and a hot pop where it flattens monsters; rock pulled in round it as it grows a step; a crash of grit,
 -- sparks and chunks where it strikes a wall or a player; a slam into a wall (the floor at its foot broken, the wall's
 -- stone thrown back), golden pixels circling over it while it is stunned, the dust it spins up waking and the kick as
@@ -61,6 +62,14 @@ local Tune = table.freeze({
 	RUBBLE_BACK = NumberRange.new(6, 14),
 	RUBBLE_LIFT = NumberRange.new(14, 26),
 	RUBBLE_HEARD = 0.25,
+	-- The smoke it gathers with speed: puffs off SKIRT_SPOTS spots round its front and sides out to SKIRT_TURN rad
+	-- either side of its way, riding with it and swept back along it, SKIRT_RATE a second a spot for each stud it is
+	-- thick. Its thickness and the radius it stands off are drawn in steps.
+	SKIRT_SPOTS = 10,
+	SKIRT_TURN = 1.75,
+	SKIRT_RATE = 13,
+	SKIRT_STEP = 0.25,
+	SKIRT_RADIUS_STEP = 0.5,
 	-- Its moments' layers (counts), each times its size where it says so.
 	SKID = table.freeze({ Dust = 5, Grit = 6 }),
 	SQUASH = table.freeze({ Puff = 3, Grit = 4, Pop = 1, Splat = 5 }),
@@ -129,6 +138,15 @@ export type TRunner = {
 	Smoke: ParticleEmitter,
 	-- Studs rolled toward its next brick of rubble.
 	Rubble: number,
+	-- Its smoke: a part at its foot turned to its way, the spots on it and their emitters, and the thickness and
+	-- radius they were last laid for.
+	Skirt: Part,
+	Spots: { Attachment },
+	Puffs: { ParticleEmitter },
+	Thick: number,
+	Round: number,
+	-- Each spot's rate as last written.
+	PuffRate: number,
 }
 
 local kit: TKit? = nil
@@ -427,6 +445,53 @@ end
 
 -- ============================== What runs on it
 
+-- Its smoke off one spot: puffs of the floor's dust that ride with it (a puff left in the world is run through by the
+-- rock before it opens), streaming back along it.
+local function skirtEmitter(parent: Instance): ParticleEmitter
+	local puff = dustEmitter("Skirt", parent)
+	puff.LockedToPart = true
+	puff.SpreadAngle = Vector2.new(12, 12)
+	puff.Lifetime = NumberRange.new(0.26, 0.46)
+	puff.Drag = 1
+	puff.Acceleration = Vector3.new(0, 4, 0)
+	puff.Transparency = numbers({ 0, 0.6, 0.12, 0.2, 0.5, 0.45, 1, 1 })
+	puff.Color = colors(Color3.fromRGB(222, 214, 200), DUST, Stone.Hue)
+	return puff
+end
+
+-- Lays its smoke's spots for a rock `radius` round and smoke `thick` studs: off the rock's skin, each sending its puffs
+-- back round the rock's side (slow and short at the front, a fast stream at the sides), each puff about as wide as the
+-- smoke is thick.
+local function laySkirt(runner: TRunner, radius: number, thick: number)
+	runner.Round, runner.Thick = radius, thick
+	local grown = 0.65 + radius * 0.06
+	local count = #runner.Spots // 2
+	for i, spot in runner.Spots do
+		local row = (i + 1) // 2
+		local side = if i % 2 == 0 then 1 else -1
+		local turn = Tune.SKIRT_TURN * (row - 0.5) / count
+		local s, c = math.sin(turn), math.cos(turn)
+		local away = Vector3.new(s * side, 0, -c)
+		-- Round the rock at its front, straight back past its side.
+		local back = Vector3.new(math.max(c, 0) * side, 0, s)
+		local up = (back + UP * (if row % 2 == 0 then 0.12 else 0.3)).Unit
+		local lift = if row % 2 == 0 then 0.28 else 0.1
+		spot.CFrame = CFrame.fromMatrix(away * radius * 0.97 + UP * (0.4 + radius * lift), up:Cross(away).Unit, up)
+
+		local puff = runner.Puffs[i]
+		local speed = radius * (1 + 2.6 * s * s)
+		puff.Speed = NumberRange.new(speed * 0.7, speed * 1.2)
+		puff.Size = numbers({
+			0,
+			(0.7 + thick * 0.3) * grown,
+			0.35,
+			(1 + thick * 0.7) * grown,
+			1,
+			(1.2 + thick * 0.95) * grown,
+		})
+	end
+end
+
 function boulderRunFx.NewRunner(): TRunner
 	local foot = newPart("BoulderFoot")
 	foot.Size = Vector3.new(4, 0.2, 4)
@@ -435,6 +500,15 @@ function boulderRunFx.NewRunner(): TRunner
 	local chips = gritEmitter("Chips", foot)
 	chips.Lifetime = NumberRange.new(0.3, 0.55)
 	chips.Speed = NumberRange.new(8, 16)
+	local skirt = newPart("BoulderSkirt")
+	local spots, puffs = table.create(Tune.SKIRT_SPOTS), table.create(Tune.SKIRT_SPOTS)
+	for i = 1, Tune.SKIRT_SPOTS do
+		local spot = Instance.new("Attachment")
+		spot.Name = `Spot{i}`
+		spot.Parent = skirt
+		spots[i] = spot
+		puffs[i] = skirtEmitter(spot)
+	end
 	local runner: TRunner = {
 		Foot = foot,
 		Body = body,
@@ -443,10 +517,17 @@ function boulderRunFx.NewRunner(): TRunner
 		Embers = emberEmitter("Embers", body),
 		Smoke = smokeEmitter("Smoke", body),
 		Rubble = 0,
+		Skirt = skirt,
+		Spots = spots,
+		Puffs = puffs,
+		Thick = 0,
+		Round = 0,
+		PuffRate = 0,
 	}
 	local folder = boulderRunPieces.Folder()
 	foot.Parent = folder
 	body.Parent = folder
+	skirt.Parent = folder
 	return runner
 end
 
@@ -533,9 +614,27 @@ function boulderRunFx.Run(
 	throwBricks(behind, -way, 1, Tune.RUBBLE_BACK, Tune.RUBBLE_LIFT)
 end
 
+-- The smoke it gathers with speed, `thick` studs of it past a rock `radius` round standing at `foot` and rolling along
+-- `way` (flat unit): what it flattens past itself, drawn close round its front and sides.
+function boulderRunFx.Skirt(runner: TRunner, foot: Vector3, radius: number, way: Vector3, thick: number)
+	local stepped = math.round(thick / Tune.SKIRT_STEP) * Tune.SKIRT_STEP
+	local round = math.round(radius / Tune.SKIRT_RADIUS_STEP) * Tune.SKIRT_RADIUS_STEP
+	if stepped > 0 then
+		runner.Skirt.CFrame = CFrame.lookAt(foot, foot + way)
+		if stepped ~= runner.Thick or round ~= runner.Round then laySkirt(runner, round, stepped) end
+	end
+	local rate = math.round(Tune.SKIRT_RATE * stepped * fxBudget.Scale())
+	if rate == runner.PuffRate then return end
+	runner.PuffRate = rate
+	for _, puff in runner.Puffs do
+		setRate(puff, rate)
+	end
+end
+
 function boulderRunFx.FreeRunner(runner: TRunner)
 	runner.Foot:Destroy()
 	runner.Body:Destroy()
+	runner.Skirt:Destroy()
 end
 
 -- ============================== Its moments

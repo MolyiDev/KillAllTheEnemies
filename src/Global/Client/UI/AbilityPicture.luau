@@ -19,26 +19,27 @@ local derive = vide.derive
 -- far the picture leans, and how much bigger than its box it is drawn (Zoom): a picture is fitted to its box with air
 -- round it and its long side, so most leave room on their card. Each Zoom fills the room over the card's band, the
 -- tighter of the classes screen's and the match's, with room for a picked card's picture to grow, clear of the card's
--- lit top edge, measured from a render of what it draws (Assets/ui/classes/cards/measure.py); a tall one is a little
--- under 1.
+-- lit top edge, worked out from the picture itself (Assets/ui/rendered/abilities/zoom.py: run it when one changes); a
+-- tall one is a little under 1. The pictures are drawn offline (that folder's pictures.py), so only Zoom reaches a
+-- card: the angles are Build's, its live model's.
 local VIEWS = table.freeze({
-	Decoy = { Yaw = 28, Pitch = 13, Lean = 0, Zoom = 0.9 },
-	FoamCannon = { Yaw = 26, Pitch = 14, Lean = 14, Zoom = 1.5 },
+	Decoy = { Yaw = 28, Pitch = 13, Lean = 0, Zoom = 0.89 },
+	FoamCannon = { Yaw = 26, Pitch = 14, Lean = 14, Zoom = 1.42 },
 	OrbitalCannon = { Yaw = 28, Pitch = 10, Lean = -12, Zoom = 0.95 },
 	-- The Witch's, from her own models: the bottle with its heart's point down, the pot, the broom flying tip up.
-	PotionToss = { Yaw = 18, Pitch = 8, Lean = -90, Zoom = 0.95 },
-	Cauldron = { Yaw = 24, Pitch = 18, Lean = 0, Zoom = 0.95 },
-	MidnightRide = { Yaw = 22, Pitch = 10, Lean = -25, Zoom = 1.55 },
+	PotionToss = { Yaw = 18, Pitch = 8, Lean = -90, Zoom = 1.17 },
+	Cauldron = { Yaw = 24, Pitch = 18, Lean = 0, Zoom = 0.89 },
+	MidnightRide = { Yaw = 22, Pitch = 10, Lean = -25, Zoom = 0.91 },
 	-- The Gargoyle's, its statue in three moments (CARD_POSES): on its plinth from its front three quarters, thrown
 	-- open with its shards flying from a little higher, and flying from below and to its side.
-	StoneWard = { Yaw = 30, Pitch = 10, Lean = 0 },
-	Shatter = { Yaw = -26, Pitch = 14, Lean = 0, Zoom = 1.1 },
-	Awakening = { Yaw = 34, Pitch = -6, Lean = 0 },
+	StoneWard = { Yaw = 30, Pitch = 10, Lean = 0, Zoom = 0.89 },
+	Shatter = { Yaw = -26, Pitch = 14, Lean = 0, Zoom = 0.93 },
+	Awakening = { Yaw = 34, Pitch = -6, Lean = 0, Zoom = 0.89 },
 	-- The Mandrake's (the user's, 2026-12-08): the seed, point down; the Giant Pod's head alone filling the card,
 	-- looking out of it with its jaws thrown open (BogCore.CARDS); the Giant Pod roaring.
-	SpitterPod = { Yaw = 24, Pitch = 10, Lean = -30, Zoom = 1.2 },
-	BigBite = { Yaw = 16, Pitch = 6, Lean = 0 },
-	Overgrowth = { Yaw = 30, Pitch = 6, Lean = 0, Zoom = 0.95 },
+	SpitterPod = { Yaw = 24, Pitch = 10, Lean = -30, Zoom = 1.11 },
+	BigBite = { Yaw = 16, Pitch = 6, Lean = 0, Zoom = 0.9 },
+	Overgrowth = { Yaw = 30, Pitch = 6, Lean = 0, Zoom = 0.89 },
 })
 
 -- A kind whose card is a class's own model (ReplicatedStorage.Models.<folder>.<name>) rather than one of the

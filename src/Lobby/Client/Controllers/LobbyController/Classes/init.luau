@@ -30,6 +30,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -287,6 +288,11 @@ Classes.FLIGHT_SECONDS = Flight.SECONDS
 -- The class on the stage.
 function Classes.Shown(state: Types.TLobbyState): TData.TClass
 	return DataCore.Classes.ById[state.ShownClass()] or DataCore.Classes.All[1]
+end
+
+-- Whether `class` is switched off live: not sold, raised nor worn. Reads a vide source.
+function Classes.IsOff(class: TData.TClass): boolean
+	return not Switched.IsOn("Classes", class.Name)
 end
 
 -- The key of an ability's level in state.UpgradeFlights and state.UpgradeAsks.
@@ -844,7 +850,15 @@ local function classList(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local shown = panelShown(state, Timing.LIST)
 	local drop = panelDrop(state, Timing.LIST)
 	local landed = landing(state, Timing.LIST)
-	local all = AbilitiesCore.ClassesByRarity
+	-- One switched off live only for a player who owns it (its slab then says it is unavailable).
+	local all = vide.untrack(function()
+		local owned = state.OwnedClasses()
+		local listed = {}
+		for _, class in AbilitiesCore.ClassesByRarity do
+			if owned[class.Id] or not Classes.IsOff(class) then table.insert(listed, class) end
+		end
+		return listed
+	end)
 	local room = source(1)
 	local cards = table.create(#all)
 	for index, class in all do
@@ -1487,7 +1501,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	-- The Gems still owed for the presses waiting on the server, which the profile has not taken yet.
 	local canPay = derive(function(): boolean
 		local price = cost()
-		if not price or not isOwned() then return false end
+		if not price or not isOwned() or Classes.IsOff(class) then return false end
 		local owed = 0
 		for _, ask in state.UpgradeAsks() do
 			owed += ask.Cost
@@ -1509,7 +1523,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		return state.EquippedClass() == class.Id
 	end)
 	local canWear = derive(function(): boolean
-		return isOwned() and not isEquipped()
+		return isOwned() and not isEquipped() and not Classes.IsOff(class)
 	end)
 	-- A class not owned is sold on its slab as a gun is (the weapons screen's): its Gems price, gold while the Gems held
 	-- reach it.
@@ -1517,19 +1531,22 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 	local priceWord = if price then Components.Commas(price) else "LOCKED"
 	local priceGlyph = if price then EIcons.Gem else EIcons.Lock
 	local canBuy = derive(function(): boolean
-		return price ~= nil and state.Gems() >= price
+		return price ~= nil and state.Gems() >= price and not Classes.IsOff(class)
 	end)
 	local wearKind = derive(function(): string
+		if Classes.IsOff(class) then return "Off" end
 		if isEquipped() then return "Go" end
 		if isOwned() then return "Violet" end
 		return if canBuy() then "Gold" else "Off"
 	end)
 	local wearWord = derive(function(): string
+		if Classes.IsOff(class) then return "UNAVAILABLE" end
 		if isEquipped() then return "EQUIPPED" end
 		if isOwned() then return "EQUIP" end
 		return priceWord
 	end)
 	local wearGlyph = derive(function(): string?
+		if Classes.IsOff(class) then return EIcons.Lock end
 		if isEquipped() then return EIcons.Check end
 		if isOwned() then return nil end
 		return priceGlyph

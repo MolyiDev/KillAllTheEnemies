@@ -573,7 +573,10 @@ local function slabWords(state: Types.TEquipmentState, item: () -> any, hand: Ha
 				return 1 - asking()
 			end
 		),
-		DetailParts.SlabWords(nil, "EQUIP", {
+		DetailParts.SlabWords(nil, function(): string
+			local current = item()
+			return if current and Parts.IsOff(current) then "UNAVAILABLE" else "EQUIP"
+		end, {
 			Name = "Equip",
 			Visible = function()
 				return isOwned() and not isWorn()
@@ -683,6 +686,8 @@ local function slab(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 		}),
 		Components.Slab({
 			Kind = function()
+				local current = item()
+				if current and isOwned() and Parts.IsOff(current) then return "Off" end
 				return if isOwned() or isOnSale() then "Go" else "Off"
 			end,
 			Brackets = true,

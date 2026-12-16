@@ -5,17 +5,27 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
+local TextService = game:GetService("TextService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AchievementsService = require(script.Parent.AchievementsService)
+local AnalyticsEventsService = require(script.Parent.AnalyticsEventsService)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local EquipmentTricksService = require(script.Parent.EquipmentTricksService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local ShopService = require(script.Parent.ShopService)
+local bodyMoves = require(script.Parent.Parent.Utils.bodyMoves)
+local commandContext = require(script.Parent.Parent.Utils.commandContext)
+local commandSaves = require(script.Parent.Parent.Utils.commandSaves)
+local commandTargets = require(script.Parent.Parent.Utils.commandTargets)
+local prizes = require(script.Parent.Parent.Utils.prizes)
 local runCheats = require(script.Parent.Parent.Utils.runCheats)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
@@ -45,10 +55,30 @@ local MIN_MODERATOR_RANK = 100
 local CROWN_WORDS =
 	table.freeze({ kills = "Kills", wave = "Wave", both = "Both" } :: { [string]: LeaderboardsCore.TCrown })
 
+-- Profile.Sync sends Gems as a u32 and the level as a u16.
+local MAX_GEMS = 2 ^ 32 - 1
+local MAX_LEVEL = 2 ^ 16 - 1
+local DAY_SECONDS = 86400
+-- The most letters Roblox shows somebody banned.
+local MAX_BAN_REASON = 400
+
 -- Commands that cannot change a score: they leave the runner's run on the leaderboards.
-local UNMARKED = table.freeze({ imacheater = true, kick = true, nav = true, titles = true })
+local UNMARKED = table.freeze({
+	analytics = true,
+	announce = true,
+	ban = true,
+	imacheater = true,
+	kick = true,
+	nav = true,
+	resetdata = true,
+	switch = true,
+	titles = true,
+	unban = true,
+})
 
 local areRolesInitialized = false
+-- The group rank of everybody with a role, for who may kick whom; everybody's is the admin's in Studio.
+local ranks: { [Player]: number } = {}
 
 -- set_role_permissions fires a network event, so it only works once the lifecycle below has started the server side
 -- of conch's network: it is deferred to the first player.
@@ -72,20 +102,39 @@ function GlobalCommandsService.AssignRoles(player: Player): string?
 	local user = Conch.get_user(player)
 	if not user then return nil end
 
-	local role: string? = ROLE_ADMIN
+	local rank = MIN_ADMIN_RANK
 	if not RunService:IsStudio() and not EPlaceIds.IsTest then
-		local isOk, rank = pcall(player.GetRankInGroup, player, CONSOLE_GROUP_ID)
-		role = if isOk then roleForRank(rank) else nil
+		local isOk, found = pcall(player.GetRankInGroup, player, CONSOLE_GROUP_ID)
+		rank = if isOk then found else 0
 	end
-	if not role then return nil end
+	-- They may have left while Roblox was asked.
+	local role = roleForRank(rank)
+	if not role or not player.Parent then return nil end
 
+	ranks[player] = rank
 	Conch.give_roles(user, role)
-	ServerNetworkConsole.AccessGranted.Fire(player)
+	ServerNetworkConsole.AccessGranted.Fire(player, role ~= ROLE_MODERATOR)
 	return role
 end
 
-local function getContextPlayer(): Player?
-	return (Conch.get_command_context() :: any).executor.player
+-- Whether `player` was given a role: nobody else is answered by the admin panel's service.
+function GlobalCommandsService.HasAccess(player: Player): boolean
+	return ranks[player] ~= nil
+end
+
+-- Runs the command `name` for `player` as their console would: refused without its permission, and their run marked as
+-- a command typed marks it. `arguments` as conch hands them to the callback, already the types it takes.
+function GlobalCommandsService.Run(player: Player, name: string, arguments: { [any]: any }): commandContext.TReply
+	local user = Conch.get_user(player)
+	local command = Conch.console.commands[name]
+	if not user or not command then return { IsOk = false, Text = "That is not in this place." } end
+	if not Conch.has_permissions(user, table.unpack(command.permissions)) then
+		return { IsOk = false, Text = "Your role can't do that." }
+	end
+
+	local reply = commandContext.Run(player, command.callback, arguments)
+	if not UNMARKED[name] then runCheats.Mark(player) end
+	return reply
 end
 
 -- `gear give <piece|all>` gives pieces as a boss drop would (in a match, its reveal plays); `gear clear` takes every
@@ -94,66 +143,183 @@ end
 local function registerGear()
 	Conch.register("gear", {
 		permissions = { PERMISSION_DEV },
-		description = "Give yourself equipment as a boss drop would, or clear it back to a new player's.",
+		description = "Give equipment as a boss drop would, or a cosmetic, or clear yours back to a new player's.",
 		arguments = function()
 			return args.overload({
 				{
 					description = "Give a piece, or all",
-					arguments = { args.literal("give"), CommandTypes.equipmentOrAll("piece", "The piece, or all.") },
+					arguments = {
+						args.literal("give"),
+						CommandTypes.equipmentOrAll("piece", "The piece, or all."),
+						CommandTypes.whoOrYou(),
+					},
 				},
 				{
 					description = "Clear your equipment",
 					arguments = { args.literal("clear") },
 				},
 				{
-					description = "Own a cosmetic and wear it, or own every one",
+					description = "Give a cosmetic and put it on, or every one",
 					arguments = {
 						args.literal("cosmetic"),
 						CommandTypes.cosmeticOrAll("cosmetic", "The cosmetic, or all."),
+						CommandTypes.whoOrYou(),
 					},
 				},
 			})
 		end,
-		callback = function(verb: string, target: string?)
-			local player = getContextPlayer()
-			if not player or not DatabaseService.Get(player) then
-				Conch.log("error", "Your profile is not loaded.")
-				return
-			end
-
+		callback = function(verb: string, target: string?, who: string?)
 			if verb == "clear" then
-				DatabaseService.Update(player, function(profile)
-					profile.Equipment = nil
-					return true
-				end)
+				local player = commandContext.Player()
+				local isDone = player ~= nil
+					and DatabaseService.Update(player, function(profile)
+						profile.Equipment = nil
+						return true
+					end)
+				if not player or not isDone then
+					commandContext.Log("error", "Your profile is not loaded.")
+					return
+				end
 				EquipmentService.Reload(player)
-				Conch.log("normal", "Equipment cleared.")
+				commandContext.Log("normal", "Equipment cleared.")
 				return
 			end
 
-			if verb == "cosmetic" then
-				local given = 0
-				for name, cosmeticId in ECosmeticsIds :: { [string]: number } do
-					if target ~= "all" and string.lower(name) ~= target then continue end
-					local cosmetic = DataCore.Cosmetics.ById[cosmeticId]
-					if cosmetic and EquipmentService.GrantCosmetic(player, cosmetic, target ~= "all") then
-						given += 1
-					end
-				end
-				Conch.log("normal", `Gave {given} cosmetic(s).`)
-				return
-			end
-
+			-- Kept for good and worth nothing to a score: nobody given one is taken off the leaderboards.
+			local targets = commandTargets.Of(who, true)
+			if #targets == 0 then return end
+			local isCosmetic = verb == "cosmetic"
+			local isAll = target == "all"
 			local given = 0
-			for name, itemId in EEquipmentIds :: { [string]: number } do
-				if target ~= "all" and string.lower(name) ~= target then continue end
-				local item = DataCore.Equipment.ById[itemId]
-				if item and EquipmentService.Grant(player, item) then
+			local last = ""
+			for _, player in targets do
+				for name, id in (if isCosmetic then ECosmeticsIds else EEquipmentIds) :: { [string]: number } do
+					if not isAll and string.lower(name) ~= target then continue end
+					if isCosmetic then
+						local cosmetic = DataCore.Cosmetics.ById[id]
+						if not cosmetic or not EquipmentService.GrantCosmetic(player, cosmetic, not isAll) then
+							continue
+						end
+						last = cosmetic.Name
+					else
+						local item = DataCore.Equipment.ById[id]
+						if not item or not EquipmentService.Grant(player, item) then continue end
+						ServerNetworkEquipment.Dropped.Fire(player, item.Id)
+						last = item.Name
+					end
 					given += 1
-					ServerNetworkEquipment.Dropped.Fire(player, item.Id)
 				end
 			end
-			Conch.log("normal", `Gave {given} piece(s).`)
+
+			local names = commandTargets.Names(targets)
+			if given == 0 then
+				commandContext.Log("error", `Nothing new for {names}: owned already, or still loading.`)
+				return
+			end
+			local what = if isAll then commandContext.Count(given, "thing") else last
+			commandContext.Log("normal", `Gave {what} to {names}.`)
+		end,
+	})
+end
+
+local function registerGems()
+	Conch.register("gems", {
+		permissions = { PERMISSION_DEV },
+		description = "Give Gems: to you, a player, several or all.",
+		arguments = function()
+			return CommandTypes.amount("amount", "How many Gems to add."), CommandTypes.whoOrYou()
+		end,
+		callback = function(amount: number, who: string?)
+			local gems = commandContext.WholeAmount(amount)
+			if not gems then return end
+			local written = commandSaves.Write(who, function(profile)
+				profile.Gems = math.min(profile.Gems + gems, MAX_GEMS)
+				return nil
+			end)
+			if #written == 0 then return end
+			commandContext.Log("normal", `Gave {commandContext.Count(gems, "Gem")} to {commandTargets.Names(written)}.`)
+		end,
+	})
+end
+
+-- XP as a run pays it: the level plate fills and turns over (100 XP is a level).
+local function registerXp()
+	Conch.register("xp", {
+		permissions = { PERMISSION_DEV },
+		description = "Give XP: 100 is a level.",
+		arguments = function()
+			return CommandTypes.xp("amount", "How much XP to add."), CommandTypes.whoOrYou()
+		end,
+		callback = function(amount: number, who: string?)
+			local xp = commandContext.WholeAmount(amount)
+			if not xp then return end
+			xp = math.min(xp, MAX_LEVEL * PrizesCore.XP_PER_LEVEL)
+			local written = commandSaves.Write(who, function(profile)
+				prizes.AddXp(profile, xp)
+				profile.Level = math.min(profile.Level, MAX_LEVEL)
+				return nil
+			end)
+			if #written == 0 then return end
+			local names = commandTargets.Names(written)
+			local level = if #written == 1 then DatabaseService.Get(written[1]) else nil
+			local now = if level then " Level " .. level.Level .. " now." else ""
+			commandContext.Log("normal", `Gave {commandContext.Number(xp)} XP to {names}.{now}`)
+		end,
+	})
+end
+
+-- `bring <who>` stands players round you and `goto <who>` stands you by one: for a moderator too, to see what somebody
+-- is up to. A body held where it is (on a pad, in a pod, in a scene) stays there.
+local function registerMoves()
+	Conch.register("bring", {
+		permissions = { PERMISSION_MOD },
+		description = "Bring players to where you stand.",
+		arguments = function()
+			return CommandTypes.who("who", "A player, several (@Ann,@Bob), or all.")
+		end,
+		callback = function(who: string)
+			local caller = commandContext.Player()
+			if not caller then return end
+			local targets = commandTargets.Of(who, true)
+			if #targets == 0 then return end
+			local others = {}
+			for _, player in targets do
+				if player ~= caller then table.insert(others, player) end
+			end
+			if #others == 0 then
+				commandContext.Log("error", "Pick somebody else: you are here already.")
+				return
+			end
+
+			local moved, why = bodyMoves.Gather(others, caller)
+			if #moved == 0 then
+				commandContext.Log("error", why or "Nobody could be moved.")
+				return
+			end
+			commandContext.Log("normal", `Brought {commandTargets.Names(moved)} to you.`)
+		end,
+	})
+	Conch.register("goto", {
+		permissions = { PERMISSION_MOD },
+		description = "Go to where a player stands.",
+		arguments = function()
+			return CommandTypes.otherPlayer("who", "The player.")
+		end,
+		callback = function(who: string)
+			local caller = commandContext.Player()
+			local found = commandTargets.Of(who, true)
+			if not caller or #found == 0 then return end
+			if #found > 1 or found[1] == caller then
+				commandContext.Log("error", "One other player at a time.")
+				return
+			end
+
+			local moved, why = bodyMoves.Gather({ caller }, found[1])
+			if #moved == 0 then
+				commandContext.Log("error", why or "You could not be moved.")
+				return
+			end
+			commandContext.Log("normal", `You are with {found[1].DisplayName}.`)
 		end,
 	})
 end
@@ -165,12 +331,12 @@ local function registerCrown()
 		permissions = { PERMISSION_DEV },
 		description = "Wear a champion's crown and aura as a board's #1 would, for a day: kills, wave, both, or clear.",
 		arguments = function()
-			return args.string("board", "kills, wave, both or clear.")
+			return CommandTypes.crownBoard("board", "kills, wave, both or clear.")
 		end,
 		callback = function(board: string)
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			if not player or not DatabaseService.Get(player) then
-				Conch.log("error", "Your profile is not loaded.")
+				commandContext.Log("error", "Your profile is not loaded.")
 				return
 			end
 
@@ -180,12 +346,12 @@ local function registerCrown()
 				for _, name in LeaderboardsCore.CROWNS do
 					LeaderboardService.Uncrown(player, name)
 				end
-				Conch.log("normal", "Crowns taken back.")
+				commandContext.Log("normal", "Crowns taken back.")
 			elseif crown then
 				LeaderboardService.Crown(player, crown)
-				Conch.log("normal", "Crowned.")
+				commandContext.Log("normal", "Crowned.")
 			else
-				Conch.log("error", "kills, wave, both or clear.")
+				commandContext.Log("error", "kills, wave, both or clear.")
 			end
 		end,
 	})
@@ -199,10 +365,10 @@ local function registerTrick()
 		permissions = { PERMISSION_DEV },
 		description = "Set off a worn piece's trick now: roar, shield (grows the plate), stomp, impale, jar or trophy.",
 		arguments = function()
-			return args.string("trick", "roar, shield, stomp, impale, jar or trophy.")
+			return CommandTypes.trickName("trick", "roar, shield, stomp, impale, jar or trophy.")
 		end,
 		callback = function(name: string)
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			if not player then return end
 			local wanted = string.lower(name)
 			local trick: TData.TEquipmentTrick? = if wanted == "roar"
@@ -214,11 +380,11 @@ local function registerTrick()
 				elseif wanted == "trophy" then "Trophies"
 				else nil
 			if not trick then
-				Conch.log("error", "roar, shield, stomp, impale, jar or trophy.")
+				commandContext.Log("error", "roar, shield, stomp, impale, jar or trophy.")
 				return
 			end
 			local isWorn = EquipmentTricksService.Force(player, trick)
-			Conch.log(
+			commandContext.Log(
 				if isWorn then "normal" else "error",
 				if isWorn then `{trick}.` else `You wear nothing that does {trick}.`
 			)
@@ -226,66 +392,241 @@ local function registerTrick()
 	})
 end
 
--- `imacheater` lets your runs onto the leaderboards and into your records whatever commands you use, to try the boards
--- with a big score; again, and this run no longer counts.
+-- What a command just turned off for `player`, in their console. Whoever leaves something else out of a run with commands
+-- in it (runCheats) adds it here.
+local function tellMarked(player: Player)
+	if game.PlaceId == EPlaceIds.Game then
+		Conch.log_to(
+			player,
+			"warn",
+			"A command was used. Off until the next run: leaderboards, records, trophies, achievements."
+		)
+		Conch.log_to(
+			player,
+			"warn",
+			"Analytics are off too: for the whole squad this run, and for you until you leave this server."
+		)
+	else
+		Conch.log_to(player, "warn", "A command was used. Off until you leave this server: achievements and analytics.")
+	end
+	Conch.log_to(player, "warn", "To have them all back, use: imacheater")
+end
+
+-- `imacheater` lets your runs count for everything whatever commands you use (the leaderboards, records, trophies,
+-- achievements and analytics), to try them with a big score; again, and this run no longer counts.
 local function registerCheater()
 	Conch.register("imacheater", {
 		permissions = { PERMISSION_DEV },
-		description = "Let your runs onto the leaderboards and records even with commands used (again to stop).",
+		description = "Keep leaderboards, records, achievements and analytics on even with commands used (again to stop).",
 		arguments = function() end,
 		callback = function()
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			if not player then return end
 			if runCheats.Toggle(player) then
-				Conch.log("normal", "Cheater: this run counts for the leaderboards whatever you use.")
-			else
-				Conch.log("normal", "Not a cheater: this run no longer counts.")
+				commandContext.Log(
+					"normal",
+					"Cheater: everything counts whatever you use, until you leave this server or use this again."
+				)
+				commandContext.Log("normal", "Back on: leaderboards, records, trophies, achievements and analytics.")
+				if not runCheats.IsRunTouched() then return end
+				commandContext.Log("warn", "Analytics stay off this run: somebody else in the squad used a command.")
 			end
 		end,
 	})
 end
 
--- The players `who` names (a name or display name's start, any case), never the runner.
-local function findOthers(who: string): { Player }
-	local caller = getContextPlayer()
-	local wanted = string.lower(who)
-	local found = {}
-	for _, player in Players:GetPlayers() do
-		if player == caller then continue end
-		local name, display = string.lower(player.Name), string.lower(player.DisplayName)
-		if string.sub(name, 1, #wanted) == wanted or string.sub(display, 1, #wanted) == wanted then
-			table.insert(found, player)
-		end
-	end
+-- `achievements finish` pays one as if it had just happened (its notice in a match, its moment on the tab in the
+-- lobby), `unsee` plays every finished one again on the tab's next look, `clear` forgets them all. None gives a badge.
+local function registerAchievements()
+	Conch.register("achievements", {
+		permissions = { PERMISSION_DEV },
+		description = "Test the achievements: finish one or all, play them again on the tab, or forget them.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Finish an achievement, or all, and pay it (no badge)",
+					arguments = {
+						args.literal("finish"),
+						CommandTypes.achievementOrAll("achievement", "Which, or all."),
+					},
+				},
+				{ description = "Play every finished one again on the tab", arguments = { args.literal("unsee") } },
+				{ description = "Forget every one finished", arguments = { args.literal("clear") } },
+			})
+		end,
+		callback = function(action: string, name: string?)
+			local player = commandContext.Player()
+			if not player then return end
+			if action == "finish" then
+				local entry: AchievementsCore.TAchievement? = nil
+				for _, each in AchievementsCore.LIST do
+					if string.lower(each.Name) == name then entry = each end
+				end
+				if not entry and name ~= "all" then return end
+				local count = AchievementsService.Finish(player, entry)
+				commandContext.Log("normal", `{count} achievement(s) finished.`)
+				return
+			end
 
-	return found
+			local isDone = DatabaseService.Update(player, function(profile)
+				profile.AchievementsSeen = nil
+				if action == "clear" then profile.Achievements = {} end
+				return true
+			end)
+			if isDone then
+				commandContext.Log(
+					"normal",
+					if action == "clear" then "Achievements forgotten." else "The tab plays them again."
+				)
+			end
+		end,
+	})
 end
 
--- `kick <who> [reason]`: the moderators' one command.
+-- `analytics` prints every event the server would send Roblox (AnalyticsEventsService) in its output: Studio sends none,
+-- so this is how they are seen in a playtest. Again to stop.
+local function registerAnalytics()
+	Conch.register("analytics", {
+		permissions = { PERMISSION_DEV },
+		description = "Print every analytics event in the server's output as it happens (again to stop).",
+		arguments = function() end,
+		callback = function()
+			local isOn = AnalyticsEventsService.TogglePrint()
+			commandContext.Log("normal", if isOn then "Analytics: printing." else "Analytics: no longer printing.")
+		end,
+	})
+end
+
+-- `targets` less whoever is ranked over the command's runner: nobody is thrown out by somebody under them. The console is
+-- told when that leaves none.
+function GlobalCommandsService.NotOutranking(targets: { Player }): { Player }
+	local caller = commandContext.Player()
+	local rank = if caller then ranks[caller] or 0 else 0
+	local allowed = {}
+	for _, player in targets do
+		if player == caller or (ranks[player] or 0) <= rank then table.insert(allowed, player) end
+	end
+	if #targets > 0 and #allowed == 0 then commandContext.Log("error", "They outrank you.") end
+
+	return allowed
+end
+
+-- `text` as Roblox lets `reader` see what `writer` typed; nil when it cannot be told, or there is none. Yields.
+local function filtered(text: string?, writer: Player, reader: Player): string?
+	if not text or string.match(text, "^%s*$") then return nil end
+	local isOk, result = pcall(function()
+		return TextService:FilterStringAsync(text, writer.UserId):GetNonChatStringForUserAsync(reader.UserId)
+	end)
+	return if isOk then result else nil
+end
+
+-- `kick <who> [reason]`: yourself too, to see what it says.
 local function registerKick()
 	Conch.register("kick", {
 		permissions = { PERMISSION_MOD },
-		description = "Kick a player from this server.",
+		description = "Kick a player, or several, from this server: never anybody ranked over you.",
 		arguments = function()
 			return args.overload({
 				{
 					description = "Kick a player",
 					arguments = {
-						args.string("who", "A player's name (its start)."),
+						CommandTypes.who("who", "The player, or several (@Ann,@Bob)."),
 						args.optional(args.string("reason", "What they are told.")),
 					},
 				},
 			})
 		end,
 		callback = function(who: string, reason: string?)
-			local found = findOthers(who)
-			if #found ~= 1 then
-				Conch.log("error", if #found == 0 then `Nobody named {who}.` else `{#found} players match {who}.`)
+			local caller = commandContext.Player()
+			-- A moderator's command changes nothing in anybody's run.
+			local kicked = GlobalCommandsService.NotOutranking(commandTargets.Of(who, true))
+			if not caller or #kicked == 0 then return end
+
+			local names = commandTargets.Names(kicked)
+			for _, player in kicked do
+				local told = filtered(reason, caller, player)
+				player:Kick(if told then `Kicked: {told}` else "Kicked by a moderator.")
+			end
+			commandContext.Log("normal", `Kicked {names}.`)
+		end,
+	})
+end
+
+-- `ban <who> <days> [reason]` and `unban <username>`: Roblox's own bans, from every place of the game and on the accounts
+-- it takes for theirs. Roblox filters the reason itself.
+local function registerBans()
+	Conch.register("ban", {
+		permissions = { PERMISSION_DEV },
+		description = "Ban a player, or several, from the whole game: never you, nor anybody ranked over you.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "Ban a player",
+					arguments = {
+						CommandTypes.otherPlayer("who", "The player, or several (@Ann,@Bob)."),
+						CommandTypes.banDays("days", "How many days (0: for ever)."),
+						args.optional(args.string("reason", "What they are told.")),
+					},
+				},
+			})
+		end,
+		callback = function(who: string, days: number, reason: string?)
+			local caller = commandContext.Player()
+			local found = commandTargets.Of(who, true)
+			local isSelf = table.find(found, caller :: Player)
+			if isSelf then table.remove(found, isSelf) end
+			if isSelf and #found == 0 then commandContext.Log("error", "You can't ban yourself.") end
+			local banned = GlobalCommandsService.NotOutranking(found)
+			if not caller or #banned == 0 then return end
+
+			local userIds = table.create(#banned)
+			for index, player in banned do
+				userIds[index] = player.UserId
+			end
+			local names = commandTargets.Names(banned)
+			local why = if reason and string.match(reason, "%S") then reason else "Banned by a moderator."
+			local isOk, err = pcall(
+				Players.BanAsync,
+				Players,
+				{
+					UserIds = userIds,
+					Duration = if days >= 1 then math.floor(days) * DAY_SECONDS else -1,
+					DisplayReason = string.sub(why, 1, MAX_BAN_REASON),
+					PrivateReason = `By {caller.Name} ({caller.UserId}), from the admin panel or console.`,
+				} :: any
+			)
+			if not isOk then
+				warn(`[GlobalCommandsService] ban: {err}`)
+				commandContext.Log("error", "Roblox did not take the ban. Bans don't work in Studio.")
 				return
 			end
-
-			found[1]:Kick(reason or "Kicked by a moderator.")
-			Conch.log("normal", `Kicked {found[1].Name}.`)
+			local long = if days >= 1 then `for {commandContext.Count(math.floor(days), "day")}` else "for ever"
+			commandContext.Log("normal", `Banned {names} {long}.`)
+		end,
+	})
+	Conch.register("unban", {
+		permissions = { PERMISSION_DEV },
+		description = "Let a banned player back in, by their username.",
+		arguments = function()
+			return args.string("username", "Their username, not their display name.")
+		end,
+		callback = function(username: string)
+			local name = string.match(username, "^%s*@?(%S+)%s*$")
+			local isFound, userId = false, 0
+			if name then
+				isFound, userId = pcall(Players.GetUserIdFromNameAsync, Players, name)
+			end
+			if not isFound then
+				commandContext.Log("error", `Nobody on Roblox is called {username}.`)
+				return
+			end
+			local isOk, err = pcall(Players.UnbanAsync, Players, { UserIds = { userId } } :: any)
+			if not isOk then
+				warn(`[GlobalCommandsService] unban: {err}`)
+				commandContext.Log("error", "Roblox did not take it. Bans don't work in Studio.")
+				return
+			end
+			commandContext.Log("normal", `{name} can play again.`)
 		end,
 	})
 end
@@ -303,11 +644,11 @@ local function registerStandIn(name: string, description: string, set: (Player, 
 			})
 		end,
 		callback = function(word: string)
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			if not player then return end
 			local value: boolean? = if word == "on" then true elseif word == "off" then false else nil
 			set(player, value)
-			Conch.log("normal", `{name}: {word}.`)
+			commandContext.Log("normal", `{name}: {word}.`)
 		end,
 	})
 end
@@ -318,16 +659,29 @@ Conch.initiate_default_lifecycle()
 -- that saves or ends the run inside its own callback marks first itself (this hook runs after it).
 Conch.on_command_run(function(context)
 	local player = (context.who :: any).player :: Player?
-	if not player or UNMARKED[context.command] then return end
+	if not player then return end
+	-- Conch 0.3.1 tells the runner only that something went wrong on the server.
+	if not context.ok and Conch.has_permissions(context.who, PERMISSION_DEV) then
+		Conch.log_to(player, "error", tostring(context.result[1]))
+	end
+	if UNMARKED[context.command] then return end
 	runCheats.Mark(player)
 end)
+
+runCheats.OnMarked:Connect(tellMarked)
 
 GlobalCommandsService.OnStart = function()
 	registerGear()
 	registerTrick()
 	registerCrown()
 	registerCheater()
+	registerAnalytics()
+	registerAchievements()
 	registerKick()
+	registerBans()
+	registerGems()
+	registerXp()
+	registerMoves()
 	registerStandIn(
 		"plus",
 		"Count as a Roblox Plus member or not (the Plus weapon's offer).",
@@ -351,6 +705,7 @@ end :: TPlayerEvents.OnPlayerConnected
 
 GlobalCommandsService.OnPlayerDisconnected = function(player)
 	runCheats.Forget(player)
+	ranks[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 return Ignis.Register(GlobalCommandsService)

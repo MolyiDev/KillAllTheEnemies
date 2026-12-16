@@ -307,6 +307,8 @@ function Turntable.Build(spec: TSpec, props: { [any]: any }): TTurntable
 		local isPointer = input.UserInputType == Enum.UserInputType.MouseButton1
 			or input.UserInputType == Enum.UserInputType.Touch
 		if not isPointer or dragFrom or not isActive() then return end
+		-- Not a finger sliding in from another control, which fires InputBegan too.
+		if input.UserInputState ~= Enum.UserInputState.Begin then return end
 
 		-- Caught where it is, mid-glide or not: the hand takes it from there.
 		glide = nil

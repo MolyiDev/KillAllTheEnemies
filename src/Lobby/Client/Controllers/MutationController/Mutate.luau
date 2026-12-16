@@ -20,6 +20,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
@@ -224,10 +225,13 @@ function Mutate.BuyCount(state: Types.TLabState): number
 	local most = math.min(state.BrewCount(), affordable(state))
 	local best = 0
 	for _, count in PotionsCore.BREW_COUNTS do
-		if count <= most and PotionsCore.BREW_PRODUCTS[count] ~= 0 then best = count end
+		local productId = PotionsCore.BREW_PRODUCTS[count]
+		if count <= most and productId ~= 0 and Switched.IsProductOn(productId) then best = count end
 	end
 	return best
 end
+
+local NO_BREWS = "NO BREWS LEFT TODAY"
 
 -- Why BREW cannot brew now, as its words, or nil when it can. Out of brews with the shards ready, it may sell one
 -- instead (Mutate.Mode).
@@ -235,12 +239,14 @@ function Mutate.Blocker(state: Types.TLabState): string?
 	local picks = state.Picks()
 	if Brew.IsBusy(state) then return "BREWING..." end
 	if #picks < 2 then return if #picks == 0 then "PICK 2 SHARDS" else "PICK 1 MORE SHARD" end
+	local recipe = PotionsCore.RecipeOf(picks[1], picks[2])
+	if recipe and not Switched.IsOn("Potions", recipe.Name) then return "NOT AVAILABLE RIGHT NOW" end
 	local energy = state.Energy()
 	for _, shardId in picks do
 		local kind = Parts.Shard(shardId)
 		if (energy[shardId] or 0) < kind.Cost then return `NOT ENOUGH {Parts.ShardsWord(kind)}` end
 	end
-	if state.BrewsLeft() <= 0 then return "NO BREWS LEFT TODAY" end
+	if state.BrewsLeft() <= 0 then return NO_BREWS end
 	return nil
 end
 
@@ -248,7 +254,7 @@ end
 function Mutate.Mode(state: Types.TLabState): "Brew" | "Buy" | "Off"
 	local blocker = Mutate.Blocker(state)
 	if not blocker then return "Brew" end
-	local isOutOfBrews = state.BrewsLeft() <= 0 and affordable(state) > 0 and not Brew.IsBusy(state)
+	local isOutOfBrews = blocker == NO_BREWS and affordable(state) > 0 and not Brew.IsBusy(state)
 	if isOutOfBrews and state.CanBuyBrew() and Mutate.BuyCount(state) > 0 then return "Buy" end
 	return "Off"
 end
@@ -1401,6 +1407,7 @@ function Mutate.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 					local isSold = state.BrewsLeft() <= 0
 						and state.CanBuyBrew()
 						and PotionsCore.BREW_PRODUCTS[count] ~= 0
+						and Switched.IsProductOn(PotionsCore.BREW_PRODUCTS[count])
 					return if isSold then PotionsCore.BREW_PRICES[count] else nil
 				end,
 				SetOpen = actions.SetMenu,

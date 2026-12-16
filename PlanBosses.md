@@ -345,8 +345,11 @@ fast, give it 2 s more", then "it should not count the time that the boss is sti
 no sooner than `EXECUTION_BUY_SECONDS` after the move the kill found the boss in ends (REVIVE pressable 3.3 s into the
 down, then the dialog, the pay button's hold, the payment, the save). A revive of a claimed body does not wait for the
 purchase dialog's OK (`MatchService`'s QuickRevive, the user's). Alone with the body the boss is paced to arrive as the
-scene may start; with somebody else standing it fights on first and sets off `EXECUTION_APPROACH` before the scene,
-starting no move that would not be over by then.
+scene may start; with somebody else standing it fights on first and sets off `EXECUTION_APPROACH` before the scene (a
+dive's own length for one that dives), starting no move that would not be over by then. **A wall between it and the
+body is leapt or dived under, whatever the move's cooldown** (the user, 2026-12-16: the T-Rex fought on, ended with a
+wall between it and the body and gave the scene up; "just leap to him, it doesn't matter the cooldown"): the T-Rex,
+with no leap, dives and comes up on the scene's spot, its warning ring on the floor there.
 
 **The crawl and the snare (the user's, 2026-11-28; built for both).** A body that lies still for the 8.5 to 11 s the
 boss takes gives the player nothing to feel. So a claimed body is awake: it falls on its front and crawls away, and the
@@ -400,10 +403,11 @@ timer).
   it twice.
 - **When it starts:** a kill by any enemy's blow while a boss is up and free (not shielded, hanging or under the floor),
   the nearest free boss when it was not a boss's blow (`executioner`; the user, killed by the crowd round her: "it
-  should still execute me the boss"). One scene at a time; a second death meanwhile falls as the normal pile. A death
-  by no enemy (the console's `kill`) bursts.
+  should still execute me the boss"). One scene at a time; a body killed meanwhile crawls and waits its turn (the
+  user, 2026-12-16: "queue them"), its time to buy the escape counted from its death. A
+  death by no enemy (the console's `kill`) bursts.
 - **The ending is settled about 0.3 s before the trigger**: a client cannot know the branch, so the decision arrives
-  before the moment. A revive of that player by then, however it comes (a squadmate's, Heal All), is the escape; after,
+  before the moment. A revive of that player by then, however it comes (their own, Heal All), is the escape; after,
   it is a normal revive once the scene ends.
 - **The heal lands with the kill ending**, never on an escape. `HealthLines` fire once each, also when a heal takes the
   boss back over one.

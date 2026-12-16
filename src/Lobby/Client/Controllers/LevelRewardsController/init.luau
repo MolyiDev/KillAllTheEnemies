@@ -247,7 +247,7 @@ function LevelRewardsController.Unlock()
 	if state.HasPremium() then return end
 	local offer = ShopCore.ByName[LevelRewardsCore.PASS]
 	-- A pass not made on Roblox yet cannot be prompted.
-	if not offer or offer.GamePassId == 0 then
+	if not offer or offer.GamePassId == 0 or not ShopCore.IsOnSale(offer) then
 		refuse(3, 0)
 		return
 	end

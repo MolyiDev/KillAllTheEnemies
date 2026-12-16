@@ -1,12 +1,14 @@
 -- The arena's console commands. Every one needs the developer permission, which GlobalCommandsService gives by group
 -- rank (everybody in Studio and the test places). A command run takes its runner's run off the leaderboards
--- (GlobalCommandsService's hook), and one aimed at other players takes theirs off too (getTargets).
+-- (GlobalCommandsService's hook), and one aimed at other players takes theirs off too (commandTargets).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local AbilityService = require(ServerScriptService.GlobalServer.Services.AbilityService)
+local AdminService = require(ServerScriptService.GlobalServer.Services.AdminService)
+local SaveCommandsService = require(ServerScriptService.GlobalServer.Services.SaveCommandsService)
 local BossIntroService = require(script.Parent.BossIntroService)
 local BossService = require(script.Parent.BossService)
 local CharacterService = require(script.Parent.CharacterService)
@@ -24,9 +26,13 @@ local RestService = require(script.Parent.RestService)
 local RoundService = require(script.Parent.RoundService)
 local TimeService = require(script.Parent.TimeService)
 local UpgradesService = require(script.Parent.UpgradesService)
+local WeaponPadService = require(script.Parent.WeaponPadService)
 local WeaponService = require(script.Parent.WeaponService)
+local arenaFloor = require(script.Parent.Parent.Utils.arenaFloor)
 local navDebug = require(script.Parent.Parent.Utils.navDebug)
-local passives = require(script.Parent.Parent.Utils.passives)
+local relicsHeld = require(script.Parent.Parent.Utils.relicsHeld)
+local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
+local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
@@ -46,6 +52,7 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local ERelicsIds = require(ReplicatedStorage.Types.Enums.Data.ERelicsIds)
 local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local args = Conch.args
@@ -54,8 +61,9 @@ local CommandsService = {}
 
 local PERMISSION_DEV = "command.dev"
 local SPAWN_SPREAD_STUDS = 12
--- `enemy spawn ... random`: tries at a node the caller's field reaches before one is taken anyway.
-local RANDOM_SPAWN_TRIES = 40
+-- Economy.Gold sends a purse as a u32.
+local MAX_GOLD = 2 ^ 32 - 1
+local MAX_UPGRADE_HANDS = 10
 local NAV_DEFAULT_RADIUS = 24
 local NAV_MAX_RADIUS = 60
 -- The console's word for each event: its kind (EventsService's Kinds), the variant picked (Treasure: the enemy's data
@@ -118,10 +126,6 @@ local EVENT_WORDS: { [string]: { Kind: string, Choice: number?, Came: string, Re
 	},
 }
 
-local function getContextPlayer(): Player?
-	return (Conch.get_command_context() :: any).executor.player
-end
-
 -- The id `name` (lowercase, as the console's enums list it) stands for in an ids enum.
 local function getIdByName(ids: any, name: string): number?
 	for key, id in ids :: { [string]: number } do
@@ -131,51 +135,14 @@ local function getIdByName(ids: any, name: string): number?
 	return nil
 end
 
--- The players a command's `who` names: the caller when empty, everybody for "all", else every player whose name or
--- display name starts with it (any case). Each one's run is off the leaderboards from now: the command helped it.
-local function getTargets(who: string?): { Player }
-	local caller = getContextPlayer()
-	if not who or who == "" then return if caller then { caller } else {} end
-	local wanted = string.lower(who)
-	local found = {}
-	for _, player in Players:GetPlayers() do
-		local name, display = string.lower(player.Name), string.lower(player.DisplayName)
-		if wanted == "all" or string.sub(name, 1, #wanted) == wanted or string.sub(display, 1, #wanted) == wanted then
-			table.insert(found, player)
-			runCheats.Mark(player)
-		end
-	end
-
-	return found
-end
-
 -- The caller's root and the flowfield enemies walk down to them; either nil when they have no body or none yet.
 local function getCallerField(): (BasePart?, NavService.TNavField?)
-	local player = getContextPlayer()
+	local player = commandContext.Player()
 	local characterEntity = if player then getCharacterEntityFromPlayer(player) else nil
 	if not characterEntity then return nil, nil end
 	local root = World:get(characterEntity, Components.HumanoidRootPart)
 	local instanceId = World:get(characterEntity, Components.InstanceId)
 	return root, if instanceId then NavService.CharacterFields[instanceId] else nil
-end
-
--- A floor anywhere in the arena, one `field` reaches when it can find one.
-local function pickRandomFloor(field: NavService.TNavField?): vector?
-	local nav = ArenaCore.Nav
-	if not nav then return nil end
-	local fallback: vector? = nil
-	for _ = 1, RANDOM_SPAWN_TRIES do
-		local cell = math.random(0, nav.Width * nav.Depth - 1)
-		local layers = buffer.readu8(nav.CellLayerCount, cell)
-		if layers == 0 then continue end
-		local node = buffer.readu32(nav.CellFirstNode, cell * 4) + math.random(0, layers - 1)
-		local x, z = ArenaCore.NodeXZ(nav, node)
-		local at = vector.create(x, ArenaCore.NodeHeight(nav, node), z)
-		if not field or not field.IsReady or buffer.readu32(field.Dist, node * 4) ~= NavService.INF then return at end
-		fallback = fallback or at
-	end
-
-	return fallback
 end
 
 local function onOff(isOn: boolean): string
@@ -192,18 +159,18 @@ local function registerPause()
 		callback = function(target: string)
 			if target == "enemies" then
 				TimeService.SetEnemiesPaused(not TimeCore.IsEnemiesManualPaused)
-				Conch.log("normal", `Enemies {onOff(TimeCore.IsEnemiesManualPaused)}.`)
+				commandContext.Log("normal", `Enemies {onOff(TimeCore.IsEnemiesManualPaused)}.`)
 			elseif target == "spawns" then
 				RoundService.IsSpawningPaused = not RoundService.IsSpawningPaused
-				Conch.log("normal", `Spawns {onOff(RoundService.IsSpawningPaused)}.`)
+				commandContext.Log("normal", `Spawns {onOff(RoundService.IsSpawningPaused)}.`)
 			elseif target == "all" then
 				TimeService.SetManualPause(not TimeCore.IsManualPaused)
-				Conch.log("normal", `Match {onOff(TimeCore.IsManualPaused)}.`)
+				commandContext.Log("normal", `Match {onOff(TimeCore.IsManualPaused)}.`)
 			elseif target == "reset" then
 				TimeService.SetEnemiesPaused(false)
 				TimeService.SetManualPause(false)
 				RoundService.IsSpawningPaused = false
-				Conch.log("normal", "All pauses reset.")
+				commandContext.Log("normal", "All pauses reset.")
 			end
 		end,
 	})
@@ -222,10 +189,10 @@ local function registerTactics()
 			for _, difficulty in MapsCore.DIFFICULTIES do
 				if string.lower(difficulty) ~= name then continue end
 				EnemyMovementService.SetDifficulty(difficulty)
-				Conch.log("normal", `The crowd hunts as on {difficulty}.`)
+				commandContext.Log("normal", `The crowd hunts as on {difficulty}.`)
 				return
 			end
-			Conch.log("error", `Unknown difficulty: {name}`)
+			commandContext.Log("error", `Unknown difficulty: {name}`)
 		end,
 	})
 end
@@ -238,7 +205,7 @@ local function registerTimeScale()
 			return args.overload({
 				{
 					description = "Set the time scale",
-					arguments = { args.number("scale", "The time scale (0 to inf).") },
+					arguments = { CommandTypes.timeScale("scale", "The time scale (0 to inf).") },
 				},
 				{
 					description = "Reset the time scale to 1",
@@ -249,7 +216,7 @@ local function registerTimeScale()
 		callback = function(value: number | string)
 			local scale = if value == "reset" then 1 else math.max(value :: number, 0)
 			TimeService.SetTimeScale(scale)
-			Conch.log("normal", `Time scale set to {scale}.`)
+			commandContext.Log("normal", `Time scale set to {scale}.`)
 		end,
 	})
 end
@@ -262,23 +229,23 @@ local function registerBoss()
 		permissions = { PERMISSION_DEV },
 		description = "Bring a boss on as its wave does: its stage, its intro, its fight.",
 		arguments = function()
-			return CommandTypes.enemyName("name", "The boss.")
+			return CommandTypes.bossName("name", "The boss.")
 		end,
 		callback = function(name: string)
 			local dataId = getIdByName(EEnemiesIds, name)
 			if not dataId then
-				Conch.log("error", `Unknown enemy: {name}`)
+				commandContext.Log("error", `Unknown enemy: {name}`)
 				return
 			end
 			local healthScale = RoundCore.GetBossHealthScale(RoundCore.BOSS_EVERY, #Players:GetPlayers())
 			local enemyEntity = BossIntroService.Arrive(dataId, healthScale)
 			if not enemyEntity then
-				Conch.log("error", "Nowhere to stage it: nobody standing, or no floor round them.")
+				commandContext.Log("error", "Nowhere to stage it: nobody standing, or no floor round them.")
 				return
 			end
 			RoundService.HoldForBoss(enemyEntity)
 
-			Conch.log("normal", `{name} is coming.`)
+			commandContext.Log("normal", `{DataCore.Enemies.ById[dataId].Name} is coming.`)
 		end,
 	})
 end
@@ -289,11 +256,11 @@ local function registerBossMove()
 		permissions = { PERMISSION_DEV },
 		description = "Make the boss up take a move next. T-Rex: chomp, tailsweep, stomp, quake, charge, barrage, barrage4, dive, summon. Spider: scythecross, scytheflurry, impale, impale2, pounce, webvolley, webvolley5, brood.",
 		arguments = function()
-			return args.string("move", "The move: its clip's name or its kind.")
+			return CommandTypes.bossMove("move", "The move: its clip's name or its kind.")
 		end,
 		callback = function(move: string)
 			local count = BossService.ForceNext(move)
-			Conch.log(
+			commandContext.Log(
 				if count > 0 then "normal" else "error",
 				if count > 0 then `Next move: {move}.` else "No boss up."
 			)
@@ -308,10 +275,10 @@ local function registerExecute()
 		description = "Die to the boss up as to its own blow, to see its execution; `revive` before its bite breaks you out.",
 		arguments = function() end,
 		callback = function()
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			if not player then return end
 			local isDone = BossService.Execute(player)
-			Conch.log(
+			commandContext.Log(
 				if isDone then "normal" else "error",
 				if isDone then "Killed by the boss. `revive` before the bite to escape." else "No boss up, or no body."
 			)
@@ -330,7 +297,7 @@ local function registerEnemy()
 					arguments = {
 						args.literal("spawn"),
 						CommandTypes.enemyName("name", "The enemy to spawn."),
-						args.optional(args.number("amount", "How many (default 1).")),
+						args.optional(CommandTypes.count("amount", "How many (default 1).")),
 						args.optional(args.boolean("random", "Anywhere in the arena instead of round you.")),
 					},
 				},
@@ -343,18 +310,18 @@ local function registerEnemy()
 		callback = function(action: string, name: string?, amount: number?, isRandom: boolean?)
 			if action == "clear" then
 				EnemiesService.ClearAll()
-				Conch.log("normal", "Cleared every enemy.")
+				commandContext.Log("normal", "Cleared every enemy.")
 				return
 			end
 
 			local dataId = getIdByName(EEnemiesIds, name :: string)
 			if not dataId then
-				Conch.log("error", `Unknown enemy: {name}`)
+				commandContext.Log("error", `Unknown enemy: {name}`)
 				return
 			end
 			local rootPart, field = getCallerField()
 			if not rootPart then
-				Conch.log("error", "No character to spawn around.")
+				commandContext.Log("error", "No character to spawn around.")
 				return
 			end
 
@@ -364,7 +331,7 @@ local function registerEnemy()
 			for _ = 1, amount or 1 do
 				local at: vector? = nil
 				if isRandom then
-					at = pickRandomFloor(field)
+					at = arenaFloor.Random(field)
 				else
 					local x = origin.X + math.random(-SPAWN_SPREAD_STUDS, SPAWN_SPREAD_STUDS)
 					local z = origin.Z + math.random(-SPAWN_SPREAD_STUDS, SPAWN_SPREAD_STUDS)
@@ -376,7 +343,11 @@ local function registerEnemy()
 				end
 			end
 
-			Conch.log("normal", `Spawned {spawned}x {name}.`)
+			if spawned == 0 then
+				commandContext.Log("error", "None came: the arena is full, or there is no floor round you.")
+				return
+			end
+			commandContext.Log("normal", `Spawned {DataCore.Enemies.ById[dataId].Name} x{spawned}.`)
 		end,
 	})
 end
@@ -384,28 +355,41 @@ end
 local function registerWeapon()
 	Conch.register("weapon", {
 		permissions = { PERMISSION_DEV },
-		description = "Put a weapon in your hands (the lobby gives, clears and skins them).",
+		description = "Put a weapon in a player's hands for this run (the lobby gives them for good, clears and skins them).",
 		arguments = function()
-			return args.overload({
-				{
-					description = "Hold a weapon",
-					arguments = { args.literal("hold"), CommandTypes.weaponName("name", "The weapon to hold.") },
-				},
-			})
+			local overloads = {}
+			-- `hold` is the older word for the same thing.
+			for index, verb in { "give", "hold" } do
+				overloads[index] = {
+					description = "Put a weapon in a player's hands",
+					arguments = {
+						args.literal(verb),
+						CommandTypes.weaponName("name", "The weapon."),
+						CommandTypes.whoOrYou(),
+					},
+				}
+			end
+			return args.overload(overloads)
 		end,
-		callback = function(_: string, name: string)
+		callback = function(_: string, name: string, who: string?)
 			local gunId = getIdByName(EWeaponsIds, name)
-			local player = getContextPlayer()
-			if not gunId or not player then
-				Conch.log("error", `Unknown weapon: {name}`)
+			local gun = if gunId then DataCore.Weapons.ById[gunId] else nil
+			if not gunId or not gun then
+				commandContext.Log("error", `Unknown weapon: {name}`)
 				return
 			end
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
 
-			if WeaponService.Equip(player, gunId) then
-				Conch.log("normal", `Holding {name}.`)
-			else
-				Conch.log("error", `Could not hand you {name} (no character, or no model).`)
+			local armed = {}
+			for _, player in targets do
+				if WeaponService.Equip(player, gunId) then table.insert(armed, player) end
 			end
+			if #armed == 0 then
+				commandContext.Log("error", `Nobody took the {gun.Name}: they have no body yet.`)
+				return
+			end
+			commandContext.Log("normal", `Gave the {gun.Name} to {commandTargets.Names(armed)}.`)
 		end,
 	})
 end
@@ -414,41 +398,74 @@ end
 local function registerQuest()
 	Conch.register("quest", {
 		permissions = { PERMISSION_DEV },
-		description = "Complete your daily or weekly missions, or both, and see their notices.",
+		description = "Complete a player's daily or weekly missions, or both, and show their notices.",
 		arguments = function()
-			return CommandTypes.questBoardOrAll("board", "Daily, weekly, or all.")
+			return CommandTypes.questBoardOrAll("board", "Daily, weekly, or all."), CommandTypes.whoOrYou()
 		end,
-		callback = function(target: string)
-			local player = getContextPlayer()
-			if not player then return end
-			local kind: QuestsCore.TBoardKind? = nil
-			for _, boardKind in QuestsCore.BOARDS do
-				if string.lower(boardKind) == target then kind = boardKind end
+		callback = function(target: string, who: string?)
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			local boards = {}
+			for _, kind in QuestsCore.BOARDS do
+				if target == "all" or string.lower(kind) == target then table.insert(boards, kind) end
 			end
 
-			local finished = QuestProgressService.Complete(player, kind)
-			Conch.log("normal", `Completed {finished} mission(s).`)
+			local finished = 0
+			for _, player in targets do
+				finished += #QuestProgressService.Complete(player, boards)
+			end
+			if finished == 0 then
+				commandContext.Log("error", `No missions left to finish for {commandTargets.Names(targets)}.`)
+				return
+			end
+			commandContext.Log(
+				"normal",
+				`Finished {commandContext.Count(finished, "mission")} for {commandTargets.Names(targets)}.`
+			)
 		end,
 	})
+end
+
+-- Takes up to `gold` run Gold from each of `targets`.
+local function takeGold(targets: { Player }, gold: number)
+	local poorer = {}
+	local taken = 0
+	for _, player in targets do
+		local amount = math.min(gold, EconomyService.GetGold(player))
+		if amount <= 0 then continue end
+		EconomyService.TrySpendGold(player, amount, EEconomySources.Console)
+		taken += amount
+		table.insert(poorer, player)
+	end
+	if #poorer == 0 then
+		commandContext.Log("error", `No Gold to take from {commandTargets.Names(targets)}.`)
+		return
+	end
+	commandContext.Log("normal", `Took {commandContext.Number(taken)} Gold from {commandTargets.Names(poorer)}.`)
 end
 
 local function registerGold()
 	Conch.register("gold", {
 		permissions = { PERMISSION_DEV },
-		description = "Give yourself run Gold.",
+		description = "Give run Gold: to you, a player, several or all. Below 0 takes it.",
 		arguments = function()
-			return args.number("amount", "How much Gold to add.")
+			return CommandTypes.amount("amount", "How much Gold to add."), CommandTypes.whoOrYou()
 		end,
-		callback = function(amount: number)
-			local player = getContextPlayer()
-			if not player then return end
-			if amount <= 0 then
-				Conch.log("error", "The amount must be above 0.")
+		callback = function(amount: number, who: string?)
+			local gold = commandContext.WholeAmount(math.abs(amount))
+			if not gold then return end
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			if amount < 0 then
+				takeGold(targets, gold)
 				return
 			end
 
-			EconomyService.AddGold(player, amount)
-			Conch.log("normal", `Added {math.floor(amount)} Gold ({EconomyService.GetGold(player)} now).`)
+			for _, player in targets do
+				local room = MAX_GOLD - EconomyService.GetGold(player)
+				EconomyService.AddGold(player, math.min(gold, room), EEconomySources.Console)
+			end
+			commandContext.Log("normal", `Gave {commandContext.Number(gold)} Gold to {commandTargets.Names(targets)}.`)
 		end,
 	})
 end
@@ -457,20 +474,25 @@ end
 local function registerGoldPack()
 	Conch.register("goldpack", {
 		permissions = { PERMISSION_DEV },
-		description = "Get a Gold pack's Gold as if you had bought it, with its show.",
+		description = "Give a Gold pack's Gold as if it had been bought, with its show.",
 		arguments = function()
-			return args.number("amount", "How much Gold the pack holds (1000 and 99999 are the two sold).")
+			return CommandTypes.goldPack("amount", "How much Gold the pack holds (1000 and 99999 are the two sold)."),
+				CommandTypes.whoOrYou()
 		end,
-		callback = function(amount: number)
-			local player = getContextPlayer()
-			if not player then return end
-			if amount <= 0 then
-				Conch.log("error", "The amount must be above 0.")
-				return
-			end
+		callback = function(amount: number, who: string?)
+			local gold = commandContext.WholeAmount(amount)
+			if not gold then return end
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
 
-			MatchService.GrantGold(player, math.floor(amount))
-			Conch.log("normal", `Gold pack of {math.floor(amount)} granted ({EconomyService.GetGold(player)} now).`)
+			for _, player in targets do
+				local room = MAX_GOLD - EconomyService.GetGold(player)
+				MatchService.GrantGold(player, math.min(gold, room), EEconomySources.Console)
+			end
+			commandContext.Log(
+				"normal",
+				`Gold pack of {commandContext.Number(gold)} given to {commandTargets.Names(targets)}.`
+			)
 		end,
 	})
 end
@@ -492,18 +514,21 @@ local function registerEvent()
 		callback = function(word: string)
 			if word == "clear" then
 				local cleared = EventsService.Clear()
-				Conch.log("normal", if cleared then `{cleared} event ended.` else "No event was running.")
+				commandContext.Log(
+					if cleared then "normal" else "error",
+					if cleared then `{cleared} event ended.` else "No event was running."
+				)
 				return
 			end
 			local event = EVENT_WORDS[word]
 			if not event then return end
 			local isStarted, why = EventsService.Start(event.Kind, event.Choice)
 			if not isStarted then
-				Conch.log("error", `None came: {why or event.Refused}`)
+				commandContext.Log("error", `None came: {why or event.Refused}`)
 				return
 			end
 
-			Conch.log("normal", event.Came)
+			commandContext.Log("normal", event.Came)
 		end,
 	})
 end
@@ -513,16 +538,16 @@ local function registerSiege()
 		permissions = { PERMISSION_DEV },
 		description = "Give yourself this many crystals in the Crystal Siege standing and end it now as held: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary.",
 		arguments = function()
-			return args.number("crystals", "Your crystals (12 Wooden, 28 Rare, 50 Epic, 80 Legendary).")
+			return CommandTypes.crystals("crystals", "Your crystals (12 Wooden, 28 Rare, 50 Epic, 80 Legendary).")
 		end,
 		callback = function(souls: number)
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			if not player then return end
 			if not EventsService.WinSiege(player, math.max(math.floor(souls), 0)) then
-				Conch.log("error", "No Crystal Siege is standing (event siege brings one).")
+				commandContext.Log("error", "No Crystal Siege is standing (event siege brings one).")
 				return
 			end
-			Conch.log("normal", `Crystal Siege held with {math.floor(souls)} crystals.`)
+			commandContext.Log("normal", `Crystal Siege held with {math.floor(souls)} crystals.`)
 		end,
 	})
 end
@@ -532,18 +557,51 @@ local function registerChest()
 		permissions = { PERMISSION_DEV },
 		description = "Put a chest for sale on the map now (1 Wooden, 2 Rare, 3 Epic, 4 Legendary; none rolls it), in front of you or somewhere on the map.",
 		arguments = function()
-			return args.optional(args.number("grade", "1 Wooden, 2 Rare, 3 Epic, 4 Legendary (default: rolled).")),
+			return args.optional(
+				CommandTypes.chestGrade("grade", "1 Wooden, 2 Rare, 3 Epic, 4 Legendary (default: rolled).")
+			),
 				args.optional(args.boolean("here", "In front of you instead of somewhere on the map."))
 		end,
 		callback = function(grade: number?, isHere: boolean?)
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			if not player then return end
 			local picked = if grade then math.clamp(math.floor(grade), 1, 4) else nil
 			if not ChestsService.Place(picked, if isHere then player else nil) then
-				Conch.log("error", "No floor was found for a chest (or you are down).")
+				commandContext.Log("error", "No floor was found for a chest (or you are down).")
 				return
 			end
-			Conch.log("normal", "Chest placed.")
+			commandContext.Log("normal", "Chest placed.")
+		end,
+	})
+end
+
+local function registerPad()
+	Conch.register("pad", {
+		permissions = { PERMISSION_DEV },
+		description = "The weapon pads: `pad climb` moves your offer on to the next better weapon, `pad buy` gives you the one offered as if you had paid for it.",
+		arguments = function()
+			return CommandTypes.padAction("what", "climb or buy")
+		end,
+		callback = function(what: string)
+			local player = commandContext.Player()
+			if not player then return end
+			local isBuy = what == "buy"
+			if not isBuy and what ~= "climb" then
+				commandContext.Log("error", "pad climb or pad buy.")
+				return
+			end
+			local gun = if isBuy then WeaponPadService.GiveOffer(player) else WeaponPadService.Climb(player)
+			if not gun then
+				commandContext.Log(
+					"error",
+					"The pads offer you nothing: none are down yet, or you have nothing better to buy."
+				)
+				return
+			end
+			commandContext.Log(
+				"normal",
+				if isBuy then `{gun.Name} is yours for this run.` else `The pads offer you the {gun.Name}.`
+			)
 		end,
 	})
 end
@@ -551,13 +609,15 @@ end
 local function registerUlt()
 	Conch.register("ult", {
 		permissions = { PERMISSION_DEV },
-		description = "Fill your ultimate's meter.",
-		arguments = function() end,
-		callback = function()
-			local player = getContextPlayer()
-			if not player then return end
-			AbilityService.FillUltimate(player)
-			Conch.log("normal", "Ultimate ready.")
+		description = "Fill the ultimate's meter: yours, a player's, or everybody's.",
+		arguments = CommandTypes.whoOrYou,
+		callback = function(who: string?)
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			for _, player in targets do
+				AbilityService.FillUltimate(player)
+			end
+			commandContext.Log("normal", `Ultimate ready for {commandTargets.Names(targets)}.`)
 		end,
 	})
 end
@@ -565,13 +625,22 @@ end
 local function registerGod()
 	Conch.register("god", {
 		permissions = { PERMISSION_DEV },
-		description = "Toggle god mode: nothing hurts you.",
-		arguments = function() end,
-		callback = function()
-			local player = getContextPlayer()
-			if not player then return end
-			local isGod = CharacterService.ToggleGod(player)
-			Conch.log("normal", if isGod then "God mode on." else "God mode off.")
+		description = "God mode (nothing hurts them) for you, a player or all: on, off, or switched over.",
+		arguments = function()
+			return CommandTypes.whoOrYou(),
+				args.optional(CommandTypes.onOff("state", "on or off. Default: the other one."))
+		end,
+		callback = function(who: string?, state: string?)
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			local isGod = false
+			for _, player in targets do
+				isGod = if state then state == "on" else not CharacterService.IsGod(player)
+				CharacterService.SetGod(player, isGod)
+			end
+			-- Several switched over at once may each go their own way.
+			local word = if not state and #targets > 1 then "switched" elseif isGod then "on" else "off"
+			commandContext.Log("normal", `God mode {word} for {commandTargets.Names(targets)}.`)
 		end,
 	})
 end
@@ -581,21 +650,25 @@ local function registerHeal()
 	Conch.register("heal", {
 		permissions = { PERMISSION_DEV },
 		description = "Heal a standing player to full health: you, a name, or all.",
-		arguments = function()
-			return args.optional(args.string("who", "A player's name (its start), or all. Default: you."))
-		end,
+		arguments = CommandTypes.whoOrYou,
 		callback = function(who: string?)
-			local count = 0
-			for _, player in getTargets(who) do
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			local healed = {}
+			for _, player in targets do
 				if not CharacterService.IsAlive(player) then continue end
 				local characterEntity = getCharacterEntityFromPlayer(player)
 				if not characterEntity then continue end
 				local max = World:get(characterEntity, Components.MaxHealth)
 				if not max then continue end
 				CharacterService.Heal(characterEntity, max)
-				count += 1
+				table.insert(healed, player)
 			end
-			Conch.log("normal", `Healed {count} player(s) to full health.`)
+			if #healed == 0 then
+				commandContext.Log("error", "Nobody standing to heal. Use revive for who is down.")
+				return
+			end
+			commandContext.Log("normal", `Healed {commandTargets.Names(healed)} to full health.`)
 		end,
 	})
 end
@@ -605,18 +678,22 @@ local function registerKill()
 	Conch.register("kill", {
 		permissions = { PERMISSION_DEV },
 		description = "Down a player: you, a name, or all.",
-		arguments = function()
-			return args.optional(args.string("who", "A player's name (its start), or all. Default: you."))
-		end,
+		arguments = CommandTypes.whoOrYou,
 		callback = function(who: string?)
-			local count = 0
-			for _, player in getTargets(who) do
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			local downed = {}
+			for _, player in targets do
 				local characterEntity = getCharacterEntityFromPlayer(player)
-				if not characterEntity then continue end
+				if not characterEntity or not CharacterService.IsAlive(player) then continue end
+				table.insert(downed, player)
 				CharacterService.Kill(characterEntity)
-				count += 1
 			end
-			Conch.log("normal", `Downed {count} player(s).`)
+			if #downed == 0 then
+				commandContext.Log("error", "Nobody standing to down.")
+				return
+			end
+			commandContext.Log("normal", `Downed {commandTargets.Names(downed)}.`)
 		end,
 	})
 end
@@ -628,13 +705,13 @@ local function registerKillTest()
 		description = "Go down without ending the run, even alone; `revive` brings you back.",
 		arguments = function() end,
 		callback = function()
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			if not player then return end
 			local characterEntity = getCharacterEntityFromPlayer(player)
 			if not characterEntity then return end
 			MatchService.HoldDown(player)
 			CharacterService.Kill(characterEntity)
-			Conch.log("normal", "Down (the run goes on). `revive` to come back.")
+			commandContext.Log("normal", "Down (the run goes on). `revive` to come back.")
 		end,
 	})
 end
@@ -644,17 +721,21 @@ local function registerRevive()
 	Conch.register("revive", {
 		permissions = { PERMISSION_DEV },
 		description = "Revive a downed player: you, a name, or all.",
-		arguments = function()
-			return args.optional(args.string("who", "A player's name (its start), or all. Default: you."))
-		end,
+		arguments = CommandTypes.whoOrYou,
 		callback = function(who: string?)
-			local count = 0
-			for _, player in getTargets(who) do
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			local raised = {}
+			for _, player in targets do
 				if CharacterService.IsAlive(player) then continue end
 				task.spawn(CharacterService.Revive, player)
-				count += 1
+				table.insert(raised, player)
 			end
-			Conch.log("normal", `Reviving {count} player(s).`)
+			if #raised == 0 then
+				commandContext.Log("error", "Nobody is down.")
+				return
+			end
+			commandContext.Log("normal", `Reviving {commandTargets.Names(raised)}.`)
 		end,
 	})
 end
@@ -671,7 +752,11 @@ local function registerPod()
 			return args.literal("clear")
 		end,
 		callback = function()
-			Conch.log("normal", if UpgradesService.PickAll() then "Upgrade pod cleared." else "No pod was out or due.")
+			local isCleared = UpgradesService.PickAll()
+			commandContext.Log(
+				if isCleared then "normal" else "error",
+				if isCleared then "Upgrade pod cleared." else "No pod was out or due."
+			)
 		end,
 	})
 end
@@ -679,13 +764,21 @@ end
 local function registerUpgrade()
 	Conch.register("upgrade", {
 		permissions = { PERMISSION_DEV },
-		description = "Owe yourself a hand of upgrade cards and call the upgrade pod down.",
-		arguments = function() end,
-		callback = function()
-			local player = getContextPlayer()
-			if not player then return end
-			UpgradesService.Grant(player, 1)
-			Conch.log("normal", "A hand of upgrades is owed: the upgrade pod is on its way (or holds it, if open).")
+		description = "Owe a player hands of upgrade cards and call the upgrade pod down.",
+		arguments = function()
+			return CommandTypes.whoOrYou(), args.optional(CommandTypes.count("hands", "How many hands (default 1)."))
+		end,
+		callback = function(who: string?, count: number?)
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			local hands = math.clamp(math.floor(count or 1), 1, MAX_UPGRADE_HANDS)
+			for _, player in targets do
+				UpgradesService.Grant(player, hands)
+			end
+			commandContext.Log(
+				"normal",
+				`{commandContext.Count(hands, "hand")} of upgrades for {commandTargets.Names(targets)}: the upgrade pod brings them.`
+			)
 		end,
 	})
 end
@@ -703,8 +796,8 @@ local function registerRelic()
 					arguments = {
 						args.literal("give"),
 						CommandTypes.relicOrRandom("name", "The relic, or random."),
-						args.optional(args.number("copies", "How many copies (default 1).")),
-						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+						args.optional(CommandTypes.count("copies", "How many copies (default 1).")),
+						CommandTypes.whoOrYou(),
 					},
 				},
 				{
@@ -712,27 +805,28 @@ local function registerRelic()
 					arguments = {
 						args.literal("take"),
 						CommandTypes.relicName("name", "The relic."),
-						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+						CommandTypes.whoOrYou(),
 					},
 				},
 				{
 					description = "Take every relic",
 					arguments = {
 						args.literal("clear"),
-						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+						CommandTypes.whoOrYou(),
 					},
 				},
 			})
 		end,
 		callback = function(action: string, nameOrWho: string?, copiesOrWho: any?, who: string?)
 			if action == "clear" then
-				local targets = getTargets(nameOrWho)
+				local targets = commandTargets.Of(nameOrWho)
+				if #targets == 0 then return end
 				for _, player in targets do
 					for _, relic in DataCore.Relics.Every do
 						RelicsService.Take(player, relic)
 					end
 				end
-				Conch.log("normal", `Cleared the relics of {#targets} player(s).`)
+				commandContext.Log("normal", `Cleared the relics of {#targets} player(s).`)
 				return
 			end
 
@@ -740,20 +834,25 @@ local function registerRelic()
 			local relicId = if isRandom then nil else getIdByName(ERelicsIds, nameOrWho :: string)
 			local named = if relicId then DataCore.Relics.ById[relicId] else nil
 			if not isRandom and not named then
-				Conch.log("error", `Unknown relic: {nameOrWho}`)
+				commandContext.Log("error", `Unknown relic: {nameOrWho}`)
 				return
 			end
 			if action == "take" then
-				local targets = getTargets(if type(copiesOrWho) == "string" then copiesOrWho else nil)
+				local targets = commandTargets.Of(if type(copiesOrWho) == "string" then copiesOrWho else nil)
+				if #targets == 0 then return end
 				for _, player in targets do
 					RelicsService.Take(player, named :: TData.TRelic)
 				end
-				Conch.log("normal", `Took {nameOrWho} from {#targets} player(s).`)
+				commandContext.Log(
+					"normal",
+					`Took every {(named :: TData.TRelic).Name} from {commandTargets.Names(targets)}.`
+				)
 				return
 			end
 
 			local copies = math.clamp(math.floor(if type(copiesOrWho) == "number" then copiesOrWho else 1), 1, 50)
-			local targets = getTargets(who)
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
 			local given = 0
 			for _, player in targets do
 				local characterEntity = getCharacterEntityFromPlayer(player)
@@ -769,7 +868,13 @@ local function registerRelic()
 				end
 			end
 
-			Conch.log("normal", `Gave {given} relic(s) to {#targets} player(s).`)
+			if given == 0 then
+				commandContext.Log("error", "No relic given: they hold all they can of it.")
+				return
+			end
+			local what = if named then `{named.Name} x{copies}` else commandContext.Count(copies, "random relic")
+			local each = if #targets > 1 then " each" else ""
+			commandContext.Log("normal", `Gave {what}{each} to {commandTargets.Names(targets)}.`)
 		end,
 	})
 end
@@ -788,22 +893,23 @@ local function registerStat()
 					arguments = {
 						args.literal("set"),
 						CommandTypes.upgradeName("name", "The upgrade."),
-						args.optional(args.number("value", "Its sum: 1 is +100% (default 1).")),
-						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+						args.optional(CommandTypes.upgradeSum("value", "Its sum: 1 is +100% (default 1).")),
+						CommandTypes.whoOrYou(),
 					},
 				},
 				{
 					description = "Set every upgrade's sum to 0",
 					arguments = {
 						args.literal("clear"),
-						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+						CommandTypes.whoOrYou(),
 					},
 				},
 			})
 		end,
 		callback = function(action: string, nameOrWho: string?, value: number?, who: string?)
 			if action == "clear" then
-				local targets = getTargets(nameOrWho)
+				local targets = commandTargets.Of(nameOrWho)
+				if #targets == 0 then return end
 
 				for _, player in targets do
 					for _, upgradeId in EUpgradesIds :: { [string]: number } do
@@ -811,63 +917,70 @@ local function registerStat()
 					end
 				end
 
-				Conch.log("normal", `Cleared the upgrades of {#targets} player(s).`)
+				commandContext.Log("normal", `Took every upgrade from {commandTargets.Names(targets)}.`)
 				return
 			end
 
 			local upgradeId = getIdByName(EUpgradesIds, nameOrWho :: string)
 			if not upgradeId then
-				Conch.log("error", `Unknown upgrade: {nameOrWho}`)
+				commandContext.Log("error", `Unknown upgrade: {nameOrWho}`)
 				return
 			end
 			local amount = math.max(value or 1, 0)
-			local targets = getTargets(who)
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
 
 			for _, player in targets do
 				UpgradesService.SetStat(player, upgradeId, amount)
 			end
 
-			Conch.log("normal", `{nameOrWho} set to {amount} for {#targets} player(s).`)
+			commandContext.Log("normal", `{nameOrWho} set to {amount} for {#targets} player(s).`)
 		end,
 	})
 end
 
--- A passive's sum set by hand (on top of the cards and the equipment), to try one with no piece that has it. It shapes
--- the player's weapons on the server only: other clients draw what they wear (Utils/passives).
+-- A passive's sum set by hand (on top of the cards and the equipment), to try one with no piece that has it.
 local function registerPassive()
 	Conch.register("passive", {
 		permissions = { PERMISSION_DEV },
-		description = "Add to one of your passives (area, firedamage, pierce, ...) on top of cards and equipment.",
+		description = "Add to one of your passives (area, firedamage, pierce, ...) on top of cards and equipment; `passive all 0` clears them.",
 		arguments = function()
 			return args.overload({
 				{
 					description = "Add to a passive",
 					arguments = {
-						CommandTypes.passiveName("name", "The passive."),
-						args.number(
+						CommandTypes.passiveOrAll("name", "The passive, or all."),
+						CommandTypes.passiveValue(
 							"value",
 							"What it adds: 0.1 is +10%, or a count (pierce, pellets, charge). 0 clears it."
 						),
-						args.optional(args.string("who", "A player's name (its start), or all. Default: you.")),
+						CommandTypes.whoOrYou(),
 					},
 				},
 			})
 		end,
 		callback = function(name: string, value: number, who: string?)
-			local passive = nil
+			local isAll = name == "all"
+			local named: { TData.TPassive } = {}
 			for _, info in PassivesCore.PASSIVES do
-				if string.lower(info.Name) == name then passive = info.Name end
+				if isAll or string.lower(info.Name) == name then table.insert(named, info.Name) end
 			end
-			if not passive then
-				Conch.log("error", `Unknown passive: {name}`)
+			if #named == 0 then
+				commandContext.Log("error", `Unknown passive: {name}`)
 				return
 			end
 
-			local targets = getTargets(who)
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
 			for _, player in targets do
-				passives.SetConsole(player, passive, value)
+				for _, passive in named do
+					UpgradesService.SetPassive(player, passive, value)
+				end
 			end
-			Conch.log("normal", `{passive} +{value} for {#targets} player(s).`)
+
+			local label = if isAll then "Every passive" else named[1]
+			local change = if value == 0 then "cleared" else `+{value}`
+			commandContext.Log("normal", `{label} {change} for {commandTargets.Names(targets)}.`)
 		end,
 	})
 end
@@ -894,15 +1007,18 @@ local function registerDebuff()
 					arguments = {
 						CommandTypes.debuffName("name", "The debuff."),
 						args.optional(
-							args.number("strength", "Its mark's Strength (TData.TDebuff). Default: a middling one.")
+							CommandTypes.debuffStrength(
+								"strength",
+								"Its mark's Strength (TData.TDebuff). Default: a middling one."
+							)
 						),
-						args.optional(args.number("radius", "Studs round you (default 40).")),
+						args.optional(CommandTypes.studs("radius", "Studs round you (default 40).")),
 					},
 				},
 			})
 		end,
 		callback = function(name: string, strength: number?, radius: number?)
-			local player = getContextPlayer()
+			local player = commandContext.Player()
 			local characterEntity = if player then getCharacterEntityFromPlayer(player) else nil
 			local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
 			if not characterEntity or not root then return end
@@ -923,7 +1039,7 @@ local function registerDebuff()
 			)
 			local mark = { Debuff = debuff, Strength = strength or DEBUFF_STRENGTHS[debuff] }
 			DebuffsService.Lay(characterEntity, mark, near, DEBUFF_BLOW)
-			Conch.log("normal", `{debuff} laid on {#near} bodies.`)
+			commandContext.Log("normal", `{debuff} laid on {#near} bodies.`)
 		end,
 	})
 end
@@ -933,11 +1049,11 @@ local function isRunning(isWaveMoving: boolean?): boolean
 	local isOn = MatchService.State == MatchService.EMatchState.Running
 		and RoundService.State ~= RoundService.ERoundState.Idle
 	if not isOn then
-		Conch.log("error", "No run going on.")
+		commandContext.Log("error", "No run going on.")
 		return false
 	end
 	if isWaveMoving and RestService.IsResting() then
-		Conch.log("error", "Not during the rest.")
+		commandContext.Log("error", "Not during the rest.")
 		return false
 	end
 
@@ -947,7 +1063,7 @@ end
 -- The caller's run is off the leaderboards now: for a command that saves the run inside its own callback, before
 -- GlobalCommandsService's hook would mark it.
 local function markCaller()
-	local player = getContextPlayer()
+	local player = commandContext.Player()
 	if player then runCheats.Mark(player) end
 end
 
@@ -958,7 +1074,7 @@ local function registerRestart()
 		arguments = function() end,
 		callback = function()
 			MatchService.Restart()
-			Conch.log("normal", "Run restarted.")
+			commandContext.Log("normal", "Run restarted.")
 		end,
 	})
 end
@@ -969,12 +1085,12 @@ local function registerWave()
 		permissions = { PERMISSION_DEV },
 		description = "Jump to a wave's countdown, every body gone (the waves before it count as cleared, unpaid).",
 		arguments = function()
-			return args.number("wave", "The wave (1 or more).")
+			return CommandTypes.wave("wave", "The wave (1 or more).")
 		end,
 		callback = function(wave: number)
 			local round = math.floor(wave)
 			if not (round >= 1) then
-				Conch.log("error", "The wave must be 1 or more.")
+				commandContext.Log("error", "The wave must be 1 or more.")
 				return
 			end
 			if not isRunning(true) then return end
@@ -984,7 +1100,7 @@ local function registerWave()
 			RoundService.Stop()
 			EnemiesService.ClearAll()
 			RoundService.JumpTo(round)
-			Conch.log("normal", `Wave {round}.`)
+			commandContext.Log("normal", `Wave {round}.`)
 		end,
 	})
 end
@@ -999,7 +1115,7 @@ local function registerNextWave()
 
 			markCaller()
 			RoundService.StartNext()
-			Conch.log("normal", `Wave {RoundService.Round}.`)
+			commandContext.Log("normal", `Wave {RoundService.Round}.`)
 		end,
 	})
 end
@@ -1014,14 +1130,14 @@ local function registerWin()
 			if not isRunning() then return end
 			markCaller()
 			if not RestService.ExtractAll() then
-				Conch.log("error", "An extraction is already on.")
+				commandContext.Log("error", "An extraction is already on.")
 				return
 			end
 
 			-- Nothing pours in or bites while the pods lift off.
 			RoundService.Stop()
 			EnemiesService.ClearAll()
-			Conch.log("normal", "Extracting.")
+			commandContext.Log("normal", "Extracting.")
 		end,
 	})
 end
@@ -1037,7 +1153,7 @@ local function registerRest()
 			markCaller()
 			EnemiesService.ClearAll()
 			RoundService.Rest()
-			Conch.log("normal", "Resting.")
+			commandContext.Log("normal", "Resting.")
 		end,
 	})
 end
@@ -1077,7 +1193,7 @@ local function registerNav()
 					description = "Draw the way enemies walk to you, round you",
 					arguments = {
 						args.literal("show"),
-						args.optional(args.number("radius", `Studs round you (default {NAV_DEFAULT_RADIUS}).`)),
+						args.optional(CommandTypes.studs("radius", `Studs round you (default {NAV_DEFAULT_RADIUS}).`)),
 					},
 				},
 				{ description = "Take the drawing away", arguments = { args.literal("hide") } },
@@ -1088,38 +1204,56 @@ local function registerNav()
 		callback = function(action: string, radius: number?)
 			if action == "hide" then
 				navDebug.Hide()
-				Conch.log("normal", "Hidden.")
+				commandContext.Log("normal", "Hidden.")
 				return
 			end
 			local nav = ArenaCore.Nav
 			if not nav then
-				Conch.log("error", "No nav grid: the arena is not baked.")
+				commandContext.Log("error", "No nav grid: the arena is not baked.")
 				return
 			end
 			if action == "rebuild" then
 				NavService.RefloodAll()
-				Conch.log("normal", "Every field floods again.")
+				commandContext.Log("normal", "Every field floods again.")
 				return
 			end
 			if action == "stats" then
-				Conch.log("normal", describeNav(nav))
+				commandContext.Log("normal", describeNav(nav))
 				return
 			end
 
 			local root, field = getCallerField()
 			if not root or not field or not field.IsReady then
-				Conch.log("error", "No field of yours yet: stand on the floor a moment.")
+				commandContext.Log("error", "No field of yours yet: stand on the floor a moment.")
 				return
 			end
 
 			local reach = math.clamp(radius or NAV_DEFAULT_RADIUS, 2, NAV_MAX_RADIUS)
 			local count = navDebug.Show(nav, field.Dist, NavService.Blocked, root.Position, reach)
-			Conch.log("normal", `{count} floors drawn ({reach} studs round you).`)
+			commandContext.Log("normal", `{count} floors drawn ({reach} studs round you).`)
 		end,
 	})
 end
 
+-- What the admin panel shows of a player's run: their Gold, the weapon held and their relics, by AdminCore's keys.
+local function runHoldings(player: Player): { [string]: number }
+	local held: { [string]: number } = { Gold = EconomyService.GetGold(player) }
+	local gun = WeaponService.HeldGun(player)
+	for word, id in EWeaponsIds :: { [string]: number } do
+		if gun and id == gun.Id then held[`Hold:{string.lower(word)}`] = 1 end
+	end
+	local copies = relicsHeld.Held(player) or {}
+	for word, id in ERelicsIds :: { [string]: number } do
+		held[`Relic:{string.lower(word)}`] = copies[id]
+	end
+
+	return held
+end
+
 CommandsService.OnStart = function()
+	-- `gift mission` shows each one's notice, as a mission finished by playing does.
+	SaveCommandsService.FinishMissions = QuestProgressService.Complete
+	AdminService.RunHoldings = runHoldings
 	registerPassive()
 	registerDebuff()
 	registerPause()
@@ -1134,6 +1268,7 @@ CommandsService.OnStart = function()
 	registerEvent()
 	registerSiege()
 	registerChest()
+	registerPad()
 	registerUlt()
 	registerGod()
 	registerHeal()

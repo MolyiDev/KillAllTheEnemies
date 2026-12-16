@@ -205,11 +205,17 @@ currency, 599 to 949 Robux (its 50,000 Gems there is about two and a half runs t
 | --- | --- | --- | --- | --- | --- |
 | **Minotaur** | 849 | Minotaur | Double Axe (tier 4 Mythic) | Trophy Belt | 2,000 Gems |
 | **Lich** | 899 | Lich | Skull Staff (tier 4 Mythic) | Phylactery | Glide, Lich Aura, 2,000 Gems |
-| **Gargoyle** | open (799 stands in; no pass yet) | Gargoyle | Boulder (tier 3 Mythic) | open | Stone Wings, Wing Flight, 2,000 Gems |
-| **Mandrake** | open (799 stands in; no pass yet) | Mandrake | Frog Launcher (tier 2 Mythic) | open | 2,000 Gems (Toad Ride to build) |
+| **Gargoyle** | 799 | Gargoyle | Boulder (tier 3 Mythic) | open | Stone Wings, Wing Flight, 2,000 Gems |
+| **Mandrake** | 749 (its pass not created) | Mandrake | Frog Launcher (tier 2 Mythic) | open | 2,000 Gems (Toad Ride to build) |
 | **Witch** | 699 | Witch | Potion Flask (tier 1 Mythic) | none | Broom Ride, 2,000 Gems |
 | **Siren** | 949 (planned) | Siren | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | later | Gems |
 
+- **A bundle is put on sale by one command**, `python3 tools/shop/create_bundles.py --create` (a dry run without it):
+  its pass and gift product made from its offer in `ShopCore` (name, price, words) and its pictures
+  (`Assets/ui/store/make.py`), both ids written into `EGamePasses` and `EProducts`, which is all the shop waits for.
+- **A bundle's price climbs with its class's rarity and its gun's tier** (the user's, 2026-12-16): Witch 699, Mandrake
+  749, Gargoyle 799, Minotaur 849, Lich 899. **A gun or a class its buyer already owns pays its Gems price back**, as a
+  pass and as a gift (`prizes.Grant`; the receipt's GEMS FOR WHAT YOU OWN).
 - **Each holds its class's movement** (the user's, 2026-12-09: the look seen the most sells it): PlanCosmetics.md
   section 8.
 - **Priced inside Survive a Million Monkeys' band** (599 to 949); about 2,000 Gems each.
@@ -319,7 +325,7 @@ Left:
 3. Which free pieces join the Hip Pack in the accessory slot (the Lucky Clover, the Silk Pouch, the kind pieces).
 4. The Tornado Fist's pack: its price and whether anything else comes with it.
 5. Tier 4's Epic: the Harpoon Gun alone, or the Ice Hammer beside it.
-6. The Gargoyle's and Mandrake's bundles: price, accessory, passes.
+6. The Gargoyle's and Mandrake's bundles: the accessory; the Mandrake's pass.
 
 Found in a lobby playtest on 2026-12-04, not looked at since: the Hip Pack and the Rex Legs both hang off
 `WaistCenterAttachment` (the pack's belt and the Rex pelvis in one place).

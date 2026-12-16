@@ -254,7 +254,7 @@ boss's wave, with the pod out or due, or right after another of the four.
      (the Hot Potato's is chosen).
    - At the end it cracks and bursts into Gold and Gems, more the bigger it grew.
    - **As built** (Architecture.md "The Boulder Run" has the numbers): it heaves up out of the floor 34 to 70 studs'
-     walk from a random player, rolls 30 s and bursts; 13 to 36 studs a second (a player walks 22), each rad turned
+     walk from a random player, rolls 30 s and bursts; 13 to 44 studs a second (36 before round 3; a player walks 22), each rad turned
      past 0.4 rad a second keeping exp(-0.5) of its speed; in `tools/lune/boulder.luau` a player running straight or
      weaving lazily is caught in about 5 s and one zigzagging 45 degrees or circling never is. Played once in Studio
      (2026-12-11, wave 6): it rose, hunted, flattened 132, cracked and burst for 220 Gold and 9 Gems, but crowd
@@ -287,20 +287,17 @@ boss's wave, with the pod out or due, or right after another of the four.
      20 s of 30). Ten sizes (9 steps, radius 3.5 to 6.65). Filmed (`preview.sh slam`); run once in a Studio playtest from the server on the Baseplate (it chased, ground along walls, slammed twice for 1.9 and 2.2 s and burst, no error), not yet played by a person. Open:
      a cue of its own for the slam and the stun (now `BoulderBump` under `BoulderHit`, the stun silent), props on the
      maps to slam it into (the Baseplate has its edges and a few props), a playtest of the numbers.
-   - **Round 3, asked for 2026-12-15, not built: its reach is smoke it gathers with speed.** The user: "something in
-     front and sides like the mist / smoke of the bull rush ability and take that area as hitbox too ... make the
-     velocity greater, so it starts at nothing and as it goes faster and faster there is more smoke and it has a
-     bigger hitbox until a cap that seems reasonable and don't kills enemies like 8 meters away".
-     - Faster at its top than today's 36 studs a second (`BoulderRunCore`'s MOST; it sets off at 13).
-     - Smoke off its front and both sides, none as it sets off, more the faster it goes; what the smoke covers is what
-       it flattens. It replaces the fixed REACH_PAST (3.5 studs past the rock at any speed, which nothing shows), one
-       number of speed read by both sides, so what is drawn is what is dealt.
-     - Capped close round the rock: to judge by eye, well short of the user's 8 meters.
-     - The look to start from is Bull Rush's floor thrown aside and dust (`bullRushFx`: Plough and RushDust).
-     - Only the monsters: a player is still hit by the rock alone, or its last-moment sidestep is gone
-       (proposed). `tools/lune/boulder.luau` again after a new top speed: turning and sidestep were tuned on 36.
-     - Its rock can go back to its size of before 2026-12-14 (3.5, 0.35 a step) once the smoke is the reach, and then
-       its texture is right as it is (Plan.md, "Textures to paint again").
+   - **Round 3, built 2026-12-15: its reach is smoke it gathers with speed.** The user: "something in front and sides
+     like the mist / smoke of the bull rush ability ... it starts at nothing and as it goes faster and faster there is
+     more smoke and it has a bigger hitbox until a cap", then "use it only to increase the hitbox a little. So the actual
+     smoke is really close to the boulder". `BoulderRunCore.Smoke(speed)`: nothing at 13 studs a second, 2 studs thick
+     at its top; a monster is flattened within half a body (1 stud) of the rock or the smoke (`Reach`: 1 to 3 studs past
+     the rock, where 3.5 that nothing showed was dealt at any speed). Players are hit by the rock alone, as before. Its
+     top speed 36 to 44, building 10 a second (8), turning 0.5 rad a second there (0.7), which keeps the sidestep as it
+     was for the same seconds before it arrives. It sweeps 11 to 18% less floor than before, so it may flatten that much
+     less (`tools/lune/boulder.luau`'s swept column). The rock keeps its size (the user repainted it for that, 15 pixels a
+     stud). The client drew it 3 studs behind where it dealt at full speed; now within 0.7. Filmed (`preview.sh smoke`:
+     from behind, ahead, and above with the reaches drawn on). Not played in a match yet.
    - **Its mark is a model of its own** (2026-12-12, the user's "make it an actual model with our style ... the most
      satisfying and juicier it can be"; Models.md 91, VFX.md 92): a stone arrowhead cut from the boulder, scowling
      down with its gold eyes, spat from its mouth at its prey, beating faster the nearer the boulder is, broken as the

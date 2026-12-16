@@ -1,6 +1,8 @@
--- The Decoy as it is seen, in the house look (VFX.md 30 and 37): an inflatable copy of the thrower's own avatar,
--- thrown small in an arc, blowing itself up where it lands, swaying and calling while it stands, knocked about and
--- squeaking on every blow, swelling as its time runs out and bursting into scraps of its own colours
+-- The Decoy as it is seen, in the house look (VFX.md 30 and 37): the inflatable doll (ReplicatedStorage.Models.Decoy,
+-- a place instance put in by Assets/models/Abilities/Decoy/put_model.py, Models.md 106), thrown small in an arc
+-- folded into a ball, blowing itself up where it lands and springing open into a pose of its own (Utils/decoyPose),
+-- swaying and calling while it stands, knocked about and squeaking on every blow with its limbs
+-- flopping, swelling with its limbs spreading as its time runs out and bursting into scraps of its own colours
 -- (GlobalClient/Utils/thrownPieces) with a blast across the floor as wide as the blow it deals.
 -- AbilityController says when and steps it. The look is on templates at ReplicatedStorage.Effects.HumanFx, a place
 -- instance, not Rojo, made by Assets/effects/abilities (its README.md). The beats it draws (a blow, the call, the
@@ -9,8 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local thrownPieces = require(script.Parent.thrownPieces)
 local burstLayers = require(script.Parent.burstLayers)
-local copyCharacter = require(script.Parent.copyCharacter)
-local equipmentPieces = require(script.Parent.equipmentPieces)
+local decoyPose = require(script.Parent.decoyPose)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -61,6 +62,23 @@ local Tune = table.freeze({
 	SWELL_SHAKE = math.rad(3.5),
 	SWELL_SHAKE_RATE = 58,
 	SWELL_PING_SECONDS = 0.16,
+	-- Landed, each part opens from the fold it flew in to its pose on its own spring (a beat after the last, at its own
+	-- rate, in decoyPose.PARTS' order and then the body's facing): past it a third and back, so the doll pops open.
+	OPEN_DELAYS = table.freeze({ 0, 0.05, 0.03, 0.045, 0.01, 0.02, 0 }),
+	OPEN_FREQUENCIES = table.freeze({ 2.6, 2.2, 3.1, 2.9, 3.6, 3.4, 2.4 }),
+	OPEN_DAMPING = 0.33,
+	-- By then every spring has settled: the pose is laid once and kept.
+	OPEN_SECONDS = 1.6,
+	-- A blow flops the head, arms and legs (radians a second into each one's swing forward and out) on this spring:
+	-- an inflatable's soft limbs, the legs stiffer, as they stand on the floor.
+	FLOP = table.freeze({ 0, 5, 9, 9, 3, 3 }),
+	FLOP_FREQUENCY = 30,
+	FLOP_DAMPING = 0.2,
+	-- About to burst, the arms and the legs are pushed out this far (radians) as it swells.
+	SWELL_ARMS = math.rad(24),
+	SWELL_LEGS = math.rad(9),
+	-- A spring is stepped no longer than this, so a long frame cannot throw it off.
+	SPRING_STEP = 1 / 30,
 	-- Nothing but the doll is drawn further than this from the camera.
 	RANGE = 220,
 	LAND_PIXELS = NumberRange.new(6, 8),
@@ -100,32 +118,46 @@ local Tune = table.freeze({
 	PIECE_PARTS = 40,
 	-- A doll whose pop never came is taken down this long after it should have gone.
 	LATE_SECONDS = 1.5,
-	-- The block doll's skin: an inflatable's. A copied avatar keeps its own (buildDoll).
+	-- The doll's scraps: its paint's own tones (decoy.py's ramps), as its parts are white under their map. The skin
+	-- twice, as there is most of it.
+	DOLL_COLORS = table.freeze({
+		Color3.fromHex("fcc72e"),
+		Color3.fromHex("ffdc4a"),
+		Color3.fromHex("2b83ee"),
+		Color3.fromHex("52ba38"),
+		Color3.fromHex("f43b90"),
+		Color3.fromHex("f5e3c2"),
+	}),
+	-- While the doll is not in the place, a block one of R6's shape stands in, in an inflatable's skin and colours.
 	MATERIAL = Enum.Material.SmoothPlastic,
 	REFLECTANCE = 0.18,
-	-- An avatar with no body to copy: these, as an R6 shape (the block doll).
 	SKIN = Color3.fromRGB(245, 205, 48),
-	TOP = Color3.fromRGB(255, 110, 185),
-	LEGS = Color3.fromRGB(60, 90, 200),
+	TOP = Color3.fromRGB(43, 131, 238),
+	LEGS = Color3.fromRGB(82, 186, 56),
 })
 
 -- Blast is nil in a place saved before the kit had it: the doll then goes with its pop alone.
 type TKit = { Bricks: { BasePart }, Land: TLayers, Ping: TLayers, Squeak: TLayers, Pop: TLayers, Blast: TLayers? }
 
--- The doll: its parts with where each sits from its feet and how big it is at the avatar's own size, so any size is
--- a write of each part's Size and CFrame (and its mesh's Scale, for a hat's).
+-- The doll: its six parts in decoyPose.PARTS' order and their sizes at the doll's own size, so any size is a write
+-- of each part's Size and CFrame.
 type TDoll = {
 	Model: Model,
 	Parts: { BasePart },
-	Offsets: { CFrame },
 	Sizes: { Vector3 },
-	Meshes: { [number]: SpecialMesh },
-	MeshScales: { [number]: Vector3 },
 	-- Scratch for BulkMoveTo, and the size it was last written at.
 	CFrames: { CFrame },
 	Scale: number,
 	Height: number,
 	Colors: { Color3 },
+	-- How it is posed (decoyPose): each part's place in the torso's rest frame, the torso's rest in the feet's frame,
+	-- and the body's size.
+	Locals: { CFrame },
+	TorsoRest: CFrame,
+	Unit: number,
+	-- Scratch: each part's move, and every part's place from its feet as posed now.
+	Frames: { CFrame },
+	Posed: { CFrame },
 }
 
 type TDecoy = {
@@ -147,12 +179,21 @@ type TDecoy = {
 	LeanVelocityZ: number,
 	SqueakedAt: number,
 	SwayPhase: number,
+	-- Its pose, the rows a dance moves it to this frame and the rows it stands in (decoyPose.TRows), each limb's flop
+	-- (forward and out, radians, and how fast), and whether the pose it holds is the settled one.
+	Pose: decoyPose.TPose,
+	Target: { { number } },
+	Rows: { { number } },
+	Flop: { number },
+	FlopVelocity: { number },
+	IsStill: boolean,
 }
 
 local random = Random.new()
 local pieces = thrownPieces.NewPool("DecoyPieces", Tune.PIECE_PARTS)
 local kit: TKit? = nil
 local hasWarned = false
+local hasWarnedDoll = false
 local decoys: { [number]: TDecoy } = {}
 local folder: Folder? = nil
 
@@ -225,7 +266,7 @@ local function folderOf(): Folder
 	return made
 end
 
--- An R6 shape in the block doll's colours, feet at the origin, for a thrower whose avatar cannot be copied.
+-- An R6 shape in the block doll's colours, feet at the origin, while the doll is not in the place.
 local function blockBody(): Model
 	local model = Instance.new("Model")
 	local function limb(name: string, size: Vector3, at: Vector3, color: Color3)
@@ -248,66 +289,85 @@ local function blockBody(): Model
 	return model
 end
 
--- The doll of `source`, parked out of sight: every part anchored and out of every query. A copied avatar keeps its
--- parts' own Material and Reflectance: the engine paints the face and the clothes onto a body through its Humanoid
--- only while the parts are as the avatar loaded them, and a head repainted shows its face's texture black. It is the
--- avatar alone, its worn pieces stripped.
-local function buildDoll(source: Model?): TDoll
-	local copy = if source then copyCharacter(source) else nil
-	if copy then equipmentPieces.Strip(copy) end
-	local model = copy or blockBody()
+-- A copy of the doll, or the block one (said once) while it is not in the place.
+local function dollModel(): (Model, boolean)
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	local template = if models then models:FindFirstChild("Decoy") else nil
+	if template and template:IsA("Model") then return template:Clone(), true end
+	if not hasWarnedDoll then
+		hasWarnedDoll = true
+		warn("[decoyFx] no ReplicatedStorage.Models.Decoy; a block doll stands in")
+	end
+	return blockBody(), false
+end
+
+-- A doll parked out of sight: every part anchored and out of every query.
+local function buildDoll(): TDoll
+	local model, isDoll = dollModel()
 	model.Name = "Decoy"
 
 	local bounds, extents = model:GetBoundingBox()
-	local root = model:FindFirstChild("HumanoidRootPart")
-	local turn = if root and root:IsA("BasePart") then root.CFrame.Rotation else CFrame.identity
-	local feet = CFrame.new(bounds.Position - Vector3.new(0, extents.Y / 2, 0)) * turn
-	local parts, offsets, sizes, meshes, meshScales, colors = {}, {}, {}, {}, {}, {}
-	for _, child in model:GetDescendants() do
-		if not child:IsA("BasePart") then continue end
-		child.Anchored = true
-		child.CanQuery = false
-		child.CanTouch = false
-		child.CastShadow = false
-		if not copy then
-			child.Material = Tune.MATERIAL
-			child.Reflectance = Tune.REFLECTANCE
-		end
-
-		local index = #parts + 1
-		parts[index] = child
-		offsets[index] = feet:ToObjectSpace(child.CFrame)
-		sizes[index] = child.Size
-		local mesh = child:FindFirstChildOfClass("SpecialMesh")
-		if mesh and mesh.MeshType == Enum.MeshType.FileMesh then
-			meshes[index] = mesh
-			meshScales[index] = mesh.Scale
-		end
-		if child.Transparency < 1 then colors[#colors + 1] = child.Color end
-	end
-
-	if #colors == 0 then colors[1] = Tune.TOP end
-	-- A copied avatar's Humanoid turns its Torso's collision back on as it enters the Workspace, and one left running
-	-- turns its limbs' on too as its state changes (read back in a playtest, 2026-11-28): the anchored doll shoved a
-	-- player standing in it 6 studs. So it runs nothing, and its collision is turned off only once it is parented.
-	local humanoid = model:FindFirstChildOfClass("Humanoid")
-	if humanoid then humanoid.EvaluateStateMachine = false end
-	model.Parent = folderOf()
-	for _, part in parts do
+	local feet = CFrame.new(bounds.Position - Vector3.new(0, extents.Y / 2, 0))
+	local count = #decoyPose.PARTS
+	local parts, sizes, offsets, colors =
+		table.create(count), table.create(count), table.create(count), table.create(count)
+	for index, name in decoyPose.PARTS do
+		local part = model:FindFirstChild(name) :: BasePart
+		part.Anchored = true
 		part.CanCollide = false
+		part.CanQuery = false
+		part.CanTouch = false
+		part.CastShadow = false
+		if not isDoll then
+			part.Material = Tune.MATERIAL
+			part.Reflectance = Tune.REFLECTANCE
+		end
+		parts[index] = part
+		sizes[index] = part.Size
+		offsets[index] = feet:ToObjectSpace(part.CFrame)
+		colors[index] = part.Color
 	end
+
+	local torsoRest = offsets[1]
+	local locals = table.create(count)
+	for index, offset in offsets do
+		locals[index] = torsoRest:ToObjectSpace(offset)
+	end
+	model.Parent = folderOf()
 	return {
 		Model = model,
 		Parts = parts,
-		Offsets = offsets,
 		Sizes = sizes,
-		Meshes = meshes,
-		MeshScales = meshScales,
-		CFrames = table.create(#parts),
+		CFrames = table.create(count),
 		Scale = 0,
 		Height = extents.Y,
-		Colors = colors,
+		Colors = if isDoll then Tune.DOLL_COLORS else colors,
+		Locals = locals,
+		TorsoRest = torsoRest,
+		Unit = sizes[1].Y / 2,
+		Frames = table.create(count),
+		Posed = offsets,
 	}
+end
+
+-- Lays `doll` out in `rows` (decoyPose.TRows) into its Posed, its lowest corner on its feet's floor.
+local function pose(doll: TDoll, rows: decoyPose.TRows)
+	local frames, posed, locals, sizes, rest = doll.Frames, doll.Posed, doll.Locals, doll.Sizes, doll.TorsoRest
+	decoyPose.Frames(rows, doll.Unit, frames)
+	local lowest = math.huge
+	for index, frame in frames do
+		local at, half = rest * frame * locals[index], sizes[index] / 2
+		posed[index] = at
+		local reach = math.abs(at.XVector.Y) * half.X
+			+ math.abs(at.YVector.Y) * half.Y
+			+ math.abs(at.ZVector.Y) * half.Z
+		lowest = math.min(lowest, at.Y - reach)
+	end
+
+	local lift = Vector3.new(0, rows[#rows][2] * doll.Unit - lowest, 0)
+	for index, at in posed do
+		posed[index] = at + lift
+	end
 end
 
 -- Stands the doll with its feet at `feet`, `scale` times the avatar. A change of size rewrites every part's Size; the
@@ -316,38 +376,35 @@ local function place(doll: TDoll, feet: CFrame, scale: number)
 	local parts, cframes = doll.Parts, doll.CFrames
 	local isResized = scale ~= doll.Scale
 	doll.Scale = scale
-	for index, offset in doll.Offsets do
+	for index, offset in doll.Posed do
 		cframes[index] = feet * (offset.Rotation + offset.Position * scale)
-		if not isResized then continue end
-		parts[index].Size = doll.Sizes[index] * scale
-		local mesh = doll.Meshes[index]
-		if mesh then mesh.Scale = doll.MeshScales[index] * scale end
+		if isResized then parts[index].Size = doll.Sizes[index] * scale end
 	end
 
 	Workspace:BulkMoveTo(parts, cframes, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
--- Throws a decoy: `key` names it, `source` is the thrower's character to copy (nil for the block doll), and it goes
--- from `from` to the floor at `to` in `flightSeconds`, then stands for `lifeSeconds`.
 -- What a popped doll's scraps fall onto; nil is Workspace.Arena. The lobby's range names its own hall.
 function decoyFx.SetFloorParams(params: RaycastParams?)
 	pieces.FloorParams = params
 end
 
-function decoyFx.Throw(
-	key: number,
-	source: Model?,
-	from: Vector3,
-	to: Vector3,
-	flightSeconds: number,
-	lifeSeconds: number
-)
+-- Throws a decoy: `key` names it (and picks its pose), and it goes from `from` to the floor at `to` in
+-- `flightSeconds`, then stands for `lifeSeconds`.
+function decoyFx.Throw(key: number, from: Vector3, to: Vector3, flightSeconds: number, lifeSeconds: number)
 	if decoys[key] then decoyFx.Pop(key) end
 
 	local now = TimeCore.GameClock
 	local back = Vector3.new(from.X - to.X, 0, from.Z - to.Z)
+	local doll = buildDoll()
+	pose(doll, decoyPose.TUCK)
+	local rows, target = table.create(#decoyPose.TUCK), table.create(#decoyPose.TUCK)
+	for index, row in decoyPose.TUCK do
+		rows[index] = table.clone(row)
+		target[index] = table.clone(row)
+	end
 	decoys[key] = {
-		Doll = buildDoll(source),
+		Doll = doll,
 		From = from,
 		To = to,
 		At = from,
@@ -364,6 +421,12 @@ function decoyFx.Throw(
 		LeanVelocityZ = 0,
 		SqueakedAt = -math.huge,
 		SwayPhase = random:NextNumber(0, math.pi * 2),
+		Pose = decoyPose.Of(key),
+		Target = target,
+		Rows = rows,
+		Flop = table.create(#decoyPose.PARTS * 2, 0),
+		FlopVelocity = table.create(#decoyPose.PARTS * 2, 0),
+		IsStill = false,
 	}
 end
 
@@ -376,6 +439,12 @@ function decoyFx.Squeak(key: number)
 	decoy.LeanVelocityX += math.cos(turn) * Tune.KNOCK
 	decoy.LeanVelocityZ += math.sin(turn) * Tune.KNOCK
 	decoy.SqueakedAt = TimeCore.GameClock
+	for part, kick in Tune.FLOP do
+		local way = random:NextNumber(0, math.pi * 2)
+		decoy.FlopVelocity[part * 2 - 1] += math.cos(way) * kick
+		decoy.FlopVelocity[part * 2] += math.sin(way) * kick
+	end
+	decoy.IsStill = false
 
 	local chest = decoy.To + Vector3.new(0, decoy.Doll.Height * Tune.SCALE * 0.6, 0)
 	SoundsCore.PlayWorldNamed(Tune.SOUND_GROUP, "DecoySqueak", chest)
@@ -479,16 +548,88 @@ local function land(decoy: TDecoy)
 	emit(layers, "Puffs", roll(Tune.LAND_PUFFS))
 end
 
--- A standing doll this frame: blown up (past full size and back as it lands), swaying, leaning from its last blows
--- on a spring, squeezed by a squeak, and calling; in the last of its time swelling, shaking and calling faster. The
--- pop is the server's word, so one whose word is late stays swollen.
-local function stand(decoy: TDecoy, now: number, dt: number)
+-- How far a part has opened from its fold `seconds` after it began, on a spring of `hertz`: 0 to 1, past 1 a third
+-- and back.
+local function opening(seconds: number, hertz: number): number
+	if seconds <= 0 then return 0 end
+	local omega = 2 * math.pi * hertz
+	local zeta = Tune.OPEN_DAMPING
+	local damped = omega * math.sqrt(1 - zeta * zeta)
+	local fade = math.exp(-zeta * omega * seconds)
+	return 1 - fade * (math.cos(damped * seconds) + zeta * omega / damped * math.sin(damped * seconds))
+end
+
+-- The rows `decoy` stands in `opened` seconds after landing: each part between its fold and its pose (a dance's moved
+-- for this moment), its limbs' flops on top, the arms and legs pushed out by the `swell`.
+local function mix(decoy: TDecoy, opened: number, swell: number)
+	local tuck, target, rows, flop = decoyPose.TUCK, decoy.Pose.Rows, decoy.Rows, decoy.Flop
+	local move = decoy.Pose.Move
+	if move then
+		for part, row in target do
+			table.move(row, 1, #row, 1, decoy.Target[part])
+		end
+		target = decoy.Target
+		move(target, opened, decoy.EndsAt - decoy.LandsAt)
+	end
+
+	for part, row in rows do
+		local share = opening(opened - Tune.OPEN_DELAYS[part], Tune.OPEN_FREQUENCIES[part])
+		local from, to = tuck[part], target[part]
+		for channel, value in from do
+			row[channel] = value + (to[channel] - value) * share
+		end
+	end
+
+	for part = 2, #decoyPose.PARTS do
+		rows[part][4] += flop[part * 2 - 1]
+		rows[part][6] += flop[part * 2]
+	end
+	local spread = swell * swell
+	rows[3][6] += Tune.SWELL_ARMS * spread
+	rows[4][6] -= Tune.SWELL_ARMS * spread
+	rows[5][6] += Tune.SWELL_LEGS * spread
+	rows[6][6] -= Tune.SWELL_LEGS * spread
+end
+
+-- One step of `decoy`'s springs: the lean its blows gave it and each limb's flop. Whether a limb still flops.
+local function stepSprings(decoy: TDecoy, dt: number): boolean
 	local frequency = Tune.KNOCK_FREQUENCY
 	local damping = 2 * Tune.KNOCK_DAMPING * frequency
 	decoy.LeanVelocityX += (-frequency * frequency * decoy.LeanX - damping * decoy.LeanVelocityX) * dt
 	decoy.LeanVelocityZ += (-frequency * frequency * decoy.LeanZ - damping * decoy.LeanVelocityZ) * dt
 	decoy.LeanX += decoy.LeanVelocityX * dt
 	decoy.LeanZ += decoy.LeanVelocityZ * dt
+
+	local flopFrequency = Tune.FLOP_FREQUENCY
+	local flopDamping = 2 * Tune.FLOP_DAMPING * flopFrequency
+	local flop, velocity = decoy.Flop, decoy.FlopVelocity
+	local isFlopping = false
+	for index, value in flop do
+		local speed = velocity[index] + (-flopFrequency * flopFrequency * value - flopDamping * velocity[index]) * dt
+		value += speed * dt
+		if math.abs(value) < 1e-3 and math.abs(speed) < 1e-2 then
+			value, speed = 0, 0
+		else
+			isFlopping = true
+		end
+		flop[index], velocity[index] = value, speed
+	end
+	return isFlopping
+end
+
+-- A standing doll this frame: blown up (past full size and back as it lands) and sprung open into its pose, swaying,
+-- leaning from its last blows on a spring with its limbs flopping, squeezed by a squeak, and calling; in the last of
+-- its time swelling, its limbs spreading, shaking and calling faster. The pop is the server's word, so one whose word
+-- is late stays swollen.
+local function stand(decoy: TDecoy, now: number, dt: number)
+	-- In steps no longer than SPRING_STEP: a long frame steps a stiff spring past where it can come back from.
+	local isFlopping = false
+	local left = dt
+	while left > 0 do
+		local step = math.min(left, Tune.SPRING_STEP)
+		isFlopping = stepSprings(decoy, step)
+		left -= step
+	end
 
 	local t = math.clamp((now - decoy.LandsAt) / Tune.INFLATE_SECONDS, 0, 1)
 	local u = t - 1
@@ -507,6 +648,14 @@ local function stand(decoy: TDecoy, now: number, dt: number)
 			0,
 			decoy.LeanZ + Tune.SWAY * math.sin(phase * Tune.SWAY_RATE_SIDE) + shake
 		)
+	-- Once its springs have settled a held pose is laid once and kept, until a blow or the swell moves it again.
+	local opened = now - decoy.LandsAt
+	local isStill = opened >= Tune.OPEN_SECONDS and swell == 0 and not isFlopping and not decoy.Pose.Move
+	if not isStill or not decoy.IsStill then
+		mix(decoy, opened, swell)
+		pose(decoy.Doll, decoy.Rows)
+	end
+	decoy.IsStill = isStill
 	-- Sizes are written in steps of a hundredth: a doll at rest rewrites none.
 	place(decoy.Doll, feet, math.round(scale * 100) / 100)
 

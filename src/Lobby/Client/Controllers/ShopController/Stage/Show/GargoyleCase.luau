@@ -153,7 +153,7 @@ return {
 			Bow = V(0, 0, -1.5),
 			TurnFrom = 0.4,
 		},
-		{ Move = "Reign", At = 19.8, Face = GLASS_WAY, Snap = 1.6 },
+		{ Move = "Reign", At = 19.8, Face = GLASS_WAY, Snap = 1.6, Lift = 1 },
 	},
 	-- From the glass, the stage's width in view: the theatre moves no camera, but the Director's lens needs keys.
 	Lens = {

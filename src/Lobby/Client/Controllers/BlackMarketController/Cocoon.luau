@@ -11,6 +11,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
+local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
@@ -55,12 +56,10 @@ local Tune = table.freeze({
 	DROP_SWING = 0.32,
 	LANDS_AT = 0.8,
 
-	-- Picked: pulled out toward the door by OUT studs on a spring that carries a little past. A spring between two
-	-- places and never a shove: shoves add up, and hovered on and off a cocoon swung right into her (the user,
-	-- 2026-12-15). Standing among them it comes out less, down to OUT_LEAST: never past CLEAR studs from the camera.
-	OUT = 5.5,
-	OUT_LEAST = 1,
-	CLEAR = 9,
+	-- Picked: pulled out toward the shop's eye by OUT studs (her Offer takes its line there: held_clips.py's OUT) on a
+	-- spring that carries a little past. A spring between two places and never a shove: shoves add up, and hovered on
+	-- and off a cocoon swung right into her (the user, 2026-12-15).
+	OUT = 3.2,
 	OUT_PULL = 95,
 	OUT_DRAG = 9.5,
 	-- The share of the line's slant its body takes then: lying back with the line it would hide its weapon.
@@ -88,10 +87,12 @@ local Tune = table.freeze({
 	OTHERS_SHADE = 0.62,
 	LOOK_STEPS = 24,
 
-	-- The weapon: no longer than this, tipped up this far, turning this fast (radians a second). Picked it grows, and
-	-- turns its side to the camera at FACE a second with a slow wobble.
+	-- The weapon: no longer than this, tipped up this far (one posed for its picture, as a book or a flask is: as far as
+	-- on its card), turning this fast (radians a second). Picked it grows, and turns the face its icon shows to the
+	-- camera at FACE a second with a slow wobble.
 	GUN_LENGTH = 4.3,
 	GUN_TILT = math.rad(52),
+	POSED_TILT = math.rad(-GunPicture.CARD_TILT),
 	GUN_TURN = 0.7,
 	GUN_GROWN = 1.28,
 	GUN_STEPS = 40,
@@ -104,21 +105,50 @@ local Tune = table.freeze({
 	PANE_TINT = 0.16,
 	PANE_THICK = 0.06,
 
-	-- Where a sale hauls it to: this far in front of her, this high over her dais; and how far out of the cut silk its
-	-- weapon rises, over how long.
-	HAUL_TO = CFrame.new(0, 7.2, -10.5) * CFrame.Angles(0, math.pi, 0),
-	RISE = 1.8,
-	RISE_SECONDS = 0.5,
-	FLIGHT_ARC = 2.5,
+	-- How much of its sway is left while she holds it out by its line.
+	HELD_SWAY = 0.2,
+	-- A sale hauls it up beside her face, in an arc over the ones beside it, on the side it came from (cocoons 4 to 6:
+	-- the others mirror it); and how far out of the cut silk its weapon rises, over how long, and the height of its
+	-- fall's arc into the hands. All held_clips.py's (SALE_AT, sale_cocoon, weapon_frames).
+	SALE_AT = Vector3.new(-3.8, 11.2, 15.6),
+	SALE_ARC = Vector3.new(0, 0.8, 1),
+	RISE = 1.1,
+	RISE_SECONDS = 0.35,
+	FALL_ARC = 2.64,
+	-- Cut out it turns this fast, and is put away (shrunk to nothing) over this long.
+	CUT_TURN = 5,
+	AWAY_SECONDS = 0.2,
+	-- Hauled to her, its light builds toward the cut (to this share of a flash, pulsing this much this fast) and its
+	-- pixels leak out of it, more as the cut comes (at most LEAK a throw, LEAK_GAP apart); cut, they burst out of it,
+	-- CUT_BURST of them by its grade.
+	BUILD_FLASH = 0.55,
+	BUILD_PULSE = 0.15,
+	BUILD_RATE = 17,
+	LEAK = 3,
+	LEAK_GAP = 0.08,
+	CUT_BURST = 30,
 })
+
+-- How hard the sale of a weapon of each rarity lands: its cocoon's bursts and the shot's knocks (Lens).
+local GRADES = table.freeze({
+	Common = 0.6,
+	Uncommon = 0.7,
+	Rare = 0.85,
+	Epic = 1,
+	Legendary = 1.3,
+	Mythic = 1.6,
+} :: { [string]: number })
 
 export type TCocoon = {
 	Index: number,
 	Rest: CFrame,
-	-- Where its line is tied to the roof, how long the line is, and the way out from the Queen along the floor.
+	-- Where its line is tied to the roof, how long the line is, the way out from the Queen along the floor, the way to
+	-- the shop's eye along it, and where a sale hauls it.
 	Tie: Vector3,
 	Length: number,
 	Outward: Vector3,
+	ToEye: Vector3,
+	SaleAt: Vector3,
 
 	Model: Model,
 	-- What a frame places (unseen: its light and sparks are on it), and what is welded to it.
@@ -139,11 +169,17 @@ export type TCocoon = {
 	GunYaw: number,
 	GunBase: number,
 	GunScale: number,
+	-- How the weapon is held from its Handle: tipped up and turned to show its icon's face (poseOf), and the middle of
+	-- what is seen of it in the Handle's space at its base scale.
+	GunTurn: CFrame,
+	GunMiddle: Vector3,
 
 	Color: Color3,
 	IsOwned: boolean,
 	IsGone: boolean,
 	IsPicked: boolean,
+	-- She has its line and holds it out with nobody's hand on it (a sale to somebody else).
+	IsReached: boolean,
 	-- 0 to 1: how far it has its picked look, the look of one passed over, and its flash left.
 	Glow: number,
 	Dim: number,
@@ -171,10 +207,11 @@ export type TCocoon = {
 	LandsAt: number?,
 	-- What it will hold once it has been reeled up out of sight (a restock), and when.
 	Next: { At: number, Gun: TData.TGun?, IsOwned: boolean }?,
-	-- A sale: when it is hauled to her and cut open, and where its weapon then flies.
+	-- A sale: when it is hauled to her and cut open, and the hands its weapon then falls into (the weapon's own frame,
+	-- nil with nobody to catch it).
 	HaulAt: number?,
 	CutAt: number?,
-	FlyTo: (() -> Vector3)?,
+	Hands: (() -> CFrame?)?,
 }
 
 -- ============================== Building ==============================
@@ -272,12 +309,16 @@ function Cocoon.New(folder: Folder, index: number): TCocoon
 
 	local tie = Vector3.new(rest.Position.X, LairCore.TIES[index], rest.Position.Z)
 	local fromHer = rest.Position - LairCore.QUEEN.Position
+	local toEye = LairCore.EYE - rest.Position
+	local side = if index > #LairCore.COCOONS / 2 then 1 else -1
 	return {
 		Index = index,
 		Rest = rest,
 		Tie = tie,
 		Length = tie.Y - rest.Position.Y - TOP,
 		Outward = Vector3.new(fromHer.X, 0, fromHer.Z).Unit,
+		ToEye = Vector3.new(toEye.X, 0, toEye.Z).Unit,
+		SaleAt = LairCore.At(Tune.SALE_AT.X * side, Tune.SALE_AT.Y, Tune.SALE_AT.Z),
 
 		Model = model,
 		Shell = shell,
@@ -293,11 +334,14 @@ function Cocoon.New(folder: Folder, index: number): TCocoon
 		GunYaw = index * 1.7,
 		GunBase = 1,
 		GunScale = 1,
+		GunTurn = CFrame.identity,
+		GunMiddle = Vector3.zero,
 
 		Color = WHITE,
 		IsOwned = false,
 		IsGone = false,
 		IsPicked = false,
+		IsReached = false,
 		Glow = 0,
 		Dim = 0,
 		Flash = 0,
@@ -334,14 +378,43 @@ local function showNet(cocoon: TCocoon, isShown: boolean)
 	cocoon.Body.Transparency = if isShown then Tune.SHELL_FADE else 1
 end
 
+-- How the weapon is held from its Handle: turned to show what its icon shows (GunPicture.OfGun's frame, which its render
+-- was drawn from: a book's Handle is its hinge with its cover on -Z, so turned by the Handle it showed its back) and
+-- tipped up, and the middle of its visible parts in the Handle's space.
+local function poseOf(model: Model, handle: BasePart, gun: TData.TGun): (CFrame, Vector3)
+	local picture = GunPicture.OfGun(gun)
+	local at = handle.CFrame
+	local face = if picture
+		then CFrame.fromMatrix(Vector3.zero, at:VectorToObjectSpace(picture.Barrel), at:VectorToObjectSpace(picture.Up))
+		else CFrame.identity
+
+	-- Its visible parts' reach along each of the face's axes (some guns carry unseen effect parts far bigger than them).
+	local toFace = face:Inverse() * at:Inverse()
+	local low, high = Vector3.one * math.huge, -Vector3.one * math.huge
+	for _, part in model:GetDescendants() do
+		if not part:IsA("BasePart") or part.Transparency >= 1 then continue end
+		local frame, size = toFace * part.CFrame, part.Size
+		local half = ((frame.XVector * size.X):Abs() + (frame.YVector * size.Y):Abs() + (frame.ZVector * size.Z):Abs())
+			/ 2
+		low = low:Min(frame.Position - half)
+		high = high:Max(frame.Position + half)
+	end
+	local middle = if low.X <= high.X then face * ((low + high) / 2) else Vector3.zero
+
+	local tilt = if gun.PictureView then Tune.POSED_TILT else Tune.GUN_TILT
+	return CFrame.Angles(0, 0, tilt) * face:Inverse(), middle
+end
+
 -- Puts `gun` in it (nil: none), as owned or for sale, or leaves it cut down.
 function Cocoon.Fill(cocoon: TCocoon, gun: TData.TGun?, isOwned: boolean, isGone: boolean)
 	if cocoon.Gun then cocoon.Gun:Destroy() end
 	cocoon.Gun, cocoon.GunHandle, cocoon.GunData = nil, nil, gun
-	cocoon.HaulAt, cocoon.CutAt, cocoon.FlyTo = nil, nil, nil
+	cocoon.HaulAt, cocoon.CutAt, cocoon.Hands = nil, nil, nil
 	cocoon.IsOwned = isOwned
 	cocoon.IsGone = isGone or gun == nil
 	showNet(cocoon, not cocoon.IsGone)
+	-- An empty one (a stock of fewer than six) is no cocoon at all: not even its line.
+	cocoon.Line.Transparency = if gun then 0 else 1
 
 	local rarity = if gun then (Theme.Rarities :: any)[gun.Rarity] else nil
 	local color = if rarity then rarity.Accent else WHITE
@@ -365,6 +438,7 @@ function Cocoon.Fill(cocoon: TCocoon, gun: TData.TGun?, isOwned: boolean, isGone
 	model.Parent = cocoon.Model
 	cocoon.Gun, cocoon.GunHandle = model, handle
 	cocoon.GunBase, cocoon.GunScale = model:GetScale(), 1
+	cocoon.GunTurn, cocoon.GunMiddle = poseOf(model, handle, gun)
 end
 
 -- A shove (radians a second), held to what a cocoon may swing.
@@ -387,18 +461,31 @@ function Cocoon.Swap(cocoon: TCocoon, gun: TData.TGun?, isOwned: boolean, upAt: 
 	cocoon.Next = { At = downAt, Gun = gun, IsOwned = isOwned }
 end
 
--- A sale from `now`: hauled to her, and cut open at Timing.CUT_AT (Cocoon.Cut), its weapon then flying to `flyTo`.
-function Cocoon.Haul(cocoon: TCocoon, now: number, flyTo: () -> Vector3)
+-- A sale from `now`: hauled to her, and cut open at Timing.CUT_AT (Cocoon.Cut), its weapon then falling into `hands`.
+function Cocoon.Haul(cocoon: TCocoon, now: number, hands: () -> CFrame?)
 	cocoon.HaulAt = now
 	cocoon.CutAt = now + Timing.CUT_AT
-	cocoon.FlyTo = flyTo
+	cocoon.Hands = hands
 end
 
--- Cut open: the net is gone, and the weapon is left in its light.
+-- How hard its sale lands (GRADES), by the weapon it holds.
+function Cocoon.Grade(cocoon: TCocoon): number
+	local gun = cocoon.GunData
+	return if gun then GRADES[gun.Rarity] or 1 else 1
+end
+
+-- Its pixels thrown out of it, `share` of a cut's burst.
+function Cocoon.Burst(cocoon: TCocoon, share: number)
+	local count = math.round(Tune.CUT_BURST * Cocoon.Grade(cocoon) * share)
+	fxBudget.Emit(cocoon.Sparks, count, cocoon.Shell.Position)
+end
+
+-- Cut open: the net is gone in a burst of its pixels, and the weapon is left in its light.
 function Cocoon.Cut(cocoon: TCocoon)
 	showNet(cocoon, false)
 	cocoon.IsGone = true
 	cocoon.Flash = 1
+	Cocoon.Burst(cocoon, 1)
 end
 
 -- ============================== A frame of one ==============================
@@ -411,7 +498,12 @@ end
 -- Up its line and down again, taking what it holds next while it is out of sight.
 local function stepReel(cocoon: TCocoon, now: number)
 	local next = cocoon.Next
-	if next and now >= next.At then
+	if next and now >= next.At and not next.Gun then
+		-- Nothing to hang here this time: it stays up in the dark, unheard.
+		cocoon.Next = nil
+		Cocoon.Fill(cocoon, nil, false, false)
+		cocoon.Reel, cocoon.ReelFrom, cocoon.ReelTo = 1, 1, 1
+	elseif next and now >= next.At then
 		cocoon.Next = nil
 		Cocoon.Fill(cocoon, next.Gun, next.IsOwned, false)
 		cocoon.Flash = 1
@@ -433,47 +525,55 @@ local function stepReel(cocoon: TCocoon, now: number)
 	end
 end
 
+-- How far in a sale's cocoon is, 0 to 1, `share` through the haul: her blade is on its line all the way, so this is
+-- her clips' own `hauled` (market_clips.py), number for number.
+local function hauled(share: number): number
+	return ease(share) - 0.6 * math.sin(2 * math.pi * share) * share * (1 - share)
+end
+
 -- Where it hangs: its middle, its window toward the door, or toward `eye` as it is pulled out.
 local function hang(cocoon: TCocoon, eye: Vector3, dt: number, now: number): CFrame
 	cocoon.SwingSpeed -= (cocoon.Swing * Tune.SWING_PULL + cocoon.SwingSpeed * Tune.SWING_DRAG) * dt
 	cocoon.Swing += cocoon.SwingSpeed * dt
-	local isOut = cocoon.IsPicked and not cocoon.IsGone and not cocoon.HaulAt
-	local outTo = if isOut then 1 else 0
+	-- Hauled, it stays as far out as it was: her clip takes it from there.
+	local isHeld = (cocoon.IsPicked or cocoon.IsReached) and not cocoon.IsGone
+	local outTo = if isHeld or cocoon.HaulAt then 1 else 0
 	cocoon.OutSpeed += ((outTo - cocoon.Out) * Tune.OUT_PULL - cocoon.OutSpeed * Tune.OUT_DRAG) * dt
 	cocoon.Out += cocoon.OutSpeed * dt
 
-	local swingX = cocoon.Swing.X + math.sin(now * Tune.SWAY_RATE + cocoon.Phase) * Tune.SWAY
-	local swingY = cocoon.Swing.Y + math.sin(now * Tune.SWAY_RATE * 0.77 + cocoon.Phase * 1.9) * Tune.SWAY
+	local sway = Tune.SWAY * (1 - (1 - Tune.HELD_SWAY) * math.clamp(cocoon.Out, 0, 1))
+	local swingX = cocoon.Swing.X + math.sin(now * Tune.SWAY_RATE + cocoon.Phase) * sway
+	local swingY = cocoon.Swing.Y + math.sin(now * Tune.SWAY_RATE * 0.77 + cocoon.Phase * 1.9) * sway
 	local hung = cocoon.Length * (1 - cocoon.Reel) + TOP
 	local out = cocoon.Out * (1 - cocoon.Reel)
-	local reach = math.clamp((eye - cocoon.Rest.Position).Magnitude - Tune.CLEAR, Tune.OUT_LEAST, Tune.OUT)
 
 	-- How far off its place it hangs along the floor, in studs, never much nearer to her than its place is.
-	local off = Vector3.new(swingX, 0, -swingY) * hung + LairCore.QUEEN.LookVector * (reach * out)
+	local off = Vector3.new(swingX, 0, -swingY) * hung + cocoon.ToEye * (Tune.OUT * out)
 	local toward = -off:Dot(cocoon.Outward)
 	if toward > Tune.TOWARD then
 		off += cocoon.Outward * (toward - Tune.TOWARD)
 	end
 	local middle = cocoon.Tie + CFrame.Angles(-off.Z / hung, 0, off.X / hung) * Vector3.new(0, -hung, 0)
 
-	local share = math.clamp(out, 0, 1)
-	local tilt = (1 - (1 - Tune.OUT_TILT) * share) / hung
+	local pulled = math.clamp(out, 0, 1)
+	local tilt = (1 - (1 - Tune.OUT_TILT) * pulled) / hung
 	local toEye = (eye - middle) * Vector3.new(1, 0, 1)
-	local facing = cocoon.Rest.LookVector:Lerp(toEye.Unit, share)
+	local facing = cocoon.Rest.LookVector:Lerp(toEye.Unit, pulled)
 	-- The eye right over it, or dead behind it halfway out, gives no way to face.
 	local turned = if facing.Magnitude > 0.05 then CFrame.lookAlong(Vector3.zero, facing) else cocoon.Rest.Rotation
 	local frame = CFrame.new(middle) * CFrame.Angles(-off.Z * tilt, 0, off.X * tilt) * turned
 
 	local haulAt = cocoon.HaulAt
 	if not haulAt then return frame end
-	-- A sale: hauled to in front of her blades, a little more with each pull of her two.
-	local pulled = math.clamp((now - haulAt) / Timing.HAUL, 0, 1)
-	local hauled = ease(pulled) + 0.035 * math.sin(pulled * math.pi * 4) * (1 - pulled)
-	return frame:Lerp(LairCore.QUEEN * Tune.HAUL_TO, hauled)
+	local share = hauled(math.clamp((now - haulAt) / Timing.HAUL, 0, 1))
+	local arc = LairCore.QUEEN:VectorToWorldSpace(Tune.SALE_ARC * Vector3.new(1, 1, -1))
+	local at = frame.Position:Lerp(cocoon.SaleAt, share) + arc * math.sin(math.pi * math.clamp(share, 0, 1))
+	return frame.Rotation:Lerp(CFrame.lookAlong(Vector3.zero, facing.Unit), share) + at
 end
 
 -- Its line from the roof to its knot (or a stub, cut down), and the light that runs down it as it is picked.
 local function drawLine(cocoon: TCocoon, frame: CFrame, now: number)
+	if not cocoon.GunData then return end
 	local tie = cocoon.Tie
 	local foot = if cocoon.IsGone then tie - Vector3.new(0, Tune.STUB, 0) else frame * Vector3.new(0, TOP, 0)
 	local length = (foot - tie).Magnitude
@@ -500,6 +600,21 @@ local function drawLine(cocoon: TCocoon, frame: CFrame, now: number)
 	fxBudget.Emit(cocoon.Sparks, Tune.BURST, frame.Position)
 end
 
+-- How far a sale's build toward its cut is, 0 (still being hauled, or no sale) to 1 (the cut).
+local function buildOf(cocoon: TCocoon, now: number): number
+	local haulAt, cutAt = cocoon.HaulAt, cocoon.CutAt
+	if not haulAt or not cutAt or now >= cutAt or cocoon.IsGone then return 0 end
+	local share = (now - haulAt - Timing.HAUL * 0.6) / (cutAt - haulAt - Timing.HAUL * 0.6)
+	return math.clamp(share, 0, 1) ^ 2
+end
+
+-- Its pixels leaking out of it as a sale's cut comes (`build`: buildOf), a few a throw.
+local function leak(cocoon: TCocoon, build: number, now: number)
+	if build <= 0 or now - cocoon.BurstAt < Tune.LEAK_GAP then return end
+	cocoon.BurstAt = now
+	fxBudget.Emit(cocoon.Sparks, math.ceil(Tune.LEAK * build), cocoon.Shell.Position)
+end
+
 -- Its silk at how far it is picked or passed over, painted only as that moves a step.
 local function paint(cocoon: TCocoon)
 	local steps = Tune.LOOK_STEPS
@@ -520,11 +635,15 @@ local function paint(cocoon: TCocoon)
 end
 
 -- Its light: its rarity's, full while picked (one owned too: it answers the hand as any other), flaring as it is
--- picked, lands or is cut, out when owned and at rest.
-local function light(cocoon: TCocoon, isPassed: boolean, dt: number)
+-- picked, lands or is cut and building toward a sale's cut (`build`: buildOf), out when owned and at rest.
+local function light(cocoon: TCocoon, isPassed: boolean, build: number, dt: number, now: number)
 	cocoon.Glow += ((if cocoon.IsPicked then 1 else 0) - cocoon.Glow) * math.min(dt * Tune.GLOW_RATE, 1)
 	cocoon.Dim += ((if isPassed and not cocoon.HaulAt then 1 else 0) - cocoon.Dim) * math.min(dt * Tune.DIM_RATE, 1)
 	cocoon.Flash = math.max(cocoon.Flash - dt * Tune.FLASH_FADE, 0)
+	if build > 0 then
+		local pulse = 1 - Tune.BUILD_PULSE + Tune.BUILD_PULSE * math.sin(now * Tune.BUILD_RATE)
+		cocoon.Flash = math.max(cocoon.Flash, Tune.BUILD_FLASH * build * pulse)
+	end
 	paint(cocoon)
 
 	local brightness = 0
@@ -546,23 +665,34 @@ local function drawPane(cocoon: TCocoon, frame: CFrame, eye: Vector3)
 	cocoon.Pane:PivotTo(CFrame.lookAlong(frame.Position - sight * Tune.PANE_BEHIND, sight, frame.UpVector))
 end
 
--- The weapon cut out of its silk: risen into its light, then flown to its buyer and gone.
-local function flyGun(cocoon: TCocoon, handle: BasePart, held: CFrame, since: number)
+-- The weapon cut out of its silk: risen into its light, down into the hands, held up in them, and put away.
+local function flyGun(cocoon: TCocoon, model: Model, handle: BasePart, held: CFrame, since: number)
 	local rise = Tune.RISE * (1 - (1 - math.min(since / Tune.RISE_SECONDS, 1)) ^ 3)
-	local risen = held * CFrame.Angles(0, since * 5, 0) + Vector3.new(0, rise, 0)
-	local flown = (since - Timing.SHOW) / Timing.FLY
-	local flyTo = cocoon.FlyTo
-	if flown < 0 or not flyTo then
+	local risen = held * CFrame.Angles(0, since * Tune.CUT_TURN, 0) + Vector3.new(0, rise, 0)
+	local hands = if cocoon.Hands then cocoon.Hands() else nil
+	local fallen = (since - (Timing.FALL_AT - Timing.CUT_AT)) / (Timing.CATCH - Timing.FALL_AT)
+	if fallen <= 0 then
 		handle.CFrame = risen
 		return
 	end
-	if flown < 1 then
-		local t = flown * flown
-		local arc = Vector3.new(0, math.sin(t * math.pi) * Tune.FLIGHT_ARC, 0)
-		handle.CFrame = risen.Rotation + risen.Position:Lerp(flyTo(), t) + arc
+
+	-- Across evenly, down faster and faster, over a little arc as it leaves.
+	local to = if hands then hands else risen
+	if fallen < 1 then
+		local way = to.Position - risen.Position
+		local arc = Tune.FALL_ARC * fallen * (1 - fallen)
+		local at = risen.Position + Vector3.new(way.X * fallen, way.Y * fallen * fallen + arc, way.Z * fallen)
+		handle.CFrame = risen.Rotation:Lerp(to.Rotation, fallen ^ 3) + at
 		return
 	end
+	handle.CFrame = to
 
+	local put = (since - (Timing.AWAY_AT - Timing.CUT_AT)) / Tune.AWAY_SECONDS
+	if put < 0 and hands then return end
+	if put < 1 and hands then
+		model:ScaleTo(cocoon.GunBase * math.max(1 - put * put, 0.05))
+		return
+	end
 	if cocoon.Gun then cocoon.Gun:Destroy() end
 	cocoon.Gun, cocoon.GunHandle = nil, nil
 	cocoon.CutAt, cocoon.HaulAt = nil, nil
@@ -582,18 +712,22 @@ local function stepGun(cocoon: TCocoon, frame: CFrame, eye: Vector3, dt: number,
 	end
 	cocoon.GunYaw += Tune.GUN_TURN * dt * (1 - share)
 
-	-- Scaled in steps: each one lays out the whole model again.
-	local grown = 1 + (Tune.GUN_GROWN - 1) * math.clamp(cocoon.Out, 0, 1.25)
+	-- Scaled in steps: each one lays out the whole model again. Cut out, it comes back to its own size for the hands.
+	local cutAt = cocoon.CutAt
+	local isCut = cutAt ~= nil and now >= cutAt
+	local grown = 1 + (Tune.GUN_GROWN - 1) * (if isCut then 0 else math.clamp(cocoon.Out, 0, 1.25))
 	local scale = math.round(grown * Tune.GUN_STEPS) / Tune.GUN_STEPS
 	if scale ~= cocoon.GunScale then
 		cocoon.GunScale = scale
 		model:ScaleTo(cocoon.GunBase * scale)
 	end
 
-	local held = CFrame.new(frame.Position) * CFrame.Angles(0, cocoon.GunYaw, 0) * CFrame.Angles(0, 0, Tune.GUN_TILT)
-	local cutAt = cocoon.CutAt
-	if cutAt and now >= cutAt then
-		flyGun(cocoon, handle, held, now - cutAt)
+	local held = CFrame.new(frame.Position)
+		* CFrame.Angles(0, cocoon.GunYaw, 0)
+		* cocoon.GunTurn
+		* CFrame.new(-cocoon.GunMiddle * cocoon.GunScale)
+	if cutAt and isCut then
+		flyGun(cocoon, model, handle, held, now - cutAt)
 	else
 		handle.CFrame = held
 	end
@@ -605,7 +739,9 @@ function Cocoon.Step(cocoon: TCocoon, eye: Vector3, isPassed: boolean, dt: numbe
 	local frame = hang(cocoon, eye, dt, now)
 	cocoon.Shell.CFrame = frame
 	drawLine(cocoon, frame, now)
-	light(cocoon, isPassed, dt)
+	local build = buildOf(cocoon, now)
+	light(cocoon, isPassed, build, dt, now)
+	leak(cocoon, build, now)
 	drawPane(cocoon, frame, eye)
 	stepGun(cocoon, frame, eye, dt, now)
 end

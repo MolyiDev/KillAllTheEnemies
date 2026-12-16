@@ -6,9 +6,11 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EGamePasses = require(ReplicatedStorage.Types.Enums.EGamePasses)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 -- One thing an offer gives: a prize (PrizesCore). Spins and brews are paid random items: where they are restricted each
@@ -131,7 +133,7 @@ ShopCore.OFFERS = table.freeze({
 		Section = "Featured",
 		Title = "MINOTAUR",
 		Subtitle = "BUNDLE",
-		Description = "Grants the following:\n- Minotaur class\n- Double Axe\n- Trophy Belt\n- Warlord title\n- 2,000 Gems",
+		Description = "Grants the following:\n- Minotaur class\n- Double Axe\n- Trophy Belt\n- Stampede\n- Warlord title\n- 2,000 Gems",
 		Robux = 849,
 		ProductId = 0,
 		GamePassId = EGamePasses.MinotaurBundle,
@@ -141,6 +143,7 @@ ShopCore.OFFERS = table.freeze({
 			class(EClassesIds.Minotaur),
 			gun("Double Axe"),
 			piece("Trophy Belt"),
+			cosmetic("Stampede"),
 			gems(2000),
 		},
 	},
@@ -164,14 +167,15 @@ ShopCore.OFFERS = table.freeze({
 			gems(2000),
 		},
 	},
-	-- The Gargoyle's (PlanEquipment.md section 6): its price and accessory are still open, and its pass is not created,
-	-- so it is drawn only on the shop's bench; the Robux is a stand-in under the Minotaur's (an Epic class).
+	-- The Gargoyle's (PlanEquipment.md section 6): its accessory is still open; its price is a step under the Minotaur's, as
+	-- an Epic class. tools/shop/create_bundles.py makes a bundle's pass and gift from what stands here, and it is hidden
+	-- until its ids are in.
 	{
 		Name = "GargoyleBundle",
 		Section = "Featured",
 		Title = "GARGOYLE",
 		Subtitle = "BUNDLE",
-		Description = "Grants the following:\n- Gargoyle class\n- Boulder\n- Stone Wings, to fly on\n- Stoneheart title\n- 2,000 Gems",
+		Description = "Grants the following:\n- Gargoyle class\n- Boulder\n- Stone Wings\n- Wing Flight\n- Stoneheart title\n- 2,000 Gems",
 		Robux = 799,
 		ProductId = 0,
 		GamePassId = EGamePasses.GargoyleBundle,
@@ -185,14 +189,15 @@ ShopCore.OFFERS = table.freeze({
 			gems(2000),
 		},
 	},
-	-- The Mandrake's, as the Gargoyle's: its price and accessory are still open and its pass is not created.
+	-- The Mandrake's, as the Gargoyle's: its accessory is still open and its ids are made the same way. Its price
+	-- stands between the Witch's and the Gargoyle's, as its class and its gun do (the user's, 2026-12-16).
 	{
 		Name = "BogMonsterBundle",
 		Section = "Featured",
 		Title = "MANDRAKE",
 		Subtitle = "BUNDLE",
 		Description = "Grants the following:\n- Mandrake class\n- Frog Launcher\n- Swamp King title\n- 2,000 Gems",
-		Robux = 799,
+		Robux = 749,
 		ProductId = 0,
 		GamePassId = EGamePasses.BogMonsterBundle,
 		GiftProductId = EProducts.GiftBogMonsterBundle,
@@ -311,6 +316,38 @@ table.freeze(ShopCore.ByPass)
 
 -- Gems a Robux buys in the smallest pack: what a bundle's saving and a pack's bonus are measured against.
 local BASE_GEMS_PER_ROBUX = (ShopCore.ByName.GemsSmall.Contents[1].Amount :: number) / ShopCore.ByName.GemsSmall.Robux
+
+-- The system each of these passes is for: with it switched off the pass would be bought for nothing.
+local NEEDS = table.freeze({
+	ExtraSpin = ESystems.DailySpins,
+	PotionSlot = ESystems.MutationLab,
+	ExtraBrew = ESystems.MutationLab,
+	LevelPass = ESystems.LevelRewards,
+} :: { [string]: string })
+
+-- Whether `offer` may be sold now (SwitchesCore): not switched off itself, nor anything it gives, nor the system it is
+-- for. Asked before a prompt only: an offer paid for, here or on the game's page, is granted whatever this says.
+function ShopCore.IsOnSale(offer: TOffer): boolean
+	if not SwitchesCore.IsOn("Products", offer.Name) then return false end
+	local needed = NEEDS[offer.Name]
+	if needed and not SwitchesCore.IsSystemOn(needed) then return false end
+	for _, content in offer.Contents do
+		local name = content.Name
+		if content.Kind == "Class" then
+			if not SwitchesCore.IsOn("Classes", DataCore.Classes.ById[content.ClassId :: number].Name) then
+				return false
+			end
+		elseif name and content.Kind == "Gun" then
+			if not SwitchesCore.IsOn("Weapons", name) then return false end
+		elseif name and content.Kind == "Equipment" then
+			if not SwitchesCore.IsOn("Equipment", name) then return false end
+		elseif name and content.Kind == "Cosmetic" then
+			if not SwitchesCore.IsOn("Cosmetics", name) then return false end
+		end
+	end
+
+	return true
+end
 
 -- The offer that is the only way to a bundle's own gun (TGun.Bundle), or nil.
 function ShopCore.BundleOf(gunName: string): TOffer?

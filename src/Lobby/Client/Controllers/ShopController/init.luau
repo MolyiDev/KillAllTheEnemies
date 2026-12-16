@@ -33,6 +33,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Parts = require(script.Parts)
 local Backdrop = require(script.Backdrop)
@@ -41,6 +42,7 @@ local Receipt = require(script.Receipt)
 local Receipts = require(script.Receipts)
 local Screen = require(script.Screen)
 local Stage = require(script.Stage)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
@@ -305,6 +307,7 @@ function ShopController.Open(section: ShopCore.TSection?)
 		return
 	end
 
+	Parts.FillHero()
 	-- The screen opens its scroll on the section it is built on.
 	vide.batch(function()
 		state.IsOpen(true)
@@ -360,7 +363,12 @@ end
 
 -- Shows offer `name`'s card over the screen up (a bundle a slab names): its price and gift under it.
 function ShopController.ShowOffer(name: string)
-	if not ShopCore.ByName[name] or not Popup.CanShow(name) then return end
+	local offer = ShopCore.ByName[name]
+	if not offer or not Popup.CanShow(name) then return end
+	if not ShopCore.IsOnSale(offer) then
+		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		return
+	end
 	plusClaim = nil
 	openPopup(name)
 end
@@ -406,6 +414,7 @@ end
 
 -- The hero card turns to `page` (wrapped round its pages), sliding the way `step` says.
 local function turnTo(page: number, step: number)
+	if #Parts.HERO == 0 then return end
 	page = (page - 1) % #Parts.HERO + 1
 	if page == state.Page() then return end
 	vide.batch(function()
@@ -447,7 +456,7 @@ local actions: Types.TShopActions = {
 		local offer = ShopCore.ByName[name]
 		if not offer then return end
 		local id = if offer.GamePassId ~= 0 then offer.GamePassId else offer.ProductId
-		if id == 0 or (offer.IsRandomItem and state.IsRestricted()) then
+		if id == 0 or not ShopCore.IsOnSale(offer) or (offer.IsRandomItem and state.IsRestricted()) then
 			refuse(name)
 			return
 		end
@@ -464,7 +473,11 @@ local actions: Types.TShopActions = {
 		local offer = ShopCore.ByName[name]
 		-- A bundle holding spins or brews may not be bought for somebody else where random items are restricted.
 		local isRandom = offer ~= nil and (offer.IsRandomItem or ShopCore.HasRandomContent(offer))
-		if not offer or offer.GiftProductId == 0 or (isRandom and state.IsRestricted()) then
+		local isOn = offer ~= nil
+			and ShopCore.IsOnSale(offer)
+			and SwitchesCore.IsSystemOn(ESystems.Gifts)
+			and SwitchesCore.IsProductOn(offer.GiftProductId)
+		if not offer or not isOn or offer.GiftProductId == 0 or (isRandom and state.IsRestricted()) then
 			refuse(name)
 			return
 		end

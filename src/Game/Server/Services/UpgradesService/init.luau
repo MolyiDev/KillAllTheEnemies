@@ -20,6 +20,7 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local CharacterService = require(script.Parent.CharacterService)
 local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
@@ -30,6 +31,7 @@ local navFoot = require(script.Parent.Parent.Utils.navFoot)
 local passives = require(script.Parent.Parent.Utils.passives)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -37,6 +39,9 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -45,6 +50,10 @@ local ClientNetworkUpgrades = Network.Client.Upgrades
 
 local UPGRADES = DataCore.Upgrades.ById
 local ALL_UPGRADES = DataCore.Upgrades.All
+local RARITY_NAMES: { [number]: string } = {}
+for name, rarity in ERarities :: { [string]: number } do
+	RARITY_NAMES[rarity] = name
+end
 
 type THand = {
 	Cards: { UpgradesCore.TCard },
@@ -172,9 +181,33 @@ function UpgradesService.SetStat(player: Player, upgradeId: number, amount: numb
 	ServerNetworkUpgrades.Stat.Fire(player, upgradeId, amount)
 end
 
+-- The console's `value` more of passive `name` for `player` (0 takes it off), told to every client: theirs works out its
+-- walk, fire rate and ability numbers from it, and everybody's shapes their weapons with it. A standing body's max
+-- health follows it.
+function UpgradesService.SetPassive(player: Player, name: TData.TPassive, value: number)
+	local before = passives.Console(player, name)
+	if value == before then return end
+	passives.SetConsole(player, name, value)
+	ServerNetworkUpgrades.Passive.FireAll(player, name, value)
+	if name ~= "MaxHealth" then return end
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	if characterEntity then CharacterService.AddMaxHealth(characterEntity, value - before) end
+end
+
+-- Whether pods come at all: not with the pod switched off (SwitchesCore), or every upgrade it deals. The hands are owed
+-- all the same, and a pod brings them once it is back on.
+local function canPodCome(): boolean
+	if not SwitchesCore.IsSystemOn(ESystems.UpgradePod) then return false end
+	for _, data in ALL_UPGRADES do
+		if SwitchesCore.IsOn("Upgrades", data.Name) then return true end
+	end
+
+	return false
+end
+
 -- Whether a pod is out or due (the waves it brings were killed and it waits to come): no event starts.
 function UpgradesService.IsPodDue(): boolean
-	return pod ~= nil or isPodWanted
+	return pod ~= nil or (isPodWanted and canPodCome())
 end
 
 -- An event running, or the quiet after one, holds a pod not yet called (EventsService). One out already stays (no
@@ -229,6 +262,7 @@ local function pick(player: Player, run: TRun, hand: THand, index: number, rarit
 	run.Levels[card.Id] = card.Level
 	upgradeStats.Add(player, card.Id, UpgradesCore.Amount(data, rarity))
 	ServerNetworkUpgrades.Picked.FireAll(player, index, rarity, isAuto)
+	AnalyticsEventsService.LogUpgradePicked(player, data.Name, RARITY_NAMES[rarity] or "Common", isAuto)
 	dealNext(player, run)
 end
 
@@ -401,6 +435,12 @@ end)
 
 UpgradesService.OnPlayerConnected = function(player: Player)
 	runs[player] = { Levels = {}, Owed = 0, Hand = nil }
+	for holder, sums in passives.EveryConsole() do
+		for name, value in sums do
+			ServerNetworkUpgrades.Passive.Fire(player, holder, name, value)
+		end
+	end
+
 	local current = pod
 	if current then
 		current.Hot[player] = current.BaseHot
@@ -442,11 +482,21 @@ ClientNetworkUpgrades.Reroll.On(function(player: Player)
 	local current = pod
 	if not run or not hand or not current then return end
 	if not isAtPod(player, current) then return end
-	if not EconomyService.TrySpendGold(player, UpgradesCore.RerollPrice(hand.Rerolls)) then return end
+	-- Dealt before it is paid for: with everything else switched off there may be nothing to put in its place.
+	local cards = UpgradesCore.Deal(ALL_UPGRADES, run.Levels, hand.Cards, random)
+	if #cards == 0 then return end
+	local price = UpgradesCore.RerollPrice(hand.Rerolls)
+	if not EconomyService.TrySpendGold(player, price, EEconomySources.Reroll) then return end
 
 	hand.Rerolls += 1
-	hand.Cards = UpgradesCore.Deal(ALL_UPGRADES, run.Levels, hand.Cards, random)
+	hand.Cards = cards
 	offer(player, run, hand, true)
+end)
+
+-- A pod out as it is switched off takes off at once: events and waves wait for one, so a broken one must not stay. Its
+-- hands are owed again.
+SwitchesCore.Observe(function()
+	if not canPodCome() then sendAway() end
 end)
 
 RunService.Heartbeat:Connect(function()
@@ -476,6 +526,7 @@ RunService.Heartbeat:Connect(function()
 		and resumeAt == 0
 		and not isEventHolding
 		and not RoundService.IsRestTime()
+		and canPodCome()
 	then
 		call(now)
 	end

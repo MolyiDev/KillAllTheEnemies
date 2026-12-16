@@ -2,11 +2,17 @@
 -- (PlanBlackMarket.md): the weapons it sells, the six in stock each half hour, worked out from the clock on every side
 -- so the stock is never sent, a restock's roll for one buyer, each rarity's odds, and each weapon's price in shards.
 -- Makes no engine object at load: tools/lune loads it bare.
+--
+-- A weapon switched off live (SwitchesCore) is never in stock: another hangs in its cocoon, worked out from the clock as
+-- the rest is, and the other five stay as they were. Every side knows the switches, so every side still finds the same
+-- six; while a change travels the server, which has it first, refuses what it no longer sells.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(script.Parent.DataCore)
 local LoadoutCore = require(script.Parent.LoadoutCore)
+local SwitchesCore = require(script.Parent.SwitchesCore)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -122,6 +128,8 @@ local GUARANTEE_ORDER = table.freeze({ ERarities.Mythic, ERarities.Legendary })
 local LOOKBACK = 96
 -- Mixed into the seed of the weapon a guarantee puts in, apart from the window's own roll.
 local GUARANTEE_SALT = 0x27d4eb2f
+-- Mixed into the seed of the weapon that stands in for one switched off.
+local STAND_IN_SALT = 0x165667b1
 -- Windows kept rolled (a guarantee looks back over the ones before it), dropped all at once past this many.
 local CACHED_WINDOWS = 512
 
@@ -137,6 +145,9 @@ local natural: { [number]: TRolled } = {}
 local naturalCount = 0
 local final: { [number]: { TGun } } = {}
 local finalCount = 0
+-- Each window's stock with what is switched off stood in for, for the switches as they were at `liveVersion`.
+local live: { [number]: { TGun } } = {}
+local liveVersion = 0
 
 local function roundShards(amount: number): number
 	if amount < 10 then return math.max(math.round(amount), 1) end
@@ -190,9 +201,23 @@ function BlackMarketCore.SecondsLeft(serverSeconds: number): number
 	return BlackMarketCore.WINDOW_SECONDS - serverSeconds % BlackMarketCore.WINDOW_SECONDS
 end
 
+-- Whether `gun` may hang in a cocoon or be sold now.
+local function isOn(gun: TGun): boolean
+	return SwitchesCore.IsOn("Weapons", gun.Name)
+end
+
 -- `gun`'s price in shards, nil when it is not sold here.
 function BlackMarketCore.PriceOf(gun: TGun): { TCost }?
 	return prices[gun.Name]
+end
+
+-- Whether `gun`, one sold only here, may be bought for Robux now (SwitchesCore): never asked of a receipt.
+function BlackMarketCore.IsForRobux(gun: TGun): boolean
+	local robux = BlackMarketCore.ROBUX[gun.Name]
+	return robux ~= nil
+		and isOn(gun)
+		and SwitchesCore.IsSystemOn(ESystems.BlackMarket)
+		and SwitchesCore.IsProductOn(robux.Product)
 end
 
 -- Whether `energy` (TMutation.Energy, by shard type Name) holds `gun`'s price.
@@ -346,8 +371,39 @@ local function putIn(stock: { TGun }, rarity: number, seed: number, isKept: { [n
 	isKept[at] = true
 end
 
--- Window `window`'s six, the same for everybody: a weapon a player owns stays in its cocoon (marked owned).
-function BlackMarketCore.Stock(window: number): { TGun }
+-- What hangs in cocoon `cocoon` of `stock` in place of `gun`, switched off: one of its rarity and tier, else of its
+-- rarity (what a guarantee promised), else of its tier, else any, never one `stock` holds. nil with nothing left.
+local function standIn(stock: { TGun }, gun: TGun, seed: number): TGun?
+	for _, isAsked in
+		{
+			function(other: TGun): boolean
+				return other.Rarity == gun.Rarity and other.Tier == gun.Tier
+			end,
+			function(other: TGun): boolean
+				return other.Rarity == gun.Rarity
+			end,
+			function(other: TGun): boolean
+				return other.Tier == gun.Tier
+			end,
+			function(): boolean
+				return true
+			end,
+		}
+	do
+		local candidates = {}
+		for _, other in BlackMarketCore.Pool do
+			if isOn(other) and isAsked(other) and not table.find(stock, other) then
+				candidates[#candidates + 1] = other
+			end
+		end
+		if #candidates > 0 then return candidates[newState(bit32.bxor(seed, STAND_IN_SALT)) % #candidates + 1] end
+	end
+
+	return nil
+end
+
+-- Window `window`'s six by the clock alone, whatever is switched off.
+local function clockStock(window: number): { TGun }
 	local known = final[window]
 	if known then return known end
 	if finalCount >= CACHED_WINDOWS then
@@ -367,10 +423,45 @@ function BlackMarketCore.Stock(window: number): { TGun }
 	return stock
 end
 
+-- Window `window`'s six, the same for everybody: a weapon a player owns stays in its cocoon (marked owned), and one
+-- switched off is stood in for (standIn), fewer than six only when nothing is left to. Back on, it hangs there again.
+function BlackMarketCore.Stock(window: number): { TGun }
+	local stock = clockStock(window)
+	if next(SwitchesCore.Off("Weapons")) == nil then return stock end
+	if liveVersion ~= SwitchesCore.Version then
+		liveVersion = SwitchesCore.Version
+		table.clear(live)
+	end
+	local known = live[window]
+	if known then return known end
+
+	local hung = table.clone(stock)
+	for cocoon = #hung, 1, -1 do
+		local gun = hung[cocoon]
+		if isOn(gun) then continue end
+		local other = standIn(hung, gun, window * BlackMarketCore.COCOONS + cocoon)
+		if other then
+			hung[cocoon] = other
+		else
+			table.remove(hung, cocoon)
+		end
+	end
+	table.freeze(hung)
+	live[window] = hung
+	return hung
+end
+
 -- How many half hours after window `window` everybody's stock is sure to hold a weapon of `rarity` (one of
 -- GUARANTEED's) by: its stretch counted from the last stock up to `window` that held one. Any stock before then may
--- hold one by its own roll, and the stretch starts again from it.
+-- hold one by its own roll, and the stretch starts again from it. 0 while every weapon of `rarity` is switched off: none
+-- is promised.
 function BlackMarketCore.GuaranteedIn(window: number, rarity: number): number
+	local isPromised = false
+	for _, gun in BlackMarketCore.Pool do
+		if ERarities[gun.Rarity] == rarity and isOn(gun) then isPromised = true end
+	end
+	if not isPromised then return 0 end
+
 	local every = GUARANTEED[rarity]
 	-- A stretch is never longer than `every`, so the last stock holding one is at most `every` - 1 back.
 	for back = 0, every - 1 do
@@ -384,7 +475,7 @@ end
 local function unowned(owned: { [string]: number }): { TGun }
 	local pool = {}
 	for _, gun in BlackMarketCore.Pool do
-		if not owned[gun.Name] then pool[#pool + 1] = gun end
+		if not owned[gun.Name] and isOn(gun) then pool[#pool + 1] = gun end
 	end
 	return pool
 end
@@ -402,14 +493,14 @@ function BlackMarketCore.RestockNames(seed: number, owned: { [string]: number })
 end
 
 -- What `profile` finds in window `window`: its own restock while it lasts, everybody's stock otherwise. A restocked
--- weapon taken out of the data since is left out.
+-- weapon taken out of the data or switched off since is left out.
 function BlackMarketCore.StockOf(profile: TProfile.TProfile, window: number): { TGun }
 	local own = profile.BlackMarket
 	if not own or own.Window ~= window then return BlackMarketCore.Stock(window) end
 	local stock = table.create(#own.Stock)
 	for _, name in own.Stock do
 		local gun = LoadoutCore.ByName[name]
-		if gun and gun.Enabled and prices[name] then stock[#stock + 1] = gun end
+		if gun and gun.Enabled and prices[name] and isOn(gun) then stock[#stock + 1] = gun end
 	end
 
 	return stock
@@ -418,7 +509,7 @@ end
 -- Whether a restock would find anything for a player owning `owned`.
 function BlackMarketCore.CanRestock(owned: { [string]: number }): boolean
 	for _, gun in BlackMarketCore.Pool do
-		if not owned[gun.Name] then return true end
+		if not owned[gun.Name] and isOn(gun) then return true end
 	end
 	return false
 end
@@ -507,11 +598,15 @@ local function oddsOf(pool: { TGun }): TOdds
 end
 
 local everybodyOdds: TOdds? = nil
+local everybodyOddsVersion = 0
 
 -- Each rarity's odds in everybody's stock, or with `owned` (TProfile's Loadout.Owned) in a restock's.
 function BlackMarketCore.Odds(owned: { [string]: number }?): TOdds
 	if owned then return oddsOf(unowned(owned)) end
-	if not everybodyOdds then everybodyOdds = oddsOf(BlackMarketCore.Pool) end
+	if not everybodyOdds or everybodyOddsVersion ~= SwitchesCore.Version then
+		everybodyOdds = oddsOf(unowned({}))
+		everybodyOddsVersion = SwitchesCore.Version
+	end
 	return everybodyOdds :: TOdds
 end
 

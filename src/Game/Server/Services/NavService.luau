@@ -247,6 +247,15 @@ end
 
 -- Floods one field now, for tests and for a field that must be fresh before an enemy can use it.
 NavService.Flood = flood
+-- Each node's cost to walk to `node` (INF where nothing does), flooded now: for a question asked once, apart from the
+-- players' fields, which come in a few frames after the bake.
+function NavService.DistTo(nav: ArenaCore.TNavGrid, node: number): buffer
+	local field = newField(nav.NodeCount, false)
+	field.Sources = { node }
+	floodPlain(nav, field)
+	return field.Dist
+end
+
 -- Only a field's crowd cost (CrowdDist), as the twice-a-second reflood does: for tests.
 NavService.FloodCrowd = floodCrowd
 

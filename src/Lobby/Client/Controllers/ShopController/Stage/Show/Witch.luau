@@ -187,16 +187,18 @@ return {
 	-- What it looks at stands at the card's picture (FocusX): the Witch a little left of it, the crowds to her right.
 	Lens = {
 		{ At = 0, Look = HOME + V(1, 3.6, 0), Distance = 16, Height = 2, Turn = 0.2 },
-		{ At = 1.2, Look = V(-6, 4, -12), Distance = 30, Height = 6, Turn = 0.1 },
-		{ At = 3.4, Look = V(2, 4, -14), Distance = 40, Height = 9, Turn = 0.04 },
-		{ At = 6.0, Look = V(6, 4, -16), Distance = 44, Height = 10, Turn = 0 },
+		-- Over her left shoulder through the fight, down the line she throws along: seen square on she stood behind the
+		-- card's words (framing.py).
+		{ At = 1.4, Look = ahead(8) + V(0, 4, 0), Distance = 32, Height = 7, Turn = -0.3 },
+		{ At = 3.4, Look = ahead(11) + V(0, 4, 0), Distance = 38, Height = 10, Turn = -0.5 },
+		{ At = 6.0, Look = ahead(13, -1) + V(0, 4, 0), Distance = 41, Height = 11, Turn = -0.55 },
 		-- The Cauldron: its crash and its fountain.
-		{ At = 9.0, Look = V(6, 5, -20), Distance = 46, Height = 12, Turn = 0.02 },
-		{ At = 12.0, Look = V(8, 5, -20), Distance = 48, Height = 12, Turn = 0.04 },
+		{ At = 9.0, Look = ahead(12, -1) + V(0, 5, 0), Distance = 42, Height = 12, Turn = -0.5 },
+		{ At = 12.0, Look = ahead(13) + V(0, 5, 0), Distance = 44, Height = 12, Turn = -0.45 },
 		-- The ride: wide and high over the field, her circle in it.
-		{ At = 14.2, Look = V(6, 9, -18), Distance = 62, Height = 18, Turn = 0.06 },
-		{ At = 17.0, Look = V(4, 9, -18), Distance = 64, Height = 18, Turn = 0.08 },
-		{ At = 19.0, Look = V(-6, 5, -14), Distance = 36, Height = 8, Turn = 0.2 },
+		{ At = 14.2, Look = ahead(16, 2) + V(0, 8, 0), Distance = 58, Height = 17, Turn = -0.4 },
+		{ At = 17.0, Look = ahead(15, 2) + V(0, 8.5, 0), Distance = 60, Height = 17, Turn = -0.25 },
+		{ At = 18.8, Look = ahead(5) + V(0, 5, 0), Distance = 36, Height = 8, Turn = 0.15 },
 		-- The ending, close on the Witch three quarters from her right, the whole broom under her, low and tilted a little.
 		{ At = 19.8, Look = HOME + V(0.4, 3.6, 0), Distance = 19, Height = 1.4, Turn = 0.32 },
 		{ At = 20.6, Look = HOME + V(0.3, 3.8, 0), Distance = 16, Height = 0.6, Turn = 0.34 },

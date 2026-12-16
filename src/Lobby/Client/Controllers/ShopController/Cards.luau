@@ -558,12 +558,6 @@ local function contents(
 		end
 	end
 
-	-- A movement that brings a look the offer lists is said by that look (Wing Flight by the Stone Wings: wings fly).
-	local listed: { [string]: true } = {}
-	for _, content in offer.Contents do
-		if content.Name then listed[content.Name :: string] = true end
-	end
-
 	-- A bundle's title is no prize of its own (owned with the offer): listed before the Gems, or last.
 	local title = TitlesCore.OfBundle(offer.Name)
 	local function titleItem(entry: TitlesCore.TTitle)
@@ -581,8 +575,6 @@ local function contents(
 	local items = {}
 	for _, content in offer.Contents do
 		local look = if content.Kind == "Cosmetic" then EquipmentCore.LookByName[content.Name :: string] else nil
-		local brings = if look and look.Cosmetic then look.Cosmetic.Brings else nil
-		if brings and listed[brings] then continue end
 		if content.Kind == "Class" then
 			local class = DataCore.Classes.ById[content.ClassId :: number]
 			local rarity = Parts.RARITIES[class.Rarity]

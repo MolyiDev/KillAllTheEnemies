@@ -40,7 +40,7 @@ export type TQuestsState = {
 	ToggledAt: Source<number>,
 	-- When it last opened.
 	OpenedAt: Source<number>,
-	-- The board on show (1 Daily, 2 Weekly), and when it was last switched to.
+	-- The tab on show (1 Daily, 2 Weekly, Parts.ACHIEVEMENTS), and when it was last switched to.
 	Board: Source<number>,
 	BoardAt: Source<number>,
 	-- Both boards, by board number.
@@ -49,6 +49,15 @@ export type TQuestsState = {
 	SecondsLeft: Source<number>,
 	-- This open's replay of each board shown, by board number.
 	Replays: Source<{ [number]: TReplay }>,
+}
+
+-- The achievements' tab, whose state and pieces are AchievementsController's (its Page's TPlace). The story hands in
+-- its own.
+export type TAchievementsTab = {
+	BuildPage: (place: any, present: () -> boolean) -> (Frame, number),
+	BuildStage: () -> { any },
+	DoneCount: () -> number,
+	UnseenCount: () -> number,
 }
 
 export type TQuestsActions = {

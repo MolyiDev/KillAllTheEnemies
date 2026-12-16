@@ -2,16 +2,20 @@
 -- members get for free, putting an owned one in its tier in one of its owned looks, raising one a level, and wearing
 -- one on the back (BackGunService tells everybody). Every request is answered with the player's whole loadout
 -- (Loadout.Sync), a refused one too, so the screen waiting on it always hears back.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local BackGunService = require(script.Parent.BackGunService)
 local RangeService = require(script.Parent.RangeService)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -47,11 +51,17 @@ function LoadoutService.Sync(player: Player)
 
 	local equipped = table.create(LoadoutCore.TIERS)
 	for tier = 1, LoadoutCore.TIERS do
-		equipped[tier] = LoadoutCore.EquippedOf(profile.Loadout.Equipped, tier).Id
+		-- The pick, switched off or not: the screen knows the switches too, and tells its player which are off.
+		equipped[tier] = LoadoutCore.PickedOf(profile.Loadout.Equipped, tier).Id
 	end
 
 	local shown = BackGunService.ShownOf(profile)
 	ServerNetworkLoadout.Sync.Fire(player, owned, levels, equipped, if shown then shown.Id else 0, looks, ownedLooks)
+end
+
+-- Whether `gun` may be bought, claimed, levelled or put on now: in the game, and not switched off (SwitchesCore).
+local function isOffered(gun: TData.TGun): boolean
+	return gun.Enabled and SwitchesCore.IsOn("Weapons", gun.Name)
 end
 
 -- Gives `player` `gun`'s look number `look` (one of its skins) and holds the gun in it, or holds it in its own
@@ -82,6 +92,13 @@ function LoadoutService.GiveLook(player: Player, gun: TData.TGun, look: number):
 	return hasChanged == true
 end
 
+-- A weapon switched off leaves the range's hands for its tier's starter, and comes back with its switch.
+SwitchesCore.ObserveHeld(function()
+	for _, player in Players:GetPlayers() do
+		RangeService.LoadoutChanged(player)
+	end
+end)
+
 LoadoutService.OnDataLoaded = function(player: Player)
 	LoadoutService.Sync(player)
 end :: TPlayerEvents.OnDataLoaded
@@ -94,7 +111,7 @@ ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
 	-- the free rewards (TGun.IsFreeReward) or the black market alone (TGun.IsBlackMarket) is never sold for Gems, nor
 	-- is a disabled one.
 	local hasBought = gun ~= nil
-		and gun.Enabled
+		and isOffered(gun)
 		and gun.Bundle == nil
 		and not gun.IsDailyPrize
 		and not gun.IsPlus
@@ -104,6 +121,7 @@ ClientNetworkLoadout.Buy.On(function(player: Player, gunId: number)
 			if LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
 			if profile.Gems < gun.Price then return false end
 			profile.Gems -= gun.Price
+			AnalyticsEventsService.SetSource(profile, EEconomySources.Weapon, gun.Name)
 			profile.Loadout.Owned[gun.Name] = 1
 			profile.Loadout.Equipped[tostring(gun.Tier)] = gun.Name
 			return true
@@ -117,7 +135,7 @@ end)
 ClientNetworkLoadout.Claim.On(function(player: Player, gunId: number)
 	local gun = DataCore.Weapons.ById[gunId]
 	local hasClaimed = gun ~= nil
-		and gun.Enabled
+		and isOffered(gun)
 		and gun.IsPlus == true
 		and ShopService.IsPlusMember(player)
 		and DatabaseService.Update(player, function(profile)
@@ -134,12 +152,12 @@ end)
 ClientNetworkLoadout.Equip.On(function(player: Player, gunId: number, look: number)
 	local gun = DataCore.Weapons.ById[gunId]
 	local hasEquipped = gun ~= nil
-		and gun.Enabled
+		and isOffered(gun)
 		and DatabaseService.Update(player, function(profile)
 			local loadout = profile.Loadout
 			if not LoadoutCore.LevelOf(loadout.Owned, gun) then return false end
 			if not LoadoutCore.OwnsLook(loadout, gun, look) then return false end
-			local isHeld = LoadoutCore.EquippedOf(loadout.Equipped, gun.Tier) == gun
+			local isHeld = LoadoutCore.PickedOf(loadout.Equipped, gun.Tier) == gun
 			local isInLook = LoadoutCore.LookOf(loadout, gun) == look
 			if isHeld and isInLook then return false end
 			-- A starter is what an empty tier holds, so putting one back is clearing the tier.
@@ -161,13 +179,14 @@ end)
 
 ClientNetworkLoadout.Upgrade.On(function(player: Player, gunId: number)
 	local gun = DataCore.Weapons.ById[gunId]
-	if gun then
+	if gun and isOffered(gun) then
 		DatabaseService.Update(player, function(profile)
 			local level = LoadoutCore.LevelOf(profile.Loadout.Owned, gun)
 			if not level then return false end
 			local cost = LoadoutCore.UpgradeCost(gun, level)
 			if not cost or profile.Gems < cost then return false end
 			profile.Gems -= cost
+			AnalyticsEventsService.SetSource(profile, EEconomySources.WeaponLevel, gun.Name)
 			profile.Loadout.Owned[gun.Name] = level + 1
 			return true
 		end)
@@ -179,7 +198,7 @@ end)
 -- 0 takes the gun off the back.
 ClientNetworkLoadout.Show.On(function(player: Player, gunId: number)
 	local gun = DataCore.Weapons.ById[gunId]
-	if (gun and gun.Enabled) or gunId == 0 then
+	if (gun and isOffered(gun)) or gunId == 0 then
 		DatabaseService.Update(player, function(profile)
 			if gun and not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
 			local name = if gun then gun.Name else nil

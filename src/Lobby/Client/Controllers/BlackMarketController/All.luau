@@ -29,14 +29,17 @@ local Layout = table.freeze({
 	COLUMNS = 6,
 	CARD = Vector2.new(278, 190),
 	GAP = 24,
-	-- The tags stand one under the other on the left, the weapon to their right.
+	-- The tags stand one under the other on the left, IN STOCK in the top right corner.
 	TAG_X = 12,
 	TAG_Y = 12,
 	TAG_STEP = 34,
 	TAG_HEIGHT = 30,
 	TAG_TEXT = 20,
-	PICTURE = Vector2.new(108, 108),
-	PICTURE_AT = Vector2.new(210, 60),
+	-- The weapon across the card in the standard box (GunPicture.FIT), as tall as the square it had: a compact one as
+	-- big as before, a long one twice as long (the user, 2026-12-15: shrinking the compact ones to match was "not
+	-- really good"), as far right as the longest leaves room (the Harpoon Gun ~10 px in), clear of the tags.
+	PICTURE = Vector2.new(198, 104),
+	PICTURE_AT = Vector2.new(188, 60),
 	NAME_Y = 112,
 	NAME_TEXT = 22,
 	SLAB = Vector2.new(246, 42),
@@ -97,6 +100,9 @@ local function card(
 		Size = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
 		BackgroundTransparency = 1,
 		ZIndex = 3,
+		Visible = function()
+			return dealt() >= ScreenMotion.SHOWN_FROM
+		end,
 		-- The whole card buys: one thing to do on it, and a finger finds a card more surely than its slab.
 		Activated = function()
 			if not isLive() then return end
@@ -130,16 +136,39 @@ local function card(
 				return state.Focus() == gun.Id
 			end,
 			GlowTransparency = function()
-				return if state.Focus() == gun.Id then 0.4 else 0.78 - 0.25 * hand.Light()
+				if state.Focus() == gun.Id then return 0.4 end
+				local rest = 0.78 - 0.25 * hand.Light()
+				return rest + (1 - rest) * dim()
 			end,
 		}, {
 			Name = "Card",
 			Size = UDim2.fromScale(1, 1),
+			Visible = function()
+				return dim() < 1
+			end,
+		}),
+		OwnedPlate.Face(dim, hand.Rise, function(): boolean
+			return state.Focus() == gun.Id
+		end),
+		-- The words over whichever face it wears.
+		create("Frame")({
+			Name = "Content",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 3,
 			Hand.WashLayer(hand, 6, 2),
 			GunPicture.Gun(function()
 				return gun
 			end, {
-				Rotation = GunPicture.CARD_TILT,
+				Lean = GunPicture.FIT_LEAN,
+				Fit = GunPicture.FIT,
+				Even = true,
+				Rim = rarity.Accent,
+				-- Pressed, it flashes white with the card.
+				Wash = hand.Wash,
+				RimTransparency = function()
+					return 0.05 + 0.95 * dim()
+				end,
 				Transparency = function()
 					return 0.45 * dim()
 				end,
@@ -156,7 +185,11 @@ local function card(
 				IsInk = rarity.IsInk,
 				Height = Layout.TAG_HEIGHT,
 				TextSize = Layout.TAG_TEXT,
-			}, { Name = "Rarity", Position = UDim2.fromOffset(Layout.TAG_X, Layout.TAG_Y), ZIndex = 5 }),
+			}, {
+				Name = "Rarity",
+				Position = UDim2.fromOffset(Layout.TAG_X, Layout.TAG_Y),
+				ZIndex = 5,
+			}),
 			Components.Tag({
 				Accent = Palette.Steel,
 				Text = `TIER {gun.Tier}`,
@@ -177,7 +210,8 @@ local function card(
 				TextSize = Layout.TAG_TEXT,
 			}, {
 				Name = "InStock",
-				Position = UDim2.fromOffset(Layout.TAG_X, Layout.TAG_Y + 2 * Layout.TAG_STEP),
+				AnchorPoint = Vector2.new(1, 0),
+				Position = UDim2.new(1, -Layout.TAG_X, 0, Layout.TAG_Y),
 				Visible = function()
 					return isInStock() and not isOwned()
 				end,
@@ -255,7 +289,11 @@ end
 
 -- The page, its last row ending `bottom` px down the screen's 1080.
 function All.Build(state: Types.TState, actions: Types.TActions, bottom: number): Frame
-	local guns = BlackMarketCore.Exclusive
+	-- None switched off (its weapon, its product or the market itself): read as the page is built.
+	local guns = {}
+	for _, gun in BlackMarketCore.Exclusive do
+		if BlackMarketCore.IsForRobux(gun) then table.insert(guns, gun) end
+	end
 	if #guns > MOST then warn(`[BlackMarket] {#guns} weapons on an ALL page made for {MOST}`) end
 	-- Dealt as the page comes: with the screen, or at its tab's pick.
 	local elapsed = derive(function(): number

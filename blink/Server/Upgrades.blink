@@ -68,6 +68,14 @@ event Reset {
 	data: ()
 }
 
+-- To everybody: the console adds this much to a passive of (who): (its name, TData.TPassive; the amount, 0 for none).
+event Passive {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, string, f32)
+}
+
 -- The console or a potion set what the run's picks of an upgrade add up to: (the upgrade, its new sum).
 event Stat {
 	from: Server,

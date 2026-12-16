@@ -186,14 +186,13 @@ end
 
 -- How many points the path shows: every map reached, the next one (locked), and a '?' past them, which is there even
 -- when no map is left after them: what comes next is never shown before the player gets that far.
+-- A map switched off live is passed over: it stands on the path, closed, and hides nothing after it.
 function Parts.PathCount(state: Types.TLobbyState): number
-	local reached = 0
-	for index in MapsCore.LIST do
-		if not isReached(state, index) then break end
-		reached = index
+	for index, map in MapsCore.LIST do
+		if MapsCore.IsOn(map) and not isReached(state, index) then return index + 1 end
 	end
 
-	return math.min(reached + 1, #MapsCore.LIST) + 1
+	return #MapsCore.LIST + 1
 end
 
 -- Map `index` as a path of `count` points (PathCount) shows it: nil for the '?' at its end (and past it).

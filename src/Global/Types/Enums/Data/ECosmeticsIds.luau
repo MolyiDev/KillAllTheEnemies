@@ -19,4 +19,5 @@ return table.freeze({
 	SpitterShoulders = 19,
 	StoneHorns = 20,
 	StoneTail = 21,
+	Stampede = 22,
 })

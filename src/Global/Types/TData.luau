@@ -88,6 +88,10 @@ export type TEnemyAttack = {
 	-- lands its blow at EnemiesCore.ATTACK_CLIP_IMPACT and is played faster or slower to meet Delay; a boss's are
 	-- authored at their real timing and play at its pace (TEnemyBoss.TempoStart, BossController).
 	AnimationName: string?,
+	-- Its wind-up's sound under Sounds[TEnemySounds.Group], in place of the type's Attack.
+	Sound: string?,
+	-- Its blow's sound as its warning lands, under Sounds.Enemies.Attacks, in place of its shape's.
+	BlowSound: string?,
 
 	-- A boss's (BossService), each nil for none:
 	-- Where its target must stand, and how far at least (flat studs). MinRange holds for a crowd body's too.
@@ -153,8 +157,9 @@ export type TEnemyAttack = {
 	-- to whoever it missed.
 	HoldSeconds: number?,
 	-- What flies from its caster onto its warning, drawn by the client (EnemiesController, mummyFx): "Orb", a cursed
-	-- orb from a staff. It leaves at ThrowShare of Delay, when its clip's blow (ClipImpact) lands, and lands at Delay.
-	Thrown: "Orb"?,
+	-- orb from a staff; "Rock", the Stone Colossus's boulder, hauled out of the floor on its fist and thrown
+	-- (colossusThrow). It leaves at ThrowShare of Delay, when its clip's blow (ClipImpact) lands, and lands at Delay.
+	Thrown: ("Orb" | "Rock")?,
 	ThrowShare: number?,
 }
 
@@ -1354,8 +1359,8 @@ export type TEquipmentSlot = "Head" | "Torso" | "Legs" | "Accessory"
 export type TLookPlace = "Head" | "Torso" | "Legs" | "Extra" | "Aura" | "Movement"
 
 -- How a body moves, a Movement cosmetic's (TCosmetic.Movement): the Lich's glide, the Gargoyle's flight on its wings,
--- the Witch's broom (BodyPoseController, rideFx). Any class moves any way it owns.
-export type TMovement = "Glide" | "WingFlight" | "BroomRide"
+-- the Witch's broom, the Minotaur's bull run (BodyPoseController, rideFx). Any class moves any way it owns.
+export type TMovement = "Glide" | "WingFlight" | "BroomRide" | "Stampede"
 
 -- The aura an aura cosmetic (TCosmetic.Aura) draws on its wearer: the Lich's soul fire (doomFx) or a champion's, by its
 -- board (championAura).

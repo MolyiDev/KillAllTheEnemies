@@ -9,12 +9,17 @@ local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -59,7 +64,7 @@ end
 
 -- Counts `amount` of `metric` for `player`; `enemyId` is the body it was about, for the quests that name one.
 function QuestProgressService.Add(player: Player, metric: QuestsCore.TMetric, amount: number, enemyId: number?)
-	if amount <= 0 or not player.Parent then return end
+	if amount <= 0 or not player.Parent or not SwitchesCore.IsSystemOn(ESystems.Missions) then return end
 	local counts = pending[player]
 	if not counts then
 		counts = {}
@@ -111,6 +116,7 @@ local function announce(player: Player, finished: { { number } })
 	if profile then watched[player] = watchList(player, profile) end
 	for _, pair in finished do
 		ServerNetworkQuests.Completed.Fire(player, pair[1], pair[2])
+		AnalyticsEventsService.LogMission(player, QuestsCore.BOARDS[pair[1]], QuestsCore.ById[pair[2]].Name)
 	end
 end
 
@@ -128,40 +134,40 @@ local function takeReady(
 	end
 end
 
--- Fills every unpaid quest on `player`'s boards (`kind`, or both for nil) to its goal and pays it, as if played: the
--- console's way to see the notice. Returns how many it finished.
-function QuestProgressService.Complete(player: Player, kind: QuestsCore.TBoardKind?): number
-	local now = os.time()
+-- Finishes `player`'s unpaid quests on `boards` (the one in `slot`, or every one) and pays them, their notices shown as if
+-- played. Returns them.
+function QuestProgressService.Complete(
+	player: Player,
+	boards: { QuestsCore.TBoardKind },
+	slot: number?
+): { QuestsCore.TQuest }
+	local done = {}
+	-- As (board index, quest Id) pairs.
 	local finished = {}
 	local isWritten = DatabaseService.Update(player, function(profile)
-		local paying = {}
-		for _, boardKind in QuestsCore.BOARDS do
-			if kind and boardKind ~= kind then continue end
-			local board = QuestsCore.Current(profile.Quests, boardKind, player.UserId, now)
-			for slot, name in board.Names do
-				local quest = QuestsCore.ByName[name]
-				if quest and not board.Claimed[slot] then board.Progress[slot] = quest.Goal end
+		for _, kind in boards do
+			for _, quest in savedThings.FinishQuests(profile, player.UserId, kind, slot) do
+				table.insert(done, quest)
+				table.insert(finished, { QuestsCore.BoardIndex[kind], quest.Id })
 			end
-			takeReady(board, boardKind, paying, finished)
-			profile.Quests[boardKind] = board
 		end
-		if #paying == 0 then return false end
-		prizes.Grant(profile, PrizesCore.Merge(paying))
+		if #done == 0 then return false end
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Console)
 
 		return true
 	end)
-	if not isWritten then return 0 end
+	if not isWritten then return {} end
 
 	announce(player, finished)
 
-	return #finished
+	return done
 end
 
 -- Writes what `player` has gathered into their boards, dealing a board for the new period first when one has turned,
 -- and pays what it finishes in the same write. Kept when the profile is not open, so it goes in with the next flush.
 local function flush(player: Player)
 	local counts = pending[player]
-	if not counts then return end
+	if not counts or not SwitchesCore.IsSystemOn(ESystems.Missions) then return end
 	local now = os.time()
 	-- The quests the write finishes, as (board index, quest Id) pairs.
 	local finished = {}
@@ -181,7 +187,10 @@ local function flush(player: Player)
 			hasMoved = true
 			takeReady(board, kind, paying, finished)
 		end
-		if #paying > 0 then prizes.Grant(profile, PrizesCore.Merge(paying)) end
+		if #paying > 0 then
+			prizes.Grant(profile, PrizesCore.Merge(paying))
+			AnalyticsEventsService.SetSource(profile, EEconomySources.Mission)
+		end
 
 		return hasMoved
 	end)

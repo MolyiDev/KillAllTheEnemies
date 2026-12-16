@@ -4,17 +4,18 @@
 -- stamps down as a plate for as long as the player is down, saying under it what brings them back, and turns into
 -- REVIVING as they are brought back; the spectate card where the gold and the hotbar were (the squadmate watched, their
 -- health, the arrows), with the player's own big REVIVE over it; and, for a player standing, a chip by the boss strip
--- for each downed squadmate, with REVIVE to buy theirs. Every gesture here reads state.Down.Clock, written only while
--- down or just back up.
+-- for each downed squadmate. Every gesture here reads state.Down.Clock, written only while down or just back up.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 
 local create = vide.create
 local derive = vide.derive
@@ -73,17 +74,14 @@ local Layout = table.freeze({
 	REVIVE_TEXT = 38,
 	-- How far its ring grows past it.
 	RING_REACH = 30,
-	-- A downed squadmate's chip, left of the boss strip (its left edge is 232 px left of the middle): its right edge
-	-- from the middle, the first one's top, how far apart, its size, and its pieces.
-	CHIP_RIGHT = -252,
-	CHIP_Y = 116,
-	-- 14 between two chips: each one's brackets stand 6 out, and its REVIVE's reach 3 past its edge under a press.
-	CHIP_PITCH = 56,
-	CHIP_SIZE = Vector2.new(260, 42),
+	-- A downed squadmate's chip, left of whatever stands under the wave plate: the room kept from it and between two
+	-- chips (each one's brackets stand 6 out, so 10 shows), the first one's top (its bottom level with the boss strip's:
+	-- any higher and, pushed out by the boss's bar, it runs into a phone's top bar icons), its size, and its pieces.
+	CHIP_GAP = 22,
+	CHIP_Y = 166,
+	CHIP_SIZE = Vector2.new(168, 42),
 	CHIP_SKULL = 26,
 	CHIP_TEXT = 20,
-	CHIP_REVIVE_SIZE = Vector2.new(100, 30),
-	CHIP_BUTTON_TEXT = 20,
 	-- At most this many chips (a party of four has three others).
 	CHIPS = 3,
 	MARGIN = 60,
@@ -168,6 +166,11 @@ local Gesture = table.freeze({
 })
 
 local Down = {}
+
+-- Whether a revive during the run is sold: made on Roblox, and not switched off live. Reads a vide source.
+local function canRevive(state: Types.THudState): boolean
+	return state.CanQuickRevive and Switched.IsProductOn(EProducts.QuickRevive)
+end
 
 local function label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
@@ -860,7 +863,7 @@ local function reviveButton(state: Types.THudState, actions: Types.TActions): Te
 		return down.RebuildAt() >= down.At()
 	end)
 	local isLive = derive(function(): boolean
-		return state.CanQuickRevive and state.IsDown() and not isRevived() and since() >= landAt
+		return canRevive(state) and state.IsDown() and not isRevived() and since() >= landAt
 	end)
 	local hand = Hand.React("Operate", isLive)
 	local pressAge = derive(function(): number
@@ -926,14 +929,14 @@ local function reviveButton(state: Types.THudState, actions: Types.TActions): Te
 		BackgroundTransparency = 1,
 		ZIndex = 5,
 		Visible = function()
-			return state.CanQuickRevive and scale() > 0.005
+			return canRevive(state) and scale() > 0.005
 		end,
 		Interactable = isLive,
 		Activated = function()
 			if not isLive() then return end
 			hand.Commit()
 			pressedAt(down.Clock())
-			actions.QuickRevive(nil)
+			actions.QuickRevive()
 		end,
 		hand.Events,
 		create("UIScale")({
@@ -997,9 +1000,9 @@ end
 
 -- ============================== A downed squadmate's chip ==============================
 
--- The `index`th downed squadmate, for a player standing: a skull, the name, and REVIVE to buy theirs.
-local function chip(state: Types.THudState, actions: Types.TActions, index: number): Frame
-	local hand = Hand.React("Operate")
+-- The `index`th downed squadmate, for a player standing: a skull and the name. `reach`: how far the piece under the
+-- wave plate comes out from the middle (Wave.Build).
+local function chip(state: Types.THudState, reach: () -> number, index: number): Frame
 	local player = derive(function(): Player?
 		if state.IsDown() then return nil end
 		return state.Downed()[index]
@@ -1015,7 +1018,6 @@ local function chip(state: Types.THudState, actions: Types.TActions, index: numb
 		return if player() then 1 else 0
 	end, Gesture.CHIP_PERIOD, 1)
 	local size = Layout.CHIP_SIZE
-	local button = Layout.CHIP_REVIVE_SIZE
 
 	return create("Frame")({
 		Name = `Downed{index}`,
@@ -1023,9 +1025,9 @@ local function chip(state: Types.THudState, actions: Types.TActions, index: numb
 		Position = function()
 			return UDim2.new(
 				0.5,
-				Layout.CHIP_RIGHT + Layout.MARGIN - math.round(Gesture.CHIP_SLIDE * (1 - shown())),
+				Layout.MARGIN - reach() - Layout.CHIP_GAP - math.round(Gesture.CHIP_SLIDE * (1 - shown())),
 				0,
-				Layout.CHIP_Y + (index - 1) * Layout.CHIP_PITCH - Layout.MARGIN
+				Layout.CHIP_Y + (index - 1) * (size.Y + Layout.CHIP_GAP) - Layout.MARGIN
 			)
 		end,
 		Size = UDim2.fromOffset(size.X + 2 * Layout.MARGIN, size.Y + 2 * Layout.MARGIN),
@@ -1034,7 +1036,7 @@ local function chip(state: Types.THudState, actions: Types.TActions, index: numb
 			return shown() > 0.005
 		end,
 		Components.FadeGroup("Content", shown, { Size = UDim2.fromScale(1, 1) }, {
-			Components.Panel({ Stroke = Palette.Pink, Brackets = true }, {
+			Components.Panel({ Stroke = Palette.Pink, Brackets = true, HasInsetLine = false }, {
 				Name = "Chip",
 				Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 				Size = UDim2.fromOffset(size.X, size.Y),
@@ -1047,57 +1049,20 @@ local function chip(state: Types.THudState, actions: Types.TActions, index: numb
 				}),
 				label({
 					Position = UDim2.fromOffset(18 + Layout.CHIP_SKULL, 0),
-					Size = UDim2.fromOffset(size.X - Layout.CHIP_SKULL - button.X - 40, size.Y),
+					Size = UDim2.fromOffset(size.X - Layout.CHIP_SKULL - 30, size.Y),
 					TextSize = Layout.CHIP_TEXT,
 					TextTruncate = Enum.TextTruncate.AtEnd,
 					Text = name,
-				}),
-				Components.Button({
-					Name = "Revive",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(size.X - 8 - button.X / 2, size.Y / 2),
-					Size = UDim2.fromOffset(button.X, button.Y),
-					BackgroundTransparency = 1,
-					ZIndex = 5,
-					Visible = state.CanQuickRevive,
-					Interactable = function()
-						return player() ~= nil
-					end,
-					Activated = function()
-						local current = player()
-						if not current then return end
-						hand.Commit()
-						actions.QuickRevive(current)
-					end,
-					hand.Events,
-					create("UIScale")({ Scale = hand.Scale }),
-					Components.Slab({
-						Kind = "Go",
-						Brackets = hand.Rise,
-						GlowTransparency = function()
-							return 0.6 - 0.3 * hand.Light()
-						end,
-					}, {
-						Name = "Slab",
-						Size = UDim2.fromScale(1, 1),
-						ZIndex = 5,
-						Hand.WashLayer(hand, 3, 3),
-						Components.Tracked("REVIVE", Layout.CHIP_BUTTON_TEXT, 2, Font.Display, {
-							AnchorPoint = Vector2.new(0.5, 0.5),
-							Position = UDim2.fromScale(0.5, 0.5),
-							ZIndex = 6,
-						}),
-					}),
 				}),
 			}),
 		}),
 	})
 end
 
-function Down.Build(state: Types.THudState, actions: Types.TActions): { Instance }
+function Down.Build(state: Types.THudState, actions: Types.TActions, reach: () -> number): { Instance }
 	local chips = table.create(Layout.CHIPS)
 	for index = 1, Layout.CHIPS do
-		chips[index] = chip(state, actions, index)
+		chips[index] = chip(state, reach, index)
 	end
 
 	return {

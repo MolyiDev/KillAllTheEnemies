@@ -3,6 +3,7 @@
 -- walk cards make of the numbers they change. UpgradesService deals and applies them; the client reads the same tables
 -- for what a card says, what its HUD shows and when the pod does what.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -140,7 +141,7 @@ function UpgradesCore.RollRarity(roll: number): number
 end
 
 -- A hand of up to HAND_SIZE different upgrades for a player at `levels` (by upgrade id), fewer when fewer are left
--- under their MaxLevel and none when all are there. `shown` is the hand a redeal replaces: its upgrades are not dealt
+-- under their MaxLevel and not switched off (SwitchesCore), and none when all are. `shown` is the hand a redeal replaces: its upgrades are not dealt
 -- again while enough others are left. A first hand (no `shown`) always holds one the player already has, when there
 -- is one to hold, so a hand is never three strangers.
 function UpgradesCore.Deal(
@@ -152,7 +153,7 @@ function UpgradesCore.Deal(
 	local pool: { TData.TUpgrade } = {}
 	local held: { TData.TUpgrade } = {}
 	for _, data in all do
-		if (levels[data.Id] or 0) >= data.MaxLevel then continue end
+		if (levels[data.Id] or 0) >= data.MaxLevel or not SwitchesCore.IsOn("Upgrades", data.Name) then continue end
 		held[#held + 1] = data
 		local wasShown = false
 		if shown then

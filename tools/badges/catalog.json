@@ -1,0 +1,216 @@
+{
+  "universeId": 10768635421,
+  "groupId": 34796361,
+  "badges": [
+    {
+      "name_in_code": "PestControl",
+      "name": "Pest Control",
+      "description": "Kill 100 monsters. The first hundred. There are more.",
+      "icon": "Assets/ui/achievements/badges/PestControl.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "BabySteps",
+      "name": "Baby Steps",
+      "description": "Reach wave 5. It only gets louder from here.",
+      "icon": "Assets/ui/achievements/badges/BabySteps.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Extinct",
+      "name": "Extinct",
+      "description": "Defeat the Skeleton T-Rex. Again.",
+      "icon": "Assets/ui/achievements/badges/Extinct.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "FindersKeepers",
+      "name": "Finders Keepers",
+      "description": "Find a relic. Chests hide them. So does the dirt.",
+      "icon": "Assets/ui/achievements/badges/FindersKeepers.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "PartyCrasher",
+      "name": "Party Crasher",
+      "description": "Complete a run event. They drop in mid run. Join in.",
+      "icon": "Assets/ui/achievements/badges/PartyCrasher.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "SnackTime",
+      "name": "Snack Time",
+      "description": "Secret: Something big is hungry.",
+      "icon": "Assets/ui/achievements/badges/SnackTime.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "HotHands",
+      "name": "Hot Hands",
+      "description": "Secret: Somebody has to be holding it.",
+      "icon": "Assets/ui/achievements/badges/HotHands.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "SpidersGuest",
+      "name": "Spider's Guest",
+      "description": "Secret: There is a cave in the lobby. Walk in.",
+      "icon": "Assets/ui/achievements/badges/SpidersGuest.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "NewMe",
+      "name": "New Me",
+      "description": "Own a second class. Being Human was fine.",
+      "icon": "Assets/ui/achievements/badges/NewMe.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Diehard",
+      "name": "Diehard",
+      "description": "Reach wave 25 on any map. Past the boss and still standing.",
+      "icon": "Assets/ui/achievements/badges/Diehard.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "GunShow",
+      "name": "Gun Show",
+      "description": "Own 5 weapons. The free ones do not count.",
+      "icon": "Assets/ui/achievements/badges/GunShow.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "HordeBreaker",
+      "name": "Horde Breaker",
+      "description": "Kill 10,000 monsters. Guns that pierce get there faster.",
+      "icon": "Assets/ui/achievements/badges/HordeBreaker.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "NobodyLeftBehind",
+      "name": "Nobody Left Behind",
+      "description": "Clear a wave as the last one standing. Clear it and your squad gets back up.",
+      "icon": "Assets/ui/achievements/badges/NobodyLeftBehind.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "SquadGoals",
+      "name": "Squad Goals",
+      "description": "Beat a boss with a squad of 4. Bring friends. Or make some.",
+      "icon": "Assets/ui/achievements/badges/SquadGoals.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "BugSpray",
+      "name": "Bug Spray",
+      "description": "Defeat the Spider Queen. Wave 40. Shoot the egg sacs first.",
+      "icon": "Assets/ui/achievements/badges/BugSpray.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Strike",
+      "name": "Strike!",
+      "description": "Secret: Run. Let it follow you.",
+      "icon": "Assets/ui/achievements/badges/Strike.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Pancakes",
+      "name": "Pancakes",
+      "description": "Secret: Big press. Big crowd. One button.",
+      "icon": "Assets/ui/achievements/badges/Pancakes.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "FullyLoaded",
+      "name": "Fully Loaded",
+      "description": "Upgrade a weapon to its last level. Five stars. No regrets.",
+      "icon": "Assets/ui/achievements/badges/FullyLoaded.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Untouchable",
+      "name": "Untouchable",
+      "description": "Kill 150 monsters in a row without getting hit. One scratch and the count starts over.",
+      "icon": "Assets/ui/achievements/badges/Untouchable.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "ToughCookie",
+      "name": "Tough Cookie",
+      "description": "Clear wave 20 on Hard. Hard opens at wave 50 on Normal.",
+      "icon": "Assets/ui/achievements/badges/ToughCookie.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "SeenItAll",
+      "name": "Seen It All",
+      "description": "Complete every kind of run event. The Index keeps the list.",
+      "icon": "Assets/ui/achievements/badges/SeenItAll.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "DressedToKill",
+      "name": "Dressed to Kill",
+      "description": "Own a boss's whole set. Bosses drop what they wear.",
+      "icon": "Assets/ui/achievements/badges/DressedToKill.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "MasterClass",
+      "name": "Master Class",
+      "description": "Max out every ability of a class. Any class. Even Human.",
+      "icon": "Assets/ui/achievements/badges/MasterClass.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "RelicHunter",
+      "name": "Relic Hunter",
+      "description": "Find every relic. Every chest could be the last one.",
+      "icon": "Assets/ui/achievements/badges/RelicHunter.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Curator",
+      "name": "Curator",
+      "description": "Discover every monster in the Index. Somebody had to write it all down.",
+      "icon": "Assets/ui/achievements/badges/Curator.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Unbreakable",
+      "name": "Unbreakable",
+      "description": "Reach wave 100 on any map. A hundred waves. Drink some water.",
+      "icon": "Assets/ui/achievements/badges/Unbreakable.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "NightTerror",
+      "name": "Night Terror",
+      "description": "Clear wave 20 on Nightmare. They lose sleep over you now.",
+      "icon": "Assets/ui/achievements/badges/NightTerror.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "HellAndBack",
+      "name": "Hell and Back",
+      "description": "Clear wave 20 on Hell. Nobody will believe you.",
+      "icon": "Assets/ui/achievements/badges/HellAndBack.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Shapeshifter",
+      "name": "Shapeshifter",
+      "description": "Own every class. Who are you today?",
+      "icon": "Assets/ui/achievements/badges/Shapeshifter.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "Apocalypse",
+      "name": "Apocalypse",
+      "description": "Kill 1,000,000 monsters. You are what the monsters fear.",
+      "icon": "Assets/ui/achievements/badges/Apocalypse.png",
+      "badgeId": 0
+    }
+  ]
+}

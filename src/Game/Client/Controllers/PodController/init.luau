@@ -2,8 +2,8 @@
 --
 --   Arrival     as a run starts: a pod a player falls out of orbit on fire, they land one after another round one
 --               spot, cool, lift their visors and slam their ramps down; the squad, braced in its seats, gets up and
---               strides out, and draws as the real bodies take over; the camera settles behind each player and hands
---               back while the pods shut and lift off behind them.
+--               strides out, and draws as the real bodies take over; the pods shut and lift off behind it, and the
+--               camera, in front of them all until then, turns round to behind each player and hands back.
 --   The rest    after a boss a pod falls by each player and stands open, its ring of lights the rest's timer. A
 --               player's own is theirs: EXTRACT at its door sits them in it (seen through its window), GET OUT lets
 --               them back out, SEND IT BACK on its lever sends it home empty. A pod nobody sits in leaves empty as the
@@ -53,6 +53,7 @@ local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local podViews = require(ReplicatedStorage.Shared.Utils.podViews)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -93,6 +94,8 @@ local Tune = table.freeze({
 	SATURATION = 0.1,
 	CONTRAST = 0.12,
 	TINT = Color3.fromRGB(255, 244, 230),
+	-- A rider whose pod is not in the sky yet waits this far under its landing spot.
+	RIDER_UNDER = 200,
 	FOCUS_RADIUS = 14,
 	NEAR_BLUR = 0.2,
 	FAR_BLUR = 0.3,
@@ -167,9 +170,6 @@ type TScene = {
 	CutAt: number?,
 	IsEnding: boolean,
 	IsMine: boolean,
-	-- The shot the hand back blends from.
-	LastView: CFrame,
-	LastFov: number,
 }
 
 -- A rest's pod standing in the world.
@@ -292,8 +292,10 @@ local function stepArrival(scene: TScene, dt: number)
 			Riders.Play(rider, "GetOut", sinceLand - ARRIVAL.OUT_AFTER)
 		end
 		Riders.Hide(rider, true)
-		-- Out of its seat it stands on the floor its pod stands on, whatever the pod does after.
-		Riders.Step(rider, PodCore.SeatRoot(if sinceLand < ARRIVAL.OUT_AFTER then pod.Frame else pod.At))
+		-- Out of its seat it stands on the floor its pod stands on, whatever the pod does after. Before its pod is drawn
+		-- it would sit in the open where the pod is to land.
+		local seat = PodCore.SeatRoot(if sinceLand < ARRIVAL.OUT_AFTER then pod.Frame else pod.At)
+		Riders.Step(rider, if pod.IsShown then seat else seat - Vector3.yAxis * Tune.RIDER_UNDER)
 		if isDraw or clock >= ARRIVAL.HAND_BACK then handOver(actor) end
 	end
 end
@@ -340,6 +342,11 @@ local function runFree(isOn: boolean)
 	meteorFx.RunFree(isOn)
 end
 
+-- What this player's own camera looks at as the scene hands back to it: straight out from the pods. Nil with no body.
+local function ownLookAt(scene: TScene): Vector3?
+	return if selfRoot then selfRoot.Position + scene.Frame.LookVector * 10 else nil
+end
+
 local function finish(scene: TScene)
 	playing = nil
 	-- Ended before the draw (another scene began): every body takes over where its pod leaves it.
@@ -373,9 +380,7 @@ local function finish(scene: TScene)
 		end
 	end
 
-	local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-	local lookAt = if root and root:IsA("BasePart") then root.Position + scene.Frame.LookVector * 10 else nil
-	CameraController.Script(nil, lookAt)
+	CameraController.Script(nil, ownLookAt(scene))
 	UiFade.SetHidden(false)
 
 	if scene.Kind == "Extraction" and scene.IsMine then
@@ -404,7 +409,7 @@ local function middleOf(scene: TScene): Vector3
 end
 
 -- A skipped arrival cuts, under its black, to its last beat rather than ending: every pod down and shut behind its
--- player, the bodies drawn, the camera on the shot behind the squad as the pods lift off and then settling behind this
+-- player, the bodies drawn, the camera in front of the squad as the pods lift off and then turning round to behind this
 -- player. Ending at the skip would hand the camera back behind a body at its ramp's foot: inside its pod, still down.
 local function cutToEnd(scene: TScene)
 	local to = math.max(scene.Clock, ARRIVAL.SKIP_TO)
@@ -466,6 +471,18 @@ local function cameraStep(dt: number): (CFrame, number)
 		local starFrame = if star then star.Pod.Frame else scene.Frame
 		eye, look, fov = Shots.Extraction(scene.Frame, #scene.Actors, middleOf(scene), starFrame, elapsed)
 	end
+	-- How far the hand back has come: the arrival turns round this player, from the front to where their own camera will
+	-- take over, letting go of the hand's drift and the jolts on the way.
+	local home = 0
+	if path and elapsed >= ARRIVAL.HAND_BACK then
+		home = ease(span(elapsed, ARRIVAL.HAND_BACK, scene.Length - ARRIVAL.HAND_BACK))
+		barsIn = math.min(barsIn, 1 - home)
+		local pose, poseFov = CameraController.ReturnPose(ownLookAt(scene))
+		if pose then
+			eye, look = podViews.Turn(scene.Frame, eye, look, pose, home)
+			fov += (poseFov - fov) * home
+		end
+	end
 	scene.Focus.FocusDistance = (look - eye).Magnitude
 
 	local n = os.clock()
@@ -475,24 +492,8 @@ local function cameraStep(dt: number): (CFrame, number)
 	if scene.Kind == "Extraction" and elapsed >= EXTRACTION.LIFT then shake = math.max(shake, Tune.LIFT_SHAKE * 0.3) end
 	local kick = CFrame.new((math.random() - 0.5) * shake * 0.4, (math.random() - 0.5) * shake * 0.4, 0)
 		* CFrame.Angles((math.random() - 0.5) * shake * 0.04, (math.random() - 0.5) * shake * 0.04, 0)
-	local view = CFrame.lookAt(eye, look) * drift * kick
-	local viewFov = fov + scene.Jolt * Tune.JOLT_FOV
-
-	-- The arrival settles behind this player: from its last shot to where their own camera will take over.
-	if scene.Kind == "Arrival" and elapsed >= ARRIVAL.HAND_BACK then
-		local root = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		local lookAt = if root and root:IsA("BasePart") then root.Position + scene.Frame.LookVector * 10 else nil
-		local pose, poseFov = CameraController.ReturnPose(lookAt)
-		local u = ease(span(elapsed, ARRIVAL.HAND_BACK, scene.Length - ARRIVAL.HAND_BACK))
-		barsIn = math.min(barsIn, 1 - u)
-		if pose then
-			view = scene.LastView:Lerp(pose, u)
-			viewFov = scene.LastFov + (poseFov - scene.LastFov) * u
-		end
-	else
-		scene.LastView = view
-		scene.LastFov = viewFov
-	end
+	local view = CFrame.lookAt(eye, look) * (drift * kick):Lerp(CFrame.identity, home)
+	local viewFov = fov + scene.Jolt * Tune.JOLT_FOV * (1 - home)
 	bars(barsIn)
 
 	local isOver = elapsed >= scene.Length or skipFade >= 1
@@ -860,8 +861,6 @@ local function newScene(kind: string, frame: CFrame, length: number, isMine: boo
 		CutAt = nil,
 		IsEnding = false,
 		IsMine = isMine,
-		LastView = Workspace.CurrentCamera.CFrame,
-		LastFov = Workspace.CurrentCamera.FieldOfView,
 	}
 end
 
@@ -896,7 +895,7 @@ local function beginArrival(players: { Player }, pods: { { At: Vector3, Yaw: num
 
 	local frames = framesOf(pods)
 	local scene =
-		newScene("Arrival", Shots.Frame(frames), PodCore.ARRIVAL_SECONDS, table.find(players, LocalPlayer) ~= nil)
+		newScene("Arrival", podViews.Frame(frames), PodCore.ARRIVAL_SECONDS, table.find(players, LocalPlayer) ~= nil)
 	local jolt = function(_: Vector3, strength: number)
 		scene.Jolt = math.max(scene.Jolt, Tune.JOLT * strength)
 	end
@@ -923,8 +922,17 @@ local function beginArrival(players: { Player }, pods: { { At: Vector3, Yaw: num
 		})
 	end
 
-	scene.Path = Shots.Arrival(scene.Frame, #scene.Actors)
-	local first = scene.Path.Shots[1]
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	local path = Shots.Arrival(
+		scene.Frame,
+		frames,
+		viewport.X / math.max(viewport.Y, 1),
+		function(i: number, clock: number)
+			return dropPodShow.FallAt(frames[i], Timeline.LandAt(i, #players), clock)
+		end
+	)
+	local first = path.Shots[1]
+	scene.Path = path
 	scene.Follow = cameraPath.From(first.Eye.Values[1], first.Look.Values[1], first.Fov.Values[1], 0)
 	start(scene)
 end
@@ -932,8 +940,12 @@ end
 local function beginExtraction(players: { Player }, pods: { { At: Vector3, Yaw: number } })
 	if playing then finish(playing) end
 	local frames = framesOf(pods)
-	local scene =
-		newScene("Extraction", Shots.Frame(frames), PodCore.EXTRACTION_SECONDS, table.find(players, LocalPlayer) ~= nil)
+	local scene = newScene(
+		"Extraction",
+		podViews.Frame(frames),
+		PodCore.EXTRACTION_SECONDS,
+		table.find(players, LocalPlayer) ~= nil
+	)
 	local jolt = function(_: Vector3, strength: number)
 		scene.Jolt = math.max(scene.Jolt, Tune.JOLT * strength)
 	end

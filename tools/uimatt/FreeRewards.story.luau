@@ -36,6 +36,8 @@ local PAGES = {
 	["129454919232236"] = "Pictures10.png",
 	["81714222981777"] = "Pictures11.png",
 	["74447050121436"] = "Pictures12.png",
+	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 }
 local SWAPS = {
 	[Icons.IMAGE] = HUD .. "Icons.png",

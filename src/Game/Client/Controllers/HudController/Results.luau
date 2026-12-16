@@ -128,9 +128,9 @@ local Layout = table.freeze({
 	REVIVE = Vector2.new(871, 575),
 	REVIVE_SIZE = Vector2.new(341, 114),
 
-	UPGRADES = Vector2.new(58, 746),
-	-- Its tag's size: as wide as its picture and word (Components.Tag sizes itself; measured in rur).
-	UPGRADES_TAG = Vector2.new(305, 42),
+	-- The tag's slot, LOBBY's width under LOBBY: the tag sizes itself to its word (a little wider), centred in it.
+	UPGRADES = Vector2.new(35, 746),
+	UPGRADES_TAG = Vector2.new(290, 42),
 	UPGRADES_TEXT = 21,
 
 	-- The room round a piece inside the group that fades it, for its glow and brackets (a CanvasGroup clips).
@@ -1530,7 +1530,11 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 					Text = "UPGRADES AVAILABLE",
 					Height = Layout.UPGRADES_TAG.Y,
 					TextSize = Layout.UPGRADES_TEXT,
-				}, { Name = "Upgrades" })
+				}, {
+					Name = "Upgrades",
+					AnchorPoint = Vector2.new(0.5, 0),
+					Position = UDim2.fromScale(0.5, 0),
+				})
 			),
 			flights(gems),
 		}),

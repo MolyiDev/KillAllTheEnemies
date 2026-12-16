@@ -18,8 +18,10 @@ local MatchController = require(script.Parent.MatchController)
 local upgradeCard = require(script.Parent.Parent.Utils.upgradeCard)
 local upgradePodPieces = require(script.Parent.Parent.Utils.upgradePodPieces)
 local upgradePodShow = require(script.Parent.Parent.Utils.upgradePodShow)
+local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
+local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -31,6 +33,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
+local TData = require(ReplicatedStorage.Types.TData)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
@@ -81,6 +84,7 @@ local function onTriggered(face: upgradePodShow.TFace)
 	if face.Index == upgradePodPieces.DIE_FACE then
 		if MatchController.Gold < hand.RerollPrice then
 			SoundsCore.PlayUINamed(SOUNDS, "Denied")
+			cannotAfford("Reroll")
 			return
 		end
 		ClientNetworkUpgrades.Reroll.Fire()
@@ -131,6 +135,10 @@ ServerNetworkUpgrades.Picked.On(UpgradePickController.Resolve)
 -- Set from the console or a potion: the sum itself, not a pick.
 ServerNetworkUpgrades.Stat.On(function(upgradeId: number, amount: number)
 	stats[upgradeId] = amount
+end)
+
+ServerNetworkUpgrades.Passive.On(function(player: Player, name: string, value: number)
+	wornEquipment.SetConsole(player, name :: TData.TPassive, value)
 end)
 
 ServerNetworkUpgrades.Reset.On(function()

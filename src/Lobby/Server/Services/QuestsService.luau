@@ -7,10 +7,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -58,6 +62,7 @@ end
 -- Pays every mission on `player`'s current boards that reached its goal and was never paid: boards saved while a
 -- mission waited to be claimed. Returns whether it wrote (the write sends the State).
 local function payWaiting(player: Player): boolean
+	if not SwitchesCore.IsSystemOn(ESystems.Missions) then return false end
 	local now = os.time()
 
 	return DatabaseService.Update(player, function(profile)
@@ -71,6 +76,7 @@ local function payWaiting(player: Player): boolean
 		end
 		if #paying == 0 then return false end
 		prizes.Grant(profile, PrizesCore.Merge(paying))
+		AnalyticsEventsService.SetSource(profile, EEconomySources.Mission)
 
 		return true
 	end)

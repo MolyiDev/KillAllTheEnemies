@@ -1,0 +1,8 @@
+-- The run's weapon pads (Game/Server/Services/WeaponPadService): the player held their pad's prompt, so open the
+-- purchase of the weapon it offers them.
+event Ask {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

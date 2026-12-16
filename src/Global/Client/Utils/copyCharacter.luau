@@ -1,7 +1,7 @@
 -- A copy of a character with everything but its looks taken out, standing at rest with its root at the origin, or nil
--- when it cannot be copied: the Decoy's doll and card, and the avatar on the stages and the results. The copy's parts
--- stay as the avatar loaded them (the engine paints the face and the clothes onto a body through its Humanoid only
--- while they are), so nothing here repaints one.
+-- when it cannot be copied: the avatar on the stages and the results. The copy's parts stay as the avatar loaded them
+-- (the engine paints the face and the clothes onto a body through its Humanoid only while they are), so nothing here
+-- repaints one.
 local Players = game:GetService("Players")
 
 -- By the PlayerScripts path: this module is also required from the StarterPlayerScripts copy (the UI's path), where a

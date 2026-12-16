@@ -698,6 +698,19 @@ local SILK = table.freeze({
 	FOOT = 0.45,
 })
 
+-- The black market's silk (tools/lobby/web_models.py, look B) on the same threads, to set beside the fine glowing
+-- thread: the kit's StrandCut and BeadCut (solid silk ridged down each face, a bead of light cut as a gem) take the
+-- place of Strand and Bead when LOOK is "Cut" and the kit holds them. Its threads are WIDE times as thick, and a hung
+-- one ENDS times that where it is tied, thinning to its middle by JOIN's power of the way (the market's own). Each
+-- length runs on OVERLAP of its width past both its ends: solid, a bend between two lengths showed a notch.
+local CUT = table.freeze({
+	LOOK = "Cut",
+	WIDE = 2,
+	ENDS = 2,
+	JOIN = 2.6,
+	OVERLAP = 0.3,
+})
+
 -- A crack being laid: its squares' places, how many are down, and what it owes of its rising pixels.
 -- Size: a player's crack's squares and embers at that size (a worn stab's), nil for hers.
 -- `Paint`: the kit's paint as each was set going (Painted), here and on a wave and a worn feed.
@@ -964,6 +977,7 @@ local moteTemplate: BasePart? = nil
 local threadTemplate: Beam? = nil
 local beadTemplate: BasePart? = nil
 local strandTemplate: BasePart? = nil
+local isCut = false
 local hasCast = false
 local hasWarned = false
 local cracks: { TCrack } = {}
@@ -1050,8 +1064,11 @@ local function ready(): boolean
 	moteTemplate = firstPart(found:FindFirstChild("Mote"))
 	local threadFolder = found:FindFirstChild("Thread")
 	threadTemplate = if threadFolder then threadFolder:FindFirstChildOfClass("Beam") else nil
-	beadTemplate = firstPart(found:FindFirstChild("Bead"))
-	strandTemplate = firstPart(found:FindFirstChild("Strand"))
+	local cutStrand = if CUT.LOOK == "Cut" then firstPart(found:FindFirstChild("StrandCut")) else nil
+	local cutBead = if CUT.LOOK == "Cut" then firstPart(found:FindFirstChild("BeadCut")) else nil
+	isCut = cutStrand ~= nil and cutBead ~= nil
+	beadTemplate = if isCut then cutBead else firstPart(found:FindFirstChild("Bead"))
+	strandTemplate = if isCut then cutStrand else firstPart(found:FindFirstChild("Strand"))
 	hasCast = strandTemplate ~= nil and beadTemplate ~= nil and globTemplate ~= nil
 	for _, name in CAST_LAYERS do
 		if not found:FindFirstChild(name) then hasCast = false end
@@ -1147,16 +1164,37 @@ local function threadFrame(from: Vector3, to: Vector3): CFrame
 	return CFrame.lookAt(from:Lerp(to, 0.5), to, up)
 end
 
--- A length of thread laid from `from` to `to`, `thick` across; one of no length is not there.
-local function layThread(mover: motorParts.TMover, from: Vector3, to: Vector3, thick: number)
-	local length = (to - from).Magnitude
+-- A length of thread laid from `from` to `to`, `thick` across; one of no length is not there. In the market's look
+-- its ridges stand toward `face` (what it lies on faces that way), or up.
+local function layThread(mover: motorParts.TMover, from: Vector3, to: Vector3, thick: number, face: Vector3?)
+	local span = to - from
+	local length = span.Magnitude
 	local mesh = mover.Mesh
 	if length < 1e-3 then
 		if mesh then mesh.Scale = Vector3.zero end
 		return
 	end
-	mover.Joint.Transform = threadFrame(from, to)
-	if mesh then mesh.Scale = Vector3.new(thick, thick, length) end
+	if not isCut then
+		mover.Joint.Transform = threadFrame(from, to)
+		if mesh then mesh.Scale = Vector3.new(thick, thick, length) end
+		return
+	end
+
+	thick *= CUT.WIDE
+	-- A face along the thread has no way across it: lookAt would turn it to NaN.
+	local isFaced = face ~= nil and face:Cross(span).Magnitude > 0.2 * length * face.Magnitude
+	mover.Joint.Transform = if isFaced and face
+		then CFrame.lookAt(from:Lerp(to, 0.5), to, face)
+		else threadFrame(from, to)
+	if mesh then mesh.Scale = Vector3.new(thick, thick, length + thick * CUT.OVERLAP * 2) end
+end
+
+-- How much thicker a thread tied at both ends is `along` of its way (0 to 1): in the market's look ENDS times at its
+-- ties and its own width at its middle; 1 in the fine thread.
+local function tiedWidth(along: number): number
+	if not isCut then return 1 end
+
+	return 1 + (CUT.ENDS - 1) * math.abs(2 * along - 1) ^ CUT.JOIN
 end
 
 -- `count` lengths of `template` off the pool onto the end of `into`; past the pool's limit the rest are not drawn.
@@ -1263,9 +1301,14 @@ local function windRound(
 	for n = 1, lengths do
 		local share = math.min(n / lengths, wound)
 		local angle = turn + turns * 2 * math.pi * share
-		local point = frame:PointToWorldSpace(outline(low + (high - low) * share, angle, wide))
+		local y = low + (high - low) * share
+		local point = frame:PointToWorldSpace(outline(y, angle, wide))
 		local mover = strands[base + n]
-		if mover and share > (n - 1) / lengths then layThread(mover, last, point, thick) end
+		if mover and share > (n - 1) / lengths then
+			-- Lying on what it is wound round: its face out from the middle of it there.
+			local face = if isCut then point - frame:PointToWorldSpace(outline(y, angle, 0)) else nil
+			layThread(mover, last, point, thick, face)
+		end
 		last = point
 	end
 end
@@ -1297,7 +1340,7 @@ local function layRing(
 		local on = tilt * Vector3.new(math.cos(angle) * radius, 0, math.sin(angle) * radius)
 		local point = ball * (on * Vector3.new(flat, flat, long))
 		local mover = movers[base + n]
-		if mover and share > (n - 1) / lengths then layThread(mover, last, point, thick) end
+		if mover and share > (n - 1) / lengths then layThread(mover, last, point, thick, point - ball.Position) end
 		last = point
 	end
 end
@@ -1328,7 +1371,9 @@ local function layCord(
 		local swell = smooth(1 - math.abs(along - wave) / Tune.CORD_HUMP)
 		local point = from + way * along + over * (hump * swell * arch) - UP * (sag * arch) + side * (bow * arch)
 		local mover = movers[base + n]
-		if mover then layThread(mover, last, point, thick * (1 + math.max(swell, lastSwell))) end
+		if mover then
+			layThread(mover, last, point, thick * (1 + math.max(swell, lastSwell)) * tiedWidth((n - 0.5) / lengths))
+		end
 		last, lastSwell = point, swell
 	end
 end
@@ -3847,7 +3892,9 @@ local function stepNets(dt: number)
 				local knot = 1 + (ring - 1) * spokes + n
 				local inner = if ring == 1 then 1 else knot - spokes
 				local strand = strands[(n - 1) * rings + ring]
-				if strand then layThread(strand, knots[inner], knots[knot], spokeThick) end
+				if strand then
+					layThread(strand, knots[inner], knots[knot], spokeThick * tiedWidth((ring - 0.5) / rings))
+				end
 				local chord = strands[spokes * rings + (ring - 1) * spokes + n]
 				local beside = 1 + (ring - 1) * spokes + n % spokes + 1
 				if chord then layThread(chord, knots[knot], knots[beside], ringThick) end

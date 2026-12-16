@@ -97,6 +97,13 @@ local Tune = {
 	-- A landing tips the body forward by this much per stud/s of fall, into the lean spring.
 	LAND_KICK_PER_SPEED = 0.06,
 	LAND_KICK_MAX = 3,
+	-- A stampeding body (Stampede) keeps this share of the lean in its feet (tipped whole, its leading foot went into the
+	-- floor); the rest, STAMPEDE_HEAVE times as much, is its torso's over its hips.
+	STAMPEDE_LEAN = 0.35,
+	STAMPEDE_HEAVE = 1.25,
+	-- A stage's copy put on the stampede runs on the spot as a body going this way would, this long, before it stands.
+	SHOW_WAY = Vector3.new(0, 0, -22),
+	SHOW_SECONDS = 2.6,
 	-- Share of the lean the head takes back, so the eyes stay on the target.
 	HEAD_LEVEL = 0.85,
 	-- The hips turn toward the walk up to LEG_MAX; past BACKPEDAL_ANGLE off the facing (with the hysteresis) the walk

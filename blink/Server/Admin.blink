@@ -1,0 +1,21 @@
+-- To whoever pressed, after every Admin.Run: the request answered, whether it was done, and what the command said.
+event Answer {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u32, boolean, string)
+}
+
+-- How much a player has of one thing, by its key in AdminCore.Holdings.
+struct Held {
+	Key: string(1..64),
+	Count: f64,
+}
+
+-- To whoever asked (Admin.Look): the player looked at, and everything they have.
+event Holdings {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f64, Held[0..500])
+}

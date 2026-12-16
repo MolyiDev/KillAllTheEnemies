@@ -5,10 +5,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -67,20 +71,23 @@ ClientNetworkLevelRewards.Claim.On(function(player: Player, row: number, level: 
 	if row ~= ROW_BOTH and row ~= ROW_FREE and row ~= ROW_PREMIUM then return end
 	local isRestricted = ShopService.IsRandomRestricted(player)
 	local freeFrom, freeTo, premiumFrom, premiumTo, gems = 0, 0, 0, 0, 0
-	local hasClaimed = DatabaseService.Update(player, function(profile)
-		local free, premium = LevelRewardsCore.ClaimedOf(profile)
-		local upTo = if row == ROW_BOTH then profile.Level else math.min(level, profile.Level)
-		local newFree, newPremium = free, premium
-		if row ~= ROW_PREMIUM then newFree = math.max(free, upTo) end
-		if row ~= ROW_FREE and LevelRewardsCore.HasPremium(profile) then newPremium = math.max(premium, upTo) end
-		if newFree == free and newPremium == premium then return false end
+	local isOn = SwitchesCore.IsSystemOn(ESystems.LevelRewards)
+	local hasClaimed = isOn
+		and DatabaseService.Update(player, function(profile)
+			local free, premium = LevelRewardsCore.ClaimedOf(profile)
+			local upTo = if row == ROW_BOTH then profile.Level else math.min(level, profile.Level)
+			local newFree, newPremium = free, premium
+			if row ~= ROW_PREMIUM then newFree = math.max(free, upTo) end
+			if row ~= ROW_FREE and LevelRewardsCore.HasPremium(profile) then newPremium = math.max(premium, upTo) end
+			if newFree == free and newPremium == premium then return false end
 
-		gems = pay(profile, "Free", free + 1, newFree, isRestricted)
-			+ pay(profile, "Premium", premium + 1, newPremium, isRestricted)
-		profile.LevelRewards = { Free = newFree, Premium = newPremium }
-		freeFrom, freeTo, premiumFrom, premiumTo = free + 1, newFree, premium + 1, newPremium
-		return true
-	end)
+			gems = pay(profile, "Free", free + 1, newFree, isRestricted)
+				+ pay(profile, "Premium", premium + 1, newPremium, isRestricted)
+			AnalyticsEventsService.SetSource(profile, EEconomySources.LevelReward)
+			profile.LevelRewards = { Free = newFree, Premium = newPremium }
+			freeFrom, freeTo, premiumFrom, premiumTo = free + 1, newFree, premium + 1, newPremium
+			return true
+		end)
 
 	-- The write sent the new State (OnProfileChanged); a refused one sends the State as it stands, so the screen waiting
 	-- on an answer is put right.

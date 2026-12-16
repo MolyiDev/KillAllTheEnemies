@@ -28,9 +28,11 @@ local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local runCheats = require(script.Parent.Parent.Utils.runCheats)
 local Names = require(script.Names)
 local Statues = require(script.Statues)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -91,6 +93,12 @@ for _, cosmetic in DataCore.Cosmetics.All do
 	table.insert(prizes[board], cosmetic)
 end
 
+-- Whether the boards are read and posted to at all (SwitchesCore). Off, what a player gathers is kept and posted once
+-- they are back on.
+local function isOn(): boolean
+	return SwitchesCore.IsSystemOn(ESystems.Leaderboards)
+end
+
 -- The run's own kills of `player`, as they land. None once they have used a console command (runCheats).
 function LeaderboardService.AddKills(player: Player, count: number)
 	local post = posts[player]
@@ -137,9 +145,31 @@ local function keepMost(name: string, key: string, value: number): boolean
 	return ok
 end
 
+-- Takes `player` off every board of now (their data is being reset) and posts nothing more of theirs from this server.
+-- Yields. False when a board kept them.
+function LeaderboardService.Forget(player: Player): boolean
+	posts[player] = nil
+	local key = tostring(player.UserId)
+	local now = os.time()
+	local isGone = true
+	for _, stat in LeaderboardsCore.STATS do
+		for _, period in LeaderboardsCore.PERIODS do
+			local name = LeaderboardsCore.StoreName(stat, period, now)
+			local isOk, err = pcall(function()
+				storeOf(name):RemoveAsync(key)
+			end)
+			if isOk then continue end
+			report(name, err)
+			isGone = false
+		end
+	end
+
+	return isGone
+end
+
 -- Writes what `player` has gathered. Yields; a write that fails keeps its figure for the next flush.
 local function flush(player: Player, post: TPost)
-	if post.IsFlushing or player.UserId <= 0 then return end
+	if post.IsFlushing or player.UserId <= 0 or not isOn() then return end
 	post.IsFlushing = true
 
 	local key = tostring(player.UserId)
@@ -234,7 +264,7 @@ end
 
 -- Brings `player`'s crowns in line with the boards as this server last read them.
 local function checkCrowns(player: Player)
-	if player.UserId <= 0 or not DatabaseService.Get(player) then return end
+	if player.UserId <= 0 or not isOn() or not DatabaseService.Get(player) then return end
 	local now = os.time()
 	for _, name in LeaderboardsCore.CROWNS do
 		local isFirst = isFirstFor(player.UserId, name)
@@ -322,7 +352,7 @@ end
 -- Reads board `index` and sends it on if it changed. Yields.
 local function read(index: number)
 	local stat, period = LeaderboardsCore.Board(index)
-	if not stat or not period then return end
+	if not stat or not period or not isOn() then return end
 	local name = LeaderboardsCore.StoreName(stat, period, os.time())
 	local ok, page = pcall(function()
 		return storeOf(name):GetSortedAsync(false, LeaderboardsCore.FETCH, 1):GetCurrentPage()

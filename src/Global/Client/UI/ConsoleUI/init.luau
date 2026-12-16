@@ -7,6 +7,7 @@ local UserInputService = game:GetService("UserInputService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Vide = require(ReplicatedStorage.Packages.vide)
 local Theme = require(script.Parent.Theme)
+local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 
 local create = Vide.create
 local source = Vide.source
@@ -22,37 +23,14 @@ local TEXT_ERROR = Color3.fromHex("#f76b6e")
 local TEXT_INFO = Color3.fromHex("#56a6e4")
 local TEXT_WARN = Color3.fromHex("#e8b736")
 local FONT = Theme.Font.Mono
+-- The most suggestions drawn at once: the rest scroll by as the selection moves past the last.
+local SHOWN_SUGGESTIONS = 12
 
 local function textColor(style: string): Color3
 	if style == "warn" then return TEXT_WARN end
 	if style == "error" then return TEXT_ERROR end
 	if style == "info" then return TEXT_INFO end
 	return TEXT
-end
-
-local function levenshteinDistance(strA: string, strB: string): number
-	local rows, cols = #strA, #strB
-	if rows == 0 then return cols end
-	if cols == 0 then return rows end
-	if strA == strB then return 0 end
-
-	local matrix = table.create(rows + 1)
-	for i = 0, rows do
-		matrix[i] = table.create(cols + 1, 0)
-		matrix[i][0] = i
-	end
-	for j = 1, cols do
-		matrix[0][j] = j
-	end
-
-	for i = 1, rows do
-		for j = 1, cols do
-			local cost = if string.byte(strA, i) == string.byte(strB, j) then 0 else 2
-			matrix[i][j] = math.min(matrix[i - 1][j] + 3, matrix[i][j - 1] + 1, matrix[i - 1][j - 1] + cost)
-		end
-	end
-
-	return matrix[rows][cols]
 end
 
 -- Module-level state shared across bind_to calls
@@ -94,6 +72,33 @@ Conch.register("exit", {
 	end,
 })
 
+-- The quote `text` opens and never closes, nil when every one is closed.
+local function openQuote(text: string): string?
+	local open: string? = nil
+	local isEscaped = false
+	for character in string.gmatch(text, ".") do
+		if isEscaped then
+			isEscaped = false
+		elseif character == "\\" then
+			isEscaped = true
+		elseif open == character then
+			open = nil
+		elseif not open and (character == '"' or character == "'") then
+			open = character
+		end
+	end
+
+	return open
+end
+
+-- What conch makes of the line with the cursor after character `cursor`. Conch 0.3.1 gives up on a line whose string is
+-- not finished, so one still being typed (`switch off Weapons "Eye`) is read as if its quote were closed.
+local function analyze(text: string, cursor: number)
+	local quote = openQuote(text)
+
+	return Conch.analyze(if quote then text .. quote else text, cursor)
+end
+
 local function app()
 	local rawText = source("")
 	local working = source(false)
@@ -102,8 +107,8 @@ local function app()
 	local analysis = source(Conch.analyze("", 0))
 	local selectedSuggestion = source(1)
 
-	effect(function()
-		selectedSuggestion(math.clamp(selectedSuggestion(), 1, math.max(1, #analysis().suggestions)))
+	local beforeText = derive(function()
+		return string.sub(rawText(), 1, cursorPosition() - 1)
 	end)
 
 	local isDeferred = false
@@ -114,12 +119,9 @@ local function app()
 		isDeferred = true
 		task.defer(function()
 			isDeferred = false
-			analysis(Conch.analyze(rawText(), cursorPosition() - 1))
+			CommandTypes.SetTyped(beforeText())
+			analysis(analyze(rawText(), cursorPosition() - 1))
 		end)
-	end)
-
-	local beforeText = derive(function()
-		return string.sub(rawText(), 1, cursorPosition() - 1)
 	end)
 
 	local suggestionPosition = source(vector.zero)
@@ -139,70 +141,90 @@ local function app()
 		end)
 	end)
 
+	-- The suggestions that hold what is typed of the argument, in any capitals: those that start with it first, each half
+	-- in the order its type lists them (the commands themselves come in no order, so by name).
+	local filteredSuggestions = derive(function()
+		local result = analysis()
+		if not result or not result.suggestions then return {} end
+
+		local input = string.sub(beforeText(), result.replace.x + 1)
+		input = string.lower(string.match(input, `^%s*["']?(.-)["']?$`) or "")
+		local isCommand = result.replace.x == 0
+
+		local starting, holding = {}, {}
+		for _, suggestion in result.suggestions do
+			local at = string.find(string.lower(suggestion.display), input, 1, true)
+			-- A player's name is found without its @ too.
+			if at == 1 or (at == 2 and string.sub(suggestion.display, 1, 1) == "@") then
+				table.insert(starting, suggestion)
+			elseif at then
+				table.insert(holding, suggestion)
+			end
+		end
+		if isCommand then
+			for _, list in { starting, holding } do
+				table.sort(list, function(a, b)
+					return a.display < b.display
+				end)
+			end
+		end
+
+		return table.move(holding, 1, #holding, #starting + 1, starting)
+	end)
+
+	-- Where the selection is in the list as it now stands: the list shrinks under it as a word is typed.
+	local selectedIndex = derive(function()
+		return math.clamp(selectedSuggestion(), 1, math.max(1, #filteredSuggestions()))
+	end)
+
+	local shownSuggestions = derive(function()
+		local list = filteredSuggestions()
+		local last = math.min(math.max(selectedIndex(), SHOWN_SUGGESTIONS), #list)
+		return table.move(list, math.max(last - SHOWN_SUGGESTIONS + 1, 1), last, 1, {})
+	end)
+
+	effect(function()
+		rawText()
+		selectedSuggestion(1)
+	end)
+
+	-- Up (1) and Down (-1): through the history with nothing to pick from or while the line is still one of its own, else
+	-- through the suggestions, whose first is the top one.
+	local function step(by: number)
+		local count = #filteredSuggestions()
+		if count > 0 and (historyN == 0 or rawText() ~= history[historyN]) then
+			selectedSuggestion(math.clamp(selectedIndex() - by, 1, count))
+			return
+		end
+
+		if historyN == 0 then history[historyN] = rawText() end
+		historyN = math.clamp(historyN + by, 0, #history)
+		rawText(history[historyN] or "")
+		cursorPosition(#rawText() + 1)
+	end
+
 	local function autofill(text: string, span: vector, with: string): string
 		local before = string.sub(text, 1, span.x)
 		local after = string.sub(text, span.y + 1, -1)
+		-- Conch quotes whatever is not a plain word, a number with it.
+		with = string.match(with, '^"(%d+%.?%d*)"$') or with
 		task.defer(cursorPosition, span.x + #with + 2)
 		return before .. with .. " " .. after
 	end
 
 	local inputConnection = UserInputService.InputBegan:Connect(function(input)
+		if not opened() then return end
 		if input.KeyCode == Enum.KeyCode.Escape then
 			opened(false)
 			focused(false)
-			return
-		end
-
-		local result = analysis()
-		if input.KeyCode == Enum.KeyCode.Down then
-			if #result.suggestions == 0 then
-				if historyN == 0 then history[historyN] = rawText() end
-				historyN = math.clamp(historyN - 1, 0, #history)
-				rawText(history[historyN] or "")
-				cursorPosition(#rawText() + 1)
-			else
-				selectedSuggestion(math.min(selectedSuggestion() + 1, #result.suggestions))
-			end
 		elseif input.KeyCode == Enum.KeyCode.Up then
-			if #result.suggestions == 0 then
-				if historyN == 0 then history[historyN] = rawText() end
-				historyN = math.clamp(historyN + 1, 0, #history)
-				rawText(history[historyN] or "")
-				cursorPosition(#rawText() + 1)
-			else
-				selectedSuggestion(math.max(1, selectedSuggestion() - 1))
-			end
+			step(1)
+		elseif input.KeyCode == Enum.KeyCode.Down then
+			step(-1)
 		end
 	end)
 	cleanup(function()
 		inputConnection:Disconnect()
-	end)
-
-	local filteredSuggestions = derive(function()
-		local result = analysis()
-		if not result or not result.suggestions then return {} end
-
-		local input = string.sub(rawText(), result.replace.x + 1, cursorPosition() - 1)
-		input = string.gsub(input, `"(.*)"`, "%1", 1)
-		input = string.gsub(input, `'(.*)'`, "%1", 1)
-
-		local scored = {}
-		for _, suggestion in result.suggestions do
-			if not string.find(suggestion.display, string.gsub(input, "^%s", ""), 0, true) then continue end
-			local score = levenshteinDistance(input, suggestion.display)
-			if score == -math.huge then continue end
-			scored[#scored + 1] = { suggestion = suggestion, score = score }
-		end
-
-		table.sort(scored, function(a, b)
-			return a.score < b.score
-		end)
-
-		local out = table.create(#scored)
-		for i = 1, #scored do
-			out[i] = scored[i].suggestion
-		end
-		return out
 	end)
 
 	local nextCursorPosition: false | number = false
@@ -245,9 +267,9 @@ local function app()
 		changed("Text", function(text)
 			local position = nextCursorPosition or cursorPosition()
 			local at = string.sub(text, position - 1, position - 1)
-			local sel = filteredSuggestions()[selectedSuggestion()]
+			local sel = filteredSuggestions()[selectedIndex()]
 
-			if at == "\t" and sel then text = autofill(rawText(), analysis().replace, sel.text) end
+			if at == "\t" then text = if sel then autofill(rawText(), analysis().replace, sel.text) else rawText() end
 
 			rawText(text)
 			inputText(text)
@@ -288,7 +310,9 @@ local function app()
 		local value = focused()
 		if textbox:IsFocused() == value then return end
 		task.defer(function()
-			if value then
+			-- As it stands by now: `exit` closes the console in the step that asked for the focus back, and a hidden box
+			-- holding it would swallow every key.
+			if focused() then
 				textbox:CaptureFocus()
 			else
 				textbox:ReleaseFocus(false)
@@ -318,7 +342,7 @@ local function app()
 			end,
 			Visible = function()
 				local result = analysis()
-				return #result.suggestions > 0 or result.additional_info ~= nil
+				return #filteredSuggestions() > 0 or result.additional_info ~= nil
 			end,
 
 			create("UIListLayout")({
@@ -329,8 +353,8 @@ local function app()
 			-- Suggestion list
 			create("Frame")({
 				LayoutOrder = 0,
-				Size = UDim2.fromOffset(200, 0),
-				AutomaticSize = Enum.AutomaticSize.Y,
+				Size = UDim2.fromOffset(300, 0),
+				AutomaticSize = Enum.AutomaticSize.XY,
 				BackgroundColor3 = BACKGROUND,
 				BackgroundTransparency = 0,
 				Visible = function()
@@ -342,22 +366,40 @@ local function app()
 					VerticalAlignment = Enum.VerticalAlignment.Bottom,
 				}),
 
-				Vide.values(filteredSuggestions, function(suggestion, key)
+				Vide.values(shownSuggestions, function(suggestion, key)
 					return create("TextLabel")({
-						Size = UDim2.fromOffset(200, 20),
+						Size = UDim2.fromOffset(300, 20),
+						AutomaticSize = Enum.AutomaticSize.X,
 						LayoutOrder = key,
 						Text = suggestion.display,
 						TextSize = 16,
 						TextColor3 = function()
-							return if key() == selectedSuggestion() then TEXT_INFO else TEXT
+							return if filteredSuggestions()[selectedIndex()] == suggestion then TEXT_INFO else TEXT
 						end,
 						FontFace = FONT,
 						TextXAlignment = Enum.TextXAlignment.Left,
 						BackgroundTransparency = 1,
 
-						create("UIPadding")({ PaddingLeft = UDim.new(0, 4) }),
+						create("UIPadding")({ PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }),
 					})
 				end),
+				create("TextLabel")({
+					Size = UDim2.fromOffset(300, 20),
+					LayoutOrder = SHOWN_SUGGESTIONS + 1,
+					Visible = function()
+						return #filteredSuggestions() > SHOWN_SUGGESTIONS
+					end,
+					Text = function()
+						return `{selectedIndex()} of {#filteredSuggestions()}`
+					end,
+					TextSize = 14,
+					TextColor3 = TEXT_WARN,
+					FontFace = FONT,
+					TextXAlignment = Enum.TextXAlignment.Left,
+					BackgroundTransparency = 1,
+
+					create("UIPadding")({ PaddingLeft = UDim.new(0, 4) }),
+				}),
 			}),
 
 			-- Additional info panel

@@ -1,0 +1,40 @@
+-- Admin abuse (AbuseCore, AbuseService), drawn by AbuseController in both places.
+
+-- One begins, or is told to somebody who joined while it runs.
+struct Start {
+	-- AbuseCore's id.
+	Kind: u8,
+	Seconds: f32,
+	-- Who did it, by display name and UserId.
+	By: string,
+	ById: f64,
+	-- What each player is paid in all, for a rain.
+	Amount: f64,
+	-- Whose, by UserId, for one that is for the players picked.
+	Players: f64[0..100],
+	-- It began before this player came: no banner.
+	IsLate: boolean,
+}
+
+event Started {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: Start
+}
+
+-- One ends before its time: AbuseCore's id.
+event Ended {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- An announcement: who says it (display name and UserId) and what, filtered by Roblox.
+event Announced {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (string, f64, string)
+}

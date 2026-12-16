@@ -7,9 +7,11 @@ local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -98,15 +100,15 @@ local function registerResults()
 		permissions = { PERMISSION_DEV },
 		description = "Show the lobby's results of a made-up run, with a squad of this many (1 to 4).",
 		arguments = function()
-			return Conch.args.number("size", "How many in the squad, you included.")
+			return CommandTypes.squadSize("size", "How many in the squad, you included.")
 		end,
 		callback = function(size: number)
-			local player = (Conch.get_command_context() :: any).executor.player :: Player?
+			local player = commandContext.Player()
 			local profile = if player then DatabaseService.Get(player) else nil
 			if not player or not profile then return end
 			local record = sample(player, profile, math.clamp(math.floor(size), 1, 4))
 			ServerNetworkResults.Show.Fire(player, record)
-			Conch.log("normal", `Results of wave {record.Wave} shown.`)
+			commandContext.Log("normal", `Results of wave {record.Wave} shown.`)
 		end,
 	})
 end

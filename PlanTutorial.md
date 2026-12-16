@@ -3,17 +3,19 @@
 A new player's first session: an intro cinematic, about two and a half minutes of scripted play on the game's real
 systems told as one story (no wave count), an escape cinematic, results, and one step in the lobby. Proposed
 2026-12-12, reframed 2026-12-13 (the player is the commander, the first map has a rescue, the run is a story; the pod
-in place of the aircraft, section 4b); built so far: the upgrade pod waits for the rest after a boss, and (2026-12-14) the pod's model, the pods'
+in place of the aircraft, section 4b) and 2026-12-15 (what is happening and why: a meteor fell on the dig and its
+crystals woke the dead, sections 1 and 2); built so far: the upgrade pod waits for the rest after a boss, and (2026-12-14) the pod's model, the pods'
 arrival and in-world extraction in real runs with the aircraft retired, and the lobby's drop bays (section 4b,
 Architecture.md "The drop pods" and "The drop bays").
 
-**Two offline mockups** (remade 2026-12-13 on this story; `Assets/cinematics/intro/README.md` says what is a stand-in
-and how to film them again), filmed in ree and ror with the game's own monsters, T-Rex, pod and Orbital Cannon on
-stand-in sets and bodies:
+**Two offline mockups** (remade 2026-12-15 with the meteor and the finished models, and again the same day on the user's corrections; `Assets/cinematics/intro/README.md`
+says what is a stand-in and how to film them again), filmed in ree and ror with the game's own mummies, painted T-Rex,
+drop pod, meteor and crystals, planet, satellite and caller, the commander's headset on the player's own avatar and
+Bravo in its kit, on stand-in sets:
 
-- `Assets/cinematics/intro/preview/intro.mp4` (42 s): section 2, the five shots as written.
-- `Assets/cinematics/intro/preview/ending.mp4` (46 s): the survivor, the wave and the minigun hold, the T-Rex's charge
-  and the time stop, the Orbital Cannon scene, the run back (section 3's last beats), and the escape (section 4).
+- `Assets/cinematics/intro/preview/intro.mp4` (73 s): section 2, the six shots as written.
+- `Assets/cinematics/intro/preview/ending.mp4` (75 s): the survivor, the wave and the minigun hold, the T-Rex's charge
+  and the slow motion, the Orbital Cannon scene, the run back (section 3's last beats), and the escape (section 4).
 
 Their voices are wordless stand-ins made in code (the words are subtitles), waiting on the voice round. In them
 Bravo's four are REYES (squad lead, the survivor), KANE (heavy), MIRA (scout) and DOC (medic), and the ultimate's key
@@ -22,7 +24,9 @@ is F: stand-ins for open decision 2 and the real keybind.
 Sources: Survive a Million Monkeys' first session, studied second by second in `../Ballarc/PlanTutorial.md` section 2
 (its rules in "The rules we take from it" apply here as written), Ballarc's tutorial rounds (sections "Round 2" to
 "Round 10" there: every fix the user asked for in its play-throughs), memory: onboarding is action first, and for the
-rescue, the fantasy of 99 Nights in the Forest (bring the lost ones home; finishing that is the game's ending).
+rescue, the fantasy of 99 Nights in the Forest (bring the lost ones home; finishing that is the game's ending). And Road
+to Area 51's opening (studied 2026-12-15 from a recording; its words not heard): **normal life first and then what
+breaks it, a story that can be followed with the sound off, one goal said again and again** until the HUD shows it.
 **Nothing is taken that reads as theirs**: no counter climbing to a million, no four children, no forest.
 
 **The goal:** the new player feels like the protagonist of the game's story, is caught by the opening before they are
@@ -31,15 +35,28 @@ because **people are still down there**.
 
 ---
 
-## 1. The fiction: the commander who goes down
+## 1. The fiction: what fell, and the commander who goes down
+
+**What is happening** (the user's, 2026-12-15): **a meteor full of crystals came down on a fossil dig, and what was
+buried there got up.** It is the game's own meteor and its own crystals (the meteor shower, the Gem Drill), so every
+meteor in a run is more of the same thing. In a line, for the game's page too: *"A meteor hit the dig, and everything
+buried there woke up. Squad Bravo is still down there."* From it:
+
+- **The dig is where it began.** The crystals' light has run out over the planet from there by the time the commander
+  looks down: the other squads are down all over it, which is why nobody is left to send.
+- **What the crystals wake is what was dead in the ground**: the mummies, the statues, the fossils, the T-Rex in the
+  dig's own pit, whose stones light as the meteor's do. A later map's monsters get up out of what is buried there.
+- **Never explained in words.** The player sees it fall, sees the hand come up, sees the planet. No narrator, no text.
 
 Three systems already come from orbit: the upgrade pod falls from it (UpgradesService), the Human's ultimate is the
 Orbital Cannon, and the aircraft brings squads in and takes them out (HeliService). They read as **a station in orbit
-over an overrun planet, dropping squads on missions**. The tutorial tells that out loud:
+over a planet being overrun, dropping squads on missions**. The tutorial tells that out loud:
 
 - **The player is the commander** on the station. They send squads down and hear them on the radio.
 - **Squad Bravo**, four troopers (a full squad, as four players fill a map), went down to the first map. The player hears it go wrong: the shouts, the screams, the
-  radio cut, and the four lines of vitals on the screen going dark one by one (the connection lost, not proof of death).
+  radio cut, and the four lines of vitals on the screen going dark one by one. Then **one comes back, thin and slow: 1
+  SIGNAL, WEAK**. Four screams and four dead lines read as four deaths, and RESCUE BRAVO came out of nowhere; now the
+  commander goes down for somebody who is alive.
 - **Nobody is left to send, so the commander goes down themself.** That is the aura: the one in charge, who could stay
   safe, takes the last pod.
 - **Bravo is alive down there**, and bringing them home is the first map's goal (section 3b): the tutorial saves the
@@ -50,9 +67,9 @@ over an overrun planet, dropping squads on missions**. The tutorial tells that o
   run's map is picked the way the game picks it today; **a map of the planet to pick drop zones on is for much later**
   and not part of this plan.
 
-The first map is **a fossil dig in a desert canyon**: Bravo was sent to guard the dig, and the dig woke the T-Rex. Red
-rock at dusk (the mockup's tuned orange light), floodlights, scaffolds, cranes, half-dug bones, crystals in the walls
-(the meteor shower, the Gem Drill), the crew's trucks and camp. The canyon walls are the natural edge (`Blockers`);
+The first map is **a fossil dig in a desert canyon**: Bravo was on guard there, bored, when the meteor fell on it. Red
+rock at dusk (the mockup's tuned orange light), floodlights, scaffolds, cranes, half-dug bones, the meteor's crater and
+its biggest crystals in the pit round the T-Rex's grave, more of them down the walls, the crew's trucks and camp. The canyon walls are the natural edge (`Blockers`);
 the floor is open for the bake. Built to Maps.md (real scale; nowhere a player stands that the monsters cannot follow).
 
 **The commander never speaks.** The star is the player's own avatar, and any voice would be the wrong one for most
@@ -68,26 +85,30 @@ spawn; after the player has heard Bravo go dark, the landing is a rescue.
 
 ---
 
-## 2. Intro cinematic (about 35 s, hold to skip)
+## 2. Intro cinematic (about 70 s, hold to skip)
 
 Client only, on the Game place, opening as the teleport's loading screen leaves. The match is held
 (`CutsceneService`); HOLD TO SKIP is `CutsceneController`'s plate. Radio words are subtitles, **one line on screen at a
-time**, each gone before the next. The sound carries this intro more than any other scene in the game: the radio is
-the story.
+time**, each gone before the next, and the story reads without them. The sound carries this intro more than any other
+scene in the game: the radio is the story.
 
 | # | Shot | Seconds | What it does |
 | --- | --- | --- | --- |
-| 1 | **Bravo at the dig.** A cold open, no title. Dusk, floodlights, the dig. Four troopers back to back by the crane, firing into a river of monsters pouring over the canyon rim; every type the player will fight. Radio, close and loud over the guns: "Command, Bravo! Contact, all sides!" The ground shakes; the troopers turn; behind them **the T-Rex skeleton pulls itself out of the dig pit** and roars into their lights. Hard cut on the roar. | 7 | The stakes, the enemies, the boss as a promise, Bravo as people |
-| 2 | **The command deck.** Silence after the roar, then the radio again, small and far. The commander from behind, at the big screen, headset on, hands on the metal desk; four lines of vitals beating, a name on each. Over the radio: shouting, the T-Rex, screams cut short. **One line at a time goes flat and then dark**, SIGNAL LOST stamped red, a hard cut of the sound with each. The last voice: "Commander... anyone..." and static. All four dark. A beat of silence; then **the commander punches the desk**: a dent, a jump of the screen's picture, a clang through the room; the red alarm starts on it. | 8 | The loss, heard; why it has to be you |
-| 3 | **The decision.** The commander pulls the headset off and drops it on the dented desk. Turns: the face, lit red by the screen. Walks down the bay past the empty racks, not hurrying, while the station shakes. The Pilot: "Commander? There's nobody left to send." No answer. They step into the last pod, sit, fold their arms, and look up into the lens. **A title card in the boss intro's style, for them:** their name, big, and "COMMANDER". The Pilot, quieter: "...Opening the bay." | 8 | The aura beat; the player introduced like a boss |
-| 4 | **The drop.** The door slams, the clamps let go, the hatch opens on the planet, the pod falls. Outside through re-entry fire, speed lines, FOV wide; a cut inside: everything shakes except the commander. | 6 | The ride |
-| 5 | **The landing.** The pod hits in the middle of the horde where Bravo stood; its shockwave kills the whole ring for real and the coins burst toward them. The title slams across: **KILL ALL THE MONSTERS**. Then the crowd closes back in: monsters pile onto the pod, fists on the hull, the door still shut, the commander inside in the dark. The Decoy slot lights up. | 6 | Straight into play: the first thing the player does is get out |
+| 1 | **What fell.** A quiet evening at the dig, no title. Bravo bored on guard, one sat on a crate. "Command, Bravo. All quiet down here." The sky lights: **a meteor** comes over the canyon's wall, violet through its breaks, and hits the pit; the floodlights die. In the crater **crystals shoot up** round the T-Rex's skull; they pulse, once, twice, and on the second beat **its own stones light and its eyes glint**; it does not move, it is in the ground to its jaw. By a trooper's boot the sand stirs and **a wrapped hand comes up**. The lens lifts: they are climbing out everywhere, the four back to back. "...Command?" | 12 | What is happening, with no word of it: normal life, then what broke it |
+| 2 | **Bravo's stand.** The four back to back and facing out, each with a gun of their own (Reyes the SCAR, Kane the Machine Gun, Mira the Sniper, Doc the Pump Shotgun), dropping the dead that close round them as they do in a match. "Command, Bravo! Contact, all sides!" The ground shakes; **the T-Rex pulls itself out of the pit** and roars into their lights. Nothing stops for it: the dead keep coming, two of the four turn to it and two keep firing. Hard cut on the roar. | 10 | The stakes, the enemies, the boss as a promise, Bravo as people |
+| 3 | **The command deck.** Silence after the roar, then the radio again, small and far. The commander from behind, at the big screen, headset on, hands on the metal desk; four lines of vitals beating, a name on each. Over the radio: shouting, the T-Rex, screams cut short. **One line at a time goes flat and then dark**, SIGNAL LOST stamped red, a hard cut of the sound with each. The last voice: "Commander... anyone..." and static. All four dark, the headset's lamps red. A beat of silence; then **the commander punches the desk**: a dent, the picture jumps, a clang; the red alarm starts on it. And then **one beat in the headset**: its lamps turn amber, the head comes up, Reyes's line is back, thin and slow, **1 SIGNAL, WEAK**. Nobody speaks. The headset comes off onto the dented desk. | 14 | The loss, heard; somebody alive; why it has to be you |
+| 4 | **The decision.** Down the bay past the empty racks, not hurrying, while the station shakes. The Pilot: "Commander? There's nobody left to send." No answer. They step into the last pod, sit, fold their arms, and look up into the lens. **A title card in the boss intro's style, for them:** their name, big, and "COMMANDER". The Pilot, quieter: "...Opening the bay." | 10 | The aura beat; the player introduced like a boss |
+| 5 | **The drop.** The door slams, the clamps let go, the hatch opens on the planet, the pod falls, and from space **meteors are coming down all over the planet, from every side, the crystals' light running out from each** in the planet's own pixels, the pod falling among them. A cut inside: the pod and the commander shaken as one; the Pilot: "One signal, Commander. Bring them home." Then outside through re-entry fire, speed lines, FOV wide. | 13 | How bad it is, in one picture; the goal, said once |
+| 6 | **The landing.** The pod hits in the middle of the dead wandering where Bravo stood; its shockwave kills the whole ring for real and the coins burst toward them. The title slams across: **KILL ALL THE MONSTERS**. Then the rest walk in on it and surround it as they surround a player in a match (never climbing it), fists on the hull, the door still shut, the commander inside in the dark. The Decoy slot lights. | 12 | Straight into play: the first thing the player does is get out |
+
+**The title is how, Bravo is why**: the Pilot's one line joins them. The films show no RESCUE BRAVO counter (the user's,
+2026-12-15).
 
 **The aura list** (each must survive any cut): calm while everything panics; the one in charge who goes anyway; their
 own name on a boss-style card; the monsters flinching from them; walking out of fire; staying behind so another can
 go; never looking back at an explosion; never a word. Every big shot of the commander stars their own avatar.
 
-**The radio, the juice of shots 1 and 2** (each a beat of its own, never two at once):
+**The radio, the juice of shots 2 and 3** (each a beat of its own, never two at once):
 
 - Bravo's lines are short, shouted, over gunfire, with a radio's band and crackle; each trooper one voice of their own,
   so the player hears four people, not one.
@@ -95,7 +116,7 @@ go; never looking back at an explosion; never a word. Every big shot of the comm
   never pain or gore (the audience is young); the cut does the work.
 - Each line on the screen goes in three steps: the beat races, goes flat with a flat tone, then the line drops to dark
   with SIGNAL LOST stamped on it and the room's light dips. The commander's shoulders take each one.
-- One full beat of silence after the last, before the alarm.
+- One full beat of silence after the last, before the alarm; and the line that comes back is quieter than all of it.
 
 Rules for the scene:
 
@@ -104,15 +125,16 @@ Rules for the scene:
 - The commander's gestures are authored R6 clips like the rest (the punch on the desk, the wave to the pod, the hand
   to the sky); none is a line of text.
 - Bravo's troopers are R6 bodies of their own uniform (one colour of squad kit, each with a mark: a medic's cross, a
-  radio pack), client copies in shot 1.
-- The horde in shot 1 and round the landing is client-only copies on the enemy rigs, **with no Highlight** (the 255
+  radio pack), client copies in shots 1 and 2.
+- The horde in shots 1 and 2 and round the landing is client-only copies on the enemy rigs, **with no Highlight** (the 255
   Highlights are the living crowd's). Bodies count against the triangle budget like the real crowd: the shots are
   framed so a few dozen near copies and a far mass carry it.
 - The landing ring is real enemies (spawned paused, killed by the server on the landing's beat), so the first coins
   are real coins.
 - The cinematic sees past what stands in it (`Client/Utils/clearView`), runs on `Client/Utils/cameraPath`, and is
   judged on ror films before a Studio pass (VFX.md 25).
-- Sounds: the dig's guns and horde, the T-Rex's roar, Bravo's radio voices and screams, the radio's static and cuts,
+- Sounds: the quiet evening, the meteor and its crystals (their own cues in a run), the first hand out of the sand, the
+  dig's guns and horde, the T-Rex's roar, Bravo's radio voices and screams, the radio's static and cuts,
   the vitals' beats and flat tones, the alarm, the pod's slam and fall, re-entry, the impact (pod / totem weight), the
   title slam, the flare. All through a listening round before wiring (Sounds.md); the voices are cast as a round of
   their own.
@@ -132,13 +154,13 @@ if the player does not end it first.
 | ~0:20 | **Ready up.** The upgrade pod falls from the same orbit, the real pod with its real held prompt. One card is lit, for the gun. Then a stretch of easy, juicy killing with the better gun: a stream through the camp, kills every second. If they have not fired after 3 s, the fire button (or the key) lights up. | picks, shoots | The pod, a pick never pauses; guns, Gold from kills |
 | ~1:00 | **The survivor.** A Bravo trooper stumbles out of the canyon's mouth, hurt, firing back over a shoulder: "You have to run. I lost the others." The commander says nothing: **a hand to the sky**, and a pod falls behind them for the trooper (one seat a pod, section 4b), who limps off to it. The commander turns to where the trooper came from, and **takes out the minigun** (MAX MINIGUN: the ladder's top gun, at its best). | stays | The end game, previewed |
 | ~1:15 | **The hold.** The horde comes out of the canyon's mouth after the trooper. The player holds it with the minigun for a short, timed stretch while the trooper reaches their pod behind them. **RESCUE BRAVO 1/4** fills as its door shuts on them; it waits, sealed, for the commander's. | holds the line | The rescue (section 3b) |
-| ~1:45 | **The T-Rex.** The ground splits; the T-Rex bursts out and charges straight at the commander, maw open. An arm's length from them, **time stops** (scripted for this moment only: the game itself never pauses). The ultimate slot lights up. | | |
-| ~1:50 | **The Orbital Cannon, as a scene.** The press plays it: the commander takes out a device and presses its button; cut to space, the satellite turning and charging a giant laser, the light gathering; cut back, behind the commander, the T-Rex frozen in front of them, and the commander's goodbye is a gesture (two fingers off the brow), no words; time starts; the laser lands on the T-Rex. It is thrown back, smoking, stunned, **alive**: the boss is the player's to kill later. | fires the ultimate | The ultimate |
+| ~1:45 | **The T-Rex.** The ground splits; the T-Rex bursts out and charges straight at the commander, maw open. Well short of them **the world slows to a crawl, never to a stop** (the user's, 2026-12-15: in stopped time a moving body looks inhuman; this way they are only faster than everything else), and the caller is already in their hand. Scripted for this moment only. The ultimate slot lights up. | | |
+| ~1:50 | **The Orbital Cannon, as a scene.** The press plays it: the commander presses the button of the device in their hand; cut to space, the satellite turning and charging a giant laser, the light gathering; cut back, behind the commander, the T-Rex still coming at a crawl, and the commander's goodbye is a gesture (two fingers off the brow), no words; time comes back; the laser lands on the T-Rex. It falls apart and **stays down**, the beam burning on and dying away slowly: only the escape's last picture says it is not over (section 4). | fires the ultimate | The ultimate |
 | ~2:00 | **The run back.** A few seconds to run to their own pod through the smoke, the crowd thrown flat round the laser's crater, and **hold EXTRACT at its door**: the prompt every real run's extraction uses (section 4b), taught here once. The door closes on them. | runs, holds EXTRACT | Extraction |
 | ~2:05 | **Escape** (section 4) | watches (hold to skip) | |
 
 Teach each pattern once: one ability prompt (Decoy), one ultimate prompt, one EXTRACT prompt. Foam Cannon is in the hotbar, untaught. The
-time stop's prompt keeps Ballarc's section 4.4 fallback ladder: bigger at 4 s, any shoulder or trigger on a pad at
+slow motion's prompt keeps Ballarc's section 4.4 fallback ladder: bigger at 4 s, any shoulder or trigger on a pad at
 8 s, fired for them at 12 s. The Decoy prompt in the pod has the same ladder.
 
 ---
@@ -168,19 +190,22 @@ This is a design note for after the tutorial; its numbers (spots, timing, pay) a
 
 ---
 
-## 4. Escape cinematic (about 15 s, hold to skip)
+## 4. Escape cinematic (about 25 s, hold to skip)
 
 A scene of its own (a real run's extraction is the pods' lift-off of section 4b, without the climb's scenes):
 
 1. **Lift-off.** Two pods, the commander's and the survivor's: their boosters fire under them, a pillar of fire and
-   smoke, the crater's rock thrown out, the crowd flattened in a ring. They climb out of the canyon side by side; the
-   T-Rex gets up in the smoke and roars after them, too late.
+   smoke, the crater's rock thrown out, the crowd flattened in a ring. They climb out of the canyon side by side, the
+   horde still coming across the sand, the T-Rex dead where the beam left it.
 2. **Up through the sky** into the dark, the fire on the pods going out, the planet turning below.
 3. **Inside the commander's pod**, quiet at last: the commander alone at its small window, looking down at the
    planet, melancholic. Past the window the survivor's pod flies alongside, the trooper slumped in its window, helmet
    off. Over the radio: **"We will go back for them."** The commander does not answer; a slow nod at the window. Now
    the player knows the mission.
-4. Results: a big first Gem payout and **BRAVO 1/4**, framed as a win, never a death screen.
+   The crystals' light is all over the planet under them by now.
+4. **The dig again**, nobody there but the wind, the T-Rex's skull on the sand. The light in the pit beats once, and **its
+   eye lights**, as it did in the intro. Cut to black (the user's, 2026-12-15).
+5. Results: a big first Gem payout and **BRAVO 1/4**, framed as a win, never a death screen.
 
 ---
 
@@ -231,7 +256,7 @@ The Nighthawk's code left the tree with the pods' scenes (2026-12-14: `Assets/mo
 the maps' helipads stay in the place, the helipad as the floor the arrival lands on.
 
 **The lobby** (asked for 2026-12-14): each pad's ship is a drop bay of four pods. A party's members sit in them, each
-in a pose of its own, and as the countdown ends the hatches open and the pods fall toward the planet, as shot 4
+in a pose of its own, and as the countdown ends the hatches open and the pods fall toward the planet, as shot 5
 does.
 
 ---
@@ -261,7 +286,7 @@ JoinData token for the teleport.
 | Piece | Kind |
 | --- | --- |
 | The tutorial flag on the run (from the JoinData message), health floor, no leaderboard or mission credit | Server |
-| A tutorial run driver: beat clock, scripted spawns (no waves), the Decoy in the pod, the scripted card, the survivor and the hold, the max gun, the T-Rex's charge and the time stop, the meter fill, the run's end | Server, one run's lifetime |
+| A tutorial run driver: beat clock, scripted spawns (no waves), the Decoy in the pod, the scripted card, the survivor and the hold, the max gun, the T-Rex's charge and the slow motion, the meter fill, the run's end | Server, one run's lifetime |
 | The Orbital Cannon's tutorial scene (the device, the satellite charging, the gesture, the laser on a T-Rex that lives) and the escape cinematic (lift-off, the climb, the pod's window) | Client |
 | The pods' arrival and in-world extraction (section 4b): a pod a player, the EXTRACT and SEND IT BACK prompts, the ring of lights as the rest's timer, the lift-off scene; the aircraft out of runs | Server and client |
 | The rescue as an event kind (section 3b): spots, the call, the prompt, the rescue pod, the pay, the map's win and its time | Server and client |
@@ -269,7 +294,7 @@ JoinData token for the teleport.
 | The new player's first lobby join sends them straight to the tutorial (no menu before the fun) | Lobby server |
 | The intro scene: shots, events, the player's body and clips, the radio and its subtitles, the title card, the landing ring | Client |
 | The guide card with the Pilot's portrait, the spotlight (dim, one lit target, key on the target) | Client UI, shared with the lobby |
-| The commander's headset (round 1 in Blockbench, Models.md 105), the command deck and its vitals screen, the drop bay set, the pod (section 4b: window, seat, hinged door, ring of lights, name plate, legs and boosters; one model for every use), Bravo's four troopers, the satellite, the dig site (the first map, which shot 1 and the landing are filmed on), the planet from orbit | Models, map |
+| Made: the commander's headset (Models.md 105), the pod (100), Bravo's kit (`Equipment/blocky/make_bravo.py`), the satellite and the caller (103), the planet (`Assets/models/Lobby/Planet`), the meteor and its crystals (78, 79; the story's are several times the run's size). To make: the command deck and its vitals screen, the drop bay set, the crystals' light over the planet, the dig site (the first map, which shots 1, 2 and the landing are filmed on) | Models, map |
 | R6 clips: the commander at the console, the punch on the desk, the headset off, the walk to the pod, sit calm, look up, the Decoy thrown from the door, the walk out, the draw, the wave to the pod, the minigun drawn, the device, the two-finger goodbye, the run back, getting into and out of the pod, sat in it, the look out of the window; the troopers' fight, the survivor's stumble and limp, slumped in the pod | Animations |
 | The scenes' sounds, and the voices (four troopers, the Pilot; the commander has none) | Listening round, a voice round |
 
@@ -280,7 +305,8 @@ JoinData token for the teleport.
 Log each step when it is done, named for the action: `SentToTutorial`, `ArrivedInTutorial`, `IntroDone`,
 `DecoyUsed`, `PodPicked`, `SurvivorMet`, `FirstRescue`, `BossArrived`, `UltimateUsed`, `EscapeDone`, `SentToLobby`, `ArrivedInLobby`,
 `FreeThing`, `PlayPressed`, `SecondRun`. In real runs on the dig: troopers brought home per run and full rescues, with
-their times. At every rest: extracted, pod sent back, or pod left to fly off empty. Keep the per-platform split. Ballarc's funnel lessons (its section 1) are why every beat moves on by
+their times. At every rest: extracted, pod sent back, or pod left to fly off empty. Keep the per-platform split. The service and today's funnel are built (Analytics.md, "The onboarding
+funnel": where the names go and why the version goes up with them). Ballarc's funnel lessons (its section 1) are why every beat moves on by
 itself and why nothing is taught that curiosity teaches.
 
 ---
@@ -292,7 +318,7 @@ itself and why nothing is taught that curiosity teaches.
 | 1 | The pod model (section 4b), then the pods' arrival and the in-world extraction in real runs, the aircraft retired |
 | 2 | The tutorial flag, the driver, the scripted beats, health floor, the run's end; the intro stood in by a fade and the real landing |
 | 3 | The guide card, the spotlight, the slow-motion prompt and its fallbacks |
-| 4 | The survivor and the hold; the finale: the T-Rex's charge, the time stop, the Orbital Cannon scene, the escape cinematic |
+| 4 | The survivor and the hold; the finale: the T-Rex's charge, the slow motion, the Orbital Cannon scene, the escape cinematic |
 | 5 | The lobby step and the first-join teleport |
 | 6 | The intro cinematic: the dig, the command deck, the bay, pod, clips, the radio, title card, sounds (filmed in ror first) |
 | 7 | The rescue in real runs on the dig (section 3b), the map's win, the speedrun board |
@@ -303,7 +329,7 @@ Each phase is checked on touch, pad and keyboard, and reported as linted, played
 
 ## 9. Open decisions
 
-Decided: the Pilot as the station's voice, the T-Rex as the boss (stunned by the Orbital Cannon, never killed in the
+Decided: what is happening (the meteor on the dig, its crystals waking the dead; 2026-12-15), the Pilot as the station's voice, the T-Rex as the boss (stunned by the Orbital Cannon, never killed in the
 tutorial), the dig as the first map, the player as the commander who never speaks, four troopers in Bravo and their
 rescue as the map's goal, the tutorial as one story with no wave count, the escape by the pod, no map of the planet
 for now; the pod in place of the aircraft, one a player, extracting by getting in and refusing by leaving it

@@ -3,8 +3,7 @@
 -- thrown out and pulled into the health bar, the bar takes the hit and its new cells (HealthBar), the gain is
 -- stamped over it and the price comes off the money plate. Every piece runs off state.Vital.BoughtAt and Timing, so
 -- the card, the bar and these stay in step.
--- The kit is its model rendered (EIcons.HealthKit, Assets/ui/rendered/live; the model is
--- ReplicatedStorage.Models.Upgrades.Health, made by Assets/models/Upgrades).
+-- The kit is its model rendered (EIcons.HealthKit, made by Assets/models/Upgrades/health_kit.py).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)

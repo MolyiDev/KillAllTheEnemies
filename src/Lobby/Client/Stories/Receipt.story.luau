@@ -48,6 +48,8 @@ local SWAPS = {
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
+	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -136,6 +138,9 @@ local OFFERS = {
 	{ Label = "Lich bundle", Offer = "LichBundle", Giver = "", Refund = 0 },
 	-- Five lines: the tallest receipt, shrunk to fit under the Gems counter.
 	{ Label = "Lich bundle, guns owned", Offer = "LichBundle", Giver = "", Refund = 26000 },
+	{ Label = "Gargoyle bundle", Offer = "GargoyleBundle", Giver = "", Refund = 0 },
+	{ Label = "Mandrake bundle", Offer = "BogMonsterBundle", Giver = "", Refund = 0 },
+	{ Label = "Witch bundle", Offer = "WitchBundle", Giver = "", Refund = 0 },
 	{ Label = "Shark Launcher", Offer = "SharkLauncher", Giver = "", Refund = 0 },
 	{ Label = "VIP", Offer = "Vip", Giver = "", Refund = 0 },
 	{ Label = "Double Gems, gift received", Offer = "DoubleGems", Giver = "Builderman", Refund = 0 },

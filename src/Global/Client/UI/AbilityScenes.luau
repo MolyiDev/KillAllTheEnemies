@@ -18,17 +18,17 @@ local AbilityScenes = {}
 -- Stone Heart fills its box as it is.
 AbilityScenes.VIEWS = table.freeze({
 	-- The horns lowered, charging at us out of their own dust, from a little to their right.
-	BullRush = { Yaw = -24, Pitch = 10, Lean = 0, Zoom = 1.2 },
+	BullRush = { Yaw = -24, Pitch = 10, Lean = 0, Zoom = 1.3 },
 	-- The axe come down head first, its ghosts up the arc it fell along.
-	GhostAxe = { Yaw = 10, Pitch = 14, Lean = 0 },
+	GhostAxe = { Yaw = 10, Pitch = 14, Lean = 0, Zoom = 0.89 },
 	-- The horns grown red hot, bursting up out of the crater they landed in.
-	Frenzy = { Yaw = 12, Pitch = 12, Lean = 0, Zoom = 1.4 },
+	Frenzy = { Yaw = 12, Pitch = 12, Lean = 0, Zoom = 0.89 },
 	-- Spikes bursting up out of a pile of bones.
-	CorpseLance = { Yaw = 18, Pitch = 12, Lean = 0, Zoom = 1.05 },
+	CorpseLance = { Yaw = 18, Pitch = 12, Lean = 0, Zoom = 0.91 },
 	-- The hand clawing up out of a broken floor, from its palm's side.
-	GraveGrasp = { Yaw = 12, Pitch = 14, Lean = 0, Zoom = 0.95 },
+	GraveGrasp = { Yaw = 12, Pitch = 14, Lean = 0, Zoom = 0.89 },
 	-- The giant skeleton with both claws over its skull, from a little below.
-	Doomsday = { Yaw = 18, Pitch = -4, Lean = 0, Zoom = 1.1 },
+	Doomsday = { Yaw = 18, Pitch = -4, Lean = 0, Zoom = 0.89 },
 	-- The statue's snarl over the heart in its chest, its broken teeth flying.
 	StoneHeart = { Yaw = 22, Pitch = 6, Lean = 0 },
 	-- The Doom skull with its jaw dropped, its eyes burning, soul sparks round it.

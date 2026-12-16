@@ -2,6 +2,7 @@
 -- arms (the gun placed by its hold and turned onto the target, then both arms on its own grips, TGun.Hands). Plain
 -- functions over a rig; init owns the rigs and calls these once a frame.
 local gunAction = require(script.Parent.Parent.Parent.Utils.gunAction)
+local Motion = require(script.Parent.Motion)
 local Tune = require(script.Parent.Tune)
 local Types = require(script.Parent.Types)
 
@@ -190,12 +191,14 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 	-- Motion.Pose's order), then the aim's yaw and pitch. So the gun stays on the aim line while the body tips under
 	-- it.
 	local scale = rig.Scale
-	local torsoCFrame = rig.Torso.CFrame
-	-- Seated, the walk's lean is not drawn (Motion.Pose) and the seat's tilt is, so that is what is taken back.
+	local torsoCFrame = rig.TorsoNow or rig.Torso.CFrame
+	-- Seated, the walk's lean is not drawn (Motion.Pose) and the seat's tilt is, so that is what is taken back; a
+	-- stampede's turn of the torso, which is laid over its twist, first of all.
 	local glide = rig.Glide
-	local walking = (if glide then 1 - glide.Share else 1) * (1 - rig.Seat)
+	local walking = Motion.Standing(rig)
 	local frame = torsoCFrame
 		* rig.PivotCFrame
+		* rig.StampedeTurn:Inverse()
 		* CFrame.Angles(0, -rig.Twist, 0)
 		* CFrame.Angles(0, 0, rig.LeanRoll * walking)
 		* CFrame.Angles(rig.LeanPitch * walking, 0, 0)

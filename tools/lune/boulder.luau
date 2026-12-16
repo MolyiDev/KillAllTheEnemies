@@ -3,7 +3,8 @@
 -- its way along their flowfield round a wall, which this does not: round a pillar it aims through it, so a pillar here
 -- is struck more than in a match). It strikes walls, slams and is stunned, or grinds on, through the Core's own
 -- Contact, Strike and Grind. Each case over 30 s: how often it ran the player over (4 s apart, coasting 3 s after,
--- as the server does), when first, its top speed, and its slams (and the seconds stunned) and grinds. The user's rule
+-- as the server does), when first, its top speed, its slams (and the seconds stunned) and grinds, and the floor it swept
+-- (its width with its reach times its way, thousands of square studs: what it flattens goes by it). The user's rule
 -- (2026-12-12): turns never slow it, so in the open it catches you; make it strike what stands in its way and it
 -- stops. Run from the repo root:
 --   lune run tools/lune/boulder.luau "$PWD"
@@ -51,7 +52,7 @@ local function run(
 	local hx, hz, speed = px / length0, pz / length0, startSpeed or Tune.START
 	local radius = Core.Radius(steps)
 	local top, hits, first = 0, 0, nil :: number?
-	local slams, stunned, grinds = 0, 0, 0
+	local slams, stunned, grinds, swept = 0, 0, 0, 0
 	local hitAt, coastUntil, dazedUntil = -math.huge, -math.huge, -math.huge - Tune.RAGE_SECONDS
 	local vx, vz = 0, 0
 	local isDazed = false
@@ -105,6 +106,7 @@ local function run(
 			bx, bz = x, z
 		end
 		top = math.max(top, speed)
+		swept += 2 * (radius + Core.Reach(speed)) * speed * DT
 		t += DT
 
 		local dx, dz = px - bx, pz - bz
@@ -118,14 +120,15 @@ local function run(
 	end
 	print(
 		string.format(
-			"%-40s hit %d x (first %s)  top %4.1f  slams %d (%4.1f s stunned)  grinds %d",
+			"%-40s hit %d x (first %s)  top %4.1f  slams %d (%4.1f s stunned)  grinds %3d  swept %4.1f k",
 			label,
 			hits,
 			if first then string.format("%4.1f s", first) else "  -   ",
 			top,
 			slams,
 			stunned,
-			grinds
+			grinds,
+			swept / 1000
 		)
 	)
 end

@@ -14,6 +14,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
@@ -259,11 +260,17 @@ local function row(
 ): Frame
 	local previous = derive(function(): MapsCore.TMap?
 		local shown = map()
-		return if shown then MapsCore.PreviousOf(shown) else nil
+		return if shown then MapsCore.GateOf(shown) else nil
+	end)
+	-- A map switched off live asks for nothing: its first row says it is closed.
+	local isClosed = derive(function(): boolean
+		local shown = map()
+		return shown ~= nil and not Switched.IsOn("Maps", shown.Name)
 	end)
 	local isAsked = derive(function(): boolean
 		local shown = map()
 		if not shown then return true end
+		if isClosed() then return slot == 1 end
 		if slot == 1 then return shown.UnlockLevel > 0 end
 		return shown.UnlockBossKills > 0 and previous() ~= nil
 	end)
@@ -279,7 +286,7 @@ local function row(
 	end)
 	-- How ticked off it is, 0 to 1: stamped in its turn during an unlock, at once otherwise.
 	local ticked = derive(function(): number
-		if not map() then return 0 end
+		if not map() or isClosed() then return 0 end
 		local unlocking = Parts.Unlocking(state, index())
 		if unlocking then return Progress(unlocking, stampAt, Unlock.ROW_STAMP) end
 		return if have() >= need() then 1 else 0
@@ -290,6 +297,7 @@ local function row(
 	end)
 	local text = derive(function(): string
 		local shown = map()
+		if isClosed() then return "CLOSED FOR NOW" end
 		if slot == 1 then return if shown then `REACH LEVEL {need()}` else "REACH LEVEL ?" end
 		local before = previous()
 		return `BEAT THE BOSS OF {if before then string.upper(before.DisplayName) else "???"}`

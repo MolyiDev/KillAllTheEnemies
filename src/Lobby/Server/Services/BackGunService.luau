@@ -8,6 +8,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -21,12 +22,13 @@ local BackGunService = {}
 local LOOKS = 256
 local sent: { [Player]: number } = {}
 
--- The gun `profile` wears, nil for none. A gun no longer owned, no longer in the data or disabled is not worn.
+-- The gun `profile` wears, nil for none. A gun no longer owned, no longer in the data, disabled or switched off
+-- (SwitchesCore) is not worn.
 function BackGunService.ShownOf(profile: TProfile.TProfile): TData.TGun?
 	local name = profile.Loadout.Shown
 	local gun = if name then LoadoutCore.ByName[name] else nil
 	if not gun or not gun.Enabled or not LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return nil end
-	return gun
+	return if SwitchesCore.IsHeldOn("Weapons", gun.Name) then gun else nil
 end
 
 local function broadcast(player: Player, profile: TProfile.TProfile)
@@ -59,6 +61,13 @@ DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProf
 	-- A write before the profile is announced is told by OnDataLoaded.
 	if sent[player] == nil then return end
 	broadcast(player, profile)
+end)
+
+SwitchesCore.ObserveHeld(function()
+	for player in sent do
+		local profile = DatabaseService.Get(player)
+		if profile then broadcast(player, profile) end
+	end
 end)
 
 return Ignis.Register(BackGunService)

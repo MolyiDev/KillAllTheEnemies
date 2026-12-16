@@ -2,8 +2,7 @@
 return table.freeze({
 	-- Back up on the results, once the whole squad is down: the held run goes on (67 Robux).
 	Revive = 3734217095,
-	-- A downed player back up now during a run, bought by them (their down plate) or by a squadmate (the chip by the
-	-- boss bar), 9 Robux.
+	-- A downed player back up now during a run, bought by them (the HUD's REVIVE), 9 Robux.
 	QuickRevive = 3736735611,
 	-- CHARGE NOW under the HUD's ultimate: its meter full at once during a run, 19 Robux.
 	ChargeUltimate = 3736778238,
@@ -11,6 +10,8 @@ return table.freeze({
 	DoubleGemsSmall = 3734217097,
 	DoubleGemsMedium = 3734217103,
 	DoubleGemsLarge = 3734217105,
+	-- The run's weapon pads: the weapon on the pad, for one run only, whichever it is (WeaponPadCore): 79 Robux.
+	RunWeapon = 3746553157,
 	-- The HUD's money packs: 1,000 and 99,999 run Gold.
 	GoldPackSmall = 3734121483,
 	GoldPackLarge = 3734121486,
@@ -62,7 +63,7 @@ return table.freeze({
 	GiftArsenalBundle = 3735379120,
 	GiftMinotaurBundle = 3739919416,
 	GiftLichBundle = 3740362909,
-	GiftGargoyleBundle = 0,
+	GiftGargoyleBundle = 3746624794,
 	GiftBogMonsterBundle = 0,
 	GiftWitchBundle = 3741946964,
 	GiftSharkLauncher = 3741498231,

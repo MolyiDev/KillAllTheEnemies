@@ -48,6 +48,10 @@ local CELLS_FLASH = 0.9
 
 local HealthBar = {}
 
+-- For a bar of somebody else's health (Teammates).
+HealthBar.CELL = CELL
+HealthBar.MAX_CELLS = MAX_CELLS
+
 -- A bar's colours: its rim and the well inside it, the fill full and as it empties (it sours from Full to Low through
 -- the bottom half), health given back running ahead of it, what its cells' lines are shaded toward, and how much
 -- darker the fill's foot is than its top (0: flat).
@@ -86,7 +90,7 @@ export type TBar = {
 	Gained: (() -> number)?,
 }
 
--- The player's own bar (Overhead, Hotbar).
+-- The player's own bar (Overhead, Hotbar). A squadmate's is drawn by Teammates.
 function HealthBar.Build(state: Types.THudState, props: { [any]: any }): Frame
 	local vital = state.Vital
 	-- Derived, so the bar is not worked out again on the frames the clock runs for the card alone.

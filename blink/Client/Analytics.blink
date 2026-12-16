@@ -1,0 +1,8 @@
+-- A press the client refused because its player cannot pay (AnalyticsEventsService): the kind of thing (ECannotAfford)
+-- and which one (its data Id, 0 for a kind with only one). The server never hears of those presses otherwise.
+event CannotAfford {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}

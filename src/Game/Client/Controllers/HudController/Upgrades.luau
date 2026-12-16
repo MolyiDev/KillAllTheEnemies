@@ -8,6 +8,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
@@ -62,7 +63,8 @@ local TAG_TEXT = 20
 local PICTURE_CENTER = Vector2.new(86, 60)
 local PICTURE_SIZE = 126
 local PICTURE_TILT = GunPicture.CARD_TILT
--- The HEALTH card's first-aid kit, where his glyph sits: its box, and the swing a light across the card gives it.
+-- The HEALTH card's first-aid kit, where his glyph sits: its box, high on the card as the gun is (the row under it is
+-- the price's), and the swing a light across the card gives it.
 local KIT_CENTER = Vector2.new(84, 58)
 local KIT_SIZE = 98
 local KIT_SWING = 10
@@ -466,6 +468,9 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 		Activated = function()
 			hand.Commit()
 			actions.BuyProduct(product.ProductId)
+		end,
+		Visible = function()
+			return Switched.IsProductOn(product.ProductId)
 		end,
 		hand.Events,
 		create("UIScale")({

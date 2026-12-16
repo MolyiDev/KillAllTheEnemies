@@ -1,0 +1,8 @@
+-- The ACHIEVEMENTS tab has shown everything it was last told (AchievementsService): the server records how far each
+-- has got as seen, so the next look replays only what happens after. A cosmetic record: it pays and changes nothing.
+event Seen {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

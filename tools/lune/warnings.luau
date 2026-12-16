@@ -7,7 +7,7 @@
 -- `dodge`: runs the line and, REACTION after a warning shows on them, turns square off their run (each time the other
 -- way). Readouts: warnings started, the share that landed on the player, how far from their feet as they showed (each
 -- warning's centre: ~0 at the feet, further when aimed ahead), and how many were started over another of their class
--- (enemiesUpdate must never). Lune numbers, not Roblox ones.
+-- (enemiesUpdate must never), then the warnings and the share landed by attack. Lune numbers, not Roblox ones.
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
 
@@ -122,6 +122,8 @@ local warnings = {}
 -- Each warning's landing, parallel to `warnings`: when, its circle's radius, whether it is round the player.
 local pending = {}
 local started, landedOn, stacked, offFeet = 0, 0, 0, {}
+-- The same, by attack (its type's name and its clip): warnings started and landed on the player.
+local byAttack: { [string]: { Started: number, Landed: number } } = {}
 local clock = 0
 local tick = {
 	Dt = DT,
@@ -147,6 +149,11 @@ local tick = {
 	OutEveryTick = {},
 	OnAttackStarted = function(enemy, _, attack, center)
 		started += 1
+		local data = EnemyWorld:get(enemy, Components.Data)
+		local key = `{if data then data.Name else "?"} {attack.AnimationName or attack.Kind}`
+		local counts = byAttack[key] or { Started = 0, Landed = 0 }
+		byAttack[key] = counts
+		counts.Started += 1
 		local kind, size, width = TelegraphCore.ShapeOf(attack)
 		local yaw = EnemyWorld:get(enemy, Components.Yaw)
 		local warning = { IsBoss = false, Kind = kind, Center = center, Yaw = yaw, Size = size, Width = width }
@@ -157,7 +164,7 @@ local tick = {
 			end
 		end
 		table.insert(warnings, warning)
-		table.insert(pending, { At = clock + attack.Delay, Radius = attack.Radius or size, Center = center })
+		table.insert(pending, { At = clock + attack.Delay, Radius = attack.Radius or size, Center = center, Counts = counts })
 		table.insert(offFeet, vector.magnitude(vector.create(center.x - feet[1].x, 0, center.z - feet[1].z)))
 	end,
 	OnSwingLanded = function() end,
@@ -212,6 +219,7 @@ for t = 1, math.floor(SECONDS / DT + 0.5) do
 		local dx, dz = at.x - p.Center.x, at.z - p.Center.z
 		if dx * dx + dz * dz <= p.Radius * p.Radius then
 			landedOn += 1
+			p.Counts.Landed += 1
 		end
 		table.remove(pending, i)
 		table.remove(warnings, i)
@@ -232,3 +240,6 @@ print(
 		stacked
 	)
 )
+for key, counts in byAttack do
+	print(string.format("  %-28s %3d warnings, %3.0f%% landed", key, counts.Started, counts.Landed / counts.Started * 100))
+end

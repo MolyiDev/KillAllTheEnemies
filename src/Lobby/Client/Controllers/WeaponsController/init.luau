@@ -29,14 +29,17 @@ local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Specials = require(script.Specials)
 local Stage = require(script.Stage)
+local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Types)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
@@ -80,6 +83,10 @@ WeaponsController.FreeRewardsAsked = Signal.new()
 -- A gun sold only at the black market asked for (its slab, BLACK MARKET): the gun. The lobby shuts the screens: the
 -- way to it is the cave mouth's stairs.
 WeaponsController.MarketAsked = Signal.new()
+
+-- A press refused for want of Gems, told to the analytics. Here for the lobby's class presses too: LobbyController's main
+-- chunk has no local left to require it.
+WeaponsController.CannotAfford = cannotAfford
 
 -- Where the lobby's Gems counter docks on this page (LobbyController), in the page's 1920 x 1080.
 WeaponsController.GEMS_DOCK = Screen.GEMS_DOCK
@@ -128,6 +135,8 @@ local isCovered = source(false)
 -- A Sync held until its purchase's Gems have landed, and the moment they land.
 local heldSync: TLoadout? = nil
 local heldUntil = math.huge
+-- The gun Ids the last Sync said each tier was picked with: one switched off live is not what the tier holds.
+local picked: { number } = {}
 -- The gun the pending press was made on: the hand may pick another before the answer comes.
 local pendingGun = 0
 -- What each press waiting on the server asked, oldest first: every press is answered with one Sync, in order.
@@ -144,6 +153,17 @@ end
 -- Each gun held, by data Id, with its level (the black market marks what is owned). Reads a vide source.
 function WeaponsController.Levels(): { [number]: number }
 	return state.Levels()
+end
+
+-- The guns picked for a tier that are switched off live, whose tiers hold their starters meanwhile.
+function WeaponsController.PickedOff(): { TData.TGun }
+	local guns = {}
+	for _, gunId in picked do
+		local gun = DataCore.Weapons.ById[gunId]
+		if gun and LoadoutCore.HeldOf(gun) ~= gun then table.insert(guns, gun) end
+	end
+
+	return guns
 end
 
 -- The UiClock time it last opened or shut at. Reads a vide source.
@@ -272,6 +292,7 @@ local function buy(gunId: number)
 	if not gun or not canAsk(gunId) then return end
 	if state.Gems() < gun.Price then
 		refuse(state.LockedAt)
+		cannotAfford("Weapon", gun.Id)
 		return
 	end
 	state.Pending("Buy")
@@ -300,6 +321,10 @@ local actions: Types.TWeaponsActions = {
 	Get = function()
 		local gun = selectedGun()
 		if not gun or state.Levels()[gun.Id] then return end
+		if Parts.IsOff(gun) then
+			refuse(state.LockedAt)
+			return
+		end
 		local way = Parts.WayOf(gun)
 		if way == "Daily" then
 			-- A daily reward's prize is never sold: its slab says the day that gives it, and shows it there.
@@ -336,8 +361,9 @@ local actions: Types.TWeaponsActions = {
 		local gun = selectedGun()
 		local level = if gun then state.Levels()[gun.Id] else nil
 		if state.Pending() == "Buy" or state.Pending() == "Claim" or heldSync or not gun then return end
-		-- A gun not owned has no level to raise: the slab under it, which gets it, shakes.
-		if not level then
+		-- A gun not owned has no level to raise: the slab under it, which gets it, shakes. So does one switched off, whose
+		-- slab says so.
+		if not level or Parts.IsOff(gun) then
 			refuse(state.LockedAt)
 			return
 		end
@@ -352,6 +378,7 @@ local actions: Types.TWeaponsActions = {
 		if not cost then return end
 		if state.Gems() - owed < cost then
 			refuse()
+			cannotAfford("WeaponLevel", gun.Id)
 			return
 		end
 		local asks = table.clone(state.UpgradeAsks())
@@ -364,7 +391,7 @@ local actions: Types.TWeaponsActions = {
 		local gun = selectedGun()
 		local look = state.Look()
 		if state.Pending() or not gun then return end
-		if not state.Levels()[gun.Id] or not Parts.OwnsLook(state, gun.Id, look) then
+		if Parts.IsOff(gun) or not state.Levels()[gun.Id] or not Parts.OwnsLook(state, gun.Id, look) then
 			refuse(state.LockedAt)
 			return
 		end
@@ -377,7 +404,7 @@ local actions: Types.TWeaponsActions = {
 	Show = function()
 		local gun = selectedGun()
 		if state.Pending() or not gun then return end
-		if not state.Levels()[gun.Id] then
+		if Parts.IsOff(gun) or not state.Levels()[gun.Id] then
 			refuse()
 			return
 		end
@@ -392,6 +419,10 @@ local actions: Types.TWeaponsActions = {
 	Try = function()
 		local gun = selectedGun()
 		if not gun then return end
+		if Parts.IsOff(gun) then
+			refuse(state.LockedAt)
+			return
+		end
 		WeaponsController.Close()
 		RangeController.Try(gun.Id, state.Look())
 	end,
@@ -649,6 +680,21 @@ WeaponsController.OnStart = function()
 	updateScale()
 end
 
+-- What each tier picked with `gunIds` holds: the pick, or the tier's starter while it is switched off live.
+local function heldOf(gunIds: { number }): { number }
+	local ids = table.create(#gunIds)
+	for tier, gunId in gunIds do
+		local gun = DataCore.Weapons.ById[gunId]
+		ids[tier] = if gun then LoadoutCore.HeldOf(gun).Id else gunId
+	end
+
+	return ids
+end
+
+SwitchesCore.ObserveHeld(function()
+	state.Equipped(heldOf(picked))
+end)
+
 ServerNetworkLoadout.Sync.On(
 	function(
 		owned: { number },
@@ -658,6 +704,8 @@ ServerNetworkLoadout.Sync.On(
 		looks: { number },
 		ownedLooks: { number }
 	)
+		picked = equipped
+		equipped = heldOf(equipped)
 		-- The guns the range hands over, fetched before the first is drawn.
 		for _, gunId in equipped do
 			warmAssets.Gun(gunId)

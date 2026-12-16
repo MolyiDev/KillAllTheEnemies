@@ -7,12 +7,16 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local CodesCore = require(ReplicatedStorage.GlobalShared.Core.CodesCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local EConfigKeys = require(ReplicatedStorage.Types.Enums.EConfigKeys)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -77,6 +81,7 @@ local function pay(profile: TProfile.TProfile, key: string, code: TCode)
 	redeemed[key] = true
 	profile.RedeemedCodes = redeemed
 	prizes.Grant(profile, { PrizesCore.Gems(code.Gems), PrizesCore.Xp(code.Xp) })
+	AnalyticsEventsService.SetSource(profile, EEconomySources.Code, key)
 end
 
 -- Works out the answer to one try: its status, and the code when it pays.
@@ -88,6 +93,7 @@ local function redeem(player: Player, text: string): (number, TCode?)
 
 	local key = CodesCore.Normalize(text)
 	local code = codes[key]
+	if not SwitchesCore.IsSystemOn(ESystems.Codes) then return Status.Failed end
 	if not code then return Status.NotFound end
 	if code.IsExpired then return Status.Expired end
 	local profile = DatabaseService.Get(player)

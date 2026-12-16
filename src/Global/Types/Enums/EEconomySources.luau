@@ -1,0 +1,44 @@
+-- Where Gold, Gems and shards come from and go to, as the analytics name it (AnalyticsEventsService, Analytics.md). The
+-- value is what the dashboard shows and groups by: renaming one splits its history in two.
+return table.freeze({
+	-- Earned.
+	Kill = "Kill",
+	Wave = "Wave",
+	Event = "Event",
+	-- A boss's chest pays; one for sale on the map is paid for.
+	Chest = "Chest",
+	Relic = "Relic",
+	Extract = "Extract",
+	Mission = "Mission",
+	Achievement = "Achievement",
+	LevelReward = "LevelReward",
+	Dissolve = "Dissolve",
+	DailyReward = "DailyReward",
+	Spin = "Spin",
+	Afk = "Afk",
+	FreeReward = "FreeReward",
+	Invite = "Invite",
+	Code = "Code",
+	-- Paid for with Robux: an offer of one's own, one given by another player, and the results' doubling (its rewarded
+	-- ad pays through the same receipt).
+	Robux = "Robux",
+	Gift = "Gift",
+	DoubleGems = "DoubleGems",
+
+	-- Spent.
+	Weapon = "Weapon",
+	WeaponLevel = "WeaponLevel",
+	MarketWeapon = "MarketWeapon",
+	Class = "Class",
+	AbilityLevel = "AbilityLevel",
+	PotionSlot = "PotionSlot",
+	Brew = "Brew",
+	Health = "Health",
+	Ability = "Ability",
+	Reroll = "Reroll",
+
+	-- A console command: never logged.
+	Console = "Console",
+	-- A change whose code names no source (AnalyticsEventsService.SetSource): a gap to fill, seen on the dashboard.
+	Unknown = "Unknown",
+})

@@ -7,6 +7,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
+local Parts = require(script.Parent.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
 
 export type TSection = {
@@ -109,6 +110,8 @@ function Sections.LooksFor(slot: string, owns: (EquipmentCore.TLook) -> boolean)
 	local place = EquipmentCore.PlaceOf[slot]
 	local owned, locked = {}, {}
 	for _, look in EquipmentCore.LooksByPlace[place] or {} do
+		-- One switched off live is shown only to who owns it.
+		if not owns(look) and Parts.IsOff(look) then continue end
 		table.insert(if owns(look) then owned else locked, look)
 	end
 	table.move(locked, 1, #locked, #owned + 1, owned)

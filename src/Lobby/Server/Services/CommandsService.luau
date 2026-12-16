@@ -8,21 +8,24 @@ local ClassesService = require(script.Parent.ClassesService)
 local LoadoutService = require(script.Parent.LoadoutService)
 local LobbyService = require(script.Parent.LobbyService)
 local RangeService = require(script.Parent.RangeService)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
-local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local SaveCommandsService = require(ServerScriptService.GlobalServer.Services.SaveCommandsService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
-local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
-local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
-local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
+local commandSaves = require(ServerScriptService.GlobalServer.Utils.commandSaves)
+local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
+local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -32,63 +35,18 @@ local CommandsService = {}
 
 local PERMISSION_DEV = "command.dev"
 local ALL = "all"
--- Profile.Sync sends Gems as a u32.
-local MAX_GEMS = 2 ^ 32 - 1
-
-local function getContextPlayer(): Player?
-	return (Conch.get_command_context() :: any).executor.player
-end
-
-local function registerGems()
-	Conch.register("gems", {
-		permissions = { PERMISSION_DEV },
-		description = "Give yourself Gems.",
-		arguments = function()
-			return args.number("amount", "How many Gems to add.")
-		end,
-		callback = function(amount: number)
-			local player = getContextPlayer()
-			if not player then return end
-			local gems = math.floor(amount)
-			-- Written so NaN fails it too.
-			if not (gems >= 1) then
-				Conch.log("error", "The amount must be at least 1.")
-				return
-			end
-
-			local added, total = 0, 0
-			local isGranted = DatabaseService.Update(player, function(profile)
-				added = math.min(gems, MAX_GEMS - profile.Gems)
-				profile.Gems += added
-				total = profile.Gems
-				return true
-			end)
-			if not isGranted then
-				Conch.log("error", "Your profile is not loaded.")
-				return
-			end
-
-			Conch.log("normal", `Added {added} Gems ({total} now).`)
-		end,
-	})
-end
 
 -- The gives and clears below change the profile's draft only: `commit` writes and saves them, so a command that does
 -- several is still one write and one save.
 
--- Owns `target`'s guns (a lowercased EWeaponsIds key, or all) at the top level. Returns how many changed.
-local function giveGuns(profile: TProfile.TProfile, target: string): number
-	local owned = profile.Loadout.Owned
-	local given = 0
-	for name, gunId in EWeaponsIds :: { [string]: number } do
-		if target ~= ALL and string.lower(name) ~= target then continue end
-		local gun = DataCore.Weapons.ById[gunId]
-		if not gun or owned[gun.Name] == LoadoutCore.MAX_LEVEL then continue end
-		owned[gun.Name] = LoadoutCore.MAX_LEVEL
-		given += 1
+-- The name of what `target` (an ids enum's key, lowercased) is in its data; nil for "all" or none of them.
+local function nameOf(ids: any, collection: any, target: string?): string?
+	for key, id in ids :: { [string]: number } do
+		local data = collection.ById[id]
+		if data and string.lower(key) == target then return data.Name end
 	end
 
-	return given
+	return nil
 end
 
 -- Back to a new player's loadout: the starters, nothing upgraded, nothing on the back.
@@ -99,7 +57,7 @@ end
 -- Owns the skin named `look`, whatever its case, of the gun named `target` (a lowercased EWeaponsIds key) and holds the
 -- gun in it; for nil, holds it in its own look again.
 local function skinGun(target: string, look: string?)
-	local player = getContextPlayer()
+	local player = commandContext.Player()
 	local gun: TData.TGun? = nil
 	for name, gunId in EWeaponsIds :: { [string]: number } do
 		if string.lower(name) == target then gun = DataCore.Weapons.ById[gunId] end
@@ -111,42 +69,13 @@ local function skinGun(target: string, look: string?)
 		if look and string.lower(skin.Name) == string.lower(look) then number = index end
 	end
 	if look and number == 0 then
-		Conch.log("error", `{gun.Name} has no skin named {look}.`)
+		commandContext.Log("error", `{gun.Name} has no skin named {look}.`)
 		return
 	end
 
 	local hasChanged = LoadoutService.GiveLook(player, gun, number)
 	if hasChanged then LoadoutService.Sync(player) end
-	Conch.log("normal", if hasChanged then `{gun.Name}: {look or "its own look"}.` else "Nothing changed.")
-end
-
--- Owns `target`'s classes (a lowercased EClassesIds key, or all) with every ability at the top level. Returns how many
--- changed.
-local function giveClasses(profile: TProfile.TProfile, target: string): number
-	local levels = profile.AbilityLevels or {}
-	local given = 0
-	for name, classId in EClassesIds :: { [string]: number } do
-		if target ~= ALL and string.lower(name) ~= target then continue end
-		local class = DataCore.Classes.ById[classId]
-		if not class then continue end
-		local isChanged = false
-		if not table.find(profile.OwnedClasses, class.Id) then
-			table.insert(profile.OwnedClasses, class.Id)
-			isChanged = true
-		end
-		for slot = 1, #class.Abilities + 1 do
-			local key = AbilitiesCore.LevelKey(class, AbilitiesCore.AbilityAt(class, slot) :: TData.TAbility)
-			if levels[key] == AbilitiesCore.MAX_LEVEL then continue end
-			levels[key] = AbilitiesCore.MAX_LEVEL
-			isChanged = true
-		end
-		if isChanged then
-			given += 1
-		end
-	end
-	profile.AbilityLevels = levels
-
-	return given
+	commandContext.Log("normal", if hasChanged then `{gun.Name}: {look or "its own look"}.` else "Nothing changed.")
 end
 
 -- Back to a new player's classes (DatabaseService's default): Human only, picked, nothing upgraded.
@@ -191,17 +120,22 @@ local function syncAll(player: Player)
 	EquipmentService.Reload(player)
 end
 
--- Runs `mutate` on the command player's profile as one write and one save, then `sync` (when the change needs one)
--- sends their screens what changed. False, with the error logged, when their profile is not loaded.
+-- Runs `mutate` on the runner's own profile as one write and one save, then `sync` (when the change needs one) sends
+-- their screens what changed. False, with the error logged, when their profile is not loaded. A gift, which may be for
+-- others, goes through commandSaves.
 local function commit(
 	mutate: (profile: TProfile.TProfile, player: Player) -> (),
 	sync: ((player: Player) -> ())?
 ): boolean
-	local player = getContextPlayer()
-	if not player or not DatabaseService.Update(player, function(profile)
-		mutate(profile, player)
-	end) then
-		Conch.log("error", "Your profile is not loaded.")
+	local player = commandContext.Player()
+	if
+		not player
+		or not DatabaseService.Update(player, function(profile)
+			AnalyticsEventsService.SetSource(profile, EEconomySources.Console)
+			mutate(profile, player)
+		end)
+	then
+		commandContext.Log("error", "Your profile is not loaded.")
 		return false
 	end
 
@@ -209,23 +143,16 @@ local function commit(
 	return true
 end
 
--- Fills every unpaid mission on `kind`'s current board to its goal and pays it, as a match would. Returns how many it
--- paid.
-local function completeQuests(profile: TProfile.TProfile, kind: QuestsCore.TBoardKind, userId: number): number
-	local board = QuestsCore.Current(profile.Quests, kind, userId, os.time())
-	for slot, name in board.Names do
-		local quest = QuestsCore.ByName[name]
-		if quest and not board.Claimed[slot] then board.Progress[slot] = quest.Goal end
+-- What a give of `what` (its name, or nil for several things) came to, in the console.
+local function tellGiven(written: { Player }, given: number, what: string?, plural: string)
+	if #written == 0 then return end
+	local names = commandTargets.Names(written)
+	if given == 0 then
+		commandContext.Log("error", `Nothing new for {names}: owned already.`)
+		return
 	end
-	profile.Quests[kind] = board
-
-	local paying = {}
-	for index, quest in QuestsCore.TakeReady(board) do
-		paying[index] = quest.Prizes
-	end
-	if #paying > 0 then prizes.Grant(profile, PrizesCore.Merge(paying)) end
-
-	return #paying
+	local said = what or tostring(given) .. " " .. plural
+	commandContext.Log("normal", `Gave {said} to {names}.`)
 end
 
 local function clearAll(profile: TProfile.TProfile)
@@ -245,7 +172,11 @@ local function registerWeapon()
 			return args.overload({
 				{
 					description = "Give a weapon, or all",
-					arguments = { args.literal("give"), CommandTypes.weaponOrAll("weapon", "The weapon, or all.") },
+					arguments = {
+						args.literal("give"),
+						CommandTypes.weaponOrAll("weapon", "The weapon, or all."),
+						CommandTypes.whoOrYou(),
+					},
 				},
 				{
 					description = "Clear your weapons",
@@ -256,27 +187,29 @@ local function registerWeapon()
 					arguments = {
 						args.literal("skin"),
 						CommandTypes.weaponName("weapon", "The weapon."),
-						args.optional(args.string("look", "The skin's name (the weapon's own look without one).")),
+						args.optional(
+							CommandTypes.weaponLook("look", "The skin's name (the weapon's own look without one).")
+						),
 					},
 				},
 			})
 		end,
-		callback = function(verb: string, target: string?, look: string?)
+		-- The last argument is the skin's name, or who a weapon is given to.
+		callback = function(verb: string, target: string?, lookOrWho: string?)
 			if verb == "clear" then
-				if commit(clearGuns, syncGuns) then Conch.log("normal", "Weapons cleared.") end
+				if commit(clearGuns, syncGuns) then commandContext.Log("normal", "Weapons cleared.") end
 				return
 			end
 
 			if verb == "skin" then
-				skinGun(target or "", look)
+				skinGun(target or "", lookOrWho)
 				return
 			end
 
-			local given = 0
-			local isDone = commit(function(profile)
-				given = giveGuns(profile, target or ALL)
+			local written, given = commandSaves.Write(lookOrWho, function(profile)
+				return savedThings.GiveGuns(profile, target or ALL)
 			end, syncGuns)
-			if isDone then Conch.log("normal", `Gave {given} weapon(s).`) end
+			tellGiven(written, given, nameOf(EWeaponsIds, DataCore.Weapons, target), "weapons")
 		end,
 	})
 end
@@ -291,7 +224,11 @@ local function registerClasses()
 			return args.overload({
 				{
 					description = "Give a class, or all",
-					arguments = { args.literal("give"), CommandTypes.classOrAll("class", "The class, or all.") },
+					arguments = {
+						args.literal("give"),
+						CommandTypes.classOrAll("class", "The class, or all."),
+						CommandTypes.whoOrYou(),
+					},
 				},
 				{
 					description = "Play as a class (given first)",
@@ -303,9 +240,9 @@ local function registerClasses()
 				},
 			})
 		end,
-		callback = function(verb: string, target: string?)
+		callback = function(verb: string, target: string?, who: string?)
 			if verb == "clear" then
-				if commit(clearClasses, syncClasses) then Conch.log("normal", "Classes cleared.") end
+				if commit(clearClasses, syncClasses) then commandContext.Log("normal", "Classes cleared.") end
 				return
 			end
 			if verb == "pick" then
@@ -314,23 +251,22 @@ local function registerClasses()
 					if string.lower(name) == target then picked = classId end
 				end
 				if not picked or not DataCore.Classes.ById[picked] then
-					Conch.log("error", `No class {target}.`)
+					commandContext.Log("error", `No class {target}.`)
 					return
 				end
 				local classId: number = picked
 				local isDone = commit(function(profile)
-					giveClasses(profile, target :: string)
+					savedThings.GiveClasses(profile, target :: string)
 					profile.SelectedClass = classId
 				end, syncClasses)
-				if isDone then Conch.log("normal", `Playing as {target}.`) end
+				if isDone then commandContext.Log("normal", `Playing as {target}.`) end
 				return
 			end
 
-			local given = 0
-			local isDone = commit(function(profile)
-				given = giveClasses(profile, target or ALL)
+			local written, given = commandSaves.Write(who, function(profile)
+				return savedThings.GiveClasses(profile, target or ALL)
 			end, ClassesService.Sync)
-			if isDone then Conch.log("normal", `Gave {given} class(es).`) end
+			tellGiven(written, given, nameOf(EClassesIds, DataCore.Classes, target), "classes")
 		end,
 	})
 end
@@ -344,7 +280,7 @@ local function registerUnlock()
 			return args.overload({
 				{
 					description = "Unlock everything",
-					arguments = { args.literal("all") },
+					arguments = { args.literal("all"), CommandTypes.whoOrYou() },
 				},
 				{
 					description = "Clear every unlock",
@@ -352,21 +288,20 @@ local function registerUnlock()
 				},
 			})
 		end,
-		callback = function(verb: string)
+		callback = function(verb: string, who: string?)
 			if verb == "clear" then
-				if commit(clearAll, syncAll) then Conch.log("normal", "Weapons, classes and equipment cleared.") end
+				if commit(clearAll, syncAll) then
+					commandContext.Log("normal", "Weapons, classes and equipment cleared.")
+				end
 				return
 			end
 
-			local guns, classes, pieces = 0, 0, 0
-			local isDone = commit(function(profile)
-				guns = giveGuns(profile, ALL)
-				classes = giveClasses(profile, ALL)
-				pieces = giveEquipment(profile)
+			local written, given = commandSaves.Write(who, function(profile)
+				return savedThings.GiveGuns(profile, ALL)
+					+ savedThings.GiveClasses(profile, ALL)
+					+ giveEquipment(profile)
 			end, syncAll)
-			if isDone then
-				Conch.log("normal", `Gave {guns} weapon(s), {classes} class(es) and {pieces} piece(s) of equipment.`)
-			end
+			tellGiven(written, given, nil, "weapons, classes and pieces of equipment")
 		end,
 	})
 end
@@ -378,18 +313,25 @@ local function registerQuest()
 		permissions = { PERMISSION_DEV },
 		description = "Complete your daily or weekly missions, or both, paid as in a match.",
 		arguments = function()
-			return CommandTypes.questBoardOrAll("board", "Daily, weekly, or all.")
+			return CommandTypes.questBoardOrAll("board", "Daily, weekly, or all."), CommandTypes.whoOrYou()
 		end,
-		callback = function(target: string)
-			local completed = 0
+		callback = function(target: string, who: string?)
 			-- No sync: QuestsService sends the boards on every profile write.
-			local isDone = commit(function(profile, player)
+			local written, completed = commandSaves.Write(who, function(profile, player)
+				local count = 0
 				for _, kind in QuestsCore.BOARDS do
 					if target ~= ALL and string.lower(kind) ~= target then continue end
-					completed += completeQuests(profile, kind, player.UserId)
+					count += #savedThings.FinishQuests(profile, player.UserId, kind)
 				end
+				return count
 			end)
-			if isDone then Conch.log("normal", `Completed {completed} mission(s).`) end
+			if #written == 0 then return end
+			local names = commandTargets.Names(written)
+			if completed == 0 then
+				commandContext.Log("error", `No missions left to finish for {names}.`)
+				return
+			end
+			commandContext.Log("normal", `Finished {commandContext.Count(completed, "mission")} for {names}.`)
 		end,
 	})
 end
@@ -459,7 +401,7 @@ local function registerMaps()
 					arguments = {
 						args.literal("bosskills"),
 						CommandTypes.mapName("map", "The map."),
-						args.number("amount", "How many times beaten."),
+						CommandTypes.count("amount", "How many times beaten."),
 					},
 				},
 			})
@@ -467,7 +409,7 @@ local function registerMaps()
 		callback = function(action: string, target: string?, amount: number?)
 			local index = mapIndexOf(target or ALL)
 			if action ~= "replay" and not index then
-				Conch.log("error", `Unknown map: {target}`)
+				commandContext.Log("error", `Unknown map: {target}`)
 				return
 			end
 
@@ -478,25 +420,25 @@ local function registerMaps()
 						unlockMaps(profile, index :: number)
 					end, LobbyService.SendMapRecords)
 				then
-					Conch.log("normal", `Unlocked up to {map.DisplayName}: create a party to see each unlock.`)
+					commandContext.Log("normal", `Unlocked up to {map.DisplayName}: create a party to see each unlock.`)
 				end
 			elseif action == "lock" then
 				-- The first map is open from the start; "all" locks everything after it.
 				local first = if target == ALL then 2 else index :: number
 				if not MapsCore.HasRequirement(MapsCore.LIST[first]) then
-					Conch.log("error", `{map.DisplayName} is always open.`)
+					commandContext.Log("error", `{map.DisplayName} is always open.`)
 					return
 				end
 				if commit(function(profile)
 					lockMaps(profile, first)
 				end, LobbyService.SendMapRecords) then
-					Conch.log("normal", `Locked {MapsCore.LIST[first].DisplayName} and every map after it.`)
+					commandContext.Log("normal", `Locked {MapsCore.LIST[first].DisplayName} and every map after it.`)
 				end
 			elseif action == "replay" then
 				if commit(function(profile)
 					profile.MapsShown = nil
 				end, LobbyService.SendMapRecords) then
-					Conch.log("normal", "Every open map's unlock plays again: create a party.")
+					commandContext.Log("normal", "Every open map's unlock plays again: create a party.")
 				end
 			elseif action == "bosskills" then
 				local kills = math.clamp(math.floor(amount or 0), 0, 65535)
@@ -507,7 +449,7 @@ local function registerMaps()
 						profile.BossKills = if next(all) then all else nil
 					end, LobbyService.SendMapRecords)
 				then
-					Conch.log("normal", `{map.DisplayName}'s boss beaten: {kills}.`)
+					commandContext.Log("normal", `{map.DisplayName}'s boss beaten: {kills}.`)
 				end
 			end
 		end,
@@ -524,7 +466,7 @@ local function registerLevels()
 			return args.overload({
 				{
 					description = "Set your level, with no XP into it",
-					arguments = { args.literal("set"), args.number("level", "The level (1 or more).") },
+					arguments = { args.literal("set"), CommandTypes.level("level", "The level (1 or more).") },
 				},
 				{
 					description = "Give the premium rewards' pass, or take it back",
@@ -544,7 +486,7 @@ local function registerLevels()
 					profile.Level = target
 					profile.Xp = 0
 				end) then
-					Conch.log("normal", `Level {target}.`)
+					commandContext.Log("normal", `Level {target}.`)
 				end
 			elseif action == "pass" then
 				local hasIt = false
@@ -556,13 +498,16 @@ local function registerLevels()
 						entitlements[LevelRewardsCore.PASS] = if hasIt then true else nil
 					end)
 				then
-					Conch.log("normal", if hasIt then "Premium rewards: yours." else "Premium rewards: taken back.")
+					commandContext.Log(
+						"normal",
+						if hasIt then "Premium rewards: yours." else "Premium rewards: taken back."
+					)
 				end
 			elseif action == "reset" then
 				if commit(function(profile)
 					profile.LevelRewards = nil
 				end) then
-					Conch.log("normal", "Every level reward is unclaimed.")
+					commandContext.Log("normal", "Every level reward is unclaimed.")
 				end
 			end
 		end,
@@ -588,8 +533,12 @@ local function registerTitles()
 		arguments = function()
 			return args.overload({
 				{
-					description = "Own a title (its Name without spaces), or all",
-					arguments = { args.literal("give"), args.string("title", "The title, or all.") },
+					description = "Own a title, or all",
+					arguments = {
+						args.literal("give"),
+						CommandTypes.titleOrAll("title", "The title, or all."),
+						CommandTypes.whoOrYou(),
+					},
 				},
 				{
 					description = "Make every owned title NEW again",
@@ -601,12 +550,12 @@ local function registerTitles()
 				},
 			})
 		end,
-		callback = function(action: string, written: string?)
+		callback = function(action: string, written: string?, who: string?)
 			if action == "clear" then
 				if commit(function(profile)
 					profile.Titles = nil
 				end) then
-					Conch.log("normal", "Titles cleared.")
+					commandContext.Log("normal", "Titles cleared.")
 				end
 				return
 			end
@@ -614,7 +563,7 @@ local function registerTitles()
 				if commit(function(profile)
 					if profile.Titles then profile.Titles.Seen = nil end
 				end) then
-					Conch.log("normal", "Every owned title is NEW again.")
+					commandContext.Log("normal", "Every owned title is NEW again.")
 				end
 				return
 			end
@@ -622,11 +571,11 @@ local function registerTitles()
 			local isAll = written ~= nil and string.lower(written) == ALL
 			local entry = if written and not isAll then titleNamed(written) else nil
 			if not isAll and not entry then
-				Conch.log("error", `No title {written}.`)
+				commandContext.Log("error", `No title {written}.`)
 				return
 			end
-			local given = 0
-			local isDone = commit(function(profile)
+			local owners, count = commandSaves.Write(who, function(profile)
+				local given = 0
 				local titles: { Worn: string?, Seen: { [string]: boolean }?, Granted: { [string]: boolean }? } = profile.Titles
 					or {}
 				local granted = titles.Granted or {}
@@ -638,14 +587,17 @@ local function registerTitles()
 				end
 				titles.Granted = granted
 				profile.Titles = titles
+				return given
 			end)
-			if isDone then Conch.log("normal", `Gave {given} title(s).`) end
+			tellGiven(owners, count, if entry then entry.Name else nil, "titles")
 		end,
 	})
 end
 
+-- A weapon or class given or taken from here or from the admin panel: the lobby's screens and the class worn follow.
+SaveCommandsService.OnChanged:Connect(syncAll)
+
 CommandsService.OnStart = function()
-	registerGems()
 	registerWeapon()
 	registerClasses()
 	registerUnlock()

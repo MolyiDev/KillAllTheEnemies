@@ -118,9 +118,8 @@ WEB_BACK = 7.0
 # Where she stands (her dais' top): behind the dome's middle, facing the door, the open floor in front of her.
 QUEEN_BACK = 10.0
 QUEEN = (CENTER[0] + IN_X * QUEEN_BACK, FLOOR + 0.5, CENTER[1] + IN_Z * QUEEN_BACK)
-# Her six cocoons hang on an arc in front of her (LairCore's numbers: checked here against the rock).
-COCOON_RADIUS = 16.0
-COCOON_ANGLES = (55, 33, 11, -11, -33, -55)
+# Her six cocoons hang in a bowl before her (LairCore's numbers, to her right and ahead: checked here against the rock).
+COCOONS = ((13.4, 12.8), (9.2, 14.2), (4.9, 15.2), (-4.9, 15.2), (-9.2, 14.2), (-13.4, 12.8))
 
 # How a place's copy stands: None for the lobby's own; else how far it is moved along x, y and z.
 PLACE = None
@@ -484,9 +483,7 @@ def polar(off, reach):
 def cocoons():
     """Where the six cocoons hang, (x, z) each: LairCore's own sum."""
     fx, fz = facing()
-    base = math.atan2(fz, fx)
-    return [(QUEEN[0] + math.cos(base + math.radians(a)) * COCOON_RADIUS, QUEEN[2] + math.sin(base + math.radians(a)) * COCOON_RADIUS)
-            for a in COCOON_ANGLES]
+    return [(QUEEN[0] - fz * right + fx * ahead, QUEEN[2] + fx * right + fz * ahead) for right, ahead in COCOONS]
 
 
 def ring(parent, rng, inner, outer, y0, y1, count, palette, gap=None, jitter=1.2, rank=0):

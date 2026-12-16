@@ -14,6 +14,7 @@ local CharacterService = require(script.Parent.Parent.Parent.CharacterService)
 local EconomyService = require(script.Parent.Parent.Parent.EconomyService)
 local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.Parent.Parent.EnemyMovementService)
+local FeatsService = require(script.Parent.Parent.Parent.FeatsService)
 local RoundService = require(script.Parent.Parent.Parent.RoundService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -27,6 +28,8 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 
 local ServerNetworkEvents = Network.Server.Events
 
@@ -80,6 +83,7 @@ local Potato = {}
 Potato.Name = "Potato"
 Potato.Group = "Picked"
 Potato.FirstRound = Tune.FIRST_ROUND
+Potato.Events = table.freeze({ EEventsIds.HotPotato })
 
 -- How it ended (Events.PotatoEnded).
 local EOutcome = table.freeze({
@@ -369,13 +373,16 @@ local function blow(potato: TPotato)
 	if root and not isSpared then
 		local characterEntity = getCharacterEntityFromPlayer(holder)
 		if characterEntity then CharacterService.Kill(characterEntity, nil) end
+		FeatsService.Count(holder, EFeats.HotPotatoes, 1)
 	end
 
 	local paid = table.create(count)
 	for index = 1, count do
 		local player = reusableTakers[index]
-		if reusableGold[index] > 0 then EconomyService.AddGold(player, reusableGold[index]) end
-		if reusableGems[index] > 0 then EconomyService.AddGameplayGems(player, reusableGems[index]) end
+		if reusableGold[index] > 0 then EconomyService.AddGold(player, reusableGold[index], EEconomySources.Event) end
+		if reusableGems[index] > 0 then
+			EconomyService.AddGameplayGems(player, reusableGems[index], EEconomySources.Event)
+		end
 		paid[index] = player
 	end
 	table.clear(reusableTakers)

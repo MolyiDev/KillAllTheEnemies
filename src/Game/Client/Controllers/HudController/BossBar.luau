@@ -1691,9 +1691,13 @@ local function body(mix: () -> number, props: { [any]: any }): Frame
 end
 
 -- `countingDrop` is how far an event's bar stands lower while the countdown's square is out under the wave plate (Wave).
--- Returns the window, how far an event's bar now stands lower than its place (its flights go to and from it), and its
--- bottom edge now, px at 1080 from the screen's top (Announce's banners stand under it).
-function BossBar.Build(state: Types.THudState, countingDrop: () -> number): (Frame, () -> number, () -> number)
+-- Returns the window, how far an event's bar now stands lower than its place (its flights go to and from it), its
+-- bottom edge now, px at 1080 from the screen's top (Announce's banners stand under it), and how far from the screen's
+-- middle the piece up reaches to each side: the strip, the bar it grows into, or an event's panel (Down's chips).
+function BossBar.Build(
+	state: Types.THudState,
+	countingDrop: () -> number
+): (Frame, () -> number, () -> number, () -> number)
 	local phase = state.Phase
 	local boss = state.Boss
 	local isBossUp = derive(function()
@@ -1932,6 +1936,11 @@ function BossBar.Build(state: Types.THudState, countingDrop: () -> number): (Fra
 
 	local size = derive(function(): Vector2
 		return Layout.STRIP:Lerp(Boss.SIZE, mix())
+	end)
+	local reach = derive(function(): number
+		local width = size().X
+		local panel = math.max(width, EventPanel.Layout.WIDTH)
+		return math.round(Lerp(width, panel, math.clamp(away(), 0, 1)) / 2)
 	end)
 
 	-- The fall, an emptied segment, a segment the way completed and the way full punch the strip: a reward moves. The
@@ -2230,7 +2239,7 @@ function BossBar.Build(state: Types.THudState, countingDrop: () -> number): (Fra
 			end, FALL_REACH, Palette.Pink, 0),
 		}),
 	})
-	return window, lowered, bottom
+	return window, lowered, bottom, reach
 end
 
 return BossBar

@@ -15,8 +15,10 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.BlackMarketController.Screen)
+local ShowTiming = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.BlackMarketController.Timing)
 
 local source = vide.source
 local create = vide.create
@@ -42,12 +44,25 @@ local SWAPS = {
 	[Icons.Pictures.EnemySlammerSilhouette.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures17.png",
 	[Icons.Pictures.LookWitchHat.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures18.png",
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
+	[Icons.Pictures.WeaponBoomboxEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures20.png",
+	[Icons.Pictures.WeaponFireballEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures21.png",
+	[Icons.Pictures.WeaponLaserCannonEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures22.png",
+	[Icons.Pictures.WeaponRocketLauncherEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures23.png",
+	[Icons.Pictures.WeaponUziEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.Pictures.WeaponEyeBookEvenWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures26.png",
+	[Icons.Pictures.WeaponRevolverEvenWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures27.png",
 	["rbxassetid://125570642499933"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/effects/spider/web.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+-- The gloss faces' atlas pages are group-owned and 403 offline: without their files every baked card, plate and slab
+-- drew nothing but its glow.
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 -- A half hour whose six hold a spread of rarities.
 local WINDOW = 985003
 local EVENT_AT = 0.4
@@ -91,6 +106,8 @@ return {
 		local isAll = moment == "All" or moment == "Away" or moment == "Robux"
 		local stock = BlackMarketCore.Stock(WINDOW)
 		local levels = { [stock[3].Id] = 1 }
+		-- One of the weapons sold only here owned, on the ALL page.
+		if isAll then levels[BlackMarketCore.Exclusive[2].Id] = 1 end
 		if moment == "Rares" then
 			for _, gun in BlackMarketCore.Pool do
 				if gun.Rarity == "Rare" then levels[gun.Id] = 1 end
@@ -113,6 +130,7 @@ return {
 			ToggledAt = source(-math.huge),
 			Stock = source(stock),
 			DealtAt = source(-math.huge),
+			LeftAt = source(-math.huge),
 			Levels = source(levels),
 			Energy = source(energy),
 			Picked = source(4),
@@ -183,7 +201,11 @@ return {
 				end)
 			end)
 		elseif moment == "Restock" then
+			-- As the game has it: the old cards leave as her cocoons go up, the new are dealt as hers come down.
 			task.delay(EVENT_AT, function()
+				state.LeftAt(os.clock() + ShowTiming.REEL_AT)
+			end)
+			task.delay(EVENT_AT + ShowTiming.DEALT, function()
 				vide.batch(function()
 					state.Stock(BlackMarketCore.Stock(WINDOW + 1))
 					state.DealtAt(os.clock())

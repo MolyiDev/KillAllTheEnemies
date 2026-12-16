@@ -47,6 +47,7 @@ local Shares = require(script.Parent.Parent.Shares)
 local Shockwave = require(script.Parent.Parent.Shockwave)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkEvents = Network.Server.Events
@@ -223,6 +224,7 @@ local Siege = {}
 Siege.Name = "Siege"
 Siege.Group = "Picked"
 Siege.FirstRound = Tune.FIRST_ROUND
+Siege.Events = table.freeze({ EEventsIds.CrystalSiege })
 
 -- How it ended (Events.SiegeEnded).
 local EOutcome = table.freeze({
@@ -799,9 +801,9 @@ local function finish(siege: TSiege, outcome: number)
 		local potShare = if souls > 0 then siege.Pot * (siege.Souls[player] or 0) / souls else 0
 		local gold = math.max(math.floor(siege.GoldEach * share + potShare), 1)
 		local gem = math.floor(siege.GemsEach * share)
-		EconomyService.AddGold(player, gold)
+		EconomyService.AddGold(player, gold, EEconomySources.Event)
 		golds[player] = gold
-		gems[player] = if gem > 0 then EconomyService.AddGameplayGems(player, gem) else 0
+		gems[player] = if gem > 0 then EconomyService.AddGameplayGems(player, gem, EEconomySources.Event) else 0
 		count += 1
 		reusablePlayers[count] = player
 		reusableSteps[count] = step - 1

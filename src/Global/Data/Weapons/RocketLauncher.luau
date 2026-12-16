@@ -15,9 +15,9 @@ local data: TData.TGun = {
 	-- Day 7 of the daily rewards' first week; the price stays its worth (its tier's band, its upgrades' cost).
 	IsDailyPrize = true,
 	Kinds = { "Blast" },
-	-- Balance.md section 3 (2026-12-02): 6.42 between the Machine Gun's 6.06 and the Eye Book's 6.60, 550 a second into
-	-- a boss. Its worth is the blast's width: at one rocket a second it takes 25 studs (17.5 every 0.6 s was the same
-	-- score).
+	-- Balance.md section 3 (2026-12-15): 6.38 between the Machine Gun's 6.15 and the Harpoon Gun's 6.87, 550 a second into
+	-- a boss. Its worth is the blast's width, drawn and dealt PassivesCore.CROWD_AREA bigger than this (25 scored 8.18,
+	-- over every Epic and Legendary).
 	Damage = 500,
 	FireInterval = 1,
 	Pellets = 1,
@@ -25,7 +25,7 @@ local data: TData.TGun = {
 	Range = 260,
 	Pierce = 0,
 	HitRadius = 0.8,
-	SplashRadius = 25,
+	SplashRadius = 21,
 	Knockback = 4,
 	-- Slow enough to watch go, fast enough that a body walking in is still in the blast when it lands.
 	ProjectileSpeed = 140,

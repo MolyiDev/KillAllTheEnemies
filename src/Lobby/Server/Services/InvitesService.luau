@@ -19,12 +19,18 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
+local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
+local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
+local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TJoinData = require(ReplicatedStorage.Types.TJoinData)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkInvites = NetworkMeta.Server.Invites
@@ -85,6 +91,7 @@ local function take(player: Player, entries: { TInboxEntry }): boolean
 			table.insert(list, entry.UserId)
 			table.insert(paid, { Entry = entry, Gems = gems, IsGift = isGift })
 			prizes.Grant(profile, { PrizesCore.Gems(gems) })
+			AnalyticsEventsService.SetSource(profile, EEconomySources.Invite)
 		end
 		profile.InvitedFriends = list
 		if gift.IsPaid then profile.InviteGift = gift end
@@ -139,7 +146,8 @@ local function claim(player: Player)
 		isClaimAgain[player] = true
 		return
 	end
-	if not DatabaseService.Get(player) then return end
+	-- Switched off (SwitchesCore), whoever came waits in the inbox.
+	if not DatabaseService.Get(player) or not SwitchesCore.IsSystemOn(ESystems.Invites) then return end
 	isClaiming[player] = true
 
 	local key = tostring(player.UserId)
@@ -207,7 +215,7 @@ end
 -- down too often, and a friend left who could pay.
 local function offerGift(player: Player, seconds: number)
 	local profile = DatabaseService.Get(player)
-	if not profile then return end
+	if not profile or not SwitchesCore.IsSystemOn(ESystems.Invites) then return end
 	local gift = profile.InviteGift
 	if gift and (gift.IsPaid or gift.Declines >= Tune.GIFT_DECLINES) then return end
 	local friends = profile.InvitedFriends
@@ -230,14 +238,14 @@ local function registerInvite()
 					description = "A friend joins by your invite",
 					arguments = {
 						Conch.args.literal("friend"),
-						Conch.args.number("userId", "The friend's user id."),
+						CommandTypes.userId("userId", "The friend's user id, or @Name of somebody here."),
 					},
 				},
 				{
 					description = "A friend joins by the surprise gift's invite",
 					arguments = {
 						Conch.args.literal("gift"),
-						Conch.args.number("userId", "The friend's user id."),
+						CommandTypes.userId("userId", "The friend's user id, or @Name of somebody here."),
 					},
 				},
 				{
@@ -251,7 +259,7 @@ local function registerInvite()
 			})
 		end,
 		callback = function(verb: string, userId: number?)
-			local player = (Conch.get_command_context() :: any).executor.player :: Player?
+			local player = commandContext.Player()
 			if not player or not DatabaseService.Get(player) then return end
 			if verb == "clear" then
 				local isCleared = DatabaseService.Update(player, function(profile)
@@ -260,20 +268,20 @@ local function registerInvite()
 					profile.InviteGift = nil
 					return true
 				end)
-				if isCleared then Conch.log("normal", "Invites cleared.") end
+				if isCleared then commandContext.Log("normal", "Invites cleared.") end
 				return
 			end
 			if verb == "offer" then
 				offerGift(player, 0)
 				if not isGiftOffered[player] then
-					Conch.log("error", "The gift is paid or turned down: clear first.")
+					commandContext.Log("error", "The gift is paid or turned down: clear first.")
 				end
 				return
 			end
 
 			local id = math.floor(userId or 0)
 			if not (id > 0) or id == player.UserId then
-				Conch.log("error", "The user id must be another account's.")
+				commandContext.Log("error", "The user id must be another account's.")
 				return
 			end
 			-- Conch.log finds its player by the command's thread, so the spawned one logs through log_to.

@@ -6,4 +6,7 @@ return table.freeze({
 	Codes = "Codes",
 	-- The AFK world's payout (AfkCore.DEFAULTS).
 	Afk = "Afk",
+	-- What is turned off right now, lists of names by kind (SwitchesCatalog; Architecture.md, "Turning something off
+	-- live").
+	Disabled = "Disabled",
 })

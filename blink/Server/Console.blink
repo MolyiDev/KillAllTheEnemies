@@ -1,7 +1,8 @@
--- The console's keybind is bound only for a player the server gave a conch role (GlobalCommandsService).
+-- The console's keybind is bound, and the admin panel's button shown, only for a player the server gave a conch role
+-- (GlobalCommandsService). (whether they hold the developer's permission, not only the moderator's)
 event AccessGranted {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: ()
+	data: boolean
 }

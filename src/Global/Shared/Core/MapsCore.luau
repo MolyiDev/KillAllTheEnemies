@@ -3,7 +3,13 @@
 --
 -- LIST's order is the map's number on the network (append, never reorder) and the order they are played in: each
 -- opens on the player's level and on beating the boss of the map before it.
+--
+-- A map or a difficulty switched off live (SwitchesCore) keeps its number and is closed to everybody, and locks nothing
+-- behind it: what comes after asks for the nearest one before it that can still be beaten, and the first one left on is
+-- open to all. SwitchesCatalog never lets the last of either go.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
@@ -48,6 +54,30 @@ end
 MapsCore.MAPS = table.freeze(maps)
 MapsCore.INDEX = table.freeze(indexes)
 
+function MapsCore.IsOn(map: TMap): boolean
+	return SwitchesCore.IsOn("Maps", map.Name)
+end
+
+-- The first map left on: what a pad starts on, and what is played in place of one switched off on the way to it.
+function MapsCore.FirstOn(): TMap
+	for _, map in MapsCore.LIST do
+		if MapsCore.IsOn(map) then return map end
+	end
+	return MapsCore.LIST[1]
+end
+
+-- `difficulty` if it is on, or else the nearest easier one that is, or the first one left on.
+function MapsCore.DifficultyOn(difficulty: string): string
+	for index = table.find(MapsCore.DIFFICULTIES, difficulty) or 1, 1, -1 do
+		local easier = MapsCore.DIFFICULTIES[index]
+		if SwitchesCore.IsOn("Difficulties", easier) then return easier end
+	end
+	for _, each in MapsCore.DIFFICULTIES do
+		if SwitchesCore.IsOn("Difficulties", each) then return each end
+	end
+	return MapsCore.DIFFICULTIES[1]
+end
+
 -- "Solo" for one, "Squad" for more: records are compared within a category, never across.
 function MapsCore.RecordKey(mapName: string, playerCount: number): string
 	return `{mapName}:{if playerCount <= 1 then "Solo" else "Squad"}`
@@ -70,6 +100,26 @@ function MapsCore.PreviousOf(map: TMap): TMap?
 	return if index then MapsCore.LIST[index - 1] else nil
 end
 
+-- Whether a boss can be beaten on `map` now: on, with one of its bosses on.
+local function canBeBeaten(map: TMap): boolean
+	if not MapsCore.IsOn(map) then return false end
+	for _, id in map.Bosses do
+		local boss = DataCore.Enemies.ById[id]
+		if boss and boss.Enabled and SwitchesCore.IsEnemyOn(boss) then return true end
+	end
+	return false
+end
+
+-- The map whose boss opens `map` as things stand: the nearest before it that can be beaten, nil when none can (its
+-- level alone opens it).
+function MapsCore.GateOf(map: TMap): TMap?
+	for index = (indexes[map.Name] or 1) - 1, 1, -1 do
+		local before = MapsCore.LIST[index]
+		if canBeBeaten(before) then return before end
+	end
+	return nil
+end
+
 -- Whether it asks for anything: the first map is open from the start, and has no unlock to play.
 function MapsCore.HasRequirement(map: TMap): boolean
 	return map.UnlockLevel > 0 or map.UnlockBossKills > 0
@@ -78,10 +128,15 @@ end
 -- From the player's level and their boss kills by map name: the client has these (Lobby.MapRecords and Profile.Sync),
 -- not the profile.
 function MapsCore.IsUnlockedBy(map: TMap, level: number, bossKills: { [string]: number }): boolean
+	if not MapsCore.IsOn(map) then return false end
+	if map == MapsCore.FirstOn() then return true end
 	if level < map.UnlockLevel then return false end
 	if map.UnlockBossKills <= 0 then return true end
 	local previous = MapsCore.PreviousOf(map)
-	return previous == nil or (bossKills[previous.Name] or 0) >= map.UnlockBossKills
+	-- What was earned on the map before it counts whatever its switch says.
+	if previous == nil or (bossKills[previous.Name] or 0) >= map.UnlockBossKills then return true end
+	local gate = MapsCore.GateOf(map)
+	return gate == nil or (bossKills[gate.Name] or 0) >= map.UnlockBossKills
 end
 
 function MapsCore.IsUnlocked(profile: TProfile.TProfile, mapName: string): boolean
@@ -95,33 +150,50 @@ function MapsCore.DifficultyKey(mapName: string, difficulty: string): string
 	return `{mapName}:{difficulty}`
 end
 
+-- The difficulty whose waves open number `difficultyIndex` as things stand: the nearest easier one left on, nil with
+-- none (it is open).
+local function easierOn(difficultyIndex: number): number?
+	for index = difficultyIndex - 1, 1, -1 do
+		if SwitchesCore.IsOn("Difficulties", MapsCore.DIFFICULTIES[index]) then return index end
+	end
+	return nil
+end
+
 -- From the map's best wave at each difficulty, in DIFFICULTIES order (Lobby.MapRecords; nil before they came): the
 -- client has these, not the profile.
 function MapsCore.IsDifficultyOpenBy(difficultyIndex: number, bests: { number }?): boolean
-	if difficultyIndex <= 1 then return true end
-	local best = if bests then bests[difficultyIndex - 1] else nil
-	return (best or 0) >= MapsCore.DIFFICULTY_UNLOCK_WAVE
+	local difficulty = MapsCore.DIFFICULTIES[difficultyIndex]
+	if difficulty and not SwitchesCore.IsOn("Difficulties", difficulty) then return false end
+	local easier = easierOn(difficultyIndex)
+	if not easier then return true end
+	if not bests then return false end
+	-- What was cleared on the one right before it counts whatever its switch says.
+	return math.max(bests[difficultyIndex - 1] or 0, bests[easier] or 0) >= MapsCore.DIFFICULTY_UNLOCK_WAVE
 end
 
 function MapsCore.IsDifficultyOpen(profile: TProfile.TProfile, mapName: string, difficulty: string): boolean
 	local index = table.find(MapsCore.DIFFICULTIES, difficulty)
 	if not index then return false end
-	if index <= 1 then return true end
-	local saved = profile.DifficultyBest
-	local best = if saved then saved[MapsCore.DifficultyKey(mapName, MapsCore.DIFFICULTIES[index - 1])] else nil
-	return (best or 0) >= MapsCore.DIFFICULTY_UNLOCK_WAVE
+	local saved = profile.DifficultyBest or {}
+	local bests = table.create(#MapsCore.DIFFICULTIES)
+	for each, name in MapsCore.DIFFICULTIES do
+		bests[each] = saved[MapsCore.DifficultyKey(mapName, name)] or 0
+	end
+	return MapsCore.IsDifficultyOpenBy(index, bests)
 end
 
 -- What a locked difficulty asks for.
 function MapsCore.DifficultyRequirementText(difficultyIndex: number): string
 	local difficulty = MapsCore.DIFFICULTIES[difficultyIndex] or MapsCore.DIFFICULTIES[1]
-	local previous = MapsCore.DIFFICULTIES[difficultyIndex - 1] or MapsCore.DIFFICULTIES[1]
+	if not SwitchesCore.IsOn("Difficulties", difficulty) then return `{difficulty} is closed for now` end
+	local previous = MapsCore.DIFFICULTIES[easierOn(difficultyIndex) or 1]
 	return `Clear wave {MapsCore.DIFFICULTY_UNLOCK_WAVE} on {previous} to play {difficulty}`
 end
 
 -- What a refusal to join a locked map's party says (GDD 8: show the exact requirement).
 function MapsCore.RequirementText(map: TMap): string
-	local previous = MapsCore.PreviousOf(map)
+	if not MapsCore.IsOn(map) then return `{map.DisplayName} is closed for now` end
+	local previous = MapsCore.GateOf(map)
 	if map.UnlockBossKills <= 0 or not previous then return `Reach level {map.UnlockLevel}` end
 	return `Reach level {map.UnlockLevel} and beat the boss of {previous.DisplayName} {map.UnlockBossKills} times`
 end

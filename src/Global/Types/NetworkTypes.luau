@@ -149,7 +149,6 @@ local Queue: any = {
 }
 
 export type Client_Characters_CharacterInstanceId_Type = number
-export type Client_Characters_Player_Type = Player
 export type Client_Weapons_Vec_Type = Vector3
 export type Client_Abilities_Vec_Type = Vector3
 export type Client_Range_DataId_Type = number
@@ -219,8 +218,6 @@ return {
 		},
 		Characters = {
 			CharacterInstanceId = {
-			},
-			Player = {
 			},
 		},
 		PlayerSync = {

@@ -8,6 +8,8 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local MatchService = require(script.Parent.MatchService)
 local RestService = require(script.Parent.RestService)
 local TimeService = require(script.Parent.TimeService)
+local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkGame = Network.Server.Game
@@ -40,10 +42,15 @@ ClientNetworkGame.MenuPause.On(function(player: Player, isOpen: boolean)
 		if holder == player then hold(nil) end
 		return
 	end
-	if holder then return end
+	if holder or not SwitchesCore.IsSystemOn(ESystems.HostPause) then return end
 	if MatchService.State ~= MatchService.EMatchState.Running then return end
 	if RestService.GetHost() ~= player then return end
 	hold(player)
+end)
+
+-- Switched off while the host holds it: the match goes on.
+SwitchesCore.Observe(function()
+	if not SwitchesCore.IsSystemOn(ESystems.HostPause) then hold(nil) end
 end)
 
 return Ignis.Register(PauseService)

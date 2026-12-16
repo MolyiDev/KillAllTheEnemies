@@ -186,6 +186,9 @@
             "Models": {
                 "$className": "Folder",
                 "$ignoreUnknownInstances": true,
+                // The Decoy's doll (`Decoy`, six MeshParts named as R6's, standing on y = 0 facing -Z), put in Studio and
+                // saved with the place by Assets/models/Abilities/Decoy/put_model.py: never map it here, as Rojo's live sync
+                // cannot set a MeshPart's mesh. decoyFx throws a block doll until it is in.
                 "Enemies": {
                     "$className": "Folder",
                     "$ignoreUnknownInstances": true

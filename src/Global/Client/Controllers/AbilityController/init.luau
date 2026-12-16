@@ -16,6 +16,7 @@ local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClie
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
+local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local burstLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.burstLayers)
 local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
@@ -268,6 +269,7 @@ function AbilityController.Cast(slot: number)
 	end
 	if not canCast or TimeCore.IsPaused or not isStanding or not isReady or not canPay then
 		state.DeniedAt = now
+		if canCast and isStanding and isReady and not canPay then cannotAfford("RunAbility", ability.Id) end
 		return
 	end
 	local aim = aimPoint(root :: BasePart)

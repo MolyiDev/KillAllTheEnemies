@@ -21,6 +21,8 @@ local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/"
 local BACKDROP = ROOT .. "Assets/models/Lobby/AfkWorld/preview/current_plaza.png"
 local SWAPS = {
 	[Icons.Pictures.Gem.Image] = ROOT .. "Assets/ui/rendered/Pictures1.png",
+	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 }
 local TITLE = "AFK WORLD"
 local SUB = "EARN GEMS AND XP JUST BY BEING THERE"

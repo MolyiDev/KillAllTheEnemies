@@ -2,15 +2,22 @@
 -- up as it climbs out of the floor (TEnemy.RiseSeconds), the sparks off the Sarcophagus Guard's lid when a blow from
 -- in front glances off it (TEnemy.FrontGuard), the strips of linen an Embalmer winds out to the graves it raises
 -- (its Wrap), the Falcon Diver's dive, slam, daze and climb, the Guard's charge and skid, the Cursed Priest's orb and
--- the curse fire it bursts into, and the Stone Colossus's stamp (mummyMoves times them). Built in code from the house
--- sprites, no place instance. Stepped by EnemiesController (Step) on the enemy clock, so a held match holds them.
+-- the curse fire it bursts into, and the Stone Colossus's stamp and its rock: the floor smashed, the boulder hauled
+-- out of it, its seams beating open alight as it is swung, flown, and thrown apart in its plates where it lands
+-- (mummyMoves times them). Built in code from the house sprites, the rock the place's model
+-- (ReplicatedStorage.Models.Enemies.ColossusRock, Assets/models/Enemies/Mummy/rock). Stepped by EnemiesController
+-- (Step) on the enemy clock, so a held match holds them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local brokenFloor = require(script.Parent.Parent.Parent.GlobalClient.Utils.brokenFloor)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local colossusRockShapes = require(script.Parent.colossusRockShapes)
 local riseBeats = require(script.Parent.riseBeats)
 
 local mummyFx = {}
@@ -42,6 +49,11 @@ local Tune = table.freeze({
 	GRANITE_PALE = Color3.fromRGB(204, 184, 188),
 	GRANITE = Color3.fromRGB(155, 134, 141),
 	GRANITE_DEEP = Color3.fromRGB(84, 68, 78),
+	-- The Colossus's own light (its eyes, the stone in its chest, its rock's heart: the mummies' basic "fire").
+	TEAL_HOT = Color3.fromRGB(236, 255, 251),
+	TEAL = Color3.fromRGB(34, 220, 198),
+	TEAL_DEEP = Color3.fromRGB(14, 136, 140),
+	TEAL_DARK = Color3.fromRGB(10, 66, 82),
 	-- A dive's slam: bars on the first frame, the flat ring's throws, sand, grains, feathers, sparks; a daze's stars
 	-- (three round the head, a step apart, every DAZE_EVERY); a climb's sand and feathers.
 	SLAM_BARS = 10,
@@ -107,7 +119,6 @@ local Tune = table.freeze({
 	GLANCE_SPARKS = 6,
 	GLANCE_DUST = 2,
 	GLANCE_SOUND_GAP = 0.09,
-	GLANCE_SOUND_VOLUME = 0.55,
 	-- A strip of linen: its width at the hands and at the grave, how far it sags, how fast its weave runs along it.
 	STRIP_WIDTH_FROM = 0.45,
 	STRIP_WIDTH_TO = 0.2,
@@ -118,6 +129,48 @@ local Tune = table.freeze({
 	STRIP_PUFF_EVERY = 0.45,
 	-- Strips at once, the oldest let go first.
 	MAX_STRIPS = 12,
+	-- The Colossus's smash: chips, the flat rings, sand, teal pixels out of the break; its floor broken up round the
+	-- fist SMASH_CRATER out for SMASH_HOLD seconds (the floor's own colour, stud chunks of SMASH_SIZE).
+	SMASH_CHIPS = 16,
+	SMASH_RING = 3,
+	SMASH_SAND = 10,
+	SMASH_PIXELS = 10,
+	SMASH_CRATER = 4.5,
+	SMASH_HOLD = 1.6,
+	SMASH_SIZE = 0.55,
+	-- A foot stamped down from the throw's stride.
+	STAMP_SAND = 5,
+	STAMP_GRAINS = 6,
+	-- The rock: at most MAX_ROCKS out; its seams opened at most OPEN of colossusRockShapes.OPEN, a whole pixel of its
+	-- map (PIXELS a stud) at a time; its glow (the appearance's EmissiveStrength) written in steps of GLOW_STEP.
+	MAX_ROCKS = 4,
+	PIXELS = 8,
+	GLOW_STEP = 0.1,
+	-- Hauled out of the floor: sand and grains poured off it every POUR_EVERY.
+	POUR_EVERY = 0.07,
+	POUR_SAND = 2,
+	POUR_GRAINS = 3,
+	-- Let go: a teal flash and pixels off it, dust shaken from it.
+	RELEASE_PIXELS = 10,
+	RELEASE_DUST = 4,
+	-- Its trail in the air, a second each (graphics tier scales them).
+	TRAIL_GRIT = 46,
+	TRAIL_DUST = 16,
+	TRAIL_SPARKS = 24,
+	-- Its landing: bars and pixels of its light, chips, the rings thrown flat, sand, the floor broken up
+	-- LAND_CRATER of its warning's radius; its plates thrown PLATE_OUT studs a second off their lines, PLATE_LIFT up.
+	LAND_BARS = 12,
+	LAND_PIXELS = 18,
+	LAND_CHIPS = 26,
+	LAND_RING = 4,
+	LAND_SAND = 16,
+	LAND_CRATER = 0.75,
+	LAND_HOLD = 1.8,
+	LAND_SIZE = 0.75,
+	PLATE_OUT = NumberRange.new(10, 18),
+	PLATE_LIFT = NumberRange.new(8, 15),
+	MAX_PLATES = 30,
+	SLABS = 60,
 })
 
 -- The curse burns in the house fire's shape (houseFire): its pale only at a pixel's birth, cooling through its blue to
@@ -165,6 +218,38 @@ type TChargeHost = {
 type TCharge = { Host: TChargeHost, TipOf: () -> Vector3?, StartAt: number, ReleaseAt: number, At: Vector3 }
 local charges: { TCharge } = {}
 local freeChargeHosts: { TChargeHost } = {}
+
+-- A Colossus's rock: its heart (placed), each plate on a Motor6D to it (opened through its Transform: Line, the pixel
+-- last written, the place's template it is thrown as), every appearance (its glow), the trail's emitters on the
+-- heart, and what was last written.
+export type TRock = {
+	Model: Model,
+	Heart: BasePart,
+	Joints: { Motor6D },
+	Lines: { Vector3 },
+	Pixels: { number },
+	Templates: { BasePart },
+	Surfaces: { SurfaceAppearance },
+	Trail: { ParticleEmitter },
+	Glow: number,
+	IsTrailing: boolean,
+}
+local freeRocks: { TRock } = {}
+local rocksOut = 0
+local rockFolder: Folder? = nil
+local HEART_OFFSET = CFrame.new(colossusRockShapes.HEART)
+local HIDDEN = CFrame.new(0, -500, 0)
+-- Thrown plates (the meteor's way: two low bounces, a beat lying, then sinking) and the floor broken up.
+local rockPlates = thrownPieces.NewPool("ColossusRockPlates", Tune.MAX_PLATES)
+rockPlates.Landed = thrownPieces.BrickLanded
+local PLATE_HERO: thrownPieces.THero =
+	table.freeze({ Bounce = 0.32, Bounces = 2, ReboundMax = 9, Rest = 0.5, Moved = nil, MovedBounces = 0 })
+local slabs = brokenFloor.NewPool("ColossusSlabs", Tune.SLABS)
+-- The Stone Colossus's own sounds (Data/Enemies/StoneColossus's Sounds.Group): its fist through the floor, its rock.
+local COLOSSUS_SOUNDS = "Enemies.StoneColossus"
+local rubble: { BasePart } = {}
+local hasWarnedRock = false
+local random = Random.new()
 
 local function numbers(points: { number }): NumberSequence
 	local keys = table.create(#points // 2)
@@ -403,6 +488,40 @@ local function build(): Attachment
 	chips.Color = colors(Tune.GRANITE_PALE, Tune.GRANITE, Tune.GRANITE_DEEP)
 	chips.LightEmission = 0
 
+	-- The Colossus's light out of its rock: pixels thrown and falling, bars on a landing's first frame, a soft flash.
+	local tealPixels = newEmitter("TealPixels", Sprites.BLOCK, made)
+	tealPixels.EmissionDirection = Enum.NormalId.Top
+	tealPixels.SpreadAngle = Vector2.new(70, 70)
+	tealPixels.Lifetime = NumberRange.new(0.4, 0.7)
+	tealPixels.Speed = NumberRange.new(12, 24)
+	tealPixels.Drag = 3
+	tealPixels.Acceleration = Vector3.new(0, -30, 0)
+	tealPixels.Size = numbers({ 0, 0.5, 0.7, 0.4, 1, 0 })
+	tealPixels.Color = colors(Tune.TEAL_HOT, Tune.TEAL, Tune.TEAL_DEEP)
+	tealPixels.LightEmission = 0.7
+
+	local tealBars = newEmitter("TealBars", Sprites.BLOCK, made)
+	tealBars.EmissionDirection = Enum.NormalId.Top
+	tealBars.SpreadAngle = Vector2.new(72, 72)
+	tealBars.Orientation = Enum.ParticleOrientation.VelocityParallel
+	tealBars.Squash = numbers({ 0, -3.4, 1, -1.6 })
+	tealBars.Lifetime = NumberRange.new(0.12, 0.18)
+	tealBars.Speed = NumberRange.new(60, 95)
+	tealBars.Drag = 10
+	tealBars.Size = numbers({ 0, 0.65, 1, 0.3 })
+	tealBars.Color = colors(Tune.TEAL_HOT, Tune.TEAL, Tune.TEAL_DEEP)
+	tealBars.LightEmission = 1
+	tealBars.Brightness = 1.5
+
+	-- Fully additive it summed to white over a bright sky (the curse's lesson): half lit keeps its teal.
+	local tealFlare = newEmitter("TealFlare", Sprites.SOFT, made)
+	tealFlare.Lifetime = NumberRange.new(0.18, 0.24)
+	tealFlare.Speed = NumberRange.new(0, 0)
+	tealFlare.Size = numbers({ 0, 2, 0.25, 6, 1, 0 })
+	tealFlare.Transparency = numbers({ 0, 0.2, 1, 1 })
+	tealFlare.Color = colors(Tune.TEAL, Tune.TEAL_DEEP)
+	tealFlare.LightEmission = 0.5
+
 	return made
 end
 
@@ -519,7 +638,7 @@ function mummyFx.Glance(at: Vector3, from: Vector3?)
 	local now = os.clock()
 	if now - glanceSoundAt < Tune.GLANCE_SOUND_GAP then return end
 	glanceSoundAt = now
-	SoundsCore.PlayWorldNamed("Events", "TotemHit", at, Tune.GLANCE_SOUND_VOLUME)
+	SoundsCore.PlayWorldNamed("Enemies.SarcophagusGuard", "Glance", at)
 end
 
 local function release(strip: TStrip)
@@ -763,6 +882,8 @@ function mummyFx.Orb(from: Vector3, to: Vector3, seconds: number, radius: number
 		EndAt = clock + math.max(seconds, 0.05),
 	})
 	mummyFx.Flare(from)
+	-- From half way: a sound is put down once, and the orb crosses the arena in the length of this one.
+	SoundsCore.PlayWorldNamed("Enemies.CursedPriest", "Orb", from:Lerp(to, 0.5))
 	fxLater.Add(calls, clock + seconds, function()
 		mummyFx.Curse(to, radius)
 	end)
@@ -871,6 +992,275 @@ function mummyFx.Stomp(at: Vector3, radius: number)
 	emit("Grains", math.round(Tune.STOMP_SAND * scale), up)
 end
 
+-- The floor under `at`: its colour and where it is (nil over none).
+local function floorAt(at: Vector3): (Color3, Vector3?)
+	local hit = sightCast(at + Vector3.yAxis * 3, Vector3.yAxis * -12)
+	if not hit then return Tune.SAND, nil end
+	local part = hit.Instance
+	return if part:IsA("BasePart") then part.Color else Tune.SAND, hit.Position
+end
+
+-- The stud chunks the floor is broken into, built once, narrowest first (brokenFloor's templates).
+local function rubbleTemplates(): { BasePart }
+	if #rubble > 0 then return rubble end
+	for i, size in { Vector3.new(2, 1.6, 1.6), Vector3.new(3, 2.2, 2.2), Vector3.new(4, 3, 2.6) } do
+		local chunk = hostPart(`Chunk{i}`)
+		chunk.Size = size
+		chunk.Transparency = 0
+		chunk.TopSurface = Enum.SurfaceType.Studs
+		chunk.BottomSurface = Enum.SurfaceType.Inlet
+		rubble[i] = chunk
+	end
+	return rubble
+end
+
+-- The Colossus's fist through the floor at `fist`: granite chips knocked up, the floor thrown flat and broken up round
+-- it in its own colour, sand heaved, and its rock's light through the break.
+function mummyFx.Smash(fist: Vector3)
+	local color, floor = floorAt(fist)
+	local at = if floor then floor else fist
+	local up = at + Vector3.yAxis * 0.3
+	emit("Chips", Tune.SMASH_CHIPS, up)
+	ring("RingGranite", Tune.SMASH_RING, at + Vector3.yAxis * 0.2, 0.8)
+	ring("RingSand", Tune.SMASH_RING - 1, at + Vector3.yAxis * 0.2, 0.7)
+	emit("Sand", Tune.SMASH_SAND, up)
+	emit("Grains", Tune.SMASH_SAND, up)
+	emit("TealPixels", Tune.SMASH_PIXELS, up)
+	SoundsCore.PlayWorldNamed(COLOSSUS_SOUNDS, "ThrowSmash", at)
+	if floor then
+		brokenFloor.Crater(slabs, rubbleTemplates(), floor, color, Tune.SMASH_CRATER, Tune.SMASH_HOLD, {
+			Size = Tune.SMASH_SIZE,
+		})
+	end
+end
+
+-- A foot of the Colossus stamped down at `feet` from its stride.
+function mummyFx.Stamp(feet: Vector3)
+	local _, floor = floorAt(feet)
+	local at = if floor then floor else feet
+	ring("RingSand", 1, at + Vector3.yAxis * 0.15, 0.6)
+	emit("Sand", Tune.STAMP_SAND, at + Vector3.yAxis * 0.3)
+	emit("Grains", Tune.STAMP_GRAINS, at + Vector3.yAxis * 0.2)
+end
+
+-- The trail's emitters on a rock's heart: grit and sand falling off behind it, pixels of its light.
+local function newTrail(heart: BasePart): { ParticleEmitter }
+	local carrier = Instance.new("Attachment")
+	carrier.Name = "Trail"
+	carrier.Parent = heart
+	local grit = looseEmitter("Grit", Sprites.BLOCK, carrier)
+	grit.Lifetime = NumberRange.new(0.5, 0.8)
+	grit.Speed = NumberRange.new(1, 4)
+	grit.SpreadAngle = Vector2.new(180, 180)
+	grit.Acceleration = Vector3.new(0, -40, 0)
+	grit.Size = numbers({ 0, 0.55, 1, 0.35 })
+	grit.Color = colors(Tune.GRANITE_PALE, Tune.GRANITE, Tune.GRANITE_DEEP)
+	grit.LightEmission = 0
+	local dust = looseEmitter("Dust", Sprites.PUFF, carrier)
+	dust.Lifetime = NumberRange.new(0.5, 0.8)
+	dust.Speed = NumberRange.new(0.5, 2)
+	dust.SpreadAngle = Vector2.new(180, 180)
+	dust.Drag = 3
+	dust.Size = numbers({ 0, 1.6, 1, 3.2 })
+	dust.Transparency = numbers({ 0, 0.4, 1, 1 })
+	dust.Color = colors(Tune.SAND_PALE, Tune.SAND)
+	dust.LightEmission = 0
+	local sparks = looseEmitter("Sparks", Sprites.BLOCK, carrier)
+	sparks.Lifetime = NumberRange.new(0.3, 0.5)
+	sparks.Speed = NumberRange.new(0, 2)
+	sparks.SpreadAngle = Vector2.new(180, 180)
+	sparks.Acceleration = Vector3.new(0, -6, 0)
+	sparks.Size = numbers({ 0, 0.5, 1, 0 })
+	sparks.Color = colors(Tune.TEAL_HOT, Tune.TEAL, Tune.TEAL_DEEP)
+	sparks.LightEmission = 0.6
+	return { grit, dust, sparks }
+end
+
+-- A copy of the place's rock (its heart and every plate on a joint to it), or plain blocks where the place has none.
+local function newRock(): TRock
+	local models = ReplicatedStorage:FindFirstChild("Models")
+	local enemies = if models then models:FindFirstChild("Enemies") else nil
+	local source = if enemies then enemies:FindFirstChild("ColossusRock") else nil
+	if not source and not hasWarnedRock then
+		hasWarnedRock = true
+		warn("mummyFx: no ReplicatedStorage.Models.Enemies.ColossusRock, its rock drawn as a block")
+	end
+	if not rockFolder then
+		local made = Instance.new("Folder")
+		made.Name = "ColossusRocks"
+		made.Parent = Workspace
+		rockFolder = made
+	end
+	local folder = rockFolder :: Folder
+
+	local model = Instance.new("Model")
+	model.Name = "ColossusRock"
+	local heartTemplate = if source then source:FindFirstChild("Heart") else nil
+	local heart: BasePart
+	if heartTemplate and heartTemplate:IsA("BasePart") then
+		heart = heartTemplate:Clone()
+	else
+		heart = hostPart("Heart")
+		heart.Size = Vector3.new(4.6, 4.4, 4.6)
+		heart.Transparency = 0
+		heart.Color = Tune.GRANITE
+	end
+	heart.Name = "Heart"
+	heart.Anchored = true
+	heart.CFrame = HIDDEN
+	heart.Parent = model
+
+	local surfaces: { SurfaceAppearance } = {}
+	local found = heart:FindFirstChildOfClass("SurfaceAppearance")
+	if found then table.insert(surfaces, found) end
+	local joints, lines, pixels, templates = {}, {}, {}, {}
+	for _, plate in colossusRockShapes.PLATES do
+		local template = if source then source:FindFirstChild(plate.Name) else nil
+		if not template or not template:IsA("BasePart") then continue end
+		local part = template:Clone()
+		part.Anchored = false
+		local joint = Instance.new("Motor6D")
+		joint.Part0, joint.Part1 = heart, part
+		joint.C0 = CFrame.new(plate.Middle - colossusRockShapes.HEART)
+		joint.Parent = part
+		part.Parent = model
+		local surface = part:FindFirstChildOfClass("SurfaceAppearance")
+		if surface then table.insert(surfaces, surface) end
+		table.insert(joints, joint)
+		table.insert(lines, plate.Line)
+		table.insert(pixels, 0)
+		table.insert(templates, template)
+	end
+	model.Parent = folder
+
+	return {
+		Model = model,
+		Heart = heart,
+		Joints = joints,
+		Lines = lines,
+		Pixels = pixels,
+		Templates = templates,
+		Surfaces = surfaces,
+		Trail = newTrail(heart),
+		Glow = -1,
+		IsTrailing = false,
+	}
+end
+
+-- A rock to throw: one freed before, or a new one; nil with MAX_ROCKS out.
+function mummyFx.TakeRock(): TRock?
+	if rocksOut >= Tune.MAX_ROCKS then return nil end
+	rocksOut += 1
+	return table.remove(freeRocks) or newRock()
+end
+
+local function setTrail(rock: TRock, isOn: boolean)
+	if rock.IsTrailing == isOn then return end
+	rock.IsTrailing = isOn
+	local scale = fxBudget.Scale()
+	local rates = { Tune.TRAIL_GRIT, Tune.TRAIL_DUST, Tune.TRAIL_SPARKS }
+	for i, emitter in rock.Trail do
+		emitter.Rate = rates[i] * scale
+		emitter.Enabled = isOn
+	end
+end
+
+-- Done with: out of sight, its seams shut by its next PlaceRock, kept for the next throw.
+function mummyFx.FreeRock(rock: TRock)
+	setTrail(rock, false)
+	rock.Heart.CFrame = HIDDEN
+	rocksOut = math.max(rocksOut - 1, 0)
+	table.insert(freeRocks, rock)
+end
+
+-- The rock's middle at `cf`, its seams `open` (0 shut to 1 as far as they go) and its heart's light `glow` (the
+-- appearances' EmissiveStrength), each written only when it changes (a pixel of the map, a step of the glow).
+function mummyFx.PlaceRock(rock: TRock, cf: CFrame, open: number, glow: number)
+	rock.Heart.CFrame = cf * HEART_OFFSET
+	local pixel = math.round(colossusRockShapes.OPEN * Tune.PIXELS * math.clamp(open, 0, 1))
+	local pixels, lines = rock.Pixels, rock.Lines
+	for i, joint in rock.Joints do
+		if pixels[i] == pixel then continue end
+		pixels[i] = pixel
+		joint.Transform = CFrame.new(lines[i] * (pixel / Tune.PIXELS))
+	end
+	local stepped = math.round(glow / Tune.GLOW_STEP) * Tune.GLOW_STEP
+	if stepped == rock.Glow then return end
+	rock.Glow = stepped
+	for _, surface in rock.Surfaces do
+		surface.EmissiveStrength = stepped
+	end
+end
+
+-- Sand and grains poured off a rock at `at` as it is hauled out of the floor.
+function mummyFx.Pour(at: Vector3)
+	emit("Sand", Tune.POUR_SAND, at)
+	emit("Grains", Tune.POUR_GRAINS, at)
+end
+
+-- A rock let go at `at`: a flash of its light, pixels of it and dust shaken off, and its trail on.
+function mummyFx.Release(rock: TRock, at: Vector3)
+	emit("TealFlare", 1, at)
+	emit("TealPixels", Tune.RELEASE_PIXELS, at)
+	emit("Sand", Tune.RELEASE_DUST, at)
+	setTrail(rock, true)
+	-- Riding the rock: it rushes past whoever it flies at (heard louder as it comes).
+	SoundsCore.PlayNamedOnPart(COLOSSUS_SOUNDS, "RockFlight", rock.Heart)
+end
+
+-- Every plate of `rock` (its heart's middle at `middle`) thrown off along its line from `from`, over a floor at
+-- `floorY`, `scale` as hard.
+local function throwPlates(rock: TRock, from: Vector3, floorY: number, scale: number)
+	local camera = Workspace.CurrentCamera
+	local distance = if camera then (camera.CFrame.Position - from).Magnitude else 0
+	local allowed = thrownPieces.Allowed(rockPlates, #rock.Joints, distance)
+	local heart = rock.Heart.CFrame
+	for i, joint in rock.Joints do
+		if i > allowed then break end
+		local at = (heart * joint.C0 * joint.Transform).Position
+		local line = heart:VectorToWorldSpace(rock.Lines[i])
+		local flat = Vector3.new(line.X, 0, line.Z)
+		if flat.Magnitude < 0.2 then flat = Vector3.new(math.cos(i), 0, math.sin(i)) end
+		local velocity = flat.Unit * random:NextNumber(Tune.PLATE_OUT.Min, Tune.PLATE_OUT.Max) * scale
+			+ Vector3.yAxis * random:NextNumber(Tune.PLATE_LIFT.Min, Tune.PLATE_LIFT.Max) * scale
+		thrownPieces.ThrowHero(rockPlates, rock.Templates[i], nil, at, velocity, floorY, PLATE_HERO)
+	end
+end
+
+-- A rock down on its warning at `center` (`radius` out): its plates thrown off the blow, its light burst out of it
+-- (bars, pixels, a flash), granite chips, the floor thrown flat and heaved, and broken up round it in its own colour.
+function mummyFx.LandRock(rock: TRock, center: Vector3, radius: number)
+	local color, floor = floorAt(center)
+	local at = if floor then floor else center
+	local scale = math.clamp(radius / 7, 0.7, 1.4)
+	throwPlates(rock, at + Vector3.yAxis * 1.6, at.Y, 1)
+	mummyFx.FreeRock(rock)
+	local up = at + Vector3.yAxis * 0.6
+	emit("TealBars", math.round(Tune.LAND_BARS * scale), up)
+	emit("TealPixels", math.round(Tune.LAND_PIXELS * scale), up)
+	emit("TealFlare", 1, up)
+	emit("Chips", math.round(Tune.LAND_CHIPS * scale), up)
+	ring("RingGranite", Tune.LAND_RING, at + Vector3.yAxis * 0.2, scale)
+	ring("RingSand", Tune.LAND_RING - 1, at + Vector3.yAxis * 0.2, scale * 0.85)
+	emit("Sand", math.round(Tune.LAND_SAND * scale), up)
+	emit("Grains", math.round(Tune.LAND_SAND * scale), up)
+	if floor then
+		brokenFloor.Crater(slabs, rubbleTemplates(), floor, color, radius * Tune.LAND_CRATER, Tune.LAND_HOLD, {
+			Size = Tune.LAND_SIZE,
+		})
+	end
+end
+
+-- A rock dropped where it is (its thrower fell holding it): its plates fall apart off it, a little of its light.
+function mummyFx.DropRock(rock: TRock)
+	local at = rock.Heart.Position
+	local _, floor = floorAt(at)
+	throwPlates(rock, at, if floor then floor.Y else at.Y - 3, 0.4)
+	emit("TealPixels", Tune.RELEASE_PIXELS, at)
+	emit("Sand", Tune.RELEASE_DUST, at)
+	mummyFx.FreeRock(rock)
+end
+
 -- Every strip, orb and fire let go at once (the match over).
 function mummyFx.Clear()
 	for _, strip in strips do
@@ -968,6 +1358,8 @@ function mummyFx.Step(dt: number, scale: number)
 	if dt > 0 and #orbs > 0 then stepOrbs(clock) end
 	if #charges > 0 then stepCharges(clock) end
 	if #lingers > 0 then stepLingers(clock) end
+	thrownPieces.Step(rockPlates, scale)
+	brokenFloor.Step(slabs, scale)
 	scaledEmitters.Set(particles, scale)
 end
 
