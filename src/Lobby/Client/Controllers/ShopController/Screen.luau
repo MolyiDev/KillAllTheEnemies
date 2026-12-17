@@ -293,7 +293,7 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 	local entrance = source(vide.untrack(entranceNow))
 	local canvasY = source(vide.untrack(entrance).StartY)
 
-	local pieces = {}
+	local pieces: { any } = {}
 	for _, header in headers do
 		table.insert(
 			pieces,

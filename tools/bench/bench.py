@@ -77,7 +77,10 @@ def studio_run(place, label, only, keep, fast, allow_hidden):
     if not allow_hidden and not is_on_show(title):
         sys.exit(f'"{title}" must be on a desktop on show (--hidden: the scripts\' cost alone)')
     print(f"load {os.getloadavg()[0]:.1f}")
-    studio.call("start_stop_play", {"is_start": True})
+    try:
+        studio.call("start_stop_play", {"is_start": True})
+    except SystemExit as error:
+        sys.exit(f"Studio would not start: {error}. Look at its window for a dialog, or restart it")
     for _ in range(60):
         time.sleep(2)
         try:

@@ -1,7 +1,7 @@
 --!nonstrict
 -- The ACHIEVEMENTS tab's page on the missions screen: the picked one's card where DAILY's first card stands
--- (Feature) and the wall of medals right of it (Wall), both grown in on the screen's wave and shrunk away as another
--- tab is picked.
+-- (Feature) and the wall of medals right of it (Wall), all grown in together as the tab comes up and shrunk away as
+-- another tab is picked.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -21,8 +21,6 @@ local Progress = Motion.Progress
 -- The old page's way out, as the boards' (QuestsController/Screen).
 local SWEEP = 0.12
 local CARD = QuestParts.Card.SIZE
--- A press's light on the last row of the wave is not kept waiting.
-local WAVE_CAP = 0.3
 
 local Page = {}
 
@@ -50,18 +48,16 @@ function Page.Build(
 		if present() then return 0 end
 		return Progress(state.Now(), state.LeftAt(), SWEEP)
 	end)
-	local function grow(row: number, column: number): number
-		-- They leave with everything else as the screen shuts (QuestsController/Screen's Content).
-		if not state.IsOpen() then return 1 end
-		return Progress(state.Now(), ScreenMotion.Deal(base(), row, column, nil, WAVE_CAP), Timing.DEAL)
-	end
+	-- Every card grows in at once, as the index's: dealt in a wave over the wall's eight rows, most medals were still
+	-- dots while the first had grown. Held at 1 as the screen shuts: they leave with everything else
+	-- (QuestsController/Screen's Content).
+	local dealt = derive(function(): number
+		return if state.IsOpen() then Progress(state.Now(), base() + Timing.DEAL_DELAY, Timing.DEAL) else 1
+	end)
 	-- The first row level with the card beside it, and both with the boards' cards: in the middle of the room under the
 	-- header.
 	local drop = derive(function(): number
 		return math.round(place.Lift() / 2)
-	end)
-	local shown = derive(function(): number
-		return if state.IsOpen() then Progress(state.Now(), base() + Timing.DEAL_DELAY, Timing.DEAL) else 1
 	end)
 	local corner = place.Cards - place.Panel
 
@@ -76,7 +72,7 @@ function Page.Build(
 		BackgroundTransparency = 1,
 		ZIndex = 3,
 		Feature.Build(state, actions, function(): number
-			return Motion.Decelerate(grow(1, 1)) * (1 - Motion.Accelerate(away()))
+			return Motion.Decelerate(dealt()) * (1 - Motion.Accelerate(away()))
 		end, {
 			Position = function()
 				return UDim2.fromOffset(corner.X + CARD.X / 2, corner.Y + drop() + CARD.Y / 2)
@@ -97,12 +93,9 @@ function Page.Build(
 				end,
 				drop,
 				{
-					-- One column after the card's.
-					Grow = function(row: number, column: number): number
-						return grow(row, column + 1)
-					end,
+					From = base,
+					Dealt = dealt,
 					Away = away,
-					Shown = shown,
 				}
 			),
 		}),

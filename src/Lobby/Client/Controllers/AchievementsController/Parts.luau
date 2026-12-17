@@ -52,7 +52,7 @@ Parts.Stage = table.freeze({
 	TITLE_TAG = 44,
 })
 
--- The beats of a look (UiClock seconds). The wall grows in with the screen's wave; what moved since the last look fills
+-- The beats of a look (UiClock seconds). The wall grows in all at once; what moved since the last look fills
 -- over FILL. Then the ones finished: up to MOST_STAGED of them, the rarest, have the screen to themselves one after
 -- another, the others are struck where they hang first, STEP apart.
 Parts.Beat = table.freeze({

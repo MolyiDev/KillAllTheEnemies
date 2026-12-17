@@ -187,6 +187,8 @@ local huedCopies: { [string]: { TLayers } } = {}
 local random = Random.new()
 -- Notes thrown off struck bodies since the last Step.
 local struckCount = 0
+-- The clock the last Step was given.
+local steppedAt = 0
 
 local function templates(): Instance?
 	local found = kit.Templates
@@ -439,6 +441,12 @@ function boomboxFx.Ring(feet: Vector3, count: number, radius: number, isClose: b
 	end
 end
 
+-- The drop's rings alone, out to `reach` from `feet` now, for whoever has no box (the disco's).
+function boomboxFx.DropRings(feet: Vector3, reach: number, isClose: boolean)
+	local every = BoomboxCore.Tune.DROP_EVERY
+	boomboxFx.Ring(feet, every, reach / BoomboxCore.Tune.DROP_RADIUS, isClose, steppedAt)
+end
+
 local function show(ring: TRing, isOn: boolean)
 	ring.IsOn = isOn
 	for _, beam in ring.FloorBeams do
@@ -623,6 +631,7 @@ end
 -- A frame on, `now` on the caller's clock (Ring's).
 function boomboxFx.Step(now: number)
 	struckCount = 0
+	steppedAt = now
 	stepRings(now)
 	kitLayers.EndFrame(kit)
 end

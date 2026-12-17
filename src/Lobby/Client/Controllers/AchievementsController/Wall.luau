@@ -34,11 +34,12 @@ local LAST_MIDDLE = FIRST_MIDDLE + (Layout.COLUMNS - 1) * Layout.STEP.X
 
 local Wall = {}
 
--- `entrance`: Grow (when a card at row, column starts growing in -> 0 to 1) and Away (0 to 1 as another tab is picked).
+-- `entrance`: From (when the cards start growing in), Dealt (0 to 1 as they grow in together) and Away (0 to 1 as
+-- another tab is picked).
 export type TEntrance = {
-	Grow: (row: number, column: number) -> number,
+	From: () -> number,
+	Dealt: () -> number,
 	Away: () -> number,
-	Shown: () -> number,
 }
 
 local function tile(
@@ -48,10 +49,18 @@ local function tile(
 	titleMax: () -> number,
 	room: () -> number,
 	drop: () -> number,
-	entrance: TEntrance
+	isInView: (row: number) -> boolean,
+	shared: { Dealt: () -> number, Grown: () -> number }
 ): TextButton
 	local entry = LIST[index]
 	local row, column = Parts.CellOf(index)
+	-- Only a card in view grows in and goes; the rest stand at full size and read no clock.
+	local isMoving = derive(function(): boolean
+		return isInView(row)
+	end)
+	local dealt = derive(function(): number
+		return if isMoving() then shared.Dealt() else 1
+	end)
 	local middle = Parts.MiddleOf(index)
 	local accent = Parts.AccentOf(index)
 	local hand = Hand.React("Take")
@@ -96,9 +105,6 @@ local function tile(
 			strikePop(Beat.LAND_POP)
 		end)
 	end)
-	local dealt = derive(function(): number
-		return entrance.Grow(row, column)
-	end)
 	-- The light crossing it: as it is dealt, then as a medal lands near it, the later the further off it hangs.
 	local light = derive(function(): number
 		local growing = dealt()
@@ -141,7 +147,7 @@ local function tile(
 			return state.Picked() == index
 		end,
 		Grown = function()
-			return math.max(Motion.Decelerate(dealt()) * (1 - Motion.Accelerate(entrance.Away())), 0.001)
+			return if isMoving() then shared.Grown() else 1
 		end,
 		Pop = pop,
 		Flash = flash,
@@ -216,28 +222,60 @@ function Wall.Build(
 	end
 	local titleMax = ItemCard.TitleFit(titles, Layout.TILE)
 	local room = source(1)
+	local rows = math.ceil(#LIST / Layout.COLUMNS)
+	local function windowHeight(): number
+		return height() - top - Scrollbar.Room.BOTTOM
+	end
+	-- The first and last rows in the window as the cards start growing in, worked out once a deal: 43 cards scaled
+	-- together every frame lagged the open (the user, 2026-12-17). A Vector2 so the derive tells the cards only when it
+	-- changed; before the window is laid out it is at its top.
+	local window: ScrollingFrame? = nil
+	local shownRows = derive(function(): Vector2
+		entrance.From()
+		return vide.untrack(function(): Vector2
+			local viewTop = if window then window.CanvasPosition.Y / Scrollbar.Units(window) else 0
+			local viewBottom = viewTop + windowHeight()
+			local firstTop = Layout.FIRST.Y + drop()
+			local shown = Vector2.new(rows + 1, 0)
+			for row = 1, rows do
+				local rowTop = firstTop + (row - 1) * Layout.STEP.Y
+				if rowTop + Layout.TILE.Y <= viewTop or rowTop >= viewBottom then continue end
+				shown = Vector2.new(math.min(shown.X, row), row)
+			end
+			return shown
+		end)
+	end)
+	local function isInView(row: number): boolean
+		local shown = shownRows()
+		return row >= shown.X and row <= shown.Y
+	end
+	-- One scale for the cards in view, as they grow in and go together.
+	local shared = {
+		Dealt = entrance.Dealt,
+		Grown = derive(function(): number
+			return math.max(Motion.Decelerate(entrance.Dealt()) * (1 - Motion.Accelerate(entrance.Away())), 0.001)
+		end),
+	}
 	local tiles = table.create(#LIST)
 	for index in LIST do
-		tiles[index] = tile(state, actions, index, titleMax, room, drop, entrance)
+		tiles[index] = tile(state, actions, index, titleMax, room, drop, isInView, shared)
 	end
-	local rows = math.ceil(#LIST / Layout.COLUMNS)
 
-	local holder, window = Scrollbar.Window({
+	local holder, scroller = Scrollbar.Window({
 		Name = "Wall",
 		Width = Layout.WIDTH,
 		Top = top,
-		Height = function(): number
-			return height() - top - Scrollbar.Room.BOTTOM
-		end,
+		Height = windowHeight,
 		Canvas = function(): number
 			return Layout.FIRST.Y + drop() + (rows - 1) * Layout.STEP.Y + Layout.TILE.Y + Scrollbar.Room.UNDER
 		end,
 		Shown = function(): number
-			return entrance.Shown() * (1 - entrance.Away())
+			return entrance.Dealt() * (1 - entrance.Away())
 		end,
 		Room = room,
 	}, tiles)
-	actions.MarkWindow(window)
+	window = scroller
+	actions.MarkWindow(scroller)
 
 	return holder
 end
