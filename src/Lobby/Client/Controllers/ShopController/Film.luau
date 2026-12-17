@@ -6,7 +6,9 @@
 -- drawn only once loaded, the page's Picture under it until then.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local effect = vide.effect
@@ -70,7 +72,7 @@ function Film.Build(spec: TSpec, props: { [any]: any }): VideoFrame
 		end
 		frame.TimePosition = 0
 		frame:Play()
-		if not stepping then stepping = RunService.Heartbeat:Connect(step) end
+		if not stepping then stepping = RunService.Heartbeat:Connect(frameLabel("ShopController.Film", step)) end
 	end)
 	cleanup(function()
 		stop()

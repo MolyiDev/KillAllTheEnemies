@@ -6,7 +6,8 @@
 -- Assets/effects/frog/preview_frog.luau): what each pod spits at and when its thorns land, who the roots hook and the
 -- jaws kill, where the giant's slam and balls of sap land, which bodies each toad lands on. The Mandrake carries the
 -- Frog Launcher on its shoulder (Hero's launcher hold) and takes its left hand off it to toss, slam and call; its
--- Spitter Shoulders play its casts (Spitters' cues).
+-- Spitter Shoulders play its casts (Spitters' cues). It rides the bundle's toad all the while (toadRide.Drive), seated
+-- as BodyPoseController seats a rider, its free hand on the toad's horns.
 --
 -- The effects find the show's bodies through their own callbacks (BodyChest, GetCFrame, Drive by each zombie's negative
 -- id, CharacterHand by the scene's caster id: Routes); their sound and shake hooks carry no caster: one fired near the
@@ -199,6 +200,8 @@ local function bogOf(show)
 		-- The blows still owed, each due At: a thorn's (Zombie, Damage, From), a ball of sap's (Spot, Radius, Damage,
 		-- From) or a toad's landing (Landing, Struck, Frog: its splash's numbers).
 		Owed = {},
+		-- Whether it has mounted its toad.
+		IsRiding = false,
 	}
 	show.Bog = bog
 
@@ -315,6 +318,27 @@ local function bogOf(show)
 		end)
 	end
 	return bog
+end
+
+-- The Mandrake on its toad (the bundle's Toad Ride: toadRide.Drive), seated as BodyPoseController seats a rider, the
+-- toad's sounds voiced only while the show is heard.
+local function ride(show, bog)
+	bog.IsRiding = true
+	local toadRide = show.Fx.toadRide
+	if not toadRide then return end
+	local hero = show.Hero
+	hero.SeatOf = toadRide.SeatPose
+	show.Hook(toadRide, "OnSeat", function(_, character: Model, isSeated: boolean)
+		if character ~= hero.Model then return false end
+		show.HeroModule.Seated(hero, isSeated)
+		return true
+	end)
+	show.Hook(toadRide, "OnCue", function(own, root: BasePart, name: string, strength: number)
+		if root ~= hero.Root then return false end
+		if own and show.IsHeard() then own(root, name, strength) end
+		return true
+	end)
+	toadRide.Drive(hero.Model, hero.Model.Parent)
 end
 
 -- Set up as the show starts (Director's, for a Mandrake scene): the routes and hooks.
@@ -515,6 +539,9 @@ function BogMoves.Pods(show, beat)
 	local hero = show.Hero
 	return function(t: number)
 		if t < beat.At then return false end
+		-- Mounted once the hero has been placed (its first pose): before it, its root stands where the body it was
+		-- copied from does (the player's, in the theatre).
+		if not bog.IsRiding and hero.Frames.Root then ride(show, bog) end
 		-- What a world show hears (the spitter shoulders play their own sounds).
 		local spitters = hero.Spitters
 		if spitters then spitters.IsHushed = not show.IsHeard() end
@@ -948,11 +975,11 @@ end
 -- ============================== The ending ==============================
 
 -- The ending (beat: At, Face, Look): turned to the lens, the launcher carried on the right shoulder in the right hand
--- alone and aimed at beat.Look (the toad in its dish beside the head, looking out), the left hand by its side, standing
--- in its garden: breathing in the chest, the head looking out over the field and back, the shoulders' pods breathing
--- and twitching on their own (Spitters), the toad croaking on its own beat (frogAction). The game's two-handed carry
--- seen from the front put the left arm across the face. Whatever still stands is the pods' to finish (the giant's
--- reach covers the field).
+-- alone and aimed at beat.Look (the toad in its dish beside the head, looking out), the left hand on its toad's horns
+-- (by its side on foot), in its garden: breathing in the chest, the head looking out over the field and back, the
+-- shoulders' pods breathing and twitching on their own (Spitters), the toad croaking on its own beat (frogAction). The
+-- game's two-handed carry seen from the front put the left arm across the face. Whatever still stands is the pods' to
+-- finish (the giant's reach covers the field).
 function BogMoves.Stand(show, beat)
 	local hero = show.Hero
 	local lens = nil
@@ -966,7 +993,8 @@ function BogMoves.Stand(show, beat)
 		show.HeroModule.FrogAim(hero, beat.Look)
 		show.HeroModule.FrogFree(hero)
 		local breathe = math.sin(since * 2 * math.pi / 3)
-		pose.Hand = HAND.Side + Vector3.new(0, 0.04 * breathe, 0)
+		-- Riding, the free hand stays on the toad's horns (Hero's seat).
+		if not hero.SeatOf then pose.Hand = HAND.Side + Vector3.new(0, 0.04 * breathe, 0) end
 		pose.Chest += 0.03 + 0.025 * breathe
 		pose.Drop += 0.015 * (1 - breathe)
 		pose.HeadTurn += 0.12 * math.sin(since * 2 * math.pi / 6) - 0.05
@@ -1022,12 +1050,13 @@ function BogMoves.StepFx(show, dt: number, scale: number)
 	fx.podFx.Step(dt)
 	fx.biteFx.Step()
 	fx.frogFx.Step(scale)
+	if fx.toadRide then fx.toadRide.Step(scale) end
 	local frogAction = show.Hero.ActionModule
 	if frogAction then frogAction.Step(os.clock()) end
 end
 
--- Whatever of the show's the Mandrake's effects still draw let go (a show cut short): its pods, bites and toads,
--- and the bodies it lent frogFx.
+-- Whatever of the show's the Mandrake's effects still draw let go (a show cut short): its pods, bites and toads, the
+-- toad it rides, and the bodies it lent frogFx.
 function BogMoves.Clear(show)
 	local bog = show.Bog
 	if not bog then return end
@@ -1036,6 +1065,7 @@ function BogMoves.Clear(show)
 		fx.podFx.Remove(pod.Id)
 	end
 	fx.frogFx.Drop(show.Hero.Model)
+	if bog.IsRiding and fx.toadRide then fx.toadRide.Unwear(show.Hero.Model) end
 	if bog.Bodies.Near == bog.Near then bog.Bodies.Near = bog.OwnNear end
 end
 

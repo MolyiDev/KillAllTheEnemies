@@ -549,11 +549,15 @@ function upgradePodPieces.New(cardCanvas: Vector2, die: TDie?): TPod
 	return pod
 end
 
--- Places it with its feet at `at`, its first face looking along `yaw` (rad, the server's), tipped by `tilt`.
+-- Its heart's frame with its feet at `at`, its first face looking along `yaw` (rad, the server's), tipped by `tilt`.
+function upgradePodPieces.FrameOf(at: Vector3, yaw: number, tilt: CFrame?): CFrame
+	local frame = CFrame.lookAt(at, at + Vector3.new(math.cos(yaw), 0, math.sin(yaw)))
+	return if tilt then frame * tilt else frame
+end
+
+-- Places it with its feet at `at`, its first face looking along `yaw`, tipped by `tilt` (FrameOf).
 function upgradePodPieces.Place(pod: TPod, at: Vector3, yaw: number, tilt: CFrame?)
-	local look = Vector3.new(math.cos(yaw), 0, math.sin(yaw))
-	local frame = CFrame.lookAt(at, at + look)
-	upgradePodPieces.PlaceFrame(pod, if tilt then frame * tilt else frame)
+	upgradePodPieces.PlaceFrame(pod, upgradePodPieces.FrameOf(at, yaw, tilt))
 end
 
 -- Its heart at `frame`, written only when it moved (a pod at rest writes nothing).

@@ -46,7 +46,7 @@ Backdrop.IMAGES = {
 	Wedges = "rbxassetid://98394622497919",
 	Shafts = "rbxassetid://71281523867213",
 	-- The live shows' stud floor (Stage/Show; Assets/ui/shop/backdrops/show.py's show_floor.png).
-	ShowFloor = "rbxassetid://123937560263643",
+	ShowFloor = "rbxassetid://78474286143192",
 	-- The Shark Launcher's (sea.py), on the bench until one look is picked: not uploaded.
 	SeaCaustics = "",
 	SeaShafts = "",

@@ -19,7 +19,7 @@ local data: TData.TClass = {
 	Icon = EIcons.ClassMandrake,
 	Abilities = { BigBite, SpitterPod },
 	Ultimate = Overgrowth,
-	Looks = { "Spitter Shoulders" },
+	Looks = { "Spitter Shoulders", "Toad Ride" },
 }
 
 return table.freeze(data)

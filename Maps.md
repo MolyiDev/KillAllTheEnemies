@@ -190,7 +190,13 @@ python3 tools/lobby/range_hordes.py [lobby|afk] | --check         # the back hor
 - **When building**: every parent is named uniquely (a path finds the first child of a name); build the new piece
   beside the old one and swap it in at the end.
 - **The lobby's Lighting is the old Lobby place's** (`lobby.project.json`): noon, latitude 0, Ambient 250,
-  OutdoorAmbient (10, 7, 34), bloom 1 / 24 / 2, and one Sky in the place, `DeepSpace` (the AFK place's too). Never
+  OutdoorAmbient (10, 7, 34), bloom 1 / 24 / 2, SunRays off, Atmosphere density 0 (both 2026-12-16), and one Sky,
+  `DeepSpace`. `Assets/models/Lobby/Sky` makes it and everything in front of it (Architecture.md, "The sky"): `sky.py` the six faces,
+  `deep.py` the meshes and pictures, `film/film.sh <dump.json>` films the game's own code over the dumped lobby, then `to_fbx.py`,
+  `upload.py --go`, `build_place.luau` and `put.py <lobby|afk>`. What its rounds taught: pixels of 4 texels read as too big (1 texel, far is
+  small); depth is dust painted in front of light, then real things in front of the sky; straight down stays empty for the planet
+  and the map; Roblox's Lf looks along +X, Ft along -Z; a SurfaceAppearance only where something is see-through (Studio uploads a
+  texture pack for each, and its rate limit leaves them bare). Both places have it (2026-12-16); a change goes into both, `put.py lobby` and `put.py afk`, each open in Edit. Never
   a second Sky: with two, Studio's editor drew one and a playtest the other (the old `Afternoon Sky`, taken out
   2026-12-14). Rojo's plugin does not write `LightingStyle`: set it in Studio.
 

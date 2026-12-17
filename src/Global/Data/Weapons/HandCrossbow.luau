@@ -14,12 +14,9 @@ local data: TData.TGun = {
 	Price = 1750,
 	IsBlackMarket = true,
 	Kinds = { "Bullet", "Blast" },
-	-- Balance.md section 3 (2026-12-03): 1.40 between the Fireball's 1.15 and the Spatula's 1.43, as each tier's
-	-- Legendary sits just under its Mythic, 59 a second into a boss. Its worth is the stack: four bolts in one body (the
-	-- fuse outlasts four shots) blow 8 studs wide, past the Fireball's 6, where one alone blows 3.5. A bigger bolt hit
-	-- scored less: it kills the body before its stack grows. The first round's 1 s fuse, 3.25 studs and 1 a bolt
-	-- reached 5 studs at best, under the Fireball's every shot.
-	Damage = 12,
+	-- Placed by Balance.md section 3. Its worth is the stack: four bolts in one body (the fuse outlasts four shots)
+	-- blow far wider than one alone. A bigger bolt hit scores less: it kills the body before its stack grows.
+	Damage = 16,
 	FireInterval = 0.5,
 	Pellets = 1,
 	SpreadDeg = 0.4,
@@ -30,8 +27,8 @@ local data: TData.TGun = {
 	ProjectileSpeed = 170,
 	Stick = {
 		Fuse = 1.55,
-		Damage = 15,
-		Radius = 3.5,
+		Damage = 20,
+		Radius = 4.5,
 		RadiusPerBolt = 1.5,
 		MaxBolts = 4,
 		Knockback = 4,

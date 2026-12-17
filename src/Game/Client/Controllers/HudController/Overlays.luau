@@ -8,6 +8,7 @@ local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade
 local Types = require(script.Parent.Types)
 
 local create = vide.create
+local derive = vide.derive
 
 -- The edge washes the world, never the HUD: under every screen-space layer (the debug panel -4, the damage numbers
 -- -3, the edge marks -2, the HUD's roots -2 and up), so what is read stays sharp on the colour. Over the shock's dim,
@@ -84,7 +85,11 @@ function Overlays.Vignette(state: Types.THudState): ScreenGui
 		-- The whole screen, not the safe area: IgnoreGuiInset alone stops at a phone's notch and rounded corners.
 		ScreenInsets = Enum.ScreenInsets.None,
 		DisplayOrder = VIGNETTE_DISPLAY_ORDER,
-		Enabled = UiFade.IsUp,
+		-- Off while the edge is clear: a ScreenGui with nothing showing is switched off. Derived, so a flash's every
+		-- frame does not write it.
+		Enabled = derive(function(): boolean
+			return UiFade.IsUp() and state.Vignette() > 0
+		end),
 		-- The sides are sized off the height (RelativeYY), so the edge reaches as far in on a phone's wide screen.
 		UiFade.Group({
 			edge(state, 0, { SizeConstraint = Enum.SizeConstraint.RelativeYY, Size = UDim2.fromScale(EDGE_REACH, 1) }),
@@ -112,9 +117,10 @@ function Overlays.Shock(state: Types.THudState): ScreenGui
 		ResetOnSpawn = false,
 		ScreenInsets = Enum.ScreenInsets.None,
 		DisplayOrder = SHOCK_DISPLAY_ORDER,
-		Enabled = function()
+		-- Derived, as the vignette's: the dim clearing does not write it each frame.
+		Enabled = derive(function(): boolean
 			return UiFade.IsUp() and state.Shock() > 0
-		end,
+		end),
 		UiFade.Group({
 			create("Frame")({
 				Name = "Dim",

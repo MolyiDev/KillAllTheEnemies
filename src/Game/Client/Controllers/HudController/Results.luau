@@ -248,7 +248,6 @@ local Colors = table.freeze({
 	KILLS_EDGE = Color3.fromRGB(144, 73, 34),
 	TIME_EDGE = Color3.fromRGB(144, 109, 45),
 	BONUS = Color3.fromRGB(139, 92, 255),
-	BADGE_EDGE = Color3.fromRGB(143, 234, 185),
 })
 
 type TFlight = {
@@ -579,6 +578,10 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 	local counted = function(): number
 		return Motion.Out(clock.Since(Timing.RETURN_DELAY, Timing.RETURN))
 	end
+	-- In a derive: the badge's tag repaints only when it changes.
+	local countedFade = derive(function(): number
+		return 1 - counted()
+	end)
 	-- 1 as a second ticks over, falling to 0.
 	local tick = function(): number
 		return Motion.Fade(results.Clock(), results.ReturnTickAt(), Timing.TICK)
@@ -630,29 +633,20 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 			end,
 			Text = "RETURNING IN",
 		}),
-		create("Frame")({
+		-- The seconds are its own label over a wordless tag, so they can drop on each tick.
+		Components.Tag({
+			Accent = Palette.Green,
+			IsInk = true,
+			Text = "",
+			Width = Layout.BADGE_SIZE,
+			Height = Layout.BADGE_SIZE,
+			Transparency = countedFade,
+		}, {
 			Name = "Badge",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.BADGE.X + Layout.BADGE_SIZE / 2, Layout.BADGE.Y + Layout.BADGE_SIZE / 2),
-			Size = UDim2.fromOffset(Layout.BADGE_SIZE, Layout.BADGE_SIZE),
-			BackgroundColor3 = Palette.Green,
-			BorderSizePixel = 0,
 			ClipsDescendants = true,
 			ZIndex = 2,
-			BackgroundTransparency = function()
-				return 1 - counted()
-			end,
-			create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-			Components.Border(3, {
-				{
-					Name = "Edge",
-					Px = 1,
-					Color = Colors.BADGE_EDGE,
-					Transparency = function()
-						return 1 - counted()
-					end,
-				},
-			}),
 			create("UIScale")({
 				Scale = function()
 					if results.ReturnIn() > Timing.LAST_SECONDS then return 1 end
@@ -662,6 +656,7 @@ local function header(state: Types.THudState, clock: TClock): { Instance }
 			}),
 			label({
 				Name = "Seconds",
+				ZIndex = 5,
 				Position = function()
 					return UDim2.fromOffset(0, -math.round(Timing.TICK_DROP * tick()))
 				end,
@@ -896,6 +891,8 @@ local function waveCard(state: Types.THudState, clock: TClock): Frame
 			Position = UDim2.fromOffset(Layout.WAVE_VALUE.X, Layout.WAVE_VALUE.Y + Layout.WAVE_VALUE_SIZE / 2),
 			Size = UDim2.fromOffset(330, Layout.WAVE_VALUE_SIZE),
 			TextSize = Layout.WAVE_VALUE_SIZE,
+			-- Rewritten every frame it counts up.
+			AutoLocalize = false,
 			Text = function()
 				return tostring(math.round(results.Wave() * counted()))
 			end,
@@ -1061,6 +1058,8 @@ local function gemsCard(clock: TClock, gems: TGems): Frame
 			Position = UDim2.fromOffset(Layout.GEMS_VALUE.X, Layout.GEMS_VALUE.Y + Layout.GEMS_VALUE_SIZE / 2),
 			Size = UDim2.fromOffset(330, Layout.GEMS_VALUE_SIZE),
 			TextSize = Layout.GEMS_VALUE_SIZE,
+			-- Rewritten every frame the Gems pour in.
+			AutoLocalize = false,
 			TextColor3 = function()
 				return Palette.White:Lerp(Colors.GEM, 0.6 * gems.EarnedFlash())
 			end,

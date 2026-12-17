@@ -43,11 +43,9 @@ local Look = table.freeze({
 	COMPACT_TITLE_TEXT = 16,
 	COMPACT_BADGE = 24,
 	COMPACT_CHIP_TEXT = 15,
-	COMPACT_CHIP_PICTURE = 15,
 	CORNER = 8,
 	BADGE = 30,
 	CHIP_TEXT = 20,
-	CHIP_PICTURE = 20,
 	BRACKET_LENGTH = 20,
 })
 
@@ -247,9 +245,8 @@ function ItemCard.PictureAt(size: Vector2): Vector2
 	return Vector2.new(size.X / 2, math.round((size.Y - Look.BAND) / 2))
 end
 
--- A chip in the top left corner (a price, ULT): `color`'s 1 px edge round ink and the text in `color`, or with
--- `isSolid` a flat block of `color` with ink text. `picture` (an EIcons name, or Roblox's flat Plus in the text's colour)
--- stands before the text.
+-- A chip in the top left corner (a price, ULT): a quiet word tag in `color` (Components.Tag), or with `isSolid` a strong
+-- one with ink words. `picture` (an EIcons name, or Roblox's flat Plus in the words' colour) stands before the words.
 function ItemCard.Chip(
 	text: string,
 	color: Color3,
@@ -258,51 +255,18 @@ function ItemCard.Chip(
 	props: { [any]: any }?,
 	isCompact: boolean?
 ): Frame
-	local badge = if isCompact then Look.COMPACT_BADGE else Look.BADGE
-	local words = if isCompact then Look.COMPACT_CHIP_TEXT else Look.CHIP_TEXT
-	local glyph = if isCompact then Look.COMPACT_CHIP_PICTURE else Look.CHIP_PICTURE
-	return create("Frame")({
+	return Components.Tag({
+		Accent = color,
+		IsQuiet = not isSolid,
+		IsInk = isSolid == true,
+		Text = text,
+		Icon = picture,
+		Height = if isCompact then Look.COMPACT_BADGE else Look.BADGE,
+		TextSize = if isCompact then Look.COMPACT_CHIP_TEXT else Look.CHIP_TEXT,
+	}, {
 		Name = "Chip",
-		AutomaticSize = Enum.AutomaticSize.X,
 		Position = UDim2.fromOffset(Look.CORNER, Look.CORNER),
-		Size = UDim2.fromOffset(0, badge),
-		BackgroundColor3 = if isSolid then color else Palette.Ink,
-		BorderSizePixel = 0,
 		ZIndex = 5,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		Components.Border(2, { { Name = "Edge", Px = 1, Color = color } }),
-		-- The face's 1 px offset is counted in the automatic width; this is the edge's px on the right.
-		create("UIPadding")({ PaddingRight = UDim.new(0, 1) }),
-		-- Lays the picture and the words out inside the edge.
-		create("Frame")({
-			Name = "Face",
-			AutomaticSize = Enum.AutomaticSize.X,
-			Position = UDim2.fromOffset(1, 1),
-			Size = UDim2.fromOffset(0, badge - 2),
-			BackgroundTransparency = 1,
-			BorderSizePixel = 0,
-			create("UICorner")({ CornerRadius = UDim.new(0, 1) }),
-			create("UIPadding")({ PaddingLeft = UDim.new(0, 6), PaddingRight = UDim.new(0, 7) }),
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 4),
-			}),
-			if picture
-				then Components.Mark(picture, glyph, if isSolid then Palette.Ink else color, { LayoutOrder = 1 })
-				else nil,
-			create("TextLabel")({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, words),
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				TextSize = words,
-				TextColor3 = if isSolid then Palette.Ink else color,
-				Text = text,
-			}),
-		}),
 		props,
 	})
 end

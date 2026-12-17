@@ -20,4 +20,5 @@ return table.freeze({
 	ShoulderLock = "ShoulderLock",
 	Zoom = "Zoom",
 	SkipScene = "SkipScene",
+	Squad = "Squad",
 })

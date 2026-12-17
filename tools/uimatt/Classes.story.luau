@@ -7,7 +7,9 @@
 -- picked 0.2 s in), PickClass (Class picked from the list 0.2 s in, the screen open on Human), Close (shutting 0.2 s
 -- in), Upgraded (a level paid 0.2 s in: its Gems fly from a stand-in for the HUD's Gems glyph, and the level is shown
 -- as they land), Spam (three levels pressed 0.15 s apart, each answered at once), Refused (a press refused 0.2 s in),
--- Equipped (the class on show worn, its EQUIPPED stamped on 0.2 s in), for `rur-native sequence`. Class is the one on show, Owned whether the player owns it (Human always). Level is
+-- Equipped (the class on show worn, its EQUIPPED stamped on 0.2 s in), ShardsRest (the Lich at level 4, whose next level
+-- asks for shards), Shards (its levels 4, 5 and 6 pressed 0.9 s apart, from level 3), ShardsShort (a press 0.2 s in with
+-- too few shards), for `rur-native sequence`. Class is the one on show, Owned whether the player owns it (Human always). Level is
 -- every ability's, Gems what the player holds. The avatar is a plain blocky stand-in with
 -- no Humanoid: ror's viewport worker draws nothing for a model that holds one. rur reads the project file as plain
 -- JSON, so strip its comments into a copy first. The group-owned images 403 offline, so they are swapped for the local
@@ -77,11 +79,23 @@ if not ReplicatedStorage:FindFirstChild("JABBY_REMOTES") then
 	folder.Parent = ReplicatedStorage
 end
 
+-- EquipmentController loads the shop's stage, which waits for the place's effect templates (enemyImpacts): offline a
+-- stand-in folder lets the requires below finish.
+if not ReplicatedStorage:FindFirstChild("Effects") then
+	local effects = Instance.new("Folder")
+	effects.Name = "Effects"
+	effects.Parent = ReplicatedStorage
+end
+
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local dressingRoom = require(StarterPlayer.StarterPlayerScripts.Client.Utils.dressingRoom)
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
+local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local Classes = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Classes)
 
 local source = vide.source
@@ -115,13 +129,20 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
+end
 local MOMENT_AT = 0.2
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
-		if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
+		if not instance:IsA("ImageLabel") and not instance:IsA("ImageButton") then return end
+		local function change()
 			local path = SWAPS[instance.Image]
 			if path then instance.Image = path end
 		end
+		change()
+		-- A picture that changes while the story runs (the crown at the top level).
+		instance:GetPropertyChangedSignal("Image"):Connect(change)
 	end
 
 	for _, instance in root:GetDescendants() do
@@ -185,6 +206,9 @@ return {
 			"Spam",
 			"Refused",
 			"Equipped",
+			"Shards",
+			"ShardsRest",
+			"ShardsShort",
 		},
 		Class = { "Human", "Minotaur", "Lich", "Witch", "Gargoyle" },
 		Owned = false,
@@ -202,13 +226,21 @@ return {
 		dressingRoom.IsUsed = false
 		local level = props.controls.Level()
 		local at = os.clock() + MOMENT_AT
+		local isShards = moment == "Shards" or moment == "ShardsRest" or moment == "ShardsShort"
+		if isShards then level = if moment == "Shards" then 3 else 4 end
 		local levels = { level, level, level }
-		local classId = EClassesIds[props.controls.Class()]
+		local classId = if isShards then EClassesIds.Lich else EClassesIds[props.controls.Class()]
 		local owned = { [EClassesIds.Human] = true }
-		if props.controls.Owned() or moment == "Equipped" then owned[classId] = true end
+		if props.controls.Owned() or moment == "Equipped" or isShards then owned[classId] = true end
 		-- The moments each level's Gems set off: one for Upgraded, three for Spam.
-		local paid = if moment == "Upgraded" then { at } elseif moment == "Spam" then { at, at + 0.15, at + 0.3 } else {}
-		local key = Classes.UpgradeKey(EClassesIds.Human, 1)
+		local paid = if moment == "Upgraded"
+			then { at }
+			elseif moment == "Spam" then { at, at + 0.15, at + 0.3 }
+			elseif moment == "Shards" then { at, at + 0.9, at + 1.8 }
+			else {}
+		local raisedId = if isShards then classId else EClassesIds.Human
+		local raised = DataCore.Classes.ById[raisedId]
+		local key = Classes.UpgradeKey(raisedId, 1)
 		-- Where the HUD's Gems glyph stands while this page is up (docked at the right, on the top row).
 		local gemsGlyph = create("Frame")({
 			Name = "GemsGlyph",
@@ -237,10 +269,11 @@ return {
 			IsAbilityHelpOpen = source(false),
 			AbilityPickedAt = source(if moment == "Pick" then at else -math.huge),
 			ClassLevels = source({ [EClassesIds.Human] = levels, [classId] = levels }),
-			Gems = source(props.controls.Gems()),
+			Gems = source(if isShards then 48250 else props.controls.Gems()),
+			Energy = source({ [EShardsIds.Magic] = if moment == "ShardsShort" then 6 else 84 }),
 			UpgradeAsks = source({}),
 			UpgradeFlights = source({}),
-			UpgradeRefusedAt = source(if moment == "Refused" then at else -math.huge),
+			UpgradeRefusedAt = source(if moment == "Refused" or moment == "ShardsShort" then at else -math.huge),
 			GemsGlyph = source(gemsGlyph),
 			Avatar = source(dummy()),
 			WornDress = source(nil),
@@ -258,7 +291,14 @@ return {
 			for index = 1, answered do
 				flights[level + index - 1] = paid[index]
 			end
-			state.ClassLevels({ [EClassesIds.Human] = { level + answered, level, level } })
+			-- Its shards are gone with the answer, as the server's write takes them.
+			local energy = table.clone(state.Energy())
+			for _, cost in AbilitiesCore.UpgradeShards(raised, level + answered - 1) or {} do
+				energy[cost.Shard.Id] -= cost.Amount
+			end
+			state.Energy(energy)
+			state.Gems(state.Gems() - AbilitiesCore.UpgradeCost(raised, level + answered - 1))
+			state.ClassLevels({ [raisedId] = { level + answered, level, level } })
 			state.UpgradeFlights({ [key] = flights })
 		end)
 

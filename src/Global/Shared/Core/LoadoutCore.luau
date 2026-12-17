@@ -2,6 +2,7 @@
 -- the next one costs and adds. The profile keeps guns by Name (TProfile.Loadout); the wire carries their Ids.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -12,11 +13,15 @@ local Tune = table.freeze({
 	-- Each level past the first adds this share of the gun's base damage.
 	DAMAGE_PER_LEVEL = 0.1,
 	-- The first upgrade costs this share of the gun's price, each one after it GROWTH times the one before; a starter
-	-- is priced as STARTER_PRICE. Rounded to ROUND_TO Gems.
+	-- is priced as STARTER_PRICES, by its tier (two thirds of the tier's first paid gun: raised to the top it is worth
+	-- about that gun, so it costs about what that gun does). Rounded to ROUND_TO Gems.
 	UPGRADE_SHARE = 0.12,
 	UPGRADE_GROWTH = 1.5,
-	STARTER_PRICE = 500,
+	STARTER_PRICES = { 500, 1500, 4000, 8000 },
 	ROUND_TO = 25,
+	-- The levels that ask for shards beside their Gems, by the level they reach: this share of the gun's price in
+	-- shards (ShardsCore). Balance.md section 16.
+	SHARD_SHARES = { [5] = 0.1, [6] = 0.2 } :: { [number]: number },
 })
 
 local LoadoutCore = {}
@@ -51,6 +56,10 @@ end
 table.freeze(LoadoutCore.ByTier)
 table.freeze(LoadoutCore.Starters)
 table.freeze(LoadoutCore.ByName)
+
+-- What each level asks for in shards, gun -> the level it reaches -> its costs. Worked out once, so a screen reading
+-- one sees the same table until it changes.
+local shardCosts: { [TData.TGun]: { [number]: { ShardsCore.TCost } } } = {}
 
 -- A gun's level, nil when it is not owned. `owned` is the profile's Name -> level; a starter nobody upgraded is not in
 -- it and is level 1.
@@ -100,23 +109,55 @@ function LoadoutCore.LookOf(loadout: TLoadout, gun: TData.TGun): number
 	return 0
 end
 
--- Gems from `level` to the next one of something bought for `price` Gems (0: free, priced as a starter). The class
--- abilities level on the same curve (AbilitiesCore).
+-- Gems from `level` to the next one of something worth `price` Gems. The class abilities level on the same curve
+-- (AbilitiesCore).
 function LoadoutCore.LevelCost(price: number, level: number): number
-	local base = if price > 0 then price else Tune.STARTER_PRICE
-	local cost = base * Tune.UPGRADE_SHARE * Tune.UPGRADE_GROWTH ^ (level - 1)
+	local cost = price * Tune.UPGRADE_SHARE * Tune.UPGRADE_GROWTH ^ (level - 1)
 	return math.max(Tune.ROUND_TO, math.round(cost / Tune.ROUND_TO) * Tune.ROUND_TO)
 end
 
 -- Gems from `level` to the next one, nil at the top.
 function LoadoutCore.UpgradeCost(gun: TData.TGun, level: number): number?
 	if level >= LoadoutCore.MAX_LEVEL then return nil end
-	return LoadoutCore.LevelCost(gun.Price, level)
+	return LoadoutCore.LevelCost(if gun.Price > 0 then gun.Price else Tune.STARTER_PRICES[gun.Tier], level)
+end
+
+-- The shards from `level` to the next one, over its Gems: nil for a level that asks for none, as every level of a
+-- starter does.
+function LoadoutCore.UpgradeShards(gun: TData.TGun, level: number): { ShardsCore.TCost }?
+	return if shardCosts[gun] then shardCosts[gun][level + 1] else nil
+end
+
+-- Whether any gun's level after `level` asks for shards.
+function LoadoutCore.HasShards(level: number): boolean
+	return Tune.SHARD_SHARES[level + 1] ~= nil
+end
+
+-- `worth` Gems in shards of `kinds`, as each level that asks for shards asks for them, by the level it reaches. The
+-- class abilities share it (AbilitiesCore). `least`: the fewest the whole price could be, each level asking its share.
+function LoadoutCore.LevelShards(
+	worth: number,
+	kinds: { number },
+	timeShare: number,
+	least: number?
+): { [number]: { ShardsCore.TCost } }
+	local byLevel: { [number]: { ShardsCore.TCost } } = {}
+	for level, share in Tune.SHARD_SHARES do
+		local costs = ShardsCore.Price(worth, kinds, timeShare * share, (least or 0) * share)
+		if costs then byLevel[level] = costs end
+	end
+
+	return table.freeze(byLevel)
+end
+
+-- What a gun's every blow is times at `level`, in a run and on the range alike.
+function LoadoutCore.DamageScale(level: number): number
+	return 1 + Tune.DAMAGE_PER_LEVEL * (level - 1)
 end
 
 -- A whole shot's damage at `level`.
 function LoadoutCore.Damage(gun: TData.TGun, level: number): number
-	return gun.Damage * (1 + Tune.DAMAGE_PER_LEVEL * (level - 1))
+	return gun.Damage * LoadoutCore.DamageScale(level)
 end
 
 function LoadoutCore.DamagePerSecond(gun: TData.TGun, level: number): number
@@ -126,6 +167,11 @@ end
 -- Shots a minute.
 function LoadoutCore.FireRate(gun: TData.TGun): number
 	return 60 / gun.FireInterval
+end
+
+for _, gun in DataCore.Weapons.Every do
+	local kinds = ShardsCore.GUN_KINDS[gun.Name]
+	if kinds then shardCosts[gun] = LoadoutCore.LevelShards(gun.Price, kinds, ShardsCore.TimeShare(gun)) end
 end
 
 return table.freeze(LoadoutCore)

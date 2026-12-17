@@ -6,7 +6,9 @@
 -- LobbyGear (the lobby's panel), Profile (one player picked: what they have), Taking (the switch on TAKE), Mission, Potion
 -- Ban and Unban (a mission, the rarities, a reason, a username), Owned and Store, Abuse and Announce, TakeFly (Gold taken), Search (RIFLE searched), Alone (nobody picked: the button says why), Crowd (twenty in
 -- the server), Long (the longest names and words), Open, Give (a press answered: the flights), Refuse (one turned down),
--- Danger (one press on a dangerous one), Tab (another tab picked), Shut, Joining (built before the client's screen has a
+-- Danger (one press on a dangerous one), Tab (another tab picked), Shut, Passives (the LOOT tab's passives, two set),
+-- Achievements and AchievementTake (the PLAYER tab's achievements, a few done; the switch on TAKE),
+-- Joining (built before the client's screen has a
 -- size, as it is on a join: it must only not throw), for `rur-native sequence`. It writes the
 -- sources as AdminController does. Top: the panels' top in design px (190 on a phone).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -46,6 +48,7 @@ local SWAPS = {
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.Pictures.Megaphone.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures28.png",
+	[Icons.Pictures.CritDamage.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures29.png",
 	[Icons.Pictures.Admin.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures27.png",
 	[Icons.Pictures.WeaponBoomboxEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures20.png",
 	[Icons.Pictures.WeaponFireballEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures21.png",
@@ -85,8 +88,24 @@ local function noop() end
 local NAMES =
 	{ "Molyi", "Ballistic_Ben", "Nova", "TheRealDragonSlayer99", "Kit", "Ash", "Pixel", "Juniper", "Rook", "Sable" }
 
-local TABS =
-	{ Weapons = 2, Relics = 3, Monsters = 4, Match = 5, LobbyGear = 3, Store = 5, Owned = 5, Abuse = 6, Announce = 6 }
+local TABS = {
+	Weapons = 2,
+	Relics = 3,
+	Monsters = 4,
+	Match = 5,
+	LobbyGear = 3,
+	Store = 5,
+	Owned = 5,
+	Abuse = 6,
+	Announce = 6,
+	Passives = 2,
+}
+-- The section the cards open on, where it is not the first.
+local JUMPS = {
+	Passives = "DAMAGE PASSIVES",
+	Achievements = "ACHIEVEMENTS",
+	AchievementTake = "ACHIEVEMENTS",
+}
 -- The card picked, by its Id, where it is not the tab's first.
 local PICKED = {
 	Match = "Event:siege",
@@ -98,10 +117,23 @@ local PICKED = {
 	Unban = "Unban",
 	Announce = "Announce",
 	Abuse = "Abuse:Disco",
+	Passives = "Passive:critdamage",
+	Achievements = "Achievement:partycrasher",
+	AchievementTake = "Achievement:babysteps",
 }
 -- The Moments with one player picked, whose things the cards show.
-local LOOKED =
-	{ Profile = true, Taking = true, Mission = true, Potion = true, Owned = true, Store = true, TakeFly = true }
+local LOOKED = {
+	Profile = true,
+	Taking = true,
+	Mission = true,
+	Potion = true,
+	Owned = true,
+	Store = true,
+	TakeFly = true,
+	Passives = true,
+	Achievements = true,
+	AchievementTake = true,
+}
 
 -- What a player some way in has, by AdminCore.Holdings' keys.
 local HELD = {
@@ -123,6 +155,13 @@ local HELD = {
 	["Class:lich"] = 1,
 	["Offer:lichbundle"] = 1,
 	["Offer:vip"] = 1,
+	["Passive:walkspeed"] = 0.5,
+	["Passive:critdamage"] = 1,
+	["Passive:maxhealth"] = 100,
+	Achievements = 3,
+	["Achievement:pestcontrol"] = 1,
+	["Achievement:babysteps"] = 1,
+	["Achievement:finderskeepers"] = 1,
 }
 for slot, id in { 1, 3, 7, 10, 12 } do
 	HELD[`Quest:Daily:{slot}`] = id
@@ -162,6 +201,9 @@ return {
 			"Danger",
 			"Tab",
 			"Shut",
+			"Passives",
+			"Achievements",
+			"AchievementTake",
 			"Joining",
 		},
 		Top = 118,
@@ -228,9 +270,9 @@ return {
 			AmountAt = source(-math.huge),
 			Choice = source(if moment == "Potion" then 6 elseif first.Choice then first.Choice.Start else 1),
 			Text = source(""),
-			IsTaking = source(moment == "Taking" or moment == "TakeFly"),
+			IsTaking = source(moment == "Taking" or moment == "TakeFly" or moment == "AchievementTake"),
 			Held = source(held),
-			JumpTo = source(""),
+			JumpTo = source(JUMPS[moment] or ""),
 			Caught = source(0),
 			ArmedAt = source(-math.huge),
 			IsAsking = source(false),

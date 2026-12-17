@@ -33,11 +33,14 @@ export type TAchievement = {
 	-- The title (TitlesCore Name) the same goal gives, shown with the prizes.
 	GivesTitle: string?,
 	Hint: string?,
+	-- One for whoever collects hard badges: its moment is the biggest there is (AchievementsController).
+	IsHardest: boolean,
 }
 
 local AchievementsCore = {}
 
--- What each rarity pays. The whole list comes to 68,050 Gems (Balance.md section 17, which is where a change is argued).
+-- What each rarity pays. The whole list comes to 333,300 Gems (Balance.md section 17, where a change is
+-- argued).
 local XP: { [TData.TRarity]: number } = table.freeze({
 	Common = 10,
 	Uncommon = 20,
@@ -56,9 +59,12 @@ type TSpec = {
 	Picture: string,
 	Rarity: TData.TRarity,
 	Gems: number,
+	-- Its rarity's (XP) where nil.
+	Xp: number?,
 	Goal: TitlesCore.TGoal?,
 	GivesTitle: string?,
 	Hint: string?,
+	IsHardest: boolean?,
 }
 
 local function achievement(spec: TSpec): TAchievement
@@ -74,9 +80,10 @@ local function achievement(spec: TSpec): TAchievement
 		Picture = spec.Picture,
 		Rarity = spec.Rarity,
 		Goal = if title then title.Goal else table.freeze(spec.Goal :: TitlesCore.TGoal),
-		Prizes = table.freeze({ PrizesCore.Gems(spec.Gems), PrizesCore.Xp(XP[spec.Rarity]) }),
+		Prizes = table.freeze({ PrizesCore.Gems(spec.Gems), PrizesCore.Xp(spec.Xp or XP[spec.Rarity]) }),
 		GivesTitle = spec.GivesTitle,
 		Hint = spec.Hint,
+		IsHardest = spec.IsHardest == true,
 	})
 end
 
@@ -138,6 +145,17 @@ AchievementsCore.LIST = table.freeze({
 		Gems = 50,
 		Goal = { Kind = "Market", Target = 1 },
 		Hint = "There is a cave in the lobby. Walk in.",
+	}),
+	achievement({
+		Id = 37,
+		Name = "MissionAccomplished",
+		Title = "MISSION ACCOMPLISHED",
+		Description = "Finish a mission",
+		Note = "The commander almost smiled.",
+		Picture = EIcons.Scroll,
+		Rarity = "Common",
+		Gems = 100,
+		Goal = { Kind = "Feat", Of = EFeats.Missions, Target = 1 },
 	}),
 	-- UNCOMMON: the first days.
 	achievement({
@@ -218,6 +236,28 @@ AchievementsCore.LIST = table.freeze({
 		Goal = { Kind = "Feat", Of = EFeats.HotPotatoes, Target = 1 },
 		Hint = "Somebody has to be holding it.",
 	}),
+	achievement({
+		Id = 38,
+		Name = "HomeSafe",
+		Title = "HOME SAFE",
+		Description = "Ride a drop pod home",
+		Note = "You can stay longer next time.",
+		Picture = EIcons.Rocket,
+		Rarity = "Uncommon",
+		Gems = 200,
+		Goal = { Kind = "Feat", Of = EFeats.Extractions, Target = 1 },
+	}),
+	achievement({
+		Id = 39,
+		Name = "MadScientist",
+		Title = "MAD SCIENTIST",
+		Description = "Brew 25 potions",
+		Note = "Do not drink the green one.",
+		Picture = EIcons.Cauldron,
+		Rarity = "Uncommon",
+		Gems = 300,
+		Goal = { Kind = "Brews", Target = 25 },
+	}),
 	-- RARE: the first weeks.
 	achievement({
 		Id = 13,
@@ -288,13 +328,24 @@ AchievementsCore.LIST = table.freeze({
 		Hint = "Run. Let it follow you.",
 	}),
 	achievement({
+		Id = 40,
+		Name = "WellOiled",
+		Title = "WELL OILED",
+		Description = "Guard the Drill without it breaking down",
+		Note = "Not one bolt lost.",
+		Picture = EIcons.MegaDrill,
+		Rarity = "Rare",
+		Gems = 400,
+		Goal = { Kind = "Feat", Of = EFeats.CleanDrills, Target = 1 },
+	}),
+	achievement({
 		Id = 19,
 		Name = "RelicHunter",
 		Title = "RELIC HUNTER",
 		Note = "Every chest could be the last one.",
 		Picture = EIcons.RelicBloodMoonIdol,
 		Rarity = "Rare",
-		Gems = 750,
+		Gems = 3000,
 		GivesTitle = "Relic Hunter",
 	}),
 	-- EPIC: what a good player works toward.
@@ -306,7 +357,7 @@ AchievementsCore.LIST = table.freeze({
 		Note = "The Index keeps the list.",
 		Picture = EIcons.Magnifier,
 		Rarity = "Epic",
-		Gems = 750,
+		Gems = 1000,
 		Goal = { Kind = "EventKinds" },
 	}),
 	achievement({
@@ -317,7 +368,7 @@ AchievementsCore.LIST = table.freeze({
 		Note = "One scratch and the count starts over.",
 		Picture = EIcons.UpgradeSpeed,
 		Rarity = "Epic",
-		Gems = 750,
+		Gems = 1500,
 		Goal = { Kind = "Feat", Of = EFeats.Streak, Target = 150 },
 	}),
 	achievement({
@@ -328,7 +379,7 @@ AchievementsCore.LIST = table.freeze({
 		Note = "Each boss drops its own set, piece by piece.",
 		Picture = EIcons.BossSigil,
 		Rarity = "Epic",
-		Gems = 750,
+		Gems = 3000,
 		Goal = { Kind = "Set" },
 	}),
 	achievement({
@@ -347,11 +398,22 @@ AchievementsCore.LIST = table.freeze({
 		Name = "ToughCookie",
 		Title = "TOUGH COOKIE",
 		Description = "Clear wave 20 on Hard",
-		Note = "Hard opens at wave 50 on Normal.",
+		Note = "Kill the first boss on Normal to open Hard.",
 		Picture = EIcons.SkullHorned,
 		Rarity = "Epic",
-		Gems = 750,
+		Gems = 1500,
 		Goal = { Kind = "Feat", Of = EFeats.WaveHard, Target = 20 },
+	}),
+	achievement({
+		Id = 41,
+		Name = "OldSchool",
+		Title = "OLD SCHOOL",
+		Description = "Clear wave 10 alone with only the Pistol",
+		Note = "No Robux items. Aim well.",
+		Picture = EIcons.WeaponGlock19,
+		Rarity = "Epic",
+		Gems = 1500,
+		Goal = { Kind = "Feat", Of = EFeats.WavePistol, Target = 10 },
 	}),
 	achievement({
 		Id = 25,
@@ -372,7 +434,8 @@ AchievementsCore.LIST = table.freeze({
 		Note = "They lose sleep over you now.",
 		Picture = EIcons.SkullDemon,
 		Rarity = "Legendary",
-		Gems = 2000,
+		Gems = 7500,
+		Xp = 300,
 		Goal = { Kind = "Feat", Of = EFeats.WaveNightmare, Target = 20 },
 	}),
 	achievement({
@@ -382,7 +445,8 @@ AchievementsCore.LIST = table.freeze({
 		Note = "A hundred waves. Drink some water.",
 		Picture = EIcons.Trophy,
 		Rarity = "Legendary",
-		Gems = 2000,
+		Gems = 10000,
+		Xp = 500,
 		GivesTitle = "Unbreakable",
 	}),
 	achievement({
@@ -393,30 +457,57 @@ AchievementsCore.LIST = table.freeze({
 		Note = "Who are you today?",
 		Picture = EIcons.ClassLich,
 		Rarity = "Legendary",
-		Gems = 4000,
+		Gems = 7500,
+		Xp = 300,
 		Goal = { Kind = "Classes" },
+	}),
+	achievement({
+		Id = 42,
+		Name = "WebCollector",
+		Title = "WEB COLLECTOR",
+		Description = "Own every weapon only the Web of Fortune sells",
+		Note = "The Queen knows your name now.",
+		Picture = EIcons.WeaponEyeBook,
+		Rarity = "Legendary",
+		Gems = 10000,
+		Xp = 300,
+		Goal = { Kind = "MarketGuns" },
+	}),
+	achievement({
+		Id = 43,
+		Name = "InAHurry",
+		Title = "IN A HURRY",
+		Description = "Kill the first boss in 6 minutes on Hard or harder",
+		Note = "No Robux items. Skip everything.",
+		Picture = EIcons.Stopwatch,
+		Rarity = "Legendary",
+		Gems = 5000,
+		Xp = 300,
+		Goal = { Kind = "Feat", Of = EFeats.FastBosses, Target = 1 },
 	}),
 	achievement({
 		Id = 31,
 		Name = "NotAScratch",
 		Title = "NOT A SCRATCH",
-		Description = "Beat a boss alone without getting hit",
 		Note = "No Robux items. Just you and it.",
 		Picture = EIcons.UpgradeArmor,
 		Rarity = "Legendary",
-		Gems = 1500,
-		Goal = { Kind = "Feat", Of = EFeats.CleanBosses, Target = 1 },
+		Gems = 5000,
+		Xp = 300,
+		GivesTitle = "Not A Scratch",
+		IsHardest = true,
 	}),
 	achievement({
 		Id = 32,
 		Name = "LoneWolf",
 		Title = "LONE WOLF",
-		Description = "Clear wave 50 alone",
 		Note = "No Robux items. One life. Good luck.",
 		Picture = EIcons.Helmet,
 		Rarity = "Legendary",
-		Gems = 2500,
-		Goal = { Kind = "Feat", Of = EFeats.WaveAlone, Target = 50 },
+		Gems = 10000,
+		Xp = 500,
+		GivesTitle = "Lone Wolf",
+		IsHardest = true,
 	}),
 	achievement({
 		Id = 29,
@@ -426,7 +517,8 @@ AchievementsCore.LIST = table.freeze({
 		Note = "Nobody will believe you.",
 		Picture = EIcons.SkullBurning,
 		Rarity = "Mythic",
-		Gems = 5000,
+		Gems = 15000,
+		Xp = 800,
 		Goal = { Kind = "Feat", Of = EFeats.WaveHell, Target = 20 },
 	}),
 	achievement({
@@ -437,56 +529,66 @@ AchievementsCore.LIST = table.freeze({
 		Note = "You are what the monsters fear.",
 		Picture = EIcons.MonsterHorde,
 		Rarity = "Mythic",
-		Gems = 10000,
+		Gems = 50000,
+		Xp = 1500,
 		GivesTitle = "Apocalypse",
 	}),
-	-- The hardest there is, for whoever collects them: each skill alone, so nothing bought in the run helps (EFeats).
+	-- The hardest there is, with the two over them, for whoever collects hard badges: each a skill, so nothing bought in
+	-- the run helps (EFeats), and each gives a title that wears its medal.
 	achievement({
 		Id = 33,
 		Name = "Flawless",
 		Title = "FLAWLESS",
-		Description = "Clear wave 20 alone without getting hit",
 		Note = "No Robux items. One scratch ends it.",
 		Picture = EIcons.PrismCore,
 		Rarity = "Mythic",
-		Gems = 4000,
-		Goal = { Kind = "Feat", Of = EFeats.WaveUnhit, Target = 20 },
+		Gems = 15000,
+		Xp = 800,
+		GivesTitle = "Flawless",
+		IsHardest = true,
 	}),
 	achievement({
 		Id = 34,
 		Name = "KingOfHell",
 		Title = "KING OF HELL",
-		Description = "Clear wave 50 on Hell",
 		Note = "No Robux items. Bring your best squad.",
 		Picture = EIcons.Crown,
 		Rarity = "Mythic",
-		Gems = 7500,
-		Goal = { Kind = "Feat", Of = EFeats.WaveHellUnbought, Target = 50 },
+		Gems = 30000,
+		Xp = 1000,
+		GivesTitle = "King Of Hell",
+		IsHardest = true,
 	}),
 	achievement({
 		Id = 35,
 		Name = "Impossible",
 		Title = "IMPOSSIBLE",
-		Description = "Clear wave 20 on Hell alone, with no hits",
 		Note = "No Robux items. Prove the name wrong.",
 		Picture = EIcons.AuraGrand,
 		Rarity = "Mythic",
-		Gems = 10000,
-		Goal = { Kind = "Feat", Of = EFeats.WaveHellUnhit, Target = 20 },
+		Gems = 50000,
+		Xp = 1500,
+		GivesTitle = "Impossible",
+		IsHardest = true,
 	}),
 	achievement({
 		Id = 36,
 		Name = "HundredPercent",
 		Title = "100%",
-		Description = "Finish every other achievement",
 		Note = "All of them. Yes, that one too.",
 		Picture = EIcons.Star,
 		Rarity = "Mythic",
-		Gems = 10000,
-		Goal = { Kind = "Achievements" },
+		Gems = 100000,
+		Xp = 2000,
+		GivesTitle = "100%",
+		IsHardest = true,
 	}),
 } :: { TAchievement })
 AchievementsCore.COUNT = #AchievementsCore.LIST
+assert(
+	TitlesCore.ByName["100%"].Goal.Target == AchievementsCore.COUNT - 1,
+	"AchievementsCore: the 100% title asks for every other achievement: write their number in TitlesCore"
+)
 
 AchievementsCore.ById = {} :: { [number]: TAchievement }
 AchievementsCore.ByName = {} :: { [string]: TAchievement }
@@ -512,8 +614,8 @@ AchievementsCore.RARITY_ORDER =
 	table.freeze({ Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5, Mythic = 6 })
 
 -- Each count of `profile` a console command can raise, flat and by key: kills by enemy, bosses, events completed,
--- relics found, weapon and ability levels, classes and equipment, and the best waves (RECORD). The service compares two
--- of these to learn what a command added (TProfile.Cheated).
+-- relics found, weapon and ability levels, classes, equipment, brews, and the best waves (RECORD). The service
+-- compares two of these to learn what a command added (TProfile.Cheated).
 function AchievementsCore.CountsOf(profile: TProfile.TProfile): { [string]: number }
 	local counts = {}
 	for name, entry in profile.Index or {} do
@@ -539,6 +641,9 @@ function AchievementsCore.CountsOf(profile: TProfile.TProfile): { [string]: numb
 	end
 	for name in if profile.Equipment then profile.Equipment.Owned else {} do
 		counts[`Piece:{name}`] = 1
+	end
+	for name, entry in if profile.Mutation then profile.Mutation.Found else {} do
+		counts[`Brew:{name}`] = entry.Brewed
 	end
 	for key, record in profile.Records do
 		counts[AchievementsCore.RECORD .. key] = record.HighestReached
@@ -648,27 +753,26 @@ function AchievementsCore.Clean(profile: TProfile.TProfile): TProfile.TProfile
 		clean.Equipment.Owned = pieces
 	end
 
+	local mutation = profile.Mutation
+	if mutation then
+		local found = {}
+		for name, entry in mutation.Found do
+			found[name] = { Brewed = left(`Brew:{name}`, entry.Brewed) }
+		end
+		clean.Mutation = table.clone(mutation)
+		clean.Mutation.Found = found
+	end
+
 	return clean
 end
 
 -- What `entry`'s count must reach.
 function AchievementsCore.TargetOf(entry: TAchievement): number
-	if entry.Goal.Kind == "Achievements" then return AchievementsCore.COUNT - 1 end
 	return TitlesCore.TargetOf(entry)
 end
 
 -- How far a profile has got toward `entry`, held to its target. `clean` is the profile's Clean.
 function AchievementsCore.ProgressOf(clean: TProfile.TProfile, entry: TAchievement): number
-	if entry.Goal.Kind == "Achievements" then
-		local finished = 0
-		for _, other in AchievementsCore.LIST do
-			-- One a console command gave is 0, and counts for nothing.
-			if other ~= entry and (clean.Achievements[other.Name] or 0) > 0 then
-				finished += 1
-			end
-		end
-		return finished
-	end
 	return TitlesCore.ProgressOf(clean, entry)
 end
 

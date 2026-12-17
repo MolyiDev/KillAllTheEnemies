@@ -7,8 +7,8 @@
 -- the rest is, and the other five stay as they were. Every side knows the switches, so every side still finds the same
 -- six; while a change travels the server, which has it first, refuses what it no longer sells.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local DataCore = require(script.Parent.DataCore)
 local LoadoutCore = require(script.Parent.LoadoutCore)
+local ShardsCore = require(script.Parent.ShardsCore)
 local SwitchesCore = require(script.Parent.SwitchesCore)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
@@ -21,8 +21,7 @@ type TGun = TData.TGun
 -- A window's roll before any guarantee, and the rarities it holds (ERarities value -> true).
 type TRolled = { Stock: { TGun }, Held: { [number]: boolean } }
 
--- One type of shards a price asks for (its Name keys TMutation.Energy) and how many.
-export type TCost = { Shard: TData.TShard, Amount: number }
+export type TCost = ShardsCore.TCost
 -- Each rarity (ERarities value) as a cocoon holds it, 0 to 1: Each, the chance in one cocoon; Any, the chance that a
 -- stock holds at least one.
 export type TOdds = { Each: { [number]: number }, Any: { [number]: number } }
@@ -67,50 +66,9 @@ local WEIGHTS = table.freeze({
 } :: { [number]: number })
 local RARITY_COUNT = 6
 
--- What each weapon asks for, besides a Legendary's or Mythic's boss shards: two horde types, always the same two, so a
--- player can save for the one they want before it shows up. A weapon not listed here is not sold here.
-local KINDS = table.freeze({
-	["UZI"] = { EShardsIds.Basic, EShardsIds.Fast },
-	["Revolver"] = { EShardsIds.Basic, EShardsIds.Heavy },
-	["Multi Pistol"] = { EShardsIds.Fast, EShardsIds.Explosive },
-	["Fireball"] = { EShardsIds.Explosive, EShardsIds.Magic },
-	["Hand Crossbow"] = { EShardsIds.Fast, EShardsIds.Armored },
-	["Spatula"] = { EShardsIds.Heavy, EShardsIds.Basic },
-	["SMG"] = { EShardsIds.Fast, EShardsIds.Basic },
-	["Pump Shotgun"] = { EShardsIds.Heavy, EShardsIds.Armored },
-	["Auto Shotgun"] = { EShardsIds.Heavy, EShardsIds.Explosive },
-	["Whip"] = { EShardsIds.Fast, EShardsIds.Heavy },
-	["Boombox"] = { EShardsIds.Magic, EShardsIds.Armored },
-	["Dice Cup"] = { EShardsIds.Magic, EShardsIds.Basic },
-	["AK-47"] = { EShardsIds.Basic, EShardsIds.Armored },
-	["Sniper"] = { EShardsIds.Fast, EShardsIds.Explosive },
-	["Grenade Launcher"] = { EShardsIds.Explosive, EShardsIds.Heavy },
-	["Freeze Ray"] = { EShardsIds.Magic, EShardsIds.Fast },
-	["Lightning Staff"] = { EShardsIds.Magic, EShardsIds.Explosive },
-	["Electric Guitar"] = { EShardsIds.Heavy, EShardsIds.Magic },
-	["Heavy Sniper"] = { EShardsIds.Armored, EShardsIds.Explosive },
-	["Machine Gun"] = { EShardsIds.Basic, EShardsIds.Heavy },
-	["Harpoon Gun"] = { EShardsIds.Heavy, EShardsIds.Armored },
-	["Laser Cannon"] = { EShardsIds.Explosive, EShardsIds.Armored },
-	["Eye Book"] = { EShardsIds.Magic, EShardsIds.Basic },
-} :: { [string]: { number } })
 -- The rarities that also ask for boss shards.
 local IS_BOSS_PRICED =
 	table.freeze({ [ERarities.Legendary] = true, [ERarities.Mythic] = true } :: { [number]: boolean })
--- Shards of each type a player gets for each Gem a run pays them: a party of two to wave 40 on the Baseplate
--- (tools/lune/run.luau 2 40, its last table; Balance.md, the black market). Measure again after a drop chance, a spawn
--- weight, an IntroRound, the boss order or a wave's Gems changes.
-local SHARDS_PER_GEM = table.freeze({
-	[EShardsIds.Basic] = 0.083,
-	[EShardsIds.Fast] = 0.0592,
-	[EShardsIds.Explosive] = 0.0271,
-	[EShardsIds.Heavy] = 0.0354,
-	[EShardsIds.Armored] = 0.0269,
-	[EShardsIds.Magic] = 0.0325,
-	[EShardsIds.Boss] = 0.0026,
-} :: { [number]: number })
--- A weapon's shards take this share of the time its Gems take: the other way to a weapon, never the cheap one.
-local TIME_SHARE = 0.85
 -- Mixed into every window's seed, so the stock is not the same roll as anything else seeded by the clock.
 local SALT = 0x5bd1e995
 -- Everybody's stock holds a weapon of each of these rarities at least once in this many half hours: a stretch that
@@ -149,28 +107,13 @@ local finalCount = 0
 local live: { [number]: { TGun } } = {}
 local liveVersion = 0
 
-local function roundShards(amount: number): number
-	if amount < 10 then return math.max(math.round(amount), 1) end
-	-- Hundreds past 999: a card writes 1.8K, so a price it cannot write would read as less than it costs.
-	local step = if amount < 100 then 5 elseif amount < 1000 then 10 else 100
-	return math.round(amount / step) * step
-end
-
--- nil when a type it asks for is off: a price nobody can pay.
+-- nil for a weapon with no types of its own (ShardsCore.GUN_KINDS) or one of a type that is off.
 local function priceOf(gun: TGun): { TCost }?
-	local kinds = KINDS[gun.Name]
+	local kinds = ShardsCore.GUN_KINDS[gun.Name]
 	if not kinds then return nil end
 	local ids = table.clone(kinds)
-	if IS_BOSS_PRICED[ERarities[gun.Rarity]] then ids[#ids + 1] = EShardsIds.Boss end
-
-	local costs = table.create(#ids)
-	for index, id in ids do
-		local shard = DataCore.Shards.ById[id]
-		if not shard.Enabled then return nil end
-		costs[index] = { Shard = shard, Amount = roundShards(gun.Price * SHARDS_PER_GEM[id] * TIME_SHARE) }
-	end
-
-	return table.freeze(costs)
+	if IS_BOSS_PRICED[ERarities[gun.Rarity]] then table.insert(ids, EShardsIds.Boss) end
+	return ShardsCore.Price(gun.Price, ids, ShardsCore.TimeShare(gun))
 end
 
 local function isSold(gun: TGun): boolean
@@ -218,17 +161,6 @@ function BlackMarketCore.IsForRobux(gun: TGun): boolean
 		and isOn(gun)
 		and SwitchesCore.IsSystemOn(ESystems.BlackMarket)
 		and SwitchesCore.IsProductOn(robux.Product)
-end
-
--- Whether `energy` (TMutation.Energy, by shard type Name) holds `gun`'s price.
-function BlackMarketCore.CanPay(energy: { [string]: number }, gun: TGun): boolean
-	local costs = prices[gun.Name]
-	if not costs then return false end
-	for _, cost in costs do
-		if (energy[cost.Shard.Name] or 0) < cost.Amount then return false end
-	end
-
-	return true
 end
 
 -- A 32-bit xorshift, not the engine's Random: the same numbers here and under lune (whose Random is a stand-in), so a

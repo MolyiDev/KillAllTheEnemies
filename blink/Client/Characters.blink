@@ -24,3 +24,12 @@ event Revive {
 	call: SingleAsync,
 	data: ()
 }
+
+-- Roblox's Reset button, pressed (GlobalClient CharacterController): nobody dies, the body is stood again where it
+-- started, the lobby's spawn or the match's pod. Only the intent: where, and whether it may, is the server's.
+event Restart {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

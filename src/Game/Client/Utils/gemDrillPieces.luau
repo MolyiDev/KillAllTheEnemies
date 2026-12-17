@@ -4,15 +4,15 @@
 -- thing of many parts rides one part"); the legs, the head's ride down its columns, the string's spin and the flywheels'
 -- turn are Motor6D.Transform (never C0 or C1, performance/18). Its lights are its meshes' appearances (loose parts: a
 -- write rebuilds nothing), each written only when its stepped value changes: the vein cells of every tank, the beacon's
--- glass, the bit's flutes hot as it grinds, the yellow paint's half glow as the white flash of a bite.
+-- glass, the bit's flutes hot as it grinds, the yellow paint's half glow as the white flash of a bite. The mission's
+-- drill (megaDrillShow) is the same rig built as a giant of its own (Assets/models/Missions/MegaDrill), drawn through
+-- here too: New's TSpec says which model, how many times its file it is drawn and where its tanks' cells are.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local drillTune = require(ReplicatedStorage.Shared.Utils.drillTune)
 
 local gemDrillPieces = {}
 
 local WHITE = Color3.new(1, 1, 1)
--- It is drawn this many times its file (drillTune): every length below is the file's times it.
-local SCALE = drillTune.SCALE
 
 local Palette = table.freeze({
 	-- A vein cell not struck and the beacon off: their appearance's Color over grey glass.
@@ -26,39 +26,60 @@ local Palette = table.freeze({
 })
 gemDrillPieces.Palette = Palette
 
--- Its numbers, off the model (Assets/models/Events/GemDrill/rig.json, export_drill/manifest.json), as drawn.
+-- Its numbers, off the model (Assets/models/Events/GemDrill/rig.json, export_drill/manifest.json), in its file's studs:
+-- each drill is drawn its spec's Scale times them.
 local Size = table.freeze({
 	-- A leg turns this far about its pin's x to stand folded up its corner (0 braced).
 	FOLD = math.rad(-143.106),
 	-- The head's ride down its columns at the foot of the dig.
-	DROP = 4 * SCALE,
+	DROP = 4,
 	-- Its crown's middle, the beacon's glass, the housing's middle, the stacks' mouths (left; the right is its
-	-- mirror), the vein cells' first middle on the front tank and their step up.
-	CROWN = Vector3.new(0, 12.9, 0) * SCALE,
-	BEACON = Vector3.new(0, 13.78, 0) * SCALE,
-	HOUSING = Vector3.new(0, 4.9, 0) * SCALE,
-	STACK_TOP = Vector3.new(1.25, 9.2, -1.4) * SCALE,
-	CELL_FIRST = Vector3.new(0, 4.23, 2.8) * SCALE,
-	CELL_STEP = 0.46 * SCALE,
+	-- mirror).
+	CROWN = Vector3.new(0, 12.9, 0),
+	BEACON = Vector3.new(0, 13.78, 0),
+	HOUSING = Vector3.new(0, 4.9, 0),
+	STACK_TOP = Vector3.new(1.25, 9.2, -1.4),
 	-- Its body's collider (the skid and the housing; the legs stay walkable), how far over the crown its health bar
 	-- stands.
-	COLLIDER = Vector3.new(6.4, 13.4, 6.4) * SCALE,
-	BAR_UP = 2.2 * SCALE,
+	COLLIDER = Vector3.new(6.4, 13.4, 6.4),
+	BAR_UP = 2.2,
 })
-gemDrillPieces.DROP = Size.DROP
 -- Where its health bar's middle stands off the Heart (the HUD draws it there: HudController/DrillPanel.Overhead).
-gemDrillPieces.BAR_AT = Size.CROWN + Vector3.new(0, Size.BAR_UP, 0)
+gemDrillPieces.BAR_AT = (Size.CROWN + Vector3.new(0, Size.BAR_UP, 0)) * drillTune.SCALE
 
 -- Where each leg's ankle stands braced (rig.json's), Leg1 to Leg4: Front Right, Back Right, Back Left, Front Left.
 local ANKLES = table.freeze({
-	Vector3.new(-4.066, 0.42, 4.066) * SCALE,
-	Vector3.new(-4.066, 0.42, -4.066) * SCALE,
-	Vector3.new(4.066, 0.42, -4.066) * SCALE,
-	Vector3.new(4.066, 0.42, 4.066) * SCALE,
+	Vector3.new(-4.066, 0.42, 4.066),
+	Vector3.new(-4.066, 0.42, -4.066),
+	Vector3.new(4.066, 0.42, -4.066),
+	Vector3.new(4.066, 0.42, 4.066),
 })
 -- The order its legs let go in, corner to opposite corner, so the body is braced evenly as each stomps.
 local LEG_ORDER = table.freeze({ 1, 3, 2, 4 })
-local VEINS = 4
+
+-- Which drill: its model (`Name` under ReplicatedStorage.Models.<Folder>), how many times its file it is drawn, its
+-- tanks' cells from the bottom up (how many, the first's middle on the front tank and the step to the next), an unlit
+-- cell's colour over its glass, and how far its beacon lights.
+export type TSpec = {
+	Folder: string,
+	Name: string,
+	Scale: number,
+	Cells: number,
+	CellFirst: Vector3,
+	CellStep: number,
+	CellOff: Color3,
+	LightRange: number,
+}
+local GEM_DRILL: TSpec = table.freeze({
+	Folder = "Events",
+	Name = "GemDrill",
+	Scale = drillTune.SCALE,
+	Cells = 4,
+	CellFirst = Vector3.new(0, 4.23, 2.8),
+	CellStep = 0.46,
+	CellOff = Palette.GemOff,
+	LightRange = 17.5 * drillTune.SCALE,
+})
 
 -- Its glows' EmissiveStrength (the glow map is the colour map's twin: Models.md 84), as drill_views.py's STATES judged
 -- them: a struck cell, a flash on the newest, the next cell as it fills (its glass clearing FILL_CLEAR of the way to
@@ -73,10 +94,7 @@ local Glow = table.freeze({
 	HEAT = 9,
 })
 -- Its beacon's PointLight at full: a glow that stays peaks at 0.35 (VFX.md 86).
-local BeaconLight = table.freeze({
-	LIGHT = 0.35,
-	RANGE = 17.5 * SCALE,
-})
+local BEACON_LIGHT = 0.35
 -- How many steps each is written in.
 local Steps = table.freeze({
 	VEIN = 12,
@@ -88,6 +106,7 @@ local Steps = table.freeze({
 export type TLeg = { Joint: Motor6D, Ankle: Vector3, Share: number }
 
 export type TDrill = {
+	Spec: TSpec,
 	Model: Model,
 	Heart: Part,
 	Body: BasePart?,
@@ -117,20 +136,22 @@ export type TDrill = {
 	Thrown: { BasePart },
 }
 
-local missingTemplate = false
+-- The models asked for and not in the place, each warned of once.
+local missing: { [string]: boolean } = {}
 
-local function templateOf(): Model?
-	if missingTemplate then return nil end
+-- The model of the drill `spec` names, nil (warned of once) where the place does not hold it.
+function gemDrillPieces.Template(spec: TSpec): Model?
+	if missing[spec.Name] then return nil end
 	local models = ReplicatedStorage:FindFirstChild("Models")
-	local events = if models then models:FindFirstChild("Events") else nil
-	local found = if events then events:FindFirstChild("GemDrill") else nil
+	local folder = if models then models:FindFirstChild(spec.Folder) else nil
+	local found = if folder then folder:FindFirstChild(spec.Name) else nil
 	if found and found:IsA("Model") and found:FindFirstChild("Body") then return found end
 	if found then
-		local inner = found:FindFirstChild("GemDrill", true)
+		local inner = found:FindFirstChild(spec.Name, true)
 		if inner and inner:IsA("Model") and inner:FindFirstChild("Body") then return inner end
 	end
-	missingTemplate = true
-	warn("gemDrillPieces: no ReplicatedStorage.Models.Events.GemDrill, the drill is drawn as nothing")
+	missing[spec.Name] = true
+	warn(`gemDrillPieces: no ReplicatedStorage.Models.{spec.Folder}.{spec.Name}, the drill is drawn as nothing`)
 	return nil
 end
 
@@ -173,15 +194,15 @@ local function weld(part: BasePart, to: BasePart, model: Model)
 	part.Parent = model
 end
 
--- A frame off the model's own, drawn SCALE times bigger.
-local function scaled(frame: CFrame): CFrame
-	return frame.Rotation + frame.Position * SCALE
+-- A frame off the model's own, drawn `scale` times bigger.
+local function scaled(frame: CFrame, scale: number): CFrame
+	return frame.Rotation + frame.Position * scale
 end
 
 -- `part` on a Motor6D off `to` about its source's `Joint` (both where they stand now): its Transform turns it there.
-local function hinge(part: BasePart, source: BasePart, to: BasePart, model: Model): Motor6D
+local function hinge(part: BasePart, source: BasePart, to: BasePart, model: Model, scale: number): Motor6D
 	local at = source:FindFirstChild("Joint") :: Attachment?
-	local pivot = if at then scaled(at.CFrame) else CFrame.identity
+	local pivot = if at then scaled(at.CFrame, scale) else CFrame.identity
 	local motor = Instance.new("Motor6D")
 	motor.Part0 = to
 	motor.Part1 = part
@@ -193,18 +214,19 @@ local function hinge(part: BasePart, source: BasePart, to: BasePart, model: Mode
 end
 
 -- The model's pieces on the Heart: each placed where the model has it (the Heart at the floor under its hole), the
--- parts on a bone jointed to their parent bone's part, the glows welded to the Root's. Each is grown SCALE times, once,
+-- parts on a bone jointed to their parent bone's part, the glows welded to the Root's. Each is grown to the spec's Scale, once,
 -- as it is made (never while it is drawn: a MeshPart's Size write rebuilds its cluster).
 local function buildFromTemplate(drill: TDrill, template: Model)
-	local heart, model = drill.Heart, drill.Model
+	local heart, model, scale = drill.Heart, drill.Model, drill.Spec.Scale
 	local pivot = template:GetPivot():Inverse()
 	local parts: { [string]: BasePart } = {}
 	local sources: { [string]: BasePart } = {}
 	for _, source in template:GetChildren() do
-		if not source:IsA("BasePart") then continue end
+		-- The ring's lamp post stands beside the mission's drill in its file: its show takes it from there.
+		if not source:IsA("BasePart") or string.sub(source.Name, 1, 5) == "Pylon" then continue end
 		local part, surface = copyOf(source)
-		part.Size = source.Size * SCALE
-		part.CFrame = heart.CFrame * scaled(pivot * source.CFrame)
+		part.Size = source.Size * scale
+		part.CFrame = heart.CFrame * scaled(pivot * source.CFrame, scale)
 		parts[source.Name] = part
 		sources[source.Name] = source
 		if surface then surface.EmissiveStrength = 0 end
@@ -229,14 +251,14 @@ local function buildFromTemplate(drill: TDrill, template: Model)
 	for index, which in LEG_ORDER do
 		local leg = parts[`Leg{which}`]
 		if not leg then continue end
-		local joint = hinge(leg, sources[`Leg{which}`], body, model)
-		drill.Legs[index] = { Joint = joint, Ankle = ANKLES[which], Share = -1 }
+		local joint = hinge(leg, sources[`Leg{which}`], body, model, scale)
+		drill.Legs[index] = { Joint = joint, Ankle = ANKLES[which] * scale, Share = -1 }
 	end
 	local head = parts.Head
 	if head then
-		drill.Head = hinge(head, sources.Head, body, model)
-		if parts.Drill then drill.Drill = hinge(parts.Drill, sources.Drill, head, model) end
-		if parts.Wheel then drill.Wheel = hinge(parts.Wheel, sources.Wheel, head, model) end
+		drill.Head = hinge(head, sources.Head, body, model, scale)
+		if parts.Drill then drill.Drill = hinge(parts.Drill, sources.Drill, head, model, scale) end
+		if parts.Wheel then drill.Wheel = hinge(parts.Wheel, sources.Wheel, head, model, scale) end
 	end
 
 	for _, name in { "Body", "Head", "Leg1", "Leg2", "Leg3", "Leg4" } do
@@ -253,29 +275,32 @@ local function buildFromTemplate(drill: TDrill, template: Model)
 	end
 end
 
--- A new drill, folded for its fall, unlit, parented to nothing (the caller parents its Model).
-function gemDrillPieces.New(): TDrill
+-- A new drill, folded for its fall, unlit, parented to nothing (the caller parents its Model). `wanted`: which drill, the
+-- Gem Drill with none.
+function gemDrillPieces.New(wanted: TSpec?): TDrill
+	local spec = wanted or GEM_DRILL
 	local model = Instance.new("Model")
-	model.Name = "GemDrill"
+	model.Name = spec.Name
 	local heart = newPart("Heart", Vector3.one)
 	heart.Anchored = true
 	heart.Parent = model
 	model.PrimaryPart = heart
 
 	-- Players walk round it, never into it; shots and the camera pass it (CanQuery off).
-	local collider = newPart("Collider", Size.COLLIDER)
-	collider.CFrame = CFrame.new(0, Size.COLLIDER.Y / 2, 0)
+	local collider = newPart("Collider", Size.COLLIDER * spec.Scale)
+	collider.CFrame = CFrame.new(0, Size.COLLIDER.Y * spec.Scale / 2, 0)
 	weld(collider, heart, model)
 
 	local light = Instance.new("PointLight")
 	light.Name = "Beacon"
-	light.Range = BeaconLight.RANGE
+	light.Range = spec.LightRange
 	light.Brightness = 0
 	light.Color = Palette.Lamp
 	light.Shadows = false
 	light.Parent = heart
 
 	local drill: TDrill = {
+		Spec = spec,
 		Model = model,
 		Heart = heart,
 		Body = nil,
@@ -300,7 +325,7 @@ function gemDrillPieces.New(): TDrill
 		Heat = 0,
 		Thrown = {},
 	}
-	local template = templateOf()
+	local template = gemDrillPieces.Template(spec)
 	if template then buildFromTemplate(drill, template) end
 	for index = 1, #drill.Legs do
 		gemDrillPieces.Leg(drill, index, 0)
@@ -335,7 +360,7 @@ end
 -- Where the `index`th leg's foot stands once braced, in the world.
 function gemDrillPieces.ClawAt(drill: TDrill, index: number): Vector3
 	local leg = drill.Legs[index]
-	local ankle = if leg then leg.Ankle else ANKLES[1]
+	local ankle = if leg then leg.Ankle else ANKLES[1] * drill.Spec.Scale
 	return (drill.Heart.CFrame * CFrame.new(ankle.X, 0.1, ankle.Z)).Position
 end
 
@@ -345,7 +370,7 @@ function gemDrillPieces.Turn(drill: TDrill, drop: number, spin: number, wheel: n
 	local head, shaft, flywheel = drill.Head, drill.Drill, drill.Wheel
 	if head and drop ~= drill.Drop then
 		drill.Drop = drop
-		head.Transform = CFrame.new(0, -Size.DROP * drop, 0)
+		head.Transform = CFrame.new(0, -Size.DROP * drill.Spec.Scale * drop, 0)
 	end
 	if shaft and spin ~= drill.Spin then
 		drill.Spin = spin
@@ -371,7 +396,7 @@ function gemDrillPieces.Lamps(drill: TDrill, lit: number, flash: number, filling
 			surface.Color = WHITE
 			surface.EmissiveStrength = Glow.VEIN_ON + stepped * Glow.VEIN_FLASH
 		else
-			surface.Color = Palette.GemOff:Lerp(WHITE, stepped * Glow.FILL_CLEAR)
+			surface.Color = drill.Spec.CellOff:Lerp(WHITE, stepped * Glow.FILL_CLEAR)
 			surface.EmissiveStrength = stepped * Glow.VEIN_FILL
 		end
 	end
@@ -389,7 +414,7 @@ function gemDrillPieces.Beacon(drill: TDrill, color: Color3, glow: number)
 		lamp.EmissiveStrength = Glow.LAMP_ON * stepped
 	end
 	drill.Light.Color = color
-	drill.Light.Brightness = BeaconLight.LIGHT * stepped
+	drill.Light.Brightness = BEACON_LIGHT * stepped
 end
 
 -- Its body flashed white by `share` (0 to 1), as a bite lands: the yellow paint's glow.
@@ -437,24 +462,25 @@ end
 -- Points on it, in the world: a stack's mouth (`side` 1 its left, -1 its right), its crown's middle, its beacon, its
 -- housing's middle, vein `k`'s cell on tank `side` (0 to 3: front, right, back, left) and the hole the bit goes into.
 function gemDrillPieces.StackTop(drill: TDrill, side: number): Vector3
-	local top = Size.STACK_TOP
+	local top = Size.STACK_TOP * drill.Spec.Scale
 	return (drill.Heart.CFrame * CFrame.new(top.X * side, top.Y, top.Z)).Position
 end
 
 function gemDrillPieces.Crown(drill: TDrill): Vector3
-	return (drill.Heart.CFrame * CFrame.new(Size.CROWN)).Position
+	return (drill.Heart.CFrame * CFrame.new(Size.CROWN * drill.Spec.Scale)).Position
 end
 
 function gemDrillPieces.BeaconAt(drill: TDrill): Vector3
-	return (drill.Heart.CFrame * CFrame.new(Size.BEACON)).Position
+	return (drill.Heart.CFrame * CFrame.new(Size.BEACON * drill.Spec.Scale)).Position
 end
 
 function gemDrillPieces.Middle(drill: TDrill): Vector3
-	return (drill.Heart.CFrame * CFrame.new(Size.HOUSING)).Position
+	return (drill.Heart.CFrame * CFrame.new(Size.HOUSING * drill.Spec.Scale)).Position
 end
 
 function gemDrillPieces.LampAt(drill: TDrill, k: number, side: number): Vector3
-	local cell = Size.CELL_FIRST + Vector3.new(0, (math.clamp(k, 1, VEINS) - 1) * Size.CELL_STEP, 0)
+	local spec = drill.Spec
+	local cell = (spec.CellFirst + Vector3.new(0, (math.clamp(k, 1, spec.Cells) - 1) * spec.CellStep, 0)) * spec.Scale
 	return (drill.Heart.CFrame * CFrame.Angles(0, -side * math.pi / 2, 0) * CFrame.new(cell)).Position
 end
 

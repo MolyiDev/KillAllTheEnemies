@@ -16,6 +16,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local gargoyleFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.gargoyleFx)
 local Aura = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.championAura)
+local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local Crown = require(script.Parent.Crown)
 local Pose = require(script.Parent.Pose)
@@ -106,6 +107,7 @@ local function pixels(name: string, color: Color3, parent: Instance): ParticleEm
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = PIXEL
+	voxels.Dress(emitter)
 	emitter.Color = ColorSequence.new(color:Lerp(Palette.White, 0.35), color)
 	emitter.LightEmission = 0.6
 	emitter.Brightness = 2

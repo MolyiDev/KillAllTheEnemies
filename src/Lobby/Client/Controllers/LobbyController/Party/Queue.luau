@@ -1,8 +1,9 @@
 --!nonstrict
 -- The queue on a 1920 x 1080, for everyone on a pad once its party is picked, in the lobby screens' look: the rest of
--- the HUD gone, the party's map at the top with its difficulty and a slot a player (lit as each one steps on), and at
--- the bottom what the pad is doing and the countdown, over the pad's EXIT (Exit). The server runs the countdown (15 s,
--- 3 once the pad is full); this counts down what it was told.
+-- the HUD gone, the party's mission at the top (Card) and a slot a player (lit as each one steps on), and at the bottom
+-- what the pad is doing and the countdown, over the pad's EXIT (Exit). Either side of the countdown its host has two
+-- buttons: +15s, once a party, and START NOW while more than 3 s are left. The server runs the countdown (15 s, 3 once
+-- the pad is full); this counts down what it was told.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -12,10 +13,11 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local Card = require(script.Parent.Card)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -32,25 +34,15 @@ local EPhase = PadsCore.EPhase
 -- Px at 1080 from the screen's top left; each piece by its middle.
 local Layout = table.freeze({
 	DESIGN = Vector2.new(1920, 1080),
-	-- The map, 16:9 inside its edge, as the pictures are.
+	-- The mission's card, by its middle.
 	CARD = Vector2.new(960, 196),
-	CARD_SIZE = Vector2.new(456, 262),
-	EDGE = 3,
-	INSET = 18,
-	NAME_TEXT = 36,
-	INITIALS_SCALE = 1.3,
-	TAG = Vector2.new(124, 30),
-	TAG_TEXT = 20,
-	-- Wide enough for FRIENDS ONLY beside its glyph (its words' box is the chip less 44 px).
-	ACCESS_CHIP = Vector2.new(192, 34),
-	ACCESS_TEXT = 20,
 	-- The slots under it.
-	SLOTS_Y = 378,
-	SLOT = 64,
+	SLOTS_Y = 386,
+	SLOT = 84,
 	SLOT_GAP = 14,
-	SLOT_GLYPH = 32,
-	PLUS_TEXT = 30,
-	COUNT_Y = 432,
+	SLOT_GLYPH = 42,
+	PLUS_TEXT = 38,
+	COUNT_Y = 450,
 	COUNT_TEXT = 20,
 	-- The bottom: what the pad is doing, the clock and its bar.
 	-- On a plaque: its middle, height and room either side of the word. Up enough to clear the clock's top (818).
@@ -63,6 +55,14 @@ local Layout = table.freeze({
 	CLOCK_TEXT = 64,
 	BAR = Vector2.new(176, 6),
 	BAR_BOTTOM = 18,
+	-- The host's two buttons, either side of the clock on its middle line.
+	ADD = Vector2.new(690, 874),
+	ADD_SIZE = Vector2.new(200, 100),
+	ADD_TEXT = 32,
+	START = Vector2.new(1250, 874),
+	START_SIZE = Vector2.new(242, 100),
+	START_TEXT = 23,
+	HOST_GLYPH = 48,
 	-- FRIEND BOOST's panel: its left, level with EXIT's middle (Components.Exit) and as tall, and what is on it from
 	-- its left: the friends' picture, then the title over the Gem and the boost.
 	BOOST = Vector2.new(48, 1005),
@@ -80,14 +80,18 @@ local Layout = table.freeze({
 	MARGIN = 90,
 })
 
--- It comes up as every screen does (ScreenMotion): the top half dropping in first (the map and the slots), the bottom
+-- It comes up as every screen does (ScreenMotion): the top half dropping in first (the card and the slots), the bottom
 -- (the status and the clock) after it, and both lift away as one.
 local Shared = ScreenMotion.Timing
 local Timing = table.freeze({
-	-- The host's party screen lifts away first.
-	AFTER_CREATE = 0.22,
+	-- The host's two buttons: how they come and go, and the flash, dip and ring of a press.
+	HOST_PERIOD = 0.28,
+	PRESS = 0.22,
+	PRESS_DIP = 0.1,
+	PRESS_FLASH = 0.35,
+	PRESS_RING_GROW = 34,
 	BOTTOM_DELAY = ScreenMotion.PanelDelay(2),
-	-- The slots are a row of the top half's wave, under the map card (ScreenMotion.Deal).
+	-- The slots are a row of the top half's wave, under the card (ScreenMotion.Deal).
 	SLOTS_ROW = 2,
 	CLOCK_DELAY = ScreenMotion.PanelDelay(2) + Shared.DEAL_DELAY,
 	DEAL = Shared.DEAL,
@@ -255,93 +259,111 @@ local function slot(
 	return { tile, ring }
 end
 
--- The party's map: its picture, name and difficulty, and FRIENDS ONLY when it is. The light crosses it as it lands, and
--- its name comes in as every title does (`slide`, `hidden`: ScreenMotion.Title).
-local function mapCard(
-	view: () -> { [string]: any },
-	landed: () -> number,
-	slide: () -> number,
-	hidden: () -> number
-): Frame
-	local size = Layout.CARD_SIZE
-	local map = derive(function(): MapsCore.TMap
-		return MapsCore.LIST[view().Map] or MapsCore.LIST[1]
-	end)
-	local difficulty = derive(function(): string
-		return MapsCore.DIFFICULTIES[view().Difficulty] or MapsCore.DIFFICULTIES[1]
-	end)
+-- One of the host's buttons by the clock, up while `IsUp`. A press dips it, flashes it and throws one ring.
+local function hostButton(
+	state: Types.TLobbyState,
+	actions: Types.TLobbyActions,
+	dealt: () -> number,
+	spec: {
+		Name: string,
+		Kind: string,
+		Color: Color3,
+		Picture: string,
+		Text: string,
+		TextSize: number,
+		At: Vector2,
+		Size: Vector2,
+		IsUp: () -> boolean,
+		Press: () -> (),
+	}
+): { Instance }
+	local hand = Hand.React("Operate", spec.IsUp)
+	local pressedAt = source(-math.huge)
+	local pressed = Parts.Since(state, pressedAt, Timing.PRESS)
+	local flashed = Parts.Since(state, pressedAt, Timing.PRESS_FLASH)
+	local ringed = Parts.Since(state, pressedAt, Timing.RING)
+	local up = Hand.Spring(function(): number
+		return if spec.IsUp() then 1 else 0
+	end, Timing.HOST_PERIOD)
+	local size = spec.Size
 
-	return Components.Card({
-		Accent = function()
-			return Parts.AccentOf(map())
-		end,
-		Tint = 0.4,
-		GlowTransparency = 0.7,
-		Tall = true,
-		Brackets = true,
-	}, {
-		Name = "Map",
+	local ring = create("Frame")({
+		Name = `{spec.Name}Ring`,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
+		Position = UDim2.fromOffset(spec.At.X, spec.At.Y),
+		Size = function()
+			local grow = 2 * math.round(Timing.PRESS_RING_GROW * Motion.Decelerate(ringed()))
+			return UDim2.fromOffset(size.X + grow, size.Y + grow)
+		end,
+		BackgroundTransparency = 1,
+		Visible = function()
+			return ringed() < 1
+		end,
+		ZIndex = 2,
+		create("UICorner")({ CornerRadius = UDim.new(0, 8) }),
+		create("UIStroke")({ Color = spec.Color, Thickness = 3, Transparency = ringed }),
+	})
+	local button = Components.Button({
+		Name = spec.Name,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(spec.At.X, spec.At.Y),
 		Size = UDim2.fromOffset(size.X, size.Y),
-		ZIndex = 3,
-		Components.Sheen(landed, 8, size.X / size.Y),
-		create("Frame")({
-			Name = "Window",
-			Position = UDim2.fromOffset(Layout.EDGE, Layout.EDGE),
-			Size = UDim2.new(1, -2 * Layout.EDGE, 1, -2 * Layout.EDGE),
-			BackgroundTransparency = 1,
-			ClipsDescendants = true,
+		BackgroundTransparency = 1,
+		Visible = function()
+			return up() > 0.02
+		end,
+		Interactable = spec.IsUp,
+		ZIndex = 4,
+		Activated = function()
+			hand.Commit()
+			pressedAt(UiClock.Now())
+			actions.Stir(Timing.RING)
+			spec.Press()
+		end,
+		hand.Events,
+		create("UIScale")({
+			Scale = function()
+				local dip = 1 - Timing.PRESS_DIP * Motion.Bump(pressed())
+				return math.max(up(), 0) * dealt() * hand.Scale() * dip
+			end,
+		}),
+		Components.Slab({ Kind = spec.Kind, Brackets = true }, {
+			Size = UDim2.fromScale(1, 1),
 			ZIndex = 4,
-			Parts.Picture(map, Layout.INITIALS_SCALE, {}),
-			Parts.Shade(),
-			Parts.DifficultyTag(difficulty, Layout.TAG_TEXT, {
-				Position = UDim2.fromOffset(Layout.INSET - 4, Layout.INSET - 4),
-				Size = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y),
-			}),
-			Parts.Plaque({
-				Name = "FriendsOnly",
-				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -Layout.INSET + 4, 0, Layout.INSET - 4),
-				Size = UDim2.fromOffset(Layout.ACCESS_CHIP.X, Layout.ACCESS_CHIP.Y),
+			Hand.WashLayer(hand, 3, 3),
+			create("Frame")({
+				Name = "Flash",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
 				Visible = function()
-					return view().IsFriendsOnly
+					return flashed() < 1
+				end,
+				BackgroundTransparency = function()
+					return 0.4 + 0.6 * Motion.Out(flashed())
 				end,
 				ZIndex = 6,
-				Components.Picture(EIcons.Friends, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(22, Layout.ACCESS_CHIP.Y / 2),
-					Size = Components.PictureBox(18),
-					ZIndex = 7,
-				}),
-				Label({
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.new(0.5, 16, 0.5, 1),
-					Size = UDim2.new(1, -44, 0, Layout.ACCESS_TEXT),
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextSize = Layout.ACCESS_TEXT,
-					ZIndex = 7,
-					Text = "FRIENDS ONLY",
-				}),
+				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
+			}),
+			Components.Picture(spec.Picture, {
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0, 42, 0.5, 0),
+				Size = Components.PictureBox(Layout.HOST_GLYPH),
+				ZIndex = 5,
 			}),
 			Label({
-				Name = "Name",
-				AnchorPoint = Vector2.new(0, 1),
-				Position = function()
-					return UDim2.new(0, Layout.INSET + math.round(slide()), 1, -Layout.INSET + 4)
-				end,
-				Size = UDim2.new(1, -2 * Layout.INSET, 0, Layout.NAME_TEXT),
-				TextSize = Layout.NAME_TEXT,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-				TextTransparency = hidden,
-				ZIndex = 7,
-				Text = function()
-					return string.upper(map().DisplayName)
-				end,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, 72, 0.5, 0),
+				Size = UDim2.fromOffset(size.X - 80, 34),
+				TextYAlignment = Enum.TextYAlignment.Center,
+				TextSize = spec.TextSize,
+				Text = spec.Text,
+				ZIndex = 5,
 			}),
 		}),
 	})
+
+	return { ring, button }
 end
 
 -- The clock: the seconds left on his dark panel, punching each second and harder in the last few, a bar draining
@@ -389,7 +411,9 @@ local function clock(
 	end
 	Parts.OnChange(isFull, strikeMoment)
 	Parts.OnChange(isGoing, strikeMoment)
-	local share = Parts.CountdownShare(seconds, isFull, isGoing)
+	local share = Parts.CountdownShare(seconds, function(): number
+		return view().Total
+	end, isGoing)
 	local size = Layout.CLOCK_SIZE
 
 	local panel = Components.Panel({ Brackets = true, HasInsetLine = false }, {
@@ -615,7 +639,7 @@ local function boost(state: Types.TLobbyState, actions: Types.TLobbyActions, dea
 	return { panel, ring }
 end
 
-function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): ScreenGui
+function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, backSeconds: number): ScreenGui
 	local isQueued = derive(function(): boolean
 		return currentPad(state) ~= nil and not state.IsChoosing()
 	end)
@@ -624,10 +648,12 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 		Phase = EPhase.Open,
 		Count = 0,
 		MaxPlayers = PadsCore.DEFAULT_PLAYERS,
-		Map = 1,
+		Mission = MissionsCore.LIST[1].Id,
 		Difficulty = 1,
 		IsFriendsOnly = false,
 		Seconds = -1,
+		Total = PadsCore.COUNTDOWN_SECONDS,
+		IsTimeAdded = false,
 	})
 	vide.effect(function()
 		local pad = currentPad(state)
@@ -636,10 +662,12 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 			Phase = pad.Phase(),
 			Count = pad.Count(),
 			MaxPlayers = pad.MaxPlayers(),
-			Map = pad.Map(),
+			Mission = pad.Mission(),
 			Difficulty = pad.Difficulty(),
 			IsFriendsOnly = pad.IsFriendsOnly(),
 			Seconds = pad.Seconds(),
+			Total = pad.Total(),
+			IsTimeAdded = pad.IsTimeAdded(),
 		}
 		vide.untrack(function()
 			local last = view()
@@ -652,7 +680,8 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 		end)
 	end)
 
-	-- When it came up or went: after the party screen has lifted away for a host who just made the party.
+	-- When it came up or went: for whoever was on the mission map as the party was made, once the view is nearly back on
+	-- the pods (`backSeconds`, Party.BACK_SECONDS).
 	local toggledAt = source(-math.huge)
 	local isShown = source(false)
 	vide.effect(function()
@@ -660,10 +689,10 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 		vide.untrack(function()
 			if queued == isShown() then return end
 			local now = UiClock.Now()
-			local isAfterCreate = queued and now - state.CreatedAt() < 2
+			local isFromMap = queued and now - state.ChoosingAt() < 1
 			isShown(queued)
-			toggledAt(now + (if isAfterCreate then Timing.AFTER_CREATE else 0))
-			actions.Stir(Timing.SETTLED + Timing.AFTER_CREATE)
+			toggledAt(now + (if isFromMap then backSeconds else 0))
+			actions.Stir(Timing.SETTLED + backSeconds)
 		end)
 	end)
 	local elapsed = derive(function(): number
@@ -738,7 +767,24 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.PageScale }),
 			group("Top", 0, {
-				mapCard(view, landed, titleSlide, titleHidden),
+				Card.Build({
+					Mission = derive(function()
+						return MissionsCore.Of(view().Mission) or MissionsCore.LIST[1]
+					end),
+					Difficulty = derive(function(): number
+						return view().Difficulty
+					end),
+					IsFriendsOnly = derive(function(): boolean
+						return view().IsFriendsOnly
+					end),
+					Slide = titleSlide,
+					Hidden = titleHidden,
+					Sheen = landed,
+				}, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = UDim2.fromOffset(Layout.CARD.X, Layout.CARD.Y),
+					ZIndex = 3,
+				}),
 				slots,
 				Label({
 					Name = "Count",
@@ -757,6 +803,35 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Sc
 			group("Bottom", Timing.BOTTOM_DELAY, {
 				status(state, view),
 				clock(state, actions, view, dealt(Timing.CLOCK_DELAY)),
+				hostButton(state, actions, dealt(Timing.CLOCK_DELAY), {
+					Name = "AddTime",
+					Kind = "Violet",
+					Color = Palette.Violet,
+					Picture = EIcons.Stopwatch,
+					Text = `+{PadsCore.ADD_SECONDS}s`,
+					TextSize = Layout.ADD_TEXT,
+					At = Layout.ADD,
+					Size = Layout.ADD_SIZE,
+					IsUp = derive(function(): boolean
+						return isShown() and state.IsHost() and view().Phase == EPhase.Open and not view().IsTimeAdded
+					end),
+					Press = actions.AddTime,
+				}),
+				hostButton(state, actions, dealt(Timing.CLOCK_DELAY), {
+					Name = "StartNow",
+					Kind = "Go",
+					Color = Palette.Green,
+					Picture = EIcons.Arrow,
+					Text = "START NOW",
+					TextSize = Layout.START_TEXT,
+					At = Layout.START,
+					Size = Layout.START_SIZE,
+					IsUp = derive(function(): boolean
+						if not isShown() or not state.IsHost() or view().Phase ~= EPhase.Open then return false end
+						return view().Seconds > PadsCore.FULL_COUNTDOWN_SECONDS
+					end),
+					Press = actions.StartNow,
+				}),
 				boost(state, actions, dealt(Timing.CLOCK_DELAY)),
 			}),
 		}),

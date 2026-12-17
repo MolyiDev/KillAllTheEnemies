@@ -18,9 +18,10 @@ local Tune = table.freeze({
 	BREAK = { Bone = NumberRange.new(5, 8), Motes = NumberRange.new(4, 7), Puffs = NumberRange.new(1, 2) },
 	-- What left a pile (Abilities.BonePilesLaid): the piles it may be, how big it is drawn, how many spikes it is
 	-- worth and how long after its word it comes up (a body is pulled under first).
+	-- A look is painted for the size it is drawn at: the Cage and the Totem for a guard's, the others for a body's.
 	CAUSES = {
 		{ Looks = { "Scrap", "Throne", "Logs" }, Size = NumberRange.new(0.85, 1.05), Spikes = 2, Delay = 0.38 },
-		{ Looks = { "Cage", "Totem", "Throne" }, Size = NumberRange.new(1.7, 1.9), Spikes = 6, Delay = 0 },
+		{ Looks = { "Cage", "Totem" }, Size = NumberRange.new(1.7, 1.9), Spikes = 6, Delay = 0 },
 		{ Looks = { "Scrap", "Throne", "Logs" }, Size = NumberRange.new(0.95, 1.15), Spikes = 2, Delay = 0.12 },
 	},
 	-- Up out of the floor over RISE_SECONDS, past its size and back (OVERSHOOT); gone into it over SINK_SECONDS, or

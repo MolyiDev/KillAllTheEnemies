@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 
 type Source<T> = vide.Source<T>
 
@@ -13,14 +14,32 @@ export type TPadView = {
 	Phase: Source<number>,
 	Count: Source<number>,
 	MaxPlayers: Source<number>,
-	-- MapsCore.LIST index.
-	Map: Source<number>,
+	-- TMission.Id.
+	Mission: Source<number>,
 	-- MapsCore.DIFFICULTIES index.
 	Difficulty: Source<number>,
 	IsFriendsOnly: Source<boolean>,
-	-- Whole seconds left on the countdown, or -1 for none.
+	-- Who hosts it (a UserId, 0 for nobody).
+	HostId: Source<number>,
+	-- Whole seconds left on the countdown, or -1 for none; what it runs down from; and whether its host's +15s is used.
 	Seconds: Source<number>,
+	Total: Source<number>,
+	IsTimeAdded: Source<boolean>,
 }
+
+-- One member of this player's party (Lobby.PadMembers), in the order they came in: the mission they vote for now
+-- (TMission.Id, 0 for none) and before, and the UiClock times they sat down and last voted.
+export type TPartyMember = {
+	UserId: number,
+	Vote: number,
+	VoteFrom: number,
+	JoinedAt: number,
+	VotedAt: number,
+}
+
+-- A mission's badge on the map, in page px (MissionMapController/Turn): its place on the ground, the way it lies from the
+-- globe's middle (x right, y up), where its badge stands and how far round the back it is (0 to 1).
+export type TMapPin = { Place: Vector2, Way: Vector2, Badge: Vector2, Hidden: number }
 
 -- The classes screen's two pages, picked by its tabs.
 export type TClassesPage = "Classes" | "Equipment" | "Cosmetics"
@@ -66,8 +85,11 @@ export type TInvitation = {
 	EndsAt: number,
 }
 
--- An ability upgrade asked for: its key (Classes.UpgradeKey), its slot and the Gems it costs.
-export type TUpgradeAsk = { Key: string, Class: number, Slot: number, Cost: number }
+-- An ability upgrade asked for: its key (Classes.UpgradeKey), its slot, and the Gems and shards it costs.
+export type TUpgradeAsk = { Key: string, Class: number, Slot: number, Cost: number, Shards: { ShardsCore.TCost }? }
+
+export type TNoticeKind = "Locked" | "PadsFull" | "FriendsOnly" | "Vote" | "TimeUp" | "Closed" | "Note"
+export type TNotice = { Kind: TNoticeKind, Text: string }
 
 export type TLobbyState = {
 	-- The HUD's: 1080 design px under Roblox's top bar.
@@ -94,43 +116,37 @@ export type TLobbyState = {
 	Pads: { TPadView },
 	-- The pad this player is on, 0 for none.
 	CurrentPad: Source<number>,
-	-- He is the host of a pad still being picked: the party menu is his.
+	-- The party on his pad is still being picked: the mission map is up, for its host and whoever they invited; and
+	-- whether he is the host, whose picks they are.
 	IsChoosing: Source<boolean>,
+	IsHost: Source<boolean>,
+	-- Who is in his party.
+	Members: Source<{ TPartyMember }>,
+	-- Where each mission's badge stands on the map, in MissionsCore.LIST's order (MissionMapController); empty until the
+	-- map is up.
+	MapPins: Source<{ TMapPin }>,
 	-- How many of the others on his pad are his Roblox friends (Lobby.PadFriends): the queue's FRIEND BOOST.
 	PadFriends: Source<number>,
-	-- Per map, by map name (Lobby.MapRecords): the best completed round, the times its boss fell with this player in the
-	-- run, and whether its unlock has played (or is playing).
-	BestByMap: Source<{ [string]: number }>,
+	-- Per map, by map name (Lobby.MapRecords): the times its boss fell with this player in the run.
 	BossKills: Source<{ [string]: number }>,
-	MapsShown: Source<{ [string]: boolean }>,
 	-- Per map, by map name: the best wave cleared at each difficulty, in MapsCore.DIFFICULTIES order.
 	DifficultyBests: Source<{ [string]: { number } }>,
 	-- The player's level (Profile.Sync): the maps open on it too.
 	Level: Source<number>,
-	-- The map whose unlock plays on the party screen (0 for none yet), and when it starts: the screen holds the host
-	-- on it until Party.Parts.Unlock.HOLD.
-	UnlockMap: Source<number>,
-	UnlockAt: Source<number>,
-	-- The host's picks in the menu.
+	-- The host's picks on the map, which a friend choosing with them is shown as they are made. PickMission (a
+	-- TMission.Id) is each player's own: the mission on their page, which a friend votes for by pressing.
 	PickPlayers: Source<number>,
 	PickDifficulty: Source<string>,
-	PickMap: Source<number>,
+	PickMission: Source<number>,
 	PickFriendsOnly: Source<boolean>,
-	-- When the party screen last opened or shut.
+	-- When the map's screen comes in (once the view is down on it), or last went.
 	ChoosingAt: Source<number>,
-	-- When the map was last picked, and which way the showcase turned to it (-1 back, 1 on).
-	MapAt: Source<number>,
-	MapStep: Source<number>,
-	-- The map shown before it, for the dots under the showcase.
-	MapFrom: Source<number>,
+	-- When the mission on the page was last changed (-math.huge since the map opened), and the one before it.
+	MissionAt: Source<number>,
+	MissionFrom: Source<number>,
 	-- When the difficulty was last picked, and what it was before.
 	DifficultyAt: Source<number>,
 	DifficultyFrom: Source<string>,
-	-- When the party size was last picked, and what it was before.
-	PlayersAt: Source<number>,
-	PlayersFrom: Source<number>,
-	-- When the access was last picked.
-	AccessAt: Source<number>,
 	-- When CREATE last went through, and when a press on something locked was refused.
 	CreatedAt: Source<number>,
 	PartyRefusedAt: Source<number>,
@@ -138,8 +154,12 @@ export type TLobbyState = {
 	PartyCallAt: Source<number>,
 	-- The class picked (Classes.Equipped), which is not the one worn while it is switched off live (EquippedClass).
 	PickedClass: Source<number>,
-	ToastText: Source<string>,
-	IsToastShown: Source<boolean>,
+	-- The notice at the top (TopNotice): what it says, when it came in, when it was last asked for while up, and when it
+	-- went (up while it came in later than it went).
+	Notice: Source<TNotice>,
+	NoticeAt: Source<number>,
+	NoticeAskedAt: Source<number>,
+	NoticeGoneAt: Source<number>,
 	-- The invite list over the queue: whether it is up and when it last opened or shut; every other player in this
 	-- server; what the server answered about each one invited (by user id); and the pad each one stands on (by user id,
 	-- none for none), seen from their bodies while the list is up.
@@ -248,6 +268,8 @@ export type TLobbyState = {
 	EquippedClass: Source<number>,
 	ClassEquippedAt: Source<number>,
 	Gems: Source<number>,
+	-- The shards held, by EShardsIds (MutationController.Energy): an ability's last levels ask for some.
+	Energy: () -> { [number]: number },
 	-- The upgrades asked for and not answered yet, oldest first: each ability's key (Classes.UpgradeKey) and the Gems
 	-- it costs. Each granted level's moment its Gems set off from the pill, by key and star: its star lights as they
 	-- land (LevelStars). When the last press was refused.
@@ -272,15 +294,21 @@ export type TLobbyActions = {
 	Leave: () -> (),
 	StartParty: () -> (),
 	PickDifficulty: (difficulty: string) -> (),
-	PickMap: (index: number) -> (),
-	-- The next map along the path (1) or the one before (-1); nothing past either end.
-	StepMap: (step: number) -> (),
+	-- Puts a mission on the page (a friend choosing with the host votes for it too), and the next one round (1) or the one
+	-- before (-1).
+	PickMission: (id: number) -> (),
+	StepMission: (step: number) -> (),
+	-- A hand has taken hold of the globe.
+	GrabMap: (input: InputObject) -> (),
 	PickPlayers: (count: number) -> (),
 	PickFriendsOnly: (isFriendsOnly: boolean) -> (),
 	-- Keeps the clock ticking for a gesture a view starts on its own.
 	Stir: (seconds: number) -> (),
 	InviteFriends: () -> (),
-	-- The invite list over the queue: open it (only in an open party), shut it, and invite a player from it.
+	-- The host's two buttons by the countdown: +15s, once a party, and START NOW.
+	AddTime: () -> (),
+	StartNow: () -> (),
+	-- The invite list over the map or the queue: open it, shut it, and invite a player from it.
 	OpenInvite: () -> (),
 	CloseInvite: () -> (),
 	InvitePlayer: (userId: number) -> (),

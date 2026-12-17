@@ -14,6 +14,7 @@ local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
 local scaledEmitters = require(script.Parent.scaledEmitters)
 local trexFx = require(script.Parent.trexFx)
+local voxels = require(script.Parent.voxels)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 
@@ -279,6 +280,7 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
+	if texture == Sprites.BLOCK then voxels.Dress(emitter) end
 	emitter.LightInfluence = 0
 	emitter.Rate = 0
 	emitter.Enabled = false

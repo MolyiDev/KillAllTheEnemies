@@ -23,6 +23,7 @@ local WeaponController = require(script.Parent.WeaponController)
 local flaskFx = require(script.Parent.Parent.Utils.flaskFx)
 local flaskMotion = require(script.Parent.Parent.Utils.flaskMotion)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local FlaskCore = require(ReplicatedStorage.GlobalShared.Core.FlaskCore)
@@ -417,7 +418,7 @@ local function animate()
 		if not grip then continue end
 		-- The palm is where the arm's hand is, so the flask never floats off it.
 		local handle = CFrame.new((arm * handEnd).Position) * heldFrame.Rotation * CFrame.new(-palmOf(held) * scale)
-		grip.C0 = arm:Inverse() * handle * grip.C1
+		jointWrites.Grip(grip, arm, handle)
 	end
 end
 

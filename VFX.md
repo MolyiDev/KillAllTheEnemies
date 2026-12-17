@@ -889,6 +889,18 @@ that chase the player come toward the camera.
   and raises it on a thread of its own (`task.spawn(error, "MEASURE ...")`), then `grep -o 'MEASURE[^"]*' <out>.log`.
   Raise it before the film ends (`--start` and `--speed` move the scene's clock).
   `Assets/effects/whip/preview_whip.luau`'s `Context.Measure` is the example.
+- **What a module costs, out of a film** (2026-12-17): `Context.WorkSeconds()` before and after the modules' calls and Steps,
+  summed and `print`ed at the end (it lands in `record/events.json`). The same to 0.1 us run after run, so two versions on one
+  recording compare. It is Luau only, none of the engine's drawing. The particles and their area come from the same record:
+  `playback.json`'s `emit` actions (a pooled copy is named `Plough~4.Dust`: strip the `~4`, or half the film goes uncounted)
+  times each template's life and Size squared.
+- **A before and after needs its BEFORE frozen the day the new one goes in** (2026-12-17): the film took its old half from `src`,
+  which by then was the new code on the old kit. The film sent and the numbers given were both wrong, and it did not look
+  broken: 5% more particles where it was 19%. Copy the old modules out (`git show HEAD:<file>`) beside the recording, and look
+  at the old half itself before quoting anything from it.
+- **ree and ror do not read a mesh Roblox serves today** (`version 7.00`, 2026-12-17): a scene on freshly uploaded MeshIds hung for
+  minutes with no error. Film the local `.mesh` files; uploaded pictures load with the key.
+- **ror runs a flipbook at any `FlipbookFramerate`; the engine stops at 30** (section 105).
 - **An enemy rig in ror**: its model id is in `Assets/models/Enemies/fbx/asset_ids.json`, its mesh id its MeshPart's
   `MeshContent`, its clips `Assets/animations/MonsterR6/` plus the ZombieR6 Idle; strip the Tags and point the mesh and
   texture at local files (the T-Rex README, "The rig in ror"). Place it as EnemiesController does: `Root.Transform = cf
@@ -1056,7 +1068,7 @@ sources and every number in `Assets/effects/pistol/` (its README).
   sink, and the gun throws a casing. The user: the pieces come out of what is shot, enemies too, "like blood",
   "disassembling" them. Light frames the pieces; it never covers or replaces them. **Never retune the bricks or the
   casing in passing: they were liked first and stayed.**
-- **The particles are glowing PIXELS**: plain hard-edged squares, never turned, tinted and lit by their emitters,
+- **(Since 2026-12-17 each loose one is drawn as a studded voxel: section 105.) The particles are glowing PIXELS**: plain hard-edged squares, never turned, tinted and lit by their emitters,
   moving softly (they swell as they fly out, hang, pop). Rings are square. The game is not pixel ART (models, maps and
   UI are not); its effects' particles are pixels.
 - **One hue a thing**: the pistol is gold (255, 214, 20), white-hot at birth; what comes off a surface takes that
@@ -3801,6 +3813,18 @@ greens, the head's plum, bark and dirt; what is a plant or dirt is never light. 
   looking straight out, jaws wide, framed on a thin box across its front (96% of the card's width); nose up from the
   side it did not read. The ultimate's is the Giant Pod roaring. Checked as the card frames them (`preview_bog.sh card`,
   `card_camera.py`).
+- **Every mouth throws its own thorn** (2026-12-16, the painted pods: Models.md 111, Animations.md 49 round 4). All of a
+  volley's thorns had left one mouth 0.03 s apart. `podFx.shareOut`: the first body is the head's, the one furthest to the pod's
+  left its left mouth's, to its right its right one's (no two thorns cross), the Devourer's fourth a twin out of the head's other
+  corner; each side mouth turns on its neck to its own body and throws with a small burst of its own (`SIDE_SPIT`),
+  `BEATS.SpitGap` after the last. A late thorn flies quicker, so all land within a frame of when the server deals them.
+- **Fed, the new mouth is the moment**: it whips up with leaves, a cough of sap and a flash (`stepPops`); the last level's
+  snap also sends a ring through the floor. The snap's own burst had never shown on a fed pod: it was timed by the clock of a pod
+  coming up from a seed, and the clip had ended first. **A beat of a clip started partway in is read off the clip**
+  (`TimePosition`), never off the time since.
+- **A withering pod sinks by its folded height** (`BUD_TOP`): by its standing one it was gone 0.25 s before the dirt closed.
+- The overgrown glow is 1.4 on white (it was 2.6 on gold): the sap now runs through the whole hood. Films:
+  `preview_bog.sh volley volley_slow volley_owner overgrown grow grow_slow`, under the game's own Lighting.
 - From the first films: the jaws at 3.2x read as a plum cone beside the knot (5x, hinge at the floor); spray and bars
   born white-hot read as white spikes (pale lime, fewer bars); a held body sinks 3.2 studs into the shut head.
 
@@ -4892,3 +4916,87 @@ market) and `Cocoon`'s build and bursts.
   its picture (`PictureView`) climbs as on its card (18 degrees), the rest 52.
 - **Open**: nothing of it seen by eye: Studio's captures on this machine draw the UI over a blank world, so the camera
   and the cocoons were read as numbers.
+
+## 104. Kill All The Monsters: the mission's giant drill, fed, broken down, welded back and bursting (built 2026-12-16, seen in ror, unplayed)
+
+`Client/Utils/megaDrillShow` on section 90's rig as a giant (Models.md 112) and a `drillFx` kit of its own; filmed by
+`Assets/effects/megadrill/preview.sh land|feed|down|join|burst|leave`. The first pass was handed over as done; the user asked "it doesn't need
+more vfx / sounds?", and held to this file it did:
+
+- **A burst at the middle of a big thing is inside it.** The breakdown threw the Gem Drill's wreck at the housing's middle: on a
+  hull 18 studs wide nothing came out, and the worst moment of the mission was a colour change. A blow on a giant is thrown from its
+  OUTSIDE, at several places one after another (three, 0.16 s apart), each left burning; its repair puts them out one by one.
+- **A thing as wide as a house blasts at its corners**: the landing's one blast was lost under it. Four more round its skid, 0.05 s apart.
+- **A plain Neon box is not an eruption**: the burst was `siegeFx.Pillar` ten studs wide. It is a thin core now in a geyser of fuel (bright and deep
+  blocks on one flight, falling back as rain) with five blasts round the hole (`kit.Blast`: the house fire's ball and section 51's glow).
+- **One emitter, several places in one frame** (CLAUDE.md): `drillFx` moved one copy, so of the landing's five places, the two stacks
+  and the four hoppers the game would have drawn one, while ror drew all. `kitAt` gives each place of a frame a copy of its own, up to
+  nine; the Gem Drill's power-on gains its second stack by it.
+- Dust is never `siegeFx.Wave`: its squares are Neon, and grey Neon is a white ring.
+- **A shake that lasts is one every 0.1 s, never one a frame**: the camera adds them up, so the wind-up shook with 7 at once at 60 fps and
+  28 at 240. A film does not show it (its stand-in keeps the biggest).
+- **A kit's bursts are built as each is first thrown** (`drillFx`'s `build`): five copies of the whole kit in a landing's frame were 140
+  emitters, many of them another drill's. What is out on a thing that judders (a fire, its smoke) is not moved with it.
+- **A player who joins is filmed too** (`preview.sh join`): where the hull burned was picked as it broke, so one who came in on it
+  heard the fires and saw none.
+- **It leaves by `skyExit`**, as the pods, the Gem Drill and the Crusher do: its fires go out, it shrinks to a speck over 0.45 s and
+  twinkles, its smoke left behind. Each one's film is `preview.sh leave`, which must aim `Workspace.CurrentCamera` too: what is off that
+  camera's screen is gone at once.
+- **What counts pieces on a map counts the ones that found room**: a wall left the ring eight posts of twelve, and its repair, counted in
+  twelfths, had them all green two thirds of the way. Films on the Baseplate have all twelve.
+
+## 105. Kill All The Monsters: the studded voxel in place of the flat pixel, and the Minotaur in painted shapes (picked over six rounds of films, in the game 2026-12-17)
+
+The user, on the film of a real run: "upload the entire new vfx of the minotaur and you can replace all the pixel vfx with the 2d
+voxels". The rounds and their words: `Assets/effects/shaped/minotaur/README.md`.
+
+### The voxel
+
+- **Every loose `block` particle is a turning cube with a stud on each face**: a 64 frame sheet of one real cube, lit from one side in
+  every frame. One rule says which, in two files that must stay the same: `GlobalClient/Utils/voxels.luau` (emitters built in code)
+  and `Assets/effects/pistol/voxel.py` (the generator every kit draws through). Checked against each other over all 2,818 emitters
+  of the place: the same but for rounding.
+- **What stays a flat square**: what lies on the floor, a streak, a beam, a flash's heart (it stands still and is gone in a quarter of
+  a second), a black one (the T-Rex's pupil), a thing that leaves by `skyExit`'s twinkle.
+- **Four cubes, by the LightEmission the square was given**: a light, a tiny light (nearly all glow), fire, paint. One for all put
+  the lights out (the Cauldron's circle). A ghost's wisp keeps its clearness; a solid one shrinks away at its end.
+- **An emitter built in code**: `voxels.Dress(emitter)` on the line after its `Texture = BLOCK`. It dresses at the end of the
+  frame's code, when the size and the light that decide are written. One CLONED in the frame its kit was built is dressed itself. A
+  Size written later is multiplied by `voxels.Grown(emitter)`.
+- **The engine plays a flipbook at 30 frames a second at most** (the docs say so; ror does not stop there). The films ran it at 34 to
+  70, so the game would have turned the cubes at under half the pace that was liked: the sheet takes 18 degrees a frame now and
+  runs at 18 to 30. `FlipbookBlendFrames` is off, or two turns are drawn through each other.
+- **Section 30's "a pixel is never turned" is about the flat square.** A voxel's `Rotation` stays 0: turned on the screen, each
+  would be lit from a side of its own. It turns in its sheet.
+- Kits already in a place: `python3 tools/studio_mcp.py run game|lobby|afk Assets/effects/pistol/voxelize_place.luau --save` (run
+  again, it finds nothing). The places' kits of before: `Assets/effects/shaped/before_voxels/`.
+- **A preview that swaps ids for local pictures** does it in a `task.defer`, after `voxels.Dress`, or it films flat squares.
+
+### What the rounds taught (the user's words in the README)
+
+- **Simple wins**: spikes with veins, cracks and lit edges were "too messy", "overworked"; ten close tones and a few soft dabs stayed.
+- **A rework never throws less than what it replaces** ("the particles in general before seemed to be more"), and a new solid
+  piece never stands in front of the smoke that was there ("almost non-existant"): the smoke is moved out past it.
+- **What was liked is not redrawn in passing**: craters, slabs and bricks came back exactly as they were.
+- **A floor mark is IN the floor**: dark char, embers only in the cut. Filled bright with an outline, it was a sticker.
+- **A spike is widest above its foot**: a fifth of it goes under, or it looks set down on the floor (and on a wall).
+- **A thing swapped for its hot twin snaps**: the twin is jointed over it and faded in.
+- **Judge it from the player's own camera in a recorded run** (`ingame/README.md`): side films hid spikes in the lens, then smoke behind
+  slabs. And then play it: only a playtest showed the horns lost as the body grew.
+
+### The Minotaur
+
+- `paintedShapes` (spikes, shards, arcs, the axe and its pieces): little painted models on `motorParts` joints, grown by their
+  `SpecialMesh.Scale`. The kit is `Assets/effects/shaped/minotaur/make_kit.py --game`, its ids `assets.json` (`upload.py`).
+- **A mesh that grows from its foot is uploaded as an EditableMesh** (`AssetService:CreateAssetAsync` from Studio, no FBX: an FBX is
+  moved to its middle: Models.md 3). Read back, all 29 had every corner where the file has it.
+- **New shapes come between the game's broken floor, never in its place**, and a thing that breaks on a blow breaks ON it (0.1 s).
+- **The red hot horns are jointed to the worn ones** (`wornLooks`), so another hat grows none. A body that changes size has its
+  pieces put on it again every few frames: looked for once, the hot pair was lost for the whole frenzy (a playtest showed it, no
+  film could). They are looked for again on the frame they are lost.
+- **Who lays many pieces asks `minotaurFx.IsNear` once, before it looks for the floor under each**: a Minotaur across the map cost
+  some forty raycasts a blow for spikes nobody saw. Below High, `SpikeShare` of the spikes stand, never under half.
+- The outline of a line warning has its corners mended (`floorWarning.IMAGES.Line`): every enemy's line shows it too.
+- **Cost** (the recorded run, High, no monsters; the table is in the README): 19% more particles, 21% more drawn area, the modules'
+  Luau 64 -> 87 us a frame, the worst frame the same. Other kits throw what they threw: a light's voxel is drawn 1.8 to 2.3 times
+  the area, rock's about half. **Not measured on the phone.**

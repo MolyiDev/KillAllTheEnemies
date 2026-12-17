@@ -215,12 +215,12 @@ local function registerWeapon()
 	})
 end
 
--- `classes give <class|all>` owns classes with every ability at the top level; `classes pick <class>` owns one and
--- plays as it (the classes screen cannot pick one yet); `classes clear` takes them back to a new player's.
+-- `classes give <class|all>` owns classes with every ability at the top level; `classes clear` takes them back to a
+-- new player's. Playing one is the shared `playas` (SaveCommandsService).
 local function registerClasses()
 	Conch.register("classes", {
 		permissions = { PERMISSION_DEV },
-		description = "Give yourself classes with every ability at the top level, play as one, or clear them back to a new player's.",
+		description = "Give classes with every ability at the top level, or clear yours back to a new player's.",
 		arguments = function()
 			return args.overload({
 				{
@@ -232,10 +232,6 @@ local function registerClasses()
 					},
 				},
 				{
-					description = "Play as a class (given first)",
-					arguments = { args.literal("pick"), CommandTypes.className("class", "The class.") },
-				},
-				{
 					description = "Clear your classes",
 					arguments = { args.literal("clear") },
 				},
@@ -244,23 +240,6 @@ local function registerClasses()
 		callback = function(verb: string, target: string?, who: string?)
 			if verb == "clear" then
 				if commit(clearClasses, syncClasses) then commandContext.Log("normal", "Classes cleared.") end
-				return
-			end
-			if verb == "pick" then
-				local picked: number? = nil
-				for name, classId in EClassesIds :: { [string]: number } do
-					if string.lower(name) == target then picked = classId end
-				end
-				if not picked or not DataCore.Classes.ById[picked] then
-					commandContext.Log("error", `No class {target}.`)
-					return
-				end
-				local classId: number = picked
-				local isDone = commit(function(profile)
-					savedThings.GiveClasses(profile, savedThings.ClassesNamed(target :: string))
-					profile.SelectedClass = classId
-				end, syncClasses)
-				if isDone then commandContext.Log("normal", `Playing as {target}.`) end
 				return
 			end
 
@@ -363,40 +342,32 @@ local function unlockMaps(profile: TProfile.TProfile, last: number)
 end
 
 -- Shuts every map from `first` on (the path is linear, so the ones after it go too): the bosses that open them
--- unbeaten and their unlocks unplayed. The level stays: it is the whole profile's.
+-- unbeaten. The level stays: it is the whole profile's.
 local function lockMaps(profile: TProfile.TProfile, first: number)
 	local kills = profile.BossKills or {}
-	local shown = profile.MapsShown or {}
 	for index = first, #MapsCore.LIST do
 		local map = MapsCore.LIST[index]
-		shown[map.Name] = nil
 		local previous = MapsCore.PreviousOf(map)
 		if previous then kills[previous.Name] = nil end
 	end
 	profile.BossKills = if next(kills) then kills else nil
-	profile.MapsShown = if next(shown) then shown else nil
 end
 
--- `maps unlock <map|all>` meets the requirements up to that map, so each unlock plays on the party screen; `maps lock
--- <map|all>` shuts it and every map after it; `maps replay` plays every open map's unlock again; `maps bosskills <map>
--- <amount>` sets how many times that map's boss has been beaten.
+-- `maps unlock <map|all>` meets the requirements up to that map; `maps lock <map|all>` shuts it and every map after it;
+-- `maps bosskills <map> <amount>` sets how many times that map's boss has been beaten.
 local function registerMaps()
 	Conch.register("maps", {
 		permissions = { PERMISSION_DEV },
-		description = "Test the maps: unlock or lock them, replay their unlocks, or set boss kills.",
+		description = "Test the maps: unlock or lock them, or set boss kills.",
 		arguments = function()
 			return args.overload({
 				{
-					description = "Unlock a map and every one before it, or all: each unlock plays on the party screen",
+					description = "Unlock a map and every one before it, or all",
 					arguments = { args.literal("unlock"), CommandTypes.mapOrAll("map", "The map, or all.") },
 				},
 				{
 					description = "Lock a map and every one after it, or all, as if their bosses were never beaten",
 					arguments = { args.literal("lock"), CommandTypes.mapOrAll("map", "The map, or all.") },
-				},
-				{
-					description = "Show every open map as just unlocked, so each unlock plays again",
-					arguments = { args.literal("replay") },
 				},
 				{
 					description = "Set how many times a map's boss has been beaten",
@@ -410,19 +381,19 @@ local function registerMaps()
 		end,
 		callback = function(action: string, target: string?, amount: number?)
 			local index = mapIndexOf(target or ALL)
-			if action ~= "replay" and not index then
+			if not index then
 				commandContext.Log("error", `Unknown map: {target}`)
 				return
 			end
 
-			local map = MapsCore.LIST[index or 1]
+			local map = MapsCore.LIST[index]
 			if action == "unlock" then
 				if
 					commit(function(profile)
 						unlockMaps(profile, index :: number)
 					end, LobbyService.SendMapRecords)
 				then
-					commandContext.Log("normal", `Unlocked up to {map.DisplayName}: create a party to see each unlock.`)
+					commandContext.Log("normal", `Unlocked up to {map.DisplayName}.`)
 				end
 			elseif action == "lock" then
 				-- The first map is open from the start; "all" locks everything after it.
@@ -435,12 +406,6 @@ local function registerMaps()
 					lockMaps(profile, first)
 				end, LobbyService.SendMapRecords) then
 					commandContext.Log("normal", `Locked {MapsCore.LIST[first].DisplayName} and every map after it.`)
-				end
-			elseif action == "replay" then
-				if commit(function(profile)
-					profile.MapsShown = nil
-				end, LobbyService.SendMapRecords) then
-					commandContext.Log("normal", "Every open map's unlock plays again: create a party.")
 				end
 			elseif action == "bosskills" then
 				local kills = math.clamp(math.floor(amount or 0), 0, 65535)
@@ -562,10 +527,15 @@ local function registerTitles()
 				return
 			end
 			if action == "new" then
-				if commit(function(profile)
-					if profile.Titles then profile.Titles.Seen = nil end
-				end) then
-					commandContext.Log("normal", "Every owned title is NEW again.")
+				if
+					commit(function(profile)
+						if not profile.Titles then return end
+						profile.Titles.Seen = nil
+						-- Empty, not nil: nil is a first load, which would mark them all seen again.
+						profile.Titles.Toasted = {}
+					end)
+				then
+					commandContext.Log("normal", "Every owned title is NEW again, its toast due.")
 				end
 				return
 			end
@@ -578,8 +548,7 @@ local function registerTitles()
 			end
 			local owners, count = commandSaves.Write(who, function(profile)
 				local given = 0
-				local titles: { Worn: string?, Seen: { [string]: boolean }?, Granted: { [string]: boolean }? } = profile.Titles
-					or {}
+				local titles: TProfile.TTitles = profile.Titles or {}
 				local granted = titles.Granted or {}
 				for _, each in TitlesCore.TITLES do
 					if (isAll or each == entry) and not granted[each.Name] then
@@ -588,6 +557,8 @@ local function registerTitles()
 					end
 				end
 				titles.Granted = granted
+				-- Not a first load any more, or one given to a player away would be marked seen untold.
+				titles.Toasted = titles.Toasted or {}
 				profile.Titles = titles
 				return given
 			end)

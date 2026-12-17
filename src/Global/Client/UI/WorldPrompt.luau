@@ -20,6 +20,7 @@ local Pad = require(script.Parent.Pad)
 local TextSizeBoost = require(script.Parent.TextSizeBoost)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local create = vide.create
 local derive = vide.derive
@@ -943,13 +944,15 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 			-- Placed in viewport px (WorldToViewportPoint), so the gui covers the whole viewport.
 			ScreenInsets = Enum.ScreenInsets.None,
+			-- Off while its thing is off the screen: an enabled ScreenGui is walked for every touch and laid out on a
+			-- write, whatever it shows.
+			Enabled = isOnScreen,
 			create("Frame")({
 				Name = "Root",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = at,
 				Size = UDim2.fromOffset(1, 1),
 				BackgroundTransparency = 1,
-				Visible = isOnScreen,
 				create("UIScale")({ Scale = scale }),
 				plate,
 			}),
@@ -963,7 +966,7 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 	local ticks = 0
 	renderSteps += 1
 	local stepName = `WorldPrompt{renderSteps}`
-	RunService:BindToRenderStep(stepName, Enum.RenderPriority.Camera.Value + 2, function()
+	local function step()
 		local camera = Workspace.CurrentCamera
 		local middle = middleOf()
 		if not middle then
@@ -999,7 +1002,8 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 		if tick <= ticks then return end
 		ticks = tick
 		if tick < Timing.TICKS then SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Timing.TICK_PITCH * tick) end
-	end)
+	end
+	RunService:BindToRenderStep(stepName, Enum.RenderPriority.Camera.Value + 2, frameLabel("WorldPrompt", step))
 
 	local holdBegan = prompt.PromptButtonHoldBegan:Connect(function()
 		if prompt.HoldDuration <= 0 then return end

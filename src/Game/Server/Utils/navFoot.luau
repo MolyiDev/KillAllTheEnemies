@@ -50,6 +50,23 @@ function Foot.Nodes(at: vector, radius: number): { number }
 	return nodes
 end
 
+-- Whether nothing walls the floor a circle of `radius` at `at` covers (off a nav grid: nothing does).
+function Foot.IsOpen(at: vector, radius: number): boolean
+	local nav = ArenaCore.Nav
+	if not nav then return true end
+	local cellSize = nav.CellSize
+	local cells = math.ceil(radius / cellSize)
+	local midX = math.round((at.x - nav.OriginX) / cellSize)
+	local midZ = math.round((at.z - nav.OriginZ) / cellSize)
+	for cz = midZ - cells, midZ + cells do
+		for cx = midX - cells, midX + cells do
+			local node = ArenaCore.StepTarget(nav, cx, cz, at.y)
+			if node ~= ArenaCore.NO_NODE and buffer.readu8(NavService.Blocked, node) ~= 0 then return false end
+		end
+	end
+	return true
+end
+
 local function collectBody(enemyEntity: any)
 	reusableBodies[#reusableBodies + 1] = enemyEntity
 end

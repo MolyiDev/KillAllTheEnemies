@@ -6,6 +6,8 @@
 -- piece's `Pivot` attachment (a limb's at its root, a half string's at its rest tip, their X the bow's up), so a scaled
 -- copy is posed by its own. A picture only, written on this client for every crossbow it sees fire (gunAction calls
 -- Kick and Step); the first-person copy places its own pieces from `Shift`.
+local jointWrites = require(script.Parent.jointWrites)
+
 local crossbowAction = {}
 
 -- The generator's geometry, in its units (its x runs back from the muzzle, its z to the shooter's left): only the
@@ -285,22 +287,23 @@ local function place(rig: TRig)
 		local tipNow = limbShift * tip
 		local stringShift = CFrame.new(tipNow) * CFrame.fromAxisAngle(up, halfTurn) * CFrame.new(-tip)
 		local limb, half = rig.Limbs[side], rig.Strings[side]
-		limb.Weld.C0 = limbShift * limb.Rest
-		half.Weld.C0 = stringShift * half.Rest
+		-- Each piece is still for part of the cycle: written only when it moved.
+		jointWrites.C0(limb.Weld, limbShift * limb.Rest)
+		jointWrites.C0(half.Weld, stringShift * half.Rest)
 		shifts[limb.Body.Name] = limbShift
 		shifts[half.Body.Name] = stringShift
 	end
 
 	local nockShift = CFrame.new(rig.Stroke * ((NOCK_X - nock) / STROKE))
-	rig.Nock.Weld.C0 = nockShift * rig.Nock.Rest
+	jointWrites.C0(rig.Nock.Weld, nockShift * rig.Nock.Rest)
 	shifts.Nock = nockShift
 	local quarrelShift = CFrame.new((rig.Line * rig.Ahead - up * rig.Drop) * rig.Unit)
 		* turnAbout(rig.Tail, rig.Side, rig.Pitch)
 		* turnAbout(rig.Middle, rig.Line, rig.Roll)
-	rig.Quarrel.Weld.C0 = quarrelShift * rig.Quarrel.Rest
+	jointWrites.C0(rig.Quarrel.Weld, quarrelShift * rig.Quarrel.Rest)
 	shifts.Quarrel = quarrelShift
 	local leverShift = turnAbout(rig.LeverAt, rig.LeverAxis, rig.Lift)
-	rig.Lever.Weld.C0 = leverShift * rig.Lever.Rest
+	jointWrites.C0(rig.Lever.Weld, leverShift * rig.Lever.Rest)
 	shifts.Lever = leverShift
 end
 
@@ -309,7 +312,7 @@ local function settle(rig: TRig)
 	rig.Flex, rig.Lift = 0, 0
 	rig.Drop, rig.Ahead, rig.Pitch, rig.Roll = 0, 0, 0, 0
 	for _, piece in { rig.Limbs[1], rig.Limbs[2], rig.Strings[1], rig.Strings[2], rig.Nock, rig.Quarrel, rig.Lever } do
-		piece.Weld.C0 = piece.Rest
+		jointWrites.C0(piece.Weld, piece.Rest)
 	end
 	table.clear(rig.Shifts)
 end

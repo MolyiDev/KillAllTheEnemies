@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -76,6 +77,10 @@ local function windowHeight(): number
 end
 
 local Screen = {}
+
+-- How one open of the screen comes in: when it opened, where its scroll starts, and when each header and card in the
+-- window then starts its deal (seconds after it opened).
+type TEntrance = { At: number, StartY: number, Enters: { [any]: number } }
 
 -- The section tabs, every screen's tab bar (TabBar) centred over the panel: a press glides the scroll to its section.
 local function tabs(state: Types.TShopState, actions: Types.TShopActions, elapsed: () -> number): { Instance }
@@ -249,85 +254,97 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 	local function most(): number
 		return math.max(height - windowHeight(), 0)
 	end
-	-- Where the scroll opens: the section the screen was opened on.
-	local startY = vide.untrack(function(): number
-		local top = tops[state.Section()] or 0
-		return math.clamp(top - Layout.SCROLL_MARGIN, 0, most())
-	end)
-	local openHeight = vide.untrack(windowHeight)
-	local canvasY = source(startY)
+	-- How this open comes in (the content is kept from one to the next, Kept): where the scroll opens, on the section the
+	-- screen was opened on, and when each piece in the window then starts its deal. Only those deal, from the window's top
+	-- left corner down; the rest are in already, and nothing deals where it is not seen. A piece's row is how many rows
+	-- of seen cards stand above it, its column how many cards of its row stand left of it.
+	local function entranceNow(): TEntrance
+		local startY = math.clamp((tops[state.Section()] or 0) - Layout.SCROLL_MARGIN, 0, most())
+		local openHeight = windowHeight()
+		local function isInView(top: number, tall: number): boolean
+			return top + tall > startY and top < startY + openHeight
+		end
+		local cap = Timing.CARDS_MAX - Shared.DEAL_DELAY
+		local function waveOf(top: number, x: number): number
+			local rowsAbove, row, column = {}, 1, 1
+			for _, other in placed do
+				if not isInView(other.Top, other.Size.Y) then continue end
+				if other.Top < top and not rowsAbove[other.Top] then
+					rowsAbove[other.Top] = true
+					row += 1
+				end
+				if other.Top == top and other.X < x then
+					column += 1
+				end
+			end
+			return ScreenMotion.Deal(0, row, column, nil, cap)
+		end
+
+		local enters = {}
+		for _, entry in placed do
+			if isInView(entry.Top, entry.Size.Y) then enters[entry] = waveOf(entry.Top, entry.X) end
+		end
+		-- A header comes in as every title does, on the row of the cards under it.
+		for _, header in headers do
+			if isInView(header.Top, Layout.HEADER) then enters[header] = waveOf(header.Top, 0) end
+		end
+		return { At = state.ToggledAt(), StartY = startY, Enters = enters }
+	end
+	local entrance = source(vide.untrack(entranceNow))
+	local canvasY = source(vide.untrack(entrance).StartY)
 
 	local pieces = {}
-	-- Only the cards in the window as it opens deal in, from its top left corner down; the rest are in already, and
-	-- nothing deals where it is not seen. A card's row is how many rows of seen cards stand above it, its column how
-	-- many cards of its row stand left of it.
-	local function isInView(entry): boolean
-		return entry.Top + entry.Size.Y > startY and entry.Top < startY + openHeight
-	end
-	local function waveOf(entry): (number, number)
-		local rowsAbove, column = {}, 1
-		for _, other in placed do
-			if not isInView(other) then continue end
-			if other.Top < entry.Top then rowsAbove[other.Top] = true end
-			if other.Top == entry.Top and other.X < entry.X then
-				column += 1
-			end
-		end
-		local row = 1
-		for _ in rowsAbove do
-			row += 1
-		end
-		return row, column
-	end
-	local cap = Timing.CARDS_MAX - Shared.DEAL_DELAY
-
-	-- A header in the window as it opens comes in as every title does, on its row of the wave: the row of the cards
-	-- under it. The rest are in already.
 	for _, header in headers do
-		local entry = { Top = header.Top, X = 0, Size = Vector2.new(Layout.WIDTH, Layout.HEADER) }
-		local at = nil
-		if isInView(entry) then
-			local row = waveOf(entry)
-			at = ScreenMotion.Deal(0, row, 1, nil, cap)
-		end
 		table.insert(
 			pieces,
-			Parts.Header(state, elapsed, at, header.Section, Layout.WIDTH, header.Info, {
-				Position = UDim2.fromOffset(Layout.GLOW_ROOM + Layout.LEFT, header.Top),
-				ZIndex = 3,
-			})
+			Parts.Header(
+				state,
+				elapsed,
+				function(): number?
+					return entrance().Enters[header]
+				end,
+				header.Section,
+				Layout.WIDTH,
+				header.Info,
+				{
+					Position = UDim2.fromOffset(Layout.GLOW_ROOM + Layout.LEFT, header.Top),
+					ZIndex = 3,
+				}
+			)
 		)
 	end
 
 	for _, entry in placed do
 		local top, bottom = entry.Top, entry.Top + entry.Size.Y
-		local isSeen = isInView(entry)
-		local deal = function(): number
-			return 1
-		end
+		local deal = derive(function(): number
+			local delay = entrance().Enters[entry]
+			if not delay then return 1 end
+			return Cards.Dealt(state, elapsed, delay)
+		end)
 		-- When it is first seen this visit: as its deal starts, or once it is well into the window.
 		local seenAt = source(math.huge)
-		if isSeen then
-			local row, column = waveOf(entry)
-			local delay = ScreenMotion.Deal(0, row, column, nil, cap)
-			deal = Cards.Dealt(state, elapsed, delay)
-			seenAt(vide.untrack(state.ToggledAt) + delay)
-		else
-			-- A plain flag, not `seenAt()`: an effect writing a source it reads is run again inside itself, and fails.
-			local isMarked = false
-			vide.effect(function()
-				local y = canvasY()
-				if isMarked or not state.IsOpen() then return end
-				local into = math.min(Layout.SEEN_INTO, entry.Size.Y / 2)
-				if bottom > y + into and top < y + windowHeight() - into then
-					isMarked = true
-					vide.untrack(function()
-						seenAt(UiClock.Now())
-						actions.Stir(Timing.SEEN_STIR)
-					end)
-				end
+		vide.effect(function()
+			local coming = entrance()
+			local delay = coming.Enters[entry]
+			vide.untrack(function()
+				seenAt(if delay then coming.At + delay else math.huge)
 			end)
-		end
+		end)
+		-- The entrance it was last marked seen in.
+		local markedIn: TEntrance? = nil
+		vide.effect(function()
+			local coming = entrance()
+			local y = canvasY()
+			if coming.Enters[entry] or markedIn == coming or not state.IsOpen() then return end
+			local into = math.min(Layout.SEEN_INTO, entry.Size.Y / 2)
+			if bottom > y + into and top < y + windowHeight() - into then
+				markedIn = coming
+				vide.untrack(function()
+					seenAt(UiClock.Now())
+					actions.Stir(Timing.SEEN_STIR)
+				end)
+			end
+		end)
 		local spec = {
 			Position = Vector2.new(Layout.GLOW_ROOM + Layout.LEFT + entry.X, top),
 			Deal = deal,
@@ -342,7 +359,15 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		for key, value in entry.Extra or {} do
 			spec[key] = value
 		end
-		table.insert(pieces, entry.Build(spec))
+		table.insert(
+			pieces,
+			Kept.Soon(function(): Frame
+				return entry.Build(spec)
+			end, function(): boolean
+				local y = canvasY()
+				return bottom > y and top < y + windowHeight()
+			end)
+		)
 	end
 
 	-- The lit tab follows the scroll: the last section whose header is above a third of the window. Not through a tab's
@@ -385,16 +410,29 @@ local function window(state: Types.TShopState, actions: Types.TShopActions, elap
 		end),
 		pieces,
 	}) :: ScrollingFrame
-	-- After the canvas has its size, or the position is clamped to an empty one; set on the frame it is built, so it
-	-- never draws a frame at the top first. Not laid out yet, it is placed by the screen's scale; the controller holds
-	-- it on startY through the open, as the panel's own scale grows (MarkScroll).
-	frame.CanvasPosition = Vector2.new(0, startY * vide.untrack(state.Scale))
 
 	local scrollTops = {}
 	for key, top in tops do
 		scrollTops[key] = math.max(top - Layout.SCROLL_MARGIN, 0)
 	end
-	actions.MarkScroll(frame, scrollTops, startY)
+	-- Each open from its own place: after the canvas has its size, or the position is clamped to an empty one, and in the
+	-- pass that opens the screen, so it never draws a frame where it was left. The controller holds it there through the
+	-- open, as the panel's own scale grows (MarkScroll).
+	local lastOpen = -math.huge
+	vide.effect(function()
+		if not state.IsOpen() then return end
+		local at = state.ToggledAt()
+		if at == lastOpen then return end
+		lastOpen = at
+		vide.untrack(function()
+			local coming = entranceNow()
+			entrance(coming)
+			canvasY(coming.StartY)
+			frame.CanvasPosition = Vector2.new(0, coming.StartY * state.Scale())
+			actions.MarkScroll(frame, scrollTops, coming.StartY)
+		end)
+	end)
+
 	return {
 		frame,
 		Scrollbar.Build(frame, {

@@ -38,10 +38,10 @@ event Extraction {
 }
 
 -- To each player extracting, as the scene starts: what the run pays them. (the run's Gems, the bonus extracting adds,
--- its share of the run's Gems)
+-- its share of the run's Gems, the Gems the run's mission pays, 0 with none done)
 event Extracted {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u32, u32, f32)
+	data: (u32, u32, f32, u16)
 }

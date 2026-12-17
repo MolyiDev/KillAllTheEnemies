@@ -15,12 +15,14 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local OddsPanel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OddsPanel)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -102,8 +104,16 @@ local OWNED_FADE = 0.55
 local RIM_TRANSPARENCY = 0.05
 -- The tabs leave over the top while a sale's show plays, as the header fades.
 local HUSH_LIFT = 260
+-- How long after a sale its show has the cards and the tabs stood aside.
+local HUSH_SECONDS = ShowTiming.SOLD + 0.4
 -- The header's rise to just under the top bar.
 local lift = panelTop.Lift(Layout.HEADER_Y - 40)
+
+-- Whether a sale's show has the cards and the tabs stood aside at `now` (UiClock): nothing on the screen is pressed.
+function Screen.IsHushed(state: Types.TState, now: number): boolean
+	local since = now - state.SoldAt()
+	return since >= 0 and since <= HUSH_SECONDS
+end
 
 local function Label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
@@ -117,17 +127,11 @@ local function Label(props: { [any]: any }): TextLabel
 	})
 end
 
--- A count of shards in the room a card's row has: whole to 999, then 1.2K.
-local function short(amount: number): string
-	if amount < 1000 then return tostring(amount) end
-	return string.format("%.1fK", math.floor(amount / 100) / 10)
-end
-
 -- 0 to 1: how far a sale's show has the cards stood aside (in over 0.25 s, back once the weapon has been held up).
 local function hushOf(state: Types.TState): () -> number
 	return derive(function(): number
 		local since = state.Now() - state.SoldAt()
-		if since < 0 or since > ShowTiming.SOLD + 0.4 then return 0 end
+		if since < 0 or since > HUSH_SECONDS then return 0 end
 		return Motion.Out(Progress(since, 0, 0.25)) * (1 - Motion.Out(Progress(since, ShowTiming.SOLD - 0.15, 0.4)))
 	end)
 end
@@ -194,7 +198,8 @@ local function costRow(
 				return OWNED_FADE * dim()
 			end,
 			Text = function()
-				return `{short(math.round(count()))}<font transparency="0.45">/{short(cost.Amount)}</font>`
+				local now, asked = ShardParts.Count(math.round(count())), ShardParts.Count(cost.Amount)
+				return `{now}<font transparency="0.45">/{asked}</font>`
 			end,
 		}),
 	})
@@ -257,11 +262,7 @@ local function card(
 		return state.Levels()[gun.Id] ~= nil
 	end)
 	local canPay = derive(function(): boolean
-		local energy = state.Energy()
-		for _, cost in costs do
-			if (energy[cost.Shard.Id] or 0) < cost.Amount then return false end
-		end
-		return true
+		return ShardsCore.Covers(state.Energy(), costs)
 	end)
 	local isPicked = function(): boolean
 		return state.Picked() == index

@@ -1,13 +1,11 @@
 -- What the Minotaur's three abilities and its passive draw with (bullRushFx, ghostAxeFx, frenzyFx over this): their
 -- kit's bursts, glowing squares laid on the floor, a blow on the floor (a burst, a square shockwave, the floor broken
 -- up and its bricks thrown, a light), what rides a body (a box of emitters, a horn's ribbon), and the colour its
--- warnings on the floor take (floorWarning). Everything is the
--- house look (VFX.md 30): solid Beam rings, outlines and lines on the floor were sent back as not the game's style. The look is on templates at
--- ReplicatedStorage.Effects.MinotaurFx, a place instance, not Rojo, made by Assets/effects/minotaur (its README.md);
--- a template the place lacks is skipped, so this ships before they are pasted.
--- A row's Beams and Attachments are written only when they change, and a sized burst comes from a small set of sizes
--- (kitLayers keeps a copy of a template for every size it is asked for).
--- No --!native: this is engine calls end to end.
+-- warnings on the floor take (floorWarning). Everything is the house look (VFX.md 30): solid Beam rings, outlines and
+-- lines on the floor were sent back as not the game's style. The look is on templates at
+-- ReplicatedStorage.Effects.MinotaurFx, a place instance, not Rojo, made by Assets/effects/shaped/minotaur (its
+-- README.md); a template the place lacks is skipped. A row's Beams and Attachments are written only when they change, and a sized burst comes from a small set of sizes (kitLayers keeps a copy of a template for
+-- every size it is asked for). No --!native: this is engine calls end to end.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local brokenFloor = require(script.Parent.brokenFloor)
@@ -15,7 +13,9 @@ local burstLayers = require(script.Parent.burstLayers)
 local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
 local kitLayers = require(script.Parent.kitLayers)
+local paintedShapes = require(script.Parent.paintedShapes)
 local thrownPieces = require(script.Parent.thrownPieces)
+local wornLooks = require(script.Parent.wornLooks)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
 local minotaurFx = {}
@@ -47,8 +47,8 @@ local Tune = table.freeze({
 				Core = NumberRange.new(1, 1),
 				Slit = NumberRange.new(4, 5),
 				DarkSlit = NumberRange.new(1, 2),
-				Rays = NumberRange.new(12, 15),
-				DarkRays = NumberRange.new(4, 5),
+				Rays = NumberRange.new(5, 6),
+				DarkRays = NumberRange.new(2, 3),
 			},
 		},
 		{
@@ -72,9 +72,9 @@ local Tune = table.freeze({
 		{
 			At = 0.1,
 			Layers = {
-				Glints = NumberRange.new(12, 16),
 				Puffs = NumberRange.new(8, 11),
 				Scorch = NumberRange.new(1, 1),
+				Glints = NumberRange.new(12, 16),
 			},
 		},
 	},
@@ -87,9 +87,7 @@ local Tune = table.freeze({
 	RING_OUT = 0.11,
 	RING = {
 		Under = NumberRange.new(1, 1),
-		Wash = NumberRange.new(1, 1),
 		Shock = NumberRange.new(1, 1),
-		Echo = NumberRange.new(1, 1),
 	},
 	-- The ring leaves RING_AT after the flash, the floor breaks and its bricks leave at FLOOR_AT, DUST_PUFFS puffs of
 	-- dust are thrown flat along the floor at DUST_AT, and the ring ends as pixels on its edge at CRUMBS_AT.
@@ -136,6 +134,49 @@ local Tune = table.freeze({
 	CRACK_PIECES = 3,
 	CRACK_BEND = 0.35,
 	CRACK_WIDTH = 0.6,
+	-- Its painted shapes (paintedShapes), at most SHAPES out at once. A spike is narrow at its foot and widest a quarter
+	-- of the way up: SPIKE_BURY of it is in what it comes out of, or its thin foot shows and it looks set down there;
+	-- drawn SPIKE_GROW as big, so about as much of it shows. Below High only the tier's share of them stands, never
+	-- under SPIKES_LEAST.
+	SHAPES = 260,
+	SPIKE_BURY = 0.2,
+	SPIKE_GROW = 1.14,
+	SPIKES_LEAST = 0.5,
+	-- A blow's: an inner ring, tall and nearly upright, at INNER_AT of the crater (or `Clear` of a body that stands in
+	-- it), one every INNER_EVERY studs, INNER_TALL of the crater tall (within INNER_MOST), leaning INNER_LEAN; and
+	-- `Cracks` rows of them running on out past the crater's rock to the blow's reach, each lower than the last
+	-- (ROW_TALL to ROW_LAST of the inner ones), leaning ROW_LEAN out, laid as the shock passes at RIPPLE studs a second.
+	INNER_AT = 0.42,
+	INNER_EVERY = 3.1,
+	INNER_TALL = 1.02,
+	INNER_MOST = NumberRange.new(3, 12),
+	INNER_LEAN = 14,
+	INNER_HOLD = 0.5,
+	ROW_EVERY = 2.5,
+	ROW_TALL = 0.56,
+	ROW_LAST = 0.26,
+	ROW_LEAN = 33,
+	ROW_HOLD = 0.2,
+	RIPPLE = 75,
+	-- A slab heaved up off a furrow (Heave): between it and the camera it is heaved by its inner edge instead, NEAR_LEAN,
+	-- so its studs are seen too.
+	NEAR_LEAN = 24,
+	SLAB_RISE = 0.2,
+	SLAB_SINK = 0.9,
+	-- The horns' heat (HeatHorns): how long it takes to come and to go, and how long the horns are looked for on a body
+	-- that has none on.
+	HEAT_SECONDS = 0.4,
+	HORNS_SOUGHT = 1,
+	COOL_SECONDS = 0.7,
+	-- A mark burnt into the floor (Mark): its embers white-hot as it is laid, their own colours after MARK_HOT, cooling
+	-- to MARK_COLD of them and out by MARK_OUT of its life; its char clears over the last MARK_FADE of it. At most MARKS
+	-- lie at once.
+	MARKS = 40,
+	MARK_HOT = 0.12,
+	MARK_COLD = 0.55,
+	MARK_FADE = 0.35,
+	MARK_OUT = 0.72,
+	MARK_STEPS = 14,
 	SMOULDER_IN = 0.85,
 	-- The floor under a point is looked for from this far over it to this far under it.
 	FLOOR_LOOK_UP = 5,
@@ -169,6 +210,9 @@ export type TBlow = {
 	OpenRadius: number?,
 	Smoulder: number?,
 	Cracks: number?,
+	-- A body stands in it: no spike nearer its middle than this. `IsBare`: no shapes at all (its kind lays its own).
+	Clear: number?,
+	IsBare: boolean?,
 }
 
 -- The floor's pieces the class's blows break and throw, in another world (a ViewportFrame's WorldModel) on its flat
@@ -212,6 +256,8 @@ local bricks = thrownPieces.NewPool("MinotaurBricks", Tune.BRICKS)
 bricks.Landed = thrownPieces.BrickLanded
 -- What the floor is (sightCast's params): nil for Workspace.Arena (SetFloorParams).
 local floorParams: RaycastParams? = nil
+local shapes = paintedShapes.NewPool("MinotaurShapes", Tune.SHAPES)
+minotaurFx.Shapes = shapes
 local rubble: { BasePart } = {}
 local debris: { BasePart } = {}
 local spareRows: { [string]: { TRow } } = {}
@@ -224,6 +270,7 @@ local lightHolder: Attachment? = nil
 local lightFrom, lightPeak = 0, 0
 local partsFolder: Folder? = nil
 local steppedAt = -1
+local heatedAt = 0
 local random = Random.new()
 
 local function templates(): Instance?
@@ -235,7 +282,6 @@ local function templates(): Instance?
 	return folder
 end
 
--- The kit's template `name`, or nil while the place lacks it.
 -- What the slabs, the bricks and Floor stand on; nil is Workspace.Arena. The lobby's range names its own hall.
 function minotaurFx.SetFloorParams(params: RaycastParams?)
 	floorParams = params
@@ -243,6 +289,7 @@ function minotaurFx.SetFloorParams(params: RaycastParams?)
 	bricks.FloorParams = params
 end
 
+-- The kit's template `name`, or nil while the place lacks it.
 function minotaurFx.Template(name: string): Instance?
 	local folder = templates()
 	return if folder then folder:FindFirstChild(name) else nil
@@ -391,6 +438,388 @@ end
 -- `run` called `delay` seconds from now (os.clock), from the frame's Step.
 local function later(delay: number, run: () -> ())
 	fxLater.Add(calls, os.clock() + delay, run)
+end
+
+-- ================================================================ Painted shapes
+
+-- The kit's painted shape `name` (a Part under its mesh), or nil while the place lacks them.
+function minotaurFx.Shape(name: string): Instance?
+	local folder = minotaurFx.Template("Shapes")
+	return if folder then folder:FindFirstChild(name) else nil
+end
+
+-- What is along `way` (and as far) from `from`, in the world the floor is looked for in.
+function minotaurFx.Sight(from: Vector3, way: Vector3): RaycastResult?
+	return sightCast(from, way, floorParams)
+end
+
+-- Whether solid pieces at `at` are worth their parts: asked once by whoever is about to lay many, before it looks for
+-- the floor under each.
+function minotaurFx.IsNear(at: Vector3): boolean
+	return (at - Workspace.CurrentCamera.CFrame.Position).Magnitude <= Tune.SLAB_RANGE
+end
+
+-- The share of a move's spikes to stand at this graphics tier.
+function minotaurFx.SpikeShare(): number
+	return math.max(fxBudget.Share(), Tune.SPIKES_LEAST)
+end
+
+-- The spikes as made: how tall each is.
+local SPIKES = table.freeze({
+	{ Name = "Spike1", Tall = 12 },
+	{ Name = "Spike2", Tall = 9 },
+	{ Name = "Spike3", Tall = 6.5 },
+	{ Name = "Spike4", Tall = 4 },
+	{ Name = "Spike5", Tall = 2.4 },
+})
+
+-- A painted spike `tall` studs driven out of whatever is at `at` (a floor, a wall) along the unit `up`, after `delay`,
+-- standing `hold` seconds and drawn back over `sink`.
+function minotaurFx.SpikeAlong(at: Vector3, up: Vector3, tall: number, delay: number, hold: number, sink: number)
+	local best = SPIKES[#SPIKES]
+	for _, candidate in SPIKES do
+		if math.abs(candidate.Tall - tall) < math.abs(best.Tall - tall) then best = candidate end
+	end
+	paintedShapes.Stand(
+		shapes,
+		minotaurFx.Shape(best.Name),
+		paintedShapes.Along(at - up * (Tune.SPIKE_BURY * tall), up, random:NextNumber(0, 6)),
+		Vector3.one * (Tune.SPIKE_GROW * tall / best.Tall),
+		{ Delay = delay, Hold = hold, Sink = sink }
+	)
+end
+
+-- One out of the floor, leaning `lean` degrees off upright toward the flat unit `out`.
+function minotaurFx.Spike(
+	at: Vector3,
+	out: Vector3,
+	lean: number,
+	tall: number,
+	delay: number,
+	hold: number,
+	sink: number
+)
+	local angle = math.rad(lean)
+	minotaurFx.SpikeAlong(at, UP * math.cos(angle) + out * math.sin(angle), tall, delay, hold, sink)
+end
+
+type TMark = {
+	Part: BasePart,
+	Char: Texture,
+	Hot: Texture,
+	Name: string,
+	From: number,
+	Life: number,
+	Drawn: number,
+}
+local marks: { TMark } = {}
+local freeMarks: { [string]: { TMark } } = {}
+local markCount = 0
+
+-- The kit's mark `name` (a clear Part with a picture on its top) laid on the floor at `at`, `across` studs wide and
+-- `along` studs long along the flat unit `way`, gone in `life` seconds: one picture, whatever is on it.
+function minotaurFx.Mark(name: string, at: Vector3, way: Vector3, across: number, along: number, life: number)
+	local folder = minotaurFx.Template("Marks")
+	local template = if folder then folder:FindFirstChild(name) else nil
+	if not template or not template:IsA("BasePart") then return end
+	local free = freeMarks[name]
+	local mark = if free then table.remove(free) else nil
+	if not mark then
+		if markCount >= Tune.MARKS then return end
+		markCount += 1
+		local part = template:Clone()
+		part.Anchored = true
+		mark = {
+			Part = part,
+			Char = part:FindFirstChild("Texture") :: Texture,
+			Hot = part:FindFirstChild("Hot") :: Texture,
+			Name = name,
+			From = 0,
+			Life = 0,
+			Drawn = -1,
+		}
+	end
+	local made = mark :: TMark
+	local part = made.Part
+	part.Size = Vector3.new(across, 0.05, along)
+	for _, texture in { made.Char, made.Hot } do
+		texture.StudsPerTileU, texture.StudsPerTileV = across, along
+	end
+	-- The picture's top is the far end of the way.
+	part.CFrame = CFrame.fromMatrix(at + UP * 0.045, UP:Cross(-way), UP)
+	part.Parent = minotaurFx.Folder()
+	made.From, made.Life, made.Drawn = os.clock(), life, -1
+	marks[#marks + 1] = made
+end
+
+local function stepMarks(now: number)
+	for index = #marks, 1, -1 do
+		local mark = marks[index]
+		local age = now - mark.From
+		local share = age / mark.Life
+		if share >= 1 then
+			mark.Part.Parent = nil
+			local free = freeMarks[mark.Name] or {}
+			freeMarks[mark.Name] = free
+			free[#free + 1] = mark
+			marks[index] = marks[#marks]
+			marks[#marks] = nil
+			continue
+		end
+		-- Written a few times over its life, not every frame.
+		local step = if age < Tune.MARK_HOT then -2 else math.floor(share * Tune.MARK_STEPS)
+		if step == mark.Drawn then continue end
+		mark.Drawn = step
+		local out = math.clamp(share / Tune.MARK_OUT, 0, 1)
+		local glow = if step == -2 then 2.6 else 1.6 * (1 - (1 - Tune.MARK_COLD) * out)
+		mark.Hot.Color3 = Color3.new(glow, glow, glow)
+		mark.Hot.Transparency = out * out
+		mark.Char.Transparency = math.clamp((share - 1 + Tune.MARK_FADE) / Tune.MARK_FADE, 0, 1)
+	end
+end
+
+-- The horns a body wears heating up or cooling: the same horns in their red hot paint (the kit's `HornLeft` and
+-- `HornRight`, grown a hair out along their own skin), jointed to the worn ones and faded in over HEAT_SECONDS (out
+-- over COOL_SECONDS). Swapping the picture on the horns themselves was a snap (the user's, 2026-12-16); this writes
+-- nothing on the worn piece, and its own two parts only while they fade.
+type THorn = { Mount: paintedShapes.TMount, Handle: BasePart, Size: number, Laid: number }
+type THeat = {
+	Horns: { THorn },
+	-- What heats them (a charge, a frenzy): hot while any does.
+	By: { [string]: true },
+	Share: number,
+	IsHot: boolean,
+	Drawn: number,
+	SoughtUntil: number,
+}
+local heats: { [BasePart]: THeat } = {}
+
+-- The horns worn on `head`'s body, each with its hot twin over it; none under another hat, or with them hidden.
+local function hornsOf(head: BasePart): { THorn }
+	local character = head.Parent
+	local folder = if character and character:IsA("Model") then wornLooks.Of(character) else nil
+	local horns = {}
+	for _, name in { "HornLeft", "HornRight" } do
+		local piece = if folder then folder:FindFirstChild(name, true) else nil
+		local handle = if piece then piece:FindFirstChild("Handle") else nil
+		if not handle or not handle:IsA("BasePart") then continue end
+		local mount = paintedShapes.Mount(minotaurFx.Shape(name), handle, minotaurFx.Folder())
+		if mount then table.insert(horns, { Mount = mount, Handle = handle, Size = 0, Laid = 0 }) end
+	end
+	return horns
+end
+
+-- The horns on `head`'s body heated or let cool. `by` is what heats them: a giant's charge that ends leaves them hot
+-- for the frenzy.
+function minotaurFx.HeatHorns(head: BasePart, isHot: boolean, by: string)
+	local heat = heats[head]
+	if not heat then
+		if not isHot then return end
+		heat = {
+			Horns = {},
+			By = {},
+			Share = 0,
+			IsHot = true,
+			Drawn = -1,
+			SoughtUntil = os.clock() + Tune.HORNS_SOUGHT,
+		}
+		heats[head] = heat
+	end
+	heat.By[by] = if isHot then true else nil
+	heat.IsHot = next(heat.By) ~= nil
+end
+
+local function stepHeats(now: number, dt: number)
+	for head, heat in heats do
+		local change = dt / (if heat.IsHot then Tune.HEAT_SECONDS else -Tune.COOL_SECONDS)
+		heat.Share = math.clamp(heat.Share + change, 0, 1)
+		local isOver = not head.Parent or (heat.Share <= 0 and not heat.IsHot)
+		-- A body that changes size (Frenzy) has its pieces put on it again: the twins go with the old horns, and over the
+		-- new ones as soon as they are on.
+		local isLost = false
+		for _, horn in heat.Horns do
+			isLost = isLost or not horn.Handle.Parent
+		end
+		if isOver or isLost then
+			for _, horn in heat.Horns do
+				paintedShapes.Unmount(horn.Mount)
+			end
+			table.clear(heat.Horns)
+			heat.SoughtUntil = now + Tune.HORNS_SOUGHT
+		end
+		if isOver then
+			heats[head] = nil
+			continue
+		end
+
+		if #heat.Horns == 0 and now < heat.SoughtUntil then
+			heat.Horns = hornsOf(head)
+			heat.Drawn = -1
+		end
+
+		local share = heat.Share * heat.Share * (3 - 2 * heat.Share)
+		local isFading = share ~= heat.Drawn
+		heat.Drawn = share
+		for _, horn in heat.Horns do
+			local mount = horn.Mount
+			local size = horn.Handle.Size.Y / mount.Template.Size.Y
+			-- A body that grows (Frenzy's leap) is a step bigger by the time this is drawn: laid at its own size, the cold
+			-- horn came through in patches all the way up.
+			local ahead = if horn.Size > 0 then size + (size - horn.Size) else size
+			horn.Size = size
+			if ahead ~= horn.Laid then
+				horn.Laid = ahead
+				paintedShapes.PlaceOn(mount, CFrame.identity, Vector3.one * ahead)
+			end
+			if isFading then mount.Part.Transparency = 1 - share end
+			paintedShapes.Veil(mount)
+		end
+	end
+end
+
+-- `count` little cubes of fire thrown out of `at`: round it, or within `fanDeg` of `way`.
+function minotaurFx.Cubes(
+	at: Vector3,
+	count: number,
+	speed: NumberRange,
+	lift: NumberRange,
+	size: number,
+	way: Vector3?,
+	fanDeg: number?
+)
+	if not minotaurFx.IsNear(at) then return end
+	local ahead = way or Vector3.zAxis
+	local side = Vector3.new(-ahead.Z, 0, ahead.X)
+	local fan = if way then math.rad(fanDeg or 60) else math.pi
+	for _ = 1, math.ceil(count * fxBudget.Share()) do
+		local turn = random:NextNumber(-fan, fan)
+		local out = ahead * math.cos(turn) + side * math.sin(turn)
+		paintedShapes.Fling(
+			shapes,
+			minotaurFx.Shape("Cube" .. random:NextInteger(1, 3)),
+			at + out * random:NextNumber(0, 1),
+			out * random:NextNumber(speed.Min, speed.Max) + UP * random:NextNumber(lift.Min, lift.Max),
+			size * random:NextNumber(0.7, 1.3),
+			random:NextNumber(0.55, 0.85),
+			random:NextNumber(6, 14)
+		)
+	end
+end
+
+-- The one of the floor's chunks about `wide` studs across: a thick slab, not a tall one.
+function minotaurFx.SlabOf(wide: number): BasePart?
+	local best, bestOff = nil, math.huge
+	for _, chunk in minotaurFx.Chunks() do
+		local size = chunk.Size
+		local off = math.abs(size.X - wide) + math.abs(size.Y - size.X * 0.55) * 0.8 + random:NextNumber(0, 0.35)
+		if off < bestOff then
+			best, bestOff = chunk, off
+		end
+	end
+	return best
+end
+
+-- A slab of the floor (`chunk`, in `color`) heaved up at `at`, its foot still in the ground, off a furrow or a hole
+-- that lies along the flat unit `toward`: its studs tipped `lean` degrees that way, or, between it and the camera,
+-- heaved by its inner edge instead, so its studs are seen whichever side it stands.
+function minotaurFx.Heave(
+	chunk: BasePart,
+	color: Color3,
+	at: Vector3,
+	toward: Vector3,
+	lean: number,
+	delay: number,
+	hold: number
+)
+	local toCamera = (Workspace.CurrentCamera.CFrame.Position - at) * Vector3.new(1, 0, 1)
+	local near = if toCamera.Magnitude > 1 then -toward:Dot(toCamera.Unit) else 0
+	local angle = math.rad(if near < 0.25 then lean else -Tune.NEAR_LEAN * (0.6 + 0.4 * near))
+	local up = UP * math.cos(angle) + toward * math.sin(angle)
+	local across = up:Cross(-toward).Unit
+	local size = chunk.Size
+	local standing = size.Z * 0.5 * math.abs(math.sin(angle))
+	local rise = standing * 0.82 + size.Y * 0.5 * math.cos(angle) * 0.35
+	local turned = CFrame.Angles(0, math.rad(random:NextNumber(-7, 7)), math.rad(random:NextNumber(-5, 5)))
+	paintedShapes.Stand(shapes, chunk, CFrame.fromMatrix(at + UP * rise, across, up) * turned, size, {
+		Delay = delay,
+		Hold = hold,
+		Rise = Tune.SLAB_RISE,
+		Sink = Tune.SLAB_SINK,
+		Overshoot = 2.2,
+		Color = color,
+		Drop = UP * (rise + standing + size.Y * 0.5 + 0.2),
+	})
+end
+
+-- The shapes of `blow` at `floor`: the spikes driven up round its hole, the rows of them running on out to its reach
+-- and its cubes of fire.
+local function shapeBlow(blow: TBlow, floor: Vector3, scale: number)
+	if not minotaurFx.IsNear(floor) then return end
+	local radius = blow.Radius * scale
+	local crater = (blow.Crater or blow.Radius * 0.6) * scale
+	local openAt, openRadius = blow.OpenAt, blow.OpenRadius
+	local function isOpen(at: Vector3): boolean
+		return openAt ~= nil and openRadius ~= nil and (at - openAt).Magnitude < openRadius
+	end
+
+	local clear = blow.Clear or 0
+	local inner = math.max(crater * Tune.INNER_AT, clear)
+	local tall = math.clamp(crater * Tune.INNER_TALL, Tune.INNER_MOST.Min, Tune.INNER_MOST.Max)
+	local count = math.clamp(math.round(2 * math.pi * inner / Tune.INNER_EVERY), 5, 11)
+	local turn = random:NextNumber(0, 6)
+	for index = 1, count do
+		local angle = turn + (index + random:NextNumber(-0.2, 0.2)) / count * 2 * math.pi
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		local at = floor + out * inner * random:NextNumber(0.92, 1.08)
+		if isOpen(at) then continue end
+		local long = tall
+			* (if index % 3 == 0 then 1.12 elseif index % 3 == 1 then 0.82 else 0.62)
+			* random:NextNumber(0.92, 1.08)
+		minotaurFx.Spike(
+			at,
+			out,
+			Tune.INNER_LEAN + random:NextNumber(-5, 7),
+			long,
+			0.02 + inner / Tune.RIPPLE * 0.5 + random:NextNumber(0, 0.03),
+			Tune.INNER_HOLD + random:NextNumber(0, 0.22),
+			0.32
+		)
+	end
+
+	-- The rows: a spike, then the next one lower and further out, the floor splitting as the shock goes by.
+	local rows = blow.Cracks or 0
+	local from = crater + 2.2
+	local every = Tune.ROW_EVERY / minotaurFx.SpikeShare()
+	for row = 1, rows do
+		local angle = turn + 0.3 + (row + random:NextNumber(-0.22, 0.22)) / rows * 2 * math.pi
+		local at = from + random:NextNumber(-0.4, 0.6)
+		while at < radius - 0.6 do
+			local share = math.clamp((at - from) / math.max(radius - from, 1), 0, 1)
+			local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			local spot = floor + out * at
+			if not isOpen(spot) then
+				minotaurFx.Spike(
+					(minotaurFx.Floor(spot)),
+					out,
+					Tune.ROW_LEAN + random:NextNumber(-6, 6),
+					tall * (Tune.ROW_TALL + (Tune.ROW_LAST - Tune.ROW_TALL) * share) * random:NextNumber(0.85, 1.15),
+					at / Tune.RIPPLE,
+					Tune.ROW_HOLD + random:NextNumber(0, 0.12),
+					0.3
+				)
+			end
+			at += every * (1 - 0.25 * share)
+			angle += random:NextNumber(-0.09, 0.09)
+		end
+	end
+
+	minotaurFx.Cubes(
+		floor + UP * 0.6,
+		math.round(4 + crater * 0.35),
+		NumberRange.new(10, 26),
+		NumberRange.new(26, 48),
+		0.95
+	)
 end
 
 -- ================================================================ Rows of Beams
@@ -566,6 +995,9 @@ function minotaurFx.Blow(blow: TBlow)
 		}
 	end
 
+	if not blow.IsBare then shapeBlow(blow, floor, scale) end
+	-- What stays in its crater is the game's: rows of glowing squares, as square as the floor (a round mound of lava was
+	-- nothing like what stood round it: the user's, 2026-12-16).
 	local cracks = blow.Cracks
 	if cracks and cracks > 0 then
 		local width = scale * math.clamp(radius / Tune.SLAM_DRAWN, 0.5, 1.5) * Tune.CRACK_WIDTH
@@ -700,6 +1132,10 @@ function minotaurFx.Step(timeScale: number)
 	kitLayers.SetTimeScale(kit, timeScale)
 	brokenFloor.Step(slabs, timeScale)
 	thrownPieces.Step(bricks, timeScale)
+	paintedShapes.Step(shapes, timeScale)
+	stepMarks(now)
+	stepHeats(now, math.min(now - heatedAt, 0.05) * timeScale)
+	heatedAt = now
 	local made = light
 	if made and made.Enabled then
 		local left = 1 - (now - lightFrom) / Tune.LIGHT_SECONDS

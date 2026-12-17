@@ -16,6 +16,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -666,27 +667,32 @@ function Relics.NearTip(state: Types.THudState): ScreenGui
 			end
 			if drop and not isBound then
 				isBound = true
-				RunService:BindToRenderStep(stepName, Enum.RenderPriority.Camera.Value + 2, function()
-					local current = near()
-					local view = Workspace.CurrentCamera
-					if not current or not view then
-						isOnScreen(false)
-						return
-					end
-					local size = Theme.HudScale(view.ViewportSize.Y)
-					scale(size)
-					local top = view:WorldToViewportPoint(current.At + Vector3.yAxis * current.Around)
-					isOnScreen(top.Z > 0)
-					if top.Z <= 0 then return end
-					-- Its drawn size (its group's room round it included) keeps it inside the screen, under Roblox's top bar.
-					local box = if tip then tip.AbsoluteSize else Vector2.zero
-					local edge = Layout.NEAR_EDGE * size
-					local screen = view.ViewportSize
-					local x = math.clamp(top.X, box.X / 2, math.max(screen.X - box.X / 2, box.X / 2))
-					local y = math.max(top.Y - Layout.NEAR_GAP * size, box.Y + GuiService.TopbarInset.Height + edge)
-					y = math.min(y, screen.Y - edge)
-					at(UDim2.fromOffset(math.round(x), math.round(y)))
-				end)
+				RunService:BindToRenderStep(
+					stepName,
+					Enum.RenderPriority.Camera.Value + 2,
+					frameLabel(stepName, function()
+						local current = near()
+						local view = Workspace.CurrentCamera
+						if not current or not view then
+							isOnScreen(false)
+							return
+						end
+						local size = Theme.HudScale(view.ViewportSize.Y)
+						scale(size)
+						local top = view:WorldToViewportPoint(current.At + Vector3.yAxis * current.Around)
+						isOnScreen(top.Z > 0)
+						if top.Z <= 0 then return end
+						-- Its drawn size (its group's room round it included) keeps it inside the screen, under Roblox's
+						-- top bar.
+						local box = if tip then tip.AbsoluteSize else Vector2.zero
+						local edge = Layout.NEAR_EDGE * size
+						local screen = view.ViewportSize
+						local x = math.clamp(top.X, box.X / 2, math.max(screen.X - box.X / 2, box.X / 2))
+						local y = math.max(top.Y - Layout.NEAR_GAP * size, box.Y + GuiService.TopbarInset.Height + edge)
+						y = math.min(y, screen.Y - edge)
+						at(UDim2.fromOffset(math.round(x), math.round(y)))
+					end)
+				)
 			elseif not drop and isBound then
 				isBound = false
 				RunService:UnbindFromRenderStep(stepName)

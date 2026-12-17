@@ -6,7 +6,8 @@
 -- (LichCore.Doomsday), so a blow is drawn landing on the frame it is dealt. Its ray and the charge before it are
 -- Utils/doomRayFx.
 -- The guards are scenery, never bodies: no Highlight, nothing queries them. A guard is one MeshPart moved by its
--- model's pivot, and its clips are its Animator's.
+-- model's pivot, and its clips are its Animator's. It is hidden under the floor, never by Transparency: every write
+-- of it on a skinned mesh rebuilds its cluster (performance/17).
 local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local lichFx = require(script.Parent.lichFx)
@@ -160,6 +161,9 @@ local Tune = table.freeze({
 	END_BLEND = 0.12,
 	BONES = 16,
 	HEAP_HELD = 0.08,
+	-- From its end's Down to HEAP_HELD short of the clip's end, its heap sinks this deep (times its size: its tallest
+	-- bones), then drops to RISE_DEPTH.
+	HEAP_SINK = 10,
 	-- A guard whose death was never heard of is let go this long past the latest it could have died.
 	DEATH_LATE = 1,
 	-- The Death clip's beats (anim/clips.json), in its own seconds and the guard's frame at the size drawn (ahead of
@@ -245,7 +249,7 @@ type TDoom = {
 	-- on meanwhile) or only go.
 	EndedAt: number?,
 	IsCollapse: boolean,
-	-- A show's in the world: the storm's light is not laid on this client's Lighting (Call).
+	-- Leaves the place's light as it is (Call).
 	IsGradeless: boolean,
 }
 
@@ -533,18 +537,16 @@ local function rise(doom: TDoom, guard: TGuard)
 
 	local model, mesh = guard.Model, guard.Mesh
 	if model then
-		if mesh then mesh.Transparency = 1 end
-		model:PivotTo(frameAt(at, guard.Way))
+		-- Under the floor until it is shown (stepGuard).
+		model:PivotTo(frameAt(at - UP * Tune.RISE_DEPTH * size, guard.Way))
 		model.Parent = lichFx.Folder()
 		-- Every clip is asked for as the guard comes into the world: one first loaded as it is played is still being
 		-- fetched, and the guard holds its rest pose meanwhile (its end was a body stood still, then gone).
 		for name in doomsdayFx.Clips do
 			trackOf(guard, name)
 		end
-		if not play(guard, "Rise", false, 0) then
-			-- No clip yet: it is brought up out of the floor by code (stepGuard).
-			model:PivotTo(frameAt(at - UP * Tune.RISE_DEPTH * size, guard.Way))
-		end
+		-- With no Rise clip yet, stepGuard brings it up out of the floor by code.
+		play(guard, "Rise", false, 0)
 	end
 	if mesh then guard.Wake = lichFx.Ride("GuardWake", mesh, Vector3.new(8, 8, 6) * size, CFrame.identity) end
 	local onRise = doomsdayFx.OnRise
@@ -554,15 +556,11 @@ end
 -- The beats of a guard's rise since it began: the floor where its head comes through, then its body, then its roar.
 local function stepRise(doom: TDoom, guard: TGuard, sinceRise: number)
 	local size = guard.Size
-	local mesh = guard.Mesh
-	if mesh and not guard.IsShown and sinceRise >= Tune.RISE_SHOWN then
+	if not guard.IsShown and sinceRise >= Tune.RISE_SHOWN then
 		-- Nor before its Rise has been fetched (the first one of a session): it would stand whole over the floor.
 		-- By its roar it is shown whatever became of the clip.
 		local rising = guard.Tracks.Rise
-		if not rising or rising.Length > 0 or sinceRise >= Tune.RISE_ROAR then
-			guard.IsShown = true
-			mesh.Transparency = 0
-		end
+		if not rising or rising.Length > 0 or sinceRise >= Tune.RISE_ROAR then guard.IsShown = true end
 	end
 
 	if guard.RiseStep == 0 and sinceRise >= Tune.RISE_HEAD then
@@ -755,7 +753,7 @@ local function stepGuard(doom: TDoom, guard: TGuard, dt: number)
 		if turned.Magnitude > 1e-3 then guard.Way = turned.Unit end
 	end
 
-	local model, mesh = guard.Model, guard.Mesh
+	local model = guard.Model
 	if model then
 		local sunk = 0
 		if not doomsdayFx.Clips.Rise and sinceRise < DoomTune.RISE then
@@ -765,16 +763,16 @@ local function stepGuard(doom: TDoom, guard: TGuard, dt: number)
 		if endedAt and not doom.IsCollapse then
 			sunk = Tune.RISE_DEPTH * size * math.clamp((age - endedAt) / Tune.DROP_SECONDS, 0, 1) ^ 2
 		end
+		if not guard.IsShown then sunk = Tune.RISE_DEPTH * size end
+		-- Dead, its bones are a pile from its end's Down on (bonePileFx's): the fallen ones sink under it, all the way
+		-- before the clip runs out (a one-shot that ends lets its pose go, and the heap stands up).
+		if diedAt then
+			local sinks = END.Length - Tune.HEAP_HELD - END.Down
+			local gone = math.clamp((age - diedAt - END.Down) / sinks, 0, 1)
+			local under = if gone >= 1 then Tune.RISE_DEPTH else Tune.HEAP_SINK * gone ^ 1.5
+			sunk = math.max(sunk, under * size)
+		end
 		model:PivotTo(frameAt(guard.At - UP * sunk, guard.Way))
-	end
-
-	-- Dead, its bones are a pile from its end's Down on (bonePileFx's): the fallen ones fade out under it, never gone
-	-- in one frame, and are gone a moment before the clip runs out (a one-shot that ends lets its pose go, and the
-	-- heap would stand up).
-	if mesh and diedAt then
-		local fades = END.Length - Tune.HEAP_HELD - END.Down
-		local gone = math.clamp((age - diedAt - END.Down) / fades, 0, 1)
-		if gone > 0 then mesh.Transparency = gone end
 	end
 
 	local wake = guard.Wake
@@ -786,7 +784,8 @@ local function stepGuard(doom: TDoom, guard: TGuard, dt: number)
 	end
 end
 
--- How much of the storm's light an eye at `eye` is under: every Doomsday's, by how near and how far along it is.
+-- How much of the storm's light an eye at `eye` is under: the most any Doomsday but a gradeless one lays on it,
+-- by how near and how far along it is.
 local function gradeShare(eye: Vector3): number
 	local most = 0
 	for _, doom in dooms do

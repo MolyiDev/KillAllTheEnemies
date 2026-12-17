@@ -17,7 +17,7 @@ local data: TData.TRelic = {
 		Value = 0.08,
 		PerCopy = 0.04,
 		Most = 1,
-		Strength = 0.5,
+		Strength = 0.1,
 	},
 	Debuff = "Burn",
 }

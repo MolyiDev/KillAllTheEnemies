@@ -1,6 +1,5 @@
 --!nonstrict
--- The pad's one EXIT: up for as long as this player is on a pad, from the host's party screen through the queue after
--- CREATE, so the button the hand found on the first is the one on the second. It takes the player off the pad, and
+-- The pad's one EXIT: up for as long as this player is on a pad, from the mission map through the queue after CREATE, so the button the hand found on the first is the one on the second. It takes the player off the pad, and
 -- goes away as the party leaves: a party on its way cannot be left.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -11,7 +10,6 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
-local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
 
 local create = vide.create
@@ -76,10 +74,9 @@ function Exit.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): Scr
 			Size = UDim2.fromOffset(1920, 1080),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.PageScale }),
-			-- Dead while a map's unlock holds the host on it.
 			Components.Exit(gone, actions.Leave, {
 				Interactable = derive(function(): boolean
-					return isShown() and not isTeleporting() and not Parts.IsHeld(state)
+					return isShown() and not isTeleporting()
 				end),
 			}),
 		}),

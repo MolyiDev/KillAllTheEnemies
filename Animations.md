@@ -2311,6 +2311,11 @@ Movement look is Glide. A pose only: the root, Humanoid, hitbox and speed are an
   a strafe banks 16, the feet never under 0.47 studs from the floor. **Filmed**: `Assets/effects/lich/preview_glide.sh`
   (the real module, aura and glide effects on a stand-in); `glide_camera.py` turns an earlier run's record into a
   camera that trails the root (`follow_back`, `follow_side`, `follow_armed`).
+- **The air is the Humanoid's** (2026-12-16, with the Stampede's, section 62): it was read as rising or falling faster
+  than 6 studs a second, so a run down a long flight told a landing every few tenths of a second (`glide.luau`'s
+  `down a flight`: five, now none) and switched off the step smoothing (`STEP_MEMORY`) on it. In the air now only with
+  its Humanoid Jumping or in Freefall, and rising faster than 6 or off the floor 0.2 s; a push off only on the floor.
+  The Gargoyle's flight is this glide, so its wings beat to it too.
 
 ## 41. A harpoon's pieces and the bodies it carries, in code (the Harpoon Gun, 2026-12-06, filmed in ror, fired in a Lobby playtest)
 
@@ -2686,6 +2691,20 @@ on a head that hardly moved. **A spit is a coil and a blast, and the head travel
 
 Uploaded (`SpitterPod/fbx/ids.json`; the old ids under `_replaced_2026_12_08`). Not judged by the user.
 
+**Round 4 (2026-12-16): the painted pods (Models.md 111), a mouth more a level.** `SpitterPod/pixel/anim/`:
+`spitter_clips.py` (`measure` / `sheet` / `json` / `bake`, on `pod_clips.py`'s curves; `on2` plays a shared clip on
+level 2), `build_rig.py`, `export.py`; the files are `SpitterPodPixel<level>.blend` / `.fbx`. The head and stalk keep round 3's moves; new:
+
+- **A mouth does what a mouth does**: each side mouth (`Side_L`, `Side_R`) coils with the stalk, strikes and is kicked by
+  ITS OWN thorn, `GAP` (0.045 s) after the one before it: head, left, right. In Idle it looks where the head looks, late (0.16 s
+  and 0.3 s) and gulps on its own count; hurt, it is flung a moment after the head.
+- **Sprout ends on the new mouth**: folded hanging in the bulb (-150 degrees), dragged up with the stalk, then whipped up and
+  over (`PopL` 0.56, `PopR` 0.64). The game plays a fed pod's Sprout from 0.4, so the whip is what a level-up shows.
+- **A big head cannot sag as far as a small one**: the Sprout's Wither put the Devourer's jaw 0.4 studs into its own roots.
+  The sag is scaled by level (1, 0.9, 0.55, 0.3), the gasp before it and the fold after it are not.
+- A clip that turns a bone a level has not is nothing to that level: Idle, Spit and Hurt are still one each for all four.
+- What still crosses is folded inside the bulb (Sprout, Wither), and the jaw into the neck by a pixel as it clamps.
+
 ## 50. The Giant Pod: a plant 29 studs tall on 21 bones whose buds fill and throw, and its head alone biting, its clips as functions of a pose's numbers (the Mandrake's ultimate and Big Bite, 2026-12-08, uploaded, filmed in ror, not judged by the user)
 
 The model is Models.md 72 (`Assets/models/Abilities/GiantPod/giant.py`); the clips are `GiantPod/anim/`, section 49's
@@ -2729,6 +2748,27 @@ cd ../../SpitterPod && python3 upload.py --go     # then vine_only.luau on the l
   `NextGlobAt`); every client starts the next lob `BEATS.LobThrow` early and throws when `PodGlobbed` comes, timing the
   next from that word; a ball with no word in `LOB_HOLD` runs out of its bud, a word with no ball filling throws at
   once. `Utils/biteFx` plays `HeadBite` on `Models.Bog.BiteHead` grown 1.3 times (BogCore.Bite).
+
+### Round 2: the painted giant, its grin acting with the head (2026-12-16, uploaded, filmed in ror, its clips checked in a Lobby playtest)
+
+`GiantPod/pixel/anim/giant_motion.py` (Models.md 116) patches `giant_clips.py` rather than copying it: the same moves on the new shape, plus a
+number a pose more, `maw` (the grin's two lips). `build_rig.py`, `export.py`, `lobs.py`, `cards.py` beside it; whoever wants the clips takes
+`giant_motion.gc`.
+
+```sh
+cd Assets/models/Abilities/GiantPod/pixel/anim
+python3 giant_motion.py measure [Clip ...]; python3 giant_motion.py sheet; python3 giant_motion.py json
+for R in Giant Head; do blender -b --factory-startup --python build_rig.py -- $R; done   # then bake and export as above, on GiantPodPixel*.blend
+python3 lobs.py                                    # the lobs' vines alone, straight from the numbers: no second upload to cut one down
+```
+
+- **The grin is a beat behind the head**: it gapes 0.1 s after the roar and shakes with it, clashes shut just after the slam and bounces on its own
+  teeth, is jolted open by each shot, smacks its lips once an idle loop, and falls open with the collapse.
+- **Bigger flowers, hood and antlers on the old moves**: the vines are hugged in less under the floor, a lob carries its flower higher over the
+  leaf, the side petals fold less when hurt, the jaw hangs shorter in the collapse. Nothing of two bones goes through anything now.
+- `measure` also says how far each stretch's foot leaves its cup over a clip: within 1.5 pixels, the neck 2.4 in the slam's fastest frame.
+- `HeadBite` is unchanged (the same turns on the same joints), so it kept its upload.
+- **An upload that times out may still have gone up**: `upload_asset` now names its operation in the error; ask it before sending again.
 
 ## 51. A launcher whose toad crouches, leaps and the next climbs in croaking, and a flying toad that kicks, tucks, squashes and hops, in code (the Frog Launcher, 2026-12-09, filmed in ror, not yet seen by the user)
 
@@ -3379,6 +3419,12 @@ cd ../../../.. && python3 Assets/models/Enemies/Mummy/throw_track.py
   which would mix it with the rest's -3 through half a turn; no spring ever sees a jump.
 - Read before looking (`throw_film.py`): the rock's inscribed ball never nearer the body than 0.38 studs, out of the
   floor by 0.85 s. `measure`: a leg 0.37 out of the torso at the smash's crouch (the Slam's 0.44, the Stomp's 0.78).
+- **The game's ground frame is the kit's own, never turned** (x its left, z its front: a mummy rig is drawn on
+  `buildTarget`'s frame as it is, facing its ZVector, so its LookVector is its back). `throw_track.py` once turned it
+  half round, and the user saw the rock hauled up by the left hand, behind the body (2026-12-17); `mummyFx.RiseBeats`
+  turned section 58's sand the same way. Checked in Studio by posing a copy of each rig on its clip: the Colossus's
+  right fist at the smash 2.87 to its right and 2.43 ahead, as the track says, and the Mummy's Spawn hands and foot on
+  `riseBeats`' X and Z, signs as written.
 
 ## 62. The Minotaur bundle's run: a bull that hammers the floor, in code (the Stampede, 2026-12-16, filmed in ror, its sounds picked; checked live on a standing body and on a copy running, not yet played)
 
@@ -3403,7 +3449,14 @@ Movement look is Stampede. A pose only, as the Glide is: the root, hitbox and sp
   and the slam as before; the tops range -0.15 to +1.0 off the hip (the reference -0.44 to +1.17, before -0.70 to
   +1.07). A leg goes out by being TURNED from its hip (`legOf`), never slid: running 0, kicked up 0.15 more, standing
   0.16. The tail goes no deeper than before (0.24 at most, `check_tail.py`). The stride's length is the reference's
-  and was kept. Not played yet.
+  and was kept. Played by the user ("pretty good").
+- **The air is the Humanoid's, never the climb's** (the user: on slopes and the lobby's stairs "the player doesn't walk
+  anymore so the steps stop and the animation too"). The air was read as rising or falling faster than 8 studs a
+  second; running the lobby's stairs at 33 the root passed that in 171 of 1,228 frames (up to 19 up, 24 down) while
+  its Humanoid stayed Running throughout, so every flight threw the body into the air pose and hushed its steps. It is
+  in the air now only with its Humanoid Jumping or in Freefall, and either rising faster than 8 (a jump) or off the
+  floor 0.2 s (a run down stairs leaves it for a moment). A stage's copy is never in the air. `stampede.luau` runs
+  stairs both ways (air 0, a step every 0.33 s). The Glide reads the air the same way (section 40).
 - **Written on the joints' Transforms after the Animator** (`Motion.Stampede`), laid between the lean and the chest's own
   twist, the legs brought back from under it; `Aim.Hold` takes it back off, so a gun stays on its line.
 - Standing it heaves, and with empty hands paws the floor every 5 to 10 s; a landing throws the torso, its lean and the
@@ -3413,3 +3466,33 @@ Movement look is Stampede. A pose only, as the Glide is: the root, hitbox and sp
   Stampede on real Motor6Ds.
 - **Live**: a copy ran at lean 18 to 28 with its soles at 0.00. A body looked bolt upright on the results screen only
   because the camera stands 707 studs off, past `POSE_RANGE`: read the camera's distance before doubting a pose.
+
+## 63. The Toad Ride: a toad that slaps down, sits and leaps under a body going at an even speed, in code (2026-12-16, filmed in ror, the medium stop picked, played in a Lobby playtest by probe)
+
+`GlobalClient/Utils/toadHop` (the motion alone, requires nothing), filmed by `Assets/effects/toadride` (README.md). Drawn
+only: the root runs at its own even 22 studs a second.
+
+- **The stop is made out of lag**: one curve says how far the toad has come since it slapped down (`Go`), and what it is
+  off its root by is that less the root's own way. It stops dead in three frames, sits while the root goes on, and the
+  leap (32 studs a second against the root's 22) wins it back. A medium stop is off by -1.9 to +2.1 studs.
+- **What is down is worked out, what is up is keyed.** A planted toe goes back by exactly what `Go` says, and a foot
+  shoving off turns about its toe; in the air ankles and wrists are keyed off the body. The two are blended over 0.07 s.
+- **A cycle's clock, not seconds, carries every curve**, so a faster root turns it faster and throws it further with the
+  same planted feet. One stop length builds one gait (`NewGait(sit)`).
+- **Hands, then feet, then belly**: 0.03, 0.055 and 0.085 s, and one hand 0.02 s before the other, changing sides each hop.
+- **Its riders are weights, not keys**: the rider and the toadlet fall by themselves and are met by the seat (a pop over
+  the top, dropped a moment after the slap); the lantern, stalk and toadstools hang on springs driven by the body's own push.
+- **A change of mode keeps what it was and lets it die away** (start, stop, jump, landing): no switch moves in a frame.
+- **Checked as drawn**: the game's frames dumped by `tools/lune/toad_hop.luau` and put through the generator's own
+  crossing check (`RideToad/check_hop.py`). It found what the films hid: hind feet through the belly on backward and
+  sideways hops (the floor now takes them only part of the way), arms through the open jaw, a throat under the floor.
+  numpy's threads times a process a core made that check sit at no progress: one thread a process.
+- **In the game** it is `Utils/toadRide` (the model welded under the root, its `Root` bone carrying the hop, so a hidden
+  body hides it and no part is written), seated through `BodyPoseController.AddSeat` (a list now: the broom is asked
+  first) with each leg laid by `TSeatPose.Legs`, switched by `AbilityController/Movements/ToadRide`. With a tool held the
+  torso takes 0.45 of the toad's tilt and sits up. First person hides it with the body. A down loses it in a splash.
+  **Film the wired code**: `Assets/effects/toadride/preview_wired.sh run 3 quarter [armed]`.
+- **A stair is not a jump** (as the Stampede, section 62): in the air only when rising faster than 8 or off the floor 0.2 s.
+  `toad_hop.luau`'s `stairs` beat must print no Jump and no Slam.
+- **Cost**: about 16 us a toad a frame on the PC (Studio, the 19 bone writes included), every other frame past 70 studs.
+  `--!native` gained nothing: it is CFrame calls.

@@ -21,12 +21,12 @@ LevelRewardsCore.FIRST_LEVEL = 2
 LevelRewardsCore.ROWS = table.freeze({ "Free", "Premium" } :: { TRow })
 
 local Tune = table.freeze({
-	-- A plain level's Gems: GEMS_BASE + GEMS_PER_LEVEL a level, up to GEMS_MOST (from level 35). A level is 25 cleared
-	-- waves, about 250 Gems of waves (RoundCore: 6 a wave, 60 a boss wave), so the free row pays a fifth to two thirds
-	-- on top.
+	-- A plain level's Gems: GEMS_BASE + GEMS_PER_LEVEL a level, up to GEMS_MOST (from level 20). A level is 25 cleared
+	-- waves, about 250 Gems of waves (RoundCore), so the free row pays a quarter of them to as much again, never more
+	-- than the runs themselves (Balance.md section 12).
 	GEMS_BASE = 50,
 	GEMS_PER_LEVEL = 10,
-	GEMS_MOST = 400,
+	GEMS_MOST = 250,
 	-- Every JACKPOT_EVERY levels, a pile of Gems in place of anything else.
 	JACKPOT_EVERY = 25,
 	JACKPOT_GEMS = 1000,

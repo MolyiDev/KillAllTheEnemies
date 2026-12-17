@@ -1,0 +1,205 @@
+--!nonstrict
+-- The lobby's notice at the top: why a press did nothing, or what changed (state.Notice, LobbyController.ShowToast). A card in
+-- the match's announcements' look (HudController/Toast): its kind's picture on a tile, its kind's word in its colour and
+-- the line under it. It drops in, lit white once as it lands; asked for again while it is up, it stays and shakes its
+-- picture's head; it lifts away.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Types = require(script.Parent.Types)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+
+local action = vide.action
+local create = vide.create
+local derive = vide.derive
+local source = vide.source
+local Palette = Theme.Palette
+local Font = Theme.Font
+local Progress = Motion.Progress
+
+-- Px at 1080, from under Roblox's top bar. The card is as wide as its words.
+local Layout = table.freeze({
+	TOP = 22,
+	HEIGHT = 92,
+	LEAST = 360,
+	TILE = 64,
+	PAD = 14,
+	PICTURE = 54,
+	GAP = 16,
+	WORD_Y = 18,
+	WORD_TEXT = 21,
+	LINE_Y = 43,
+	LINE_TEXT = 27,
+	RIGHT = 28,
+	-- Room round the card inside the group that fades it, for its glow and brackets.
+	MARGIN = 50,
+})
+local Timing =
+	table.freeze({ IN = 0.3, RISE = 46, LAND = 0.16, FLASH = 0.3, FLASH_PEAK = 0.5, SHAKE = 0.42, NOD = 9, OUT = 0.22 })
+
+-- What each kind of notice wears: its word, its picture and its colour.
+local KINDS: { [Types.TNoticeKind]: { Word: string, Icon: string, Accent: Color3 } } = table.freeze({
+	Locked = { Word = "LOCKED", Icon = EIcons.Lock, Accent = Palette.Gold },
+	PadsFull = { Word = "EVERY PAD IS BUSY", Icon = EIcons.Stopwatch, Accent = Palette.Gold },
+	FriendsOnly = { Word = "FRIENDS ONLY", Icon = EIcons.Friends, Accent = Palette.Pink },
+	Vote = { Word = "THE HOST PICKS", Icon = EIcons.Crown, Accent = Palette.Gold },
+	TimeUp = { Word = "TIME'S UP", Icon = EIcons.Stopwatch, Accent = Palette.Pink },
+	Closed = { Word = "CLOSED", Icon = EIcons.Warning, Accent = Palette.Gold },
+	Note = { Word = "HEADS UP", Icon = EIcons.Warning, Accent = Palette.Gold },
+})
+
+local TopNotice = {}
+
+-- How long it moves as it comes in or is asked for again, and as it goes.
+TopNotice.IN_SECONDS = Timing.LAND + math.max(Timing.FLASH, Timing.SHAKE)
+TopNotice.OUT_SECONDS = Timing.OUT
+
+function TopNotice.Build(state: Types.TLobbyState): Frame
+	local kind = derive(function()
+		return KINDS[state.Notice().Kind]
+	end)
+	local accent = derive(function(): Color3
+		return kind().Accent
+	end)
+	local isUp = derive(function(): boolean
+		return state.NoticeAt() > state.NoticeGoneAt()
+	end)
+	local landed = derive(function(): number
+		return Progress(state.Now(), state.NoticeAt(), Timing.IN)
+	end)
+	local left = derive(function(): number
+		return Progress(state.Now(), state.NoticeGoneAt(), Timing.OUT)
+	end)
+	local shown = derive(function(): number
+		return if isUp() then math.min(landed() * 2.5, 1) else 1 - left()
+	end)
+	local lift = derive(function(): number
+		local away = if isUp() then 1 - Motion.Decelerate(landed()) else Motion.Accelerate(left())
+		return -math.round(Timing.RISE * away)
+	end)
+	local flash = derive(function(): number
+		return Progress(state.Now(), state.NoticeAt(), Timing.FLASH, Timing.LAND)
+	end)
+	-- It shakes its head as it lands, and again each time it is asked for while up.
+	local nod = derive(function(): number
+		local at = math.max(state.NoticeAt() + Timing.LAND, state.NoticeAskedAt())
+		local t = Progress(state.Now(), at, Timing.SHAKE)
+		return if t > 0 and t < 1 then math.sin(t * math.pi * 5) * (1 - t) else 0
+	end)
+	-- The words' own widths, in this page's px: the card is cut to the longer.
+	local widths = { source(0), source(0) }
+	local function measured(slot: number)
+		return action(function(label: TextLabel)
+			local function measure()
+				widths[slot](math.ceil(label.AbsoluteSize.X / math.max(state.Scale(), 0.01)))
+			end
+			label:GetPropertyChangedSignal("AbsoluteSize"):Connect(measure)
+			measure()
+		end)
+	end
+	local wordsX = Layout.PAD + Layout.TILE + Layout.GAP
+	local width = derive(function(): number
+		return math.max(wordsX + math.max(widths[1](), widths[2]()) + Layout.RIGHT, Layout.LEAST)
+	end)
+
+	return create("CanvasGroup")({
+		Name = "Notice",
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = function()
+			return UDim2.new(0.5, 0, 0, Layout.TOP - Layout.MARGIN + lift())
+		end,
+		Size = function()
+			return UDim2.fromOffset(width() + 2 * Layout.MARGIN, Layout.HEIGHT + 2 * Layout.MARGIN)
+		end,
+		BackgroundTransparency = 1,
+		GroupTransparency = function()
+			return 1 - shown()
+		end,
+		Visible = function()
+			return shown() > 0.01
+		end,
+		ZIndex = 20,
+		Components.Panel({
+			Stroke = accent,
+			Glow = accent,
+			GlowTransparency = 0.5,
+			Brackets = true,
+		}, {
+			Name = "Card",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = function()
+				return UDim2.fromOffset(width(), Layout.HEIGHT)
+			end,
+			Components.DarkPlate({ Glow = accent, GlowTransparency = 0.7 }, {
+				Name = "Tile",
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.new(0, Layout.PAD, 0.5, 0),
+				Size = UDim2.fromOffset(Layout.TILE, Layout.TILE),
+				ZIndex = 3,
+				Components.Picture(function(): string?
+					return kind().Icon
+				end, {
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = function()
+						return UDim2.new(0.5, math.round(Timing.NOD * 0.5 * nod()), 0.5, 0)
+					end,
+					Size = Components.PictureBox(Layout.PICTURE),
+					Rotation = function()
+						return Timing.NOD * nod()
+					end,
+					ZIndex = 5,
+				}),
+			}),
+			create("TextLabel")({
+				Name = "Word",
+				Position = UDim2.fromOffset(wordsX, Layout.WORD_Y),
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, Layout.WORD_TEXT),
+				BackgroundTransparency = 1,
+				FontFace = Font.Display,
+				TextSize = Layout.WORD_TEXT,
+				TextColor3 = accent,
+				Text = function()
+					return kind().Word
+				end,
+				ZIndex = 4,
+				measured(1),
+			}),
+			create("TextLabel")({
+				Name = "Line",
+				Position = UDim2.fromOffset(wordsX, Layout.LINE_Y),
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, Layout.LINE_TEXT + 4),
+				BackgroundTransparency = 1,
+				FontFace = Font.DisplayBold,
+				TextSize = Layout.LINE_TEXT,
+				TextColor3 = Palette.White,
+				Text = function()
+					return state.Notice().Text
+				end,
+				ZIndex = 4,
+				measured(2),
+			}),
+			create("Frame")({
+				Name = "Flash",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundColor3 = Palette.White,
+				BorderSizePixel = 0,
+				Visible = function()
+					return flash() > 0 and flash() < 1
+				end,
+				BackgroundTransparency = function()
+					return 1 - Timing.FLASH_PEAK * (1 - Motion.Out(flash()))
+				end,
+				ZIndex = 6,
+				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
+			}),
+		}),
+	})
+end
+
+return TopNotice

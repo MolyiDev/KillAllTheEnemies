@@ -3,6 +3,11 @@
 -- Attack clips, and killed into a ragdoll (GlobalClient.Utils.ragdoll) that falls, lies and sinks with a match corpse's
 -- numbers (EnemiesController's Tune: copy a change made there). A corpse's head can be taken to be eaten (the Queen's
 -- Fangs), as EnemiesController.TakeHead takes a match's.
+--
+-- Skinned meshes anchored near each other are one FastCluster, and parenting, destroying or changing the Transparency
+-- of one rebuilds all of it (performance/17). So a rig is anchored at a home of the range's own, far from every other
+-- skinned mesh, every Root.Transform written adds its Shift, and a rig done with its body is parked for the next,
+-- never destroyed; nothing here writes a body's Transparency.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -48,6 +53,11 @@ local Tune = table.freeze({
 	ASH_SECONDS = 0.3,
 	-- A body taken to be eaten when its type gives no skin.
 	SKIN = Color3.fromRGB(120, 150, 95),
+	-- Homes (New): the first this far off the origin, the next each this much further along, this many rigs a home
+	-- (EnemiesController's: under 256 studs apart rigs still shared a cluster, 1024 apart never did).
+	HOME_START = Vector3.new(4096, 0, 4096),
+	HOME_STEP = Vector3.new(1024, 0, 0),
+	RIGS_PER_HOME = 16,
 })
 
 -- What every rig of one look is made from: the monster, the template, its ragdoll measure, its clips, and where the
@@ -61,12 +71,20 @@ export type TKit = {
 	Idle: Animation?,
 	Attack: Animation?,
 	Folder: Folder,
+	-- Its whole height, feet to the top of its head: how far under its stand it starts an arrival.
+	Height: number,
+	-- Its rigs done with their bodies, in the place but far away (Park), for the next to take (Take).
+	Parked: { TRig },
 }
 
 export type TRig = {
 	Model: Model,
 	Body: BasePart,
 	Root: Bone,
+	-- Added to every Root.Transform written: what puts the rig back where it would draw anchored where its template is.
+	Shift: Vector3,
+	-- Every bone, put back at rest as it is parked.
+	Bones: { Bone },
 	-- Where its feet were last put (Place): its Idle clip keys Root, so Root's Transform read between frames is the
 	-- clip's, not this.
 	Placed: CFrame,
@@ -110,8 +128,12 @@ local Rigs = {}
 -- -Z, as the range's are, is turned half round to put the rig's face that way.
 local FACE_TURN = CFrame.Angles(0, math.pi, 0)
 
+local FAR_AWAY_CFRAME = CFrame.new(2 ^ 24, 2 ^ 24, 2 ^ 24)
+
 local floorParams = RaycastParams.new()
 floorParams.FilterType = Enum.RaycastFilterType.Include
+-- Rigs made so far: which home the next one goes to.
+local rigsMade = 0
 
 -- The kit of `enemy`'s look `look` (its ModelName when nil), or nil until that rig is in the place. Each call builds
 -- one: the caller keeps it.
@@ -151,16 +173,29 @@ function Rigs.Kit(enemy: TData.TEnemy, look: string?): TKit?
 		Idle = find("Idle"),
 		Attack = find("Attack"),
 		Folder = folder :: Folder,
+		Height = template:GetExtentsSize().Y,
+		Parked = {},
 	}
 end
 
--- A fresh rig, not in the place yet (Show puts it there).
+-- A fresh rig, not in the place yet (Show puts it there), anchored at its home.
 function Rigs.New(kit: TKit): TRig
 	local model = kit.Template:Clone()
 	local body = model.PrimaryPart :: BasePart
-	-- No shadow: a skinned body casting one is skinned and drawn again into the shadow map.
+	local root = (body :: any).Root :: Bone
+	local home = Tune.HOME_START + Tune.HOME_STEP * (rigsMade // Tune.RIGS_PER_HOME)
+	rigsMade += 1
+	local shift = (body.CFrame * root.CFrame):VectorToObjectSpace(-home)
+	local bones = {}
 	for _, part in model:GetDescendants() do
-		if part:IsA("BasePart") then part.CastShadow = false end
+		if part:IsA("BasePart") then
+			-- No shadow: a skinned body casting one is skinned and drawn again into the shadow map.
+			part.CastShadow = false
+			-- Every part, not the mesh alone: unparented, its welds carry nothing along.
+			part.CFrame += home
+		elseif part:IsA("Bone") then
+			table.insert(bones, part)
+		end
 	end
 	local flash = Instance.new("Highlight")
 	flash.Name = "Flash"
@@ -174,7 +209,9 @@ function Rigs.New(kit: TKit): TRig
 	return {
 		Model = model,
 		Body = body,
-		Root = (body :: any).Root,
+		Root = root,
+		Shift = shift,
+		Bones = bones,
 		Placed = CFrame.identity,
 		Flash = flash,
 		Idle = nil,
@@ -191,30 +228,35 @@ end
 function Rigs.Place(kit: TKit, rig: TRig, feet: CFrame)
 	local turned = feet * FACE_TURN
 	rig.Placed = turned
-	rig.Root.Transform = kit.Skin.rootRestInverse * turned
+	rig.Root.Transform = kit.Skin.rootRestInverse * turned + rig.Shift
 end
 
 -- Its Root written again where Place last put it, after the Animator has run (PreSimulation): a clip that keys Root
 -- (the mummies' sets do, at weight 0) puts it back at rest after PreRender, where Place runs.
 function Rigs.Hold(kit: TKit, rig: TRig)
-	rig.Root.Transform = kit.Skin.rootRestInverse * rig.Placed
+	rig.Root.Transform = kit.Skin.rootRestInverse * rig.Placed + rig.Shift
 end
 
--- Into the place, its idle playing while `isAnimated`.
+-- A rig for a body: a parked one, or a fresh one.
+function Rigs.Take(kit: TKit): TRig
+	return table.remove(kit.Parked) or Rigs.New(kit)
+end
+
+-- Into the place (a parked rig is already there), its idle playing while `isAnimated`.
 function Rigs.Show(kit: TKit, rig: TRig, isAnimated: boolean)
 	if rig.IsShown then return end
 	rig.IsShown = true
-	rig.Model.Parent = kit.Folder
+	if rig.Model.Parent ~= kit.Folder then rig.Model.Parent = kit.Folder end
 	local animator = rig.Model:FindFirstChildWhichIsA("AnimationController")
 	animator = if animator then animator:FindFirstChildWhichIsA("Animator") else nil
 	if not animator then return end
-	if kit.Idle then
+	if kit.Idle and not rig.Idle then
 		local idle = (animator :: Animator):LoadAnimation(kit.Idle)
 		idle.Priority = Enum.AnimationPriority.Idle
 		idle.Looped = true
 		rig.Idle = idle
 	end
-	if kit.Attack then
+	if kit.Attack and not rig.Attack then
 		local attack = (animator :: Animator):LoadAnimation(kit.Attack)
 		attack.Priority = Enum.AnimationPriority.Action
 		attack.Looped = false
@@ -255,15 +297,31 @@ function Rigs.Attack(rig: TRig, toBlow: number)
 	attack:AdjustSpeed(Tune.CLIP_IMPACT / math.max(toBlow, 0.05))
 end
 
--- Its body seen through, 0 to 1 (a body arriving).
-function Rigs.Fade(rig: TRig, share: number)
-	if rig.Body.Transparency ~= share then rig.Body.Transparency = share end
-end
-
-function Rigs.Destroy(rig: TRig)
+-- A rig done with its body (a corpse sunk, a body burst) kept in the place for the next body of its look
+-- (EnemiesController's parkRig): its clips stopped at once (a stopped track writes no bone), its bones at rest for a
+-- body drawn still, Root far away. A fall took its Animator away: a new one is free to add (performance/17).
+function Rigs.Park(kit: TKit, rig: TRig)
 	local blend = rig.Blend
 	if blend then blend:Cancel() end
-	rig.Model:Destroy()
+	rig.Blend = nil
+	if rig.Idle then rig.Idle:Stop(0) end
+	if rig.Attack then rig.Attack:Stop(0) end
+	if not rig.Model:FindFirstChildWhichIsA("AnimationController") then
+		rig.Idle, rig.Attack = nil, nil
+		local controller = Instance.new("AnimationController")
+		Instance.new("Animator").Parent = controller
+		controller.Parent = rig.Model
+	end
+
+	for _, bone in rig.Bones do
+		bone.Transform = CFrame.identity
+	end
+	rig.Root.Transform = FAR_AWAY_CFRAME
+	rig.Flash.FillColor = Color3.new(1, 1, 1)
+	rig.Flash.FillTransparency = 1
+	rig.IsShown = false
+	rig.IsIdleOwed = false
+	table.insert(kit.Parked, rig)
 end
 
 local function probeFloor(at: Vector3, fallback: number): number
@@ -328,7 +386,7 @@ function Rigs.Fall(kit: TKit, rig: TRig, from: Vector3?, feet: CFrame, launch: l
 	-- The torso's pose is folded into Root's from here on, posed as it falls from this frame (Root still holds what the
 	-- Idle clip last wrote).
 	torso.Transform = CFrame.identity
-	Ragdoll.PoseBones(skin, root, limbs, body)
+	Ragdoll.PoseBones(skin, root, limbs, body, rig.Shift)
 	rig.Flash.FillColor = Color3.new(1, 1, 1)
 	rig.Flash.FillTransparency = 0
 	local corpse: TCorpse = {
@@ -372,12 +430,13 @@ local function stepFlash(corpse: TCorpse, dt: number)
 	flash.FillTransparency = 1 - (1 - Tune.ASH_TRANSPARENCY) * share
 end
 
--- One frame of a corpse: falling, lying, sinking. True once it has sunk away (and is destroyed).
+-- One frame of a corpse: falling, lying, sinking. True once it has sunk away (and is parked).
 function Rigs.StepCorpse(kit: TKit, corpse: TCorpse, dt: number): boolean
 	stepFlash(corpse, dt)
 	local skin = kit.Skin
 	local body = corpse.Body
-	local root = corpse.Rig.Root
+	local rig = corpse.Rig
+	local root = rig.Root
 	local isGone = false
 	if corpse.SinkDepth < 0 then
 		Ragdoll.Step(body, dt, corpse.Gravity or Workspace.Gravity * Tune.GRAVITY_SCALE)
@@ -394,11 +453,11 @@ function Rigs.StepCorpse(kit: TKit, corpse: TCorpse, dt: number): boolean
 			local under = Vector3.new(center.X, lowest - Tune.FLOOR_PROBE_UP + 0.05, center.Z)
 			Ragdoll.SetFloor(body, probeFloor(under, body.floorY))
 		end
-		Ragdoll.PoseBones(skin, root, corpse.Limbs, body)
+		local torsoFrame = Ragdoll.PoseBones(skin, root, corpse.Limbs, body, rig.Shift)
 		if body.isSettled then
 			-- Fell into nothing: gone now rather than sinking under no floor.
 			isGone = not body.hasLanded
-			corpse.RestingFrame = Ragdoll.TorsoFrame(body)
+			corpse.RestingFrame = torsoFrame
 			corpse.SinkDelay = Tune.SINK_DELAY
 			corpse.SinkDepth = Ragdoll.TopY(body) - body.floorY + Tune.SINK_MARGIN * skin.scale
 		end
@@ -408,10 +467,11 @@ function Rigs.StepCorpse(kit: TKit, corpse: TCorpse, dt: number): boolean
 		-- Limbs are posed relative to the torso, so sinking the whole body is Root's write alone.
 		corpse.Sunk = math.min(corpse.SinkDepth, corpse.Sunk + Tune.SINK_SPEED * dt)
 		root.Transform = skin.rootRestInverse * (CFrame.new(0, -corpse.Sunk, 0) * corpse.RestingFrame) * skin.rootRest
+			+ rig.Shift
 		isGone = corpse.Sunk >= corpse.SinkDepth
 	end
 
-	if isGone then Rigs.Destroy(corpse.Rig) end
+	if isGone then Rigs.Park(kit, rig) end
 	return isGone
 end
 

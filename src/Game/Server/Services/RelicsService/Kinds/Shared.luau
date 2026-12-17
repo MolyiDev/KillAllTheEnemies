@@ -142,8 +142,15 @@ function Shared.Burst(player: Player, at: vector, radius: number, damage: number
 end
 
 -- `share` of each living body's max health within `radius` of `at` (a boss `bossShare` of its), in `player`'s name:
--- one volley a max health. Told on Boom with what its first body took.
-function Shared.BurstShare(player: Player, at: vector, radius: number, share: number, bossShare: number): number
+-- one volley a max health. Told on Boom with what its first body took, unless `isQuiet`.
+function Shared.BurstShare(
+	player: Player,
+	at: vector,
+	radius: number,
+	share: number,
+	bossShare: number,
+	isQuiet: boolean?
+): number
 	local caster = getCharacterEntityFromPlayer(player)
 	if not caster or share <= 0 then return 0 end
 	Shared.Within(at, radius, struck)
@@ -169,7 +176,7 @@ function Shared.BurstShare(player: Player, at: vector, radius: number, share: nu
 		table.insert(listPool, list)
 	end
 	table.clear(byFigure)
-	Shared.Boom:Fire(player, at, radius, shown)
+	if not isQuiet then Shared.Boom:Fire(player, at, radius, shown) end
 
 	return count
 end
@@ -213,6 +220,44 @@ function Shared.Leap(fromEntity: TEntity, targets: { TEntity })
 		ServerNetworkEnemies.DebuffBurst.Fire(player, DebuffsCore.IDS.Shock, fromId, ids)
 	end
 	AOIService.ReleasePerPlayerLists(perPlayer)
+end
+
+-- What a holder's hits add up to between two procs of a relic that may only go off once a `cooldown`, kept in the
+-- relic's own `bank`: told each hit's `damage`, it returns the sum, which the relic takes a share of and clears as it
+-- goes off (bank[player] = nil). By the hit that set it off alone, a fast gun's light bullets made such a relic worth a
+-- fifth of what a slow gun's did.
+export type TBank = { [Player]: { Damage: number, HitAt: number } }
+function Shared.Bank(bank: TBank, player: Player, damage: number, cooldown: number): number
+	local now = TimeCore.GameClock
+	local own = bank[player]
+	if not own then
+		own = { Damage = 0, HitAt = now }
+		bank[player] = own
+	elseif now - own.HitAt > cooldown then
+		own.Damage = 0
+	end
+	own.Damage += damage
+	own.HitAt = now
+	return own.Damage
+end
+
+-- What a holder's hits deal a second, read off the last whole second of them in the relic's own `pace` (at least this
+-- hit's `damage`): a fire's heat, so it burns as hot off a stream of bullets as off a rocket.
+export type TPace = { [Player]: { Since: number, Damage: number, Rate: number } }
+function Shared.Pace(pace: TPace, player: Player, damage: number): number
+	local now = TimeCore.GameClock
+	local own = pace[player]
+	if not own then
+		own = { Since = now, Damage = 0, Rate = 0 }
+		pace[player] = own
+	end
+	local ran = now - own.Since
+	if ran >= 1 then
+		own.Rate = own.Damage / ran
+		own.Since, own.Damage = now, 0
+	end
+	own.Damage += damage
+	return math.max(own.Rate, damage)
 end
 
 -- A dead body's max health as it was spawned in this wave (its row is gone by the time its kill is heard).

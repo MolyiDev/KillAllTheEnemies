@@ -20,6 +20,7 @@ local boomboxFx = require(script.Parent.Parent.Utils.boomboxFx)
 local boomboxMotion = require(script.Parent.Parent.Utils.boomboxMotion)
 local boomboxSounds = require(script.Parent.Parent.Utils.boomboxSounds)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local kitLayers = require(script.Parent.Parent.Utils.kitLayers)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
@@ -183,13 +184,13 @@ end
 local function slide(piece: TPiece?, studs: number, grown: number)
 	if not piece or not piece.Weld.Parent then return end
 	local rest = bodyFit.Sized(piece.Rest, grown)
-	piece.Weld.C0 = if studs > 0 then CFrame.new(piece.Out * (studs * grown)) * rest else rest
+	jointWrites.C0(piece.Weld, if studs > 0 then CFrame.new(piece.Out * (studs * grown)) * rest else rest)
 end
 
 local function turn(piece: TPiece?, angle: number, grown: number)
 	local pivot = if piece and piece.Pivot then bodyFit.Sized(piece.Pivot, grown) else nil
 	if not piece or not pivot or not piece.Weld.Parent then return end
-	piece.Weld.C0 = bodyFit.Sized(piece.Rest, grown) * pivot * CFrame.Angles(angle, 0, 0) * pivot:Inverse()
+	jointWrites.C0(piece.Weld, bodyFit.Sized(piece.Rest, grown) * pivot * CFrame.Angles(angle, 0, 0) * pivot:Inverse())
 end
 
 local function setLit(held: THeld, lit: number)
@@ -386,7 +387,7 @@ local function animate()
 			held.Grip = grip
 		end
 		if not grip then continue end
-		grip.C0 = arm:Inverse() * torsoFrame * bodyFit.Sized(palm, scale) * CFrame.new(-held.Palm * scale) * grip.C1
+		jointWrites.Grip(grip, arm, torsoFrame * bodyFit.Sized(palm, scale) * CFrame.new(-held.Palm * scale))
 	end
 end
 

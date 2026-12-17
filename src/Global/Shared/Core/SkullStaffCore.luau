@@ -27,9 +27,9 @@ SkullStaffCore.Tune = table.freeze({
 	SKULLS = 3,
 	BITES = 3,
 	RELEASE = 0.14,
-	FAN_SECONDS = 0.16,
+	FAN_SECONDS = 0.1,
 	TURN_SECONDS = 0.06,
-	SPEED = 80,
+	SPEED = 130,
 	-- A skull's first body is the nearest to the aim within FIRST_REACH of it (each skull of a cast another, while
 	-- there are enough); its next, the nearest within NEXT_REACH of the body it just bit that it has not bitten, a
 	-- body another skull of the same hunt is already after counting CLAIM_STUDS further off, so a hunt spreads. Long
@@ -42,9 +42,9 @@ SkullStaffCore.Tune = table.freeze({
 	DOOMED_STUDS = 60,
 	-- A hunt never takes a skull further than this from where it left.
 	MOST_STUDS = 170,
-	-- A bite on a boss is this share of one. At 1 (Balance.md section 3, 2026-12-06): a skull bites a body once, so a
-	-- boss takes one bite a skull and 604 a second, the Double Axe's figure; lower it if the bites grow.
-	BOSS_SCALE = 1,
+	-- A bite on a boss is this share of one: a skull bites a body once, so a boss takes one bite a skull, and this holds
+	-- the staff to the other Mythics' damage on one (Balance.md section 3).
+	BOSS_SCALE = 0.7,
 	-- The Death's Head: every HEAD_EVERY-th cast (sooner by Charge). The staff is raised and the skull grows in its jaws
 	-- for HEAD_RELEASE, then it flies from HEAD_OUT studs ahead of the eye, HEAD_DROP under it, level down the aim's flat
 	-- way at HEAD_SPEED studs a second, to HEAD_REACH or a wall (stopping HEAD_WALL short of it). It chomps every body

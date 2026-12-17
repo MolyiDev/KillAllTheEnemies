@@ -487,6 +487,7 @@ QuestsController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = QuestsController.IsOpen,
 		Close = QuestsController.Close,
+		Bench = { Open = QuestsController.Open },
 		First = GamepadController.FirstIn("Quests", { "Quest1", "Achievement1", "Exit" }),
 		-- The cards under the selection go with their tab: it lands on the new one's first.
 		Refocus = function(): number

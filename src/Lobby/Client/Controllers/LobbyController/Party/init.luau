@@ -1,11 +1,11 @@
 --!nonstrict
--- The host's party screen on a 1920 x 1080 (GDD 3: form a party, select an eligible map), in the lobby screens' look:
--- the lobby dimmed, his panel under the spins' header (the pink glyph, CREATE PARTY, the time left to pick), the map
--- the mode (Mode) and the map (Map) on the left, the choices and CREATE on the right (Picks). The panel's edge and glow
--- heat to the picked difficulty's colour (Parts.Heat). The panel drops in and its pieces are dealt onto it from the top
--- down; the pad's EXIT (Exit, under it) lifts it away, and CREATE sends it off upward with a flash and a ring. The queue
--- that follows (Queue) and the board over each pad (Board) are its siblings.
--- Nothing is decided here: CREATE sends the picks and the server checks every one of them again.
+-- The mission map's screen on a 1920 x 1080 (PlanMissions.md section 3), over the planet (MissionMapController): the
+-- missions stand on the globe's side (Pins), the picked one's page, the difficulty, size and access and CREATE on a panel
+-- on the right (Page, Picks), the party's seats and INVITE under the globe (Seats). The host picks; the friends they
+-- invited see every pick as it is made, turn a globe of their own and vote by pressing a mission. The panel's edge and
+-- glow heat to the picked difficulty's colour, as the planet does. It comes in once the view is down on the planet;
+-- CREATE sends it off upward with a flash and a ring as the view goes back up to the pods, where the queue (Queue)
+-- follows. Nothing is decided here: the server checks every pick again.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -15,11 +15,13 @@ local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Headi
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
-local Map = require(script.Map)
-local Mode = require(script.Mode)
+local Page = require(script.Page)
 local Parts = require(script.Parts)
 local Picks = require(script.Picks)
+local Pins = require(script.Pins)
+local Seats = require(script.Seats)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -33,30 +35,29 @@ local Timing = Parts.Timing
 -- Px at 1080, from the panel's top left unless said otherwise.
 local Layout = table.freeze({
 	DESIGN = Vector2.new(1920, 1080),
-	-- The panel, from the screen's top left: under a phone's top bar (159), its bottom at 940, clear of EXIT.
-	PANEL = Vector2.new(140, 190),
-	SIZE = Vector2.new(1640, 750),
-	-- The window's title (Heading's "Window"): its left and its top, its rule WINDOW_RULE_GAP under that.
-	TITLE = Vector2.new(Parts.Columns.LEFT, 26),
-	-- The time left to pick (Heading.Info): its right end (where the rule ends), on the title's middle line.
-	CLOCK_RIGHT = 1609,
-	RULE_WIDTH = 1578,
-	-- CREATE across the right column's foot, level with the map's path.
-	CREATE = Vector2.new(Parts.Columns.RIGHT, 612),
-	CREATE_SIZE = Vector2.new(Parts.Columns.RIGHT_WIDTH, 108),
-	CREATE_TEXT = 42,
+	-- The panel, from the screen's top left: right of the globe, under a phone's top bar (159), its bottom at 940.
+	PANEL = Vector2.new(1062, 190),
+	SIZE = Vector2.new(788, 750),
+	-- From the screen's top left: the title over the globe, and the time left to pick under it.
+	TITLE = Vector2.new(70, 212),
+	CLOCK = Vector2.new(252, 260),
+	-- CREATE across the panel's foot.
+	CREATE = Vector2.new(30, 616),
+	CREATE_SIZE = Vector2.new(728, 112),
+	CREATE_TEXT = 44,
+	CREATE_CLOSED_TEXT = 36,
 	CREATE_TRACKING = 4,
 	CREATE_ARROW = 32,
-	-- Room round the panel inside the group that fades it, for the glow, the brackets and CREATE's ring.
-	MARGIN = 120,
+	-- Room round the panel inside the group that fades it, for the glow, the brackets, the picture over its top and
+	-- CREATE's ring.
+	MARGIN = 160,
 })
 
 local Shared = ScreenMotion.Timing
 local Gesture = table.freeze({
-	DIM = Shared.DIM,
 	TITLE_DELAY = Shared.TITLE_DELAY,
-	-- CREATE is the last row of the right column's wave (ScreenMotion.Deal, under Picks' two).
-	CREATE_ROW = 3,
+	-- CREATE is the last row of the panel's wave (ScreenMotion.Deal, under Page's two and Picks' two).
+	CREATE_ROW = 5,
 	-- The panel's edge and glow at the hottest difficulty: how far toward its colour, and how strong the glow.
 	HEAT_EDGE = 0.8,
 	HEAT_GLOW = 0.45,
@@ -78,8 +79,6 @@ local Gesture = table.freeze({
 	CLOCK_PUNCH = 0.22,
 	CLOCK_PERIOD = 0.3,
 	CLOCK_DAMPING = 0.5,
-	-- A shut this soon after CREATE is the party going up, not the host walking off.
-	LAUNCH_WINDOW = 5,
 })
 
 local Party = {}
@@ -90,9 +89,10 @@ Party.SETTLE_SECONDS = Timing.SETTLED
 Party.SHEEN_SECONDS = Gesture.SHEEN
 Party.FIRST_CALL_SECONDS = 0.5
 Party.CALL_SECONDS = 2.6
--- When a map's unlock starts: once the screen's pieces are dealt in, or once its picture has nearly landed.
-Party.UNLOCK_OPEN_DELAY = 0.6
-Party.UNLOCK_ARRIVE_DELAY = 0.8 * Map.SLIDE_SECONDS
+-- Seconds from stepping on the pad to the screen coming in, the light coming back on the planet by then, and from the
+-- party being made to the queue's, as it comes back on the pods (MissionMapController's Tune, viewDark).
+Party.MAP_SECONDS = 1.35
+Party.BACK_SECONDS = 1
 
 -- The time the host has left to pick (PadsCore.CHOOSE_SECONDS, run by the server), in Heading's gold words. In its last
 -- seconds every second punches it and warms it toward pink, and the last few tick.
@@ -124,7 +124,7 @@ local function clock(state: Types.TLobbyState, slide: () -> number, shown: () ->
 		end,
 	}, {
 		Name = "Clock",
-		Position = UDim2.fromOffset(Layout.CLOCK_RIGHT, Layout.TITLE.Y + Heading.Look.WINDOW_TITLE / 2),
+		Position = UDim2.fromOffset(Layout.CLOCK.X, Layout.CLOCK.Y),
 		create("UIScale")({
 			Scale = function()
 				return 1 + punch()
@@ -133,53 +133,46 @@ local function clock(state: Types.TLobbyState, slide: () -> number, shown: () ->
 	})
 end
 
-local function header(state: Types.TLobbyState, elapsed: () -> number): { Instance }
+local function header(state: Types.TLobbyState, elapsed: () -> number, screen: () -> number): { Instance }
 	local slide = derive(function(): number
 		return ScreenMotion.Title(state.IsChoosing(), elapsed(), Gesture.TITLE_DELAY)
 	end)
-	-- The title fades up on its own clock as it slides; shutting, it leaves with the panel.
+	-- The title fades up on its own clock as it slides; shutting, it leaves with the screen.
 	local shown = derive(function(): number
-		if not state.IsChoosing() then return 1 end
+		if not state.IsChoosing() then return screen() end
 		return ScreenMotion.Shown(true, elapsed(), Gesture.TITLE_DELAY)
-	end)
-	local drawn = derive(function(): number
-		return ScreenMotion.Rule(state.IsChoosing(), elapsed(), Gesture.TITLE_DELAY)
 	end)
 
 	return {
 		Heading.Title("Window", {
-			Text = "CREATE PARTY",
-			Glyph = EIcons.Friends,
+			Text = "MISSIONS",
+			Glyph = EIcons.WaveFlag,
 			Slide = slide,
 			Shown = shown,
 		}, {
-			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y + Heading.Look.WINDOW_TITLE / 2),
+			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y),
 		}),
 		clock(state, slide, shown),
-		Heading.Rule({
-			Width = Layout.RULE_WIDTH,
-			Drawn = drawn,
-		}, {
-			Position = UDim2.fromOffset(Layout.TITLE.X, Layout.TITLE.Y + Heading.Look.WINDOW_RULE_GAP),
-			ZIndex = 4,
-		}),
 	}
 end
 
--- CREATE: his green slab, grey on a map still under its veil (locked, or its unlock not landed yet). Its light crosses it
--- every few seconds while the screen waits on it; it goes in while the server is asked, and flashes and throws one ring
--- as the press goes through.
+-- CREATE: his green slab, grey on a mission not open yet and for a friend, whose host it is to press. Its light crosses
+-- it every few seconds while the screen waits on it; it goes in while the server is asked, and flashes and throws one
+-- ring as the press goes through.
 local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActions, elapsed: () -> number): { Instance }
 	local isLive = derive(function(): boolean
-		return Parts.Opened(state, state.PickMap()) >= 1
+		return state.IsHost() and Parts.IsMissionOpen(state, state.PickMission())
 	end)
 	local hand = Hand.React("Operate", isLive)
-	local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Gesture.CREATE_ROW))
+	local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.CREATE_ROW))
+	local word = derive(function(): string
+		if not state.IsHost() then return "HOST IS PICKING" end
+		return if isLive() then "CREATE" else MissionsCore.ClosedText(Parts.PickedMission(state))
+	end)
 	-- Asked and not answered yet. The server answers by moving the pad on, so a press it turned down is let go after a
 	-- while rather than holding CREATE in.
 	local isPending = derive(function(): boolean
-		local at = state.CreatedAt()
-		return state.IsChoosing() and at >= state.ChoosingAt() and state.Now() - at < Gesture.PENDING
+		return state.IsChoosing() and state.Now() - state.CreatedAt() < Gesture.PENDING
 	end)
 	local idle = derive(function(): number
 		if not isLive() or isPending() then return 1 end
@@ -264,13 +257,28 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 					LayoutOrder = 1,
 					Size = Components.PictureBox(Layout.CREATE_ARROW),
 					Visible = function()
-						return not isLive()
+						return not isLive() and state.IsHost()
 					end,
 					ZIndex = 6,
 				}),
 				Components.Tracked("CREATE", Layout.CREATE_TEXT, Layout.CREATE_TRACKING, Font.Display, {
 					LayoutOrder = 2,
 					Color = textColor,
+					Visible = isLive,
+					ZIndex = 6,
+				}),
+				Parts.Label({
+					Name = "Closed",
+					LayoutOrder = 2,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, Layout.CREATE_TEXT),
+					TextYAlignment = Enum.TextYAlignment.Center,
+					TextSize = Layout.CREATE_CLOSED_TEXT,
+					TextColor3 = textColor,
+					Visible = function()
+						return not isLive()
+					end,
+					Text = word,
 					ZIndex = 6,
 				}),
 				-- The arrow leans on toward where the party goes under the hand.
@@ -315,15 +323,12 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 	return { button, ring }
 end
 
--- `modes` is Parts.MODES unless a story shows others.
-function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, modes: { Parts.TMode }?): ScreenGui
+function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): { ScreenGui }
 	local elapsed = Parts.Elapsed(state)
 	local heat, heatColor = Parts.Heat(state)
-	-- Shut by the party going up rather than by the host leaving: it lifts away further and faster.
+	-- Shut by the party being made rather than by this player leaving it: it lifts away further and faster.
 	local isLaunch = derive(function(): boolean
-		if state.IsChoosing() then return false end
-		local since = state.ChoosingAt() - state.CreatedAt()
-		return since >= 0 and since < Gesture.LAUNCH_WINDOW
+		return not state.IsChoosing() and state.CurrentPad() ~= 0
 	end)
 	-- How much of the screen is there, 0 to 1: its fade, on the clock both ways.
 	local shown = derive(function(): number
@@ -340,7 +345,15 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, mod
 	end)
 	local margin = Layout.MARGIN
 
-	return create("ScreenGui")({
+	-- The shop's and the market's opening cue, played as the screen comes in once the view is down on the planet: not
+	-- on the step onto the pad, nor for a pad left before then.
+	Parts.OnChange(function(): boolean
+		return state.IsChoosing() and elapsed() >= 0
+	end, function(isUp: boolean)
+		if isUp then SoundsCore.PlayUINamed("UI.UpgradePick", "Open") end
+	end)
+
+	local screen = create("ScreenGui")({
 		Name = "Party",
 		ResetOnSpawn = false,
 		IgnoreGuiInset = true,
@@ -356,20 +369,16 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, mod
 			Size = UDim2.fromOffset(Layout.DESIGN.X, Layout.DESIGN.Y),
 			BackgroundTransparency = 1,
 			create("UIScale")({ Scale = state.PageScale }),
-			-- Past the screen's edges whatever its shape. A click on it does nothing: leaving the pad is the pad's EXIT's.
-			create("TextButton")({
-				Name = "Dim",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				Size = UDim2.fromScale(4, 4),
-				BackgroundColor3 = Color3.new(),
-				BorderSizePixel = 0,
-				AutoButtonColor = false,
-				Modal = true,
-				Text = "",
-				BackgroundTransparency = function()
-					return 1 - Gesture.DIM * shown()
+			header(state, elapsed, shown),
+			create("Frame")({
+				Name = "Seats",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				Visible = function()
+					return state.IsChoosing()
 				end,
+				ZIndex = 2,
+				Seats.Build(state, actions, elapsed),
 			}),
 			create("Frame")({
 				Name = "Window",
@@ -379,6 +388,16 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, mod
 				Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
 				BackgroundTransparency = 1,
 				ZIndex = 2,
+				-- A press between its pieces is the panel's, not the globe's under it.
+				create("TextButton")({
+					Name = "Back",
+					Size = UDim2.fromScale(1, 1),
+					BackgroundTransparency = 1,
+					AutoButtonColor = false,
+					Selectable = false,
+					Text = "",
+					ZIndex = 0,
+				}),
 				Components.FadeGroup("Chrome", shown, {
 					Position = UDim2.fromOffset(-margin, -margin),
 					Size = UDim2.new(1, 2 * margin, 1, 2 * margin),
@@ -397,9 +416,7 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, mod
 						Name = "Panel",
 						Position = UDim2.fromOffset(margin, margin),
 						Size = UDim2.new(1, -2 * margin, 1, -2 * margin),
-						header(state, elapsed),
-						Mode.Build(state, actions, elapsed, modes),
-						Map.Build(state, actions, elapsed, heat, heatColor),
+						Page.Build(state, actions, elapsed),
 						Picks.Build(state, actions, elapsed),
 						createButton(state, actions, elapsed),
 					}),
@@ -407,6 +424,8 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, mod
 			}),
 		}),
 	})
+
+	return { Pins.Build(state, actions), screen }
 end
 
 return Party

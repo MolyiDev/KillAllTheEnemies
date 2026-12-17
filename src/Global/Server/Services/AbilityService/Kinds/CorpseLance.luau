@@ -142,6 +142,7 @@ function CorpseLance.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vec
 		vector.create(origin.X + look.X * Tune.IDLE_REACH, origin.Y - Tune.ROOT_UP, origin.Z + look.Z * Tune.IDLE_REACH)
 	if shelter then idle = domes.ClipTo(shelter, origin, idle, 0.5) end
 	local damage = ability.Damage or 0
+	local dealt = damage * field.Power()
 	local wireFroms = table.create(count)
 	local wireTargets = table.create(count)
 	local wireSeconds = table.create(count)
@@ -154,7 +155,7 @@ function CorpseLance.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vec
 		local at = feet or idle
 		local seconds = LichCore.LanceFlight(math.sqrt(flatDistance2(from, at)))
 		if target then
-			left[target] -= damage
+			left[target] -= dealt
 		end
 		flying[#flying + 1] = {
 			Player = caster.Player,

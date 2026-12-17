@@ -1,0 +1,233 @@
+-- Runs the benchmark's cases one after another and reports each. Every case prints one `[bench]` line of JSON (a phone's
+-- output reaches `adb logcat`, where tools/bench reads it) and, in Studio, its whole reading is kept under
+-- ReplicatedStorage.BenchResults. When tools/bench has put a profiler there (ReplicatedStorage.BenchProfiler, a
+-- BindableFunction), each phase and its hitches are snapped with the MicroProfiler as well.
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
+local Meter = require(script.Parent.Meter)
+local Types = require(script.Parent.Types)
+
+local Runner = {}
+
+local Tune = table.freeze({
+	-- Between a case's set-up and its first phase, and after its tidying.
+	SETTLE_SECONDS = 0.6,
+	REST_SECONDS = 0.5,
+	-- A frame this long in a phase is snapped (the profiler's own, when it is there), at most so many a phase.
+	HITCH_MS = 24,
+	HITCH_SNAPS = 1,
+	-- The profiler has a frame a few after it ended.
+	SNAP_AFTER_FRAMES = 4,
+	SNAP_FRAMES = 5,
+	-- Roblox cuts a printed line long before this on a phone.
+	LINE = 3500,
+})
+
+Runner.IsRunning = false
+local isStopping = false
+
+local function say(kind: string, what: any)
+	local line = HttpService:JSONEncode(what)
+	print(`[bench] {kind} {string.sub(line, 1, Tune.LINE)}`)
+end
+
+local function profilerOf(): BindableFunction?
+	return ReplicatedStorage:FindFirstChild("BenchProfiler") :: BindableFunction?
+end
+
+-- The profiler's answer, nil with none or when it failed.
+local function askProfiler(what: string, name: string?): any
+	local profiler = profilerOf()
+	if not profiler then return nil end
+	local isOk, answer = pcall(profiler.Invoke, profiler, what, name)
+	if not isOk then warn(`[bench] profiler: {answer}`) end
+	return if isOk then answer else nil
+end
+
+local function rest(frames: number)
+	for _ = 1, frames do
+		RunService.RenderStepped:Wait()
+	end
+end
+
+local function runPhase(phase: Types.TPhase): Types.TReading
+	local snaps = 0
+	local framesToSnap = 0
+	Meter.OnFrame = function(ms: number)
+		if ms < Tune.HITCH_MS or snaps >= Tune.HITCH_SNAPS then return end
+		snaps += 1
+		framesToSnap = Tune.SNAP_AFTER_FRAMES
+	end
+
+	Meter.Start()
+	local from = os.clock()
+	if phase.Run then phase.Run() end
+	repeat
+		RunService.RenderStepped:Wait()
+		local elapsed = os.clock() - from
+		if phase.Each then phase.Each(elapsed) end
+		if framesToSnap > 0 then
+			framesToSnap -= 1
+			if framesToSnap == 0 then
+				askProfiler("Snap", `{phase.Name} hitch`)
+				Meter.Skip()
+			end
+		end
+	until elapsed >= phase.Seconds or isStopping
+	local reading = Meter.Stop(phase.Name)
+	Meter.OnFrame = nil
+	-- A snap's own frames are over before the next phase is timed: its first frame is often its worst.
+	if askProfiler("Snap", phase.Name) ~= nil then rest(Tune.SNAP_FRAMES) end
+
+	return reading
+end
+
+local function rounded(value: any): any
+	if type(value) == "number" then return math.round(value * 100) / 100 end
+	if type(value) ~= "table" then return value end
+	local copy = {}
+	for key, inner in value do
+		copy[key] = rounded(inner)
+	end
+	return copy
+end
+
+local function runCase(case: Types.TCase, pass: number): any
+	local record: any = { Case = case.Name, Pass = pass, Phases = {} }
+	local isOk, err = pcall(function()
+		local why = if case.Before then case.Before() else nil
+		if why then
+			record.Skipped = why
+			return
+		end
+		task.wait(Tune.SETTLE_SECONDS)
+		if askProfiler("Begin") ~= nil then rest(Tune.SNAP_FRAMES) end
+		for _, phase in case.Phases do
+			if isStopping then break end
+			table.insert(record.Phases, runPhase(phase))
+		end
+	end)
+	Meter.OnFrame = nil
+	if not isOk then record.Error = tostring(err) end
+
+	local isTidy, tidyErr = pcall(function()
+		if case.After then case.After() end
+	end)
+	if not isTidy then record.Error = `{record.Error or ""} After: {tidyErr}` end
+	local profiles = askProfiler("Read")
+	for _, reading in record.Phases do
+		if not profiles then break end
+		reading.Profile = profiles[reading.Phase]
+		reading.Hitch = profiles[`{reading.Phase} hitch`]
+	end
+	task.wait(Tune.REST_SECONDS)
+
+	return rounded(record)
+end
+
+-- The line a phone's log takes: no profile, and only the heaviest labels.
+local function brief(record: any): any
+	local short = table.clone(record)
+	short.Phases = table.create(#record.Phases)
+	for index, reading in record.Phases do
+		local copy = table.clone(reading)
+		copy.Profile, copy.Hitch = nil, nil
+		short.Phases[index] = copy
+	end
+	return short
+end
+
+local function keep(index: number, record: any)
+	if not RunService:IsStudio() then return end
+	local folder = ReplicatedStorage:FindFirstChild("BenchResults")
+	if not folder then return end
+	local value = Instance.new("StringValue")
+	value.Name = tostring(index)
+	value.Value = HttpService:JSONEncode(record)
+	value.Parent = folder
+end
+
+-- Whether `name` holds one of `filter`'s words (parted by commas).
+local function isWanted(name: string, filter: string): boolean
+	if filter == "" then return true end
+	for _, word in string.split(string.lower(filter), ",") do
+		if word ~= "" and string.find(string.lower(name), word, 1, true) then return true end
+	end
+	return false
+end
+
+local function makeLabel(): (TextLabel, ScreenGui)
+	local gui = Instance.new("ScreenGui")
+	gui.Name = "Bench"
+	gui.ResetOnSpawn = false
+	gui.DisplayOrder = 1000
+	local label = Instance.new("TextLabel")
+	label.AnchorPoint = Vector2.new(0.5, 1)
+	label.Position = UDim2.fromScale(0.5, 1)
+	label.Size = UDim2.fromOffset(520, 20)
+	label.BackgroundColor3 = Color3.new()
+	label.BackgroundTransparency = 0.4
+	label.TextColor3 = Color3.new(1, 1, 1)
+	label.TextSize = 14
+	label.Font = Enum.Font.Code
+	label.Parent = gui
+	gui.Parent = Players.LocalPlayer.PlayerGui
+	return label, gui
+end
+
+function Runner.Stop()
+	isStopping = true
+end
+
+-- Runs every one of `cases` that `filter` wants. `finish` puts the player back as they were.
+function Runner.Run(cases: { Types.TCase }, filter: string, finish: () -> ())
+	if Runner.IsRunning then return end
+	Runner.IsRunning = true
+	isStopping = false
+	local wanted = {}
+	for _, case in cases do
+		if isWanted(case.Name, filter) then table.insert(wanted, case) end
+	end
+	if RunService:IsStudio() then
+		local old = ReplicatedStorage:FindFirstChild("BenchResults")
+		if old then old:Destroy() end
+		local folder = Instance.new("Folder")
+		folder.Name = "BenchResults"
+		folder.Parent = ReplicatedStorage
+	end
+
+	local viewport = workspace.CurrentCamera.ViewportSize
+	say("START", {
+		PlaceId = game.PlaceId,
+		PlaceVersion = game.PlaceVersion,
+		Cases = #wanted,
+		Filter = filter,
+		Tier = GraphicsQualityController.Tier(),
+		Scale = GraphicsQualityController.Scale(),
+		Viewport = { viewport.X, viewport.Y },
+	})
+	local label, gui = makeLabel()
+	local count = 0
+	for index, case in wanted do
+		for pass = 1, case.Times or 1 do
+			if isStopping then break end
+			label.Text = `BENCH {index}/{#wanted}  {case.Name}`
+			say("CASE", { Case = case.Name, Pass = pass })
+			local record = runCase(case, pass)
+			count += 1
+			keep(count, record)
+			say("RESULT", brief(record))
+		end
+	end
+
+	pcall(finish)
+	gui:Destroy()
+	Runner.IsRunning = false
+	say("DONE", { Results = count, IsStopped = isStopping })
+end
+
+return Runner

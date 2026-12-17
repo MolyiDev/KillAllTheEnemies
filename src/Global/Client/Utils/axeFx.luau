@@ -312,7 +312,7 @@ export type TSweep = {
 -- A slam to draw: its fissure's `Points` on the floor (the impact first, jagged), its burst's `Radius`, the fissure's
 -- `Length` from the holder's `Feet` along the flat unit `Way` and its dealt `HalfWidth`, the holder's rage `Fury`, the
 -- floor's `Color` under them and what the floor is (`Params`: sightCast's, nil for the arena). `IsClose`: the holder's
--- own first person; `IsOwn`: the local player's own slam.
+-- own first person; `IsOwn`: the local player's own slam, which dims the whole view.
 export type TBlow = {
 	Points: { Vector3 },
 	Radius: number,

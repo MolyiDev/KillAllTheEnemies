@@ -19,9 +19,9 @@ local data: TData.TGun = {
 	Kinds = { "Blast", "Melee" },
 	-- Every shot a shark flies out level, biting every body it flies through, and dives into the ground where the
 	-- crosshair's bite does most (AreaAimCore), biting everything round it (SharkCore); every 6th shot the giant shark.
-	-- Balance.md section 3 (2026-12-07): the top of tier 4 over the Skull Staff's 6.69. Its worth is the dive's reach
-	-- (11 studs where 9 scored 6.0) and how soon it dives in; what it bites on its way is about a twentieth of its score.
-	Damage = 260,
+	-- Placed by Balance.md section 3, the top of tier 4. Its worth is the dive's reach and how soon it dives in; what it
+	-- bites on its way is about a twentieth of it.
+	Damage = 760,
 	Spell = "Shark",
 	FireInterval = 0.5,
 	Pellets = 1,

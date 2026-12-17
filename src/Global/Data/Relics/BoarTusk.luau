@@ -14,8 +14,8 @@ local data: TData.TRelic = {
 	PercentScale = 100,
 	Kind = "Tusk",
 	Numbers = {
-		Value = 0.4,
-		PerCopy = 0.2,
+		Value = 0.5,
+		PerCopy = 0.25,
 	},
 }
 

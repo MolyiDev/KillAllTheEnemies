@@ -6,6 +6,7 @@
 --
 -- Step runs after the Animator has posed the rig (PreSimulation): it reads the pose just written and writes over it.
 local RunService = game:GetService("RunService")
+local frameLabel = require(script.Parent.frameLabel)
 
 local InertialBlend = {}
 InertialBlend.__index = InertialBlend
@@ -275,7 +276,7 @@ end
 function InertialBlend.Run(self: TInertialBlend)
 	running[self] = true
 	if runner then return end
-	runner = RunService.PreSimulation:Connect(function(dt: number)
+	runner = RunService.PreSimulation:Connect(frameLabel("InertialBlend", function(dt: number)
 		for blend in running do
 			blend:Step(dt, 1)
 			if not blend:IsActive() then running[blend] = nil end
@@ -285,7 +286,7 @@ function InertialBlend.Run(self: TInertialBlend)
 			runner:Disconnect()
 			runner = nil
 		end
-	end)
+	end))
 end
 
 -- Plays one-shot `track` over whatever the rig is doing, blended in from the pose on screen and out of its last frame
@@ -297,8 +298,8 @@ function InertialBlend.PlayOneShot(self: TInertialBlend, track: AnimationTrack, 
 	self:Run()
 end
 
-RunService.PreAnimation:Connect(function()
+RunService.PreAnimation:Connect(frameLabel("InertialBlendPasses", function()
 	animatorPasses += 1
-end)
+end))
 
 return InertialBlend

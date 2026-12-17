@@ -663,6 +663,7 @@ FreeRewardsController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = FreeRewardsController.IsOpen,
 		Close = FreeRewardsController.Close,
+		Bench = { Open = FreeRewardsController.Open },
 		First = GamepadController.FirstIn("FreeRewards", { "Button", "Claim", "Exit" }),
 		Root = GamepadController.RootOf("FreeRewards"),
 		Gui = "FreeRewards",

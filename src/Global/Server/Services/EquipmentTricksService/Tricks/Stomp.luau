@@ -79,7 +79,7 @@ local function stomp(wearer: Types.TWearer, state: TState, field: Types.TField, 
 	local root = wearer.Root.Position
 	local floor = field.Sight(root, FLOOR_LOOK)
 	local feet = if floor then floor.Position else root - Vector3.yAxis * Tune.ROOT_HEIGHT
-	Shared.Strike(wearer, feet, STOMP.RADIUS, STOMP.SHARE, STOMP.SHOVE)
+	Shared.Strike(wearer, feet, STOMP.RADIUS, STOMP.GUN_SECONDS, STOMP.SHOVE)
 	Shared.Fire(wearer, TricksCore.FIRED.Stomp, feet, isExceptWearer)
 	Shared.Charged(wearer.Player, "Stomp", STOMP.RECHARGE)
 	Shared.OnStomp:Fire(wearer)

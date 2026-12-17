@@ -14,16 +14,15 @@ local data: TData.TGun = {
 	Price = 21000,
 	IsBlackMarket = true,
 	Kinds = { "Beam" },
-	-- Balance.md section 3 (2026-12-02): 6.48 between the Rocket Launcher's 6.42 and the Eye Book's 6.60, 594 a second
-	-- into a boss. A tick every 0.1 s down the whole line, each body behind the first taking 40% of the one before:
-	-- at full strength down the line (Pierce 99 alone) 30 a tick scored 7.91 and dealt a boss 330.
-	Damage = 54,
+	-- Placed by Balance.md section 3. A tick every 0.1 s down the whole line, each body behind the first taking
+	-- PierceKeep of the one before: that share places it in a crowd, the damage on a boss.
+	Damage = 170,
 	FireInterval = 0.1,
 	Pellets = 1,
 	SpreadDeg = 0,
 	Range = 160,
 	Pierce = 99,
-	PierceKeep = 0.4,
+	PierceKeep = 0.85,
 	HitRadius = 0.9,
 	IsBeam = true,
 	Length = 4.4,

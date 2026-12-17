@@ -29,6 +29,10 @@ walk costs ~2 ms a frame: off for fps runs). Read a dump with `mpread.py <dump> 
 | Crowd one-shots on kept voices (`crowdVoice`), not a clone a play | `stepInstances` (Sound) 5-6 -> 0.42 ms |
 | REWARD FLIGHTS setting (both places): coin and Gem flights off, currency the same | a player's choice |
 
+**To read on the next phone run** (added 2026-12-17): the studded voxels (four 1024 px sheets every kit shares, the same particle
+counts, lights drawn about twice the area) and the Minotaur's painted shapes (up to 51 spikes and 15 cubes for under a second; a
+phone on Automatic is Medium, so 60% of the rows). Cast Frenzy in a crowd and read `AbilityController`'s label.
+
 **Next, biggest first** (dump `r8-b`, a wave-15 fight, the script thread `RBX Worker C` holding the frame at 76% of a
 core; the GPU sits at its lowest clock, 36-67% busy):
 1. **GUI, ~22 ms.** Layout on the script thread, 9 passes a frame (`Layout` 7.7 incl, `UpdateUILayouts` in

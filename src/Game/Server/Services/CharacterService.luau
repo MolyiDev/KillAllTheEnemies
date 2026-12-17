@@ -7,7 +7,8 @@
 --
 -- CharacterAutoLoads is off (game.project.json): this loads every rig, and a death lasts until MatchService revives.
 -- A downed body stays where it fell, frozen and passed through (every client draws it as a pile of bricks); a revive
--- stands the new body there, held still and unhurt while the clients build it back (REVIVE_HOLD_SECONDS).
+-- stands the new body there, held still and unhurt while the clients build it back (REVIVE_HOLD_SECONDS). Roblox's Reset
+-- button kills nobody: a standing body is stood again where its player last stepped out of a pod (Characters.Restart).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -23,6 +24,7 @@ local bareHumanoid = require(ServerScriptService.GlobalServer.Utils.bareHumanoid
 local loadCharacter = require(ServerScriptService.GlobalServer.Utils.loadCharacter)
 local EconomyService = require(script.Parent.EconomyService)
 local NavService = require(script.Parent.NavService)
+local PodService = require(script.Parent.PodService)
 local arenaMap = require(ServerScriptService.Server.Utils.arenaMap)
 local passives = require(ServerScriptService.Server.Utils.passives)
 local relicsHeld = require(ServerScriptService.Server.Utils.relicsHeld)
@@ -33,6 +35,7 @@ local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
+local characterRestart = require(ReplicatedStorage.GlobalShared.Utils.characterRestart)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local playerPresence = require(ReplicatedStorage.GlobalShared.Utils.playerPresence)
 local getCharacterEntityFromPlayer =
@@ -111,6 +114,10 @@ local claims: { [Player]: () -> () } = {}
 local hasRunBegun = false
 -- Late joiners still behind a pre-roll ad, with no body until it is over.
 local arriving: { [Player]: true } = {}
+-- Where each player's first body of the run stood as it spawned: where Reset stands them when no pod brought them.
+local startedAt: { [Player]: CFrame } = {}
+-- When each player's Reset last stood their body again (os.clock).
+local restartedAt: { [Player]: number } = {}
 
 -- A character's max health with no HEALTH level bought: the base and what the equipment it wears adds.
 local function baseMaxHealth(player: Player?): number
@@ -130,6 +137,10 @@ function CharacterService.Spawn(player: Player)
 	arenaMap.WaitAsync()
 	local ok, err = pcall(loadCharacter, player)
 	if not ok then warn(`[CharacterService] could not load {player.Name}: {err}`) end
+
+	local character = player.Character
+	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not startedAt[player] and root and root:IsA("BasePart") then startedAt[player] = root.CFrame end
 end
 
 function CharacterService.IsAlive(player: Player): boolean
@@ -263,6 +274,7 @@ end
 -- where anybody fell. Yields per player in their own thread.
 function CharacterService.RespawnAll()
 	table.clear(fellAt)
+	table.clear(startedAt)
 	table.clear(heldUntil)
 	table.clear(claims)
 	table.clear(arriving)
@@ -539,6 +551,8 @@ CharacterService.OnPlayerDisconnected = function(player: Player)
 	fellAt[player] = nil
 	heldUntil[player] = nil
 	claims[player] = nil
+	startedAt[player] = nil
+	restartedAt[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 CharacterService.OnCharacterAdded = function(character, characterEntity)
@@ -608,6 +622,26 @@ RunService.Heartbeat:Connect(function(dt: number)
 	end
 
 	table.clear(regenerated)
+end)
+
+-- Roblox's Reset button: a standing body is stood where its player last stepped out of a pod (or first spawned this run),
+-- as big as it is now, at most once a cooldown (characterRestart). One down, held (a pod's seat, a revive) or in a scene
+-- stays where it is.
+ClientNetworkCharacters.Restart.On(function(player: Player)
+	if characterRestart.IsCooling(restartedAt[player]) then return end
+	if not CharacterService.IsStanding(player) or TimeCore.IsCutscene then return end
+	local characterEntity = getCharacterEntityFromPlayer(player)
+	local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
+	if not root or root.Anchored then return end
+	local at = PodService.ExitOf(player) or startedAt[player]
+	if not at then return end
+
+	restartedAt[player] = os.clock()
+	-- Both are an avatar's own size's root (2 tall): a bigger body's root stands higher by as much.
+	local scale = root.Size.Y / 2
+	root.CFrame = at + Vector3.yAxis * Tune.ROOT_HEIGHT * (scale - 1)
+	root.AssemblyLinearVelocity = Vector3.zero
+	root.AssemblyAngularVelocity = Vector3.zero
 end)
 
 -- Buys the next HEALTH level: the maximum goes up and the body is healed by as much (90 of 100 becomes 110 of 120).

@@ -9,7 +9,9 @@ return table.freeze({
 	Chest = "Chest",
 	Relic = "Relic",
 	Extract = "Extract",
+	-- A daily or weekly mission; and the mission a run was for.
 	Mission = "Mission",
+	RunMission = "RunMission",
 	Achievement = "Achievement",
 	LevelReward = "LevelReward",
 	Dissolve = "Dissolve",

@@ -13,7 +13,7 @@ local data: TData.TRelic = {
 	Description = "+%d%% crit chance",
 	PercentScale = 100,
 	Stats = {
-		{ Stat = "CritChance", Value = 0.06, PerCopy = 0.04 },
+		{ Stat = "CritChance", Value = 0.08, PerCopy = 0.06 },
 	},
 }
 

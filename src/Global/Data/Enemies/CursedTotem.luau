@@ -28,7 +28,7 @@ local data: TData.TEnemy = {
 	CollisionSize = Vector3.new(5.25, 18, 5.25),
 	Mass = 1000,
 	-- About 10 s of the gun held at its wave with the average hand (Balance.md section 9, "The Cursed Totem").
-	BaseMaxHealth = 900,
+	BaseMaxHealth = 675,
 	BaseDamage = 0,
 	BaseMovementSpeed = 0,
 	Attacks = {},

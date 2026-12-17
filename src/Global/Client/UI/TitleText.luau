@@ -1,10 +1,12 @@
 --!nonstrict
 -- A title's words as its look draws them (TitlesCore.TLook), wherever one is shown: the head tags, the locker's rows
--- and its avatar's head, the unlock toast, the shop's chips. Under the letters a soft glow (two wide strokes in the glow's colour, breathing with
--- Pulse: wide strokes, as a text's glow, UIShadow's Text mode, is not on everywhere), the letters in their colour or ramp (travelling with Flow) lined with ink, a light running through them now
--- and then (Shine), each letter bobbing or stuttering on its own (Wave, Flicker), and what drifts round the word
--- (Particles). A particle never travels more than REACH of the text size past the word's box, and every one fades in
--- and out with no speed at either end, so a holder leaving that room round the word never cuts one off.
+-- and its avatar's head, the unlock toast, the achievements' stage, the shop's chips. Under the letters a soft glow
+-- (wide strokes in the glow's colour, breathing with Pulse: strokes, as a text's glow, UIShadow's Text mode, is not on
+-- everywhere), the letters in their colour or ramp (travelling with Flow) lined with ink, a light running through them
+-- now and then (Shine), each letter bobbing or stuttering on its own (Wave, Flicker), the word tearing (Glitch), the
+-- medal it was won with before it (Crest), and what drifts round the word (Particles). A particle never travels more
+-- than REACH of the text size past the word's box, and every one fades in and out with no speed at either end, so a
+-- holder leaving that room round the word never cuts one off.
 --
 -- Every motion is a function of the caller's clock, so a title moves only while somebody writes it: a panel not drawn,
 -- a tag out of sight or a graphics tier that keeps the UI still passes a clock that stands, and the title is drawn as it
@@ -16,6 +18,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
+local Medal = require(script.Parent.Medal)
+local Theme = require(script.Parent.Theme)
 local TitleInk = require(script.Parent.TitleInk)
 local Twinkle = require(script.Parent.Twinkle)
 local UiClock = require(script.Parent.UiClock)
@@ -34,7 +38,8 @@ local Tune = table.freeze({
 	PULSE_DEPTH = 0.14,
 	-- A travelling ramp is sampled at this many points across the word.
 	FLOW_KEYS = 9,
-	-- The light through the letters: every SHINE_EVERY, crossing in SHINE_CROSS, its band this wide (of the word).
+	-- The light through the letters: every SHINE_EVERY (or the look's own ShineEvery), crossing in SHINE_CROSS, its
+	-- band this wide (of the word).
 	SHINE_EVERY = 3.6,
 	SHINE_CROSS = 0.75,
 	SHINE_BAND = 0.09,
@@ -48,6 +53,21 @@ local Tune = table.freeze({
 	FLICKER_TICKS = 14,
 	FLICKER_CHANCE = 0.035,
 	FLICKER_DIM = 0.7,
+	-- Glitch: the word torn into GLITCH_SLICES for GLITCH of every GLITCH_EVERY seconds, each slice thrown sideways
+	-- anew GLITCH_TICKS times a second by up to GLITCH_THROW of the size. Two ghosts of it stand GLITCH_REST to
+	-- either side (so a title that stands is told by them too), thrown GLITCH_GHOST out while it tears.
+	GLITCH_EVERY = 1.9,
+	GLITCH = 0.42,
+	GLITCH_TICKS = 15,
+	GLITCH_SLICES = 4,
+	GLITCH_THROW = 0.2,
+	GLITCH_REST = 0.12,
+	GLITCH_GHOST = 0.16,
+	GLITCH_FADE = 0.45,
+	-- The crest: its height against the letters', and the gap after it (of its height).
+	CREST = 1.95,
+	CREST_GAP = 0.16,
+	CREST_HALO = 0.5,
 	-- A sparkle lights over this share of its life (the rest it is out), and is put out under TWINKLE_FLOOR, as the
 	-- Gems counter's is; its arms as thick for their length as the counter's (3 px for 34).
 	TWINKLE = 0.35,
@@ -67,13 +87,43 @@ local GLOWS = table.freeze({
 
 -- What drifts round the word, each kind: how many, each one's life (s), size (a share of the text size) and its colour
 -- off the glow (a share toward white). A sparkle is the Gems counter's twinkle (UI/Twinkle), white, its arm Size of the
--- text, lit for TWINKLE of its life.
+-- text, lit for TWINKLE of its life. IsBehind: under the letters, which it is seen coming out from, where the rest drift
+-- over them.
 local PARTICLES = table.freeze({
 	Sparkle = table.freeze({ Count = 4, Life = 2.4, Size = 0.7, White = 1 }),
 	Embers = table.freeze({ Count = 9, Life = 1.3, Size = 0.09, White = 0.25 }),
 	Bubbles = table.freeze({ Count = 6, Life = 2.2, Size = 0.16, White = 0.55 }),
 	Wisps = table.freeze({ Count = 5, Life = 2.6, Size = 0.32, White = 0.35 }),
+	-- Squares of fire licking up from behind the letters, cooling as they go (FLAMES).
+	Flames = table.freeze({ Count = 40, Life = 0.85, Size = 0.17, White = 0, IsBehind = true }),
+	Snow = table.freeze({ Count = 11, Life = 2.8, Size = 0.085, White = 0.8 }),
+	-- Cut stones going round the word, behind it and before it (FACETS).
+	Orbit = table.freeze({ Count = 7, Life = 6, Size = 0.19, White = 0 }),
+	-- Chips of every rarity's colour tossed off the top of the letters.
+	Confetti = table.freeze({ Count = 14, Life = 1.7, Size = 0.13, White = 0, IsBehind = true }),
 })
+-- A flame's colour through its life, hot to soot: it cools while it is solid, and is gone dark.
+local FLAMES = table.freeze({
+	table.freeze({ At = 0, Color = Color3.fromRGB(255, 244, 170) }),
+	table.freeze({ At = 0.3, Color = Color3.fromRGB(255, 190, 48) }),
+	table.freeze({ At = 0.62, Color = Color3.fromRGB(255, 92, 24) }),
+	table.freeze({ At = 1, Color = Color3.fromRGB(120, 14, 20) }),
+})
+local FACETS = table.freeze({
+	Color3.fromRGB(150, 232, 255),
+	Color3.fromRGB(255, 160, 226),
+	Color3.fromRGB(255, 226, 140),
+})
+local CONFETTI = table.freeze({
+	Theme.Palette.Steel,
+	Theme.Rarities.Uncommon.Accent,
+	Theme.Rarities.Rare.Accent,
+	Theme.Rarities.Epic.Accent,
+	Theme.Rarities.Legendary.Accent,
+	Theme.Rarities.Mythic.Accent,
+})
+-- The two ghosts of a word that glitches, left and right.
+local GHOSTS = table.freeze({ Color3.fromRGB(60, 240, 255), Color3.fromRGB(255, 50, 150) })
 
 export type TSpec = {
 	Title: TitlesCore.TTitle,
@@ -88,6 +138,8 @@ export type TSpec = {
 	Flash: (() -> number)?,
 	-- The words in place of the title's own (a story's long one).
 	Text: string?,
+	-- Without its crest, where its medal stands beside it already.
+	IsBare: boolean?,
 }
 
 -- How big a title is drawn for a caller's text size, so a rarity reads by its size and no face reads bigger for being
@@ -132,17 +184,26 @@ function TitleText.DrawnSize(entry: TitlesCore.TTitle, textSize: number): number
 	return math.round(textSize * share * fit)
 end
 
+-- The height of `entry`'s crest for a caller's `textSize`, and the room it takes before the word; 0 without one.
+local function crestOf(entry: TitlesCore.TTitle, textSize: number, isBare: boolean?): (number, number)
+	if not entry.Look.Crest or isBare then return 0, 0 end
+	local height = math.round(textSize * SIZING.CORE * (SIZING.Rarity[entry.Rarity] or 1) * Tune.CREST)
+	return height, height + math.round(height * Tune.CREST_GAP)
+end
+
 -- Each title's width at each size, in design px, measured once (a guess until the measure is back).
 local widths: { [string]: vide.Source<number> } = {}
 
--- How wide `entry` is drawn for a caller's `textSize`, in design px: a source, for a box that fits it.
-function TitleText.Width(entry: TitlesCore.TTitle, textSize: number): () -> number
-	local key = `{entry.Id}@{textSize}`
+-- How wide `entry` is drawn for a caller's `textSize`, its crest included, in design px: a source, for a box that fits
+-- it.
+function TitleText.Width(entry: TitlesCore.TTitle, textSize: number, isBare: boolean?): () -> number
+	local key = `{entry.Id}@{textSize}@{isBare == true}`
 	local width = widths[key]
 	if width then return width end
 	local words = TitleText.Words(entry)
 	local drawn = TitleText.DrawnSize(entry, textSize)
-	width = vide.source(math.ceil((utf8.len(words) or #words) * drawn * 0.72))
+	local _, room = crestOf(entry, textSize, isBare)
+	width = vide.source(room + math.ceil((utf8.len(words) or #words) * drawn * 0.72))
 	widths[key] = width
 	task.spawn(function()
 		local params = Instance.new("GetTextBoundsParams")
@@ -151,7 +212,7 @@ function TitleText.Width(entry: TitlesCore.TTitle, textSize: number): () -> numb
 		params.Text = words
 		local isMeasured, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
 		params:Destroy()
-		if isMeasured then width(math.ceil(bounds.X)) end
+		if isMeasured then width(room + math.ceil(bounds.X)) end
 	end)
 	return width
 end
@@ -192,6 +253,16 @@ local function inkOf(look: TitlesCore.TLook): Color3
 	return look.Colors[1]:Lerp(Color3.new(0, 0, 0), 0.86)
 end
 
+-- A flame's colour `u` (0 to 1) through its life.
+local function flameAt(u: number): Color3
+	for index = 2, #FLAMES do
+		local before, after = FLAMES[index - 1], FLAMES[index]
+		if u <= after.At then return before.Color:Lerp(after.Color, (u - before.At) / (after.At - before.At)) end
+	end
+
+	return FLAMES[#FLAMES].Color
+end
+
 local function standingRamp(colors: { Color3 }): ColorSequence
 	local keys = table.create(#colors)
 	for index, color in colors do
@@ -228,14 +299,16 @@ local function layer(
 	})
 end
 
--- One of what drifts round the word drawn at `textSize`; `shown` (0 to 1) is how much of it the title draws now.
+-- One of what drifts round the word drawn at `textSize`; `shown` (0 to 1) is how much of it the title draws now. An
+-- Orbit's stone is two, one a side of the letters: `isFar` the one seen while it goes round behind them.
 local function particle(
 	kind: string,
 	index: number,
 	spec: TSpec,
 	textSize: number,
 	glow: Color3,
-	shown: () -> number
+	shown: () -> number,
+	isFar: boolean?
 ): Frame
 	local tune = PARTICLES[kind]
 	local seed = spec.Title.Id * 31 + index * 7
@@ -272,6 +345,23 @@ local function particle(
 			local rise = textSize * 1.05 * u
 			local wobble = textSize * 0.08 * math.sin(u * 11 + seed)
 			return x, textSize * 0.9 - rise, wobble, eased(u, 0.2)
+		elseif kind == "Flames" then
+			-- Born behind the letters, out over their top in tongues, some taller, solid until it has gone dark.
+			local tongue = 0.5 + 0.5 * math.sin(x * 19 + clock() * 2.3)
+			local rise = textSize * (0.34 + 0.2 * tongue + 0.18 * sway) * (1 - (1 - u) ^ 1.6)
+			local drift = textSize * 0.06 * math.sin(u * 7 + seed)
+			local lit = smooth(math.clamp(u / 0.1, 0, 1)) * smooth(math.clamp((1 - u) / 0.3, 0, 1))
+			return x, textSize * 0.33 - rise, drift, lit
+		elseif kind == "Snow" then
+			-- Down past the letters, slow, each on a sway of its own.
+			local fall = textSize * (1.35 * u - 0.2)
+			local drift = textSize * 0.14 * math.sin(u * 5 + seed) + textSize * 0.2 * (u - 0.5)
+			return x, fall, drift, eased(u, 0.25)
+		elseif kind == "Confetti" then
+			-- Tossed off the top, slowing as it goes out to the side, and hanging.
+			local out = 1 - math.exp(-3.2 * u)
+			local rise = textSize * (0.3 + 0.35 * hash(seed, round + 9)) * out - textSize * 0.12 * u * u
+			return x, textSize * 0.3 - rise, textSize * 0.7 * (sway - 0.5) * out, eased(u, 0.1)
 		end
 		-- Wisps: slow, rising off the word and sideways, growing as they fade.
 		local rise = textSize * 0.55 * u
@@ -282,16 +372,66 @@ local function particle(
 	local isOn = derive(function(): boolean
 		return shown() > 0.01
 	end)
+	if kind == "Orbit" then
+		-- Evenly spaced round one ring, so it turns as one thing; its near side passes before the word's foot.
+		local angle = derive(function(): number
+			return 2 * math.pi * (clock() / tune.Life + index / tune.Count)
+		end)
+		local stone = FACETS[index % #FACETS + 1]
+		local side = math.max(3, math.round(textSize * tune.Size * (0.8 + 0.4 * hash(seed, 1))))
+		return create("Frame")({
+			Name = "Facet",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				local a = angle()
+				local across, near = math.cos(a), math.sin(a)
+				return UDim2.new(
+					0.5 + 0.5 * across,
+					math.round(textSize * 0.22 * across),
+					0.5,
+					math.round(textSize * (0.46 * near + 0.1 * across))
+				)
+			end,
+			Size = UDim2.fromOffset(side, side),
+			Rotation = 45,
+			BackgroundColor3 = Color3.new(1, 1, 1),
+			BorderSizePixel = 0,
+			-- Its near side is lit and the far one stands back, behind the letters.
+			BackgroundTransparency = function()
+				return 1 - (0.72 + 0.28 * math.sin(angle())) * shown()
+			end,
+			Visible = function()
+				return isOn() and (math.sin(angle()) < 0) == (isFar == true)
+			end,
+			create("UIGradient")({
+				Rotation = 45,
+				Color = ColorSequence.new({
+					ColorSequenceKeypoint.new(0, stone:Lerp(Color3.new(1, 1, 1), 0.75)),
+					ColorSequenceKeypoint.new(0.49, stone:Lerp(Color3.new(1, 1, 1), 0.45)),
+					ColorSequenceKeypoint.new(0.51, stone),
+					ColorSequenceKeypoint.new(1, stone:Lerp(Color3.new(0, 0, 0), 0.25)),
+				}),
+			}),
+		})
+	end
+	-- Where it is now (placed), worked out once a step for whatever reads it.
+	local workedAt, nowX, nowY, nowDrift, nowLit = -math.huge, 0, 0, 0, 0
+	local function work()
+		local lives = along()
+		if lives == workedAt then return end
+		workedAt = lives
+		nowX, nowY, nowDrift, nowLit = placed(lives)
+	end
 	local function strength(): number
-		local _, _, _, lit = placed(along())
-		return lit
+		work()
+		return nowLit
 	end
 	local function alpha(): number
 		return 1 - strength() * shown()
 	end
 	local function position(): UDim2
-		local x, y, dx = placed(along())
-		return UDim2.new(x, math.round(dx), 0, math.round(y))
+		work()
+		return UDim2.new(nowX, math.round(nowDrift), 0, math.round(nowY))
 	end
 
 	if kind == "Sparkle" then
@@ -335,7 +475,42 @@ local function particle(
 		})
 	end
 
-	-- Embers, small squares, and Bubbles, rings.
+	if kind == "Flames" then
+		return create("Frame")({
+			Name = "Flame",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = position,
+			Size = function()
+				local side = math.max(2, math.round(size * (1 - 0.65 * (along() % 1))))
+				return UDim2.fromOffset(side, side)
+			end,
+			BackgroundColor3 = function()
+				return flameAt(along() % 1)
+			end,
+			BorderSizePixel = 0,
+			BackgroundTransparency = alpha,
+			Visible = isOn,
+		})
+	end
+
+	if kind == "Confetti" then
+		local spin = if index % 2 == 0 then 1 else -1
+		return create("Frame")({
+			Name = "Chip",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = position,
+			Size = UDim2.fromOffset(size, size),
+			Rotation = function()
+				return spin * 200 * (along() % 1)
+			end,
+			BackgroundColor3 = CONFETTI[index % #CONFETTI + 1],
+			BorderSizePixel = 0,
+			BackgroundTransparency = alpha,
+			Visible = isOn,
+		})
+	end
+
+	-- Embers and Snow, small squares, and Bubbles, rings.
 	local isRing = kind == "Bubbles"
 	return create("Frame")({
 		Name = kind,
@@ -437,6 +612,13 @@ function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 	end
 
 	local flash = spec.Flash
+	-- Whether the word is torn now (Glitch), and the tick it is torn anew at: 0 for whole.
+	local torn = if look.Glitch
+		then derive(function(): number
+			local t = (clock() + seed * 0.31) % Tune.GLITCH_EVERY
+			return if t < Tune.GLITCH and alive() > 0 then math.floor(clock() * Tune.GLITCH_TICKS) + 1 else 0
+		end)
+		else nil
 	local inkStroke = function()
 		return create("UIStroke")({
 			Color = ink,
@@ -518,10 +700,10 @@ function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 			})
 		)
 	else
-		local gradient = nil
-		if #colors > 1 then
+		local function ramp(): UIGradient?
+			if #colors == 1 then return nil end
 			local keys = Tune.FLOW_KEYS
-			gradient = create("UIGradient")({
+			return create("UIGradient")({
 				Color = if isFlowing
 					then function()
 						local shift = clock() / flow
@@ -540,10 +722,65 @@ function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 			layer("Fill", font, size, words, 5, {
 				TextColor3 = if #colors == 1 then colors[1] else Color3.new(1, 1, 1),
 				TextTransparency = transparency,
-				gradient,
+				Visible = if torn
+					then function()
+						return torn() == 0
+					end
+					else nil,
+				ramp(),
 				inkStroke(),
 			})
 		)
+		if torn then
+			for index, color in GHOSTS do
+				local way = if index == 1 then -1 else 1
+				table.insert(
+					layers,
+					layer(`Ghost{index}`, font, size, words, 4, {
+						Position = function()
+							local tick = torn()
+							local out = if tick == 0
+								then Tune.GLITCH_REST
+								else Tune.GLITCH_GHOST * (0.3 + 0.7 * hash(tick, index))
+							return UDim2.fromOffset(math.round(way * math.max(size * out, 1)), 0)
+						end,
+						TextColor3 = color,
+						TextTransparency = function()
+							return 1 - (1 - Tune.GLITCH_FADE) * shown()
+						end,
+					})
+				)
+			end
+			-- The word cut across into slices, each seen through a window of its own, thrown its own way.
+			local slices = Tune.GLITCH_SLICES
+			local pad = math.ceil(size * (Tune.GLITCH_THROW + Tune.INK))
+			for index = 1, slices do
+				table.insert(
+					layers,
+					create("Frame")({
+						Name = `Slice{index}`,
+						Position = UDim2.new(0, -pad, (index - 1) / slices, 0),
+						Size = UDim2.new(1, 2 * pad, 1 / slices, 0),
+						BackgroundTransparency = 1,
+						ClipsDescendants = true,
+						Visible = function()
+							return torn() ~= 0
+						end,
+						ZIndex = 5,
+						layer("Torn", font, size, words, 5, {
+							Position = function()
+								local throw = (hash(torn(), index * 7) - 0.5) * 2 * Tune.GLITCH_THROW * size
+								return UDim2.new(0, pad + math.round(throw), 1 - index, 0)
+							end,
+							Size = UDim2.new(1, -2 * pad, slices, 0),
+							TextTransparency = transparency,
+							ramp(),
+							inkStroke(),
+						}),
+					})
+				)
+			end
+		end
 		if flash then
 			table.insert(
 				layers,
@@ -562,7 +799,7 @@ function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 	-- The light running through the letters now and then: a white copy of the word seen through a narrow band.
 	if look.Shine then
 		local cross = derive(function(): number
-			local along = (clock() + seed * 0.53) % Tune.SHINE_EVERY
+			local along = (clock() + seed * 0.53) % (look.ShineEvery or Tune.SHINE_EVERY)
 			return if along < Tune.SHINE_CROSS then along / Tune.SHINE_CROSS else -1
 		end)
 		local band = Tune.SHINE_BAND
@@ -595,18 +832,42 @@ function TitleText.Build(spec: TSpec, props: { [any]: any }?): TextLabel
 
 	if look.Particles then
 		local tune = PARTICLES[look.Particles]
-		local motes = table.create(tune.Count)
-		for index = 1, tune.Count do
-			motes[index] = particle(look.Particles, index, spec, size, glow or colors[1], lively)
-		end
-		table.insert(
-			layers,
-			create("Frame")({
+		local function drifting(isFar: boolean?): Frame
+			local motes = table.create(tune.Count)
+			for index = 1, tune.Count do
+				motes[index] = particle(look.Particles, index, spec, size, glow or colors[1], lively, isFar)
+			end
+			return create("Frame")({
 				Name = "Particles",
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
-				ZIndex = 9,
+				ZIndex = if isFar or tune.IsBehind then 4 else 9,
 				motes,
+			})
+		end
+		table.insert(layers, drifting())
+		if look.Particles == "Orbit" then table.insert(layers, drifting(true)) end
+	end
+
+	-- The medal before it, in room the root keeps clear: every other layer fills what is left, the word itself.
+	local crest, room = crestOf(entry, spec.TextSize, spec.IsBare)
+	if look.Crest and crest > 0 then
+		table.insert(layers, create("UIPadding")({ PaddingLeft = UDim.new(0, room) }))
+		table.insert(
+			layers,
+			Medal.Crest({
+				Size = crest,
+				Accent = Theme.Rarities[entry.Rarity].Accent,
+				Picture = look.Crest,
+				Transparency = transparency,
+				Halo = function(): number
+					local breath = math.sin(2 * math.pi * clock() / Tune.PULSE)
+					local lit = if flash then flash() else 0
+					return math.min(Tune.CREST_HALO * (0.75 + 0.25 * breath) + lit, 1)
+				end,
+			}, {
+				Position = UDim2.new(0, crest / 2 - room, 0.5, 0),
+				ZIndex = 6,
 			})
 		)
 	end

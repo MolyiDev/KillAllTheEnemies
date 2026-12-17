@@ -400,6 +400,7 @@ judge()
 check(has(three, "GunShow"), "5 real weapons after a command cleared them")
 check(not has(three, "FullyLoaded"), "a command's level 6 counted")
 
+local DIEHARD = Core.IndexOf[Core.ByName.Diehard.Id]
 -- A best wave a command's run reached counts for nothing until a wave past it is.
 local six = newProfile()
 six.Records["Baseplate:Squad"] = { HighestReached = 11, HighestCompleted = 10 }
@@ -414,7 +415,7 @@ judge()
 runCheats.Forget(walker)
 judge()
 check(has(walker, "BabySteps") and not has(walker, "Diehard"), "a command's wave counted")
-check(states[walker].Progress[9] == 11, `its own best wave reads {states[walker].Progress[9]}`)
+check(states[walker].Progress[DIEHARD] == 11, `its own best wave reads {states[walker].Progress[DIEHARD]}`)
 DatabaseService.Update(walker, function(profile)
 	profile.Records["Baseplate:Squad"].HighestReached = 61
 	return true
@@ -450,13 +451,14 @@ for _ in awarded do
 end
 check(made == 7, `a visit made up {made} badges of 7`)
 
+local NEW_ME = 1000 + Core.IndexOf[Core.ByName.NewMe.Id]
 isRobloxDown = true
 BadgesService.Award(one, "NewMe")
 task.wait(0.1)
 isRobloxDown = false
-check(awarded[1007] == nil, "given while down")
+check(awarded[NEW_ME] == nil, "given while down")
 task.wait(0.6)
-check(awarded[1007] == 1, "a failed badge is asked for again")
+check(awarded[NEW_ME] == 1, "a failed badge is asked for again")
 
 -- How many have each: thousandths of the one most have, one not made yet unknown, and never 0 for one somebody has.
 Board.OnStart()
@@ -503,12 +505,22 @@ function CharacterService.IsAlive(player)
 end
 local EnemiesService = { OnEnemyKilled = signal(), OnEnemyDied = signal() }
 local RoundService = { OnRoundCleared = signal(), OnRoundStarted = signal(), Difficulty = "Normal" }
-function RoundService.IsLateJoiner()
-	return false
+local lateJoiner: any = nil
+function RoundService.IsLateJoiner(player)
+	return player == lateJoiner
 end
 H.Stub("ServerScriptService/Server/Services/CharacterService", CharacterService)
 H.Stub("ServerScriptService/Server/Services/EnemiesService", EnemiesService)
 H.Stub("ServerScriptService/Server/Services/RoundService", RoundService)
+-- The gun each has had since the run began, and the match's clock.
+local firstGuns: { [any]: any } = {}
+H.Stub("ServerScriptService/Server/Services/WeaponService", {
+	FirstGun = function(player)
+		return firstGuns[player]
+	end,
+})
+local TimeCore = { GameClock = 0 }
+H.Stub("ReplicatedStorage/GlobalShared/Core/TimeCore", TimeCore)
 local FeatsService = H.require("ServerScriptService/Server/Services/FeatsService")
 
 for _, player in table.clone(players) do
@@ -650,6 +662,89 @@ reads(host, "a friend came and went", { 5, 5, 5, 0, 10 })
 RoundService.Difficulty = "Normal"
 clear(1, 12)
 reads(host, "the next run, alone", { 12, 12, 5, 0, 10 })
+
+-- OLD SCHOOL: alone with the Pistol from the first wave; any other gun and the count stops, and so does a purchase.
+local GunsById = H.require("ReplicatedStorage/GlobalShared/Core/DataCore").Weapons.ById
+local EWeaponsIds = H.require("ReplicatedStorage/Types/Enums/Data/EWeaponsIds")
+emptyRun()
+local purist = comeIn()
+firstGuns[purist] = GunsById[EWeaponsIds.Uzi]
+clear(1, 3)
+settle()
+check(feat(purist, EFeats.WavePistol) == 0, "the UZI passes for the Pistol")
+firstGuns[purist] = GunsById[EWeaponsIds.Glock19]
+clear(1, 6)
+firstGuns[purist] = nil
+clear(7, 12)
+settle()
+check(feat(purist, EFeats.WavePistol) == 6, "a step of the ladder did not stop the Pistol's waves")
+firstGuns[purist] = GunsById[EWeaponsIds.Glock19]
+clear(1, 8)
+hasSoldForRun = true
+clear(9, 10)
+settle()
+check(feat(purist, EFeats.WavePistol) == 8, "a purchase did not stop the Pistol's waves")
+hasSoldForRun = false
+clear(1, 10)
+settle()
+judge()
+check(has(purist, "OldSchool"), "wave 10 with the Pistol did not finish OLD SCHOOL")
+
+-- IN A HURRY: the run's first boss alone, in time, on Hard or harder, nothing bought, and not for who came in late.
+local function bossAt(difficulty: string, seconds: number)
+	RoundService.Difficulty = difficulty
+	RoundService.OnRoundStarted:Fire(1)
+	TimeCore.GameClock += seconds
+	EnemiesService.OnEnemyDied:Fire(nil, { IsBoss = true })
+end
+emptyRun()
+local runner, tagalong = comeIn(), comeIn()
+lateJoiner = tagalong
+bossAt("Normal", 100)
+bossAt("Hard", 361)
+EnemiesService.OnEnemyDied:Fire(nil, { IsBoss = true })
+hasSoldForRun = true
+bossAt("Hard", 300)
+hasSoldForRun = false
+settle()
+check(feat(runner, EFeats.FastBosses) == 0, "a boss on Normal, late, second or bought is a fast one")
+bossAt("Nightmare", 360)
+settle()
+check(feat(runner, EFeats.FastBosses) == 1 and feat(tagalong, EFeats.FastBosses) == 0, "a fast boss on Nightmare")
+judge()
+check(has(runner, "InAHurry"), "a fast boss did not finish IN A HURRY")
+lateJoiner = nil
+
+-- The lab's and the market's: 25 brews over every recipe, a command's apart, and every weapon only the Queen sells.
+local BlackMarketCore = H.require("ReplicatedStorage/GlobalShared/Core/BlackMarketCore")
+emptyRun()
+local brewer = join(newProfile())
+judge()
+DatabaseService.Update(brewer, function(profile)
+	profile.Mutation = { Found = { A = { Brewed = 20 }, B = { Brewed = 4 } } }
+	for index, gun in BlackMarketCore.Exclusive do
+		if index > 1 then profile.Loadout.Owned[gun.Name] = 1 end
+	end
+	return true
+end)
+judge()
+check(not has(brewer, "MadScientist") and not has(brewer, "WebCollector"), "24 brews and all but one weapon")
+runCheats.Mark(brewer)
+DatabaseService.Update(brewer, function(profile)
+	profile.Mutation.Found.C = { Brewed = 9 }
+	return true
+end)
+judge()
+runCheats.Forget(brewer)
+judge()
+check(not has(brewer, "MadScientist"), "a command's brews counted")
+DatabaseService.Update(brewer, function(profile)
+	profile.Mutation.Found.B.Brewed = 5
+	profile.Loadout.Owned[BlackMarketCore.Exclusive[1].Name] = 1
+	return true
+end)
+judge()
+check(has(brewer, "MadScientist") and has(brewer, "WebCollector"), "25 brews and every weapon")
 
 -- A command's run leaves nothing.
 emptyRun()
@@ -832,25 +927,39 @@ local function run(seconds: number)
 	end
 end
 
+-- What `names` pay in all.
+local function pays(kind: string, names: { string }): number
+	local total = 0
+	for _, name in names do
+		total += PrizesCore.AmountOf(Core.ByName[name].Prizes, kind)
+	end
+	return total
+end
+
 local five = { "PestControl", "Extinct", "BugSpray", "SeenItAll", "NightTerror" }
+local four = { "Extinct", "BugSpray", "SeenItAll", "NightTerror" }
+local gemsOfFour, xpOfFour = pays("Gems", four), pays("Xp", four)
 tell(five, { "PestControl" })
 check(Tab.UnseenCount() == 4, `{Tab.UnseenCount()} unseen of 4`)
-check(Tab.HeldGems() == 200 + 400 + 750 + 2000, `held {Tab.HeldGems()} Gems`)
-check(Tab.HeldXp() == 20 + 40 + 75 + 100, `held {Tab.HeldXp()} XP`)
+check(Tab.HeldGems() == gemsOfFour, `held {Tab.HeldGems()} Gems`)
+check(Tab.HeldXp() == xpOfFour, `held {Tab.HeldXp()} XP`)
 Tab.SetOpen(true, clock)
 Tab.SetShown(true, clock)
 run(4)
-check(Tab.HeldGems() < 3350 and Tab.HeldGems() >= 2750, "the first to land after 4 s")
+check(
+	Tab.HeldGems() < gemsOfFour and Tab.HeldGems() >= pays("Gems", { "SeenItAll", "NightTerror" }) - 400,
+	"the first to land after 4 s"
+)
 run(20)
 check(Tab.HeldGems() == 0 and Tab.HeldXp() == 0, "everything has landed")
-check(thrown.Gems == 3350 and thrown.Xp == 235, `threw {thrown.Gems} Gems and {thrown.Xp} XP`)
+check(thrown.Gems == gemsOfFour and thrown.Xp == xpOfFour, `threw {thrown.Gems} Gems and {thrown.Xp} XP`)
 check(saidSeen == 1 and Tab.UnseenCount() == 0, "seen, once")
 -- The State the server sends back, and a second look: nothing again.
 tell(five, five)
 Tab.SetShown(false, clock)
 Tab.SetShown(true, clock)
 run(5)
-check(thrown.Gems == 3350 and saidSeen == 1, "a second look paid or told again")
+check(thrown.Gems == gemsOfFour and saidSeen == 1, "a second look paid or told again")
 
 -- A look cut short lets everything through and counts as one.
 local eight = table.clone(five)
@@ -858,7 +967,10 @@ table.insert(eight, "Curator")
 table.insert(eight, "Unbreakable")
 table.insert(eight, "HellAndBack")
 tell(eight, five)
-check(Tab.HeldGems() == 0 or Tab.HeldGems() == 8000, "held while the tab is up")
+check(
+	Tab.HeldGems() == 0 or Tab.HeldGems() == pays("Gems", { "Curator", "Unbreakable", "HellAndBack" }),
+	"held while the tab is up"
+)
 run(0.5)
 Tab.SetShown(false, clock)
 Tab.SetOpen(false, clock)
@@ -880,7 +992,7 @@ while saidSeen < 3 and clock < from + 30 do
 	run(1 / 30)
 	if clock > from + 1.5 then pageActions.Skip() end
 end
-check(thrown.Gems == 10000, "a hurried one paid")
+check(thrown.Gems == pays("Gems", { "Apocalypse" }), "a hurried one paid")
 check(clock - from < 4.5, `a hurried look took {clock - from} s`)
 
 print(if failures == 0 then "every check passed" else `{failures} failed`)

@@ -33,7 +33,7 @@ local REGEN_DELAY = 4
 local TOLERANCE = 0.9
 -- How many bodies bite one statue at once (its 4 x 4 plinth's ring, bodies 2.6 apart).
 local STATUE_BITERS = 8
--- crowd.luau's SPACING: how close a body queues behind another.
+-- How close two bodies stand round a ward they bite (the crowd behind them keeps crowd.luau's SPACING).
 local SPACING = 2.6
 -- The least bodies a cast is worth.
 local LEAST = 3
@@ -150,6 +150,7 @@ return function(H)
 			Gold = 0, -- what the wave may spend (run.luau sets it and reads it back)
 			Round = 1,
 			DamageBonus = 0, -- the cards' Damage, every blow's
+			Power = 1, -- what the wave makes of an ability's blows (RoundCore.GetAbilityScale)
 			Hurt = 0,
 			Healed = 0,
 			Regen = 0,
@@ -244,7 +245,7 @@ return function(H)
 			end
 
 			local function deal(name, damage, now)
-				local m = multiplier(now)
+				local m = multiplier(now) * self.Power
 				for body, taken in damage do
 					damage[body] = taken * m
 					self.Dealt[name] = (self.Dealt[name] or 0) + math.min(taken * m * (body.takenScale or 1), body.hp)

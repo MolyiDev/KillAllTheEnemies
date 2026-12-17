@@ -605,14 +605,22 @@ DamageNumbersController.OnStart = function()
 	screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
 	refreshViewportScale()
 	Camera:GetPropertyChangedSignal("ViewportSize"):Connect(refreshViewportScale)
-	-- The time skipped is handed on whole, so a number rises and fades at its speed whatever the rate.
+	-- The time skipped is handed on whole, so a number rises and fades at its speed whatever the rate. Projected after
+	-- the camera's step, through the camera this frame is drawn with: at PreRender the camera had not moved yet, and
+	-- every number trailed its body by a frame as the view turned.
 	local skipped = 0
-	RunService.PreRender:Connect(frameLabel("DamageNumbersController", function(dt: number)
-		skipped += dt
-		if skipped < Tune.LOW_STEP and GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then return end
-		update(skipped)
-		skipped = 0
-	end))
+	RunService:BindToRenderStep(
+		"DamageNumbers",
+		Enum.RenderPriority.Camera.Value + 2,
+		frameLabel("DamageNumbersController", function(dt: number)
+			skipped += dt
+			if skipped < Tune.LOW_STEP and GraphicsQualityController.Tier() < GraphicsQualityController.HIGH then
+				return
+			end
+			update(skipped)
+			skipped = 0
+		end)
+	)
 
 	-- The italic faces are downloaded, not shipped with the client: fetched now, the first kill is not drawn in the
 	-- fallback font.

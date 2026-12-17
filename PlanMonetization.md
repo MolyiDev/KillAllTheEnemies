@@ -95,9 +95,10 @@ The user likes the whole plan above, and adds:
   - **One pad a player, that follows them** (the user's, from SAMM: "mostly to not have the map full of pads"): the map
     has points, and the pad is at the nearest.
   - **"Better" is measured** (`WeaponPadCore.POWER`, `tools/lune/guns.luau`): the pad offers only what is dearer and
-    scores higher. The Rocket Launcher was brought back under the Epics for it (Balance.md section 3). Still out of
-    order: the Laser Cannon (6.51) scores under the Harpoon Gun (6.87), so a pad climbing from one to the other goes up
-    in rarity and not in strength.
+    scores higher. Since 2026-12-16 (the user's: "it should always give me something
+    better", holding a fully upgraded weapon) what it sells comes at the top loadout level and is compared with the
+    player's own at the level they have it; nothing at least 5% stronger, no pad. Every last-tier weapon's score now
+    rises with its price.
   - **Round 3** (the user's, 2026-12-15, on seeing it in a match): the weapon the size it is held at, the pad about a
     player wide (7.6 studs across to 4.4), bought by a held prompt and not by standing on it, and OP! small in the world
     ("they should feel optional"), never of one size on the screen.

@@ -15,3 +15,11 @@ event Seen {
 	call: SingleAsync,
 	data: u8[]
 }
+
+-- The lobby's toast has told these owned titles: none is toasted again. (title Ids)
+event Toasted {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8[]
+}

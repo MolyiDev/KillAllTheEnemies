@@ -1,8 +1,8 @@
 # Balance.md
 
 How the guns, bosses, runs, rewards and classes are balanced, by measuring them with the headless tools in
-`tools/lune/` (`guns.luau`, `one_gun.luau`, `crowd.luau`, `aim.luau`, `areaaim.luau`, `boss.luau`, `run.luau`,
-`worn.luau`, `classes.luau`, `blackmarket.luau`). Read it before adding a gun or changing numbers in `src/Global/Data/Weapons`,
+`tools/lune/` (`guns.luau` and `one_gun.luau` on `score.luau`, `crowd.luau`, `early.luau`, `pads.luau`, `aim.luau`,
+`areaaim.luau`, `boss.luau`, `run.luau`, `worn.luau`, `classes.luau`, `blackmarket.luau`, `economy.luau`). Read it before adding a gun or changing numbers in `src/Global/Data/Weapons`,
 `Data/Enemies`, `Data/Abilities` or `RoundCore`. Current tuning lives in the data and the Cores: this file keeps the
 rules, the methods, the scores to keep spacing against, and why values sit where they do. Section 9 is the order of
 work for a rebalance.
@@ -19,6 +19,9 @@ the tool, while the gun as it stood scored 5.07. A rule the tool models has to b
   `WeaponService`). Section 9 has the wave each is bought on.
 - **Every step must be a step up, whatever the player equipped.** So a tier's weakest gun, its free starter, has to
   beat the strongest gun of the tier below.
+- **Every step is felt, then wears off** (the user, 2026-12-16: "it should be like a big power spike that gets loosened
+  over time while the enemies get stronger"). On the wave it is bought a free gun kills at least 2.5 times as fast as the
+  one before it, and the waves then grow until the next step. Section 9, "The steps as spikes".
 - **The four starters set the difficulty.** A player who bought nothing climbs Pistol, Double Barrel, Assault Rifle,
   Starter Minigun, and the waves are tuned against that climb. Change a starter only together with the rounds
   (`RoundCore`), then run `tools/lune/run.luau` (section 9) and `tools/lune/sim.luau`.
@@ -60,36 +63,49 @@ the weakest of its tier and still beats the whole tier below, because buying it 
 where pierce and splash count for nothing, so a crowd gun can top the crowd score and still be the worse buy against a
 boss (until 2026-11-28 five old guns were: two tier 2 snipers and all three paid tier 3 guns).
 
-**How it is measured:** `lune run tools/lune/guns.luau "$PWD"`. Its last table ranks every gun by tier, then price, and
-marks any not above the one before it, and any under its tier's free gun on a boss. The score is the geometric mean of
-kills a second over five crowds of the round's own mix (round 4 at 20 alive; round 8 at 6, 20 and 45; round 12 at 45):
-geometric, so a gun that shines in one crowd cannot top the list on it alone. Damage a second says nothing here: a
-slow gun that one-shots wastes most of its damage, and a gun that pierces kills several bodies a shot. The boss column
-is damage a second into each boss's body standing 20 and 45 studs off, misses and a slow gun's wait counted, crits
-counted. `lune run tools/lune/one_gun.luau "$PWD" "<Gun Name>" [Field=value ...]` scores one gun the same way in two
-seconds: tune with it, then run `guns.luau` once for the table.
+**How it is measured:** `lune run tools/lune/guns.luau "$PWD"` (about two minutes). Each gun is taken as the game hands it
+over (`PassivesCore.Shape`, so every area with its growth for the spaced crowd), with the cards an average hand holds
+by then, and scored on **the waves its own tier is held on** (`score.luau`'s `CROWDS`): the geometric mean of its kills a
+second over four or five crowds, so a gun that shines in one crowd cannot top the list on it alone. Until 2026-12-16
+every gun was scored on waves 4 to 12, where a tier 4 gun never stands. Damage a second says nothing here: a slow gun
+that one-shots wastes most of its damage, and a gun that pierces kills several bodies a shot. Its table also gives each
+gun at the top loadout level, its damage a second into a boss (each boss's body standing 20 and 45 studs off, misses
+and a slow gun's wait counted, crits counted), and, on the wave the next step is bought, its kills beside the next free
+gun's. It marks a gun not above the one before it, one under its tier's free gun on a boss, and one the next step does
+not beat. `one_gun.luau "$PWD" "<Gun Name>" [Field=a/b/c ...]` scores one gun the same way in a few seconds, every mix of
+the values given: tune with it, then run `guns.luau` once for the table.
 
-The scores, the spacing to keep (2026-12-09), with each gun's damage a second into a boss in brackets:
+**A last-tier gun is measured on the first waves too**: `lune run tools/lune/early.luau "$PWD"`. A weapon pad sells one on
+wave 1, and **it has to run over waves 1 to 3 in a few seconds with no blow taken**. The Eye Book did not (the user,
+2026-12-16: "they seem incredible strong, or the weapon was incredible weak"): each eye took up to 0.85 s from the press
+to the burst, so it cleared wave 3 in 5.2 s where the free Assault Rifle took 3.2. Its eyes now land in 0.12 to 0.4 s,
+burst 0.16 s later and leave every 0.2 s: 2.3 s. The score counts on a crowd hid it: **a spell's wait shows only where
+bodies are few**.
+
+The scores (2026-12-16), with each gun's damage a second into a boss in brackets:
 
 | Tier | Starter | Paid guns, by price |
 | --- | --- | --- |
-| 1 | Pistol 0.32 (33) | UZI 0.58 (61), Revolver 0.95 (60), Multi Pistol 1.00 (66), Fireball 1.15 (47), Flare Gun 1.24 (55, Plus members' own), Hand Crossbow 1.40 (59), Spatula 1.43 (74), Potion Flask 1.44 (70, the Witch's) |
-| 2 | Double Barrel 1.59 (127) | SMG 2.23 (132), Pump Shotgun 2.38 (149), Auto Shotgun 2.64 (145), Whip 2.73 (149), Boombox 2.77 (136), Dice Cup 2.83 (136), Frog Launcher 2.84 (136, the Mandrake's) |
-| 3 | Assault Rifle 2.85 (176) | AK-47 3.51 (234), Sniper 4.29 (224), SCAR 4.42 (299), Grenade Launcher 4.52 (236), Freeze Ray 4.62 (253), Lightning Staff 4.65 (296), Electric Guitar 4.71 (304), Boulder 4.72 (364, every press timed; 4.27 on the plain rhythm, the Gargoyle bundle's) |
-| 4 | Minigun 4.75 (308) | Heavy Sniper 5.36 (377), Machine Gun 6.06 (462), Rocket Launcher 6.42 (550), Harpoon Gun 6.44 (579), Laser Cannon 6.48 (594), Eye Book 6.60 (933), Double Axe 6.63 (616, the Minotaur bundle's), Skull Staff 6.69 (604, the Lich bundle's), Shark Launcher 7.21 (615, its own bundle's) |
+| 1 | Pistol 0.73 (33) | UZI 1.30 (53), Revolver 1.45 (80), Multi Pistol 1.56 (55), Fireball 1.60 (50), Flare Gun 1.63 (69, Plus members' own), Hand Crossbow 1.65 (79), Spatula 1.70 (56), Potion Flask 1.75 (88, the Witch's) |
+| 2 | Double Barrel 2.34 (150) | SMG 2.60 (154), Pump Shotgun 2.87 (159), Auto Shotgun 2.99 (152), Whip 3.07 (284), Boombox 3.06 (230), Dice Cup 3.12 (233), Frog Launcher 3.17 (235, the Mandrake's) |
+| 3 | Assault Rifle 2.75 (315) | AK-47 3.17 (371), Sniper 3.49 (370), SCAR 3.71 (440), Grenade Launcher 4.16 (322), Freeze Ray 4.32 (330), Lightning Staff 4.50 (573), Electric Guitar 4.65 (438), Boulder 4.80 (322, every press timed, the Gargoyle bundle's) |
+| 4 | Minigun 4.51 (968) | Heavy Sniper 5.33 (1,137), Machine Gun 5.66 (1,496), Rocket Launcher 7.00 (1,100), Harpoon Gun 7.38 (1,647), Laser Cannon 7.61 (1,870), Eye Book 8.49 (2,092), Double Axe 9.41 (970, the Minotaur bundle's), Skull Staff 9.51 (2,017, the Lich bundle's), Shark Launcher 10.41 (1,797, its own bundle's) |
 
-**Since every area grew 1.25 times (2026-12-14) the numbers above are old** (2026-12-15, `crowd.luau` now dealing the
-spells' own reaches at the gun's `AreaScale`, which it had left out, so every spell gun read low). Tier 4: Minigun 4.67,
-Heavy Sniper 5.09, Machine Gun 6.15, Rocket Launcher 6.38, Harpoon Gun 6.87, Laser Cannon 6.51 (it has no area to
-grow), Eye Book 7.14, Skull Staff 7.15, Double Axe 7.60, Shark Launcher 8.94. **The Rocket Launcher's blast went 25 to
-21 studs** (the user's yes): at 25 it scored 8.18, a Rare over every Epic, Legendary and all the Mythics but the Shark.
-The Laser Cannon still sits under the Harpoon Gun. The weapon pads sell by these scores (`WeaponPadCore.POWER`).
+**A score is compared inside its tier only**: each tier's crowds are its own waves. Between tiers read the step. On the
+wave it is bought even the tier's best paid gun gains from the next tier's **free** gun (tier 1's by 1.45 times, tier 2's
+and tier 3's by 1.3), and a player with paid guns in every tier gains about 1.6, 1.9 and 2.2 times. Tier 1's and 2's paid guns
+are held low for that (at first tier 1's sat at 1.48 to 2.25 and tier 2's at 2.80 to 3.37: nobody who had bought one felt
+the next step).
+Into a boss the free Minigun deals about twice what tier 3's best does.
+
+**The numbers in the weapons' stories below are from before 2026-12-16** (the old crowds, the old health): they say
+what moves a gun, not where it stands.
 
 A new paid gun goes between its tier's starter and the next tier's starter, at the place its price gives it, with room
 on both sides: about 5-15% over the gun priced just below it. Tier 2's band between its Legendary and the next starter
-is thin (the Dice Cup and the Frog Launcher both sit at 2.83-2.84 under the Assault Rifle's 2.85): real room there means
-raising the Assault Rifle, a whole-run rebalance (section 9). **The boss cap** is about 970 a second (section 9, step
-4): no gun's boss column passes it, so the wave 30 Spider Queen's fight on her body stays over a minute.
+is thin (melees and areas wait for a crowd to walk in, so they top out together). **The boss cap** is about 2,100 a
+second (section 9, step 4): at it, with the average hand, the wave 40 Spider Queen still lasts 1:20, a minute at the top
+level.
 
 **Every other tier's Legendary has a moment of about 10 studs** (the Boombox's ring, the Lightning Staff's strike) and
 sits x1.01-1.02 under its Mythic.
@@ -109,10 +125,10 @@ landings' damage (20 scored 3.21, 16 2.96, 15 2.84), and `FrogCore.BOSS_SCALE` l
 free gun (at 1 it dealt 113). The tools aim it at the nearest body's feet, not by the smart aim, so they count it low.
 
 **A shot that bursts aims itself (2026-12-05).** Every gun with a `SplashRadius` but the Boombox and the Eye Book is
-sent where its burst reaches the most bodies near the crosshair (`AreaAimCore`; Architecture.md, WeaponService).
-`guns.luau` does not aim that way yet: it counts these guns' crowds low, so aim the tool through `AreaAimCore` before
-the next rebalance of them. The grenade's and the flask's lobs fly all but flat (an apex of a tenth of a stud over 25
-studs, `tools/lune/areaaim.luau`): a front row stops them, so they cannot be counted as landing past it.
+sent where its burst reaches the most bodies near the crosshair (`AreaAimCore`; Architecture.md, WeaponService), and the
+tools send it there too since 2026-12-16 (`Crowd.AreaAim`). It is worth most to the widest blast (the Rocket Launcher
+6.38 to 8.14 on the old crowds) and nothing to a lob: the grenade's and the flask's fly all but flat, so a front row stops
+them, which the tools now trace as well (the flask fell from 0.96 to 0.79).
 
 Each special weapon below is dealt in the tools as its server code deals it (`tools/lune/crowd.luau`), and the note
 says what places it. Its numbers are in its data file and its Core.
@@ -351,7 +367,8 @@ by what the gun is:
 3. Turn the number its kind calls for (section 4) until its score sits between its neighbours, with no gun marked.
 4. Write the numbers into `src/Global/Data/Weapons/<Gun>.luau`, set `RecoilDeg` if the derived kick is not the feel
    wanted, and run the tool once more on the real data: the table must match the overrides run.
-5. Update section 3's table here.
+5. Update section 3's table here, and give it its two shard types (`ShardsCore.GUN_KINDS`): its last levels ask for them,
+   and the black market if it sells it. `lune run tools/lune/levels.luau "$PWD"` fails on a weapon with none.
 6. A gun that pierces: `lune run tools/lune/aim.luau "$PWD" "<Gun Name>"` shows how many bodies its shot goes into on
    flat ground, slopes, a deck and stairs, aimed plain and lined up. Its "worse" column must stay 0.
 
@@ -365,9 +382,10 @@ by what the gun is:
   body, so a launcher is a little better than its score.
 - **A shove's second.** A shoved body takes about a second to get back up to speed, not modelled: the Double Barrel
   holds a crowd off better than its score.
-- **Loadout levels.** The lobby's upgrade levels (`LoadoutCore.Damage`, `DAMAGE_PER_LEVEL` a level, up to
-  `LoadoutCore.MAX_LEVEL`; costs `LoadoutCore.LevelCost`) are not counted, and are applied only on the lobby's range,
-  not in a run yet.
+- **Loadout levels.** A level adds `LoadoutCore`'s `DAMAGE_PER_LEVEL` (10%) to every blow of the gun, up to half again at
+  the top one. They count in a run since 2026-12-16 (`PassivesCore.Shape`'s `levelScale`; before, only on the lobby's
+  range: every Gem spent on them bought nothing in a match). `guns.luau` shows the top level beside the first; `run.luau`
+  plays the free guns at level 1.
 - **How a gun works.** Break-actions, pumps and cylinders are pictures (`Client/Utils/gunAction`), with no reload and
   no cost in time: `FireInterval` is all the tools count.
 - **Focus.** Holding the aim keeps `GunsCore.Tune.FOCUS_SPREAD` of a gun's cone. The tools shoot the full cone, so a
@@ -428,16 +446,13 @@ PlanBosses.md has the T-Rex's.
 
 **The goal-changer** (the T-Rex's guards, the Spider Queen's sacs) asks a solo player for a damage a second to beat it
 in time, and that stays under the starter a player holds by then with no card (the Assault Rifle's boss column at wave
-20, 176, the Minigun's after, 308):
+20, 315, the Minigun's after, 968):
 
-| Boss, wave | Summons | Time | Needed a second, solo (2026-12-11) |
+| Boss, wave | Summons | Time | Needed a second, solo (2026-12-16) |
 | --- | --- | --- | --- |
-| T-Rex, 20 | 4 Fossil Guards (180 each) | 25 s | 111 |
-| Spider Queen, 40 | 4 Egg Sacs (137 each) | 20 s, about 7 s of it running between them | 289 |
-| T-Rex, 60 | 4 Fossil Guards | 25 s | 284 |
-
-With the bosses moved to waves 20, 40 and 60 (section 9) the sacs at 40 asked 371 of the Minigun's 308: they went from
-176 to 137, and the guards from 187 to 180 (the wave 60 shield had asked 295).
+| T-Rex, 20 | 4 Fossil Guards (90 each) | 25 s | 150 |
+| Spider Queen, 40 | 4 Egg Sacs (70 each) | 20 s, about 7 s of it running between them | 779 |
+| T-Rex, 60 | 4 Fossil Guards | 25 s | 922 |
 
 Summons take the wave's and the party's health scale (`RoundCore.GetSummonHealthScale`, put on the boss as
 `Components.SummonScale` by `RoundService`), never what a later boss has over it (section 9): a shield asks the same of
@@ -482,16 +497,16 @@ estimate.
 **The rules**, for one player on the starter guns who takes every card the pod brings (two every 5 waves, section
 "The boss after 20 waves" below):
 
-- **A body is worth more than one bullet.** A Basic Zombie takes 3 or 4 pistol shots in the first waves, and 0.3 to
-  0.4 s of the Assault Rifle or the Minigun after. Only the shotgun's blast puts one down at once.
+- **A body is worth more than one bullet.** A Basic takes 3 or 4 pistol shots in the first waves, and 0.3 s of a new Assault
+  Rifle or Minigun, up to 0.9 by the end of its stretch. Only the shotgun's blast puts one down at once.
 - **Each gun step comes as the gun held starts to lose the wave.** The Double Barrel after wave 3, the Assault Rifle
   after wave 9, the Starter Minigun after wave 22 (the first boss's Gold and two waves), for a player who buys nothing
   else. Health levels and abilities push each a wave or two later. The first boss is the Assault Rifle's exam, and the
   Minigun what its Gold goes toward.
-- **A wave grows from seconds to over two minutes**: about 6 s of fire at wave 1, 28 s at 15, 39 s at 20 (the Rifle's
-  last), 47 s at 30, 85 s at 45, 132 s at 60.
+- **A wave grows from seconds to over a minute and a half, in a saw's teeth**: about 6 s of fire at wave 1, 24 at 9, 13 at 10,
+  44 at 22, 14 at 23, 49 at 45, 83 at 60.
 - **Each boss lasts longer than the one before**: about 3, 4 and 5 minutes with the free guns, under half of what its
-  20 waves took. A paid gun shortens it, never past about 2 minutes.
+  20 waves took. The dearest paid gun shortens it to about a minute and a half, at its top level to about a minute.
 - **A blow always counts.** After a blow a player takes no weaker one for 0.35 s (`CharacterService`'s hurt window), so
   a crowd costs its hardest blow a window, not one a body. A harder blow in the window lands for what it is over the
   hardest so far: a Fast Zombie's scratch never shields a player from a Heavy's fist or a boss's bite. (Before, any
@@ -504,35 +519,59 @@ gun's damage a second while it can be shot (70% of the fight, an estimate), plus
 the shield's own seconds). Per wave: the bodies and their health, shots and seconds on a Basic, the wave's seconds,
 the share of bodies that reached a player who never moved and the health their blows took, the Gold. Per boss: the
 fight against the way there, for three hands (no damage card, the average, Damage or Fire Rate whenever shown). Last,
-how many blows of each enemy down a player, bare and built.
+how many blows of each enemy down a player, bare and built. Since 2026-12-17 the bosses, the pod and the events also
+come by time ("The boss at any wave", below), so how fast the player is matters: `PACE` (0.5 a quick human, 1 the
+model's own, 1.5 and up one taking their time) and `SKIP=1` (auto-skip) set it, and `TIME=0` brings everything by its
+waves alone, as before.
 
-On 2026-12-11, solo, crits and jackpots counted (the Basic's shots are without a crit):
+On 2026-12-16, solo, crits and jackpots counted (the Basic's shots are without a crit; `TIME=0`, or a quick player
+skipping, who meets the same bosses on the same waves):
 
-| Wave | Bodies | Gun held | Basic: shots, seconds | Wave, seconds | Bought after it |
-| --- | --- | --- | --- | --- | --- |
-| 1 | 6 | Pistol | 3, 0.80 | 6 | |
-| 3 | 14 | Pistol | 4, 1.20 | 19 | Double Barrel |
-| 4 | 18 | Double Barrel | 1, 0 | 9 | |
-| 9 | 38 | Double Barrel | 1, 0 | 23 | Assault Rifle |
-| 10 | 42 | Assault Rifle | 4, 0.43 | 18 | |
-| 15 | 62 | Assault Rifle | 4, 0.41 | 28 | |
-| 20 | 82 | Assault Rifle | 5, 0.52 | 39 | |
-| 22 | 90 | Assault Rifle | 5, 0.50 | 42 | Minigun |
-| 23 | 94 | Minigun | 9, 0.33 | 31 | |
-| 30 | 122 | Minigun | 10, 0.36 | 47 | |
-| 45 | 182 | Minigun | 12, 0.39 | 85 | |
-| 60 | 242 | Minigun | 14, 0.43 | 132 | |
+| Wave | Bodies | Gun held | Basic: shots, seconds | Wave, seconds | Seconds a body | Bought after it |
+| --- | --- | --- | --- | --- | --- | --- |
+| 1 | 6 | Pistol | 3, 0.80 | 6 | 1.00 | |
+| 3 | 14 | Pistol | 4, 1.20 | 19 | 1.33 | Double Barrel |
+| 4 | 18 | Double Barrel | 1, 0 | 8 | 0.45 | |
+| 9 | 38 | Double Barrel | 1, 0 | 24 | 0.63 | Assault Rifle |
+| 10 | 42 | Assault Rifle | 3, 0.28 | 13 | 0.30 | |
+| 15 | 62 | Assault Rifle | 5, 0.54 | 24 | 0.38 | |
+| 20 | 82 | Assault Rifle | 7, 0.78 | 38 | 0.47 | |
+| 22 | 90 | Assault Rifle | 8, 0.87 | 44 | 0.49 | Minigun |
+| 23 | 94 | Minigun | 8, 0.29 | 14 | 0.15 | |
+| 30 | 122 | Minigun | 13, 0.47 | 24 | 0.20 | |
+| 45 | 182 | Minigun | 22, 0.74 | 49 | 0.27 | |
+| 60 | 242 | Minigun | 29, 0.92 | 83 | 0.34 | |
 
 | Boss, wave | Health, solo | Gun | Way there | No damage card | Average hand | Damage and Fire Rate first |
 | --- | --- | --- | --- | --- | --- | --- |
-| T-Rex, 20 | 19,635 | Assault Rifle | 8:59 | 3:56 | 2:58 (0.33 of the way) | 2:05 |
-| Spider Queen, 40 | 82,673 | Minigun | 18:03 | 7:30 | 3:59 (0.22) | 3:15 |
-| T-Rex, 60 | 131,837 | Minigun | 35:07 | 11:38 | 4:58 (0.14) | 4:58 |
+| T-Rex, 20 | 34,244 | Assault Rifle | 8:13 | 3:40 | 2:47 (0.34 of the way) | 1:57 |
+| Spider Queen, 40 | 238,526 | Minigun | 10:53 | 6:53 | 3:41 (0.34) | 3:01 |
+| T-Rex, 60 | 390,636 | Minigun | 21:14 | 11:03 | 4:45 (0.22) | 4:45 |
 
-A party of four: 2:30, 3:20 and 4:08 with the average hand, the gun steps after waves 3, 10 and 26. The paid guns'
-fights were not timed again: the T-Rex at 20 has about the health it had at 15 (19,635 against 20,460) against the same
-Rifle and about the same cards, so theirs at the first boss stand (2:21 SCAR to 2:36 Sniper); the later bosses have more
-health and the player more cards, measure them before trusting the old 2:57 to 4:12.
+A party of four: 2:21, 3:05 and 3:57 with the average hand, the gun steps after waves 3, 10 and 26; of two 2:30, 3:17 and
+4:13, after 3, 10 and 24. The dearest paid gun of the tier shortens the first boss to about 1:50 and the second to 1:20,
+its top level to 1:23 and 1:03.
+
+### The steps as spikes (2026-12-16)
+
+**The user's rule**: every gun step is a big jump in power that the waves then wear down until the next one. Before, the
+steps were 2.6, 1.6 and 1.4 times a body's seconds and nothing wore them off: a body took 0.43 s at wave 10 and 0.45 at 22.
+
+- **The free guns jump**: kills a second on the wave each is bought, 5.3 times (Pistol to Double Barrel), 2.5 (Assault
+  Rifle) and 4.6 (Minigun). Most of it is pierce (2, 2 and 4), which clears crowds and leaves a boss alone, the rest damage.
+- **The waves' health climbs in four lines** (`RoundCore`'s `HEALTH`: 1 at wave 1, 1.45 at 4, 3.3 at 10, 12.5 at 23, 64 at
+  60, where it was 1, 1.45, 2.35, 4.3 and 9.85), one a gun's stretch, steep enough to take the jump back by the next.
+  **Its waves are the ones the steps are bought after**: move `GunsCore.LADDER_PRICES` and it moves.
+- **Whatever deals a figure of its own must keep up.** An ability's damage is times `RoundCore.GetAbilityScale` (health over
+  the old even line: 1.4 at wave 10, 2.9 at 23, 6.5 at 60), laid on in one place (`abilitiesArena`). Relics and tricks
+  deal shares of a shot or of a body's health, events' blasts ride the wave's health: they follow alone.
+- **One tough body is not a crowd.** The guns grew less on one body (1.8 and 3.1 times) than on a crowd, so the bosses,
+  their summons and the events' bodies came down (T-Rex 5,100 to 3,300, Spider Queen 7,450 to 4,850, `LATER_BOSS_HEALTH`
+  1.62 to 1.36, the events' a quarter): every boss keeps its minutes. An event's body is short work just after a step
+  and long just before one (a Gold Zombie 2.1 s at wave 10, 5.5 at 22, 2.8 at 30): the spike again.
+- The run to wave 60 is 52 minutes in the model (67 before).
+- **A gun faster than the model's step** (0.05 s: the Minigun with any Fire Rate card) fired no faster in the tools until
+  2026-12-16, so every late wave read a third too long. It shoots as often as it is due in a step now.
 
 Enemy damage, a player's health and its levels and the wave rewards were left: a bare player stands 13 blows of a
 Basic at wave 1 and 8 at wave 20, 4 and 2 of a boss (never 1, section 8), and a built one (every health level, the
@@ -557,7 +596,7 @@ Assault Rifle bought a wave early. Set again in the order below:
 
 The order of work, each step measured before the next, since each moves the ones after it:
 
-1. **Bodies** (`RoundCore`'s `HEALTH_PER_ROUND` and counts, `Data/Enemies` health), read off `run.luau`'s wave seconds
+1. **Bodies** (`RoundCore`'s `HEALTH` and counts, `Data/Enemies` health), read off `run.luau`'s wave seconds
    and its shots on a Basic.
 2. **The starters**, when a gun step stops being one (`guns.luau`'s first tables and `run.luau`'s wave seconds either
    side of a buy): a starter's damage, never its `FireInterval`.
@@ -587,8 +626,21 @@ was bought by wave 10 and a Basic fell to 1 or 2 bullets):
 - **Which gun is held at the boss decides its health more than anything else.** The Minigun deals 1.75 times the
   Rifle. Moving the last gun step from before the first boss to after it is a bigger change to that fight than any
   health number, so fix the ladder before the bosses.
-- **Lifesteal pays by the kill**, so tougher bodies weaken it (four levels heal about 22 a second at wave 15).
-  Regeneration is still far behind it in a wave. Left as it is.
+- **Lifesteal pays by the kill**, so tougher bodies weaken it, but faster guns more than make up for it. Cut on
+  2026-12-17 (Value 2 -> 0.4, the potions kept at 2 through `PotionValue`): the pod's 2.5x pick scale had made a Common
+  card 5 a kill, and the guns kill about twice as fast as when it was measured. Solo to wave 45, a player who never
+  moves (`run.luau` with the stat set by hand):
+
+  | Cards | Downs |
+  | --- | --- |
+  | none | 57 |
+  | Lifesteal, one average card at Value 2 (6 a kill) / two (12) | 0.7 / 0 |
+  | Lifesteal, one at Value 0.4 (1.2 a kill) / two (2.4) | 39 / 21 |
+  | Armor, one (18%) / two (35%) | 44 / 31 |
+  | Regeneration, one (+6 a second) / two (+12) | 54 / 53 |
+
+  Lifesteal is still the strongest of the three, never immortal. Regeneration does almost nothing in a fight: it waits for
+  4 s unhurt (`CharacterService`'s `REGEN_DELAY_SECONDS`), which a wave rarely gives. Left for now.
 - **The Gold that outlasts the ladder is large**: 19,400 by wave 30 and 52,000 by wave 45 against about 5,250 for the
   ladder and 800 for every health level. Abilities, whose price climbs with each cast (section 7), and redeals are what
   it goes on.
@@ -597,6 +649,65 @@ was bought by wave 10 and a Basic fell to 1 or 2 bullets):
 shot and 45 a second, the first monkey takes 4 shots and a big one 12; waves 1 to 5 bring 5, 7, 7, 9 and 12; a kill
 pays 10 (a big one 15, a bomber 12); the gun steps cost 150, 750 and 2,500, the last bought about wave 20; each tier's
 free gun deals 45, 100, 186 and 605 a second; a health level costs 10 more each time, from 10.
+
+### The boss at any wave (2026-12-17)
+
+**The user's rule, after Survive a Million Monkeys**: a player who goes slow must not wait for ever for the boss. In it, the
+user met the first boss at wave 22 after 700 kills, skipping every wave (3:20 to it, the kill at about 5:00), and at wave
+14 after 291 kills, not skipping (5:20 to it). Its waves bring the same bodies either way: 5, 7, 7, 9, 12, 16, 17, 21,
+22, 28, 29, 36, 39 and about 43 (ours 6 to 58, 448 by wave 14 against its 291, about level after). So its boss bar fills
+from time as well as kills. Ours was the kills of 20 waves (880 solo), a slow player's 8 minutes or more.
+
+- **The way to a boss fills from kills and from time** (`RoundCore.GetWayShare`): the kills since the last boss fell over the
+  bodies of the 20 waves after it, and once the way has run `WAY_GRACE_SECONDS` (4 minutes), time too, full
+  `WAY_FILL_SECONDS` (2 minutes) later with no kill. Each later way allows `WAY_TIME_GROWTH` (1.5) times the one before's
+  seconds. The boss comes in whatever wave is on as it fills: a squad killing fast meets every boss on its kills, on
+  waves 20, 40 and 60 as before, with the same fights; one taking its time meets it sooner, on an earlier wave.
+- **A boss's health follows its wave**, never the bosses before (`LATER_BOSS_HEALTH` for every 20 waves past the 20th): a
+  squad meeting its bosses early meets more of them, never tougher ones. Counted by the bosses before, a slow squad's
+  fourth boss at wave 60 took 20 minutes with no damage card.
+- **The pod and the events come by time too**, whichever is first (the user: "things should come before too"): the pod's
+  hands every 5 waves' kills or `UpgradesCore.POD_EVERY_SECONDS` (120) of waves since the last were owed; an event every
+  2 or 3 waves or 60 s of waves since the last ended (`EventsService.EVERY_SECONDS`, still 45 s at least, the quiet
+  after the pod as ever). A quick squad's waves bring them first (the pod on waves 5, 10, 15...); a slow one's long
+  waves bring the pod every 2 to 4 waves and an event every 2 or 3 (pace 1.5 to 2, waves 10 to 30).
+- **The run's Gold and prices stay** (2026-12-17, measured): a wave pays the same Gold however long it takes, so a player
+  holds the same by every wave (wave 30: 11,038 on the waves alone, 11,575 at the model's pace, 11,401 at pace 2; wave
+  45 about 47,000 for all three) and buys each gun step on the same wave. A slow squad's events, coming by time, pay it
+  more (the treasure bodies +22% of the waves' Gold by wave 60 against +12%), still never the Minigun before a first
+  boss, and on the 50,000 left after the ladder by wave 45 it moves nothing. A boss come early pays its wave's kill
+  Gold, a little less. The ability, health-level, redeal and chest prices count casts, levels and waves, not time.
+- **Its cards come sooner**: a slow squad's pods by time bring it more cards a wave (9 pods by wave 30 at pace 2, 6 on the
+  waves), every level dealt by about wave 33 instead of 50. Its mercy, and its later waves go faster for it. A player
+  with every upgrade at its top is owed no hands now (`UpgradesService`'s `hasCardLeft`): before, a pod still came,
+  dealt nothing and took off, from wave 50 for everybody.
+- **Nothing for going slow**: a slow squad meets more bosses a wave, but fewer an hour (5 in 85 minutes to wave 60 at
+  pace 2, 3 in 29 for a quick one), so the Gems an hour stay where they were (section 18: +2 to +4%).
+
+Solo, gun alone, the average hand, by pace (`PACE`, `SKIP=1`): each boss's wave, kills, way there, fight and the run's
+clock at its kill.
+
+| Player | First boss | Second | Third |
+| --- | --- | --- | --- |
+| Quick, skipping (0.5) | wave 20, 880 kills, 3:35, fight 2:47, killed 6:22 | 40, 4:44, 3:41 | 60, 9:13, 4:45 |
+| Quick (0.5) | 19, 740, 4:19, 2:38, 7:10 | 39, 6:06, 3:31 | 57, 9:32, 4:19 |
+| The model's (1) | 15, 470, 4:55, 2:10, 7:21 | 29, 7:09, 2:13 | 46, 10:04, 2:57 |
+| Taking their time (1.5) | 12, 332, 5:14, 1:39, 6:55 | 22, 7:51, 1:27 | 39, 10:04, 2:14 |
+| Slow (2) | 10, 231, 5:28, 1:18, 6:52 | 20, 7:55, 3:02 (the Rifle) | 35, 10:39, 1:53 |
+| Very slow (3) | 8, 150, 5:39, 1:51 (the Double Barrel), 7:47 | 17, 8:06, 2:30 | 28, 11:33, 1:20 |
+
+The gun steps stay on their waves (the Double Barrel after 3, the Rifle after 9, the Minigun after 22: a wave pays the
+same Gold however long it takes), so the first boss is still the Rifle's exam for every pace but the slowest, and a slow
+squad's second boss may come before the Minigun (pace 2: the Spider Queen at wave 20 with the Rifle, 3:02). Every
+treasure body killed (`TREASURE=1`) buys the Rifle a wave sooner and the Minigun after 21, never before a first boss.
+
+### What the tool does not show
+
+- **How fast a real squad is.** `PACE` is a guess laid on the model's seconds: the user's run in Survive a Million
+  Monkeys and their 2:22 here (0.4 of the model) put a quick human near 0.5. The way's seconds are real game seconds, so
+  a playtest timed to the first boss, skipping and not, is what to set `WAY_GRACE_SECONDS` by.
+- **A boss's fight is not sped up by pace** (it is the gun's damage a second), and a wave's bodies still about when the
+  boss comes are fought beside it, not before it.
 
 ### The boss after 20 waves and the pod every 5 (2026-12-11)
 
@@ -740,6 +851,25 @@ while it stands; each is a soul, and the Gold the wave's bodies would have paid 
 top of the steps' jackpot shares, the steps past Gold each a chest with a relic of its rarity (Architecture.md, the
 Crystal Siege). Played: 358 kills put 1,334 Gold in the pot of a solo siege at wave 8, paid at its end.
 
+**Then shorter and harder** (the user, 2026-12-17: "takes too much to finish and probably it's too easy"). It held the
+waves about 56 s from its warning to its end (2.8 s fall, an 8 s dome, a 45 s siege), and the model above had a slow
+gunner keep 60% to wave 12 and every gunner past the Legendary step (80 souls: 95 to 150 each). Now the dome is 6 s and
+the siege 30 (`SiegeCore`), about 39 s in all. A shorter siege alone was easier (less time for the swarm to pile up:
+a slow gunner kept 78% at wave 12), and nobody on the turret no longer always broke it (the rush's cap and the bites'
+room hold how fast it can fall). So the crystal is 750 times the wave's damage scale (1,100), the held side's packs
+come every 0.9 s down to 0.35 s (1.4 to 0.5), each bite lands 20% (16%) and the crowd's whole (70%):
+
+| Wave | Nobody on it | Slow (0.55 s) | Fair (0.35 s) | Quick (0.22 s) |
+| --- | --- | --- | --- | --- |
+| 6 | broken at 16 s | 35%, 84 standing, 68 souls | 57%, 69, 86 | 77%, 56, 100 |
+| 12 | broken at 12 s | 32%, 87, 73 | 55%, 69, 91 | 74%, 58, 104 |
+| 20 | broken at 10 s | 5% (27%), 89, 76 | 44%, 69, 98 | 72%, 57, 112 |
+| 30 | broken at 10 s | broken, 55, 51 | 6% (27%), 69, 104 | 66%, 56, 123 |
+
+The souls are the gunner's own kills in the model, crowd and rush. The prize steps (`SiegeCore.STEPS`, 12 / 28 / 50 /
+80, set before any count) are still passed by every gunner who holds it: a fair one reaches the Legendary chest at
+every wave. Not yet changed: they are what a siege pays.
+
 ### The treasure bodies (2026-12-10)
 
 `RoundCore.GetTreasurePot` is the pot for the party in the run as it comes on; the kill splits it by each player's
@@ -831,17 +961,19 @@ numbers without an edit: `BROOD="IMPALE_SHARE=2,POISON_STRENGTH=0.001" lune run 
 table is the run with the set: the whole clock, the health blows took, the health bites and regeneration gave back,
 the downs, and how often each trick went off. With no set worn every number of section 9 is the same.
 
-On 2026-12-04, solo, starter guns, the average hand:
+On 2026-12-16, solo, starter guns, the average hand, to wave 60:
 
-| Set | Whole run | Blows took | Back from bites | Downs | T-Rex 15 | Spider Queen 30 | T-Rex 45 |
+| Set | Whole run | Blows took | Back from bites | Downs | T-Rex 20 | Spider Queen 40 | T-Rex 60 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| None | 47:55 | 27,514 | 0 | 211 | 3:03 | 4:00 | 4:56 |
-| Tyrant | 38:29 | 9,137 | 0 | 45.7 | 3:03 (near 2:47) | 4:00 (3:53) | 4:56 (4:48) |
-| Brood (as built, heads) | 37:26 | 13,439 | 7,489 | 44.7 | about 2:49 | about 3:32 | about 4:13 |
+| None | 51:36 | 24,196 | 0 | 174 | 2:47 | 3:41 | 4:45 |
+| Tyrant | 44:12 (14% less) | 5,258 | 0 | 14.7 | 2:47 (near 2:23) | 3:41 (3:07) | 4:45 (4:00) |
+| Brood | 41:04 (20% less) | 7,075 | 4,159 | 20.0 | 2:43 (2:19) | 3:33 (3:00) | 4:32 (3:49) |
 
-The Brood finishes the run a little sooner than the Tyrant and every boss sooner, at about its downs: the faster
-killer, where the Tyrant takes fewer blows and the Brood heals back what it takes. A little better, as its place says.
-(The Brood's boss times are from round 3, not rerun.)
+The Brood finishes a little sooner, the Tyrant goes down a little less: each its role, and both under the plan's +30%.
+
+**A trick's blow is so many seconds of the held gun's damage** (`GUN_SECONDS` in `TricksCore`, 2026-12-16): the stomp 1 s, the
+bone shield 0.75, a leg's stab 0.1, the impale 0.4, a soul ray and a trophy 0.1. It was a share of one **shot**, so the same
+stomp dealt 176 with a Minigun in hand and 3,200 with a Rocket Launcher, and a new gun's rate moved every set.
 
 **The user's changes held the place by the bite's heal**: the legs stab only as far as they reach and bring each body
 to the fangs (round 2), the legs longer (round 3: "the legs range is too low, make them more longer"), and the legs
@@ -858,13 +990,9 @@ it a quarter faster than the Tyrant with a third of its downs. Taken out one at 
 | The poison | the most on a boss: a stack is a share of the body's max health, so it grows with the boss (at 0.5% it doubled the Minigun on the Spider Queen) |
 | The stabs, the silk | little, as modelled |
 
-So `TricksCore.TRICKS.Impale.SHARE` is 2 and a poison stack 0.1% of max health a second (the Queen's Fangs' mark).
+So the impale is 0.4 s of the gun and a poison stack 0.2% of max health a second (the Queen's Fangs' mark).
 **The poison is the number to watch on a boss**: a boss takes `DebuffsCore`'s `POISON_BOSS_SHARE` of it, on its whole
 health.
-
-**The Tyrant against no set**: the waves' seconds add up to a third less, and its blows take a third of the health.
-That is likely more than PlanEquipment.md section 10 allows a set (+30% at most), though that cap is written for a
-gun's score: not changed, the user's call.
 
 ### What the tool does not show
 
@@ -882,12 +1010,28 @@ gun's score: not changed, the user's call.
 `LevelRewardsCore.RewardAt` (PlanLevels.md section 9), set on 2026-12-04. A level is 25 cleared waves, about 250 Gems of
 waves (6 a wave, 60 a boss wave).
 
-- **Free row**, from level 2: Gems growing a level up to a cap, a fifth to two thirds on top of the waves; a daily spin
+- **Free row**, from level 2: Gems growing a level up to a cap of 250 (400 until 2026-12-16, when it paid more than the runs
+  themselves), a quarter of a level's waves to as much again; a daily spin
   every 5th level, a Mutation Lab brew every 10th, a big Gem prize every 25th.
 - **Premium row** (the `LevelPass` pass, 499 Robux): twice the free row. Against the shop (2,500 Gems for 99 Robux, a
   spin or a brew about 22 Robux) it pays 400 to 550 Robux by level 25 and 1,100 to 1,500 by 50: a player buying it
   near level 25 gets about their money's worth at once, and it pays on after.
 - Where paid random items are restricted, a premium spin or brew is 150 Gems each.
+
+### The difficulties' pay (2026-12-16)
+
+**What opens them** (the user's, 2026-12-16; `MapsCore.UNLOCK_BOSSES`): the first boss killed on Normal opens Hard, the second
+on Hard opens Nightmare, the second on Nightmare opens Hell. It was wave 50 on each, past where the economy tool's good
+player ends (45). It is said as a boss, never as "wave 20" (reaching the wave is not enough), and the kill itself opens it.
+`tools/lune/unlocks.luau` checks it.
+
+**A run's Gems are worth 1, 1.5, 2 and 3 times as many on Normal, Hard, Nightmare and Hell** (`MissionsCore.PRIZE_SCALES`, laid
+on by `EconomyService.AddGameplayGems`: waves, bosses, events and chests; the lobby's cards say PRIZES x3). Before, the cards
+said so and only a mission's own prize did it: Hell paid the 194 Gems to wave 20 that Normal does, so the only reason to
+play it was the badge. Now 194, 291, 388 and 582. The bodies are the same on every difficulty (only how they hunt and how
+little rest they give changes), so a good player earns about that many times as much an hour, and has killed a boss on
+each one before it to get there. Gold, XP and shards are the same everywhere. What a pay is rounded down by goes into the next one,
+so a treasure spilling single Gems pays its x1.5 (and VIP its 10%) too.
 
 ## 13. The AFK world
 
@@ -921,7 +1065,7 @@ prize. A player who already owned the SCAR gets the Gems alone.
 How the six classes are balanced against each other (since 2026-12-07) with `tools/lune/classes.luau`: each class's two
 abilities, ultimate and passive are played in `run.luau`'s waves beside the starter guns (crowd.luau calls its hooks, as
 it calls a worn set's), on each kind's server numbers. Run it as
-`lune run tools/lune/run.luau "$PWD" 1 45 none <Class> <level> <pro|normal|noob>`; about 15 s a run, so the whole grid
+`TIME=0 lune run tools/lune/run.luau "$PWD" 1 45 none <Class> <level> <pro|normal|noob>`; about 15 s a run, so the whole grid
 (six classes, levels 1 and 6, three skills) is a minute on every core. `TUNE` tries numbers without editing data
 (`TUNE="Spitter Pod.Damage=18,Frenzy.ChargeKills*=0.9,Pod.LIMIT=8"`: an ability's field at the level run, `*=` for a
 share of its own value, and the pod's limit, feeding prices and `BogCore.LEVELS`): sweep with it, then write the pick
@@ -945,7 +1089,35 @@ beam, the smart aim round a splash's crosshair) is the same for all three.
 the Minigun holds 50,000 by wave 45 otherwise). Every class spends about 48,000 in a run, so the comparison is at one
 budget; the price climbs (section 7) decide which ability gets cast.
 
-The runs, normal player (2026-12-08, after the Mandrake was placed and the ladder spaced; the gun alone runs 47:55 with
+**Set again on 2026-12-16**, twice: first after the crowd's spacing had put the free Human ahead of every class sold, then
+after the waves' health and the guns moved (section 9, "The steps as spikes"), abilities growing with the waves. Runs to
+wave 45 now, normal player (the gun alone 30:12). **Measured with `TIME=0`** (since 2026-12-17, section 9, "The boss at
+any wave"): with the bosses, the pod and the events coming by time, a slower class meets them sooner and the grid
+shrinks to hide what it is slower by (level 1, 26:00 to 23:16 where `TIME=0` reads 28:37 to 24:56; the order holds).
+`TIME=0` reads this table to the second:
+
+| Class | Level 1 | Level 3 | Level 6 |
+| --- | --- | --- | --- |
+| Human | 28:37 | 27:38 | 24:46 |
+| Witch | 27:10 | 26:24 | 23:53 |
+| Mandrake | 26:47 | 26:12 | 23:47 |
+| Gargoyle | 26:14 | 25:16 | 23:30 |
+| Minotaur | 25:49 | 25:02 | 22:44 |
+| Lich | 24:56 | 24:26 | 22:04 |
+
+Pro, level 1: 25:58, 25:45, 26:14, 26:50, 24:41, 24:05; level 6: 23:34, 22:03, 22:11, 23:48, 21:07, 21:07 (the Witch gets the
+most from a good aim, the Gargoyle the least). Noob, level 1: 25:51, 28:16, 26:44, 28:35, 26:51, 26:17; level 6: 23:56, 25:10,
+23:17, 24:04, 23:24, 24:10: a noob Human still runs ahead of most, as it did (what it has aims itself). What moved:
+
+- **Human**: the Orbital Cannon's levels had made it three times itself (11 s, 12 studs), and **a beam that long fills its
+  own next charge**, so its charge did nothing to the run (110 to 200 kills, the same 26 minutes). Its levels add half a
+  second, half a stud and boss damage now; the foam's and the Decoy's last levels came down a little.
+- **Witch**: her potions and her cauldron hurt more, her ride charges a little sooner. Her heals on others still count for
+  nothing here, so she is worth more than this in a squad.
+- **Mandrake**: the giant charges later. **Gargoyle**, **Minotaur** and **Lich**: sooner.
+- **Run the grid after anything that changes how the crowd stands or an ability's reach**: 36 runs take under a minute.
+
+The runs before that, normal player (2026-12-08, after the Mandrake was placed and the ladder spaced; the gun alone runs 47:55 with
 211 downs):
 
 | Class | Level 1 | Level 6 |
@@ -1031,19 +1203,43 @@ player at 50%. Gems: the waves' 10 a wave (treasure bodies off).
 5%, Stone Colossus 25%), Armored (Sarcophagus Guard), Magic (Cursed Priest, Embalmer), Boss (every boss). **A new enemy
 raises its type's income**: give it a lower `Chance`, or measure again and copy the row below.
 
-- **A shard price takes 0.85 of the time the weapon's Gems take** (`TIME_SHARE`): each kind asks for its Gems price
-  times the shards that kind pays a Gem, times 0.85 (rounded to 5 under 100, 10 under 1,000, 100 above: what a card can write). The kinds are
-  earned side by side, so each one alone takes the 0.85, not half of it. **The rate is a party of two's run to wave
-  40** (`SHARDS_PER_GEM`): a solo player gets a third more a Gem, four players a fifth less, and every kind pays more a
+- **A shard price takes half the time the weapon's Gems would from runs alone** (`TIME_SHARE`, 0.85 until 2026-12-16: runs
+  are about a quarter of a player's Gems and all of their shards, so a market weapon took four to five times as long as
+  one sold for Gems at its price; now about twice): each kind asks for its Gems price times the shards that kind pays a
+  Gem (`ShardsCore.SHARDS_PER_GEM`), times 0.5 (rounded to 5 under 100, 10 under 1,000, 100 above: what a card can write). The kinds are
+  earned side by side, so each one alone takes the whole of it. **The rate is a party of two's run to wave
+  40**: a solo player gets a third more a Gem, four players a fifth less, and every kind pays more a
   Gem the deeper a run goes (wave counts grow, a wave's Gems do not).
-- **Two horde types a weapon, always the same two** (`KINDS`), spread so each type is asked for by seven to nine
-  weapons; a Legendary or Mythic also asks for Boss shards, by the same rule: 4 to 55. **A Boss shard comes only from a
+- **A weapon the shop sells for Gems too asks for half as many again** (`TIME_SHARE_ALSO_FOR_GEMS`, 0.75, 2026-12-16, the
+  user's: shards must not stand in for the shop). Shards come in beside the Gems, so at 0.5 they bought the shop's eleven
+  weapons in 18 hours with every Gem kept for classes and levels; now 26, each about three times as long as its Gems (the
+  AK-47 5.1 hours to 1.7). Hers alone stay at 0.5: they are what shards are for. A few of the shop's then ask longer than
+  one of her better Epics (the Auto Shotgun 3.1 hours, the Whip 2.2).
+- **Two horde types a weapon, always the same two** (`ShardsCore.GUN_KINDS`), spread so each type is asked for by seven to nine
+  weapons; a Legendary or Mythic also asks for Boss shards, by the same rule: 2 to 35. **A Boss shard comes only from a
   run that reaches a boss**: a player of short runs gets horde shards and no Boss shards.
-- Today's prices run from the UZI's 50 Basic and 35 Fast to the Eye Book's 1,800 Basic, 720 Magic and 55 Boss. **The lab
+- Today's prices run from the UZI's 45 Basic and 30 Fast to the Eye Book's 1,100 Basic, 420 Magic and 35 Boss. **The lab
   spends the same shards** (a brew takes `Cost` of each of its two types, 10 Basic for one): a player who saves for a
   weapon brews less.
 - Measure again after a drop chance, a spawn weight, an `IntroRound`, the boss order or a wave's Gems changes, and
   copy the 2-player, wave-40 row into `SHARDS_PER_GEM`.
+
+**The last two levels of a weapon or an ability ask for shards too** (the user's, 2026-12-16; `ShardsCore`,
+`LoadoutCore.UpgradeShards`, `AbilitiesCore.UpgradeShards`), beside the same Gems as before. Levels 2 to 4 ask for Gems
+alone; a starter and the Human ask for Gems all the way; no level asks for Boss shards (a player of short runs would
+never finish one).
+
+- **A weapon's level 5 asks for 10% of its price in shards and level 6 for 20%** (`SHARD_SHARES`), in its own two types: the
+  AK-47 35 Basic and 10 Armored, then 75 and 25; the Eye Book 110 Basic and 40 Magic, then 220 and 85.
+- **A weapon never sold for shards asks for at least as many as its tier's Mythic** (the user's: it does not matter that it
+  was bought in a bundle), and the best of all for the most: the Shark Launcher 640 in all, the Eye Book 455. Its two
+  types are picked for that count as well as for what it is.
+- **An ability asks for its class's one type** (Witch and Lich Magic, Mandrake Basic, Gargoyle Armored, Minotaur Heavy): the
+  three between them ask for what a weapon of the class's price would, at least 5 and then 10 each (the Witch's).
+- Hours of runs for both levels, nothing else bought with the shards: a tier 1 weapon under half an hour, the AK-47 1.5 for
+  a regular, the Eye Book 4.6, the Shark Launcher 5.2, the Lich's three abilities 5.0 (a new player three times that, a
+  good one half). Under a third of the weapon's own price, so levelling never costs more shards than the next weapon.
+- `tools/lune/levels.luau` presses every one on the real services; `economy.luau`'s last table is the hours.
 
 **Robux, any time** (`BlackMarketCore.ROBUX`, 2026-12-15; the user asked for other games' prices): tier 1 Fireball 49,
 Hand Crossbow 79, Spatula 99; tier 2 Whip 129, Boombox 149, Dice Cup 199; tier 3 Freeze Ray 299, Lightning Staff 349,
@@ -1086,25 +1282,159 @@ two of any tier.
 
 ## 17. The achievements
 
-`AchievementsCore.LIST`, set on 2026-12-16. Thirty-six, each paid once: **68,050 Gems and 2,020 XP (20 levels) in all**.
+`AchievementsCore.LIST`, set on 2026-12-16. Forty-three, each paid once: **333,300 Gems and 11,185 XP (111 levels) in all**.
 
 | Rarity | How many | Gems each | Gems in all | XP each |
 | --- | --- | --- | --- | --- |
-| Common | 5 | 50-100 | 400 | 10 |
-| Uncommon | 7 | 100-300 | 1,400 | 20 |
-| Rare | 7 | 300-750 | 2,750 | 40 |
-| Epic | 6 | 750-1,000 | 5,000 | 75 |
-| Legendary | 5 | 1,500-4,000 | 12,000 | 100 |
-| Mythic | 6 | 4,000-10,000 | 46,500 | 100 |
+| Common | 6 | 50-100 | 500 | 10 |
+| Uncommon | 9 | 100-300 | 1,900 | 20 |
+| Rare | 8 | 300-3,000 | 5,400 | 40 |
+| Epic | 7 | 1,000-3,000 | 10,500 | 75 |
+| Legendary | 5 | 5,000-10,000 | 40,000 | 300-500 |
+| Mythic | 2 | 15,000 and 50,000 | 65,000 | 800 and 1,500 |
+| The six hardest | 6 | 5,000-100,000 | 210,000 | 300-2,000 |
 
+- **The seven added the same day** (the user's yes to the list): MISSION ACCOMPLISHED (a mission done, 100), HOME SAFE (a pod
+  ridden home, 200), MAD SCIENTIST (25 brews, 300), WELL OILED (Guard the Drill and it never breaks down, 400), OLD SCHOOL
+  (wave 10 alone on the Pistol, 1,500), WEB COLLECTOR (the eleven weapons only the Queen sells, 109,250 Gems' worth, pays a
+  tenth as every class does: 10,000) and IN A HURRY (the first boss in 6:00 on Hard or harder, 5,000). **Two numbers to
+  play**: OLD SCHOOL (the model's standing player takes 157 s for wave 8 alone on a level 1 Pistol) and the 6:00 (wave 20
+  cannot open before 2:45, the user's pace gets there at about 3:45, a T-Rex lasts 2 to 3 minutes).
+- OLD SCHOOL and IN A HURRY count only in a run nothing was bought for with Robux: a NUKE ends either.
 - **Against the rest**: the missions pay about 4,000 Gems a week (a daily board about 295, a weekly one about 2,000), six
   days of the daily rewards 3,400. A first week's achievements (Common and most Uncommon) come to about 1,500: a tier 1
-  weapon and a half. Everything but the six hardest is about eight weeks of missions, over the months it takes.
-- **The far ones are sized to what they ask**: a million kills is some hundred and seventy hours of solo waves, about 150,000
-  Gems of them, so its 10,000 is the biggest prize here and still 7% on top; its title is the rest. Owning every class
-  costs 73,000 Gems and gives 4,000 back.
-- **The six hardest** (NOT A SCRATCH, LONE WOLF, FLAWLESS, KING OF HELL, IMPOSSIBLE and 100%, 35,500 Gems) are for the
-  players who collect hard badges. A solo run to wave 20 is about 880 kills, so FLAWLESS is six times UNTOUCHABLE's 150 in
-  a row and a boss; Hell opens at wave 50 on Nightmare. Their waves are estimates: nobody has played them, so see that a
+  weapon and a half. Nothing a first month brings was changed.
+- **The far ones are sized to the hours they ask** (2026-12-16), an hour of play paying about 2,500 Gems in all (waves,
+  level rewards, missions). Wave 100 is about three hours solo in one run on the free guns (`run.luau`, after the waves of 2026-12-16): UNBREAKABLE
+  2,000 -> 10,000. NIGHT TERROR and HELL AND BACK opened behind wave 50 on two and three difficulties (one boss on
+  Normal and two on each after it since, so about a third less play: the prizes were left): 2,000 -> 7,500 and
+  5,000 -> 15,000, TOUGH COOKIE 750 -> 1,500. A million kills is some hundred and seventy hours: 10,000 -> 50,000, as much as
+  the hardest skill. A whole set is about 55 of one boss (a 1% Mythic promised by the 60th), ten hours: 750 -> 3,000, and every
+  relic about as long: the same. Owning every class costs 73,000 Gems and gives 7,500 back.
+- **What there is to spend them on**: 410,000 Gems buy and level everything Gems sell, and 207,000 more level the guns that
+  come from bundles and gifts. Everything short of the six hardest pays 105,800.
+- **The six hardest** (NOT A SCRATCH, LONE WOLF, FLAWLESS, KING OF HELL, IMPOSSIBLE and 100%) are for the players who
+  collect hard badges, and pay a prize worth telling (the user, 2026-12-16: the first numbers, 35,500 in all, gave "too
+  little for how difficult they are"): 5,000, 10,000, 15,000, 30,000, 50,000 and 100,000 Gems, 300 to 2,000 XP, and each
+  a title. Nearly nobody is paid them, each once, and nothing bought in the run helps, so they move no price; 100%'s
+  comes when there is little left to buy. A solo run to wave 20 is about 880 kills, so FLAWLESS is six times UNTOUCHABLE's 150 in
+  a row and a boss; Hell opens with the second boss on Nightmare. Their waves are estimates: nobody has played them, so see that a
   good player can reach them before their badges are made.
 - A prize is Gems and XP alone: no spins or brews, so `PolicyService` never changes one.
+
+## 18. What an hour pays and what it buys
+
+`lune run tools/lune/economy.luau "$PWD"` works it all out from the Cores (several minutes: it runs `run.luau` itself): what
+each way of playing pays in Gems and shards, the hours to every weapon, class and level, and what each Robux price
+saves. Its guesses are the tables at its top (how deep a new, a regular and a good player get, and how much of the
+model's seconds they take, which also sets when their bosses come: it runs `run.luau` at each one's `PACE`). Run it after
+changing anything that pays or costs Gems. On 2026-12-17 (the boss at any wave, section 9), solo, Normal, an hour a day,
+after the first month:
+
+| Gems a day | New (wave 12) | Regular (wave 25) | Good (wave 45) |
+| --- | --- | --- | --- |
+| Runs | 1,042 | 1,747 | 2,472 |
+| Missions, daily and weekly | 383 | 540 | 570 |
+| Level rewards | 1,387 | 1,555 | 1,676 |
+| Daily login, spins, achievements | 1,964 | 1,964 | 1,964 |
+| **All** | **4,776** | **5,806** | **6,681** |
+| On top: AFK overnight, 8 h (with Premium) | 960 (1,920) | 960 (1,920) | 960 (1,920) |
+| On top: Double Gems | 1,042 | 1,747 | 2,472 |
+| On top: the same runs on Hard, on Hell | 521, 2,085 | 873, 3,494 | 1,236, 4,944 |
+
+| Hours for | Gems | New | Regular | Good |
+| --- | --- | --- | --- | --- |
+| The first paid gun (UZI) | 700 | 0.3 | 0.2 | 0.2 |
+| The first class (Witch) | 4,000 | 1.4 | 1.1 | 0.9 |
+| The first paid tier 4 gun | 12,000 | 3.8 | 3.0 | 2.5 |
+| The Lich | 27,000 | 7.5 | 5.8 | 5.0 |
+| The Lich's three abilities to the top | 12,825 | 4.0 | 3.1 | 2.7 |
+| Every class | 73,000 | 18 | 14 | 13 |
+| Every weapon, class and level Gems sell | 279,275 | 61 | 50 | 44 |
+| The Eye Book, in shards | | needs a boss | 16 | 13 |
+
+- **A run's mission pays 100 Gems** (40 before, a tenth of a regular's run: finishing it hardly mattered; a quarter now), the
+  ones to come 140, 180 and 200.
+- **The free guns' levels cost what they are worth** (`LoadoutCore`'s `STARTER_PRICES`, by tier): now that levels count in a
+  run, a free gun at the top is worth about its tier's first paid one, so it costs about that (775, 2,350, 6,325, 12,650).
+  At one price for all, 775 Gems bought the free Minigun half again its damage.
+- **An ability's levels are priced by its class** (`AbilitiesCore.UpgradeCost`: a tenth of the class's price, 500 at least): all
+  three to the top cost about half the class again. They were 2,325 for every class, an hour's play for the Lich's.
+- **The last two levels of each ask for shards as well** (section 16), which leaves these Gems as they are.
+- **The lab's Gem slot** is 100,000 (500,000 before, twice everything else Gems sell).
+- **A spin** averages 146 Gems (66 before; bundles count one as 150): 2,500, 400, 200, 100 and 50.
+- **DOUBLE YOUR GEMS** asks the small price (11) up to 550 Gems and the medium (22) to 825 (30 and 100 before: 33 Robux
+  doubled a 104 Gem run), so past the small one it is never dearer than the same Gems in a pack.
+- **The AFK world** pays 120 Gems an hour (240 with Premium), a ninth of a new player's hour of runs. A night of it adds 15 to
+  20% to a day, 30 to 40% with Premium; left so (the user's long grind).
+- Not in it: invites (1,000 a friend, 20 at most), codes but the launch one, a party (the Hot Potato pays its holder
+  Gems only in one).
+- Left as they are: weapon and class prices, the daily login, the missions, the achievements, the Gem packs, the run's Gold
+  (all health levels cost 800, abilities climb, a chest 900 at wave 20).
+- **The Witch's bundle is 499 and the Mandrake's 649** (699 and 749 before; the user's, 2026-12-16, on Roblox too):
+  `ShopCore.GemsWorth` counts only Gems, weapons and classes, never a ride, a title or an accessory. At the smallest pack's
+  rate that part is worth 321 and 594 Robux in these two (Gargoyle 1,208, Minotaur 1,940, Lich 2,218), so their rides were
+  paid 378 and 155 where the others' come on top of a saving. Steps of 150 up to the Gargoyle's 799 now. A card's WORTH line
+  still leaves the rides out.
+
+### The products bought in a match (measured 2026-12-16)
+
+By `run.luau`'s solo waves and the files; nothing here was set against the rest before. Only CHARGE NOW was changed: the user left the
+rest as it is.
+
+| Product | Robux | What it is worth | |
+| --- | --- | --- | --- |
+| $1,000 | 67 | 2.9 waves' Gold at wave 10, 1.1 at 20, 0.6 at 30, 0.4 at 40 | dies out, left |
+| $99,999 | 367 | all the Gold of a run to about wave 59 | left |
+| CHARGE NOW | 9 | 17 to 45 s of firing at wave 10, 27 to 70 at 20, 11 to 36 past 25 | 19 until 2026-12-17 (the user's) |
+| NUKE | 24 | everything alive, a boss too (2 to 5 minutes), paying its Gold and charging the ultimate | cheap, left |
+| The pad's weapon | 79 | at least as good as any gun they own, to the run's end | left |
+| HEAL ALL, REVIVE, the results' | 14, 9, 67 | the squad up, one up, the whole run back | left |
+
+## 19. The relics and the potions
+
+`lune run tools/lune/relics.luau "$PWD" ["<Relic>"] [Field=value ...]` plays every relic at 1, 3 and 6 copies beside the Assault
+Rifle, the Minigun and a Rocket Launcher: how many times as fast the waves go, the share of the health a standing player
+still loses, how many times as fast a boss falls. Set on 2026-12-16; before, the numbers were a first pass nobody had
+measured.
+
+**The rule**: one copy of a Common is worth about 5 to 10% somewhere, a Rare 10 to 15%, an Epic 10 to 25%, and six copies of
+one relic never more than 1.6 times the waves or twice the boss. What was off:
+
+- **A share of a hit is worth what the hit is**: an Eel Spine or Blast Rounds, going off at most every 0.2 s, took the share of
+  one bullet with a Minigun and of a whole rocket. They take it of every hit since the last one (`Shared.Bank`), and a
+  Fire Beetle's fire is as hot as what the hits deal a second (`Shared.Pace`).
+- **A poison is a share of the body's health, so it was a boss weapon by accident**: ten stacks of a Toad Venom, a Common,
+  added half to the Minigun on the wave 40 boss and did nothing to a crowd. A stack is 1% a second now (0.4%) and a boss takes
+  0.015 of it (0.1): an eighth more on the boss, 9% on the waves. The Queen's Fangs (0.2%) and Brimstone (1%) moved with it.
+- **A flat blow dies out**: the Thorn Collar dealt 3 times the blow, nothing by wave 30. It takes 15% of the health of what
+  stands round its holder now, once a hurt window.
+- **Too slow to matter**: Hunter's Tally is +4% each 500 kills (1%: 3% by wave 25), Dragon Hoard +2% each 1,000 Gold up to 60%,
+  Silver Rounds +60% on an unhurt body (25%), the Powder Keg's blast 5 times (3), Ghoul Eye +8%, Croc Scale 8%, Boar Tusk to
+  +50%, the Giant's Club 3% of hits.
+- **Too strong**: the Leech heals 1 a kill (2: guns kill twice as many a second as when it was set), the Frost Feather 5% of
+  hits (8%: it froze a Minigun's whole crowd).
+- **The Lifesteal card healed by the kill too**, and was the one that went too far: cut to 1 a kill at Common on 2026-12-17
+  (section 9, "Rebalancing the run"). The Leech stays at 1.
+- Not played by the tool: what asks for Gold, abilities, walking, defenses, a downing, or another relic's fire or poison.
+
+**The potions**, played whole on 2026-12-16 (`POTIONS="Bounty Hunter:Common,..." lune run tools/lune/run.luau "$PWD" 1 60 none`;
+speed and ability effects not played). Runs to wave 60, starter guns, 51:36 and 174 downs with none:
+
+| Drunk | Run | Downs | T-Rex 20 | Minigun after wave |
+| --- | --- | --- | --- | --- |
+| Iron Hide, Common | 51:36 | 161 | 2:47 | 22 |
+| Bloodroot, Common | 51:36 | 115 | 2:47 | 22 |
+| Vampire's Kiss, Common | 48:51 (5% less) | 103 | 2:36 | 22 |
+| Trigger Storm, Common | 48:51 (5%) | 158 | 2:36 | 22 |
+| Bounty Hunter, Common | 46:18 (10%) | 144 | 2:28 | 21 |
+| Trigger Storm, Mythic | 44:34 (14%) | 134 | 2:19 | 22 |
+| Bounty Hunter, Mythic, or three Commons | 39:07 (24%) | 108 | 2:01 | 21 |
+| Bounty Hunter, Epic, Rare and Common | 35:46 (31%) | 93 | 0:57 | 20 |
+| Bounty Hunter, three Mythics | 26:18 (49%) | 29 | 0:45 | 18 |
+
+- A Common is worth 5%, and one of Boss shards twice that (it has four effects for two): right, at one such brew an hour.
+- Two free brews a day and one drunk a slot keep a stash from being power: one slot is free, the others a pass and 100,000
+  Gems. A Mythic is one brew in a hundred, so three at once is nobody's plan.
+- **To watch**: three slots of Boss potions bring enough Gold for the Minigun at the first boss, which then falls in under a
+  minute. Left: it asks for both bought slots and lucky brews.

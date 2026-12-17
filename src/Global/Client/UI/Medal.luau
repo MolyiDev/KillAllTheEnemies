@@ -30,6 +30,9 @@ local Look = table.freeze({
 	-- The seal's mark, and the dark line that parts it from what it lies on.
 	SEAL_MARK = 0.56,
 	SEAL_EDGE = 1.16,
+	-- A crest's dark line, and its picture: bigger in its dish than a medal's, to read beside a word.
+	CREST_EDGE = 1.1,
+	CREST_PICTURE = 0.74,
 })
 -- Half the hexagon's width against its height, one corner up.
 local HALF_WIDTH = math.sqrt(3) / 4
@@ -56,6 +59,15 @@ export type TRing = {
 	Line: number,
 	Color: () -> Color3,
 	Transparency: () -> number,
+}
+
+export type TCrest = {
+	Size: number,
+	Accent: Color3,
+	Picture: string,
+	-- 0 to 1: how far it has faded, and the light round it.
+	Transparency: () -> number,
+	Halo: () -> number,
 }
 
 local Medal = {}
@@ -249,6 +261,50 @@ function Medal.Seal(size: number, props: { [any]: any }): Frame
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = Components.PictureBox(math.round(size * Look.SEAL_MARK)),
 			ZIndex = 4,
+		}),
+		props,
+	})
+end
+
+-- The medal whole and small, worn before the title it gave (TitleText). Placed by `props` (by its middle).
+function Medal.Crest(spec: TCrest, props: { [any]: any }): Frame
+	local transparency = spec.Transparency
+
+	return create("Frame")({
+		Name = "Crest",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(spec.Size, spec.Size),
+		BackgroundTransparency = 1,
+		cell(Icons.MedalCells.Glow, {
+			Name = "Halo",
+			Size = UDim2.fromScale(1 / Icons.MEDAL_GLOW_SHARE, 1 / Icons.MEDAL_GLOW_SHARE),
+			ImageColor3 = spec.Accent,
+			ImageTransparency = function()
+				return 1 - spec.Halo() * (1 - transparency())
+			end,
+			ZIndex = 1,
+		}),
+		cell(Icons.MedalCells.Shape, {
+			Name = "Edge",
+			Size = UDim2.fromScale(Look.CREST_EDGE, Look.CREST_EDGE),
+			ImageColor3 = Palette.Ink,
+			ImageTransparency = transparency,
+			ZIndex = 2,
+		}),
+		cell(Icons.MedalCells.Shade, {
+			Name = "Plate",
+			ImageColor3 = spec.Accent,
+			ImageTransparency = transparency,
+			ZIndex = 3,
+		}),
+		cell(Icons.MedalCells.Light, { Name = "Light", ImageTransparency = transparency, ZIndex = 4 }),
+		Components.Picture(spec.Picture, {
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromScale(Look.CREST_PICTURE, Look.CREST_PICTURE),
+			ImageTransparency = transparency,
+			ZIndex = 5,
 		}),
 		props,
 	})

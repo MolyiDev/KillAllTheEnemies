@@ -149,7 +149,9 @@ local Queue: any = {
 }
 
 export type Server_Profile_Player_Type = Player
-export type Server_Lobby_MapRecord = { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } }
+export type Server_Lobby_PadMember = { UserId: number, Vote: number }
+export type Server_Lobby_MapRecord = { BossKills: number, DifficultyBests: { number } }
+export type Server_Console_BenchOrder = { IsOn: boolean, Filter: string }
 export type Server_Settings_Keybind = { Primary: number, Alt: number }
 export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number }}
 export type Server_Loadout_Player_Type = Player
@@ -165,12 +167,17 @@ export type Server_Mutation_Vec_Type = Vector3
 export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
 export type Server_BlackMarket_Player_Type = Player
 export type Server_WeaponPads_Vec_Type = Vector3
+export type Server_Missions_EnemyInstanceId_Type = number
+export type Server_Missions_Player_Type = Player
+export type Server_Missions_Vec_Type = Vector3
 export type Server_Admin_Held = { Key: string, Count: number }
 export type Server_Abuse_Start = { Kind: number, Seconds: number, By: string, ById: number, Amount: number, Players: { number }, IsLate: boolean }
 export type Client_Index_DataId_Type = number
 export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
 export type Client_Admin_Request = { Id: number, Action: string, Players: { number }, Amount: number, Choice: number, Text: string, IsTaking: boolean }
+export type Client_Console_BenchStepKind = ("Class" | "Looks" | "Done")
+export type Client_Console_BenchStepRequest = { Kind: ("Class" | "Looks" | "Done"), Names: string }
 
 
 
@@ -242,6 +249,14 @@ return {
 			Vec = {
 			},
 		},
+		Missions = {
+			EnemyInstanceId = {
+			},
+			Player = {
+			},
+			Vec = {
+			},
+		},
 		Achievements = {
 		},
 		Admin = {
@@ -301,6 +316,8 @@ return {
 		Analytics = {
 		},
 		Admin = {
+		},
+		Console = {
 		},
 	},
 

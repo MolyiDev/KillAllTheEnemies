@@ -14,6 +14,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local GraphicsQualityController = require(script.Parent.Parent.Parent.GraphicsQualityController)
 local blasts = require(script.Parent.Parent.Parent.Parent.Utils.blasts)
 local trexFx = require(script.Parent.Parent.Parent.Parent.Utils.trexFx)
+local voxels = require(script.Parent.Parent.Parent.Parent.Utils.voxels)
 local Local = require(script.Parent.Parent.Local)
 local TricksCore = require(ReplicatedStorage.GlobalShared.Core.TricksCore)
 
@@ -109,9 +110,10 @@ local function spot(handle: BasePart, at: Vector3, legs: TLegs): Attachment
 	table.insert(legs.Spots, attachment)
 	local emitter = trexFx.Emitter("Beam", "Mote")
 	if not emitter then return attachment end
+	local grown = voxels.Grown(emitter)
 	emitter.Size = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.3),
-		NumberSequenceKeypoint.new(0.4, 0.22),
+		NumberSequenceKeypoint.new(0, 0.3 * grown),
+		NumberSequenceKeypoint.new(0.4, 0.22 * grown),
 		NumberSequenceKeypoint.new(1, 0),
 	})
 	emitter.Lifetime = NumberRange.new(0.45, 0.8)

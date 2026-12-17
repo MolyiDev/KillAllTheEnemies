@@ -11,10 +11,8 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local floorWarning = require(script.Parent.floorWarning)
 local minotaurFx = require(script.Parent.minotaurFx)
-local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local paintedShapes = require(script.Parent.paintedShapes)
 local GhostAxeCore = require(ReplicatedStorage.GlobalShared.Core.GhostAxeCore)
-local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 
 local ghostAxeFx = {}
@@ -37,7 +35,7 @@ local Tune = table.freeze({
 		Embers = NumberRange.new(10, 14),
 		Shade = NumberRange.new(4, 6),
 	},
-	BREAK = { Pixels = NumberRange.new(4, 6), Shade = NumberRange.new(2, 3), Embers = NumberRange.new(4, 6) },
+	BREAK = { Pixels = NumberRange.new(6, 9), Embers = NumberRange.new(6, 8), Shade = NumberRange.new(3, 4) },
 	-- A jump's pop: its first frame long bars up the haft, light and dark.
 	JUMP = {
 		Slit = NumberRange.new(3, 4),
@@ -59,21 +57,53 @@ local Tune = table.freeze({
 		Sparks = NumberRange.new(3, 5),
 		Flames = NumberRange.new(3, 5),
 	},
-	-- The ghost: the Double Axe's mesh with no texture, glowing and see-through (GHOST_CLEAR), inside a shell of the
-	-- same mesh SHELL times as big whose rim shimmers. It flickers FLICKER of its clearness. A deep red-orange: Neon
-	-- adds light, and the ember it was first drawn in came out gold against the sky (a gun's colour, and the coins').
-	GHOST_COLOR = Color3.fromRGB(240, 70, 34),
-	SHELL_COLOR = Color3.fromRGB(255, 150, 80),
-	HOT_COLOR = Color3.fromRGB(255, 248, 215),
-	-- Its heat is a pale ember, never white: held white-hot (and nearly solid) through a jump's flash, the Neon ghost
-	-- was a white slab on every jump and burnt out over sand (VFX.md 68, white only on the first frame). White-hot only
-	-- while a jump's heat is over JUMP_WHITE (its first frames), and over the fall's last FALL_WHITE.
-	FLASH_COLOR = Color3.fromRGB(255, 108, 50),
-	JUMP_WHITE = 0.8,
-	FALL_WHITE = 0.15,
-	GHOST_CLEAR = 0.45,
-	SHELL = 1.05,
-	FLICKER = 0.08,
+	-- The ghost: the Double Axe in its own pixels turned to fire (the kit's `Axe`, one unit long down its haft), drawn
+	-- in its white-hot paint (`AxeHot`) while a jump's heat is over JUMP_WHITE and over the fall's last FALL_WHITE;
+	-- its light rises HEAT_LIGHT with its heat.
+	JUMP_WHITE = 0.62,
+	FALL_WHITE = 0.12,
+	HEAT_LIGHT = 0.55,
+	-- Half as thick as its haft is long: what it lies on the floor with.
+	THICK = 0.047,
+	-- The fire burning behind its blades while it stands: where on the axe (along the haft from its middle, across the
+	-- blades), how far over from upright (degrees), how tall for its length and how wide.
+	FLAMES = {
+		{ Shape = "Deep1", Along = -0.36, Across = 0, Tip = 0, Tall = 0.034, Wide = 0.034 },
+		{ Shape = "Deep2", Along = -0.33, Across = 0.13, Tip = 16, Tall = 0.04, Wide = 0.034 },
+		{ Shape = "Deep2", Along = -0.33, Across = -0.13, Tip = -16, Tall = 0.04, Wide = 0.034 },
+		{ Shape = "Deep3", Along = -0.22, Across = 0.17, Tip = 34, Tall = 0.042, Wide = 0.034 },
+		{ Shape = "Deep3", Along = -0.22, Across = -0.17, Tip = -34, Tall = 0.042, Wide = 0.034 },
+	},
+	FLAME_LICK = 0.18,
+	-- Coming down, its head tears three trails along the circle it falls on (across the blades, how far down the haft,
+	-- how wide): ARCS are their lengths in degrees, the longest it has swept shown; once it has landed they run out over
+	-- ARC_GONE.
+	ARC_AT = { { 0, 0.97, 1 }, { 0.19, 0.83, 1.15 }, { -0.19, 0.83, 1.15 } },
+	ARCS = { 16, 32, 52, 74 },
+	ARC_GONE = 0.16,
+	-- The hole it comes up out of and stamps at each jump: a ring of spikes (how many, how tall, how far out).
+	-- No rock: the game breaks none here, and it stood between the body and the camera.
+	RISE_RING = { 7, 3.2, 1.9 },
+	JUMP_RINGS = { { 8, 4, 2.4 }, { 9, 5.4, 3 }, { 11, 7, 3.6 } },
+	-- The pieces it breaks into (PIECE_AT: where each `Piece` sits on an axe one unit long), flung up and out, spinning,
+	-- gone in PIECE_LIFE.
+	PIECE_AT = {
+		Vector3.new(-0.4413, -0.1795, 0.0),
+		Vector3.new(-0.2906, -0.1453, 0.0),
+		Vector3.new(-0.2387, -0.1453, 0.0),
+		Vector3.new(-0.1351, -0.1538, 0.0),
+		Vector3.new(-0.3291, 0.0, 0.0),
+		Vector3.new(-0.1966, 0.0, 0.0),
+		Vector3.new(0.0855, 0.0, 0.0),
+		Vector3.new(0.359, 0.0, 0.0),
+		Vector3.new(-0.4413, 0.1795, 0.0),
+		Vector3.new(-0.334, 0.1453, 0.0),
+		Vector3.new(-0.2308, 0.1453, 0.0),
+		Vector3.new(-0.1351, 0.141, 0.0),
+	},
+	PIECE_UP = NumberRange.new(26, 46),
+	PIECE_OUT = NumberRange.new(4, 16),
+	PIECE_LIFE = NumberRange.new(0.6, 0.85),
 	-- It comes up out of the floor over RISE_SECONDS, past where it stands and back; standing, its butt hovers HOVER
 	-- studs over the floor (times the caster's size), it leans LEAN radians back over its caster and sways SWAY at
 	-- SWAY_RATE, bobbing BOB studs.
@@ -85,19 +115,17 @@ local Tune = table.freeze({
 	SWAY_RATE = 2.3,
 	BOB = 0.3,
 	-- A jump: over the JUMP_WIND before it the axe gathers (JUMP_SQUEEZE of its size smaller, JUMP_GLOW of the way to
-	-- its heat), then pops to its new size over JUMP_SECONDS, JUMP_OVERSHOOT past it and back, hot for
-	-- JUMP_FLASH (JUMP_SOLID of its see-through gone, the rectangle's outline as hot),
-	-- rocked JUMP_ROCK radians further back and hopped JUMP_HOP studs (times the caster's size), its
-	-- embers thrown off (JUMP_EMBERS for the first, as many again for each after) and a light at its foot (JUMP_LIGHT
-	-- of a blow's for the first, JUMP_LIGHT_MORE more a jump). The last jump keeps READY_HEAT of its heat: the axe is
-	-- ready.
+	-- its heat), then pops to its new size over JUMP_SECONDS, JUMP_OVERSHOOT past it and back, hot for JUMP_FLASH (the
+	-- rectangle's outline as hot), rocked JUMP_ROCK radians further back and hopped JUMP_HOP studs (times the caster's
+	-- size), its embers thrown off (JUMP_EMBERS for the first, as many again for each after) and a light at its foot
+	-- (JUMP_LIGHT of a blow's for the first, JUMP_LIGHT_MORE more a jump). The last jump keeps READY_HEAT of its heat:
+	-- the axe is ready.
 	JUMP_WIND = 0.16,
 	JUMP_SQUEEZE = 0.07,
 	JUMP_GLOW = 0.4,
 	JUMP_SECONDS = 0.2,
 	JUMP_OVERSHOOT = 2.6,
 	JUMP_FLASH = 0.24,
-	JUMP_SOLID = 0.45,
 	JUMP_ROCK = 0.16,
 	JUMP_HOP = 0.9,
 	JUMP_EMBERS = 14,
@@ -119,21 +147,21 @@ local Tune = table.freeze({
 	FENCE_RATE = NumberRange.new(14, 40),
 	FENCE_JUMP = 14,
 	FENCE_LAND = 22,
-	-- Landed, the ghost lies white-hot for LIE_SECONDS, then breaks up over BREAK_SECONDS, its light thrown from
-	-- BREAK_POINTS places along it.
-	LIE_SECONDS = 0.1,
-	BREAK_SECONDS = 0.3,
+	-- Landed, the ghost lies white-hot for LIE_SECONDS, cools over BREAK_SECONDS and bursts into its pieces, its light
+	-- thrown from BREAK_POINTS places along it: on the hit, never lying there first.
+	LIE_SECONDS = 0.05,
+	BREAK_SECONDS = 0.05,
 	BREAK_POINTS = 6,
 	-- The blow: a burst where the head lands (HEAD_AT of the rectangle's length from its near end), HEAD_RADIUS of
-	-- its half width out; pillars of pixels burst up along both long edges every PILLAR_EVERY studs (PILLARS_MOST in
-	-- all), the wave running from the caster's end to the far one at WAVE_SPEED studs a second, each PILLAR_SIZE big
-	-- (the near end, the far one; a size of the kit's `Pillar`, times the axe's size); the floor broken up
-	-- outside both edges every BANK_EVERY studs and across the far end, bigger toward the head (the first of
-	-- BANK_WIDTHS widths at the near end), standing BANK_HOLD; its bricks thrown from BRICK_POINTS places.
+	-- its half width out. The floor breaks as the game's does: slabs outside both long edges every BANK_EVERY studs and
+	-- across the far end, bigger toward the head (the first of BANK_WIDTHS widths at the near end), the wave running
+	-- from the caster's end at WAVE_SPEED studs a second. Between them, every SPIKE_EVERY studs (times how long the axe
+	-- is), a spike (SPIKE_TALL), and in the far end's gaps the CROWN (where, as shares of the half width). The mark it
+	-- leaves cools over MARK_LIFE. Bricks from BRICK_POINTS places.
 	HEAD_AT = 0.76,
 	HEAD_RADIUS = 1.15,
-	PILLAR_EVERY = 4,
 	WAVE_SPEED = 240,
+	PILLAR_EVERY = 4,
 	PILLAR_SIZE = NumberRange.new(0.6, 1.5),
 	PILLARS_MOST = 16,
 	BANK_EVERY = 3.6,
@@ -142,14 +170,17 @@ local Tune = table.freeze({
 	BANK_HOLD = 1,
 	BANK_WIDTHS = 5,
 	BANK_SHAPES = 4,
+	SPIKE_EVERY = 5.4,
+	SPIKE_OUT = 0.2,
+	SPIKE_TALL = NumberRange.new(3.6, 9.5),
+	-- Nearly upright: leaned out further, their points stood past what the blow is dealt to.
+	SPIKE_LEAN = 8,
+	SPIKE_HOLD = 0.42,
+	CROWN = { -1.02, -0.35, 0.35, 1.02 },
+	CROWN_TALL = 11,
+	MARK_LIFE = 2.6,
 	BRICK_POINTS = 3,
 	BRICKS_EACH = 4,
-	-- The gash it cuts: a row of glowing squares down the rectangle's middle in pieces GASH_EVERY studs long, laid as
-	-- the wave passes, GASH_WIDTH across at the caster's end to the far one (times the axe's size); the head's crater
-	-- burns on SMOULDER seconds.
-	GASH_EVERY = 3,
-	GASH_WIDTH = NumberRange.new(0.6, 1.5),
-	SMOULDER = 1.5,
 })
 
 type TAxe = {
@@ -178,9 +209,13 @@ type TAxe = {
 	Half: number,
 	-- Landed: the os.clock it did.
 	LandedAt: number?,
-	Body: BasePart?,
-	Shell: BasePart?,
-	MeshSize: Vector3,
+	-- The ghost and its white-hot twin (one shown at a time), its fire, and its trails by length.
+	Cold: paintedShapes.TRider?,
+	Hot: paintedShapes.TRider?,
+	IsHot: boolean,
+	Flames: { paintedShapes.TRider },
+	Arcs: { { paintedShapes.TRider } },
+	Boxed: number,
 	Motes: minotaurFx.TRider?,
 	Rect: floorWarning.TFlat,
 	-- The fence's pixels owed (a rate over frames of any length).
@@ -190,39 +225,30 @@ type TAxe = {
 local axes: { [number]: TAxe } = {}
 local random = Random.new()
 
--- The Double Axe's mesh as a ghost: its own model's Body (GunsCore), stripped of its picture; nil while the place
--- lacks the model.
-local function ghostParts(): (BasePart?, BasePart?, Vector3)
-	local gun = DataCore.Weapons.ById[EWeaponsIds.DoubleAxe]
-	local model = if gun then GunsCore.GetModel(gun) else nil
-	local source = if model then model:FindFirstChild("Body") else nil
-	if not source or not source:IsA("BasePart") then return nil, nil, Vector3.one end
-
-	local function ghost(material: Enum.Material, color: Color3, clear: number): BasePart
-		local part = source:Clone()
-		part:ClearAllChildren()
-		if part:IsA("MeshPart") then part.TextureID = "" end
-		part.Material = material
-		part.Color = color
-		part.Transparency = clear
-		part.Anchored = true
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.CastShadow = false
-		return part
-	end
-	local body = ghost(Enum.Material.Neon, Tune.GHOST_COLOR, 1)
-	local shell = ghost(Enum.Material.ForceField, Tune.SHELL_COLOR, 0)
-	body.Name, shell.Name = "GhostAxe", "GhostAxeShell"
-	body.Parent, shell.Parent = minotaurFx.Folder(), minotaurFx.Folder()
-	return body, shell, source.Size
-end
-
 -- 0 to 1 past 1 and back: `overshoot` is how hard.
 local function backOut(share: number, overshoot: number): number
 	local t = share - 1
 	return 1 + (overshoot + 1) * t * t * t + overshoot * t * t
+end
+
+-- Spikes driven up round the axe's foot: `spec` is how many, how tall and how far out; none on the side the caster
+-- stands (back along the flat unit `way`).
+local function ringOfSpikes(foot: Vector3, way: Vector3, spec: { number }, size: number)
+	local count, tall, out = spec[1], spec[2], spec[3]
+	for index = 1, count do
+		local angle = (index + random:NextNumber(-0.2, 0.2)) / count * 2 * math.pi
+		local to = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		if to:Dot(way) < -0.45 then continue end
+		minotaurFx.Spike(
+			foot + to * (out * size),
+			to,
+			24 + random:NextNumber(-5, 6),
+			tall * size * (if index % 2 == 0 then 1 else 0.68) * random:NextNumber(0.9, 1.1),
+			random:NextNumber(0, 0.03),
+			0.2,
+			0.28
+		)
+	end
 end
 
 -- A ghost axe rises over character `casterId` (their `root`): it grows for `growSeconds` to a rectangle `length` long
@@ -237,12 +263,22 @@ function ghostAxeFx.Raise(
 	size: number
 )
 	ghostAxeFx.Drop(casterId)
-	local body, shell, meshSize = ghostParts()
+	local cold = paintedShapes.Take(minotaurFx.Shapes, minotaurFx.Shape("Axe"))
+	local hot = paintedShapes.Take(minotaurFx.Shapes, minotaurFx.Shape("AxeHot"))
+	if cold then paintedShapes.Hide(cold) end
+	if hot then paintedShapes.Hide(hot) end
+	local flames, arcs = {}, {}
+	for _, spec in Tune.FLAMES do
+		local rider = paintedShapes.Take(minotaurFx.Shapes, minotaurFx.Shape(spec.Shape))
+		if not rider then break end
+		paintedShapes.Hide(rider)
+		flames[#flames + 1] = rider
+	end
 	local feet = minotaurFx.Floor(root.Position)
 	local look = root.CFrame.LookVector
 	local way = Vector3.new(look.X, 0, look.Z)
 	way = if way.Magnitude > 1e-3 then way.Unit else Vector3.zAxis
-	local motes = if body then minotaurFx.Ride("GhostMotes", body, body.Size, CFrame.identity) else nil
+	local motes = if cold then minotaurFx.Ride("GhostMotes", cold.Mover.Part, Vector3.one, CFrame.identity) else nil
 	axes[casterId] = {
 		Root = root,
 		Size = size,
@@ -262,14 +298,19 @@ function ghostAxeFx.Raise(
 		Long = 0,
 		Half = 0,
 		LandedAt = nil,
-		Body = body,
-		Shell = shell,
-		MeshSize = meshSize,
+		Cold = cold,
+		Hot = hot,
+		IsHot = false,
+		Flames = flames,
+		Arcs = arcs,
+		Boxed = 0,
 		Motes = motes,
 		Rect = floorWarning.NewFlat("GhostRect", ETelegraphs.Line, 0, minotaurFx.Folder()),
 		FenceOwed = 0,
 	}
-	minotaurFx.Burst("GhostRise", Tune.RISE, feet + way * from, UP, minotaurFx.Sized(size))
+	local foot = minotaurFx.Floor(feet + way * from)
+	minotaurFx.Burst("GhostRise", Tune.RISE, foot, UP, minotaurFx.Sized(size))
+	ringOfSpikes(foot, way, Tune.RISE_RING, size)
 end
 
 -- The caster's own client aims `casterId`'s axe along the flat unit `way` while it stands.
@@ -317,10 +358,37 @@ function ghostAxeFx.Fit(casterId: number, from: number, length: number, halfWidt
 	axe.Half = halfWidth
 end
 
+local function dropFlames(axe: TAxe)
+	for _, flame in axe.Flames do
+		paintedShapes.Give(minotaurFx.Shapes, flame)
+	end
+	table.clear(axe.Flames)
+end
+
+local function dropArcs(axe: TAxe)
+	for _, set in axe.Arcs do
+		for _, arc in set do
+			paintedShapes.Give(minotaurFx.Shapes, arc)
+		end
+	end
+	table.clear(axe.Arcs)
+end
+
+local function dropAxe(axe: TAxe)
+	dropFlames(axe)
+	local cold, hot = axe.Cold, axe.Hot
+	if cold then paintedShapes.Give(minotaurFx.Shapes, cold) end
+	if hot then paintedShapes.Give(minotaurFx.Shapes, hot) end
+	axe.Cold, axe.Hot = nil, nil
+end
+
+local function dropShapes(axe: TAxe)
+	dropAxe(axe)
+	dropArcs(axe)
+end
+
 local function release(axe: TAxe)
-	local body, shell = axe.Body, axe.Shell
-	if body then body:Destroy() end
-	if shell then shell:Destroy() end
+	dropShapes(axe)
 	local motes = axe.Motes
 	if motes then minotaurFx.Unride(motes, 0) end
 	floorWarning.FreeFlat(axe.Rect)
@@ -374,28 +442,123 @@ local function fence(axe: TAxe, count: number)
 	end
 end
 
--- The ghost posed: its butt at `pivot`, its haft `tilt` radians off upright toward the axe's way, `long` long, the
--- ghost `clear` see-through in `color`.
-local function pose(axe: TAxe, pivot: Vector3, tilt: number, long: number, clear: number, color: Color3)
-	local body, shell = axe.Body, axe.Shell
-	if not body or not shell then return end
+-- The ghost posed: its butt at `pivot`, its haft `tilt` radians off upright toward the axe's way, `long` long; `heat` 0
+-- to 1 is how bright, `isHot` its white-hot paint, `fire` how much of its flames stand behind it (0 none).
+local function pose(axe: TAxe, pivot: Vector3, tilt: number, long: number, heat: number, isHot: boolean, fire: number)
+	local cold, hot = axe.Cold, axe.Hot
+	if not cold or not hot then return end
 	local way = axe.Way
 	local side = Vector3.new(-way.Z, 0, way.X)
 	local haft = UP * math.cos(tilt) + way * math.sin(tilt)
-	local scale = long / axe.MeshSize.X
-	local size = axe.MeshSize * scale
 	-- The model's own frame: +X down the haft to the butt, +Y across the blades, its faces along Z.
 	local frame = CFrame.fromMatrix(pivot + haft * (long / 2), -haft, side)
-	if body.Size ~= size then
-		body.Size = size
-		shell.Size = size * Tune.SHELL
-		local motes = axe.Motes
-		if motes then minotaurFx.Refit(motes, size, CFrame.identity) end
+	if axe.IsHot ~= isHot then
+		axe.IsHot = isHot
+		paintedShapes.Hide(if isHot then cold else hot)
 	end
-	body.CFrame = frame
-	shell.CFrame = frame
-	if body.Transparency ~= clear then body.Transparency = clear end
-	if body.Color ~= color then body.Color = color end
+	paintedShapes.Place(if isHot then hot else cold, frame, Vector3.one * long, 1 + Tune.HEAT_LIGHT * heat)
+	local motes = axe.Motes
+	if motes and math.abs(long - axe.Boxed) > long * 0.1 then
+		axe.Boxed = long
+		minotaurFx.Refit(motes, Vector3.new(long, long * 0.45, 1), CFrame.identity)
+	end
+
+	local now = os.clock()
+	for index, flame in axe.Flames do
+		if fire <= 0.01 then
+			paintedShapes.Hide(flame)
+			continue
+		end
+		local spec = Tune.FLAMES[index]
+		local beat = now * 12 + index * 1.7
+		local tip = math.rad(spec.Tip) + 0.06 * math.sin(beat * 0.5)
+		-- Behind its blades as its caster sees them, streaming up off them.
+		local up = haft * math.cos(tip) + side * math.sin(tip) + way * 0.06
+		local at = frame * Vector3.new(spec.Along * long, spec.Across * long, 0) + way * (long * 0.045)
+		local tall = spec.Tall
+			* long
+			* fire
+			* (1 + Tune.FLAME_LICK * (0.6 * math.sin(beat) + 0.4 * math.sin(beat * 1.7)))
+		paintedShapes.Place(
+			flame,
+			paintedShapes.Along(at, up, index),
+			Vector3.new(spec.Wide * long, math.max(tall, 0.01), spec.Wide * long),
+			1 + 0.4 * heat
+		)
+	end
+end
+
+-- The trails off the falling head: the longest of them it has `swept` (degrees), along the circle round `pivot`, the
+-- haft `tilt` off upright and `long` long.
+local function layArcs(axe: TAxe, pivot: Vector3, tilt: number, long: number, swept: number)
+	if #axe.Arcs == 0 then
+		for length = 1, #Tune.ARCS do
+			local set = {}
+			for index = 1, #Tune.ARC_AT do
+				local rider = paintedShapes.Take(minotaurFx.Shapes, minotaurFx.Shape(`Arc{length}`))
+				if not rider then break end
+				paintedShapes.Hide(rider)
+				set[index] = rider
+			end
+			axe.Arcs[length] = set
+		end
+	end
+	local shown = 0
+	for length, degrees in Tune.ARCS do
+		if swept >= degrees * 0.8 then shown = length end
+	end
+	local way = axe.Way
+	local side = Vector3.new(-way.Z, 0, way.X)
+	local haft = UP * math.cos(tilt) + way * math.sin(tilt)
+	local behind = UP * math.sin(tilt) - way * math.cos(tilt)
+	for length, set in axe.Arcs do
+		for index, arc in set do
+			if length ~= shown then
+				paintedShapes.Hide(arc)
+				continue
+			end
+			local spec = Tune.ARC_AT[index]
+			local across = haft:Cross(behind)
+			local frame = CFrame.fromMatrix(pivot + side * (spec[1] * long), across, haft, behind)
+			paintedShapes.Place(arc, frame, Vector3.new(spec[3], spec[2], spec[2]) * long, 1.1)
+		end
+	end
+end
+
+-- The spikes of an axe landed along its rectangle (BreakFloor's), up both long edges and across the far end: between
+-- the game's slabs, never in their place (the user's, 2026-12-17).
+local function raiseSpikes(near: Vector3, way: Vector3, long: number, half: number)
+	if not minotaurFx.IsNear(near + way * (long / 2)) then return end
+	local side = Vector3.new(-way.Z, 0, way.X)
+	local grow = math.clamp(long / 24, 0.45, 2)
+	local banks = math.max(math.floor(long / Tune.BANK_EVERY), 1)
+	local every = math.max(math.round(Tune.SPIKE_EVERY * grow / Tune.BANK_EVERY / minotaurFx.SpikeShare()), 1)
+	for sign = -1, 1, 2 do
+		for index = random:NextInteger(0, every - 1), banks - 1, every do
+			local share = (index + 0.5) / banks
+			local tall = (Tune.SPIKE_TALL.Min + (Tune.SPIKE_TALL.Max - Tune.SPIKE_TALL.Min) * share) * grow
+			minotaurFx.Spike(
+				(minotaurFx.Floor(near + way * (long * share) + side * (sign * (half + Tune.SPIKE_OUT)))),
+				side * sign,
+				Tune.SPIKE_LEAN + random:NextNumber(-6, 6),
+				tall * random:NextNumber(0.85, 1.15),
+				long * share / Tune.WAVE_SPEED,
+				Tune.SPIKE_HOLD + random:NextNumber(0, 0.15),
+				0.32
+			)
+		end
+	end
+	for _, across in Tune.CROWN do
+		minotaurFx.Spike(
+			(minotaurFx.Floor(near + way * (long - 0.2) + side * (across * half))),
+			(way + side * (across * 0.6)).Unit,
+			7 + random:NextNumber(-3, 3),
+			Tune.CROWN_TALL * grow * (1 - 0.4 * math.abs(across)) * random:NextNumber(0.9, 1.1),
+			long / Tune.WAVE_SPEED,
+			Tune.SPIKE_HOLD + random:NextNumber(0.05, 0.2),
+			0.34
+		)
+	end
 end
 
 -- The floor an axe landed along its rectangle (from `near`, `long` along the flat unit `way`, `half` either side, the
@@ -445,6 +608,7 @@ function ghostAxeFx.BreakFloor(
 			)
 		end
 	end
+	if not into then raiseSpikes(near, way, long, half) end
 	for index = 1, Tune.BRICK_POINTS do
 		local at = near + way * (long * (index - 0.5) / Tune.BRICK_POINTS)
 		minotaurFx.Bricks(at, color, Tune.BRICKS_EACH, nil, nil, into)
@@ -455,7 +619,6 @@ end
 -- floor along its edges, its bricks.
 local function land(casterId: number, axe: TAxe)
 	local feet, way, long, half = axe.Feet, axe.Way, axe.Long, axe.Half
-	local side = Vector3.new(-way.Z, 0, way.X)
 	local near = feet + way * axe.From
 	local middle = near + way * (long / 2)
 	local size = long / axe.Length * axe.Size
@@ -463,34 +626,33 @@ local function land(casterId: number, axe: TAxe)
 	minotaurFx.Blow({
 		At = near + way * (long * Tune.HEAD_AT),
 		Radius = half * Tune.HEAD_RADIUS,
-		Smoulder = Tune.SMOULDER,
+		IsBare = true,
 	})
 
-	-- The gash down its middle, wider toward the head, laid with the wave.
-	local pieces = math.max(math.floor(long / Tune.GASH_EVERY), 1)
-	local scale = math.clamp(size, 0.5, 2)
-	local last = minotaurFx.Floor(near)
-	for index = 1, pieces do
-		local share = index / pieces
-		local point = minotaurFx.Floor(near + way * (long * share) + side * random:NextNumber(-0.25, 0.25))
-		local width = (Tune.GASH_WIDTH.Min + (Tune.GASH_WIDTH.Max - Tune.GASH_WIDTH.Min) * share) * scale
-		local from = long * (share - 1 / pieces) / Tune.WAVE_SPEED
-		minotaurFx.Prints(last, point, width, from, long * share / Tune.WAVE_SPEED)
-		last = point
-	end
+	-- What it leaves: its own outline burnt into the floor, one flat picture.
+	local scale = math.clamp(size, 0.45, 2)
+	minotaurFx.Mark("AxeMark", (minotaurFx.Floor(middle)), way, half * 2, long, Tune.MARK_LIFE)
 
-	-- Pillars of pixels and a kick of rock up both long edges, the wave running out from the caster's end.
+	minotaurFx.Cubes(
+		near + way * (long * Tune.HEAD_AT) + UP,
+		9,
+		NumberRange.new(14, 30),
+		NumberRange.new(28, 52),
+		1.05 * scale
+	)
+
+	-- The game's own columns of pixels up both long edges, in a wave from the caster's end, between the spikes.
+	local side = Vector3.new(-way.Z, 0, way.X)
 	local count = math.clamp(math.floor(long / Tune.PILLAR_EVERY), 1, Tune.PILLARS_MOST // 2)
 	for index = 0, count do
 		local share = index / count
-		local along = near + way * (long * share)
 		local big = (Tune.PILLAR_SIZE.Min + (Tune.PILLAR_SIZE.Max - Tune.PILLAR_SIZE.Min) * share)
-			* math.clamp(size, 0.5, 2)
+			* math.clamp(axe.Size, 0.5, 2)
 			* random:NextNumber(0.8, 1.2)
 		for sign = -1, 1, 2 do
-			local at = minotaurFx.Floor(along + side * (half * sign))
+			local at = minotaurFx.Floor(near + way * (long * share) + side * (half * sign))
 			minotaurFx.Later("Pillar", Tune.PILLAR, at, UP, minotaurFx.Sized(big), long * share / Tune.WAVE_SPEED)
-			if index % 2 == 0 then minotaurFx.Burst("Erupt", Tune.ERUPT, at, UP) end
+			minotaurFx.Burst("Erupt", Tune.ERUPT, at, UP)
 		end
 	end
 
@@ -500,6 +662,32 @@ local function land(casterId: number, axe: TAxe)
 
 	local landed = ghostAxeFx.OnLanded
 	if landed then landed(casterId, middle, way, long, half) end
+end
+
+-- The axe lying from `near` breaks into its pieces, flung up and out of the gash.
+local function shatter(axe: TAxe, near: Vector3)
+	local way, long = axe.Way, axe.Long
+	local side = Vector3.new(-way.Z, 0, way.X)
+	local frame = CFrame.fromMatrix(near + way * (long / 2), -way, side)
+	for index, spot in Tune.PIECE_AT do
+		local at = frame * (spot * long)
+		local out = side * math.sign(spot.Y) * random:NextNumber(0.6, 1) + way * random:NextNumber(-0.5, 0.7)
+		paintedShapes.Fling(
+			minotaurFx.Shapes,
+			minotaurFx.Shape("Piece" .. index),
+			at + UP * 0.4,
+			out * random:NextNumber(Tune.PIECE_OUT.Min, Tune.PIECE_OUT.Max)
+				+ UP * random:NextNumber(Tune.PIECE_UP.Min, Tune.PIECE_UP.Max),
+			long,
+			random:NextNumber(Tune.PIECE_LIFE.Min, Tune.PIECE_LIFE.Max),
+			random:NextNumber(5, 11),
+			frame
+		)
+	end
+	for index = 1, Tune.BREAK_POINTS do
+		minotaurFx.Burst("GhostBreak", Tune.BREAK, near + way * (long * (index - 0.5) / Tune.BREAK_POINTS) + UP, UP)
+	end
+	minotaurFx.Cubes(near + way * (long * 0.75) + UP, 6, NumberRange.new(6, 16), NumberRange.new(26, 44), 0.8)
 end
 
 -- One axe, `dt` game seconds on. False once it is gone.
@@ -519,33 +707,25 @@ local function stepAxe(casterId: number, axe: TAxe, dt: number): boolean
 		local t = math.clamp(since / Look.IMPACT_SECONDS, 0, 1)
 		local swell, tint, clear = floorWarning.Impact(minotaurFx.WARNING, t)
 		drawRect(axe, swell, tint, clear, 0, tint)
-		local broken = math.clamp((since - Tune.LIE_SECONDS) / Tune.BREAK_SECONDS, 0, 1)
-		local body = axe.Body
-		if body and broken < 1 then
-			pose(
-				axe,
-				axe.Feet + axe.Way * axe.From,
-				math.pi / 2,
-				axe.Long,
-				0.2 + 0.8 * broken,
-				Tune.HOT_COLOR:Lerp(Tune.FLASH_COLOR, broken)
-			)
-		elseif body then
-			-- Its light is thrown from along it as it goes.
-			local near = axe.Feet + axe.Way * axe.From
-			for index = 1, Tune.BREAK_POINTS do
-				local at = near + axe.Way * (axe.Long * (index - 0.5) / Tune.BREAK_POINTS) + UP * 1.2
-				minotaurFx.Burst("GhostBreak", Tune.BREAK, at, UP)
-			end
-			body:Destroy()
-			local shell = axe.Shell
-			if shell then shell:Destroy() end
-			axe.Body, axe.Shell = nil, nil
+		local near = axe.Feet + axe.Way * axe.From + UP * (Tune.THICK * axe.Long)
+		if axe.Cold and since < Tune.LIE_SECONDS + Tune.BREAK_SECONDS then
+			local cooled = math.clamp((since - Tune.LIE_SECONDS) / Tune.BREAK_SECONDS, 0, 1)
+			pose(axe, near, math.pi / 2, axe.Long, 1 - cooled, since < Tune.LIE_SECONDS, 0)
+		elseif axe.Cold then
+			shatter(axe, near)
+			dropAxe(axe)
 			local motes = axe.Motes
 			if motes then minotaurFx.Unride(motes, 0) end
 			axe.Motes = nil
 		end
-		return since < math.max(Look.IMPACT_SECONDS, Tune.LIE_SECONDS + Tune.BREAK_SECONDS)
+		-- Its trails run out, the longest first.
+		local left = 1 - since / Tune.ARC_GONE
+		if left > 0 then
+			layArcs(axe, near, math.pi / 2, axe.Long, Tune.ARCS[#Tune.ARCS] * left)
+		else
+			dropArcs(axe)
+		end
+		return since < math.max(Look.IMPACT_SECONDS, Tune.LIE_SECONDS + Tune.BREAK_SECONDS, Tune.ARC_GONE)
 	end
 
 	local fallAge = axe.FallAge
@@ -556,18 +736,19 @@ local function stepAxe(casterId: number, axe: TAxe, dt: number): boolean
 		local tilt = if share < wind
 			then -Tune.LEAN - Tune.WIND * math.sin(share / wind * math.pi / 2)
 			else -Tune.LEAN - Tune.WIND + (math.pi / 2 + Tune.LEAN + Tune.WIND) * ((share - wind) / (1 - wind)) ^ 3
-		local lift = hover * (1 - share) + axe.MeshSize.Z * (axe.Long / axe.MeshSize.X) * 0.5 * share
+		local lift = hover * (1 - share) + Tune.THICK * axe.Long * share
+		local pivot = axe.Feet + axe.Way * axe.From + UP * lift
+		-- Heating as it comes down, white-hot only over its last moment; its fire blown out into the trails.
 		pose(
 			axe,
-			axe.Feet + axe.Way * axe.From + UP * lift,
+			pivot,
 			tilt,
 			axe.Long,
-			Tune.GHOST_CLEAR * (1 - share * 0.5),
-			-- Heating as it comes down, white-hot only over its last moment.
-			Tune.GHOST_COLOR
-				:Lerp(Tune.FLASH_COLOR, Tune.READY_HEAT ^ 2 + (1 - Tune.READY_HEAT ^ 2) * share * share)
-				:Lerp(Tune.HOT_COLOR, math.clamp((share - 1 + Tune.FALL_WHITE) / Tune.FALL_WHITE, 0, 1))
+			0.3 + 0.7 * share * share,
+			share > 1 - Tune.FALL_WHITE,
+			math.clamp(1 - (share - wind) / 0.2, 0, 1)
 		)
+		if share > wind then layArcs(axe, pivot, tilt, axe.Long, math.deg(tilt + Tune.LEAN + Tune.WIND)) end
 		-- Full, heating toward white as it comes down.
 		local hot = Look.WARN_HEAT * share
 		local color = minotaurFx.WARNING
@@ -620,7 +801,6 @@ local function stepAxe(casterId: number, axe: TAxe, dt: number): boolean
 
 	local rise = math.clamp(age / Tune.RISE_SECONDS, 0, 1)
 	local up = backOut(rise, Tune.RISE_OVERSHOOT)
-	local flicker = Tune.FLICKER * math.sin(now * 31) * math.sin(now * 17)
 	local tilt = -Tune.LEAN + Tune.SWAY * math.sin(now * Tune.SWAY_RATE) - Tune.JUMP_ROCK * heat * heat
 	local lift = hover + Tune.BOB * math.sin(now * Tune.SWAY_RATE * 1.7) + Tune.JUMP_HOP * axe.Size * hop
 	local pivot = axe.Feet + aim * axe.From + UP * (lift - long * (1 - up))
@@ -630,10 +810,9 @@ local function stepAxe(casterId: number, axe: TAxe, dt: number): boolean
 		pivot,
 		tilt,
 		long,
-		(Tune.GHOST_CLEAR + (1 - Tune.GHOST_CLEAR) * (1 - rise)) * (1 - Tune.JUMP_SOLID * heat) + flicker,
-		Tune.GHOST_COLOR
-			:Lerp(Tune.FLASH_COLOR, glow)
-			:Lerp(Tune.HOT_COLOR, math.clamp((heat - Tune.JUMP_WHITE) / (1 - Tune.JUMP_WHITE), 0, 1))
+		glow,
+		since < Tune.JUMP_FLASH and heat > Tune.JUMP_WHITE,
+		math.clamp(rise * 1.2 - 0.2, 0, 1) * (1 + 0.5 * heat)
 	)
 	-- The warning: popped in, its outline pulsing faster as the axe grows and flaring with each jump, its fill swept
 	-- along it to full as the axe finishes growing.
@@ -668,6 +847,7 @@ local function stepAxe(casterId: number, axe: TAxe, dt: number): boolean
 
 	local foot = axe.Feet + aim * axe.From
 	minotaurFx.Burst("GhostRise", Tune.JUMP, foot, UP, minotaurFx.Sized(axe.Size * share))
+	ringOfSpikes((minotaurFx.Floor(foot)), aim, Tune.JUMP_RINGS[math.min(jumps, #Tune.JUMP_RINGS)], axe.Size)
 	minotaurFx.Flash(foot + UP * hover, Tune.JUMP_LIGHT + Tune.JUMP_LIGHT_MORE * (jumps - 1))
 	local jumped = ghostAxeFx.OnJumped
 	if jumped then jumped(casterId, jumps) end

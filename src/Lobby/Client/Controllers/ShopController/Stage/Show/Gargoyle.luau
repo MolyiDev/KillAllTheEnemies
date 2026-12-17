@@ -81,7 +81,7 @@ return {
 	Worn = { "GargoyleWings" },
 	Hero = { At = V(-18, 0, -16), Way = V(0.75, 0, 0.66).Unit, Scale = 1, Glide = true },
 	Floor = {
-		-- Every body drops in on the opaque middle of the floor's picture (its middle 40% each way).
+		-- Every body climbs out on the opaque middle of the floor's picture (its middle 65% each way).
 		Middle = V(24, 0, -18),
 		Size = Vector2.new(170, 150),
 		Color = Color3.fromRGB(70, 72, 82),

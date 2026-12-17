@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local MatchController = require(script.Parent.MatchController)
@@ -44,6 +45,11 @@ RestController.IsPaused = source(false)
 RestController.IsWaiting = false
 -- The bosses the run has beaten (what extracting pays by).
 RestController.Bosses = source(0)
+-- (player, choice): somebody chose. Blink's Choice and Ended take one listener each, this one's: everybody else
+-- listens here.
+RestController.OnChoice = Signal.new()
+-- The rest is over.
+RestController.OnEnded = Signal.new()
 
 local now = source(0)
 local upAt = source(-math.huge)
@@ -201,9 +207,13 @@ ServerNetworkRest.Choice.On(function(player: Player, choice: number)
 		SoundsCore.PlayUINamed("UI.UpgradePick", if choice == EChoices.None then "Tick" else "Deal")
 	end
 	recount()
+	RestController.OnChoice:Fire(player, choice)
 end)
 
-ServerNetworkRest.Ended.On(close)
+ServerNetworkRest.Ended.On(function()
+	close()
+	RestController.OnEnded:Fire()
+end)
 
 -- A run started over mid-rest (PLAY AGAIN, Studio's loop) has none.
 MatchController.OnMatchStarted:Connect(close)

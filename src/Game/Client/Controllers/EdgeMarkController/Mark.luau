@@ -129,6 +129,19 @@ local function callAgeOf(view: Types.TView, now: number): number
 	return if into < Timing.SHEEN then into else -1
 end
 
+-- Whether any of `view`'s gestures timed on its Now runs at `now`: its arrival, a hit, a tick and its ring, a call,
+-- going, its end. Past all of them every reader of Now holds its value, so Now need not be written (the breath has a
+-- clock of its own).
+function Mark.IsMoving(view: Types.TView, now: number): boolean
+	local endedAt = view.EndedAt()
+	if endedAt > NEVER then return now - endedAt < Mark.LeaveSeconds(view.Outcome()) end
+	return now - view.AddedAt() < ARRIVAL_SECONDS
+		or now - view.HitAt() < Timing.HIT_FLASH
+		or now - view.TickAt() < math.max(Timing.TICK_FLASH, Timing.RING)
+		or view.Alarm() == 0
+		or callAgeOf(view, now) >= 0
+end
+
 -- A tap: out at once, back gently (0 to 1 to 0 as `t` runs 0 to 1).
 local function tapOf(t: number): number
 	if t <= 0 or t >= 1 then return 0 end
@@ -386,7 +399,7 @@ function Mark.Build(view: Types.TView): Frame
 		Tint = 0.4,
 		Brackets = function(): number
 			local arriving = Motion.Out(Progress(age(), 0.04, Timing.BRACKETS))
-			local breath = 0.5 + 0.5 * math.sin(now() / Timing.BREATHE * 2 * math.pi)
+			local breath = 0.5 + 0.5 * math.sin(view.Breath() / Timing.BREATHE * 2 * math.pi)
 			local rest = Lerp(Timing.BREATHE_LOW, Timing.BREATHE_HIGH, breath)
 			return Lerp(Timing.BRACKETS_FROM, rest, arriving)
 		end,

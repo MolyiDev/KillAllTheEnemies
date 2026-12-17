@@ -16,6 +16,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 -- The UI's own copy (the path every UI module requires it by): its stamps are compared with theirs.
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local frameLabel = require(script.Parent.frameLabel)
 
 local paintMaps = script.Parent.paintMaps
 
@@ -554,13 +555,13 @@ function lookPaint.Live(parts: { BasePart }, modelName: string, paints: { Colors
 		startedAt = UiClock.Now()
 		live.WavedAt = startedAt
 		if stepper then return end
-		stepper = RunService.PreRender:Connect(function()
+		stepper = RunService.PreRender:Connect(frameLabel("LookPaintWave", function()
 			local progress = math.min(1, (UiClock.Now() - startedAt) / Wave.SECONDS)
 			-- Out of the floor fast, easing as it reaches the top.
 			local eased = 1 - (1 - progress) ^ 2.2
 			draw(-1 + eased * (data.Top + Wave.BAND + 2))
 			if progress >= 1 then stop() end
-		end)
+		end))
 	end
 
 	function live.Destroy(_self: TLive)

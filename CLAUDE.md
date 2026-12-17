@@ -68,26 +68,39 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   `ROBLOX_CONFIGS_API_KEY`) from `.env` (`universe:read`, `universe:write`). A new key also needs an `EConfigKeys` entry
   and an observer. `--off` / `--on <Kind> "<Name>"`, `--live` and `--names` are the live switches.
 - **Badges, passes and bundles:** `tools/badges/publish.py` and `tools/shop/create_bundles.py`, dry runs until `--create`,
-  and `--create` only on the user's yes.
+  and `--create` only on the user's yes; `tools/shop/update_icons.py [--update]` sets the store pictures from
+  `Assets/ui/store/make.py`'s icons. A bundle's new price:
+  ShopCore first, then `--reprice <Bundle>`.
 - **Headless checks** (`lune run <file> "$PWD"`): `tools/lune/compile.luau src` (the 200-local limit Selene cannot see);
   `tools/lune/sim.luau` (rounds, nav graph and flowfields on a synthetic map, 255 enemies through the real
   `enemiesUpdate`, the packer, the warnings' footprints; it loads the Shared Cores with no engine, so a Core that makes
   an engine object at load, `RaycastParams.new()`, breaks it: make it on first use); `tools/lune/ragdoll.luau`,
   `coins.luau`; `tools/lune/guns.luau` after changing a ladder gun (no paid gun may fall under its tier's free one into
-  a boss), `one_gun.luau "<Gun>" [Field=value ...]` to tune one in seconds; `aim.luau "<Gun>"` after changing how a shot
+  a boss), `one_gun.luau "<Gun>" [Field=a/b ...]` to tune one in seconds, `early.luau` (a last-tier gun runs over waves 1 to 3: a
+  pad sells one on wave 1); `economy.luau` after changing anything that pays or costs Gems (Balance.md section 18); `relics.luau` after changing a
+  relic (19); `aim.luau "<Gun>"` after changing how a shot
   is aimed; `siege.luau` after changing the Crystal Siege's rush, health or layout (Balance.md section 9);
+  `levels.luau` after changing what a weapon's or ability's level costs (Gems, and shards for the last two) or who takes it;
   `blackmarket.luau` after changing a weapon's price, rarity or gate, a shard drop or `BlackMarketCore` (Balance.md
   section 16); `lair.luau` after changing when the market's queen plays what (`BlackMarketController/Lair`); `run.luau [players] [last wave]` after changing `RoundCore`, enemy or boss health, a starter gun or
-  `GunsCore.LADDER_PRICES`, and with `none <Class> <level> <pro|normal|noob>` after changing an ability (Balance.md
-  section 15); `purchases.luau` after changing a product's handler, a gift's path or how the profile is saved (crashes and
+  `GunsCore.LADDER_PRICES`, the boss's way, the pod's or the events' timing (`PACE`, `SKIP=1` set how fast the player
+  is: bosses, pods and events come by time too), and with `TIME=0 ... none <Class> <level> <pro|normal|noob>` after
+  changing an ability (Balance.md section 15); `purchases.luau` after changing a product's handler, a gift's path or how the profile is saved (crashes and
   outages on the real services); `analytics.luau` after changing a funnel or a write that moves Gems or shards;
-  `switches.luau` after adding anything that gives something out; `bundles.luau` after changing a class bundle's contents
-  or words; `achievements.luau` after changing an achievement or what it counts. `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
+  `switches.luau` after adding anything that gives something out; `unlocks.luau` after changing what opens a difficulty or how a wave is cleared; `bundles.luau` after changing a class bundle's contents
+  or words; `achievements.luau` after changing an achievement or what it counts; `megadrill.luau` after changing the drill mission. `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
   the crowd's contact, steering or tactics: `swarm.luau` (spacing, readability and surround: run `stand`, `side`,
   `run`, `heavy` and `errand`, a crowd from one side above all; `FLOW=1 KILL=4` with `stand`, `side`, `run` and
   `kite`, against `FLOW=0`, over three `SEED`s, for the bodies taken under; `DIRECTOR=1` against `HEALTH=1` with
   `kite mix`, `KITE_SPEED=16`, `MEASURE=120`, for the pacing), `passby.luau` (blows on a player running
   past, by difficulty and speed) and `warnings.luau` (warned attacks on a moving player).
+- **The benchmark of everything** (`performance/bench/README.md`): `python3 tools/bench/bench.py studio game|lobby <label>
+  [--only=word,word] [--fast]` runs every screen, gun, ability, look, trick, enemy, boss move, event, mission and place
+  one after another in a playtest, with the MicroProfiler read for each; the console's `bench` runs the same on a
+  phone, read by `bench.py phone <label>`; `report`, `case` and `compare` read a run. Its cases come from `DataCore`, the
+  console's words and every `GamepadController.Screen`'s `Bench` field, so **a new screen gives its `Bench` (how it is
+  opened, what else is pressed on it)** and everything else joins by itself. Studio's window must be on show. A change
+  that could cost frames is run through its cases before and after.
 - **Performance benches:** `performance/optimization-2026-11-26/harness/` runs the game's modules in ree (`mounts.sh`
   server code, `runfx.sh` client utils, `Context.StandIn` for a before / after, priced by `Context.WorkSeconds()`). ree
   runs no GC: judge allocation-bound work by `--profile alloc`. The `studio_*_bench.py` ones were written for the
@@ -129,6 +142,8 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
     `Color`: film a model whose glow or tint matters with them (`Assets/effects/boulder/local_rock.luau`), never a bare
     `TextureID` copy. A round not yet uploaded is drawn from its `.obj` files (`Assets/effects/tyrant/obj_mesh.py`). A
     kit's burst templates are `Enabled = false`; a film's `print`s are in its `record/events.json`.
+  - **A film's BEFORE is frozen the day the new one goes in** (`git show HEAD:<file>`, kept beside the film): taken from `src`
+    it is the new code, and looks right (VFX.md 25).
   - **A body that travels is filmed with the camera carried with it** (`--camera-track` keys from a first film:
     `Assets/effects/gargoyle/preview_flight.sh follow`). **A drawn reach is filmed from straight above with the dealt
     reach drawn on, counting lit pixels along the axes** (VFX.md 62: a template's own numbers were off by a third).
@@ -262,8 +277,8 @@ most. A console command silences the analytics of the whole squad's run (`imache
 Lobby pad -> token in MemoryStore -> TeleportToPrivateServer (Game place)
   -> MatchService: read token, place its map (arenaMap), wait for the party / profile / characters / ArenaCore.Bake,
      BeginRun kits
-  -> RoundService: Preparing (countdown, no votes) -> Fighting (metered spawns, boss every 20th; SKIP WAVE vote
-     or auto-skip -> the next countdown, the skipped wave still open)
+  -> RoundService: Preparing (countdown, no votes) -> Fighting (metered spawns; the boss as its way fills, from kills
+     and time, in whatever wave is on; SKIP WAVE vote or auto-skip -> the next countdown, the skipped wave still open)
      -> each wave pays once, when it and every wave before it are cleared
   -> EnemyMovementService (10 Hz) -> enemiesUpdate (targets by NavService path cost) -> EnemyPacker -> AOI-culled stream
   -> EnemyAttacksService: telegraphs + resolution of Explode / Slam / Shockwave
@@ -284,8 +299,8 @@ Who owns what (Architecture.md, The run, has each one's detail):
   writes `LocalTransparencyModifier`, never `Transparency`); a new scene camera steps a view of its own.
 - **PauseService**: the host's Roblox menu holds the match (`TimeCore.IsMenuPaused`, apart from the console's pause);
   `PauseController` greys the world and shows PAUSED. Anybody else's menu holds nothing.
-- **UpgradesService**: two hands of three cards owed every 5 waves, brought by the upgrade pod
-  (`UpgradesCore.WAVES_PER_POD`, `HANDS_PER_POD`) and picked at its faces with a held prompt; **the game never stops for a pick** (no
+- **UpgradesService**: two hands of three cards owed every 5 waves' kills or 2 minutes of waves, whichever first, brought
+  by the upgrade pod (`UpgradesCore.WAVES_PER_POD`, `POD_EVERY_SECONDS`, `HANDS_PER_POD`) and picked at its faces with a held prompt; **the game never stops for a pick** (no
   pause, no held countdown, no untouchable picker). `Client/Utils/upgradePodShow` draws the pod (VFX.md 88).
 - **EventsService**: the run's events (PlanEvents.md), one at a time: the treasure bodies (`TEnemy.Treasure`, the Gold
   and Gem Zombies: they flee through `TTick.Flees`, spill their loot as hurt, split a jackpot by damage or dig out) and
@@ -298,7 +313,7 @@ Who owns what (Architecture.md, The run, has each one's detail):
   walking into a teammate, killing its holder, never the last one up, and the monsters round them); each one a kind (`EventsService/Kinds`, drawn by `EventsController/Kinds`) and on the
   boss's bar in its place (the hunt and the shower each on a panel of its own kept up the whole event,
   `HudController/HuntPanel`, `MeteorPanel` and `DrillPanel`, all built by `EventPanel`), so **an event never runs with a boss** (none starts in
-  a boss's wave, and a boss whose kills are made while one runs waits for it to end, its prize or failure's show included: `Settles`, `RoundService.HoldBossArrival`) **nor with the upgrade pod** (one thing at a time: none starts with one out or due, a pod waits for one, and
+  a boss's wave, and a boss whose way fills while one runs waits for it to end, its prize or failure's show included: `Settles`, `RoundService.HoldBossArrival`) **nor with the upgrade pod** (one thing at a time: none starts with one out or due, a pod waits for one, and
   neither comes for 12 s after the other ends). The Crusher (`EventsService/Kinds/Crusher`) is shot through a prop body whose only aim piece is high on it
   (`TEnemy.AimPieces`), immune until armed. **HudController's main chunk is at Luau's 200-local limit**: it reaches
   every event panel through `HudController/EventPanels`; a new panel goes there and keeps its sync in its own module. **A `Tags.Cursed` body pays nothing**: `EnemiesService` leaves it out of
@@ -324,13 +339,20 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **RelicsService** + **RelicsCore**: the run's relics (PlanRelics.md), copies stacking; their `Stats` reach every
   reader through the one passive sum (`Utils/relicsHeld`, the client's `wornEquipment.SetRelics`), their `Kind`s act
   through hooks called for holders only (`RelicsService.Hit` from weapons and abilities, never a relic's own blow).
+- **MissionsService**: what the run is for (PlanMissions.md), a kind a mission, its stages coming on later waves. **It is
+  apart from the events** (the user's, 2026-12-16): events, the upgrade pod and bosses come on top of a stage as in any
+  run, so whatever is set down on the map holds its floor (`mapRoom.Hold`; `IsClear` asks it) and a stage eases off under
+  a boss. **No pods come after a boss until it is done** (`RoundService.HoldRests`), and a stage never ends but by being
+  done. **Its progress comes from kills, and what is not killing brings monsters of its own that keep coming**: one
+  monster kept alive must never make a mission safe.
 - **ChestsService** + **ChestsCore**: the chests that are no event's (PlanEvents.md section 12): one for sale turns up
   on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
   leaves each player a chest by their share of its damage. **A chest's rarity is never written on a screen**: its
   model, light and sounds tell it.
 - **WeaponPadService** + **WeaponPadCore**: one pad a player, at the nearest of the map's points to them, selling a
-  last-tier weapon for the run alone, **always dearer and measured stronger than theirs** (`WeaponPadCore.POWER`: copy `guns.luau`'s scores into it
-  after changing a last-tier gun, then run `tools/lune/pads.luau`).
+  last-tier weapon for the run alone, at its top level, **always dearer and measured stronger than theirs at the level they have it**
+  (`WeaponPadCore.POWER`: copy `guns.luau`'s two scores into it after changing a last-tier gun or the waves' health;
+  `tools/lune/pads.luau` fails on an old one).
 - **AbilityService** + **AbilitiesCore**: classes; cooldowns, the ultimate's meter (kills, never time) and every effect
   are the server's. **DefenseService**: the wards abilities stand (statues, pods), bitten as barricades (no placed
   defenses of their own since 2026-12-09).
@@ -434,6 +456,11 @@ is the device's (PC / phone) and the slider moves it. New distances and counts a
 animated, numbers, effects) read `Scale()` and follow `OnChanged`; never a settings row for them. The tier also
 switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, shadows off).
 
+- **Every loose pixel is a studded voxel** (VFX.md 105): an emitter built in code with the `block` sprite calls
+  `voxels.Dress(emitter)` (`GlobalClient/Utils/voxels`) beside its Texture, and a kit's generator does it through
+  `pistol/voxel.py`, the same rule (change both). What lies on the floor, a streak and a flash's heart stay flat.
+- **Solid pieces an effect stands are thinned by hand**: `fxBudget.Share()` of them below High, and one distance check before
+  the floor is looked for under each (`minotaurFx.IsNear`, `SpikeShare`): `fxBudget.Emit` covers particles alone.
 - **An effect that follows a held tool rides its Handle** (`Client/Utils/heldRide`: a part on a Weld, attachments on a
   welded carrier; in first person the host is `ViewmodelController.GetHandlePart()`), never placed in the world from a
   Handle read at PreRender: the body's lean, the aim's turn and first person's copy move it later in the frame, and
@@ -472,7 +499,8 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
   joints are Motor6Ds (`equipmentPieces.Move`), their `C1` at rest; a body pose's `C0` is written only when it moved.
 - **A drawn thing is written only when it changes, and sized from a small set**: a row of Beams or Attachments that does
   not move is laid once (each write is an engine call), and `kitLayers.PlaceSized` keeps a copy for every size asked,
-  so a size from a moving number makes copies without end: round it to a few steps.
+  so a size from a moving number makes copies without end: round it to a few steps. **"Has it changed" is asked of a
+  number you kept, never of the property**: it holds fewer digits, so `part.Transparency ~= 0.04` is true for ever.
 - **A thing of many parts rides one part of it**: every piece on a Weld to its heart, only the heart placed each frame
   (the Boulder: one write a frame where it cost 38).
 - **Never `Pixelated` on an appearance built on an EditableImage**: the engine then samples a tiny copy and the whole
@@ -494,11 +522,13 @@ switches the place's Lighting (Medium: SunRays, DepthOfField off; Low: Bloom, sh
 
 ### The lobby
 
-`LobbyService` owns the pads and sits each party member in a drop pod of the pad's bay (`PadsCore.PODS`), posed by a
-`podClips.POSES` clip the server plays; the bays are built into the place (`Workspace.Lobby.DropBays`, `tools/lobby/drop_bays.py`,
+`LobbyService` owns the pads and sits each party member in a drop pod of the pad's bay (`PadsCore.PODS`), posed by their
+place's clip (`PadsCore.POSES`), which the server plays; the party is picked on the **mission map**
+(`MissionMapController`: the view is cut in the dark to a copy of the planet, never flown there; `LobbyController/Party` is the
+screen over it); the bays are built into the place (`Workspace.Lobby.DropBays`, `tools/lobby/drop_bays.py`,
 Maps.md 15) and `DropBayController` draws their pods and plays the launch
 (`PadsCore.LAUNCH_SECONDS`, the pods falling through their hatches before the teleport). Architecture.md, The lobby,
-has the rest (leaderboards and champions' crowns, the range's
+has the rest (the sky: `SkyController`, never a second Sky, SunRays or Atmosphere; leaderboards and champions' crowns, the range's
 dummies, the SHOP's theatre, the offer card, MISSIONS, the free rewards).
 
 - **The lobby has no `Workspace.Arena`**, and `sightCast` with no params casts at the arena: a client that needs the
@@ -594,13 +624,18 @@ never from Wally.
   it asks `PromptController.Draw(name, picture?, placement?)`, which shows `UI/WorldPrompt`: a ScreenGui under the
   thing the prompt is for (`WorldPrompt.TPlacement`: its middle and half height), centred on it and kept inside the
   screen, so first person still shows it.
+- **A big screen keeps what it built** (`UI/Kept`, performance/bench): rebuilt on every open, the shop was one 140 ms frame
+  in and two of 60 out on a PC. `Kept.Show` builds at the first open, `Kept.Soon` puts off what is out of sight then, and
+  what an open decides anew (where the scroll starts, which cards deal in) is worked out in an effect on `IsOpen`, never
+  as the content is built. **A fade moves its whole content in the tree** (`Components.FadeGroup`), so it holds only what is
+  on show: the classes screen's close took the locker's 16,000 hidden objects along.
 - **A write anywhere in a ScreenGui lays out every visible element in it again**, the same value excepted
   (performance/runui-2026-11-09: ~1.15 us an element on a PC, the phone's biggest UI cost). So the HUD's ScreenGuis
-  are split by how often they are written (`HudController`'s `hudRoot`: calm `Hud`; `HudLive` for the wave, the event
-  panels and Down; `HudItems`, `HudAbilities`, `HudUltimate` and `HudGold`, each animating on its own condition;
-  `HudTop` for flights, banners and screens): a piece that moves every frame never goes in `Hud`, and one that
-  animates on a condition of its own gets a root of its own (performance/ingame-2026-12-12). An idle loop gets its
-  own clock (`state.Breath`, not `state.Now`), a spring that can go back to 0 is a `Hand.Spring` (a bare vide spring
+  are split by how often they are written (`HudController`'s `hudRoot`: calm `Hud`; `HudLive` for the wave and Down;
+  `HudEvents` for the event panels; `HudItems`, `HudAbilities`, `HudUltimate` and `HudGold`, each animating on its
+  own condition; `HudTop` for flights, banners and screens): a piece that moves every frame never goes in `Hud`, and
+  one that animates on a condition of its own gets a root of its own (performance/ingame-2026-12-12). An idle loop gets
+  its own clock (`state.Breath`, not `state.Now`), a spring that can go back to 0 is a `Hand.Spring` (a bare vide spring
   heading to 0 never settles), a number label rewritten most frames has `AutoLocalize = false`, and a ScreenGui with
   nothing showing is switched off. Check a change's cost with the census probe
   (`performance/optimization-2026-11-26/harness/studio-hud-census.client.luau`).
@@ -621,7 +656,9 @@ and breaks at runtime): `blink/.blink` for hot gameplay (both places), `blink/Me
 `Profile`, `Lobby`, `Console`), required as `GlobalClient.NetworkMeta` / `GlobalServer.NetworkMeta`. Domain files live
 in `blink/Client` and `blink/Server`, each imported by one network, never both. Single-value payloads are written bare
 (`data: boolean`): `(boolean)` does not parse. Blink comments are `--`, not `//`. Never use plain RemoteEvents for game
-traffic.
+traffic. **An event takes one listener in a place**: a second `.On` replaces the first without a word (the rest's cards
+stayed up once `PodController` took `Rest.Choice`). One system listens and passes it on as a signal
+(`MatchController.OnMatchStarted`, `RestController.OnChoice`).
 
 The conch console (`GlobalCommandsService`, `ConsoleController`, `ConsoleUI`) opens on backquote for a player given a
 role by their rank in group 34796361 (today only Admin 254 and Owner 255), and for everybody in Studio and the test
@@ -653,7 +690,8 @@ rather than holding them, so data loads before the art is in the place.
 
 **Shards are a type, never an enemy's own** (the user's, 2026-12-15): `TEnemy.Shard` names one of the seven in
 `Data/Shards` (Basic, Fast, Explosive, Heavy, Armored, Magic, Boss) by what the enemy does, so a new enemy or boss adds no
-shard, potion or price. **Every Epic, Legendary and Mythic weapon Gems sold is sold only at the black market**
+shard, potion or price. What anything costs in shards is `ShardsCore`'s (the market, and the last two levels of a weapon
+or an ability: a new gun or class needs its types there). **Every Epic, Legendary and Mythic weapon Gems sold is sold only at the black market**
 (`TGun.IsBlackMarket`): for shards in a cocoon, or for Robux any time (`BlackMarketCore.ROBUX`).
 
 **A gun's `Name` is plain words a kid reads at a glance** (the user's rule, after Survive a Million Monkeys' list): what

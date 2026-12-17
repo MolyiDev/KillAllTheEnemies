@@ -3,11 +3,13 @@
 -- deep-red twin on the same flight, and warm soot over it. Never a coloured puff or a soft glow: those read as smoke
 -- that changed colour. Each function dresses an emitter its kit made (counted in its kit's own set), so every kit
 -- burns with one fire.
+local voxels = require(script.Parent.voxels)
+
 local houseFire = {}
 
 -- The house sprites (Assets/effects/pistol/images.json, VFX.md 30).
 houseFire.Sprites = table.freeze({
-	BLOCK = "rbxassetid://89149759592651",
+	BLOCK = voxels.BLOCK,
 	PUFF = "rbxassetid://137289777881204",
 })
 
@@ -85,6 +87,7 @@ end
 
 local function flight(emitter: ParticleEmitter, fire: TFire, share: number)
 	emitter.Texture = houseFire.Sprites.BLOCK
+	voxels.Dress(emitter)
 	emitter.EmissionDirection = fire.Direction or Enum.NormalId.Top
 	emitter.SpreadAngle = Vector2.new(fire.Spread, fire.Spread)
 	emitter.Lifetime = NumberRange.new(fire.Life.Min * share, fire.Life.Max * share)

@@ -13,7 +13,7 @@ local data: TData.TRelic = {
 	Description = "Heal %d health a kill",
 	PercentScale = 1,
 	Stats = {
-		{ Stat = "Lifesteal", Value = 2, PerCopy = 2 },
+		{ Stat = "Lifesteal", Value = 1, PerCopy = 1 },
 	},
 }
 

@@ -2,8 +2,8 @@
 
 A run gets a goal and an ending: the host picks a **mission** on a 3D planet, the squad drops in, does it, and only then
 the pods come to take them home, or they stay for more. Asked for 2026-12-16 ("like in Helldivers 2"; "only give the
-option to extract when the player finished its mission"). **Nothing is built in the game.** The screen is filmed as a
-mock-up and waits for the user's eye.
+option to extract when the player finished its mission"). The screen is filmed as a mock-up, which the user
+likes; **what is built is in section 7**.
 
 **The mock-up** (`Assets/ui/missionmap/`, its README first): `preview/pick.mp4` (15.6 s: the screen opens, a mission
 picked, Hell, the globe flung by hand, another pick, CREATE) `preview/return.mp4` (9.2 s: back from a mission done) and
@@ -13,44 +13,66 @@ The globe is the lobby's own in ror, the screen the game's own UI parts in rur.
 
 ## 1. The run
 
-1. **Drop in with one goal**, on the HUD from landing to the end (RESCUE BRAVO 0 / 4), on the events' panel.
-2. **The waves go on as now.** The mission is done on the map in the middle of them, in three or four stages. Today's
-   events stay as optional extras between the stages.
+1. **Drop in with one goal**, on the HUD from landing to the end (CRYSTALS 0 / 6).
+2. **The waves go on as now**, auto-skip included. The mission is done on the map in the middle of them, in stages that
+   each come on a later wave. Today's events stay as optional extras between the stages.
 3. **The mission done, the pods come**: today's rest (`RestService`, 45 s, EXTRACT at the pod's door, a full pod lifts
    off), opened by the mission instead of by a boss.
 4. **Extract or stay.** Staying is today's survival: pods again after each boss, each boss beaten adding its
    `EXTRACT_BONUS_PER_BOSS` (20%).
 
-Rules:
+Rules (the user's, 2026-12-16, after "I see it as a really easy mission, I don't know the difficulty there"):
 
-- **No pods before the mission is done**, a boss's fall included: the rest after it is the mission's to give.
-- **A mission is never failed, only delayed.** A stage lost (the drill broken, a trooper dragged off) comes back a few
-  waves later. With no way home until it is done, one that could be lost for good would leave a squad with nothing to do but die.
-- **Dying keeps what was earned**, as now; what is lost is the mission's prize and the extract bonus.
+- **Nobody searches.** The map is crossed in about 12 s (264 studs at 22), so everything of a mission is marked from the
+  start. What is hard is what is done while the crowd is on you.
+- **A stalemate gets you nowhere** ("what stops the player to just keep one zombie alive"):
+  1. progress comes from **kills** wherever it can (FUEL, below);
+  2. what is not killing **brings monsters of its own**, whatever the wave has left, **and they keep coming until it is
+     done**, never once ("I will pick it, drop it, kill, pick it again and just go slowly");
+  3. the next stage only comes on a later wave.
+- **A mission is never failed, only slower.** Nothing of it is lost for good and nothing has a timer. Slow players and kids finish it.
+- **No trick to know**: never a rule a player has to be told to get past ("a player that doesn't know the technique gets
+  frustrating").
+- **Auto-skip is never held back** by a stage (holding it was refused). What monsters bite (the drill, the Gem Drill
+  event too) has its health by how many monsters are out, so a swarm brought on by skipping is met by as much health; what
+  players break does not, since a swarm already leaves them less time to shoot it.
+- **FUEL** is what kills give a mission: a glow of its own that flies in by itself, only in the run. **Never the shards**: players
+  save those up for the black market and would think theirs are being spent.
+- **No pods before the mission is done**, a boss's fall included. **Dying keeps what was earned**; what is lost is the
+  mission's prize and the extract bonus.
 - **Survival is no longer a mode of its own**, it is what comes after the mission. Waves count from the first, so the
   wave records and their boards stay as they are.
-- **One thing at a time** holds: a stage is the run's event while it is on, never with a boss, the upgrade pod or
-  another event, and a boss due waits for it.
+- **The mission is apart from the events** (the user's, 2026-12-16: "it should be something apart and have the events on top of it"): a Gold
+  Zombie, the upgrade pod or a boss comes while a stage stands, as in any run. The events keep their own one-at-a-time rule among
+  themselves. Every mission to come is built so: its pieces hold their floor, it has its own place on the HUD, it eases off under a boss.
 
 **How long** (`tools/lune/run.luau`, the average player, Normal): the wave 20 boss comes at about 9:00 solo and 6:40 for
-four, and takes about 3:00 and 2:30. The upgrade pod comes at waves 5, 10 and 15. So the stages start at about waves 3, 7,
-12 and 17: a three-stage mission is done by about wave 13 (5 minutes solo) and **the first choice is whether to
-leave before the boss**, which the game has never asked. Kill the T-Rex ends with him, at wave 20.
+four, and takes about 3:00 and 2:30. The upgrade pod comes at waves 5, 10 and 15. With stages at waves 3, 7 and 12 a
+mission is done by about wave 13 (5 minutes solo) and **the first choice is whether to leave before the boss**, which the
+game has never asked.
 
 ## 2. The missions
 
-Each is a goal of its own, never an event with a longer name: it needs stages, its own place on the map and an end to
-remember.
+Each asks for something different: shoot targets, hold a spot, fight a boss, hunt marked monsters, carry.
 
-| Mission | Goal on the HUD | Stages | Built from | New |
-| --- | --- | --- | --- | --- |
-| **Break the crystals** | CRYSTALS 0 / 6 | Two giant crystals at a time, far apart. Each wakes stronger dead round it until broken; the last one blows and throws the whole crowd down | Cursed Totem (raises monsters), the meteor's crystal (mined from near) | The giant crystal, the last one's end |
-| **Guard the drill** | SITES 0 / 3 | The drill lands, digs, lifts and flies to the next site; the squad crosses the map under it. The third site strikes the big vein | Gem Drill | Its move between sites |
-| **Kill the T-Rex** | FIND HIM, WAKE HIM, BEAT HIM | His bones lie under mounds over the map; dug up, they shake the ground closer each time; then he comes out, at wave 20 | Treasure Hunt's mounds, the boss | Bones, his waking |
-| **Rescue Bravo** (story) | BRAVO 0 / 4 | PlanTutorial.md section 3b, as it stands | Pods, the edge marks | The troopers, the dig map |
+| Mission | HUD | What happens | What keeps it honest |
+| --- | --- | --- | --- |
+| **Break the crystals** (the easy one) | CRYSTALS 0 / 6 | Two giant crystals fall at waves 3, 7 and 12. Shoot them, in any order. The last one bursts and takes the whole crowd with it | Each raises its own dead for as long as it stands |
+| **Guard the drill** | FUEL, SITES 0 / 3 | It lands, massive, and needs FUEL: every kill inside its ring flies into it. Bitten down it breaks, until somebody has stood in its ring long enough to repair it (no prompt: the user's, 2026-12-16). Filled, it bursts and goes to the next site. As long as it takes | It only runs on kills |
+| **Kill the T-Rex** | ARMOR 0 / 3, then his bar | Stronger than the normal one, in crystal armor, he attacks at about waves 4, 9 and 14: break a piece and he runs. At wave 20 he stays. **Each piece is an attack of his, and broken it is gone for good**: the head a crystal breath swept over the floor, the back crystals raining on marked spots, the tail a swing that throws them | He is the danger |
+| **Rescue Bravo** (story) | BRAVO 0 / 4 | Four troopers shut in crystal. Monsters in the waves glow with a piece of the key; three pieces open one. **The trooper freed stays and fights beside the squad**, so each one makes the waves easier and feels like an upgrade | Keys only come with the waves; nobody is walked anywhere |
+| **Launch the rocket** | FUEL CELLS 0 / 3 | Kills fill a cell. Carrying one, slow and with no gun, wakes a pack out of the ground that hunts its carrier, **and another every few seconds until it is loaded**, carried or dropped. Then a countdown with a rush of its own, and it takes off and wipes the map | The packs keep coming |
+
+**Two or three in one run** (the user's, 2026-12-16): a bigger mission is made of these, their stages taking turns on later
+waves (Guard the drill + Rescue Bravo; the T-Rex + the crystals + Bravo). The troopers freed in it help with the rest. Bigger pays
+more. The pods come once all of it is done.
+
+**Locked by level** (the user's): every mission is on the planet from the start, the ones ahead with the level they open at, so a new
+player sees what they are working toward. **A player who has it can bring anybody they invite**, whatever their level; a
+stranger walking onto the pad needs it themselves.
 
 Order to make them: crystals (nearly all of it exists, and it is the fiction's own: the crystals wake the dead), the
-drill, the T-Rex, Bravo with the dig.
+drill, the rocket, the T-Rex, Bravo.
 
 **A map with three missions plays as three maps**, which is the point for a team of one. A mission is a map and a goal;
 only `Baseplate` is in `MapsCore.LIST` today, so every pin leads there until the dig is built.
@@ -73,9 +95,9 @@ In place of CREATE PARTY's MODE and MAP. Difficulty, party size, access and CREA
   crystals' light runs out from each, the rim and the panel go red and the prizes triple. It is the difficulty seen,
   not read. Each difficulty's card says what it pays (PRIZES x3) rather than the best wave.
 - **It is one trip that starts and ends at the pods** (asked for 2026-12-16: "we are losing the pods view with the players on the
-  pods"; film `Assets/ui/missionmap/preview/trip.mp4`). On the pad the host is sat in a pod, as today; the view drops through the
-  floor onto the planet, which is the map. **CREATE locks on the place** (the brackets close from far out) and the view goes back up
-  through the floor to the four pods: today's queue, whole, with the black bodies and slots that open INVITE, the countdown and
+  pods"; film `Assets/ui/missionmap/preview/trip.mp4`). On the pad the host is sat in a pod, as today; the view is cut in
+  the dark to the planet, which is the map (flown through the floor, as the film has it, it moved strangely in the game: the user's,
+  2026-12-16). **CREATE locks on the mission** (four corners fly in from far out onto its badge's outline, it takes the hit and goes with them before the dark is full) and the view is cut back to the four pods: today's queue, whole, with the black bodies and slots that open INVITE, the countdown and
   FRIEND BOOST. Its map card is the mission's card (picture, goal, difficulty, prizes). EXIT stays put through all of it.
 - **A player sits down exactly as the black body sat** (the user's, 2026-12-16). In the game a body's pose is its place's
   (`Party/Ghosts`' `POSES`) and a player's is drawn at random (`LobbyService`'s `sit`): one table by place in `PadsCore`, read by
@@ -100,7 +122,7 @@ The user's (2026-12-16): INVITE on the map, the friends choose where to go with 
 - A friend turns their own globe. Their panel is the same, its difficulty and party tiles showing the host's and not pressed; where the
   host has CREATE they read that the host is choosing.
 - **The time left** (`CHOOSE_SECONDS`, 30) starts over as a friend comes in, 90 s at most in all.
-- What somebody in the party has not opened is shut for the party, with their head on the lock (today that player could not join).
+- What opens a mission is the host's level: whoever they invite comes along (section 2).
 - If the host leaves while choosing, the next member is the host and the map stays up.
 - Server: joining by invite during `Choosing`, a vote a member (the mission's id, checked against what is offered) sent to the party.
 
@@ -129,16 +151,15 @@ cleared to wave 20 pays 194 Gems today and an hour of waves about 860 (Balance.m
   its mission pays more than one that does not. `run.luau` first, then the numbers.
 - Shards by the mission's monsters (`TEnemy.Shard`).
 
-**Hard, Nightmare and Hell** open today at wave 50 on the one before (`DIFFICULTY_UNLOCK_WAVE`), about half an hour in
-one run. Proposed: **three missions done on the one before**, shown on the card as 1 / 3. Who has wave 50 already keeps it.
+**Hard, Nightmare and Hell** open on bosses killed (the user's, 2026-12-16; `MapsCore.UNLOCK_BOSSES`): the first on Normal, the
+second on Hard, the second on Nightmare. It was wave 50 on the one before, and the plan had proposed three missions.
 
 ## 5. What it changes elsewhere
 
 - **The daily and weekly MISSIONS need another name**, or two things on one screen rail share a word. Proposed:
   **CHALLENGES** (the screen, the match's notice, the settings, `ESystems`' shown name; never the saved keys).
-- **PlanTutorial.md** put the planet map "for much later": it is this plan now. Its section 3b is this plan's fourth
-  mission; its ending (four home, then the T-Rex) is for the user to keep or split, now that he has a mission of his own.
-- The achievement that says "Hard opens at wave 50 on Normal" (`AchievementsCore`).
+- **PlanTutorial.md** put the planet map "for much later": it is this plan now. Its section 3b is this plan's Rescue
+  Bravo, changed on 2026-12-16: the troopers stay and fight instead of being sent home one by one.
 - The map's unlock (a level and boss kills, the path under the showcase) becomes a place lighting up on the globe: the
   padlock on its pin, its unlock played there.
 
@@ -172,6 +193,15 @@ globe, A on CREATE. On a phone the party tiles are 34 points tall and CREATE 38;
 
 ## 7. Build order
 
+**Built 2026-12-16**: step 1 (Break the Crystals on Baseplate, its plate on the HUD, the pods only once it is done), its prize (100 Gems since the balance pass of the same day, first 40
+and 20% of a level on Normal: 100 would have doubled an hour's pay, `run.luau`), and step 3's **map in the lobby**: the trip there and back,
+the planet turned by hand, a mission's page, friends invited and voting, +15s and START NOW, the poses by place, the launch falling at the
+picked place (Architecture.md, "The mission map"). **Guard the Drill** the same day (Architecture.md, MissionsService): its own model, its
+ring, its plate on the HUD, the Gem Drill event kept out of its runs; filmed and run headless, **not playtested, its model still to go
+into the Game place** (`put_mega.py`), its sounds stand-ins. Kill the T-Rex and Rescue Bravo stand on the planet locked, COMING SOON. The user plays the pods at every 20 waves after the mission for now. Not yet: the giant crystal's own model and sounds, the
+map's own sounds, the return (step 4), analytics of what is picked, the offer changing every two hours (it needs more than one
+mission), a globe picture without poles.
+
 | | What | Why then |
 | --- | --- | --- |
 | 1 | Break the crystals on Baseplate, the HUD's goal, pods only once it is done, its console commands | If doing a mission and choosing to leave is not fun, the planet does not save it |
@@ -186,7 +216,7 @@ Analytics from the first: mission picked, each stage done, done, extracted or st
 
 1. **The screen's look**, from the films.
 2. **The daily missions' new name**: CHALLENGES (proposed).
-3. **What opens a harder difficulty**: three missions (proposed), or wave 50 as now.
-4. **How the Bravo mission ends**: with the four home (proposed, the T-Rex being a mission of his own), or with the
-   T-Rex after them, as PlanTutorial.md has it.
+3. **What opens a harder difficulty**: decided, bosses (section 4).
+4. **How often the pods come once the mission is done**: every 20 waves, after each boss (the user's, 2026-12-16: "leave it to 20 waves
+   right now").
 5. **The sounds**: the films use the game's own files as stand-ins; a listening round before any is wired (Sounds.md 8).

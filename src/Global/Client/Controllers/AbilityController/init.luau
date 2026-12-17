@@ -41,6 +41,7 @@ local SpitterPod = require(script.Kinds.SpitterPod)
 local Doom = require(script.Passives.Doom)
 local Horns = require(script.Passives.Horns)
 local StoneHeart = require(script.Passives.StoneHeart)
+local ToadRide = require(script.Movements.ToadRide)
 local Local = require(script.Local)
 local Steer = require(script.Steer)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
@@ -89,6 +90,9 @@ local PASSIVES: { [TData.TPassiveKind]: Types.TPassive } = table.freeze({
 	StoneHeart = StoneHeart,
 })
 
+-- A Movement look whose class has no passive of its own to draw it from: a module in Movements/ and its line here.
+local MOVEMENTS: { Types.TPassive } = table.freeze({ ToadRide })
+
 local Tune = table.freeze({
 	AIM_RANGE = 400,
 	-- An ability's move is handed to the body just after the PlayerModule's own (its ControlModule's render step).
@@ -120,6 +124,8 @@ AbilityController.ULTIMATE_ACTION = EKeybinds.Ultimate
 AbilityController.Class = AbilitiesCore.ClassOf(nil)
 AbilityController.Slots = {} :: { TSlot }
 AbilityController.Charge = 0
+-- Casts cost nothing and wait for nothing: the console's `cooldowns off`, as the server last said.
+AbilityController.IsCooldownFree = false
 -- os.clock the meter last filled, and the GameClock until which this player's own ultimate is out (0 for none) and
 -- how long it lasts (Local's, copied each frame for the HUD).
 AbilityController.ChargedAt = -math.huge
@@ -212,7 +218,7 @@ end
 -- What `slot`'s next cast costs, and what an ability cools for and needs, after the local player's cards, worked out
 -- as the server does. Free where the field pays nothing.
 function AbilityController.CostOf(slot: TSlot): number
-	if not field or not field.Gold then return 0 end
+	if not field or not field.Gold or AbilityController.IsCooldownFree then return 0 end
 	if isEmpowered(slot.Ability) then return 0 end
 	local price = AbilitiesCore.CastCost(slot.Ability, slot.Casts)
 	return UpgradesCore.Cost(price, cardStat(EUpgradesIds.Discount) + wornEquipment.StatOf("Discount"))
@@ -220,6 +226,7 @@ end
 
 -- An ability's own cooldown, whatever an ultimate does to it.
 local function ownCooldown(ability: TData.TAbility): number
+	if AbilityController.IsCooldownFree then return 0 end
 	local haste = cardStat(EUpgradesIds.Haste) + wornEquipment.StatOf("Haste")
 	return UpgradesCore.Cooldown(ability.Cooldown or 0, haste)
 end
@@ -253,8 +260,9 @@ function AbilityController.Cast(slot: number)
 	local gold = if field then field.Gold else nil
 	local kind = KINDS[ability.Kind]
 	local own = if kind and kind.Price and root then kind.Price(ability, aimPoint(root), root) else nil
-	local cost = if own
-		then UpgradesCore.Cost(own, cardStat(EUpgradesIds.Discount) + wornEquipment.StatOf("Discount"))
+	local cost = if AbilityController.IsCooldownFree
+		then 0
+		elseif own then UpgradesCore.Cost(own, cardStat(EUpgradesIds.Discount) + wornEquipment.StatOf("Discount"))
 		else AbilityController.CostOf(state)
 	local canPay = gold == nil or gold() >= cost
 	local canCast = field ~= nil and field.CanCast()
@@ -320,6 +328,9 @@ local function step(dt: number)
 	for _, passive in PASSIVES do
 		if passive.Step then passive.Step(now, gameDt) end
 	end
+	for _, movement in MOVEMENTS do
+		if movement.Step then movement.Step(now, gameDt) end
+	end
 
 	-- An ability is ready by its own cooldown, or empowered by its last cast and the ultimate's.
 	for _, state in AbilityController.Slots do
@@ -333,19 +344,25 @@ local function step(dt: number)
 	AbilityController.BeamSeconds = Local.UltimateSeconds
 end
 
-ServerNetworkAbilities.State.On(function(classId: number, levels: { number }, casts: { number }, charge: number)
-	-- Sent as each character is ready, which is once every client knows its id: this is where the local one is read.
-	Local.Id = CharacterController.GetLocalCharacterId() or 0
-	setClass(AbilitiesCore.ClassOf(classId), levels)
-	for slot, state in AbilityController.Slots do
-		state.Casts = casts[slot] or 0
-	end
+ServerNetworkAbilities.State.On(
+	function(classId: number, levels: { number }, casts: { number }, charge: number, isCooldownFree: boolean)
+		-- Sent as each character is ready, which is once every client knows its id: this is where the local one is read.
+		Local.Id = CharacterController.GetLocalCharacterId() or 0
+		setClass(AbilitiesCore.ClassOf(classId), levels)
+		-- Set free, every slot cooling is ready now, as the server has it.
+		local isFreed = isCooldownFree and not AbilityController.IsCooldownFree
+		AbilityController.IsCooldownFree = isCooldownFree
+		for slot, state in AbilityController.Slots do
+			state.Casts = casts[slot] or 0
+			if isFreed then state.CooledAt = 0 end
+		end
 
-	local ultimate = AbilityController.Slots[AbilitiesCore.UltimateSlot(AbilityController.Class)]
-	local needed = AbilityController.ChargeKillsOf(ultimate.Ability)
-	if charge >= needed and AbilityController.Charge < needed then AbilityController.ChargedAt = os.clock() end
-	AbilityController.Charge = charge
-end)
+		local ultimate = AbilityController.Slots[AbilitiesCore.UltimateSlot(AbilityController.Class)]
+		local needed = AbilityController.ChargeKillsOf(ultimate.Ability)
+		if charge >= needed and AbilityController.Charge < needed then AbilityController.ChargedAt = os.clock() end
+		AbilityController.Charge = charge
+	end
+)
 
 -- A quick field's word on an ability's slot: it can be cast again in `seconds` (its last cast is over, or a press was
 -- refused).

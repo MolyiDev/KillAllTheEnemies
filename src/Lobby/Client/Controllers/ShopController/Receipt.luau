@@ -1,7 +1,7 @@
 --!nonstrict
 -- A Robux purchase's receipt, over every lobby screen and under the Gems pill: the dim falls and the light gathers
 -- where the card will land; the card drops onto it from above the screen and lands hard (one flash, one ring, a dip,
--- the light bursting out behind it and its own art cheering); its tab of thanks grows in over its top edge and its
+-- the light bursting out behind it and its own art cheering); its tab of thanks stamps onto its top edge and its
 -- name stamps down into its band. Then what it gave prints out from under it a line at a time, each count rolling up
 -- and stamping (the Gems line's Gems burst on into the pill), a pass bought for good slaps on its FOREVER ribbon, the
 -- finale cheers the light and sweeps the card, and AWESOME! comes in. A press during the reveal lands it all at once.
@@ -21,6 +21,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
+local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
@@ -139,8 +140,6 @@ local Look = table.freeze({
 	STAMP_FLASH_SECONDS = 0.2,
 	-- The name is all in this share of the way through its stamp.
 	STAMP_FADE = 0.4,
-	TAB_IN = 0.22,
-	TAB_FROM = 0.6,
 	-- A line grows from this share as it slides out; it thumps as it stamps; its count punches.
 	ROW_FROM = 0.6,
 	ROW_LAND_FLASH = 0.6,
@@ -331,47 +330,30 @@ local function gunOf(name: string, rock: () -> number, size: Vector2, props: { [
 	})
 end
 
--- The tab of thanks over the card's top edge: his flat tag in the card's accent, growing in.
-local function tab(receipt: Types.TReceipt, shown: () -> number, zIndex: number): Frame
+-- The tab of thanks over the card's top edge: the header stamp in the card's accent, at the card's size.
+local function tab(receipt: Types.TReceipt, now: () -> number, plan: () -> Types.TReceiptPlan, zIndex: number): Frame
 	local isInk = receipt.Accent == Palette.Gold
 		or receipt.Accent == Palette.Green
 		or receipt.Accent == Palette.Steel
 		or receipt.Accent == LeaderboardsCore.ACCENTS.Wave
-	local tall = Layout.TAB
-	return create("Frame")({
-		Name = "Tab",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.CARD.X / 2, 0),
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, tall),
-		BackgroundColor3 = receipt.Accent,
-		BorderSizePixel = 0,
+	local fall, struck = Stamp.FromMoment(now, function(): number?
+		return plan().TabAt
+	end)
+
+	return Stamp.Build({
+		IsHeader = true,
+		Accent = receipt.Accent,
+		IsInk = isInk,
+		Text = receipt.Tab,
+		-- A name in it is the player's own.
+		AutoLocalize = false,
+		Fall = fall,
+		Struck = struck,
+		Scale = Layout.TAB / Stamp.HeaderLook.HEIGHT,
 		ZIndex = zIndex,
-		BackgroundTransparency = function()
-			return 1 - shown()
-		end,
-		create("UIScale")({
-			Scale = function()
-				return math.max(Look.TAB_FROM + (1 - Look.TAB_FROM) * shown(), 0.01)
-			end,
-		}),
-		create("UIPadding")({
-			PaddingLeft = UDim.new(0, math.round(tall * 0.47)),
-			PaddingRight = UDim.new(0, math.round(tall * 0.47)),
-		}),
-		Label({
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromScale(0, 1),
-			TextSize = math.round(tall / 2),
-			TextYAlignment = Enum.TextYAlignment.Center,
-			TextColor3 = if isInk then Palette.Ink else Palette.White,
-			AutoLocalize = false,
-			Text = receipt.Tab,
-			ZIndex = zIndex + 1,
-			TextTransparency = function()
-				return 1 - shown()
-			end,
-		}),
+	}, {
+		Name = "Tab",
+		Position = UDim2.fromOffset(Layout.CARD.X / 2, 0),
 	})
 end
 
@@ -421,9 +403,6 @@ local function card(view: TView): Frame
 	end)
 	local artShown = derive(function(): number
 		return decelerate(Progress(now(), plan().SlamAt, Look.RAYS_IN))
-	end)
-	local tabShown = derive(function(): number
-		return decelerate(Progress(now(), plan().TabAt, Look.TAB_IN))
 	end)
 	local stamp = derive(function(): number
 		local current, t = plan(), now()
@@ -590,7 +569,7 @@ local function card(view: TView): Frame
 				ZIndex = 9,
 			})
 			else nil,
-		tab(receipt, tabShown, 11),
+		tab(receipt, now, plan, 11),
 	})
 
 	return create("Frame")({

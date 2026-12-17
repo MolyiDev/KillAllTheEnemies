@@ -14,12 +14,11 @@ local data: TData.TGun = {
 	Price = 2000,
 	IsBlackMarket = true,
 	Kinds = { "Melee" },
-	-- Balance.md section 3 (2026-12-02): 1.43, between the Multi Pistol's 1.00 and the Double Barrel's 1.59, 74 a second
-	-- into a boss. What a smack does to the body it meets; the bowling, the flip and the landing are shares of it
-	-- (SpatulaCore). 34 still puts a wave 1 Basic (33) down in one.
+	-- Placed by Balance.md section 3. What a smack does to the body it meets; the bowling, the flip and the landing are
+	-- shares of it (SpatulaCore). One still puts a wave 1 Basic (33) down.
 	Damage = 34,
 	Spell = "Smack",
-	FireInterval = 0.6,
+	FireInterval = 0.8,
 	Pellets = 1,
 	SpreadDeg = 0,
 	-- How far the aim assist and auto-fire look for a body: the flip's reach, so a held swing waits for one.

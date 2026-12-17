@@ -1,14 +1,15 @@
--- The run's events (PlanEvents.md section 6), every few waves: one kind a module (Kinds/*, answering Types.luau), drawn
--- from KINDS, never one of the last event's group twice in a row. One event at a time, and never with a boss (the HUD
--- draws some on the boss's bar): none starts with a boss coming or in a boss's wave, and a boss whose wave's kills are
--- made while one runs waits for it to end (RoundService.HoldBossArrival; the user, 2026-12-12: a boss never cuts an
--- event short). Nor with the upgrade pod (the user, 2026-12-11: one thing at a time, so a pick is never cut into): none
+-- The run's events (PlanEvents.md section 6), every few waves or a while of waves (EVERY_SECONDS): one kind a module
+-- (Kinds/*, answering Types.luau), drawn from KINDS, never one of the last event's group twice in a row. One event at a
+-- time, and never with a boss (the HUD draws some on the boss's bar): none starts with a boss coming or in a boss's
+-- wave, and a boss whose way fills while one runs waits for it to end (RoundService.HoldBossArrival; the user,
+-- 2026-12-12: a boss never cuts an event short). Nor with the upgrade pod (the user, 2026-12-11: one thing at a time, so a pick is never cut into): none
 -- starts while a pod is out or due, and a pod due while one runs waits for it; after either ends the fight is left
 -- alone a while (QUIET_SECONDS). An event's end is its end's show played out (each kind's Settles: its prize paid and
 -- its chest sunk, its wreck down): the boss, the pod and the next event all wait for it (the user, 2026-12-14: a boss
 -- coming on the prize took the moment away). Their bodies are out of the wave's budget (the 255 cap)
 -- and count toward no wave. The next kind is drawn as the last one ends, so every client fetches its assets the while
--- before it comes (Events.InPlay).
+-- before it comes (Events.InPlay). The run's mission is apart (MissionsService): its stages stand under whatever event,
+-- pod or boss comes, and only the rest its end brings waits for an event on (RoundService.HoldRestArrival).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -21,7 +22,6 @@ local UpgradesService = require(script.Parent.UpgradesService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
-local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local Boulder = require(script.Kinds.Boulder)
 local Crusher = require(script.Kinds.Crusher)
 local Drill = require(script.Kinds.Drill)
@@ -49,6 +49,9 @@ local Tune = table.freeze({
 	-- skipped waves must not bring events faster). A boss is never held.
 	QUIET_SECONDS = 12,
 	EVENT_GAP_SECONDS = 45,
+	-- A squad taking its time gets the next event after this many game seconds of waves since the last one ended (or
+	-- the run began), if its waves have not brought one sooner (Balance.md section 9, "The boss at any wave").
+	EVERY_SECONDS = 60,
 })
 
 local EventsService = {}
@@ -66,6 +69,9 @@ local KINDS_BY_NAME: { [string]: Types.TEventKind } = {}
 for _, kind in KINDS do
 	KINDS_BY_NAME[kind.Name] = kind
 end
+
+-- The kind kept out of the run by its mission (KeepOut), by its Name.
+local keptOut: string? = nil
 
 -- The group of the last event that came, so the next is of another (the first picks any).
 local lastGroup = ""
@@ -86,6 +92,9 @@ local wasBusy = false
 local wasPodDue = false
 local quietUntil = 0
 local eventAfter = 0
+-- Game seconds of waves since the last event ended (EVERY_SECONDS), and the game clock they were last counted to.
+local waveSeconds = 0
+local waveClockAt = 0
 
 -- The kind running an event: one at a time.
 local function runningKind(): Types.TEventKind?
@@ -124,8 +133,10 @@ local function sendInPlay(player: Player?)
 	ServerNetworkEvents.InPlay.FireAll(names)
 end
 
--- Whether any of the events `kind` runs may come (Enabled, and not switched off live).
+-- Whether any of the events `kind` runs may come (Enabled, and not switched off live), and the run's mission does not
+-- keep it out.
 local function isOn(kind: Types.TEventKind): boolean
+	if kind.Name == keptOut then return false end
 	for _, eventId in kind.Events do
 		local event = DataCore.Events.ById[eventId]
 		if event and event.Enabled and SwitchesCore.IsOn("Events", event.Name) then return true end
@@ -182,6 +193,8 @@ local function start(kind: Types.TEventKind, choice: number?): (boolean, string?
 	if TimeCore.GameClock < settlesAt() then return false, "the last event's end is still playing." end
 	if UpgradesService.IsPodDue() then return false, "the upgrade pod is out or due (pod clear ends it)." end
 	if RoundService.IsBossTime() then return false, "a boss is coming or up." end
+	if RoundService.IsRestTime() then return false, "the pods are coming or down." end
+	if kind.Name == keptOut then return false, "the run's mission keeps it out (mission clear)." end
 	-- The event it runs is only known once it started (a treasure picks its body then).
 	local eventId: number? = nil
 	local function complete(player: Player)
@@ -219,6 +232,15 @@ function EventsService.Clear(): string?
 	if not kind then return nil end
 	kind.Sink()
 	return kind.Name
+end
+
+-- The run's mission keeps the kind named `name` out (MissionsService: the Gem Drill while the mission is to guard one of
+-- its own), or with nil lets every kind come. One running runs on; one drawn to come next is drawn again.
+function EventsService.KeepOut(name: string?)
+	if name == keptOut then return end
+	keptOut = name
+	local coming = upcoming
+	if coming and not isOn(coming) then drawUpcoming(math.max(nextRound, RoundService.Round)) end
 end
 
 -- Ends the Crystal Siege standing now as held, `player` given `souls` souls first: the console's `siege`, to see each
@@ -273,9 +295,10 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 		lastGroup = ""
 		quietUntil = 0
 		eventAfter = 0
+		waveSeconds = 0
 		drawUpcoming(Tune.FIRST_ROUND)
 	end
-	if runningKind() or pendingAt or round < nextRound or RoundCore.IsBossRound(round) then return end
+	if runningKind() or pendingAt or round < nextRound or RoundService.IsBossRound(round) then return end
 	pendingAt = TimeCore.GameClock + random:NextNumber(Tune.DELAY_MIN, Tune.DELAY_MAX)
 	nextRound = round + random:NextInteger(Tune.GAP_MIN, Tune.GAP_MAX)
 end)
@@ -294,6 +317,8 @@ end)
 RunService.Heartbeat:Connect(function(dt: number)
 	if TimeCore.IsPaused then return end
 	local now = TimeCore.GameClock
+	local elapsed = math.max(now - waveClockAt, 0)
+	waveClockAt = now
 
 	if RoundService.State == RoundService.ERoundState.Idle then
 		pendingAt = nil
@@ -303,6 +328,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 		holdPod(false)
 		RoundService.HoldBossArrival(false)
+		RoundService.HoldRestArrival(false)
 		upcoming = nil
 		if sentInPlay ~= "" then sendInPlay() end
 		return
@@ -327,12 +353,35 @@ RunService.Heartbeat:Connect(function(dt: number)
 	holdPod(isBusy or now < quietUntil)
 	-- A boss waits only for the event and its end's show, never the quiet after it.
 	RoundService.HoldBossArrival(isBusy)
+	-- A mission's rest, which can be owed with one on (a boss's never is), nor with the upgrade pod still standing.
+	RoundService.HoldRestArrival(isBusy or UpgradesService.IsPodOut())
+
+	-- Time brings the next event too, for a squad whose waves are long: its seconds run while waves are fought and
+	-- nothing is on, and start again as one ends.
+	local state = RoundService.State
+	local isWaves = state == RoundService.ERoundState.Preparing or state == RoundService.ERoundState.Fighting
+	if isBusy then
+		waveSeconds = 0
+	elseif isWaves and not RoundService.IsBossTime() then
+		waveSeconds += elapsed
+	end
+	local round = RoundService.Round
+	local isTimeDue = waveSeconds >= Tune.EVERY_SECONDS and round >= Tune.FIRST_ROUND
+	if
+		not pendingAt
+		and isTimeDue
+		and state == RoundService.ERoundState.Fighting
+		and not RoundService.IsBossRound(round)
+	then
+		pendingAt = now
+		nextRound = round + random:NextInteger(Tune.GAP_MIN, Tune.GAP_MAX)
+	end
 
 	local at = pendingAt
 	if not at or now < at then return end
 	-- A boss coming or up, or its wave on (a skip opened it), takes the event's place: the next wave after it tries
 	-- again.
-	if RoundService.IsBossTime() or RoundCore.IsBossRound(RoundService.Round) then
+	if RoundService.IsBossTime() or RoundService.IsBossRound(RoundService.Round) then
 		pendingAt = nil
 		nextRound = RoundService.Round + 1
 	elseif not isBusy and startNext(RoundService.Round, now) then

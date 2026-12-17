@@ -46,8 +46,10 @@ Parts.Stage = table.freeze({
 	PRIZES_Y = 800,
 	PRIZE = 46,
 	PRIZES_SIZE = Vector2.new(560, 74),
+	-- One that gives a title: its name is struck into it, as big as TITLE_TEXT, and NEW TITLE stands at TITLE_Y.
+	TITLE_TEXT = 104,
 	TITLE_Y = 886,
-	TITLE_TEXT = 46,
+	TITLE_TAG = 44,
 })
 
 -- The beats of a look (UiClock seconds). The wall grows in with the screen's wave; what moved since the last look fills
@@ -64,8 +66,8 @@ Parts.Beat = table.freeze({
 	ROW_STEP = 0.34,
 	QUICK_PAY = 0.2,
 	QUICK_TAIL = 0.85,
-	-- Staged: the wall scrolls to it over SCROLL, it comes off it over FLY as the room goes dark, its colour rises to the rim over CHARGE while it
-	-- shakes harder and harder, it draws in over WIND, and is struck.
+	-- Staged: the wall scrolls to it over SCROLL, it comes off it over FLY as the room goes dark, its colour rises to the
+	-- rim over CHARGE while it shakes harder and harder, it draws in over WIND, and is struck.
 	SCROLL = 0.45,
 	FLY = 0.44,
 	CHARGE = 0.5,
@@ -86,8 +88,22 @@ Parts.Beat = table.freeze({
 	PRIZES = 0.42,
 	PRIZE_STEP = 0.12,
 	PRIZE_FLASH = 0.35,
-	TITLE = 0.62,
 	PIECE = 0.3,
+	-- One that gives a title, from the strike: once its prizes have left, its name goes white and swells over
+	-- FORGE_WIND, and at FORGE it is struck a second time into the title as it is worn: the page jolts, a bar of light
+	-- runs out along it, chips fly off the word. NEW TITLE comes FORGE_TAG after, and it is read for READ at least.
+	FORGE = 1.3,
+	FORGE_WIND = 0.26,
+	FORGE_SETTLE = 0.32,
+	FORGE_LIT = 0.75,
+	FORGE_BAR = 0.5,
+	FORGE_JOLT = 0.34,
+	FORGE_TAG = 0.3,
+	READ = 2,
+	-- One of the hardest (AchievementsCore.IsHardest): its colour takes this long to rise, light pulled into it all the
+	-- while, and its title is read for longer.
+	HARDEST_CHARGE = 1.45,
+	HARDEST_READ = 2.9,
 	-- Then it stays HOLD (longer the rarer), its words go, and it flies home over HOME: the next one leaves the wall
 	-- as it lands.
 	WORDS_OUT = 0.16,
@@ -108,6 +124,9 @@ local Beat = Parts.Beat
 Parts.HOLD = table.freeze({ Common = 1.75, Uncommon = 1.85, Rare = 2, Epic = 2.2, Legendary = 2.5, Mythic = 2.8 })
 Parts.SHAKES = table.freeze({ Common = 4, Uncommon = 5, Rare = 6, Epic = 8, Legendary = 10, Mythic = 13 })
 Parts.CHIPS = table.freeze({ Common = 18, Uncommon = 22, Rare = 26, Epic = 32, Legendary = 38, Mythic = 46 })
+-- The hardest ones' shake and chips, whatever their rarity.
+Parts.HARDEST_SHAKE = 18
+Parts.HARDEST_CHIPS = 72
 
 Parts.Timing = ScreenMotion.Timing
 
@@ -120,6 +139,26 @@ Parts.DONE = QuestLook.BAR_FULL
 function Parts.AccentOf(index: number): Color3
 	local rarity = LIST[index].Rarity
 	return if rarity == "Common" then Theme.Palette.Steel else Theme.Rarities[rarity].Accent
+end
+
+-- How hard the page shakes at the strike of the one at `index`, its chips, and how long its colour takes to rise.
+function Parts.ShakeOf(index: number): number
+	return if LIST[index].IsHardest then Parts.HARDEST_SHAKE else Parts.SHAKES[LIST[index].Rarity]
+end
+
+function Parts.ChipsOf(index: number): number
+	return if LIST[index].IsHardest then Parts.HARDEST_CHIPS else Parts.CHIPS[LIST[index].Rarity]
+end
+
+function Parts.ChargeOf(index: number): number
+	return if LIST[index].IsHardest then Beat.HARDEST_CHARGE else Beat.CHARGE
+end
+
+local function holdOf(index: number): number
+	local entry = LIST[index]
+	local hold = Parts.HOLD[entry.Rarity]
+	if not entry.GivesTitle then return hold end
+	return math.max(hold, Beat.FORGE + (if entry.IsHardest then Beat.HARDEST_READ else Beat.READ))
 end
 
 -- The row and column (1 the first) of the medal at `index`, and its tile's middle in the wall's canvas.
@@ -215,8 +254,8 @@ function Parts.Replay(
 		local index = unseen[order]
 		-- What moved fills while the wall scrolls to the first.
 		local startAt = if order == 1 then math.max(cursor, at + Beat.ENTER + Beat.SCROLL) else cursor + Beat.SCROLL
-		local strikeAt = startAt + Beat.FLY + Beat.CHARGE + Beat.WIND
-		local leaveAt = strikeAt + Parts.HOLD[LIST[index].Rarity]
+		local strikeAt = startAt + Beat.FLY + Parts.ChargeOf(index) + Beat.WIND
+		local leaveAt = strikeAt + holdOf(index)
 		cursor = leaveAt + Beat.HOME
 		table.insert(finishes, {
 			Index = index,
@@ -246,6 +285,12 @@ function Parts.FinishOf(replay: Types.TReplay?, index: number): Types.TFinish?
 	end
 
 	return nil
+end
+
+-- When a staged finish's name is struck into its title: nil for one that gives none, or that was sent home first.
+function Parts.ForgeAt(finish: Types.TFinish): number?
+	local at = finish.StrikeAt + Beat.FORGE
+	return if LIST[finish.Index].GivesTitle and at < finish.LeaveAt then at else nil
 end
 
 -- When prize `order` of a staged finish flashes and flies.

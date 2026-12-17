@@ -1,0 +1,108 @@
+import "../Types/EnemyInstanceId.blink"
+import "../Types/Player.blink"
+import "../Types/Vec.blink"
+
+-- The run's mission (Game/Server/Services/MissionsService): what the run is for, done in stages on later waves; the pods
+-- home only come once it is done.
+
+-- To everybody as it changes, and to a player who comes in: (mission data Id, 0 for none; how many are done of its
+-- Count; the wave its next stage comes on at the earliest, 0 while one is on or none is left; whether it is done; and the
+-- Gems it pays whoever a pod takes home with it done.)
+event State {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8, u16, boolean, u16)
+}
+
+-- Break the Crystals. A crystal is told by its place in the mission, 1 to its Count.
+
+-- To everybody, as one is let go and to a player who comes in while it falls: (its place; where it lands, on the floor;
+-- the radius its landing hurts in, which the floor warns; game seconds before it lands.)
+event CrystalFalling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, f32, f32)
+}
+
+-- To everybody, as it lands and to a player who comes in while it stands: (its place, its body, where it stands, its max
+-- health, its health as a share of that, whether it is shown grown at once.)
+event CrystalLanded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, EnemyInstanceId.Type, Vec.Type, f32, f32, boolean)
+}
+
+-- To everybody, at most ten times a second while blows land: (its place, its health as a share of its max.)
+event CrystalHealth {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, f32)
+}
+
+-- To everybody: it raised the dead round it. (its place, where each came up.)
+event CrystalRaised {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type[0..8])
+}
+
+-- To everybody: it is broken. (its place, where it stood, the players paid for it, what each was paid, already credited;
+-- whether it is the mission's last, whose burst takes the crowd with it; how fast that burst runs out, studs a second.)
+event CrystalBroken {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, Player.Type[], u16[], boolean, f32)
+}
+
+-- Guard the Drill. One drill is on the map at a time, at one of the mission's sites.
+
+-- To everybody, as one is let go and to a player who comes in while it falls: (its site, 1 to the mission's Count; where
+-- it lands, on the floor; game seconds before it lands.)
+event DrillFalling {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, f32)
+}
+
+-- To everybody, as it lands and to a player who comes in while it stands: (its site, where it stands, its fuel and its
+-- health as shares, whether it is broken down, game seconds before it digs, whether it is shown standing at once.)
+event DrillLanded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, f32, f32, boolean, f32, boolean)
+}
+
+-- To everybody, at most ten times a second while it changes: (its fuel and its health as shares, whether it is broken down,
+-- how many players are repairing it.)
+event DrillState {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f32, f32, boolean, u8)
+}
+
+-- To everybody: monsters killed in its ring, whose fuel flies into it. (where each fell; whose kill each was, this many of
+-- them in the same order, then those of nobody; how many kills it takes in all.)
+event DrillFuel {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type[0..255], Player.Type[0..255], u16)
+}
+
+-- To everybody: it is full, or sent off. (how it ended (megaDrillTune.EOutcome), the players paid for it, what each was
+-- paid, already credited; how fast its burst runs out, studs a second, and how far.)
+event DrillDone {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Player.Type[], u16[], f32, f32)
+}

@@ -305,6 +305,13 @@ export type TRig = {
 	Spot: CFrame,
 	Frame: CFrame,
 	IsHidden: boolean,
+	-- Both joints' C0, written once: the float goes in their Transform (a C0 write solves the whole body again,
+	-- performance/18). The Adjusts it was written against: equipmentPieces.Readjust writes a C0 of its own, and a new
+	-- Adjust with it.
+	Rest: CFrame,
+	RestInverse: CFrame,
+	CrownAdjust: CFrame,
+	CrystalAdjust: CFrame,
 }
 
 local Crown = {}
@@ -413,6 +420,10 @@ function Crown.Rig(parts: { equipmentPieces.TPiece }): TRig?
 		Spot = hat.WorldCFrame,
 		Frame = CFrame.identity,
 		IsHidden = false,
+		Rest = spot,
+		RestInverse = spot:Inverse(),
+		CrownAdjust = crown.Adjust,
+		CrystalAdjust = crystal.Adjust,
 	}
 end
 
@@ -882,9 +893,20 @@ local function stepSouls(rig: TRig, dt: number, now: number)
 	end
 end
 
+-- Puts both joints' C0 back at the rest a Readjust wrote over.
+local function rest(rig: TRig)
+	local crown, crystal = rig.Crown, rig.Crystal
+	rig.CrownAdjust = crown.Adjust
+	if crown.Weld then crown.Weld.C0 = rig.Rest end
+	if not crystal then return end
+	rig.CrystalAdjust = crystal.Adjust
+	if crystal.Weld then crystal.Weld.C0 = rig.Rest end
+end
+
 -- Follows a new size of its piece (ADJUST's, set in place by equipmentPieces.Readjust) without forming again: its light
 -- reaches as far as it is big, and what rides it is made again at the size and the spots it now has.
 local function resize(rig: TRig)
+	rest(rig)
 	local scale = rig.Crown.Scale
 	rig.Scale = scale
 	rig.Light.Range = Tune.LIGHT_RANGE * scale
@@ -943,11 +965,13 @@ function Crown.Step(rig: TRig, dt: number, now: number)
 	end
 	rig.Spot = rig.Root.CFrame * spot
 	rig.Frame = frame
-	local crownWeld = rig.Crown.Weld
-	if crownWeld then crownWeld.C0 = spot end
 	local crystal = rig.Crystal
-	local crystalWeld = if crystal then crystal.Weld else nil
-	if crystalWeld then crystalWeld.C0 = spot end
+	-- The same CFrame, not an equal one: a Readjust to an equal Adjust (a spread moving no middle piece) still wrote a C0.
+	local isReadjusted = not rawequal(rig.Crown.Adjust, rig.CrownAdjust)
+		or (crystal ~= nil and not rawequal(crystal.Adjust, rig.CrystalAdjust))
+	if isReadjusted then rest(rig) end
+	-- Over a C0 at rest, the spot goes in front of the frame: C0 * Transform is the spot * frame it was.
+	local lifted = rig.RestInverse * spot * frame
 
 	-- Its size is written when it has changed enough, and always once it is whole; between, the weld alone holds it at
 	-- the size last written (placed as if whole, it jumped a third of a stud at the start).
@@ -955,13 +979,13 @@ function Crown.Step(rig: TRig, dt: number, now: number)
 	local about = Tune.MIDDLE * rig.Scale + rig.Crown.Attachment.Position
 	if math.abs(grow - rig.CrownScale) > Tune.SIZE_STEP or (grow == 1 and rig.CrownScale ~= 1) then
 		rig.CrownScale = grow
-		equipmentPieces.MoveScaled(rig.Crown, frame, about, Vector3.one * grow)
+		equipmentPieces.MoveScaled(rig.Crown, lifted, about, Vector3.one * grow)
 	elseif rig.CrownScale == 1 then
-		equipmentPieces.Move(rig.Crown, frame)
+		equipmentPieces.Move(rig.Crown, lifted)
 	else
-		equipmentPieces.MoveAt(rig.Crown, frame, about, Vector3.one * rig.CrownScale)
+		equipmentPieces.MoveAt(rig.Crown, lifted, about, Vector3.one * rig.CrownScale)
 	end
-	if crystal then stepCrystal(rig, crystal, dt, now, frame) end
+	if crystal then stepCrystal(rig, crystal, dt, now, lifted) end
 
 	if formed >= 1 then feed(rig, dt, rig.Velocity.Magnitude) end
 	glow(rig, now)

@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Components = require(script.Parent.Components)
 local Theme = require(script.Parent.Theme)
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -509,6 +510,6 @@ UserInputService.InputEnded:Connect(function(input: InputObject)
 end)
 
 screenGui.Parent = LocalPlayer:WaitForChild("PlayerGui")
-RunService.PreRender:Connect(step)
+RunService.PreRender:Connect(frameLabel("PadMarker", step))
 
 return PadMarker

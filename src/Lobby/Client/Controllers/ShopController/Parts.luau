@@ -117,6 +117,17 @@ function Parts.IsShown(offer: ShopCore.TOffer?): boolean
 	return offer.GamePassId ~= 0 or offer.ProductId ~= 0 or Parts.Looks.Unmade
 end
 
+-- The offers on show now, as one word: what the screen was built for.
+function Parts.OnShow(state: Types.TShopState): string
+	local names = {}
+	for _, offer in ShopCore.OFFERS do
+		if not Parts.IsShown(offer) or (offer.IsRandomItem and state.IsRestricted()) then continue end
+		table.insert(names, offer.Name)
+	end
+
+	return table.concat(names, ",")
+end
+
 -- The class bundles the hero card turns through, and how long each is on show before it turns on by itself (paused while
 -- the hand is on the card). A bundle not created on Roblox yet (EGamePasses at 0) has nothing to sell it with, so it is
 -- left out (but on the bench, Looks.Unmade), and so is one not on sale now (IsShown): read again each time the shop opens.
@@ -314,22 +325,25 @@ end
 function Parts.Header(
 	state: Types.TShopState,
 	elapsed: () -> number,
-	at: number?,
+	enters: () -> number?,
 	section,
 	width: number,
 	info: (() -> string)?,
 	props: { [any]: any }
 ): Frame
 	local slide = derive(function(): number
+		local at = enters()
 		if not at then return 0 end
 		return ScreenMotion.Title(state.IsOpen(), elapsed(), at)
 	end)
 	-- Held while the screen shuts: the panel's fade takes it out with everything else.
 	local faded = derive(function(): number
+		local at = enters()
 		if not at or not state.IsOpen() then return 0 end
 		return 1 - ScreenMotion.Shown(true, elapsed(), at)
 	end)
 	local drawn = derive(function(): number
+		local at = enters()
 		if not at then return 1 end
 		return ScreenMotion.Rule(state.IsOpen(), elapsed(), at)
 	end)

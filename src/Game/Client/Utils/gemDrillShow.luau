@@ -18,7 +18,9 @@ local Workspace = game:GetService("Workspace")
 local gemDrillFx = require(script.Parent.gemDrillFx)
 local fallLean = require(script.Parent.fallLean)
 local gemDrillPieces = require(script.Parent.gemDrillPieces)
+local loopCue = require(script.Parent.loopCue)
 local meteorFx = require(script.Parent.meteorFx)
+local skyExit = require(script.Parent.skyExit)
 local upgradePodFx = require(script.Parent.upgradePodFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
@@ -155,7 +157,7 @@ local Tune = table.freeze({
 	PUNCH_NEAR = 45,
 	-- Leaving: it holds LEAVE_HOLD (its jackpot's geyser read first; RECALL_HOLD recalled), its head winding back up its
 	-- columns from RETRACT_FROM of the hold, folds its legs over FOLD, then lifts off at LIFT_ACCEL studs a second a
-	-- second, gone after LIFT_SECONDS.
+	-- second, shrinking into the sky after LIFT_SECONDS (skyExit).
 	LEAVE_HOLD = 1.6,
 	RECALL_HOLD = 0.35,
 	RETRACT_FROM = 0.35,
@@ -191,7 +193,6 @@ local Tune = table.freeze({
 type TState = "Falling" | "Standing" | "Wrecked"
 
 -- A loop it plays (nil until started), its Volume as authored, and its Volume and speed as last written.
-type TLoop = { Sound: Sound?, Volume: number, Written: number, Speed: number }
 
 type TShown = {
 	At: Vector3,
@@ -214,6 +215,8 @@ type TShown = {
 	LeftAt: number?,
 	LeaveHold: number,
 	IsLifting: boolean,
+	-- Its leaving once its climb is over.
+	Exit: skyExit.TExit?,
 	-- What it has done of its boot: legs stomped, powered, motor started, ground broken.
 	Stomped: number,
 	IsPowered: boolean,
@@ -256,8 +259,8 @@ type TShown = {
 	IsFoldHeard: boolean,
 	IsSinkHeard: boolean,
 	-- Its motor's loop and its bit's grind.
-	Motor: TLoop,
-	Grind: TLoop,
+	Motor: loopCue.TLoop,
+	Grind: loopCue.TLoop,
 	Drawn: gemDrillPieces.TDrill,
 	Runner: gemDrillFx.TRunner,
 	Blaze: upgradePodFx.TRunner,
@@ -337,59 +340,17 @@ local function wayOf(yaw: number): Vector3
 	return (back * math.cos(elevation) + UP * math.sin(elevation)).Unit
 end
 
-local function newLoop(): TLoop
-	return { Sound = nil, Volume = 0, Written = -1, Speed = -1 }
-end
-
--- A looped Sound never fires Ended: dropping its loop destroys the Attachment PlayWorldNamed put it on.
-local function dropLoop(loop: TLoop)
-	local sound = loop.Sound
-	if not sound then return end
-	loop.Sound = nil
-	local host: Instance = sound.Parent or sound
-	host:Destroy()
-end
-
--- `name`'s loop started at `at`, silent until stepped, from a random point of it so two drills never play in step.
-local function startLoop(loop: TLoop, name: string, at: Vector3)
-	dropLoop(loop)
-	local _, sound = SoundsCore.PlayWorldNamed(EVENTS, name, at)
-	if not sound then return end
-	loop.Sound = sound
-	loop.Volume = sound.Volume
-	loop.Written = -1
-	loop.Speed = -1
-	sound.Volume = 0
-	if sound.TimeLength > 0 then sound.TimePosition = random:NextNumber(0, sound.TimeLength) end
-end
-
--- A loop at `share` of its Volume and at `speed`, each in steps of a fiftieth, written only when it changes.
-local function stepLoop(loop: TLoop, share: number, speed: number)
-	local sound = loop.Sound
-	if not sound then return end
-	local volume = loop.Volume * math.round(share * 50) / 50
-	local rounded = math.round(speed * 50) / 50
-	if volume ~= loop.Written then
-		loop.Written = volume
-		sound.Volume = volume
-	end
-	if rounded ~= loop.Speed then
-		loop.Speed = rounded
-		sound.PlaybackSpeed = rounded
-	end
-end
-
 local function dropLoops(current: TShown)
-	dropLoop(current.Motor)
-	dropLoop(current.Grind)
+	loopCue.Drop(current.Motor)
+	loopCue.Drop(current.Grind)
 end
 
 -- Its motor's loop at `share` of its full spin (louder and higher as it spins up), and its bit's grind at its heat.
 local function stepLoops(current: TShown, share: number)
 	local motor = if share <= 0.01 then 0 else Tune.MOTOR_QUIET + (1 - Tune.MOTOR_QUIET) * share
-	stepLoop(current.Motor, motor, Tune.MOTOR_LOW + (Tune.MOTOR_HIGH - Tune.MOTOR_LOW) * share)
+	loopCue.Step(current.Motor, motor, Tune.MOTOR_LOW + (Tune.MOTOR_HIGH - Tune.MOTOR_LOW) * share)
 	local grind = if current.IsBroken and not current.LeftAt then math.clamp(current.Heat, 0, 1) else 0
-	stepLoop(current.Grind, grind, Tune.GRIND_LOW + (Tune.GRIND_HIGH - Tune.GRIND_LOW) * share)
+	loopCue.Step(current.Grind, grind, Tune.GRIND_LOW + (Tune.GRIND_HIGH - Tune.GRIND_LOW) * share)
 end
 
 local function forget()
@@ -435,6 +396,7 @@ local function newShown(at: Vector3, yaw: number, landsAt: number): TShown
 		LeftAt = nil,
 		LeaveHold = 0,
 		IsLifting = false,
+		Exit = nil,
 		Stomped = 0,
 		IsPowered = false,
 		IsSpinning = false,
@@ -467,8 +429,8 @@ local function newShown(at: Vector3, yaw: number, landsAt: number): TShown
 		LampAt = -math.huge,
 		IsFoldHeard = false,
 		IsSinkHeard = false,
-		Motor = newLoop(),
-		Grind = newLoop(),
+		Motor = loopCue.New(),
+		Grind = loopCue.New(),
 		Drawn = drawn,
 		Runner = gemDrillFx.NewRunner(),
 		Blaze = blaze,
@@ -702,6 +664,20 @@ local function stepMotor(current: TShown, now: number, dt: number, since: number
 	return share, isJammed
 end
 
+-- Its climb is over and it would stand at `frame`: where it stands as it shrinks into the sky (skyExit), its fire out and
+-- what it shed left behind it; nil once it is out of sight.
+local function leave(current: TShown, frame: CFrame): CFrame?
+	local exit = current.Exit
+	if not exit then
+		exit = skyExit.New(current.Drawn.Model, drillClock)
+		current.Exit = exit
+		local fire = current.Carrier
+		if fire then meteorFx.FreeCarrier(fire) end
+		current.Carrier = nil
+	end
+	return skyExit.Step(exit, frame, drillClock)
+end
+
 -- One frame of it standing at `now` (the game clock): settling, bracing, booting, digging, hurt, leaving.
 local function stepStanding(current: TShown, now: number, dt: number)
 	local warning = current.Warning
@@ -730,14 +706,14 @@ local function stepStanding(current: TShown, now: number, dt: number)
 	if not current.IsSpinning and since >= Tune.SPIN_FROM and not current.LeftAt then
 		current.IsSpinning = true
 		play(EVENTS, "DrillSpinUp", gemDrillPieces.Crown(drawn))
-		startLoop(current.Motor, "DrillMotor", current.At + UP * Tune.MOTOR_UP)
+		loopCue.Start(current.Motor, EVENTS, "DrillMotor", current.At + UP * Tune.MOTOR_UP)
 	end
 	if not current.IsBroken and now >= current.DigsAt and not current.LeftAt then
 		current.IsBroken = true
 		gemDrillFx.BreakGround(current.At)
 		gemDrillFx.Heave(current.At, Tune.BREAK_HEAVE, 0)
 		play(EVENTS, "DrillBreak", current.At)
-		startLoop(current.Grind, "DrillGrind", current.At + UP)
+		loopCue.Start(current.Grind, EVENTS, "DrillGrind", current.At + UP)
 		feel(current.At, Tune.BREAK_SHAKE, 0.4, Tune.BREAK_PUNCH, 0.3)
 	end
 
@@ -769,8 +745,8 @@ local function stepStanding(current: TShown, now: number, dt: number)
 
 	local lift = 0
 	local leftAt = current.LeftAt
-	if leftAt and drillClock - leftAt >= current.LeaveHold + Tune.FOLD then
-		local up = drillClock - leftAt - current.LeaveHold - Tune.FOLD
+	local up = if leftAt then drillClock - leftAt - current.LeaveHold - Tune.FOLD else -1
+	if up >= 0 then
 		if not current.IsLifting then
 			current.IsLifting = true
 			upgradePodFx.Lift(current.At)
@@ -788,12 +764,17 @@ local function stepStanding(current: TShown, now: number, dt: number)
 		tilt = CFrame.Angles(0.03 * math.sin(up * 23), 0, 0)
 		local fire = current.Carrier
 		if fire then fire.Part.CFrame = CFrame.new(current.At + UP * (lift - 1)) end
-		if up >= Tune.LIFT_SECONDS then
+	end
+	local frame = CFrame.new(current.At + UP * (sink + kick + pop + lift) + shake) * current.Turn * tilt
+	if up >= Tune.LIFT_SECONDS then
+		local leaving = leave(current, frame)
+		if not leaving then
 			forget()
 			return
 		end
+		frame = leaving
 	end
-	gemDrillPieces.Place(drawn, CFrame.new(current.At + UP * (sink + kick + pop + lift) + shake) * current.Turn * tilt)
+	gemDrillPieces.Place(drawn, frame)
 
 	-- Hurt and bitten: its flash, its health over it, smoke off it.
 	local flash = math.max(1 - (drillClock - current.BittenAt) / Tune.BITE_FLASH, 0)
@@ -805,7 +786,8 @@ local function stepStanding(current: TShown, now: number, dt: number)
 		else 0
 	local breath = 1 - Tune.FILL_BREATH * (0.5 + 0.5 * math.sin(drillClock * Tune.FILL_RATE))
 	gemDrillPieces.Lamps(drawn, current.Veins, lampFlash, into * breath)
-	local hurt = math.clamp((Tune.SMOKE_FROM - current.Health) / Tune.SMOKE_FROM, 0, 1)
+	-- Out as it shrinks away: its smoke rides it, and would be drawn out across the sky.
+	local hurt = if current.Exit then 0 else math.clamp((Tune.SMOKE_FROM - current.Health) / Tune.SMOKE_FROM, 0, 1)
 	local dig = if current.IsBroken and not leftAt then share else 0
 	gemDrillFx.Run(current.Runner, current.At + UP * 0.3, gemDrillPieces.Middle(drawn) + UP * 1.5 * SCALE, dig, hurt)
 	upgradePodFx.Run(current.Blaze, CFrame.new(current.At + UP * 0.6), false, 0)
@@ -933,8 +915,8 @@ function gemDrillShow.Landed(
 	made.IsSpinning = true
 	made.IsBroken = bootLeft <= 0
 	made.SpinSpeed = if bootLeft <= 0 then Tune.FULL_SPIN else 0
-	startLoop(made.Motor, "DrillMotor", made.At + UP * Tune.MOTOR_UP)
-	if made.IsBroken then startLoop(made.Grind, "DrillGrind", made.At + UP) end
+	loopCue.Start(made.Motor, EVENTS, "DrillMotor", made.At + UP * Tune.MOTOR_UP)
+	if made.IsBroken then loopCue.Start(made.Grind, EVENTS, "DrillGrind", made.At + UP) end
 	gemDrillPieces.Solid(made.Drawn, true)
 	return isNew
 end

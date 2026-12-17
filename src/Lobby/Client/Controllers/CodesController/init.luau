@@ -408,6 +408,7 @@ CodesController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = CodesController.IsOpen,
 		Close = CodesController.Close,
+		Bench = { Open = CodesController.Open },
 		First = GamepadController.FirstIn("Codes", { "Box", "Redeem", "Exit" }),
 		Root = GamepadController.RootOf("Codes"),
 		Gui = "Codes",

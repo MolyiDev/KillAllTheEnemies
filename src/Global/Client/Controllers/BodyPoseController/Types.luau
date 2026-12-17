@@ -23,10 +23,11 @@ export type TShoulder = {
 	Length: number,
 }
 
--- What a seated body is drawn with this frame (BodyPoseController.SeatOf, a broom's rideFx.SeatPose): the frame it is
+-- What a seated body is drawn with this frame (BodyPoseController.AddSeat, a broom's rideFx.SeatPose): the frame it is
 -- carried in (in the root's space), its chest's lean (+ back), its head's nod (+ up) and turn (+ to its left), each
 -- thigh's lift on top of the seat's (1 the right, 2 the left), and how far its empty hands are on the stick (0 to 1),
--- where (the world's) and the stick's up.
+-- where (the world's) and the stick's up. A wide mount lays each leg itself (Legs, 1 the right, 2 the left): where it goes
+-- from where it hangs, in the frame it is carried in and its legs' turn, in place of the broom's thighs.
 export type TSeatPose = {
 	Frame: CFrame,
 	Chest: number,
@@ -34,6 +35,7 @@ export type TSeatPose = {
 	Look: number,
 	Kicks: { number },
 	Hands: number,
+	Legs: { CFrame }?,
 	RightHand: Vector3,
 	LeftHand: Vector3,
 	HandUp: Vector3,
@@ -141,7 +143,7 @@ export type TRig = {
 	-- walk clip is taken off the legs by as much.
 	Seat: number,
 	WantSeat: number,
-	-- The frame the seated body is carried in (BodyPoseController.SeatOf: a broom's hover), in the root's space, and the
+	-- The frame the seated body is carried in (BodyPoseController.AddSeat: a broom's hover), in the root's space, and the
 	-- rest of what its seat has it do this frame (nil: no seat).
 	SeatFrame: CFrame,
 	SeatPose: TSeatPose?,

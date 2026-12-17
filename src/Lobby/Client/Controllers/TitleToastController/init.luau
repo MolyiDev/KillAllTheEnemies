@@ -1,7 +1,8 @@
 -- The toast a title just won comes in on (Toast), in the surprise gift's place on the right: the best of what waits
 -- (TitlesController.TakeWaiting) with how many more came with it, once the loading screen has lifted and nothing
 -- covers the lobby, no party's invite or gift's toast stands there, and a moment has passed since; pushed aside by one
--- of them, it comes back after. WEAR wears it through TitlesController.
+-- of them, it comes back after. Answered or run out, its titles are never toasted again (TitlesController.MarkToasted).
+-- WEAR wears it through TitlesController.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -80,15 +81,21 @@ local function hide(now: number, answer: string)
 	stir(now + Toast.LEAVE_SECONDS)
 end
 
+-- The toast is done with its titles (answered or run out), not pushed aside.
+local function finish(now: number, answer: string)
+	hide(now, answer)
+	TitlesController.MarkToasted(shown)
+end
+
 local actions: Types.TToastActions = {
 	Wear = function()
 		if not isUp() then return end
-		hide(UiClock.Now(), "Wear")
+		finish(UiClock.Now(), "Wear")
 		TitlesController.Wear(state.Title())
 	end,
 	Close = function()
 		if not isUp() then return end
-		hide(UiClock.Now(), "Close")
+		finish(UiClock.Now(), "Close")
 	end,
 }
 
@@ -102,7 +109,7 @@ local function isBlocked(): boolean
 end
 
 local function step(now: number)
-	if isUp() and now >= state.ShownAt() + Toast.LAPSE_SECONDS then hide(now, "Aside") end
+	if isUp() and now >= state.ShownAt() + Toast.LAPSE_SECONDS then finish(now, "Aside") end
 	if isBlocked() then
 		clearSince = math.huge
 		if isUp() then

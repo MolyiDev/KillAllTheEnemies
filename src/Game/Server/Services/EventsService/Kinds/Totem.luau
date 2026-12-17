@@ -216,6 +216,7 @@ function Totem.Start(complete: (player: Player) -> ()): boolean
 		Nodes = {},
 		Complete = complete,
 	}
+	mapRoom.Hold(Totem.Name, at, Tune.LAND_RADIUS)
 	ServerNetworkEvents.TotemFalling.FireAll(at :: any, Tune.LAND_RADIUS, Tune.FALL_SECONDS)
 	return true
 end
@@ -316,6 +317,7 @@ local function land(totem: TTotem, now: number)
 	-- floor with nothing raised.
 	if not instanceId or not entity then
 		active = nil
+		mapRoom.Free(Totem.Name)
 		ServerNetworkEvents.TotemEnded.FireAll(0, EOutcome.Sank, totem.At :: any, 0)
 		return
 	end
@@ -453,6 +455,7 @@ end
 -- standing is taken out (sunk), its monsters crumble.
 local function finish(totem: TTotem, outcome: number, now: number, paid: { [Player]: number }?)
 	active = nil
+	mapRoom.Free(Totem.Name)
 	settlesAt = now + (SETTLE_SECONDS[outcome] or 0)
 	crumble(totem, now)
 	Foot.Free(totem.Nodes)

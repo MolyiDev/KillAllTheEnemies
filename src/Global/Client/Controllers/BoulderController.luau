@@ -21,6 +21,7 @@ local boulderFx = require(script.Parent.Parent.Utils.boulderFx)
 local boulderMotion = require(script.Parent.Parent.Utils.boulderMotion)
 local boulderSounds = require(script.Parent.Parent.Utils.boulderSounds)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local fovPunch = require(script.Parent.Parent.Utils.fovPunch)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
@@ -340,7 +341,7 @@ local function animate()
 			boulderMotion.PalmOnArm(hand, (arm * bodyFit.Sized(ARM_TOP, scale)).Position, heldFrame.LookVector)
 		local palmAt = hand + (onArm - hand) * scale
 		local handle = CFrame.new(palmAt) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
-		grip.C0 = arm:Inverse() * handle * grip.C1
+		jointWrites.Grip(grip, arm, handle)
 	end
 end
 

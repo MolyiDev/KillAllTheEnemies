@@ -5,11 +5,13 @@ pictures, and writes both ids into EGamePasses and EProducts. The ids are all th
     python3 tools/shop/create_bundles.py                                the dry run: what is there, what would be made
     python3 tools/shop/create_bundles.py --create                       makes what is missing, every bundle of BUNDLES
     python3 tools/shop/create_bundles.py --create GargoyleBundle        one of them
+    python3 tools/shop/create_bundles.py --reprice WitchBundle          puts a price changed in ShopCore on Roblox
+    python3 tools/shop/create_bundles.py --retext WitchBundle           a changed description (--dry: only says)
 
 A bundle's name, price and description are read off its offer in ShopCore.OFFERS, so a price is changed there first.
 One already on Roblox is found by its name and its id used, never a second made; one found at another price stops the
-run, as somebody set it by hand. Each id is written the moment it exists. A create is never sent twice: if one times out
-it may still have gone through, so run again and it is found by name.
+run, as somebody set it by hand, unless --reprice names it. Each id is written the moment it exists. A create is never
+sent twice: if one times out it may still have gone through, so run again and it is found by name.
 
 Costs no Robux. The key is ROBLOX_OPEN_CLOUD_KEY (.env's, else the environment's) with the scopes game-pass:read,
 game-pass:write, developer-product:read and developer-product:write on the universe; it is never printed. Free trials
@@ -42,6 +44,7 @@ PRODUCT_API = f"https://apis.roblox.com/developer-products/v2/universes/{UNIVERS
 BUNDLES = {
     "GargoyleBundle": "gargoyle_bundle",
     "BogMonsterBundle": "mandrake_bundle",
+    "WitchBundle": "witch_bundle",
 }
 
 
@@ -58,11 +61,11 @@ def api_key():
     raise SystemExit("Missing ROBLOX_OPEN_CLOUD_KEY")
 
 
-def request(url, key, body=None, content_type=None):
+def request(url, key, body=None, content_type=None, method=None):
     headers = {"x-api-key": key, "User-Agent": "shop-tool/1.0"}
     if content_type:
         headers["Content-Type"] = content_type
-    call = urllib.request.Request(url, data=body, headers=headers, method="POST" if body else "GET")
+    call = urllib.request.Request(url, data=body, headers=headers, method=method or ("POST" if body else "GET"))
     try:
         with urllib.request.urlopen(call, timeout=60) as response:
             return json.loads(response.read() or b"{}")
@@ -71,12 +74,14 @@ def request(url, key, body=None, content_type=None):
         raise RuntimeError(f"Roblox HTTP {error.code}: {detail[:1000]}") from None
 
 
-def multipart(fields, image):
+def multipart(fields, image=None):
     boundary = uuid.uuid4().hex
     chunks = [
         f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"\r\n\r\n{value}\r\n'.encode()
         for name, value in fields.items()
     ]
+    if not image:
+        return b"".join(chunks) + f"--{boundary}--\r\n".encode(), f"multipart/form-data; boundary={boundary}"
     chunks.append(
         f'--{boundary}\r\nContent-Disposition: form-data; name="imageFile"; filename="icon.png"\r\n'
         "Content-Type: image/png\r\n\r\n".encode()
@@ -140,7 +145,28 @@ def write_id(path, name, value):
     print(f"  wrote {path.name} {name} = {value}")
 
 
-def ensure(kind, title, robux, description, image, existing, key, should_create):
+def update(kind, item, field, value, key, is_dry):
+    """Puts `value` in `field` ("price" or "description") of a pass or product that is there, and reads it back."""
+    def read(config):
+        return config["priceInformation"]["defaultPriceInRobux"] if field == "price" else config[field]
+
+    had = read(item)
+    if had == value:
+        return
+    print(f"    {field}: {had!r}\n      -> {value!r}{' (dry)' if is_dry else ''}")
+    if is_dry:
+        return
+    if field == "price" and item.get("isManagedPricingEnabled"):
+        raise RuntimeError(f"{item['name']}'s price is managed by Roblox: turn that off first")
+    url = f"{PASS_API}/{item['gamePassId']}" if kind == "game pass" else f"{PRODUCT_API}/{item['productId']}"
+    body, content_type = multipart({field: value})
+    request(url, key, body, content_type, method="PATCH")
+    time.sleep(0.5)
+    if read(request(f"{url}/creator", key)) != value:
+        raise RuntimeError(f"{item['name']}'s {field} did not change")
+
+
+def ensure(kind, title, robux, description, image, existing, key, args):
     """The id of the pass or product named `title`: the one there, else made now (None in a dry run)."""
     id_field = "gamePassId" if kind == "game pass" else "productId"
     found = [item for item in existing if item["name"] == title]
@@ -150,10 +176,14 @@ def ensure(kind, title, robux, description, image, existing, key, should_create)
         item = found[0]
         price = item.get("priceInformation", {}).get("defaultPriceInRobux")
         print(f"  {kind} {title}: there already, {item[id_field]}, {price} Robux, on sale: {item['isForSale']}")
-        if price != robux:
+        if args.retext:
+            update(kind, item, "description", description, key, args.dry)
+        if args.reprice:
+            update(kind, item, "price", robux, key, args.dry)
+        elif price != robux:
             raise RuntimeError(f"{title} is {price} Robux on Roblox and {robux} in ShopCore: make them agree first")
         return item[id_field]
-    if not should_create:
+    if not args.create:
         print(f"  {kind} {title}: would be made at {robux} Robux, with {image.relative_to(ROOT)}")
         print("    " + description.replace("\n", "\n    "))
         return None
@@ -178,7 +208,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("bundles", nargs="*", help="offers by ShopCore's Name; all of BUNDLES when none is given")
     parser.add_argument("--create", action="store_true", help="make what is missing (a dry run without it)")
+    parser.add_argument("--reprice", action="store_true", help="bring the prices on Roblox to ShopCore's")
+    parser.add_argument("--retext", action="store_true", help="bring the descriptions on Roblox to ShopCore's")
+    parser.add_argument("--dry", action="store_true", help="with --reprice or --retext: only say what would change")
     args = parser.parse_args()
+    is_changing = args.reprice or args.retext
+    if is_changing and not args.bundles:
+        raise SystemExit("--reprice and --retext need the bundles named")
     names = args.bundles or list(BUNDLES)
     for name in names:
         if name not in BUNDLES:
@@ -196,14 +232,14 @@ def main():
     products = listed(PRODUCT_API, "developerProducts", key)
     for name, title, robux, description, pass_image, gift_image in plan:
         print(f"{name} ({title}, {robux} Robux)")
-        pass_id = ensure("game pass", title, robux, description, pass_image, passes, key, args.create)
+        pass_id = ensure("game pass", title, robux, description, pass_image, passes, key, args)
         if pass_id and args.create:
             write_id(PASSES, name, pass_id)
         gift_text = f"Gift {title} to another player in your server.\n\n{description}"
-        gift_id = ensure("product", f"Gift: {title}", robux, gift_text, gift_image, products, key, args.create)
+        gift_id = ensure("product", f"Gift: {title}", robux, gift_text, gift_image, products, key, args)
         if gift_id and args.create:
             write_id(PRODUCTS, f"Gift{name}", gift_id)
-    if not args.create:
+    if not args.create and not is_changing:
         print("Dry run: nothing made, nothing written. --create makes it.")
 
 

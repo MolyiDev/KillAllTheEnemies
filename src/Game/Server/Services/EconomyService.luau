@@ -8,6 +8,8 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local passives = require(script.Parent.Parent.Utils.passives)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -18,6 +20,11 @@ local EconomyService = {}
 local gold: { [Player]: number } = {}
 -- The Gems each player's play has earned this run, the 2x pass included.
 local runGems: { [Player]: number } = {}
+-- What the run's difficulty multiplies them by.
+local difficultyScale = 1
+-- The part of a Gem each player's last pay was rounded down by, added to their next: a treasure spills them one at a
+-- time, and 1 Gem at x1.5 paid 1 every time.
+local gemsLeftOver: { [Player]: number } = {}
 -- Each player's Roblox friends in this server, both ways round: each one adds ShopCore.FRIEND_GEMS to the other's Gems.
 local friendsHere: { [Player]: { [Player]: boolean } } = {}
 
@@ -61,21 +68,30 @@ local function countFriends(player: Player): number
 	return count
 end
 
--- Gems from playing (a cleared round, a boss), and returns what was paid. The Double Gems and VIP passes, the Gems
--- passive and friends in the run scale these and only these: packs and bundles grant their advertised amount (GDD 19).
--- `source` is AddGold's.
+-- The run's difficulty: every Gem its play pays is worth as many as its card in the lobby says (PRIZES x3), the same
+-- shares a mission's own prize is paid by. An unknown one pays as Normal.
+function EconomyService.SetDifficulty(difficulty: string)
+	difficultyScale = MissionsCore.PRIZE_SCALES[table.find(MapsCore.DIFFICULTIES, difficulty) or 1] or 1
+end
+
+-- Gems from playing (a cleared round, a boss), and returns what was paid. The run's difficulty, the Double Gems and VIP
+-- passes, the Gems passive and friends in the run scale these and only these: packs and bundles grant their advertised
+-- amount (GDD 19). `source` is AddGold's.
 function EconomyService.AddGameplayGems(player: Player, amount: number, source: string): number
 	if amount <= 0 then return 0 end
 	local boost = 1 + passives.Get(player, "Gems") + countFriends(player) * ShopCore.FRIEND_GEMS
-	local granted = 0
+	local granted, left = 0, 0
 	local isGranted = DatabaseService.Update(player, function(profile)
-		granted = math.floor(amount * ShopCore.RunGemsScale(profile) * boost)
+		local earned = amount * difficultyScale * ShopCore.RunGemsScale(profile) * boost + (gemsLeftOver[player] or 0)
+		granted = math.floor(earned + 1e-6)
+		left = math.max(earned - granted, 0)
 		profile.Gems += granted
 		AnalyticsEventsService.SetSource(profile, source)
 		return true
 	end)
 	if not isGranted then return 0 end
 
+	gemsLeftOver[player] = left
 	runGems[player] = (runGems[player] or 0) + granted
 	return granted
 end
@@ -87,6 +103,7 @@ end
 -- A new run: everyone back to zero Gold, and nothing earned yet.
 function EconomyService.ResetRun()
 	table.clear(runGems)
+	table.clear(gemsLeftOver)
 	for player in gold do
 		gold[player] = 0
 		sendGold(player)
@@ -117,6 +134,7 @@ end :: TPlayerEvents.OnPlayerConnected
 EconomyService.OnPlayerDisconnected = function(player: Player)
 	gold[player] = nil
 	runGems[player] = nil
+	gemsLeftOver[player] = nil
 	local friends = friendsHere[player]
 	friendsHere[player] = nil
 	if not friends then return end

@@ -91,6 +91,12 @@ Engine rules an accessory built from an item's model paid for (this game's worn 
   rotation, one axis negated is a mirror (winding flipped, faces inside out). Vertex counts differ from the `.obj` (the
   importer splits vertices): compare signs, not values.
 - **Sizes come through exactly** (to the thousandth): a size check proves scale and nothing about orientation.
+- **A mesh can go up with no FBX and no importer** (2026-12-17, 29 meshes): an `EditableMesh` built in Studio from the corners
+  (`AddVertex`, `AddNormal`, `AddUV`, `AddTriangle`, `SetFaceNormals`, `SetFaceUVs`), then `AssetService:CreateAssetAsync(mesh,
+  Enum.AssetType.Mesh, { CreatorId = 34796361, CreatorType = Enum.AssetCreatorType.Group, ... })` through `execute_luau` in any
+  place's Edit (nothing is put in the place). No half turn, no moving to its middle, no splitting: read back, every corner was where
+  the file has it. For a static shape on a SpecialMesh, above all one that grows from its foot; a rig still needs its FBX.
+  `Assets/effects/shaped/minotaur/upload.py` is the script.
 - **`MeshPart.MeshId` cannot be set by a script or a plugin** (Rojo included): a new mesh is a new part. Keep the old
   one in a backup folder until the new one is confirmed.
 
@@ -2331,7 +2337,8 @@ Textures.md section 4, "A hand that is rigid pieces the game moves itself".
 
 The spike a pile of bones fires for Corpse Lance, with looks dealt so a volley is not one spike over and over.
 `Assets/models/Abilities/BoneSpike/spike.py` (`preview` via `sheets.py`) on section 42's kit and colour map, from the
-ability's picture (`Assets/ui/rendered/ability_corpse_lance.png`). In the game (section 48).
+ability's picture (`Assets/ui/rendered/ability_corpse_lance.png`). In the game (section 48). Made again for the painted
+look in section 114, which is what the game draws since 2026-12-16.
 
 ### What it is
 
@@ -2411,6 +2418,27 @@ the style we have". Each is a rule below.
   stops on the bumps square shafts make rolling on square shafts (try every tilt); a part lying flat rises too little to
   tell from a balance (only a big first step may start a tip that gains nothing); test a touch for near, not for deep.
 - A dark block as deep as the jaw is a black brick under the skull from behind: dark is a thin slab behind the teeth.
+
+### The same five rebuilt on the pixel grid and painted (2026-12-16: passed by the user, uploaded, in the game; not playtested)
+
+`BonePile/pixel/`: `parts.py` the parts and the piles, `piles_pixel.py` builds, checks, paints and writes
+`BonePilesPixel.bbmodel` and `local/game.json` (which `Lich/export.py` reads), `game_views.py` before and after in ror,
+`see_through.py` rays for holes, `lean.py` what is left to cut, `flat/` the flat piles as the game had them. 2,416
+triangles (283 to 632 a pile; the flat ones 219 to 442), one 160 x 208 map, the giant skeleton's ramps, 8.0 a stud.
+Model 83099556880632, colour 134405408286332, glow 117048532077020 (strength 1, tint 140, 164, 255: at 1.6 the
+crystals burn to ice).
+
+- **A small thing's parts are written in whole pixels, not painted as they were**: the flat skull was 11 pixels wide
+  and a shaft 2.4. Each part keeps a frame its pixels are laid in, however it comes to rest.
+- **A look is painted for one size**: Cage and Totem are built at 1.75 and written at their file's size, as a guard's
+  piles are drawn 1.7 to 1.9 times it; so a guard leaves only those two (`bonePileFx`'s `CAUSES`).
+- **Relief under half a pixel is paint**: the dark of the eyes, the mouth and a broken end are faces painted dark
+  (`end=` in `parts.py`), not slabs on them: 64 triangles, and the slits round them closed.
+- **Ribs that end in points are a spider's legs** once crystals stand over them: they close on a breastbone.
+- **A bone is let down from above, so it catches on whatever is widest**: what leans on a lower thing is laid before the
+  next thing lands on it. `hanging()` measures a seat by its patches' corners, not their middles.
+- **The kit's `hull` at eps 1e-6 gives a turned block a face twice** (7 here): `parts.py` sets 1e-4 and the build fails
+  on one.
 
 ## 47. A crystal skull cut as a gem, with a jaw that snaps (the Lich's Doom mark)
 
@@ -3929,7 +3957,7 @@ stud on a 64 x 32 map of its own (`tools/pixel_density.py --units 4` reads 8.0; 
   abilities' pictures left it on 2026-12-15: `Assets/ui/rendered/abilities`) and `build.py --upload` (Pictures15: Image 92941324229255; the page's other cells differ only in bled pixels under
   transparency). Not playtested.
 
-## 70. A root that hooks a monster, one rigid part that comes out of the floor whole (the Mandrake's roots): uploaded (section 71)
+## 70. A root that hooks a monster, one rigid part that comes out of the floor whole (the Mandrake's roots): uploaded (section 71) (the painted roots in the game: section 113)
 
 What bursts up under a monster and hooks it for Big Bite: `Assets/models/Abilities/BogRoot/root.py` on the pod's kit,
 from four pictures the user sent (twisted mossy roots, sculpted roots ending in curls, a thorny plum bush, grey thorned
@@ -4005,7 +4033,7 @@ origin, each prop where it was exported). The glow is the sap's lime at 1. A gro
 (checked in Studio). Not seen in the engine: the glow and the look (the MCP's capture draws a playtest's world black);
 the films drew the generators' own meshes (`Assets/effects/bog/make_bog_rig.py`).
 
-## 72. One of a kind, so built for a close look: the pod grown up, with a hollow mouth (the Mandrake's Giant Pod and Big Bite's head): rigged, uploaded and in the game (Animations.md 50)
+## 72. One of a kind, so built for a close look: the pod grown up, with a hollow mouth (the Mandrake's Giant Pod and Big Bite's head): rigged, uploaded and in the game (Animations.md 50) (remade in pixels: section 116)
 
 The ultimate's giant was the level 4 pod drawn 3.2 times, Big Bite's mouth the same pod 5 times: 498 triangles with
 facets the size of a player. The user: "bigger and more powerful than the others, you can be more freely with the
@@ -8149,3 +8177,286 @@ pieces, a 96 x 96 map; no mesh of it is in any place, and `ReplicatedStorage.Mod
 - **Contact shadows off** (`shade=False`) on a small model of many facets: they were stray squares on the bevels.
 - **One page of the icon atlas can go up alone** when another session has an icon half added: rebuild that page's 16
   cells, check that only yours changed, upload it and replace its one id in `Icons.luau` and `asset_ids.json`.
+
+
+
+## 110. A burning world in a ring of stones and a moon broken open, for the lobby's sky (2026-12-16, round 3: uploaded and in the Lobby place; not yet judged by the user)
+
+`Assets/models/Lobby/Sky/worlds.py` (the two worlds: shape and paint, on the meteor's kit, sections 79 and 87), `bodies.py` (their maps,
+the three asteroids, the files), drawn by `SkyController`. Two rounds were refused, kept in `versions/`:
+
+- Round 1, smooth balls with a painted gradient: "the models you created are not in our style".
+- Round 2, balls cut into flats, one tone each: **"the moon is too smooth", "the planet crater looks stretched and bad. Study things like
+  the crystals, boulders"**. Flats alone are not the house style: a thing of ours is BROKEN (thick plates, cut edges, a lit
+  heart in the seams, crystals out of the breaks) and every skin has its rim, a crack, pits. And **a round mark painted over a bent
+  surface (a storm, a crater) is seen squashed from every side but one**: such a thing is built, or not there.
+
+```sh
+python3 Assets/models/Lobby/Sky/bodies.py preview     # SkyBodies.bbmodel, preview/bodies.png, bodies_round.png, bodies_close.png
+python3 Assets/models/Lobby/Sky/worlds.py             # the breaks worth a look (minutes): the seed is written in GIANT / MOON
+python3 Assets/models/Lobby/Sky/deep.py               # the meshes and maps the game gets (it runs bodies.py); then Maps.md section 8
+```
+
+- **Giant** (932 triangles): 40 plates of burnt crust round a heart of the meteor's fire, three pools where plates are gone, crust adrift on
+  the greatest. **GiantRing** (2,456): 160 stones of four kinds in four lanes, the inner and outer loose, the middle two packed, six
+  crystals among them. A mesh of its own, because it turns: its light is painted from straight over its plane, so it holds at any turn.
+- **Moon** (1,541): 38 pale plates, seven of them hit: a crater is a ring of broken stones standing on its OWN plate (a long slope out, a
+  steep wall in, no two as high, one gone) with the floor painted deep under the light's side. A ring standing in a sunk cell read as a nut in a
+  hole. Its wound is three plates gone, the meteor's crystals out of a violet heart whose light dies along the seams with distance
+  (`block.hot`). **MoonShards** (192): what was blown out, drifting on a mesh of its own.
+- **The break is picked by its shortest seam** (the meteor's rule): plates push each other apart round a ball, about the fixed ones (the craters),
+  each taking its own room (`spread`).
+- **A wound goes on the dark side**: the lit side shows the craters, the dark one the light.
+- **The pixel** is the kit's 8 a stud on worlds 13 and 10 studs across, which is about 2 screen pixels each where they hang, as a crystal's are in a
+  match. At 6 a stud on smaller balls (round 2) a plate had no room for its marks.
+- The place's light is even (Ambient 250), so the light is painted, from over the viewer's left shoulder; the giant and the moon never turn.
+- **The game's meshes have no face a camera can never see** (`bodies.py`'s `is_seen`: worked out from where each hangs and how far a camera can
+  go): 498, 2,136, 900 and 132 triangles of the 932, 2,456, 1,541 and 192, the frame the same to the pixel. The Blockbench file keeps them all. Hung
+  elsewhere, turned or let turn, they are made again with `HUNG` changed.
+- `check.py` takes many minutes on all of it at once: give it a group at a time (a copy with one group's elements). Nothing floats but what is in
+  orbit, nothing goes through anything (`SkyBodies.allow`).
+
+## 111. The Spitter Pod again: a level grows a mouth, painted in pixels (2026-12-16: round 3, uploaded)
+
+The user: "remake the spitters models with the new texture style ... the spitter upgraded models look underwhelming to be
+'an upgrade' of the old one". Section 68's four levels were one head at four sizes with more petals. `SpitterPod/pixel/`:
+`spitter.py` (the shape, on `../pod.py`'s kit, which is imported and untouched: the flat pods in the game are still its),
+`pod_pixel.py` (the paint and the files), `unseen.py`, `game_views.py` (ror, before and after).
+
+```sh
+cd Assets/models/Abilities/SpitterPod
+python3 pixel/pod_pixel.py preview [sheet ...]   # SpitterPodPixel1..4.bbmodel, SpitterPodPixelLevels.bbmodel, tex/ (one 256 x 352
+                                                 # layout: colour, overgrown colour, glow), pixel/rig.json, preview/pixel/
+python3 pixel/spitter.py                         # every pose: teeth in the other jaw, pieces through each other
+python3 pixel/unseen.py; python3 pixel/game_views.py; python3 ../../../../tools/models/check.py SpitterPodPixel4.bbmodel -v
+```
+
+- **An upgrade is a new outline, never a size**: a level is a thorn more a spit (`BogCore.LEVELS`), so it grows a mouth. Sprout
+  (a smooth bud in a green calyx, 252 triangles, 4.6 tall), Snapper (a frill, one **spitling**: a toothed bud on its own neck with a
+  ball of sap loaded; 382, 6.1), Maw (horns, a spitling a side; 616, 7.6), Devourer (a hood, antlers, six clawed roots, the spitlings
+  opened into flowers; 792, 9.7). The sap spreads too: mouth, sacs, stalk and petals, then the whole hood, front and back.
+- **Bones**: the seven keep names, parents and turns; `Side_L` / `Side_R` are new (on `Stalk1`: level 2 has the left one only).
+- **The paint is worked out in each piece's own space**, so left and right mirror and a mark runs on over facets. **A leaf's and a
+  petal's rows are laid along its own ridge** (`block.chain`), a skull's two top facets square to the ridge: on the kit's own
+  axes every rib was a zigzag. A petal an even number of pixels wide gives a rib two wide on every one.
+- **Sap at tone 3 or lighter goes yellow under the game's grading**, the overgrown pods' colour: ribs and veins are tone 4 and 5.
+- Taken out after a look: veins that touch only at corners (dots), marks in pairs by the ridge (eyes), a pale rim on a six-sided
+  cup (a saw), the mouth's wedge of sap (a brick with the jaws open: now a drop). `check.py` found the jaw hung half a pixel under
+  the skull (as the flat one's does): it has cheeks that run up into it.
+- **A foot stands IN the cup under it at every angle (the user's, round 2: "'Stalk 2' doesn't seem to connect with 'Stalk 1'")**:
+  tipped 47 degrees in a flat-mouthed cup, the back of Stalk 2's foot was 1.9 pixels out at rest, 2.6 in the spit. `crossings` skips a
+  bone and its parent and `check.py` passes what touches anywhere, so `pixel/joints.py` asks every foot's corners, at rest and
+  through the clips. **And it crosses the cup's mouth in its
+  MIDDLE (round 3: "they are landing now so much in front of the actual center of the stalk 1")**: round 2 had raised the rim over
+  the joint, and a stretch that leans has gone forward by then (1.8 pixels). The mouth is AT the joint, the one point the stretch
+  turns about, tipped half the bend, the foot going on down past it just as far as the lean needs (`joints.py` prints the middle's
+  offset and the floor showing in front and behind: 0.0 to 0.3 now). Section 72's Stalk 3 was the same fault.
+  **Tip the whole stretch, never its lip alone** (level rings, one shear): a tipped lip on level rings bends its faces, and the kit
+  breaks them into triangles of paint.
+- **"This is the most optimized it can be?" (asked after round 3, when nothing was unseen): 297 / 441 / 699 / 909 to 252 / 382 / 616 /
+  792 with the look kept** (under 1% of a picture differs, 1.4% at the closest). An unseen-face survey cannot find a triangle that is a sliver at a join.
+  What went: every leaf, petal, sepal and bract grows from a POINT inside its host (section 72's lesson, missed here), the stalk's
+  knob in its cup (the stretch runs on down, drawn in to 0.84), a root's and a spitling's blunt ends. `pixel/lean.py` lists the
+  triangles by piece and the faces mostly buried: run it before a first showing. The round before is in `versions/round3/`.
+- **The game step** (2026-12-16): rig and clips in `pixel/anim/` (Animations.md 49, round 4), `upload.py`, `build_model.luau`
+  (`Pixelated`, a white glow of 1, 1.4 overgrown), `put_model.py`. `BogCore`'s `BUD_TOP`, `GROWN_TOP`, `MOUTH` and `podFx`'s
+  `HEAD_MOUTH`, `SIDE_MOUTH`, `SIDE_MOUTH_REST` are copied from `pixel/anim/clips.json`: copy them again when a shape changes. The
+  ability's picture is drawn again from the Maw, a thorn out of each mouth; the shop's last pod stands a stud further from its hero.
+  The worn Spitter Shoulders still wear the flat look (the roots: section 113, the Giant Pod: 116).
+
+## 110. A toad that is ridden, on the Human's gadgets' kit: scowling brow, tusks, a lantern, a garden on its rump (the Mandrake bundle's Toad Ride): round 2 and its lean pass, rigged, not uploaded (2026-12-16)
+
+`Assets/models/Abilities/RideToad/toad.py` on `../human_kit.py` (section 106; its poses, joint checks and pixel
+painters), from the Frog Launcher's toad and three pictures the user sent. `versions/round1` and `round2` are kept.
+
+```sh
+cd Assets/models/Abilities/RideToad
+python3 toad.py preview        # RideToad.bbmodel, tex/, rig.json, preview/*.png, and how deep an R6 rider sits in it, pose by pose
+python3 unseen_toad.py faces   # the camera survey (90 s)
+python3 hop.py film            # a hop run through the poses: every moment's crossings and lowest point, preview/rig_test.mp4
+blender -b --factory-startup --python build_rig.py   # RideToad.blend (the poses as keys), fbx/RideToad.fbx, both checked
+```
+
+- **1,296 triangles, 19 bones, a 128 x 144 map at 8 a stud, a glow map** (the sap). 5.5 studs wide at the feet, 6.2 long.
+  Bones: Root; Body, on it Jaw (with the tusks) and its Throat, Eyes (with brows and horns), Lure and Bud, Garden, Toadlet;
+  Thigh, Shin, Foot, Arm, Hand a side. `rig.json`'s `points`: the seat, and the brow horns where empty hands close.
+- **Round 1 was sent back: "too simple texture compared to something like the wings, gargoyle", "it might be too simple".** It
+  had one hue a ramp, a tone a facet and no pale material. What the Gargoyle has and it had not: a ramp whose HUE turns as
+  it darkens (yellow green to teal, cream to plum), a lit ridge and a dark foot on each flat, shadow where pieces meet, a
+  heavy brow, and something pale (horns, tusks) against the skin. **Compare a creature with the Gargoyle's render before
+  its first showing, not only with its own family.**
+- **Pebbled skin drawn with dark grooves all over was camouflage**: plates only ever LIGHTER than the skin, two pixels square,
+  in a few fields; everything else quiet.
+- **A mount is designed round its rider**: the stand-in R6 is in the build (`rider`, `rider_fit`). Its legs need a 58 degree
+  splay (the broom's seat is about 22), so the seat pose needs a number of its own. What the owner sees all match is the
+  rump from behind: that is where the garden and the toadlet are.
+- **A leg's frame keeps its x out to the side** (`toward`): built from "up", it rolled half a turn as the leg swung from ahead
+  to behind.
+- **Checks of the poses do not show what is between them**: every pose stood on the floor and the feet swung 1.24 studs
+  through it from Crouch to Leap. `hop.py` found it; the `Push` pose (heels up, toes planted) is the answer. A straight
+  blend still dips the toes 0.18 for a moment as they roll: the clip must plant them.
+- **Lean (1,348 to 1,296)**: six sides for eight on horns and tusks, petals with a ridge and no edge, the stalk four-sided. The
+  36 triangles the survey calls strips are faces that show when the legs, eyes or brows move.
+- Not done: the upload, the game (`BodyPoseController`, effects, sounds), the lantern against the crosshair, a held gun.
+
+## 112. The Gem Drill's rig as a giant of its own: hoppers, a railed deck, floodlights, a lamp post for its ring (Guard the Drill's): uploaded, not yet in the Game place (2026-12-16)
+
+"The drills should be massive compared to the ones of the events." `Assets/models/Missions/MegaDrill/mega.py`, a copy of
+section 84's generator on the same bones, so `gemDrillPieces` draws both (its `TSpec`: which model, how many times its file).
+
+```sh
+cd Assets/models/Missions/MegaDrill
+python3 mega.py preview        # MegaDrill.bbmodel, tex/, rig.json, preview/*.png
+python3 unseen.py faces        # nothing unseen; 4 triangles seen as a strip (the flywheels' seats)
+python3 export_mega.py && TO_FBX_EXPORT=$PWD/export_mega blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_mega.py --go    # ids in mega_ids.json; then tools/uimatt/strip.py and build_mega.luau as section 84 does
+cd -; python3 Assets/models/Missions/MegaDrill/put_mega.py   # ReplicatedStorage.Models.Missions.MegaDrill (the Game place open)
+```
+
+- **3.5 times its file, so painted at 28 pixels a stud in it** (8 as drawn, section 90): 50 studs tall, 35 across its feet. The size
+  came from the map: how many spots of each width the Baseplate has for it (351 at this one, 27 at 5.5 times).
+- **Scaling up alone reads as a toy seen close.** What says how big it is is what a person uses: a rail waist high round the deck
+  (3.5 studs), rungs up the columns a stud and a quarter apart, rows of bolts still one pixel. Counts written in pixels for lines
+  (`flute < 2`, the flywheel's holes) had to be given a size in the world, or they were hairlines.
+- **Told from the event's at a glance**: a red orange body and amber fuel for its yellow and cyan. The `yellow` ramp is the body's (the
+  kit's name); stripes and rails are a ramp of their own, `hazard`.
+- **Fuel is painted deeper than it shows**: lit, it is the map and about half as much again, so a ramp at the accent's own
+  amber came out lemon.
+- 1,670 triangles in 19 parts with the post (82), a 256 x 752 map: eight cells a tank (`Vein1` to `Vein8`), `Lamp` the beacon and four
+  floodlights, so its whole head says how it is. The ring's post (`Pylon`, `PylonLamp`) stands beside it in the file, its foot at its
+  `Joint`; the game stands twelve.
+- `check.py`: 17 lines, the Gem Drill's own kinds (legs on their pins, columns through the crown, stripes that run one way).
+
+## 113. The Bog Roots again: a root is a hand the sap is pumped into, painted in pixels (2026-12-16: round 1 and its lean pass, uploaded and in the Game and Lobby places; not playtested)
+
+Section 70's two roots (Big Bite's) in the Spitter Pod's pixel look (section 111). `BogRoot/pixel/`: `bog_root.py` (the shape),
+`root_pixel.py` (the paint and the files), `unseen.py`, `game_views.py` (ror, before and after). `../root.py` is imported, untouched.
+
+```sh
+cd Assets/models/Abilities/BogRoot
+python3 pixel/root_pixel.py preview [sheet ...]   # BogRootPixelCrook, BogRootPixelClaw, BogRootsPixel.bbmodel, one 128 x 128 map and its glow
+python3 pixel/unseen.py; python3 pixel/game_views.py
+```
+
+- **The shape**: an arm of bark ending in a knuckle with three talons, a vein of sap up it with blisters standing in it, a crest of
+  thorns, leaves, and on the Crook a vine with a plum bud. Crook 181 triangles (the flat one 159), Claw 104 (77). Same foot, origin, hook
+  and hold, and each still hides under the floor at `biteFx`'s `ROOT_UNDER` / `CLAW_UNDER`, so the game's code needs no change.
+- **Every side of a bent, tapering bar can be one flat quad**: each ring is the last one seen from a point on the stretch's own line
+  (`Arm`). Rings turned on each other make every side two triangles and the paint two grids; the twist is in the painted grain.
+- **`skeleton.hull` rounds to 1e-6 and asks its flats to 1e-6**: a true quad can come out as two faces over each other. Its eps is
+  2e-5 here (as in the relics' kit).
+- **Paint a bar by how far along and how far round it a pixel is**, so grain, vein and moss run on over its edges. A vein dark on both
+  sides was a ladder: one dark lip, the other only shade. Moss kept 2.6 pixels off the sap, or the two greens are one.
+- **Browns are painted greyer than they should look**: the first bark was right offline and loud orange under the game's grading.
+- **"This is the most optimized it can be?": 196 / 113 to 181 / 104**, though nothing was unseen. A talon has three sides, its ridge
+  up, for four; the vine one bend for two. Ask of every bar, before the first showing, whether its fourth side does anything.
+  The round before is in `versions/round1/`.
+- **The game step**: `SpitterPod/anim/build_props.py -- <fbx folder> roots` (it keeps the seed's entry), then `upload.py`,
+  `build_model.luau` (`Pixelated`, a white glow of 1) and `put_model.py`, whose save can hang: save the place through the MCP. The
+  films' rig wears them (`effects/bog/make_bog_rig.py`). Big Bite's picture has no roots in it since its round 6: not drawn again.
+- Open: the AFK place was not open: `put_model.py afk`. The Crook's bark passes 0.37 studs into the body for a moment as it screws
+  up (the flat one 0.20). The worn Spitter Shoulders still wear the flat look.
+
+## 114. The Corpse Lance's spikes again: each bone broken its own way, the soul burning out of the break (2026-12-16, round 2: uploaded and in the Game, Lobby and AFK places' file)
+
+The user: "Remake the Corpse Lance Spikes with the new texture style of the models". `BoneSpike/pixel/`: `spikes.py` (the
+shapes, on the skeleton's kit; `../spike.py`, the flat set, is untouched), `spike_pixel.py` (paint and files),
+`spike_views.py`, `game_views.py` (ror, before and after), `lean.py`.
+
+```sh
+cd Assets/models/Abilities/BoneSpike
+python3 pixel/spike_pixel.py preview [name ...]  # BoneSpikesPixel.bbmodel, tex/ (256 x 144), pixel/rig.json, preview/pixel/
+python3 pixel/lean.py; python3 pixel/game_views.py; python3 ../../../../tools/models/check.py BoneSpikesPixel.bbmodel -v
+```
+
+- **Five outlines, one idea**: Lance (a harpoon with a soul shard in its blade), Tusk (a tooth torn out with its socket, soul
+  thorns down its curve), Femur (the hip's ball, the far end snapped in splinters round the marrow), Spine (vertebrae on a
+  cord of soul that shows between them), Fork (horns bowed round a crystal). The break looks to +z: up in flight, toward the
+  caster while it hangs. Names, axes and bones are the game's; the fourth chip is soul now.
+- **115, 127, 155, 147 and 138 triangles with the four chips**: 682 in all, the flat set 824. "This is the most optimized it can
+  be?" (asked after round 1, at 824 with no face unseen): it was not. What the unseen-face survey cannot find is a triangle that
+  is seen and earns nothing, so **list each block's triangles beside the pixels of it that show** (8 for 9 pixels of a small
+  crystal's seat). Went: every crystal's ring in its seat (it grows from a point sunk 0.8 of its swell under it: sunk less, it
+  balances on its tip), chips of 8 faces made 6 and 4, the Tusk's and the horns' rings under a pixel off the line between their
+  neighbours. About 1% of a picture differs. **Put back: the hip ball's fourth ring** (on three it was a hammer's head). A chip of
+  four faces needs its two long edges square to each other, or it is nothing edge on. Round 1 is in `versions/round1/`.
+- **Painted at 9.2 a unit**: `corpseLanceFx` draws a spike 1.15 times its file, so that is 8 a stud in the game.
+- **Look at the silhouette before the paint**: the first Femur (two round knobs behind, a slit point) read as something else.
+- **A bent or tapering bar stays in flat facets** if each ring is laid where the last ring's facet planes cut its plane
+  (`flat_ring`): no side breaks into two triangles of paint.
+- **The kit's `hull` draws a turned block's faces two and three times** (its 1e-6 against points rounded to 6 decimals): the
+  ball was 65 triangles for 44, lying in each other. `spikes.py` runs it at 1e-4 and `doubled` fails the build on any. The
+  other models on the kit were not checked for it.
+- **Light from a soul piece is measured to points on it that are out of the bone**: by a block's planes it ran on past a
+  point to the spike's end, and from a buried foot it shone through the shell.
+- **Bone facets are tones 1 to 3, the soul its own blue (3)**: under the game's grading darker bone burns orange and a paler
+  crystal goes to ice.
+- **In the game (the user: "just upload them")**: Model 82938610517976, maps 101750204093140 (colour) and 91639769149200 (glow),
+  `Pixelated`, glow 1.4 in 140, 164, 255 as the hand's. `spike_pixel.py` writes `pixel/local/game.json` and `Lich/export.py` and
+  `rigs.py` read it (never the painter itself: its kit changes the skeleton's as it loads); the piles keep `Bone`. The rest of
+  `lich_models.rbxm` is as it was, part for part. `corpseLanceFx` needed no change; it was filmed with the new models
+  (`Assets/effects/lich/preview_abilities.sh lance_slow`). The ability's picture is made from them too (`pictures.py`'s
+  `corpse_lance`, atlas page 7). Seen in Studio's Game and Lobby places after Rojo's sync: 25 parts, none blank, both maps load.
+  Not playtested.
+
+## 115. The Doom skull again: the gem skull in pixels, its mouth alight (section 47's remade): round 2 and its lean pass, uploaded and in the Game and Lobby places (2026-12-16)
+
+The user: "Remake the Doom Skull with the new texture style of the models". `DoomSkull/pixel/doom_pixel.py [preview]`
+(shape, paint, files; imports `../doom.py`, the flat one), `pixel/game_views.py` (ror, before and after;
+`JAW=24` open). `DoomSkullPixel.bbmodel`, 417 triangles for 703, the same six bones, a 128 x 128 map. Rounds 1 and 2 are in `versions/`.
+
+- **Round 1 was sent back ("The shape of the skull is pretty strange")**: its proportions were made up. A jaw as wide
+  as the cheeks with a narrow chin stuck on its front, cheekbones as bars, no height of face between nose and teeth, a
+  forehead in one straight slope. **Measure the outline off the model's picture first** (the icon's half widths by height:
+  2.19 at the crown, 1.95 at the cheekbone, 1.53 at the teeth, 1.2 at the jaw's corner, then a short point), and lay the two
+  side by side from the front; then look at it from the side, where the picture says nothing: the dome's walls at 30 degrees,
+  not 46, stand the forehead up.
+- **Painted at 6 a unit**: `doomFx` draws it at 0.62 of its body's height, 0.41 of the file over a mummy to 1.5 over a boss.
+- **The face is few big convex blocks** (cheekbone with a ridge, post, arch, lip): the old relief broke it into slivers
+  under two pixels. Thirteen sliver teeth became nine fangs (six over three, the canines longest).
+- **The jaw's arms go up into the braincase** (they ended in the air behind the cheeks); one wall at the back of the mouth,
+  the jaw's, stays over the lip's foot at any opening, so there is no daylight, and the throat's light is painted on it.
+- **Rows follow each facet's own edges** (`own_frame`), and a lit rim is drawn only on an edge that runs along them: level
+  rows gave every rim a saw.
+- **Violet is drawn bluer than it should look** (tone 3 `#7c55fb`): the game's grading turns a lit violet pink.
+- **A posed picture wears the rest pose's paint**: built posed, it was painted again and showed a map no file has.
+- **The lean pass (483 to 417, the look unchanged)**: a convex block is 2V - 4 triangles however flat its facets, so only a
+  CORNER taken out saves anything (a ring of them round the braincase, a third of a pixel off its line: 16). Then
+  `pixel/landed.py` throws rays at each bone's piece ALONE (the pieces fly apart as it bursts) and what under one look in
+  12,000 lands on goes (`BURIED`, 34). Looked at and not taken: the fangs' belly ring (54), which left needles.
+- **In the game**: Model 102898480040998 (`Lich/README.md`); the Jaw's pivot is (0, 5.08, 0.3). Not seen in a match. The
+  passive's card (`passive_scene_doom`) is drawn from it since the same night (`Assets/ui/classes/cards/harness.py`, then
+  `Assets/ui/rendered/live/capture.py Passive:Doom` and `build.py --upload`: Pictures16, Image 121447225157294). The old
+  `passive_doom` picture still shows the flat skull, drawn only if a place lacked the model.
+
+## 116. The Giant Pod again: the giant's fourth mouth is its bulb, painted in pixels (section 72's remade, with Big Bite's head): its lean pass, uploaded and in the Game and Lobby places (2026-12-16)
+
+The user: "Remake the Giant pod models with the new texture style ... Make sure the ultimate looks even stronger than the 4th level
+of the spitter". `GiantPod/pixel/`: `giant_shape.py` (the shape), `giant_pixel.py` (the paint and the files), `unseen.py`,
+`lean.py` (the corners that do nothing), `anim/` (Animations.md 50, round 2), `game_views.py` (ror, before and after). `../giant.py` is imported, untouched.
+
+```sh
+cd Assets/models/Abilities/GiantPod
+python3 pixel/giant_pixel.py preview [sheet ...]   # GiantPodPixel.bbmodel (overgrown, 512 x 560), GiantPodPixelHead.bbmodel (plum, 256 x 672)
+python3 pixel/unseen.py; python3 pixel/lean.py [head]; python3 pixel/game_views.py; python3 pixel/anim/giant_motion.py measure
+```
+
+- **A level is a mouth more (section 111), so the giant has the one the Devourer has not**: its bulb is split in a grin at the floor,
+  wider than a player is tall, a lip on a bone each (`Maw_U`, `Maw_D`, new, on Root). The vines end in the Devourer's toothed flowers,
+  the hood's ribs run to the heart on its back (what its owner sees), antlers of three points, roots that end in three talons.
+- Plant 1,666 triangles on 23 bones (was 1,460 on 21), the head alone 771 on 10. The 21 bones keep names, parents and joints.
+- **The head has a map of its own at 10.4 pixels a stud**: the game draws it 1.3 times, so it comes out at 8 (section 90).
+- **A grin is told by its lines, not its glow**: filled with sap it was a lit grille. Corners up, the upper lip dipping in the middle,
+  a dark throat with the sap low in it, pale fangs of uneven length.
+- **Teeth are painted a tone lighter than thorns**: the game's grading turns the overgrown gold to orange, and they were lost on the sap.
+- **Sap over a big area goes one flat yellow in the game**: three steps (tone 6, 5, 3), the bright one only a third of the width.
+- What the marks are at this size: a rib five pixels and branching, a ring two with its lit edge, nothing a single pixel wide but edges.
+- **The lean pass ("Make sure its optimized before", asked before the upload)**: 1,774 to 1,666 and 789 to 771. `lean.py` lists the
+  corners whose taking out moves a surface under 1.6 pixels: a petal's back ridge ends at its first station, a sepal, a leaf and a root
+  each lost a stretch. **A corner it lists is not always idle**: the beak's waist stood 1.4 pixels off the line and without it the hook
+  and the nostrils were gone, so its 12 triangles went back.
+  **A picture and its mirror image share one place on the map** (`giant_pixel.py`'s `pack`): the left and the right were stored twice. The
+  maps are about a third smaller with the paint as it was. Any kit that mirrors its paint can take it.
+- **In the game**: `SpitterPod/upload.py`, `build_model.luau` (`Pixelated`, a white glow of 1.4, the head's 1), `put_model.py`; `BogCore.Giant`'s
+  points and `CARDS` from `pixel/anim/clips.json` and `cards.py`: copy them again when the shape changes. Both ability pictures are drawn
+  from it (`pictures.py`; Overgrowth's stands out of its hole so the grin shows). The AFK place still holds the flat one (its Studio was closed).

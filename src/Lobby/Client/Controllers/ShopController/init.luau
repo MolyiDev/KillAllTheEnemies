@@ -24,6 +24,7 @@ local GraphicsQualityController =
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -309,7 +310,7 @@ function ShopController.Open(section: ShopCore.TSection?)
 	end
 
 	Parts.FillHero()
-	-- The screen opens its scroll on the section it is built on.
+	-- The screen opens its scroll on the section it has as it opens.
 	vide.batch(function()
 		state.IsOpen(true)
 		state.ToggledAt(UiClock.Now())
@@ -929,6 +930,7 @@ ShopController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = ShopController.IsOpen,
 		Close = ShopController.Close,
+		Bench = { Open = ShopController.Open },
 		First = function(): GuiObject?
 			return padFirst() or GamepadController.FirstIn("Shop", { "Price", "Exit" })()
 		end,
@@ -1017,20 +1019,15 @@ ShopController.OnStart = function()
 					Size = UDim2.fromOffset(Tune.DESIGN.X, Tune.DESIGN.Y),
 					BackgroundTransparency = 1,
 					create("UIScale")({ Scale = state.Scale }),
-					-- Built only while it is up or leaving: shut, its gun pictures are gone too (destroyed after vide has
-					-- unparented them, as the receipt's are).
-					vide.show(function()
-						return state.IsOpen() or state.Now() - state.ToggledAt() < Tune.LEAVE_SECONDS
-					end, function()
-						local pieces = Screen.Build(state, actions)
+					-- Built again only for other offers: one put on or off sale, random items where they are restricted.
+					Kept.Show(isDrawn, function(): { any }
 						vide.cleanup(function()
 							scroll = nil
 							glide = nil
-							for _, piece in pieces do
-								if typeof(piece) == "Instance" then task.defer(piece.Destroy, piece) end
-							end
 						end)
-						return pieces
+						return Screen.Build(state, actions)
+					end, function(): string
+						return Parts.OnShow(state)
 					end),
 				}),
 				-- Over every piece of the screen while Roblox's dialog is up, taking the clicks meant for them.

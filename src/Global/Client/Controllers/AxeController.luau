@@ -22,6 +22,7 @@ local axeFx = require(script.Parent.Parent.Utils.axeFx)
 local axeMotion = require(script.Parent.Parent.Utils.axeMotion)
 local blasts = require(script.Parent.Parent.Utils.blasts)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
@@ -515,11 +516,8 @@ local function animate()
 			held.Grip = grip
 		end
 		if not grip then continue end
-		grip.C0 = (torsoFrame * rightArm):Inverse()
-			* torsoFrame
-			* bodyFit.Sized(axeFrame, scale)
-			* CFrame.new(-held.Palm * scale)
-			* grip.C1
+		-- In the torso's space, as the arm is.
+		jointWrites.Grip(grip, rightArm, bodyFit.Sized(axeFrame, scale) * CFrame.new(-held.Palm * scale))
 	end
 end
 

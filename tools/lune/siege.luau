@@ -6,7 +6,8 @@
 -- a sweep). The crowd falls to one shot of Siege's gun, the rush to RUSH_SHOTS (held under the crosshair); the turret turns all the way round, so only a body under its
 -- muzzles (within AIM_NEAR of its pivot) is out of its reach, as in the game. The other sides are left out: their
 -- swarm bites nothing. Reads Siege's own Tune from its file, so it is never out of step; a HELD_*, HEALTH, CROWD_BITE,
--- RUSH_BITE, GUN_PIERCE or GUN_SPLASH in the environment overrides it, to try a value.
+-- RUSH_BITE, SIEGE_SECONDS, GUN_PIERCE or GUN_SPLASH in the environment overrides it, to try a value (RUNS=60 for a
+-- quick look). Souls are the gunner's kills, which set the prize step (SiegeCore.STEPS).
 --   lune run tools/lune/siege.luau "$PWD" [crowd, waves' worth: 1]
 local fs = require("@lune/fs")
 local luau = require("@lune/luau")
@@ -20,7 +21,7 @@ local SiegeCore = H.require("ReplicatedStorage/Shared/Core/SiegeCore")
 local SIEGE_FILE = "src/Game/Server/Services/EventsService/Kinds/Siege.luau"
 local CROWD = tonumber(process.args[2]) or 1
 local WAVES = { 6, 12, 20, 30 }
-local RUNS = 300
+local RUNS = tonumber(process.env.RUNS) or 300
 local DT = 0.02
 -- Seconds to bring the crosshair onto a new body, by how good the gunner is; nil: nobody on the turret.
 local GUNNERS = {
@@ -82,7 +83,8 @@ for field, name in { Pierce = "GUN_PIERCE", SplashRadius = "GUN_SPLASH" } do
 	local value = tonumber(process.env[name])
 	if value then GUN[field] = value end
 end
-local Shared = SiegeCore.Tune
+local Shared = table.clone(SiegeCore.Tune)
+Shared.SIEGE_SECONDS = tonumber(process.env.SIEGE_SECONDS) or Shared.SIEGE_SECONDS
 -- Where a body stops to bite (the crystal's outline, a body's half and its reach), and where the crowd waits round
 -- the dome.
 local BITE_AT = Tune.OUTLINE + BODY_HALF + 0.5
@@ -154,7 +156,7 @@ end
 
 -- A shot of the turret's gun (its pivot GUN_RADIUS out along the slice's middle) killing `target`, the nearest bodies
 -- along its line beyond it up to its Pierce, and whatever stands within its splash of each.
-local function shot(bodies: { TBody }, target: TBody)
+local function shot(bodies: { TBody }, target: TBody): number
 	local gun = GUN
 	local fromX, fromZ = 0, Shared.GUN_RADIUS
 	local wayX, wayZ = target.X - fromX, target.Z - fromZ
@@ -178,20 +180,27 @@ local function shot(bodies: { TBody }, target: TBody)
 	end
 
 	local splash = gun.SplashRadius or 0
+	local kills = 0
 	for _, hit in struck do
 		hit.Hits -= 1
 		if hit.Hits > 0 then continue end
 		hit.IsAlive = false
+		kills += 1
 		if splash <= 0 then continue end
 		for _, body in bodies do
-			if body.IsAlive and (body.X - hit.X) ^ 2 + (body.Z - hit.Z) ^ 2 <= splash ^ 2 then body.IsAlive = false end
+			if body.IsAlive and (body.X - hit.X) ^ 2 + (body.Z - hit.Z) ^ 2 <= splash ^ 2 then
+				body.IsAlive = false
+				kills += 1
+			end
 		end
 	end
+
+	return kills
 end
 
--- One siege on `wave` for a gunner taking `acquire` per body: the crystal's health left (0 to 1), when it broke, and
--- the most of its rush standing at once.
-local function siege(wave: number, acquire: number?, random): (number, number?, number)
+-- One siege on `wave` for a gunner taking `acquire` per body: the crystal's health left (0 to 1), when it broke, the
+-- most of its rush standing at once and the gunner's souls.
+local function siege(wave: number, acquire: number?, random): (number, number?, number, number)
 	local pool = {}
 	local weight = RoundCore.GetPool(wave, "", DataCore.Enemies.All, pool)
 	local _, _, speedScale = RoundCore.GetScales(wave)
@@ -218,6 +227,7 @@ local function siege(wave: number, acquire: number?, random): (number, number?, 
 	local busyUntil = 0
 	local target: TBody? = nil
 	local lastX, lastZ = math.huge, math.huge
+	local souls = 0
 	local now = 0
 	while now < seconds do
 		local progress = now / seconds
@@ -283,13 +293,15 @@ local function siege(wave: number, acquire: number?, random): (number, number?, 
 				if body.IsBlast then body.IsAlive = false end
 			end
 		end
-		if health <= 0 then return 0, now, mostStanding end
+		if health <= 0 then return 0, now, mostStanding, souls end
 
 		-- The gunner: the nearest body still in reach, the crosshair brought onto it, one shot.
 		if acquire then
 			-- A body that takes more than one shot is held under the crosshair until it falls, a shot a FireInterval.
 			if target and now >= busyUntil then
-				if target.IsAlive and isReached(target) then shot(bodies, target) end
+				if target.IsAlive and isReached(target) then
+					souls += shot(bodies, target)
+				end
 				lastX, lastZ = target.X, target.Z
 				if target.IsAlive and isReached(target) then
 					busyUntil = now + GUN.FireInterval
@@ -314,7 +326,7 @@ local function siege(wave: number, acquire: number?, random): (number, number?, 
 		now += DT
 	end
 
-	return health / Tune.HEALTH, nil, mostStanding
+	return health / Tune.HEALTH, nil, mostStanding, souls
 end
 
 print(
@@ -333,26 +345,37 @@ print(
 		Tune.RUSH_BITE
 	)
 )
-print("(health left: median, worst tenth; broken: share of sieges, median second; rush standing at most, median)")
+print(
+	"(health left: median, worst tenth; rush standing at most, median; souls, median; broken: share of sieges, median "
+		.. "second)"
+)
 for _, wave in WAVES do
 	local row = { string.format("wave %2d", wave) }
 	for _, gunner in GUNNERS do
 		local random = newRandom(wave)
-		local lefts, breaks, crowds = {}, {}, {}
+		local lefts, breaks, crowds, souls = {}, {}, {}, {}
 		for _ = 1, RUNS do
-			local left, brokeAt, standing = siege(wave, gunner.Acquire, random)
+			local left, brokeAt, standing, killed = siege(wave, gunner.Acquire, random)
 			table.insert(lefts, left)
 			table.insert(crowds, standing)
+			table.insert(souls, killed)
 			if brokeAt then table.insert(breaks, brokeAt) end
 		end
 		table.sort(lefts)
 		table.sort(breaks)
 		table.sort(crowds)
+		table.sort(souls)
 		local median = lefts[RUNS // 2]
 		local worst = lefts[math.max(RUNS // 10, 1)]
 		local broken = #breaks / RUNS
-		local cell =
-			string.format("%s %3.0f%% (%3.0f%%) x%d", gunner.Name, median * 100, worst * 100, crowds[RUNS // 2])
+		local cell = string.format(
+			"%s %3.0f%% (%3.0f%%) x%d s%d",
+			gunner.Name,
+			median * 100,
+			worst * 100,
+			crowds[RUNS // 2],
+			souls[RUNS // 2]
+		)
 		if broken > 0 then
 			cell ..= string.format(" broken %3.0f%% at %2.0fs", broken * 100, breaks[#breaks // 2 + 1])
 		end

@@ -316,9 +316,13 @@ type TBroom = {
 	Owner: any,
 	Model: Model,
 	Body: BasePart,
-	-- Its seat on a root, in the root's space, and its weld there while Seated.
+	-- Its seat on a root, in the root's space, its joint there while Seated and the seat last written to it. Both of
+	-- its joints are Motor6Ds moved by their Transform, their C0 and C1 at rest: the seat and the charm move every
+	-- frame, and a C0 write solves the whole body again (performance/18). They live outside the body (witchFx.Folder, a
+	-- stage's worn folder), where no Animator writes a Transform.
 	SeatC0: CFrame,
-	Weld: Weld?,
+	Weld: Motor6D?,
+	SeatWritten: CFrame?,
 	-- Half its length along its X and half its thickness, and its brush's end (in its own space).
 	Half: number,
 	Thick: number,
@@ -330,13 +334,11 @@ type TBroom = {
 	Mode: TMode,
 	-- Told OnSeat for its character.
 	IsSeated: boolean,
-	-- The charm, its weld, its rest in the body's space, its pivot in its own (and that undone), its swing along the stick
-	-- and across it and how fast each goes, and the broom's last place, way and push (smoothed, the world's).
+	-- The charm, its joint (about its pivot), its rest in the body's space, its swing along the stick and across it and
+	-- how fast each goes, and the broom's last place, way and push (smoothed, the world's).
 	Charm: BasePart?,
-	CharmWeld: Weld?,
+	CharmWeld: Motor6D?,
 	CharmRest: CFrame,
-	CharmPivot: CFrame,
-	CharmUnpivot: CFrame,
 	Swing: number,
 	SwingVelocity: number,
 	Sway: number,
@@ -482,18 +484,30 @@ local function seatC0(entry: TBroom): CFrame
 	return entry.Frame * CFrame.Angles(0, entry.LegTurn, 0) * entry.SeatC0
 end
 
+-- Moves a seated broom to this frame's seat.
+local function placeSeat(entry: TBroom)
+	local weld = entry.Weld
+	if not weld then return end
+	local seat = seatC0(entry)
+	if seat == entry.SeatWritten then return end
+	entry.SeatWritten = seat
+	weld.Transform = seat
+end
+
 local function weldTo(entry: TBroom, root: BasePart)
 	local body = entry.Body
 	local weld = entry.Weld
 	if not weld then
-		local made = Instance.new("Weld")
+		local made = Instance.new("Motor6D")
 		made.Part1 = body
 		weld = made
 		entry.Weld = made
 	end
-	local held = weld :: Weld
+	local held = weld :: Motor6D
 	held.Part0 = root
-	held.C0 = seatC0(entry)
+	local seat = seatC0(entry)
+	held.Transform = seat
+	entry.SeatWritten = seat
 	body.Anchored = false
 	held.Parent = body
 end
@@ -547,6 +561,7 @@ local function newBroom(owner: any, at: CFrame, stage: Instance?): TBroom?
 			-seatAt
 		),
 		Weld = nil,
+		SeatWritten = nil,
 		Half = body.Size.X / 2,
 		Thick = body.Size.Y / 2,
 		Brush = (witchFx.Point(body, "Trail") or CFrame.new(body.Size.X / 2, 0, 0)).Position,
@@ -558,8 +573,6 @@ local function newBroom(owner: any, at: CFrame, stage: Instance?): TBroom?
 		Charm = nil,
 		CharmWeld = nil,
 		CharmRest = CFrame.identity,
-		CharmPivot = CFrame.identity,
-		CharmUnpivot = CFrame.identity,
 		Swing = 0,
 		SwingVelocity = 0,
 		Sway = 0,
@@ -650,12 +663,12 @@ local function newBroom(owner: any, at: CFrame, stage: Instance?): TBroom?
 		local pivot = witchFx.Point(charm, "Pivot") or CFrame.identity
 		made.Charm = charm
 		made.CharmRest = body.CFrame:ToObjectSpace(charm.CFrame)
-		made.CharmPivot = pivot
-		made.CharmUnpivot = pivot:Inverse()
-		local charmWeld = Instance.new("Weld")
+		-- About its pivot: the swing is its Transform alone.
+		local charmWeld = Instance.new("Motor6D")
 		charmWeld.Part0 = body
 		charmWeld.Part1 = charm
-		charmWeld.C0 = made.CharmRest
+		charmWeld.C0 = made.CharmRest * pivot
+		charmWeld.C1 = pivot
 		charmWeld.Parent = charm
 		made.CharmWeld = charmWeld
 	end
@@ -868,11 +881,7 @@ function rideFx.SeatPose(character: Model, legTurn: number, isHolding: boolean?)
 		entry.LegTurn = legTurn
 		entry.IsHolding = isHolding == true
 		stepHover(entry)
-		local weld = entry.Weld
-		if weld then
-			local c0 = seatC0(entry)
-			if weld.C0 ~= c0 then weld.C0 = c0 end
-		end
+		placeSeat(entry)
 		return entry.Pose
 	end
 	return nil
@@ -1000,6 +1009,14 @@ function rideFx.Stage(character: Model, folder: Instance)
 		if brooms[character] == entry then brooms[character] = nil end
 		setSeated(entry, false)
 	end)
+end
+
+-- Whether `character` sits on a broom, or one is on its way to them.
+function rideFx.IsRidden(character: Model): boolean
+	for _, entry in brooms do
+		if entry.Character == character and (entry.Mode == "Seated" or entry.Mode == "Coming") then return true end
+	end
+	return false
 end
 
 -- How high the broom seated under `character` (a stage's copy, rideFx.Stage) lifts it at rest at the lowest of its bob
@@ -1345,8 +1362,7 @@ local function stepCharm(entry: TBroom, dt: number, fed: number)
 	local most = Tune.CHARM_MOST
 	entry.Swing = math.clamp(entry.Swing, -most, most)
 	entry.Sway = math.clamp(entry.Sway, -most, most)
-	local c0 = entry.CharmRest * entry.CharmPivot * CFrame.Angles(entry.Sway, 0, entry.Swing) * entry.CharmUnpivot
-	if weld.C0 ~= c0 then weld.C0 = c0 end
+	weld.Transform = CFrame.Angles(entry.Sway, 0, entry.Swing)
 end
 
 local function stepNight(dt: number, wanted: number)
@@ -1377,11 +1393,7 @@ local function stepSeated(entry: TBroom, fed: number, now: number, eye: Vector3)
 		return 0
 	end
 	stepHover(entry)
-	local weld = entry.Weld
-	if weld then
-		local c0 = seatC0(entry)
-		if weld.C0 ~= c0 then weld.C0 = c0 end
-	end
+	placeSeat(entry)
 	local shed = entry.Shed
 	if shed then
 		local moving = math.min(entry.Velocity.Magnitude / Tune.SPEED_REFERENCE, Tune.SHED_MOST)

@@ -26,10 +26,11 @@ SiegeCore.Tune = table.freeze({
 	-- monster walks in and nothing is hurt either way, so the squad has time to man the turrets before the crowd the
 	-- shockwave drew is on them (the user's, 2026-12-11). Its siege then runs SIEGE_SECONDS. Round 3 (the user's: at 23
 	-- "the gun is going out of it") made it 46, 23 studs past the muzzles (GUN_RADIUS + MUZZLE); it moved out with the
-	-- turrets.
+	-- turrets. The waves wait out all of it, about 39 s from its warning to its end (56 before the user's 2026-12-17
+	-- "takes too much to finish": the dome 8 s, the siege 45).
 	DOME_RADIUS = 56,
-	DOME_SECONDS = 8,
-	SIEGE_SECONDS = 45,
+	DOME_SECONDS = 6,
+	SIEGE_SECONDS = 30,
 	-- A slice: 360 / n + SHARED_DEG for n turrets, SHARED_DEG / 2 shared past each border.
 	SHARED_DEG = 45,
 	-- A shot is aimed at least this far from its turret's pivot (flat), any way round: past its muzzles (MUZZLE), where

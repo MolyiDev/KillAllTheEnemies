@@ -7,13 +7,14 @@ import "../Types/Vec.blink"
 -- (Lobby/Server/Services/RangeAbilitiesService), which plays them on its dummies with the same events.
 
 -- To the owner: the class they play this run, its slots' levels (the ultimate last), the casts each slot has paid for
--- this run (its price) and their ultimate's meter, on every spawn, every paid cast and every time the meter moves.
--- (classId, levels, casts, kills banked)
+-- this run (its price), their ultimate's meter and whether the console set their casts free of cost and cooldown
+-- (`cooldowns off`), on every spawn, every paid cast and every time the meter moves.
+-- (classId, levels, casts, kills banked, isCooldownFree)
 event State {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (DataId.Type, u8[], u16[], u16)
+	data: (DataId.Type, u8[], u16[], u16, boolean)
 }
 
 -- To the caster, in the shooting range: an ability's slot can be cast again in so many seconds, sent once its last

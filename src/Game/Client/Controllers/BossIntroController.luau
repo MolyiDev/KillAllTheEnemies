@@ -322,8 +322,8 @@ local BossIntroController = {}
 BossIntroController.IsPlaying = source(false)
 
 local playing: TPlaying? = nil
--- The boss round and map the next boss was last looked up for (warmNextBoss).
-local warmedRound = 0
+-- Which boss of the run and the map the next boss was last looked up for (warmNextBoss).
+local warmedNumber = 0
 local warmedMap = ""
 -- What the overlay draws: the bars in (0 to 1), the black (0 to 1), the white flash, the title's time since it came
 -- in (negative before), the boss's name and subtitle.
@@ -1222,14 +1222,14 @@ CutsceneController.OnSkipped:Connect(function()
 end)
 
 -- The next boss's sounds are fetched a wave or more before it comes, so its intro's first cues land on their beats.
--- The boss round is the one HudController's NEXT BOSS strip names.
+-- The boss is the one HudController's NEXT BOSS strip names.
 local function warmNextBoss()
-	local round = if MatchController.BossWayRound > 0 then MatchController.BossWayRound else RoundCore.BOSS_EVERY
+	local bossNumber = math.max(MatchController.BossWayNumber, 1)
 	local mapName = MatchController.MapName
-	if round == warmedRound and mapName == warmedMap then return end
-	warmedRound = round
+	if bossNumber == warmedNumber and mapName == warmedMap then return end
+	warmedNumber = bossNumber
 	warmedMap = mapName
-	local boss = RoundCore.GetBoss(round, mapName, ENEMIES, EnemiesCore.HasModel)
+	local boss = RoundCore.GetBoss(bossNumber, mapName, ENEMIES, EnemiesCore.HasModel)
 	if boss then warmAssets.Boss(boss.Id) end
 end
 

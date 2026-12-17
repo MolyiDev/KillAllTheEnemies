@@ -10,6 +10,7 @@ local HapticService = game:GetService("HapticService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local StarterPlayer = game:GetService("StarterPlayer")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -18,9 +19,11 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local KeyImages = require(ReplicatedStorage.GlobalShared.Utils.KeyImages)
 local padInUse = require(ReplicatedStorage.GlobalShared.Utils.padInUse)
-local Pad = require(script.Parent.Parent.UI.Pad)
-local PadMarker = require(script.Parent.Parent.UI.PadMarker)
-local Scrollbar = require(script.Parent.Parent.UI.Scrollbar)
+-- By the path every UI module requires them by: each path is a copy of its own at run time, and through PlayerScripts
+-- PadMarker brought a second Components, Hand, PixelSnap and Baked with it.
+local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local PadMarker = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PadMarker)
+local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
@@ -94,6 +97,15 @@ export type TScreenKey = {
 	When: (() -> boolean)?,
 }
 
+export type TScreenBench = {
+	Open: () -> (),
+	-- What its cases are called; its Gui when nil.
+	Name: string?,
+	Pages: number?,
+	-- `Page`: the tab it is on (from 1, the one it opens on).
+	Presses: { { Name: string, Page: number?, Press: () -> () } }?,
+}
+
 -- A screen as GamepadController.Screen keeps it while it is up.
 export type TScreen = {
 	IsOpen: () -> boolean,
@@ -125,6 +137,9 @@ export type TScreen = {
 	-- True for a screen whose view turns what it shows with the right stick (the guns', the avatar's turntables): the
 	-- stick scrolls no list under it.
 	OwnsStick: boolean?,
+	-- How the benchmark (GlobalClient/Bench) opens it, turns it (its Next, Pages times when Tabs does not say how many)
+	-- and what else it presses on it, each a case of its own. A screen without one is named in the bench's log.
+	Bench: TScreenBench?,
 }
 
 local GamepadController = {}
@@ -132,6 +147,8 @@ local GamepadController = {}
 -- Fires as the first menu opens and the last one shuts (PushMenu): a place that stops the body walking under a menu
 -- asks IsMenuOpen again.
 GamepadController.MenuChanged = Signal.new()
+-- Every screen this place has, as given to Screen: what the benchmark walks.
+GamepadController.Screens = {} :: { TScreen }
 
 local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 
@@ -702,14 +719,28 @@ local function wearKeys(spec: TScreen): () -> ()
 		wear(gui, { tabs.First }, "Before", Enum.KeyCode.ButtonL1)
 		wear(gui, { tabs.Last }, "After", Enum.KeyCode.ButtonR1)
 	end
+	-- One handler a key, run by the newest of its entries whose When holds: a second push would shadow the first, so a
+	-- key doing a different job on each page of a screen is an entry a page, each wearing its own picture.
+	local byKey: { [Enum.KeyCode]: { TScreenKey } } = {}
 	for _, entry in spec.Keys or {} do
 		if entry.Button and gui then wear(gui, entry.Button, entry.Place or "Corner", entry.Key, entry.When) end
-		local when = entry.When
+		local entries = byKey[entry.Key]
+		if entries then
+			table.insert(entries, entry)
+			continue
+		end
+		local shared = { entry }
+		byKey[entry.Key] = shared
 		table.insert(
 			releases,
 			GamepadController.PushButton(entry.Key, function()
-				if when and not when() then return end
-				entry.Press()
+				for index = #shared, 1, -1 do
+					local candidate = shared[index]
+					local when = candidate.When
+					if when and not when() then continue end
+					candidate.Press()
+					return
+				end
 			end)
 		)
 	end
@@ -796,6 +827,7 @@ end
 -- the pad takes it, fenced in its Root), B shuts it, LB / RB turn its tabs and the run's buttons are quiet. Shut, the
 -- selection goes back to where it was before it opened.
 function GamepadController.Screen(spec: TScreen)
+	table.insert(GamepadController.Screens, spec)
 	-- Set once the screen's layers are pushed: a page change in the batch that opens it is the opening, not a turn.
 	local isUp = false
 	vide.root(function()

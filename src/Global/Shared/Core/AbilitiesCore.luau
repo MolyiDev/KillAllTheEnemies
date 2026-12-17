@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -16,6 +17,14 @@ local AbilitiesCore = {}
 -- The class every player has until they pick another.
 AbilitiesCore.DEFAULT_CLASS = EClassesIds.Human
 AbilitiesCore.MAX_LEVEL = 6
+-- What an ability is worth, for its levels' cost (UpgradeCost): a share of its class's price, at least LEVEL_LEAST.
+local LEVEL_SHARE = 0.1
+local LEVEL_LEAST = 500
+-- The shards of an ability's last two levels (UpgradeShards): a class's abilities ask between them for what a weapon of
+-- its price would, at a weapon Gems do not buy's share of the time, and never for less than if that whole price were
+-- this many (5 then 10 at its two levels: the Witch's would be 2 and 4).
+local SHARD_TIME_SHARE = 0.5
+local SHARD_LEAST = 50
 
 -- Every class in the order a list shows them: by rarity, then by Id.
 AbilitiesCore.ClassesByRarity = table.clone(DataCore.Classes.All) :: { TData.TClass }
@@ -24,6 +33,15 @@ table.sort(AbilitiesCore.ClassesByRarity, function(a: TData.TClass, b: TData.TCl
 	return a.Id < b.Id
 end)
 table.freeze(AbilitiesCore.ClassesByRarity)
+
+-- What a level of any ability of a class asks for in shards, class -> the level it reaches -> its costs.
+local shardCosts: { [TData.TClass]: { [number]: { ShardsCore.TCost } } } = {}
+for _, class in DataCore.Classes.Every do
+	local kinds = ShardsCore.CLASS_KINDS[class.Name]
+	if not kinds then continue end
+	local worth = (class.Price or 0) / (#class.Abilities + 1)
+	shardCosts[class] = LoadoutCore.LevelShards(worth, kinds, SHARD_TIME_SHARE, SHARD_LEAST)
+end
 
 -- Each ability's copy at each level above the first, made on first ask.
 local leveled: { [TData.TAbility]: { [number]: TData.TAbility } } = {}
@@ -73,11 +91,18 @@ function AbilitiesCore.SlotLevels(levels: { [string]: number }?, class: TData.TC
 	return slotLevels
 end
 
--- Gems from `level` to the next one, nil at the top. A class has no price yet (Human is free), so its abilities are
--- priced as a starter gun.
-function AbilitiesCore.UpgradeCost(level: number): number?
+-- Gems from `level` to the next one of any of `class`'s abilities, nil at the top: on the guns' curve, each ability
+-- worth LEVEL_SHARE of its class (all three to the top cost about half the class again), and at least LEVEL_LEAST, the
+-- free class's.
+function AbilitiesCore.UpgradeCost(class: TData.TClass, level: number): number?
 	if level >= AbilitiesCore.MAX_LEVEL then return nil end
-	return LoadoutCore.LevelCost(0, level)
+	return LoadoutCore.LevelCost(math.max((class.Price or 0) * LEVEL_SHARE, LEVEL_LEAST), level)
+end
+
+-- The shards from `level` to the next one of any of `class`'s abilities, over its Gems: nil for a level that asks for
+-- none, as every level of the free class's does.
+function AbilitiesCore.UpgradeShards(class: TData.TClass, level: number): { ShardsCore.TCost }?
+	return if shardCosts[class] then shardCosts[class][level + 1] else nil
 end
 
 -- Run Gold `ability`'s next cast costs after `casts` paid ones this run, before Discount: each cast adds its step, and

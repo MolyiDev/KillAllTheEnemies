@@ -19,18 +19,14 @@ local data: TData.TAbility = {
 	Speed = 22,
 	TickSeconds = 0.2,
 	BossShare = 0.002,
+	-- Its levels add little to the beam and more to bosses (Balance.md section 15): a beam much longer or wider than
+	-- this fills its own next charge, and the free class ran ahead of every other.
 	Levels = {
-		{ { Stat = "Duration", Label = "LASTS", Value = 9.5 } },
-		{ { Stat = "Radius", Label = "BEAM SIZE", Value = 10 } },
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 95 } },
-		{
-			{ Stat = "Duration", Label = "LASTS", Value = 11 },
-			{ Stat = "BossShare", Label = "BOSS DAMAGE", Value = 0.003 },
-		},
-		{
-			{ Stat = "Radius", Label = "BEAM SIZE", Value = 12 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 96 },
-		},
+		{ { Stat = "Duration", Label = "LASTS", Value = 8.5 } },
+		{ { Stat = "BossShare", Label = "BOSS DAMAGE", Value = 0.003 } },
+		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 105 } },
+		{ { Stat = "Radius", Label = "BEAM SIZE", Value = 8.5 } },
+		{ { Stat = "BossShare", Label = "BOSS DAMAGE", Value = 0.004 } },
 	},
 }
 

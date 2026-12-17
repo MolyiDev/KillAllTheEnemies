@@ -2,15 +2,18 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/Queue.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (Baseplate on Hard, friends only, 2 of 4 on, one of them a friend, 12 s left), Enter (coming up 0.2 s
--- in, after a CREATE), Tick (the countdown running from 6 s), Join (a third player, a friend, and then a fourth
+-- Moment: Rest (Break the Crystals on Hard, friends only, 2 of 4 on, one of them a friend, 12 s left, this player its
+-- host), Guest (the same, somebody else the host), Enter (coming up 0.2 s in), Created (the host's CREATE on the mission
+-- map: it waits for the view to be back on the pods), Add (+15s pressed), Start (START NOW pressed), Tick (the countdown running from 6 s), Join (a third player, a friend, and then a fourth
 -- stepping on, the clock dropping to 3 s), Teleport (the last seconds and the party going), Leave (EXIT), for
 -- `rur-native sequence`. Seconds are counted on the story's own clock, as the lobby counts the server's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Parts)
 local Queue = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Queue)
@@ -45,7 +48,14 @@ local SWAPS = {
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
+	["rbxassetid://131076345923453"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/effects/pistol/soft.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `{ROOT}baked/BakedPage{page}.png`
+end
+for _, mission in MissionsCore.LIST do
+	SWAPS[mission.Picture] = `{ROOT}missionmap/game/Mission_{mission.Name}.png`
+end
 local MOMENT_AT = 0.2
 
 local function swapImages(root: Instance)
@@ -70,7 +80,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Enter", "Created", "Tick", "Join", "Teleport", "Leave" },
+		Moment = { "Rest", "Guest", "Enter", "Created", "Add", "Start", "Tick", "Join", "Teleport", "Leave" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -87,7 +97,10 @@ return {
 			Phase = source(EPhase.Open),
 			Count = source(2),
 			MaxPlayers = source(4),
-			Map = source(1),
+			Mission = source(1),
+			HostId = source(1),
+			Total = source(15),
+			IsTimeAdded = source(false),
 			Difficulty = source(2),
 			IsFriendsOnly = source(true),
 			Seconds = source(math.ceil(endsAt - start)),
@@ -97,14 +110,13 @@ return {
 			PageScale = source(1),
 			Pads = { pad },
 			CurrentPad = source(if isEnter then 0 else 1),
+			IsHost = source(moment ~= "Guest"),
+			Members = source({}),
+			ChoosingAt = source(-math.huge),
 			IsChoosing = source(isCreated),
 			PadFriends = source(if isCreated or isEnter then 0 else 1),
 			CreatedAt = source(if isEnter then at - 0.1 else -math.huge),
 			Now = source(start),
-			-- No records and no unlock under way: the map is shown as a first visit.
-			BestByMap = source({}),
-			UnlockMap = source(0),
-			UnlockAt = source(-math.huge),
 		}
 		-- The lobby writes Now only while a gesture has asked for it (LobbyController's stir), so the story does too.
 		local motionUntil = start + 0.1
@@ -114,6 +126,17 @@ return {
 			end,
 			Stir = function(seconds: number)
 				motionUntil = math.max(motionUntil, os.clock() + seconds)
+			end,
+			OpenInvite = function() end,
+			-- The server's answer to each: it adds once, and cuts to the last seconds.
+			AddTime = function()
+				endsAt += PadsCore.ADD_SECONDS
+				pad.Total(endsAt - os.clock())
+				pad.IsTimeAdded(true)
+			end,
+			StartNow = function()
+				endsAt = os.clock() + PadsCore.FULL_COUNTDOWN_SECONDS
+				pad.Total(PadsCore.FULL_COUNTDOWN_SECONDS)
 			end,
 		}
 
@@ -128,6 +151,7 @@ return {
 				state.CreatedAt(os.clock())
 			end
 			steps[2] = function()
+				state.ChoosingAt(os.clock())
 				state.IsChoosing(false)
 			end
 		elseif moment == "Join" then
@@ -139,6 +163,8 @@ return {
 				pad.Count(4)
 				endsAt = math.min(endsAt, os.clock() + PadsCore.FULL_COUNTDOWN_SECONDS)
 			end
+		elseif moment == "Add" or moment == "Start" then
+			steps[1] = if moment == "Add" then actions.AddTime else actions.StartNow
 		elseif moment == "Leave" then
 			steps[1] = function()
 				actions.Leave()
@@ -161,7 +187,7 @@ return {
 			end
 		end)
 
-		local gui = Queue.Build(state, actions)
+		local gui = Queue.Build(state, actions, 0.85)
 		local root = create("Frame")({
 			Name = "Stage",
 			BackgroundTransparency = 1,

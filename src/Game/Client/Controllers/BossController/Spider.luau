@@ -625,15 +625,7 @@ Spider.LAY_SECONDS = Tune.LAY_SECONDS
 -- A sac laid: silk shot from its body at the sac's spot, the sac kept out of sight until the line reaches it, then
 -- there with a splat, its strings shot out and pinned to the floor round it.
 function Spider.OnSacLaid(api: Types.TApi, boss: Types.TBoss, guardId: number)
-	local hidden: { BasePart } = {}
-	local model = EnemiesController.GetModel(guardId)
-	if model then
-		for _, part in model:GetDescendants() do
-			if not part:IsA("BasePart") or part.Transparency ~= 0 then continue end
-			part.Transparency = 1
-			hidden[#hidden + 1] = part
-		end
-	end
+	EnemiesController.Hide(guardId, true)
 	local body = api.BonePosition(boss, "Thorax")
 	local sac = EnemiesController.GetCFrame(guardId)
 	-- Laid together, so heard once for them all.
@@ -647,9 +639,7 @@ function Spider.OnSacLaid(api: Types.TApi, boss: Types.TBoss, guardId: number)
 
 	-- On the game's clock, not its timeline: its death clears that, and the sac must not stay unseen.
 	api.Later(Tune.LAY_SECONDS, function()
-		for _, part in hidden do
-			part.Transparency = 0
-		end
+		EnemiesController.Hide(guardId, false)
 		local here = EnemiesController.GetCFrame(guardId)
 		if not here then return end
 		local floor, normal = floorUnder(here.Position)

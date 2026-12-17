@@ -16,12 +16,10 @@ local data: TData.TGun = {
 	Price = 2100,
 	Bundle = "Witch",
 	Kinds = { "Poison" },
-	-- Balance.md section 3 (2026-12-09, Mythic): 1.44, level with the Spatula's 1.43, five potions in a shuffled bag
-	-- and the big one every 8th (FlaskCore). The potions' debuffs carry much of it, so the break and the puddle are far
-	-- under the plain flask's (21 and 3: 1.33). What its break does to everything within SplashRadius of where it
-	-- lands; the puddle's ticks are Puddle's (FlaskCore TICK apart: 6.4 a second). FlaskCore.Throw grows both for the
-	-- big potion.
-	Damage = 12,
+	-- Placed by Balance.md section 3, level with the Spatula: five potions in a shuffled bag and the big one every 8th
+	-- (FlaskCore). The potions' debuffs carry much of it. What its break does to everything within SplashRadius of where it
+	-- lands; the puddle's ticks are Puddle's (FlaskCore TICK apart). FlaskCore.Throw grows both for the big potion.
+	Damage = 18,
 	Spell = "Flask",
 	FireInterval = 0.8,
 	Pellets = 1,
@@ -30,7 +28,7 @@ local data: TData.TGun = {
 	Pierce = 0,
 	HitRadius = 0.6,
 	SplashRadius = 5,
-	Puddle = { Radius = 5, Seconds = 3, Damage = 1.6 },
+	Puddle = { Radius = 5, Seconds = 3, Damage = 4 },
 	-- Tossed flatter and quicker than the Grenade Launcher's lob (150 over the ground after a 0.08 s hang, falling at
 	-- 60), so the two lobs read apart: a crowd 40 studs off in 0.31 s, rising under a stud over the line. No Bounce: it
 	-- breaks on the first thing it meets.

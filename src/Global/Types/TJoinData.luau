@@ -19,6 +19,8 @@ export type TMessage = {
 	MapName: string,
 	-- The difficulty the host picked (MapsCore.DIFFICULTIES); nil on a token from before there was a choice.
 	Difficulty: string?,
+	-- The mission the host picked (TMission.Name); nil for a run with none, the waves alone.
+	Mission: string?,
 	-- The reserved server's access code, so the match can list itself for friends its players invite (OpenMatches).
 	AccessCode: string?,
 	-- A friend invited into a running match: not one of the party the first round waits for.

@@ -111,7 +111,10 @@ return {
 			Phase = source(EPhase.Open),
 			Count = source(2),
 			MaxPlayers = source(4),
-			Map = source(1),
+			Mission = source(1),
+			HostId = source(1),
+			Total = source(15),
+			IsTimeAdded = source(false),
 			Difficulty = source(2),
 			IsFriendsOnly = source(false),
 			Seconds = source(12),
@@ -121,7 +124,7 @@ return {
 		if moment == "Rest" or moment == "Leave" then
 			results[102] = { Result = EInvite.Sent, At = start }
 			results[104] = { Result = EInvite.Declined, At = start }
-			results[106] = { Result = EInvite.Locked, At = start }
+			results[106] = { Result = EInvite.Full, At = start }
 			onPad[103] = 1
 			onPad[105] = 2
 		elseif moment == "Declined" then
@@ -132,6 +135,10 @@ return {
 			PageScale = source(1),
 			Pads = { pad },
 			CurrentPad = source(1),
+			PadFriends = source(0),
+			IsHost = source(true),
+			Members = source({}),
+			ChoosingAt = source(-math.huge),
 			IsChoosing = source(false),
 			CreatedAt = source(-math.huge),
 			Now = source(start),
@@ -149,8 +156,6 @@ return {
 			FriendInvites = source(if moment == "Rest" then { [204] = { Phase = "Sent", At = start } } else {}),
 			InviteResults = source(results),
 			InviteOnPad = source(onPad),
-			UnlockMap = source(0),
-			UnlockAt = source(-math.huge),
 		}
 		local motionUntil = start + 0.1
 		local actions = {}
@@ -241,7 +246,7 @@ return {
 			BackgroundTransparency = 1,
 			Size = UDim2.fromOffset(1920, 1080),
 		})
-		local queue = Queue.Build(state, actions):FindFirstChild("Root") :: Frame
+		local queue = Queue.Build(state, actions, 1.45):FindFirstChild("Root") :: Frame
 		queue.Parent = root
 		local invite = Invite.Build(state, actions):FindFirstChild("Root") :: Frame
 		invite.ZIndex = 2

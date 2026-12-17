@@ -9,7 +9,7 @@ local bodyScale = {}
 -- `character` at `size` (its Model scale: GetScale times what it should grow by). Scaled about its root, so the root
 -- stays where the body's physics has it (a loaded avatar's own pivot is its Head). The walk and the jump are put back
 -- as they were: ScaleTo grows those too, and TimeController is their one writer. A held tool's model drawn outside the
--- body (wornLooks) goes back in to be grown with it.
+-- body (wornLooks) goes back in to be grown with it, for this write alone unless the body is Growing.
 function bodyScale.Set(character: Model, size: number)
 	local humanoid = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart")
@@ -28,6 +28,13 @@ function bodyScale.Set(character: Model, size: number)
 	humanoid.WalkSpeed = walk
 	humanoid.JumpPower = jumpPower
 	humanoid.JumpHeight = jumpHeight
+end
+
+-- `character` grows over many frames while `isGrowing` (a Set at each step): its held tools' models stay in their Tools
+-- until it is done, moved into the body once and out once instead of in and out at every step (each move puts a
+-- model into a Humanoid's, whose parts are one FastCluster: performance/17).
+function bodyScale.Growing(character: Model, isGrowing: boolean)
+	wornLooks.KeepToolsIn(character, isGrowing)
 end
 
 return bodyScale

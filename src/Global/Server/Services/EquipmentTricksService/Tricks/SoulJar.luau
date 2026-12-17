@@ -122,7 +122,7 @@ end
 
 local function ray(wearer: Types.TWearer, field: Types.TField)
 	if not field.CanAct(wearer.Player) then return end
-	local damage = field.ShotDamage(wearer.Player) * JAR.RAY_SHARE
+	local damage = field.GunDamage(wearer.Player) * JAR.RAY_GUN_SECONDS
 	if damage <= 0 then return end
 	local feet = wearer.Root.Position - Vector3.yAxis * Tune.ROOT_HEIGHT
 	local target, at = field.Nearest(feet, JAR.RAY_RADIUS + TricksCore.GRACE)

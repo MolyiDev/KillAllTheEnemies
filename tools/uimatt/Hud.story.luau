@@ -10,6 +10,7 @@
 -- UltBoughtEmpty from nothing), CHARGE NOW coming in as wave 11 starts (ChargeArrive) and going as the meter fills
 -- (ChargeLeave), a quest finished (Quest, QuestWeekly,
 -- QuestLong), an achievement finished (Achievement, Rare; AchievementMythic; AchievementLong, the longest name, Rare),
+-- a difficulty opened (DifficultyHard, DifficultyNightmare, DifficultyHell; DifficultyAfter, behind EXTINCT),
 -- the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
 -- SquadKill opens it and scores on the second row a second later, SquadClose shuts it, SquadJoin opens it with two and
 -- a third comes in a second later, SquadInvite presses INVITE, SquadLeave holds RETURN TO LOBBY until it sends, and
@@ -45,6 +46,10 @@
 -- player: IT'S AFTER YOU! RUN!, then is slammed into a wall: IT'S STUNNED!) and BoulderBurst (its last second, IT BURST! and the closing banner where it stood).
 -- The Crystal Siege's own panel (SiegePanel): Siege (it lands, GET ON A TURRET! until a turret is manned, bites, souls
 -- rolling up past 12 into WOODEN) and SiegeDone (RARE punched in, CRYSTAL HELD! and the closing banner where it stood).
+-- The run's mission (MissionPanel): Mission (its plate lands with its banner, then opens on a pair of crystals as they
+-- fall), MissionBroken (the pair shot down, one broken and then the other: its count punched, and it closes) and
+-- MissionDone (the last one: DONE! and the pods' banner); DrillFuel (the drill's plate: this player walks into its ring
+-- and its fuel climbs, bitten the while) and DrillDown (bitten down, then repaired from inside its ring).
 -- The Crusher's own panel (CrusherPanel): Crusher (it lands, charges as the crowd under it climbs, is armed: SHOOT IT!,
 -- and slams, a pip lit and its Gold rolled up), CrusherDone (its last slam: ALL CRUSHED!, the banner where it stood) and
 -- CrusherRecalled (called off as a boss comes: CRUSHER RECALLED, its columns gone so the word has the row).
@@ -138,6 +143,7 @@ local HuntPanel = require(hud.HuntPanel)
 local MeteorPanel = require(hud.MeteorPanel)
 local DrillPanel = require(hud.DrillPanel)
 local SiegePanel = require(hud.SiegePanel)
+local MissionPanel = require(hud.MissionPanel)
 local PotatoPanel = require(hud.PotatoPanel)
 local BoulderPanel = require(hud.BoulderPanel)
 local CrusherPanel = require(hud.CrusherPanel)
@@ -151,6 +157,8 @@ local HealthBar = require(hud.HealthBar)
 local Squad = require(hud.Squad)
 local Teammates = require(hud.Teammates)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local QuestToast = require(hud.QuestToast)
 local Toast = require(hud.Toast)
 local BarJuice = require(hud.BarJuice)
@@ -182,6 +190,7 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.Pictures.MegaDrill.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures28.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -389,7 +398,7 @@ local function state(phase: string, moment: string)
 		},
 		NextBossName = source("The Cove King"),
 		NextBossIcon = source(EIcons.SkeletonTRex),
-		NextBossRound = source(15),
+		NextBossNumber = source(1),
 		Gold = source(60),
 		GoldShown = source(60),
 		GoldDeniedAt = source(-math.huge),
@@ -496,6 +505,7 @@ local function state(phase: string, moment: string)
 			KillsFrom = source(0),
 			KillsAt = source(-math.huge),
 		},
+		Mission = MissionPanel.NewState(),
 		Siege = {
 			At = source(-math.huge),
 			EndedAt = source(-math.huge),
@@ -751,6 +761,11 @@ return {
 			"CrusherRecalled",
 			"Siege",
 			"SiegeDone",
+			"Mission",
+			"MissionBroken",
+			"MissionDone",
+			"DrillFuel",
+			"DrillDown",
 			"Hurt",
 			"Heal",
 			"Mates",
@@ -782,6 +797,10 @@ return {
 			"Achievement",
 			"AchievementMythic",
 			"AchievementLong",
+			"DifficultyAfter",
+			"DifficultyHard",
+			"DifficultyNightmare",
+			"DifficultyHell",
 			"Go",
 			"RestIn",
 			"Resting",
@@ -814,6 +833,11 @@ return {
 		-- The Gem Drill's health as the server sends it, chased each frame as HudController's syncDrill does.
 		local drillHealth = 1
 		local drillChase = BarJuice.NewChase(drillHealth)
+		-- The mission's word (MissionsController.State and its Stage), synced each frame as HudController does.
+		local missionSeen = {
+			Goal = { Id = 0, Done = 0, NextRound = 0, IsDone = false },
+			Pair = { IsUp = false, Places = { { State = 0, Health = 1 }, { State = 0, Health = 1 } } },
+		}
 		-- The Crystal Siege's Bar (siegeShow.Bar) as the server's word leaves it, synced each frame as HudController does.
 		local siegeSeen = {
 			IsUp = false,
@@ -1240,6 +1264,114 @@ return {
 					hudState.Announce.At(os.clock() + DrillPanel.LEAVE_SECONDS)
 				end)
 			end
+		elseif moment == "Mission" or moment == "MissionBroken" or moment == "MissionDone" then
+			-- As MissionPanel.Sync and the controller's signals stamp it.
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			local function say(kind: string, name: string, after: number)
+				hudState.Announce.Kind(kind)
+				hudState.Announce.Name(name)
+				hudState.Announce.Count(0)
+				hudState.Announce.At(os.clock() + after)
+			end
+			local places = missionSeen.Pair.Places
+			if moment == "Mission" then
+				later(0, function()
+					missionSeen.Goal.Id = 1
+					say("MissionOn", "MISSION", 0)
+				end)
+				later(3.2, function()
+					missionSeen.Pair.IsUp = true
+					MissionPanel.Started(hudState, missionSeen.Pair, os.clock())
+				end)
+				later(3.9, function()
+					places[1].State = 1
+				end)
+				later(4.4, function()
+					places[2].State = 1
+					places[1].Health = 0.72
+				end)
+			else
+				local isLast = moment == "MissionDone"
+				missionSeen.Goal.Id = 1
+				missionSeen.Goal.Done = if isLast then 4 else 2
+				missionSeen.Pair.IsUp = true
+				places[1].State, places[2].State = 1, 1
+				places[1].Health, places[2].Health = 0.3, 0.62
+				MissionPanel.Started(hudState, missionSeen.Pair, startedAt - 20)
+				later(0.3, function()
+					places[1].State, places[1].Health = 2, 0
+					missionSeen.Goal.Done += 1
+				end)
+				later(0.9, function()
+					places[2].Health = 0.2
+				end)
+				later(1.5, function()
+					places[2].State, places[2].Health = 2, 0
+					missionSeen.Goal.Done += 1
+					MissionPanel.Sync(
+						hudState,
+						missionSeen.Goal,
+						missionSeen.Pair,
+						os.clock(),
+						0,
+						true,
+						function(source, now)
+							source(now)
+						end,
+						function() end
+					)
+					MissionPanel.Ended(hudState, true, os.clock())
+					missionSeen.Pair.IsUp = false
+				end)
+				if isLast then
+					later(2.2, function()
+						missionSeen.Goal.IsDone = true
+						say("MissionDone", "MISSION DONE", 1)
+					end)
+				end
+			end
+		elseif moment == "DrillFuel" or moment == "DrillDown" then
+			-- As MissionsController's stage comes on and megaDrillShow.Bar is written.
+			local seen = missionSeen.Pair
+			local places = seen.Places
+			missionSeen.Goal.Id = 2
+			missionSeen.Goal.Done = 1
+			seen.IsUp = true
+			seen.IsInRing = moment == "DrillDown"
+			places[1].Health = if moment == "DrillDown" then 0.5 else 0
+			places[2].Health = if moment == "DrillDown" then 0.2 else 1
+			MissionPanel.Started(hudState, seen, startedAt - 20)
+			local function later(seconds: number, change: () -> ())
+				task.delay(MOMENT_AT + seconds, change)
+			end
+			if moment == "DrillFuel" then
+				later(0.4, function()
+					seen.IsInRing = true
+				end)
+				for step = 1, 12 do
+					later(0.5 + step * 0.2, function()
+						places[1].Health = step / 16
+						places[2].Health = 1 - step * 0.03
+					end)
+				end
+			else
+				later(0.2, function()
+					places[2].Health = 0
+					seen.IsDown = true
+					seen.IsInRing = false
+				end)
+				later(1.2, function()
+					seen.IsInRing = true
+				end)
+				for step = 1, 15 do
+					later(1.2 + step * 0.1, function()
+						places[2].Health = step / 15
+						seen.IsDown = step < 15
+					end)
+				end
+			end
 		elseif moment == "Siege" or moment == "SiegeDone" then
 			-- As SiegePanel.Sync and the controller's signals stamp it: three players, its siege 45 s.
 			local function later(seconds: number, change: () -> ())
@@ -1429,6 +1561,26 @@ return {
 			hudState.Quest.Board(QuestToast.ACHIEVEMENT)
 			hudState.Quest.Hold(QuestToast.HoldOf(QuestToast.ACHIEVEMENT, false))
 			hudState.Quest.Id(id)
+			hudState.Quest.At(at)
+		elseif moment == "DifficultyAfter" then
+			-- A first T-Rex: EXTINCT, gone sooner with the unlock behind it, then HARD (init's updateQuest).
+			local hold = QuestToast.HoldOf(QuestToast.ACHIEVEMENT, true)
+			hudState.Quest.Board(QuestToast.ACHIEVEMENT)
+			hudState.Quest.Hold(hold)
+			hudState.Quest.Id(AchievementsCore.ByName.Extinct.Id)
+			hudState.Quest.At(at)
+			task.delay(MOMENT_AT + QuestToast.Seconds(hold, QuestToast.ACHIEVEMENT), function()
+				hudState.Quest.Id(0)
+				hudState.Quest.Board(QuestToast.DIFFICULTY)
+				hudState.Quest.Hold(QuestToast.HoldOf(QuestToast.DIFFICULTY, false))
+				hudState.Quest.At(os.clock())
+				hudState.Quest.Clock(os.clock())
+				hudState.Quest.Id(2)
+			end)
+		elseif string.sub(moment, 1, 10) == "Difficulty" then
+			hudState.Quest.Board(QuestToast.DIFFICULTY)
+			hudState.Quest.Hold(QuestToast.HoldOf(QuestToast.DIFFICULTY, false))
+			hudState.Quest.Id(table.find(MapsCore.DIFFICULTIES, string.sub(moment, 11)) or 2)
 			hudState.Quest.At(at)
 		elseif moment == "GoldPack" or moment == "GoldPackBig" then
 			-- The counter lands on the new amount as the last coin does (CoinsController holds it back until then).
@@ -1715,7 +1867,7 @@ return {
 		end
 		if moment == "Boss" or isBossMoment or moment == "WayFull" then
 			hudState.Round(15)
-			hudState.NextBossRound(15)
+			hudState.NextBossNumber(1)
 		end
 		if moment == "Heal" then
 			hudState.Health(40)
@@ -1941,6 +2093,9 @@ return {
 			BarJuice.Write(hudState.HealthTrack, healthChase, bite, hudState.BarHealth() / hudState.BarMax(), now)
 			local drillBite = BarJuice.Step(drillChase, drillHealth, 1, dt, now, false)
 			BarJuice.Write(hudState.Drill.Bar, drillChase, drillBite, drillHealth, now)
+			MissionPanel.Sync(hudState, missionSeen.Goal, missionSeen.Pair, now, dt, false, function(source, at)
+				source(at)
+			end, function() end)
 			if siegeSeen.IsUp then
 				SiegePanel.Sync(hudState, siegeSeen, now, dt, false, function(source, at)
 					source(at)
@@ -1988,6 +2143,7 @@ return {
 		local boulderPanel, boulderBottom = BoulderPanel.Build(hudState, barBottom, clearOfSquare)
 		local crusherPanel, crusherBottom = CrusherPanel.Build(hudState, barBottom, clearOfSquare)
 		local siegePanel, siegeBottom = SiegePanel.Build(hudState, barBottom, clearOfSquare)
+		local missionPanel = MissionPanel.Build(hudState)
 		local function middleBottom(): number
 			return math.max(
 				huntBottom(),
@@ -2045,6 +2201,7 @@ return {
 				boulderPanel,
 				crusherPanel,
 				siegePanel,
+				missionPanel,
 				announce,
 				weaponUpgrade,
 				healthUpgrade,

@@ -16,7 +16,7 @@ local data: TData.TGun = {
 	Kinds = { "Melee" },
 	-- Every shot is one crack down the aim (WhipCore): what its cracker breaks on takes Damage and is shoved on along
 	-- the lash by Knockback, what the lash only crosses on its way out takes WhipCore's LINE_SHARE of it.
-	Damage = 61,
+	Damage = 116,
 	Spell = "Crack",
 	FireInterval = 0.45,
 	Pellets = 1,

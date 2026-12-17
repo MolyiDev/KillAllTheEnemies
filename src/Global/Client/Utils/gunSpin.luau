@@ -14,6 +14,7 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local wornLooks = require(script.Parent.wornLooks)
+local jointWrites = require(script.Parent.jointWrites)
 
 local gunSpin = {}
 
@@ -343,7 +344,7 @@ local function stepCrystal(crystal: TCrystal, speed: number, isHeld: boolean, no
 		Tune.CRYSTAL_BOB.Y * rest * math.sin(TAU * now / waves[4] + 2.1) + shiver * 0.5
 	)
 	crystal.Pose = CFrame.new(drift) * CFrame.Angles(crystal.Angle, tipY, tipZ)
-	crystal.Weld.C0 = crystal.Rest * crystal.Pivot * crystal.Pose * crystal.Unpivot
+	jointWrites.C0(crystal.Weld, crystal.Rest * crystal.Pivot * crystal.Pose * crystal.Unpivot)
 end
 
 function gunSpin.Step(now: number)
@@ -360,7 +361,8 @@ function gunSpin.Step(now: number)
 				then math.min(1, spin.Speed + dt / Tune.SPIN_UP_SECONDS)
 				else math.max(0, spin.Speed - dt / Tune.SPIN_DOWN_SECONDS)
 			spin.Angle = (spin.Angle + TOP_SPEED * ease(spin.Speed) * dt) % (2 * math.pi)
-			weld.C0 = spin.Rest * CFrame.Angles(spin.Angle, 0, 0)
+			-- Barrels spun down stay at their angle while the gun cools: written only when they turned.
+			jointWrites.C0(weld, spin.Rest * CFrame.Angles(spin.Angle, 0, 0))
 
 			local handle, sounds = spin.Handle, spin.Sounds
 			if handle and sounds then stepSounds(spin, sounds, handle, isDriven, now) end
@@ -387,7 +389,7 @@ function gunSpin.Step(now: number)
 			end
 		end
 		if spin.Speed > 0 or spin.Heat > 0 or isHeld or (crystal and crystal.Power > 0.001) then continue end
-		if crystal then crystal.Weld.C0 = crystal.Rest end
+		if crystal then jointWrites.C0(crystal.Weld, crystal.Rest) end
 
 		spin.IsActive = false
 		active[index] = active[#active]

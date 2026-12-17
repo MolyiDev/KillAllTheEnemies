@@ -1,15 +1,30 @@
 -- The queue pads (Lobby/Server/Services/LobbyService). Fired to everybody: every player sees every pad.
--- (pad, phase (PadsCore.EPhase), playersOnIt, maxPlayers, map (MapsCore.LIST), difficulty (MapsCore.DIFFICULTIES),
--- isFriendsOnly, hostUserId, secondsLeft). hostUserId 0 is no host; secondsLeft < 0 is no countdown running. While
--- the host is choosing, secondsLeft is his time left to pick (PadsCore.CHOOSE_SECONDS).
+-- (pad, phase (PadsCore.EPhase), playersOnIt, maxPlayers, mission (TMission.Id), difficulty (MapsCore.DIFFICULTIES),
+-- isFriendsOnly, hostUserId, secondsLeft, secondsTotal, isTimeAdded). hostUserId 0 is no host; secondsLeft < 0 is no
+-- countdown running, and secondsTotal what it runs down from. While the host is choosing, secondsLeft is their time left
+-- to pick (PadsCore.CHOOSE_SECONDS) and the rest is what they have picked so far. isTimeAdded: the host's +15s is used.
 event PadState {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, u8, u8, u8, u8, u8, boolean, f64, f32)
+	data: (u8, u8, u8, u8, u8, u8, boolean, f64, f32, f32, boolean)
 }
 
--- You are on this pad now (0 is no pad), so the client shows Leave, and the host's menu while it is his to pick.
+-- One member of a party: who, and the mission they vote for (TMission.Id, 0 for none yet).
+struct PadMember {
+	UserId: f64,
+	Vote: u8,
+}
+
+-- To each member of a party: who is in it, in the order they came in, as it changes.
+event PadMembers {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: PadMember[]
+}
+
+-- You are on this pad now (0 is no pad), so the client shows Leave, and the mission map while the party is being picked.
 event PadJoined {
 	from: Server,
 	type: Reliable,
@@ -50,18 +65,16 @@ event InviteAnswered {
 	data: (f64, u8)
 }
 
--- One map's part of MapRecords: the best completed round on it, how many times its boss has fallen with this player
--- in the run (TProfile.BossKills), whether the party screen has played its unlock (TProfile.MapsShown), and the best
--- wave cleared on it at each difficulty, in MapsCore.DIFFICULTIES order (TProfile.DifficultyBest).
+-- One map's part of MapRecords: how many times its boss has fallen with this player
+-- in the run (TProfile.BossKills), and its bests at each difficulty (bosses killed, as MapsCore.BossBest), in
+-- MapsCore.DIFFICULTIES order (TProfile.DifficultyBest).
 struct MapRecord {
-	Best: u16,
 	BossKills: u16,
-	IsShown: boolean,
 	DifficultyBests: u16[],
 }
 
--- To one player: each map's record, in MapsCore.LIST order, so the menu can show which maps are open, what the rest
--- need, and which unlock is still to play. The level they also need comes with Profile.Sync.
+-- To one player: each map's record, in MapsCore.LIST order, so the menu can show which maps and difficulties are open
+-- and what the rest need. The level they also need comes with Profile.Sync.
 event MapRecords {
 	from: Server,
 	type: Reliable,

@@ -8,7 +8,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Parts)
 local Board = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Board)
@@ -42,7 +44,14 @@ local SWAPS = {
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
+	["rbxassetid://131076345923453"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/effects/pistol/soft.png",
 }
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `{ROOT}baked/BakedPage{page}.png`
+end
+for _, mission in MissionsCore.LIST do
+	SWAPS[mission.Picture] = `{ROOT}missionmap/game/Mission_{mission.Name}.png`
+end
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -78,7 +87,10 @@ return {
 			Phase = source(if moment == "Going" then EPhase.Teleporting else EPhase.Open),
 			Count = source(if moment == "Full" then 4 else 2),
 			MaxPlayers = source(4),
-			Map = source(1),
+			Mission = source(1),
+			HostId = source(1),
+			Total = source(15),
+			IsTimeAdded = source(false),
 			Difficulty = source(3),
 			IsFriendsOnly = source(false),
 			Seconds = source(if moment == "Full" then 3 else 11),

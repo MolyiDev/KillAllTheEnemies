@@ -209,6 +209,12 @@ local function healthBar(state: Types.THudState): HealthBar.TBar
 	}
 end
 
+-- Whether its panel is up: the HUD draws the event panels' root only while one is.
+function SiegePanel.IsUp(state: Types.THudState): boolean
+	local panel = state.Siege
+	return EventPanel.IsUp(state, panel.At(), panel.EndedAt())
+end
+
 -- From HudController, as DrillPanel.Build.
 function SiegePanel.Build(
 	state: Types.THudState,

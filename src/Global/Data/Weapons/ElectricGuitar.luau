@@ -17,11 +17,10 @@ local data: TData.TGun = {
 	-- Every shot is one strum (GuitarCore): a wave of sound in a cone down the aim (28 studs, 40 degrees either side),
 	-- each body it passes taking Damage and shoved back by Knockback (less at its reach); every 8th the pyro, an arc of
 	-- fire rolling out over the same cone behind it for 5 times the strum.
-	-- Balance.md section 3 (2026-12-03, round 2): 4.71 between the Lightning Staff's 4.65 and the Minigun's 4.75, 304 a
-	-- second into a boss (under the Minigun's 308: GuitarCore's BOSS_SCALE). A cone hits every body in it, so it is weak
-	-- on a few bodies (1.34 kills a second into 6, the staff's 1.79) and strong on a crowd (8.4 into 45). Damage 34 kills
-	-- a round 1 Basic (33) with one strum; the cone's size is what the score is held by, so a strum every 0.44 s.
-	Damage = 34,
+	-- Placed by Balance.md section 3, under the next tier's free gun on a boss (GuitarCore's BOSS_SCALE). A cone hits
+	-- every body in it, so it is weak on a few bodies and strong on a crowd; the cone's size places it. Its damage puts a
+	-- wave 1 Basic (33) down with one strum, so a strum every 0.44 s.
+	Damage = 49,
 	Spell = "Strum",
 	FireInterval = 0.44,
 	Pellets = 1,

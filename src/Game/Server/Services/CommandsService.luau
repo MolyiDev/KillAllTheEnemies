@@ -19,6 +19,7 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local EventsService = require(script.Parent.EventsService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local MatchService = require(script.Parent.MatchService)
+local MissionsService = require(script.Parent.MissionsService)
 local NavService = require(script.Parent.NavService)
 local QuestProgressService = require(script.Parent.QuestProgressService)
 local RelicsService = require(script.Parent.RelicsService)
@@ -30,6 +31,7 @@ local WeaponPadService = require(script.Parent.WeaponPadService)
 local WeaponService = require(script.Parent.WeaponService)
 local arenaFloor = require(script.Parent.Parent.Utils.arenaFloor)
 local navDebug = require(script.Parent.Parent.Utils.navDebug)
+local passives = require(script.Parent.Parent.Utils.passives)
 local relicsHeld = require(script.Parent.Parent.Utils.relicsHeld)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
 local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
@@ -66,6 +68,8 @@ local MAX_GOLD = 2 ^ 32 - 1
 local MAX_UPGRADE_HANDS = 10
 local NAV_DEFAULT_RADIUS = 24
 local NAV_MAX_RADIUS = 60
+-- The console's word for each mission: its data's Name (Data/Missions).
+local MISSION_WORDS: { [string]: string } = table.freeze({ crystals = "Crystals", drill = "Drill" })
 -- The console's word for each event: its kind (EventsService's Kinds), the variant picked (Treasure: the enemy's data
 -- id), and what the console says when it came or why it might not have.
 local EVENT_WORDS: { [string]: { Kind: string, Choice: number?, Came: string, Refused: string } } = {
@@ -533,6 +537,53 @@ local function registerEvent()
 	})
 end
 
+-- The run's mission (MissionsService): takes one on now, brings its next stage or ends the one on as done, or takes it off.
+local function registerMission()
+	Conch.register("mission", {
+		permissions = { PERMISSION_DEV },
+		description = "Give the run a mission now (crystals, drill): no pods after a boss until it is done. next ends the stage on as done, or brings the next one; clear takes the mission off; fuel and down fill a cell of the mission's drill or break it down.",
+		arguments = function()
+			return CommandTypes.missionWord(
+				"mission",
+				"crystals or drill; next for its next stage; clear takes it off; fuel or down for its drill."
+			)
+		end,
+		callback = function(word: string)
+			if word == "clear" then
+				local isCleared = MissionsService.Clear()
+				commandContext.Log(
+					if isCleared then "normal" else "error",
+					if isCleared then "The run has no mission now." else "The run has no mission."
+				)
+				return
+			end
+			if word == "next" then
+				local did = MissionsService.Next()
+				commandContext.Log(if did then "normal" else "error", did or "The run has no mission left to do.")
+				return
+			end
+			if word == "fuel" or word == "down" then
+				local did = if word == "fuel" then MissionsService.FuelDrill() else MissionsService.BreakDrill()
+				commandContext.Log(
+					if did then "normal" else "error",
+					if not did
+						then "No drill of the mission's is running."
+						elseif word == "fuel" then "One cell of fuel."
+						else "The drill broke down."
+				)
+				return
+			end
+			local name = MISSION_WORDS[word]
+			if not name then return end
+			if not MissionsService.Begin(name) then
+				commandContext.Log("error", "No run is on.")
+				return
+			end
+			commandContext.Log("normal", "Mission on: its first stage comes as soon as no boss is out.")
+		end,
+	})
+end
+
 local function registerSiege()
 	Conch.register("siege", {
 		permissions = { PERMISSION_DEV },
@@ -618,6 +669,28 @@ local function registerUlt()
 				AbilityService.FillUltimate(player)
 			end
 			commandContext.Log("normal", `Ultimate ready for {commandTargets.Names(targets)}.`)
+		end,
+	})
+end
+
+-- `cooldowns off` sets casts free of cost and cooldown, the ultimate full again as soon as it is over, until they leave
+-- or `cooldowns on`.
+local function registerCooldowns()
+	Conch.register("cooldowns", {
+		permissions = { PERMISSION_DEV },
+		description = "Abilities with no cooldowns and no cost, and the ultimate always full (off), or as normal (on).",
+		arguments = function()
+			return CommandTypes.onOff("state", "off: none. on: as normal."), CommandTypes.whoOrYou()
+		end,
+		callback = function(state: string, who: string?)
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+			local isFree = state == "off"
+			for _, player in targets do
+				AbilityService.SetCooldownFree(player, isFree)
+			end
+			local names = commandTargets.Names(targets)
+			commandContext.Log("normal", if isFree then `No cooldowns for {names}.` else `Cooldowns back for {names}.`)
 		end,
 	})
 end
@@ -1235,7 +1308,8 @@ local function registerNav()
 	})
 end
 
--- What the admin panel shows of a player's run: their Gold, the weapon held and their relics, by AdminCore's keys.
+-- What the admin panel shows of a player's run: their Gold, the weapon held, their relics, the passives set by hand and
+-- whether their cooldowns are off, by AdminCore's keys.
 local function runHoldings(player: Player): { [string]: number }
 	local held: { [string]: number } = { Gold = EconomyService.GetGold(player) }
 	local gun = WeaponService.HeldGun(player)
@@ -1246,6 +1320,11 @@ local function runHoldings(player: Player): { [string]: number }
 	for word, id in ERelicsIds :: { [string]: number } do
 		held[`Relic:{string.lower(word)}`] = copies[id]
 	end
+	for _, info in PassivesCore.PASSIVES do
+		local value = passives.Console(player, info.Name)
+		if value ~= 0 then held[`Passive:{string.lower(info.Name)}`] = value end
+	end
+	if AbilityService.IsCooldownFree(player) then held.NoCooldowns = 1 end
 
 	return held
 end
@@ -1254,6 +1333,8 @@ CommandsService.OnStart = function()
 	-- `gift mission` shows each one's notice, as a mission finished by playing does.
 	SaveCommandsService.FinishMissions = QuestProgressService.Complete
 	AdminService.RunHoldings = runHoldings
+	-- `level` reaches the run's weapons at once (its abilities are AbilityService's own).
+	SaveCommandsService.OnChanged:Connect(WeaponService.Reread)
 	registerPassive()
 	registerDebuff()
 	registerPause()
@@ -1266,10 +1347,12 @@ CommandsService.OnStart = function()
 	registerGold()
 	registerGoldPack()
 	registerEvent()
+	registerMission()
 	registerSiege()
 	registerChest()
 	registerPad()
 	registerUlt()
+	registerCooldowns()
 	registerGod()
 	registerHeal()
 	registerUpgrade()

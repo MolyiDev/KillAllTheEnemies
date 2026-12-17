@@ -17,9 +17,9 @@ local data: TData.TGun = {
 	Kinds = { "Melee" },
 	-- Every shot is one swing of the combo (AxeCore): sweeps to the left and the right in turn, every body in the arc
 	-- taking Damage times its holder's rage (1.5 times at a fifth of their health) and shoved away by Knockback, and
-	-- every 5th the slam, SLAM_SCALE times as hard. Each kill gives the holder a little health back. Balance.md section
-	-- 3 (2026-12-06): 6.63 at full health, over the Eye Book's 6.60, 616 a second into a boss (924 in full rage).
-	Damage = 200,
+	-- every 5th the slam, SLAM_SCALE times as hard. Each kill gives the holder a little health back. Placed at full
+	-- health (Balance.md section 3): the rage comes on top.
+	Damage = 315,
 	Spell = "Chop",
 	FireInterval = 0.5,
 	Pellets = 1,

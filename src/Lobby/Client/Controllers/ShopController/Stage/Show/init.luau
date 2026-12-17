@@ -46,6 +46,7 @@ local flaskFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fla
 local flaskMotion = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.flaskMotion)
 local potionFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.potionFx)
 local rideFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rideFx)
+local toadRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toadRide)
 local witchFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.witchFx)
 local Spitters = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController.Spitters)
 local Joints = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController.Joints)
@@ -248,7 +249,9 @@ local function gameFx(scene): { [string]: any }
 	if scene.Class == "Gargoyle" then
 		return { gargoyleFx = gargoyleFx, statueFx = statueFx, boulderFx = boulderFx, wingsFx = wingsFx }
 	end
-	if scene.Class == "BogMonster" then return { bogFx = bogFx, podFx = podFx, biteFx = biteFx, frogFx = frogFx } end
+	if scene.Class == "BogMonster" then
+		return { bogFx = bogFx, podFx = podFx, biteFx = biteFx, frogFx = frogFx, toadRide = toadRide }
+	end
 	if scene.Class == "Witch" then
 		return { witchFx = witchFx, potionFx = potionFx, cauldronFx = cauldronFx, rideFx = rideFx, flaskFx = flaskFx }
 	end

@@ -1,15 +1,15 @@
--- The Mandrake bundle's show (show.luau plays it, render.sh films it): the class's moves across the shop's hero
--- card, all of them thrown out over the picture's side (the card's right, back into the field). The Mandrake stands
--- with the Frog Launcher on its shoulder and tosses three seeds among the crowds walking in: three Spitter Pods burst
--- out of the floor and spit thorns at them, and those that walk up to a pod stop to bite it; one is fed twice and
--- grows; four shots of the launcher, each toad leaping onto the crowd and hopping body to body, the fourth the giant
--- bullfrog slamming the floor; Big Bite, roots dragging a marching crowd into a knot, the giant jaws bursting up round
--- it and the pods spitting into it as they snap, the brutes that live spat out over the swamp; Overgrowth, every pod
--- mended and overgrown and the Giant Pod erupting behind the last wave, slamming it away and raining thorns and balls of
--- sap on the rest; and the ending, turned to the lens: a seed lobbed down beside it and the plant raised out of the
--- floor by its hand, then standing in its garden, the launcher raised over its shoulder with the bullfrog sitting in the
--- dish, croaking, the pods on its shoulders breathing. The lobby theatre's scene (BogMonsterCase.luau) plays the same
--- beats.
+-- The Mandrake bundle's show (show.luau plays it, render.sh films it): the class's moves across the shop's hero card,
+-- all of them thrown out over the picture's side (the card's right, back into the field). The Mandrake stands with the
+-- Frog Launcher on its shoulder and tosses three seeds among the crowds walking in: three Spitter Pods burst out of the
+-- floor and spit thorns at them, and those that walk up to a pod stop to bite it; one is fed twice and grows; four
+-- shots of the launcher, each toad leaping onto the crowd and hopping body to body, the fourth the giant bullfrog
+-- slamming the floor; Big Bite, roots dragging a marching crowd into a knot, the giant jaws bursting up round it and
+-- the pods spitting into it as they snap, the brutes that live spat out over the swamp; Overgrowth, every pod mended
+-- and overgrown and the Giant Pod erupting behind the last wave, slamming it away and raining thorns and balls of sap
+-- on the rest; and the ending, turned to the lens: a seed lobbed down beside it and the plant raised out of the floor
+-- by its hand, then sitting its toad in its garden, the launcher raised over its shoulder with the bullfrog sitting in
+-- the dish, croaking, the pods on its shoulders breathing. It rides the bundle's toad all the while. The lobby
+-- theatre's scene (BogMonsterCase.luau) plays the same beats.
 --
 -- Everything here is data: change a beat's time or place, a zombie, a lens key, and render again. Positions are
 -- studs on the floor (the lens looks from +Z toward -Z, so +X is the card's right); times are seconds of the scene.
@@ -84,7 +84,7 @@ return {
 	-- The brutes live through the jaws (a late wave's), to be spat out over the swamp.
 	Health = { Croc = 420 },
 	Floor = {
-		-- Every body drops in on the opaque middle of the floor's picture (its middle 40% each way).
+		-- Every body climbs out on the opaque middle of the floor's picture (its middle 65% each way).
 		Middle = V(24, 0, -18),
 		Size = Vector2.new(170, 150),
 		Color = Color3.fromRGB(64, 74, 66),
@@ -160,13 +160,13 @@ return {
 		{ Move = "Shoot", At = 10.9, Aim = V(9, 0, -26), Count = 7 },
 		{ Move = "Shoot", At = 11.75, Aim = V(14, 0, -37), Count = 8 },
 		-- Over before the ending: the giant collapses back into the floor as the Mandrake turns to the lens.
-		{ Move = "Overgrowth", At = 12.6, Spot = GIANT, Seconds = 6.6 },
+		{ Move = "Overgrowth", At = 12.6, Spot = GIANT, Seconds = 6.6, Size = 0.93 },
 		-- Toads into the wave the giant rains on; the last leaves the bullfrog in the dish for the ending.
 		{ Move = "Shoot", At = 14.3, Aim = V(34, 0, -42), Count = 9 },
 		{ Move = "Shoot", At = 15.2, Aim = V(37, 0, -41), Count = 10 },
 		{ Move = "Shoot", At = 16.6, Aim = V(38, 0, -43), Count = 11 },
 		{ Move = "Stand", At = 18.8, Face = LENS_WAY, Look = SKY },
-		{ Move = "Raise", At = 19.9, Spot = HOME - LENS_RIGHT * 4.1 - LENS_WAY * 1, Face = LENS_WAY },
+		{ Move = "Raise", At = 19.9, Spot = HOME - LENS_RIGHT * 5.2 - LENS_WAY * 1, Face = LENS_WAY },
 	},
 	-- The lens (Minotaur.luau's terms): what it looks at, from how far, how high over that, turned how far round it.
 	-- Over the Mandrake's left shoulder through the fight, down the line it casts along: seen square on, what it casts at
@@ -185,10 +185,10 @@ return {
 		{ At = 13.0, Look = ahead(17) + V(0, 11, 0), Distance = 62, Height = 9, Turn = -0.5 },
 		{ At = 15.2, Look = ahead(18) + V(0, 11.4, 0), Distance = 66, Height = 9, Turn = -0.5 },
 		{ At = 17.2, Look = ahead(10) + V(0, 7, 0), Distance = 46, Height = 7, Turn = -0.3 },
-		-- The ending, close on the Mandrake from its front, from mid-thigh up, low and tilted a little, the launcher
-		-- raised over its shoulder.
-		{ At = 18.8, Look = HOME + V(0.2, 4.6, 0), Distance = 19, Height = 1.4, Turn = 0.28 },
-		{ At = 19.8, Look = HOME + V(0.1, 4.8, 0), Distance = 16, Height = 0.5, Turn = 0.3 },
-		{ At = 20.5, Look = HOME + V(0.1, 4.9, 0), Distance = 15.6, Height = 0.2, Turn = 0.31, Roll = 0.03 },
+		-- The ending, close on the Mandrake from its front, on its toad from the toad's head up, low and tilted a
+		-- little, the launcher raised over its shoulder.
+		{ At = 18.8, Look = HOME + V(0.2, 4.3, 0), Distance = 24, Height = 1.4, Turn = 0.28 },
+		{ At = 19.8, Look = HOME + V(0.1, 4.4, 0), Distance = 20.5, Height = 0.5, Turn = 0.3 },
+		{ At = 20.5, Look = HOME + V(0.1, 4.5, 0), Distance = 20, Height = 0.2, Turn = 0.31, Roll = 0.03 },
 	},
 }

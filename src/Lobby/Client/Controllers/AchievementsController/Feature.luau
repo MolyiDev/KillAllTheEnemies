@@ -313,7 +313,7 @@ function Feature.Build(
 		local title = if each.GivesTitle then TitlesCore.ByName[each.GivesTitle] else nil
 		if not title then continue end
 		titles[title.Name] = function()
-			local width = TitleText.Width(title, Look.TITLE_TEXT)
+			local width = TitleText.Width(title, Look.TITLE_TEXT, true)
 			return create("Frame")({
 				Name = "Title",
 				AnchorPoint = Vector2.new(0.5, 0.5),
@@ -356,6 +356,8 @@ function Feature.Build(
 						IsAnimated = function(): boolean
 							return false
 						end,
+						-- Its medal is the card's own.
+						IsBare = true,
 					}, {
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),

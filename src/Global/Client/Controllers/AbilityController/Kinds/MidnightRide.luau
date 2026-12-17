@@ -126,9 +126,11 @@ local HEARD_STUB: THeard = table.freeze({
 local HOVER_WRITE_STEP = 0.002
 local heard: { [Player]: THeard } = {}
 
--- Up and drawn: not down, and not hidden (a revived body is built from its pile before it shows).
+-- Up and drawn: not down, not hidden (a revived body is built from its pile before it shows), and not held in a clip's
+-- pose (a lobby drop pod's seat: the broom waits for it out of the pod).
 local function isUp(character: Model?, humanoid: Humanoid?): boolean
 	if not character or not character.Parent or not humanoid or humanoid.Health <= 0 then return false end
+	if BodyPoseController.IsHeld(character) then return false end
 	local torso = character:FindFirstChild("Torso")
 	return torso ~= nil and torso:IsA("BasePart") and torso.Transparency < 0.99
 end
@@ -382,7 +384,7 @@ rideFx.OnCue = function(name: string, at: Vector3)
 	Cues.Play(name, at)
 end
 
-BodyPoseController.SeatOf = rideFx.SeatPose
+BodyPoseController.AddSeat(rideFx.SeatPose)
 
 rideFx.OnWave = function(at: Vector3)
 	Cues.Play("RideWave", at)
@@ -419,6 +421,11 @@ ServerNetworkAbilities.RideEnded.On(function(casterId: number)
 	Local.UltimateUntil = 0
 	Local.EmpoweredUntil = 0
 	Local.EmpoweredKinds = nil
+end)
+
+-- Looked at again on the next step, so a body sat in a pod never sits on its broom there.
+BodyPoseController.HeldChanged:Connect(function()
+	lookAt = 0
 end)
 
 return MidnightRide :: Types.TKind

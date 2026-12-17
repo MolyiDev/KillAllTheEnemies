@@ -11,7 +11,6 @@
 -- Every picture on the stage is its render (no ViewportFrame). A press on the stage hops it, pops an event's or a
 -- relic's (an unknown one rattles), and cheers the stage.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -24,6 +23,7 @@ local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Sta
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
@@ -37,7 +37,6 @@ local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
-local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local create = vide.create
 local derive = vide.derive
@@ -328,12 +327,16 @@ local function stage(
 		return Motion.Lerp(Timing.GROW_FROM, 1, Motion.Decelerate(risen())) * (1 + markPop())
 	end
 
-	-- The float's clock, written every frame while the screen is up.
+	-- The float's clock, stepped on UiClock's steps while the screen is up (it writes the screen's ScreenGui).
 	local clock = 0
-	local stepper: RBXScriptConnection? = nil
-	local function step(dt: number)
-		clock += dt
+	local lastAt = 0
+	local isFloating = false
+	local function step(now: number): boolean
+		if not isFloating then return false end
+		clock += now - lastAt
+		lastAt = now
 		if event() or relic() then floatClock(clock) end
+		return true
 	end
 
 	local function poke()
@@ -370,16 +373,15 @@ local function stage(
 	vide.effect(function()
 		local isOpen = state.IsOpen()
 		vide.untrack(function()
-			if isOpen and not stepper then
-				stepper = RunService.RenderStepped:Connect(frameLabel("IndexController.Info", step))
-			elseif not isOpen and stepper then
-				stepper:Disconnect()
-				stepper = nil
-			end
+			if isOpen == isFloating then return end
+			isFloating = isOpen
+			if not isOpen then return end
+			lastAt = UiClock.Now()
+			UiClock.Wake(step)
 		end)
 	end)
 	vide.cleanup(function()
-		if stepper then stepper:Disconnect() end
+		isFloating = false
 	end)
 
 	-- The art behind the enemy when it is not his rings, and its particles over the enemy: each inside the stage's

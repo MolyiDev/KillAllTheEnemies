@@ -34,7 +34,9 @@ export type TOutcome = "Done" | "Lost" | "Gone"
 export type TView = {
 	Picture: string,
 	Accent: Color3,
+	-- The gestures' clock, held while none runs, and the brackets' breath's, which never stops.
 	Now: () -> number,
+	Breath: () -> number,
 	Scale: () -> number,
 	Position: Source<Vector2>,
 	Angle: Source<number>,

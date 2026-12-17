@@ -2,14 +2,13 @@
 -- The art behind a thing on show (the weapons and classes stages, the index's stage, day 7's prize): one of a few
 -- looks, each its own drawing with its own idle motion, way in and cheer. Drawn from one white atlas
 -- (Icons.SHOWCASE, icons.py's showcase()), tinted with the owner's accent, and over a floor of its own
--- (Icons.SHOWCASE_FLOOR) where the owner gives it one. Its clock is UiClock's, read on Heartbeat only while the owner
--- says the art is up, so a closed screen writes nothing.
+-- (Icons.SHOWCASE_FLOOR) where the owner gives it one. Its clock is UiClock's, stepped with the UI's gestures only
+-- while the owner says the art is up, so a closed screen writes nothing.
 --
 -- Particles are glowing pixels: plain squares, never turned, swelling in and shrinking away rather than blinking.
 -- Rays' are drawn on a layer of their own, which the owner puts over the thing on show; Orbit's pass behind it and
 -- over it; Dots' and Spotlight's stay behind it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
@@ -995,24 +994,31 @@ function Showcase.Build(spec: TSpec, props: { [any]: any }, frontProps: { [any]:
 	local look = LOOKS[spec.Look]
 	if not look then return nil, nil end
 
+	-- Stepped as one of UiClock's gestures, at the tier's rate: each write lays out the whole screen the art is on.
+	-- `isWanted` is what the stepper answers; `isStepping` whether it is still in UiClock's list, so a screen shut and
+	-- opened again between two steps keeps the one stepper.
 	local clock = source(UiClock.Now())
-	local stepper: RBXScriptConnection? = nil
+	local isWanted = false
+	local isStepping = false
+	local function step(now: number): boolean
+		if not isWanted then
+			isStepping = false
+			return false
+		end
+		clock(now)
+		return true
+	end
 	vide.effect(function()
-		local isActive = spec.IsActive()
+		isWanted = spec.IsActive()
+		if not isWanted or isStepping then return end
+		isStepping = true
 		vide.untrack(function()
-			if isActive and not stepper then
-				clock(UiClock.Now())
-				stepper = RunService.Heartbeat:Connect(function()
-					clock(UiClock.Now())
-				end)
-			elseif not isActive and stepper then
-				stepper:Disconnect()
-				stepper = nil
-			end
+			clock(UiClock.Now())
 		end)
+		UiClock.Wake(step)
 	end)
 	vide.cleanup(function()
-		if stepper then stepper:Disconnect() end
+		isWanted = false
 	end)
 	local sinceCheer = function(): number
 		return clock() - spec.CheeredAt()

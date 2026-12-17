@@ -3,7 +3,7 @@
 --     --story tools/uimatt/HeadTag.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 --dir <out>
 -- Moment: Rest, Arrive (each dealt in, counting up), LevelUp, Kills (a run's kills added), Wave (a new best wave), Vip
 -- (the middle one buys it), Sweep (the light at rest), Title (each puts on another title), TitleOff (the first takes
--- its title off); each plays MOMENT_AT seconds in, on every tag.
+-- its title off), Hardest (the hardest achievements' titles on); each plays MOMENT_AT seconds in, on every tag.
 -- In the game each is drawn in a BillboardGui, scaled to it. The group-owned images 403 offline, so they are swapped
 -- for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -42,6 +42,8 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.Pictures.ClassLich.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures7.png",
+	[Icons.MEDAL] = ROOT .. "Medal.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
@@ -82,7 +84,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Arrive", "LevelUp", "Kills", "Wave", "Vip", "Sweep", "Title", "TitleOff" },
+		Moment = { "Rest", "Arrive", "LevelUp", "Kills", "Wave", "Vip", "Sweep", "Title", "TitleOff", "Hardest" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -101,7 +103,7 @@ return {
 				Kills = spec.Kills,
 				BestWave = spec.BestWave,
 				Gems = 0,
-				Title = spec.Title,
+				Title = if moment == "Hardest" then 40 + index else spec.Title,
 			})
 			local isVip = source(index == 1)
 			local tag = Tag.Build(spec.Name, public, isVip, clock, live)

@@ -14,16 +14,11 @@ local data: TData.TGun = {
 	Price = 4500,
 	IsBlackMarket = true,
 	Kinds = { "Blast" },
-	-- Balance.md section 3 (2026-12-03): 2.83 between the Boombox's 2.77 and the next tier's Assault Rifle's 2.85, 136
-	-- a second into a boss (the Double Barrel's 127). Each die's blow by its face (DiceCore FACE_SHARE: 0.55 a 1 to
-	-- 1.55 a 6, an average of 1, in a square FACE_REACH round it), each body a die rolls through DiceCore ROLL_SHARE of it, doubles
-	-- one giant crush (DiceCore.Giant), every sixth throw lucky (DiceCore LUCKY_ROLLS). At 46 with blows 5 to 11 studs
-	-- wide it scored 3.60; at 28 with 4.5 to 10.5 it fell under the Double Barrel on a boss (107): its blows were
-	-- narrowed for its damage. The lucky throw took it to 3.01: paid for by blows 3 to 8.5 wide (from 3.5 to 9.5), as
-	-- less damage took the boss to the floor first (32: 2.91 and 128). Squared (3.18 at the same reach), the reaches
-	-- came in to 2.25 to 6.75. The mega throw (three dice every 36th) and the jackpot (fused sixes) took it to 3.09 and
-	-- 149 on a boss: 31 with the giant 2.5 wider than its face (from 5).
-	Damage = 31,
+	-- Placed by Balance.md section 3. Each die's blow by its face (DiceCore FACE_SHARE: 0.55 a 1 to 1.55 a 6, an
+	-- average of 1, in a square FACE_REACH round it), each body a die rolls through DiceCore ROLL_SHARE of it, doubles one
+	-- giant crush (DiceCore.Giant), every sixth throw lucky (DiceCore LUCKY_ROLLS). Width buys its crowds and damage its
+	-- boss: they pull apart, so turn both.
+	Damage = 53,
 	Spell = "Dice",
 	FireInterval = 0.8,
 	Pellets = 1,

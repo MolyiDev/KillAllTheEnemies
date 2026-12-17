@@ -30,6 +30,7 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
+local mapRoom = require(script.Parent.Parent.Parent.Parent.Utils.mapRoom)
 local getPlayerFromCharacterEntity =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
@@ -376,7 +377,9 @@ local function pickSpot(): (vector?, number?, any?)
 		local x, z = ArenaCore.NodeXZ(nav, node)
 		local y = ArenaCore.NodeHeight(nav, node)
 		if not isClear(x, z) or not isRoomy(nav, x, z, y) then continue end
-		return vector.create(x, y, z), firstId, firstEntity
+		local spot = vector.create(x, y, z)
+		if not mapRoom.IsFree(spot, Tune.CLEAR_STUDS) then continue end
+		return spot, firstId, firstEntity
 	end
 
 	return nil, nil, nil

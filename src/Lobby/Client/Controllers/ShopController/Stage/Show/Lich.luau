@@ -87,8 +87,8 @@ return {
 	-- The brute the Doom marks stands a few spikes.
 	Health = { Croc = 700 },
 	Floor = {
-		-- Every body drops in on the opaque middle of the floor's picture (its middle 40% each way): walking in past its
-		-- fade, they read as floating.
+		-- Every body climbs out on the opaque middle of the floor's picture (its middle 65% each way): walking in past
+		-- its fade, they read as floating.
 		Middle = V(14, 0, -26),
 		Size = Vector2.new(170, 150),
 		Color = Color3.fromRGB(52, 40, 70),

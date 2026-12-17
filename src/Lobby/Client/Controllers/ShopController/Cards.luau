@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
@@ -179,11 +180,9 @@ local function call(state: Types.TShopState): () -> number
 end
 
 -- 0 to 1 as a card deals in, `delay` after the screen opens; whole while it shuts (the screen's content fades it).
-function Cards.Dealt(state: Types.TShopState, elapsed: () -> number, delay: number): () -> number
-	return derive(function(): number
-		if not state.IsOpen() then return 1 end
-		return Motion.Decelerate(Progress(elapsed(), delay, Timing.DEAL))
-	end)
+function Cards.Dealt(state: Types.TShopState, elapsed: () -> number, delay: number): number
+	if not state.IsOpen() then return 1 end
+	return Motion.Decelerate(Progress(elapsed(), delay, Timing.DEAL))
 end
 
 -- Between a price and its gift: the price's brackets' reach at the peak of a press (Take, 1.085) with the gift's at
@@ -1202,9 +1201,8 @@ function Cards.Hero(state: Types.TShopState, actions: Types.TShopActions, spec: 
 				return if isOn() then called() else 1
 			end),
 		}
-		local made = PAGES[key](state, actions, page)
-		names[index] = made.Offer.Name
-		accents[index] = made.Accent
+		names[index] = ShopCore.ByName[key].Name
+		accents[index] = LOOKS[names[index]].Accent
 		pages[index] = create("Frame")({
 			Name = `Page{index}`,
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1214,7 +1212,9 @@ function Cards.Hero(state: Types.TShopState, actions: Types.TShopActions, spec: 
 			Size = UDim2.fromOffset(size.X, size.Y),
 			BackgroundTransparency = 1,
 			ZIndex = 3,
-			made.Pieces,
+			Kept.Soon(function(): { any }
+				return PAGES[key](state, actions, page).Pieces
+			end, isOn),
 		})
 	end
 

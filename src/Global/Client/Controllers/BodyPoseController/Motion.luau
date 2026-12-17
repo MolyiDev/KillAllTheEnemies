@@ -172,7 +172,7 @@ function Motion.Pose(rig: Types.TRig)
 	-- with LEG_SWING of a held tool's swing, as feet turn under a full-body swing. Seated, they stay on the broom.
 	local clip = if rig.Stampede then rig.ClipTorso else rootJoint.Transform
 	local rest = clip * rootJoint.C1:Inverse()
-	-- Seated, the legs (and the broom: SeatOf was handed this turn) still turn toward the walk, so a turn reads at once.
+	-- Seated, the legs (and the mount: its seat was handed this turn) still turn toward the walk, so a turn reads at once.
 	local legTurn = -rig.LegYaw * (1 - gliding)
 		+ rig.SwingTwist * Tune.LEG_SWING * (1 - seat) * (1 - gliding)
 		+ (if glide and gliding > 0 then glide.LegTwist else 0)
@@ -203,6 +203,11 @@ function Motion.Pose(rig: Types.TRig)
 		-- swung on that by the seat (its idle, a sweep back as it goes).
 		local at = hipBase.Position
 		local side = if at.X >= 0 then 1 else -1
+		local laid = if seatPose then seatPose.Legs else nil
+		if laid then
+			setC0(hip, hipFrame * CFrame.identity:Lerp(laid[if side > 0 then 1 else 2], seat) * hipBase)
+			continue
+		end
 		local kick = if seatPose then seatPose.Kicks[if side > 0 then 1 else 2] else 0
 		setC0(
 			hip,

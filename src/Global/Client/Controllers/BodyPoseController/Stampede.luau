@@ -169,10 +169,11 @@ local Tune = table.freeze({
 	NOD_PER_DROP = 0.24,
 	-- The stamp a stop ends on, as a fall of this speed.
 	STAMP_FALL = 13,
-	-- Off the floor: faster than AIRBORNE_SPEED up or down; on it only after FLOOR_SECONDS slower (a jump's top is
-	-- slower for a moment). Up or down at AIR_SPEED is the whole rise's or fall's pose.
+	-- In the air: off the floor by its Humanoid and rising faster than AIRBORNE_SPEED (a jump), or off it AIR_GRACE
+	-- seconds. A run down stairs or over a slope's crest leaves the floor for a moment each step, and a slope or a stair
+	-- climbs as fast as a jump: neither is the air. Up or down at AIR_SPEED is the whole rise's or fall's pose.
 	AIRBORNE_SPEED = 8,
-	FLOOR_SECONDS = 0.1,
+	AIR_GRACE = 0.2,
 	AIR_SPEED = 42,
 	-- The climb the pose reads is eased at CLIMB_RATE, and the torso and arms follow the legs into and out of the air at
 	-- SWEEP_RATE: a landing stops the root in a frame, and they carry on down past it.
@@ -314,7 +315,8 @@ export type TStampede = {
 	-- How fast it goes over the floor (studs a second). Times from here on are the Clock's.
 	Speed: number,
 	FallSpeed: number,
-	LevelSince: number,
+	-- When it was last on the floor.
+	GroundedAt: number,
 	IsAirborne: boolean,
 	-- No step is told before this.
 	QuietUntil: number,
@@ -370,7 +372,7 @@ function Stampede.New(seed: number): TStampede
 		Clock = random:NextNumber(0, 60),
 		Speed = 0,
 		FallSpeed = 0,
-		LevelSince = 0,
+		GroundedAt = 0,
 		IsAirborne = false,
 		QuietUntil = -math.huge,
 		Drop = newSpring(),
@@ -491,23 +493,23 @@ local function stepPaw(stampede: TStampede, isStill: boolean, dt: number)
 	end
 end
 
--- Whether it is in the air, off its climb `rise`, and the jolt of coming down, by how fast it fell.
-local function stepAir(stampede: TStampede, rise: number)
+-- Whether it is in the air, by its Humanoid (`isOffFloor`) and its climb (`rise`), and the jolt of coming down, by how
+-- fast it fell.
+local function stepAir(stampede: TStampede, rise: number, isOffFloor: boolean)
 	local now = stampede.Clock
-	if math.abs(rise) > Tune.AIRBORNE_SPEED then
-		stampede.IsAirborne = true
-		stampede.LevelSince = now
+	if isOffFloor then
 		stampede.FallSpeed = math.max(stampede.FallSpeed, -rise)
+		if rise > Tune.AIRBORNE_SPEED or now - stampede.GroundedAt >= Tune.AIR_GRACE then stampede.IsAirborne = true end
 		return
 	end
-	-- Level before it has fallen at all is a jump's top, for a moment.
-	local isDown = stampede.FallSpeed > 0 or now - stampede.LevelSince >= Tune.FLOOR_SECONDS
-	if not stampede.IsAirborne or not isDown then return end
+	stampede.GroundedAt = now
+	local fall = stampede.FallSpeed
+	stampede.FallSpeed = 0
+	if not stampede.IsAirborne then return end
 
 	stampede.IsAirborne = false
 	stampede.QuietUntil = now + Tune.LAND_QUIET
-	if stampede.FallSpeed >= Tune.FALL_LEAST then jolt(stampede, stampede.FallSpeed) end
-	stampede.FallSpeed = 0
+	if fall >= Tune.FALL_LEAST then jolt(stampede, fall) end
 end
 
 -- A snort on setting off from a stand.
@@ -679,11 +681,13 @@ local function poseBody(stampede: TStampede, scale: number)
 	end
 end
 
--- The stampede `dt` seconds on (never 0), of a body `scale` times an avatar's size whose root goes at `velocity`,
--- walking backwards or not (`isBack`) and holding something or not (`isArmed`).
+-- The stampede `dt` seconds on (never 0), of a body `scale` times an avatar's size whose root goes at `velocity`, off
+-- the floor or not (`isOffFloor`: its Humanoid Jumping or in Freefall), walking backwards or not (`isBack`) and
+-- holding something or not (`isArmed`).
 function Stampede.Step(
 	stampede: TStampede,
 	velocity: Vector3,
+	isOffFloor: boolean,
 	scale: number,
 	isBack: boolean,
 	isArmed: boolean,
@@ -698,7 +702,7 @@ function Stampede.Step(
 	stampede.Clock += dt
 	local speed = ease(stampede.Speed, Vector3.new(velocity.X, 0, velocity.Z).Magnitude, Tune.SPEED_RATE, dt)
 	stampede.Speed = speed
-	stepAir(stampede, velocity.Y)
+	stepAir(stampede, velocity.Y, isOffFloor)
 	local isAirborne = stampede.IsAirborne
 	local isMoving = speed > Tune.STAND_SPEED
 	-- From a stand the cycle begins with a foot in the air, so the first thing a run does is stamp.

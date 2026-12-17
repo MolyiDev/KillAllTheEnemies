@@ -27,8 +27,9 @@ export type TField = {
 	Standing: (player: Player) -> (jecs.Entity<any>?, BasePart?, number?),
 	-- Whether the standing character can act now (not picking a card).
 	CanAct: (player: Player) -> boolean,
-	-- What one shot of the gun `player` holds deals, as they hold it; 0 with none.
-	ShotDamage: (player: Player) -> number,
+	-- What the gun `player` holds deals a second, as they hold it; 0 with none. A trick's blow is so many seconds of it
+	-- (never of one shot: a rocket is twenty of a minigun's).
+	GunDamage: (player: Player) -> number,
 	-- Everything within `radius` (the grace already in) of `center` on its floor takes `damage` from the wearer, and
 	-- what is left standing is shoved `shove` studs straight away from `center`.
 	Strike: (wearer: TWearer, center: Vector3, radius: number, damage: number, shove: number) -> (),

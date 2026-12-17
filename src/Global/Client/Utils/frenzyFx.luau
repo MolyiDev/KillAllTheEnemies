@@ -6,6 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local floorWarning = require(script.Parent.floorWarning)
 local minotaurFx = require(script.Parent.minotaurFx)
+local paintedShapes = require(script.Parent.paintedShapes)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 
 local frenzyFx = {}
@@ -15,6 +16,7 @@ frenzyFx.OnFootfall = nil :: ((casterId: number, at: Vector3) -> ())?
 
 local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
+local random = Random.new()
 local Look = floorWarning.Look
 
 local Tune = table.freeze({
@@ -25,8 +27,8 @@ local Tune = table.freeze({
 		Puffs = NumberRange.new(7, 10),
 		Chips = NumberRange.new(10, 14),
 		Sparks = NumberRange.new(10, 14),
-		Shade = NumberRange.new(5, 7),
 		Scorch = NumberRange.new(1, 1),
+		Shade = NumberRange.new(5, 7),
 	},
 	FOOTFALL = {
 		Ring = NumberRange.new(1, 1),
@@ -38,17 +40,29 @@ local Tune = table.freeze({
 	VENT = {
 		Pixels = NumberRange.new(9, 12),
 		Shade = NumberRange.new(4, 5),
-		Embers = NumberRange.new(10, 14),
 		Puffs = NumberRange.new(5, 7),
+		Embers = NumberRange.new(10, 14),
 	},
 	-- Through the leap: embers and flames a second off the body, in a box TRAIL_BOX times its torso.
 	TRAIL_EMBERS = 80,
 	TRAIL_FLAMES = 110,
 	TRAIL_BOX = 1.5,
-	-- The horns' ribbons: as wide as the last of each horn, in the head's space at an avatar's own size (mirrored for
-	-- the left).
-	HORN_ROOT = Vector3.new(1.0, 0.95, -0.6),
-	HORN_TIP = Vector3.new(1.05, 1.25, -0.75),
+	-- The leap's fire: out of the sole of each leg, as square as the leg and rooted SOLE_IN of it inside (the kit's
+	-- `SoleFire`), so it goes wherever the leg swings; it bends toward the way the body has come by SOLE_BEND at most,
+	-- and grows over SOLE_GROW. The horns are red hot from the leap to the frenzy's end, the game's ribbon off each tip
+	-- through the leap (HORN_ROOT, HORN_TIP).
+	-- Measured off the horn's mesh: the game's own (1.05, 1.25, -0.75) is a quarter of a stud beside the tip.
+	HORN_ROOT = Vector3.new(1.37, 1.21, -0.69),
+	HORN_TIP = Vector3.new(1.3, 1.33, -0.84),
+	SOLE_IN = 0.3,
+	SOLE_BEND = 0.45,
+	SOLE_GROW = 0.12,
+	MOVE_TURN = 14,
+	-- Each footprint: one glowing square the size of the giant's foot (times its size). It was a row 1.6 long of squares
+	-- 0.8 wide: two of them side by side, a seam between, "a double step" (the user's, 2026-12-16).
+	PRINT_WIDTH = 1,
+	-- No spike of the landing stands nearer the giant than this, times its size.
+	LAND_CLEAR = 2.9,
 	-- The landing: its crater CRATER of its reach out, of rock CRATER_SIZE big, standing CRATER_HOLD, burning on
 	-- SMOULDER seconds with CRACKS glowing lines across it.
 	CRATER = 0.6,
@@ -69,10 +83,6 @@ local Tune = table.freeze({
 	GROUND_HEAT = 9,
 	GROUND_EMBERS = 14,
 	GROUND_BOX = 2.2,
-	-- Each footprint: a row of glowing squares PRINT_WIDTH across and PRINT_LONG long along the way the body faces
-	-- (times its size).
-	PRINT_LONG = 1.6,
-	PRINT_WIDTH = 0.8,
 	-- A footfall every STRIDE studs walked (times the body's size), FOOT_OUT studs off the body's middle to each side
 	-- in turn (times its size), while it is on the floor (its fall slower than FLOOR_SPEED).
 	STRIDE = 3.4,
@@ -88,7 +98,13 @@ type TBody = {
 	Root: BasePart,
 	Head: BasePart?,
 	Torso: BasePart,
+	-- The fire off its horns' tips and out of its soles (a leg and its flame), the way it moves (smoothed) and how far
+	-- the soles' fire has grown.
 	Ribbons: { minotaurFx.TRibbon },
+	Soles: { { Mount: paintedShapes.TMount, Leg: BasePart } },
+	Moving: Vector3,
+	At: Vector3,
+	Grown: number,
 	Trail: minotaurFx.TRider?,
 	Aura: minotaurFx.TRider?,
 	Ground: minotaurFx.TRider?,
@@ -143,6 +159,10 @@ local function unleap(body: TBody)
 		minotaurFx.Unribbon(ribbon)
 	end
 	table.clear(body.Ribbons)
+	for _, sole in body.Soles do
+		paintedShapes.Unmount(sole.Mount)
+	end
+	table.clear(body.Soles)
 	local trail = body.Trail
 	if trail then minotaurFx.Unride(trail, 1) end
 	body.Trail = nil
@@ -154,11 +174,21 @@ function frenzyFx.Leap(casterId: number, root: BasePart, head: BasePart?, torso:
 	frenzyFx.Drop(casterId)
 	local feet = minotaurFx.Floor(root.Position)
 	minotaurFx.Burst("LeapKick", Tune.KICK, feet, UP)
+	for index = 1, 7 do
+		local angle = index / 7 * 2 * math.pi + random:NextNumber(-0.2, 0.2)
+		local out = Vector3.new(math.cos(angle), 0, math.sin(angle))
+		minotaurFx.Spike(feet + out * 2.2, out, 20, random:NextNumber(3, 5.4), 0.03, 0.2, 0.3)
+	end
+	minotaurFx.Cubes(feet + UP, 7, NumberRange.new(8, 22), NumberRange.new(24, 44), 0.8)
 	local body: TBody = {
 		Root = root,
 		Head = head,
 		Torso = torso,
 		Ribbons = {},
+		Soles = {},
+		Moving = Vector3.zero,
+		At = torso.Position,
+		Grown = 0,
 		Trail = minotaurFx.Ride("LeapTrail", torso, torso.Size * Tune.TRAIL_BOX, CFrame.identity),
 		Aura = nil,
 		Ground = nil,
@@ -169,6 +199,13 @@ function frenzyFx.Leap(casterId: number, root: BasePart, head: BasePart?, torso:
 		IsFrenzied = false,
 		IsTold = false,
 	}
+	local model = torso.Parent
+	for _, name in { "Left Leg", "Right Leg" } do
+		local leg = if model then model:FindFirstChild(name) else nil
+		if not leg or not leg:IsA("BasePart") then continue end
+		local mount = paintedShapes.Mount(minotaurFx.Shape("SoleFire"), leg, minotaurFx.Folder())
+		if mount then body.Soles[#body.Soles + 1] = { Mount = mount, Leg = leg } end
+	end
 	if head then
 		for _ = 1, 2 do
 			local ribbon = minotaurFx.Ribbon(head, Tune.HORN_ROOT, Tune.HORN_TIP)
@@ -177,6 +214,7 @@ function frenzyFx.Leap(casterId: number, root: BasePart, head: BasePart?, torso:
 			body.Ribbons[#body.Ribbons + 1] = ribbon
 		end
 	end
+	if head then minotaurFx.HeatHorns(head, true, "Frenzy") end
 	fit(body, sizeOf(body))
 	bodies[casterId] = body
 end
@@ -194,6 +232,7 @@ function frenzyFx.LandBlow(at: Vector3, radius: number, isClose: boolean): minot
 		IsClose = isClose,
 		Smoulder = Tune.SMOULDER,
 		Cracks = Tune.CRACKS,
+		Clear = if isClose then 0 else Tune.LAND_CLEAR * 2,
 	}
 end
 
@@ -269,11 +308,41 @@ local function stepAim(aim: TAim): boolean
 	return t < 1
 end
 
+-- The fire out of `body`'s soles as it flies: down each leg, bent toward the way it has come.
+local function laySoles(body: TBody, size: number, now: number, dt: number)
+	local speed = body.Moving.Magnitude
+	if speed < 2 then return end
+	body.Grown = math.min(body.Grown + dt / Tune.SOLE_GROW, 1)
+	local back = -body.Moving.Unit
+	local long = body.Grown * math.clamp(speed / 38, 0.5, 1.15)
+	for index, sole in body.Soles do
+		paintedShapes.Veil(sole.Mount)
+		-- In the leg's own space: down it, bent toward the way the body has come, square with its sides.
+		local from = sole.Leg.CFrame:VectorToObjectSpace(back)
+		local bent = (-UP + (from - UP * from.Y) * Tune.SOLE_BEND).Unit
+		local right = (Vector3.xAxis - bent * bent.X).Unit
+		local beat = now * 29 + index * 1.7
+		paintedShapes.PlaceOn(
+			sole.Mount,
+			CFrame.fromMatrix(Vector3.new(0, -sole.Leg.Size.Y / 2 + Tune.SOLE_IN * size, 0), right, bent),
+			Vector3.new(size, size * long * (1 + 0.16 * math.sin(beat)), size),
+			1.1
+		)
+	end
+end
+
+-- A frenzy ends: its heat goes up off it as cubes.
+local function vent(body: TBody)
+	local size = body.Torso.Size.Y / Tune.TORSO_HEIGHT
+	minotaurFx.Cubes(body.Torso.Position, 14, NumberRange.new(6, 16), NumberRange.new(22, 44), 0.36 * size)
+end
+
 -- The frenzy leaves character `casterId`: its heat let go upward.
 function frenzyFx.End(casterId: number)
 	local body = bodies[casterId]
 	if not body then return end
 	if body.IsFrenzied then
+		vent(body)
 		minotaurFx.Burst("Vent", Tune.VENT, body.Torso.Position, UP, minotaurFx.Sized(sizeOf(body)))
 	end
 	frenzyFx.Drop(casterId)
@@ -285,6 +354,8 @@ function frenzyFx.Drop(casterId: number)
 	if not body then return end
 	bodies[casterId] = nil
 	unleap(body)
+	local head = body.Head
+	if head and head.Parent then minotaurFx.HeatHorns(head, false, "Frenzy") end
 	local aura, ground = body.Aura, body.Ground
 	if aura then minotaurFx.Unride(aura, 1) end
 	if ground then minotaurFx.Unride(ground, 1) end
@@ -295,15 +366,13 @@ local function footfall(casterId: number, body: TBody, out: Vector3)
 	local root, size = body.Root, sizeOf(body)
 	local at = minotaurFx.Floor(root.Position + out)
 	minotaurFx.Burst("Footfall", Tune.FOOTFALL, at, UP, minotaurFx.Sized(size * 0.75))
-	local look = root.CFrame.LookVector
-	local ahead = Vector3.new(look.X, 0, look.Z).Unit * (Tune.PRINT_LONG * size / 2)
-	minotaurFx.Prints(at - ahead, at + ahead, Tune.PRINT_WIDTH * size, 0, 0)
+	minotaurFx.Prints(at, at, Tune.PRINT_WIDTH * size, 0, 0)
 	local told = frenzyFx.OnFootfall
 	if told then told(casterId, at) end
 end
 
--- `foot` ("Left" or "Right") of `model` came down (the Stampede's, whose pose says when): a giant's footfall from then on,
--- in place of one by how far it walked. Nothing for a body in no frenzy.
+-- `foot` ("Left" or "Right") of `model` came down (the Stampede's, whose pose says when): a giant's footfall from then
+-- on, in place of one by how far it walked. Nothing for a body in no frenzy.
 function frenzyFx.Stepped(model: Model, foot: string)
 	for casterId, body in bodies do
 		if body.Root.Parent ~= model or not body.IsFrenzied then continue end
@@ -330,6 +399,16 @@ function frenzyFx.Step(dt: number, timeScale: number)
 
 		local size = sizeOf(body)
 		if size ~= body.Fitted then fit(body, size) end
+		local now = os.clock()
+		if dt > 0 then
+			local at = body.Torso.Position
+			local moving = (at - body.At) / dt
+			body.At = at
+			body.Moving = if body.Moving == Vector3.zero
+				then moving
+				else body.Moving:Lerp(moving, 1 - math.exp(-Tune.MOVE_TURN * dt))
+		end
+		if not body.IsFrenzied then laySoles(body, size, now, dt) end
 		local trail, aura = body.Trail, body.Aura
 		if trail then
 			minotaurFx.Feed(trail, "Embers", Tune.TRAIL_EMBERS, dt)

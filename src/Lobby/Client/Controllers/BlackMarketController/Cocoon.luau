@@ -15,6 +15,7 @@ local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gu
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local backGunModel = require(script.Parent.Parent.Parent.Utils.backGunModel)
 local TData = require(ReplicatedStorage.Types.TData)
 local Timing = require(script.Parent.Timing)
@@ -161,6 +162,10 @@ export type TCocoon = {
 	Pane: BasePart,
 	Light: PointLight,
 	Sparks: ParticleEmitter,
+	-- The light's Brightness and the pane's Transparency as last written, asked instead of the properties: a fraction
+	-- comes back off a property as its float32 and never equals the number written.
+	Brightness: number,
+	PaneFade: number,
 
 	Gun: Model?,
 	GunHandle: BasePart?,
@@ -234,6 +239,7 @@ local function newSparks(): ParticleEmitter
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Name = "Sparks"
 	sparks.Texture = houseFire.Sprites.BLOCK
+	voxels.Dress(sparks)
 	sparks.Enabled = false
 	sparks.LightInfluence = 0
 	sparks.LightEmission = 0.7
@@ -330,6 +336,8 @@ function Cocoon.New(folder: Folder, index: number): TCocoon
 		Pane = pane,
 		Light = light,
 		Sparks = sparks,
+		Brightness = 0,
+		PaneFade = 1,
 
 		GunYaw = index * 1.7,
 		GunBase = 1,
@@ -652,14 +660,20 @@ local function light(cocoon: TCocoon, isPassed: boolean, build: number, dt: numb
 		local lit = rest * (1 - 0.7 * cocoon.Dim) + (Tune.LIGHT_PICKED - rest) * cocoon.Glow
 		brightness = math.round((lit + (Tune.LIGHT_FLASH - lit) * cocoon.Flash) * 100) / 100
 	end
-	if cocoon.Light.Brightness ~= brightness then cocoon.Light.Brightness = brightness end
+	if brightness ~= cocoon.Brightness then
+		cocoon.Brightness = brightness
+		cocoon.Light.Brightness = brightness
+	end
 end
 
 -- The pane behind the weapon, square to the eye and upright along the cocoon, there only while it is pulled out.
 local function drawPane(cocoon: TCocoon, frame: CFrame, eye: Vector3)
 	local isShown = cocoon.Glow > 0.01 and not cocoon.IsGone
 	local fade = if isShown then 1 - (1 - Tune.PANE_FADE) * cocoon.Glow else 1
-	if cocoon.Pane.Transparency ~= fade then cocoon.Pane.Transparency = fade end
+	if fade ~= cocoon.PaneFade then
+		cocoon.PaneFade = fade
+		cocoon.Pane.Transparency = fade
+	end
 	if not isShown then return end
 	local sight = (eye - frame.Position).Unit
 	cocoon.Pane:PivotTo(CFrame.lookAlong(frame.Position - sight * Tune.PANE_BEHIND, sight, frame.UpVector))

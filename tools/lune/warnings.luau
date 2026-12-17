@@ -164,7 +164,10 @@ local tick = {
 			end
 		end
 		table.insert(warnings, warning)
-		table.insert(pending, { At = clock + attack.Delay, Radius = attack.Radius or size, Center = center, Counts = counts })
+		table.insert(
+			pending,
+			{ At = clock + attack.Delay, Radius = attack.Radius or size, Center = center, Counts = counts }
+		)
 		table.insert(offFeet, vector.magnitude(vector.create(center.x - feet[1].x, 0, center.z - feet[1].z)))
 	end,
 	OnSwingLanded = function() end,
@@ -241,5 +244,7 @@ print(
 	)
 )
 for key, counts in byAttack do
-	print(string.format("  %-28s %3d warnings, %3.0f%% landed", key, counts.Started, counts.Landed / counts.Started * 100))
+	print(
+		string.format("  %-28s %3d warnings, %3.0f%% landed", key, counts.Started, counts.Landed / counts.Started * 100)
+	)
 end

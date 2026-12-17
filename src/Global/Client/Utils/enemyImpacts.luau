@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local TData = require(ReplicatedStorage.Types.TData)
 local fxBudget = require(script.Parent.fxBudget)
 
@@ -42,21 +43,22 @@ local Tune = table.freeze({
 	MAX_HIT_BURSTS_PER_FRAME = 4,
 	MAX_KILL_BURSTS_PER_FRAME = 4,
 	MAX_END_BURSTS_PER_FRAME = 6,
+	-- No burst further than this from the camera, at a graphics scale of 1 (fxBudget.Scale moves it).
 	BURST_RANGE = 250,
 	-- A boss's blows a frame: a shotgun's pellets each land their own light on a body that big.
 	MAX_BOSS_BURSTS_PER_FRAME = 8,
 	-- A boss's blow is heard at most this often: one a bullet up to about 15 a second, so a fast gun's stream reads
 	-- in the ear where the body no longer moves.
 	BOSS_HIT_SOUND_GAP = 1 / 15,
-	-- A boss's blow's light is sized by the bullet, never the body (a hole is as big as what made it): the starter
-	-- pistol's 12 is scale 1, a bullet twice as hard 2 ^ EXPONENT as big (the minigun's 10 is 1, the AK's 34 1.5, a
-	-- sniper's 90 2.25), in SCALE_STEPs between LEAST and MOST.
-	BOSS_REFERENCE_DAMAGE = 12,
+	-- A boss's blow's light is sized by the bullet, never the body (a hole is as big as what made it): 24 is
+	-- scale 1, a bullet twice as hard 2 ^ EXPONENT as big (the rifle's 43 and the minigun's 44 are 1.25, the sniper's
+	-- 168 2.25), in SCALE_STEPs between LEAST and MOST.
+	BOSS_REFERENCE_DAMAGE = 24,
 	BOSS_DAMAGE_EXPONENT = 0.4,
 	BOSS_LEAST_SCALE = 0.75,
 	BOSS_MOST_SCALE = 2.25,
-	-- Stud pieces in the air at once, over the whole crowd. A burst throws fewer as this fills
-	-- (thrownPieces.Allowed), so a wave dying together keeps the pieces it has instead of churning them.
+	-- Stud pieces in the air at once, over the whole crowd, at a graphics scale of 1. A burst throws fewer as this
+	-- fills (thrownPieces.Allowed, which scales it), so a wave dying together keeps the pieces it has.
 	PIECE_PARTS = 96,
 	-- The height the templates and piece counts are sized for (the R6 zombie), and the step a burst's scale is
 	-- rounded to, so a crowd of one size never rewrites a Size sequence.
@@ -759,7 +761,7 @@ local function burstOn(tier: TTier, enemyData: TData.TEnemy, chest: Vector3, aim
 	local found = kitOf()
 	if not found then return end
 	local distance = (cameraPosition - chest).Magnitude
-	if distance > Tune.BURST_RANGE then return end
+	if distance > Tune.BURST_RANGE * fxBudget.Scale() then return end
 
 	local look = lookOf(enemyData, aim.y)
 	local flat = if from then Vector3.new(chest.X - from.X, 0, chest.Z - from.Z) else Vector3.zero
@@ -844,7 +846,7 @@ local function throwHead(enemyData: TData.TEnemy, chest: Vector3, aim: vector, f
 	if trail then
 		local emitter = trail.Emitter
 		emitter.Color = look.Pixels
-		local size = Tune.HEAD_TRAIL_SIZE * look.Scale
+		local size = Tune.HEAD_TRAIL_SIZE * look.Scale * voxels.Grown(emitter)
 		emitter.Size = NumberSequence.new(size, 0)
 		trail.Travel = 0
 		moved = function(position: Vector3, travelled: number)
@@ -921,7 +923,7 @@ function EnemyImpacts.EmitBossHit(hit: TBossHit, out: Vector3)
 	local found = kitOf()
 	if not found then return end
 	local distance = (cameraPosition - at).Magnitude
-	if distance > Tune.BURST_RANGE then return end
+	if distance > Tune.BURST_RANGE * fxBudget.Scale() then return end
 	bossBursts += 1
 
 	local tier = TIERS.BossHit

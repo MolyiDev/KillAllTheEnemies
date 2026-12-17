@@ -140,7 +140,7 @@ walks. All of it is drawn only, so a bundle never plays better.
 | Lich | Lich Crown | Glide, Lich Aura |
 | Gargoyle | Stone Horns, Stone Tail | Stone Wings, Wing Flight |
 | Witch | Witch Hat | Broom Ride |
-| Mandrake | Spitter Shoulders | Toad Ride (to build) |
+| Mandrake | Spitter Shoulders | Toad Ride |
 
 Rules built 2026-12-09 (linted, not playtested): `TCosmetic.Class` is a class's own parts only; whether a look hides
 the avatar's own accessories is `TCosmetic.OverAccessories`; `TClass.Looks` still lists the bundle's looks and
@@ -149,11 +149,12 @@ not, and its bundle's looks only once owned (its Gems price never buys the wings
 movement through the borrowed parts (section 5), and the locker's foot on a locked movement reads GET THE <BUNDLE>.
 Test profiles that owned a class before keep its movement (nothing takes a look back; not live).
 
-The Stampede was built 2026-12-16 (Animations.md 62). To build (proposed, **not yet passed by the user**):
+The Stampede and the Toad Ride were built 2026-12-16 (Animations.md 62 and 63).
 
 - **Mandrake: Toad Ride** (chosen over Swamp Wade, knee deep in a bog puddle that follows, kept as the cheaper
   fallback). A giant toad from the Frog Launcher's kit, ridden in a hop with a splash and ripples on each landing: a
-  rhythm no other movement has (the Lich floats, the Gargoyle hovers, the broom glides). Needs the toad at riding size,
-  a seat (`BodyPoseController.Seat`, as the broom's), its hop and idle, its sounds, a card picture.
+  rhythm no other movement has (the Lich floats, the Gargoyle hovers, the broom glides). Passed by the user: the model
+  (Models.md 110), the medium stop of each hop (drawn only) and the sounds (`Review/ToadRide`). In the bundle, on the
+  Mandrake's looks, in the places; played in a Lobby playtest by probe. Open: the Mandrake's shop show has no toad in it.
 - Later, if wanted: an aura for each bundle beside the Lich's, each with its own shapes and beat (no two auras differ
   in colour only).

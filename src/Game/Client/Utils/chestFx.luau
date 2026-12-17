@@ -12,6 +12,7 @@ local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFi
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 
 local chestFx = {}
 
@@ -375,6 +376,7 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
+	if texture == Sprites.BLOCK then voxels.Dress(emitter) end
 	if texture == Sprites.PUFF then houseFire.Sheet(emitter) end
 	emitter.LightInfluence = 0
 	emitter.Rate = 0
@@ -785,6 +787,8 @@ function chestFx.New(name: string, root: BasePart, mouth: number, feet: Vector3)
 			emitters[emitter.Name] = emitter
 			owned[#owned + 1] = emitter
 			scaledEmitters.Add(particles, emitter)
+			-- Copied in the frame its template was built, it is still the flat square.
+			voxels.Dress(emitter)
 		end
 	end
 	if template.Gather then
@@ -800,6 +804,7 @@ function chestFx.New(name: string, root: BasePart, mouth: number, feet: Vector3)
 			emitters.Gather = found
 			owned[#owned + 1] = found
 			scaledEmitters.Add(particles, found)
+			voxels.Dress(found)
 		end
 	end
 	root.Destroying:Once(function()

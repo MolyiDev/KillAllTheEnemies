@@ -12,6 +12,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local Backdrop = require(script.Backdrop)
 local Bar = require(script.Bar)
 local Title = require(script.Title)
@@ -387,7 +388,9 @@ function LoadingScreen.new(parent: Instance, options: TOptions?): TLoadingScreen
 		table.insert(connections, parent:GetPropertyChangedSignal("AbsoluteSize"):Connect(layout))
 		layout()
 	end
-	table.insert(connections, RunService.Heartbeat:Connect(step))
+	-- Every frame and on os.clock(), not UiClock: it draws from ReplicatedFirst before any controller has set the UI's
+	-- rate, it is up only over a load or a teleport, covering the screen, and its bar is timed against the load.
+	table.insert(connections, RunService.Heartbeat:Connect(frameLabel("LoadingScreen", step)))
 
 	local isMeasured = false
 	task.spawn(function()

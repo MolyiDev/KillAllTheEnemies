@@ -13,6 +13,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local chargeCells = require(script.Parent.Parent.Utils.chargeCells)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local lightningFx = require(script.Parent.Parent.Utils.lightningFx)
@@ -224,7 +225,7 @@ local function animate()
 		if not grip then continue end
 		-- The palm is where the arm's hand is, so the staff never floats off it.
 		local handle = CFrame.new((arm * handEnd).Position) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
-		grip.C0 = arm:Inverse() * handle * grip.C1
+		jointWrites.Grip(grip, arm, handle)
 	end
 end
 

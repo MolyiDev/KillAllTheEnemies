@@ -418,7 +418,7 @@ local function stepMapChests(now: number)
 	if now < nextChestAt then return end
 	nextChestAt = now + random:NextNumber(Layout.EVERY_MIN, Layout.EVERY_MAX)
 	if not canSell() then return end
-	if RoundService.IsBossTime() or RoundCore.IsBossRound(RoundService.Round) then return end
+	if RoundService.IsBossTime() or RoundService.IsBossRound(RoundService.Round) then return end
 	local forSale = 0
 	for _, chest in chests do
 		if not chest.Owner and not chest.Opener then

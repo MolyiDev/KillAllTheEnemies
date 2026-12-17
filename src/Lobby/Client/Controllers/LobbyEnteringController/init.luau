@@ -234,6 +234,8 @@ local actions: Types.TActions = {
 	end,
 }
 
+LobbyEnteringController.Close = actions.Close
+
 local function update()
 	local viewport = Workspace.CurrentCamera.ViewportSize
 	local scale = Theme.FitScale(viewport.Y)

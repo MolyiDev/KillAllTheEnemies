@@ -12,6 +12,7 @@ local GemFlight = require(script.Parent.GemFlight)
 local Hand = require(script.Parent.Hand)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -32,6 +33,11 @@ local Tune = table.freeze({
 	ECHO = 0.5,
 	ECHO_REACH = 2.6,
 	ECHO_FROM = 0.1,
+	-- A star shards were paid for too (TStar.IsGrand) is struck harder, and its echo goes further.
+	GRAND_POP = 0.85,
+	GRAND_REACH = 4.2,
+	-- Its landings climb by this much of their pitch each, as the lab's do.
+	GRAND_STEP = 0.05,
 })
 
 export type TStar = {
@@ -47,6 +53,8 @@ export type TStar = {
 	IsOutlined: () -> boolean,
 	-- The moment its Gems set off (LevelStars.PaidAt), -math.huge for none.
 	PaidAt: () -> number,
+	-- Whether its level asked for shards as well: it lands harder.
+	IsGrand: (() -> boolean)?,
 }
 
 local LevelStars = {}
@@ -59,6 +67,22 @@ LevelStars.STAGGER_SECONDS = 0.1
 -- How many stars a thing with `maxLevel` levels shows.
 function LevelStars.Count(maxLevel: number): number
 	return maxLevel - 1
+end
+
+-- One of a level's Gems landing in its star, `landed` of them in. A level shards were paid for too (`isGrand`) climbs to
+-- its landing, and the top one lands on a purchase's reveal in place of the level's cue.
+function LevelStars.PlayLanding(isLast: boolean, landed: number, isGrand: boolean, isTop: boolean)
+	if isGrand then
+		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Tune.GRAND_STEP * (landed - 1))
+	else
+		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+	end
+	if not isLast then return end
+	if isGrand and isTop then
+		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary")
+	else
+		SoundsCore.PlayUINamed("UI", "WeaponUpgrade")
+	end
 end
 
 -- The level shown out of `level`: a star whose Gems are still flying is not lit yet. `paidAt` is each star's moment
@@ -126,11 +150,14 @@ function LevelStars.Star(spec: TStar, props: { [any]: any }): Frame
 		local t, at = now(), landsAt()
 		return t >= at and t < at + Tune.ECHO
 	end)
+	local isGrand = spec.IsGrand or function(): boolean
+		return false
+	end
 	local pop, strike = Hand.Kick(Tune.POP_PERIOD, Tune.POP_DAMPING)
 	vide.effect(function()
 		if not isStruck() then return end
 		vide.untrack(function()
-			strike(Tune.POP)
+			strike(if isGrand() then Tune.GRAND_POP else Tune.POP)
 		end)
 	end)
 	local echo = derive(function(): number
@@ -174,7 +201,11 @@ function LevelStars.Star(spec: TStar, props: { [any]: any }): Frame
 			ZIndex = spec.ZIndex + 1,
 			create("UIScale")({
 				Scale = function()
-					return Motion.Lerp(1, Tune.ECHO_REACH, Motion.Decelerate(echo()))
+					return Motion.Lerp(
+						1,
+						if isGrand() then Tune.GRAND_REACH else Tune.ECHO_REACH,
+						Motion.Decelerate(echo())
+					)
 				end,
 			}),
 		}),

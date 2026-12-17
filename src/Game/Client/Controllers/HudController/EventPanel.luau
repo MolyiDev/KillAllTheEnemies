@@ -48,8 +48,11 @@ EventPanel.Layout = table.freeze({
 	COUNT_ICON = 34,
 	LABEL_TOP = 58,
 	LABEL_SIZE = 18,
-	-- A column's text keeps this far off each of its edges.
+	-- A column's text keeps this far off each of its edges; a count's picture stands COUNT_GAP before its number, the
+	-- two kept COUNT_EDGE off the column's edges (the second's right edge is the panel's stroke).
 	COLUMN_PAD = 6,
+	COUNT_GAP = 4,
+	COUNT_EDGE = 12,
 	-- No text is fitted smaller than this (a name is cut short instead: Named).
 	FIT_LEAST = 18,
 })
@@ -61,6 +64,8 @@ EventPanel.ROW_WIDTH = Layout.WIDTH - Layout.TEXT_LEFT - Layout.COLUMN * 2 - 8
 -- The room the word stamped at the end has, and a column's text.
 EventPanel.WORD_WIDTH = Layout.WIDTH - Layout.TEXT_LEFT - Layout.WORD_PAD
 EventPanel.COLUMN_ROOM = Layout.COLUMN - Layout.COLUMN_PAD * 2
+-- The room a count's number has beside its picture.
+EventPanel.COUNT_ROOM = Layout.COLUMN - Layout.COUNT_EDGE * 2 - Layout.COUNT_ICON - Layout.COUNT_GAP
 
 EventPanel.Timing = table.freeze({
 	IN = 0.22,
@@ -179,6 +184,14 @@ export type TSpec = {
 	Columns: { any },
 }
 
+-- Whether a panel that landed at `at` and ended at `endedAt` (UiClock times, `endedAt` before `at` while it runs) is
+-- up: landed, not yet gone, and not over the results, as the wave plate is not (the run has ended under it).
+function EventPanel.IsUp(state: Types.THudState, at: number, endedAt: number): boolean
+	if state.Phase() == "Ended" or at == -math.huge then return false end
+	local now = state.Now()
+	return now >= at and (endedAt < at or now - endedAt < EventPanel.LEAVE_SECONDS)
+end
+
 -- `at` and `endedAt` are the UiClock times it landed and ended (`endedAt` before `at` while it runs).
 function EventPanel.Clocks(state: Types.THudState, at: () -> number, endedAt: () -> number): TClocks
 	local elapsed = derive(function(): number
@@ -190,8 +203,7 @@ function EventPanel.Clocks(state: Types.THudState, at: () -> number, endedAt: ()
 		return math.min(state.Now() - endedTime, EventPanel.LEAVE_SECONDS)
 	end)
 	local isShown = derive(function(): boolean
-		if state.Phase() == "Ended" then return false end
-		return at() > -math.huge and state.Now() >= at() and ended() < EventPanel.LEAVE_SECONDS
+		return EventPanel.IsUp(state, at(), endedAt())
 	end)
 
 	return {
@@ -264,7 +276,7 @@ function EventPanel.Count(picture: Instance, number: TextLabel): Frame
 			FillDirection = Enum.FillDirection.Horizontal,
 			HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			VerticalAlignment = Enum.VerticalAlignment.Center,
-			Padding = UDim.new(0, 4),
+			Padding = UDim.new(0, Layout.COUNT_GAP),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
 		picture,

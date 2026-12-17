@@ -1,11 +1,14 @@
--- The console's commands on what players keep, in both places: `gift` and `take` (Gems, levels, shards, potions, weapons,
--- classes, gear, cosmetics, missions and the store's offers) and `resetdata`. What is given or taken is in the save at
--- once; a run already going keeps what it was dealt.
+-- The console's commands on what players keep, in both places: `gift` and `take` (Gems, levels, shards, potions,
+-- weapons, classes, gear, cosmetics, missions, achievements and the store's offers), `level`, `playas` and `resetdata`.
+-- What is given or taken is in the save at once; a run already going keeps the weapons it was dealt, but takes their
+-- levels at once, and a class played or levelled here.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
+local AbilityService = require(script.Parent.AbilityService)
+local AchievementsService = require(script.Parent.AchievementsService)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local GlobalCommandsService = require(script.Parent.GlobalCommandsService)
@@ -15,6 +18,8 @@ local commandContext = require(ServerScriptService.GlobalServer.Utils.commandCon
 local commandSaves = require(ServerScriptService.GlobalServer.Utils.commandSaves)
 local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTargets)
 local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -32,7 +37,8 @@ local args = Conch.args
 
 local SaveCommandsService = {}
 
--- (player) after their guns or classes changed here: the lobby sends its screens again (its CommandsService).
+-- (player) after their guns or classes changed here: the lobby sends its screens again (its CommandsService), a match
+-- reads its weapons' levels again.
 SaveCommandsService.OnChanged = Signal.new()
 
 local PERMISSION_DEV = "command.dev"
@@ -40,9 +46,10 @@ local MAX_POTIONS = 100
 -- How many arguments a thing takes before who it is for, where it is not one.
 local PLACES = table.freeze({ potion = 3, shards = 2, mission = 2 }) :: { [string]: number }
 
--- How one thing is given to `player` or taken from them, handed what was typed after its name. Returns how much changed and
--- what it was ("every weapon", "Pistol", "3 missions").
-type TDo = (player: Player, ...any) -> (number, string)
+-- How one thing is given to `player` or taken from them, handed what was typed after its name. Returns how much
+-- changed, what it was ("every weapon", "Pistol", "3 missions") and, when nothing did for a reason of its own, the
+-- reason.
+type TDo = (player: Player, ...any) -> (number, string, string?)
 
 local random = Random.new()
 
@@ -125,6 +132,20 @@ local function offerOf(word: string): ShopCore.TOffer?
 	return nil
 end
 
+-- An achievement by its word (its Name, lowercased), or every one.
+local function achievementsOf(word: string): { AchievementsCore.TAchievement }
+	local found = {}
+	for _, entry in AchievementsCore.LIST do
+		if word == savedThings.ALL or string.lower(entry.Name) == word then table.insert(found, entry) end
+	end
+
+	return found
+end
+
+local function achievementWords(entries: { AchievementsCore.TAchievement }, count: number): string
+	return if #entries == 1 then `"{entries[1].Title}"` else commandContext.Count(count, "achievement")
+end
+
 local function shardWords(shards: { any }, amount: number): string
 	return `{wordsFor(shards, "kind of")} shards x{commandContext.Number(amount)}`
 end
@@ -172,6 +193,12 @@ local GIVE: { [string]: TDo } = {
 		end
 		SaveCommandsService.OnChanged:Fire(player)
 		return 1, ShopCore.FullTitle(offer)
+	end,
+	-- Finished as if earned, its Roblox badge with it.
+	achievement = function(player, word: string)
+		local entries = achievementsOf(word)
+		local given = AchievementsService.Give(player, entries)
+		return given, achievementWords(entries, given)
 	end,
 }
 
@@ -250,6 +277,15 @@ local TAKE: { [string]: TDo } = {
 		SaveCommandsService.OnChanged:Fire(player)
 		return 1, ShopCore.FullTitle(offer)
 	end,
+	-- Off the save; what it paid and its Roblox badge stay. One whose goal they meet would come straight back.
+	achievement = function(player, word: string)
+		local entries = achievementsOf(word)
+		local taken, kept = AchievementsService.Take(player, entries)
+		local why = if kept > 0
+			then `Its goal is met for {commandTargets.Names({ player })}: it would come straight back, paid again.`
+			else nil
+		return taken, achievementWords(entries, taken), why
+	end,
 }
 
 -- Each thing's arguments after its word, in order; who it is for ends every one.
@@ -298,6 +334,13 @@ local function argumentsOf(isTaking: boolean): { any }
 				else "Gift a bundle, pass or pack from the store",
 			CommandTypes.offerName("offer", "The bundle, pass or pack.")
 		),
+		thing(
+			"achievement",
+			if isTaking
+				then "Take an achievement off their save, or all (what it paid and its badge stay)"
+				else "Finish an achievement, or all, and pay it, with its Roblox badge",
+			CommandTypes.achievementOrAll("achievement", "The achievement, or all.")
+		),
 	}
 	if isTaking then
 		table.insert(list, 1, thing("gems", "Take Gems", CommandTypes.amount("amount", "How many Gems.")))
@@ -336,13 +379,17 @@ local function registerChange(name: string, description: string, things: { [stri
 			local changed = {}
 			local loading = 0
 			local what = ""
+			local why: string? = nil
 			for _, player in targets do
 				if not DatabaseService.Get(player) then
 					loading += 1
 					continue
 				end
-				local amount, said = things[thing](player, table.unpack(values, 1, places))
-				if amount == 0 then continue end
+				local amount, said, reason = things[thing](player, table.unpack(values, 1, places))
+				if amount == 0 then
+					why = reason or why
+					continue
+				end
 				what = said
 				table.insert(changed, player)
 			end
@@ -360,6 +407,10 @@ local function registerChange(name: string, description: string, things: { [stri
 			end
 			if loading > 0 then
 				commandContext.Log("error", "Still loading: try again in a moment.")
+				return
+			end
+			if why then
+				commandContext.Log("error", why)
 				return
 			end
 			local names = commandTargets.Names(targets)
@@ -407,6 +458,128 @@ local function registerReset()
 	})
 end
 
+-- `level weapon|class <name|all> <level> [who]`: owned at that level, lower than it was too. A run going takes it at
+-- once: its abilities here, its weapons through OnChanged.
+local function registerLevel()
+	Conch.register("level", {
+		permissions = { PERMISSION_DEV },
+		description = "Own a weapon, or a class with every ability, at a level from 1 to 6: lower than now too.",
+		arguments = function()
+			local function thing(word: string, description: string, name: any): any
+				local arguments: { any } = {
+					args.literal(word),
+					name,
+					CommandTypes.itemLevel("level", "1 to 6."),
+					CommandTypes.whoOrYou(),
+				}
+				return { description = description, arguments = arguments }
+			end
+			return args.overload({
+				thing(
+					"weapon",
+					"A weapon, or all, at a level",
+					CommandTypes.weaponOrAll("weapon", "The weapon, or all.")
+				),
+				thing(
+					"class",
+					"A class, or all, with every ability at a level",
+					CommandTypes.classOrAll("class", "The class, or all.")
+				),
+			})
+		end,
+		callback = function(kind: string, word: string, level: number, who: string?)
+			local isWeapon = kind == "weapon"
+			local top = if isWeapon then LoadoutCore.MAX_LEVEL else AbilitiesCore.MAX_LEVEL
+			if not (level >= 1 and level <= top and level == math.floor(level)) then
+				commandContext.Log("error", `A level from 1 to {top}.`)
+				return
+			end
+			local list: { any } = if isWeapon then savedThings.GunsNamed(word) else savedThings.ClassesNamed(word)
+			local set: (TProfile.TProfile, { any }, number) -> number = if isWeapon
+				then savedThings.SetGunLevels
+				else savedThings.SetClassLevels
+			local function mutate(profile: TProfile.TProfile): number
+				return set(profile, list, level)
+			end
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+
+			local changed = {}
+			local loading = 0
+			for _, player in targets do
+				if not DatabaseService.Get(player) then
+					loading += 1
+					continue
+				end
+				if write(player, mutate) == 0 then continue end
+				table.insert(changed, player)
+				SaveCommandsService.OnChanged:Fire(player)
+				if not isWeapon then AbilityService.Relevel(player) end
+			end
+
+			local what = wordsFor(list, kind)
+			if #changed > 0 then
+				commandContext.Log("normal", `{what} at level {level} for {commandTargets.Names(changed)}.`)
+			elseif loading > 0 then
+				commandContext.Log("error", "Still loading: try again in a moment.")
+			else
+				commandContext.Log("error", `{what} is at level {level} already.`)
+			end
+		end,
+	})
+end
+
+-- `playas <class> [who]`: they play it from now on, owned first if it was not theirs (its abilities' levels as they
+-- were), and in a run going too: what they placed breaks, and the ultimate's meter starts again.
+local function registerPlayAs()
+	Conch.register("playas", {
+		permissions = { PERMISSION_DEV },
+		description = "Play as a class from now on, in a run too: given first if it isn't theirs.",
+		arguments = function()
+			return CommandTypes.className("class", "The class."), CommandTypes.whoOrYou()
+		end,
+		callback = function(word: string, who: string?)
+			local class = savedThings.ClassesNamed(word)[1]
+			if not class then
+				commandContext.Log("error", `No class {word}.`)
+				return
+			end
+			local targets = commandTargets.Of(who)
+			if #targets == 0 then return end
+
+			local changed = {}
+			local loading = 0
+			for _, player in targets do
+				if not DatabaseService.Get(player) then
+					loading += 1
+					continue
+				end
+				local before: number? = nil
+				commandSaves.WriteTo(player, function(profile)
+					before = savedThings.PlayClass(profile, class)
+					return before ~= nil
+				end)
+				if not before then continue end
+				table.insert(changed, player)
+				EquipmentService.ChangeClass(player, DataCore.Classes.ById[before], class)
+				AbilityService.Reload(player)
+				SaveCommandsService.OnChanged:Fire(player)
+			end
+
+			if #changed == 0 then
+				commandContext.Log(
+					"error",
+					if loading > 0 then "Still loading: try again in a moment." else `Already {class.Name}.`
+				)
+				return
+			end
+			local played = AbilitiesCore.PlayedClass(class.Id)
+			local note = if played == class then "" else ` It is switched off, so they play {played.Name} meanwhile.`
+			commandContext.Log("normal", `{commandTargets.Names(changed)}: {class.Name} now.{note}`)
+		end,
+	})
+end
+
 -- Finishes `player`'s missions on `boards` (the one in `slot`, or every one) and pays them. Returns them. The Game place
 -- puts its own in (QuestProgressService), which shows each one's notice.
 function SaveCommandsService.FinishMissions(
@@ -431,6 +604,8 @@ SaveCommandsService.OnStart = function()
 	registerChange("gift", "Give a player something to keep, saved to their account.", GIVE, false)
 	registerChange("take", "Take something a player has saved away from them.", TAKE, true)
 	registerReset()
+	registerLevel()
+	registerPlayAs()
 end
 
 return Ignis.Register(SaveCommandsService)

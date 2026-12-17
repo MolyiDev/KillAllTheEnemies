@@ -1,9 +1,9 @@
 -- The queue pads and their drop bays, as both sides see them. A pad is a Part under Workspace.Lobby.Pads, a Model whose
 -- ModelStreamingMode is Persistent (set in Studio): the lobby streams, and a client must hold every pad all the time,
 -- to light it, hang its board and know which one it stands on. The first player on an empty pad is its host and
--- picks the party (size, map, difficulty, access); the rest who step on are its party. Each member is sat in a drop pod in the bay behind the
--- pad, and when its countdown runs out the pods fall through their hatches and the party is teleported into a match
--- together.
+-- picks the party (mission, difficulty, size, access), with whoever they invite voting beside them; the rest who step on
+-- once it is made are its party. Each member is sat in a drop pod in the bay behind the pad, and when its countdown runs
+-- out the pods fall through their hatches and the party is teleported into a match together.
 --
 -- Pads are numbered by NAME ORDER on both sides, which is what lets the network name a pad with one byte.
 local RunService = game:GetService("RunService")
@@ -14,7 +14,7 @@ local PadsCore = {}
 -- A pad's phase, as the network carries it.
 PadsCore.EPhase = table.freeze({
 	Empty = 0,
-	-- The host is picking the party; nobody else can join yet.
+	-- The host is picking the party; only who they invited can join yet.
 	Choosing = 1,
 	Open = 2,
 	Teleporting = 3,
@@ -40,8 +40,6 @@ PadsCore.EInvite = table.freeze({
 	Declined = 3,
 	-- On a pad already (this one or another).
 	InParty = 4,
-	-- The party's map is not open to them.
-	Locked = 5,
 	Full = 6,
 	-- Not ready for it: still loading, or between bodies.
 	Away = 7,
@@ -57,11 +55,16 @@ PadsCore.MAX_PLAYERS = 4
 -- What the host's menu opens on.
 PadsCore.DEFAULT_PLAYERS = 4
 
--- Seconds a host has to pick the party before he is taken off the pad, so an idle player never holds one.
+-- Seconds a host has to pick the party before he is taken off the pad, so an idle player never holds one. A friend
+-- coming in starts it over, up to CHOOSE_MOST in all.
 PadsCore.CHOOSE_SECONDS = 30
--- Seconds from the host starting the party to the teleport, and what it drops to once the pad is full.
+PadsCore.CHOOSE_MOST = 90
+-- Seconds from the host starting the party to the teleport, and what it drops to once the pad is full or the host
+-- presses START NOW (shown while more than that is left).
 PadsCore.COUNTDOWN_SECONDS = 15
 PadsCore.FULL_COUNTDOWN_SECONDS = 3
+-- What the host's one press a party adds. A party that fills after it keeps its time.
+PadsCore.ADD_SECONDS = 15
 -- How tall the zone above a pad's top face is.
 PadsCore.ZONE_HEIGHT = 8
 -- A body is on a pad once its feet reach the edge: its root is this far (studs) outside the zone then.
@@ -84,6 +87,9 @@ PadsCore.PODS = table.freeze({
 	CFrame.new(-POD_PITCH * 1.5, POD_DROP, POD_BACK) * FACING,
 	CFrame.new(POD_PITCH * 1.5, POD_DROP, POD_BACK) * FACING,
 })
+-- How whoever sits in each place sits (podClips.POSES), the black body waiting there (Party/Ghosts) as the player who
+-- takes it: two sat back, two out at the door, no two alike.
+PadsCore.POSES = table.freeze({ "PoseLean", "PoseDoor", "PoseBoss", "PoseEdge" })
 -- A member's root in its pod's frame (podClips.SEAT_ROOT): the pose's clip carries the body from there.
 PadsCore.SEAT = CFrame.new(0, 3.5, -0.4)
 -- The bay's box in pad space, from the pad's top face up: half its width, how far back and forward of the pad's
@@ -91,7 +97,7 @@ PadsCore.SEAT = CFrame.new(0, 3.5, -0.4)
 PadsCore.BAY = table.freeze({ HalfX = 23.25, Back = -27, Front = -14, Height = 14 })
 -- Seconds from the countdown's end to the teleport: the pods shut, the hatches open and they fall (DropBayController
 -- plays it, LobbyService waits it out).
-PadsCore.LAUNCH_SECONDS = 3.2
+PadsCore.LAUNCH_SECONDS = 3.95
 
 type TZone = {
 	-- World to the pad's own space.

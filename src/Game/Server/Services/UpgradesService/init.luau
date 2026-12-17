@@ -1,5 +1,5 @@
--- The run upgrades: every few waves' worth of kills (RoundService.OnRoundKilled, UpgradesCore.WAVES_PER_POD) owes each
--- player a few hands of three cards (UpgradesCore.HANDS_PER_POD, UpgradesCore.Deal), one card of each kept for the run,
+-- The run upgrades: every few waves' worth of kills (RoundService.OnRoundKilled, UpgradesCore.WAVES_PER_POD), or a while
+-- of waves for a squad taking its time (UpgradesCore.POD_EVERY_SECONDS), owes each player a few hands of three cards (UpgradesCore.HANDS_PER_POD, UpgradesCore.Deal), one card of each kept for the run,
 -- and a pod lands among the players with every hand owed (Pod: where, and its landing's blast). As its power comes on
 -- it raises a dome (UpgradesCore.POD_DOME_RADIUS, GlobalShared/Utils/domes) that no monster comes into and whose inside
 -- is out of the fight both ways, so a pick costs fight time and never health. The game never stops for it: a player
@@ -14,7 +14,6 @@
 -- event runs (EventsService holds it, and starts no event while one is out or due): one thing happens at a time, so a
 -- pick is never cut into by an event (the user, 2026-12-11). Every time of the pod is on the game clock, which a
 -- stopped match holds.
-local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -27,6 +26,7 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local EquipmentDropsService = require(script.Parent.EquipmentDropsService)
 local RoundService = require(script.Parent.RoundService)
 local Pod = require(script.Pod)
+local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
 local navFoot = require(script.Parent.Parent.Utils.navFoot)
 local passives = require(script.Parent.Parent.Utils.passives)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
@@ -124,6 +124,11 @@ local resumeAt = 0
 local retryAt = 0
 -- An event is running or has just ended (HoldForEvent): a pod wanted waits.
 local isEventHolding = false
+-- The waves' worth of kills and the game seconds of waves since hands were last owed, and the game clock those seconds
+-- were last counted to.
+local wavesSincePod = 0
+local podSeconds = 0
+local podClockAt = 0
 
 -- Every hand `run` still has on the pod: the one dealt and the ones owed.
 local function heldOf(run: TRun): number
@@ -210,6 +215,11 @@ function UpgradesService.IsPodDue(): boolean
 	return pod ~= nil or (isPodWanted and canPodCome())
 end
 
+-- Whether a pod is out: called, landing or open.
+function UpgradesService.IsPodOut(): boolean
+	return pod ~= nil
+end
+
 -- An event running, or the quiet after one, holds a pod not yet called (EventsService). One out already stays (no
 -- event starts with one out).
 function UpgradesService.HoldForEvent(isHeld: boolean)
@@ -226,6 +236,7 @@ local function sendAway()
 	local current = pod
 	if not current then return end
 	pod = nil
+	mapRoom.Free(DOME)
 	navFoot.Free(current.Nodes)
 	if current.IsDomed then
 		domes.Clear(DOME)
@@ -245,6 +256,8 @@ function UpgradesService.ResetRun()
 	upgradeStats.ClearAll()
 	resumeAt = 0
 	isPodWanted = false
+	wavesSincePod = 0
+	podSeconds = 0
 	sendAway()
 	for player, run in runs do
 		table.clear(run.Levels)
@@ -344,6 +357,7 @@ local function call(now: number)
 		LeaveAt = nil,
 	}
 	pod = current
+	mapRoom.Hold(DOME, at, UpgradesCore.POD_DOME_RADIUS)
 	for player, seconds in hot do
 		ServerNetworkUpgrades.PodCalled.Fire(
 			player,
@@ -416,12 +430,29 @@ local function getAfterBossSeconds(now: number): number
 	return seconds
 end
 
--- On the kill count reaching the round, not its clear: which bodies fell does not matter.
-RoundService.OnRoundKilled:Connect(function(round: number)
-	if round % UpgradesCore.WAVES_PER_POD ~= 0 then return end
-	for _, player in Players:GetPlayers() do
-		UpgradesService.Grant(player, UpgradesCore.HANDS_PER_POD)
+-- Whether `run` has an upgrade left to take. Every one tops out by about the tenth pod (wave 50 on the waves alone,
+-- about 33 for a slow squad, whose pods come by time), and hands owed past that called a pod that dealt nothing.
+local function hasCardLeft(run: TRun): boolean
+	for _, data in ALL_UPGRADES do
+		if (run.Levels[data.Id] or 0) < data.MaxLevel and SwitchesCore.IsOn("Upgrades", data.Name) then return true end
 	end
+
+	return false
+end
+
+-- Every player with an upgrade left is owed the pod's hands, and the count to the next starts again.
+local function owePod()
+	wavesSincePod = 0
+	podSeconds = 0
+	for player, run in runs do
+		if hasCardLeft(run) then UpgradesService.Grant(player, UpgradesCore.HANDS_PER_POD) end
+	end
+end
+
+-- On the kill count reaching the round, not its clear: which bodies fell does not matter.
+RoundService.OnRoundKilled:Connect(function()
+	wavesSincePod += 1
+	if wavesSincePod >= UpgradesCore.WAVES_PER_POD then owePod() end
 end)
 
 -- Lifesteal: a kill of his own heals the killer.
@@ -501,6 +532,9 @@ end)
 
 RunService.Heartbeat:Connect(function()
 	local now = os.clock()
+	local gameNow = TimeCore.GameClock
+	local elapsed = math.max(gameNow - podClockAt, 0)
+	podClockAt = gameNow
 	local isBossTime = RoundService.IsBossTime()
 	if isBossTime and not wasBossTime then
 		resumeAt = 0
@@ -515,6 +549,15 @@ RunService.Heartbeat:Connect(function()
 	if RoundService.State == RoundService.ERoundState.Idle then
 		sendAway()
 		return
+	end
+
+	-- The seconds to a pod owed by time run only while waves do and nothing is owed: a boss, a rest or a pod in the
+	-- way stops them.
+	local state = RoundService.State
+	local isWaves = state == RoundService.ERoundState.Preparing or state == RoundService.ERoundState.Fighting
+	if isWaves and not isPodWanted and not pod and not isBossTime and not RoundService.IsRestTime() then
+		podSeconds += elapsed
+		if podSeconds >= UpgradesCore.POD_EVERY_SECONDS then owePod() end
 	end
 
 	local current = pod

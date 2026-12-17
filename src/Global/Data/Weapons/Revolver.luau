@@ -13,12 +13,13 @@ local data: TData.TGun = {
 	Tier = 1,
 	Price = 900,
 	Kinds = { "Bullet" },
-	Damage = 30,
+	-- One ball a body in the first two waves; it goes through nothing, or it passes the dearer guns of its tier.
+	Damage = 40,
 	FireInterval = 0.55,
 	Pellets = 1,
 	SpreadDeg = 0.8,
 	Range = 300,
-	Pierce = 1,
+	Pierce = 0,
 	HitRadius = 0.35,
 	Length = 2.1,
 	IsPixelArt = true,
@@ -27,6 +28,7 @@ local data: TData.TGun = {
 	Barrel = 0.728,
 	Sound = "Revolver",
 	HasCasing = false,
+	RecoilDeg = 1.25,
 }
 
 return table.freeze(data)

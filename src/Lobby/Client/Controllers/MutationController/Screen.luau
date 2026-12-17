@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
@@ -313,7 +314,13 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 				page(state, 2, function()
 					return 1
 				end, function()
-					return Potions.Build(state, actions, panelShown)
+					return {
+						Kept.Soon(function(): { any }
+							return Potions.Build(state, actions, panelShown)
+						end, function(): boolean
+							return state.Tab() == 2
+						end),
+					}
 				end),
 				-- Over the pages.
 				create("Frame")({

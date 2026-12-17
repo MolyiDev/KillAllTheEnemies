@@ -4,10 +4,13 @@
 -- AdminService takes an action's Id back, holds what came with it to the same bounds and runs the same command. What a
 -- player has (Holdings) goes by the same keys, so a card shows it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
@@ -58,9 +61,20 @@ export type TTake = {
 	Args: TArgs,
 }
 
--- How a card says what the player looked at has of it (Holdings): how many, a level, that they have it, or how far a
--- mission has got, or how many of the two boards' are done.
-export type THeldKind = "Count" | "Level" | "Owned" | "Mission" | "Missions"
+-- How a card says what the player looked at has of it (Holdings): how many, a level, that they have it, how far a
+-- mission has got, how many of the two boards' are done, that it is done, how many achievements are, a share
+-- (0.5 is +50%), that it is the class they play, or that it is on.
+export type THeldKind =
+	"Count"
+	| "Level"
+	| "Owned"
+	| "Mission"
+	| "Missions"
+	| "Done"
+	| "Achievements"
+	| "Share"
+	| "Playing"
+	| "On"
 
 export type TAction = {
 	-- Its name on the wire.
@@ -278,6 +292,23 @@ local UNBAN: TAction = {
 	end,
 }
 
+local BAN_BY_NAME: TAction = {
+	Id = "BanUser",
+	Name = "BAN BY NAME",
+	About = "Keeps somebody out of the whole game by their username, here or gone already.",
+	Verb = "BAN",
+	Icon = EIcons.BanHammer,
+	Accent = "Mythic",
+	Target = "Server",
+	Choice = BAN.Choice,
+	Text = { Caption = "WHO", Hint = "THEIR USERNAME", Max = 20, IsNeeded = true },
+	IsDangerous = true,
+	Command = "banuser",
+	Args = function(_: string, _: number, days: any, text: string)
+		return { text, days, "" }
+	end,
+}
+
 local RESET: TAction = {
 	Id = "ResetData",
 	Name = "RESET DATA",
@@ -411,6 +442,53 @@ local function missions(): TSection
 	return { Name = "MISSIONS", Actions = actions }
 end
 
+-- Every achievement at once, then each one: finished as if earned, its Roblox badge with it, or taken off the save.
+local function achievements(): TSection
+	local function arguments(word: string): TArgs
+		return function(who: string): { any }
+			return { "achievement", word, who }
+		end
+	end
+	local TAKE_ABOUT =
+		"Takes it off their save. What it paid stays, and so does its Roblox badge: Roblox lets no game take one back."
+	local actions: { TAction } = {
+		{
+			Id = "Achievements",
+			Name = "ALL ACHIEVEMENTS",
+			About = "Finishes every achievement and pays it, with its Roblox badge.",
+			Verb = "GIVE",
+			Icon = EIcons.Trophy,
+			Accent = "Gold",
+			Target = "Players",
+			Held = "Achievements",
+			HeldKind = "Achievements",
+			Command = "gift",
+			Args = arguments("all"),
+			Take = { About = TAKE_ABOUT, Verb = "TAKE ALL", Command = "take", Args = arguments("all") },
+		},
+	}
+	for _, entry in AchievementsCore.LIST do
+		local word = string.lower(entry.Name)
+		table.insert(actions, {
+			Id = `Achievement:{word}`,
+			Name = string.upper(entry.Title),
+			About = `{entry.Description}. Finished and paid, with its Roblox badge.`,
+			Verb = "GIVE",
+			Icon = entry.Picture,
+			Accent = entry.Rarity,
+			Tag = string.upper(entry.Rarity),
+			Target = "Players",
+			Held = `Achievement:{word}`,
+			HeldKind = "Done",
+			Command = "gift",
+			Args = arguments(word),
+			Take = { About = TAKE_ABOUT, Verb = "TAKE", Command = "take", Args = arguments(word) },
+		})
+	end
+
+	return { Name = "ACHIEVEMENTS", Actions = actions }
+end
+
 -- ============================== Kept for good ==============================
 
 -- A thing given to keep and taken back: `gift` and `take` with its word in the console.
@@ -427,11 +505,17 @@ type TKept = {
 	Kind: string,
 	Word: string,
 	HeldKind: THeldKind,
+	-- Given at a level picked up to this one (`level`), not `gift`'s.
+	TopLevel: number?,
 }
 
 local function kept(spec: TKept): TAction
 	local function arguments(who: string): { any }
 		return { spec.Kind, spec.Word, who }
+	end
+	local top = spec.TopLevel
+	local function leveled(who: string, level: number): { any }
+		return { spec.Kind, spec.Word, level, who }
 	end
 
 	return {
@@ -444,10 +528,13 @@ local function kept(spec: TKept): TAction
 		Accent = spec.Accent,
 		Tag = spec.Tag,
 		Target = "Players",
+		Amount = if top
+			then { Min = 1, Max = top, Start = top, Picks = { 1, math.ceil(top / 2), top }, Caption = "LEVEL" }
+			else nil,
 		Held = spec.Id,
 		HeldKind = spec.HeldKind,
-		Command = "gift",
-		Args = arguments,
+		Command = if top then "level" else "gift",
+		Args = if top then leveled else arguments,
 		Take = { About = spec.TakeAbout, Verb = "TAKE", Command = "take", Args = arguments },
 	}
 end
@@ -466,11 +553,12 @@ local function keptWeapons(): { TSection }
 				Icon = `{gun.Icon}Even`,
 				Accent = gun.Rarity,
 				Tag = string.upper(gun.Rarity),
-				About = "Theirs to keep, at the top level.",
+				About = "Theirs to keep, at the level picked: lower than now too.",
 				TakeAbout = "Takes the weapon and its levels.",
 				Kind = "weapon",
 				Word = gunWords[gun.Id],
 				HeldKind = "Level",
+				TopLevel = LoadoutCore.MAX_LEVEL,
 			})
 		)
 	end
@@ -490,16 +578,44 @@ local function keptClasses(): TSection
 				Icon = class.Icon,
 				Accent = rarityOf(class),
 				Tag = string.upper(rarityOf(class)),
-				About = "Theirs to keep, every ability at the top level.",
+				About = "Theirs to keep, every ability at the level picked: lower than now too.",
 				TakeAbout = "Takes the class and its abilities' levels.",
 				Kind = "class",
 				Word = classWords[class.Id],
-				HeldKind = "Owned",
+				HeldKind = "Level",
+				TopLevel = AbilitiesCore.MAX_LEVEL,
 			})
 		)
 	end
 
 	return { Name = "CLASSES", Actions = actions }
+end
+
+-- The class each plays, changed now: in a run too.
+local function playAs(): TSection
+	local classWords = wordsOf(EClassesIds)
+	local actions = {}
+	for _, class in byRarity(DataCore.Classes.All) do
+		local word = classWords[class.Id]
+		table.insert(actions, {
+			Id = `Play:{word}`,
+			Name = string.upper(class.Name),
+			About = "They play it from now on, in a run too. Given first if it isn't theirs.",
+			Verb = "PLAY",
+			Icon = class.Icon,
+			Accent = rarityOf(class),
+			Tag = string.upper(rarityOf(class)),
+			Target = "Players",
+			Held = `Play:{word}`,
+			HeldKind = "Playing",
+			Command = "playas",
+			Args = function(who: string)
+				return { word, who }
+			end,
+		})
+	end
+
+	return { Name = "PLAY AS", Actions = actions }
 end
 
 local function keptGear(): { TSection }
@@ -748,7 +864,9 @@ local function matchPlayer(): TTab
 					},
 				},
 			},
+			playAs(),
 			missions(),
+			achievements(),
 			{
 				Name = "HELP",
 				Actions = {
@@ -784,6 +902,34 @@ local function matchPlayer(): TTab
 						Target = "Players",
 						Command = "ult",
 						Args = onlyWho,
+					},
+					{
+						Id = "NoCooldowns",
+						Name = "NO COOLDOWNS",
+						About = "Abilities cost nothing and come back at once, and the ultimate is full again as soon as it ends.",
+						Verb = "TURN ON",
+						Icon = EIcons.UpgradeHaste,
+						Accent = "Violet",
+						Target = "Players",
+						Held = "NoCooldowns",
+						HeldKind = "On",
+						Command = "cooldowns",
+						Args = function(who: string)
+							return { "off", who }
+						end,
+					},
+					{
+						Id = "CooldownsBack",
+						Name = "COOLDOWNS BACK",
+						About = "Abilities cost and wait as normal again.",
+						Verb = "TURN ON",
+						Icon = EIcons.Stopwatch,
+						Accent = "Grey",
+						Target = "Players",
+						Command = "cooldowns",
+						Args = function(who: string)
+							return { "on", who }
+						end,
 					},
 					{
 						Id = "GodOn",
@@ -825,7 +971,7 @@ local function matchPlayer(): TTab
 				IsDangerous = true,
 				Command = "kill",
 				Args = onlyWho,
-			}, KICK, BAN, UNBAN, RESET),
+			}, KICK, BAN, BAN_BY_NAME, UNBAN, RESET),
 		},
 	}
 end
@@ -837,10 +983,12 @@ local function lobbyPlayer(): TTab
 		HasProfile = true,
 		Sections = {
 			{ Name = "GIVE", Actions = { GEMS, LEVELS } },
+			playAs(),
 			missions(),
+			achievements(),
 			keptShards(),
 			movePlayers(),
-			careful(KICK, BAN, UNBAN, RESET),
+			careful(KICK, BAN, BAN_BY_NAME, UNBAN, RESET),
 		},
 	}
 end
@@ -936,10 +1084,123 @@ local function relics(): { TSection }
 	return sections
 end
 
+-- The passives' sections and their colours, then each passive's section, picture and what a press sets for a count (a
+-- share is a percentage: PASSIVE_SHARE). One missing is in the last section with a plain picture: every passive is on
+-- the panel by itself.
+local PASSIVE_SECTIONS = table.freeze({
+	{ Name = "BODY PASSIVES", Accent = "Green" },
+	{ Name = "DAMAGE PASSIVES", Accent = "Mythic" },
+	{ Name = "SHOT PASSIVES", Accent = "Pink" },
+	{ Name = "ABILITY PASSIVES", Accent = "Violet" },
+	{ Name = "LOOT PASSIVES", Accent = "Gold" },
+	{ Name = "OTHER PASSIVES", Accent = "Steel" },
+})
+type TPassiveLook = { Section: number, Icon: string, Amount: TAmount? }
+local PASSIVE_LOOKS: { [string]: TPassiveLook } = {
+	MaxHealth = { Section = 1, Icon = EIcons.HealthKit, Amount = count("HP", { 50, 100, 500 }, 100000) },
+	Armor = { Section = 1, Icon = EIcons.UpgradeArmor },
+	Regeneration = {
+		Section = 1,
+		Icon = EIcons.UpgradeRegeneration,
+		Amount = count("HP A SECOND", { 1, 5, 20 }, 10000),
+	},
+	Lifesteal = { Section = 1, Icon = EIcons.UpgradeLifesteal, Amount = count("HP A KILL", { 1, 5, 20 }, 10000) },
+	WalkSpeed = { Section = 1, Icon = EIcons.UpgradeSpeed },
+	DefenseHealth = { Section = 1, Icon = EIcons.AbilityStoneWard },
+	Damage = { Section = 2, Icon = EIcons.UpgradeDamage },
+	FireRate = { Section = 2, Icon = EIcons.UpgradeFireRate },
+	CritChance = { Section = 2, Icon = EIcons.CritChance },
+	CritDamage = { Section = 2, Icon = EIcons.CritDamage },
+	BossDamage = { Section = 2, Icon = EIcons.BossSigil },
+	FreshDamage = { Section = 2, Icon = EIcons.FreshDamage },
+	BulletDamage = { Section = 2, Icon = EIcons.Rifle },
+	BlastDamage = { Section = 2, Icon = EIcons.BlastDamage },
+	FireDamage = { Section = 2, Icon = EIcons.FireDamage },
+	PoisonDamage = { Section = 2, Icon = EIcons.WeaponPoisonFlaskEven },
+	PoisonRamp = { Section = 2, Icon = EIcons.PoisonRamp },
+	LightningDamage = { Section = 2, Icon = EIcons.LightningDamage },
+	SoundDamage = { Section = 2, Icon = EIcons.WeaponBoomboxEven },
+	MeleeDamage = { Section = 2, Icon = EIcons.MeleeDamage },
+	BeamDamage = { Section = 2, Icon = EIcons.BeamDamage },
+	ArcaneDamage = { Section = 2, Icon = EIcons.WeaponEyeBookEven },
+	IceDamage = { Section = 2, Icon = EIcons.IceDamage },
+	Area = { Section = 3, Icon = EIcons.AreaWider },
+	Pierce = { Section = 3, Icon = EIcons.Pierce, Amount = count("HOW MANY", { 1, 3, 10 }, 100) },
+	Pellets = { Section = 3, Icon = EIcons.WeaponDoubleBarrelEven, Amount = count("HOW MANY", { 1, 3, 10 }, 50) },
+	Shove = { Section = 3, Icon = EIcons.Shove },
+	ShotSpeed = { Section = 3, Icon = EIcons.ShotSpeed },
+	Duration = { Section = 3, Icon = EIcons.Hourglass },
+	Charge = { Section = 3, Icon = EIcons.BigMoveCharge, Amount = count("SHOTS", { 1, 3, 10 }, 100) },
+	Haste = { Section = 4, Icon = EIcons.UpgradeHaste },
+	UltimateCharge = { Section = 4, Icon = EIcons.UltimateBurst },
+	Discount = { Section = 4, Icon = EIcons.UpgradeDiscount },
+	KillGold = { Section = 5, Icon = EIcons.UpgradeGreed },
+	Gems = { Section = 5, Icon = EIcons.GemPile },
+	JackpotChance = { Section = 5, Icon = EIcons.GoldSack },
+	DropLuck = { Section = 5, Icon = EIcons.Clover },
+}
+table.freeze(PASSIVE_LOOKS)
+-- A share's percentage: 10 is +10%.
+local PASSIVE_SHARE: TAmount = count("PERCENT", { 10, 50, 100 }, 1000)
+
+-- "MaxHealth" -> "MAX HEALTH".
+local function spaced(name: string): string
+	return string.upper((string.gsub(name, "(%l)(%u)", "%1 %2")))
+end
+
+-- The passives set by hand for this run (`passive`), on top of their cards, equipment and relics.
+local function passiveSections(): { TSection }
+	local sections: { TSection } = {}
+	for index, section in PASSIVE_SECTIONS do
+		sections[index] = { Name = section.Name, Actions = {} }
+	end
+	for _, info in PassivesCore.PASSIVES do
+		local look = PASSIVE_LOOKS[info.Name] or { Section = #PASSIVE_SECTIONS, Icon = EIcons.UpgradeOvercharge }
+		local word = string.lower(info.Name)
+		local what = string.lower(info.Words)
+		table.insert(sections[look.Section].Actions, {
+			Id = `Passive:{word}`,
+			Name = spaced(info.Name),
+			About = if info.IsLess
+				then `Cuts their {what} by this much, on top of cards, equipment and relics, until they leave.`
+				else `Adds this to their {what}, on top of cards, equipment and relics, until they leave.`,
+			Verb = "SET",
+			Icon = look.Icon,
+			Accent = PASSIVE_SECTIONS[look.Section].Accent,
+			Target = "Players",
+			Amount = if info.IsShare then PASSIVE_SHARE else look.Amount or count("HOW MANY", { 1, 5, 10 }, 1000),
+			Held = `Passive:{word}`,
+			HeldKind = if info.IsShare then "Share" else "Count",
+			Command = "passive",
+			Args = function(who: string, amount: number)
+				return { word, if info.IsShare then amount / 100 else amount, who }
+			end,
+			Take = {
+				About = "Takes off what was set here. Cards, equipment and relics stay.",
+				Verb = "CLEAR",
+				Command = "passive",
+				Args = function(who: string)
+					return { word, 0, who }
+				end,
+			},
+		})
+	end
+
+	local filled = {}
+	for _, section in sections do
+		if #section.Actions > 0 then table.insert(filled, section) end
+	end
+
+	return filled
+end
+
 -- What a player holds for this run alone.
 local function loot(): TTab
 	local sections = runWeapons()
 	for _, section in relics() do
+		table.insert(sections, section)
+	end
+	for _, section in passiveSections() do
 		table.insert(sections, section)
 	end
 
@@ -1475,8 +1736,8 @@ end
 
 -- What a player has, by the key its card reads it with (TAction.Held), out of their saved profile; what is only in the run
 -- is its place's to add. A thing they have none of is left out. Besides the cards' own keys: Level, Xp, Trophies, how many
--- of each kind of thing (Guns, Classes, Gears, Cosmetics, Potions), and the mission on each place of the boards (Quest:Daily:1,
--- its Id).
+-- of each kind of thing (Guns, Classes, Gears, Cosmetics, Potions, Achievements), and the mission on each place of the
+-- boards (Quest:Daily:1, its Id).
 function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: number): { [string]: number }
 	local held: { [string]: number } = {
 		Gems = profile.Gems,
@@ -1489,6 +1750,7 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 		Cosmetics = 0,
 		Potions = 0,
 		Missions = 0,
+		Achievements = 0,
 	}
 
 	local gunWords = wordsOf(EWeaponsIds)
@@ -1498,10 +1760,16 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 		held[`Gun:{gunWords[gun.Id]}`] = level
 		held.Guns += 1
 	end
+	-- A class at the level of its lowest ability.
 	local classWords = wordsOf(EClassesIds)
 	for _, classId in profile.OwnedClasses do
-		held[`Class:{classWords[classId]}`] = 1
+		local class = DataCore.Classes.ById[classId]
+		if not class then continue end
+		held[`Class:{classWords[classId]}`] =
+			math.min(table.unpack(AbilitiesCore.SlotLevels(profile.AbilityLevels, class)))
 	end
+	-- The class they play: the default while theirs is switched off.
+	held[`Play:{classWords[AbilitiesCore.PlayedClass(profile.SelectedClass).Id]}`] = 1
 
 	local save = EquipmentCore.SaveOf(profile.Equipment)
 	local pieceWords = wordsOf(EEquipmentIds)
@@ -1546,6 +1814,11 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 	end
 	for _, offer in ShopCore.OFFERS do
 		if ShopCore.IsOwned(profile, offer) then held[`Offer:{string.lower(offer.Name)}`] = 1 end
+	end
+	for _, entry in AchievementsCore.LIST do
+		if not profile.Achievements[entry.Name] then continue end
+		held[`Achievement:{string.lower(entry.Name)}`] = 1
+		held.Achievements += 1
 	end
 
 	return held

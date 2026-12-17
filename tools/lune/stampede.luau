@@ -18,6 +18,8 @@ local JUMP = 50
 local GRAVITY = 196.2
 local SCALE = tonumber(process.args[2]) or 1.12
 
+-- A slope's climb (studs a second) under a run on the floor: a stair's or a slope's is as fast as a jump's.
+local slope = 0
 local body = Stampede.New(3)
 body.Want, body.Share = 1, 1
 local position = Vector3.new(0, 3 * SCALE, 0)
@@ -55,7 +57,8 @@ local function step(isBack: boolean, isArmed: boolean): { string }
 		position = Vector3.new(position.X, 3 * SCALE, position.Z)
 		velocity = Vector3.new(velocity.X, 0, velocity.Z)
 	end
-	Stampede.Step(body, velocity, SCALE, isBack, isArmed, DT)
+	local isOffFloor = position.Y > 3 * SCALE
+	Stampede.Step(body, velocity + Vector3.new(0, slope, 0), isOffFloor, SCALE, isBack, isArmed, DT)
 	local cues = {}
 	for index, cue in body.Cues do
 		table.insert(
@@ -67,21 +70,29 @@ local function step(isBack: boolean, isArmed: boolean): { string }
 end
 
 local function beat(label: string, seconds: number, wanted: any, isBack: boolean?, isArmed: boolean?, isJump: boolean?)
-	if isJump then velocity += Vector3.new(0, JUMP, 0) end
+	if isJump then
+		velocity += Vector3.new(0, JUMP, 0)
+	end
 	local told, sharpest, sharpAt, sharpPart = {}, 0, 0, ""
-	local into, low, slide, planted = 0, math.huge, 0, 0
+	local into, low, slide, planted, air = 0, math.huge, 0, 0, 0
 	local before, speeds = parts(), {}
 	for frame = 1, math.round(seconds / DT) do
 		local flat = Vector3.new(velocity.X, 0, velocity.Z)
 		flat += (wanted - flat) * math.min(1, DT / 0.1)
-		velocity = Vector3.new(flat.X, velocity.Y - (if position.Y > 3 * SCALE or velocity.Y > 0 then GRAVITY * DT else 0), flat.Z)
+		velocity = Vector3.new(
+			flat.X,
+			velocity.Y - (if position.Y > 3 * SCALE or velocity.Y > 0 then GRAVITY * DT else 0),
+			flat.Z
+		)
 		for _, cue in step(isBack == true, isArmed == true) do
 			table.insert(told, string.format("%.2f %s", frame * DT, cue))
 		end
 		local now = parts()
 		for name, frameNow in now do
 			-- A hand's or a foot's end, where a snap shows.
-			local tip = if string.find(name, "Leg") or string.find(name, "Arm") then Vector3.new(0, -SCALE, 0) else Vector3.zero
+			local tip = if string.find(name, "Leg") or string.find(name, "Arm")
+				then Vector3.new(0, -SCALE, 0)
+				else Vector3.zero
 			local speed = frameNow * tip - before[name] * tip
 			local was = speeds[name]
 			if was and (speed - was).Magnitude > sharpest then
@@ -103,18 +114,20 @@ local function beat(label: string, seconds: number, wanted: any, isBack: boolean
 				planted += 1
 			end
 		end
+		air = math.max(air, body.Air)
 		before = now
 	end
 	print(
 		string.format(
-			"%-16s sharpest %.2f (%s at %.2f) | foot slides %.2f a frame | leg into torso %.2f | lowest foot %.2f",
+			"%-16s sharpest %.2f (%s at %.2f) | foot slides %.2f a frame | leg into torso %.2f | lowest foot %.2f | air %.2f",
 			label,
 			sharpest,
 			sharpPart,
 			sharpAt,
 			slide / math.max(planted, 1),
 			into,
-			low
+			low,
+			air
 		)
 	)
 	print("    " .. table.concat(told, ", "))
@@ -123,7 +136,9 @@ end
 beat("stand", 1, Vector3.zero)
 beat("run", 3, Vector3.new(0, 0, -RUN))
 -- One cycle of it, read as legs.py reads one.
-print("   phase | drop ahead lean roll twist nod | R swing along ahead sole low | L swing along ahead sole low | arms R L")
+print(
+	"   phase | drop ahead lean roll twist nod | R swing along ahead sole low | L swing along ahead sole low | arms R L"
+)
 for index = 0, 15 do
 	while math.abs((body.Phase - index / 16 + 0.5) % 1 - 0.5) > 0.013 do
 		step(false, false)
@@ -170,6 +185,12 @@ beat("stop", 1.5, Vector3.zero)
 beat("backpedal", 2, Vector3.new(0, 0, RUN), true)
 beat("stop", 1, Vector3.zero)
 beat("lobby run", 2, Vector3.new(0, 0, -33))
+-- Up and down a stair or a slope at the lobby's speed: on the floor all the way, climbing as fast as a jump.
+slope = 22
+beat("stairs up", 1.5, Vector3.new(0, 0, -33))
+slope = -22
+beat("stairs down", 1.5, Vector3.new(0, 0, -33))
+slope = 0
 beat("running jump", 1.4, Vector3.new(0, 0, -RUN), false, false, true)
 beat("stop", 1, Vector3.zero)
 beat("jump", 1.6, Vector3.zero, false, false, true)

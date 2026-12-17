@@ -19,11 +19,10 @@ local data: TData.TGun = {
 	-- A rock formed over the palm and thrown down the aim, every throw's bigger up to the 8th (BoulderCore.STAGES:
 	-- its blow, reach, width and speed times these): it goes through its first few bodies and bursts in the next into
 	-- little rocks, the body it burst in taking its blow, the rest within its reach GunsCore's SPLASH_SHARE of it.
-	-- Balance.md section 3 (2026-12-07): every press timed 4.72, between the Electric Guitar's 4.71 and the Minigun's
-	-- 4.75; on the plain rhythm (a held trigger) 4.27. A slow rock that hits hard (the user's: its forming slower and
-	-- smoother, its blow bigger to pay for it; a timed rock finishes before it flies): at a throw a second it was 220 and
-	-- 12 studs.
-	Damage = 430,
+	-- Placed by Balance.md section 3, every press timed (a held trigger is the plain rhythm, a little under it).
+	-- A slow rock that hits hard (the user's: its forming slower and smoother, its blow bigger to pay for it; a timed rock
+	-- finishes before it flies). Its reach is its worth, its blow what keeps it over the tier's free gun on a boss.
+	Damage = 380,
 	Spell = "Boulder",
 	FireInterval = 1.6,
 	Pellets = 1,
@@ -31,7 +30,7 @@ local data: TData.TGun = {
 	Range = 140,
 	Pierce = 0,
 	HitRadius = 1.1,
-	SplashRadius = 17.6,
+	SplashRadius = 14,
 	Knockback = 4,
 	ProjectileSpeed = 100,
 	-- The 8th throw's rock at its file's size, with its crystals and debris (make_boulder.py's bake_spec): the model

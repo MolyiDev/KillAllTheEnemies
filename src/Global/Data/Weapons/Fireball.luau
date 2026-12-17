@@ -14,11 +14,9 @@ local data: TData.TGun = {
 	Price = 1500,
 	IsBlackMarket = true,
 	Kinds = { "Fire", "Blast" },
-	-- Balance.md section 3 (2026-12-03): 1.15 between the Multi Pistol's 1.00 and the Spatula's 1.43, room left for the
-	-- tier's Legendary, 47 a second into a boss. What the body it bursts in takes (a wave 1 Basic's 33 in one), the
-	-- rest within SplashRadius GunsCore's SPLASH_SHARE of it. Its worth is the burst's width: 5 studs scored 0.91,
-	-- 6 studs 1.27 at the same rate.
-	Damage = 34,
+	-- Placed by Balance.md section 3. What the body it bursts in takes, the rest within SplashRadius GunsCore's
+	-- SPLASH_SHARE of it. Its worth is the burst's width.
+	Damage = 36,
 	Spell = "Fireball",
 	FireInterval = 0.8,
 	Pellets = 1,

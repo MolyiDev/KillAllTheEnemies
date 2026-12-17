@@ -1,21 +1,21 @@
 -- A show's hero: the cast's character model (its body, clothes and everything it wears, e.g. minotaur/character.luau's)
--- posed by code every frame, holding its weapon as the game holds it. The weapon is the game's own tool
--- (buildGunTool), its grips where gunGrips puts them, posed by its hold's own motion: the Double Axe by axeMotion as
--- AxeController poses it (the torso twisted and leaned by the swing about the hips, both rigid arms on the haft), the
--- Skull Staff by skullStaffMotion as SkullStaffController poses it (the right fist on its grip, its jaw opening on the
--- cast, the left hand free for the moves). A move sets a Pose; Hero.Pose places every part from it, scaled about the
--- feet (Frenzy's giant), the tail swaying in a chain, the belt's skulls swinging on their pivots, and what floats
--- off the body (the Lich's crown over the head, its soul jar beside it) bobbing and trailing on springs; a gliding
--- body (the Lich) floats over the floor on the glide's numbers (BodyPoseController/Glide), a winged one (the Gargoyle)
--- on its wingbeat (BodyPoseController/Wingbeat), its worn wings moved by the game's own EquipmentWearController
--- Joints and Wings; the Boulder is held as BoulderController holds it (boulderMotion: the open right palm, the rock
--- floating over it drawn by the moves through boulderFx); the Frog Launcher is carried on the shoulder as
--- BodyPoseController's Aim carries it, its toad, ram and toadstools worked by the game's own frogAction, and the
--- Mandrake's Spitter Shoulders are moved by the game's own Spitters; the Potion Flask is held up in the right hand and
--- thrown as FlaskController poses it (flaskMotion: the next potion's look in the hand, the big one grown), and a body
--- that rides a broom (the Witch) sits astride it as BodyPoseController seats it (its seat pose the broom's own,
--- rideFx.SeatPose, which a move hands in as SeatOf). Its modules (axeMotion, which is the arms' reach for every hold,
--- skullStaffMotion for the staff, boulderMotion for the rock, flaskMotion for the flask, gunGrips, buildGunTool,
+-- posed by code every frame, holding its weapon as the game holds it. The weapon is the game's own tool (buildGunTool),
+-- its grips where gunGrips puts them, posed by its hold's own motion: the Double Axe by axeMotion as AxeController
+-- poses it (the torso twisted and leaned by the swing about the hips, both rigid arms on the haft), the Skull Staff by
+-- skullStaffMotion as SkullStaffController poses it (the right fist on its grip, its jaw opening on the cast, the left
+-- hand free for the moves). A move sets a Pose; Hero.Pose places every part from it, scaled about the feet (Frenzy's
+-- giant), the tail swaying in a chain, the belt's skulls swinging on their pivots, and what floats off the body (the
+-- Lich's crown over the head, its soul jar beside it) bobbing and trailing on springs; a gliding body (the Lich) floats
+-- over the floor on the glide's numbers (BodyPoseController/Glide), a winged one (the Gargoyle) on its wingbeat
+-- (BodyPoseController/Wingbeat), its worn wings moved by the game's own EquipmentWearController Joints and Wings; the
+-- Boulder is held as BoulderController holds it (boulderMotion: the open right palm, the rock floating over it drawn by
+-- the moves through boulderFx); the Frog Launcher is carried on the shoulder as BodyPoseController's Aim carries it,
+-- its toad, ram and toadstools worked by the game's own frogAction, and the Mandrake's Spitter Shoulders are moved by
+-- the game's own Spitters; the Potion Flask is held up in the right hand and thrown as FlaskController poses it
+-- (flaskMotion: the next potion's look in the hand, the big one grown), and a body that rides (the Witch her broom, the
+-- Mandrake its toad) sits on its mount as BodyPoseController seats it (its seat pose the mount's own, rideFx.SeatPose
+-- or toadRide.SeatPose, which a move hands in as SeatOf). Its modules (axeMotion, which is the arms' reach for every
+-- hold, skullStaffMotion for the staff, boulderMotion for the rock, flaskMotion for the flask, gunGrips, buildGunTool,
 -- frogAction, and for worn pieces that move equipmentPieces, Joints, Wings, Wingbeat and Spitters) come from whoever
 -- runs the show.
 local Hero = {}
@@ -204,6 +204,12 @@ local LAUNCHER = table.freeze({
 -- Seated astride a broom (BodyPoseController's Tune): each thigh lifted THIGH radians forward and splayed SPLAY out
 -- about its hip, eased there at RATE a second; a hand on the stick rests GRIP_DROP over it.
 local SEAT = table.freeze({ THIGH = 1.1, SPLAY = 0.38, RATE = 9, GRIP_DROP = 0.3 })
+
+-- A size write on a part in the copy (it holds a Humanoid) rebuilds the whole copy (performance/17), so the body's
+-- parts are resized while it grows (Frenzy's giant) only once its scale is this far off what they were drawn at, and
+-- once more where it stops. An R6 part's largest side is 2 at scale 1: its edges are then at most 0.01 studs off where
+-- it is placed, under half a pixel at the theatre's nearest lens (18 studs, 1080 px).
+local BODY_SIZE_STEP = 0.01
 
 -- The Potion Flask's looks in its model (FlaskController's BODY_NAMES), by potion: one shown at a time, the next
 -- throw's, and none between a release and the next flask coming up.
@@ -579,6 +585,15 @@ function Hero.New(parent: Instance, model: Model, gun: any, modules): any
 	table.sort(tail, function(a, b)
 		return TAIL[a.Name] < TAIL[b.Name]
 	end)
+	-- Everything worn is drawn beside the copy, not in it: a glow or size written on a piece inside a model holding a
+	-- Humanoid rebuilds the whole dressed copy every frame it changes (performance/17: the wings' pulse, the spitters'
+	-- breath, the giant's growth). Every piece is anchored and placed by Pose, so where it is parented moves nothing.
+	local worn = Instance.new("Folder")
+	worn.Name = "HeroWorn"
+	worn.Parent = parent
+	for _, accessory in avatar:GetChildren() do
+		if accessory:IsA("Accessory") then accessory.Parent = worn end
+	end
 
 	-- The weapon: the game's own tool, its parts anchored where its Handle is drawn; an unseen part the effects ride.
 	local tool = buildGunTool(gun) :: Tool
@@ -647,8 +662,9 @@ function Hero.New(parent: Instance, model: Model, gun: any, modules): any
 		if item.Source then heldOf[item.Source] = item.Part end
 	end
 
-	local pieces = {}
-	sizesOf(avatar, pieces)
+	local bodyPieces, pieces = {}, {}
+	sizesOf(avatar, bodyPieces)
+	sizesOf(worn, pieces)
 
 	local hold = if gun.Hold == "Skull"
 		then STAFF
@@ -698,7 +714,7 @@ function Hero.New(parent: Instance, model: Model, gun: any, modules): any
 	local Joints = modules.Joints
 	if Joints and #wingPieces > 0 then
 		for _, accessory in wingPieces do
-			local piece = modules.equipmentPieces.Attach(avatar, accessory, avatar)
+			local piece = modules.equipmentPieces.Attach(avatar, accessory, worn)
 			if not piece then continue end
 			piece.Handle.Anchored = true
 			piece.Handle.CanCollide = false
@@ -712,7 +728,7 @@ function Hero.New(parent: Instance, model: Model, gun: any, modules): any
 	local Spitters = modules.Spitters
 	if Spitters and #spitterPieces > 0 then
 		for _, accessory in spitterPieces do
-			local piece = modules.equipmentPieces.Attach(avatar, accessory, avatar)
+			local piece = modules.equipmentPieces.Attach(avatar, accessory, worn)
 			if not piece then continue end
 			piece.Handle.Anchored = true
 			piece.Handle.CanCollide = false
@@ -730,6 +746,8 @@ function Hero.New(parent: Instance, model: Model, gun: any, modules): any
 		Tail = tail,
 		Swings = swings,
 		Floats = floats,
+		-- The body's parts (in the copy, resized in BODY_SIZE_STEPs) and the worn pieces (beside it, every frame).
+		BodyPieces = bodyPieces,
 		Pieces = pieces,
 		Held = held,
 		Host = host,
@@ -749,6 +767,9 @@ function Hero.New(parent: Instance, model: Model, gun: any, modules): any
 		Speed = 0,
 		LastAt = nil,
 		Scale = 1,
+		-- The scale the body's parts were last sized at, and the one asked last frame (BODY_SIZE_STEP).
+		BodyScale = 1,
+		AskedScale = 1,
 		Clock = 0,
 		WhipAt = -math.huge,
 		Whip = 0,
@@ -768,8 +789,8 @@ function Hero.New(parent: Instance, model: Model, gun: any, modules): any
 		IsBig = false,
 		Grow = 1,
 		FlaskMiddle = flaskMiddle,
-		-- A broom it sits on (rideFx.SeatPose, handed in by a move), how far it is seated (eased toward WantSeat), and
-		-- what it was drawn with last.
+		-- What it rides (a broom's rideFx.SeatPose, a toad's toadRide.SeatPose, handed in by a move), how far it is
+		-- seated (eased toward WantSeat), and what it was drawn with last.
 		SeatOf = nil :: ((model: Model, legTurn: number, isHolding: boolean) -> any)?,
 		Seat = 0,
 		WantSeat = 0,
@@ -1011,6 +1032,14 @@ local function armIn(arm: CFrame, side: number): CFrame
 	return arm - Vector3.new(gap * side, 0, 0)
 end
 
+-- Every part in `pieces` (sizesOf's) at `s` times its own size.
+local function resize(pieces: { any }, s: number)
+	for _, piece in pieces do
+		piece.Part.Size = piece.Size * s
+		if piece.Mesh and piece.Mesh.MeshType == Enum.MeshType.FileMesh then piece.Mesh.Scale = piece.MeshScale * s end
+	end
+end
+
 function Hero.Pose(hero, pose: TPose, dt: number)
 	local axeMotion = hero.axeMotion
 	hero.Clock += dt
@@ -1019,15 +1048,18 @@ function Hero.Pose(hero, pose: TPose, dt: number)
 	local s = pose.Scale
 	if math.abs(s - hero.Scale) > 1e-4 then
 		hero.Scale = s
-		for _, piece in hero.Pieces do
-			piece.Part.Size = piece.Size * s
-			if piece.Mesh and piece.Mesh.MeshType == Enum.MeshType.FileMesh then
-				piece.Mesh.Scale = piece.MeshScale * s
-			end
-		end
+		resize(hero.Pieces, s)
 		for _, item in hero.Held do
 			item.Part.Size = item.Size * s
 		end
+	end
+	local bodyDrift = math.abs(s - hero.BodyScale)
+	local isStill = s == hero.AskedScale
+	hero.AskedScale = s
+	if bodyDrift >= BODY_SIZE_STEP or (isStill and bodyDrift > 1e-4) then
+		hero.BodyScale = s
+		resize(hero.BodyPieces, s)
+		hero.Root.Size = Vector3.new(2, 2, 1) * s
 	end
 	local base = Hero.Base(pose)
 	local function world(frame: CFrame): CFrame
@@ -1035,12 +1067,11 @@ function Hero.Pose(hero, pose: TPose, dt: number)
 	end
 	-- The root first: a broom reads it for its hover (its frame and the stick the hands go to are this frame's).
 	local frames = hero.Frames
-	hero.Root.Size = Vector3.new(2, 2, 1) * s
 	frames.Root = world(CFrame.new(0, 3, 0))
 	hero.Root.CFrame = frames.Root
 
-	-- Seated on a broom: carried in its hover's frame (its lift, bank and pitch about the seat, in the root's space),
-	-- the chest, head and legs as its seat pose has them (BodyPoseController's Motion.Pose).
+	-- Seated on a mount: carried in its frame (a broom's lift, bank and pitch about the seat, a toad's back, in the
+	-- root's space), the chest, head and legs as its seat pose has them (BodyPoseController's Motion.Pose).
 	local seatOf = hero.SeatOf
 	local seatPose = if seatOf then seatOf(hero.Model, 0, pose.Grip ~= true) else nil
 	hero.SeatPose = seatPose
@@ -1072,9 +1103,20 @@ function Hero.Pose(hero, pose: TPose, dt: number)
 		* CFrame.new(0, 0.5, 0)
 	local function leg(side: number, angles: Vector2): CFrame
 		local free = pelvis * CFrame.new(side * 0.5, 0, 0) * CFrame.Angles(angles.X, 0, side * angles.Y)
-		if seat <= 0 then return free * CFrame.new(0, -1, 0) end
-		-- Astride: about the hip joint's own point (the torso's lower outer corner), the thigh splayed out, then lifted
-		-- forward and swung by the seat's kick; what the move asks of it gives way to the seat.
+		local hung = free * CFrame.new(0, -1, 0)
+		if seat <= 0 then return hung end
+		-- A wide mount (the toad) lays each leg itself: where it goes from where it hangs, about the torso's middle as
+		-- the body is carried (BodyPoseController's Motion), eased there from the move's.
+		local laid = seatPose.Legs
+		if laid then
+			local astride = pelvis
+				* CFrame.new(0, 1, 0)
+				* laid[if side > 0 then 1 else 2]
+				* CFrame.new(side * 0.5, -2, 0)
+			return hung:Lerp(astride, seat)
+		end
+		-- Astride a broom: about the hip joint's own point (the torso's lower outer corner), the thigh splayed out,
+		-- then lifted forward and swung by the seat's kick; what the move asks of it gives way to the seat.
 		local kick = seatPose.Kicks[if side > 0 then 1 else 2]
 		local unseated = CFrame.Angles(angles.X * (1 - seat), 0, side * angles.Y * (1 - seat))
 		return pelvis
@@ -1087,7 +1129,8 @@ function Hero.Pose(hero, pose: TPose, dt: number)
 	end
 	local heldFrame = weapon.Held(hero)
 	local rightFist, heldLeft = weapon.Fists(hero, heldFrame)
-	-- A free left hand follows what the move asks on its spring (a hold's own is exact); seated, it rests on the stick.
+	-- A free left hand follows what the move asks on its spring (a hold's own is exact); seated, it rests on the
+	-- mount's grip (the broom's stick, the toad's horns).
 	local free = hero.Free
 	local hand = pose.Hand
 	if not hand and seatPose then

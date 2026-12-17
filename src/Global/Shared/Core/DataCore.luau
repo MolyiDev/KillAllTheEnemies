@@ -58,6 +58,7 @@ DataCore.Cosmetics = collect(ReplicatedStorage.Data.Cosmetics, true) :: TCollect
 DataCore.Shards = collect(ReplicatedStorage.Data.Shards, true) :: TCollection<TData.TShard>
 DataCore.Potions = collect(ReplicatedStorage.Data.Potions, true) :: TCollection<TData.TPotion>
 DataCore.Events = collect(ReplicatedStorage.Data.Events, true) :: TCollection<TData.TEvent>
+DataCore.Missions = collect(ReplicatedStorage.Data.Missions, true) :: TCollection<TData.TMission>
 DataCore.Relics = collect(ReplicatedStorage.Data.Relics, true) :: TCollection<TData.TRelic>
 
 return table.freeze(DataCore)

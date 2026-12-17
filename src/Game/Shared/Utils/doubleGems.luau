@@ -11,16 +11,16 @@ export type TTier = {
 	Robux: number,
 }
 
--- Biggest first. A run that fell before its first boss earns under 30 Gems (RoundCore's 2 a round); one boss down
--- is 48, two are past 100.
+-- Biggest first. The medium and the large start where their Robux buy that many Gems in the small pack (25 a Robux), so
+-- neither is ever dearer than buying them; under that it is the small one.
 local TIERS: { TTier } = table.freeze({
 	table.freeze({
-		MinGems = 100,
+		MinGems = 825,
 		ProductId = EProducts.DoubleGemsLarge,
 		Robux = RunProductsCore.ROBUX.DoubleGemsLarge,
 	}),
 	table.freeze({
-		MinGems = 30,
+		MinGems = 550,
 		ProductId = EProducts.DoubleGemsMedium,
 		Robux = RunProductsCore.ROBUX.DoubleGemsMedium,
 	}),

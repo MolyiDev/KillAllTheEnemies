@@ -107,9 +107,9 @@ MatchController.BossFirstId = 0
 MatchController.BossFirstDamage = 0
 MatchController.BossSecondId = 0
 MatchController.BossSecondDamage = 0
--- The way to the next boss (Rounds.BossWay): its boss round (0 before the server has said), bodies killed on it, and
--- how many it takes.
-MatchController.BossWayRound = 0
+-- The way to the next boss (Rounds.BossWay): which boss of the run (0 before the server has said), how full it is as
+-- bodies, and how many it takes.
+MatchController.BossWayNumber = 0
 MatchController.BossWayKills = 0
 MatchController.BossWayNeeded = 0
 -- A boss has fallen and its rest is still to come: nothing is skipped until then (Rounds.RestOwed).
@@ -371,8 +371,8 @@ ServerNetworkRounds.Cleared.On(function(round: number, isAllKilled: boolean)
 	changed()
 end)
 
-ServerNetworkRounds.BossWay.On(function(round: number, kills: number, needed: number)
-	MatchController.BossWayRound = round
+ServerNetworkRounds.BossWay.On(function(bossNumber: number, kills: number, needed: number)
+	MatchController.BossWayNumber = bossNumber
 	MatchController.BossWayKills = kills
 	MatchController.BossWayNeeded = needed
 	changed()

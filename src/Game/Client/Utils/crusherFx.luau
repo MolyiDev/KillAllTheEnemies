@@ -13,6 +13,7 @@ local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local crusherTune = require(ReplicatedStorage.Shared.Utils.crusherTune)
 
@@ -152,6 +153,7 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
+	if texture == Sprites.BLOCK then voxels.Dress(emitter) end
 	if texture == Sprites.PUFF then houseFire.Sheet(emitter) end
 	emitter.LightInfluence = 0
 	emitter.Rate = 0

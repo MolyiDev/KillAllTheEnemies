@@ -12,6 +12,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
@@ -50,6 +51,7 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local ServerNetworkRounds = Network.Server.Rounds
 local ServerNetworkEconomy = Network.Server.Economy
+local ServerNetworkAchievements = NetworkMeta.Server.Achievements
 local ClientNetworkRounds = Network.Client.Rounds
 
 local ALL_ENEMIES = DataCore.Enemies.All
@@ -105,10 +107,11 @@ local ERoundState = table.freeze({
 type TOpenRound = {
 	Round: number,
 	ToSpawn: number,
+	-- The way's boss comes in this round (attachBoss) and is not up yet.
 	IsBossPending: boolean,
-	-- Whether the kills have reached its way's end (bringBoss): its boss is due, if held (HoldBossArrival) not yet coming.
-	IsWayDone: boolean,
-	-- TimeCore.GameClock its boss comes on, once its way is done and nothing holds it; math.huge until then.
+	-- Which boss of the run comes in it (0: none).
+	BossNumber: number,
+	-- TimeCore.GameClock its boss comes on, once nothing holds it (HoldBossArrival); math.huge until then.
 	BossAt: number,
 	Alive: number,
 	HealthScale: number,
@@ -157,6 +160,8 @@ local prepareEndsAt = 0
 -- A boss has fallen (or a boss wave with no boss cleared): the next countdown with nothing left open is a rest first,
 -- and nothing is skipped until then, or a skip every wave (auto-skip) would keep a wave open and the rest away for good.
 local isRestOwed = false
+-- Whether a mission still to be done keeps the rests away (HoldRests): a boss's fall owes none.
+local areRestsHeld = false
 -- TimeCore.GameClock the newest round's SKIP WAVE vote opens at.
 local skipOpensAt = 0
 -- An event holding the waves (HoldWaves) until this game clock, 0 for none: nothing is skipped and a countdown runs to
@@ -164,6 +169,8 @@ local skipOpensAt = 0
 local wavesHeldUntil = 0
 -- Whether a boss whose way is done waits (HoldBossArrival).
 local isBossHeld = false
+-- Whether a rest owed waits (HoldRestArrival).
+local isRestHeld = false
 -- Whether the newest wave could be skipped when last looked at, so the moment it can is a count of its own.
 local wasSkippable = false
 local votes: { [Player]: boolean } = {}
@@ -215,30 +222,50 @@ local nextRemainingAt = 0
 -- Oldest first, and the kills counted since the last round was reached (OnRoundKilled).
 local uncountedRounds: { TUncountedRound } = {}
 local uncountedKills = 0
--- The HUD's way to the next boss: the kills counted on each boss's way (by its round, RoundCore.BossRoundOf), each
--- round's size once it has opened (the rest are worked out for the party here), and what was last sent.
-local wayKills: { [number]: number } = {}
+-- The way to the next boss (RoundCore.GetWayShare): which boss of the run it leads to, the round it starts after, the
+-- bodies it takes (0: to count again, wayNeeded), the kills and game seconds on it, whether it is full (its boss coming
+-- or up, until it falls) and the round its boss came in (0 until it has).
+type TWay = {
+	Number: number,
+	StartRound: number,
+	Needed: number,
+	Kills: number,
+	Seconds: number,
+	IsDone: boolean,
+	BossRound: number,
+}
+local WAY_STUB: TWay = { Number = 1, StartRound = 0, Needed = 0, Kills = 0, Seconds = 0, IsDone = false, BossRound = 0 }
+local way: TWay = table.clone(WAY_STUB)
+-- The game clock the way's seconds were last counted to, moved every frame.
+local wayClockAt = 0
+-- The bosses of this run that have fallen, and the rounds one came in (their clears pay its Gems; no event comes in
+-- them).
+local bossesFallen = 0
+local bossRounds: { [number]: boolean } = {}
+-- Each round's size once it has opened (the rest are worked out for the party here), and the way last sent the HUD.
 local roundSizes: { [number]: number } = {}
-local sentWayRound, sentWayKills, sentWayNeeded = -1, -1, -1
+local sentWayNumber, sentWayKills, sentWayNeeded = -1, -1, -1
 local nextWayAt = 0
--- The newest boss round whose boss has fallen (or that had none): the way runs to the boss after it. A boss round can
--- stay open past its boss's fall, its own bodies still about after a skip.
-local wayDoneRound = 0
 
 local function isAutoSkip(player: Player): boolean
 	local profile = DatabaseService.Get(player)
 	return profile ~= nil and profile.Settings.IsAutoSkip
 end
 
--- A boss on its way (the kills of its way are made) or up: no wave is skipped and no upgrade hand dealt until it falls.
--- Its wave is skipped like any other before then.
+-- A boss on its way (its way is full) or up: no wave is skipped and no upgrade hand dealt until it falls. Its wave is
+-- skipped like any other before then.
 function RoundService.IsBossTime(): boolean
-	if next(bosses) ~= nil or next(loneBosses) ~= nil then return true end
-	for _, open in openRounds do
-		if open.IsBossPending and open.IsWayDone then return true end
-	end
+	return way.IsDone or next(bosses) ~= nil or next(loneBosses) ~= nil
+end
 
-	return false
+-- Whether a boss came in `round` this run: a boss comes in whatever wave is on as its way fills.
+function RoundService.IsBossRound(round: number): boolean
+	return bossRounds[round] == true
+end
+
+-- How many of this run's bosses have fallen.
+function RoundService.BossesBeaten(): number
+	return bossesFallen
 end
 
 -- A boss has fallen and its rest is owed or open (RestService's, its extraction included, until EndRest): no upgrade
@@ -259,6 +286,16 @@ local function setRestOwed(isOwed: boolean)
 	if isRestOwed == isOwed then return end
 	isRestOwed = isOwed
 	ServerNetworkRounds.RestOwed.FireAll(isOwed)
+end
+
+-- Whether a rest owed opens now: nothing left open, and nothing holding it.
+local function canRest(): boolean
+	return isRestOwed and not openRounds[1] and not isRestHeld
+end
+
+-- A boss's way is done: its rest is owed, unless a mission holds them.
+local function oweBossRest()
+	if not areRestsHeld then setRestOwed(true) end
 end
 
 -- Players counted toward SKIP WAVE: a vote, or auto-skip, which votes as soon as it opens. There is no vote during a
@@ -286,8 +323,33 @@ local function countRemaining(): number
 	return remaining
 end
 
-local function getBoss(round: number): TData.TEnemy?
-	return RoundCore.GetBoss(round, RoundService.MapName, ENEMIES, EnemiesCore.HasModel)
+local function getBoss(bossNumber: number): TData.TEnemy?
+	return RoundCore.GetBoss(bossNumber, RoundService.MapName, ENEMIES, EnemiesCore.HasModel)
+end
+
+-- Boss `way.Number` has fallen (or its way ended with none, on a map without one): its rest is owed, and the way to the
+-- next starts after `round`, the one it came in.
+local function endWay(round: number)
+	local nextNumber = way.Number + 1
+	way = table.clone(WAY_STUB)
+	way.Number = nextNumber
+	way.StartRound = round
+	oweBossRest()
+end
+
+-- The way is full: its boss comes in `open` (the wave being fought or opening) once the HUD has let it in, or waits
+-- while held (HoldBossArrival).
+local function attachBoss(open: TOpenRound)
+	way.BossRound = open.Round
+	bossRounds[open.Round] = true
+	if not getBoss(way.Number) then
+		endWay(open.Round)
+		return
+	end
+
+	open.IsBossPending = true
+	open.BossNumber = way.Number
+	open.BossAt = if isBossHeld then math.huge else TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS
 end
 
 -- Skips the wave being fought into the next one's countdown once everyone counts; otherwise tells everyone the count.
@@ -308,16 +370,15 @@ local function fight()
 	RoundService.State = ERoundState.Fighting
 	local healthScale, damageScale, speedScale = RoundCore.GetScales(round)
 	local pool: { TData.TEnemy } = {}
-	-- A boss round on a map with no boss is an ordinary one.
-	local hasBoss = RoundCore.IsBossRound(round) and getBoss(round) ~= nil
 	local toSpawn = RoundCore.GetCount(round, #Players:GetPlayers())
 	uncountedRounds[#uncountedRounds + 1] = { Round = round, Size = toSpawn }
 	roundSizes[round] = toSpawn
-	openRounds[#openRounds + 1] = {
+	way.Needed = 0
+	local open: TOpenRound = {
 		Round = round,
 		ToSpawn = toSpawn,
-		IsBossPending = hasBoss,
-		IsWayDone = false,
+		IsBossPending = false,
+		BossNumber = 0,
 		BossAt = math.huge,
 		Alive = 0,
 		HealthScale = healthScale,
@@ -326,6 +387,9 @@ local function fight()
 		Pool = pool,
 		PoolWeight = RoundCore.GetPool(round, RoundService.MapName, ALL_ENEMIES, pool),
 	}
+	openRounds[#openRounds + 1] = open
+	-- A way filled in the countdown: its boss comes in the wave the countdown was for.
+	if way.IsDone and way.BossRound == 0 then attachBoss(open) end
 	skipOpensAt = TimeCore.GameClock + RoundCore.GetSkipAfterSeconds(round)
 	wasSkippable = canSkip()
 	table.clear(votes)
@@ -361,7 +425,7 @@ function RoundService.Prepare(round: number)
 	end
 
 	-- Only with nothing left open: a wave skipped into the boss's still pours in, and is fought out first.
-	if isRestOwed and not openRounds[1] then
+	if canRest() then
 		setRestOwed(false)
 		RoundService.State = ERoundState.Resting
 		table.clear(votes)
@@ -395,18 +459,20 @@ function RoundService.HoldWaves(untilAt: number)
 	ServerNetworkRounds.Preparing.FireAll(round, endsAt - now)
 end
 
--- Nothing open and every wave before `round` counted as cleared (unpaid), its kills made on the way to the next boss:
--- the run as it stands in front of `round`. The caller clears the bodies first (EnemiesService.ClearAll).
+-- Nothing open and every wave before `round` counted as cleared (unpaid), as a run killing fast stands in front of
+-- `round`: a boss every BOSS_EVERY waves fallen before it, the waves since made on the way to the next. The caller
+-- clears the bodies first (EnemiesService.ClearAll).
 local function resetTo(round: number)
 	RoundService.Stop()
 	RoundService.LastCleared = round - 1
-	local bossRound = RoundCore.BossRoundOf(round)
-	wayDoneRound = bossRound - RoundCore.BOSS_EVERY
+	bossesFallen = (round - 1) // RoundCore.BOSS_EVERY
+	way.Number = bossesFallen + 1
+	way.StartRound = bossesFallen * RoundCore.BOSS_EVERY
 	local playerCount = #Players:GetPlayers()
-	for skipped = wayDoneRound + 1, round - 1 do
+	for skipped = way.StartRound + 1, round - 1 do
 		local size = RoundCore.GetCount(skipped, playerCount)
 		roundSizes[skipped] = size
-		wayKills[bossRound] = (wayKills[bossRound] or 0) + size
+		way.Kills += size
 	end
 end
 
@@ -422,6 +488,24 @@ function RoundService.Rest()
 	RoundService.State = ERoundState.Resting
 	spawnAccumulator = 0
 	RoundService.OnRestStarted:Fire(round)
+end
+
+-- No boss's fall brings a rest while held: the pods come once the run's mission is done (MissionsService).
+function RoundService.HoldRests(areHeld: boolean)
+	areRestsHeld = areHeld
+end
+
+-- The run's mission is done: a rest as after a boss, once nothing is left open. In a countdown with nothing open it
+-- comes now, in front of the wave that was counted down to.
+function RoundService.OweRest()
+	if RoundService.State == ERoundState.Idle or RoundService.State == ERoundState.Resting then return end
+	setRestOwed(true)
+end
+
+-- A rest owed waits while held: an event or the upgrade pod is still on the map (EventsService). A mission's end can
+-- owe one with either about; the waves go on meanwhile.
+function RoundService.HoldRestArrival(isHeld: boolean)
+	isRestHeld = isHeld
 end
 
 -- The rest is over: the countdown before the round it opened in front of.
@@ -446,7 +530,7 @@ function RoundService.HoldBossArrival(isHeld: boolean)
 	isBossHeld = isHeld
 	if isHeld then return end
 	for _, open in openRounds do
-		if open.IsBossPending and open.IsWayDone and open.BossAt == math.huge then
+		if open.IsBossPending and open.BossAt == math.huge then
 			open.BossAt = TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS
 		end
 	end
@@ -465,7 +549,7 @@ end
 -- Catches a late joiner up on the way to the next boss, which is otherwise sent only as it moves.
 function RoundService.SendWay(player: Player)
 	if sentWayNeeded < 0 then return end
-	ServerNetworkRounds.BossWay.Fire(player, sentWayRound, sentWayKills, sentWayNeeded)
+	ServerNetworkRounds.BossWay.Fire(player, sentWayNumber, sentWayKills, sentWayNeeded)
 end
 
 -- Catches a player who came into a running match up on the round: the countdown with what is left of it, or the
@@ -511,10 +595,11 @@ function RoundService.Stop()
 	table.clear(votes)
 	table.clear(uncountedRounds)
 	uncountedKills = 0
-	table.clear(wayKills)
+	way = table.clone(WAY_STUB)
+	bossesFallen = 0
+	table.clear(bossRounds)
 	table.clear(roundSizes)
-	sentWayRound, sentWayKills, sentWayNeeded = -1, -1, -1
-	wayDoneRound = 0
+	sentWayNumber, sentWayKills, sentWayNeeded = -1, -1, -1
 	wavesHeldUntil = 0
 	setRestOwed(false)
 end
@@ -716,17 +801,17 @@ local function track(open: TOpenRound, enemyEntity: jecs.Entity<any>?)
 	roundOf[enemyEntity] = open
 end
 
--- A boss comes once its wave's kills are made and the HUD has let it in (bringBoss), then plays its intro
--- (BossIntroService). The upgrade pod takes off for it (UpgradesService).
+-- A boss comes once its way is full and the HUD has let it in (attachBoss), then plays its intro (BossIntroService).
+-- The upgrade pod takes off for it (UpgradesService).
 local function spawnBosses()
 	for _, open in openRounds do
 		if not open.IsBossPending or TimeCore.GameClock < open.BossAt then continue end
 		if not EnemiesService.HasRoom() then return end
-		local boss = getBoss(open.Round)
+		local boss = getBoss(open.BossNumber)
 		if not boss then
-			-- Every boss of the map switched off since the wave opened: its way is done without one, as bringBoss does.
+			-- Every boss of the map switched off since it was due: its way is done without one, as attachBoss does.
 			open.IsBossPending = false
-			wayDoneRound = math.max(wayDoneRound, open.Round)
+			endWay(open.Round)
 			continue
 		end
 
@@ -1058,10 +1143,26 @@ local function flowCrowd(dt: number)
 	end
 end
 
+-- What opens the next difficulty (MapsCore.UNLOCK_BOSSES): boss `number` of a run on this run's killed. Returns the one
+-- it opened, if any.
+local function reachDifficulty(profile: TProfile.TProfile, bossNumber: number): number?
+	local before = MapsCore.HardestOpen(profile, RoundService.MapName)
+	local key = MapsCore.DifficultyKey(RoundService.MapName, RoundService.Difficulty)
+	local best = profile.DifficultyBest or {}
+	best[key] = math.max(best[key] or 0, MapsCore.BossBest(bossNumber))
+	profile.DifficultyBest = best
+	local after = MapsCore.HardestOpen(profile, RoundService.MapName)
+
+	return if after > before then after else nil
+end
+
+local function tellOpened(player: Player, difficultyIndex: number?)
+	if difficultyIndex then ServerNetworkAchievements.DifficultyOpened.Fire(player, difficultyIndex) end
+end
+
 local function payClear(round: number)
-	local gold, gems, xpPercent = RoundCore.GetClearRewards(round)
+	local gold, gems, xpPercent = RoundCore.GetClearRewards(round, bossRounds[round])
 	local key = RoundService.RecordKey
-	local difficultyKey = MapsCore.DifficultyKey(RoundService.MapName, RoundService.Difficulty)
 
 	for _, player in Players:GetPlayers() do
 		local paidGold = math.floor(gold * (1 + upgradeStats.Get(player, EUpgradesIds.Greed)) + 0.5)
@@ -1069,7 +1170,7 @@ local function payClear(round: number)
 		local paidGems = EconomyService.AddGameplayGems(player, gems, EEconomySources.Wave)
 		local paidXp = xpPercent
 		local isLate = lateJoiners[player] == true
-		-- A run with console commands in it opens difficulties as any does, but writes no record.
+		-- A run with console commands in it writes no record (its boss kills open difficulties as any do).
 		local isMarked = runCheats.IsMarked(player)
 		DatabaseService.Update(player, function(profile)
 			paidXp = xpPercent * ShopCore.RunXpScale(profile)
@@ -1082,10 +1183,6 @@ local function payClear(round: number)
 				record.HighestReached = math.max(record.HighestReached, round)
 				profile.Records[key] = record
 			end
-
-			local difficultyBest = profile.DifficultyBest or {}
-			difficultyBest[difficultyKey] = math.max(difficultyBest[difficultyKey] or 0, round)
-			profile.DifficultyBest = difficultyBest
 			return true
 		end)
 
@@ -1101,7 +1198,6 @@ local function clearFinished()
 		if open.ToSpawn > 0 or open.IsBossPending or open.Alive > 0 then return end
 		table.remove(openRounds, 1)
 		RoundService.LastCleared = open.Round
-		if RoundCore.IsBossRound(open.Round) then setRestOwed(true) end
 		payClear(open.Round)
 		ServerNetworkRounds.Cleared.FireAll(open.Round, openRounds[1] == nil)
 		RoundService.OnRoundCleared:Fire(open.Round)
@@ -1127,41 +1223,46 @@ EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.T
 	ServerNetworkEconomy.Coins.Fire(killer, position :: any, amount, isJackpot)
 end)
 
--- The kills on boss round `round`'s way are made: its boss is on its way, or waits while held (HoldBossArrival). Before
--- OnRoundKilled is told, so its listeners already see the boss coming (IsBossTime). A boss round with no boss (a map
--- without one) is its way done.
-local function bringBoss(round: number)
-	for _, open in openRounds do
-		if open.Round == round and open.IsBossPending then
-			open.IsWayDone = true
-			if not isBossHeld then open.BossAt = TimeCore.GameClock + RoundCore.BOSS_ARRIVE_SECONDS end
-			return
-		end
-	end
-
-	wayDoneRound = math.max(wayDoneRound, round)
+-- The bodies the way takes for the party as it stands, the waves opened at their own size: counted again only once a
+-- wave opens or the party changes (way.Needed set to 0), not on every kill and frame.
+local function wayNeeded(): number
+	if way.Needed == 0 then way.Needed = RoundCore.GetWayNeeded(way.StartRound, #Players:GetPlayers(), roundSizes) end
+	return way.Needed
 end
 
--- The way to the next boss for the HUD, at most REMAINING_INTERVAL apart: the kills on it and how many it takes, the
--- waves not opened yet worked out for the party as it stands.
+-- How full the way is (RoundCore.GetWayShare), and the bodies it takes.
+local function wayShare(): (number, number)
+	local needed = wayNeeded()
+	return RoundCore.GetWayShare(way.Kills, needed, way.Seconds, way.Number), needed
+end
+
+-- The way fills (a kill or the clock): its boss comes in the wave being fought, or in the one a countdown opens.
+-- Before OnRoundKilled is told of a kill, so its listeners already see the boss coming (IsBossTime).
+local function checkWay()
+	if way.IsDone or wayShare() < 1 then return end
+	way.IsDone = true
+	local open = openRounds[#openRounds]
+	if RoundService.State == ERoundState.Fighting and open and open.Round == RoundService.Round then
+		attachBoss(open)
+	end
+end
+
+-- The way to the next boss for the HUD, at most REMAINING_INTERVAL apart: which boss, how full the way is as bodies
+-- (its time's share counted as the kills it stands for) and how many it takes. Full from its filling until its boss
+-- falls.
 local function sendWay()
 	if TimeCore.GameClock < nextWayAt then return end
 	nextWayAt = TimeCore.GameClock + Tune.REMAINING_INTERVAL
-	local bossRound = RoundCore.BossRoundOf(wayDoneRound + 1)
-	local playerCount = #Players:GetPlayers()
-	local needed = 0
-	for round = bossRound - RoundCore.BOSS_EVERY + 1, bossRound do
-		needed += roundSizes[round] or RoundCore.GetCount(round, playerCount)
-	end
-
-	local kills = math.min(wayKills[bossRound] or 0, needed)
-	if bossRound == sentWayRound and kills == sentWayKills and needed == sentWayNeeded then return end
-	sentWayRound, sentWayKills, sentWayNeeded = bossRound, kills, needed
-	ServerNetworkRounds.BossWay.FireAll(bossRound, kills, needed)
+	local share, needed = wayShare()
+	local kills = if way.IsDone then needed else math.min(math.floor(share * needed), needed)
+	local bossNumber = way.Number
+	if bossNumber == sentWayNumber and kills == sentWayKills and needed == sentWayNeeded then return end
+	sentWayNumber, sentWayKills, sentWayNeeded = bossNumber, kills, needed
+	ServerNetworkRounds.BossWay.FireAll(bossNumber, kills, needed)
 end
 
 -- A kill and a removal alike: a body that fell out of the map is no longer one to kill.
-EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>)
+EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, isKilled: boolean)
 	loneBosses[enemyEntity] = nil
 	burrowing[enemyEntity] = nil
 	crowdFlow.Forget(flowWatch, enemyEntity)
@@ -1169,36 +1270,50 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>)
 	if not open then return end
 	roundOf[enemyEntity] = nil
 	open.Alive -= 1
-	-- A boss is what its way's kills bring on, not one of them. Its fall ends the way.
+	-- A boss is what its way brings on, not one of its kills. Its fall ends the way.
 	if bosses[enemyEntity] then
 		bosses[enemyEntity] = nil
-		wayDoneRound = math.max(wayDoneRound, open.Round)
-		setRestOwed(true)
+		local bossNumber = open.BossNumber
+		bossesFallen += 1
+		endWay(open.Round)
+		if not isKilled then return end
+		-- The kill opens the next difficulty, not its wave's last body, and for everybody there, late or downed: the
+		-- lobby asks for a boss killed, and a squad may still fall to what it leaves standing.
+		for _, player in Players:GetPlayers() do
+			local opened: number? = nil
+			DatabaseService.Update(player, function(profile)
+				opened = reachDifficulty(profile, bossNumber)
+				return true
+			end)
+			tellOpened(player, opened)
+		end
 		return
 	end
 
-	-- Any round's body counts toward the oldest round not yet reached, and toward that round's boss's way.
-	local oldest = uncountedRounds[1]
-	if oldest then
-		local bossRound = RoundCore.BossRoundOf(oldest.Round)
-		wayKills[bossRound] = (wayKills[bossRound] or 0) + 1
+	-- Any round's body counts toward the way (none while its boss is coming or up) and toward the oldest round not yet
+	-- reached.
+	if not way.IsDone then
+		way.Kills += 1
+		checkWay()
 	end
+	local oldest = uncountedRounds[1]
 	uncountedKills += 1
 	while oldest and uncountedKills >= oldest.Size do
 		table.remove(uncountedRounds, 1)
 		uncountedKills -= oldest.Size
-		if RoundCore.IsBossRound(oldest.Round) then bringBoss(oldest.Round) end
 		RoundService.OnRoundKilled:Fire(oldest.Round)
 		oldest = uncountedRounds[1]
 	end
 end)
 
 RoundService.OnPlayerConnected = function(player: Player)
+	way.Needed = 0
 	if RoundService.State == ERoundState.Idle or RoundService.Round <= 1 then return end
 	lateJoiners[player] = true
 end :: TPlayerEvents.OnPlayerConnected
 
 RoundService.OnPlayerDisconnected = function(player: Player)
+	way.Needed = 0
 	votes[player] = nil
 	paces[player] = nil
 	lateJoiners[player] = nil
@@ -1251,9 +1366,22 @@ end)
 RunService.Heartbeat:Connect(function(dt: number)
 	if TimeCore.IsPaused then return end
 	local state = RoundService.State
+	-- The way fills with time while waves are counted down or fought, never in a rest or under a console's boss.
+	local now = TimeCore.GameClock
+	local elapsed = math.max(now - wayClockAt, 0)
+	wayClockAt = now
+	local isWaves = state == ERoundState.Preparing or state == ERoundState.Fighting
+	if isWaves and not way.IsDone and next(loneBosses) == nil then
+		way.Seconds += elapsed
+		checkWay()
+	end
 	if state ~= ERoundState.Idle then sendWay() end
 
 	if state == ERoundState.Preparing then
+		if canRest() and not RoundService.IsBossTime() then
+			RoundService.Prepare(RoundService.Round)
+			return
+		end
 		-- A boss coming or up ends the countdown, which keeps the boss strip tucked away. The wave opened under it pours
 		-- in beside it (beside a console boss, once it falls).
 		if TimeCore.GameClock >= prepareEndsAt or RoundService.IsBossTime() then

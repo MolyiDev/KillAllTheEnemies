@@ -24,6 +24,7 @@ local guitarFx = require(script.Parent.Parent.Utils.guitarFx)
 local guitarMotion = require(script.Parent.Parent.Utils.guitarMotion)
 local guitarSounds = require(script.Parent.Parent.Utils.guitarSounds)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local kitLayers = require(script.Parent.Parent.Utils.kitLayers)
@@ -395,11 +396,8 @@ local function animate()
 			held.Grip = grip
 		end
 		if not grip then continue end
-		grip.C0 = (torsoFrame * rightArm):Inverse()
-			* torsoFrame
-			* bodyFit.Sized(strum, scale)
-			* CFrame.new(-held.Palm * scale)
-			* grip.C1
+		-- In the torso's space, as the arm is.
+		jointWrites.Grip(grip, rightArm, bodyFit.Sized(strum, scale) * CFrame.new(-held.Palm * scale))
 	end
 end
 

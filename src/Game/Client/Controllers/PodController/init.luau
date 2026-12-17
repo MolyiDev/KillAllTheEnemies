@@ -27,6 +27,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CutsceneController = require(script.Parent.CutsceneController)
 local EdgeMarkController = require(script.Parent.EdgeMarkController)
 local MatchController = require(script.Parent.MatchController)
+local MissionsController = require(script.Parent.MissionsController)
 local RestController = require(script.Parent.RestController)
 -- Through PlayerScripts, the copy that runs (see HudController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
@@ -224,9 +225,10 @@ local cardAt = source(-math.huge)
 local cardRunGems = source(0)
 local cardBonus = source(0)
 local cardShare = source(0)
+local cardMission = source(0)
 local now = source(0)
 -- The Gems the run pays this player for extracting, sent as the scene starts.
-local paid = { RunGems = 0, Bonus = 0, Share = 0 }
+local paid = { RunGems = 0, Bonus = 0, Share = 0, Mission = 0 }
 
 -- ============================== The scenes
 
@@ -388,6 +390,7 @@ local function finish(scene: TScene)
 		cardRunGems(paid.RunGems)
 		cardBonus(paid.Bonus)
 		cardShare(paid.Share)
+		cardMission(paid.Mission)
 		cardAt(os.clock())
 		isCardUp(true)
 		black(1)
@@ -560,8 +563,17 @@ local function addPrompts(rest: TRestPod)
 	local lever = anchorAt("PodLeverPrompt", frame * dropPodRig.Points.LeverPrompt)
 	rest.Anchor, rest.Lever = door, lever
 	local bonus = math.floor(RestCore.ExtractBonus(RestController.Bosses()) * 100 + 0.5)
-	local extractText = if bonus > 0 then `EXTRACT  +{bonus}% GEMS` else "EXTRACT  NO BONUS GEMS"
-	local extract = newPrompt(PodCore.PROMPT_EXTRACT, extractText, door)
+	local mission = MissionsController.State
+	local prize = if mission.IsDone then mission.Gems else 0
+	local words = "EXTRACT  NO BONUS GEMS"
+	if prize > 0 and bonus > 0 then
+		words = `EXTRACT  +{prize} GEMS  +{bonus}%`
+	elseif prize > 0 then
+		words = `EXTRACT  +{prize} GEMS`
+	elseif bonus > 0 then
+		words = `EXTRACT  +{bonus}% GEMS`
+	end
+	local extract = newPrompt(PodCore.PROMPT_EXTRACT, words, door)
 	local out = newPrompt(PodCore.PROMPT_GET_OUT, "GET OUT", door)
 	local send = newPrompt(PodCore.PROMPT_SEND_BACK, "SEND IT BACK", lever)
 	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = extract, out, send
@@ -1200,7 +1212,7 @@ local function card()
 				TextSize = 72,
 				TextColor3 = Theme.Color.Gem,
 				Text = function()
-					local total = cardRunGems() + cardBonus()
+					local total = cardRunGems() + cardBonus() + cardMission()
 					return `+{Components.Commas(math.floor(total * counted() + 0.5))}`
 				end,
 				TextTransparency = function()
@@ -1215,6 +1227,9 @@ local function card()
 		row(4, function()
 			return `EXTRACTION BONUS +{math.floor(cardShare() * 100 + 0.5)}%  +{Components.Commas(cardBonus())}`
 		end, Palette.Gold, 30, Tune.COUNT_AFTER + 0.45),
+		row(5, function()
+			return if cardMission() > 0 then `MISSION DONE  +{Components.Commas(cardMission())}` else ""
+		end, Palette.Green, 30, Tune.COUNT_AFTER + 0.7),
 	})
 end
 
@@ -1294,10 +1309,11 @@ ServerNetworkCutscenes.Arrival.On(beginArrival)
 
 ServerNetworkCutscenes.Extraction.On(beginExtraction)
 
-ServerNetworkCutscenes.Extracted.On(function(runGems: number, bonus: number, share: number)
+ServerNetworkCutscenes.Extracted.On(function(runGems: number, bonus: number, share: number, mission: number)
 	paid.RunGems = runGems
 	paid.Bonus = bonus
 	paid.Share = share
+	paid.Mission = mission
 end)
 
 ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Yaw: number } })
@@ -1308,7 +1324,7 @@ ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Y
 	end
 end)
 
-ServerNetworkRest.Choice.On(function(player: Player, choice: number)
+RestController.OnChoice:Connect(function(player: Player, choice: number)
 	local rest = restPods[player]
 	if not rest then return end
 	if choice == EChoices.Extract then
@@ -1321,7 +1337,7 @@ ServerNetworkRest.Choice.On(function(player: Player, choice: number)
 end)
 
 -- The rest is over: a pod nobody sits in shuts and leaves empty. The full ones wait for the lift-off's scene.
-ServerNetworkRest.Ended.On(function()
+RestController.OnEnded:Connect(function()
 	local clock = os.clock()
 	for _, rest in restPods do
 		removePrompts(rest)

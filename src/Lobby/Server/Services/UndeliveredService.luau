@@ -17,8 +17,9 @@ local ServerNetworkShop = NetworkMeta.Server.Shop
 
 local UndeliveredService = {}
 
--- Paid by its listed price (a doubling by what it would have doubled, when that is more), at the rate everything else is paid back at (ShopCore.RobuxToGems), not by the receipt's
--- CurrencySpent: a regional price would pay less than the screen asked for, and Studio and an ad spend nothing.
+-- Paid by its listed price (a doubling by what it would have doubled, when that is more), at the rate everything else is
+-- paid back at (ShopCore.RobuxToGems), not by the receipt's CurrencySpent: a regional price would pay less than the
+-- screen asked for, and Studio and an ad spend nothing.
 UndeliveredService.OnStart = function()
 	for productId, product in RunProductsCore.ById do
 		PurchasesService.Register(
@@ -34,7 +35,7 @@ UndeliveredService.OnStart = function()
 				-- WATCH AD's doubling cost nobody anything: no more than it would have doubled, or leaving as the ad
 				-- ends would pay better than staying.
 				if isAd then gems = math.min(gems, owed) end
-				if last and string.sub(product.Name, 1, 10) == "DoubleGems" then last.IsDoubled = true end
+				if last and string.match(product.Name, "^DoubleGems") then last.IsDoubled = true end
 				profile.Gems += gems
 				AnalyticsEventsService.SetSource(profile, EEconomySources.Undelivered, product.Name)
 

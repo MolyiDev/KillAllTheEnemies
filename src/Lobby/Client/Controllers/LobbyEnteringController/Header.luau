@@ -86,7 +86,6 @@ local Timing = table.freeze({
 local Colors = table.freeze({
 	FILL_TOP = Color3.fromRGB(120, 240, 172),
 	TRACK = Color3.fromRGB(40, 36, 64),
-	CHIP_EDGE = Color3.fromRGB(28, 120, 74),
 })
 
 -- The rank shown by LV, from the level it starts at.
@@ -201,14 +200,14 @@ local function chip(clock: Types.TClock, pour: TPour, index: number): Frame
 	local poured = function(): number
 		return clock.Since(pour.At, pour.Seconds)
 	end
-	-- 1 while it pours, easing off after.
-	local lit = function(): number
-		local t = poured()
-		if t <= 0 then return 0 end
-		if t < 1 then return 1 end
-		return 1 - clock.Since(pour.At + pour.Seconds, 0.3)
-	end
 	local words = `{pour.Word}   {plus(pour.Amount)}`
+	-- In derives: the tag repaints only when they change. Its words whiten as the Xp pours.
+	local flash = derive(function(): number
+		return 0.5 * Motion.Bump(poured())
+	end)
+	local fade = derive(function(): number
+		return 1 - Motion.Out(dealt())
+	end)
 
 	return create("Frame")({
 		Name = pour.Word,
@@ -236,52 +235,26 @@ local function chip(clock: Types.TClock, pour: TPour, index: number): Frame
 			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.new(),
 			BackgroundTransparency = 1,
-			create("Frame")({
+			Components.Tag({
+				Accent = Palette.Green,
+				IsQuiet = true,
+				Text = words,
+				Height = Layout.CHIP_HEIGHT,
+				TextSize = Layout.CHIP_TEXT,
+				Pad = Layout.CHIP_PADDING,
+				Flash = flash,
+				Transparency = fade,
+			}, {
 				Name = "Chip",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					return UDim2.fromOffset(0, -math.round(Timing.CHIP_DROP * (1 - Motion.Decelerate(dealt()))))
 				end,
-				Size = UDim2.fromOffset(0, Layout.CHIP_HEIGHT),
-				AutomaticSize = Enum.AutomaticSize.X,
-				BackgroundColor3 = function()
-					return Palette.Ink:Lerp(Palette.Green, 0.18 * lit())
-				end,
-				BackgroundTransparency = function()
-					return 1 - Motion.Out(dealt()) * 0.85
-				end,
-				BorderSizePixel = 0,
 				ClipsDescendants = true,
-				create("UIStroke")({
-					Color = function()
-						return Colors.CHIP_EDGE:Lerp(Palette.Green, lit())
-					end,
-					Thickness = 2,
-					Transparency = function()
-						return 1 - Motion.Out(dealt())
-					end,
-					ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-				}),
-				create("UIPadding")({
-					PaddingLeft = UDim.new(0, Layout.CHIP_PADDING),
-					PaddingRight = UDim.new(0, Layout.CHIP_PADDING),
-				}),
 				create("UIScale")({
 					Scale = function()
 						return 1 + Timing.POUR_SWELL * Motion.Bump(poured())
 					end,
-				}),
-				label({
-					Size = UDim2.fromScale(0, 1),
-					AutomaticSize = Enum.AutomaticSize.X,
-					TextSize = Layout.CHIP_TEXT,
-					TextColor3 = function()
-						return Palette.Green:Lerp(Palette.White, 0.5 * Motion.Bump(poured()))
-					end,
-					TextTransparency = function()
-						return 1 - Motion.Out(dealt())
-					end,
-					Text = words,
 				}),
 				Components.Sheen(function()
 					return clock.Since(pour.At, Timing.POUR_SHEEN)

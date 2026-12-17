@@ -2,9 +2,10 @@
 -- The moment of an achievement finished since the last look: the room goes dark, its medal comes off the wall to the
 -- middle of the screen still a blank, its colour rises to the rim while it shakes harder and harder, it draws in and is
 -- struck. It bursts out lit, rays turn behind it, one ring and square chips fly off it; its name falls into place, what
--- it took, its prizes (which fly to the counters from here) and the title it gives. Then it goes home and lands on the
--- wall lit. The rarer it is, the more it throws, the harder the page shakes and the longer it stays. A press anywhere
--- sends it home at once (Play).
+-- it took and its prizes (which fly to the counters from here). One that gives a title has a second beat: the name goes
+-- white, swells and is struck into the title as it is worn over a head. Then it goes home and lands on the wall lit. The
+-- rarer it is, the more it throws, the harder the page shakes and the longer it stays; one of the hardest pulls light in
+-- from all over the room before it is struck. A press anywhere sends it home at once (Play).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -67,6 +68,30 @@ local Look = table.freeze({
 	-- The whole room is lit by the strike, this far toward its colour and gone this soon.
 	ROOM_LIT = 0.42,
 	ROOM_SECONDS = 0.3,
+	-- The light pulled into one of the hardest as it fills: how many pieces, how far out they start, how long each takes
+	-- and how much it bows aside on the way (a share of it). The room behind warms to its colour meanwhile by CHARGED.
+	PULLED = 64,
+	PULLED_FROM = 640,
+	PULLED_SECONDS = 0.62,
+	PULLED_BOW = 0.34,
+	CHARGED = 0.16,
+	-- Its tremble, harder than the others'.
+	HARDEST_TREMBLE = 11,
+	-- The name struck into its title: how far it swells first, what the title comes down from, the page's jolt in px, the
+	-- bar of light's length and height, and the chips off the word.
+	FORGE_SWELL = 0.1,
+	FORGE_FROM = 1.5,
+	FORGE_JOLT = 9,
+	FORGE_BAR = Vector2.new(1700, 10),
+	FORGE_CHIPS = 30,
+	FORGE_CHIP_SPEED = 1150,
+	-- A title comes out at least this wide, grown by up to FORGE_GROWN: a short one was smaller than the name it was
+	-- struck out of. What stands over and under it makes room: the tag up, the title's own middle and the rest down.
+	FORGE_WIDE = 660,
+	FORGE_GROWN = 1.5,
+	FORGE_UP = 14,
+	FORGE_DOWN = 46,
+	FORGE_REST = 76,
 })
 
 local Stage = {}
@@ -86,15 +111,16 @@ end
 
 -- One square chip thrown off the rim as it is struck. `index` gives it its own way, speed and size.
 local function chip(sinceStrike: () -> number?, count: () -> number, accent: () -> Color3, index: number): Frame
+	-- Nil before it flies and once it is gone, so nothing of it follows the clock then.
 	local jitter = ((index * 73) % 100) / 100
 	local life = Look.CHIP_LIFE * (0.7 + 0.3 * jitter)
 	local size = math.round(Look.CHIP_MIN + (Look.CHIP_MAX - Look.CHIP_MIN) * (((index * 37) % 100) / 100))
 	local speed = Look.CHIP_SPEED * (0.55 + 0.45 * (((index * 59) % 100) / 100))
-	local function age(): number?
+	local age = derive(function(): number?
 		local t = sinceStrike()
-		if not t or t < 0 or t >= life or index > count() then return nil end
+		if not t or t >= life or index > count() then return nil end
 		return t
-	end
+	end)
 
 	return create("Frame")({
 		Name = "Chip",
@@ -123,6 +149,93 @@ local function chip(sinceStrike: () -> number?, count: () -> number, accent: () 
 		BackgroundTransparency = function()
 			local t = (age() or 0) / life
 			return math.clamp((t - 0.45) / 0.55, 0, 1) ^ 1.5
+		end,
+	})
+end
+
+-- One piece of light pulled into a hardest one's medal while its colour rises: from all round, on a bowed way, faster
+-- and faster, the later the closer together. `charging` is how long it has been filling.
+local function pulled(charging: () -> number, accent: () -> Color3, index: number): Frame
+	local jitter = ((index * 61) % 100) / 100
+	local startAt = (Beat.HARDEST_CHARGE - Look.PULLED_SECONDS) * (1 - (1 - (index - 1) / Look.PULLED) ^ 1.5)
+	local size = math.round(Look.CHIP_MIN + (Look.CHIP_MAX - Look.CHIP_MIN) * 0.7 * jitter)
+	-- The golden angle: no two that follow each other come from the same side.
+	local angle = index * 2.39996
+	local out = Vector2.new(math.cos(angle), math.sin(angle))
+	local from = out * Look.PULLED_FROM * (0.75 + 0.5 * jitter)
+	local aside = Vector2.new(-out.Y, out.X) * Look.PULLED_FROM * Look.PULLED_BOW * (if index % 5 < 2 then -1 else 1)
+	local way = derive(function(): number
+		return Progress(charging(), startAt, Look.PULLED_SECONDS)
+	end)
+
+	return create("Frame")({
+		Name = "Pulled",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = function()
+			local side = math.round(size * (1 - 0.5 * way()))
+			return UDim2.fromOffset(side, side)
+		end,
+		BackgroundColor3 = function()
+			return accent():Lerp(Palette.White, 0.25 + 0.6 * way())
+		end,
+		BorderSizePixel = 0,
+		ZIndex = 5,
+		Visible = function()
+			return way() > 0 and way() < 1
+		end,
+		Position = function()
+			local t = way() ^ 2.2
+			local at = from * (1 - t) + aside * (2 * t * (1 - t))
+			return UDim2.fromOffset(math.round(Layout.MEDAL.X + at.X), math.round(Layout.MEDAL.Y + at.Y))
+		end,
+		Rotation = function()
+			return 240 * way() * (if index % 2 == 0 then 1 else -1)
+		end,
+		BackgroundTransparency = function()
+			return 1 - math.clamp(way() / 0.25, 0, 1)
+		end,
+	})
+end
+
+-- One square chip thrown off the word as it is struck into the title, from its own place along it (`wide` px).
+local function wordChip(forged: () -> number, wide: () -> number, color: Color3, index: number): Frame
+	local jitter = ((index * 73) % 100) / 100
+	local life = Look.CHIP_LIFE * (0.6 + 0.35 * jitter)
+	local size = math.round(Look.CHIP_MIN + (Look.CHIP_MAX - Look.CHIP_MIN) * 0.8 * (((index * 37) % 100) / 100))
+	local along = (index - 0.5) / Look.FORGE_CHIPS - 0.5
+	local up = if index % 2 == 0 then -1 else 1
+	local speed = Look.FORGE_CHIP_SPEED * (0.5 + 0.5 * (((index * 59) % 100) / 100))
+	-- Out from the word's middle and off its top or foot.
+	local way = Vector2.new(along * 2.2, up * (0.55 + 0.45 * jitter)).Unit
+	-- Nil before it flies and once it is gone, as a rim's chip.
+	local age = derive(function(): number?
+		local t = forged()
+		return if t >= 0 and t < life then t else nil
+	end)
+
+	return create("Frame")({
+		Name = "WordChip",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size, size),
+		BackgroundColor3 = color:Lerp(Palette.White, if index % 3 == 0 then 0.75 else 0.2),
+		BorderSizePixel = 0,
+		ZIndex = 7,
+		Visible = function()
+			return age() ~= nil
+		end,
+		Position = function()
+			local t = age() or 0
+			local out = speed / Look.CHIP_DRAG * (1 - math.exp(-Look.CHIP_DRAG * t))
+			return UDim2.fromOffset(
+				math.round(Layout.MEDAL.X + along * wide() + way.X * out),
+				math.round(Layout.NAME_Y + Look.FORGE_DOWN + up * 34 + way.Y * out + Look.CHIP_FALL * t * t)
+			)
+		end,
+		Rotation = function()
+			return (age() or 0) * Look.CHIP_SPIN * up
+		end,
+		BackgroundTransparency = function()
+			return math.clamp(((age() or 0) / life - 0.45) / 0.55, 0, 1) ^ 1.5
 		end,
 	})
 end
@@ -208,7 +321,17 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 		end)
 		local charged = derive(function(): number
 			local finish = current()
-			return if finish then Progress(state.Now(), finish.StartAt + Beat.FLY, Beat.CHARGE) else 0
+			return if finish then Progress(state.Now(), finish.StartAt + Beat.FLY, Parts.ChargeOf(finish.Index)) else 0
+		end)
+		local isHardest = derive(function(): boolean
+			return entry().IsHardest
+		end)
+		-- Seconds since its name was struck into its title (under 0 before), -inf for one that gives none, or that was
+		-- sent home first.
+		local forged = derive(function(): number
+			local finish = current()
+			local at = if finish then Parts.ForgeAt(finish) else nil
+			return if at then state.Now() - at else -math.huge
 		end)
 		-- What stands round the medal goes before it does.
 		local present = derive(function(): number
@@ -230,9 +353,13 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 				* (1 - Progress(now, its.To - Beat.HOME, Beat.HOME))
 		end)
 		local jolt = derive(function(): Vector2
-			local t = since() / Beat.SHAKE
+			-- The strike's, then the second one's into the title.
+			local t, most = since() / Beat.SHAKE, Parts.ShakeOf(index())
+			if t >= 1 then
+				t, most = forged() / Beat.FORGE_JOLT, Look.FORGE_JOLT
+			end
 			if t <= 0 or t >= 1 then return Vector2.zero end
-			local reach = Parts.SHAKES[entry().Rarity] * (1 - t) * (1 - t)
+			local reach = most * (1 - t) * (1 - t)
 			return Vector2.new(math.round(reach * math.sin(t * 34)), math.round(reach * math.cos(t * 27)))
 		end)
 
@@ -241,7 +368,8 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 			local home = state.Place().At
 			if going() > 0 then return Parts.Bowed(Layout.MEDAL, home, Parts.FlyCurve(going())) end
 			local at = Parts.Bowed(home, Layout.MEDAL, Motion.Decelerate(coming()))
-			local shaken = if isStruck() then 0 else Look.TREMBLE * charged() * charged()
+			local tremble = if isHardest() then Look.HARDEST_TREMBLE else Look.TREMBLE
+			local shaken = if isStruck() then 0 else tremble * charged() * charged()
 			if shaken <= 0 then return at end
 			local t = state.Now() * Look.TREMBLE_RATE
 			return at + Vector2.new(math.sin(t), math.cos(t * 1.3)) * shaken
@@ -285,10 +413,12 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 				end,
 				Flash = function(): number
 					local t = since() / Beat.FLASH
+					-- A hardest one is white hot by its strike.
+					if t < 0 and isHardest() then return 0.55 * charged() ^ 4 end
 					return if t >= 0 and t < 1 then (1 - t) * (1 - t) else 0
 				end,
 				Halo = function(): number
-					return if isStruck() then 0.9 else 0.5 * charged()
+					return if isStruck() then 0.9 else (if isHardest() then 0.9 else 0.5) * charged()
 				end,
 			}, {
 				Position = UDim2.fromScale(0.5, 0.5),
@@ -355,11 +485,27 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 			})
 		end
 		local ring = landed(0, Beat.RING)
-		local chips = {}
-		for order = 1, Parts.CHIPS.Mythic do
-			chips[order] = chip(sinceStrike, function(): number
-				return Parts.CHIPS[entry().Rarity]
-			end, accent, order)
+		local chipCount = derive(function(): number
+			return Parts.ChipsOf(index())
+		end)
+		local chips = table.create(Parts.HARDEST_CHIPS)
+		for order = 1, Parts.HARDEST_CHIPS do
+			chips[order] = chip(sinceStrike, chipCount, accent, order)
+		end
+		-- The light pulled in, there only while one of the hardest fills.
+		local isPulling = derive(function(): boolean
+			return isHardest() and not isStruck()
+		end)
+		local function pieces(): { Frame }
+			local charging = derive(function(): number
+				local finish = current()
+				return if finish then state.Now() - finish.StartAt - Beat.FLY else 0
+			end)
+			local built = table.create(Look.PULLED)
+			for order = 1, Look.PULLED do
+				built[order] = pulled(charging, accent, order)
+			end
+			return built
 		end
 		local sparkles = {}
 		for order, its in Look.SPARKLES do
@@ -384,10 +530,24 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 		local nameLit = landed(Beat.NAME + Beat.NAME_FALL, Beat.NAME_LIT)
 		local goalIn = landed(Beat.GOAL, Beat.PIECE)
 		local prizesIn = landed(Beat.PRIZES - Beat.PIECE * 0.6, Beat.PIECE)
-		local titleIn = landed(Beat.TITLE, Beat.PIECE)
+		local isForged = derive(function(): boolean
+			return forged() >= 0
+		end)
+		-- The name going white and swelling just before it is struck into the title.
+		local winding = derive(function(): number
+			return Motion.Accelerate(math.clamp(1 + forged() / Beat.FORGE_WIND, 0, 1))
+		end)
+		local titleTag = derive(function(): number
+			return Progress(forged(), Beat.FORGE_TAG, Beat.PIECE)
+		end)
+		-- 0 to 1: the lines making room for the title.
+		local spread = derive(function(): number
+			return Motion.Decelerate(Progress(forged(), 0, Beat.FORGE_SETTLE))
+		end)
 		local function lineAt(y: number, shown: () -> number): () -> UDim2
 			return function()
-				return UDim2.fromOffset(Layout.MEDAL.X, y - math.round(16 * (1 - Motion.Decelerate(shown()))))
+				local fallen = 16 * (1 - Motion.Decelerate(shown()))
+				return UDim2.fromOffset(Layout.MEDAL.X, y - math.round(fallen - Look.FORGE_REST * spread()))
 			end
 		end
 		local words = derive(function(): number
@@ -411,64 +571,106 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 				})
 			end
 		end
+		-- The title as it is worn, in the name's place, built for each one that gives one.
 		local titles = {}
 		for _, each in LIST do
 			local title = if each.GivesTitle then TitlesCore.ByName[each.GivesTitle] else nil
 			if not title then continue end
 			titles[title.Name] = function()
+				local colors = title.Look.Colors
+				local drawn = TitleText.Width(title, Layout.TITLE_TEXT, true)
+				local grown = derive(function(): number
+					return math.clamp(Look.FORGE_WIDE / math.max(drawn(), 1), 1, Look.FORGE_GROWN)
+				end)
+				local function wide(): number
+					return drawn() * grown()
+				end
+				local wordChips = table.create(Look.FORGE_CHIPS)
+				for order = 1, Look.FORGE_CHIPS do
+					wordChips[order] = wordChip(forged, wide, colors[order % #colors + 1], order)
+				end
+
 				return create("Frame")({
-					Name = "Title",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = lineAt(Layout.TITLE_Y, titleIn),
-					Size = UDim2.fromOffset(900, Layout.TITLE_TEXT),
+					Name = "Forged",
+					Size = UDim2.fromScale(1, 1),
 					BackgroundTransparency = 1,
+					Visible = isForged,
 					ZIndex = 8,
-					create("UIListLayout")({
-						FillDirection = Enum.FillDirection.Horizontal,
-						HorizontalAlignment = Enum.HorizontalAlignment.Center,
-						VerticalAlignment = Enum.VerticalAlignment.Center,
-						SortOrder = Enum.SortOrder.LayoutOrder,
-						Padding = UDim.new(0, 22),
-					}),
-					create("TextLabel")({
-						Name = "Caption",
-						LayoutOrder = 1,
-						AutomaticSize = Enum.AutomaticSize.X,
-						Size = UDim2.fromOffset(0, 26),
-						BackgroundTransparency = 1,
-						FontFace = Font.Display,
-						TextSize = 24,
-						TextColor3 = Palette.Gold,
-						TextTransparency = function()
-							return 1 - titleIn()
+					-- The bar of light out along it.
+					create("Frame")({
+						Name = "Bar",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromOffset(Layout.MEDAL.X, Layout.NAME_Y + Look.FORGE_DOWN),
+						Size = function()
+							local out = Motion.Decelerate(Progress(forged(), 0, Beat.FORGE_BAR))
+							local thin = Look.FORGE_BAR.Y * (1 - out)
+							return UDim2.fromOffset(math.round(Look.FORGE_BAR.X * out), math.max(math.round(thin), 1))
 						end,
-						Text = "NEW TITLE",
-						ZIndex = 8,
+						BackgroundColor3 = title.Look.Glow or colors[1],
+						BackgroundTransparency = function()
+							return Progress(forged(), 0, Beat.FORGE_BAR) ^ 2
+						end,
+						BorderSizePixel = 0,
+						ZIndex = 6,
+						create("UIGradient")({
+							Transparency = NumberSequence.new({
+								NumberSequenceKeypoint.new(0, 1),
+								NumberSequenceKeypoint.new(0.5, 0),
+								NumberSequenceKeypoint.new(1, 1),
+							}),
+						}),
 					}),
+					wordChips,
 					create("Frame")({
 						Name = "Worn",
-						LayoutOrder = 2,
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromOffset(Layout.MEDAL.X, Layout.NAME_Y + Look.FORGE_DOWN),
 						Size = function()
-							return UDim2.fromOffset(TitleText.Width(title, Layout.TITLE_TEXT)(), Layout.TITLE_TEXT)
+							return UDim2.fromOffset(drawn(), Layout.TITLE_TEXT)
 						end,
 						BackgroundTransparency = 1,
 						ZIndex = 8,
+						create("UIScale")({
+							Scale = function()
+								local settled = Motion.Decelerate(Progress(forged(), 0, Beat.FORGE_SETTLE))
+								return grown() * (Look.FORGE_FROM - (Look.FORGE_FROM - 1) * settled)
+							end,
+						}),
 						TitleText.Build({
 							Title = title,
 							TextSize = Layout.TITLE_TEXT,
 							Clock = state.Now,
-							Transparency = function(): number
-								return 1 - titleIn()
-							end,
 							Flash = function(): number
-								local t = titleIn()
-								return if t < 1 then 1 else Parts.Punch(since(), Beat.TITLE + Beat.PIECE, 0.6)
+								return Parts.Punch(forged(), 0, Beat.FORGE_LIT)
 							end,
+							-- The medal stands over it.
+							IsBare = true,
 						}, {
 							AnchorPoint = Vector2.new(0.5, 0.5),
 							Position = UDim2.fromScale(0.5, 0.5),
-							Size = UDim2.fromScale(1, 1),
 							ZIndex = 8,
+						}),
+					}),
+					create("Frame")({
+						Name = "NewTitle",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromOffset(Layout.MEDAL.X, Layout.TITLE_Y + Look.FORGE_REST),
+						AutomaticSize = Enum.AutomaticSize.X,
+						Size = UDim2.fromOffset(0, Layout.TITLE_TAG),
+						BackgroundTransparency = 1,
+						ZIndex = 8,
+						create("UIScale")({
+							Scale = function()
+								return math.max(Motion.OutBack(titleTag()), 0.001)
+							end,
+						}),
+						Components.TagPair({
+							Accent = Palette.Gold,
+							Text = "NEW TITLE",
+							Kind = "WEAR IT OVER YOUR NAME",
+							IsInk = true,
+							Height = Layout.TITLE_TAG,
+							TextSize = Layout.KICKER_TEXT,
 						}),
 					}),
 				})
@@ -490,7 +692,9 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 				Position = UDim2.fromScale(0.5, 0.5),
 				Size = UDim2.fromScale(4, 4),
 				BackgroundColor3 = function()
-					return Look.VEIL_INK:Lerp(accent(), Look.ROOM_LIT * Parts.Punch(since(), 0, Look.ROOM_SECONDS))
+					local lit = Look.ROOM_LIT * Parts.Punch(since(), 0, Look.ROOM_SECONDS)
+					if isPulling() then lit = Look.CHARGED * charged() * charged() end
+					return Look.VEIL_INK:Lerp(accent(), lit)
 				end,
 				BackgroundTransparency = function()
 					return 1 - Look.VEIL * veil()
@@ -514,6 +718,7 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 				local t = ring()
 				return if t > 0 and t < 1 then 0.95 * (1 - t) else 0
 			end, 8),
+			vide.show(isPulling, pieces),
 			chips,
 			medal,
 			sparkles,
@@ -521,11 +726,14 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 				create("Frame")({
 					Name = "Kicker",
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Layout.MEDAL.X, Layout.KICKER_Y),
+					Position = function()
+						return UDim2.fromOffset(Layout.MEDAL.X, Layout.KICKER_Y - math.round(Look.FORGE_UP * spread()))
+					end,
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromOffset(0, 40),
 					BackgroundTransparency = 1,
-					ZIndex = 8,
+					-- Over the title, whose flames and snow drift up behind it.
+					ZIndex = 10,
 					create("UIScale")({
 						Scale = function()
 							return math.max(Motion.Decelerate(goalIn()), 0.001)
@@ -544,13 +752,16 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 					Text = function()
 						return entry().Title
 					end,
+					Visible = function()
+						return not isForged()
+					end,
 					TextTransparency = function()
 						return 1 - math.clamp(nameFall() * 2.5, 0, 1)
 					end,
 					create("UIStroke")({
 						Thickness = 5,
 						Color = function()
-							return accent():Lerp(Look.VEIL_INK, 0.62 * nameLit())
+							return accent():Lerp(Look.VEIL_INK, 0.62 * nameLit()):Lerp(Palette.White, winding())
 						end,
 						Transparency = function()
 							return 1 - math.clamp(nameFall() * 2.5, 0, 1)
@@ -558,7 +769,9 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 					}),
 					create("UIScale")({
 						Scale = function()
-							return Look.NAME_FROM - (Look.NAME_FROM - 1) * Motion.Accelerate(nameFall())
+							return Look.NAME_FROM
+								- (Look.NAME_FROM - 1) * Motion.Accelerate(nameFall())
+								+ Look.FORGE_SWELL * winding()
 						end,
 					}),
 				}),
@@ -579,7 +792,12 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 				create("Frame")({
 					Name = "Prizes",
 					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Layout.MEDAL.X, Layout.PRIZES_Y),
+					Position = function()
+						return UDim2.fromOffset(
+							Layout.MEDAL.X,
+							Layout.PRIZES_Y + math.round(Look.FORGE_REST * spread())
+						)
+					end,
 					Size = UDim2.fromOffset(Layout.PRIZES_SIZE.X, Layout.PRIZES_SIZE.Y),
 					BackgroundColor3 = QuestLook.PLAQUE_FACE,
 					BackgroundTransparency = 0.2,
@@ -618,7 +836,7 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 						Size = UDim2.fromScale(1, 1),
 					}),
 				}),
-				-- The title it gives, moving as it does over a head.
+				-- The title it gives, struck out of its name and moving as it does over a head.
 				vide.switch(function(): string
 					return entry().GivesTitle or ""
 				end)(titles),

@@ -123,12 +123,13 @@ local Tune = table.freeze({
 	WING_LEGS = 0.14,
 	FLAP_LEGS = 1.1,
 	FLAP_NOD = 0.25,
-	-- Off the floor: faster than AIRBORNE_SPEED up or down; on it only after FLOOR_SECONDS slower (a jump's top is
-	-- slower for a moment). A hop: climbing past HOP_SPEED within HOP_WINDOW of the floor. A landing: down from faster
-	-- than LAND_SPEED, its strength full at LAND_FULL. A push: past PUSH_SPEED within PUSH_WINDOW of resting under
-	-- REST_SPEED. No two cues within CUE_GAP.
+	-- In the air: off the floor by its Humanoid and rising faster than AIRBORNE_SPEED (a jump), or off it AIR_GRACE
+	-- seconds. A run down stairs leaves the floor for a moment each step, and a stair or a slope climbs as fast as a
+	-- jump: neither is the air. A hop: climbing past HOP_SPEED within HOP_WINDOW of the floor. A landing: down from
+	-- faster than LAND_SPEED, its strength full at LAND_FULL. A push: past PUSH_SPEED within PUSH_WINDOW of resting
+	-- under REST_SPEED. No two cues within CUE_GAP.
 	AIRBORNE_SPEED = 6,
-	FLOOR_SECONDS = 0.1,
+	AIR_GRACE = 0.2,
 	HOP_SPEED = 35,
 	HOP_WINDOW = 0.2,
 	LAND_SPEED = 14,
@@ -178,8 +179,7 @@ export type TGlide = {
 	FallSpeed: number,
 	-- The fall the last landing came down from.
 	LandFall: number,
-	-- Since when it has been slower than AIRBORNE_SPEED (nil: it is not), and when it was last on the floor.
-	LevelSince: number?,
+	-- When it was last on the floor.
 	GroundedAt: number,
 	HasHopped: boolean,
 	RestAt: number,
@@ -237,7 +237,6 @@ function Glide.New(seed: number, isWinged: boolean?): TGlide
 		IsAirborne = false,
 		FallSpeed = 0,
 		LandFall = 0,
-		LevelSince = nil,
 		GroundedAt = -math.huge,
 		HasHopped = false,
 		RestAt = -math.huge,
@@ -283,32 +282,27 @@ local function settle(glide: TGlide, yaw: number)
 	glide.YawRate = 0
 end
 
--- What the root's climb and fall say happened this frame: a hop off the floor, a landing or a push off from a stand
--- (nil: none), and how hard (0 to 1). Read off the engine's own climb (`rise`), which changes on the frame it happens:
--- a smoothed one told a landing six frames late.
-local function cueOf(glide: TGlide, rise: number, speed: number, now: number): (TCue?, number)
-	local isAirborne = math.abs(rise) > Tune.AIRBORNE_SPEED
+-- What happened this frame, by the Humanoid (`isOffFloor`) and the root's climb and fall: a hop off the floor, a landing
+-- or a push off from a stand (nil: none), and how hard (0 to 1). The climb is the engine's own (`rise`), which changes
+-- on the frame it happens: a smoothed one told a landing six frames late.
+local function cueOf(glide: TGlide, rise: number, isOffFloor: boolean, speed: number, now: number): (TCue?, number)
 	local wasAirborne = glide.IsAirborne
-	glide.IsAirborne = isAirborne
-	if isAirborne then
-		glide.FallSpeed = math.max(glide.FallSpeed, -rise)
-		glide.LevelSince = nil
+	local fall = glide.FallSpeed
+	if isOffFloor then
+		glide.FallSpeed = math.max(fall, -rise)
+		if rise > Tune.AIRBORNE_SPEED or now - glide.GroundedAt >= Tune.AIR_GRACE then glide.IsAirborne = true end
 	else
-		local since = glide.LevelSince or now
-		glide.LevelSince = since
-		if now - since >= Tune.FLOOR_SECONDS then
-			glide.GroundedAt = now
-			glide.HasHopped = false
-		end
+		glide.IsAirborne = false
+		glide.FallSpeed = 0
+		glide.GroundedAt = now
+		glide.HasHopped = false
 	end
+	local isAirborne = glide.IsAirborne
 	if speed < Tune.REST_SPEED then
 		glide.RestAt = now
 		glide.HasPushed = false
 	end
-	if now - glide.CueAt < Tune.CUE_GAP then
-		if not isAirborne then glide.FallSpeed = 0 end
-		return nil, 0
-	end
+	if now - glide.CueAt < Tune.CUE_GAP then return nil, 0 end
 
 	if not glide.HasHopped and rise > Tune.HOP_SPEED and now - glide.GroundedAt < Tune.HOP_WINDOW then
 		glide.HasHopped = true
@@ -316,14 +310,12 @@ local function cueOf(glide: TGlide, rise: number, speed: number, now: number): (
 		return "Hop", 1
 	end
 	if not isAirborne and wasAirborne then
-		local fall = glide.FallSpeed
-		glide.FallSpeed = 0
 		if fall < Tune.LAND_SPEED then return nil, 0 end
 		glide.CueAt = now
 		glide.LandFall = fall
 		return "Land", math.clamp((fall - Tune.LAND_SPEED) / (Tune.LAND_FULL - Tune.LAND_SPEED), 0, 1)
 	end
-	if not glide.HasPushed and not isAirborne and speed > Tune.PUSH_SPEED and now - glide.RestAt < Tune.PUSH_WINDOW then
+	if not glide.HasPushed and not isOffFloor and speed > Tune.PUSH_SPEED and now - glide.RestAt < Tune.PUSH_WINDOW then
 		glide.HasPushed = true
 		glide.CueAt = now
 		return "Push", math.clamp(speed / Tune.SPEED_REFERENCE, 0, 1)
@@ -333,8 +325,16 @@ local function cueOf(glide: TGlide, rise: number, speed: number, now: number): (
 end
 
 -- The glide one frame, from `root` (a body `scale` times an avatar's size) moved over `dt` seconds by `now`
--- (os.clock). Returns what happened (Hop, Land, Push or nil) and how hard.
-function Glide.Step(glide: TGlide, root: BasePart, scale: number, dt: number, now: number): (TCue?, number)
+-- (os.clock), off the floor or not (`isOffFloor`: its Humanoid Jumping or in Freefall). Returns what happened (Hop,
+-- Land, Push or nil) and how hard.
+function Glide.Step(
+	glide: TGlide,
+	root: BasePart,
+	isOffFloor: boolean,
+	scale: number,
+	dt: number,
+	now: number
+): (TCue?, number)
 	if glide.Share ~= glide.Want then
 		local share = glide.Share + (glide.Want - glide.Share) * (1 - math.exp(-Tune.SHARE_RATE * dt))
 		glide.Share = if math.abs(share - glide.Want) < 1e-3 then glide.Want else share
@@ -374,7 +374,7 @@ function Glide.Step(glide: TGlide, root: BasePart, scale: number, dt: number, no
 	glide.YawRate += (turned / dt - glide.YawRate) * (1 - math.exp(-dt * Tune.YAW_SMOOTHING))
 	local speed = flat.Magnitude
 	local rise = root.AssemblyLinearVelocity.Y
-	local cue, strength = cueOf(glide, rise, speed, now)
+	local cue, strength = cueOf(glide, rise, isOffFloor, speed, now)
 
 	-- Winged: a hop and a push are hard strokes, a landing a flare; each downstroke swings the legs and nods the chest.
 	local wings = glide.Wings

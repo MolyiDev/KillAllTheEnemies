@@ -24,6 +24,7 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local EnemiesController = require(script.Parent.EnemiesController)
 local EquipmentDropController = require(script.Parent.EquipmentDropController)
 local HealthController = require(script.Parent.HealthController)
+local MissionsController = require(script.Parent.MissionsController)
 local MatchController = require(script.Parent.MatchController)
 local RelicsController = require(script.Parent.RelicsController)
 local RestController = require(script.Parent.RestController)
@@ -297,7 +298,7 @@ local state: Types.THudState = {
 	},
 	NextBossName = source(""),
 	NextBossIcon = source(EIcons.BossSigil),
-	NextBossRound = source(0),
+	NextBossNumber = source(0),
 	Gold = source(0),
 	GoldShown = source(0),
 	GoldDeniedAt = source(-math.huge),
@@ -431,6 +432,7 @@ local state: Types.THudState = {
 	},
 	Crusher = EventPanels.Crusher.NewState(),
 	Siege = EventPanels.Siege.NewState(),
+	Mission = EventPanels.Mission.NewState(),
 	GoldPack = {
 		Amount = source(0),
 		At = source(-math.huge),
@@ -625,7 +627,7 @@ local drillChase = BarJuice.NewChase(1)
 -- The Gold counter's memory between frames (Gold.Step).
 local goldMemory = Gold.NewMemory()
 local goldDeniedAt = -math.huge
-local nextBossRound, nextBossName, nextBossIcon = -1, "", EIcons.BossSigil
+local nextBossNumber, nextBossName, nextBossIcon = -1, "", EIcons.BossSigil
 -- The boss bar's memory between frames, and what is seen of the boss each frame (one table, refilled).
 local bossMemory = BossBar.NewMemory()
 local bossSeen: BossBar.TBossSeen = {
@@ -748,16 +750,16 @@ local function updateRound(now: number, gameNow: number)
 	state.Countdown(countdown)
 
 	-- The boss the way leads to, which moves on as it falls; before the server has said, the first one.
-	local upcoming = if MatchController.BossWayRound > 0 then MatchController.BossWayRound else RoundCore.BOSS_EVERY
-	if upcoming ~= nextBossRound then
-		nextBossRound = upcoming
+	local upcoming = math.max(MatchController.BossWayNumber, 1)
+	if upcoming ~= nextBossNumber then
+		nextBossNumber = upcoming
 		local nextBoss =
 			RoundCore.GetBoss(upcoming, MatchController.MapName, DataCore.Enemies.ById, EnemiesCore.HasModel)
 		nextBossName = if nextBoss then nextBoss.Name else ""
 		nextBossIcon = if nextBoss and nextBoss.Boss then nextBoss.Boss.Icon else EIcons.BossSigil
 	end
 
-	state.NextBossRound(nextBossRound)
+	state.NextBossNumber(nextBossNumber)
 	state.NextBossName(nextBossName)
 	state.NextBossIcon(nextBossIcon)
 end
@@ -1094,6 +1096,10 @@ local toasts = {
 	GoneAt = -math.huge,
 	-- A black market weapon to tell of once no boss or execution is up (a gun data Id), 0 for none.
 	MarketHeld = 0,
+	-- A difficulty just opened (its place in MapsCore.DIFFICULTIES, 0 for none), and the os.clock() its card joins the
+	-- queue at: behind any achievement the same kill finished.
+	DifficultyHeld = 0,
+	DifficultyAt = 0,
 	Stir = UiClock.Motion(state.Toast.Clock),
 }
 
@@ -1273,10 +1279,7 @@ local function updateVital(now: number)
 		stampVital(vital.ReadyAt, now)
 	end
 
-	local isMoving = now < vitalUntil
-	vital.Clock(if isMoving then now else math.huge)
-	-- The bar follows the camera, so what flies to it is told where it is only while something does.
-	if isMoving then vital.BarAt(healthBarPoint()) end
+	vital.Clock(if now < vitalUntil then now else math.huge)
 end
 
 -- `isBought`: the new gun is a bought upgrade, which lands in its slot with its own punch (Hotbar).
@@ -1496,6 +1499,10 @@ end
 -- Runs the quest card on show, and brings up the next one waiting once it has gone, only while the HUD is drawn (a
 -- quest finished as a wave clears lands under the upgrade pick, and waits for it).
 local function updateQuest(dt: number)
+	if toasts.DifficultyHeld ~= 0 and os.clock() >= toasts.DifficultyAt then
+		table.insert(questQueue, { QuestToast.DIFFICULTY, toasts.DifficultyHeld })
+		toasts.DifficultyHeld = 0
+	end
 	if not isHudUp() then return end
 	questClock += dt
 	local now = questClock
@@ -1512,7 +1519,7 @@ local function updateQuest(dt: number)
 	local nextQuest = questQueue[1]
 	if not nextQuest then return end
 	table.remove(questQueue, 1)
-	local hold = QuestToast.HoldOf(nextQuest[1], questQueue[1] ~= nil)
+	local hold = QuestToast.HoldOf(nextQuest[1], questQueue[1] ~= nil or toasts.DifficultyHeld ~= 0)
 	questUntil = now + QuestToast.Seconds(hold, nextQuest[1])
 	notice.Board(nextQuest[1])
 	notice.Hold(hold)
@@ -1705,6 +1712,7 @@ local function update(dt: number)
 	local isCrusherArmed = EventPanels.Crusher.Sync(state, EventsController.Crusher.Bar, now, false, stamp)
 	EventPanels.Potato.Sync(state, EventsController.Potato.Bar, now, false, stamp, stir)
 	EventPanels.Siege.Sync(state, EventsController.Siege.Bar, now, dt, false, stamp, stir)
+	EventPanels.Mission.Sync(state, MissionsController.State, MissionsController.Stage(), now, dt, false, stamp, stir)
 	local isBoulderHunting = EventPanels.Boulder.Sync(state, EventsController.Boulder.Bar, now, false, stamp, stir)
 	debug.profileend()
 	debug.profilebegin("Hud.wallet")
@@ -1732,7 +1740,7 @@ local function update(dt: number)
 	updateDown(now)
 	debug.profileend()
 	-- A prompted item breathes for as long as it asks, a full ultimate for as long as it waits, a paused rest's number
-	-- for as long as it is held, and a meteor crystal's beat for as long as one stands.
+	-- for as long as it is held, a meteor crystal's beat for as long as one stands, and a treasure's tag while it digs.
 	local isRestPaused = state.Phase() == "Resting" and state.IsRestPaused()
 	local isPrompted = state.IsNukePrompted() or state.IsHealPrompted()
 	if
@@ -1743,6 +1751,7 @@ local function update(dt: number)
 		or isDrillJammed
 		or isCrusherArmed
 		or isBoulderHunting
+		or bossMemory.IsDigging
 	then
 		state.Breath(now)
 	end
@@ -2031,6 +2040,12 @@ end)
 -- An achievement finished: its card waits its turn among the missions'.
 NetworkMeta.Server.Achievements.Completed.On(function(achievementId: number)
 	table.insert(questQueue, { QuestToast.ACHIEVEMENT, achievementId })
+end)
+
+-- A difficulty opened: its card comes after the achievements of the same kill, which the server tells a little later.
+NetworkMeta.Server.Achievements.DifficultyOpened.On(function(difficultyIndex: number)
+	toasts.DifficultyHeld = difficultyIndex
+	toasts.DifficultyAt = os.clock() + QuestToast.DIFFICULTY_WAIT
 end)
 
 -- A treasure body: on, down with this player's share counted up (none if they never hit it), or gone into the floor (a run ending says nothing).
@@ -2335,6 +2350,35 @@ EventsController.Crusher.OnEnded:Connect(function(outcome: number, gold: number,
 	if kind then announce(kind, "CRUSHER", count, EventPanels.Crusher.LEAVE_SECONDS, gems) end
 end)
 
+-- The run's mission: said as it starts and as it is done; its plate opens on a stage's two bars as it comes (a pair of
+-- crystals, the drill) and closes once it is done.
+MissionsController.OnBegun:Connect(function()
+	announce("MissionOn", "MISSION", 0)
+end)
+
+MissionsController.OnDone:Connect(function()
+	announce("MissionDone", "MISSION DONE", 0, EventPanels.Mission.LEAVE_SECONDS)
+end)
+
+MissionsController.OnStageStarted:Connect(function(stage)
+	local now = UiClock.Now()
+	stir(now + EventPanels.Mission.MOTION_SECONDS)
+	vide.batch(function()
+		EventPanels.Mission.Started(state, stage, now)
+		state.Now(now)
+	end)
+end)
+
+MissionsController.OnStageEnded:Connect(function(stage, isDone: boolean)
+	local now = UiClock.Now()
+	stir(now + EventPanels.Mission.LEAVE_SECONDS)
+	vide.batch(function()
+		EventPanels.Mission.Sync(state, MissionsController.State, stage, now, 0, true, stamp, stir)
+		EventPanels.Mission.Ended(state, isDone, now)
+		state.Now(now)
+	end)
+end)
+
 -- The Crystal Siege: its panel lands as it falls (it is its own announcement) and stays; over, it stamps how it went
 -- and leaves, and the closing banner lands in its place (this player's Gold and Gems from their prize counted up). A
 -- run ending
@@ -2519,10 +2563,25 @@ HudController.OnStart = function()
 	KeybindsController.Bind(EKeybinds.AutoSkip, function(isDown: boolean)
 		if isDown then actions.ToggleAutoSkip() end
 	end)
+	-- Pressed through the icon, as a click is: its select / deselect open the screen, so the two never disagree.
+	KeybindsController.Bind(EKeybinds.Squad, function(isDown: boolean)
+		if not isDown or not squadIcon or not isUiShown() then return end
+		if state.IsSquadOpen() then
+			squadIcon:deselect()
+		else
+			squadIcon:select()
+		end
+	end)
 	GamepadController.PushButton(Enum.KeyCode.ButtonSelect, onSelect)
 	GamepadController.Screen({
 		IsOpen = state.IsSquadOpen,
 		Close = actions.CloseSquad,
+		Bench = {
+			Name = "HudSquad",
+			Open = function()
+				if squadIcon then squadIcon:select() end
+			end,
+		},
 		First = GamepadController.FirstIn("HudSquad", { "Close" }),
 		Root = padWindow("HudSquad", "Squad"),
 	})
@@ -2549,6 +2608,7 @@ HudController.OnStart = function()
 		local potatoPanel, potatoBottom = EventPanels.Potato.Build(state, barBottom, clearOfSquare)
 		local boulderPanel, boulderBottom = EventPanels.Boulder.Build(state, barBottom, clearOfSquare)
 		local siegePanel, siegeBottom = EventPanels.Siege.Build(state, barBottom, clearOfSquare)
+		local missionPanel = EventPanels.Mission.Build(state)
 		-- One event at a time: the banners stand under whichever panel is up.
 		local function middleBottom(): number
 			return math.max(
@@ -2604,15 +2664,36 @@ HudController.OnStart = function()
 		local questToast = QuestToast.Build(state)
 
 		-- The live pieces, each in a root of its own, since a write lays out its whole root again (~4 us an element on a
-		-- PC) and each animates on its own condition: the wave's countdown and boss bar and the event panels, the
+		-- PC) and each animates on its own condition: the wave's countdown and boss bar, the event panels, the
 		-- items' breathing while prompted, the ultimate while it is ready or its charge bar pulses, the Gold
 		-- counter while Gold pours in. In one root, any of them laid out all ~230 (performance/ingame-2026-12-12).
-		local live = hudRoot("HudLive", Tune.DISPLAY_ORDERS.Live, {
-			-- The shower's panel beats while a crystal stands; the drill's fills as it digs.
-			stepsAside("Fight", { wave, meteorPanel, drillPanel, potatoPanel, crusherPanel, boulderPanel, siegePanel }),
-			down,
-		})
+		local live = hudRoot("HudLive", Tune.DISPLAY_ORDERS.Live, { stepsAside("Fight", { wave }), down })
 		liveGui = live
+		-- The event panels beat, blink and roll on their own: beside the wave plate (~62 elements), every such step laid
+		-- it out too. Under HudLive's order, so Down paints over them; on only while a panel is up.
+		local isEventUp = vide.derive(function(): boolean
+			return EventPanels.Mission.IsUp(state)
+				or EventPanels.Meteor.IsUp(state)
+				or EventPanels.Drill.IsUp(state)
+				or EventPanels.Potato.IsUp(state)
+				or EventPanels.Crusher.IsUp(state)
+				or EventPanels.Boulder.IsUp(state)
+				or EventPanels.Siege.IsUp(state)
+		end)
+		local events = hudRoot(
+			"HudEvents",
+			Tune.DISPLAY_ORDERS.Base,
+			{
+				stepsAside(
+					"Fight",
+					{ meteorPanel, drillPanel, potatoPanel, crusherPanel, boulderPanel, siegePanel, missionPanel }
+				),
+			},
+			nil,
+			function()
+				return isHudUp() and isEventUp()
+			end
+		)
 
 		-- A list: mount keeps only the first value a component returns.
 		return {
@@ -2620,6 +2701,7 @@ HudController.OnStart = function()
 				Components.FadeGroup("Lower", lowerShown, { Size = UDim2.fromScale(1, 1) }, { upgrades, hotbar }),
 			}),
 			live,
+			events,
 			hudRoot("HudItems", Tune.DISPLAY_ORDERS.Live, { stepsAside("Fight", { items }) }),
 			hudRoot("HudAbilities", Tune.DISPLAY_ORDERS.Live, {
 				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { abilitySlots }),
@@ -2649,6 +2731,15 @@ HudController.OnStart = function()
 		}
 	end, LocalPlayer:WaitForChild("PlayerGui"))
 
+	-- The health bar follows the camera, so what flies to it (HealthUpgrade) is told where it is, only while something
+	-- does and at the UI's rate. Projected after the camera's step, through the camera this frame is drawn with: at
+	-- PreRender it was a frame behind the head as the view turned.
+	RunService:BindToRenderStep("HudHealthBar", Enum.RenderPriority.Camera.Value + 2, function()
+		if UiClock.Now() >= vitalUntil or not UiClock.HasStepped() then return end
+		debug.profilebegin("HudHealthBar")
+		state.Vital.BarAt(healthBarPoint())
+		debug.profileend()
+	end)
 	RunService.PreRender:Connect(function(dt: number)
 		frameDt = math.min(frameDt + dt, Tune.MAX_UPDATE_STEP)
 		-- Its own MicroProfiler label (Utils/frameLabel's reason; this chunk has no local left for it).

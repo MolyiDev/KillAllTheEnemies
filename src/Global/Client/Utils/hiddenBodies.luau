@@ -2,7 +2,10 @@
 -- is drawn on them. A body's worn pieces, held model, mount and effect boxes are welded to it, so they are all its
 -- root's assembly, whichever folder they sit in: its parts are hidden by LocalTransparencyModifier, the emitters,
 -- lights, beams and trails that run by themselves are switched off, and what effects feed it (fxBudget.Emit) is not
--- thrown.
+-- thrown. Its sounds are heard no more either (a held weapon's idle loop, a worn piece's twitch): each is moved onto a
+-- silent SoundGroup, which the loops that write their own Volume every frame cannot undo, and back as it is shown.
+local SoundService = game:GetService("SoundService")
+
 local hiddenBodies = {}
 
 type THidden = {
@@ -12,11 +15,15 @@ type THidden = {
 	-- What was hidden (parts and decals), and the effects switched off with whether each was on.
 	Faded: { [Instance]: true },
 	Effects: { [Instance]: boolean },
+	-- Each sound silenced and the group it was on (false: none), and the watch on its model's sounds (watchSounds).
+	Groups: { [Sound]: SoundGroup | false },
+	Watch: RBXScriptConnection?,
 }
 
 -- Read by fxBudget on every burst (next() of it), so it is the table itself.
 hiddenBodies.Bodies = {} :: { [Model]: THidden }
 local bodies = hiddenBodies.Bodies
+local silent: SoundGroup? = nil
 
 -- Whether `character` is hidden.
 function hiddenBodies.Is(character: Model): boolean
@@ -34,8 +41,40 @@ function hiddenBodies.Covers(emitter: Instance): boolean
 	return false
 end
 
+local function silentGroup(): SoundGroup
+	local found = silent
+	if found and found.Parent then return found end
+	local made = Instance.new("SoundGroup")
+	made.Name = "HiddenBodies"
+	made.Volume = 0
+	made.Parent = SoundService
+	silent = made
+	return made
+end
+
+-- A sound inside the character is met twice, by the model's watch and the assembly's.
+local function silence(body: THidden, sound: Sound)
+	if body.Groups[sound] ~= nil then return end
+	body.Groups[sound] = sound.SoundGroup or false
+	sound.SoundGroup = silentGroup()
+end
+
+-- Every sound in `character` now and as one is added: a Tool equipped while hidden is in the model before its Handle
+-- is welded into the assembly.
+local function watchSounds(body: THidden, character: Model): RBXScriptConnection
+	for _, instance in character:GetDescendants() do
+		if instance:IsA("Sound") then silence(body, instance) end
+	end
+
+	return character.DescendantAdded:Connect(function(instance: Instance)
+		if instance:IsA("Sound") then silence(body, instance) end
+	end)
+end
+
 local function switchOff(body: THidden, instance: Instance)
-	if instance:IsA("BasePart") or instance:IsA("Decal") then
+	if instance:IsA("Sound") then
+		silence(body, instance)
+	elseif instance:IsA("BasePart") or instance:IsA("Decal") then
 		(instance :: any).LocalTransparencyModifier = 1
 		body.Faded[instance] = true
 	elseif
@@ -58,8 +97,10 @@ function hiddenBodies.Hide(character: Model)
 	if not body then
 		local root = character:FindFirstChild("HumanoidRootPart")
 		if not root or not root:IsA("BasePart") then return end
-		body = { Root = root, Parts = {}, Faded = {}, Effects = {} }
-		bodies[character] = body
+		local made: THidden = { Root = root, Parts = {}, Faded = {}, Effects = {}, Groups = {}, Watch = nil }
+		made.Watch = watchSounds(made, character)
+		bodies[character] = made
+		body = made
 	end
 
 	for instance in body.Faded do
@@ -86,11 +127,15 @@ function hiddenBodies.Show(character: Model)
 	for _, watch in body.Parts do
 		watch:Disconnect()
 	end
+	if body.Watch then body.Watch:Disconnect() end
 	for instance in body.Faded do
 		if instance.Parent then (instance :: any).LocalTransparencyModifier = 0 end
 	end
 	for effect, wasOn in body.Effects do
 		if effect.Parent then (effect :: any).Enabled = wasOn end
+	end
+	for sound, group in body.Groups do
+		if sound.Parent and sound.SoundGroup == silent then sound.SoundGroup = (group or nil) :: SoundGroup? end
 	end
 end
 

@@ -360,6 +360,8 @@ local function card(state: Types.TState, clock: Types.TClock, spec: TCard, delay
 			Position = UDim2.fromOffset(Layout.VALUE.X, Layout.VALUE.Y + Layout.VALUE_TEXT / 2),
 			Size = UDim2.fromOffset(300, Layout.VALUE_TEXT),
 			TextSize = Layout.VALUE_TEXT,
+			-- Written on most frames of its count.
+			AutoLocalize = false,
 			Text = function()
 				return spec.Format(math.round(spec.Value(state) * counted()))
 			end,

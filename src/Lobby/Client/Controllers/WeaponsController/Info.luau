@@ -16,11 +16,13 @@ local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Headi
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
+local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Parts = require(script.Parent.Parts)
@@ -41,6 +43,8 @@ local GUNS = DataCore.Weapons.ById
 -- What each gun that does more than shoot does, by gun Id: the ? is only on these.
 local SPECIALS = Specials.ByGunId
 local STARS = LevelStars.Count(LoadoutCore.MAX_LEVEL)
+-- How many types of shards a weapon's last levels ask for (ShardsCore.GUN_KINDS).
+local SHARD_TYPES = 2
 -- The next level in the upgrade's header, as rich text.
 local NEXT_LEVEL = Palette.Green:ToHex()
 
@@ -208,6 +212,14 @@ function Info.StarAt(star: number): Vector2
 		1920 + pageSpread.Spread() - Layout.PANEL_RIGHT - Layout.SIZE.X + Layout.STAR_X + Layout.STAR_STEP * (star - 1),
 		Layout.PANEL_Y - lift() + Layout.STAR_Y
 	)
+end
+
+-- The middle of shard type `index`'s picture in the cost block, in his 1920 x 1080: a last level's shards fly out of it.
+function Info.ShardAt(index: number): Vector2
+	return Vector2.new(
+		1920 + pageSpread.Spread() - Layout.PANEL_RIGHT - Layout.SIZE.X + Layout.COST.X,
+		Layout.PANEL_Y - lift() + Layout.COST.Y
+	) + ShardParts.ShardAt(SHARD_TYPES, index)
 end
 
 -- A number as he prints a stat: whole past 100, else to one place, with no trailing ".0".
@@ -381,10 +393,18 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	local cost = derive(function(): number?
 		return LoadoutCore.UpgradeCost(gun(), asked() or 1)
 	end)
+	-- The shards that level asks for besides (the last two's), and what is left of a type past the levels asked.
+	local shards = derive(function(): { ShardsCore.TCost }?
+		return LoadoutCore.UpgradeShards(gun(), asked() or 1)
+	end)
+	local heldShards = function(shardId: number): number
+		return ShardsCore.Left(state.Energy(), shardId, state.UpgradeAsks())
+	end
 	-- A level waits for a purchase's answer.
 	local canPay = derive(function(): boolean
 		local price = cost()
 		if not level() or not price or state.Gems() - owed() < price then return false end
+		if not ShardsCore.Covers(state.Energy(), shards(), state.UpgradeAsks()) then return false end
 		return state.Pending() ~= "Buy" and state.Pending() ~= "Claim"
 	end)
 	local way = derive(function(): Parts.TWay
@@ -470,6 +490,11 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 	local refused = derive(function(): number
 		return Motion.Fade(state.Now(), state.RefusedAt(), Timing.REFUSED)
 	end)
+	-- The last level's landing, which strikes the cost block's crown.
+	local lastPaidAt = LevelStars.PaidAt(paidAt, STARS)
+	local crownedAt = function(): number
+		return lastPaidAt() + LevelStars.FLIGHT_SECONDS
+	end
 	local jolt = function(): number
 		local at = state.RefusedAt()
 		return Timing.JOLT * Motion.Shake(Progress(state.Now(), at, Timing.JOLT_SECONDS), at)
@@ -496,6 +521,9 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 				return shown ~= nil and LevelStars.IsOutlined(index, shown, LoadoutCore.MAX_LEVEL)
 			end,
 			PaidAt = LevelStars.PaidAt(paidAt, index),
+			IsGrand = function(): boolean
+				return LoadoutCore.UpgradeShards(gun(), index) ~= nil
+			end,
 		}, {
 			Name = `Star{index}`,
 			Position = UDim2.fromOffset(Layout.STAR_X + Layout.STAR_STEP * (index - 1), Layout.STAR_Y),
@@ -864,6 +892,9 @@ function Info.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions, 
 								return `LEVEL {LoadoutCore.MAX_LEVEL} OF {LoadoutCore.MAX_LEVEL}`
 							end,
 							Refused = refused,
+							Shards = { Types = SHARD_TYPES, Costs = shards, Held = heldShards },
+							Now = state.Now,
+							CrownedAt = crownedAt,
 						}, {
 							Position = function()
 								return UDim2.fromOffset(Layout.COST.X + math.round(jolt()), Layout.COST.Y)

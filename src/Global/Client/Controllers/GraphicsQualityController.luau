@@ -134,15 +134,19 @@ end
 -- At load, so every controller reads the tier and scale from its own start.
 refresh()
 
--- vide's springs, stepped from here with a long frame held to UiClock.MAX_STEP. Left to itself vide makes up all the
+-- vide's springs, stepped as one of UiClock's gestures: a spring writes its ScreenGui, so they keep the tier's rate and
+-- the frame the others write in, by UiClock time (a long frame counts as MAX_STEP). Left to itself vide makes up all the
 -- time that went by in one frame, 120 steps a second for every spring: seconds of freeze after minutes asleep or in
 -- the background (the error reports have clients over 15 s in it). The first call takes vide off its own Heartbeat;
--- deferred, as vide's own step is.
+-- each step is deferred, as vide's own is, so an error in a binding stays out of UiClock's loop.
 local function driveSprings()
 	vide.step(0)
-	RunService.Heartbeat:Connect(frameLabel("VideSprings", function(dt: number)
-		task.defer(vide.step, math.min(dt, UiClock.MAX_STEP))
-	end))
+	local lastAt = UiClock.Now()
+	UiClock.Wake(function(at: number): boolean
+		task.defer(vide.step, at - lastAt)
+		lastAt = at
+		return true
+	end)
 end
 
 GraphicsQualityController.OnStart = function()

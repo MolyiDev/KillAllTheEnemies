@@ -67,6 +67,10 @@ local state = FireButton.State()
 local root: Frame? = nil
 local jumpButton: GuiObject? = nil
 local foundAt = -math.huge
+-- The button's place is worked out again only once the jump button or the screen has moved or changed size: a frame's
+-- AbsolutePosition or AbsoluteSize read every frame is a reflection call each, and the layout it may have to run.
+local isLayoutStale = true
+local jumpWatches: { RBXScriptConnection } = {}
 -- The finger on the button, and where it was at its last move.
 local touch: InputObject? = nil
 local lastPosition = Vector2.zero
@@ -95,20 +99,36 @@ local function set(value: any, to: any, at: vide.Source<number>?, now: number)
 	wake(now)
 end
 
-local function findJumpButton(now: number): GuiObject?
+local function markLayoutStale()
+	isLayoutStale = true
+end
+
+-- Keeps `jumpButton` to Roblox's, looked for again now and then while it is missing.
+local function findJumpButton(now: number)
 	local button = jumpButton
-	if button and button.Parent then return button end
-	if now - foundAt < Tune.FIND_SECONDS then return nil end
+	if button and button.Parent then return end
+	if button then
+		jumpButton = nil
+		for _, watch in jumpWatches do
+			watch:Disconnect()
+		end
+		table.clear(jumpWatches)
+		isLayoutStale = true
+	end
+	if now - foundAt < Tune.FIND_SECONDS then return end
 	foundAt = now
 	local touchGui = LocalPlayer.PlayerGui:FindFirstChild("TouchGui")
 	local found = if touchGui then touchGui:FindFirstChild("JumpButton", true) else nil
-	jumpButton = if found and found:IsA("GuiObject") then found else nil
-	return jumpButton
+	if not found or not found:IsA("GuiObject") then return end
+	jumpButton = found
+	jumpWatches[1] = found:GetPropertyChangedSignal("AbsolutePosition"):Connect(markLayoutStale)
+	jumpWatches[2] = found:GetPropertyChangedSignal("AbsoluteSize"):Connect(markLayoutStale)
+	isLayoutStale = true
 end
 
 -- The jump button's middle and diameter in AbsolutePosition space, or where Roblox puts it on this screen.
-local function jumpGeometry(now: number, frame: Frame): (Vector2, number)
-	local button = findJumpButton(now)
+local function jumpGeometry(frame: Frame): (Vector2, number)
+	local button = jumpButton
 	if button then
 		local size = button.AbsoluteSize
 		return button.AbsolutePosition + size * 0.5, size.X
@@ -124,7 +144,10 @@ local function jumpGeometry(now: number, frame: Frame): (Vector2, number)
 end
 
 local function layout(now: number, frame: Frame)
-	local jumpCenter, jumpSize = jumpGeometry(now, frame)
+	findJumpButton(now)
+	if not isLayoutStale then return end
+	isLayoutStale = false
+	local jumpCenter, jumpSize = jumpGeometry(frame)
 	local center = jumpCenter + Tune.OFFSET * jumpSize - frame.AbsolutePosition
 	set(state.Center, Vector2.new(math.round(center.X), math.round(center.Y)), nil, now)
 	set(state.Size, math.round(jumpSize * Tune.SIZE), nil, now)
@@ -303,7 +326,8 @@ local function updateFrame()
 		end
 	end
 
-	if state.IsLocked() then state.Breath(now) end
+	-- The breath keeps the UI's rate (UiClock.HasStepped), as the HUD's update does: locked, it runs most of a fight.
+	if state.IsLocked() and UiClock.HasStepped() then state.Breath(now) end
 	-- Held, the chevron bobs.
 	if touch then stir(now) end
 end
@@ -335,6 +359,9 @@ TouchFireController.OnStart = function()
 		})
 	end, playerGui)
 
+	local frame = root :: Frame
+	frame:GetPropertyChangedSignal("AbsolutePosition"):Connect(markLayoutStale)
+	frame:GetPropertyChangedSignal("AbsoluteSize"):Connect(markLayoutStale)
 	UserInputService.InputChanged:Connect(move)
 	UserInputService.InputEnded:Connect(function(input: InputObject)
 		if input == touch then release(UiClock.Now()) end

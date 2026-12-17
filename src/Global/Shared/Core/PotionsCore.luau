@@ -40,9 +40,9 @@ PotionsCore.BREW_PRODUCTS = table.freeze({
 	[10] = EProducts.ExtraBrew10,
 } :: { [number]: number })
 -- The second (or third) slot, bought once for good.
-PotionsCore.GEM_SLOT_PRICE = 500000
--- What a potion of each rarity adds, times its upgrades' Value, and how often each comes out of a brew (weights): the
--- run upgrade cards' (UpgradesCore), so a potion reads like a card of its rarity.
+PotionsCore.GEM_SLOT_PRICE = 100000
+-- What a potion of each rarity adds, times PotionsCore.Value of its upgrades, and how often each comes out of a brew
+-- (weights): the run upgrade cards' (UpgradesCore), so a potion reads like a card of its rarity.
 PotionsCore.MULTIPLIERS = table.freeze({
 	[ERarities.Common] = 1,
 	[ERarities.Uncommon] = 1.1,
@@ -153,6 +153,12 @@ function PotionsCore.RecipeOf(a: number, b: number): TData.TPotion?
 	return recipes[pairKey(a, b)]
 end
 
+-- What a Common potion adds to the upgrade `upgradeId`'s stat.
+function PotionsCore.Value(upgradeId: number): number
+	local upgrade = DataCore.Upgrades.ById[upgradeId]
+	return upgrade.PotionValue or upgrade.Value
+end
+
 -- What a potion of `potion` at `rarity` adds: each type's upgrades in turn, its first type's first. Two to four.
 function PotionsCore.Effects(potion: TData.TPotion, rarity: number): { TEffect }
 	local scale = PotionsCore.MULTIPLIERS[rarity] or 1
@@ -161,7 +167,7 @@ function PotionsCore.Effects(potion: TData.TPotion, rarity: number): { TEffect }
 	for _, shardId in potion.Shards do
 		for _, upgradeId in DataCore.Shards.ById[shardId].Upgrades do
 			count += 1
-			effects[count] = { Upgrade = upgradeId, Amount = DataCore.Upgrades.ById[upgradeId].Value * scale }
+			effects[count] = { Upgrade = upgradeId, Amount = PotionsCore.Value(upgradeId) * scale }
 		end
 	end
 

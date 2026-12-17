@@ -25,6 +25,8 @@ local Tune = table.freeze({
 local Shot = {}
 
 Shot.FOV = Tune.FOV
+-- The view glides onto the shot from no further than this (studs): past it there are walls on the way.
+Shot.GLIDE_STUDS = 70
 
 -- Where the pad's seats are in the world, for Taken. Pads never move, so this is worked out once per pad.
 function Shot.SpotsOf(pad: BasePart): { Vector3 }

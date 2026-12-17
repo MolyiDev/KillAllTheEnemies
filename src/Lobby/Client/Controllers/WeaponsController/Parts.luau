@@ -13,6 +13,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -152,8 +153,8 @@ function Parts.WayOf(gun: TData.TGun): TWay
 	return "Gems"
 end
 
--- Whether the Gems held buy one of `guns` not owned yet or raise one that is, or a Plus member has one to claim: the
--- up arrow (Notice) on the WEAPONS slab, on a tier's tab. Reads vide sources.
+-- Whether the Gems held buy one of `guns` not owned yet or (with the shards, for a last level) raise one that is, or a
+-- Plus member has one to claim: the up arrow (Notice) on the WEAPONS slab, on a tier's tab. Reads vide sources.
 function Parts.HasOffer(state: Types.TWeaponsState, guns: { TData.TGun }): boolean
 	local gems, levels = state.Gems(), state.Levels()
 	for _, gun in guns do
@@ -165,7 +166,8 @@ function Parts.HasOffer(state: Types.TWeaponsState, guns: { TData.TGun }): boole
 		-- Not sold for Gems: a day's prize, a bundle's, Plus members', the free rewards', the black market's.
 		if not level and way ~= "Gems" then continue end
 		local cost = if level then LoadoutCore.UpgradeCost(gun, level) else gun.Price
-		if cost and cost <= gems then return true end
+		local shards = if level then LoadoutCore.UpgradeShards(gun, level) else nil
+		if cost and cost <= gems and ShardsCore.Covers(state.Energy(), shards) then return true end
 	end
 
 	return false

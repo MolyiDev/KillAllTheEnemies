@@ -1,5 +1,6 @@
 -- The classes screen's requests: buying a class with Gems (TClass.Price, TProfile.OwnedClasses), raising a class ability
--- a level with Gems (TProfile.AbilityLevels, AbilitiesCore), and wearing an owned class (TProfile.SelectedClass). Every
+-- a level with Gems, the last two with shards as well (TProfile.AbilityLevels, AbilitiesCore; MutationService sends
+-- what is left of them), and wearing an owned class (TProfile.SelectedClass). Every
 -- request is answered, a refused one too, so the screen waiting on it always hears back: a purchase or an upgrade with
 -- the player's levels (Classes.Sync), a class with the one worn (Classes.Equipped).
 local Players = game:GetService("Players")
@@ -13,6 +14,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -92,8 +94,11 @@ ClientNetworkClasses.Upgrade.On(function(player: Player, classId: number, slot: 
 		DatabaseService.Update(player, function(profile)
 			if not table.find(profile.OwnedClasses, class.Id) then return false end
 			local level = AbilitiesCore.LevelOf(profile.AbilityLevels, class, ability)
-			local cost = AbilitiesCore.UpgradeCost(level)
+			local cost = AbilitiesCore.UpgradeCost(class, level)
 			if not cost or profile.Gems < cost then return false end
+			-- Last of the checks: it takes them.
+			local shards = AbilitiesCore.UpgradeShards(class, level)
+			if shards and not ShardsCore.Take(profile, shards) then return false end
 			profile.Gems -= cost
 			AnalyticsEventsService.SetSource(profile, EEconomySources.AbilityLevel, ability.Name)
 			local levels = profile.AbilityLevels or {}

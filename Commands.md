@@ -8,7 +8,7 @@ fits two players is refused.
 **Using a server command takes your run off the leaderboards** (no kills or wave posted, no record, trophy or NEW
 BEST, achievement or badge), and silences the analytics: the whole squad's for that run, yours until you leave the server.
 The console says so the first time. Commands aimed at other players take their runs off too. `analytics`, `announce`, `ban`,
-`imacheater`, `kick`, `nav`, `resetdata`, `switch`, `titles` and `unban` don't count.
+`banuser`, `imacheater`, `kick`, `nav`, `resetdata`, `switch`, `titles` and `unban` don't count.
 `imacheater` turns all of it back on, whatever you use.
 
 ## The admin panel
@@ -21,10 +21,23 @@ a moderator may do (BRING, GO TO, KICK).
 - **Pick one player and the panel shows what they have**: the PLAYER tab opens on their level, Gems, missions, weapons,
   classes, gear, cosmetics and potions (press one to see the list), and every card says how much of it they have.
 - **GIVE and TAKE**, beside the search, turns every card round: TAKE takes Gems, levels, shards, potions, weapons, classes,
-  gear, cosmetics, bundles and passes away, and starts missions over. It goes back to GIVE when the panel shuts.
+  gear, cosmetics, bundles, passes and achievements away, starts missions over and clears passives. It goes back to GIVE
+  when the panel shuts.
+- **PLAY AS** (on PLAYER) changes the class they play, in a run too: given first if it isn't theirs. The card of the class
+  they play now says PLAYING.
+- **Weapons and classes** are given at the LEVEL picked (6 is the top), lower than they have too, and a run going takes
+  the new level at once. A class's card shows the level of its lowest ability.
 - **MISSIONS** has each of the player's ten missions on a card of its own.
+- **ACHIEVEMENTS** (on PLAYER) finishes each one and pays it, with its Roblox badge, or takes it off their save. What it
+  paid stays, and so does the badge: Roblox lets no game take a badge back. One whose goal they meet can't be taken, or
+  it would come straight back and pay again.
+- **PASSIVES** (on LOOT, in a match) sets what is added to each passive, as `passive` does, until they leave: a share in
+  percent (50 is +50%), a count as it is. TAKE clears it; their cards, equipment and relics stay.
 - **STORE** (OWNED in a match) gives every bundle, pass, slot and Gem pack for free. The player sees it as a gift from you.
-- **CAREFUL** has KICK and BAN, with a reason the player reads, UNBAN by username, and RESET DATA.
+- **NO COOLDOWNS** (HELP, in a match) makes abilities free and ready again at once, and the ultimate full again as soon as
+  it ends, until they leave; COOLDOWNS BACK ends it.
+- **CAREFUL** has KICK and BAN, with a reason the player reads, BAN BY NAME for somebody who left already, UNBAN by
+  username, and RESET DATA.
 - **ABUSE** is admin abuse: each thing is short, says who did it and ends by itself. WHERE sets it loose in this server or in
   every server of the game. Use it now and then: in the games that run it all the time, players stop caring for the rest.
 
@@ -36,8 +49,11 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | Command | What it does |
 | --- | --- |
 | `imacheater` | Keep leaderboards, records, trophies, achievements and analytics on even with commands (again to stop) |
+| `bench [words]` | Measure everything this place has on your device, one thing after another (every screen, ability, gun, monster, boss move, event, look), for 25 minutes or so: leave the game alone meanwhile. With words, only what is named with one of them: `bench "ability,screen/Shop"`. `bench stop` ends it. Your class and looks are put back after. Read it with `tools/bench/bench.py` (performance/bench) |
 | `analytics` | Print every analytics event in the server's output as it happens (again to stop). Using any other command stops your analytics, and the whole squad's for that run |
 | `gems <amount> [who]` | Give Gems, saved |
+| `level weapon\|class <name\|all> <1-6> [who]` | Own a weapon, or a class with every ability, at that level, lower than now too. A run going takes it at once (abilities keep their cooldowns) |
+| `playas <class> [who]` | Play as a class from now on, in a run too, given first if it isn't theirs. In a run what they placed breaks and the ultimate's meter starts again |
 | `xp <amount> [who]` | Give XP, saved (100 is a level) |
 | `bring <who>` | Bring players to where you stand (moderators too). Somebody down, or held on a pad, in a pod or in a scene, stays there |
 | `goto <who>` | Go to where a player stands (moderators too) |
@@ -51,11 +67,12 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
 | `policy on\|off\|reset` | Paid random items off (on) or allowed (off) |
-| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `mission <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you) |
-| `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `mission` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin |
+| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `mission <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge) |
+| `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `mission` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin; `achievement` keeps what it paid and its Roblox badge, and refuses one whose goal they meet |
 | `resetdata <who>` | Delete their saved data and kick them: they rejoin as a new player, off the leaderboards. Receipts stay, and passes they bought on Roblox come back as they rejoin. Roblox keeps a save's old versions for 30 days |
 | `kick <who> [reason]` | Kick a player, or several (moderators too), you included; never anybody ranked over you. Roblox filters the reason |
 | `ban <who> <days> [reason]` | Ban from the whole game, on their other accounts too (0 days: for ever); never you, nor anybody ranked over you. Not in Studio |
+| `banuser <username> <days> [reason]` | Ban somebody by their username, here or gone already (0 days: for ever); never you, nor anybody ranked over you. Not in Studio |
 | `unban <username>` | Let a banned player back in |
 | `abuse <kind> [seconds] [here\|everywhere] [who]` | Admin abuse for a while: `disco`, `moon`, `gemrain` and `goldrain` (how much each player gets, in place of seconds) for everybody; `giant`, `tiny`, `speed`, `power` and `launch` for players. `goldrain` and `power` only in a match. `everywhere`: every server of the game |
 | `abuse stop` | End all of it here |
@@ -74,7 +91,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | Command | What it does |
 | --- | --- |
 | `restart` | Start the run over from wave 1 |
-| `wave <n>` | Jump to wave n |
+| `wave <n>` | Jump to wave n, as a run killing fast stands there: a boss fallen every 20 waves before it, the waves since on the way to the next |
 | `nextwave` | Open the next wave now |
 | `win` | Extract the whole squad now |
 | `rest` | Open the rest after a boss now (a drop pod by each player) |
@@ -95,10 +112,15 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `goldpack <amount> [who]` | Give a Gold pack with its show |
 | `event gold\|gem\|totem\|hunt\|meteor\|drill\|potato\|boulder\|siege\|crusher` | Start a run event now, as a wave brings it: a Gold or Gem Enemy, the Cursed Totem, the treasure hunt, the meteor shower, the Gem Drill, the Hot Potato (from the console it comes for one player too: its blast then spares them), the Boulder Run, the Crystal Siege, or the Crusher. A refusal says why (an event running, the pod, too few standing) |
 | `event clear` | End the event running now, as a boss's wave does (what it paid is kept), so another can be started |
+| `mission crystals`, `mission drill` | Give the run a mission now (PlanMissions.md): its first stage comes as soon as no boss is out, and no pods come after a boss until it is done |
+| `mission next` | End the stage on as done (it pays nobody), or let the next one come now |
+| `mission clear` | Take the mission off: the run is the waves alone again |
+| `mission fuel`, `mission down` | Guard the Drill: one cell of fuel for the drill standing, or break it down now |
 | `siege <crystals>` | Give yourself this many crystals in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
 | `pad <climb\|buy>` | The weapon pads: move your offer on to the next better weapon, or give you the one offered as if you had paid for it (WeaponPadService) |
 | `chest [grade] [here]` | Put a chest for sale on the map now (1 Wooden, 2 Rare, 3 Epic, 4 Legendary; none rolls it as the map does), somewhere on the map or, with `here`, in front of you (ChestsService) |
 | `ult [who]` | Fill the ultimate |
+| `cooldowns off\|on [who]` | `off`: abilities cost nothing and are ready again at once, and the ultimate is full again as soon as it ends, until they leave. `on`: as normal |
 | `god [who] [on\|off]` | God mode on, off, or (neither said) the other one |
 | `heal [who]` | Heal to full |
 | `kill [who]` | Down a player |
@@ -119,17 +141,16 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | --- | --- |
 | `weapon give <weapon\|all> [who]` / `weapon clear` | Give weapons for good, or clear yours |
 | `weapon skin <weapon> [look]` | Own and hold a weapon skin |
-| `classes give <class\|all> [who]` / `classes pick <class>` / `classes clear` | Give classes, or play or clear yours |
+| `classes give <class\|all> [who]` / `classes clear` | Give classes at the top level, or clear yours (playing one is `playas`) |
 | `unlock all [who]` / `unlock clear` | Unlock everything, or clear yours |
 | `quest [daily\|weekly\|all] [who]` | Complete missions and pay them (the screen replays them) |
 | `maps unlock\|lock <map\|all>` | Unlock or lock maps |
-| `maps replay` | Replay map unlocks |
 | `maps bosskills <map> <amount>` | Set a map's boss kills |
 | `levels set <level>` | Set your level |
 | `levels pass` | Give or take the premium pass |
 | `levels reset` | Unclaim every level reward |
 | `titles give <title\|all> [who]` | Own a title without its goal (its name without spaces: `armyofone`) |
-| `titles new` / `titles clear` | Make every owned title NEW again (its toast plays next visit) / take back every title given, seen and worn |
+| `titles new` / `titles clear` | Make every owned title NEW and its toast due again (it plays next visit) / take back every title given, seen and worn |
 | `index discover\|forget <name\|enemies\|potions\|events\|relics\|all>` | Discover or forget index entries (an event: met; a relic: found once) |
 | `index replay` | Replay the reveals |
 | `index kills <enemy> <amount>` | Set an enemy's kills |

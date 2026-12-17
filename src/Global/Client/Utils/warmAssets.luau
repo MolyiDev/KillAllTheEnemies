@@ -21,19 +21,17 @@ local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local LichCore = require(ReplicatedStorage.GlobalShared.Core.LichCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
-local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
+local frameLabel = require(script.Parent.frameLabel)
 local TData = require(ReplicatedStorage.Types.TData)
 
--- What one class's abilities share: kits under ReplicatedStorage.Effects, models under Models (a folder's children each,
--- or a model of its own), the guns whose models its kinds borrow (EWeaponsIds), uploaded clips (name -> id) and the
--- sounds under Sounds.Abilities whose names start with one of `Sounds`. A cast of any of its kinds can reach the whole
--- set (the Spitter Pod's level-up throws bogFx's kit, the Giant Pod's clips are BogCore's). Every model a kind's
--- effects clone goes here: one left out is fetched by its first cast, which draws nothing until it comes (the Decoy
--- flew and stood invisible, 2026-12-15).
+-- What one class's abilities share: kits under ReplicatedStorage.Effects, models under Models (a folder's children
+-- each, or a model of its own), uploaded clips (name -> id) and the sounds under Sounds.Abilities whose names start
+-- with one of `Sounds`. A cast of any of its kinds can reach the whole set (the Spitter Pod's level-up throws bogFx's
+-- kit, the Giant Pod's clips are BogCore's). Every model a kind's effects clone goes here: one left out is fetched by
+-- its first cast, which draws nothing until it comes (the Decoy flew and stood invisible, 2026-12-15).
 type TFamily = {
 	Effects: { string },
 	Models: { string },
-	Guns: { number }?,
 	Clips: { [string]: number }?,
 	Sounds: { string },
 }
@@ -50,11 +48,9 @@ local warmAssets = {}
 
 local FAMILIES = table.freeze({
 	Human = { Effects = { "HumanFx" }, Models = { "Decoy" }, Sounds = { "Decoy", "Foam", "Orbital" } },
-	-- The Ghost Axe is the Double Axe's mesh (ghostAxeFx).
 	Minotaur = {
 		Effects = { "MinotaurFx" },
 		Models = {},
-		Guns = { EWeaponsIds.DoubleAxe },
 		Sounds = { "BullRush", "GhostAxe", "Frenzy", "Horns" },
 	},
 	Lich = {
@@ -174,6 +170,7 @@ local PLACES = table.freeze({
 			"ReviveFx",
 			"UpgradeFx",
 			"LeaderboardFx",
+			"ToadRideFx",
 		},
 		-- An event's own cues and models come with it (EVENTS). These come whatever event runs: the upgrade pod's, the
 		-- chests' (for sale and a boss's, which rise and sink as the hunt's chest does), a relic's reveal.
@@ -218,6 +215,7 @@ local PLACES = table.freeze({
 			{ "Models", "Events", "RareChest" },
 			{ "Models", "Events", "EpicChest" },
 			{ "Models", "Events", "LegendaryChest" },
+			{ "Models", "RideToad" },
 		},
 		-- The drop pods' player clips (PodController's riders): a rider is a copy made as it boards, and a clip its
 		-- Animator loads cold plays nothing for ~0.4 s (GetIn, first played at the rest after a boss, stood the copy in
@@ -233,7 +231,7 @@ local PLACES = table.freeze({
 	-- The AFK world is the lobby's code.
 	Lobby = {
 		Sounds = { "Footsteps", "Equip", "Build", "Craft", "Weapons", "Impacts", "Casings", "Debris" },
-		Effects = { "StepFx", "EnemyFx", "LeaderboardFx" },
+		Effects = { "StepFx", "EnemyFx", "LeaderboardFx", "ToadRideFx" },
 		-- The drop bays' pods (DropBayController): their doors, the launch's charge, hatch, fall and ride.
 		Picked = {
 			-- The blows, and the voices of the bodies the lobby has: the range's stand-ins (RangeCore) and the shows'
@@ -289,7 +287,7 @@ local PLACES = table.freeze({
 		-- The range's dummies and the shows' monsters: their clips, and their bodies staged as the Game place's. The
 		-- market's held body plays clips of its own.
 		Fetched = { { "Animations", "Enemies" }, { "Animations", "MarketHeld" } },
-		Drawn = { { "Models", "Enemies" } },
+		Drawn = { { "Models", "Enemies" }, { "Models", "RideToad" } },
 	},
 } :: { [string]: TPlace })
 
@@ -314,6 +312,19 @@ local EVENTS = table.freeze({
 		Drawn = { "CrystalSiege" },
 	},
 } :: { [string]: TEvent })
+
+-- The same for what each mission's stages play and draw, by its data's Name (MissionsController), its models by their
+-- paths under ReplicatedStorage.Models.
+type TMission = { Cues: { string }, Drawn: { { string } } }
+local MISSIONS = table.freeze({
+	-- Drawn from the meteor shower's pieces.
+	Crystals = { Cues = { "Meteor", "Crystal" }, Drawn = { { "Events", "Meteor" }, { "Events", "MeteorCrystal" } } },
+	-- Its own cues, the Gem Drill's it shares and a soul's.
+	Drill = {
+		Cues = { "Mega", "Drill", "SiegeSoul" },
+		Drawn = { { "Missions", "MegaDrill" } },
+	},
+} :: { [string]: TMission })
 
 -- A boss's own pieces past its sound bank, by ModelName: the kits it throws (the Spider Queen's beats are thrown in
 -- the T-Rex's kit too), models under Models staged, and sounds it borrows from another bank (spiderSounds.STAND_INS),
@@ -496,7 +507,11 @@ end
 local function addFamily(family: TFamily, into: { Instance }, drawn: { Instance })
 	local effects = ReplicatedStorage:FindFirstChild("Effects")
 	for _, name in family.Effects do
-		addOnce(if effects then effects:FindFirstChild(name) else nil, into)
+		local kit = if effects then effects:FindFirstChild(name) else nil
+		addOnce(kit, into)
+		-- Its painted shapes (paintedShapes) are models like any other: one first drawn by its cast is not there for it.
+		local shapes = if kit then kit:FindFirstChild("Shapes") else nil
+		if shapes then addDrawn(shapes, into, drawn, shapes:GetChildren()) end
 	end
 	local models = ReplicatedStorage:FindFirstChild("Models")
 	for _, name in family.Models do
@@ -504,10 +519,6 @@ local function addFamily(family: TFamily, into: { Instance }, drawn: { Instance 
 		if not found then continue end
 		local copies = if found:IsA("Folder") then found:GetChildren() else nil
 		addDrawn(found, into, drawn, copies)
-	end
-	for _, gunId in family.Guns or {} do
-		local gun = DataCore.Weapons.ById[gunId]
-		addDrawn(if gun then GunsCore.GetModel(gun) else nil, into, drawn)
 	end
 	for _, id in family.Clips or {} do
 		if id ~= 0 then addClip(`rbxassetid://{id}`, into) end
@@ -590,7 +601,7 @@ local function stageCopies(drawn: { Instance }, group: TGroup)
 
 	stageUntil = os.clock() + STAGE.SECONDS
 	stepStage()
-	if not stageStep then stageStep = RunService.PreRender:Connect(stepStage) end
+	if not stageStep then stageStep = RunService.PreRender:Connect(frameLabel("WarmAssetsStage", stepStage)) end
 end
 
 -- Lets go of the Sounds that have loaded (or been given up on), then starts and stops a few more: the start is what
@@ -641,7 +652,7 @@ local function queueHear(sound: Sound)
 	if queued[sound] or sound.IsLoaded then return end
 	queued[sound] = true
 	table.insert(hearQueue, sound)
-	if not hearStep then hearStep = RunService.Heartbeat:Connect(stepHear) end
+	if not hearStep then hearStep = RunService.Heartbeat:Connect(frameLabel("WarmAssetsHear", stepHear)) end
 end
 
 -- Every Sound in or under `assets`, woken (SoundsCore.Wake: the tree's come with no SoundId) and fetched by a start of
@@ -861,6 +872,25 @@ function warmAssets.Events(names: { string })
 		end
 		fetch(assets, drawn, group)
 	end
+end
+
+-- Holds exactly the run's mission named `name` (its data's Name, MISSIONS), nil for none.
+function warmAssets.Mission(name: string?)
+	local groupName = `Mission {name or ""}`
+	forgetAll("Mission ", { groupName })
+	local mission = if name then MISSIONS[name] else nil
+	if not mission then return end
+	local group = newGroup(groupName)
+	if not group then return end
+
+	local assets: { Instance } = {}
+	local drawn: { Instance } = {}
+	local cues = folderAt({ "Sounds", "Events" })
+	if cues then addPrefixed(cues, mission.Cues, assets) end
+	for _, path in mission.Drawn do
+		addDrawn(folderAt({ "Models", path[1], path[2] }), assets, drawn)
+	end
+	fetch(assets, drawn, group)
 end
 
 -- Fetches again every sound a held group asked for that has been unloaded since: a few hundred property reads when

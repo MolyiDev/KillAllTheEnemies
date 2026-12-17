@@ -16,14 +16,14 @@ EyeBookCore.Tune = table.freeze({
 	-- A small eye: this fast on average, in this many seconds at least and at most; it gathers the bodies within
 	-- GATHER_RADIUS onto its point at GATHER_SPEED (studs a second, stopping GATHER_STOP short) for GATHER_SECONDS,
 	-- then bursts on everything within BURST_RADIUS.
-	EYE_SPEED = 70,
-	EYE_SECONDS_MIN = 0.28,
-	EYE_SECONDS_MAX = 0.55,
-	GATHER_RADIUS = 7,
-	GATHER_SPEED = 14,
+	EYE_SPEED = 170,
+	EYE_SECONDS_MIN = 0.12,
+	EYE_SECONDS_MAX = 0.4,
+	GATHER_RADIUS = 8,
+	GATHER_SPEED = 24,
 	GATHER_STOP = 1.2,
-	GATHER_SECONDS = 0.3,
-	BURST_RADIUS = 6.5,
+	GATHER_SECONDS = 0.16,
+	BURST_RADIUS = 7.2,
 	-- Every this many shots is the hole (the count since the gun was handed over).
 	HOLE_EVERY = 12,
 	-- The hole: thrown this fast on average, in this many seconds at least and at most, to hang this high over the

@@ -16,6 +16,7 @@ local WeaponController = require(script.Parent.WeaponController)
 local diceFx = require(script.Parent.Parent.Utils.diceFx)
 local diceMotion = require(script.Parent.Parent.Utils.diceMotion)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
@@ -215,7 +216,7 @@ local function drop(character: Model)
 	torsoFrames[character] = nil
 	-- A tool handed back (a revive, the range) shows its dice again, at rest.
 	for _, die in held.Dice do
-		if die.Weld.Parent then die.Weld.C0 = bodyFit.Sized(die.Rest, bodyFit.Unit(held.Tool)) end
+		if die.Weld.Parent then jointWrites.C0(die.Weld, bodyFit.Sized(die.Rest, bodyFit.Unit(held.Tool))) end
 		die.Part.Transparency = 0
 	end
 	diceFx.Drop(character)
@@ -274,9 +275,11 @@ local function rattle(held: THeld)
 	for index, die in held.Dice do
 		if not die.Weld.Parent then continue end
 		local knock, turn = diceMotion.Rattle(held.State, index)
-		die.Weld.C0 = CFrame.new((die.Rest.Position + knock) * grown)
-			* CFrame.Angles(turn.X, turn.Y, turn.Z)
-			* die.Rest.Rotation
+		-- Still between shakes: written only when a die moved.
+		jointWrites.C0(
+			die.Weld,
+			CFrame.new((die.Rest.Position + knock) * grown) * CFrame.Angles(turn.X, turn.Y, turn.Z) * die.Rest.Rotation
+		)
 	end
 end
 
@@ -430,7 +433,7 @@ local function animate()
 		if not grip then continue end
 		local middle = (arm * handEnd).Position + (heldFrame.Position - fist)
 		local handle = CFrame.new(middle) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
-		grip.C0 = arm:Inverse() * handle * grip.C1
+		jointWrites.Grip(grip, arm, handle)
 	end
 end
 

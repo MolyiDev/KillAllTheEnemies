@@ -97,6 +97,20 @@ an option for a player's body. Moving what glows out of the model is.
 | `Size` of its Torso, the worn set moved beside it | 12, 0.28 ms each |
 | `Size` of the worn piece beside it | **0** |
 
+**A machine of rigid MeshParts (2026-12-16)**, Game place, the Client, each built by its own module and anchored 40
+studs in front of the camera, 12 writes each:
+
+| Write | Rebuilds | The write itself |
+| --- | --- | --- |
+| Drop pod (`dropPodRig`, 24 MeshParts on Welds and Motor6Ds), `Model:ScaleTo` 1 <-> 0.5 | **0** | ~490 us |
+| The same pod's Heart moved (every part rides it) | 0 | ~40 us |
+| Gem drill (`gemDrillPieces`), `ScaleTo` 1 <-> 0.5 | 1 (a stray, at no write) | ~290 us |
+| Control: the drop pod with a Humanoid put in its Model, `ScaleTo` | **13** | 7.5 ms of rebuilds in all |
+
+- A machine outside any Humanoid's model resizes without a rebuild, but `ScaleTo` is 7-12x a move of the whole thing.
+- So what flies off into the sky shrinks by distance instead (`Client/Utils/skyExit`): pushed along the camera's line
+  through its middle, drawn the same on the screen for the price of the move its climb makes anyway.
+
 ## An enemy crowd: 60 Walker rigs walking, Game place, 12 actions 10 frames apart
 
 | Action on one rig | Rebuilds | Each |
@@ -123,6 +137,25 @@ an option for a player's body. Moving what glows out of the model is.
   skinned meshes are clustered by where their part is anchored, and every rig was anchored at the origin. A rig 1024
   studs from the others rebuilt in 0.13 ms; in a Model or Folder of its own at the same spot it still rebuilt all.
   Rigs now stand at homes 1024 studs apart, 16 a home.
+
+## Moving and hiding a skinned mesh (2026-12-17)
+
+Game place, the Client in a running match (a quiet window read 3 rebuilds in 60 frames: the match's own), six
+`Mummy2` rigs anchored side by side 30 studs in front of the camera, 12 writes on one, 10 frames apart:
+
+| Write | Rebuilds |
+| --- | --- |
+| Control: mesh `Transparency` 0 <-> 0.5 | 17 (12 on the writes) |
+| The model's `PivotTo`, 1 stud across | **2: noise** |
+| The model's `PivotTo`, 30 studs down and back | 11, half of them on the writes |
+| Mesh `LocalTransparencyModifier` 0 <-> 0.5, and 0 <-> 1 | **14 and 14: every write, as Transparency** |
+
+- **A skinned mesh moved a little each frame rebuilds nothing** (a Lich guard gliding, a statue sinking): no need to
+  drive such a prop by its root bone. A jump of tens of studs may rebuild, so parking a prop far away for reuse
+  costs about what cloning a new one does.
+- **`LocalTransparencyModifier` is no way round it**: a scene camera fading enemies out of its shot rebuilt each home
+  every frame of the fade. `clearView` now fades enemies in 4 steps (rigid pieces stay smooth).
+- **The window must be in front**: two earlier runs with Studio hidden read 0 everywhere, the control too.
 
 ## A fight, Game place (the T-Rex, ~160 bodies, the Gargoyle's abilities)
 

@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Sets every pass's and product's store picture on Roblox from Assets/ui/store (make.py's icons).
+
+    python3 tools/shop/update_icons.py              the dry run: what would change, prices against make.py's JUICE
+    python3 tools/shop/update_icons.py --update     sends the pictures
+    python3 tools/shop/update_icons.py --update pass_vip gems_small    those icons alone
+
+Each icon is matched to its pass or product by the id in EGamePasses or EProducts (ICONS below). Only the picture is
+sent: name, price, description and sale stay as they are. One off sale is left alone. Costs no Robux. The key is
+create_bundles.py's (ROBLOX_OPEN_CLOUD_KEY with game-pass:write and developer-product:write).
+"""
+
+import argparse
+import sys
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import create_bundles as shop  # noqa: E402
+
+sys.path.insert(0, str(shop.PICTURES))
+import make  # noqa: E402
+
+# make.py's icon -> ("pass" or "product", its key in EGamePasses or EProducts).
+ICONS = {
+    "revive": ("product", "Revive"),
+    "quick_revive": ("product", "QuickRevive"),
+    "charge_ultimate": ("product", "ChargeUltimate"),
+    "double_gems_small": ("product", "DoubleGemsSmall"),
+    "double_gems_medium": ("product", "DoubleGemsMedium"),
+    "double_gems_large": ("product", "DoubleGemsLarge"),
+    "gold_pack_small": ("product", "GoldPackSmall"),
+    "gold_pack_large": ("product", "GoldPackLarge"),
+    "extra_spin": ("product", "ExtraSpin"),
+    "extra_brew": ("product", "ExtraBrew"),
+    "market_restock": ("product", "MarketRestock"),
+    "outfit_slot": ("product", "OutfitSlot"),
+    "heal_all": ("product", "HealAll"),
+    "nuke_all": ("product", "NukeAll"),
+    "gems_small": ("product", "GemsSmall"),
+    "gems_medium": ("product", "GemsMedium"),
+    "gems_large": ("product", "GemsLarge"),
+    "gems_huge": ("product", "GemsHuge"),
+    "gems_mega": ("product", "GemsMega"),
+    "gift_gems_small": ("product", "GiftGemsSmall"),
+    "gift_gems_medium": ("product", "GiftGemsMedium"),
+    "gift_gems_large": ("product", "GiftGemsLarge"),
+    "gift_gems_huge": ("product", "GiftGemsHuge"),
+    "gift_gems_mega": ("product", "GiftGemsMega"),
+    "gift_starter_pack": ("product", "GiftStarterPack"),
+    "gift_arsenal_bundle": ("product", "GiftArsenalBundle"),
+    "gift_minotaur_bundle": ("product", "GiftMinotaurBundle"),
+    "gift_lich_bundle": ("product", "GiftLichBundle"),
+    "gift_gargoyle_bundle": ("product", "GiftGargoyleBundle"),
+    "gift_mandrake_bundle": ("product", "GiftBogMonsterBundle"),
+    "gift_witch_bundle": ("product", "GiftWitchBundle"),
+    "gift_shark_launcher": ("product", "GiftSharkLauncher"),
+    "gift_double_gems": ("product", "GiftDoubleGems"),
+    "gift_double_xp": ("product", "GiftDoubleXp"),
+    "gift_extra_spin": ("product", "GiftExtraSpin"),
+    "gift_vip": ("product", "GiftVip"),
+    "gift_luck": ("product", "GiftLuck"),
+    "gift_potion_slot": ("product", "GiftPotionSlot"),
+    "gift_extra_brew": ("product", "GiftExtraBrew"),
+    "gift_level_pass": ("product", "GiftLevelPass"),
+    "pass_double_gems": ("pass", "DoubleGems"),
+    "pass_double_xp": ("pass", "DoubleXp"),
+    "pass_extra_spin": ("pass", "ExtraSpin"),
+    "pass_vip": ("pass", "Vip"),
+    "pass_luck": ("pass", "Luck"),
+    "pass_potion_slot": ("pass", "PotionSlot"),
+    "pass_extra_brew": ("pass", "ExtraBrew"),
+    "pass_level_pass": ("pass", "LevelPass"),
+    "pass_starter_pack": ("pass", "StarterPack"),
+    "pass_arsenal_bundle": ("pass", "ArsenalBundle"),
+    "pass_minotaur_bundle": ("pass", "MinotaurBundle"),
+    "pass_lich_bundle": ("pass", "LichBundle"),
+    "pass_gargoyle_bundle": ("pass", "GargoyleBundle"),
+    "pass_mandrake_bundle": ("pass", "BogMonsterBundle"),
+    "pass_witch_bundle": ("pass", "WitchBundle"),
+    "pass_shark_launcher": ("pass", "SharkLauncher"),
+    "pass_colors": ("pass", "Colors"),
+    "gift_colors": ("product", "GiftColors"),
+    "extra_spin_3": ("product", "ExtraSpin3"),
+    "extra_spin_5": ("product", "ExtraSpin5"),
+    "extra_brew_3": ("product", "ExtraBrew3"),
+    "extra_brew_5": ("product", "ExtraBrew5"),
+    "extra_brew_10": ("product", "ExtraBrew10"),
+    "run_weapon": ("product", "RunWeapon"),
+    "market_fireball": ("product", "MarketFireball"),
+    "market_hand_crossbow": ("product", "MarketHandCrossbow"),
+    "market_spatula": ("product", "MarketSpatula"),
+    "market_whip": ("product", "MarketWhip"),
+    "market_boombox": ("product", "MarketBoombox"),
+    "market_dice_cup": ("product", "MarketDiceCup"),
+    "market_freeze_ray": ("product", "MarketFreezeRay"),
+    "market_lightning_staff": ("product", "MarketLightningStaff"),
+    "market_electric_guitar": ("product", "MarketElectricGuitar"),
+    "market_harpoon_gun": ("product", "MarketHarpoonGun"),
+    "market_laser_cannon": ("product", "MarketLaserCannon"),
+    "market_eye_book": ("product", "MarketEyeBook"),
+}
+
+
+def bracket(robux):
+    return 1 if robux < 150 else 2 if robux < 400 else 3 if robux < 900 else 4
+
+
+def juice_of(icon):
+    return make.JUICE[make.GIFTS.get(icon, icon)]
+
+
+def patch(url, key, image):
+    body, content_type = shop.multipart({}, image)
+    headers = {"x-api-key": key, "User-Agent": "shop-tool/1.0", "Content-Type": content_type}
+    call = urllib.request.Request(url, data=body, headers=headers, method="PATCH")
+    try:
+        with urllib.request.urlopen(call, timeout=60) as response:
+            response.read()
+    except urllib.error.HTTPError as error:
+        detail = error.read().decode(errors="replace").replace(key, "[key]")
+        raise RuntimeError(f"Roblox HTTP {error.code}: {detail[:1000]}") from None
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--update", action="store_true")
+    parser.add_argument("icons", nargs="*")
+    args = parser.parse_args()
+    wanted = args.icons or list(ICONS)
+    unknown = [icon for icon in wanted if icon not in ICONS]
+    if unknown:
+        raise SystemExit(f"No such icon: {', '.join(unknown)}")
+
+    key = shop.api_key()
+    passes = {item["gamePassId"]: item for item in shop.listed(shop.PASS_API, "gamePasses", key)}
+    products = {item["productId"]: item for item in shop.listed(shop.PRODUCT_API, "developerProducts", key)}
+    covered = set()
+    failed = 0
+    for icon in wanted:
+        kind, name = ICONS[icon]
+        item_id = shop.enum_id(shop.PASSES if kind == "pass" else shop.PRODUCTS, name)
+        item = (passes if kind == "pass" else products).get(item_id)
+        covered.add(item_id)
+        if not item:
+            print(f"  {icon}: {kind} {name} ({item_id}) is not on Roblox")
+            failed += 1
+            continue
+        robux = item.get("priceInformation", {}).get("defaultPriceInRobux") or 0
+        juice, due = juice_of(icon), bracket(robux)
+        note = "" if juice == due else f"  (JUICE {juice}, its price's bracket {due})"
+        if not item["isForSale"]:
+            print(f"  {icon}: {item['name']} is off sale, left alone{note}")
+            continue
+        image = shop.PICTURES / f"{icon}.png"
+        if not args.update:
+            print(f"  {icon}: {item['name']}, {robux} Robux, would take {image.name}{note}")
+            continue
+        url = f"{shop.PASS_API}/{item_id}" if kind == "pass" else f"{shop.PRODUCT_API}/{item_id}"
+        try:
+            patch(url, key, image.read_bytes())
+            print(f"  {icon}: {item['name']} set")
+        except (RuntimeError, urllib.error.URLError, TimeoutError) as error:
+            print(f"  {icon}: {item['name']} FAILED: {error}")
+            failed += 1
+        time.sleep(0.5)
+
+    if not args.icons:
+        everything = {**passes, **products}
+        left = [item["name"] for item_id, item in everything.items() if item_id not in covered and item["isForSale"]]
+        print(f"On sale with no icon from make.py (left as they are): {', '.join(sorted(left))}")
+    if failed:
+        raise SystemExit(f"{failed} failed")
+
+
+if __name__ == "__main__":
+    main()

@@ -80,6 +80,14 @@ if not ReplicatedStorage:FindFirstChild("JABBY_REMOTES") then
 	folder.Parent = ReplicatedStorage
 end
 
+-- The shop's stage loads enemyImpacts, which waits for the place's effect templates; Rojo does not serve them, so
+-- offline a stand-in folder lets the requires below finish (the effects draw nothing here).
+if not ReplicatedStorage:FindFirstChild("Effects") then
+	local effects = Instance.new("Folder")
+	effects.Name = "Effects"
+	effects.Parent = ReplicatedStorage
+end
+
 local vide = require(ReplicatedStorage.Packages.vide)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
@@ -368,6 +376,7 @@ return {
 			ColorSlotAt = source(-math.huge),
 			Outfit = source(1),
 			OutfitAt = source(-math.huge),
+			RecentColors = source({}),
 			CanUndo = source(false),
 			CanRedo = source(false),
 			RollUntil = source(-math.huge),

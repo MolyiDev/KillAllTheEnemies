@@ -1491,6 +1491,8 @@ local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyAction
 				Position = UDim2.fromOffset(Layout.GEMS_TEXT_LEFT, Layout.PILL_TEXT_TOP),
 				Size = UDim2.fromOffset(pill.X - Layout.GEMS_TEXT_LEFT - 8, Layout.PILL_TEXT),
 				TextSize = Layout.PILL_TEXT,
+				-- Written on most frames of a count.
+				AutoLocalize = false,
 				Text = function()
 					return Components.Commas(count())
 				end,

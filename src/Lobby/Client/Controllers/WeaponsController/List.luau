@@ -19,6 +19,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local Parts = require(script.Parent.Parts)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
@@ -202,7 +203,8 @@ local function card(
 		local current = level()
 		if not current or Parts.IsOff(gun) then return false end
 		local cost = LoadoutCore.UpgradeCost(gun, current)
-		return cost ~= nil and state.Gems() >= cost
+		if not cost or state.Gems() < cost then return false end
+		return ShardsCore.Covers(state.Energy(), LoadoutCore.UpgradeShards(gun, current))
 	end)
 
 	-- The purchase's pop, struck the frame the Gems land.

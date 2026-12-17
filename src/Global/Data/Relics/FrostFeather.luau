@@ -14,8 +14,8 @@ local data: TData.TRelic = {
 	PercentScale = 100,
 	Kind = "Proc",
 	Numbers = {
-		Value = 0.08,
-		PerCopy = 0.04,
+		Value = 0.05,
+		PerCopy = 0.03,
 		Most = 1,
 		Strength = 0.34,
 	},

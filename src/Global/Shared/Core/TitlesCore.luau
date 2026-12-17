@@ -10,18 +10,22 @@
 -- The achievements (AchievementsCore) are met by the same goals: a goal is counted here, once, for both.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 -- What a goal counts. Of names the boss (Boss), the class (ClassMax), the shop offer (Bundle) or the feat (Feat:
 -- TProfile.Feats, what a run did that nothing else keeps). Events counts every event completed, EventKinds the
 -- different ones; Guns the weapons got (never the free starters), GunLevel the most levels bought for one; AnyClassMax the
--- ability levels of the class that has the most; Set the pieces held of the boss's set nearest whole. Achievements is
--- every other achievement, which only AchievementsCore can count: no title asks for it.
+-- ability levels of the class that has the most; MarketGuns the weapons only the black market sells; Brews the
+-- potions brewed; Set the pieces held of the boss's set nearest whole. Achievements is
+-- the achievements finished besides Of, the one that asks for them, and whole for good once Of itself is.
 export type TGoalKind =
 	"Level"
 	| "Kills"
@@ -44,6 +48,8 @@ export type TGoalKind =
 	| "AnyClassMax"
 	| "Set"
 	| "Market"
+	| "MarketGuns"
+	| "Brews"
 	| "Feat"
 	| "Achievements"
 
@@ -61,9 +67,12 @@ export type TWithGoal = { Goal: TGoal }
 -- Flow: seconds the ramp takes to travel once across the word (nil: it stands). Shine: a light runs through the
 -- letters now and then. Glow: a soft light round the letters, breathing with Pulse. Wave: the letters bob one after
 -- another; Flicker: they stutter like a failing sign (both draw each letter on its own, its colour off the ramp).
+-- Glitch: the word tears into slices now and then, its colours pulled apart. ShineEvery: seconds between two lights
+-- through the letters. Crest: a picture (EIcons) on a medal of the title's rarity, worn before the word: the hardest
+-- achievements' alone, their own medal, so a head tag shows what it took.
 -- Particles: what drifts round the word. Ink: the line round each letter (a dark of the first colour if nil).
 -- IsTitleCase: written as its Name is, never in capitals (a blackletter face cannot be read in capitals).
-export type TParticles = "Sparkle" | "Embers" | "Bubbles" | "Wisps"
+export type TParticles = "Sparkle" | "Embers" | "Bubbles" | "Wisps" | "Flames" | "Snow" | "Orbit" | "Confetti"
 
 export type TLook = {
 	Font: string,
@@ -77,6 +86,9 @@ export type TLook = {
 	Pulse: boolean?,
 	Wave: boolean?,
 	Flicker: boolean?,
+	Glitch: boolean?,
+	ShineEvery: number?,
+	Crest: string?,
 	Particles: TParticles?,
 	IsTitleCase: boolean?,
 }
@@ -308,6 +320,30 @@ TitlesCore.TITLES = table.freeze({
 		Pulse = true,
 		Particles = "Embers",
 	}),
+	-- The hardest achievements' own (AchievementsCore.IsHardest): each wears its medal, and an effect no other title has.
+	title(38, "Not A Scratch", "Legendary", { Kind = "Feat", Of = EFeats.CleanBosses, Target = 1 }, {
+		Font = "Sarpanch",
+		Weight = heavy,
+		Colors = { rgb(255, 255, 255), rgb(150, 186, 224), rgb(255, 214, 120), rgb(214, 232, 255) },
+		Glow = rgb(150, 200, 255),
+		Flow = 2.6,
+		Shine = true,
+		ShineEvery = 1.5,
+		Pulse = true,
+		Particles = "Sparkle",
+		Crest = EIcons.UpgradeArmor,
+	}, "Beat a boss alone without getting hit"),
+	title(39, "Lone Wolf", "Legendary", { Kind = "Feat", Of = EFeats.WaveAlone, Target = 50 }, {
+		Font = "DenkOne",
+		Colors = { rgb(255, 255, 255), rgb(156, 196, 255), rgb(84, 112, 200), rgb(190, 220, 255) },
+		Ink = rgb(8, 14, 40),
+		Glow = rgb(96, 150, 255),
+		Flow = 3.4,
+		Shine = true,
+		Pulse = true,
+		Particles = "Snow",
+		Crest = EIcons.Helmet,
+	}, "Clear wave 50 alone"),
 	-- MYTHIC: every letter its own, alive.
 	title(29, "Apocalypse", "Mythic", { Kind = "Kills", Target = 1000000 }, {
 		Font = "Creepster",
@@ -336,6 +372,63 @@ TitlesCore.TITLES = table.freeze({
 		Wave = true,
 		Particles = "Sparkle",
 	}),
+	title(40, "Flawless", "Mythic", { Kind = "Feat", Of = EFeats.WaveUnhit, Target = 20 }, {
+		Font = "JosefinSans",
+		Weight = bold,
+		Colors = {
+			rgb(255, 255, 255),
+			rgb(170, 240, 255),
+			rgb(255, 255, 255),
+			rgb(255, 190, 236),
+			rgb(255, 255, 255),
+			rgb(255, 236, 170),
+		},
+		Ink = rgb(30, 22, 74),
+		Glow = rgb(170, 200, 255),
+		Flow = 3,
+		Shine = true,
+		ShineEvery = 2.2,
+		Pulse = true,
+		Particles = "Orbit",
+		Crest = EIcons.PrismCore,
+	}, "Clear wave 20 alone without getting hit"),
+	title(41, "King Of Hell", "Mythic", { Kind = "Feat", Of = EFeats.WaveHellUnbought, Target = 50 }, {
+		Font = "GrenzeGotisch",
+		Weight = heavy,
+		IsTitleCase = true,
+		Colors = { rgb(255, 246, 180), rgb(255, 176, 50), rgb(255, 96, 30), rgb(255, 210, 90) },
+		Ink = rgb(52, 6, 4),
+		Glow = rgb(255, 80, 20),
+		Flow = 1.8,
+		Pulse = true,
+		Particles = "Flames",
+		Crest = EIcons.Crown,
+	}, "Clear wave 50 on Hell"),
+	title(42, "Impossible", "Mythic", { Kind = "Feat", Of = EFeats.WaveHellUnhit, Target = 20 }, {
+		Font = "Michroma",
+		Colors = { rgb(255, 255, 255), rgb(214, 150, 255), rgb(150, 60, 255), rgb(255, 90, 214) },
+		Ink = rgb(20, 4, 46),
+		Glow = rgb(170, 60, 255),
+		Flow = 1.8,
+		Pulse = true,
+		Glitch = true,
+		Particles = "Wisps",
+		Crest = EIcons.AuraGrand,
+	}, "Clear wave 20 on Hell alone, with no hits"),
+	title(43, "100%", "Mythic", { Kind = "Achievements", Of = "HundredPercent", Target = 42 }, {
+		Font = "Montserrat",
+		Weight = heavy,
+		Colors = { rgb(255, 250, 214), rgb(255, 206, 70), rgb(255, 160, 30), rgb(255, 232, 140) },
+		Ink = rgb(70, 30, 0),
+		Glow = rgb(255, 196, 60),
+		Flow = 1.6,
+		Shine = true,
+		ShineEvery = 1.8,
+		Pulse = true,
+		Wave = true,
+		Particles = "Confetti",
+		Crest = EIcons.Star,
+	}, "Finish every other achievement"),
 	-- The bundles' (ShopCore.OFFERS): owned with the offer, so whoever bought it before has it too.
 	title(31, "Quartermaster", "Epic", { Kind = "Bundle", Of = "ArsenalBundle" }, {
 		Font = "Michroma",
@@ -472,6 +565,7 @@ function TitlesCore.TargetOf(entry: TWithGoal): number
 	if goal.Kind == "EventKinds" then return #DataCore.Events.All end
 	if goal.Kind == "GunLevel" then return LoadoutCore.MAX_LEVEL - 1 end
 	if goal.Kind == "Classes" then return #DataCore.Classes.All end
+	if goal.Kind == "MarketGuns" then return #BlackMarketCore.Exclusive end
 	if goal.Kind == "Set" then return #EquipmentCore.SET_SLOTS end
 
 	return 1
@@ -645,6 +739,23 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 		end
 	elseif kind == "Market" then
 		value = if profile.HasMetQueen then 1 else 0
+	elseif kind == "MarketGuns" then
+		for _, gun in BlackMarketCore.Exclusive do
+			if profile.Loadout.Owned[gun.Name] then
+				value += 1
+			end
+		end
+	elseif kind == "Brews" then
+		value = if profile.Mutation then sum(profile.Mutation.Found, "Brewed") else 0
+	elseif kind == "Achievements" then
+		local finished = profile.Achievements
+		for name, finishedAt in finished do
+			-- One a console command gave is 0, and counts for nothing.
+			if name ~= goal.Of and finishedAt > 0 then
+				value += 1
+			end
+		end
+		if (finished[goal.Of or ""] or 0) > 0 then value = math.huge end
 	elseif kind == "Feat" then
 		local feats = profile.Feats
 		value = if feats then feats[goal.Of or ""] or 0 else 0

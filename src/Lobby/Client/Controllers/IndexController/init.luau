@@ -22,6 +22,7 @@ local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient
 local MutationController = require(script.Parent.MutationController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -571,6 +572,7 @@ IndexController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = IndexController.IsOpen,
 		Close = IndexController.Close,
+		Bench = { Open = IndexController.Open, Pages = #Parts.CATEGORIES },
 		First = GamepadController.FirstIn("Index", { "*Window>", "Exit" }),
 		Prev = function()
 			IndexController.TurnTab(-1)
@@ -614,18 +616,8 @@ IndexController.OnStart = function()
 				Size = UDim2.fromOffset(Tune.DESIGN.X, Tune.DESIGN.Y),
 				BackgroundTransparency = 1,
 				create("UIScale")({ Scale = state.Scale }),
-				-- Built only while drawn: shut, its rigs and their clips are gone too.
-				vide.show(isDrawn, function()
-					local pieces = Screen.Build(state, actions)
-					-- Hiding ends the scope but leaves the instances, and an Animator in one would play on. Destroyed
-					-- after vide has unparented them: it unparents a branch's instances after its cleanup, and a
-					-- destroyed instance's Parent is locked.
-					vide.cleanup(function()
-						for _, piece in pieces do
-							task.defer(piece.Destroy, piece)
-						end
-					end)
-					return pieces
+				Kept.Show(isDrawn, function(): { any }
+					return Screen.Build(state, actions)
 				end),
 			}),
 		})

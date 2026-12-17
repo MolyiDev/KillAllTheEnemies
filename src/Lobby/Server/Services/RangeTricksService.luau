@@ -372,7 +372,7 @@ RangeTricksService.OnStart = function()
 		CanAct = function(): boolean
 			return true
 		end,
-		ShotDamage = RangeService.ShotDamage,
+		GunDamage = RangeService.GunDamage,
 		Strike = function(wearer, center: Vector3, radius: number, damage: number, shove: number)
 			RangeService.StrikeDummies(wearer.InstanceId, center, radius, damage, shove)
 		end,
@@ -388,7 +388,7 @@ RangeTricksService.OnStart = function()
 		-- The dummies stand on their spots: nothing to slow.
 		Slow = function() end,
 		Heal = RangeTricksService.Heal,
-		-- A range shot's damage is the gun's alone (RangeService.ShotDamage): the bite's stack is the match's.
+		-- A range shot's damage is the gun's alone (RangeService.GunDamage): the bite's stack is the match's.
 		Boost = function() end,
 	})
 

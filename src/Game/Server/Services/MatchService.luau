@@ -18,6 +18,7 @@ local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local EquipmentTricksService = require(ServerScriptService.GlobalServer.Services.EquipmentTricksService)
 local LeaderboardService = require(ServerScriptService.GlobalServer.Services.LeaderboardService)
+local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
@@ -29,7 +30,9 @@ local EnemiesService = require(script.Parent.EnemiesService)
 local EnemyAttacksService = require(script.Parent.EnemyAttacksService)
 local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local EventsService = require(script.Parent.EventsService)
+local FeatsService = require(script.Parent.FeatsService)
 local PodService = require(script.Parent.PodService)
+local MissionsService = require(script.Parent.MissionsService)
 local MutationService = require(script.Parent.MutationService)
 local RelicsService = require(script.Parent.RelicsService)
 local RestService = require(script.Parent.RestService)
@@ -64,6 +67,7 @@ local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EConfigKeys = require(ReplicatedStorage.Types.Enums.EConfigKeys)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
+local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -308,6 +312,7 @@ local function startMatch()
 	RoundService.MapName = MatchService.MapName
 	RoundService.Difficulty = MatchService.Difficulty
 	EnemyMovementService.SetDifficulty(MatchService.Difficulty)
+	EconomyService.SetDifficulty(MatchService.Difficulty)
 	table.clear(bonusGems)
 	table.clear(bestAtStart)
 	table.clear(runs)
@@ -793,6 +798,7 @@ MatchService.OnPlayerConnected = function(player: Player)
 			if not message.IsInvited and difficulty and table.find(MapsCore.DIFFICULTIES, difficulty) then
 				MatchService.Difficulty = difficulty
 			end
+			if not message.IsInvited then MissionsService.Choose(message.Mission) end
 			if not message.IsInvited and message.HostUserId then RestService.SetHost(message.HostUserId) end
 			if type(message.AccessCode) == "string" and not accessCode then
 				accessCode = message.AccessCode
@@ -820,6 +826,7 @@ MatchService.OnDataLoaded = function(player: Player)
 		ServerNetworkEnemies.TypesForMatch.Fire(player, getAllEnemyIds())
 		ServerNetworkGame.MatchStarted.Fire(player, MapsCore.INDEX[MatchService.MapName] or 0)
 		RoundService.SendState(player)
+		MissionsService.SendState(player)
 		EventsService.SendState(player)
 	elseif isRunOver() and not runs[player] then
 		sendLateArrivalBack(player)
@@ -921,11 +928,14 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: any)
 end)
 
 -- The pods lift off with `players` after the rest: the run pays each of them its extraction bonus now, on top of
--- the Gems their play earned, so the scene's EXTRACTED card shows it.
+-- the Gems their play earned, and the prize of the mission they did, so the scene's EXTRACTED card shows it. A squad that
+-- falls never gets here: both are lost with it.
 RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number)
 	if MatchService.State ~= EMatchState.Running then return end
 	local share = RestCore.ExtractBonus(bossesBeaten)
+	local missionGems, missionXp = MissionsService.Prize()
 	for _, player in players do
+		FeatsService.Count(player, EFeats.Extractions, 1)
 		local runGems = EconomyService.GetRunGems(player)
 		local bonus = RestCore.BonusGems(runGems, bossesBeaten)
 		local paid = 0
@@ -940,7 +950,24 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 				bonusGems[player] = (bonusGems[player] or 0) + bonus
 			end
 		end
-		ServerNetworkCutscenes.Extracted.Fire(player, runGems, paid, share)
+		local prize = 0
+		if missionGems > 0 or missionXp > 0 then
+			local isPaid = DatabaseService.Update(player, function(profile)
+				profile.Gems += missionGems
+				prizes.AddXp(profile, missionXp)
+				AnalyticsEventsService.SetSource(profile, EEconomySources.RunMission)
+				return true
+			end)
+			if isPaid then
+				prize = missionGems
+				bonusGems[player] = (bonusGems[player] or 0) + missionGems
+				local run = runs[player]
+				if run then
+					run.XpWaves += missionXp
+				end
+			end
+		end
+		ServerNetworkCutscenes.Extracted.Fire(player, runGems, paid, share, prize)
 	end
 end)
 
@@ -986,7 +1013,7 @@ end)
 -- lobby's record.
 RoundService.OnRoundCleared:Connect(function(round: number)
 	local _, _, xpPercent = RoundCore.GetClearRewards(round)
-	local isBoss = RoundCore.IsBossRound(round)
+	local isBoss = RoundService.IsBossRound(round)
 	for _, player in Players:GetPlayers() do
 		local run = runs[player]
 		local profile = DatabaseService.Get(player)

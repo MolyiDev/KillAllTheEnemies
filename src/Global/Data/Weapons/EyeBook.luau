@@ -14,14 +14,15 @@ local data: TData.TGun = {
 	Price = 26000,
 	IsBlackMarket = true,
 	Kinds = { "Arcane" },
-	-- Balance.md section 3 (2026-12-02): 6.60 against the Machine Gun's 6.06, 933 a second into a boss, so the wave 30
-	-- Spider Queen's fight on her body stays over a minute (section 9, step 4). Slower and harder than it was (0.16 s,
-	-- 100): its aim passes over the bodies an eye up will already take (WeaponController's spellPoint). A burst is
-	-- never a crit, so it hits harder than a gun's average would need.
-	Damage = 209,
-	HoleDamage = 836,
+	-- Placed by Balance.md section 3. Quick eyes that land and burst fast (EyeBookCore): bought on a weapon pad on
+	-- wave 1 it has to run over it, and at an eye every 0.28 s taking up to 0.85 s to burst it cleared wave 3 slower than
+	-- the free Assault Rifle (the user, 2026-12-16; tools/lune/early.luau). Its aim passes over the bodies an eye up will
+	-- already take (WeaponController's spellPoint). A burst is never a crit, so it hits harder than a gun's average would
+	-- need.
+	Damage = 320,
+	HoleDamage = 1500,
 	Spell = "Eye",
-	FireInterval = 0.28,
+	FireInterval = 0.2,
 	Pellets = 1,
 	SpreadDeg = 0,
 	Range = 160,

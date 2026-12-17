@@ -33,6 +33,10 @@ local Tune = table.freeze({
 	-- Copies of each template, taken in turn: a copy's new colour or size is also what still flies from its last
 	-- throw.
 	SLOTS = 6,
+	-- A fan's puffs each leave from a carrier of their own, taken in turn and fired once a frame (an emitter moved
+	-- and fired twice in one frame draws only one of the bursts, VFX.md 6): a heavy landing throws up to 15. Past
+	-- them in one frame the rest are not drawn.
+	PUFF_COPIES = 16,
 	-- Over the floor, so a flat ring never fights it for depth.
 	LIFT = 0.06,
 	-- A footstep's kick: this much up for one back along the floor.
@@ -102,13 +106,22 @@ type TCopy = {
 	Scale: number,
 }
 
--- Copies of one template, taken in turn, made on first use. Sizes holds each layer's Size sequence per scale (the
--- template's are for scale 1).
+-- One puff's carrier: the template's Puffs on an attachment of its own, in the floor colour (its key) and scale it
+-- was last given.
+type TPuff = { Attachment: Attachment, Emitter: ParticleEmitter, Color: number, Scale: number }
+
+-- Copies of one template, taken in turn, made on first use, and its puffs' carriers likewise, with how many the
+-- frame numbered PuffFrame has fired. Sizes holds each layer's Size sequence per scale (the template's are for
+-- scale 1).
 type TPool = {
 	Template: Attachment,
 	Recolored: { [string]: string }?,
 	Copies: { TCopy },
 	Next: number,
+	Puffs: { TPuff },
+	PuffNext: number,
+	PuffsFired: number,
+	PuffFrame: number,
 	Sizes: { [number]: { [string]: NumberSequence } },
 }
 
@@ -131,10 +144,22 @@ local lobbyParams: RaycastParams? = nil
 local cameraPosition = Vector3.zero
 local stepsLeft = 0
 local burstsLeft = 0
+-- Counted up by BeginFrame: what a pool's carriers fired is counted for one frame.
+local frame = 0
 
 local function newPool(template: Instance?): TPool?
 	if not template or not template:IsA("Attachment") then return nil end
-	return { Template = template, Recolored = RECOLORED[template.Name], Copies = {}, Next = 1, Sizes = {} }
+	return {
+		Template = template,
+		Recolored = RECOLORED[template.Name],
+		Copies = {},
+		Next = 1,
+		Puffs = {},
+		PuffNext = 1,
+		PuffsFired = 0,
+		PuffFrame = 0,
+		Sizes = {},
+	}
 end
 
 -- The kit's templates; nil (said once) while they are not in the place, when feet draw nothing. A miss is asked
@@ -233,27 +258,32 @@ local function colorFor(pool: TPool, copy: TCopy, color: Color3)
 	end
 end
 
+-- Each layer's Size sequence at `rounded` times its template's, kept on the pool.
+local function sizesOf(pool: TPool, rounded: number): { [string]: NumberSequence }
+	local kept = pool.Sizes[rounded]
+	if kept then return kept end
+
+	local sizes = {}
+	for _, emitter in pool.Template:GetChildren() do
+		if not emitter:IsA("ParticleEmitter") then continue end
+		local keypoints = emitter.Size.Keypoints
+		local scaled = table.create(#keypoints)
+		for i, key in keypoints do
+			scaled[i] = NumberSequenceKeypoint.new(key.Time, key.Value * rounded, key.Envelope * rounded)
+		end
+		sizes[emitter.Name] = NumberSequence.new(scaled)
+	end
+	pool.Sizes[rounded] = sizes
+	return sizes
+end
+
 -- Every layer of `copy` sized `scale` times its template's (rounded to SCALE_STEP), the sequences kept on the pool.
 local function sizeFor(pool: TPool, copy: TCopy, scale: number): number
 	local rounded = math.max(math.round(scale / Tune.SCALE_STEP), 1) * Tune.SCALE_STEP
 	if copy.Scale == rounded then return rounded end
 	copy.Scale = rounded
 
-	local sizes = pool.Sizes[rounded]
-	if not sizes then
-		sizes = {}
-		for _, emitter in pool.Template:GetChildren() do
-			if not emitter:IsA("ParticleEmitter") then continue end
-			local keypoints = emitter.Size.Keypoints
-			local scaled = table.create(#keypoints)
-			for i, key in keypoints do
-				scaled[i] = NumberSequenceKeypoint.new(key.Time, key.Value * rounded, key.Envelope * rounded)
-			end
-			sizes[emitter.Name] = NumberSequence.new(scaled)
-		end
-		pool.Sizes[rounded] = sizes
-	end
-
+	local sizes = sizesOf(pool, rounded)
 	for name, emitter in copy.Emitters do
 		local size = sizes[name]
 		if size then emitter.Size = size end
@@ -279,10 +309,51 @@ local function floorAxes(normal: Vector3): (Vector3, Vector3)
 	return across, normal:Cross(across)
 end
 
+local function newPuff(pool: TPool): TPuff
+	local attachment = Instance.new("Attachment")
+	attachment.Name = `{pool.Template.Name}Puff`
+	local emitter = (pool.Template:FindFirstChild("Puffs") :: ParticleEmitter):Clone()
+	emitter.Parent = attachment
+	attachment.Parent = Workspace.Terrain
+	return { Attachment = attachment, Emitter = emitter, Color = -1, Scale = 1 }
+end
+
+-- The pool's next puff carrier, in the colour and size `copy` was given; nil once this frame has fired them all.
+local function takePuff(pool: TPool, copy: TCopy): TPuff?
+	if pool.PuffFrame ~= frame then
+		pool.PuffFrame = frame
+		pool.PuffsFired = 0
+	end
+	if pool.PuffsFired >= Tune.PUFF_COPIES then return nil end
+	pool.PuffsFired += 1
+
+	local slot = pool.PuffNext
+	pool.PuffNext = slot % Tune.PUFF_COPIES + 1
+	local puff = pool.Puffs[slot] or newPuff(pool)
+	pool.Puffs[slot] = puff
+
+	local key = copy.Color
+	if puff.Color ~= key then
+		local colors = floorColors[key]
+		local recolored = pool.Recolored
+		local which = if recolored then recolored.Puffs else nil
+		if colors and which then
+			puff.Color = key
+			puff.Emitter.Color = colors[which]
+		end
+	end
+	if puff.Scale ~= copy.Scale then
+		puff.Scale = copy.Scale
+		puff.Emitter.Size = sizesOf(pool, copy.Scale).Puffs
+	end
+	return puff
+end
+
 -- `count` puffs leaving `center` along the floor, evenly spaced over `arc` radians from `start` (measured from
--- `ahead` toward `side`, two unit vectors along the floor), each aimed by the attachment: an emitter's own spread
--- cannot be flattened onto a floor.
+-- `ahead` toward `side`, two unit vectors along the floor), each aimed by a carrier of its own: an emitter's own
+-- spread cannot be flattened onto a floor. In `copy`'s colour and size.
 local function dustFan(
+	pool: TPool,
 	copy: TCopy,
 	center: Vector3,
 	normal: Vector3,
@@ -293,23 +364,24 @@ local function dustFan(
 	count: number,
 	radius: number
 )
-	local puffs = copy.Emitters.Puffs
-	if not puffs or count <= 0 then return end
+	if not copy.Emitters.Puffs or count <= 0 then return end
 
-	local attachment = copy.Attachment
 	local lean = normal * Tune.DUST_TILT
 	for i = 1, count do
+		local puff = takePuff(pool, copy)
+		if not puff then return end
 		local angle = start + (i - 0.5 + random:NextNumber(-0.3, 0.3)) / count * arc
 		local out = ahead * math.cos(angle) + side * math.sin(angle)
-		attachment.CFrame = facing(center + out * radius, (out + lean).Unit)
-		fxBudget.Emit(puffs, 1)
+		local at = center + out * radius
+		puff.Attachment.CFrame = facing(at, (out + lean).Unit)
+		fxBudget.Emit(puff.Emitter, 1, at)
 	end
 end
 
 -- Puffs all round `center`, from a random start.
-local function dustRing(copy: TCopy, center: Vector3, normal: Vector3, count: number, radius: number)
+local function dustRing(pool: TPool, copy: TCopy, center: Vector3, normal: Vector3, count: number, radius: number)
 	local across, along = floorAxes(normal)
-	dustFan(copy, center, normal, across, along, random:NextNumber(0, math.pi * 2), math.pi * 2, count, radius)
+	dustFan(pool, copy, center, normal, across, along, random:NextNumber(0, math.pi * 2), math.pi * 2, count, radius)
 end
 
 local function emit(copy: TCopy, layer: string, count: number)
@@ -370,7 +442,7 @@ function stepFx.Stomp(
 	sizeFor(pool, copy, Tune.STOMP_SCALE * size)
 	local center = position + normal * Tune.LIFT
 	local share = 0.4 + 0.6 * strength
-	dustRing(copy, center + back * Tune.STOMP_BACK, normal, roll(Tune.STOMP_PUFFS, share), Tune.STOMP_RING * size)
+	dustRing(pool, copy, center + back * Tune.STOMP_BACK, normal, roll(Tune.STOMP_PUFFS, share), Tune.STOMP_RING * size)
 	copy.Attachment.CFrame = facing(center, (normal * 2 + back).Unit)
 	emit(copy, "Pixels", roll(Tune.STOMP_PIXELS, share))
 	emit(copy, "Shade", roll(Tune.STOMP_SHADES, share))
@@ -415,6 +487,7 @@ function stepFx.Skid(position: Vector3, normal: Vector3, color: Color3, along: V
 	local amount = Tune.SKID_LEAST + (1 - Tune.SKID_LEAST) * sharpness
 	colorFor(pool, copy, color)
 	dustFan(
+		pool,
 		copy,
 		center,
 		normal,
@@ -442,7 +515,7 @@ function stepFx.Jump(position: Vector3, normal: Vector3, color: Color3)
 	local copy = take(pool)
 	local center = position + normal * Tune.LIFT
 	colorFor(pool, copy, color)
-	dustRing(copy, center, normal, roll(Tune.JUMP_PUFFS, 1), Tune.DUST_RING)
+	dustRing(pool, copy, center, normal, roll(Tune.JUMP_PUFFS, 1), Tune.DUST_RING)
 	copy.Attachment.CFrame = facing(center, normal)
 	emit(copy, "Frame", 1)
 	emit(copy, "Pixels", roll(Tune.JUMP_PIXELS, 1))
@@ -463,7 +536,7 @@ function stepFx.Land(position: Vector3, normal: Vector3, color: Color3, strength
 	local center = position + normal * Tune.LIFT
 	colorFor(pool, copy, color)
 	local scale = sizeFor(pool, copy, 1 + (Tune.LAND_HEAVY_SCALE - 1) * strength)
-	dustRing(copy, center, normal, roll(Tune.LAND_PUFFS, scale), Tune.DUST_RING * scale)
+	dustRing(pool, copy, center, normal, roll(Tune.LAND_PUFFS, scale), Tune.DUST_RING * scale)
 	copy.Attachment.CFrame = facing(center, normal)
 	emit(copy, "Wash", 1)
 	emit(copy, "Shock", 1)
@@ -492,6 +565,7 @@ end
 -- At the top of the frame: the camera, this frame's budgets and the pieces in the air.
 function stepFx.BeginFrame()
 	cameraPosition = Workspace.CurrentCamera.CFrame.Position
+	frame += 1
 	stepsLeft = Tune.STEPS_PER_FRAME
 	burstsLeft = Tune.BURSTS_PER_FRAME
 	thrownPieces.Step(pieces)

@@ -1,0 +1,16 @@
+-- What a running benchmark (GlobalClient/Bench) needs the server to put on its runner for a case, the run alone: a
+-- class to play or looks to wear (by data Name, parted by commas; empty for none). `Done` as the benchmark ends.
+-- BenchService answers only a player it started one for.
+enum BenchStepKind = { Class, Looks, Done }
+
+struct BenchStepRequest {
+	Kind: BenchStepKind,
+	Names: string(0..400),
+}
+
+event BenchStep {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: BenchStepRequest
+}

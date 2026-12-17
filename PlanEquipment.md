@@ -106,7 +106,8 @@ Equipment has no tiers: its rarity is among every piece.
   picture on it.
 - **No two pieces do the same thing, and none copies a weapon, an ability or a class move.**
 - **It never holds a body still**: it may shove, throw, slow for a moment or hurt.
-- **Its damage grows with the run**: a share of the held gun's shot or of the hit that woke it, never a flat number.
+- **Its damage grows with the run**: so many seconds of the held gun's damage (never a share of one shot:
+  Balance.md section 11) or a share of the hit that woke it, never a flat number.
 - **It acts on its own, never on the player's aim**: shots are never steered.
 - **One `DamageMultiple` a pulse**, bodies from the spatial hash, no new Highlight.
 
@@ -206,15 +207,15 @@ currency, 599 to 949 Robux (its 50,000 Gems there is about two and a half runs t
 | **Minotaur** | 849 | Minotaur | Double Axe (tier 4 Mythic) | Trophy Belt | 2,000 Gems |
 | **Lich** | 899 | Lich | Skull Staff (tier 4 Mythic) | Phylactery | Glide, Lich Aura, 2,000 Gems |
 | **Gargoyle** | 799 | Gargoyle | Boulder (tier 3 Mythic) | open | Stone Wings, Wing Flight, 2,000 Gems |
-| **Mandrake** | 749 (its pass not created) | Mandrake | Frog Launcher (tier 2 Mythic) | open | 2,000 Gems (Toad Ride to build) |
-| **Witch** | 699 | Witch | Potion Flask (tier 1 Mythic) | none | Broom Ride, 2,000 Gems |
+| **Mandrake** | 649 | Mandrake | Frog Launcher (tier 2 Mythic) | open | Toad Ride, 2,000 Gems |
+| **Witch** | 499 | Witch | Potion Flask (tier 1 Mythic) | none | Broom Ride, 2,000 Gems |
 | **Siren** | 949 (planned) | Siren | Boombox (tier 2 Legendary), Electric Guitar (tier 3 Mythic) | later | Gems |
 
 - **A bundle is put on sale by one command**, `python3 tools/shop/create_bundles.py --create` (a dry run without it):
   its pass and gift product made from its offer in `ShopCore` (name, price, words) and its pictures
   (`Assets/ui/store/make.py`), both ids written into `EGamePasses` and `EProducts`, which is all the shop waits for.
-- **A bundle's price climbs with its class's rarity and its gun's tier** (the user's, 2026-12-16): Witch 699, Mandrake
-  749, Gargoyle 799, Minotaur 849, Lich 899. **A gun or a class its buyer already owns pays its Gems price back**, as a
+- **A bundle's price climbs with its class's rarity and its gun's tier** (the user's, 2026-12-16): Witch 499, Mandrake
+  649, Gargoyle 799, Minotaur 849, Lich 899. **A gun or a class its buyer already owns pays its Gems price back**, as a
   pass and as a gift (`prizes.Grant`; the receipt's GEMS FOR WHAT YOU OWN).
 - **Each holds its class's movement** (the user's, 2026-12-09: the look seen the most sells it): PlanCosmetics.md
   section 8.

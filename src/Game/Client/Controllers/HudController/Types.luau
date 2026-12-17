@@ -331,6 +331,24 @@ export type TSiegeState = {
 	StepAt: Source<number>,
 }
 
+-- The run's mission (MissionPanel.NewState): its data Id (0 for none) and the UiClock time its plate landed; how many are
+-- done and when the last was; whether it is all done and since when; when its stage came and went (EndedAt before At while
+-- it is on), and its two bars as they are drawn; and the drill's word on its plate (MissionPanel's EWord) and when it
+-- changed.
+export type TMissionState = {
+	Id: Source<number>,
+	GoalAt: Source<number>,
+	Done: Source<number>,
+	DoneAt: Source<number>,
+	IsDone: Source<boolean>,
+	FinishedAt: Source<number>,
+	At: Source<number>,
+	EndedAt: Source<number>,
+	Bars: { TBarTrack },
+	Word: Source<number>,
+	WordAt: Source<number>,
+}
+
 export type TCrusherState = {
 	At: Source<number>,
 	EndedAt: Source<number>,
@@ -423,10 +441,10 @@ export type THudState = {
 	IsAutoSkip: Source<boolean>,
 
 	Boss: TBossBar,
-	-- The next boss, its picture (an EIcons name) and the round it comes on.
+	-- The next boss, its picture (an EIcons name) and which boss of the run it is.
 	NextBossName: Source<string>,
 	NextBossIcon: Source<string>,
-	NextBossRound: Source<number>,
+	NextBossNumber: Source<number>,
 
 	Gold: Source<number>,
 	-- The counter rolls toward Gold rather than jumping (GDD 17).
@@ -534,6 +552,8 @@ export type THudState = {
 	Crusher: TCrusherState,
 	-- The Crystal Siege's panel (SiegePanel, from EventsController.Siege.Bar).
 	Siege: TSiegeState,
+	-- The run's mission (MissionPanel, from MissionsController).
+	Mission: TMissionState,
 
 	-- The Boulder Run's panel (BoulderPanel, from EventsController.Boulder.Bar): the UiClock times it landed and ended
 	-- (EndedAt before At while it runs), how it ended (-1 while it runs), who it hunts (a name, "" for nobody) and

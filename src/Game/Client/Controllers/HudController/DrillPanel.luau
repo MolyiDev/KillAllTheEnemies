@@ -266,6 +266,12 @@ local function payColumn(
 	})
 end
 
+-- Whether its panel is up: the HUD draws the event panels' root only while one is.
+function DrillPanel.IsUp(state: Types.THudState): boolean
+	local panel = state.Drill
+	return EventPanel.IsUp(state, panel.At(), panel.EndedAt())
+end
+
 -- From HudController, as MeteorPanel.Build.
 function DrillPanel.Build(
 	state: Types.THudState,

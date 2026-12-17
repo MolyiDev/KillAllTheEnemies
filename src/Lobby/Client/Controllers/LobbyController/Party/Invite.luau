@@ -171,7 +171,6 @@ local LOOKS: { [string]: TLook } = table.freeze({
 	Joined = { Kind = "Gold", Word = "IN PARTY", Glyph = EIcons.Check, Accent = Palette.Gold, IsLive = false },
 	Declined = { Kind = "Red", Word = "DECLINED", Glyph = nil, Accent = RED, IsLive = false },
 	InParty = { Kind = "Off", Word = "IN A PARTY", Glyph = nil, Accent = Parts.LOCKED, IsLive = false },
-	Locked = { Kind = "Off", Word = "LOCKED", Glyph = EIcons.Lock, Accent = Parts.LOCKED, IsLive = false },
 	Full = { Kind = "Off", Word = "PARTY FULL", Glyph = nil, Accent = Parts.LOCKED, IsLive = false },
 	Away = { Kind = "Off", Word = "NOT READY", Glyph = nil, Accent = Parts.LOCKED, IsLive = false },
 	-- A friend online elsewhere: Roblox's prompt is up, it would not let one go, or they are in a run.
@@ -187,7 +186,6 @@ local ANSWERS = table.freeze({
 	[EInvite.Joined] = "Joined",
 	[EInvite.Declined] = "Declined",
 	[EInvite.InParty] = "InParty",
-	[EInvite.Locked] = "Locked",
 	[EInvite.Full] = "Full",
 	[EInvite.Away] = "Away",
 })

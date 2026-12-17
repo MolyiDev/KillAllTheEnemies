@@ -2,7 +2,7 @@
 -- (Titles.Sync), for the cosmetics locker's TITLES (EquipmentController's Locker/Titles reads State and asks Wear and
 -- MarkSeen) and the toast a title just won comes in on (TitleToastController takes what waits for it). A wear shows
 -- at once and is sent; the server's answer puts right what it refuses. A title owned and never shown in the list is
--- NEW, and is toasted once a visit.
+-- NEW; one never toasted and not yet seen is toasted once, ever (MarkToasted when its toast is done).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -103,6 +103,12 @@ function TitlesController.TakeWaiting(): { number }
 	return taken
 end
 
+-- The toast that held titles `ids` is done (answered or run out): none is toasted again, on any visit.
+function TitlesController.MarkToasted(ids: { number })
+	if #ids == 0 then return end
+	ClientNetworkTitles.Toasted.Fire(ids)
+end
+
 -- Titles taken for a toast that was pushed aside before it was answered or ran out (another card came to its place):
 -- they wait for the next one.
 function TitlesController.PutBack(ids: { number })
@@ -123,12 +129,12 @@ local function toSet(ids: { number }): { [number]: boolean }
 	return set
 end
 
-ServerNetworkTitles.Sync.On(function(worn: number, owned: { number }, seen: { number }, progress: { number })
-	local seenSet = toSet(seen)
+-- Titles.Sync: `toastedSaved` are the owned ones toasted on any visit, as the profile keeps them.
+local function sync(worn: number, owned: { number }, seen: { number }, toastedSaved: { number }, progress: { number })
+	local seenSet, toastedSet = toSet(seen), toSet(toastedSaved)
 	for _, id in owned do
-		if not seenSet[id] and not toasted[id] and not table.find(waiting, id) and TitlesCore.ById[id] then
-			table.insert(waiting, id)
-		end
+		if seenSet[id] or toastedSet[id] or toasted[id] then continue end
+		if not table.find(waiting, id) and TitlesCore.ById[id] then table.insert(waiting, id) end
 	end
 	vide.batch(function()
 		state.Worn(worn)
@@ -137,6 +143,8 @@ ServerNetworkTitles.Sync.On(function(worn: number, owned: { number }, seen: { nu
 		state.Progress(progress)
 		state.IsLoaded(true)
 	end)
-end)
+end
+
+ServerNetworkTitles.Sync.On(sync)
 
 return Ignis.Register(TitlesController)

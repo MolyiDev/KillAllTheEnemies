@@ -16,12 +16,10 @@ local data: TData.TGun = {
 	IsPlus = true,
 	Price = 1600,
 	Kinds = { "Fire" },
-	-- Balance.md section 3 (2026-12-06, moved to tier 1): 1.24 between the Fireball's 1.15 and the Hand Crossbow's
-	-- 1.40, 55 a second into a boss. Its worth is the fire travelling: alone on each body it hits it scored 0.54. The
-	-- fire catches every body pressed against a burning one (Catch) and leaps from a body that dies burning, or to the
-	-- flare, to the nearest (Spread), always the same fire with the time it has left. Catch is what a crowd's spacing
-	-- answers: 2.8 scored 0.94, 3 1.26.
-	Damage = 20,
+	-- Placed by Balance.md section 3. Its worth is the fire travelling: it catches every body pressed against a
+	-- burning one (Catch) and leaps from a body that dies burning, or to the flare, to the nearest (Spread), always the
+	-- same fire with the time it has left. Catch is what a crowd's spacing answers: the number to move first.
+	Damage = 25,
 	FireInterval = 0.55,
 	Pellets = 1,
 	SpreadDeg = 0.3,

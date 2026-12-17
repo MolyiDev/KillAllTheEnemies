@@ -31,8 +31,14 @@ return table.freeze({
 	[26] = table.freeze({ Core = 54, Width = 367 }), -- Army Of One
 	[27] = table.freeze({ Core = 56, Width = 771 }), -- Unbreakable
 	[28] = table.freeze({ Core = 44, Width = 314 }), -- Titan Slayer
+	[38] = table.freeze({ Core = 44, Width = 571 }), -- Not A Scratch
+	[39] = table.freeze({ Core = 68, Width = 366 }), -- Lone Wolf
 	[29] = table.freeze({ Core = 64, Width = 367 }), -- Apocalypse
 	[30] = table.freeze({ Core = 57, Width = 480 }), -- Endless
+	[40] = table.freeze({ Core = 78, Width = 519 }), -- Flawless
+	[41] = table.freeze({ Core = 44, Width = 307 }), -- King Of Hell
+	[42] = table.freeze({ Core = 57, Width = 615 }), -- Impossible
+	[43] = table.freeze({ Core = 57, Width = 222 }), -- 100%
 	[31] = table.freeze({ Core = 54, Width = 935 }), -- Quartermaster
 	[32] = table.freeze({ Core = 54, Width = 472 }), -- Hexmaster
 	[33] = table.freeze({ Core = 42, Width = 369 }), -- Swamp King

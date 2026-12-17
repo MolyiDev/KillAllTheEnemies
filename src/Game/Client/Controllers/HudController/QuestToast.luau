@@ -5,8 +5,8 @@
 -- green, and each prize flashes after it. One card at a time (init queues them); every gesture runs off
 -- state.Quest.At and its own Clock, written only while a card is up.
 --
--- An achievement (board ACHIEVEMENT) takes its turn in the same queue and the same corner, on a card of its own
--- (AchievementToast), built here beside the missions'.
+-- An achievement (board ACHIEVEMENT) and a difficulty opened (DIFFICULTY) take their turn in the same queue and the
+-- same corner, on a bigger card (StruckCard: AchievementToast, DifficultyToast), built here beside the missions'.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -20,6 +20,8 @@ local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local AchievementToast = require(script.Parent.AchievementToast)
+local DifficultyToast = require(script.Parent.DifficultyToast)
+local StruckCard = require(script.Parent.StruckCard)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -84,18 +86,23 @@ local GLOW_FLASH = 0.5
 local QuestToast = {}
 
 QuestToast.HOLD = Timing.HOLD
--- The board a notice of an achievement is queued under, after the missions' own (QuestsCore.BoardIndex).
+-- The boards a notice of an achievement and of a difficulty are queued under, after the missions' own
+-- (QuestsCore.BoardIndex).
 QuestToast.ACHIEVEMENT = #KICKERS + 1
+QuestToast.DIFFICULTY = #KICKERS + 2
+-- Seconds a difficulty waits, so an achievement of the same kill goes first: the server judges one up to 1.5 s after
+-- it (FeatsService's flush, then AchievementsService's round), and then it travels.
+QuestToast.DIFFICULTY_WAIT = 2
 
 -- How long a card of `board` stays past its strike: shorter while another waits behind it.
 function QuestToast.HoldOf(board: number, isHurried: boolean): number
-	local card = if board == QuestToast.ACHIEVEMENT then AchievementToast else Timing
+	local card = if board > #KICKERS then StruckCard else Timing
 	return if isHurried then card.SHORT_HOLD else card.HOLD
 end
 
 -- A card's whole life, for one of `board` held `hold` seconds past its strike: init runs its clock this long.
 function QuestToast.Seconds(hold: number, board: number?): number
-	if board == QuestToast.ACHIEVEMENT then return AchievementToast.Seconds(hold) end
+	if board and board > #KICKERS then return StruckCard.Seconds(hold) end
 	return STRIKE + hold + Timing.LEAVE
 end
 
@@ -292,20 +299,23 @@ local function missionCard(state: Types.THudState, isMine: () -> boolean): Frame
 	})
 end
 
--- The notice's cards, a mission's and an achievement's: only the one the notice is of is ever up.
+-- The notice's cards, a mission's, an achievement's and a difficulty's: only the one the notice is of is ever up.
 function QuestToast.Build(state: Types.THudState): Frame
-	local isAchievement = derive(function(): boolean
-		return state.Quest.Board() == QuestToast.ACHIEVEMENT
-	end)
+	local board = state.Quest.Board
 
 	return create("Frame")({
 		Name = "Notices",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
 		missionCard(state, function(): boolean
-			return not isAchievement()
+			return board() <= #KICKERS
 		end),
-		AchievementToast.Build(state, isAchievement),
+		AchievementToast.Build(state, function(): boolean
+			return board() == QuestToast.ACHIEVEMENT
+		end),
+		DifficultyToast.Build(state, function(): boolean
+			return board() == QuestToast.DIFFICULTY
+		end),
 	})
 end
 

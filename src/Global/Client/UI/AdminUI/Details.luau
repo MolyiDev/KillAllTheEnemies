@@ -276,6 +276,7 @@ local function runButton(state: Types.TAdminState, actions: Types.TAdminActions,
 		local value = state.Amount()
 		if Parts.IsAll(state, value) then return `{form.Verb} ALL` end
 		if form.Amount.Caption == "SECONDS" then return `{form.Verb} FOR {Parts.Number(value)} SEC` end
+		if form.Amount.Caption == "PERCENT" then return `{form.Verb} +{Parts.Number(value)}%` end
 		return `{form.Verb} {Parts.Number(value)}`
 	end)
 	local kind = derive(function(): string

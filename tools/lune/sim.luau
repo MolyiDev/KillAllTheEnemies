@@ -28,14 +28,14 @@ for _, r in { 1, 5, 10, 20, 40 } do
 	local gold, gems = RoundCore.GetClearRewards(r)
 	print(
 		string.format(
-			"round %2d: solo %3d, 4p %3d | hp x%.2f dmg x%.2f spd x%.2f | boss %s | clear $%d %d gems",
+			"round %2d: solo %3d, 4p %3d | hp x%.2f dmg x%.2f spd x%.2f | boss health x%.2f | clear $%d %d gems",
 			r,
 			RoundCore.GetCount(r, 1),
 			RoundCore.GetCount(r, 4),
 			h,
 			d,
 			s,
-			tostring(RoundCore.IsBossRound(r)),
+			RoundCore.GetBossHealthScale(r, 1),
 			gold,
 			gems
 		)
@@ -491,12 +491,12 @@ local BossesCore = H.require("ReplicatedStorage/Shared/Core/BossesCore")
 local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
 local byId = DataCore.Enemies.ById
 local turns = {}
-for _, round in { 20, 40, 60 } do
-	local boss = RoundCore.GetBoss(round, "Baseplate", byId)
+for number = 1, 3 do
+	local boss = RoundCore.GetBoss(number, "Baseplate", byId)
 	turns[#turns + 1] = if boss then boss.Name else "none"
 end
-local onUnlisted = RoundCore.GetBoss(20, "Nowhere", byId)
-local notReady = RoundCore.GetBoss(20, "Baseplate", byId, function()
+local onUnlisted = RoundCore.GetBoss(1, "Nowhere", byId)
+local notReady = RoundCore.GetBoss(1, "Baseplate", byId, function()
 	return false
 end)
 
@@ -520,7 +520,7 @@ local function facingOf(x, z)
 end
 print(
 	string.format(
-		"bosses: Baseplate 20/40/60 %s, unlisted map %s, none ready %s | intro %.2f s real, clock at the end %.3f (End %.1f), held from %.2f s, largest step %.4f | arcs front %s behind %s beside %s under %s | skid %.1f studs",
+		"bosses: Baseplate 1st/2nd/3rd %s, unlisted map %s, none ready %s | intro %.2f s real, clock at the end %.3f (End %.1f), held from %.2f s, largest step %.4f | arcs front %s behind %s beside %s under %s | skid %.1f studs",
 		table.concat(turns, "/"),
 		if onUnlisted then onUnlisted.Name else "none",
 		if notReady then notReady.Name else "none",

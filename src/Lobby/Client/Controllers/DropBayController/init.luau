@@ -4,7 +4,8 @@
 -- of lights is the pad's countdown. As the party leaves (PadsCore.EPhase.Teleporting, PadsCore.LAUNCH_SECONDS) every
 -- pod with a member in it shuts, shakes as it charges, and falls on its fire (Launch) as its hatch swings open under
 -- it, out of the station toward the planet below (Workspace.Planet, the place's), its body with it; a player in one
--- rides the camera down after them into white, until the teleport takes them. A party that could not leave (Studio, a
+-- rides the camera down after them toward their mission's place, turned under them and lit (Target), into white, until
+-- the teleport takes them. A party that could not leave (Studio, a
 -- failed teleport) is back in its bay as the pad opens again.
 --
 -- LobbyController owns what the server says of each pad (PadView); this draws by it and decides nothing.
@@ -15,12 +16,16 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local LobbyController = require(script.Parent.LobbyController)
+local MissionMapController = require(script.Parent.MissionMapController)
 -- Through PlayerScripts, the copy that runs.
+local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local Bay = require(script.Bay)
 local Launch = require(script.Launch)
+local Target = require(script.Target)
 local dropPodRig = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.dropPodRig)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
@@ -55,14 +60,20 @@ local Tune = table.freeze({
 	RETURN_SECONDS = 0.7,
 	RETURN_DEPTH = 16,
 	-- The rider's view: it pushes in on the bay until the drop, tips down after the pods, then cuts under the station
-	-- (CUT) and falls after them at CHASE of their speed, the lens opening, into white from WHITE over WHITE_SECONDS.
+	-- (CUT) and falls after them, slower at first (CHASE of their speed) so they go past it, then faster by CHASE_MORE:
+	-- kept close behind them it looked level at the pods and the planet never came into it. It turns down from them
+	-- toward their place (AIM of the way), the lens opening as they burst out by FOV_OPEN and closing on the planet by
+	-- FOV_CLOSE, into white from WHITE over WHITE_SECONDS.
 	PUSH = 0.07,
 	CUT = 1.32,
-	CHASE = 0.72,
+	CHASE = 0.3,
+	CHASE_MORE = 0.28,
+	AIM = 0.62,
 	UNDER = Vector3.new(0, -14, 15),
 	FOV_UNDER = 78,
-	FOV_WIDE = 100,
-	WHITE = 2.55,
+	FOV_OPEN = 14,
+	FOV_CLOSE = 36,
+	WHITE = 3.3,
 	WHITE_SECONDS = 0.5,
 	SHAKE = 0.22,
 	-- The planet's clouds drift: radians a second about the part's own X (its poles lie on the horizon).
@@ -73,7 +84,8 @@ type TPlace = {
 	Rig: dropPodRig.TRig?,
 	Spot: Bay.TPlace,
 	Seat: Vector3,
-	-- The member sat in it: their root and name; nil for none.
+	-- The member sat in it: their body, root and name; nil for none.
+	Body: Model?,
 	Root: BasePart?,
 	Name: string,
 	-- Its doors, eased (0 shut to 1 open), and whether they were last asked open.
@@ -100,6 +112,10 @@ local DropBayController = {}
 
 local bays: { TBay } = {}
 local roots: { [Model]: BasePart } = {}
+-- The bodies sat in a pod, held in the pose the server plays on them (BodyPoseController.Hold), and the set found this
+-- frame.
+local heldBodies: { [Model]: true } = {}
+local sitting: { [Model]: true } = {}
 local selfRoot: BasePart? = nil
 local folder: Folder? = nil
 -- The launch this player rides: its bay, the view it started from, and the white over the screen.
@@ -107,6 +123,8 @@ local riding: TBay? = nil
 local rideFrom: CFrame = CFrame.identity
 local rideFov = 70
 local white: Frame? = nil
+-- Where this player's launch falls.
+local aimed: Target.TAimed? = nil
 -- The planet's cloud shell and where it stood, once found.
 local clouds: BasePart? = nil
 local cloudsRest = CFrame.identity
@@ -120,7 +138,10 @@ local function span(clock: number, from: number, seconds: number): number
 	return math.clamp((clock - from) / seconds, 0, 1)
 end
 
+-- Nothing of the bays is heard while the mission map has the view: they are not seen then (a party size picked on it opens
+-- and shuts pods).
 local function play(name: string, at: Vector3)
+	if MissionMapController.IsOpen() then return end
 	SoundsCore.PlayWorldNamed(SOUNDS, name, at)
 end
 
@@ -151,6 +172,7 @@ local function build(index: number, pad: BasePart): TBay
 			Rig = rig,
 			Spot = art.Places[spot],
 			Seat = PadsCore.SeatAt(pad, spot).Position,
+			Body = nil,
 			Root = nil,
 			Name = "",
 			Door = 0,
@@ -166,14 +188,14 @@ end
 local function findMembers(bay: TBay)
 	local nearSquared = Tune.ON_SEAT * Tune.ON_SEAT
 	for _, spot in bay.Places do
-		spot.Root = nil
+		spot.Body, spot.Root = nil, nil
 	end
 	for model, root in roots do
 		local position = root.Position
 		for _, spot in bay.Places do
 			local offset = position - spot.Seat
 			if offset.X * offset.X + offset.Z * offset.Z > nearSquared or math.abs(offset.Y) > 4 then continue end
-			spot.Root = root
+			spot.Body, spot.Root = model, root
 			local player = Players:GetPlayerFromCharacter(model)
 			spot.Name = if player then player.DisplayName else ""
 			break
@@ -193,9 +215,10 @@ local function stepRest(bay: TBay, dt: number)
 	local phase = if view then view.Phase() else EPhase.Empty
 	local places = if view then view.MaxPlayers() else 0
 	local seconds = if view then view.Seconds() else -1
+	local total = if view then view.Total() else 1
 	local isOffered = phase == EPhase.Choosing or phase == EPhase.Open
 	local lit = if phase == EPhase.Open and seconds >= 0
-		then math.clamp(math.ceil(dropPodRig.LIGHTS * seconds / PadsCore.COUNTDOWN_SECONDS), 0, dropPodRig.LIGHTS)
+		then math.clamp(math.ceil(dropPodRig.LIGHTS * seconds / math.max(total, 1)), 0, dropPodRig.LIGHTS)
 		else dropPodRig.LIGHTS
 	findMembers(bay)
 
@@ -382,18 +405,34 @@ local function rideStep(_: number): (CFrame, number)
 	local fallen = math.max(t - Tune.DROP_AT, 0)
 	local front = bay.Pad.CFrame.ZVector
 	local home = bay.Pad.CFrame * Vector3.new(0, 0, PadsCore.PODS[1].Position.Z)
-	local drop = 0.5 * Tune.FALL * fallen * fallen * Tune.CHASE
+	local chase = Tune.CHASE + Tune.CHASE_MORE * ease((fallen - 1.1) / 1.3)
+	local drop = 0.5 * Tune.FALL * fallen * fallen * chase
 	local eye = home + UP * (Tune.UNDER.Y - drop) + front * Tune.UNDER.Z
-	local open = ease(since / 1.2)
+	local way = (middle - eye).Unit
+	local place = aimed
+	if place then
+		Target.Step(place, t)
+		way = way:Lerp((place.Ground.Position - eye).Unit, Tune.AIM * ease((since - 0.35) / 0.9))
+	end
 	local roll = CFrame.Angles(0, 0, math.rad(8) * math.sin(since * 1.7))
-	return CFrame.lookAt(eye, middle, front) * roll * kick, Tune.FOV_UNDER + (Tune.FOV_WIDE - Tune.FOV_UNDER) * open
+	local fov = Tune.FOV_UNDER + Tune.FOV_OPEN * ease(since / 0.55) - Tune.FOV_CLOSE * ease((since - 0.55) / 1.6)
+	return CFrame.lookAt(eye, eye + way, front) * roll * kick, fov
 end
 
 -- This player's bay starts or ends its launch: the view rides it down, or is given back.
 local function ride(bay: TBay?)
 	if riding == bay then return end
 	riding = bay
+	local last = aimed
+	if last then
+		aimed = nil
+		Target.Clear(last)
+	end
 	if bay then
+		local view = LobbyController.PadView(bay.Index)
+		local mission = if view then MissionsCore.Of(view.Mission()) else nil
+		local middle = bay.Pad.CFrame * Vector3.new(0, 0, PadsCore.PODS[1].Position.Z)
+		if mission then aimed = Target.Aim(mission, middle, bay.Pad.CFrame.ZVector) end
 		local camera = Workspace.CurrentCamera
 		rideFrom, rideFov = camera.CFrame, camera.FieldOfView
 		CameraController.Script(rideStep)
@@ -416,6 +455,8 @@ end
 
 -- The planet's clouds drift under the station: one write a frame, on a part the place holds.
 local function turnClouds(now: number)
+	-- Turned under a launch: it stays as it was turned.
+	if aimed then return end
 	local shell = clouds
 	if not shell then
 		local planet = Workspace:FindFirstChild("Planet")
@@ -424,6 +465,29 @@ local function turnClouds(now: number)
 		shell, clouds, cloudsRest = found, found, found.CFrame
 	end
 	shell.CFrame = cloudsRest * CFrame.Angles((now * Tune.CLOUDS_TURN) % (2 * math.pi), 0, 0)
+end
+
+-- Every body in a pod held in its pose, so no movement look (a glide, the Stampede, a mount) poses it over the clip, and
+-- every body out of one let go.
+local function holdSitters()
+	table.clear(sitting)
+	for _, bay in bays do
+		for _, spot in bay.Places do
+			if spot.Body then sitting[spot.Body] = true end
+		end
+	end
+
+	for body in sitting do
+		if heldBodies[body] then continue end
+		heldBodies[body] = true
+		BodyPoseController.Hold(body, true)
+	end
+
+	for body in heldBodies do
+		if sitting[body] then continue end
+		heldBodies[body] = nil
+		BodyPoseController.Hold(body, false)
+	end
 end
 
 local function step(dt: number)
@@ -453,6 +517,7 @@ local function step(dt: number)
 			stepRest(bay, dt)
 		end
 	end
+	holdSitters()
 end
 
 DropBayController.OnCharacterAdded = function(character: TCharacter.TCharacter)

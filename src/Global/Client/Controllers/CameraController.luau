@@ -103,18 +103,13 @@ local Tune = table.freeze({
 	PAD_ZOOM_RUMBLE_SECONDS = 0.06,
 })
 
--- A held shot: how fast the eye and the point it looks at chase the shot (critically damped, rad/s; the look is
--- quicker, so the view swings onto the subject and then glides in), the field of view with the eye, the lean into a
--- sideways swing (radians per stud a second, its most, how fast it follows), the shot's slow drift while it holds
--- (studs side to side, rad/s, and its rise as a share of both, off a clean ratio so the loop never visibly repeats),
--- and how long the way back to the player takes.
+-- A held shot: how fast the view chases it (critically damped, rad/s: place, turn and field of view as one move), the
+-- shot's slow drift while it holds (studs side to side, rad/s, and its rise as a share of both, off a clean ratio so
+-- the loop never visibly repeats), and how long the way back to the player takes. A body moved further than JUMP in a
+-- frame was put there: the shot sets off from what was on the screen, not from where the body went.
 local ShotMotion = table.freeze({
-	EYE_FREQUENCY = 4.2,
-	LOOK_FREQUENCY = 6.5,
-	FOV_FREQUENCY = 4.2,
-	BANK_PER_SPEED = rad(0.12),
-	BANK_MAX = rad(4),
-	BANK_RESPONSE = 6,
+	FREQUENCY = 6,
+	JUMP = 8,
 	SWAY = 0.18,
 	SWAY_RATE = 0.45,
 	SWAY_RISE = 0.5,
@@ -238,7 +233,7 @@ local scriptedFov = 70
 -- Script(nil) asked this frame: carried out at the top of the next frame's step, never where it is asked. Asked after
 -- the step has drawn the frame (a scene ending in a task.defer), writing the bare camera there drew that frame without
 -- the shoulder and head offsets, a jump on the one frame the player is given the view back.
-local pendingRelease: { LookAt: Vector3? }? = nil
+local pendingRelease: { LookAt: Vector3?, ShotBack: number? }? = nil
 -- The wall check's view of a camera standing still (wallZoom), kept rather than made each frame of a glide.
 local wallFocus = CFrame.identity
 local STILL = table.freeze({
@@ -252,29 +247,34 @@ local stateConnection: RBXScriptConnection? = nil
 
 -- The held shot. While Active the camera is Scriptable and built here alone: turning it while the PlayerModule still
 -- drives it would be two writers pulling every frame, which shakes. Goal is the shot asked for (nil once given back);
--- Eye, Look and Fov chase it. What the PlayerModule had when it was taken (where it frames from off the root, how far
+-- Eye, Turn and Fov chase it. The turn is a yaw and a pitch, never a point looked at: an eye that passes such a point
+-- on its way flips over it. What the PlayerModule had when it was taken (where it frames from off the root, how far
 -- back, along what look, at what field of view) is kept to build its own camera again on the way back.
+type TShotGoal = { Eye: Vector3, Look: Vector3, Fov: number, Right: Vector3 }
 local held = {
-	Goal = nil :: { Eye: Vector3, Look: Vector3, Fov: number, Right: Vector3 }?,
+	Goal = nil :: TShotGoal?,
 	IsActive = false,
 	ReleasedAt = nil :: number?,
 	Eye = Vector3.zero,
 	EyeVelocity = Vector3.zero,
-	Look = Vector3.zero,
-	LookVelocity = Vector3.zero,
+	-- Yaw and pitch (radians).
+	Turn = Vector2.zero,
+	TurnVelocity = Vector2.zero,
 	Fov = 70,
 	FovVelocity = 0,
-	Roll = 0,
 	SwayClock = 0,
 	-- What was drawn last frame, before the layers: where a shot taken back mid-return starts from.
 	ShownEye = Vector3.zero,
-	ShownLook = Vector3.zero,
+	ShownTurn = Vector2.zero,
 	ShownFov = 70,
 	SubjectOffset = Vector3.zero,
 	Zoom = 0,
 	ReturnLook = -Vector3.zAxis,
 	ReturnFov = 70,
 }
+-- The player's own view as last drawn, and what it was framed on.
+local drawnCFrame = CFrame.identity
+local drawnSubject = Vector3.zero
 
 -- One shake impulse that fades over `duration`. `roughness` runs backward to its name: SMALLER is faster.
 function CameraController.Shake(magnitude: number, roughness: number, duration: number, positionInfluence: Vector3?)
@@ -394,6 +394,21 @@ function CameraController.LookAt(target: Vector3)
 	pendingLookAt = target
 end
 
+local function turnOf(look: Vector3): Vector2
+	local unit = look.Unit
+	return Vector2.new(math.atan2(-unit.X, -unit.Z), math.asin(clamp(unit.Y, -1, 1)))
+end
+
+local function lookOf(turn: Vector2): Vector3
+	local level = math.cos(turn.Y)
+	return Vector3.new(-math.sin(turn.X) * level, math.sin(turn.Y), -math.cos(turn.X) * level)
+end
+
+-- `to` as the turn nearest to `from` that is the same: the short way round.
+local function nearTurn(from: Vector2, to: Vector2): Vector2
+	return Vector2.new(from.X + (to.X - from.X + math.pi) % (2 * math.pi) - math.pi, to.Y)
+end
+
 -- Takes the view onto a shot from `eye` looking at `look`: from the next frame the camera glides there from wherever
 -- it is and stays, drifting a little, until ReleaseShot. Called again, it glides on to the new shot.
 function CameraController.HoldShot(eye: Vector3, look: Vector3, fov: number)
@@ -408,8 +423,15 @@ function CameraController.HoldShot(eye: Vector3, look: Vector3, fov: number)
 
 	-- Taken back on the way to the player: the springs go on from what is on screen.
 	held.ReleasedAt = nil
-	held.Eye, held.Look, held.Fov = held.ShownEye, held.ShownLook, held.ShownFov
-	held.EyeVelocity, held.LookVelocity, held.FovVelocity = Vector3.zero, Vector3.zero, 0
+	held.Eye, held.Turn, held.Fov = held.ShownEye, held.ShownTurn, held.ShownFov
+	held.EyeVelocity, held.TurnVelocity, held.FovVelocity = Vector3.zero, Vector2.zero, 0
+end
+
+-- Holds the view where it stands until HoldShot or ReleaseShot: the body is about to be put somewhere else.
+function CameraController.HoldView()
+	if scripted or (held.IsActive and not held.ReleasedAt) then return end
+	local eye = drawnCFrame.Position
+	CameraController.HoldShot(eye, eye + drawnCFrame.LookVector * 10, Workspace.CurrentCamera.FieldOfView)
 end
 
 -- Gives the view back: the camera glides to where the PlayerModule would have it now and hands it over there.
@@ -482,6 +504,13 @@ function CameraController.Script(step: ((dt: number) -> (CFrame, number))?, look
 	pendingRelease = { LookAt = lookAt }
 end
 
+-- Cuts to the shot held (HoldShot), out of a script or on the way to it: `back` studs behind it, gliding in.
+function CameraController.CutToShot(back: number)
+	if not scripted and not held.Goal then return end
+	scripted = nil
+	pendingRelease = { LookAt = nil, ShotBack = back }
+end
+
 -- A cutscene has the camera (Script).
 function CameraController.IsScripted(): boolean
 	return scripted ~= nil
@@ -490,9 +519,7 @@ end
 -- Pushes a held shot's eye along its view at `speed` studs a second; its spring brings it back.
 function CameraController.NudgeShot(speed: number)
 	if not held.IsActive or held.ReleasedAt then return end
-	local along = held.Look - held.Eye
-	if along.Magnitude < 1e-3 then return end
-	held.EyeVelocity += along.Unit * speed
+	held.EyeVelocity += lookOf(held.Turn) * speed
 end
 
 -- The zoom limits as they stand: the place's (or the console's), or a seat's distance alone while on one.
@@ -796,7 +823,8 @@ local function smootherStep(t: number): number
 end
 
 -- Takes the camera off the PlayerModule, starting from the frame it made this frame (so taking it is never a jump),
--- and keeps what it needs to make that camera again.
+-- or from the last one drawn if the body was put somewhere else meanwhile, and keeps what it needs to make that camera
+-- again.
 local function takeShot(camera: Camera, framed: CFrame)
 	local subject = camera.Focus.Position
 	local root = selfRoot
@@ -804,15 +832,30 @@ local function takeShot(camera: Camera, framed: CFrame)
 	held.Zoom = (subject - framed.Position).Magnitude
 	held.ReturnLook = framed.LookVector
 	held.ReturnFov = camera.FieldOfView
-	held.Eye = framed.Position
-	held.Look = framed.Position + framed.LookVector * math.max(held.Zoom, 1)
-	held.Fov = camera.FieldOfView
-	held.EyeVelocity, held.LookVelocity, held.FovVelocity = Vector3.zero, Vector3.zero, 0
-	held.ShownEye, held.ShownFov = held.Eye, held.Fov
-	held.Roll = 0
+	local from = if (subject - drawnSubject).Magnitude > ShotMotion.JUMP then drawnCFrame else framed
+	held.Eye, held.Turn, held.Fov = from.Position, turnOf(from.LookVector), camera.FieldOfView
+	held.EyeVelocity, held.TurnVelocity, held.FovVelocity = Vector3.zero, Vector2.zero, 0
+	held.ShownEye, held.ShownTurn, held.ShownFov = held.Eye, held.Turn, held.Fov
 	held.SwayClock = 0
 	held.IsActive = true
 	camera.CameraType = Enum.CameraType.Scriptable
+end
+
+-- Puts the held shot on its goal, `back` studs behind it, taken from the PlayerModule's `framed` if it was not up yet
+-- (CutToShot).
+local function settleShot(camera: Camera, framed: CFrame, goal: TShotGoal, back: number)
+	if held.IsActive then
+		camera.CameraType = Enum.CameraType.Scriptable
+	else
+		takeShot(camera, framed)
+	end
+	local look = goal.Look - goal.Eye
+	held.Eye, held.Turn, held.Fov = goal.Eye - look.Unit * back, turnOf(look), goal.Fov
+	held.EyeVelocity, held.TurnVelocity, held.FovVelocity = Vector3.zero, Vector2.zero, 0
+	held.ShownEye, held.ShownTurn, held.ShownFov = held.Eye, held.Turn, held.Fov
+	held.ReleasedAt = nil
+	held.SwayClock = 0
+	camera.FieldOfView = goal.Fov
 end
 
 -- Back to the PlayerModule, on the camera it would make itself: the eye the zoom behind the subject along the look it
@@ -821,7 +864,6 @@ local function handBack(camera: Camera, eye: Vector3, subject: Vector3): CFrame
 	held.Goal = nil
 	held.IsActive = false
 	held.ReleasedAt = nil
-	held.Roll = 0
 	local cframe = if (subject - eye).Magnitude > 1e-3 then CFrame.lookAt(eye, subject) else camera.CFrame
 	camera.CFrame = cframe
 	camera.Focus = CFrame.new(subject)
@@ -830,10 +872,8 @@ local function handBack(camera: Camera, eye: Vector3, subject: Vector3): CFrame
 	return cframe
 end
 
--- One frame of a held shot: the whole camera, since on Scriptable nothing else makes one. Returns it level; the lean
--- comes back separately, to go on the rendered camera only.
-local function stepShot(dt: number, camera: Camera, framed: CFrame): (CFrame, number)
-	local goal = held.Goal :: { Eye: Vector3, Look: Vector3, Fov: number, Right: Vector3 }
+-- One frame of a held shot: the whole camera, since on Scriptable nothing else makes one.
+local function stepShot(dt: number, camera: Camera, framed: CFrame, goal: TShotGoal): CFrame
 	if not held.IsActive then takeShot(camera, framed) end
 
 	-- Its drift rides the goal, not the camera, so the springs smooth it in as the shot is taken.
@@ -841,44 +881,37 @@ local function stepShot(dt: number, camera: Camera, framed: CFrame): (CFrame, nu
 	local phase = held.SwayClock * ShotMotion.SWAY_RATE
 	local across = math.sin(phase) * ShotMotion.SWAY
 	local rise = math.sin(phase * ShotMotion.SWAY_RISE_RATE) * ShotMotion.SWAY * ShotMotion.SWAY_RISE
-	local sway = goal.Right * across + Vector3.yAxis * rise
-	held.Eye, held.EyeVelocity = chase(held.Eye, held.EyeVelocity, goal.Eye + sway, ShotMotion.EYE_FREQUENCY, dt)
-	held.Look, held.LookVelocity = chase(held.Look, held.LookVelocity, goal.Look, ShotMotion.LOOK_FREQUENCY, dt)
-	held.Fov, held.FovVelocity = chaseNumber(held.Fov, held.FovVelocity, goal.Fov, ShotMotion.FOV_FREQUENCY, dt)
+	local goalEye = goal.Eye + goal.Right * across + Vector3.yAxis * rise
+	local goalTurn = nearTurn(held.Turn, turnOf(goal.Look - goalEye))
+	local rate = ShotMotion.FREQUENCY
+	local yaw, yawVelocity = chaseNumber(held.Turn.X, held.TurnVelocity.X, goalTurn.X, rate, dt)
+	local pitch, pitchVelocity = chaseNumber(held.Turn.Y, held.TurnVelocity.Y, goalTurn.Y, rate, dt)
+	held.Turn, held.TurnVelocity = Vector2.new(yaw, pitch), Vector2.new(yawVelocity, pitchVelocity)
+	held.Eye, held.EyeVelocity = chase(held.Eye, held.EyeVelocity, goalEye, rate, dt)
+	held.Fov, held.FovVelocity = chaseNumber(held.Fov, held.FovVelocity, goal.Fov, rate, dt)
 
 	-- On the way back, a blend from the shot to the PlayerModule's camera made live off the root, so a player who
 	-- walks off meanwhile is followed, and the blend ends exactly on it.
-	local eye, look, fov = held.Eye, held.Look, held.Fov
-	local back = 0
+	local eye, turn, fov = held.Eye, held.Turn, held.Fov
 	local releasedAt = held.ReleasedAt
 	if releasedAt then
 		local root = selfRoot
-		if not root then return handBack(camera, eye, look), 0 end
+		if not root then return handBack(camera, eye, eye + lookOf(turn)) end
 		local subject = root.Position + held.SubjectOffset
 		local returnEye = subject - held.ReturnLook * wallZoom(subject, held.ReturnLook, held.Zoom)
-		back = smootherStep((accumulatedTime - releasedAt) / ShotMotion.RETURN_SECONDS)
-		if back >= 1 then return handBack(camera, returnEye, subject), 0 end
+		local back = smootherStep((accumulatedTime - releasedAt) / ShotMotion.RETURN_SECONDS)
+		if back >= 1 then return handBack(camera, returnEye, subject) end
 		eye = eye:Lerp(returnEye, back)
-		look = look:Lerp(subject, back)
+		turn = turn:Lerp(nearTurn(turn, turnOf(held.ReturnLook)), back)
 		fov += (held.ReturnFov - fov) * back
 	end
 
-	-- The lean follows how fast the eye crosses the view, and dies away with the return so it is level when handed back.
-	-- Straight up or down has no level frame to look along: the last frame's turn stands in.
-	local toLook = look - eye
-	local length = toLook.Magnitude
-	local cframe = if length > 1e-3 and math.abs(toLook.Y) < length * 0.999
-		then CFrame.lookAt(eye, look)
-		else CFrame.new(eye) * camera.CFrame.Rotation
-	local sideways = (eye - held.ShownEye):Dot(cframe.RightVector) / math.max(dt, 1e-3)
-	local bank = clamp(-sideways * ShotMotion.BANK_PER_SPEED, -ShotMotion.BANK_MAX, ShotMotion.BANK_MAX) * (1 - back)
-	held.Roll += (bank - held.Roll) * (1 - math.exp(-ShotMotion.BANK_RESPONSE * dt))
-
 	-- Engine writes only when the value moves: FieldOfView is still once the shot has settled.
 	if math.abs(held.ShownFov - fov) > 1e-3 then camera.FieldOfView = fov end
-	held.ShownEye, held.ShownLook, held.ShownFov = eye, look, fov
-	camera.Focus = CFrame.new(look)
-	return cframe, held.Roll
+	held.ShownEye, held.ShownTurn, held.ShownFov = eye, turn, fov
+	local cframe = CFrame.lookAlong(eye, lookOf(turn))
+	camera.Focus = cframe * CFrame.new(0, 0, -(goal.Look - goal.Eye).Magnitude)
+	return cframe
 end
 
 -- The shoulder slides in with the lock, never in first person. Stepped under a scene too: ReturnPose draws the view
@@ -898,6 +931,13 @@ end
 -- for the rest of the step to draw from, as the PlayerModule would have made it this frame (it writes nothing until
 -- the frame after the type goes back, and then carries on from this one).
 local function release(camera: Camera, lookAt: Vector3?): CFrame
+	-- A shot let go under the scene is over with it: straight onto the player, along the look they had before it.
+	if held.ReleasedAt then
+		local root = selfRoot
+		if not lookAt and root then lookAt = root.Position + held.ReturnLook * 100 end
+		held.Goal, held.IsActive, held.ReleasedAt = nil, false, nil
+		scriptedFov = held.ReturnFov
+	end
 	local framed, _, subject = returnFrame(lookAt)
 	camera.FieldOfView = scriptedFov
 	-- Its zoom spring stood still while the scene had the camera, wherever it was: put on the zoom framed here.
@@ -936,7 +976,13 @@ local function update(dt: number)
 	local releasing = pendingRelease
 	if releasing then
 		pendingRelease = nil
-		framed = release(camera, releasing.LookAt)
+		local goal = held.Goal
+		if goal and not held.ReleasedAt then
+			-- A shot is held under the scene: it ends there, not on the player.
+			settleShot(camera, framed, goal, releasing.ShotBack or 0)
+		else
+			framed = release(camera, releasing.LookAt)
+		end
 	end
 	local cameraCFrame = framed
 
@@ -949,10 +995,8 @@ local function update(dt: number)
 
 	-- A held shot builds the whole camera; nothing below moves what it frames (no shoulder, no first person). On the
 	-- frame it is handed back, what it returns is the PlayerModule's own camera, which the rest treats as usual.
-	local shotRoll = 0
-	if held.Goal then
-		cameraCFrame, shotRoll = stepShot(dt, camera, framed)
-	end
+	local goal = held.Goal
+	if goal then cameraCFrame = stepShot(dt, camera, framed, goal) end
 	local isShot = held.IsActive
 
 	local isFirstPerson = isFirstPersonZoom() and not isShot
@@ -978,10 +1022,6 @@ local function update(dt: number)
 	faceAim(aimCFrame.LookVector, dt)
 
 	local render = aimCFrame
-	if shotRoll ~= 0 then
-		render *= CFrame.Angles(0, 0, shotRoll)
-	end
-
 	if firstPersonBlend > 0.001 then
 		render *= computeFirstPersonOffset(dt, firstPersonBlend, aimCFrame)
 	end
@@ -996,6 +1036,7 @@ local function update(dt: number)
 
 	-- A frame with nothing laid on is left as the PlayerModule framed it: no write to the Instance.
 	if render ~= framed then camera.CFrame = render end
+	drawnCFrame, drawnSubject = render, camera.Focus.Position
 end
 
 local function sizeDot()

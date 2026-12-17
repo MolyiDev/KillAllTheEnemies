@@ -24,7 +24,7 @@ local Tune = table.freeze({
 	FROM = 0.55,
 	THROWN = 0.45,
 	SWELL = 0.8,
-	-- The mist's own colours (Mist): the dark behind its fog, the fog's two tones.
+	-- The dark behind its puffs, and the fog's two tones (Mist's).
 	DARK = Color3.fromRGB(16, 11, 20),
 	FOG = Color3.fromRGB(92, 78, 112),
 	FOG_DEEP = Color3.fromRGB(44, 30, 58),

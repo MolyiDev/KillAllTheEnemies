@@ -20,6 +20,7 @@ local WeaponController = require(script.Parent.WeaponController)
 local fireballFx = require(script.Parent.Parent.Utils.fireballFx)
 local fireballMotion = require(script.Parent.Parent.Utils.fireballMotion)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornLooks = require(script.Parent.Parent.Utils.wornLooks)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -204,7 +205,7 @@ local function drop(character: Model)
 		end
 	end
 	local spin = held.Spin
-	if spin and spin.Parent then spin.C0 = bodyFit.Sized(held.SpinRest, bodyFit.Unit(held.Tool)) end
+	if spin and spin.Parent then jointWrites.C0(spin, bodyFit.Sized(held.SpinRest, bodyFit.Unit(held.Tool))) end
 	fireballFx.Drop(character)
 	-- The held fire dies away rather than stopping.
 	local hum = held.Hum
@@ -340,9 +341,10 @@ local function stepHeld(held: THeld, dt: number)
 	setGlow(held)
 	local spin = held.Spin
 	-- gunSpin turns this Weld only while the aim is held, and its step runs first (WeaponController's PreRender). Its
-	-- rest is the grown tool's: a Weld written at the size it was measured at stays there as the tool grows.
+	-- rest is the grown tool's: a Weld written at the size it was measured at stays there as the tool grows. Written
+	-- only when it turned (jointWrites, as gunSpin's own writes go).
 	if spin and spin.Parent then
-		spin.C0 = bodyFit.Sized(held.SpinRest, bodyFit.Unit(held.Tool)) * CFrame.Angles(state.Spin, 0, 0)
+		jointWrites.C0(spin, bodyFit.Sized(held.SpinRest, bodyFit.Unit(held.Tool)) * CFrame.Angles(state.Spin, 0, 0))
 	end
 
 	local isOwn = isOwnView(held)
@@ -429,7 +431,7 @@ local function animate()
 		local palmAt = hand + (onArm - hand) * scale
 		local float = CFrame.new(0, 0, -fireballMotion.Float(held.State) * scale)
 		local handle = CFrame.new(palmAt) * heldFrame.Rotation * float * CFrame.new(-held.Palm * scale)
-		grip.C0 = arm:Inverse() * handle * grip.C1
+		jointWrites.Grip(grip, arm, handle)
 	end
 end
 

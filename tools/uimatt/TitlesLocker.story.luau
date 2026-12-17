@@ -29,7 +29,11 @@ local Layout = Bits.Layout
 local MOMENT_AT = 0.4
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/"
 local PICTURES = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures"
-local SWAPS = { [Icons.IMAGE] = ROOT .. "Icons.png", [Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png" }
+local SWAPS = {
+	[Icons.IMAGE] = ROOT .. "Icons.png",
+	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
+	[Icons.MEDAL] = ROOT .. "Medal.png",
+}
 for page, picture in
 	{ "Gem", "Potion", "Pointer", "UpArrow", "SurvivorVest", "BossSigil", "PassiveDoom", "AuraLichWhite", "WaveTally" }
 do
@@ -74,7 +78,7 @@ local function noop() end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Titles", "Wear", "Scrolled", "Bottom", "Redeal" },
+		Moment = { "Titles", "Wear", "Scrolled", "Bottom", "Redeal", "Hardest" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -85,7 +89,9 @@ return {
 		local owned, seen, progress = {}, {}, {}
 		for index, entry in TitlesCore.TITLES do
 			local target = TitlesCore.TargetOf(entry)
-			local isOwned = table.find({ 1, 2, 3, 4, 5, 6, 11, 16, 25, 32, 37 }, entry.Id) ~= nil
+			local isOwned = if moment == "Hardest"
+				then entry.Look.Crest ~= nil
+				else table.find({ 1, 2, 3, 4, 5, 6, 11, 16, 25, 32, 37 }, entry.Id) ~= nil
 			progress[index] = if isOwned then target else math.floor(target * ((index * 37) % 90) / 100)
 			if isOwned then
 				owned[entry.Id] = true
@@ -96,7 +102,7 @@ return {
 			TitlesController.State.Owned(owned)
 			TitlesController.State.Seen(seen)
 			TitlesController.State.Progress(progress)
-			TitlesController.State.Worn(25)
+			TitlesController.State.Worn(if moment == "Hardest" then 41 else 25)
 			TitlesController.State.IsLoaded(true)
 		end)
 

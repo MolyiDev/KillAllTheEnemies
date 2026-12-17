@@ -56,7 +56,7 @@ function BoneShield.Guard(wearer: Types.TWearer, amount: number, from: Vector3?,
 	state.GrowAt = now + SHIELD.GROW
 	local chest = wearer.Root.Position + Vector3.yAxis * Tune.CHEST
 	local feet = wearer.Root.Position - Vector3.yAxis * Tune.ROOT_HEIGHT
-	Shared.Strike(wearer, feet, SHIELD.RADIUS, SHIELD.SHARE, Tune.SHOVE)
+	Shared.Strike(wearer, feet, SHIELD.RADIUS, SHIELD.GUN_SECONDS, Tune.SHOVE)
 	-- Where the blow came from, so the plate breaks on that side.
 	Shared.Fire(wearer, TricksCore.FIRED.ShieldBurst, if from then Vector3.new(from.X, chest.Y, from.Z) else chest)
 	Shared.Charged(wearer.Player, "BoneShield", SHIELD.GROW)

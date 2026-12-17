@@ -61,38 +61,82 @@ local function capAll(uiScale: UIScale)
 	end
 end
 
--- A UIScale scales its parent and everything under it, the label's own included. The first label under a scale
--- connects it: moved or removed, it scales other labels or none, so each label it held looks its chain up again.
-local function chain(label: Instance)
-	local scales = {}
-	local count = 0
-	local node: Instance? = label
-	while node and node ~= PlayerGui do
-		local uiScale = node:FindFirstChildOfClass("UIScale")
-		if uiScale then
-			count += 1
-			scales[count] = uiScale
-			if not labelsUnder[uiScale] then
-				labelsUnder[uiScale] = setmetatable({}, { __mode = "k" }) :: any
-				scaleValues[uiScale] = uiScale.Scale
-				uiScale:GetPropertyChangedSignal("Scale"):Connect(function()
-					scaleValues[uiScale] = uiScale.Scale
-					capAll(uiScale)
-				end)
-				uiScale.AncestryChanged:Connect(function()
-					local labels = labelsUnder[uiScale]
-					labelsUnder[uiScale] = setmetatable({}, { __mode = "k" }) :: any
-					for held in labels do
-						if held.Parent then chain(held) end
-					end
-				end)
+-- The UIScales over each container, its own first, worked out once for every label of a tree that comes in or moves: a
+-- screen opening brings hundreds under the same few containers, and each step up is an engine call (the shop moving
+-- into its fade was 41,000 of them). Good only until the tree can change again, so let go of as the burst ends.
+local chains: { [Instance]: { UIScale } } = {}
+local areChainsKept = false
+local NO_SCALES: { UIScale } = table.freeze({}) :: any
+
+local chain: (label: Instance) -> ()
+
+local function watch(uiScale: UIScale)
+	labelsUnder[uiScale] = setmetatable({}, { __mode = "k" }) :: any
+	scaleValues[uiScale] = uiScale.Scale
+	uiScale:GetPropertyChangedSignal("Scale"):Connect(function()
+		scaleValues[uiScale] = uiScale.Scale
+		capAll(uiScale)
+	end)
+	-- Moved or removed, it scales other labels or none, so each label it held looks its chain up again.
+	uiScale.AncestryChanged:Connect(function()
+		for held in table.clone(labelsUnder[uiScale]) do
+			if held.Parent then
+				chain(held)
+			else
+				labelsUnder[uiScale][held] = nil
 			end
-			labelsUnder[uiScale][label] = true
 		end
-		if node:IsA("LayerCollector") then break end
-		node = node.Parent
+	end)
+end
+
+local function scalesOver(node: Instance?): { UIScale }
+	if not node or node == PlayerGui then return NO_SCALES end
+	local known = chains[node]
+	if known then return known end
+
+	-- A UIScale scales its parent and everything under it.
+	local over = if node:IsA("LayerCollector") then NO_SCALES else scalesOver(node.Parent)
+	local own = node:FindFirstChildOfClass("UIScale")
+	local scales = over
+	if own then
+		scales = table.create(#over + 1)
+		scales[1] = own
+		table.move(over, 1, #over, 2, scales)
+		if not labelsUnder[own] then watch(own) end
+	end
+	chains[node] = scales
+	return scales
+end
+
+local function isSameChain(left: { UIScale }?, right: { UIScale }): boolean
+	if left == right then return true end
+	if not left or #left ~= #right then return false end
+	for index, uiScale in right do
+		if left[index] ~= uiScale then return false end
 	end
 
+	return true
+end
+
+function chain(label: Instance)
+	if not areChainsKept then
+		areChainsKept = true
+		task.defer(function()
+			areChainsKept = false
+			table.clear(chains)
+		end)
+	end
+
+	local last = scalesOf[label]
+	local scales = scalesOver(label)
+	if not isSameChain(last, scales) then
+		for _, uiScale in last or NO_SCALES do
+			labelsUnder[uiScale][label] = nil
+		end
+		for _, uiScale in scales do
+			labelsUnder[uiScale][label] = true
+		end
+	end
 	scalesOf[label] = scales
 	cap(label :: TextLabel)
 end

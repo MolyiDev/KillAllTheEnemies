@@ -25,7 +25,7 @@ local data: TData.TAbility = {
 			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 6 },
 			{ Stat = "Shards", Label = "SHARDS", Value = 9 },
 		},
-		{ { Stat = "Damage", Label = "SHARD DAMAGE", Value = 110 } },
+		{ { Stat = "Damage", Label = "SHARD DAMAGE", Value = 130 } },
 	},
 }
 

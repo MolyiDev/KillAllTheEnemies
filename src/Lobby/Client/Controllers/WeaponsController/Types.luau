@@ -2,14 +2,15 @@
 -- the network and the hand; the pieces only read them and call the actions.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 
 export type Source<T> = vide.Source<T>
 
 -- What a press is waiting on the server for.
 export type TRequest = "Buy" | "Claim" | "Upgrade" | "Equip" | "Show"
 
--- A level asked for and not answered yet: the gun Id and the Gems it costs.
-export type TUpgradeAsk = { Gun: number, Cost: number }
+-- A level asked for and not answered yet: the gun Id, and the Gems and shards it costs.
+export type TUpgradeAsk = { Gun: number, Cost: number, Shards: { ShardsCore.TCost }? }
 
 export type TWeaponsState = {
 	Scale: Source<number>,
@@ -42,6 +43,8 @@ export type TWeaponsState = {
 	ShownAt: Source<number>,
 	ShownFor: Source<number>,
 	Gems: Source<number>,
+	-- The shards held, by EShardsIds (MutationController.Energy): a gun's last levels ask for some.
+	Energy: () -> { [number]: number },
 	-- Whether the player is a Roblox Plus member (Shop.Plus): a gun members get free reads CLAIM FREE, not GET PLUS.
 	IsPlusMember: Source<boolean>,
 	-- The purchase, claim, equip or SHOW waiting on the server, nil for none.

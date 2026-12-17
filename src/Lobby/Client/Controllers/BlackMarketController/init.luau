@@ -23,6 +23,7 @@ local MutationController = require(script.Parent.MutationController)
 local WeaponsController = require(script.Parent.WeaponsController)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
@@ -364,9 +365,7 @@ local actions: Types.TActions = {
 	Buy = function(index: number)
 		local gun = state.Stock()[index]
 		if not gun or nextStock or state.Pending() ~= 0 or WeaponsController.Levels()[gun.Id] then return end
-		local energy = MutationController.Energy()
-		for _, cost in BlackMarketCore.PriceOf(gun) or {} do
-			if (energy[cost.Shard.Id] or 0) >= cost.Amount then continue end
+		if not ShardsCore.Covers(MutationController.Energy(), BlackMarketCore.PriceOf(gun)) then
 			refuse(index)
 			cannotAfford("MarketWeapon", gun.Id)
 			return
@@ -585,14 +584,29 @@ local function walk(by: number)
 	actions.Pick(if from == 0 then (if by > 0 then 1 else count) else (from - 1 + by) % count + 1)
 end
 
+-- LB / RB (pushed only while the screen is up): the tab over, as a press on it, only while its tabs are drawn and can be
+-- pressed (not away from her, not through a sale's show).
+local function turnTab(by: number)
+	if state.IsAway() or Screen.IsHushed(state, UiClock.Now()) then return end
+	actions.PickTab((state.Tab() - 1 + by) % 2 + 1)
+end
+
 BlackMarketController.OnStart = function()
 	-- Up only while the body is held or the player asked for it, so the pad's selection goes to its cards at once.
 	GamepadController.Screen({
 		IsOpen = BlackMarketController.IsOpen,
 		Close = actions.Close,
+		Bench = { Open = BlackMarketController.Open },
 		First = padFirst,
+		Prev = function()
+			turnTab(-1)
+		end,
+		Next = function()
+			turnTab(1)
+		end,
 		Root = GamepadController.RootOf("BlackMarket"),
 		Gui = "BlackMarket",
+		Tabs = { First = "Tab1", Last = "Tab2" },
 	})
 	UserInputService.InputBegan:Connect(function(input: InputObject, isTaken: boolean)
 		if isTaken or not state.IsOpen() or state.IsAway() or state.Tab() ~= 1 or not isHeld() then return end

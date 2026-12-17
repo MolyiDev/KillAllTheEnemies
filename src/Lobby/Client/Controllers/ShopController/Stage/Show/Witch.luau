@@ -77,7 +77,7 @@ return {
 	-- An early wave's: a flask's break and a few ticks of its puddle kill a walker, as its potions' marks would.
 	Health = { Mummy = 22, Cat = 16, Statue = 30, Croc = 160 },
 	Floor = {
-		-- Every body drops in on the opaque middle of the floor's picture (its middle 40% each way).
+		-- Every body climbs out on the opaque middle of the floor's picture (its middle 65% each way).
 		Middle = V(24, 0, -18),
 		Size = Vector2.new(170, 150),
 		Color = Color3.fromRGB(70, 62, 78),

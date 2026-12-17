@@ -6,7 +6,7 @@ local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
 
--- What a boss's own blast is cut to, as a poison is (DebuffsCore's POISON_BOSS_SHARE).
+-- What a boss's own blast is cut to.
 local BOSS_SHARE = 0.1
 -- The most of one player's that go off in a step: a chain is a crackle, never a frame's spike.
 local MOST_A_STEP = 3

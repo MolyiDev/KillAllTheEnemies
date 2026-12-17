@@ -625,8 +625,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 			local kind = Parts.Shard(picks[1])
 			local described = table.create(#kind.Upgrades)
 			for index, upgradeId in kind.Upgrades do
-				described[index] =
-					PotionsCore.Describe({ Upgrade = upgradeId, Amount = DataCore.Upgrades.ById[upgradeId].Value })
+				described[index] = PotionsCore.Describe({ Upgrade = upgradeId, Amount = PotionsCore.Value(upgradeId) })
 			end
 			return described
 		end

@@ -301,6 +301,12 @@ local function crystalSlot(state: Types.THudState, index: number, isOver: () -> 
 	})
 end
 
+-- Whether its panel is up: the HUD draws the event panels' root only while one is.
+function MeteorPanel.IsUp(state: Types.THudState): boolean
+	local panel = state.Meteor
+	return EventPanel.IsUp(state, panel.At(), panel.EndedAt())
+end
+
 -- From HudController, as HuntPanel.Build.
 function MeteorPanel.Build(
 	state: Types.THudState,

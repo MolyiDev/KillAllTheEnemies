@@ -19,6 +19,15 @@ event Shares {
 	data: u16[]
 }
 
+-- To one player, in a match: the boss just killed opened a difficulty to them (RoundService), told on the achievements'
+-- card. (its place in MapsCore.DIFFICULTIES)
+event DifficultyOpened {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
 -- To one player, in either place: an achievement just finished and was paid. (its Id)
 event Completed {
 	from: Server,

@@ -14,8 +14,8 @@ local data: TData.TRelic = {
 	PercentScale = 100,
 	Kind = "Club",
 	Numbers = {
-		Value = 0.02,
-		PerCopy = 0.01,
+		Value = 0.03,
+		PerCopy = 0.015,
 		Most = 0.2,
 		Scale = 10,
 	},

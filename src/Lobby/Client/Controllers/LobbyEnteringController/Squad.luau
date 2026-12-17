@@ -26,7 +26,8 @@ local Layout = table.freeze({
 	-- The tag: its box (it hangs from its bottom middle) and its rows, at the size it is drawn REF_DEPTH studs away.
 	TAG = Vector2.new(440, 98),
 	NAME_TEXT = 32,
-	MVP = Vector2.new(79, 30),
+	-- MVP's slot: its word tag's width (the star, the word and the tag's own room each side), measured in rur.
+	MVP = Vector2.new(101, 30),
 	MVP_TEXT = 20,
 	MVP_GAP = 10,
 	CLASS_Y = 42,
@@ -116,10 +117,17 @@ local function tag(state: Types.TState, clock: Types.TClock, member: Types.TMemb
 	local stamped = function(): number
 		return Motion.Decelerate(clock.Since(at() + Timing.MVP_DELAY, Timing.MVP))
 	end
-	local mvpFlash = function(): number
-		if not state.IsOpen() then return 0 end
-		local left = 1 - Progress(clock.Elapsed(), at() + Timing.MVP_DELAY + Timing.MVP * 0.6, Timing.MVP_FLASH)
-		return left * left
+	-- The MVP tag's, in derives so it repaints only when they change, and only on the one who has it.
+	local mvpFlash, mvpFade
+	if member.IsMvp then
+		mvpFlash = vide.derive(function(): number
+			if not state.IsOpen() then return 0 end
+			local left = 1 - Progress(clock.Elapsed(), at() + Timing.MVP_DELAY + Timing.MVP * 0.6, Timing.MVP_FLASH)
+			return left * left
+		end)
+		mvpFade = vide.derive(function(): number
+			return 1 - Motion.Out(clock.Since(at() + Timing.MVP_DELAY, Timing.MVP * 0.5))
+		end)
 	end
 	task.spawn(measureInfo, member, className)
 
@@ -150,43 +158,23 @@ local function tag(state: Types.TState, clock: Types.TClock, member: Types.TMemb
 					LayoutOrder = 1,
 					Size = UDim2.fromOffset(Layout.MVP.X, Layout.MVP.Y),
 					BackgroundTransparency = 1,
-					create("Frame")({
+					Components.Tag({
+						Accent = Palette.Gold,
+						IsInk = true,
+						Text = "MVP",
+						Icon = EIcons.Star,
+						Height = Layout.MVP.Y,
+						TextSize = Layout.MVP_TEXT,
+						Flash = mvpFlash,
+						Transparency = mvpFade,
+					}, {
 						Name = "Face",
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
-						Size = UDim2.fromScale(1, 1),
-						BorderSizePixel = 0,
-						BackgroundColor3 = function()
-							return Palette.Gold:Lerp(Palette.White, mvpFlash())
-						end,
-						BackgroundTransparency = function()
-							return 1 - Motion.Out(clock.Since(at() + Timing.MVP_DELAY, Timing.MVP * 0.5))
-						end,
-						create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 						create("UIScale")({
 							Scale = function()
 								return 1 + Timing.MVP_SCALE * (1 - stamped())
 							end,
-						}),
-						create("UIListLayout")({
-							FillDirection = Enum.FillDirection.Horizontal,
-							HorizontalAlignment = Enum.HorizontalAlignment.Center,
-							VerticalAlignment = Enum.VerticalAlignment.Center,
-							Padding = UDim.new(0, 5),
-							SortOrder = Enum.SortOrder.LayoutOrder,
-						}),
-						Components.Picture(EIcons.Star, {
-							LayoutOrder = 1,
-							Size = Components.PictureBox(13),
-							ImageColor3 = Palette.Ink,
-						}),
-						label({
-							LayoutOrder = 2,
-							Size = UDim2.fromOffset(0, Layout.MVP_TEXT),
-							AutomaticSize = Enum.AutomaticSize.X,
-							TextSize = Layout.MVP_TEXT,
-							TextColor3 = Palette.Ink,
-							Text = "MVP",
 						}),
 					}),
 				})
@@ -232,6 +220,8 @@ local function tag(state: Types.TState, clock: Types.TClock, member: Types.TMemb
 				AutomaticSize = Enum.AutomaticSize.X,
 				TextSize = Layout.KILLS_TEXT,
 				TextColor3 = Palette.Pink,
+				-- Written on most frames of its count.
+				AutoLocalize = false,
 				Text = function()
 					return Components.Commas(math.round(member.Kills * counted()))
 				end,

@@ -101,6 +101,7 @@ amounts.
 | `Relic` | Gold | Gameplay | the relic | Goblin Purse's interest |
 | `Extract` | Gems | Gameplay | | The bonus for going home after a boss |
 | `Mission` | Gems | Gameplay | | Daily and weekly missions |
+| `RunMission` | Gems | Gameplay | | The mission a run was for, paid as a pod takes the player home |
 | `Achievement` | Gems | Gameplay | | |
 | `LevelReward` | Gems | Gameplay | | Both rows |
 | `Dissolve` | Shards | Shop | the shard type | A potion dissolved |
@@ -118,9 +119,9 @@ amounts.
 | Source | Currency | Type | Item |
 | --- | --- | --- | --- |
 | `Weapon` | Gems (the lobby), Gold (a run's ladder) | Shop | the weapon |
-| `WeaponLevel` | Gems | Shop | the weapon |
+| `WeaponLevel` | Gems, Shards (the last two levels) | Shop | the weapon |
 | `Class` | Gems | Shop | the class |
-| `AbilityLevel` | Gems | Shop | the ability |
+| `AbilityLevel` | Gems, Shards (the last two levels) | Shop | the ability |
 | `PotionSlot` | Gems | Shop | |
 | `MarketWeapon` | Shards | Shop | the weapon (the shard type is field 3) |
 | `Brew` | Shards | Shop | (the potion is field 3) |

@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local bodyPull = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyPull)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
@@ -15,12 +16,15 @@ local Tune = table.freeze({
 	TINT = Color3.fromRGB(196, 190, 255),
 	SATURATION = -0.18,
 	DUST = 26,
+	-- The dust's longest life: what hangs as it stops settles out before its room goes.
+	DUST_SECONDS = 6,
 	DUST_ROOM = Vector3.new(70, 24, 70),
 })
 
 local grade: ColorCorrectionEffect? = nil
 local dust: Part? = nil
 local isOn = false
+local stoppedAt = 0
 -- 0 to 1, on its way to where isOn says.
 local shown = 0
 
@@ -41,6 +45,7 @@ local function build(): (ColorCorrectionEffect, Part)
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = "Dust"
 	emitter.Texture = houseFire.Sprites.BLOCK
+	voxels.Dress(emitter)
 	emitter.Color = ColorSequence.new(Color3.fromRGB(226, 222, 255), Color3.fromRGB(140, 90, 255))
 	emitter.Size = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0),
@@ -48,7 +53,7 @@ local function build(): (ColorCorrectionEffect, Part)
 		NumberSequenceKeypoint.new(0.8, 0.2),
 		NumberSequenceKeypoint.new(1, 0),
 	})
-	emitter.Lifetime = NumberRange.new(4, 6)
+	emitter.Lifetime = NumberRange.new(Tune.DUST_SECONDS - 2, Tune.DUST_SECONDS)
 	emitter.Speed = NumberRange.new(0.4, 1.4)
 	emitter.SpreadAngle = Vector2.new(25, 25)
 	emitter.LightEmission = 0.6
@@ -75,16 +80,19 @@ end
 function Moon.Stop()
 	if not isOn then return end
 	isOn = false
+	stoppedAt = os.clock()
 	bodyPull.SetGravity(1)
 	if dust then (dust:FindFirstChild("Dust") :: ParticleEmitter).Enabled = false end
 end
 
-function Moon.Step(_: number, dt: number): boolean
+function Moon.Step(now: number, dt: number): boolean
 	local effect, part = grade, dust
 	if not effect or not part then return false end
+	local was = shown
 	shown = math.clamp(shown + (if isOn then dt else -dt) / Tune.FADE, 0, 1)
 	if not isOn and shown == 0 then
-		effect.Enabled = false
+		if was > 0 then effect.Enabled = false end
+		if now - stoppedAt < Tune.DUST_SECONDS then return true end
 		part.Parent = nil
 		return false
 	end

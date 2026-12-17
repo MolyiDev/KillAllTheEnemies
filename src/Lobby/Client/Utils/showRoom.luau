@@ -18,6 +18,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local fxPaint = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxPaint)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 
 local LocalPlayer = Players.LocalPlayer
 local Progress = Motion.Progress
@@ -489,7 +490,7 @@ local function startStepping()
 	if isStepping then return end
 	isStepping = true
 	steppedAt = UiClock.Now()
-	RunService:BindToRenderStep(RENDER_STEP, Enum.RenderPriority.Camera.Value + 2, step)
+	RunService:BindToRenderStep(RENDER_STEP, Enum.RenderPriority.Camera.Value + 2, frameLabel("ShowRoom", step))
 end
 
 -- Takes the camera into `visit`'s room behind a cut (from another room's, if it is in one).

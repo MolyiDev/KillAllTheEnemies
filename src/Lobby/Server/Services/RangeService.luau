@@ -441,7 +441,7 @@ local rangeCracks: {
 	{}
 -- The Double Axe's swings on their way (AxeCore), as the match's Chop deals them: the shooter's id, the axe as they
 -- hold it, the swing's kind, the feet and way it was thrown with, its blow, the os.clock it was thrown, and the dummies
--- it has dealt. A range shot is the gun's alone (ShotDamage): no rage, no heal. Nothing on a stand is shoved.
+-- it has dealt. A range shot is the gun's alone (GunDamage): no rage, no heal. Nothing on a stand is shoved.
 local rangeChops: {
 	{
 		InstanceId: number,
@@ -1025,9 +1025,9 @@ function RangeService.IsDummyStanding(index: number): boolean
 	return dummies[index] ~= nil and isStanding(index, os.clock())
 end
 
--- What one shot of the gun `player` holds in the range deals (its level's, their passives laid on, as a shot deals
--- it); 0 with none.
-function RangeService.ShotDamage(player: Player): number
+-- What the gun `player` holds in the range deals a second (its level's, their passives laid on, as a shot deals it); 0
+-- with none.
+function RangeService.GunDamage(player: Player): number
 	local entry = armed[player]
 	if not entry then return 0 end
 	local gun = PassivesCore.Shape(entry.Gun, function(name)
@@ -1035,7 +1035,7 @@ function RangeService.ShotDamage(player: Player): number
 	end)
 	local profile = DatabaseService.Get(player)
 	local level = (if profile then LoadoutCore.LevelOf(profile.Loadout.Owned, entry.Gun) else nil) or 1
-	return LoadoutCore.Damage(gun, level)
+	return LoadoutCore.DamagePerSecond(gun, level)
 end
 
 -- `hitDamage`'s blows, from `cause`, paid out (payOut), and each dummy they empty batted on while its chain may still

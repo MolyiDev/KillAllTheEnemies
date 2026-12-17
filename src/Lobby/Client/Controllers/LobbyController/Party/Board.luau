@@ -1,5 +1,5 @@
 --!nonstrict
--- The board over each pad once its party is made, in the lobby screens' look: the party's map (its picture, name and
+-- The board over each pad once its party is made, in the lobby screens' look: the party's mission (its picture, name and
 -- difficulty) with how many are on it, and under it how long until it leaves, what it is doing, and a bar draining
 -- with the time. Sized in studs, so it is a sign in the world that shrinks with distance; laid out in px (BOX) and
 -- fitted to however big the billboard is drawn, as the head tags are. Every motion on it is a spring, so a board
@@ -14,6 +14,7 @@ local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
+local TData = require(ReplicatedStorage.Types.TData)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -30,7 +31,10 @@ local Layout = table.freeze({
 	EDGE = 3,
 	INSET = 16,
 	NAME_TEXT = 34,
-	INITIALS_SCALE = 1.3,
+	-- Under the count, off its corner.
+	PICTURE = 204,
+	PICTURE_X = -100,
+	PICTURE_Y = 148,
 	TAG = Vector2.new(118, 28),
 	TAG_TEXT = 20,
 	COUNT = Vector2.new(100, 36),
@@ -73,7 +77,7 @@ local function punchOn(value: () -> any, strength: (any) -> number): () -> numbe
 	return punch
 end
 
-local function card(pad: Types.TPadView, map: () -> MapsCore.TMap, difficulty: () -> string): Frame
+local function card(pad: Types.TPadView, mission: () -> TData.TMission, difficulty: () -> string): Frame
 	local count = derive(function(): string
 		return `{pad.Count()}/{pad.MaxPlayers()}`
 	end)
@@ -83,13 +87,13 @@ local function card(pad: Types.TPadView, map: () -> MapsCore.TMap, difficulty: (
 
 	return Components.Card({
 		Accent = function()
-			return Parts.AccentOf(map())
+			return mission().Accent
 		end,
 		Tint = 0.4,
 		GlowTransparency = 0.7,
 		Tall = true,
 	}, {
-		Name = "Map",
+		Name = "Mission",
 		Size = UDim2.fromOffset(Layout.BOX.X, Layout.CARD_HEIGHT),
 		ZIndex = 2,
 		create("Frame")({
@@ -99,8 +103,9 @@ local function card(pad: Types.TPadView, map: () -> MapsCore.TMap, difficulty: (
 			BackgroundTransparency = 1,
 			ClipsDescendants = true,
 			ZIndex = 4,
-			Parts.Picture(map, Layout.INITIALS_SCALE, {}),
-			Parts.Shade(),
+			Parts.MissionPicture(mission, Layout.PICTURE_X, function(): number
+				return Layout.PICTURE_Y
+			end, Layout.PICTURE),
 			Parts.DifficultyTag(difficulty, Layout.TAG_TEXT, {
 				Position = UDim2.fromOffset(Layout.INSET - 4, Layout.INSET - 4),
 				Size = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y),
@@ -137,13 +142,13 @@ local function card(pad: Types.TPadView, map: () -> MapsCore.TMap, difficulty: (
 				Name = "Name",
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.new(0, Layout.INSET, 1, -Layout.INSET + 4),
-				Size = UDim2.new(1, -2 * Layout.INSET, 0, Layout.NAME_TEXT),
+				Size = UDim2.new(1, -2 * Layout.INSET, 0, 2 * Layout.NAME_TEXT),
 				TextSize = Layout.NAME_TEXT,
-				TextTruncate = Enum.TextTruncate.AtEnd,
-				ZIndex = 7,
+				ZIndex = 8,
 				Text = function()
-					return string.upper(map().DisplayName)
+					return table.concat(mission().Title, "\n")
 				end,
+				create("UIStroke")({ Color = Color3.fromRGB(16, 10, 34), Thickness = 3, Transparency = 0.25 }),
 			}),
 		}),
 	})
@@ -165,7 +170,7 @@ local function plate(pad: Types.TPadView): Frame
 	local hot = function(): Color3
 		return if isFull() or isGoing() then Palette.Gold else Palette.Pink
 	end
-	local share = Parts.CountdownShare(seconds, isFull, isGoing)
+	local share = Parts.CountdownShare(seconds, pad.Total, isGoing)
 
 	return Components.Panel({}, {
 		Name = "Plate",
@@ -215,8 +220,8 @@ end
 
 local function board(state: Types.TLobbyState, pad: Types.TPadView): BillboardGui
 	local box = Layout.BOX
-	local map = derive(function(): MapsCore.TMap
-		return MapsCore.LIST[pad.Map()] or MapsCore.LIST[1]
+	local mission = derive(function(): TData.TMission
+		return Parts.MissionOf(pad)
 	end)
 	local difficulty = derive(function(): string
 		return MapsCore.DIFFICULTIES[pad.Difficulty()] or MapsCore.DIFFICULTIES[1]
@@ -265,7 +270,7 @@ local function board(state: Types.TLobbyState, pad: Types.TPadView): BillboardGu
 						return scale() * math.clamp(shown(), 0, 1)
 					end,
 				}),
-				card(pad, map, difficulty),
+				card(pad, mission, difficulty),
 				plate(pad),
 			}),
 		}),

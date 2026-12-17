@@ -13,7 +13,7 @@ local data: TData.TRelic = {
 	Description = "+%d%% damage to monsters at full health. Ammo: one held at a time",
 	PercentScale = 100,
 	Stats = {
-		{ Stat = "FreshDamage", Value = 0.25, PerCopy = 0.15 },
+		{ Stat = "FreshDamage", Value = 0.6, PerCopy = 0.3 },
 	},
 	Slot = "Ammo",
 }

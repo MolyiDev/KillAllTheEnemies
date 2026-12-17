@@ -22,6 +22,7 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -724,6 +725,7 @@ MutationController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = MutationController.IsOpen,
 		Close = MutationController.Close,
+		Bench = { Open = MutationController.Open },
 		First = GamepadController.FirstIn("Mutation", { "Energy*", "Slot*", "Exit" }),
 		Prev = function()
 			MutationController.TurnTab(-1)
@@ -764,17 +766,8 @@ MutationController.OnStart = function()
 				Size = UDim2.fromOffset(Screen.DESIGN.X, Screen.DESIGN.Y),
 				BackgroundTransparency = 1,
 				create("UIScale")({ Scale = state.Scale }),
-				-- Built only while drawn: shut, nothing of it is kept. Destroyed after vide has
-				-- unparented them: it unparents a branch's instances after its cleanup, and a destroyed instance's
-				-- Parent is locked.
-				vide.show(isDrawn, function()
-					local pieces = Screen.Build(state, actions)
-					vide.cleanup(function()
-						for _, piece in pieces do
-							if typeof(piece) == "Instance" then task.defer(piece.Destroy, piece) end
-						end
-					end)
-					return pieces
+				Kept.Show(isDrawn, function(): { any }
+					return Screen.Build(state, actions)
 				end),
 			}),
 		})

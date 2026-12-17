@@ -4,6 +4,14 @@
 -- Assets/models/Equipment/meshes, the BlockyPack's exports).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+-- The shop's stage loads enemyImpacts, which waits for the place's effect templates; Rojo does not serve them, so
+-- offline a stand-in folder lets the requires below finish (the effects draw nothing here).
+if not ReplicatedStorage:FindFirstChild("Effects") then
+	local effects = Instance.new("Folder")
+	effects.Name = "Effects"
+	effects.Parent = ReplicatedStorage
+end
+
 local vide = require(ReplicatedStorage.Packages.vide)
 local Stage = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Stage)
 

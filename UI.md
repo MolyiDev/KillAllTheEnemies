@@ -610,7 +610,31 @@ VFX.md 88), the designer's card (`Client/Utils/upgradeCard`) on a SurfaceGui eac
   lands, `heldSync`, `BoughtAt`): a refusal's Sync was read as the purchase and threw the Gems again.
 - **A spam path is benched as a sequence and read frame by frame**: one picture of the end state hides the order.
 
+**The last two levels, paid in shards too** (2026-12-16, rendered in rur, not playtested): `UI/ShardParts` (the cells),
+`UI/ShardFlight` (the flight and the star's burst), both screens through `DetailParts.Cost`'s `Shards`. Stories: `Weapons`
+and `Classes`, moments `ShardsRest`, `Shards`, `ShardsShort`, `GemsShort`, `Max`.
+
+- **Two prices in one block, never a second block**: the Gems shrink to the left half and a cell a type slides in on the
+  right, once they have made their room (so MAX LEVEL never runs under a cell leaving).
+- **A cell is its own meter**: it fills in its type's colour with how much is in, edged once it is full, so what is missing
+  is a gap seen before any number is read.
+- **A refusal flashes only what is short, and in white**: the house's refusal pink is Magic's own colour, and a pink flash on
+  a pink cell said nothing. The Gems flash pink only when it is the Gems.
+- **The shards land on the Gems' landings** (the same schedule, one tick for both), climbing in pitch, out of their own cells
+  while the cell runs down: cost and gain are one picture. The star then lands harder (`IsGrand`) and bursts into the
+  shards it was paid with.
+- **The crown is struck as the last star lights**, not as the press is made: the block reads MAX at the press (what a press
+  buys), the celebration waits for the landing (what was bought).
+- **Never hand a vide source where the callee passes an argument** (it sets the source): `GemFlight`'s `From` is called with
+  the piece's index, so a source is wrapped in a function.
+- **A story swaps a picture again when its `Image` changes**, or the crown and every icon that follows a level draws nothing
+  offline.
+
 ### Checking every screen for runtime errors: `tools/uimatt/sweep.py` (2026-11-30)
+
+A story whose requires wait for something only the place holds never mounts and used to pass as clean (the `Classes` story
+did: the shop's stage waits for `ReplicatedStorage.Effects`): it is listed as NEVER MOUNTED since 2026-12-16, and
+the story makes a stand-in folder.
 
 `python3 tools/uimatt/sweep.py [StoryName ...]` runs every story under `tools/uimatt` and `src/**/Stories` through every
 Moment in rur (3.5 s, no pictures) and lists each distinct error with its trace; exit 1 on any. Run it after a change
@@ -748,7 +772,7 @@ might add modes":
 - **A mode gets a plate with its words** (tabs in the header gave "no place to read what the game mode is about"):
   picture, name, one line short enough beside the arrows; arrows only once there is a second mode (`Parts.MODES`).
 - **The difficulty cards carry a ladder of pictures** (one skull growing meaner, `SkullPlain` to `SkullBurning`), the
-  best wave there, or locked its padlock and "WAVE 12 / 50" with a bar. A locked card pressed shakes; a pick throws one
+  best wave there, or locked its padlock and the boss that opens it on two lines ("KILL 2ND BOSS", "ON HARD"). A locked card pressed shakes; a pick throws one
   ring in its colour.
 - **The screen heats with the difficulty** (`Parts.Heat`): panel edge, glow and the map's wash turn toward its colour
   (0.15 on Normal to 1 on Hell). Never the header rule.
@@ -903,6 +927,10 @@ Every screen in both places follows these; a new piece follows them before it is
   ("that is not harmony"); so was 3 everywhere ("too close"). Leg length and transparency still vary by piece.
 - **Make the room, not the distance**: when two pieces' corners meet, the gap grows. Where his layout fixes the span,
   the pieces get a few px narrower, and the inside of a piece placed from its corner shifts with it.
+- **Closed brackets take no fade**: once the legs meet, the outline is drawn at `BRACKET_CLOSED_TRANSPARENCY` whatever
+  `transparency` says, so a set that closes and then has to leave goes out in one frame (the mission map's CREATE, the
+  user, 2026-12-16). One that comes and goes is never closed: it lands on the piece's own closed outline, melts into it
+  and leaves with the piece, as a child of it (`Party/Pins`' Lock).
 - **What is picked wears its own brackets closed into one outline** (`isClosed` / `BracketsClosed`): never a second
   ring laid over or gliding between items, never a picked slab with brackets over a plate with brackets (a double
   corner). Let go, it parts where it met. Something always picked is closed from the start.
@@ -1088,6 +1116,13 @@ catalog in `GlobalShared.Core.ShopCore`, grants in the global `ShopService`. Sto
 - **The store's names follow one convention** (EXTRA POTION SLOT, DOUBLE LUCK, DOUBLE GEMS, EXTRA DAILY SPIN). The
   products' and passes' names, prices and icons on Roblox are set from `ShopCore` and `Assets/ui/store/make.py`: a
   change to an offer is a change there too.
+- **The store icons on Roblox are a faceted burst** (the user's pick, 2026-12-16, of `Assets/ui/store/mockup/looks.py`):
+  Roblox rounds every picture it shows (a pass in a circle, the prompt's corners), so the shop card's square face (look
+  A, "really good" for our own purchase screens, which already wear it) loses its border and brackets there, and the old
+  glow disc and thin ring was the smooth ring the icons never use. The burst's spikes are flat facets lit from the upper
+  left, the tips inside the crop, the picture in a dish of wedges under a dark halo of its own (a gold crown ran into
+  gold spikes without it). **It grows with the price** (`make.py`'s `JUICE`, by Robux bracket): more spikes, a second
+  row behind from 400 R$, brighter rays, more pixels. A price change moves an icon's bracket.
 
 **The cards' faces** (rounds 6 to 14, 2026-12-05, after "underwhelming" beside SAMM's): shipped as
 `Parts.GAME_LOOKS.Art = "Themes"`. A painted look is `ShopController/Backdrop.luau`: sets of pieces (`TSet`) over a
@@ -1286,7 +1321,7 @@ satisfying and juicier it can be." Moments `Meteor`, `MeteorFuse` and `MeteorMin
 - **The Gold rolls**: GOLD MINED counts from what it showed to the new sum over 0.45 s, punched and struck white, the
   coin bumped; drawn at 32 px from four digits and 26 from five, "123K" past that, so it never touches the edge.
 - METEORS LEFT touched its divider at 18 px: the label is INCOMING.
-- The panel lives in `HudLive` (its beat writes every frame while a crystal stands, on `state.Breath`).
+- The panel lives in `HudEvents` (every event panel's root since 2026-12-17; its beat writes every frame while a crystal stands, on `state.Breath`).
 - New pictures `Meteor` and `MeteorCrystal` (`Assets/ui/rendered/STYLE.md`, take 1 of each), the closing banners'
   icon too.
 
@@ -1401,6 +1436,18 @@ Bench `tools/uimatt/Loading.story.luau`.
   Labs' vide scope. A story standing in for a script calls it from `task.defer`.
 - **Big Montserrat caps stand wide apart**: MONSTERS at 132 px is pulled in 6 px a letter.
 
+### The lobby's notice at the top (2026-12-16, rendered in rur, played in Studio)
+
+`LobbyController/TopNotice` (`showNotice(kind, text)`; another controller's line through `LobbyController.ShowToast`). It was the last plain box
+of the first UI (an edge, one centred line), and the user sent it back: "the notifications are not in our style".
+
+- **A notice is a card like the match's announcements**: the glass `Panel` with its edge and glow in the kind's colour, the kind's rendered
+  picture on a dark tile, one word in that colour (LOCKED, FRIENDS ONLY, TIME'S UP), the line under it in white at 27. The word says
+  what happened, so the line never repeats it ("Locked: ..." went).
+- It is cut to its words' measured width (`AutomaticSize` labels, read back), never to a guess a letter.
+- Asked for again while it is up it stays and shakes its picture's head: a second press is answered, and nothing flickers.
+- `tools/uimatt/TopNotice.story.luau`, Moment `All` for every kind on one page.
+
 ### A surprise offer: the invite gift toast (2026-11-26, rendered in rur, not playtested)
 
 `InviteGiftController` (init, `Toast`) offers 5,000 Gems once a lobby visit for a friend's first join by its invite
@@ -1467,6 +1514,13 @@ flair, so they may be loud (a face of their own, ramps, glow, particles); the ch
   blackletter Legendary) when each was drawn at the caller's size (2026-12-13).
 - **A title is drawn the same everywhere, the shop's chips too** (`ShopController/Parts.TitlePair`: the title on an ink
   plate in its rarity's edge, then TITLE quiet), never its name in plain words.
+- **The hardest achievements' titles wear their medal** (`TLook.Crest`, `Medal.Crest`, before the word and counted in
+  `TitleText.Width`; `IsBare` where the medal stands beside it already), so a head tag shows what was done, and each has an
+  effect no other title has: KING OF HELL burns (`Flames`: squares born behind the letters), IMPOSSIBLE tears (`Glitch`:
+  slices thrown sideways, its two ghosts showing at rest), FLAWLESS has cut stones going round it, behind and before
+  (`Orbit`), 100% tosses chips of every rarity's colour (`Confetti`), LONE WOLF stands in snow, NOT A SCRATCH gleams twice as
+  often (`ShineEvery`). What comes out from behind the letters is drawn under them (`IsBehind`): over them, the flames
+  hid the word.
 - **A sparkle is the Gems counter's twinkle** (`UI/Twinkle`: a white cross whose arms taper at both ends and thin as
   they shorten), never a sparkle of a title's own.
 - **Nothing a title draws ends in one frame**: every particle fades in and out with no speed at either end, and stays
@@ -6736,7 +6790,12 @@ top-left one** (Daily on today's reward, SPIN on the spin button).
   on a press (`PadGlyph` scales an inner face).
 - **Selection rules**: no ScrollingFrame is a stop; a pager's pips and arrows are not stops when L2 / R2 turn it; a
   pad-only button that does nothing on a screen goes; walking onto a card picks it (`ItemCard.OnSelected`); a turned
-  carousel keeps the selection on the same button of the new page.
+  carousel keeps the selection on the same button of the new page. A panel's tab row the triggers turn is no stop
+  either (the locker's ITEMS | COLORS | ADJUST, 2026-12-16): left out of `List`, its L2 / R2 stand in the `PadSlot*`
+  frames `TabBar`'s `PadKeys` puts beside its first and last tab, and the new tab's first control takes the selection
+  only if the turn hid what it was on. **A rail of sections is picked by A, never by walking onto it**, and the
+  selection stays on the rail (the user's, 2026-12-16: walking down the locker's rail picked every section on the way
+  and threw the selection into the panel).
 - **A with a selection up never reaches ContextActionService** (the engine presses the selected button): a screen's
   own A is heard from `InputBegan`.
 - The marker retries until it can frame its target (a first card growing in is too small in its first frame).
@@ -6786,10 +6845,11 @@ does, ending on a pose that plays on. The same beats play in the SHOP theatre's 
    their own callbacks, routed by each zombie's negative body id (`show.On`); a hook with no caster (sound, shake) is
    taken near the hero (`show.Hook`) and voiced only while the world show is heard (`show.IsHeard`). The weapon is
    posed by its hold's own motion module (`Hero`'s adapters); a gliding, winged or riding class moves on the game's own
-   code (`Hero.Glide`, `Wingbeat`, `rideFx`).
+   code (`Hero.Glide`, `Wingbeat`, `rideFx`, `toadRide.Drive`: the Mandrake rides its bundle's toad).
 3. The card's live scene draws every part an effect has (above).
-4. **Stage the crowds by when each blow lands** (rules below), dropping in on the floor picture's opaque middle
-   (`show_floor.png`, opaque over its middle 40% each way).
+4. **Stage the crowds by when each blow lands** (rules below), climbing out on the floor picture's opaque middle
+   (`show_floor.png`, opaque over its middle 65% each way: under its fade a body is seen below the floor). Every `At`
+   stands inside the ellipse of 65% of the scene's `Floor.Size` round its `Middle`, with a body's reach to spare.
 5. `PROBE=1` and read every line of `out/probe.txt`, then `staging.py` on it (every card and case); `QUICK=1` and read
    contact sheets (`sheet.sh`); `smooth.py` before and after any smoothing; the theatre with
    `Assets/models/Lobby/Theatre/film.sh SCENE=`. `LIVE=1` films what the card plays. The full film only last.
@@ -7210,9 +7270,20 @@ Finish... moments), `Hud` (Achievement...). Renders and films in `Assets/ui/achi
   out over every medal earned. Chips, shake and time grow with the rarity (`Parts`' `HOLD`, `SHAKES`, `CHIPS`).
 - **Three at most, the rarest last**; the others are struck where they hang first, a tick a whole tone higher each, their
   prizes flying together. A press sends the one on the stage home as soon as its prizes have left.
+- **One that gives a title has a second strike** (2026-12-16): its name falls in plain white, its prizes leave, then the name
+  swells white and is struck into the title as it is worn (a jolt, a bar of light, chips in the title's own colours off
+  the word), at least `FORGE_WIDE` wide, the lines round it making room; NEW TITLE after it. Before, the title stood
+  small at the foot, saying the name above it a second time.
+- **The six hardest** (`AchievementsCore.IsHardest`) charge three times as long while light is pulled in from all over the
+  room and the medal goes white hot, and throw the most. In the match the notice says + TITLE.
 - **What plays it is `Play`**, hooks handed in, so the story plays the game's own beats.
 - **The match's notice** takes its turn in the missions' queue and corner, bigger, the medal breaking out of the card and
   struck in place of the stamp. On a touch screen it stands right of the thumbstick (a mission's is under the thumb).
+- **A difficulty opened is told on the same card** (`StruckCard`, which the achievement's and `DifficultyToast` are built on):
+  its skull dark under a straining padlock, knocked off and lit by the strike, "PRIZES x1.5" on the strip
+  (`Assets/ui/party/preview/difficulty_unlocked_2026-12-16.mp4`; `Hud` story, `DifficultyHard` and on). It comes after any
+  achievement of the same kill, one card and then the other (the user's): it joins the queue `QuestToast.DIFFICULTY_WAIT`
+  later, as the server judges achievements a little after the kill, and the first one stays less. A difficulty's picture and colour are `UI/DifficultyLook`'s.
 - The strike's sound is borrowed (the weekly stamp, with the rarity's reveal from Epic up); seven candidates wait for a
   listening round in `Assets/sounds/Review/Achievements/`.
 - vide: a child that depends on which thing is picked and builds reactive pieces is a `vide.switch`, never a function

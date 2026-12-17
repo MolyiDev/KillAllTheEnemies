@@ -11,6 +11,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Types = require(script.Parent.Types)
@@ -50,10 +51,8 @@ local Layout = table.freeze({
 	-- then its pieces from its top left.
 	CARD_FROM_BOTTOM = 122,
 	CARD_SIZE = Vector2.new(470, 92),
-	TAG = Vector2.new(12, -12),
-	TAG_HEIGHT = 24,
-	TAG_TEXT = 20,
-	TAG_PAD = 10,
+	-- SPECTATING, a header stamp (UI/Stamp) on the middle of the top edge, clear of the card's corner brackets.
+	TAG = Vector2.new(235, 0),
 	HEAD = Vector2.new(14, 12),
 	HEAD_SIZE = 68,
 	NAME = Vector2.new(98, 14),
@@ -67,7 +66,7 @@ local Layout = table.freeze({
 	ARROW_PICTURE = 24,
 	-- The player's own REVIVE over the card, as big as the reference's: its centre's height over the screen's bottom
 	-- (its bottom 16 px over the card's tag, clear of its brackets at a press's peak), its size, the heart and the word.
-	REVIVE_FROM_BOTTOM = 238,
+	REVIVE_FROM_BOTTOM = 241,
 	REVIVE_SIZE = Vector2.new(320, 84),
 	REVIVE_HEART = 46,
 	REVIVE_GAP = 12,
@@ -86,6 +85,10 @@ local Layout = table.freeze({
 	CHIPS = 3,
 	MARGIN = 60,
 })
+
+-- The spectate card is all but in (its CARD_IN spring 95% of the way) this long after it starts, where SPECTATING
+-- lands.
+local CARD_SETTLED = 0.3
 
 local Gesture = table.freeze({
 	-- YOU DIED: dealt TITLE_AT after going down, up from RISE px as it fades in, the skull stamped down from
@@ -125,6 +128,7 @@ local Gesture = table.freeze({
 	CARD_AT = 2.7,
 	CARD_IN = 0.4,
 	CARD_RISE = 30,
+	TAG_DELAY = CARD_SETTLED - Stamp.LANDS_AFTER,
 	ARROW_DELAY = 0.09,
 	DEAL = 0.3,
 	FROM = 0.6,
@@ -181,37 +185,6 @@ local function label(props: { [any]: any }): TextLabel
 		TextColor3 = Palette.White,
 		ZIndex = 4,
 		props,
-	})
-end
-
--- His flat tag over a card's top edge: `text` in white on `color`, sized to the words.
-local function tag(state: Types.THudState, text: string, color: Color3, scale: () -> number): Frame
-	local width = vide.source(0)
-	return create("Frame")({
-		Name = "Tag",
-		AnchorPoint = Vector2.new(0, 0.5),
-		Position = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y + Layout.TAG_HEIGHT / 2),
-		Size = function()
-			return UDim2.fromOffset(width() + 2 * Layout.TAG_PAD, Layout.TAG_HEIGHT)
-		end,
-		BackgroundColor3 = color,
-		BorderSizePixel = 0,
-		ZIndex = 6,
-		create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-		create("UIScale")({ Scale = scale }),
-		label({
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0.5, 1),
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.TAG_TEXT),
-			TextSize = Layout.TAG_TEXT,
-			ZIndex = 7,
-			Text = text,
-			-- TextBounds is in screen px, under the root's UIScale; the width is in design px.
-			vide.changed("TextBounds", function(bounds: Vector2)
-				width(math.ceil(bounds.X / math.max(vide.untrack(state.Scale), 0.01)))
-			end),
-		}),
 	})
 end
 
@@ -317,8 +290,10 @@ end
 local TITLE_LANDS = Gesture.TITLE_UP + Gesture.FLY
 local LANDING_SECONDS =
 	math.max(Gesture.RING, Gesture.FLASH, Gesture.STAMP + Gesture.PUNCH, Gesture.LINE_DELAY + Gesture.LINE_IN)
--- The spectate card's deal, from going down.
-local CARD_DEALT = Gesture.CARD_AT + 2 * Gesture.ARROW_DELAY + Gesture.DEAL
+-- The spectate card's deal, from going down: a beat past SPECTATING's ring, since a clock held exactly at its end
+-- leaves the ring a hair short of over and still drawn.
+local CARD_DEALT = Gesture.CARD_AT
+	+ math.max(2 * Gesture.ARROW_DELAY + Gesture.DEAL, Gesture.TAG_DELAY + Stamp.LANDS_AFTER + Stamp.Timing.RING + 0.1)
 
 -- Seconds since the title landed in the plate's place, -1 before, held at LANDING_SECONDS after.
 local function landedAge(since: number): number
@@ -718,8 +693,8 @@ local function spectateCard(state: Types.THudState, actions: Types.TActions): Fr
 	local rightDealt = derive(function(): number
 		return Motion.Decelerate(Progress(since(), Gesture.CARD_AT + 2 * Gesture.ARROW_DELAY, Gesture.DEAL))
 	end)
-	local headDealt = derive(function(): number
-		return Motion.Decelerate(Progress(since(), Gesture.CARD_AT + 0.12, Gesture.DEAL))
+	local tagFall, tagStruck = Stamp.FromMoment(since, function(): number?
+		return Gesture.CARD_AT + Gesture.TAG_DELAY
 	end)
 	-- How far the watched one's head and name have come in: -1 to 0 as the old one slides out, then 0 to 1 in.
 	local swap = derive(function(): number
@@ -765,7 +740,16 @@ local function spectateCard(state: Types.THudState, actions: Types.TActions): Fr
 				Position = UDim2.new(0.5, 0, 1, -Layout.CARD_FROM_BOTTOM),
 				Size = UDim2.fromOffset(size.X, size.Y),
 				ZIndex = 3,
-				tag(state, "SPECTATING", Palette.Violet, headDealt),
+				Stamp.Build({
+					IsHeader = true,
+					Accent = Palette.Violet,
+					Text = "SPECTATING",
+					Fall = tagFall,
+					Struck = tagStruck,
+					ZIndex = 7,
+				}, {
+					Position = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y),
+				}),
 				plaque(Palette.Violet, {
 					Name = "Head",
 					AnchorPoint = Vector2.new(0.5, 0.5),

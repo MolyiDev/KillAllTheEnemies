@@ -1,7 +1,8 @@
 -- The run's weapon pads (WeaponPadService, WeaponPadController; PlanMonetization.md section 6): which last-tier weapon
--- one offers a player for this run alone, for Robux, and its prompt. It only ever offers a weapon better than the one
--- the player climbs to: dearer in the lobby AND stronger as measured (POWER), never one they own. Nothing better, no
--- pad. Makes no engine object at load: tools/lune loads it bare.
+-- one offers a player for this run alone, for Robux, and its prompt. A pad's weapon comes at the top loadout level
+-- (WeaponService), and it only ever offers one better than the one the player climbs to at the level they have it:
+-- dearer in the lobby AND stronger as measured (POWER), never one they own. Nothing better, no pad. Makes no engine
+-- object at load: tools/lune loads it bare.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -26,20 +27,31 @@ WeaponPadCore.PRODUCT = EProducts.RunWeapon
 -- The rarities a pad never offers: the starter and the first step over it are no "OP!".
 local TOO_PLAIN = table.freeze({ Common = true, Uncommon = true } :: { [string]: boolean })
 
--- Each last-tier weapon's score in tools/lune/guns.luau (2026-12-15): copy them again after changing one of these guns
--- or PassivesCore.CROWD_AREA, or a pad can sell a weaker weapon as a better one. One with no score is never offered.
+-- An offer is at least this many times as strong as the player's own weapon, so nobody pays for one that feels the same.
+local BETTER = 1.05
+
+-- Each last-tier weapon's score in tools/lune/guns.luau at its first and its top loadout level (2026-12-16): copy them
+-- again after changing one of these guns or the waves' health, or a pad can sell a weaker weapon as a better one. One
+-- with no score is never offered.
 WeaponPadCore.POWER = table.freeze({
-	["Minigun"] = 4.67,
-	["Heavy Sniper"] = 5.09,
-	["Machine Gun"] = 6.15,
-	["Rocket Launcher"] = 6.38,
-	["Harpoon Gun"] = 6.87,
-	["Laser Cannon"] = 6.51,
-	["Eye Book"] = 7.14,
-	["Skull Staff"] = 7.15,
-	["Double Axe"] = 7.6,
-	["Shark Launcher"] = 8.94,
-} :: { [string]: number })
+	["Minigun"] = { First = 4.51, Top = 6.39 },
+	["Heavy Sniper"] = { First = 5.33, Top = 6.49 },
+	["Machine Gun"] = { First = 5.66, Top = 7.83 },
+	["Rocket Launcher"] = { First = 7.00, Top = 8.38 },
+	["Harpoon Gun"] = { First = 7.38, Top = 8.47 },
+	["Laser Cannon"] = { First = 7.61, Top = 10.37 },
+	["Eye Book"] = { First = 8.49, Top = 9.79 },
+	["Double Axe"] = { First = 9.41, Top = 10.93 },
+	["Skull Staff"] = { First = 9.51, Top = 11.60 },
+	["Shark Launcher"] = { First = 10.41, Top = 12.42 },
+} :: { [string]: { First: number, Top: number } })
+
+-- How strong `gun` is at loadout `level`; nil with no score.
+function WeaponPadCore.PowerOf(gun: TGun, level: number): number?
+	local power = WeaponPadCore.POWER[gun.Name]
+	if not power then return nil end
+	return power.First + (power.Top - power.First) * (level - 1) / (LoadoutCore.MAX_LEVEL - 1)
+end
 
 -- The weapons on sale, cheapest in the lobby first and the weaker first of two at one price.
 local onSale: { TGun } = {}
@@ -48,7 +60,7 @@ for _, gun in LoadoutCore.ByTier[LoadoutCore.TIERS] do
 end
 table.sort(onSale, function(a: TGun, b: TGun): boolean
 	if a.Price ~= b.Price then return a.Price < b.Price end
-	return WeaponPadCore.POWER[a.Name] < WeaponPadCore.POWER[b.Name]
+	return WeaponPadCore.POWER[a.Name].Top < WeaponPadCore.POWER[b.Name].Top
 end)
 WeaponPadCore.OnSale = table.freeze(onSale)
 
@@ -56,10 +68,12 @@ WeaponPadCore.OnSale = table.freeze(onSale)
 -- order it climbs through them: none switched off (SwitchesCore).
 function WeaponPadCore.Offers(top: TGun, owned: { [string]: number }): { TGun }
 	local offers = {}
-	local power = WeaponPadCore.POWER[top.Name]
+	-- One they climb to without owning it came off a pad.
+	local power = WeaponPadCore.PowerOf(top, LoadoutCore.LevelOf(owned, top) or LoadoutCore.MAX_LEVEL)
 	if not power then return offers end
 	for _, gun in onSale do
-		if gun == top or gun.Price < top.Price or WeaponPadCore.POWER[gun.Name] <= power then continue end
+		if gun == top or gun.Price < top.Price then continue end
+		if WeaponPadCore.POWER[gun.Name].Top < power * BETTER then continue end
 		if LoadoutCore.LevelOf(owned, gun) or not SwitchesCore.IsOn("Weapons", gun.Name) then continue end
 		table.insert(offers, gun)
 	end

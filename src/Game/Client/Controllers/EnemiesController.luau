@@ -272,6 +272,9 @@ local EnemiesController = {}
 EnemiesController.Count = 0
 -- The bosses among them, by instance id (BossController follows each). Read only.
 EnemiesController.Bosses = {} :: { [number]: TData.TEnemy }
+-- Bodies kept out of sight (Hide): true while hidden, false once shown again until its next drawing is written. On
+-- the module, not a local: its main chunk is at Luau's 200-local limit. Read only.
+EnemiesController.Hidden = {} :: { [number]: boolean }
 
 -- (instanceId, attackerCharacterId, damage, worldPosition, halfWidth?): every surviving hit, for numbers and sounds.
 -- The shared targetHits signals, so the crosshair and the damage numbers, which serve the lobby's range too, hear them.
@@ -606,15 +609,30 @@ function EnemiesController.SetWalkPace(instanceId: number, pace: number)
 	walkTrack:AdjustSpeed(speed * clipScale)
 end
 
--- Draws a body where `driver` says each frame instead of chasing its packets: given the enemy clock, it returns the
--- ground CFrame, or nil to let go (the body then glides on from there). nil takes a driver off. For a boss's runs,
--- turns and dive (BossController), which the server moves faster than its packets can show.
 -- Holds a body's idle groan while `isOn`: a scene that voices it itself (a boss's execution) would have the crowd's
 -- groan over its own quiet sounds.
 function EnemiesController.Hush(instanceId: number, isOn: boolean)
 	hushed[instanceId] = if isOn then true else nil
 end
 
+-- Keeps a body out of sight while `isHidden` (a sac until its boss's silk reaches it), its rig drawn far away and its
+-- ground CFrame kept, so GetCFrame and whatever rides it carry on. Never by its mesh's Transparency: each write
+-- rebuilds its home's cluster (the file header).
+function EnemiesController.Hide(instanceId: number, isHidden: boolean)
+	local hidden = EnemiesController.Hidden
+	if isHidden then
+		hidden[instanceId] = true
+		return
+	end
+	if not hidden[instanceId] then return end
+
+	-- false: its next drawing puts it back and clears this. A body not in the world has no drawing coming.
+	hidden[instanceId] = if EnemyWorldRef:Search(instanceId) then false else nil
+end
+
+-- Draws a body where `driver` says each frame instead of chasing its packets: given the enemy clock, it returns the
+-- ground CFrame, or nil to let go (the body then glides on from there). nil takes a driver off. For a boss's runs,
+-- turns and dive (BossController), which the server moves faster than its packets can show.
 function EnemiesController.Drive(instanceId: number, driver: ((enemyClock: number) -> CFrame?)?)
 	-- Let go, it keeps facing the way it was driven until a packet turns it: a held match (an intro) or a dive streams
 	-- none, so the yaw it has is stale or missing, and it would swing round to it.
@@ -1327,6 +1345,7 @@ local function forgetId(instanceId: number)
 	tints[instanceId] = nil
 	drivers[instanceId] = nil
 	hushed[instanceId] = nil
+	EnemiesController.Hidden[instanceId] = nil
 	legRigs[instanceId] = nil
 	EnemiesController.Bosses[instanceId] = nil
 end
@@ -2082,7 +2101,8 @@ local function update(dt: number)
 	local animatedCount = 0
 
 	-- Fade every live hit flash. Driven off the fraction LEFT, not the live value: easing from the current reading
-	-- compounds into a framerate-dependent decay.
+	-- compounds into a framerate-dependent decay. A Highlight leaves this table in the call that retires or ragdolls
+	-- its body (forgetId), so its Parent is never asked here.
 	local now = os.clock()
 	for instanceId, highlight in flashTarget do
 		local remaining = flashEndsAt[instanceId] - now
@@ -2092,7 +2112,7 @@ local function update(dt: number)
 			elseif glowing[instanceId] then BossesCore.GLOW_TRANSPARENCY
 			elseif tint then tint.Transparency
 			else 1
-		if remaining <= 0 or not highlight.Parent then
+		if remaining <= 0 then
 			highlight.FillTransparency = rest
 			flashTarget[instanceId] = nil
 			flashEndsAt[instanceId] = nil
@@ -2140,6 +2160,8 @@ local function update(dt: number)
 		end
 	end
 
+	-- Hoisted: a call into another module costs its lookup every time in a loop.
+	local ragdollStep, poseBones = Ragdoll.Step, Ragdoll.PoseBones
 	for i = #corpses, 1, -1 do
 		local corpse = corpses[i]
 		stepCorpseHighlight(corpse, dt)
@@ -2159,7 +2181,7 @@ local function update(dt: number)
 				isSwallowed, isLoose = swallows.Pull(body, mouth, gameDt, age)
 				if isLoose then corpse.swallow = nil end
 			end
-			Ragdoll.Step(body, gameDt, corpse.gravity or gravity)
+			ragdollStep(body, gameDt, corpse.gravity or gravity)
 			local center = body.center
 			local moved = center - corpse.probedAt
 			if moved.X * moved.X + moved.Z * moved.Z > Tune.FLOOR_REPROBE_DISTANCE * Tune.FLOOR_REPROBE_DISTANCE then
@@ -2167,15 +2189,7 @@ local function update(dt: number)
 				Ragdoll.SetFloor(body, probeFloor(center, body.floorY))
 			end
 
-			local torsoFrame = Ragdoll.TorsoFrame(body)
-			corpse.root.Transform = rig.rootRestInverse * torsoFrame * rig.rootRest + shiftOf(corpse.root)
-			local toTorso = torsoFrame:Inverse()
-			for limb, bone in corpse.limbs do
-				bone.Transform = rig.limbRestInverse[limb]
-					* toTorso
-					* Ragdoll.LimbFrame(body, limb)
-					* rig.limbRest[limb]
-			end
+			local torsoFrame = poseBones(rig, corpse.root, corpse.limbs, body, shiftOf(corpse.root))
 
 			if isSwallowed then
 				isGone = true
@@ -2203,6 +2217,8 @@ local function update(dt: number)
 		corpses[#corpses] = nil
 	end
 
+	local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
+	local hiddenIds = EnemiesController.Hidden
 	for entity, cf, bone, instanceId, enemyData in RiggedQuery do
 		local targetPos = positions[instanceId]
 		if not targetPos then continue end
@@ -2220,7 +2236,13 @@ local function update(dt: number)
 		-- Shown and not animated is past the clip distance (a boss or treasure body always animates); a flinch is a
 		-- move of its own, stepped every frame.
 		local isHeldStill = not driven and isShown[instanceId] and not isAnimated[instanceId]
-		if isHeldStill and (instanceId + renderFrame) % Tune.FAR_STRIDE ~= 0 and not flinchStartedAt[instanceId] then
+		local hidden = hiddenIds[instanceId]
+		if
+			isHeldStill
+			and (instanceId + renderFrame) % Tune.FAR_STRIDE ~= 0
+			and not flinchStartedAt[instanceId]
+			and hidden == nil
+		then
 			continue
 		end
 
@@ -2330,7 +2352,9 @@ local function update(dt: number)
 		-- rewrites its root.
 		local isHeldFar = not isAnimated[instanceId] and cameraDistSq > animationDistanceSq
 		local isRising = Tomb.RisingFrom[instanceId] ~= nil or Tomb.BurrowingFrom[instanceId] ~= nil
-		if isHeldFar and cf == target and not flinchStartedAt[instanceId] and not isRising then continue end
+		if isHeldFar and cf == target and not flinchStartedAt[instanceId] and not isRising and hidden == nil then
+			continue
+		end
 
 		if driven then
 			cf = driven
@@ -2348,7 +2372,7 @@ local function update(dt: number)
 		-- has the body.
 		local flinchedAt = flinchStartedAt[instanceId]
 		local drawn = if flinchedAt then flinched(instanceId, cf, now - flinchedAt) else cf
-		if enemyData.Flight then drawn = mummyMoves.Tilt(instanceId, drawn, TimeCore.GetEnemyDeltaTime(dt)) end
+		if enemyData.Flight then drawn = mummyMoves.Tilt(instanceId, drawn, enemyDt) end
 		local lift = groundLifts[rigKeyOf(enemyData, instanceId)]
 		if isRising then
 			local sink = Tomb.Sink(instanceId, enemyData, lift.Y * 2, enemyClock)
@@ -2356,6 +2380,12 @@ local function update(dt: number)
 				drawn -= Vector3.new(0, sink, 0)
 			end
 		end
+		-- Hidden: written every frame, as a playing clip writes Root's too.
+		if hidden then
+			bone.Transform = FAR_AWAY_CFRAME
+			continue
+		end
+		if hidden == false then hiddenIds[instanceId] = nil end
 		bone.Transform = drawn * lift + shiftOf(bone)
 	end
 

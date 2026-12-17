@@ -59,6 +59,8 @@ export type TSpec = {
 	IsHeader: boolean?,
 	Accent: (Color3 | () -> Color3)?,
 	IsInk: (boolean | () -> boolean)?,
+	-- False for a word holding a player's name.
+	AutoLocalize: boolean?,
 }
 
 -- Seconds from the fall's start to the landing, where the strike and its sound go.
@@ -106,6 +108,7 @@ function Stamp.Build(spec: TSpec, props: { [any]: any }?): Frame
 		Width = look.WIDTH,
 		TextSize = look.TEXT,
 		Pad = look.PAD,
+		AutoLocalize = spec.AutoLocalize,
 	}, {
 		Name = "Stamp",
 		AnchorPoint = Vector2.new(0.5, 0.5),

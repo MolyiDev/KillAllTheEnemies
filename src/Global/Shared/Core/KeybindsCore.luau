@@ -51,6 +51,7 @@ local DEFAULTS: { [number]: { [string]: TBinding } } = table.freeze({
 		[EKeybinds.GunFour] = bind(Enum.KeyCode.Four),
 		[EKeybinds.ShoulderLock] = bind(Enum.KeyCode.LeftShift),
 		[EKeybinds.SkipScene] = bind(Enum.KeyCode.Space),
+		[EKeybinds.Squad] = bind(Enum.KeyCode.Tab),
 	}),
 	-- A jumps, so the abilities take the other face buttons and the ultimate the top one; the d-pad runs the run.
 	[EKeybindsPlatform.Gamepad] = table.freeze({

@@ -501,7 +501,9 @@ end
 -- The pieces a throw sends one player: one for one thing, never more than were given.
 local function piecesFor(request: TPending): number
 	local form = AdminCore.FormOf(request.Action, request.IsTaking)
-	local things = if form.Amount and form.Amount.Caption ~= "SECONDS" then math.ceil(request.Amount) else 1
+	-- A time or a share is one thing however big.
+	local caption = if form.Amount then form.Amount.Caption else "SECONDS"
+	local things = if caption ~= "SECONDS" and caption ~= "PERCENT" then math.ceil(request.Amount) else 1
 	return math.clamp(math.min(things, Tune.PIECES_IN_ALL // #request.Targets), 1, Tune.PIECES)
 end
 
@@ -609,6 +611,7 @@ local function mountPanel()
 	GamepadController.Screen({
 		IsOpen = state.IsOpen,
 		Close = AdminController.Close,
+		Bench = { Open = AdminController.Open },
 		First = GamepadController.FirstIn("Admin", { "Everyone", "Exit" }),
 		Root = GamepadController.RootOf("Admin"),
 		Gui = "Admin",

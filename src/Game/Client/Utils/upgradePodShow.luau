@@ -19,6 +19,7 @@ local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local fallLean = require(script.Parent.fallLean)
 local meteorFx = require(script.Parent.meteorFx)
+local skyExit = require(script.Parent.skyExit)
 local upgradeCard = require(script.Parent.upgradeCard)
 local upgradeFx = require(script.Parent.upgradeFx)
 local upgradePodFx = require(script.Parent.upgradePodFx)
@@ -129,7 +130,7 @@ local Tune = table.freeze({
 	GLARE_EVERY = 2.6,
 	GLARE_SECONDS = 0.55,
 	-- Shut, it lifts off LIFT_DELAY after its doors start to close, climbing at LIFT_ACCEL studs a second a second,
-	-- gone after LIFT_SECONDS.
+	-- and leaves after LIFT_SECONDS (skyExit: gone if out of sight, else shrunk into the sky).
 	LIFT_DELAY = 0.45,
 	LIFT_ACCEL = 60,
 	LIFT_SECONDS = 2.4,
@@ -277,9 +278,12 @@ type TShown = {
 	HotTick: number,
 	-- Its runner's frame once down: at its foot, square to its faces (so its roof vents stand over its hoods).
 	FootFrame: CFrame,
-	-- podClock it was told to go, and whether its lift-off has begun.
+	-- podClock it was told to go, whether its lift-off has begun, its leaving once its climb is over and whether that
+	-- is done.
 	GoneAt: number?,
 	IsLifting: boolean,
+	Exit: skyExit.TExit?,
+	IsAway: boolean,
 }
 
 local pod: upgradePodPieces.TPod? = nil
@@ -667,6 +671,8 @@ function upgradePodShow.Call(at: Vector3, yaw: number, seconds: number, hotSecon
 		FootFrame = CFrame.lookAt(at + UP * 0.6, at + UP * 0.6 + Vector3.new(math.cos(yaw), 0, math.sin(yaw))),
 		GoneAt = nil,
 		IsLifting = false,
+		Exit = nil,
+		IsAway = false,
 	}
 	shown = current
 	if current.IsPowered then
@@ -772,6 +778,24 @@ local function cool(current: TShown, madeRunner: upgradePodFx.TRunner)
 	writePrompts()
 end
 
+-- Its climb is over and it would stand at `frame`: where it stands as it leaves (skyExit), its fire out (what it shed
+-- stays behind it); away once it is out of sight.
+local function leave(current: TShown, made: upgradePodPieces.TPod, frame: CFrame): CFrame
+	local exit = current.Exit
+	if not exit then
+		exit = skyExit.New(made.Model, podClock)
+		current.Exit = exit
+		local fire = current.Carrier
+		if fire then meteorFx.Light(fire, false, fire.Part.Position) end
+	end
+	local placed = skyExit.Step(exit, frame, podClock)
+	if not placed then
+		current.IsAway = true
+		return frame
+	end
+	return placed
+end
+
 -- Down: settling, cooling, powering on.
 local function stepDown(current: TShown, made: upgradePodPieces.TPod, madeRunner: upgradePodFx.TRunner, age: number)
 	local warning = current.Warning
@@ -808,9 +832,14 @@ local function stepDown(current: TShown, made: upgradePodPieces.TPod, madeRunner
 		lift = 0.5 * Tune.LIFT_ACCEL * t * t + 2 * t
 		rock = 0.03 * math.sin(t * 23)
 		upgradePodPieces.NozzleHeat(made, 1)
-		if current.Carrier then current.Carrier.Part.CFrame = CFrame.new(current.At + UP * (lift - 1)) end
+		if current.Carrier and not current.Exit then
+			current.Carrier.Part.CFrame = CFrame.new(current.At + UP * (lift - 1))
+		end
 	end
-	upgradePodPieces.Place(made, current.At + UP * (sink + lift), current.Yaw, CFrame.Angles(rock, 0, rock * 0.5))
+	local frame =
+		upgradePodPieces.FrameOf(current.At + UP * (sink + lift), current.Yaw, CFrame.Angles(rock, 0, rock * 0.5))
+	if gone and podClock - gone >= Tune.LIFT_DELAY + Tune.LIFT_SECONDS then frame = leave(current, made, frame) end
+	upgradePodPieces.PlaceFrame(made, frame)
 
 	-- Heat: white-hot down to cooled over its hot seconds, a tick and a flare on each of its last, a hiss as it goes and
 	-- each card doused in turn.
@@ -1191,8 +1220,7 @@ function upgradePodShow.Step(realDt: number)
 	if marker.Punch() ~= punch then marker.Punch(punch) end
 	if not current.GoneAt and hand == nil and #flights == 0 then marker.Owed(0) end
 
-	local gone = current.GoneAt
-	if gone and podClock - gone >= Tune.LIFT_DELAY + Tune.LIFT_SECONDS then upgradePodShow.Drop() end
+	if current.IsAway then upgradePodShow.Drop() end
 end
 
 -- Told to go: its cards sink, its doors shut and it lifts off (still in the sky, it burns up where it is).

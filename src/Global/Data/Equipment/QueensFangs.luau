@@ -6,7 +6,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 -- The Brood set (EquipmentCore.SETS): the Spider Queen's jawbone under the wearer's mouth, hinged on the sides of the
 -- head, her chelicerae and steel fangs under it. Every hit of every weapon poisons (TricksCore.TRICKS.Bite.POISON).
-local POISON: TData.TDebuffMark = { Debuff = "Poison", Strength = 0.001 }
+local POISON: TData.TDebuffMark = { Debuff = "Poison", Strength = 0.002 }
 local KINDS: { TData.TDamageKind } =
 	{ "Bullet", "Blast", "Fire", "Poison", "Lightning", "Sound", "Melee", "Beam", "Arcane", "Ice" }
 local marks: { TData.TEquipmentMark } = {}

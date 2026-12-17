@@ -21,7 +21,7 @@ export type TMap = {
 	-- LIST fell (TProfile.BossKills). 0 and 0 is always open.
 	UnlockLevel: number,
 	UnlockBossKills: number,
-	-- Its bosses (enemy data ids), taking turns every RoundCore.BOSS_EVERY waves: the principal first, then the filler.
+	-- Its bosses (enemy data ids), taking turns as a run's bosses come: the principal first, then the filler.
 	Bosses: { number },
 }
 
@@ -30,8 +30,14 @@ local MapsCore = {}
 -- The difficulties a host can pick for a party, in the order the lobby offers them. The index is the difficulty's
 -- number on the network (append, never reorder); the name is what travels to the match and is saved.
 MapsCore.DIFFICULTIES = table.freeze({ "Normal", "Hard", "Nightmare", "Hell" })
--- Each difficulty after the first opens on a map once the player has cleared this wave there on the one before it.
-MapsCore.DIFFICULTY_UNLOCK_WAVE = 50
+-- A boss comes once the bodies of this many waves since the last one are killed, sooner with time
+-- (RoundCore.GetWayShare).
+MapsCore.BOSS_EVERY = 20
+-- Which boss of a run opens each difficulty on a map, killed there on the one before it (0 is open from the start).
+-- Said as a boss everywhere, never as its wave: reaching wave 20 is not killing what comes in it.
+MapsCore.UNLOCK_BOSSES = table.freeze({ 0, 1, 2, 2 })
+local BOSS_WORDS = table.freeze({ "first", "second" })
+local BOSS_MARKS = table.freeze({ "1ST", "2ND" })
 MapsCore.LIST = table.freeze({
 	table.freeze({
 		Name = "Baseplate",
@@ -81,17 +87,6 @@ end
 -- "Solo" for one, "Squad" for more: records are compared within a category, never across.
 function MapsCore.RecordKey(mapName: string, playerCount: number): string
 	return `{mapName}:{if playerCount <= 1 then "Solo" else "Squad"}`
-end
-
--- The best completed round on `mapName` in either category.
-function MapsCore.BestCompleted(profile: TProfile.TProfile, mapName: string): number
-	local best = 0
-	for _, category in { "Solo", "Squad" } do
-		local record = profile.Records[`{mapName}:{category}`]
-		if record then best = math.max(best, record.HighestCompleted) end
-	end
-
-	return best
 end
 
 -- The map played before `map`, whose boss opens it; nil for the first.
@@ -150,7 +145,7 @@ function MapsCore.DifficultyKey(mapName: string, difficulty: string): string
 	return `{mapName}:{difficulty}`
 end
 
--- The difficulty whose waves open number `difficultyIndex` as things stand: the nearest easier one left on, nil with
+-- The difficulty whose boss opens number `difficultyIndex` as things stand: the nearest easier one left on, nil with
 -- none (it is open).
 local function easierOn(difficultyIndex: number): number?
 	for index = difficultyIndex - 1, 1, -1 do
@@ -159,16 +154,29 @@ local function easierOn(difficultyIndex: number): number?
 	return nil
 end
 
--- From the map's best wave at each difficulty, in DIFFICULTIES order (Lobby.MapRecords; nil before they came): the
--- client has these, not the profile.
+-- The name of the one whose boss opens it, for the words.
+local function gateNameOf(difficultyIndex: number): string
+	return MapsCore.DIFFICULTIES[easierOn(difficultyIndex) or 1]
+end
+
+-- What a kill of boss `bossNumber` of a run writes as its difficulty's best (TProfile.DifficultyBest): the wave a squad
+-- killing fast meets it on, so the bests saved while a boss came every BOSS_EVERY waves (the farthest wave cleared)
+-- read the same.
+function MapsCore.BossBest(bossNumber: number): number
+	return bossNumber * MapsCore.BOSS_EVERY
+end
+
+-- From the map's best at each difficulty (TProfile.DifficultyBest, BossBest), in DIFFICULTIES order (Lobby.MapRecords;
+-- nil before they came): the client has these, not the profile.
 function MapsCore.IsDifficultyOpenBy(difficultyIndex: number, bests: { number }?): boolean
 	local difficulty = MapsCore.DIFFICULTIES[difficultyIndex]
 	if difficulty and not SwitchesCore.IsOn("Difficulties", difficulty) then return false end
 	local easier = easierOn(difficultyIndex)
 	if not easier then return true end
 	if not bests then return false end
-	-- What was cleared on the one right before it counts whatever its switch says.
-	return math.max(bests[difficultyIndex - 1] or 0, bests[easier] or 0) >= MapsCore.DIFFICULTY_UNLOCK_WAVE
+	-- What was beaten on the one right before it counts whatever its switch says.
+	local wave = MapsCore.UNLOCK_BOSSES[difficultyIndex] * MapsCore.BOSS_EVERY
+	return math.max(bests[difficultyIndex - 1] or 0, bests[easier] or 0) >= wave
 end
 
 function MapsCore.IsDifficultyOpen(profile: TProfile.TProfile, mapName: string, difficulty: string): boolean
@@ -182,12 +190,27 @@ function MapsCore.IsDifficultyOpen(profile: TProfile.TProfile, mapName: string, 
 	return MapsCore.IsDifficultyOpenBy(index, bests)
 end
 
+-- The hardest one open on the map (its place in DIFFICULTIES).
+function MapsCore.HardestOpen(profile: TProfile.TProfile, mapName: string): number
+	for index = #MapsCore.DIFFICULTIES, 2, -1 do
+		if MapsCore.IsDifficultyOpen(profile, mapName, MapsCore.DIFFICULTIES[index]) then return index end
+	end
+	return 1
+end
+
 -- What a locked difficulty asks for.
 function MapsCore.DifficultyRequirementText(difficultyIndex: number): string
 	local difficulty = MapsCore.DIFFICULTIES[difficultyIndex] or MapsCore.DIFFICULTIES[1]
 	if not SwitchesCore.IsOn("Difficulties", difficulty) then return `{difficulty} is closed for now` end
-	local previous = MapsCore.DIFFICULTIES[easierOn(difficultyIndex) or 1]
-	return `Clear wave {MapsCore.DIFFICULTY_UNLOCK_WAVE} on {previous} to play {difficulty}`
+	local boss = BOSS_WORDS[MapsCore.UNLOCK_BOSSES[difficultyIndex]]
+	return `Kill the {boss} boss on {gateNameOf(difficultyIndex)} to play {difficulty}`
+end
+
+-- The same for its card, in two lines: the boss, and where.
+function MapsCore.DifficultyCardText(difficultyIndex: number): (string, string)
+	if not SwitchesCore.IsOn("Difficulties", MapsCore.DIFFICULTIES[difficultyIndex]) then return "CLOSED", "FOR NOW" end
+	local boss = BOSS_MARKS[MapsCore.UNLOCK_BOSSES[difficultyIndex]]
+	return `KILL {boss} BOSS`, `ON {string.upper(gateNameOf(difficultyIndex))}`
 end
 
 -- What a refusal to join a locked map's party says (GDD 8: show the exact requirement).

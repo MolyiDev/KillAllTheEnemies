@@ -11,13 +11,14 @@ local Types = require(script.Parent.Types)
 local Beat = Parts.Beat
 local LIST = AchievementsCore.LIST
 
--- The ticks under a medal filling on the stage, and under the wall's as they fill.
+-- The ticks under a medal filling on the stage (one of the hardest's), and under the wall's as they fill.
 local CHARGE_TICKS = 6
+local HARDEST_TICKS = 14
 local FILL_TICKS = 5
 -- Sent home this soon after its last prize has left, at the soonest.
 local SKIP_AFTER = 0.12
 
-export type TCue = "Fill" | "Quick" | "Leave" | "Charge" | "Strike" | "Land"
+export type TCue = "Fill" | "Quick" | "Leave" | "Charge" | "Strike" | "Forge" | "Land"
 export type THooks = {
 	-- `step` counts the ticks of a run, 0 the first; `index` is the achievement it is about.
 	Sound: (cue: TCue, index: number, step: number) -> (),
@@ -75,10 +76,11 @@ function Play.New(state: Types.TAchievementsState, hooks: THooks): TPlay
 			hooks.Sound("Leave", index, 0)
 		end
 		local chargeAt = finish.StartAt + Beat.FLY
-		for tick = 1, CHARGE_TICKS do
+		local ticks = if LIST[index].IsHardest then HARDEST_TICKS else CHARGE_TICKS
+		for tick = 1, ticks do
 			-- Closer together as it fills.
-			local share = 1 - (1 - (tick - 1) / CHARGE_TICKS) ^ 1.6
-			if reached(now, chargeAt + Beat.CHARGE * share, `{order}Charge{tick}`) then
+			local share = 1 - (1 - (tick - 1) / ticks) ^ 1.6
+			if reached(now, chargeAt + Parts.ChargeOf(index) * share, `{order}Charge{tick}`) then
 				hooks.Sound("Charge", index, tick - 1)
 			end
 		end
@@ -86,6 +88,8 @@ function Play.New(state: Types.TAchievementsState, hooks: THooks): TPlay
 		for prize in LIST[index].Prizes do
 			if reached(now, Parts.PrizeAt(finish, prize), `{order}Prize{prize}`) then hooks.Pay(index, prize) end
 		end
+		local forgeAt = Parts.ForgeAt(finish)
+		if forgeAt and reached(now, forgeAt, `{order}Forge`) then hooks.Sound("Forge", index, 0) end
 		if reached(now, finish.LeaveAt, `{order}Home`) then
 			locate(index)
 			hooks.Sound("Leave", index, 1)

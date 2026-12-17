@@ -301,6 +301,8 @@ local function tabRow(state: Types.TEquipmentState, actions: Types.TEquipmentAct
 			Width = Layout.PANEL_SIZE.X,
 			Fill = true,
 			HasRule = true,
+			-- L2 / R2 turn them (LobbyController's Classes screen): the pad never walks onto them.
+			PadKeys = "LockerTab",
 		}),
 	})
 end

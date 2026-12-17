@@ -1216,11 +1216,14 @@ export type TUpgrade = {
 	Enabled: boolean,
 	-- Its picture: an EIcons name.
 	Icon: string,
-	-- What one Common pick adds to the stat; a rarer card adds UpgradesCore.MULTIPLIERS times it.
+	-- The stat's step: a Common card adds UpgradesCore.PICK_SCALE (2.5) times it, a rarer one UpgradesCore.MULTIPLIERS
+	-- times that (UpgradesCore.Amount); a Common potion adds it as it is.
 	Value: number,
+	-- What a Common potion adds instead, where it differs from Value (PotionsCore.Value).
+	PotionValue: number?,
 	-- How many times it can be picked in a run.
 	MaxLevel: number,
-	-- The card's line, with %d where the card's own amount goes (Value times its rarity, times PercentScale).
+	-- The card's line, with %d where the card's own amount goes (UpgradesCore.Amount, times PercentScale).
 	Description: string,
 	-- 100 where the stat is a share shown as a percentage, 1 where it is shown as it is.
 	PercentScale: number,
@@ -1347,6 +1350,41 @@ export type TEvent = {
 	Sounds: { Group: string, Poke: string, Reveal: string },
 }
 
+-- ============================== Missions ==============================
+
+-- What a run can be for (PlanMissions.md): a goal done in stages on later waves, and the pods home only once it is done.
+export type TMission = {
+	Id: number,
+	-- Also its word in the pad's token (TJoinData) and the console: never renamed.
+	Name: string,
+	-- false keeps it from players: it stands on the planet locked, coming soon. The console still starts it.
+	Enabled: boolean,
+	-- What the player reads: its name in two lines and in one short word (its pin's), its goal in one line, and what
+	-- its count counts. The map it is played on is named from MapName, never written here.
+	Title: { string },
+	Short: string,
+	Goal: string,
+	CountLabel: string,
+	-- Its picture on the mission map (512 px, clear round it), and where its middle stands off the panel's top right
+	-- and how big (px at 1080).
+	Picture: string,
+	Hero: { X: number, Y: number, Size: number },
+	Accent: Color3,
+	-- The map it is played on (MapsCore.MAPS), and its place on the planet: the turn (degrees) that brings it to face
+	-- the lens (MissionMapController/Turn). Two places stand 25 degrees or more apart, and none past 60 of yaw: the
+	-- planet's picture pinches at its poles.
+	MapName: string,
+	At: { Yaw: number, Pitch: number },
+	-- What it pays each player taken home with it done, on Normal (MissionsCore.PrizeOf): Gems, and percents of a level.
+	Gems: number,
+	Xp: number,
+	-- How many of them in all, and the wave each stage comes on at the earliest.
+	Count: number,
+	StageRounds: { number },
+	-- The player level its host needs. Whoever they invite comes along.
+	Level: number,
+}
+
 -- ============================== Equipment ==============================
 
 -- Where a piece of equipment is worn: one of each at a time (EquipmentCore.SLOTS). The Accessory is worn on the neck,
@@ -1359,8 +1397,8 @@ export type TEquipmentSlot = "Head" | "Torso" | "Legs" | "Accessory"
 export type TLookPlace = "Head" | "Torso" | "Legs" | "Extra" | "Aura" | "Movement"
 
 -- How a body moves, a Movement cosmetic's (TCosmetic.Movement): the Lich's glide, the Gargoyle's flight on its wings,
--- the Witch's broom, the Minotaur's bull run (BodyPoseController, rideFx). Any class moves any way it owns.
-export type TMovement = "Glide" | "WingFlight" | "BroomRide" | "Stampede"
+-- the Witch's broom, the Minotaur's bull run, the Mandrake's toad (BodyPoseController, rideFx, toadRide). Any class moves any way it owns.
+export type TMovement = "Glide" | "WingFlight" | "BroomRide" | "Stampede" | "ToadRide"
 
 -- The aura an aura cosmetic (TCosmetic.Aura) draws on its wearer: the Lich's soul fire (doomFx) or a champion's, by its
 -- board (championAura).

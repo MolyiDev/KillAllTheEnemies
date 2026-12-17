@@ -31,7 +31,7 @@
             }
         },
         // The old Lobby place's lighting, which this map was built under: a sun straight overhead over a deep-space
-        // sky (its one Sky, DeepSpace, is in the place, not here), full ambient indoors, a strong bloom on the neon.
+        // sky, full ambient indoors, a strong bloom on the neon.
         "Lighting": {
             "$className": "Lighting",
             "$ignoreUnknownInstances": true,
@@ -71,7 +71,8 @@
                 "$className": "Atmosphere",
                 "$ignoreUnknownInstances": true,
                 "$properties": {
-                    "Density": 0.3,
+                    // None: there is no air out here, and it washed the sky and the planet grey.
+                    "Density": 0,
                     "Offset": 0.25,
                     "Color": [
                         0.780392,
@@ -85,6 +86,20 @@
                     ],
                     "Glare": 0,
                     "Haze": 0
+                }
+            },
+            // The far sky (Assets/models/Lobby/Sky, whose upload.py writes the six ids here); SkyController turns it and hangs the rest.
+            "DeepSpace": {
+                "$className": "Sky",
+                "$properties": {
+                    "SkyboxBk": "rbxassetid://95907513001403",
+                    "SkyboxDn": "rbxassetid://126248690405138",
+                    "SkyboxFt": "rbxassetid://105367321398100",
+                    "SkyboxLf": "rbxassetid://89037752926628",
+                    "SkyboxRt": "rbxassetid://92480219852266",
+                    "SkyboxUp": "rbxassetid://91828237360269",
+                    "CelestialBodiesShown": false,
+                    "StarCount": 0
                 }
             },
             "Bloom": {
@@ -133,11 +148,12 @@
                 "$className": "DepthOfFieldEffect",
                 "$ignoreUnknownInstances": true
             },
+            // Off (the user's, 2026-12-16: "too much rays from the top"); the sun's own light on the map is Brightness.
             "SunRays": {
                 "$className": "SunRaysEffect",
                 "$ignoreUnknownInstances": true,
                 "$properties": {
-                    "Enabled": true,
+                    "Enabled": false,
                     "Intensity": 0.25,
                     "Spread": 1
                 }

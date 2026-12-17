@@ -84,6 +84,7 @@ local KEYBIND_ROWS = table.freeze({
 	{ Action = EKeybinds.UpgradeHealth, Label = "UPGRADE HEALTH", Description = "Buy more max health" },
 	{ Action = EKeybinds.SkipWave, Label = "SKIP WAVE", Description = "Vote to start the next wave" },
 	{ Action = EKeybinds.AutoSkip, Label = "AUTO-SKIP", Description = "Turn auto-skip on or off" },
+	{ Action = EKeybinds.Squad, Label = "SQUAD", Description = "Open or close the squad screen" },
 	{ Action = EKeybinds.ShoulderLock, Label = "SHOULDER LOCK", Description = "Lock the camera over your shoulder" },
 	{ Action = EKeybinds.Zoom, Label = "ZOOM", Description = "Step the camera in and out" },
 	{ Action = EKeybinds.SkipScene, Label = "SKIP SCENE", Description = "Hold to skip a scene" },
@@ -659,6 +660,7 @@ SettingsController.OnStart = function()
 		Close = function()
 			if not isTakingKey() then SettingsController.Close() end
 		end,
+		Bench = { Open = SettingsController.Open },
 		First = GamepadController.FirstIn("Settings", { "Row", "Exit" }),
 		Root = GamepadController.RootOf("Settings"),
 		Gui = "Settings",

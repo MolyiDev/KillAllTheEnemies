@@ -261,6 +261,7 @@ function Crusher.Start(complete: (player: Player) -> ()): boolean
 		SentCount = -1,
 		CountAccumulator = 0,
 	}
+	mapRoom.Hold(Crusher.Name, at, Size.PLATE_HALF * math.sqrt(2))
 	ServerNetworkEvents.CrusherFalling.FireAll(at :: any, Timing.FALL)
 	return true
 end
@@ -326,6 +327,7 @@ end
 -- Ends it now, as `outcome` says, telling each player what it paid them: its button taken away.
 local function finish(crusher: TCrusher, outcome: number)
 	active = nil
+	mapRoom.Free(Crusher.Name)
 	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[outcome] or 0)
 	local button = crusher.Button
 	crusher.Button = nil

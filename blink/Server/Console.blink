@@ -6,3 +6,16 @@ event AccessGranted {
 	call: SingleAsync,
 	data: boolean
 }
+
+-- The benchmark (BenchService): run the cases whose names hold `Filter` (empty: every one this place has), or stop.
+struct BenchOrder {
+	IsOn: boolean,
+	Filter: string(0..200),
+}
+
+event Bench {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: BenchOrder
+}

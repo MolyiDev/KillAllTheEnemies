@@ -72,8 +72,10 @@ return {
 	-- The class's body is 1.12 an avatar's (TClass.BodySize).
 	Hero = { At = RUSH_FROM, Way = RUSH_TO - RUSH_FROM, Scale = 1.12 },
 	Floor = {
+		-- Every body climbs out on the opaque middle of the floor's picture (its middle 65% each way): under its fade
+		-- they are seen below the floor.
 		Middle = V(-4, 0, -4),
-		Size = Vector2.new(96, 72),
+		Size = Vector2.new(170, 150),
 		Color = Color3.fromRGB(70, 46, 74),
 		Tint = Color3.fromRGB(86, 58, 92),
 	},

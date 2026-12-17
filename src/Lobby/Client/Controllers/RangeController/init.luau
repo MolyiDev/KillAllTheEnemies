@@ -5,10 +5,10 @@
 --     clips over the place's dummy, which is hidden), some swaying side to side, its biters striking at whoever comes
 --     up to them (Biters), each an EnemyWorld row the guns aim at, answering every blow (RangeService's Range.Hit) as
 --     an enemy does: the white flash, the jolt away from the shooter, the stand-in monster's bursts and sounds, and a
---     killed one ragdolled as a match's corpse (thrown on the Spatula's flight, launches), the dummy dropping back onto
---     its stand as a match's zombie arrives once it is up again; a trick's shove knocks it flat and back up whole; the
---     debuffs on it (Range.Debuffed) tint its Flash as DebuffsController tints a match's body, a burning one carrying
---     flareFx's flames, and a shock's strike and a fire caught or passed on are drawn as the match draws them;
+--     killed one ragdolled as a match's corpse (thrown on the Spatula's flight, launches), the dummy rising back up
+--     through its stand once it is up again; a trick's shove knocks it flat and back up whole; the debuffs on it
+--     (Range.Debuffed) tint its Flash as DebuffsController tints a match's body, a burning one carrying flareFx's
+--     flames, and a shock's strike and a fire caught or passed on are drawn as the match draws them;
 --   - the strip of the guns the range offers across the bottom while the player stands in it and no lobby screen is up
 --     (Strip): their loadout, or only the gun TRY brought;
 --   - the weapons screen's TRY: the screen covers over, the player is stood in a booth facing the targets with that gun.
@@ -92,10 +92,10 @@ local Tune = table.freeze({
 	-- A corpse whose torso is this near a body's feet (across the floor and up or down) is the one whose head is taken to
 	-- be eaten (takeHead; EnemiesController's CORPSE_TAKE_REACH).
 	TAKE_REACH = 4.5,
-	-- A killed dummy is back up as a match's zombie arrives (EnemiesController's): dropping onto its stand from this
-	-- high and fading in over the last this long of its time down.
-	ARRIVAL_HEIGHT = 6,
+	-- A killed dummy comes back up through its stand over the last this long of its time down, from its whole height and
+	-- this much more under it. Never a fade: a skinned body's Transparency rebuilds every rig near it (performance/17).
 	ARRIVAL_TIME = 0.5,
+	ARRIVAL_MARGIN = 0.3,
 	-- A frame longer than this steps the corpses this far only.
 	LONGEST_FRAME = 0.1,
 	-- Seconds between two looks for debuffs run out (DebuffsController's): a tint a tenth of a second late is not seen.
@@ -399,7 +399,7 @@ local function gather()
 
 	for index, dummy in dummies do
 		local made = picked[index]
-		local rig = Rigs.New(made)
+		local rig = Rigs.Take(made)
 		Rigs.Place(made, rig, dummy.Home)
 		Rigs.Show(made, rig, isDrawingBodies)
 
@@ -502,8 +502,8 @@ local function setAiming(body: TBody, isAiming: boolean)
 	end
 end
 
--- A killed dummy's way back: (whether its rig is drawn, how far it still has to drop onto its stand as a share of the
--- arrival, 0 once it is up).
+-- A killed dummy's way back: (whether its rig is drawn, how far it still has to rise through its stand as a share of
+-- the arrival, 0 once it is up).
 local function arrivalOf(body: TBody, now: number): (boolean, number)
 	if not body.IsKilled then return true, 0 end
 	local left = (body.DownAt + RangeCore.DOWN_SECONDS - now) / Tune.ARRIVAL_TIME
@@ -562,10 +562,10 @@ local function drawBodies(now: number)
 		if not isDrawn then continue end
 		local made = body.Kit
 		if not rig.IsShown then Rigs.Show(made, rig, isDrawingBodies) end
-		Rigs.Fade(rig, left)
 		local frame = if over then upright * CFrame.Angles(over * Tune.FLAT, 0, 0) else upright
+		-- Fast out from under the stand, slowing as its feet come up onto it.
 		if left > 0 then
-			frame += V3_YAXIS * (Tune.ARRIVAL_HEIGHT * left * left)
+			frame -= V3_YAXIS * ((made.Height + Tune.ARRIVAL_MARGIN) * left * left)
 		end
 		Rigs.Place(made, rig, frame)
 	end
@@ -815,11 +815,11 @@ ServerNetworkRange.Hit.On(function(index: number, attackerId: number, damage: nu
 	bodyDown(index, body, feet.Position)
 	if rig.IsShown then
 		if isOverkill then
-			Rigs.Destroy(rig)
+			Rigs.Park(made, rig)
 		else
 			table.insert(corpses, Rigs.Fall(made, rig, from, feet, launch))
 		end
-		body.Rig = Rigs.New(made)
+		body.Rig = Rigs.Take(made)
 		body.IsFlashing = false
 	end
 	if isShattered then freezeFx.Shatter(index) end
@@ -963,6 +963,10 @@ RangeController.OnStart = function()
 		local isDrawn = vide.derive(function(): boolean
 			return state.IsUp() or state.Now() - state.UpAt() < Strip.SETTLED
 		end)
+		-- The cover's ScreenGui is on from TRY's press until the cover has lifted, and off with nothing in it.
+		local isCoverDrawn = vide.derive(function(): boolean
+			return state.CoverAt() > state.UncoverAt() or state.Now() - state.UncoverAt() < Strip.SETTLED
+		end)
 
 		return {
 			vide.create("ScreenGui")({
@@ -997,6 +1001,7 @@ RangeController.OnStart = function()
 				ResetOnSpawn = false,
 				IgnoreGuiInset = true,
 				DisplayOrder = Tune.COVER_DISPLAY_ORDER,
+				Enabled = isCoverDrawn,
 				Strip.Cover(state),
 			}),
 		}

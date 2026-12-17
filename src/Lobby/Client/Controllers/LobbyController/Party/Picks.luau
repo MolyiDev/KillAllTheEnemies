@@ -1,8 +1,9 @@
 --!nonstrict
--- The party screen's choices, its right column: the difficulties as four cards (each its picture, name and best wave
--- on the picked map, or its padlock and how far the player is toward opening it), then party size and access side by
--- side. Each row is his dark plaques with one glossy slab gliding under the picked one; the picked face punches as the
--- slab arrives. A difficulty picked throws one ring off its card and heats the screen (Parts.Heat).
+-- The party's choices on the map's panel: the difficulties as four cards (each its picture, name and how much of a
+-- mission's prizes it pays, or its padlock and the boss that opens it), then party size and access side by side. Each
+-- row is his dark plaques with one glossy slab gliding under the picked one; the picked face punches as the slab
+-- arrives. A difficulty picked throws one ring off its card and heats the screen (Parts.Heat). A friend choosing
+-- with the host sees the host's picks here and presses none of them.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -13,6 +14,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
@@ -25,46 +27,44 @@ local spring = vide.spring
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Label = Parts.Label
-local Columns = Parts.Columns
 
 -- Px at 1080 from the panel's top left.
 local Layout = table.freeze({
-	DIFFICULTY_TILES = Columns.HEADER_Y + Columns.UNDER_HEADER,
-	CARD_HEIGHT = 212,
-	-- 25 between two cards: a card's brackets reach 17 px out under a press.
-	CARD_GAP = 25,
-	EMBLEM = 104,
-	EMBLEM_Y = 66,
-	CARD_NAME_Y = 132,
-	CARD_NAME_TEXT = 28,
-	STATUS_Y = 168,
+	LEFT = 30,
+	WIDTH = 728,
+	CARD_Y = 318,
+	CARD_HEIGHT = 144,
+	CARD_GAP = 22,
+	EMBLEM = 84,
+	EMBLEM_Y = 45,
+	CARD_NAME_Y = 99,
+	CARD_NAME_TEXT = 26,
+	STATUS_Y = 125,
 	STATUS_TEXT = 20,
-	STATUS_STAR = 22,
-	METER = Vector2.new(140, 10),
-	METER_Y = 194,
-	PADLOCK = 60,
+	PADLOCK = 52,
+	-- A locked card makes room for a second line: a smaller emblem, and everything up.
+	LOCKED_EMBLEM = 66,
+	LOCKED_EMBLEM_Y = 36,
+	LOCKED_NAME_Y = 82,
+	LOCKED_STATUS_Y = 106,
+	LOCKED_WHERE_Y = 127,
 	-- A word keeps this far off its face's edge, shrinking to fit.
-	WORD_PAD = 10,
+	WORD_PAD = 8,
 	-- The second row: party size on the left, access on the right, ROW_GAP between them.
-	ROW_HEADER = 414,
-	ROW_TILES = 414 + Columns.UNDER_HEADER,
-	ROW_TILE_HEIGHT = 106,
+	ROW_Y = 484,
+	ROW_HEIGHT = 108,
 	SIZE_WIDTH = 440,
-	SIZE_GAP = 21,
+	SIZE_GAP = 18,
 	SIZE_TEXT = 52,
 	SIZE_TEXT_Y = 42,
-	SIZE_NAME_Y = 84,
+	SIZE_NAME_Y = 87,
 	SIZE_NAME_TEXT = 20,
-	-- The heads after PARTY SIZE's word, lit for every player the party holds.
-	HEADS_X = 214,
-	HEAD_STEP = 32,
-	HEAD_GLYPH = 26,
-	ROW_GAP = 32,
-	ACCESS_GAP = 24,
-	ACCESS_GLYPH = 46,
+	ROW_GAP = 28,
+	ACCESS_GAP = 18,
+	ACCESS_GLYPH = 54,
 	ACCESS_GLYPH_Y = 40,
-	ACCESS_TEXT = 22,
-	ACCESS_TEXT_Y = 84,
+	ACCESS_TEXT = 20,
+	ACCESS_TEXT_Y = 87,
 })
 
 local Gesture = table.freeze({
@@ -72,8 +72,8 @@ local Gesture = table.freeze({
 	GLIDE_PERIOD = 0.28,
 	GLIDE_DAMPING = 0.85,
 	-- The tiles are dealt as one wave from the column's top left (ScreenMotion.Deal): each choice is a row of it.
-	DIFFICULTY_ROW = 1,
-	SIZE_ROW = 2,
+	DIFFICULTY_ROW = 3,
+	SIZE_ROW = 4,
 	PUNCH_PERIOD = 0.3,
 	PUNCH_DAMPING = 0.5,
 	PUNCH = 0.16,
@@ -86,10 +86,6 @@ local Gesture = table.freeze({
 	REFUSED = 0.4,
 	REFUSED_SHAKE = 7,
 	STRAIN_DEGREES = 12,
-	-- The heads light one after another, outward from the last one already lit, and go out the other way.
-	HEAD = 0.22,
-	HEAD_STAGGER = 0.05,
-	HEAD_DIM = 0.6,
 })
 
 local Picks = {}
@@ -218,12 +214,14 @@ local function rowX(left: number, width: number, index: number, count: number, g
 	return left + (each + gap) * (index - 1) + each / 2
 end
 
--- A word centred across its face at `y`, shrinking to fit WORD_PAD off its edges.
+-- A word centred across its face at `Y` (a number, or a source of one), shrinking to fit WORD_PAD off its edges.
 local function faceWord(props: { [any]: any }): TextLabel
 	return Label({
 		Name = props.Name,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.new(0.5, 0, 0, props.Y),
+		Position = function()
+			return UDim2.new(0.5, 0, 0, if type(props.Y) == "function" then props.Y() else props.Y)
+		end,
 		Size = UDim2.new(1, -2 * Layout.WORD_PAD, 0, props.TextSize),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextYAlignment = Enum.TextYAlignment.Center,
@@ -237,101 +235,47 @@ local function faceWord(props: { [any]: any }): TextLabel
 	})
 end
 
--- What a difficulty's card says under its name: the best wave on the picked map, or, locked, how far the wave on the
--- difficulty before it has come toward DIFFICULTY_UNLOCK_WAVE, as words and a bar.
-local function status(
-	state: Types.TLobbyState,
-	order: number,
-	isLocked: () -> boolean,
-	isPicked: () -> boolean
-): { any }
-	local bests = derive(function(): { number }
-		return state.DifficultyBests()[Parts.PickedMap(state).Name] or {}
-	end)
-	local need = MapsCore.DIFFICULTY_UNLOCK_WAVE
-	local toward = derive(function(): number
-		return math.min(bests()[order - 1] or 0, need)
-	end)
-	local isOpen = function(): boolean
-		return not isLocked()
-	end
+-- What a difficulty's card says under its name: its share of the prizes, or, locked, the boss that opens it.
+local function status(order: number, isLocked: () -> boolean, isPicked: () -> boolean): TextLabel
+	return faceWord({
+		Name = "Status",
+		Y = function()
+			return if isLocked() then Layout.LOCKED_STATUS_Y else Layout.STATUS_Y
+		end,
+		TextSize = Layout.STATUS_TEXT,
+		FontFace = Font.DisplayBold,
+		Color = function()
+			return if isPicked() then Palette.White else Palette.Lavender
+		end,
+		Text = function()
+			if not isLocked() then return `PRIZES x{MissionsCore.PRIZE_SCALES[order] or 1}` end
+			return (MapsCore.DifficultyCardText(order))
+		end,
+	})
+end
 
-	return {
-		create("Frame")({
-			Name = "Best",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0, Layout.STATUS_Y),
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.STATUS_TEXT),
-			BackgroundTransparency = 1,
-			Visible = isOpen,
-			ZIndex = 7,
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				SortOrder = Enum.SortOrder.LayoutOrder,
-				Padding = UDim.new(0, 6),
-			}),
-			Components.Picture(EIcons.Star, {
-				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.STATUS_STAR),
-				Visible = function()
-					return (bests()[order] or 0) > 0
-				end,
-				ZIndex = 7,
-			}),
-			Label({
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.STATUS_TEXT),
-				TextYAlignment = Enum.TextYAlignment.Center,
-				FontFace = Font.DisplayBold,
-				TextSize = Layout.STATUS_TEXT,
-				TextColor3 = function()
-					return if isPicked() then Palette.White else Palette.Lavender
-				end,
-				ZIndex = 7,
-				Text = function()
-					local best = bests()[order] or 0
-					return if best > 0 then `BEST {best}` else "NOT PLAYED"
-				end,
-			}),
-		}),
-		faceWord({
-			Name = "Toward",
-			Y = Layout.STATUS_Y,
-			TextSize = Layout.STATUS_TEXT,
-			FontFace = Font.DisplayBold,
-			Color = Palette.Lavender,
-			Visible = isLocked,
-			Text = function()
-				return `WAVE {toward()} / {need}`
-			end,
-		}),
-		Parts.CountdownBar(
-			function(): number
-				return toward() / need
-			end,
-			Layout.METER,
-			Palette.Lavender,
-			{
-				Name = "TowardBar",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, Layout.METER_Y),
-				Visible = isLocked,
-				ZIndex = 7,
-			}
-		),
-	}
+-- A locked card's second line: the difficulty that boss is on.
+local function where(order: number, isLocked: () -> boolean): TextLabel
+	return faceWord({
+		Name = "Where",
+		Y = Layout.LOCKED_WHERE_Y,
+		TextSize = Layout.STATUS_TEXT,
+		FontFace = Font.DisplayBold,
+		Color = Palette.Lavender,
+		Visible = isLocked,
+		Text = function()
+			local _, place = MapsCore.DifficultyCardText(order)
+			return place
+		end,
+	})
 end
 
 local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActions, elapsed: () -> number): { any }
 	local count = #MapsCore.DIFFICULTIES
 	local gap = Layout.CARD_GAP
-	local width = (Columns.RIGHT_WIDTH - gap * (count - 1)) / count
+	local width = (Layout.WIDTH - gap * (count - 1)) / count
 	local size = Vector2.new(width, Layout.CARD_HEIGHT)
-	local y = Layout.DIFFICULTY_TILES + Layout.CARD_HEIGHT / 2
+	local y = Layout.CARD_Y + Layout.CARD_HEIGHT / 2
 	local pieces = {}
 	local centers = table.create(count)
 	local scales = table.create(count)
@@ -350,17 +294,21 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 		local shake = function(): number
 			return math.round(Gesture.REFUSED_SHAKE * Motion.Shake(refused(), refusedAt()))
 		end
-		local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Gesture.DIFFICULTY_ROW, order))
+		local dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.DIFFICULTY_ROW, order))
 		local color = Parts.DIFFICULTY_COLORS[difficulty] or Palette.Green
-		centers[order] = rowX(Columns.RIGHT, Columns.RIGHT_WIDTH, order, count, gap)
+		centers[order] = rowX(Layout.LEFT, Layout.WIDTH, order, count, gap)
 		local center = Vector2.new(centers[order], y)
 
 		local face = {
 			Components.Picture(Parts.DIFFICULTY_PICTURES[difficulty] or EIcons.Skull, {
 				Name = `Emblem{difficulty}`,
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, Layout.EMBLEM_Y),
-				Size = Components.PictureBox(Layout.EMBLEM),
+				Position = function()
+					return UDim2.new(0.5, 0, 0, if isLocked() then Layout.LOCKED_EMBLEM_Y else Layout.EMBLEM_Y)
+				end,
+				Size = function()
+					return Components.PictureBox(if isLocked() then Layout.LOCKED_EMBLEM else Layout.EMBLEM)
+				end,
 				ImageColor3 = function()
 					return if isLocked() then Parts.LOCKED else Palette.White
 				end,
@@ -372,7 +320,7 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 			Components.Picture(EIcons.Lock, {
 				Name = "Padlock",
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0, Layout.EMBLEM_Y + 6),
+				Position = UDim2.new(0.5, 0, 0, Layout.LOCKED_EMBLEM_Y + 2),
 				Size = Components.PictureBox(Layout.PADLOCK),
 				Rotation = function()
 					local t = refused()
@@ -383,7 +331,9 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 			}),
 			faceWord({
 				Name = "Name",
-				Y = Layout.CARD_NAME_Y,
+				Y = function()
+					return if isLocked() then Layout.LOCKED_NAME_Y else Layout.CARD_NAME_Y
+				end,
 				TextSize = Layout.CARD_NAME_TEXT,
 				Color = function()
 					if isLocked() then return Parts.LOCKED end
@@ -391,7 +341,8 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 				end,
 				Text = string.upper(difficulty),
 			}),
-			status(state, order, isLocked, isPicked),
+			status(order, isLocked, isPicked),
+			where(order, isLocked),
 			create("Frame")({
 				Name = "Flash",
 				Size = UDim2.fromScale(1, 1),
@@ -455,7 +406,7 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 	pieces[#pieces + 1] = glider({
 		Name = "DifficultyGlider",
 		KindAt = function(x: number): string
-			local slot = math.clamp(math.round((x - Columns.RIGHT - width / 2) / (width + gap)) + 1, 1, count)
+			local slot = math.clamp(math.round((x - Layout.LEFT - width / 2) / (width + gap)) + 1, 1, count)
 			return Parts.DIFFICULTY_SLABS[MapsCore.DIFFICULTIES[slot]] or "Go"
 		end,
 		Picked = function(): number
@@ -465,65 +416,16 @@ local function difficultyRow(state: Types.TLobbyState, actions: Types.TLobbyActi
 		Scales = scales,
 		Y = y,
 		Size = size,
-		Dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Gesture.DIFFICULTY_ROW, 1)),
+		Dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.DIFFICULTY_ROW, 1)),
 	})
-	pieces[#pieces + 1] = Parts.Header({
-		State = state,
-		Elapsed = elapsed,
-		Start = ScreenMotion.Deal(0, Gesture.DIFFICULTY_ROW, 1),
-		At = Vector2.new(Columns.RIGHT, Columns.HEADER_Y),
-		Width = Columns.RIGHT_WIDTH,
-		Picture = EIcons.Skull,
-		Word = "DIFFICULTY",
-	})
-
 	return pieces
-end
-
--- A head after PARTY SIZE's word: lit while the party holds that many, lighting outward from the last one already lit
--- and going out the other way. Dealt with its header, so it grows in rather than being there from the first frame.
-local function head(state: Types.TLobbyState, slot: number, dealt: () -> number): ImageLabel
-	-- How lit it is, and whether it is lighting rather than going out.
-	local lit = derive(function(): Vector2
-		local from, to = state.PlayersFrom(), state.PickPlayers()
-		local wasLit, isLit = slot <= from, slot <= to
-		if wasLit == isLit then return Vector2.new(if isLit then 1 else 0, 0) end
-		local order = if isLit then slot - from else from - slot + 1
-		local t = Motion.Progress(state.Now(), state.PlayersAt(), Gesture.HEAD, Gesture.HEAD_STAGGER * (order - 1))
-		return Vector2.new(if isLit then t else 1 - t, if isLit then 1 else 0)
-	end)
-
-	return Components.Picture(EIcons.Player, {
-		Name = `Head{slot}`,
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(
-			Columns.RIGHT + Layout.HEADS_X + (slot - 1) * Layout.HEAD_STEP,
-			Layout.ROW_HEADER + Columns.HEADER / 2
-		),
-		Size = Components.PictureBox(Layout.HEAD_GLYPH),
-		ImageColor3 = function()
-			return Parts.PLAQUE_EDGE:Lerp(Palette.White, lit().X)
-		end,
-		ImageTransparency = function()
-			return Gesture.HEAD_DIM * (1 - lit().X)
-		end,
-		ZIndex = 4,
-		create("UIScale")({
-			Scale = function()
-				local reading = lit()
-				-- Lighting, it pops past its size and settles; going out, it only shrinks back.
-				local grow = if reading.Y > 0 then Motion.OutBack(reading.X) else reading.X
-				return dealt() * (0.8 + 0.2 * grow)
-			end,
-		}),
-	})
 end
 
 local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, elapsed: () -> number): { any }
 	local count = PadsCore.MAX_PLAYERS
 	local width = (Layout.SIZE_WIDTH - Layout.SIZE_GAP * (count - 1)) / count
-	local tile = Vector2.new(width, Layout.ROW_TILE_HEIGHT)
-	local y = Layout.ROW_TILES + Layout.ROW_TILE_HEIGHT / 2
+	local tile = Vector2.new(width, Layout.ROW_HEIGHT)
+	local y = Layout.ROW_Y + Layout.ROW_HEIGHT / 2
 	local pieces = {}
 	local centers = table.create(count)
 	local scales = table.create(count)
@@ -531,10 +433,15 @@ local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 		local isPicked = function(): boolean
 			return state.PickPlayers() == slot
 		end
+		-- Never smaller than who is already in it.
+		local isLocked = derive(function(): boolean
+			return slot < #state.Members()
+		end)
 		local color = function(): Color3
+			if isLocked() then return Parts.LOCKED end
 			return if isPicked() then Palette.White else Palette.Lavender
 		end
-		centers[slot] = rowX(Columns.RIGHT, Layout.SIZE_WIDTH, slot, count, Layout.SIZE_GAP)
+		centers[slot] = rowX(Layout.LEFT, Layout.SIZE_WIDTH, slot, count, Layout.SIZE_GAP)
 		pieces[#pieces + 1], scales[slot] = choice({
 			Name = `Size{slot}`,
 			Center = Vector2.new(centers[slot], y),
@@ -550,17 +457,15 @@ local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 				}),
 			},
 			IsPicked = isPicked,
+			IsLocked = isLocked,
 			Pick = function()
 				actions.PickPlayers(slot)
 			end,
-			Dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Gesture.SIZE_ROW, slot)),
+			Dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.SIZE_ROW, slot)),
 		})
 	end
 
-	local headerDealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Gesture.SIZE_ROW, 1))
-	for slot = 1, count do
-		pieces[#pieces + 1] = head(state, slot, headerDealt)
-	end
+	local firstDealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.SIZE_ROW, 1))
 	pieces[#pieces + 1] = glider({
 		Name = "SizeGlider",
 		KindAt = function()
@@ -571,27 +476,17 @@ local function sizeRow(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 		Scales = scales,
 		Y = y,
 		Size = tile,
-		Dealt = headerDealt,
+		Dealt = firstDealt,
 	})
-	pieces[#pieces + 1] = Parts.Header({
-		State = state,
-		Elapsed = elapsed,
-		Start = ScreenMotion.Deal(0, Gesture.SIZE_ROW, 1),
-		At = Vector2.new(Columns.RIGHT, Layout.ROW_HEADER),
-		Width = Layout.SIZE_WIDTH,
-		Picture = EIcons.Player,
-		Word = "PARTY SIZE",
-	})
-
 	return pieces
 end
 
 local function accessRow(state: Types.TLobbyState, actions: Types.TLobbyActions, elapsed: () -> number): { any }
-	local left = Columns.RIGHT + Layout.SIZE_WIDTH + Layout.ROW_GAP
-	local span = Columns.RIGHT + Columns.RIGHT_WIDTH - left
+	local left = Layout.LEFT + Layout.SIZE_WIDTH + Layout.ROW_GAP
+	local span = Layout.LEFT + Layout.WIDTH - left
 	local width = (span - Layout.ACCESS_GAP) / 2
-	local y = Layout.ROW_TILES + Layout.ROW_TILE_HEIGHT / 2
-	local size = Vector2.new(width, Layout.ROW_TILE_HEIGHT)
+	local y = Layout.ROW_Y + Layout.ROW_HEIGHT / 2
+	local size = Vector2.new(width, Layout.ROW_HEIGHT)
 	-- The size row's tiles are its first columns of the wave; access comes on after them.
 	local firstColumn = PadsCore.MAX_PLAYERS + 1
 	local pieces = {}
@@ -626,7 +521,7 @@ local function accessRow(state: Types.TLobbyState, actions: Types.TLobbyActions,
 			Pick = function()
 				actions.PickFriendsOnly(isFriendsOnly)
 			end,
-			Dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Gesture.SIZE_ROW, firstColumn + order - 1)),
+			Dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.SIZE_ROW, firstColumn + order - 1)),
 		})
 	end
 
@@ -642,18 +537,8 @@ local function accessRow(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		Scales = scales,
 		Y = y,
 		Size = size,
-		Dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0, Gesture.SIZE_ROW, firstColumn)),
+		Dealt = Parts.Dealt(state, elapsed, ScreenMotion.Deal(0.05, Gesture.SIZE_ROW, firstColumn)),
 	})
-	pieces[#pieces + 1] = Parts.Header({
-		State = state,
-		Elapsed = elapsed,
-		Start = ScreenMotion.Deal(0, Gesture.SIZE_ROW, firstColumn),
-		At = Vector2.new(left, Layout.ROW_HEADER),
-		Width = span,
-		Picture = EIcons.Friends,
-		Word = "ACCESS",
-	})
-
 	return pieces
 end
 

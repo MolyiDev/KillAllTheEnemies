@@ -13,7 +13,7 @@
 -- (scrolled to its end 0.6 s in), WallTab (picked 0.2 s in from DAILY), WallOpen (the screen opening on it 0.2 s in,
 -- nothing new), WallHard (scrolled to its end, all done but the hardest, IMPOSSIBLE on the card), WallLong (the longest
 -- name on the card, done; "WallDone:<Name>" or "WallOff:<Name>" for any other, done or not), Finish (opening on one just finished: BUG SPRAY, Rare), FinishMythic (APOCALYPSE, which gives its
--- title), FinishCommon, FinishSkip (the same, pressed 2.6 s in), FinishMany (seven finished: four struck on the wall, the three rarest
+-- title), FinishHardest (KING OF HELL), FinishImpossible, FinishLegendary (LONE WOLF), FinishCommon, FinishSkip (the same, pressed 2.6 s in), FinishMany (seven finished: four struck on the wall, the three rarest
 -- staged), FinishClose (the screen shut 3 s in, on the stage), FinishOnWall (the other look of a finish: every one struck on the wall, no stage).
 -- The group-owned images 403 offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -66,6 +66,7 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = RENDERED .. "Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.Pictures.Rocket.Image] = RENDERED .. "Pictures28.png",
 	[Icons.SHOWCASE] = REPO .. "Assets/ui/hud/Showcase.png",
 	[Icons.MEDAL] = REPO .. "Assets/ui/hud/Medal.png",
 	[Icons.IMAGE] = REPO .. "Assets/ui/hud/Icons.png",
@@ -79,7 +80,7 @@ local MOMENT_AT = 0.2
 local CLOSE_AT = 0.6
 local TOP_BAR = 58
 local GEMS = 25473
-local LEVEL = 9
+local LEVEL = 31
 local XP = 62
 
 local function swapImages(root: Instance)
@@ -232,6 +233,12 @@ local function achievementsOf(moment: string)
 		finishNow("PestControl", 64)
 	elseif moment == "FinishMythic" then
 		finishNow("Apocalypse", 731200)
+	elseif moment == "FinishHardest" then
+		finishNow("KingOfHell", 41)
+	elseif moment == "FinishImpossible" then
+		finishNow("Impossible", 12)
+	elseif moment == "FinishLegendary" then
+		finishNow("LoneWolf", 38)
 	elseif moment == "FinishMany" or moment == "FinishOnWall" then
 		for name, from in
 			{
@@ -382,6 +389,9 @@ return {
 			"Finish",
 			"FinishCommon",
 			"FinishMythic",
+			"FinishHardest",
+			"FinishImpossible",
+			"FinishLegendary",
 			"FinishSkip",
 			"FinishMany",
 			"FinishOnWall",

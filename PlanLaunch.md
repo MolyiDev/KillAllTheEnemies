@@ -18,7 +18,7 @@ live configs and place publishes. Section 5 is the list waiting for that yes.
 | 3 | **Analytics and funnels** | Built 2026-12-16, checked headless, not playtested (section 2) |
 | 4 | **Kill switches** | Built 2026-12-16, checked headless, not playtested; work once the three places are published (section 3) |
 | 5 | **Save migrations** | None, on purpose, until release. From the first real player on, a change to the save's shape needs one (`DatabaseService`; DocumentService takes a `migrations` list) |
-| 6 | **Economy and balance** | `tools/lune/guns.luau` flags 17 guns as not above the one before them since the crowd was spaced out: moves in the ladder, never a retune (Plan.md, "The crowd"). Balance.md section 9 is the order of a rebalance |
+| 6 | **Economy and balance** | Done headless 2026-12-16 (section 5, "Balance pass"), every tool run again after it with nothing off; the harder difficulties open on bosses, no longer at wave 50 (Balance.md section 12). What is left needs playing, not numbers |
 | 7 | **Playtesting** | Section 4 |
 
 ## 2. Analytics (3)
@@ -96,8 +96,8 @@ Filled in as the work is reviewed.
 
 - **Gargoyle: created 2026-12-16 at 799** (the user's yes): pass 2123683300, gift 3746624794. In the game's shop from the
   next publish.
-- **Mandrake: created 2026-12-16 at 749** (the user's: "different tiers of weapons and classes", then "Sell"): pass
-  2126662825, gift 3746818880. In the game's shop from the next publish. Toad Ride joins it when built.
+- **Mandrake: created 2026-12-16 at 749, 649 since the same day, and the Witch's 699 to 499** (the user's: "different tiers of weapons and classes", then "Sell"): pass
+  2126662825, gift 3746818880. In the game's shop from the next publish. Toad Ride is in it.
 - Done 2026-12-16, not playtested (films: `bundles_launch/round2/`): the Gargoyle's show flies and its statues wear their
   paint (the models were only wrong in the film, the flight was made plainer in the show too), a class already owned pays
   its Gems price back in every bundle, and no bundle's hero stands behind its card's words (0 s in all five).
@@ -106,10 +106,10 @@ Filled in as the work is reviewed.
 
 **Badges** (pictures and films: `Assets/ui/achievements/preview/`; rules read 2026-12-16: `tools/badges/README.md`):
 
-- **The first five have the user's yes (2026-12-16)**: Pest Control, Baby Steps, Extinct, Finders Keepers, Party Crasher. Not
-  made: the key lacks `legacy-universe.badge:manage-and-spend-robux`, which the user has to add on Creator Hub.
-- `python3 tools/badges/publish.py --create --limit 5` makes a day's free five and stops: thirty-six in eight days for
-  nothing, or all at once for 3,100 Robux (`--max-cost 3100`). Every badge is on the game's page from the moment it is made, and shows in the
+- **The first five are made (2026-12-16, the user's yes, 0 Robux)**: Pest Control, Baby Steps, Extinct, Finders Keepers, Party
+  Crasher. Their ids are in `EBadges`: publish the places for players to get them. The rest wait for the user's yes.
+- `python3 tools/badges/publish.py --create --limit 5` makes a day's free five and stops: the 38 left in eight days for
+  nothing, or all at once for 3,300 Robux (`--max-cost 3300`). Every badge is on the game's page from the moment it is made, and shows in the
   order they were made. The ids need a publish to reach players; who earned one before gets it in the lobby.
 - The icons' monsters stay a mix: enemies of every type are coming, not only mummies or zombies (the user, 2026-12-16).
 - The medal and the badges are a hexagon (the user's pick, 2026-12-16; `Assets/ui/achievements/mockup/shapes/shapes.png`
@@ -119,8 +119,23 @@ Filled in as the work is reviewed.
   (built), or B, struck where it hangs on the wall.
 - **Six hard ones for badge collectors** (the user asked, 2026-12-16), last to be made: NOT A SCRATCH, LONE WOLF, FLAWLESS,
   KING OF HELL, IMPOSSIBLE, 100%. Nothing bought with Robux in the run counts. Play them before their badges exist.
-- The list, the goals and the prizes: 68,050 Gems in all, 35,500 of them the six hardest's (Balance.md section 17).
-- A listening round for the finish's own sound: `Assets/sounds/Review/Achievements/` (it borrows the weekly stamp today).
+  Each gives a title with its medal before it and an effect of its own, 5,000 to 100,000 Gems, and the biggest finish
+  (films: `hardest_*.mp4`). Rendered and checked headless, not playtested.
+- The list, the goals and the prizes: 333,300 Gems in all, 210,000 of them the six hardest's (Balance.md section 17).
+
+**Waiting for the user (2026-12-16)**:
+
+1. Make the other 32 regular badges (seven new ones since), five free a day, and hold the six hard ones until they have been played?
+
+**Balance pass (2026-12-16, headless, not played)**: weapon levels count in a run (they did nothing in one), every gun step
+is a jump the waves wear down (Balance.md section 9, "The steps as spikes"), every weapon placed again (3), the pads
+sell theirs at the top level and only one better than the player's own at its level, the Eye Book quick enough for wave
+1, bosses, events and classes (15) set to the new waves, level costs, shard prices, spins and level rewards (18). The
+achievement's strike has its own sound (the user's D). The last two levels of a weapon or an ability ask for shards beside
+their Gems (Balance.md section 16), not played.
+
+- The difficulties' unlock: checked headless and rendered, not played.
+- Play first: a pad weapon on wave 1, each gun step, the first boss, waves 18 to 22 (the hardest stretch before the Minigun).
 
 ## 6. Also worth having
 
@@ -128,7 +143,7 @@ Filled in as the work is reviewed.
 | --- | --- |
 | **Purchase safety** | Built 2026-12-16, checked headless (`tools/lune/purchases.luau`: crashes, outages and shutdowns on the real services), not played. Roblox is told a purchase was granted only once it is saved; before, a server crash could lose up to 150 s of them. Architecture.md, Persistence |
 | **The Gargoyle and Mandrake bundles** | Ready 2026-12-16, rendered and checked headless, not playtested: cards, shows, receipts and store pictures done, hidden until their ids exist (section 5) |
-| **Badges and achievements** | Built 2026-12-16: thirty-six achievements on MISSIONS' third tab, the match's notice, `BadgesService`, the icons. Rendered in rur and checked headless (`tools/lune/achievements.luau`), not playtested. No badge made on Roblox yet (section 5) |
+| **Badges and achievements** | Built 2026-12-16: forty-three achievements on MISSIONS' third tab, the match's notice, `BadgesService`, the icons. Rendered in rur and checked headless (`tools/lune/achievements.luau`), not playtested. No badge made on Roblox yet (section 5) |
 | **A test universe** | `EPlaceIds`' TEST ids are 0 and `upload.py` knows only the live universe, so a config or an update goes straight to players |
 | **An exploit and bug audit** | Ballarc's (`../Ballarc/data/audit/REPORT.md`) found a way for any player to kick anybody from any lobby. The same pass over this game, last, once the features stop moving |
 | **The store page** | Icon, thumbnails, description, social links, the content questionnaire, and "Allow Mesh / Image APIs" on in the experience's settings (off, every painted cosmetic fails on live servers). `../Ballarc/Marketing.md` has what the user liked and sent back in artwork |

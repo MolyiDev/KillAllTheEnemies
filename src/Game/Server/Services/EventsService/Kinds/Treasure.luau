@@ -362,7 +362,7 @@ local function dig(treasure: TTreasure, now: number)
 	ServerNetworkEvents.TreasureDigging.FireAll(treasure.InstanceId, seconds)
 end
 
--- The console's `event clear`: it digs now. A boss already due (its wave's kills made while this one ran, waiting for
+-- The console's `event clear`: it digs now. A boss already due (its way filled while this one ran, waiting for
 -- it): gone this frame, so the boss comes once its digging out is seen (Settles).
 function Treasure.Sink()
 	local treasure = active

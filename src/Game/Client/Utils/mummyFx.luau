@@ -17,6 +17,7 @@ local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFi
 local fxLater = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxLater)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local colossusRockShapes = require(script.Parent.colossusRockShapes)
 local riseBeats = require(script.Parent.riseBeats)
 
@@ -273,6 +274,7 @@ local function looseEmitter(name: string, texture: string, parent: Instance): Pa
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
+	if texture == Sprites.BLOCK then voxels.Dress(emitter) end
 	if texture == Sprites.PUFF then houseFire.Sheet(emitter) end
 	emitter.LightInfluence = 0
 	emitter.Enabled = false
@@ -609,15 +611,15 @@ function mummyFx.Rise(feet: Vector3, height: number)
 	emit("Grains", math.round(Tune.RISE_GRAINS * scale), feet + Vector3.yAxis * 0.2)
 end
 
--- The beats of a body of `set` climbing out of the floor (riseBeats), its root at `root` (facing its LookVector), `age`
--- seconds into its rise: the sand each hand, foot, lid or staff throws up as it breaks the floor or lands on it, each at
--- its moment on the enemy clock. Beats already past are skipped.
+-- The beats of a body of `set` climbing out of the floor (riseBeats), `root` its ground frame (riseBeats' X and Z are
+-- along its own: the body faces its ZVector), `age` seconds into its rise: the sand each hand, foot, lid or staff throws
+-- up as it breaks the floor or lands on it, each at its moment on the enemy clock. Beats already past are skipped.
 function mummyFx.RiseBeats(set: string, root: CFrame, age: number)
 	local beats = riseBeats[set]
 	if not beats then return end
 	for _, beat in beats do
 		if beat.At < age then continue end
-		local at = root:PointToWorldSpace(Vector3.new(-beat.X, 0, -beat.Z))
+		local at = root:PointToWorldSpace(Vector3.new(beat.X, 0, beat.Z))
 		local size = beat.Size
 		fxLater.Add(calls, clock + beat.At - age, function()
 			emit("Sand", math.round(Tune.BEAT_PUFFS * size), at + Vector3.yAxis * 0.25)

@@ -9,6 +9,7 @@ local bodyScale = require(GlobalClient.Utils.bodyScale)
 local fovPunch = require(GlobalClient.Utils.fovPunch)
 local fxBudget = require(GlobalClient.Utils.fxBudget)
 local houseFire = require(GlobalClient.Utils.houseFire)
+local voxels = require(GlobalClient.Utils.voxels)
 local Motion = require(game:GetService("StarterPlayer").StarterPlayerScripts.GlobalClient.UI.Motion)
 local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -17,11 +18,17 @@ local Types = require(script.Parent.Types)
 local Tune = table.freeze({
 	GROW = 0.7,
 	SHRINK_BACK = 0.45,
-	-- The size is written again once it has moved this much: each write walks the whole body.
+	-- The size is written again once it has moved STEP and STEP_SECONDS have passed: each write walks the whole body and
+	-- draws it all again (performance/17). GIANT's spring starts at 9 times its own size a second, so a 60 fps screen
+	-- still writes it every frame there, and a 144 or 240 Hz one as often as that, not every frame (22 to 25 writes a
+	-- grow, not 39 to 45). STEP_SECONDS is a tenth under a 60 fps frame: at 1/60 exactly, every frame a hair short
+	-- skipped its write.
 	STEP = 0.03,
+	STEP_SECONDS = 0.9 / 60,
 	PUFF = 26,
 	TRAIL = 0.45,
 	SPARKS = 22,
+	SPARK_SECONDS = 1,
 	-- LAUNCH: the room kept under a ceiling, the smoke it leaves and how far the view opens on the way up.
 	HEAD_ROOM = 8,
 	SMOKE_SECONDS = 1.1,
@@ -45,6 +52,7 @@ local function puff(root: BasePart, color: Color3, count: number, speed: number)
 	attachment.Parent = root
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Texture = houseFire.Sprites.BLOCK
+	voxels.Dress(emitter)
 	emitter.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.5), color)
 	emitter.Size = NumberSequence.new(0.55, 0)
 	emitter.Lifetime = NumberRange.new(0.4, 0.8)
@@ -62,7 +70,18 @@ end
 -- ============================== Size ==============================
 
 -- A body on its way to a size: times its own (the class's), from what it was drawn at.
-type TGrowth = { Character: Model, Base: number, From: number, To: number, At: number, Seconds: number, Drawn: number }
+-- `WrittenAt`: when it was last drawn at a new size; `IsGrowing`: its held tools kept in for it (bodyScale.Growing).
+type TGrowth = {
+	Character: Model,
+	Base: number,
+	From: number,
+	To: number,
+	At: number,
+	Seconds: number,
+	Drawn: number,
+	WrittenAt: number,
+	IsGrowing: boolean,
+}
 
 -- Every body not at its own size, whichever of GIANT and TINY has it: one goes straight into the other, and each body's own
 -- size is read once, before either.
@@ -71,6 +90,8 @@ local growths: { [Player]: TGrowth } = {}
 local function aim(player: Player, character: Model, to: number, seconds: number)
 	local before = growths[player]
 	local current = if before and before.Character == character then before else nil
+	if before and not current and before.IsGrowing then bodyScale.Growing(before.Character, false) end
+	bodyScale.Growing(character, true)
 	growths[player] = {
 		Character = character,
 		Base = if current then current.Base else character:GetScale(),
@@ -79,6 +100,8 @@ local function aim(player: Player, character: Model, to: number, seconds: number
 		At = os.clock(),
 		Seconds = seconds,
 		Drawn = if current then current.Drawn else 1,
+		WrittenAt = if current then current.WrittenAt else -math.huge,
+		IsGrowing = true,
 	}
 end
 
@@ -86,13 +109,15 @@ end
 local function stepSizes(now: number): boolean
 	for player, growth in growths do
 		if not growth.Character.Parent then
+			if growth.IsGrowing then bodyScale.Growing(growth.Character, false) end
 			growths[player] = nil
 			continue
 		end
 		local t = math.clamp((now - growth.At) / growth.Seconds, 0, 1)
 		local isDone = t >= 1
 		local drawn = if isDone then growth.To else growth.From + (growth.To - growth.From) * Motion.OutBack(t)
-		if growth.Drawn ~= drawn and (isDone or math.abs(drawn - growth.Drawn) > Tune.STEP) then
+		local isDue = math.abs(drawn - growth.Drawn) > Tune.STEP and now - growth.WrittenAt >= Tune.STEP_SECONDS
+		if growth.Drawn ~= drawn and (isDone or isDue) then
 			local root = rootOf(growth.Character)
 			local tall = if root then root.Size.Y else 0
 			bodyScale.Set(growth.Character, growth.Base * drawn)
@@ -101,6 +126,11 @@ local function stepSizes(now: number): boolean
 				root.CFrame += Vector3.new(0, (root.Size.Y - tall) * 1.5, 0)
 			end
 			growth.Drawn = drawn
+			growth.WrittenAt = now
+		end
+		if isDone and growth.IsGrowing then
+			growth.IsGrowing = false
+			bodyScale.Growing(growth.Character, false)
 		end
 		if isDone and growth.To == 1 then growths[player] = nil end
 	end
@@ -146,16 +176,31 @@ end
 
 -- ============================== What trails off them ==============================
 
--- SUPER SPEED's streaks, or OVERPOWERED's sparks, on each of their players.
-local function marks(dress: (root: BasePart) -> { Instance }, onSelf: ((isOn: boolean) -> ())?): Types.TEffect
+-- SUPER SPEED's streaks, or OVERPOWERED's sparks, on each of their players. Taken off, they stop and what they already
+-- drew lives out its `linger` seconds before they go.
+local function marks(
+	dress: (root: BasePart) -> { Instance },
+	linger: number,
+	onSelf: ((isOn: boolean) -> ())?
+): Types.TEffect
 	local effect = {}
 	local worn: { [Player]: { Instance } } = {}
+	local dying: { { Instances: { Instance }, Until: number } } = {}
 
 	local function undress(player: Player)
-		for _, instance in worn[player] or {} do
-			instance:Destroy()
-		end
+		local instances = worn[player]
+		if not instances then return end
 		worn[player] = nil
+		for _, instance in instances do
+			-- Each class narrowed alone: the type checker writes no property of a union.
+			-- selene: allow(if_same_then_else)
+			if instance:IsA("Trail") then
+				instance.Enabled = false
+			elseif instance:IsA("ParticleEmitter") then
+				instance.Enabled = false
+			end
+		end
+		table.insert(dying, { Instances = instances, Until = os.clock() + linger })
 	end
 
 	local function begin(player: Player, character: Model)
@@ -183,50 +228,64 @@ local function marks(dress: (root: BasePart) -> { Instance }, onSelf: ((isOn: bo
 
 	effect.BodyAdded = begin
 
-	function effect.Step(): boolean
-		return false
+	function effect.Step(now: number): boolean
+		for index = #dying, 1, -1 do
+			local each = dying[index]
+			if now < each.Until then continue end
+			for _, instance in each.Instances do
+				instance:Destroy()
+			end
+			table.remove(dying, index)
+		end
+
+		return #dying > 0
 	end
 
 	return effect
 end
 
 function Bodies.Speed(): Types.TEffect
-	return marks(function(root: BasePart): { Instance }
-		local made = {}
-		for index, side in { -0.9, 0.9 } do
-			local top, bottom = Instance.new("Attachment"), Instance.new("Attachment")
-			top.Position = Vector3.new(side * root.Size.X / 2, root.Size.Y * 0.4, 0.4)
-			bottom.Position = Vector3.new(side * root.Size.X / 2, -root.Size.Y * 1.1, 0.4)
-			top.Parent, bottom.Parent = root, root
-			local trail = Instance.new("Trail")
-			trail.Attachment0 = top
-			trail.Attachment1 = bottom
-			trail.Lifetime = Tune.TRAIL
-			trail.MinLength = 0.2
-			trail.LightEmission = 0.7
-			trail.LightInfluence = 0
-			trail.FaceCamera = false
-			trail.Color = if index == 1
-				then ColorSequence.new(Color3.fromRGB(51, 217, 128), Color3.fromRGB(80, 205, 255))
-				else ColorSequence.new(Color3.fromRGB(255, 193, 59), Color3.fromRGB(51, 217, 128))
-			trail.Transparency = NumberSequence.new(0.35, 1)
-			trail.Parent = root
-			table.move({ top, bottom, trail }, 1, 3, #made + 1, made)
+	return marks(
+		function(root: BasePart): { Instance }
+			local made = {}
+			for index, side in { -0.9, 0.9 } do
+				local top, bottom = Instance.new("Attachment"), Instance.new("Attachment")
+				top.Position = Vector3.new(side * root.Size.X / 2, root.Size.Y * 0.4, 0.4)
+				bottom.Position = Vector3.new(side * root.Size.X / 2, -root.Size.Y * 1.1, 0.4)
+				top.Parent, bottom.Parent = root, root
+				local trail = Instance.new("Trail")
+				trail.Attachment0 = top
+				trail.Attachment1 = bottom
+				trail.Lifetime = Tune.TRAIL
+				trail.MinLength = 0.2
+				trail.LightEmission = 0.7
+				trail.LightInfluence = 0
+				trail.FaceCamera = false
+				trail.Color = if index == 1
+					then ColorSequence.new(Color3.fromRGB(51, 217, 128), Color3.fromRGB(80, 205, 255))
+					else ColorSequence.new(Color3.fromRGB(255, 193, 59), Color3.fromRGB(51, 217, 128))
+				trail.Transparency = NumberSequence.new(0.35, 1)
+				trail.Parent = root
+				table.move({ top, bottom, trail }, 1, 3, #made + 1, made)
+			end
+			return made
+		end,
+		Tune.TRAIL,
+		function(isOn: boolean)
+			bodyPull.SetWalk(if isOn then AbuseCore.SPEED else 1)
+			fovPunch.Hold("AbuseSpeed", if isOn then 8 else 0, 0.3)
 		end
-		return made
-	end, function(isOn: boolean)
-		bodyPull.SetWalk(if isOn then AbuseCore.SPEED else 1)
-		fovPunch.Hold("AbuseSpeed", if isOn then 8 else 0, 0.3)
-	end)
+	)
 end
 
 function Bodies.Power(): Types.TEffect
 	return marks(function(root: BasePart): { Instance }
 		local emitter = Instance.new("ParticleEmitter")
 		emitter.Texture = houseFire.Sprites.BLOCK
+		voxels.Dress(emitter)
 		emitter.Color = ColorSequence.new(Color3.fromRGB(255, 243, 176), Color3.fromRGB(255, 140, 30))
 		emitter.Size = NumberSequence.new(0.35, 0)
-		emitter.Lifetime = NumberRange.new(0.6, 1)
+		emitter.Lifetime = NumberRange.new(0.6, Tune.SPARK_SECONDS)
 		emitter.Speed = NumberRange.new(3, 7)
 		emitter.SpreadAngle = Vector2.new(25, 25)
 		emitter.Acceleration = Vector3.new(0, 8, 0)
@@ -235,7 +294,7 @@ function Bodies.Power(): Types.TEffect
 		emitter.Rate = Tune.SPARKS * fxBudget.Scale()
 		emitter.Parent = root
 		return { emitter }
-	end)
+	end, Tune.SPARK_SECONDS)
 end
 
 -- ============================== Launch ==============================
@@ -280,6 +339,7 @@ function Bodies.Launch(player: Player)
 	puff(root, Color3.fromRGB(255, 140, 30), Tune.PUFF, 40)
 	local smoke = Instance.new("ParticleEmitter")
 	smoke.Texture = houseFire.Sprites.BLOCK
+	voxels.Dress(smoke)
 	smoke.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 243, 176)),
 		ColorSequenceKeypoint.new(0.15, Color3.fromRGB(255, 140, 30)),

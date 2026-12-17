@@ -82,6 +82,8 @@ local stir = UiClock.Motion(state.Now)
 local heldGems = source(0)
 local heldXp = source(0)
 local isLandingGems = source(false)
+-- Whether either payout has pieces in the air: their ScreenGui is off while nothing flies.
+local isPayoutFlying = source(false)
 local gemsTarget: GuiObject? = nil
 local xpTarget: GuiObject? = nil
 local payout: GemPayout.TPayout? = nil
@@ -172,6 +174,7 @@ function AfkController.Mount(host: Types.THost)
 				ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 				ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 				DisplayOrder = 8,
+				Enabled = isPayoutFlying,
 				built.Layer,
 				builtXp.Layer,
 			}),
@@ -342,7 +345,9 @@ AfkController.OnStart = function()
 		local isGemsBusy = payout ~= nil and payout.Step(now)
 		local isXpBusy = xpPayout ~= nil and xpPayout.Step(now)
 		if not isGemsBusy and isLandingGems() then isLandingGems(false) end
-		if isGemsBusy or isXpBusy then stir(now + 0.1) end
+		local isFlying = isGemsBusy or isXpBusy
+		if isFlying ~= isPayoutFlying() then isPayoutFlying(isFlying) end
+		if isFlying then stir(now + 0.1) end
 
 		local time = Workspace:GetServerTimeNow()
 		local eye = camera.CFrame.Position

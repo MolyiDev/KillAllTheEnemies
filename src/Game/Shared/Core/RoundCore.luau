@@ -9,16 +9,29 @@ local TData = require(ReplicatedStorage.Types.TData)
 
 local RoundCore = {}
 
+-- A body's health by wave, in straight lines between these: slow until the second gun, then steeper on each gun's
+-- stretch of the run, so every gun step is a jump in power that the waves then wear down until the next one. The waves
+-- are the ones the steps are bought after (GunsCore.LADDER_PRICES), so move them together (Balance.md section 9).
+local HEALTH = table.freeze({
+	{ Round = 1, Scale = 1 },
+	{ Round = 4, Scale = 1.45 },
+	{ Round = 10, Scale = 3.3 },
+	{ Round = 23, Scale = 12.5 },
+	{ Round = 60, Scale = 64 },
+})
+
 local Tune = table.freeze({
 	BASE_COUNT = 6,
 	COUNT_PER_ROUND = 4,
 	-- Each extra player adds this share of a solo round (GDD 7: scale pressure for party size).
 	COUNT_PER_EXTRA_PLAYER = 0.5,
-	HEALTH_PER_ROUND = 0.15,
+	-- What an ability's damage was set against: health growing this much a wave all run long (GetAbilityScale).
+	ABILITY_HEALTH_PER_ROUND = 0.15,
 	-- Each extra player adds this share of a solo boss's health.
 	BOSS_HEALTH_PER_EXTRA_PLAYER = 0.75,
-	-- Each boss after a run's first has this many times the one before's health, on top of its wave's.
-	LATER_BOSS_HEALTH = 1.62,
+	-- A boss has this many times more health, on top of its wave's, for every BOSS_EVERY waves past the BOSS_EVERY-th it
+	-- comes in (none before it).
+	LATER_BOSS_HEALTH = 1.36,
 	DAMAGE_PER_ROUND = 0.04,
 	SPEED_PER_ROUND = 0.01,
 	MAX_SPEED_SCALE = 1.4,
@@ -26,7 +39,8 @@ local Tune = table.freeze({
 	ROUND_GOLD = 25,
 	ROUND_GOLD_PER_ROUND = 5,
 	ROUND_GEMS = 6,
-	-- With a boss every BOSS_EVERY waves, a run pays about ROUND_GEMS + BOSS_ROUND_GEMS / BOSS_EVERY a wave: 10.
+	-- With a boss every BOSS_EVERY waves, a run pays about ROUND_GEMS + BOSS_ROUND_GEMS / BOSS_EVERY a wave: 10 (more a
+	-- wave for a squad whose bosses come early, the same an hour: tools/lune/economy.luau).
 	BOSS_ROUND_GEMS = 80,
 	-- XP is a percentage of a level (GDD 5: percentage-based XP).
 	ROUND_XP_PERCENT = 4,
@@ -52,7 +66,7 @@ RoundCore.TREASURE_SPILL_SHARE = 0.4
 RoundCore.TREASURE_GOLD_WAVES = Tune.TREASURE_GOLD_WAVES
 RoundCore.TREASURE_SPILLS = 10
 
-RoundCore.BOSS_EVERY = 20
+RoundCore.BOSS_EVERY = MapsCore.BOSS_EVERY
 RoundCore.PREPARE_SECONDS = 5
 -- With this many bodies or fewer left to kill, nothing still to come, they are shown to everyone and outlined.
 RoundCore.LAST_SHOWN = 2
@@ -66,13 +80,32 @@ RoundCore.BOSS_ARRIVE_SECONDS = 1.6
 RoundCore.JACKPOT_CHANCE = 0.02
 RoundCore.JACKPOT_GOLD = 5
 
-function RoundCore.IsBossRound(round: number): boolean
-	return round > 0 and round % RoundCore.BOSS_EVERY == 0
+-- The way to a boss fills from the kills on it and from time (Balance.md section 9, "The boss at any wave"): a squad
+-- killing fast meets it once it has killed the bodies of the BOSS_EVERY waves after the last boss's, one taking its
+-- time after WAY_GRACE_SECONDS of the way and its time's share of WAY_FILL_SECONDS more, as Survive a Million Monkeys
+-- brought its first boss at wave 22 to a player skipping and at wave 14 to one who was not. Each way after the first
+-- allows WAY_TIME_GROWTH times the one before's seconds: its waves are longer.
+RoundCore.WAY_GRACE_SECONDS = 240
+RoundCore.WAY_FILL_SECONDS = 120
+RoundCore.WAY_TIME_GROWTH = 1.5
+
+-- The bodies the way that starts after `startRound` takes: the BOSS_EVERY waves after it, at `sizeOf` (a wave already
+-- opened, at the party it opened for; nil: counted for `playerCount`).
+function RoundCore.GetWayNeeded(startRound: number, playerCount: number, sizeOf: { [number]: number }?): number
+	local needed = 0
+	for round = startRound + 1, startRound + RoundCore.BOSS_EVERY do
+		needed += (if sizeOf then sizeOf[round] else nil) or RoundCore.GetCount(round, playerCount)
+	end
+
+	return needed
 end
 
--- The boss round whose way `round` is on: its boss comes once the run's kills reach the bodies of every wave up to it.
-function RoundCore.BossRoundOf(round: number): number
-	return math.max(math.ceil(round / RoundCore.BOSS_EVERY), 1) * RoundCore.BOSS_EVERY
+-- How full the way to boss `bossNumber` of the run is (1 or more: its boss comes) after `kills` of the `needed` and
+-- `seconds` of game time on it.
+function RoundCore.GetWayShare(kills: number, needed: number, seconds: number, bossNumber: number): number
+	local scale = RoundCore.WAY_TIME_GROWTH ^ (math.max(bossNumber, 1) - 1)
+	local timed = math.max(seconds - RoundCore.WAY_GRACE_SECONDS * scale, 0) / (RoundCore.WAY_FILL_SECONDS * scale)
+	return (if needed > 0 then kills / needed else 1) + timed
 end
 
 -- Seconds `round` must run before everyone's vote can skip it (no boss up); the next opens beside it (GDD 21). The
@@ -82,11 +115,21 @@ function RoundCore.GetSkipAfterSeconds(round: number): number
 	return if round <= Tune.FAST_START_ROUNDS then 0 else Tune.SKIP_AFTER_SECONDS
 end
 
--- Ordinary bodies in `round`, a boss round's too: its boss is brought on by the kills (RoundService), not counted.
+-- Ordinary bodies in `round`, a boss's wave's too: its boss is brought on by its way (RoundService), not counted.
 function RoundCore.GetCount(round: number, playerCount: number): number
 	local solo = Tune.BASE_COUNT + Tune.COUNT_PER_ROUND * (round - 1)
 	local party = 1 + Tune.COUNT_PER_EXTRA_PLAYER * math.max(playerCount - 1, 0)
 	return math.floor(solo * party + 0.5)
+end
+
+-- A body's health in `round` (HEALTH); past the last of its waves the last line goes on.
+local function healthScaleOf(round: number): number
+	local index = 2
+	while index < #HEALTH and round > HEALTH[index].Round do
+		index += 1
+	end
+	local from, to = HEALTH[index - 1], HEALTH[index]
+	return from.Scale + (to.Scale - from.Scale) * (round - from.Round) / (to.Round - from.Round)
 end
 
 -- (health, damage, speed) multipliers for a body spawned in `round`. A boss also scales with the party, since it
@@ -94,21 +137,28 @@ end
 function RoundCore.GetScales(round: number): (number, number, number)
 	local step = round - 1
 	local speed = math.min(1 + Tune.SPEED_PER_ROUND * step, Tune.MAX_SPEED_SCALE)
-	return 1 + Tune.HEALTH_PER_ROUND * step, 1 + Tune.DAMAGE_PER_ROUND * step, speed
+	return healthScaleOf(round), 1 + Tune.DAMAGE_PER_ROUND * step, speed
 end
 
--- What a boss of `round` takes: its summons' scale, times LATER_BOSS_HEALTH for each boss of the run before it. The
--- wave's scale grows in a straight line while a player's damage grows faster (a gun step and the cards), so on it
--- alone every boss after the first would fall quicker than the one before (Balance.md section 9).
+-- What an ability's damage is times in `round`. A gun keeps up with the waves by its steps; an ability has none, so its
+-- damage takes what the bodies' health has grown past the even line it was set against (Balance.md section 15).
+function RoundCore.GetAbilityScale(round: number): number
+	return healthScaleOf(round) / (1 + Tune.ABILITY_HEALTH_PER_ROUND * (round - 1))
+end
+
+-- What a boss come in `round` takes: its summons' scale, times LATER_BOSS_HEALTH for every BOSS_EVERY waves past the
+-- BOSS_EVERY-th. The wave's scale grows in a straight line while a player's damage grows faster (a gun step and the
+-- cards), so on it alone every boss after the first would fall quicker than the one before (Balance.md section 9). By
+-- the wave, not by the bosses before: a squad whose bosses come early meets more of them, never tougher ones.
 function RoundCore.GetBossHealthScale(round: number, playerCount: number): number
-	local bossesBefore = math.max(round // RoundCore.BOSS_EVERY - 1, 0)
-	return RoundCore.GetSummonHealthScale(round, playerCount) * Tune.LATER_BOSS_HEALTH ^ bossesBefore
+	local later = math.max(round - RoundCore.BOSS_EVERY, 0) / RoundCore.BOSS_EVERY
+	return RoundCore.GetSummonHealthScale(round, playerCount) * Tune.LATER_BOSS_HEALTH ^ later
 end
 
 -- What a boss's summons and young take on `round`: the wave's and the party's, never a later boss's extra, so a shield
 -- asks the same of the guns at every boss (Balance.md section 8).
 function RoundCore.GetSummonHealthScale(round: number, playerCount: number): number
-	return (1 + Tune.HEALTH_PER_ROUND * (round - 1)) * RoundCore.GetBossPartyScale(playerCount)
+	return healthScaleOf(round) * RoundCore.GetBossPartyScale(playerCount)
 end
 
 -- How many times a solo boss's health a party of `playerCount` faces.
@@ -144,9 +194,10 @@ function RoundCore.GetTreasureSpill(pot: number, playerCount: number): (number, 
 	return amount, math.min(math.floor(spilled / amount), RoundCore.TREASURE_SPILLS)
 end
 
--- (gold, gems, xpPercent) every player present earns for clearing `round`.
-function RoundCore.GetClearRewards(round: number): (number, number, number)
-	local gems = if RoundCore.IsBossRound(round) then Tune.BOSS_ROUND_GEMS else Tune.ROUND_GEMS
+-- What every player present earns for clearing `round`: (Gold, Gems, XP percent). A wave a boss came in (`isBoss`)
+-- pays the boss's Gems.
+function RoundCore.GetClearRewards(round: number, isBoss: boolean?): (number, number, number)
+	local gems = if isBoss then Tune.BOSS_ROUND_GEMS else Tune.ROUND_GEMS
 	return Tune.ROUND_GOLD + Tune.ROUND_GOLD_PER_ROUND * (round - 1), gems, Tune.ROUND_XP_PERCENT
 end
 
@@ -196,11 +247,11 @@ function RoundCore.GetPool(round: number, mapName: string, all: { TData.TEnemy }
 	return only.SpawnWeight
 end
 
--- The boss for boss round `round` on `mapName`: its bosses (MapsCore) take turns, the principal on the first, and one
--- `isReady` refuses (its rig not in the place yet) or that is switched off (SwitchesCore) is left out of the turn. nil
--- on a map with none: its boss rounds are ordinary ones.
+-- Boss `bossNumber` of a run on `mapName`: its bosses (MapsCore) take turns, the principal first, and one `isReady` refuses
+-- (its rig not in the place yet) or that is switched off (SwitchesCore) is left out of the turn. nil on a map with
+-- none: its ways end with no boss.
 function RoundCore.GetBoss(
-	round: number,
+	bossNumber: number,
 	mapName: string,
 	byId: { [number]: TData.TEnemy },
 	isReady: ((TData.TEnemy) -> boolean)?
@@ -215,7 +266,7 @@ function RoundCore.GetBoss(
 	end
 
 	if #ready == 0 then return nil end
-	return ready[(round // RoundCore.BOSS_EVERY - 1) % #ready + 1]
+	return ready[(math.max(bossNumber, 1) - 1) % #ready + 1]
 end
 
 -- One weighted draw from a pool built by GetPool. `roll` is in [0, 1).

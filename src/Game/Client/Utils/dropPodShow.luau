@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local fallLean = require(script.Parent.fallLean)
 local meteorFx = require(script.Parent.meteorFx)
+local skyExit = require(script.Parent.skyExit)
 local upgradePodFx = require(script.Parent.upgradePodFx)
 local dropPodRig = require(script.Parent.Parent.Parent.GlobalClient.Utils.dropPodRig)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -56,7 +57,7 @@ dropPodShow.Tune = table.freeze({
 	BEACON_HZ = 3.2,
 	BEACON_DAMP = 0.38,
 	-- The lift-off: its bells light, it shakes on its legs for LIFT_DELAY, then climbs at LIFT_ACCEL, its legs folding,
-	-- gone after LIFT_SECONDS.
+	-- and leaves after LIFT_SECONDS (skyExit: gone if out of sight, else shrunk into the sky).
 	LIFT_DELAY = 0.4,
 	LIFT_ACCEL = 46,
 	LIFT_SECONDS = 2.8,
@@ -112,6 +113,8 @@ export type TPod = {
 	IsPowerHeard: boolean,
 	IsHumTried: boolean,
 	IsLifting: boolean,
+	-- Its leaving once its climb is over.
+	Exit: skyExit.TExit?,
 	IsGone: boolean,
 	ShockAt: number,
 	Hum: THum?,
@@ -223,6 +226,7 @@ function dropPodShow.New(at: CFrame, landAt: number, name: string?): TPod?
 		IsPowerHeard = isDown,
 		IsHumTried = false,
 		IsLifting = false,
+		Exit = nil,
 		IsGone = false,
 		ShockAt = -math.huge,
 		Hum = nil,
@@ -514,13 +518,6 @@ local function stepLift(pod: TPod, clock: number, t: number)
 		upgradePodFx.Lift(at)
 		if pod.Feel then pod.Feel(at, 0.6) end
 	end
-	if t >= pod.LiftSeconds then
-		pod.IsGone = true
-		dropHum(pod)
-		rig.Model.Parent = nil
-		upgradePodFx.Run(pod.Runner, pod.Frame, false, 0)
-		return
-	end
 
 	local climb = math.max(t - Tune.LIFT_DELAY, 0)
 	local height = 0.5 * pod.LiftAccel * climb * climb
@@ -528,6 +525,22 @@ local function stepLift(pod: TPod, clock: number, t: number)
 	local jitter =
 		CFrame.new((math.random() - 0.5) * shake, (math.random() - 0.5) * shake, (math.random() - 0.5) * shake)
 	local frame = pod.At * CFrame.new(0, height, 0) * jitter
+	local exit = pod.Exit
+	if t >= pod.LiftSeconds then
+		if not exit then
+			exit = skyExit.New(rig.Model, clock)
+			pod.Exit = exit
+		end
+		local placed = skyExit.Step(exit, frame, clock)
+		if not placed then
+			pod.IsGone = true
+			dropHum(pod)
+			rig.Model.Parent = nil
+			upgradePodFx.Run(pod.Runner, pod.Frame, false, 0)
+			return
+		end
+		frame = placed
+	end
 	pod.Frame = frame
 	dropPodRig.Place(rig, frame)
 	dropPodRig.Visor(rig, 0)
@@ -535,8 +548,9 @@ local function stepLift(pod: TPod, clock: number, t: number)
 	dropPodRig.Thrust(rig, 1)
 	dropPodRig.Legs(rig, 1 - ease(span(t, Tune.LIFT_DELAY + 0.15, 0.7)))
 	dropPodRig.Heat(rig, 0.25 * span(t, 0, 1))
-	-- Its fire under it while it climbs: the blaze turned over, so it pours down out of its bells.
-	upgradePodFx.Run(pod.Runner, frame * CFrame.new(0, -0.6, 0) * CFrame.Angles(math.pi, 0, 0), true, 1)
+	-- Its fire under it while it climbs: the blaze turned over, so it pours down out of its bells. Out as it shrinks
+	-- away, what it shed left behind it.
+	upgradePodFx.Run(pod.Runner, frame * CFrame.new(0, -0.6, 0) * CFrame.Angles(math.pi, 0, 0), exit == nil, 1)
 end
 
 -- One frame of it at `clock` (the caller's), `dt` since the last.

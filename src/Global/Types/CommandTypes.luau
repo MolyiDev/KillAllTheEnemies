@@ -382,6 +382,7 @@ return {
 	trickName = choice("trick_name", wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy" })),
 	onOff = choice("on_off", wordsOf({ "on", "off" })),
 	padAction = choice("pad_action", wordsOf({ "climb", "buy" })),
+	missionWord = choice("mission_word", wordsOf({ "crystals", "drill", "next", "clear", "fuel", "down" })),
 	eventKind = choice(
 		"event_kind",
 		wordsOf({
@@ -422,6 +423,8 @@ return {
 	wave = number("wave", { 1, 5, 10, { 19, "before a boss" }, { 20, "a boss" }, { 40, "a boss" }, { 60, "a boss" } }),
 	squadSize = number("squad_size", { 1, 2, 3, 4 }),
 	level = number("level", { 1, 5, 10, 25, 50, 100 }),
+	-- A weapon's or a class ability's level (LoadoutCore and AbilitiesCore: both top out at 6).
+	itemLevel = number("item_level", { 1, 2, 3, 4, 5, { 6, "the top" } }),
 	seconds = number("seconds", { 15, 30, 60, 120 }),
 	-- How long a ban lasts, in days.
 	banDays = number("ban_days", { 1, 3, 7, 30, { 0, "for ever" } }),

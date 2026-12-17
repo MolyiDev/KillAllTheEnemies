@@ -284,6 +284,12 @@ local function countColumn(
 	})
 end
 
+-- Whether its panel is up: the HUD draws the event panels' root only while one is.
+function PotatoPanel.IsUp(state: Types.THudState): boolean
+	local panel = state.Potato
+	return EventPanel.IsUp(state, panel.At(), panel.EndedAt())
+end
+
 -- From HudController, as DrillPanel.Build.
 function PotatoPanel.Build(
 	state: Types.THudState,

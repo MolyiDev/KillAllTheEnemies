@@ -40,6 +40,10 @@ TelegraphCore.CONE_ANGLES = table.freeze({ 60, 90, 120 })
 -- shape touches is in.
 local CELL_REACH = ArenaCore.CELL_SIZE * 0.7072
 
+-- Footprint's flood queue, kept between calls: a boss's ring queues thousands of nodes. Footprint never yields nor
+-- calls itself, so one call has it at a time; its entries past the tail are stale and never read.
+local floodQueue: { number } = {}
+
 -- The supported cone angle nearest `degrees`: both sides snap to it, so a typo in data still draws what hits.
 function TelegraphCore.ConeAngle(degrees: number): number
 	local best = TelegraphCore.CONE_ANGLES[1]
@@ -151,11 +155,12 @@ function TelegraphCore.Footprint(
 	local heights, links, cells = nav.NodeHeight, nav.NodeLinks, nav.NodeCell
 	local originX, originZ, gridWidth, cellSize = nav.OriginX, nav.OriginZ, nav.Width, nav.CellSize
 	local distance = TelegraphCore.Distance
-	local queue = { start }
-	local head = 1
+	local queue = floodQueue
+	queue[1] = start
+	local head, tail = 1, 1
 	out[start] = true
 
-	while head <= #queue do
+	while head <= tail do
 		local node = queue[head]
 		head += 1
 		local nodeY = buffer.readf32(heights, node * 4)
@@ -171,7 +176,8 @@ function TelegraphCore.Footprint(
 			local dz = originZ + (cell // gridWidth) * cellSize - center.z
 			if distance(kind, size, width, dx * c - dz * s, dx * s + dz * c) > CELL_REACH then continue end
 			out[next] = true
-			queue[#queue + 1] = next
+			tail += 1
+			queue[tail] = next
 		end
 	end
 

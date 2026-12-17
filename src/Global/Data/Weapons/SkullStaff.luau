@@ -17,12 +17,11 @@ local data: TData.TGun = {
 	Kinds = { "Arcane" },
 	-- Every cast three flaming skulls burst out of its jaws and hunt: each bites three bodies near the aim, one after
 	-- another, for Damage a bite (SkullStaffCore); every 6th cast is the Death's Head, a giant skull that chomps its way
-	-- down the aim and bursts into eight more. Balance.md section 3 (2026-12-06): 6.69 beside the Double Axe's 6.63,
-	-- 604 a second into a boss (the axe's 616). A hunter finds the few and is capped in the thick by its bites a second:
-	-- 2.26 kills a second into 6 bodies (their flight's wait), 11.2 into 45.
-	Damage = 112,
+	-- down the aim and bursts into eight more. Placed by Balance.md section 3. A hunter finds the few and is capped in
+	-- the thick by its bites a second.
+	Damage = 440,
 	Spell = "Skulls",
-	FireInterval = 0.85,
+	FireInterval = 0.7,
 	Pellets = 1,
 	SpreadDeg = 0,
 	-- How far the aim assist and auto-fire look for a body.

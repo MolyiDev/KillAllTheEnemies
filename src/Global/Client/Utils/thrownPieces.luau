@@ -1,10 +1,11 @@
 -- Solid pieces thrown off what a blow lands on (a wall's stud bricks, a gun's casing, an enemy's own bricks): pooled
 -- GlobalClient/Utils/motorParts that fall, bounce twice and sink through the floor. The engine simulates none of it: Step
--- works out where each piece is and writes its joint. An owner makes its own pool, which is its cap, and steps it once
--- a frame.
+-- works out where each piece is and writes its joint. An owner makes its own pool, which is its cap at the norm, and
+-- steps it once a frame; the graphics scale (fxBudget.Scale) moves the cap and the range for every pool at once.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local fxBudget = require(script.Parent.fxBudget)
 local motorParts = require(script.Parent.motorParts)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
@@ -17,8 +18,11 @@ export type TRoom = { Min: Vector2, Max: Vector2, IsHushed: boolean? }
 thrownPieces.Rooms = {} :: { TRoom }
 
 local Tune = table.freeze({
-	-- Nothing is thrown further than this from the camera.
+	-- Nothing is thrown further than this from the camera, at a graphics scale of 1.
 	RANGE = 120,
+	-- The top of GraphicsQualityController's scale: a pool's parts are made up to its cap at it, only as they are
+	-- needed.
+	MOST_SCALE = 1.6,
 	-- A toy's floaty fall, two bounces, then the piece sinks through the floor by its whole size.
 	GRAVITY = 85,
 	BOUNCE = 0.42,
@@ -98,11 +102,11 @@ export type TPool = {
 
 local random = Random.new()
 
--- A pool of at most `limit` pieces, their parts under a Folder `name` in Workspace, or in `place` (another world, on
--- its flat floor: brokenFloor.TPlace's).
+-- A pool of at most `limit` pieces at a graphics scale of 1, their parts under a Folder `name` in Workspace, or in
+-- `place` (another world, on its flat floor: brokenFloor.TPlace's).
 function thrownPieces.NewPool(name: string, limit: number, place: { Parent: Instance, Floor: number }?): TPool
 	return {
-		Parts = motorParts.NewPool(name, limit, if place then place.Parent else nil),
+		Parts = motorParts.NewPool(name, math.ceil(limit * Tune.MOST_SCALE), if place then place.Parent else nil),
 		Pieces = {},
 		Limit = limit,
 		LastStep = os.clock(),
@@ -140,12 +144,19 @@ function thrownPieces.FloorUnder(position: Vector3, params: RaycastParams?): num
 	return if result then result.Position.Y else -math.huge
 end
 
+-- The pool's cap at graphics scale `scale`.
+local function capAt(pool: TPool, scale: number): number
+	return math.max(math.round(pool.Limit * scale), 1)
+end
+
 -- How many of `wanted` pieces may be thrown `distance` studs from the camera: none far off, fewer as the pool fills,
--- so a storm keeps the pieces it has instead of churning them.
+-- so a storm keeps the pieces it has instead of churning them. The range and the cap follow the graphics scale.
 function thrownPieces.Allowed(pool: TPool, wanted: number, distance: number): number
-	if wanted == 0 or distance > Tune.RANGE then return 0 end
-	local limit = pool.Limit
-	return math.min(wanted, math.ceil(wanted * (limit - #pool.Pieces) / limit))
+	local scale = fxBudget.Scale()
+	if wanted == 0 or distance > Tune.RANGE * scale then return 0 end
+	local limit = capAt(pool, scale)
+	-- Clamped at 0: a lowered scale can leave more in the air than its cap.
+	return math.clamp(math.ceil(wanted * (limit - #pool.Pieces) / limit), 0, wanted)
 end
 
 local function throw(
@@ -156,6 +167,8 @@ local function throw(
 	velocity: Vector3,
 	floor: number
 ): TPiece?
+	-- The cap at this graphics scale, for an owner that throws without asking Allowed too.
+	if #pool.Pieces >= capAt(pool, fxBudget.Scale()) then return nil end
 	local mover = motorParts.Take(pool.Parts, template)
 	if not mover then return nil end
 	if color then mover.Part.Color = color end

@@ -89,6 +89,9 @@ local SPELLS: { [TData.TGunSpell]: Types.TSpell } = table.freeze({
 	Strum = Strum,
 })
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
+-- Called per body in gatherBodies' walk, so hoisted out of their modules.
+local aimShapeOf = EnemiesCore.AimShape
+local addBody = GunsCore.AddBody
 -- A long body's pieces reach far past its feet, where the spatial hash keeps it, so these are tested on every shot.
 -- Not while under the floor: nothing can hit it there.
 local PiecedQuery =
@@ -226,6 +229,8 @@ local byFigure: { [number]: { jecs.Entity<any> } } = {}
 local figureLists: { { jecs.Entity<any> } } = {}
 local aims: { { Character: number, Pitch: number, Yaw: number } } = {}
 local projectiles: { TProjectile } = {}
+-- Landed shots' records, cleared and taken again by the next (a flying or lobbed gun makes one a pellet).
+local spareProjectiles: { TProjectile } = {}
 local chainHops: { TChainHop } = {}
 local strikes: { TStrike } = {}
 local stuck: { TStuck } = {}
@@ -291,11 +296,19 @@ local function equip(player: Player, characterEntity: jecs.Entity<any>, gun: TDa
 	return true
 end
 
--- The gun `player` holds as they hold it (their passives and marks laid on: PassivesCore.Shape), nil with none: what a
--- piece's trick deals a share of.
+-- What `player`'s loadout level makes of every blow of `gun`; a weapon bought for this run comes at the top one.
+local function levelScaleOf(player: Player, gun: TData.TGun): number
+	if runGuns[player.UserId] == gun then return LoadoutCore.DamageScale(LoadoutCore.MAX_LEVEL) end
+	local loadout = loadouts[player]
+	local level = if loadout then LoadoutCore.LevelOf(loadout.Owned, gun) else nil
+	return LoadoutCore.DamageScale(level or 1)
+end
+
+-- The gun `player` holds as they hold it (its level, their passives and marks laid on: PassivesCore.Shape), nil with
+-- none: what a piece's trick deals a share of.
 function WeaponService.HeldGun(player: Player): TData.TGun?
 	local entry = armed[player]
-	return if entry then passives.Shape(player, entry.Gun) else nil
+	return if entry then passives.Shape(player, entry.Gun, levelScaleOf(player, entry.Gun)) else nil
 end
 
 -- Hands `player` gun `gunId`, replacing what they held. False when they have no character or the gun has no model.
@@ -340,10 +353,24 @@ local function makeLadder(player: Player, loadout: TLoadout)
 	ServerNetworkWeapons.Ladder.FireAll(player, gunIds, looks)
 end
 
+-- The gun `player` has had since the run began, nil once they have climbed past it.
+function WeaponService.FirstGun(player: Player): TData.TGun?
+	if (steps[player] or 1) > 1 then return nil end
+	return GUNS[ladderOf(player)[1].Gun]
+end
+
 -- The gun `player`'s ladder ends on: their loadout's, or the one they bought for this run.
 function WeaponService.TopGun(player: Player): TData.TGun
 	local ladder = ladderOf(player)
 	return GUNS[ladder[#ladder].Gun]
+end
+
+-- `player`'s weapons take the levels and looks their save has now (the console's `level`), the next shot on. The ladder
+-- stays the run's.
+function WeaponService.Reread(player: Player)
+	local profile = DatabaseService.Get(player)
+	if not profile or not loadouts[player] then return end
+	loadouts[player] = profile.Loadout
 end
 
 -- `gun` is `player`'s until the run ends (a weapon pad's): their ladder's last step, climbed to at once, in their hands
@@ -431,8 +458,8 @@ local function gatherBodies(origin: Vector3, direction: Vector3, range: number, 
 		if sideX * sideX + sideZ * sideZ > tubeSq then continue end
 		local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
 		if not enemyData or enemyData.AimPieces then continue end
-		local aim = EnemiesCore.AimShape(enemyData)
-		GunsCore.AddBody(bodies, position :: any, aim.z, aim.y)
+		local aim = aimShapeOf(enemyData)
+		addBody(bodies, position :: any, aim.z, aim.y)
 		bodyEntities[bodies.Count] = enemyEntity
 	end
 
@@ -558,6 +585,16 @@ local function startChain(
 	if shooterId then ServerNetworkWeapons.Chained.FireAll(shooterId, ids) end
 end
 
+-- A shot record to fill in: a landed one's, or a new one. Nothing keeps one past its landing (stepProjectiles).
+local function takeProjectile(): TProjectile
+	local count = #spareProjectiles
+	if count == 0 then return {} :: any end
+	local spare = spareProjectiles[count]
+	spareProjectiles[count] = nil
+
+	return spare
+end
+
 local function shoot(
 	characterEntity: jecs.Entity<any>,
 	gun: TData.TGun,
@@ -592,16 +629,16 @@ local function shoot(
 		if lob then
 			lobPad = pad
 			local path = GunsCore.Lob(gun, origin, origin + unit * aimDistance, lobCast)
-			projectiles[#projectiles + 1] = {
-				Caster = characterEntity,
-				Gun = gun,
-				At = path.At,
-				Body = if path.Body > 0 then bodyEntities[path.Body] else nil,
-				Damage = pelletDamage,
-				LandAt = TimeCore.GameClock + path.Seconds,
-				IsCrit = isCrit,
-				IsOnArena = path.Body == 0,
-			}
+			local projectile = takeProjectile()
+			projectile.Caster = characterEntity
+			projectile.Gun = gun
+			projectile.At = path.At
+			projectile.Body = if path.Body > 0 then bodyEntities[path.Body] else nil
+			projectile.Damage = pelletDamage
+			projectile.LandAt = TimeCore.GameClock + path.Seconds
+			projectile.IsCrit = isCrit
+			projectile.IsOnArena = path.Body == 0
+			projectiles[#projectiles + 1] = projectile
 			continue
 		end
 		local wall, wallDistance = sightCast(origin, unit * gun.Range)
@@ -610,16 +647,16 @@ local function shoot(
 		-- dealt there when it arrives.
 		if projectileSpeed then
 			local distance = if hitCount > 0 then castDistances[1] else wallDistance
-			projectiles[#projectiles + 1] = {
-				Caster = characterEntity,
-				Gun = gun,
-				At = origin + unit * distance,
-				Body = if hitCount > 0 then bodyEntities[castIndices[1]] else nil,
-				Damage = pelletDamage,
-				LandAt = TimeCore.GameClock + distance / projectileSpeed,
-				IsCrit = isCrit,
-				IsOnArena = hitCount == 0 and wall ~= nil,
-			}
+			local projectile = takeProjectile()
+			projectile.Caster = characterEntity
+			projectile.Gun = gun
+			projectile.At = origin + unit * distance
+			projectile.Body = if hitCount > 0 then bodyEntities[castIndices[1]] else nil
+			projectile.Damage = pelletDamage
+			projectile.LandAt = TimeCore.GameClock + distance / projectileSpeed
+			projectile.IsCrit = isCrit
+			projectile.IsOnArena = hitCount == 0 and wall ~= nil
+			projectiles[#projectiles + 1] = projectile
 			continue
 		end
 		-- The pellet hurts the first body in its way and the `pierce` behind it, each in full. It stops in the last of
@@ -713,17 +750,17 @@ local function shootMagnet(
 		local seconds = if gun.Lob
 			then GunsCore.LobOnto(gun, origin, at).Seconds
 			else (at - origin).Magnitude / (speed :: number)
-		projectiles[#projectiles + 1] = {
-			Caster = characterEntity,
-			Gun = gun,
-			At = at,
-			Body = magnet,
-			Damage = damage,
-			LandAt = TimeCore.GameClock + seconds,
-			IsCrit = isCrit,
-			IsOnArena = false,
-			IsMagnet = true,
-		}
+		local projectile = takeProjectile()
+		projectile.Caster = characterEntity
+		projectile.Gun = gun
+		projectile.At = at
+		projectile.Body = magnet
+		projectile.Damage = damage
+		projectile.LandAt = TimeCore.GameClock + seconds
+		projectile.IsCrit = isCrit
+		projectile.IsOnArena = false
+		projectile.IsMagnet = true
+		projectiles[#projectiles + 1] = projectile
 		return
 	end
 
@@ -865,6 +902,9 @@ local function stepProjectiles(now: number)
 		projectiles[#projectiles] = nil
 		-- A caster gone (left, or its character removed) deals nothing: its Gold and kills have nobody to go to.
 		if World:contains(projectile.Caster) then land(projectile) end
+		-- land copies what it keeps (a stuck bolt's stack): the record is free once it returns.
+		table.clear(projectile)
+		spareProjectiles[#spareProjectiles + 1] = projectile
 	end
 end
 
@@ -1048,10 +1088,11 @@ ClientNetworkWeapons.Fire.On(function(player: Player, aimPoint: Vector3, isFocus
 	entry.NextShotAt = now + entry.Interval * Tune.RATE_TOLERANCE
 	entry.ShotCount = (entry.ShotCount + 1) % 65536
 
-	-- As the shooter holds it: their passives and marks on it, as every client draws it (PassivesCore.Shape), from the
-	-- shot's own record (a Potion Flask's throw is its potion's kind: FlaskCore.ShotRecord).
+	-- As the shooter holds it: its level, their passives and marks on it, as every client draws it (PassivesCore.Shape),
+	-- from the shot's own record (a Potion Flask's throw is its potion's kind: FlaskCore.ShotRecord).
 	local instanceId = World:get(characterEntity, Components.InstanceId)
-	local gun = passives.Shape(player, FlaskCore.ShotRecord(entry.Gun, entry.ShotCount, instanceId or 0))
+	local record = FlaskCore.ShotRecord(entry.Gun, entry.ShotCount, instanceId or 0)
+	local gun = passives.Shape(player, record, levelScaleOf(player, entry.Gun))
 	local spell = gun.Spell
 	local magnet, magnetPoint = nil, nil
 	if not spell then

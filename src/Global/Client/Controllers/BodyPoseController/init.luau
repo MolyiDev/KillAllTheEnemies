@@ -62,6 +62,8 @@ local copies: { [Model]: true } = {}
 local stampeders: { [Model]: true } = {}
 -- The stage copies just put on it, each running on the spot (Tune.SHOW_WAY) until then (os.clock).
 local shows: { [Model]: number } = {}
+-- The bodies held in a pose a clip of their own plays whole (Hold), kept apart from the rigs as the gliders are.
+local heldBodies: { [Model]: true } = {}
 local random = Random.new()
 -- The local body's playing walk clip (the default Animate's), to turn backwards while backpedalling.
 local walkTrack: AnimationTrack? = nil
@@ -92,11 +94,17 @@ BodyPoseController.SwingOf = nil :: ((model: Model) -> (number, number, number))
 -- a little on top of the aim (Tune.HEAD_TOWARD_TURN, HEAD_TOWARD_TILT).
 BodyPoseController.HeadOf = nil :: ((model: Model) -> (Vector3?, number, number))?
 
--- A broom the body rides (rideFx.SeatPose): what its seated body is drawn with this frame (the frame it is carried in,
+-- What a body can ride (a broom: rideFx.SeatPose; a toad: toadRide.SeatPose), asked in turn until one has it:
+-- what its seated body is drawn with this frame (the frame it is carried in,
 -- the hover's lift, bank and pitch about the seat, which is then its only lean; its chest, head, legs and empty
--- hands), or nil for none. Handed the legs' turn under it (+ to its left), which the broom takes too, and whether its
+-- hands), or nil for none. Handed the legs' turn under it (+ to its left), which the mount takes too, and whether its
 -- hands hold a tool.
-BodyPoseController.SeatOf = nil :: ((model: Model, legTurn: number, isHolding: boolean) -> Types.TSeatPose?)?
+type TSeatOf = (model: Model, legTurn: number, isHolding: boolean) -> Types.TSeatPose?
+local seats: { TSeatOf } = {}
+
+function BodyPoseController.AddSeat(seatOf: TSeatOf)
+	table.insert(seats, seatOf)
+end
 
 -- A gun mounted on the world that `model` mans (the Crystal Siege's turrets): where its right and left hands close on
 -- its grips this frame and the grips' up, or nil for a body on no mount. Its own gun is then neither posed nor drawn
@@ -108,20 +116,19 @@ BodyPoseController.GripOf = nil :: ((model: Model) -> (Vector3?, Vector3?, Vecto
 BodyPoseController.GlideCued = Signal.new() :: Signal.Signal<Model, Glide.TCue, number>
 
 -- `model` glides instead of walking (a Lich: lifted off the floor, its legs hanging; `isWinged`, a Gargoyle: flying on
--- its wings' beat), eased there, until given back with false.
+-- its wings' beat), eased there, until given back with false. Seated or held (Seat, Hold), it gives way meanwhile.
 function BodyPoseController.Glide(model: Model?, isGliding: boolean, isWinged: boolean?)
 	if not model then return end
 	local winged = isWinged == true
 	gliders[model] = if isGliding then winged else nil
 	local rig = rigs[model]
-	if not rig then return end
+	if not rig or not isGliding then return end
 	local glide = rig.Glide
-	if isGliding and (not glide or (glide.Wings ~= nil) ~= winged) then
-		glide = Glide.New(random:NextNumber(0, 100), winged)
-		if copies[model] then glide.Share = 1 end
-		rig.Glide = glide
-	end
-	if glide then glide.Want = if isGliding then 1 else 0 end
+	if glide and (glide.Wings ~= nil) == winged then return end
+
+	local made = Glide.New(random:NextNumber(0, 100), winged)
+	if copies[model] then made.Share = 1 end
+	rig.Glide = made
 end
 
 -- Fired as a stampeding body does something with its feet or its head (Stampede's cues): its model, which, the foot
@@ -129,20 +136,39 @@ end
 BodyPoseController.StampedeCued = Signal.new() :: Signal.Signal<Model, Stampede.TCue, string, number>
 
 -- `model` runs, stands, jumps and lands like a bull instead of walking (the Stampede movement), eased there, until given
--- back with false. A stage's copy first runs on the spot a moment: standing still, it would show half of it.
+-- back with false. Held (Hold), it gives way meanwhile. A stage's copy first runs on the spot a moment: standing still,
+-- it would show half of it.
 function BodyPoseController.Stampede(model: Model?, isStampeding: boolean)
 	if not model then return end
 	stampeders[model] = if isStampeding then true else nil
 	local rig = rigs[model]
-	if not rig then return end
-	local stampede = rig.Stampede
-	if isStampeding and not stampede then
-		stampede = Stampede.New(random:NextInteger(1, 1e6))
-		rig.Stampede = stampede
+	if not rig or not isStampeding then return end
+	local stampede = rig.Stampede or Stampede.New(random:NextInteger(1, 1e6))
+	rig.Stampede = stampede
+	if copies[model] and stampede.Want == 0 then shows[model] = os.clock() + Tune.SHOW_SECONDS end
+end
+
+-- Fired as a body is held in a clip's pose or let go (Hold): what draws a mount under it takes it away or brings it
+-- back.
+BodyPoseController.HeldChanged = Signal.new() :: Signal.Signal<Model, boolean>
+
+-- `model` is held in a pose a clip of its own plays whole (sat in a lobby drop pod, the server's clip), or let go with
+-- false. Its movement look (a glide, the Stampede, a mount's seat) leaves the body at once, or it would be written over
+-- the clip's pose, and comes back eased once it is let go.
+function BodyPoseController.Hold(model: Model, isHeld: boolean)
+	if (heldBodies[model] ~= nil) == isHeld then return end
+	heldBodies[model] = if isHeld then true else nil
+	local rig = rigs[model]
+	if rig and isHeld then
+		if rig.Glide then rig.Glide.Share = 0 end
+		if rig.Stampede then rig.Stampede.Share = 0 end
+		rig.Seat = 0
 	end
-	if not stampede then return end
-	if isStampeding and copies[model] and stampede.Want == 0 then shows[model] = os.clock() + Tune.SHOW_SECONDS end
-	stampede.Want = if isStampeding then 1 else 0
+	BodyPoseController.HeldChanged:Fire(model, isHeld)
+end
+
+function BodyPoseController.IsHeld(model: Model): boolean
+	return heldBodies[model] ~= nil
 end
 
 -- How high `model`'s glide at rest holds its feet over its floor at the lowest of its bob (studs), 0 for a body that
@@ -387,8 +413,8 @@ function BodyPoseController.Ahead(model: Model?, isAhead: boolean)
 	if rig then rig.IsAhead = isAhead end
 end
 
--- `model` sits astride (a broom ridden: its thighs lifted forward and apart, the walk clip off its legs), eased there,
--- until given back with false.
+-- `model` sits astride (a broom or a toad ridden: its thighs forward and apart, the walk clip off its legs), eased
+-- there, until given back with false.
 function BodyPoseController.Seat(model: Model?, isSeated: boolean)
 	local rig = if model then rigs[model] else nil
 	if rig then rig.WantSeat = if isSeated then 1 else 0 end
@@ -422,12 +448,20 @@ local function isUnseen(model: Model, rig: Types.TRig, camera: Vector3): boolean
 	return offset:Dot(offset) > POSE_RANGE_SQUARED
 end
 
+-- Whether `rig`'s body is off the floor: its Humanoid Jumping or in Freefall. A stage's copy stands on its stage,
+-- whatever state its Humanoid was copied in.
+local function isOffFloor(model: Model, rig: Types.TRig): boolean
+	if copies[model] then return false end
+	local state = rig.Humanoid:GetState()
+	return state == Enum.HumanoidStateType.Freefall or state == Enum.HumanoidStateType.Jumping
+end
+
 -- `rig`'s stampede one frame, and its cues told: none of a seated body (its feet are off the floor) or of a copy in a
 -- ViewportFrame, whose place is nowhere in the world.
 local function stepStampede(model: Model, rig: Types.TRig, stampede: Stampede.TStampede, dt: number, now: number)
 	local showUntil = shows[model]
 	local velocity = if showUntil and now < showUntil then Tune.SHOW_WAY else rig.Root.AssemblyLinearVelocity
-	Stampede.Step(stampede, velocity, rig.Scale, rig.IsBackpedalling, rig.HasTool, dt)
+	Stampede.Step(stampede, velocity, isOffFloor(model, rig), rig.Scale, rig.IsBackpedalling, rig.HasTool, dt)
 	if #stampede.Cues == 0 or rig.Seat > 0 then return end
 	if copies[model] and not model:IsDescendantOf(Workspace) then return end
 
@@ -473,9 +507,11 @@ local function render(dt: number)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
 		Motion.Step(rig, dt)
 		Motion.Stance(rig, dt)
-		if rig.Seat ~= rig.WantSeat then
-			local seat = rig.Seat + (rig.WantSeat - rig.Seat) * (1 - math.exp(-Tune.SEAT_RATE * dt))
-			rig.Seat = if math.abs(seat - rig.WantSeat) < 1e-3 then rig.WantSeat else seat
+		local isHeld = heldBodies[model] ~= nil
+		local wantSeat = if isHeld then 0 else rig.WantSeat
+		if rig.Seat ~= wantSeat then
+			local seat = rig.Seat + (wantSeat - rig.Seat) * (1 - math.exp(-Tune.SEAT_RATE * dt))
+			rig.Seat = if math.abs(seat - wantSeat) < 1e-3 then wantSeat else seat
 		end
 		local wantFlat = if now < rig.FlatUntil then 1 else 0
 		if rig.Flat ~= wantFlat then
@@ -493,13 +529,21 @@ local function render(dt: number)
 		if headOf then
 			rig.HeadPoint, rig.HeadWeight, rig.HeadNod = headOf(model)
 		end
-		local seatOf = BodyPoseController.SeatOf
-		local seatPose = if seatOf then seatOf(model, -rig.LegYaw, held ~= nil) else nil
+		local seatPose: Types.TSeatPose? = nil
+		if not isHeld then
+			for _, seatOf in seats do
+				seatPose = seatOf(model, -rig.LegYaw, held ~= nil)
+				if seatPose then break end
+			end
+		end
 		rig.SeatPose = seatPose
 		rig.SeatFrame = if seatPose then seatPose.Frame else CFrame.identity
 		local glide = rig.Glide
 		if glide then
-			local cue, strength = Glide.Step(glide, rig.Root, scale, dt, now)
+			-- Seated (a broom lent for Midnight Ride) or held, the glide gives way: its lift and tilt would hold the body
+			-- off its seat.
+			glide.Want = if gliders[model] ~= nil and not isHeld and rig.WantSeat <= 0 then 1 else 0
+			local cue, strength = Glide.Step(glide, rig.Root, isOffFloor(model, rig), scale, dt, now)
 			-- A body a scene hides (hiddenBodies) makes no sound or dust where it waits.
 			local isHeard = not hiddenBodies.Is(model)
 			if cue and isHeard then BodyPoseController.GlideCued:Fire(model, cue, strength) end
@@ -511,7 +555,10 @@ local function render(dt: number)
 			end
 		end
 		local stampede = rig.Stampede
-		if stampede then stepStampede(model, rig, stampede, dt, now) end
+		if stampede then
+			stampede.Want = if stampeders[model] and not isHeld then 1 else 0
+			stepStampede(model, rig, stampede, dt, now)
+		end
 		Motion.Pose(rig)
 	end
 
@@ -623,6 +670,7 @@ BodyPoseController.OnCharacterRemoving = function(character)
 	rigs[character] = nil
 	gliders[character] = nil
 	stampeders[character] = nil
+	heldBodies[character] = nil
 end :: TCharacterEvents.OnCharacterRemoving
 
 BodyPoseController.OnSelfCharacterAdded = function(character)

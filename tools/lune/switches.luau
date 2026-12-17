@@ -90,8 +90,9 @@ local function checkAll(what: string)
 			check(enemy.Enabled, `{what}: wave {round} drew {enemy.Name}, which ships off`)
 			check(ordinaryOn == 0 or SwitchesCore.IsEnemyOn(enemy), `{what}: wave {round} drew {enemy.Name}`)
 		end
-		if not RoundCore.IsBossRound(round) then continue end
-		local boss = RoundCore.GetBoss(round, MAP, DataCore.Enemies.ById)
+		-- A run's bosses take turns by their number: the one a run killing fast meets on this wave.
+		if round % RoundCore.BOSS_EVERY ~= 0 then continue end
+		local boss = RoundCore.GetBoss(round // RoundCore.BOSS_EVERY, MAP, DataCore.Enemies.ById)
 		check(boss == nil or isOn("Bosses", boss.Name), `{what}: wave {round} brought {if boss then boss.Name else ""}`)
 		local isAnyOn = false
 		for _, id in MapsCore.LIST[1].Bosses do
@@ -356,7 +357,7 @@ local started: { (round: number) -> () } = {}
 local rounds = {
 	State = 2,
 	Round = 1,
-	ERoundState = { Idle = 0, Fighting = 2 },
+	ERoundState = { Idle = 0, Preparing = 1, Fighting = 2 },
 	OnRoundStarted = {
 		Connect = function(_, callback)
 			table.insert(started, callback)
@@ -365,7 +366,15 @@ local rounds = {
 	IsBossTime = function()
 		return false
 	end,
+	-- A boss every 20 waves, as a run killing fast meets them.
+	IsBossRound = function(round: number)
+		return round % 20 == 0
+	end,
 	HoldBossArrival = function() end,
+	HoldRestArrival = function() end,
+	IsRestTime = function()
+		return false
+	end,
 }
 H.StubService("Players", {
 	GetPlayers = function()
@@ -379,6 +388,9 @@ H.Stub(
 H.Stub(SERVICES .. "RoundService", rounds)
 H.Stub(SERVICES .. "UpgradesService", {
 	IsPodDue = function()
+		return false
+	end,
+	IsPodOut = function()
 		return false
 	end,
 	HoldForEvent = function() end,

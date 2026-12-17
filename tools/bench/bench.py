@@ -1,0 +1,282 @@
+#!/usr/bin/env python3
+"""The whole game's benchmark: every screen, ability, gun, enemy, boss move, event, look and place, one after another,
+each measured by the game itself (src/*/Client/Bench) and, in Studio, by its MicroProfiler (LibMP).
+
+    python3 tools/bench/bench.py studio game|lobby <label> [--only=word,word] [--keep] [--fast] [--hidden]
+        Starts a playtest (one already running is somebody else's: it stops there), runs every case, or those whose
+        names hold a word, and stops it (--keep leaves it up). About 45 minutes for a whole place, 25 with --fast, which
+        leaves the MicroProfiler out: frame lengths and the labelled hooks only. The window must be on show the whole time;
+        --hidden runs without: what the scripts and the UI cost is right, what the world costs to draw is missing.
+    python3 tools/bench/bench.py phone <label> [--dumps]
+        Reads a bench running on the phone (adb logcat) until it is done: start it there with the console's `bench`
+        or the admin panel. --dumps fetches a MicroProfiler dump in each case's longest phase (tools/phone/mp.py).
+    python3 tools/bench/bench.py report <run.json> [top]       the worst cases, hitches and leaks
+    python3 tools/bench/bench.py case <run.json> <name>        one case whole, with its timers
+    python3 tools/bench/bench.py compare <before.json> <after.json> [over ms]
+
+Runs are saved in performance/bench/runs/. Studio must be on screen and the machine quiet (the run notes the load)."""
+import datetime
+import json
+import os
+import pathlib
+import re
+import subprocess
+import sys
+import time
+
+HERE = pathlib.Path(__file__).resolve().parent
+ROOT = HERE.parents[1]
+RUNS = ROOT / "performance" / "bench" / "runs"
+sys.path.insert(0, str(ROOT / "tools"))
+
+STARTER = """local GlobalCommandsService = require(game:GetService("ServerScriptService").GlobalServer.Services.GlobalCommandsService)
+local player = game:GetService("Players"):GetPlayers()[1]
+local reply = GlobalCommandsService.Run(player, "bench", { n = 1, %s })
+print("[bench] asked: " .. reply.Text)"""
+
+
+def flag(name, default=None):
+    for arg in sys.argv:
+        if arg == f"--{name}":
+            return True
+        if arg.startswith(f"--{name}="):
+            return arg.split("=", 1)[1]
+    return default
+
+
+TITLES = {"game": "Game - Roblox Studio", "lobby": "KILL ALL MONSTERS - Roblox Studio"}
+STARTED = datetime.datetime.now()
+
+
+def save(label, where, records, start):
+    RUNS.mkdir(parents=True, exist_ok=True)
+    path = RUNS / f"{STARTED:%Y-%m-%d_%H%M}-{where}-{label}.json"
+    path.write_text(json.dumps({
+        "Label": label, "Where": where, "At": STARTED.isoformat(timespec="seconds"),
+        "Start": start, "Load": os.getloadavg(), "Cases": records,
+    }))
+    return path
+
+
+def one_line(record):
+    if record.get("Skipped"):
+        return f"  skipped: {record['Skipped']}"
+    parts = [f"{p['Phase']} {p['Mean']:.1f}/{p['P99']:.1f}/{p['Max']:.0f}" for p in record["Phases"]]
+    return "  " + "  ".join(parts) + (f"  ERROR {record['Error'][:160]}" if record.get("Error") else "")
+
+
+# ============================== Studio ==============================
+
+def studio_run(place, label, only, keep, fast, allow_hidden):
+    from studio_mcp import PLACES, Studio, lua_string
+
+    studio = Studio(PLACES[place])
+    if studio.mode() != "Edit":
+        sys.exit("a playtest is running there already: it is somebody else's")
+    title = TITLES[place]
+    if not allow_hidden and not is_on_show(title):
+        sys.exit(f'"{title}" must be on a desktop on show (--hidden: the scripts\' cost alone)')
+    print(f"load {os.getloadavg()[0]:.1f}")
+    studio.call("start_stop_play", {"is_start": True})
+    for _ in range(60):
+        time.sleep(2)
+        try:
+            if studio.luau("""local p = game:GetService("Players").LocalPlayer
+return p ~= nil and p.Character ~= nil and p:FindFirstChild("PlayerScripts") ~= nil""", "Client"):
+                break
+        except (SystemExit, Exception):
+            continue
+    time.sleep(12)
+    try:
+        if not fast:
+            studio.call("execute_luau", {"code": (HERE / "agent.client.luau").read_text(), "datamodel_type": "Client"})
+        studio.luau(f"""local script = Instance.new("Script")
+script.Name = "BenchStarter"
+script.Source = {lua_string(STARTER % json.dumps(only or ""))}
+script.Parent = game:GetService("ServerScriptService")
+return 1""", "Server")
+        records = collect(studio, title, allow_hidden, lambda done: save(label, place, done, {"Only": only}))
+    finally:
+        if not keep:
+            try:
+                studio.call("start_stop_play", {"is_start": False})
+            except SystemExit:
+                pass
+    path = save(label, place, records, {"Only": only})
+    studio.close()
+    report(path)
+
+
+def is_on_show(title):
+    """Whether Studio's window is on a desktop on show: on a hidden one it draws the UI and no world."""
+    found = subprocess.run(["xdotool", "search", "--onlyvisible", "--name", title], capture_output=True, text=True)
+    return found.stdout.strip() != ""
+
+
+def collect(studio, title, allow_hidden, keep_so_far):
+    """Each result as it lands under ReplicatedStorage.BenchResults, paged: execute_luau cuts an answer at about 100 KB."""
+    records, quiet = [], 0
+    while True:
+        time.sleep(3)
+        try:
+            size = studio.luau(f"""local folder = game:GetService("ReplicatedStorage"):FindFirstChild("BenchResults")
+local value = folder and folder:FindFirstChild("{len(records) + 1}")
+if value then return #value.Value end
+return if folder and not game:GetService("Players").LocalPlayer.PlayerGui:FindFirstChild("Bench") then -1 else 0""", "Client")
+        except SystemExit:
+            size = 0
+        if size == -1:
+            return records
+        if not size:
+            quiet += 1
+            if quiet % 4 == 0 and studio.mode() == "Edit":
+                print("the playtest was stopped from outside")
+                return records
+            if quiet > 60:
+                print("nothing for three minutes: stopping")
+                return records
+            continue
+        quiet = 0
+        text = ""
+        while len(text.encode()) < size:
+            text += studio.luau(f"""local value = game:GetService("ReplicatedStorage").BenchResults["{len(records) + 1}"]
+return string.sub(value.Value, {len(text.encode()) + 1}, {len(text.encode()) + 60000})""", "Client")
+        record = json.loads(text)
+        records.append(record)
+        record["IsHidden"] = not is_on_show(title)
+        if record["IsHidden"] and not allow_hidden:
+            sys.exit("Studio went off the screen: it draws no world there (--hidden takes the scripts' cost alone)")
+        keep_so_far(records)
+        print(f"{len(records):3d} {record['Case']} #{record['Pass']}\n{one_line(record)}", flush=True)
+
+
+# ============================== The phone ==============================
+
+def phone_run(label, with_dumps):
+    sys.path.insert(0, str(ROOT / "tools" / "phone"))
+    import mp
+    import phone
+
+    phone.adb("logcat", "-c")
+    log = subprocess.Popen(["adb", "logcat", "-v", "raw"], stdout=subprocess.PIPE, text=True, errors="replace")
+    records, start = [], {}
+    print("waiting for the phone's bench (the console's `bench`, or the admin panel) ...", flush=True)
+    for line in log.stdout:
+        found = re.search(r"\[bench\] (START|CASE|RESULT|DONE) (.*)$", line)
+        if not found:
+            continue
+        kind, body = found.groups()
+        try:
+            data = json.loads(body)
+        except json.JSONDecodeError:
+            print(f"cut short: {body[:100]}")
+            continue
+        if kind == "START":
+            start = data
+            print(f"{data['Cases']} cases, tier {data['Tier']}", flush=True)
+        elif kind == "CASE" and with_dumps:
+            time.sleep(2)
+            mp.fetch(re.sub(r"[^\w]+", "-", data["Case"]), 30)
+        elif kind == "RESULT":
+            records.append(data)
+            print(f"{len(records):3d} {data['Case']} #{data['Pass']}\n{one_line(data)}", flush=True)
+        elif kind == "DONE":
+            break
+    log.terminate()
+    report(save(label, "phone", records, start))
+
+
+# ============================== Reading ==============================
+
+def load(path):
+    return json.loads(pathlib.Path(path).read_text())
+
+
+def phases(run):
+    for record in run["Cases"]:
+        for phase in record["Phases"]:
+            yield f"{record['Case']} #{record['Pass']} {phase['Phase']}", phase
+
+
+def busiest(table, count=4):
+    """The top timers of a profile's table, as `timer ms`."""
+    return ", ".join(f"{row[0].split('|', 1)[1]} {row[1]:.1f}" for row in (table or [])[:count])
+
+
+def cpu(phase):
+    return (phase["Engine"] or {}).get("RenderCPUFrameTime", 0)
+
+
+def report(path, top=25):
+    run = load(path)
+    rows = list(phases(run))
+    print(f"-> {path}")
+    hidden = sum(1 for record in run["Cases"] if record.get("IsHidden"))
+    if hidden:
+        print(f"{hidden} cases ran with Studio off the screen: no world was drawn in them")
+    print(f"\n{run['Label']} ({run['Where']}, load {run['Load'][0]:.0f}): {len(run['Cases'])} cases")
+    for record in run["Cases"]:
+        if record.get("Error") or record.get("Skipped"):
+            print(f"  ! {record['Case']}: {record.get('Error') or 'skipped, ' + record['Skipped']}")
+    # A frame's length is held up by the 240 fps cap (or a phone's refresh): the engine's own CPU time is not.
+    print("\nheaviest (CPU ms a frame, then the frame's length)")
+    for name, p in sorted(rows, key=lambda r: -cpu(r[1]))[:top]:
+        labels = sorted(p["Labels"].items() if p["Labels"] else [], key=lambda i: -i[1])[:4]
+        print(f"  {cpu(p):6.2f}  mean {p['Mean']:5.1f}  p99 {p['P99']:6.1f}  {name}   {', '.join(f'{k} {v:.2f}' for k, v in labels)}")
+    print("\nhitches (longest frame)")
+    for name, p in sorted(rows, key=lambda r: -r[1]["Max"])[:top]:
+        hitch = p.get("Hitch") or p.get("Profile") or {}
+        print(f"  {p['Max']:6.1f}  over16 {p['Over16']:3d}  {name}   {busiest(hitch.get('Worst'))}")
+    print("\nleft behind (instances, Luau MB)")
+    for name, p in sorted(rows, key=lambda r: -r[1]["InstancesAdded"])[:10]:
+        print(f"  {p['InstancesAdded']:6.0f}  {p['LuauMbAdded']:6.1f}  {name}")
+
+
+def show_case(path, wanted):
+    for record in load(path)["Cases"]:
+        if wanted.lower() not in record["Case"].lower():
+            continue
+        print(f"== {record['Case']} #{record['Pass']} {record.get('Error', '')}{record.get('Skipped', '')}")
+        for p in record["Phases"]:
+            print(f"-- {p['Phase']}: mean {p['Mean']} p95 {p['P95']} p99 {p['P99']} max {p['Max']}"
+                  f" over16 {p['Over16']} of {p['Frames']}; instances {p['InstancesAdded']:+}, Luau {p['LuauMbAdded']:+} MB")
+            print(f"   {p['Engine']}\n   {p['Labels']}")
+            for key in ("Profile", "Hitch"):
+                profile = p.get(key)
+                if not profile or profile.get("Error"):
+                    continue
+                print(f"   {key}: {profile['Frames']} frames, mean {profile['MeanMs']}, worst {profile['WorstMs']}")
+                for table in ("Self", "Incl", "Worst", "WorstIncl"):
+                    print(f"     {table}")
+                    for row in profile[table][:14]:
+                        print(f"       self {row[1]:7.2f} incl {row[2]:7.2f} n {row[3]:6.1f}  {row[0]}")
+
+
+def compare(before, after, over=0.5):
+    a, b = dict(phases(load(before))), dict(phases(load(after)))
+    for key in ("Mean", "Max"):
+        print(f"{key}, moved by over {over if key == 'Mean' else over * 10} ms")
+        moved = [(b[n][key] - a[n][key], n) for n in a if n in b]
+        for change, name in sorted(moved):
+            if abs(change) >= (over if key == "Mean" else over * 10):
+                print(f"  {change:+7.2f}  {a[name][key]:7.2f} -> {b[name][key]:7.2f}  {name}")
+    for name in sorted(set(b) - set(a)):
+        print(f"  new: {name}")
+
+
+if __name__ == "__main__":
+    words = [a for a in sys.argv[1:] if not a.startswith("--")]
+    if not words:
+        sys.exit(__doc__)
+    if words[0] == "studio" and len(words) == 3:
+        studio_run(words[1], words[2], flag("only"), flag("keep"), flag("fast"), flag("hidden"))
+    elif words[0] == "phone" and len(words) == 2:
+        phone_run(words[1], flag("dumps"))
+    elif words[0] == "report":
+        report(words[1], int(words[2]) if len(words) > 2 else 25)
+    elif words[0] == "case":
+        show_case(words[1], words[2])
+    elif words[0] == "compare":
+        compare(words[1], words[2], float(words[3]) if len(words) > 3 else 0.5)
+    else:
+        sys.exit(__doc__)

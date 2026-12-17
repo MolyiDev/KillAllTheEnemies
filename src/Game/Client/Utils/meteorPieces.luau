@@ -405,8 +405,9 @@ type TPrism = {
 	-- Its foot's frame about the crystal's feet (before the crystal's turn), and its middle off its foot.
 	Foot: CFrame,
 	Middle: Vector3,
-	-- Its size at rest, and the stretch last written (1 at rest).
+	-- Its size at rest (and how tall it stands), and the stretch last written (1 at rest).
 	Size: Vector3,
+	Height: number,
 	Stretch: number,
 	IsOn: boolean,
 	-- A blow's flash on it (0 to 1, fading), and its glow last written.
@@ -427,6 +428,8 @@ export type TCrystal = {
 	InstanceId: number,
 	Feet: Vector3,
 	Turn: CFrame,
+	-- How many times the shower's own size it is drawn (1 for the shower's).
+	Scale: number,
 	MaxHealth: number,
 	Health: number,
 	Stage: number,
@@ -526,23 +529,29 @@ end
 
 -- Body `instanceId`'s crystal at `feet` turned `turn`, of `maxHealth`, out of sight under the floor until it grows
 -- (Grow) or is shown (Show). Its layout and colourway follow the id of meteor `meteorId` it came on, so every player
--- sees the same one and the meteor (TakeRock) wore its colour. Its owner parents its Model.
+-- sees the same one and the meteor (TakeRock) wore its colour. Its owner parents its Model. `scale` grows it (a
+-- mission's giant crystal), 1 without.
 function meteorPieces.NewCrystal(
 	instanceId: number,
 	meteorId: number,
 	feet: Vector3,
 	turn: CFrame,
-	maxHealth: number
+	maxHealth: number,
+	scale: number?
 ): TCrystal
+	local grown = scale or 1
 	local layouts = meteorLayouts.LAYOUTS
 	local layout = layouts[meteorId % #layouts + 1]
 	local palette = paletteOf(meteorId)
 
 	local model = Instance.new("Model")
 	model.Name = `MeteorCrystal{instanceId}`
-	local hidden = CFrame.new(feet - UP * 30)
+	local hidden = CFrame.new(feet - UP * 30 * grown)
 
 	local rock = pieceOf(palette[1], layout.Rock)
+	if grown ~= 1 then
+		rock.Size *= grown
+	end
 	rock.CFrame = hidden
 	rock.Parent = model
 
@@ -551,6 +560,9 @@ function meteorPieces.NewCrystal(
 		local way = palette[prismSpec.Colour]
 		local part = pieceOf(way, prismSpec.Kind)
 		part.Name = `Prism{i}`
+		if grown ~= 1 then
+			part.Size *= grown
+		end
 		part.CFrame = hidden
 		part.Parent = model
 		local skin: { Texture } = {}
@@ -567,9 +579,10 @@ function meteorPieces.NewCrystal(
 			Skin = skin,
 			ShinePhase = random:NextInteger(0, SHINE_TILE - 1),
 			Color = WAY_COLORS[way],
-			Foot = prismSpec.Foot,
-			Middle = MIDDLES[prismSpec.Kind] or Vector3.new(0, prismSpec.Height / 2, 0),
+			Foot = prismSpec.Foot.Rotation + prismSpec.Foot.Position * grown,
+			Middle = (MIDDLES[prismSpec.Kind] or Vector3.new(0, prismSpec.Height / 2, 0)) * grown,
 			Size = part.Size,
+			Height = prismSpec.Height * grown,
 			Stretch = 1,
 			IsOn = true,
 			Flash = 0,
@@ -593,13 +606,14 @@ function meteorPieces.NewCrystal(
 		InstanceId = instanceId,
 		Feet = feet,
 		Turn = turn,
+		Scale = grown,
 		MaxHealth = math.max(maxHealth, 1),
 		Health = maxHealth,
 		Stage = 0,
 		Model = model,
 		Rock = rock,
 		RockSurface = rock:FindFirstChildOfClass("SurfaceAppearance"),
-		RockMiddle = MIDDLES[layout.Rock] or Vector3.new(0, 1, 0),
+		RockMiddle = (MIDDLES[layout.Rock] or Vector3.new(0, 1, 0)) * grown,
 		RockGlow = -1,
 		Prisms = prisms,
 		Light = light,
@@ -622,7 +636,7 @@ end
 
 -- Its middle, for what bursts out of it.
 function meteorPieces.MiddleOf(crystal: TCrystal): Vector3
-	return crystal.Feet + UP * Tune.MIDDLE_UP
+	return crystal.Feet + UP * (Tune.MIDDLE_UP * crystal.Scale)
 end
 
 -- Its top (the tallest prism still on it), for its sparkle.
@@ -631,7 +645,7 @@ function meteorPieces.TopOf(crystal: TCrystal): Vector3
 	for _, item in crystal.Prisms do
 		if not item.IsOn then continue end
 		local foot = item.Foot
-		height = math.max(height, foot.Position.Y + foot.UpVector.Y * item.Spec.Height)
+		height = math.max(height, foot.Position.Y + foot.UpVector.Y * item.Height)
 	end
 	return crystal.Feet + UP * height
 end
@@ -849,7 +863,7 @@ local function draw(
 	local sinkFrom = crystal.SinkFrom
 	if sinkFrom then
 		local u = math.clamp((clock - sinkFrom) / Tune.SINK_SECONDS, 0, 1)
-		sink = Tune.SINK_DEPTH * u * u
+		sink = Tune.SINK_DEPTH * crystal.Scale * u * u
 	end
 	local shake = crystal.Shake
 	local wobble = if shake > 0
@@ -861,7 +875,7 @@ local function draw(
 	local rockDrop = 0
 	if grownFrom then
 		local u = math.clamp((clock - grownFrom) / Tune.ROCK_SECONDS, 0, 1)
-		rockDrop = Tune.ROCK_DROP * (1 - backOut(u))
+		rockDrop = Tune.ROCK_DROP * crystal.Scale * (1 - backOut(u))
 		if u < 1 then isMoving = true end
 	end
 	count += 1
@@ -869,7 +883,7 @@ local function draw(
 	frames[count] = base * CFrame.new(crystal.RockMiddle - UP * rockDrop)
 	count += 1
 	parts[count] = crystal.Hum.Part
-	frames[count] = CFrame.new(base.Position + UP * (Tune.MIDDLE_UP + Tune.HUM_UP))
+	frames[count] = CFrame.new(base.Position + UP * ((Tune.MIDDLE_UP + Tune.HUM_UP) * crystal.Scale))
 
 	for i, item in crystal.Prisms do
 		local flyFrom = item.FlyFrom
@@ -908,9 +922,9 @@ local function draw(
 			end
 			if u >= Tune.BIRTH and item.Flash == 0 and u < 1 then
 				item.Flash = 1
-				meteorFx.Sparkle(middleOf(crystal, item) + UP * item.Spec.Height * 0.4, 1)
+				meteorFx.Sparkle(middleOf(crystal, item) + UP * item.Height * 0.4, 1)
 			end
-			drop = (item.Spec.Height + item.Foot.Position.Y + 1) * (1 - backOut(u))
+			drop = (item.Height + item.Foot.Position.Y + 1) * (1 - backOut(u))
 		end
 		local foot = base * item.Foot
 		local tilt = item.Tilt
@@ -980,7 +994,7 @@ local function facetOf(crystal: TCrystal, toward: Vector3): (Vector3?, Color3?)
 		local stood = CFrame.new(crystal.Feet + crystal.Jolt) * crystal.Turn * item.Foot
 		local up = stood.UpVector
 		local share = random:NextNumber(Tune.TWINKLE_SPAN.Min, Tune.TWINKLE_SPAN.Max)
-		local axis = stood.Position + up * (item.Spec.Height * share)
+		local axis = stood.Position + up * (item.Height * share)
 		local out = toward - axis
 		out -= up * out:Dot(up)
 		if out.Magnitude < 1e-3 then return axis, item.Color end
@@ -1018,7 +1032,7 @@ local function stepHum(crystal: TCrystal, clock: number, left: number)
 	local last = crystal.Beat
 	crystal.Beat = beat
 	if not last or beat <= last or left <= Tune.WARN then return end
-	meteorFx.Breath(crystal.Feet + crystal.Jolt + UP * (Tune.MIDDLE_UP + Tune.HUM_UP), crystal.Tint)
+	meteorFx.Breath(crystal.Feet + crystal.Jolt + UP * ((Tune.MIDDLE_UP + Tune.HUM_UP) * crystal.Scale), crystal.Tint)
 	twinkle(crystal, Tune.BEAT_TWINKLES)
 end
 

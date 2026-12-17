@@ -18,6 +18,17 @@
 -- Shards (TEnemy.Shard, the Game place's MutationService): each wave body's type at its share of the wave's mix, at
 -- its drop chance, to the player who killed it (a party's own share of the wave); a boss's to every player at its own
 -- chance. The last table is a player's shards of each kind and Gems at every 20th wave: the black market's prices.
+-- POTIONS="Bounty Hunter:Common,Iron Hide:Mythic" drinks those as the run starts (PotionsCore.Effects): their damage, fire
+-- rate, Gold from kills, armour, regeneration and lifesteal are played, their speed and ability effects are not.
+-- A boss comes as its way fills (RoundCore.GetWayShare: the bodies of the 20 waves since the last, or time), in the wave
+-- it fills in; an upgrade pod every 5 waves' kills or UpgradesCore.POD_EVERY_SECONDS of waves, whichever first. Both
+-- read the run's clock, so how fast the player is matters: PACE=0.5 plays each wave's fighting in half the model's
+-- seconds (a quick human: the user reached the first boss in 0.4 of the model's time on 2026-12-11), PACE=1.5 in half
+-- as many again (one taking their time). SKIP=1 skips every wave as soon as it may (auto-skip): a wave takes its
+-- fighting or the skip's 5 s (10 s from wave 6) with its countdown, whichever is longer. The clock is that real time.
+-- TIME=0 brings nothing by time: every boss on its kills alone (every 20 waves), the pod every 5 waves and the events
+-- every 2 or 3, as before 2026-12-17. It is the class grid's measure (Balance.md section 15): a slower class meeting its
+-- bosses, pods and events sooner would hide what it is slower by.
 -- TREASURE=1 kills every treasure body (EventsService: from wave 4 every 2 or 3 waves, never a boss wave, a Gem Zombie
 -- one in four from its IntroRound), each paying its pot (RoundCore.GetTreasurePot) at its odds' average: the party
 -- shares the damage evenly, so each player is paid one player's worth.
@@ -31,7 +42,9 @@ local UpgradesCore = H.require("ReplicatedStorage/GlobalShared/Core/UpgradesCore
 local EEnemiesIds = H.require("ReplicatedStorage/Types/Enums/Data/EEnemiesIds")
 local EUpgradesIds = H.require("ReplicatedStorage/Types/Enums/Data/EUpgradesIds")
 local ERarities = H.require("ReplicatedStorage/Types/Enums/ERarities")
+local PotionsCore = H.require("ReplicatedStorage/GlobalShared/Core/PotionsCore")
 local healthUpgrades = H.require("ReplicatedStorage/Shared/Utils/healthUpgrades")
+local Cards = require("./cards")(H)
 local Crowd = require("./crowd")(H)
 local Worn = require("./worn")(H)
 local Classes = require("./classes")(H)
@@ -43,6 +56,12 @@ local CLASS = process.args[5]
 local CLASS_LEVEL = tonumber(process.args[6]) or 1
 local SKILL = process.args[7] or "normal"
 local IS_TREASURE = process.env.TREASURE == "1"
+local PACE = tonumber(process.env.PACE) or 1
+local IS_SKIP = process.env.SKIP == "1"
+local IS_TIMED = process.env.TIME ~= "0"
+-- How long an event runs (with its end's show) and the least time from its end to the next's start
+-- (EventsService.EVENT_GAP_SECONDS), and the waves' seconds that bring one anyway (EVERY_SECONDS).
+local EVENT_SECONDS, EVENT_GAP_SECONDS, EVENT_EVERY_SECONDS = 40, 45, 60
 -- EventsService's schedule, its gaps taken in turn (2, 3, 2, ...) for their average; and its Gem share.
 local TREASURE_FIRST, TREASURE_GAPS, TREASURE_GEM_CHANCE = 4, { 2, 3 }, 0.25
 -- The share of each wave's Gold a class's abilities may spend (SHARE=0.3 in the environment) while a gun step is left to
@@ -51,9 +70,6 @@ local SHARE = tonumber(process.env.SHARE) or 0.3
 assert(SET == nil or SET == "Tyrant" or SET == "Brood", "a set worn is Tyrant or Brood")
 local MAP = "Baseplate"
 local SEEDS = 3
--- The share of picks taken while the upgrade pod is hot (one rarity higher, UpgradesCore.RarityAt): it lands among the
--- players, so most are. An estimate, not measured.
-local HOT_SHARE = 0.7
 -- The share of a boss fight its body can be shot and the player is shooting it: the rest is its dives, leaps and
 -- hangs, and the player running from a warning with their back to it. An estimate, not measured.
 local BOSS_UPTIME = 0.7
@@ -61,69 +77,11 @@ local BOSS_UPTIME = 0.7
 local SUMMON_SECONDS = 1.5
 -- The roar that raises a shield and the body coming back from it.
 local SHIELD_EXTRA_SECONDS = 4
--- A hand of three out of ten different cards shows Damage or Fire Rate this often: 1 - C(8,3) / C(10,3).
-local GUNNER_SHARE = 1 - 56 / 120
 -- CharacterService's Tune: health back a second, once nothing has hit for this long. Keep them in step.
 local REGEN_PER_SECOND = 5
 local REGEN_DELAY_SECONDS = 4
 
--- The average of UpgradesCore's rarity multipliers by its weights (kept in step with RARITY_WEIGHTS there), each card
--- taken HOT_SHARE of the time one rarity higher.
-local function averageOf(shift: number): number
-	local function at(rarity: number): number
-		return UpgradesCore.MULTIPLIERS[math.min(rarity + shift, ERarities.Mythic)]
-	end
-	return (
-		450 * at(ERarities.Common)
-		+ 250 * at(ERarities.Uncommon)
-		+ 150 * at(ERarities.Rare)
-		+ 100 * at(ERarities.Epic)
-		+ 40 * at(ERarities.Legendary)
-		+ 10 * at(ERarities.Mythic)
-	) / 1000
-end
-local AVERAGE_RARITY = averageOf(0) * (1 - HOT_SHARE) + averageOf(1) * HOT_SHARE
-
-local UPGRADES = DataCore.Upgrades.ById
-local UPGRADE_COUNT = #DataCore.Upgrades.All
-
--- The cards picked before wave `round` is fought: UpgradesCore.HANDS_PER_POD hands every UpgradesCore.WAVES_PER_POD
--- waves, picked at the pod (a boss's after its fall).
-local function cardsBy(round: number): number
-	return (round - 1) // UpgradesCore.WAVES_PER_POD * UpgradesCore.HANDS_PER_POD
-end
-
--- What `picks` picks of a card add up to, at the average rarity (UpgradesCore.Amount).
-local function cardSum(upgradeId: number, picks: number): number
-	local data = UPGRADES[upgradeId]
-	return data.Value * UpgradesCore.PICK_SCALE * AVERAGE_RARITY * math.min(picks, data.MaxLevel)
-end
-
--- (damage, fire rate, armor) a hand adds after `cards` cards.
-local HANDS = {
-	{
-		Name = "none",
-		Of = function(_: number)
-			return 0, 0, 0
-		end,
-	},
-	{
-		Name = "average",
-		Of = function(cards: number)
-			local each = cards / UPGRADE_COUNT
-			return cardSum(EUpgradesIds.Damage, each),
-				cardSum(EUpgradesIds.FireRate, each),
-				cardSum(EUpgradesIds.Armor, each)
-		end,
-	},
-	{
-		Name = "gunner",
-		Of = function(cards: number)
-			local each = cards * GUNNER_SHARE / 2
-			return cardSum(EUpgradesIds.Damage, each), cardSum(EUpgradesIds.FireRate, each), 0
-		end,
-	},
-}
+local cardsBy, HANDS = Cards.By, Cards.HANDS
 
 local function gunWith(gun, damage: number, rate: number)
 	local out = table.clone(gun)
@@ -151,7 +109,7 @@ local function mixOf(round: number): (number, number)
 	return gold, health
 end
 
--- Seconds a boss of `round` lasts against `dps` a player.
+-- Seconds a boss come in `round` lasts against `dps` a player.
 local function bossSeconds(boss, round: number, dps: number): number
 	local health = boss.BaseMaxHealth * RoundCore.GetBossHealthScale(round, PLAYERS)
 	local summonScale = RoundCore.GetSummonHealthScale(round, PLAYERS)
@@ -174,19 +132,46 @@ local function clock(seconds: number): string
 	return string.format("%d:%02d", seconds // 60, seconds % 60)
 end
 
+-- What the potions drunk add to each upgrade, by its id.
+local drunk: { [number]: number } = {}
+for named, rarity in string.gmatch(process.env.POTIONS or "", "([^,:]+):(%a+)") do
+	local recipe = nil
+	for _, potion in DataCore.Potions.All do
+		if potion.Name == named then recipe = potion end
+	end
+	assert(recipe and ERarities[rarity], `no potion {named}:{rarity}`)
+	for _, effect in PotionsCore.Effects(recipe, ERarities[rarity]) do
+		drunk[effect.Upgrade] = (drunk[effect.Upgrade] or 0) + effect.Amount
+	end
+end
+local function fromPotions(upgradeId: number): number
+	return drunk[upgradeId] or 0
+end
+
+-- (damage, fire rate) `hand` and the potions add after `cards` cards.
+local function strengthOf(hand, cards: number): (number, number)
+	local damage, rate = hand.Of(cards)
+	return damage + fromPotions(EUpgradesIds.Damage), rate + fromPotions(EUpgradesIds.FireRate)
+end
+
 -- The hand the waves are fought with.
-local AVERAGE = HANDS[2]
+local AVERAGE = Cards.AVERAGE
 local ladder = GunsCore.STARTER_LADDER
 local basic = DataCore.Enemies.ById[EEnemiesIds.Basic]
 
 local worn = if CLASS then Classes.New(CLASS, CLASS_LEVEL, SKILL) else Worn.New(SET)
 local isClass = CLASS ~= nil
+worn.Armor = math.min(fromPotions(EUpgradesIds.Armor), UpgradesCore.MAX_ARMOR)
+worn.Regeneration = fromPotions(EUpgradesIds.Regeneration)
+worn.Lifesteal = fromPotions(EUpgradesIds.Lifesteal)
 
 print(
 	string.format(
-		"A run of %d, %d player(s), starter guns, the average hand of cards, %s set worn. Ladder prices: %s. Health levels: %s (+%d each).",
+		"A run of %d, %d player(s) at pace %.2f%s, starter guns, the average hand of cards, %s set worn. Ladder prices: %s. Health levels: %s (+%d each).",
 		LAST_WAVE,
 		PLAYERS,
+		PACE,
+		if IS_SKIP then " skipping" else "",
 		worn.Name,
 		table.concat(GunsCore.LADDER_PRICES, " / "),
 		table.concat(healthUpgrades.PRICES, " / "),
@@ -209,12 +194,22 @@ local purse = 0
 local shards: { [string]: number } = {}
 local shardRows = {}
 local SHARD_EVERY = 20
-local sinceBoss = 0
 local bossRows = {}
+-- The way to the next boss (RoundService): which boss, the round it starts after, the bodies it takes, its kills and
+-- seconds; the wave its boss came in (0: none yet).
+local wayNumber, wayStart, wayKills, waySeconds = 1, 0, 0, 0
+local wayNeeded = RoundCore.GetWayNeeded(0, PLAYERS)
+-- The cards picked so far, those owed by the last wave (picked as the next opens, after its boss if one came: no pod
+-- comes under a boss), and the waves' kills and seconds since hands were last owed (UpgradesService).
+local cards, owedCards, wavesSincePod, podSeconds = 0, 0, 0, 0
+-- Seconds of waves since the last event ended (negative while one runs).
+local eventSince = 0
 -- The gun each wave was fought with, cards counted: the event bodies' table times them with it.
 local gunAt = {}
 for round = 1, LAST_WAVE do
-	local damage, rate = AVERAGE.Of(cardsBy(round))
+	cards += owedCards
+	owedCards = 0
+	local damage, rate = strengthOf(AVERAGE, cards)
 	local step = ladder[tier]
 	local base = DataCore.Weapons.ById[step.Gun]
 	local gun = gunWith(base, damage, rate)
@@ -231,6 +226,7 @@ for round = 1, LAST_WAVE do
 		if isClass then
 			worn.Restore(saved)
 			worn.Round, worn.DamageBonus, worn.Gold = round, damage, purseNow
+			worn.Power = RoundCore.GetAbilityScale(round)
 		end
 		local ran, reached, taken = Crowd.Wave(gun, round, own, seed, worn)
 		waveSeconds += ran / SEEDS
@@ -244,11 +240,57 @@ for round = 1, LAST_WAVE do
 	purse -= spent
 
 	local killGold, bodyHealth = mixOf(round)
-	local clearGold, clearGems = RoundCore.GetClearRewards(round)
-	local earned = killGold * own + clearGold
+	-- The wave in real seconds: its countdown, then its fighting at the player's pace; skipping, the two at once.
+	local fightSeconds = waveSeconds * PACE
+	local countdown = RoundCore.PREPARE_SECONDS
+	if IS_SKIP then
+		local cadence = countdown + RoundCore.GetSkipAfterSeconds(round)
+		countdown = math.max(cadence - fightSeconds, 0)
+	end
+	local took = countdown + fightSeconds
+
+	-- Whether the way fills in this wave, and the boss comes in it: when (its seconds on the way) and on how many kills.
+	-- The wave's kills come evenly through its fighting, after its countdown.
+	local function wayAt(share: number): (number, number)
+		local fought = math.clamp((took * share - countdown) / math.max(fightSeconds, 1e-6), 0, 1)
+		return wayKills + count * fought, waySeconds + took * share
+	end
+	local function isFullAt(share: number): boolean
+		local kills, at = wayAt(share)
+		return RoundCore.GetWayShare(kills, wayNeeded, if IS_TIMED then at else 0, wayNumber) >= 1
+	end
+	local isBossRound, filledAt, filledKills = false, 0, 0
+	if isFullAt(1) then
+		isBossRound = true
+		local low, high = 0, 1
+		for _ = 1, 30 do
+			local mid = (low + high) / 2
+			if isFullAt(mid) then
+				high = mid
+			else
+				low = mid
+			end
+		end
+		filledKills, filledAt = wayAt(high)
+	else
+		wayKills += count
+		waySeconds += took
+	end
+
+	local clearGold, clearGems = RoundCore.GetClearRewards(round, isBossRound)
+	local earned = killGold * own * (1 + fromPotions(EUpgradesIds.Greed)) + clearGold
 	waveGold += earned
 	waveGems += clearGems
-	if IS_TREASURE and round >= nextTreasure and not RoundCore.IsBossRound(round) then
+	eventSince += took
+	local isEventDue = round >= nextTreasure or (IS_TIMED and eventSince >= EVENT_EVERY_SECONDS)
+	if
+		IS_TREASURE
+		and round >= TREASURE_FIRST
+		and isEventDue
+		and eventSince >= EVENT_GAP_SECONDS
+		and not isBossRound
+	then
+		eventSince = -EVENT_SECONDS
 		nextTreasure = round + TREASURE_GAPS[treasureGap]
 		treasureGap = treasureGap % #TREASURE_GAPS + 1
 		local gemShare = if round >= gemZombie.IntroRound then TREASURE_GEM_CHANCE else 0
@@ -281,8 +323,15 @@ for round = 1, LAST_WAVE do
 		bought[#bought + 1] = ladder[tier].Label
 	end
 
-	seconds += RoundCore.PREPARE_SECONDS + waveSeconds
-	sinceBoss += RoundCore.PREPARE_SECONDS + waveSeconds
+	seconds += took
+	-- The pod: owed on this wave's kills, or by the waves' time (none comes under a boss).
+	wavesSincePod += 1
+	podSeconds += took
+	local isPodTime = IS_TIMED and podSeconds >= UpgradesCore.POD_EVERY_SECONDS
+	if wavesSincePod >= UpgradesCore.WAVES_PER_POD or isPodTime then
+		owedCards += UpgradesCore.HANDS_PER_POD
+		wavesSincePod, podSeconds = 0, 0
+	end
 	print(
 		string.format(
 			"%-5d %-7d %-7.0f %-16s %2d, %-4.2f         %-7.1f %3.0f%%   %-6.0f %-11.0f %-7.0f %-7s %s",
@@ -298,31 +347,48 @@ for round = 1, LAST_WAVE do
 			earned,
 			gold,
 			clock(seconds),
-			table.concat(bought, ", ")
+			table.concat(bought, ", ") .. (if isBossRound then string.format(" BOSS %d", wayNumber) else "")
 		)
 	)
 
-	if not RoundCore.IsBossRound(round) then continue end
-	local boss = RoundCore.GetBoss(round, MAP, DataCore.Enemies.ById)
+	if not isBossRound then continue end
+	local number = wayNumber
+	wayNumber += 1
+	wayStart, wayKills, waySeconds = round, 0, 0
+	wayNeeded = RoundCore.GetWayNeeded(wayStart, PLAYERS)
+	local boss = RoundCore.GetBoss(number, MAP, DataCore.Enemies.ById)
 	if not boss then continue end
 	-- The gun held as the boss arrives: what the wave just bought counts.
 	local held = DataCore.Weapons.ById[ladder[tier].Gun]
 	local health = boss.BaseMaxHealth * RoundCore.GetBossHealthScale(round, PLAYERS)
-	local row = { Round = round, Boss = boss, Gun = held, Way = sinceBoss, Health = health, Hands = {} }
+	local row = {
+		Round = round,
+		Number = number,
+		Boss = boss,
+		Gun = held,
+		Way = filledAt,
+		Kills = filledKills,
+		Health = health,
+		Hands = {},
+	}
 	for index, hand in HANDS do
-		local handDamage, handRate = hand.Of(cardsBy(round))
+		local handDamage, handRate = strengthOf(hand, cards)
 		local carried = gunWith(held, handDamage, handRate)
 		local dps = carried.Damage / carried.FireInterval * Crowd.CritFactor(carried)
 		local near = dps + Worn.BossDps(SET, carried, health, true)
 		dps += Worn.BossDps(SET, carried, health, false)
-		row.Hands[index] = { Dps = dps, Seconds = bossSeconds(boss, round, dps), Near = bossSeconds(boss, round, near) }
+		row.Hands[index] = {
+			Dps = dps,
+			Seconds = bossSeconds(boss, round, dps),
+			Near = bossSeconds(boss, round, near),
+		}
 		if hand == AVERAGE then
 			seconds += row.Hands[index].Seconds
+			row.KilledAt = seconds
 		end
 	end
 
 	bossRows[#bossRows + 1] = row
-	sinceBoss = 0
 	gold += RoundCore.GetKillGold(boss, round)
 	if boss.Shard then
 		local name = DataCore.Shards.ById[boss.Shard.Type].Name
@@ -352,7 +418,7 @@ print(
 )
 
 print(
-	"\nboss            wave  health   gun              way there  | hand: damage a second, the fight, against the way there"
+	"\nboss               wave  kills  health   gun              way there  killed at | hand: damage a second, the fight, against the way there"
 )
 for _, row in bossRows do
 	local cells = {}
@@ -369,12 +435,15 @@ for _, row in bossRows do
 	end
 	print(
 		string.format(
-			"%-15s %-5d %-8.0f %-16s %-10s | %s",
+			"%d %-16s %-5d %-6.0f %-8.0f %-16s %-10s %-9s | %s",
+			row.Number,
 			row.Boss.Name,
 			row.Round,
+			row.Kills,
 			row.Health,
 			row.Gun.Name,
 			clock(row.Way),
+			clock(row.KilledAt),
 			table.concat(cells, " | ")
 		)
 	)

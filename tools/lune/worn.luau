@@ -18,17 +18,16 @@ local DT = 0.05
 -- Fangs, one at a time; running lays webs).
 local BROOD = {
 	-- Spider Legs: a stab every STAB_EVERY s at the nearest body whose near side is within STAB_RADIUS for STAB_SHARE
-	-- of the shot (12 and half the shot before the legs had to reach it themselves).
+	-- of the gun's damage a second (TricksCore's STAB_GUN_SECONDS).
 	STAB_EVERY = 0.4,
 	STAB_RADIUS = 6.5,
-	STAB_SHARE = 1,
-	-- Every IMPALE_KILLS kills (IMPALE_KILLS_SET with the set) every body within IMPALE_RADIUS takes IMPALE_SHARE of the
-	-- shot. The plan gives no share: 2 puts the set a little over the Tyrant (2026-12-04: the stomp's 4 with a poison of
-	-- 0.005 ran the run in 29:06 to the Tyrant's 38:29; 2 and 0.001 in 36:01 with as many downs).
+	STAB_SHARE = 0.1,
+	-- Every IMPALE_KILLS kills (IMPALE_KILLS_SET with the set) every body within IMPALE_RADIUS takes IMPALE_SHARE of
+	-- the gun's damage a second, placed to put the set a little over the Tyrant (Balance.md section 11).
 	IMPALE_KILLS = 20,
 	IMPALE_KILLS_SET = 12,
 	IMPALE_RADIUS = 12,
-	IMPALE_SHARE = 2,
+	IMPALE_SHARE = 0.4,
 	-- Queen's Fangs: a body killed within BITE_RADIUS has its head taken by the legs and eaten, one every BITE_EAT s (a
 	-- body killed meanwhile is let be): BITE_HEAL health back and BITE_STACK damage for BITE_SECONDS, at most
 	-- BITE_MOST. Every hit of the gun poisons (with the set, every stab too). (Every body within 10, for 3 health and
@@ -42,7 +41,7 @@ local BROOD = {
 	-- A poison stack's share of the body's max health a second (TDebuffMark.Strength). The plan gives none. A boss takes
 	-- it on its whole health, so this is the number that moves a boss fight most (0.005 cut the Spider Queen's from
 	-- 4:00 to 2:29 with the average hand).
-	POISON_STRENGTH = 0.001,
+	POISON_STRENGTH = 0.002,
 	POISON_DAMAGE = 0.15, -- the Fangs' +15% poison damage
 	-- Silk Boots: a body on the silk walks at 1 - SILK_SLOW for SILK_SECONDS (never a boss); bodies within SILK_REACH
 	-- of the player stand for the ones on a moving player's trail (a guess: about the last second of their walk).
@@ -98,6 +97,10 @@ return function(H)
 			Name = setName or "none",
 			MaxHealth = healthUpgrades.BASE + (stats.MaxHealth or 0),
 			Shove = stats.Shove or 0,
+			-- What run.luau's potions add: the share of a blow taken off, health back a second and a kill.
+			Armor = 0,
+			Regeneration = 0,
+			Lifesteal = 0,
 			-- Totals: health their blows took (after the set's own), health back (bites and the regen), downs.
 			Hurt = 0,
 			Healed = 0,
@@ -112,6 +115,8 @@ return function(H)
 		function self.Begin(ctx)
 			local crowd, gun = ctx.Crowd, ctx.Gun
 			local shot = gun.Damage
+			-- What a trick's blow is so many seconds of (TricksCore's GUN_SECONDS).
+			local second = shot / gun.FireInterval
 			if gun.Knockback then
 				gun.Knockback *= 1 + self.Shove
 			end
@@ -139,7 +144,7 @@ return function(H)
 				local damage = {}
 				for _, body in crowd do
 					local far = radius + GRACE + body.aim.z
-					if body.x * body.x + body.z * body.z <= far * far then damage[body] = shot * share end
+					if body.x * body.x + body.z * body.z <= far * far then damage[body] = second * share end
 				end
 				return damage
 			end
@@ -165,6 +170,9 @@ return function(H)
 
 			-- A body killed, by anything. Only noted: a blow dealt here would land inside the one being landed.
 			function wave.Kill(body, now)
+				if self.Lifesteal > 0 then
+					self.Healed += heal(self.Lifesteal)
+				end
 				if setName ~= "Brood" then return end
 				kills += 1
 				if kills % BROOD.IMPALE_KILLS_SET == 0 then impaleDue = true end
@@ -186,6 +194,7 @@ return function(H)
 					fired("Bone Shield")
 					return 0
 				end
+				landed *= 1 - self.Armor
 				if now < roarUntil then
 					landed *= TRICKS.Roar.TAKEN
 				end
@@ -216,11 +225,11 @@ return function(H)
 				end
 				if burstDue then
 					burstDue = false
-					deal(around(shield.RADIUS, shield.SHARE))
+					deal(around(shield.RADIUS, shield.GUN_SECONDS))
 				end
 				if now < stompAt then return end
 				local stomp = TRICKS.Stomp
-				local damage = around(stomp.RADIUS, stomp.SHARE)
+				local damage = around(stomp.RADIUS, stomp.GUN_SECONDS)
 				if not next(damage) then return end
 				stompAt = now + TricksCore.Recharge("Stomp", "Tyrant")
 				fired("Stomp")
@@ -251,7 +260,7 @@ return function(H)
 						stabAt = math.max(stabAt + BROOD.STAB_EVERY, now - DT)
 						fired("Stab")
 						poison(target, now) -- the set: the stabs carry the Fangs' poison
-						deal({ [target] = gun.Damage * BROOD.STAB_SHARE })
+						deal({ [target] = second * gun.Damage / shot * BROOD.STAB_SHARE })
 					end
 				end
 
@@ -299,7 +308,7 @@ return function(H)
 				local dt = now - lastNow
 				lastNow = now
 				if now - lastHurtAt >= REGEN_DELAY then
-					self.Regen += heal(REGEN_PER_SECOND * dt)
+					self.Regen += heal((REGEN_PER_SECOND + self.Regeneration) * dt)
 				end
 				if setName == "Tyrant" then
 					stepTyrant(now)
@@ -317,12 +326,12 @@ return function(H)
 	-- What the set adds to a player's damage a second on a boss of `health`, holding `gun` (cards counted), `near`
 	-- (within the tricks' reach) or at the guns' 20 to 45 studs. Its blows on the player are not counted.
 	function Worn.BossDps(setName: string?, gun, health: number, near: boolean): number
-		local shot = gun.Damage
+		local second = gun.Damage / gun.FireInterval
 		if setName == "Tyrant" then
 			if not near then return 0 end
 			-- A stomp each recharge and a shield's burst each time it grows: the boss's own blow rate is not modelled.
-			return shot * TRICKS.Stomp.SHARE / TRICKS.Stomp.RECHARGE
-				+ shot * TRICKS.BoneShield.SHARE / TRICKS.BoneShield.GROW
+			return second * TRICKS.Stomp.GUN_SECONDS / TRICKS.Stomp.RECHARGE
+				+ second * TRICKS.BoneShield.GUN_SECONDS / TRICKS.BoneShield.GROW
 		end
 		if setName == "Brood" then
 			-- A gun that hits a body more than once a second holds every stack on it.
@@ -332,7 +341,7 @@ return function(H)
 				* health
 				* DebuffsCore.Tune.POISON_BOSS_SHARE
 				* (1 + BROOD.POISON_DAMAGE)
-			return poisoned + (if near then shot * BROOD.STAB_SHARE / BROOD.STAB_EVERY else 0)
+			return poisoned + (if near then second * BROOD.STAB_SHARE / BROOD.STAB_EVERY else 0)
 		end
 		return 0
 	end

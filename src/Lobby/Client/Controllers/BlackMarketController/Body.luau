@@ -12,6 +12,7 @@ local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Ut
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local backGunModel = require(script.Parent.Parent.Parent.Utils.backGunModel)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -374,6 +375,7 @@ local function newStowSparks(): ParticleEmitter
 	holder.Parent = Workspace
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Texture = houseFire.Sprites.BLOCK
+	voxels.Dress(sparks)
 	sparks.Enabled = false
 	sparks.LightInfluence = 0
 	sparks.LightEmission = 0.7

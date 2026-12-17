@@ -1,5 +1,5 @@
--- The lobby's screen (GDD 3): the designer's HUD (Hud), every pad's light and board, the host's party screen and the
--- queue that follows it (Party), the classes screen (Classes), the top bar's Daily, Codes and Settings buttons, and
+-- The lobby's screen (GDD 3): the designer's HUD (Hud), every pad's light and board, the mission map a party is picked on
+-- and the queue that follows it (Party; MissionMapController draws the planet under it), the classes screen (Classes), the top bar's Daily, Codes and Settings buttons, and
 -- opening the weapons, index, daily and quests screens (WeaponsController, IndexController, DailyController,
 -- QuestsController). The server decides everything (LobbyService); this draws what it is told and sends requests.
 -- A pad's light is this player's own answer to "could I step on now", which is why it is drawn here.
@@ -16,6 +16,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
@@ -40,13 +41,14 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Topbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Topbar)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local Bar = require(script.Bar)
+local TopNotice = require(script.TopNotice)
 local Classes = require(script.Classes)
 local WeaponsController = require(script.Parent.WeaponsController)
 local EquipmentController = require(script.Parent.EquipmentController)
@@ -71,10 +73,12 @@ local Queue = require(script.Party.Queue)
 local PadExit = require(script.Party.Exit)
 local PadArt = require(script.PadArt)
 local Shot = require(script.Shot)
+local viewDark = require(script.Parent.Parent.Utils.viewDark)
 local Board = require(script.Party.Board)
 local Ghosts = require(script.Party.Ghosts)
 local Invite = require(script.Party.Invite)
 local Friends = require(script.Friends)
+local Picking = require(script.Picking)
 local Invitation = require(script.Party.Invitation)
 local PartyParts = require(script.Party.Parts)
 local Types = require(script.Types)
@@ -97,7 +101,7 @@ local EPhase = PadsCore.EPhase
 local ERefusal = PadsCore.ERefusal
 local EInvite = PadsCore.EInvite
 
-local TOAST_SECONDS = 3
+local NOTICE_SECONDS = 3
 -- His screens' width; the height is Theme.DESIGN_HEIGHT.
 local DESIGN_WIDTH = 1920
 -- A screen opened from over another (the Gems pill's +, a top bar icon) comes in once the other has left: every screen
@@ -168,10 +172,12 @@ type TPadState = {
 	Phase: number,
 	Count: number,
 	MaxPlayers: number,
-	Map: number,
+	Mission: number,
 	Difficulty: number,
 	IsFriendsOnly: boolean,
 	HostId: number,
+	Total: number,
+	IsTimeAdded: boolean,
 }
 
 -- Screens taking each other's place.
@@ -191,6 +197,9 @@ export type TScreen = { IsOpen: () -> boolean, Close: () -> () }
 
 local LobbyController = {}
 
+-- (the input) as a hand takes hold of the mission map's globe (MissionMapController follows it).
+LobbyController.OnMapGrabbed = Signal.new()
+
 local pads: { Types.TPadView } = {}
 -- os.clock() each pad's countdown ends at, or nil.
 local endsAt: { [number]: number? } = {}
@@ -202,7 +211,7 @@ local padSpots: { [number]: { Vector3 } } = {}
 -- Host UserId -> whether he is this player's friend, for friends-only pads. Fetched once each: it is a web call.
 local isFriendOf: { [number]: boolean } = {}
 local isFriendFetching: { [number]: boolean } = {}
-local toastThread: thread? = nil
+local noticeThread: thread? = nil
 
 local state: Types.TLobbyState = {
 	Scale = source(1),
@@ -217,32 +226,29 @@ local state: Types.TLobbyState = {
 	Pads = pads,
 	CurrentPad = source(0),
 	IsChoosing = source(false),
+	IsHost = source(false),
+	Members = source({} :: { Types.TPartyMember }),
+	MapPins = source({} :: { Types.TMapPin }),
 	PadFriends = source(0),
-	BestByMap = source({} :: { [string]: number }),
 	BossKills = source({} :: { [string]: number }),
-	MapsShown = source({} :: { [string]: boolean }),
 	DifficultyBests = source({} :: { [string]: { number } }),
 	Level = source(1),
-	UnlockMap = source(0),
-	UnlockAt = source(-math.huge),
 	PickPlayers = source(PadsCore.DEFAULT_PLAYERS),
 	PickDifficulty = source(MapsCore.DIFFICULTIES[1]),
-	PickMap = source(1),
+	PickMission = source(MissionsCore.LIST[1].Id),
 	PickFriendsOnly = source(false),
 	ChoosingAt = source(-math.huge),
-	MapAt = source(-math.huge),
-	MapStep = source(1),
-	MapFrom = source(1),
+	MissionAt = source(-math.huge),
+	MissionFrom = source(MissionsCore.LIST[1].Id),
 	DifficultyAt = source(-math.huge),
 	DifficultyFrom = source(MapsCore.DIFFICULTIES[1]),
-	PlayersAt = source(-math.huge),
-	PlayersFrom = source(PadsCore.DEFAULT_PLAYERS),
-	AccessAt = source(-math.huge),
 	CreatedAt = source(-math.huge),
 	PartyRefusedAt = source(-math.huge),
 	PartyCallAt = source(-math.huge),
-	ToastText = source(""),
-	IsToastShown = source(false),
+	Notice = source({ Kind = "Note", Text = "" } :: Types.TNotice),
+	NoticeAt = source(-math.huge),
+	NoticeAskedAt = source(-math.huge),
+	NoticeGoneAt = source(0),
 	IsInviteOpen = source(false),
 	InviteAt = source(-math.huge),
 	InvitePlayers = source({} :: { Types.TInvitePlayer }),
@@ -305,6 +311,7 @@ local state: Types.TLobbyState = {
 	PickedClass = source(Classes.STARTING_CLASS),
 	ClassEquippedAt = source(-math.huge),
 	Gems = source(0),
+	Energy = MutationController.Energy,
 	UpgradeAsks = source({} :: { Types.TUpgradeAsk }),
 	UpgradeFlights = source({} :: { [string]: { [number]: number } }),
 	UpgradeRefusedAt = source(-math.huge),
@@ -333,8 +340,6 @@ local nextDailyCall = math.huge
 local nextGemGlint = math.huge
 local nextPlayCall = math.huge
 local nextPartyCall = math.huge
--- A map's unlock's sounds still to play, each at its UiClock moment.
-local dueSounds: { { At: number, Group: string, Name: string } } = {}
 -- The local body's root, while it has one.
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
@@ -379,13 +384,16 @@ local nextFriendsRead = 0
 local invitationQueue: { Types.TInvitation } = {}
 local nextInvitationCall = math.huge
 
--- Whether the classes or weapons page is up: the pages that show a body on a stage, which the head tags make way for.
 -- Pad `index` as the server last described it (its phase, places and countdown as sources), or nil before the pads
 -- are in. DropBayController draws each pad's bay by it.
 function LobbyController.PadView(index: number): Types.TPadView?
 	return pads[index]
 end
 
+-- The lobby's sources, for a controller that draws from them (MissionMapController): read, and only MapPins written.
+LobbyController.State = state
+
+-- Whether the classes or weapons page is up: the pages that show a body on a stage, which the head tags make way for.
 function LobbyController.IsPageOpen(): boolean
 	return state.IsClassesOpen() or isClassesCovered or WeaponsController.IsOpen()
 end
@@ -729,25 +737,40 @@ function LobbyController.AddScreen(screen: TScreen)
 end
 LobbyController.SwapTo = swapTo
 
-local function showToast(text: string, seconds: number?)
-	state.ToastText(text)
-	state.IsToastShown(true)
-	if toastThread then task.cancel(toastThread) end
-	toastThread = task.delay(seconds or TOAST_SECONDS, function()
-		toastThread = nil
-		state.IsToastShown(false)
+-- The notice at the top, for `seconds` (a short one's by default). The same one asked for while it is up stays, and shakes.
+local function showNotice(kind: Types.TNoticeKind, text: string, seconds: number?)
+	local now = UiClock.Now()
+	local last = state.Notice()
+	local isSame = state.NoticeAt() > state.NoticeGoneAt() and last.Kind == kind and last.Text == text
+	vide.batch(function()
+		if isSame then
+			state.NoticeAskedAt(now)
+		else
+			state.Notice({ Kind = kind, Text = text })
+			state.NoticeAt(now)
+		end
+	end)
+	stir(now + TopNotice.IN_SECONDS)
+	if noticeThread then task.cancel(noticeThread) end
+	noticeThread = task.delay(seconds or NOTICE_SECONDS, function()
+		noticeThread = nil
+		local goneAt = UiClock.Now()
+		state.NoticeGoneAt(goneAt)
+		stir(goneAt + TopNotice.OUT_SECONDS)
 	end)
 end
 
--- The line at the top of the lobby, for `seconds` (a short notice's by default).
-LobbyController.ShowToast = showToast
+-- A line of another controller's, under HEADS UP.
+function LobbyController.ShowToast(text: string, seconds: number?)
+	showNotice("Note", text, seconds)
+end
 
 -- Whether `system` (an ESystems value) is switched off live: the player is told, and what it opens stays shut.
 function LobbyController.IsClosed(system: string?): boolean
 	local word = if system then Hud.ClosedWord(system) else nil
 	if not word then return false end
 	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
-	showToast(word)
+	showNotice("Closed", word)
 	return true
 end
 
@@ -755,78 +778,39 @@ local function isMapOpen(map: MapsCore.TMap): boolean
 	return MapsCore.IsUnlockedBy(map, state.Level(), state.BossKills())
 end
 
--- Whether map `index` is open and its unlock has never played: the first map has none to play.
-local function isUnlockDue(index: number): boolean
-	local map = MapsCore.LIST[index]
-	if not map or not MapsCore.HasRequirement(map) or state.MapsShown()[map.Name] then return false end
-	return isMapOpen(map)
-end
-
--- The map the party screen opens on: the first along the path whose unlock is still to play, so each plays in turn,
--- or else the furthest open.
-local function openingMap(): number
-	local furthest = MapsCore.INDEX[MapsCore.FirstOn().Name]
-	for index, map in MapsCore.LIST do
-		if isUnlockDue(index) then return index end
-		if isMapOpen(map) then furthest = index end
-	end
-
-	return furthest
-end
-
--- Whether a map's unlock holds the host on it: no other map, no EXIT, no CREATE.
-local function isHeldByUnlock(): boolean
-	return UiClock.Now() < state.UnlockAt() + PartyParts.Unlock.HOLD
-end
-
--- Plays map `index`'s unlock on the party screen from `at`, if it is due: marked played at once, here and on the
--- server, so it never plays twice. CREATE's light crosses it as the hold lets go.
-local function playUnlock(index: number, at: number)
-	if not state.IsChoosing() or not isUnlockDue(index) or index >= PartyParts.PathCount(state) then return end
-	local map = MapsCore.LIST[index]
-	local shown = table.clone(state.MapsShown())
-	shown[map.Name] = true
-	vide.batch(function()
-		state.MapsShown(shown)
-		state.UnlockMap(index)
-		state.UnlockAt(at)
-	end)
-	local unlock = PartyParts.Unlock
-	stir(at + unlock.SECONDS)
-	nextPartyCall = at + unlock.HOLD
-	-- A tick for each row the map asks for, on its turn: the level's first, the boss's second.
-	for row, isAsked in { map.UnlockLevel > 0, map.UnlockBossKills > 0 } do
-		if not isAsked then continue end
-		local rowAt = at + unlock.ROWS + unlock.ROW_STAGGER * (row - 1)
-		table.insert(dueSounds, { At = rowAt, Group = "UI.UpgradePick", Name = "Tick" })
-	end
-	table.insert(dueSounds, { At = at + unlock.CLICK, Group = "UI.Index", Name = "Unlock" })
-	table.insert(dueSounds, { At = at + unlock.RELEASE, Group = "UI.UpgradePick", Name = "RevealLegendary" })
-	ClientNetworkLobby.MapShown.Fire(index)
-end
+-- What the party being picked is, as its host makes it or a friend choosing with them sees it (Picking).
+local picking = Picking.New(state, {
+	Stir = function()
+		stir(UiClock.Now() + Party.SETTLE_SECONDS)
+	end,
+	Notice = showNotice,
+	Latest = function(): TPadState?
+		return latest[state.CurrentPad()]
+	end,
+})
 
 local function updateChoosing()
 	local padState = latest[state.CurrentPad()]
-	local isChoosing = padState ~= nil and padState.Phase == EPhase.Choosing and padState.HostId == LocalPlayer.UserId
-	if state.IsChoosing() == isChoosing then return end
+	local isChoosing = padState ~= nil and padState.Phase == EPhase.Choosing
+	local isHost = padState ~= nil and padState.HostId == LocalPlayer.UserId
+	if state.IsHost() ~= isHost then state.IsHost(isHost) end
+	if state.IsChoosing() == isChoosing then
+		picking.Follow()
+		return
+	end
 	local now = UiClock.Now()
-	-- It opens on the newest map, after the one played last.
-	local opening = if isChoosing then openingMap() else state.PickMap()
+	-- It comes in once the view is down on the planet, and goes at once.
+	local at = if isChoosing then now + Party.MAP_SECONDS else now
 	vide.batch(function()
+		if isChoosing then picking.Open(isHost, (padState :: TPadState).Mission) end
 		state.IsChoosing(isChoosing)
-		state.ChoosingAt(now)
-		state.PickMap(opening)
-		state.MapFrom(opening)
-		if isChoosing then state.MapAt(-math.huge) end
+		state.ChoosingAt(at)
 	end)
-	nextPartyCall = if isChoosing then now + Party.FIRST_CALL_SECONDS else math.huge
-	stir(now + Party.SETTLE_SECONDS)
+	picking.Follow()
+	nextPartyCall = if isChoosing then at + Party.FIRST_CALL_SECONDS else math.huge
+	stir(at + Party.SETTLE_SECONDS)
 	updateCover()
-	SoundsCore.SetMuffled("Party", isChoosing)
-	BlurController.SetBlurred("Party", isChoosing)
-
-	if not isChoosing then table.clear(dueSounds) end
-	playUnlock(opening, now + Party.UNLOCK_OPEN_DELAY)
+	picking.Send(false)
 end
 
 -- Whether this player could step on the pad right now; the server's canJoin decides it for real.
@@ -837,9 +821,9 @@ local function isOpenToMe(index: number): boolean
 	if padState.Phase == EPhase.Empty then return state.CurrentPad() == 0 end
 	if padState.Phase ~= EPhase.Open or padState.Count >= padState.MaxPlayers then return false end
 
-	local map = MapsCore.LIST[padState.Map]
-	if not map or not isMapOpen(map) then return false end
-	if not PartyParts.IsDifficultyOpen(state, map, padState.Difficulty) then return false end
+	local mission = MissionsCore.Of(padState.Mission)
+	if not mission or not PartyParts.IsMissionOpen(state, mission.Id) then return false end
+	if not PartyParts.IsDifficultyOpen(state, MissionsCore.MapOf(mission), padState.Difficulty) then return false end
 	if padState.IsFriendsOnly and padState.HostId ~= LocalPlayer.UserId then
 		return isFriendOf[padState.HostId] == true
 	end
@@ -880,6 +864,8 @@ local function stunOnPad(now: number)
 		local velocity = root.AssemblyLinearVelocity
 		root.AssemblyLinearVelocity = Vector3.new(0, math.min(velocity.Y, 0), 0)
 		updateControls()
+		-- The server is about to put the body in its pod: the view waits for the shot of it where it stands.
+		CameraController.HoldView()
 		ClientNetworkLobby.StepOnPad.Fire(index)
 		return
 	end
@@ -893,61 +879,6 @@ local function fetchFriendship(hostId: number)
 		isFriendFetching[hostId] = nil
 		isFriendOf[hostId] = ok and result == true
 		tintPads()
-	end)
-end
-
--- Moves the pick to `difficulty`, remembering the one before for the row's glide.
-local function setDifficulty(difficulty: string, now: number)
-	state.DifficultyFrom(state.PickDifficulty())
-	state.PickDifficulty(difficulty)
-	state.DifficultyAt(now)
-end
-
--- The picked difficulty if it is open on map `index`, or else the hardest one that is.
-local function difficultyFor(index: number): string
-	local map = MapsCore.LIST[index]
-	local picked = table.find(MapsCore.DIFFICULTIES, state.PickDifficulty()) or 1
-	if not map then return MapsCore.DIFFICULTIES[picked] end
-	while picked > 1 and not PartyParts.IsDifficultyOpen(state, map, picked) do
-		picked -= 1
-	end
-
-	-- The easiest itself may be switched off live: then the first one left on.
-	return MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[picked])
-end
-
--- Shows map `index` (as far as the path goes: the '?' past its end too), the showcase turning `step`'s way to it, and
--- plays its unlock as it lands if one is due.
-local function setMap(index: number, step: number)
-	if index < 1 or index > PartyParts.PathCount(state) or index == state.PickMap() or isHeldByUnlock() then return end
-	local now = UiClock.Now()
-	local difficulty = difficultyFor(index)
-	vide.batch(function()
-		state.MapFrom(state.PickMap())
-		state.PickMap(index)
-		state.MapAt(now)
-		state.MapStep(step)
-		if difficulty ~= state.PickDifficulty() then setDifficulty(difficulty, now) end
-	end)
-	stir(now + Party.SETTLE_SECONDS)
-	playUnlock(index, now + Party.UNLOCK_ARRIVE_DELAY)
-end
-
--- A locked difficulty is refused here, as CREATE is on a locked map.
-local function pickDifficulty(difficulty: string)
-	local index = table.find(MapsCore.DIFFICULTIES, difficulty)
-	if not index or difficulty == state.PickDifficulty() then return end
-	local now = UiClock.Now()
-	stir(now + Party.SETTLE_SECONDS)
-	if not PartyParts.IsDifficultyOpen(state, PartyParts.PickedMap(state), index) then
-		state.PartyRefusedAt(now)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
-		showToast(`Locked: {MapsCore.DifficultyRequirementText(index)}`)
-		return
-	end
-
-	vide.batch(function()
-		setDifficulty(difficulty, now)
 	end)
 end
 
@@ -970,24 +901,26 @@ local function upgradeAbility(classId: number, slot: number)
 	local key = Classes.UpgradeKey(classId, slot)
 	local levels = state.ClassLevels()[classId]
 	local level = if levels then levels[slot] or 1 else 1
+	local pressed = state.UpgradeAsks()
 	local owed = 0
-	for _, ask in state.UpgradeAsks() do
+	for _, ask in pressed do
 		owed += ask.Cost
 		if ask.Key == key then
 			level += 1
 		end
 	end
-	local cost = AbilitiesCore.UpgradeCost(level)
+	local cost = AbilitiesCore.UpgradeCost(class, level)
 	if not cost then return end
-	if state.Gems() - owed < cost then
+	if state.Gems() - owed < cost or not Classes.HasShards(state, class, level, pressed) then
 		refuseUpgrade()
 		local ability = AbilitiesCore.AbilityAt(class, slot)
 		if ability then WeaponsController.CannotAfford("AbilityLevel", ability.Id) end
 		return
 	end
 
-	local asks = table.clone(state.UpgradeAsks())
-	table.insert(asks, { Key = key, Class = classId, Slot = slot, Cost = cost })
+	local asks = table.clone(pressed)
+	local shards = AbilitiesCore.UpgradeShards(class, level)
+	table.insert(asks, { Key = key, Class = classId, Slot = slot, Cost = cost, Shards = shards })
 	state.UpgradeAsks(asks)
 	ClientNetworkClasses.Upgrade.Fire(classId, slot)
 end
@@ -1110,12 +1043,12 @@ local function lookOnPads()
 	end
 end
 
--- The invite list over the queue, only in an open party this player is in.
+-- The invite list over the map or the queue, in a party this player is in that has not left.
 local function setInviteOpen(isOpen: boolean)
 	if state.IsInviteOpen() == isOpen then return end
 	if isOpen then
 		local pad = pads[state.CurrentPad()]
-		if not pad or pad.Phase() ~= EPhase.Open then return end
+		if not pad or pad.Phase() == EPhase.Teleporting then return end
 		listInvitePlayers()
 		lookOnPads()
 		nextOnPadLook = os.clock() + InviteTune.ON_PAD_SECONDS
@@ -1177,7 +1110,8 @@ end
 local function isInvitationLive(invitation: Types.TInvitation, now: number): boolean
 	if now >= invitation.EndsAt or state.CurrentPad() ~= 0 then return false end
 	local padState = latest[invitation.Pad]
-	return padState ~= nil and padState.Phase == EPhase.Open and padState.Count < padState.MaxPlayers
+	if not padState or padState.Count >= padState.MaxPlayers then return false end
+	return padState.Phase == EPhase.Open or padState.Phase == EPhase.Choosing
 end
 
 -- The list's answers that have had their time go back to INVITE: SENT for as long as the invite stands, DECLINED for as
@@ -1208,7 +1142,7 @@ end
 local function updateInviteList(now: number)
 	if not state.IsInviteOpen() then return end
 	local pad = pads[state.CurrentPad()]
-	if not pad or pad.Phase() ~= EPhase.Open then setInviteOpen(false) end
+	if not pad or pad.Phase() == EPhase.Teleporting then setInviteOpen(false) end
 	if now >= nextFriendsRead then
 		nextFriendsRead = now + InviteTune.FRIENDS_READ_SECONDS
 		readFriends()
@@ -1255,7 +1189,6 @@ local actions: Types.TLobbyActions = {
 			setInviteOpen(false)
 			return
 		end
-		if state.IsChoosing() and isHeldByUnlock() then return end
 		ClientNetworkLobby.LeavePad.Fire()
 	end,
 	OpenInvite = function()
@@ -1302,45 +1235,20 @@ local actions: Types.TLobbyActions = {
 		closeScreens()
 		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealEpic")
 	end,
-	StartParty = function()
-		if isHeldByUnlock() then return end
-		local now = UiClock.Now()
-		local map = MapsCore.LIST[state.PickMap()]
-		stir(now + Party.SETTLE_SECONDS)
-		local difficulty = table.find(MapsCore.DIFFICULTIES, state.PickDifficulty()) or 1
-		if not map or not isMapOpen(map) or not PartyParts.IsDifficultyOpen(state, map, difficulty) then
-			state.PartyRefusedAt(now)
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
-			return
-		end
-		state.CreatedAt(now)
-		ClientNetworkLobby.StartParty.Fire(state.PickPlayers(), state.PickMap(), difficulty, state.PickFriendsOnly())
+	StartParty = picking.Create,
+	PickDifficulty = picking.Difficulty,
+	PickMission = picking.Mission,
+	StepMission = picking.Step,
+	PickPlayers = picking.Players,
+	PickFriendsOnly = picking.FriendsOnly,
+	GrabMap = function(input: InputObject)
+		LobbyController.OnMapGrabbed:Fire(input)
 	end,
-	PickDifficulty = pickDifficulty,
-	PickMap = function(index: number)
-		setMap(index, if index < state.PickMap() then -1 else 1)
+	AddTime = function()
+		ClientNetworkLobby.ChangeCountdown.Fire(true)
 	end,
-	StepMap = function(step: number)
-		setMap(state.PickMap() + step, step)
-	end,
-	PickPlayers = function(count: number)
-		if count == state.PickPlayers() or count < 1 or count > PadsCore.MAX_PLAYERS then return end
-		local now = UiClock.Now()
-		vide.batch(function()
-			state.PlayersFrom(state.PickPlayers())
-			state.PickPlayers(count)
-			state.PlayersAt(now)
-		end)
-		stir(now + Party.SETTLE_SECONDS)
-	end,
-	PickFriendsOnly = function(isFriendsOnly: boolean)
-		if isFriendsOnly == state.PickFriendsOnly() then return end
-		local now = UiClock.Now()
-		vide.batch(function()
-			state.PickFriendsOnly(isFriendsOnly)
-			state.AccessAt(now)
-		end)
-		stir(now + Party.SETTLE_SECONDS)
+	StartNow = function()
+		ClientNetworkLobby.ChangeCountdown.Fire(false)
 	end,
 	InviteFriends = function()
 		task.spawn(function()
@@ -1504,7 +1412,8 @@ end
 
 -- On a pad the camera holds a shot of the party (Shot), framed again as bodies are put on their spots or leave them.
 -- An open party's free places are framed too, where their bodies stand (Ghosts). Each arrival lights the pad and, once
--- the shot is up, pushes the camera in a little.
+-- the shot is up, pushes the camera in a little. Put on the pad from across the place (PLAY, an invite), the view cuts
+-- there in the dark.
 local function frameShot()
 	local index = state.CurrentPad()
 	local pad = pads[index]
@@ -1526,15 +1435,37 @@ local function frameShot()
 	if bit32.band(taken, bit32.bnot(shotTaken)) ~= 0 then
 		local art = arts[index]
 		if art then PadArt.Flash(art) end
-		if isShotHeld then CameraController.NudgeShot(ARRIVAL_NUDGE) end
+		if shotTaken ~= 0 then CameraController.NudgeShot(ARRIVAL_NUDGE) end
 	end
 
+	local eye, look = Shot.Frame(pad.Part, framed, aspect)
+	if not isShotHeld and (eye - Workspace.CurrentCamera.CFrame.Position).Magnitude > Shot.GLIDE_STUDS then
+		CameraController.HoldView()
+		viewDark.Cut(function()
+			local atEye, atLook = LobbyController.PadShot()
+			if not atEye or not atLook then return end
+			CameraController.HoldShot(atEye, atLook, Shot.FOV)
+			CameraController.CutToShot(0)
+		end)
+	else
+		CameraController.HoldShot(eye, look, Shot.FOV)
+	end
 	isShotHeld = true
 	shotTaken = taken
 	shotFramed = framed
 	shotAspect = aspect
-	local eye, look = Shot.Frame(pad.Part, framed, aspect)
-	CameraController.HoldShot(eye, look, Shot.FOV)
+end
+
+-- The shot this player's pad is framed in now (eye, look, field of view): where the view comes back to from the mission
+-- map. nil off a pad.
+function LobbyController.PadShot(): (Vector3?, Vector3?, number?)
+	local index = state.CurrentPad()
+	local pad = pads[index]
+	if not pad then return nil, nil, nil end
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	local framed = bit32.bor(Shot.Taken(padSpots[index], bodies), placesOf(pad))
+	local eye, look = Shot.Frame(pad.Part, framed, viewport.X / math.max(viewport.Y, 1))
+	return eye, look, Shot.FOV
 end
 
 -- The open place's body along `ray`, the nearest if several.
@@ -1607,6 +1538,8 @@ local function updateGhosts(now: number)
 					ghosts[spot] = ghost
 				end
 			end
+			-- Off while it holds no body's button (written only here, where the bodies change).
+			layer.Enabled = next(ghosts) ~= nil
 		end
 	end
 
@@ -1652,7 +1585,8 @@ local function isAnythingWaiting(): boolean
 		or state.CanUpgradeClasses()
 end
 
--- Whether the Gems held buy a class not owned yet or raise any owned class's ability a level.
+-- Whether the Gems held buy a class not owned yet, or (with the shards, for a last level) raise any owned class's ability
+-- a level.
 local function canUpgradeClasses(): boolean
 	local gems, byClass, owned = state.Gems(), state.ClassLevels(), state.OwnedClasses()
 	for _, class in DataCore.Classes.All do
@@ -1663,8 +1597,10 @@ local function canUpgradeClasses(): boolean
 		end
 		local levels = byClass[class.Id]
 		for slot = 1, AbilitiesCore.UltimateSlot(class) do
-			local cost = AbilitiesCore.UpgradeCost(if levels then levels[slot] or 1 else 1)
-			if cost and cost <= gems then return true end
+			local level = if levels then levels[slot] or 1 else 1
+			local cost = AbilitiesCore.UpgradeCost(class, level)
+			if not cost or cost > gems then continue end
+			if Classes.HasShards(state, class, level) then return true end
 		end
 	end
 
@@ -1721,12 +1657,6 @@ local function update()
 		local seconds = if ending then math.ceil(math.max(ending - realNow, 0)) else -1
 		if pad.Seconds() ~= seconds then pad.Seconds(seconds) end
 	end
-	for index = #dueSounds, 1, -1 do
-		local due = dueSounds[index]
-		if now < due.At then continue end
-		table.remove(dueSounds, index)
-		SoundsCore.PlayUINamed(due.Group, due.Name)
-	end
 	stunOnPad(realNow)
 	frameShot()
 	updateGhosts(now)
@@ -1739,15 +1669,15 @@ local function update()
 		stunnedUntil = -math.huge
 		unansweredPad = stunnedPad
 		updateControls()
+		CameraController.ReleaseShot()
 	end
 end
 
--- The level the maps open on, as the profile has it. A map it opens while the screen is up plays its unlock there.
+-- The level the maps and missions open on, as the profile has it.
 local function syncLevel()
 	if state.Level() == ProfileController.Level then return end
 	state.Level(ProfileController.Level)
 	tintPads()
-	playUnlock(state.PickMap(), UiClock.Now())
 end
 
 local function applyPad(index: number)
@@ -1757,9 +1687,12 @@ local function applyPad(index: number)
 	pad.Phase(padState.Phase)
 	pad.Count(padState.Count)
 	pad.MaxPlayers(padState.MaxPlayers)
-	pad.Map(padState.Map)
+	pad.Mission(padState.Mission)
 	pad.Difficulty(padState.Difficulty)
 	pad.IsFriendsOnly(padState.IsFriendsOnly)
+	pad.HostId(padState.HostId)
+	pad.Total(padState.Total)
+	pad.IsTimeAdded(padState.IsTimeAdded)
 end
 
 ServerNetworkLobby.PadState.On(
@@ -1768,20 +1701,24 @@ ServerNetworkLobby.PadState.On(
 		phase: number,
 		count: number,
 		maxPlayers: number,
-		map: number,
+		mission: number,
 		difficulty: number,
 		isFriendsOnly: boolean,
 		hostId: number,
-		seconds: number
+		seconds: number,
+		total: number,
+		isTimeAdded: boolean
 	)
 		latest[index] = {
 			Phase = phase,
 			Count = count,
 			MaxPlayers = maxPlayers,
-			Map = map,
+			Mission = mission,
 			Difficulty = difficulty,
 			IsFriendsOnly = isFriendsOnly,
 			HostId = hostId,
+			Total = total,
+			IsTimeAdded = isTimeAdded,
 		}
 		endsAt[index] = if seconds >= 0 then os.clock() + seconds else nil
 		if isFriendsOnly then fetchFriendship(hostId) end
@@ -1812,11 +1749,42 @@ ServerNetworkLobby.PadJoined.On(function(index: number)
 	stunnedUntil = -math.huge
 	vide.batch(function()
 		state.CurrentPad(index)
+		if index == 0 then state.Members({}) end
 		updateCover()
 		updateControls()
 		updateChoosing()
 	end)
 	tintPads()
+end)
+
+-- Who sat down and who voted is told by what changed, so each is shown as it happens.
+ServerNetworkLobby.PadMembers.On(function(members: { { UserId: number, Vote: number } })
+	local now = UiClock.Now()
+	local before = state.Members()
+	local isFirst = #before == 0
+	local after: { Types.TPartyMember } = table.create(#members)
+	local hasNews = false
+	for index, member in members do
+		local old: Types.TPartyMember? = nil
+		for _, each in before do
+			if each.UserId == member.UserId then old = each end
+		end
+		if old and old.Vote == member.Vote then
+			after[index] = old
+			continue
+		end
+		hasNews = hasNews or not isFirst
+		after[index] = {
+			UserId = member.UserId,
+			Vote = member.Vote,
+			VoteFrom = if old then old.Vote else 0,
+			JoinedAt = if old then old.JoinedAt elseif isFirst then -math.huge else now,
+			VotedAt = if member.Vote == 0 then -math.huge else now,
+		}
+	end
+	state.Members(after)
+	stir(now + Party.SETTLE_SECONDS)
+	if hasNews and state.IsChoosing() then SoundsCore.PlayUINamed("UI.UpgradePick", "Tick") end
 end)
 
 ServerNetworkLobby.PadFriends.On(function(count: number)
@@ -1830,24 +1798,27 @@ ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 		state.PlayRefusedAt(now)
 		stir(now + Hud.PLAY_SECONDS)
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
-		showToast("Every pad is busy. Try again in a moment.")
+		showNotice("PadsFull", "Try again in a moment.")
 		return
 	end
 
 	local pad = pads[index]
-	local map = if pad then MapsCore.LIST[pad.Map()] else nil
-	if reason == ERefusal.Locked and map and not isMapOpen(map) then
-		showToast(`Locked: {MapsCore.RequirementText(map)}`)
+	local mission = if pad then MissionsCore.Of(pad.Mission()) else nil
+	local map = if mission then MissionsCore.MapOf(mission) else nil
+	if reason == ERefusal.Locked and mission and state.Level() < mission.Level then
+		showNotice("Locked", `Reach level {mission.Level} for this mission, or be invited to it`)
+	elseif reason == ERefusal.Locked and map and not isMapOpen(map) then
+		showNotice("Locked", MapsCore.RequirementText(map))
 	elseif reason == ERefusal.Locked and pad then
-		showToast(`Locked: {MapsCore.DifficultyRequirementText(pad.Difficulty())}`)
+		showNotice("Locked", MapsCore.DifficultyRequirementText(pad.Difficulty()))
 	elseif reason == ERefusal.FriendsOnly then
-		showToast("This party is for the host's friends only.")
+		showNotice("FriendsOnly", "Only the host's friends can join this party.")
 	elseif reason == ERefusal.Busy then
-		showToast("Someone is setting up this party.")
+		showNotice("Note", "Someone is setting up this party.")
 	elseif reason == ERefusal.Idle then
-		showToast("Time's up: the pad is free again.")
+		showNotice("TimeUp", "The pad is free again.")
 	elseif reason == ERefusal.Expired then
-		showToast("That invite has run out.")
+		showNotice("TimeUp", "That invite has run out.")
 	end
 end)
 
@@ -1981,38 +1952,31 @@ ServerNetworkClasses.Equipped.On(function(pickedId: number)
 	SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[class.Rarity].Pick)
 end)
 
-ServerNetworkLobby.MapRecords.On(
-	function(records: { { Best: number, BossKills: number, IsShown: boolean, DifficultyBests: { number } } })
-		local bests, bossKills, shown, difficultyBests = {}, {}, {}, {}
-		for index, map in MapsCore.LIST do
-			local record = records[index]
-			bests[map.Name] = if record then record.Best else 0
-			bossKills[map.Name] = if record then record.BossKills else 0
-			shown[map.Name] = record ~= nil and record.IsShown
-			difficultyBests[map.Name] = if record then record.DifficultyBests else {}
-		end
-
-		vide.batch(function()
-			state.BestByMap(bests)
-			state.BossKills(bossKills)
-			state.MapsShown(shown)
-			state.DifficultyBests(difficultyBests)
-		end)
-		tintPads()
-		-- A map opened while the screen is up plays its unlock there and then.
-		playUnlock(state.PickMap(), UiClock.Now())
+ServerNetworkLobby.MapRecords.On(function(records: { { BossKills: number, DifficultyBests: { number } } })
+	local bossKills, difficultyBests = {}, {}
+	for index, map in MapsCore.LIST do
+		local record = records[index]
+		bossKills[map.Name] = if record then record.BossKills else 0
+		difficultyBests[map.Name] = if record then record.DifficultyBests else {}
 	end
-)
+
+	vide.batch(function()
+		state.BossKills(bossKills)
+		state.DifficultyBests(difficultyBests)
+	end)
+	tintPads()
+end)
 
 -- What is turned off live has changed (SwitchNoticeController: this main chunk has no local left to hear it): the class
--- worn, what the host had picked on the party screen, and which pads are open.
+-- worn, what the host had picked on the mission map, and which pads are open.
 function LobbyController.FollowSwitches()
-	local map = MapsCore.LIST[state.PickMap()]
 	vide.batch(function()
 		state.EquippedClass(AbilitiesCore.PlayedClass(state.PickedClass()).Id)
 		state.PickDifficulty(MapsCore.DifficultyOn(state.PickDifficulty()))
-		if map and not MapsCore.IsOn(map) then state.PickMap(openingMap()) end
 	end)
+	if not PartyParts.IsMissionOpen(state, state.PickMission()) and state.IsHost() then
+		actions.PickMission(MissionsCore.FirstFor(state.Level()).Id)
+	end
 	tintPads()
 end
 
@@ -2021,6 +1985,17 @@ function LobbyController.PickedOff(): { Id: number, Name: string }?
 	local picked = AbilitiesCore.ClassOf(state.PickedClass())
 	return if AbilitiesCore.PlayedClass(picked.Id) ~= picked then picked else nil
 end
+
+-- Puts mission `id` on the map's page: where the globe came to rest by hand (MissionMapController).
+function LobbyController.PickMission(id: number)
+	actions.PickMission(id)
+end
+
+-- The party's buttons, for the benchmark (Client/Bench): what a press on each does.
+LobbyController.StepMission = actions.StepMission
+LobbyController.StartParty = actions.StartParty
+LobbyController.StartNow = actions.StartNow
+LobbyController.Leave = actions.Leave
 
 LobbyController.OnSelfCharacterAdded = function(character)
 	selfRoot = character.HumanoidRootPart
@@ -2086,10 +2061,13 @@ LobbyController.OnStart = function()
 			Phase = source(EPhase.Empty),
 			Count = source(0),
 			MaxPlayers = source(PadsCore.DEFAULT_PLAYERS),
-			Map = source(1),
+			Mission = source(MissionsCore.LIST[1].Id),
 			Difficulty = source(1),
 			IsFriendsOnly = source(false),
+			HostId = source(0),
 			Seconds = source(-1),
+			Total = source(0),
+			IsTimeAdded = source(false),
 		}
 		applyPad(index)
 	end
@@ -2113,6 +2091,8 @@ LobbyController.OnStart = function()
 	layer.IgnoreGuiInset = true
 	layer.ScreenInsets = Enum.ScreenInsets.None
 	layer.DisplayOrder = 4
+	-- On only while there are bodies in it (updateGhosts).
+	layer.Enabled = false
 	layer.Parent = LocalPlayer:WaitForChild("PlayerGui")
 	ghostLayer = layer
 
@@ -2284,15 +2264,39 @@ LobbyController.OnStart = function()
 	local function hasRow(): boolean
 		return state.ClassesPage() == "Classes"
 	end
+	local function isOnEquipment(): boolean
+		return state.ClassesPage() == "Equipment"
+	end
+	local function isOnCosmetics(): boolean
+		return state.ClassesPage() == "Cosmetics"
+	end
+	-- The triggers turn the slot tabs, whose cards are dealt again: a selection on the old cards lands on the new tab's
+	-- piece, or its first card, in the new tab's page (named the tab, never the old one sweeping out); one on the tab row
+	-- moves to the new tab.
+	local function turnFilter(offset: number)
+		local filter = EquipmentController.TurnFilter(offset)
+		local selected = GuiService.SelectedObject
+		if not filter or not selected then return end
+		if selected.Parent and selected.Parent.Name == "Filters" then
+			GamepadController.SetFocus(GamepadController.FirstIn("Classes", { `{filter}Tab` }))
+			return
+		end
+		local cards = selected:FindFirstAncestor("Cards")
+		if not cards then return end
+		GamepadController.SetFocus(function(): GuiObject?
+			local name = EquipmentController.SelectedName()
+			return (if name then GamepadController.Find(cards:FindFirstChild(filter), { name }) else nil)
+				or GamepadController.Find(cards, { `{filter}>` })
+		end)
+	end
 	-- The containers whose buttons A presses itself (the engine's press): a tab or a slot walked onto, the locker's rail,
-	-- slots, tabs, cards, colour rows, gradient switch and stops, quick colours, outfits, number fields (A types in one)
-	-- and the stage's buttons. Anywhere else A is the slab's.
+	-- slots, cards, colour rows, gradient switch and stops, quick colours, outfits, number fields (A types in one) and the
+	-- stage's buttons. Anywhere else A is the slab's.
 	local OWN_PRESS = table.freeze({
 		Filters = true,
 		EquipmentSlots = true,
 		Rail = true,
 		LockerSlots = true,
-		LockerTabs = true,
 		LockerCards = true,
 		ColorRows = true,
 		GradientRows = true,
@@ -2302,18 +2306,46 @@ LobbyController.OnStart = function()
 		StageButtons = true,
 	})
 	-- Each page its own first: the classes, or the piece or look picked on the equipment page (never the cards of the page leaving,
-	-- still drawn as it fades, which the engine then left for the slot tabs).
+	-- still drawn as it fades, which the engine then left for the slot tabs). With no look card on show (a locker tab
+	-- turned to COLORS or ADJUST), the locker tab's own first: its colour rows or its first number field ("Box").
 	local firstClass = GamepadController.FirstIn("Classes", classNames)
-	local firstPiece = GamepadController.FirstIn("Classes", { "Cards>", "Exit" })
+	local firstOfPage = GamepadController.FirstIn(
+		"Classes",
+		{ "Cards>", "LockerCards>", "ColorRows>", "Box", "OutfitCards>", "Rail>", "Exit" }
+	)
+	local function firstPiece(): GuiObject?
+		local name = EquipmentController.SelectedName()
+		return (if name then GamepadController.FirstIn("Classes", { name })() else nil) or firstOfPage()
+	end
+	-- The triggers turn the locker's tab: a selection on what the old tab showed (hidden at once) lands on the new tab's
+	-- first; one on the rail, the slots or the stage stays.
+	local function turnTab(offset: number)
+		if not EquipmentController.TurnTab(offset) then return end
+		if GamepadController.CanTake(GuiService.SelectedObject) then return end
+		GamepadController.SetFocus(firstPiece)
+	end
+	-- What the benchmark presses on the screen's pages: every class, and the equipment's and the locker's own parts.
+	local function benchPresses()
+		local presses = EquipmentController.BenchPresses(2, 3)
+		for _, class in DataCore.Classes.All do
+			table.insert(presses, {
+				Name = `class {class.Name}`,
+				Press = function()
+					actions.PickClass(class.Id)
+				end,
+			})
+		end
+		return presses
+	end
 	GamepadController.Screen({
 		IsOpen = state.IsClassesOpen,
 		Close = actions.CloseClasses,
+		Bench = { Open = actions.OpenClasses, Presses = benchPresses() },
 		First = function(): GuiObject?
 			if state.ClassesPage() == "Classes" then return firstClass() end
-			local name = EquipmentController.SelectedName()
-			return (if name then GamepadController.FirstIn("Classes", { name })() else nil) or firstPiece()
+			return firstPiece()
 		end,
-		-- A slot tab is picked by walking onto it, and the selection stays there. A locker section picked lands it again.
+		-- A slot tab is picked by walking onto it, and the selection stays there, as it does on a locker section pressed.
 		Refocus = function(): string
 			return `{state.ClassesPage()}/{EquipmentController.RefocusKey()}`
 		end,
@@ -2327,12 +2359,13 @@ LobbyController.OnStart = function()
 		Gui = "Classes",
 		Tabs = { First = "Tab1", Last = "Tab3" },
 		-- The pad walks the class list, the pieces, the slot tabs over them and the WEARING slots beside the avatar, and
-		-- on COSMETICS the locker's rail, slots, tabs, cards, colour rows, gradient switch and stops, quick colours,
-		-- outfits and the stage's buttons (walking onto a card or a tab picks it), and its number fields (a TextBox is
-		-- no button, so never taken out of reach: left and right step one, Y resets it); every other button is a key,
-		-- from anywhere on the page. A equips (the class, the picked piece on or off, the locker's foot; on a button of
-		-- OWN_PRESS its own press), X levels up the ability on show, Y opens the ?, L2 / R2 walk the ability cards (in
-		-- the slots the row draws in to leave beside it).
+		-- on COSMETICS the locker's rail, slots, cards, colour rows, gradient switch and stops, quick colours,
+		-- outfits and the stage's buttons (walking onto a card or a tab picks it, a rail's section only A), and its number
+		-- fields (a TextBox is no button, so never taken out of reach: left and right step one, Y resets it); every other
+		-- button is a key, from anywhere on the page. A equips (the class, the picked piece on or off, the locker's foot;
+		-- on a button of OWN_PRESS its own press), X levels up the ability on show, Y opens the ?, L2 / R2 walk the
+		-- ability cards (in the slots the row draws in to leave beside it), on EQUIPMENT turn the slot tabs and on
+		-- COSMETICS the locker's ITEMS | COLORS | ADJUST (never walked onto: turnTab).
 		List = {
 			"ClassList",
 			"Cards",
@@ -2340,7 +2373,6 @@ LobbyController.OnStart = function()
 			"EquipmentSlots",
 			"Rail",
 			"LockerSlots",
-			"LockerTabs",
 			"LockerCards",
 			"ColorRows",
 			"GradientRows",
@@ -2354,10 +2386,16 @@ LobbyController.OnStart = function()
 			{
 				Key = Enum.KeyCode.ButtonA,
 				Button = { "Slab2", "Slab" },
+				-- Any container up the tree, not the parent alone: a card in a scrolling list sits in the window's
+				-- Content, and A pressed it and the foot too (a look worn and taken off at once).
 				When = function(): boolean
 					local selected = GuiService.SelectedObject
-					local parent = if selected then selected.Parent else nil
-					return not (parent and OWN_PRESS[parent.Name])
+					local node = if selected then selected.Parent else nil
+					while node and not node:IsA("LayerCollector") do
+						if OWN_PRESS[node.Name] then return false end
+						node = node.Parent
+					end
+					return true
 				end,
 				Press = function()
 					if state.ClassesPage() ~= "Classes" then
@@ -2406,9 +2444,45 @@ LobbyController.OnStart = function()
 					stepRow(1)
 				end,
 			},
+			{
+				Key = Enum.KeyCode.ButtonL2,
+				Button = { "AllTab" },
+				Place = "Before",
+				When = isOnEquipment,
+				Press = function()
+					turnFilter(-1)
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonR2,
+				Button = { "AccessoryTab" },
+				Place = "After",
+				When = isOnEquipment,
+				Press = function()
+					turnFilter(1)
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonL2,
+				Button = { "PadSlotLockerTabPrev" },
+				Place = "Slot",
+				When = isOnCosmetics,
+				Press = function()
+					turnTab(-1)
+				end,
+			},
+			{
+				Key = Enum.KeyCode.ButtonR2,
+				Button = { "PadSlotLockerTabNext" },
+				Place = "Slot",
+				When = isOnCosmetics,
+				Press = function()
+					turnTab(1)
+				end,
+			},
 		},
 	})
-	-- On a pad: the party's picks while the host chooses (LB / RB step the map, on its arrows), then the queue's open
+	-- On a pad: the mission map while the host chooses (LB / RB step the missions), then the queue's open
 	-- places, their bodies on the pad first; B is the pad's EXIT.
 	GamepadController.Screen({
 		IsOpen = function()
@@ -2422,22 +2496,18 @@ LobbyController.OnStart = function()
 		Keys = {
 			{
 				Key = Enum.KeyCode.ButtonL1,
-				Button = { "Back" },
+				Button = { "PinBack" },
 				Press = function()
-					local before = state.PickMap()
-					actions.StepMap(-1)
-					if state.PickMap() ~= before then SoundsCore.PlayClick() end
+					SoundsCore.PlayClick()
+					actions.StepMission(-1)
 				end,
 			},
 			{
 				Key = Enum.KeyCode.ButtonR1,
-				Button = { "On" },
-				-- At the showcase's right edge: its top right corner would stand off the window.
-				Place = "CornerLeft",
+				Button = { "PinOn" },
 				Press = function()
-					local before = state.PickMap()
-					actions.StepMap(1)
-					if state.PickMap() ~= before then SoundsCore.PlayClick() end
+					SoundsCore.PlayClick()
+					actions.StepMission(1)
 				end,
 			},
 		},
@@ -2726,11 +2796,11 @@ LobbyController.OnStart = function()
 					end,
 					create("UIScale")({ Scale = state.Scale }),
 					Hud.Build(state, actions),
-					Bar.Build(state),
+					TopNotice.Build(state),
 				}),
 			}),
 			Party.Build(state, actions),
-			Queue.Build(state, actions),
+			Queue.Build(state, actions, Party.BACK_SECONDS),
 			Invite.Build(state, actions),
 			PadExit.Build(state, actions),
 			Invitation.Build(state, actions),

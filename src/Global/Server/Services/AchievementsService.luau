@@ -3,9 +3,9 @@
 -- (prizes.Grant: there is no claim), the player told (Achievements.Completed) and its badge given (BadgesService).
 -- Nothing here counts anything: the goals read what the profile keeps, and what only a run knows is FeatsService's.
 --
--- A console command never finishes one: while a player is marked, or in a match anybody has used one in the run
--- (runCheats), nothing of theirs is judged, and what their counts gain meanwhile is kept aside (TProfile.Cheated) and
--- taken off for good.
+-- A console command never finishes one by what it moved: while a player is marked, or in a match anybody has used one
+-- in the run (runCheats), nothing of theirs is judged, and what their counts gain meanwhile is kept aside
+-- (TProfile.Cheated) and taken off for good. Only `gift achievement` (`Give`, the admin panel's) finishes one outright.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -44,8 +44,14 @@ local nextJudgeAt = 0
 local lastCounts: { [Player]: { [string]: number } } = {}
 local wasMarked: { [Player]: true } = {}
 
--- Writes `finished` down at `stamp`, pays them in the same write and tells the player. Returns whether it did.
-local function finish(player: Player, finished: { AchievementsCore.TAchievement }, stamp: number): boolean
+-- Writes `finished` down at `stamp`, pays them in the same write and tells the player. `isEarned`: played for, not
+-- given by a command. Returns whether it did.
+local function finish(
+	player: Player,
+	finished: { AchievementsCore.TAchievement },
+	stamp: number,
+	isEarned: boolean
+): boolean
 	local isWritten = DatabaseService.Update(player, function(profile)
 		local paying = table.create(#finished)
 		for index, entry in finished do
@@ -53,7 +59,7 @@ local function finish(player: Player, finished: { AchievementsCore.TAchievement 
 			paying[index] = entry.Prizes
 		end
 		prizes.Grant(profile, PrizesCore.Merge(paying))
-		local source = if stamp == GIVEN then EEconomySources.Console else EEconomySources.Achievement
+		local source = if isEarned then EEconomySources.Achievement else EEconomySources.Console
 		AnalyticsEventsService.SetSource(profile, source)
 
 		return true
@@ -61,7 +67,7 @@ local function finish(player: Player, finished: { AchievementsCore.TAchievement 
 	if not isWritten then return false end
 	for _, entry in finished do
 		ServerNetworkAchievements.Completed.Fire(player, entry.Id)
-		if stamp ~= GIVEN then AnalyticsEventsService.LogAchievement(player, entry.Name) end
+		if isEarned then AnalyticsEventsService.LogAchievement(player, entry.Name) end
 	end
 
 	return true
@@ -95,7 +101,7 @@ local function judge(player: Player)
 	if not SwitchesCore.IsSystemOn(ESystems.Missions) then return end
 
 	local ready = AchievementsCore.ReadyOf(profile)
-	if #ready == 0 or not finish(player, ready, os.time()) then return end
+	if #ready == 0 or not finish(player, ready, os.time(), true) then return end
 	for _, entry in ready do
 		BadgesService.Award(player, entry.Name)
 	end
@@ -112,9 +118,75 @@ function AchievementsService.Finish(player: Player, entry: AchievementsCore.TAch
 			table.insert(finishing, each)
 		end
 	end
-	if #finishing == 0 or not finish(player, finishing, GIVEN) then return 0 end
+	if #finishing == 0 or not finish(player, finishing, GIVEN, false) then return 0 end
 
 	return #finishing
+end
+
+-- The admin panel's gift: `entries` finished for good, as if earned, with their Roblox badges. One the console gave
+-- (`Finish`) is stamped and badged but not paid again. Returns how many.
+function AchievementsService.Give(player: Player, entries: { AchievementsCore.TAchievement }): number
+	local profile = DatabaseService.Get(player)
+	if not profile then return 0 end
+	local paying, stamping = {}, {}
+	for _, entry in entries do
+		local finishedAt = profile.Achievements[entry.Name]
+		if finishedAt == nil then
+			table.insert(paying, entry)
+		elseif finishedAt == GIVEN then
+			table.insert(stamping, entry)
+		end
+	end
+	if #paying == 0 and #stamping == 0 then return 0 end
+
+	local stamp = os.time()
+	if #paying > 0 and not finish(player, paying, stamp, false) then return 0 end
+	if #stamping > 0 then
+		DatabaseService.Update(player, function(draft)
+			for _, entry in stamping do
+				draft.Achievements[entry.Name] = stamp
+			end
+			return true
+		end)
+	end
+	for _, list in { paying, stamping } do
+		for _, entry in list do
+			BadgesService.Award(player, entry.Name)
+		end
+	end
+
+	return #paying + #stamping
+end
+
+-- The admin panel's taking: `entries` off the save, to be finished again. What they paid is kept, and so is a Roblox
+-- badge: Roblox lets no game take one back. One whose goal is met stays, or it would be finished and paid again at
+-- once. Returns how many were taken and how many stayed for that.
+function AchievementsService.Take(player: Player, entries: { AchievementsCore.TAchievement }): (number, number)
+	local profile = DatabaseService.Get(player)
+	if not profile then return 0, 0 end
+	local clean = AchievementsCore.Clean(profile)
+	local taking, kept = {}, 0
+	for _, entry in entries do
+		if profile.Achievements[entry.Name] == nil then continue end
+		if AchievementsCore.ProgressOf(clean, entry) >= AchievementsCore.TargetOf(entry) then
+			kept += 1
+			continue
+		end
+		table.insert(taking, entry)
+	end
+	if #taking == 0 then return 0, kept end
+
+	local isWritten = DatabaseService.Update(player, function(draft)
+		local seen = draft.AchievementsSeen
+		for _, entry in taking do
+			draft.Achievements[entry.Name] = nil
+			-- Finished again, it plays its moment again.
+			if seen then seen[entry.Name] = nil end
+		end
+		return true
+	end)
+
+	return if isWritten then #taking else 0, kept
 end
 
 AchievementsService.OnDataLoaded = function(player: Player)

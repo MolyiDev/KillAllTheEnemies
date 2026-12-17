@@ -1,8 +1,11 @@
 -- The physical lobby (GDD 3, start-game area): queue pads that fill up, count down and teleport their party into a
--- match together. The first player on an empty pad is its host and picks the party (size, map, access); the Play
--- button puts a player on a free pad as host, or into an open party. Joining sits the body in a drop pod of the
+-- match together. The first player on an empty pad is its host and picks the party (mission, difficulty, size,
+-- access), seen as they pick by the friends they invite meanwhile, who vote for a mission (Choosing: nobody else may
+-- join yet, so a run meant for friends or for one gets no stranger); the Play button puts a player on a free pad as
+-- host, or into an open party. The host's level opens a mission, and whoever is invited comes along whatever theirs.
+-- The party made, its countdown runs: the host may add to it once or start it now. Joining sits the body in a drop pod of the
 -- pad's bay at once (PadsCore.PODS: the host's in the middle, the rest outside), its root held in the seat (anchored)
--- and its body in a pose of its own (podClips.POSES, no two alike in a party) until Exit, so a step aside cannot drop
+-- and its body in the pose of its place (PadsCore.POSES) until Exit, so a step aside cannot drop
 -- anyone out of a party that is about to leave. As the countdown ends the pods fall (PadsCore.LAUNCH_SECONDS,
 -- DropBayController draws it) and the teleport follows. A party with room can invite anyone in the server, and
 -- JOIN on the invite puts them on its pad from wherever they stand.
@@ -23,6 +26,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local JoinData = require(ServerScriptService.GlobalServer.Utils.JoinData)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
@@ -31,6 +35,7 @@ local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
+local TData = require(ReplicatedStorage.Types.TData)
 local TJoinData = require(ReplicatedStorage.Types.TJoinData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -84,12 +89,20 @@ type TPad = {
 	-- Each member's index into PadsCore.PODS, kept while they stay: a leaver's spot goes to the next to join.
 	Spots: { [Player]: number },
 	MaxPlayers: number,
-	Map: MapsCore.TMap,
+	Mission: TData.TMission,
 	-- MapsCore.DIFFICULTIES, by name.
 	Difficulty: string,
 	IsFriendsOnly: boolean,
-	-- os.clock() the countdown ends at, or nil when none is running.
+	-- The mission (TMission.Id) each member but the host votes for while they choose.
+	Votes: { [Player]: number },
+	-- os.clock() the countdown ends at, or nil when none is running, and the seconds it runs down from.
 	EndsAt: number?,
+	Total: number,
+	-- os.clock() this host began to choose at (PadsCore.CHOOSE_MOST), and whether the countdown's +15s is used.
+	ChoosingSince: number,
+	IsTimeAdded: boolean,
+	-- The host picked something its friends have not been sent yet: the poll sends it.
+	IsPickDirty: boolean,
 	-- Destination server reserved during the countdown. Codes never expire and
 	-- cost nothing until used, so a cancelled countdown keeps its code for the next one.
 	ReservedCode: string?,
@@ -112,7 +125,6 @@ local heldRoot: { [Player]: BasePart } = {}
 -- Each seated member's pose (a podClips.POSES name), and the clips loaded on their body by name.
 type TSeated = { Pose: string, Tracks: { [string]: AnimationTrack }, Playing: AnimationTrack? }
 local seated: { [Player]: TSeated } = {}
-local random = Random.new()
 -- os.clock() until which a player who joined a pad is neither anchored while still moving nor taken off it for
 -- standing elsewhere.
 local arrivingUntil: { [Player]: number } = {}
@@ -141,30 +153,45 @@ local function secondsLeft(pad: TPad): number
 end
 
 -- PadState's arguments, in its order.
-local function stateOf(pad: TPad): (number, number, number, number, number, number, boolean, number, number)
+local function stateOf(
+	pad: TPad
+): (number, number, number, number, number, number, boolean, number, number, number, boolean)
 	local host = pad.Host
 	local hostId = if host then host.UserId else 0
-	local map = MapsCore.INDEX[pad.Map.Name]
 	local difficulty = table.find(MapsCore.DIFFICULTIES, pad.Difficulty) or 1
 	return pad.Index,
 		pad.Phase,
 		#pad.Members,
 		pad.MaxPlayers,
-		map,
+		pad.Mission.Id,
 		difficulty,
 		pad.IsFriendsOnly,
 		hostId,
-		secondsLeft(pad)
+		secondsLeft(pad),
+		pad.Total,
+		pad.IsTimeAdded
 end
 
 -- To everybody, or to one player who just joined.
 local function sendState(pad: TPad, player: Player?)
+	if not player then pad.IsPickDirty = false end
 	if player then
 		ServerNetworkLobby.PadState.Fire(player, stateOf(pad))
 		return
 	end
 
 	ServerNetworkLobby.PadState.FireAll(stateOf(pad))
+end
+
+-- Who is in the party and what each votes for, to each of them.
+local function sendMembers(pad: TPad)
+	local members = table.create(#pad.Members)
+	for index, member in pad.Members do
+		members[index] = { UserId = member.UserId, Vote = pad.Votes[member] or 0 }
+	end
+	for _, member in pad.Members do
+		ServerNetworkLobby.PadMembers.Fire(member, members)
+	end
 end
 
 local function refuse(player: Player, pad: TPad, reason: number)
@@ -178,12 +205,39 @@ local function resetPad(pad: TPad)
 	pad.Phase = EPhase.Empty
 	pad.Host = nil
 	table.clear(pad.Spots)
+	table.clear(pad.Votes)
 	pad.MaxPlayers = PadsCore.DEFAULT_PLAYERS
-	pad.Map = MapsCore.FirstOn()
+	pad.Mission = MissionsCore.FirstFor(0)
 	pad.Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
 	pad.IsFriendsOnly = false
 	pad.EndsAt = nil
+	pad.Total = 0
+	pad.IsTimeAdded = false
+	pad.IsPickDirty = false
 	pad.ReleaseAt = nil
+end
+
+-- The pad's time runs `seconds` from now.
+local function runFor(pad: TPad, seconds: number)
+	pad.EndsAt = os.clock() + seconds
+	pad.Total = seconds
+end
+
+-- `host` picks the party on `pad` from now: their own time to do it, and nothing left picked that is closed to them.
+local function beginChoosing(pad: TPad, host: Player)
+	pad.Phase = EPhase.Choosing
+	pad.Host = host
+	pad.Votes[host] = nil
+	pad.ChoosingSince = os.clock()
+	runFor(pad, PadsCore.CHOOSE_SECONDS)
+	local profile = DatabaseService.Get(host)
+	local level = if profile then profile.Level else 0
+	if not MissionsCore.IsOpenBy(pad.Mission, level) or #pad.Members == 1 then
+		pad.Mission = MissionsCore.FirstFor(level)
+	end
+	if not profile or not MapsCore.IsDifficultyOpen(profile, pad.Mission.MapName, pad.Difficulty) then
+		pad.Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
+	end
 end
 
 local function prefetchReservedServer(pad: TPad)
@@ -196,11 +250,12 @@ local function prefetchReservedServer(pad: TPad)
 	end)
 end
 
--- A full pad has no reason to keep its party waiting.
+-- A full pad has no reason to keep its party waiting, unless its host asked for more time.
 local function shortenIfFull(pad: TPad)
-	if #pad.Members < pad.MaxPlayers then return end
-	local fullEndsAt = os.clock() + PadsCore.FULL_COUNTDOWN_SECONDS
-	pad.EndsAt = if pad.EndsAt then math.min(pad.EndsAt, fullEndsAt) else fullEndsAt
+	if #pad.Members < pad.MaxPlayers or pad.IsTimeAdded then return end
+	if secondsLeft(pad) > PadsCore.FULL_COUNTDOWN_SECONDS or not pad.EndsAt then
+		runFor(pad, PadsCore.FULL_COUNTDOWN_SECONDS)
+	end
 end
 
 -- nil while the answer is still being fetched. A friendship goes both ways, so one answer serves the other player too.
@@ -236,20 +291,22 @@ local function isFriendOf(player: Player, other: Player): boolean?
 end
 
 -- Whether the player could join this pad now, and the refusal to show if not (0 for one that needs no notice). A
--- player the party invited needs no friendship with its host.
+-- player the party invited needs no friendship with its host, nor to have opened what it plays.
 local function canJoin(player: Player, pad: TPad, isInvited: boolean?): (boolean, number)
 	if pad.Phase == EPhase.Empty then return true, 0 end
-	if pad.Phase == EPhase.Choosing then return false, ERefusal.Busy end
-	if pad.Phase ~= EPhase.Open or #pad.Members >= pad.MaxPlayers then return false, 0 end
+	if pad.Phase == EPhase.Choosing and not isInvited then return false, ERefusal.Busy end
+	if pad.Phase == EPhase.Teleporting or #pad.Members >= pad.MaxPlayers then return false, 0 end
 
-	-- The hard map's gate (GDD 20) is checked per player: everyone on its pad has earned it.
 	local profile = DatabaseService.Get(player)
 	if not profile then return false, 0 end
-	if not MapsCore.IsUnlocked(profile, pad.Map.Name) then return false, ERefusal.Locked end
-	if not MapsCore.IsDifficultyOpen(profile, pad.Map.Name, pad.Difficulty) then return false, ERefusal.Locked end
+	if isInvited then return true, 0 end
+	local mapName = pad.Mission.MapName
+	if not MissionsCore.IsOpenBy(pad.Mission, profile.Level) then return false, ERefusal.Locked end
+	if not MapsCore.IsUnlocked(profile, mapName) then return false, ERefusal.Locked end
+	if not MapsCore.IsDifficultyOpen(profile, mapName, pad.Difficulty) then return false, ERefusal.Locked end
 
 	local host = pad.Host
-	if pad.IsFriendsOnly and host and host ~= player and not isInvited then
+	if pad.IsFriendsOnly and host and host ~= player then
 		local isFriend = isFriendOf(player, host)
 		if isFriend == nil then return false, 0 end
 		if not isFriend then return false, ERefusal.FriendsOnly end
@@ -285,8 +342,6 @@ local function inviteRefusal(target: Player, pad: TPad): number?
 	if #pad.Members >= pad.MaxPlayers then return EInvite.Full end
 	local profile = DatabaseService.Get(target)
 	if not profile or not getRoot(target) then return EInvite.Away end
-	if not MapsCore.IsUnlocked(profile, pad.Map.Name) then return EInvite.Locked end
-	if not MapsCore.IsDifficultyOpen(profile, pad.Map.Name, pad.Difficulty) then return EInvite.Locked end
 	local turnedDown = declinedUntil[target]
 	local declined = if turnedDown then turnedDown[pad] else nil
 	if declined and declined.Run == pad.Run and os.clock() < declined.Until then return EInvite.Declined end
@@ -330,17 +385,11 @@ local function playClip(player: Player, name: string, fade: number)
 	seat.Playing = track
 end
 
--- Sits `player` in their pose: one no other member of `pad` holds, drawn at random.
+-- Sits `player` in their place's pose.
 local function sit(player: Player, pad: TPad)
 	local seat = seated[player]
 	if not seat then
-		local free = table.clone(podClips.POSES)
-		for _, member in pad.Members do
-			local other = seated[member]
-			local index = if other then table.find(free, other.Pose) else nil
-			if index then table.remove(free, index) end
-		end
-		local pose = if #free > 0 then free[random:NextInteger(1, #free)] else podClips.POSES[1]
+		local pose = PadsCore.POSES[pad.Spots[player] or 1] or PadsCore.POSES[1]
 		seat = { Pose = pose, Tracks = {}, Playing = nil }
 		seated[player] = seat
 	end
@@ -417,9 +466,11 @@ function LobbyService.Join(player: Player, pad: TPad, isInvited: boolean?)
 	if rootPart then hold(player, pad, rootPart) end
 
 	if pad.Phase == EPhase.Empty then
-		pad.Phase = EPhase.Choosing
-		pad.Host = player
-		pad.EndsAt = os.clock() + PadsCore.CHOOSE_SECONDS
+		beginChoosing(pad, player)
+	elseif pad.Phase == EPhase.Choosing then
+		-- Somebody to choose with: the host's time starts over, up to CHOOSE_MOST in all.
+		local most = pad.ChoosingSince + PadsCore.CHOOSE_MOST - os.clock()
+		runFor(pad, math.clamp(most, secondsLeft(pad), PadsCore.CHOOSE_SECONDS))
 	else
 		shortenIfFull(pad)
 	end
@@ -428,6 +479,7 @@ function LobbyService.Join(player: Player, pad: TPad, isInvited: boolean?)
 	-- Empty shows the queue screen (EXIT, the countdown) for a moment before the host's party screen.
 	sendState(pad)
 	ServerNetworkLobby.PadJoined.Fire(player, pad.Index)
+	sendMembers(pad)
 	sendFriends(pad)
 end
 
@@ -438,12 +490,15 @@ function LobbyService.Leave(player: Player)
 	arrivingUntil[player] = nil
 	friendsSent[player] = nil
 	pad.Spots[player] = nil
+	pad.Votes[player] = nil
 	local index = table.find(pad.Members, player)
 	if index then table.remove(pad.Members, index) end
 
-	-- Only an Open pad has members besides its host: it keeps what was picked and the next in line holds it.
+	-- The next in line holds the party: a made one as it was picked, one still being picked with time of their own.
 	if #pad.Members == 0 then
 		resetPad(pad)
+	elseif pad.Host == player and pad.Phase == EPhase.Choosing then
+		beginChoosing(pad, pad.Members[1])
 	elseif pad.Host == player then
 		pad.Host = pad.Members[1]
 	end
@@ -451,6 +506,7 @@ function LobbyService.Leave(player: Player)
 	release(player, pad)
 	if player.Parent then ServerNetworkLobby.PadJoined.Fire(player, 0) end
 	sendState(pad)
+	sendMembers(pad)
 	sendFriends(pad)
 end
 
@@ -465,20 +521,17 @@ local function bestsOf(profile: TProfile.TProfile, mapName: string): { number }
 	return bests
 end
 
--- The menu's locks and requirements (GDD 8: show the exact requirement in matchmaking): each map's best wave, its boss
--- kills, whether its unlock has played and its best wave at each difficulty. Sent as the profile loads and as a console command changes them: the rest
+-- The menu's locks and requirements (GDD 8: show the exact requirement in matchmaking): each map's boss
+-- kills and its best wave at each difficulty. Sent as the profile loads and as a console command changes them: the rest
 -- only change in a match.
 function LobbyService.SendMapRecords(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
 	local bossKills = profile.BossKills or {}
-	local shown = profile.MapsShown or {}
 	local records = table.create(#MapsCore.LIST)
 	for index, map in MapsCore.LIST do
 		records[index] = {
-			Best = math.min(MapsCore.BestCompleted(profile, map.Name), 65535),
 			BossKills = math.min(bossKills[map.Name] or 0, 65535),
-			IsShown = shown[map.Name] == true,
 			DifficultyBests = bestsOf(profile, map.Name),
 		}
 	end
@@ -520,8 +573,9 @@ local function startTeleport(pad: TPad)
 	local message: TJoinData.TMessage = {
 		SupposedPlayers = #players,
 		PadName = pad.Part.Name,
-		MapName = pad.Map.Name,
+		MapName = pad.Mission.MapName,
 		Difficulty = pad.Difficulty,
+		Mission = pad.Mission.Name,
 		HostUserId = if pad.Host then pad.Host.UserId else nil,
 	}
 	local placeId = EPlaceIds.Game
@@ -557,7 +611,7 @@ local function startTeleport(pad: TPad)
 		resetPad(pad)
 	else
 		pad.Phase = EPhase.Open
-		pad.EndsAt = os.clock() + PadsCore.COUNTDOWN_SECONDS
+		runFor(pad, PadsCore.COUNTDOWN_SECONDS)
 		-- Back in the bay: each in its pose again.
 		for _, member in pad.Members do
 			local seat = seated[member]
@@ -626,6 +680,7 @@ local function poll()
 	end
 
 	for _, pad in pads do
+		if pad.IsPickDirty then sendState(pad) end
 		sendFriends(pad)
 		local releaseAt = pad.ReleaseAt
 		if releaseAt and now >= releaseAt then
@@ -659,10 +714,15 @@ LobbyService.OnStart = function()
 			Members = {},
 			Spots = {},
 			MaxPlayers = PadsCore.DEFAULT_PLAYERS,
-			Map = MapsCore.FirstOn(),
+			Mission = MissionsCore.FirstFor(0),
 			Difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1]),
 			IsFriendsOnly = false,
+			Votes = {},
 			EndsAt = nil,
+			Total = 0,
+			ChoosingSince = 0,
+			IsTimeAdded = false,
+			IsPickDirty = false,
 			ReservedCode = nil,
 			IsReserving = false,
 			ReleaseAt = nil,
@@ -762,11 +822,11 @@ ClientNetworkLobby.Play.On(function(player: Player)
 	LobbyService.Join(player, pad)
 end)
 
--- Anyone in an open party with room may invite anyone in this server who could join it. The invitee holds it until it
+-- Anyone in a party with room, being picked or open, may invite anyone in this server. The invitee holds it until it
 -- lapses or they answer; a second press on the same player is the same invite and is not sent again.
 ClientNetworkLobby.InvitePlayer.On(function(player: Player, userId: number)
 	local pad = padOfPlayer[player]
-	if not pad or pad.Phase ~= EPhase.Open then return end
+	if not pad or pad.Phase == EPhase.Teleporting then return end
 	local target = Players:GetPlayerByUserId(userId)
 	if not target or target == player then return end
 	local sent = invitedAt[player]
@@ -807,7 +867,7 @@ ClientNetworkLobby.AnswerInvite.On(function(player: Player, index: number, isJoi
 	if not pad or not held or not invite then return end
 	held[pad] = nil
 	local inviter = invite.From
-	local isSameParty = invite.Run == pad.Run and pad.Phase == EPhase.Open
+	local isSameParty = invite.Run == pad.Run and pad.Phase ~= EPhase.Teleporting
 	if not isJoining then
 		if isSameParty then
 			local declined = declinedUntil[player] or {}
@@ -837,15 +897,18 @@ TeleportService.TeleportInitFailed:Connect(function(player: Player, result: Enum
 	LobbyService.Leave(player)
 end)
 
--- A map or difficulty switched off while a party waits for it: the party goes to the first map left on instead (open to
--- everybody), or plays the next easier difficulty. One already on its way is put right where it lands (MatchService).
+-- A map or difficulty switched off while a party waits for it: the party goes to the host's first mission left open
+-- instead, or plays the next easier difficulty. One already on its way is put right where it lands (MatchService).
 SwitchesCore.Observe(function()
 	for _, pad in pads do
 		if pad.Phase == EPhase.Teleporting then continue end
 		local difficulty = MapsCore.DifficultyOn(pad.Difficulty)
-		if MapsCore.IsOn(pad.Map) and difficulty == pad.Difficulty then continue end
-		if not MapsCore.IsOn(pad.Map) then
-			pad.Map = MapsCore.FirstOn()
+		local isOn = MapsCore.IsOn(MissionsCore.MapOf(pad.Mission))
+		if isOn and difficulty == pad.Difficulty then continue end
+		if not isOn then
+			local host = pad.Host
+			local profile = if host then DatabaseService.Get(host) else nil
+			pad.Mission = MissionsCore.FirstFor(if profile then profile.Level else 0)
 			difficulty = MapsCore.DifficultyOn(MapsCore.DIFFICULTIES[1])
 		end
 		pad.Difficulty = difficulty
@@ -853,43 +916,67 @@ SwitchesCore.Observe(function()
 	end
 end)
 
--- Only an open map's unlock can have played. Not answered: the screen marked it on its side as it played.
-ClientNetworkLobby.MapShown.On(function(player: Player, mapIndex: number)
-	local map = MapsCore.LIST[mapIndex]
-	if not map then return end
-	DatabaseService.Update(player, function(profile)
-		if not MapsCore.IsUnlocked(profile, map.Name) then return false end
-		local shown = profile.MapsShown or {}
-		if shown[map.Name] then return false end
-		shown[map.Name] = true
-		profile.MapsShown = shown
-		return true
-	end)
-end)
-
-ClientNetworkLobby.StartParty.On(
-	function(player: Player, maxPlayers: number, mapIndex: number, difficultyIndex: number, isFriendsOnly: boolean)
+ClientNetworkLobby.PickParty.On(
+	function(
+		player: Player,
+		maxPlayers: number,
+		missionId: number,
+		difficultyIndex: number,
+		isFriendsOnly: boolean,
+		isMade: boolean
+	)
 		local pad = padOfPlayer[player]
 		if not pad or pad.Host ~= player or pad.Phase ~= EPhase.Choosing then return end
 		if maxPlayers < 1 or maxPlayers > PadsCore.MAX_PLAYERS then return end
-		local map = MapsCore.LIST[mapIndex]
-		if not map then return end
+		local mission = MissionsCore.Of(missionId)
 		local difficulty = MapsCore.DIFFICULTIES[difficultyIndex]
-		if not difficulty then return end
+		if not mission or not difficulty then return end
 		local profile = DatabaseService.Get(player)
-		if not profile or not MapsCore.IsUnlocked(profile, map.Name) then return end
-		if not MapsCore.IsDifficultyOpen(profile, map.Name, difficulty) then return end
+		if not profile or not MissionsCore.IsOpenBy(mission, profile.Level) then return end
+		if not MapsCore.IsUnlocked(profile, mission.MapName) then return end
+		if not MapsCore.IsDifficultyOpen(profile, mission.MapName, difficulty) then return end
 
-		pad.MaxPlayers = maxPlayers
-		pad.Map = map
+		-- Never smaller than who is already in it.
+		pad.MaxPlayers = math.max(maxPlayers, #pad.Members)
+		pad.Mission = mission
 		pad.Difficulty = difficulty
 		pad.IsFriendsOnly = isFriendsOnly
+		if not isMade then
+			pad.IsPickDirty = true
+			return
+		end
+
 		pad.Phase = EPhase.Open
-		pad.EndsAt = os.clock() + PadsCore.COUNTDOWN_SECONDS
+		pad.IsTimeAdded = false
+		runFor(pad, PadsCore.COUNTDOWN_SECONDS)
 		shortenIfFull(pad)
 		prefetchReservedServer(pad)
 		sendState(pad)
 	end
 )
+
+-- A vote decides nothing: the host sees it and picks.
+ClientNetworkLobby.VoteMission.On(function(player: Player, missionId: number)
+	local pad = padOfPlayer[player]
+	if not pad or pad.Phase ~= EPhase.Choosing or pad.Host == player then return end
+	local mission = MissionsCore.Of(missionId)
+	if not mission or not mission.Enabled or pad.Votes[player] == missionId then return end
+	pad.Votes[player] = missionId
+	sendMembers(pad)
+end)
+
+ClientNetworkLobby.ChangeCountdown.On(function(player: Player, isAdding: boolean)
+	local pad = padOfPlayer[player]
+	if not pad or pad.Host ~= player or pad.Phase ~= EPhase.Open then return end
+	if isAdding then
+		if pad.IsTimeAdded then return end
+		pad.IsTimeAdded = true
+		runFor(pad, secondsLeft(pad) + PadsCore.ADD_SECONDS)
+	else
+		if secondsLeft(pad) <= PadsCore.FULL_COUNTDOWN_SECONDS then return end
+		runFor(pad, PadsCore.FULL_COUNTDOWN_SECONDS)
+	end
+	sendState(pad)
+end)
 
 return Ignis.Register(LobbyService)

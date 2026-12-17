@@ -78,7 +78,11 @@ type TFrame = {
 
 local EdgeMarkController = {}
 
+-- The marks' clocks, written only on the UI's steps (UiClock.HasStepped): the gestures' only while one runs, and once
+-- past its end; the brackets' breath on every step. Where the marks stand follows the camera every frame.
 local now = source(UiClock.Now())
+local breath = source(UiClock.Now())
+local wasMoving = false
 local hudScale = source(1)
 -- What vide draws: every mark's view by its key.
 local views = source({} :: { [any]: Types.TView })
@@ -211,10 +215,11 @@ local function place(entry: TEntry)
 	view.Presence(fold * fold)
 end
 
--- Every mark's step, inside one batch: the gone ones listed, the rest ticked and placed.
+-- Every mark's step, inside one batch: the gone ones listed, the rest ticked and placed, then the clocks.
 local function stepMarks()
 	local at = frame.Now
-	now(at)
+	local hasStepped = UiClock.HasStepped()
+	local isMoving = false
 	hudScale(frame.Scale)
 	for key, entry in entries do
 		local view = entry.View
@@ -225,7 +230,13 @@ local function stepMarks()
 		end
 		if endedAt == NEVER then stepAlarm(entry, at) end
 		place(entry)
+		if hasStepped and not isMoving then isMoving = Mark.IsMoving(view, at) end
 	end
+
+	if not hasStepped then return end
+	breath(at)
+	if isMoving or wasMoving then now(at) end
+	wasMoving = isMoving
 end
 
 -- Once a frame while there are marks (bind).
@@ -282,6 +293,7 @@ function EdgeMarkController.Add(key: any, spec: Types.TSpec)
 		Picture = spec.Picture,
 		Accent = spec.Accent,
 		Now = now,
+		Breath = breath,
 		Scale = hudScale,
 		Position = source(Vector2.zero),
 		Angle = source(math.pi / 2),

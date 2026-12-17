@@ -1397,6 +1397,22 @@ thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort
 - **A film that shows a body coming in mid-event finds its faults**: a loop started where the drawn thing is placed
   starts wherever it waits unseen (500 studs under the floor).
 
+### The mission's giant drill (`Review/MegaDrill/`, 11 cues shipped in one round)
+
+- **Read what a shipped cue is made of before laying another over it**: `DrillLand` has the totem's landing in it, and the giant's landing
+  played `TotemLand` beside it, one recording twice at once.
+- **Measure where a shipped cue's blow falls before building on it**: `DrillLand`'s is 0.21 to 0.24 s into its file, so a landing is heard that
+  late (0.3 s slowed to 0.8).
+- **The fullest version won seven of the nine moments picked outright**; the fuel's stream kept today's cue, the alarm took one huge siren over
+  layers. The breakdown's three small blasts were the only recordings barred: its long fireball, dying motor and tearing steel stayed.
+- **What changes over a state is the game's, never baked**: the fires and the welding ship as loops at one level, `megaDrillShow`'s
+  `stepDownLoops` turns them down a fire at a time and climbs the welding with the repair.
+- **A burst wanted no tune**: its fullest version was taken without the hero's chord over it, where the restart kept its own.
+- **A wind-up is cut to the server's time, not the film's**: the film's frames made 1.5 s read 1.55, which would have laid its last breath of
+  silence under the burst.
+- **To make a page for something new, copy this folder**, newer than the mummies': a take is a list of cues at times (streams, climbs and loops
+  alike), every cue keeps its layers apart (`kit.Cue`), `ticks.py` finds a late click in the layer that holds it.
+
 ### The Crusher (`Review/Crusher/`, 18 cues shipped in three rounds)
 
 - **An event machine is the pod's make in every moment**, its small ticks and its miss included: those two, built from
@@ -1538,6 +1554,13 @@ thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort
   stays where it was played and fades as the view falls away.
 - **The audio quota is the key owner's**: 2,000 a month for an ID-verified account, 100 for one that is not
   (2026-12-14: the group key's owner hit 100; verifying lifted it the same day).
+
+### The Toad Ride (`Review/ToadRide/`, 18 files shipped, picked in round 2)
+
+- **Round 1 was three sets on a film and came back: "make a page for the sounds just like Sounds.md says".** Even a first
+  guess at a move's sounds goes out on the page, its moments apart, its sources through the check.
+- `make_round2.py` is the page for **one thing on one film with no kit to load** (its cues off the film's `.cues`, its
+  layers as `p(file, lane, speed, seconds, dB under)`): copy it for the next movement. `test_page7.mjs` drives it.
 
 ### The Stone Colossus's throw (`Review/ColossusThrow/`, round 1 out)
 

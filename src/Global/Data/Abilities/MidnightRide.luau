@@ -9,7 +9,7 @@ local data: TData.TAbility = {
 	Name = "Midnight Ride",
 	Icon = EIcons.AbilityMidnightRide,
 	Description = "Mount your broom and fly over the team. Your first pass heals everyone and every defense to full, your trail rains healing sparks on teammates and defenses below, and Potion Toss has no cooldown and throws two bottles.",
-	ChargeKills = 90,
+	ChargeKills = 80,
 	Range = 0,
 	Speed = 34,
 	Radius = 12,
@@ -19,14 +19,14 @@ local data: TData.TAbility = {
 	Levels = {
 		{ { Stat = "Duration", Label = "RIDE TIME", Value = 9 } },
 		{ { Stat = "Heal", Label = "SPARK HEALING", Value = 16 } },
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 80 } },
+		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 72 } },
 		{
 			{ Stat = "Duration", Label = "RIDE TIME", Value = 10 },
 			{ Stat = "Radius", Label = "SPARK REACH", Value = 15 },
 		},
 		{
 			{ Stat = "Heal", Label = "SPARK HEALING", Value = 22 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 70 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 65 },
 		},
 	},
 }

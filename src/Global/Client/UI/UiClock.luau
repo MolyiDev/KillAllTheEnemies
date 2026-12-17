@@ -10,6 +10,7 @@
 -- writes its ScreenGui, and a phone lays out each ScreenGui written in a frame again (performance/phone: 9 a frame in
 -- a fight, ~1 ms each). Now() still moves every frame.
 local RunService = game:GetService("RunService")
+local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 
 local UiClock = {}
 
@@ -89,7 +90,7 @@ function UiClock.Motion(clock: (number) -> any): (number) -> ()
 	end
 end
 
-RunService.PreRender:Connect(function()
+RunService.PreRender:Connect(frameLabel("UiClock", function()
 	local frame = os.clock()
 	local gap = frame - lastFrame
 	lastFrame = frame
@@ -118,6 +119,6 @@ RunService.PreRender:Connect(function()
 		steppers[stepper] = true
 	end
 	table.clear(woken)
-end)
+end))
 
 return UiClock

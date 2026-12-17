@@ -18,6 +18,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local eyeBookFx = require(script.Parent.Parent.Utils.eyeBookFx)
 local eyeBookMotion = require(script.Parent.Parent.Utils.eyeBookMotion)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
@@ -284,7 +285,9 @@ local function poseHeld(book: TBook, torsoFrame: CFrame, cover: number, isOwnVie
 	local grown = bodyFit.Unit(book.Tool)
 	for _, piece in book.Pieces do
 		local weld = piece.Weld
-		if weld and piece.Name ~= "Spine" then weld.C0 = bodyFit.Sized(pieceFrame(piece, cover, leafTurns), grown) end
+		if weld and piece.Name ~= "Spine" then
+			jointWrites.C0(weld, bodyFit.Sized(pieceFrame(piece, cover, leafTurns), grown))
+		end
 	end
 	-- Transparency, not LocalTransparencyModifier: first person hides the held book by that.
 	for index, leaf in book.Leaves do
@@ -439,7 +442,7 @@ local function animate()
 			grip = if found and found:IsA("Weld") then found else nil
 			book.Grip = grip
 		end
-		if grip and rightArm then grip.C0 = rightArm:Inverse() * hinge * grip.C1 end
+		if grip and rightArm then jointWrites.Grip(grip, rightArm, hinge) end
 	end
 end
 

@@ -1,7 +1,7 @@
 --!nonstrict
 -- A party's invite, as the player it was sent to sees it, on the right of the lobby over whatever is up (the HUD's rail
 -- has the left, and its sibling the surprise gift's toast stands on the right too): a pink card under PARTY INVITE, the
--- inviter's head and name, the party's map, difficulty and room, the time left draining under them, and DECLINE | JOIN.
+-- inviter's head and name, the party's mission, difficulty and room, the time left draining under them, and DECLINE | JOIN.
 -- It slides in from the right edge with one flash and one ring, its pieces dealt onto it, and calls in light on JOIN
 -- while it waits. JOIN sends it off with a flash, swelling as it fades (the server then puts the player on the pad);
 -- DECLINE and running out slide it back out. Nothing is decided here: JOIN asks the server.
@@ -11,11 +11,14 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
+local TData = require(ReplicatedStorage.Types.TData)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -30,11 +33,8 @@ local Label = Parts.Label
 local Layout = table.freeze({
 	CARD = Vector2.new(40, 400),
 	SIZE = Vector2.new(440, 252),
-	-- PARTY INVITE, his flat tag over the top edge.
-	TAG = Vector2.new(20, -15),
-	TAG_HEIGHT = 30,
-	TAG_TEXT = 20,
-	TAG_PAD = 12,
+	-- PARTY INVITE, a header stamp (UI/Stamp) on the middle of the top edge, clear of the card's corner brackets.
+	TAG = Vector2.new(220, 0),
 	HEAD = Vector2.new(22, 32),
 	HEAD_SIZE = 92,
 	NAME = Vector2.new(132, 36),
@@ -59,18 +59,23 @@ local Layout = table.freeze({
 	MARGIN = 70,
 })
 
+-- The card lands this long after it starts coming in: its flash, its ring and its header's stamp.
+local LAND_SECONDS = 0.3
+
 local Gesture = table.freeze({
 	-- In: from TRAVEL px out to the right, decelerating, then one flash and one ring as it lands; the head, the words
 	-- and the chips dealt onto it, the buttons growing from FROM.
 	IN = 0.42,
 	TRAVEL = 140,
-	LAND = 0.3,
+	LAND = LAND_SECONDS,
 	-- A flash over the whole face is squared and short (UI.md, "PLAY in his MENU's place"): longer, the card reads pale.
 	FLASH = 0.2,
 	FLASH_PEAK = 0.6,
 	RING = 0.5,
 	RING_GROW = 34,
 	HEAD_DELAY = 0.12,
+	-- PARTY INVITE lands with the card, its flash and ring.
+	TAG_DELAY = LAND_SECONDS - Stamp.LANDS_AFTER,
 	WORDS_DELAY = 0.18,
 	CHIPS_DELAY = 0.24,
 	CHIPS_STAGGER = 0.05,
@@ -277,9 +282,9 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 		local current = state.Invitation()
 		return if current then state.Pads[current.Pad] else nil
 	end
-	local map = derive(function(): MapsCore.TMap
+	local mission = derive(function(): TData.TMission
 		local current = pad()
-		return (if current then MapsCore.LIST[current.Map()] else nil) or MapsCore.LIST[1]
+		return if current then Parts.MissionOf(current) else MissionsCore.LIST[1]
 	end)
 	local difficulty = derive(function(): string
 		local current = pad()
@@ -311,10 +316,9 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 	local call = Parts.Since(state, state.InvitationCallAt, Gesture.CALL)
 	local size = Layout.SIZE
 	local margin = Layout.MARGIN
-	local tagWidth = vide.source(0)
-	local tagOuterWidth = function(): number
-		return tagWidth() + 2 * Layout.TAG_PAD
-	end
+	local tagFall, tagStruck = Stamp.FromMoment(elapsed, function(): number?
+		return Gesture.TAG_DELAY
+	end)
 	local headDealt = dealtOf(elapsed, Gesture.HEAD_DELAY)
 	local wordsDealt = dealtOf(elapsed, Gesture.WORDS_DELAY)
 
@@ -330,35 +334,15 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 		Position = UDim2.fromOffset(margin, margin),
 		Size = UDim2.fromOffset(size.X, size.Y),
 		ZIndex = 3,
-		-- PARTY INVITE: his flat tag in the accent, over the top edge.
-		create("Frame")({
-			Name = "Tag",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = function()
-				return UDim2.fromOffset(Layout.TAG.X + tagOuterWidth() / 2, Layout.TAG.Y + Layout.TAG_HEIGHT / 2)
-			end,
-			Size = function()
-				return UDim2.fromOffset(tagOuterWidth(), Layout.TAG_HEIGHT)
-			end,
-			BackgroundColor3 = Palette.Pink,
-			BorderSizePixel = 0,
-			ZIndex = 6,
-			create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
-			create("UIScale")({ Scale = headDealt }),
-			Label({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.new(0.5, 0, 0.5, 1),
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.TAG_TEXT),
-				TextSize = Layout.TAG_TEXT,
-				TextYAlignment = Enum.TextYAlignment.Center,
-				ZIndex = 7,
-				Text = "PARTY INVITE",
-				-- TextBounds is in screen px, under the root's UIScale; the width is in design px.
-				vide.changed("TextBounds", function(bounds: Vector2)
-					tagWidth(math.ceil(bounds.X / math.max(vide.untrack(state.PageScale), 0.01)))
-				end),
-			}),
+		Stamp.Build({
+			IsHeader = true,
+			Accent = Palette.Pink,
+			Text = "PARTY INVITE",
+			Fall = tagFall,
+			Struck = tagStruck,
+			ZIndex = 7,
+		}, {
+			Position = UDim2.fromOffset(Layout.TAG.X, Layout.TAG.Y),
 		}),
 		create("Frame")({
 			Name = "Head",
@@ -435,9 +419,9 @@ function Invitation.Build(state: Types.TLobbyState, actions: Types.TLobbyActions
 				Padding = UDim.new(0, Layout.CHIP_GAP),
 			}),
 			chip(state, 1, function()
-				return Parts.AccentOf(map())
+				return mission().Accent
 			end, function()
-				return string.upper(map().DisplayName)
+				return mission().Short
 			end, dealtOf(elapsed, Gesture.CHIPS_DELAY)),
 			chip(state, 2, function()
 				return Parts.DIFFICULTY_COLORS[difficulty()] or Palette.Green
@@ -567,6 +551,6 @@ Invitation.LEAVE_SECONDS = math.max(Gesture.OUT, Gesture.JOINED, Gesture.FLASH)
 Invitation.CALL_SECONDS = Gesture.CALL
 -- The highest the card reaches on the 1080 page (its ring as it lands, its tag over its top), for what shares the
 -- right of the screen with it (the player list).
-Invitation.TOP = math.min(Layout.CARD.Y - Gesture.RING_GROW, Layout.CARD.Y + Layout.TAG.Y)
+Invitation.TOP = math.min(Layout.CARD.Y - Gesture.RING_GROW, Layout.CARD.Y + Layout.TAG.Y - Stamp.HeaderLook.HEIGHT / 2)
 
 return Invitation

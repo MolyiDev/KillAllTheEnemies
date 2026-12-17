@@ -81,8 +81,17 @@ local Tune = table.freeze({
 type TLayers = { Attachment: Attachment, Emitters: { [string]: ParticleEmitter } }
 
 -- The kit's templates, each cloned once under Workspace.Terrain (where an attachment's CFrame is its world CFrame):
--- one blast rolls at a time, and a second starts the first over.
-type TKit = { Bricks: { BasePart }, Blast: TLayers, Cap: TLayers, Front: TLayers, Light: PointLight }
+-- one blast rolls at a time, and a second starts the first over. The front is a copy a point of a frame, made the
+-- first time a frame draws that many (FRONT_POINTS_MAX at most): an emitter moved and fired twice in one frame draws
+-- only one of the bursts (VFX.md 6).
+type TKit = {
+	Bricks: { BasePart },
+	Blast: TLayers,
+	Cap: TLayers,
+	FrontTemplate: Instance,
+	Fronts: { TLayers },
+	Light: PointLight,
+}
 
 local random = Random.new()
 local pieces = thrownPieces.NewPool("NukePieces", Tune.PIECE_PARTS)
@@ -162,7 +171,8 @@ local function kitOf(): TKit?
 		Bricks = bricks,
 		Blast = blast,
 		Cap = layersOf(templates:FindFirstChild("Cap")) :: TLayers,
-		Front = layersOf(templates:FindFirstChild("Front")) :: TLayers,
+		FrontTemplate = templates:FindFirstChild("Front") :: Instance,
+		Fronts = {},
 		Light = light,
 	}
 	kit = found
@@ -237,11 +247,8 @@ local function stepFront(found: TKit, origin: Vector3, now: number)
 	local count =
 		math.clamp(math.round(reach * 2 * math.pi / Tune.FRONT_SPACING), Tune.FRONT_POINTS_MIN, Tune.FRONT_POINTS_MAX)
 	local cameraPosition = Workspace.CurrentCamera.CFrame.Position
-	local front = found.Front
-	local attachment = front.Attachment
-	-- Each is thrown at every point: found once a frame, not once a point.
-	local emitters = front.Emitters
-	local flash, fence, puffs, shade = emitters.Flash, emitters.Fence, emitters.Puffs, emitters.Shade
+	local fronts = found.Fronts
+	local drawn = 0
 	local fenceLeast, fenceMost = Tune.FRONT_FENCE.Min, Tune.FRONT_FENCE.Max
 	local brickOut, brickLift = Tune.BRICK_OUT, Tune.BRICK_LIFT
 	local outLeast, outMost, liftLeast, liftMost = brickOut.Min, brickOut.Max, brickLift.Min, brickLift.Max
@@ -262,7 +269,15 @@ local function stepFront(found: TKit, origin: Vector3, now: number)
 		if not floor then continue end
 
 		local ground = floor.Position
-		attachment.CFrame = CFrame.new(ground + lift)
+		drawn += 1
+		local front = fronts[drawn]
+		if not front then
+			front = layersOf(found.FrontTemplate) :: TLayers
+			fronts[drawn] = front
+		end
+		front.Attachment.CFrame = CFrame.new(ground + lift)
+		local emitters = front.Emitters
+		local flash, fence, puffs, shade = emitters.Flash, emitters.Fence, emitters.Puffs, emitters.Shade
 		if flash then fxBudget.Emit(flash, 1, ground) end
 		if fence then fxBudget.Emit(fence, random:NextInteger(fenceLeast, fenceMost), ground) end
 		if puffs and random:NextNumber() < Tune.FRONT_PUFF_CHANCE then fxBudget.Emit(puffs, 1, ground) end

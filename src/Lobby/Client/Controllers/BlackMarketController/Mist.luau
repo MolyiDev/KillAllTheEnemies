@@ -3,8 +3,9 @@
 -- into it (she has it the moment it is out of sight); its sheet stops one only while she could not take it. A plain
 -- module: BlackMarketController makes one, says whether it is drawn, clear and solid, and steps it.
 --
--- What hides the cave is one dark sheet behind the fog (puffs alone never close: there is always a gap between two);
--- the fog in front of it is what is seen. Everything is a loose anchored part, so the fade's writes cost nothing else.
+-- What hides the cave is one black sheet behind the fog (puffs alone never close, and the engine thins them by
+-- distance and graphics level). The sheet hangs from the start, at any distance; the fog, its glow and its bursts
+-- are only drawn near the cave (SetDrawn). Everything is a loose anchored part, so the fade's writes cost nothing else.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -12,13 +13,14 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 
 local Mist = {}
 
 local SOUNDS = "Bosses.SpiderQueen"
 local Tune = table.freeze({
-	-- The dark behind the fog, and the fog's two tones: her web's grey violet, lit from inside by her red.
-	DARK = Color3.fromRGB(16, 11, 20),
+	-- The black behind the fog, and the fog's two tones: her web's grey violet, lit from inside by her red.
+	DARK = Color3.new(0, 0, 0),
 	FOG = Color3.fromRGB(92, 78, 112),
 	FOG_DEEP = Color3.fromRGB(44, 30, 58),
 	RED = Color3.fromRGB(255, 58, 42),
@@ -39,8 +41,8 @@ local Tune = table.freeze({
 	FLASH_SECONDS = 0.6,
 })
 export type TMist = {
+	Sheet: BasePart,
 	Folder: Folder?,
-	Sheet: BasePart?,
 	Light: PointLight?,
 	Fog: ParticleEmitter?,
 	Wisp: ParticleEmitter?,
@@ -56,10 +58,42 @@ export type TMist = {
 	SteppedAt: number,
 }
 
+local function holder(name: string, frame: CFrame, size: Vector3, parent: Instance?): Part
+	local part = Instance.new("Part")
+	part.Name = name
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.CastShadow = false
+	part.Transparency = 1
+	part.Size = size
+	part.CFrame = frame
+	part.Parent = parent
+	return part
+end
+
+-- The black sheet at the opening's inner side, a little wider than it (the front's rock hides its edges).
+local function newSheet(): Part
+	local size = LairCore.DOOR_SIZE
+	local sheet = holder(
+		"BlackMarketSheet",
+		LairCore.DOOR * CFrame.new(0, 0, size.Z / 2 - 0.15),
+		Vector3.new(size.X + 0.6, size.Y + 0.6, 0.2),
+		if LairCore.IS_BUILT then Workspace else nil
+	)
+	sheet.Color = Tune.DARK
+	sheet.Material = Enum.Material.SmoothPlastic
+	sheet.Transparency = 0
+	sheet.CanCollide = true
+	return sheet
+end
+
+-- The mist, not drawn yet, its sheet hanging shut and solid.
 function Mist.New(): TMist
 	return {
+		Sheet = newSheet(),
 		Folder = nil,
-		Sheet = nil,
 		Light = nil,
 		Fog = nil,
 		Wisp = nil,
@@ -72,21 +106,6 @@ function Mist.New(): TMist
 		ChangedAt = -math.huge,
 		SteppedAt = 0,
 	}
-end
-
-local function holder(name: string, frame: CFrame, size: Vector3, folder: Folder): Part
-	local part = Instance.new("Part")
-	part.Name = name
-	part.Anchored = true
-	part.CanCollide = false
-	part.CanQuery = false
-	part.CanTouch = false
-	part.CastShadow = false
-	part.Transparency = 1
-	part.Size = size
-	part.CFrame = frame
-	part.Parent = folder
-	return part
 end
 
 -- A puff emitter on `part`, out of its whole box along its front. Unlit: the lobby's light would wash it pale.
@@ -124,22 +143,12 @@ local function build(mist: TMist)
 	local door, size = LairCore.DOOR, LairCore.DOOR_SIZE
 	local scale = math.min(fxBudget.Scale(), 1.2)
 
-	-- The sheet stands at the opening's inner side, a little wider than it (the front's rock hides its edges).
-	local sheet = holder(
-		"Sheet",
-		door * CFrame.new(0, 0, size.Z / 2 - 0.15),
-		Vector3.new(size.X + 0.6, size.Y + 0.6, 0.2),
-		folder
-	)
-	sheet.Color = Tune.DARK
-	sheet.Material = Enum.Material.SmoothPlastic
-	sheet.CanCollide = mist.IsSolid
 	local light = Instance.new("PointLight")
 	light.Color = Tune.RED
 	light.Range = Tune.LIGHT_RANGE
 	light.Shadows = false
 	light.Brightness = Tune.LIGHT
-	light.Parent = sheet
+	light.Parent = holder("Glow", mist.Sheet.CFrame, Vector3.one, folder)
 
 	-- The fog fills the opening in front of the sheet and rolls a little out of it.
 	local veil = holder("Veil", door * CFrame.new(0, 0, -0.1), Vector3.new(size.X - 1, size.Y - 1.5, 0.6), folder)
@@ -157,6 +166,7 @@ local function build(mist: TMist)
 	local mote = Instance.new("ParticleEmitter")
 	mote.Name = "Mote"
 	mote.Texture = houseFire.Sprites.BLOCK
+	voxels.Dress(mote)
 	mote.Shape = Enum.ParticleEmitterShape.Box
 	mote.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 	mote.EmissionDirection = Enum.NormalId.Front
@@ -218,7 +228,7 @@ local function build(mist: TMist)
 		end
 	end
 
-	mist.Folder, mist.Sheet, mist.Light = folder, sheet, light
+	mist.Folder, mist.Light = folder, light
 	mist.Fog, mist.Wisp, mist.Mote = fog, wisp, mote
 end
 
@@ -233,10 +243,14 @@ function Mist.IsShut(mist: TMist): boolean
 	return mist.Shown == 0
 end
 
--- Draws the mist (this player came near the cave) or takes it out of the world. It comes in as it stands for a body
--- where this player's is (`isClear`), with no show and no sound.
+-- Draws the mist (this player came near the cave) or takes it out of the world, its sheet left hanging shut. It comes
+-- in as it stands for a body where this player's is (`isClear`), with no show and no sound.
 function Mist.SetDrawn(mist: TMist, isDrawn: boolean, isClear: boolean)
 	if isDrawn == Mist.IsDrawn(mist) then return end
+	mist.IsClear = isDrawn and isClear
+	mist.Shown = if mist.IsClear then 1 else 0
+	mist.ChangedAt = -math.huge
+	mist.Sheet.Transparency = mist.Shown
 	if not isDrawn then
 		setRunning(mist, false)
 		if mist.Folder then mist.Folder.Parent = nil end
@@ -244,23 +258,16 @@ function Mist.SetDrawn(mist: TMist, isDrawn: boolean, isClear: boolean)
 	end
 
 	if not mist.Folder then build(mist) end
-	mist.IsClear = isClear
-	mist.Shown = if isClear then 1 else 0
-	mist.ChangedAt = -math.huge
-	local sheet, light = mist.Sheet :: BasePart, mist.Light :: PointLight
-	sheet.Transparency = mist.Shown
-	light.Brightness = Tune.LIGHT
-	setRunning(mist, not isClear)
-	local folder = mist.Folder :: Folder
-	folder.Parent = Workspace
+	setRunning(mist, not isClear);
+	(mist.Light :: PointLight).Brightness = Tune.LIGHT;
+	(mist.Folder :: Folder).Parent = Workspace
 end
 
 -- Whether its sheet stops this player's body: only while she could not take it (its profile not loaded yet).
 function Mist.SetSolid(mist: TMist, isSolid: boolean)
 	if isSolid == mist.IsSolid then return end
 	mist.IsSolid = isSolid
-	local sheet = mist.Sheet
-	if sheet then sheet.CanCollide = isSolid end
+	mist.Sheet.CanCollide = isSolid
 end
 
 -- Blows the mist apart (a body is pulled in) or lets it close again.
@@ -295,8 +302,8 @@ function Mist.Step(mist: TMist, now: number)
 	if mist.Shown ~= goal then
 		local seconds = if mist.IsClear then Tune.CLEAR_SECONDS else Tune.CLOSE_SECONDS
 		local step = dt / seconds
-		mist.Shown = if mist.IsClear then math.min(mist.Shown + step, 1) else math.max(mist.Shown - step, 0);
-		(mist.Sheet :: BasePart).Transparency = mist.Shown
+		mist.Shown = if mist.IsClear then math.min(mist.Shown + step, 1) else math.max(mist.Shown - step, 0)
+		mist.Sheet.Transparency = mist.Shown
 	end
 
 	local since = now - mist.ChangedAt

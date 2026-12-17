@@ -1,34 +1,36 @@
 -- The Mandrake's numbers, both sides (PlanAbilities.md, Mandrake): the clips and their beats (Animations.md
 -- sections 49 and 50), what a pod does at each of its four levels, the ultimate's Giant Pod, and the timing of Big
--- Bite's drag, snap, chews and spit. A pod is one skinned mesh on 7 bones facing its own +Z, its bulb the Root bone's; a
--- level is a mesh of its own on the same bones (ReplicatedStorage.Models.Bog.Pod<n>). The giant is a model of its own on
--- 21 bones (Models.Bog.Giant) and Big Bite's mouth is its head alone on 10 (Models.Bog.BiteHead).
+-- Bite's drag, snap, chews and spit. A pod is one skinned mesh facing its own +Z, its bulb the Root bone's; a level is a
+-- mesh of its own (ReplicatedStorage.Models.Bog.Pod<n>) on the same 7 bones, and from level 2 a bone for each mouth it
+-- has grown beside its head (Side_L, then Side_R): a thorn a spit more is a mouth more. The giant is a model of its own on
+-- 23 bones (Models.Bog.Giant; its fourth mouth is the grin across its bulb, Maw_U and Maw_D) and Big Bite's mouth is its
+-- head alone on 10 (Models.Bog.BiteHead).
 local BogCore = {}
 
 -- The clips (uploaded by Assets/models/Abilities/SpitterPod/upload.py, ids in its fbx/ids.json): the pod's
--- (SpitterPod/anim/pod_clips.py; Sprout and Wither slide the stalk, which is studs, so each level has its own; the rest
--- only turn bones and play on any level), the giant's and the head's (GiantPod/anim/giant_clips.py). GiantLobL and
+-- (SpitterPod/pixel/anim/spitter_clips.py; Sprout and Wither slide the stalk, which is studs, so each level has its own;
+-- the rest only turn bones and play on any level), the giant's and the head's (GiantPod/pixel/anim/giant_motion.py). GiantLobL and
 -- GiantLobR key their vine's bones only, so they play over the rest: Roblox's importer gives an FBX clip a pose for every
 -- bone, so they went up as KeyframeSequences cut down to the vine (GiantPod/anim/vine_only.luau).
 BogCore.CLIPS = table.freeze({
-	Sprout1 = 122197185433273,
-	Sprout2 = 137938886668294,
-	Sprout3 = 71677434191995,
-	Sprout4 = 124938577098283,
-	Wither1 = 131927846134073,
-	Wither2 = 110121220634115,
-	Wither3 = 71992709152896,
-	Wither4 = 119174535278559,
-	Idle = 94478136361099,
-	Spit = 122913198250525,
-	Hurt = 89713705250011,
-	GiantErupt = 73948107442815,
-	GiantIdle = 97955773914185,
-	GiantSpit = 78073581274358,
-	GiantHurt = 116739509165792,
-	GiantCollapse = 138667612534559,
-	GiantLobL = 107000831490054,
-	GiantLobR = 91570701474856,
+	Sprout1 = 122951714971665,
+	Sprout2 = 119611542598553,
+	Sprout3 = 83252277766517,
+	Sprout4 = 121661407651735,
+	Wither1 = 81616996487104,
+	Wither2 = 116854126798773,
+	Wither3 = 93023547536579,
+	Wither4 = 111113772073717,
+	Idle = 105830569270817,
+	Spit = 72701183043304,
+	Hurt = 117226699117227,
+	GiantErupt = 123804408863458,
+	GiantIdle = 135972041011819,
+	GiantSpit = 112964235912518,
+	GiantHurt = 85564320643507,
+	GiantCollapse = 121142485809265,
+	GiantLobL = 122852987321420,
+	GiantLobR = 98794270130459,
 	HeadBite = 129988066946913,
 }) :: { [string]: number }
 
@@ -42,7 +44,12 @@ BogCore.LENGTHS = table.freeze({
 -- (HeadBite's beats are BogCore.Bite's: its clip starts at the cast.)
 BogCore.BEATS = table.freeze({
 	SproutSnap = 0.7,
+	-- A side mouth is at the top of its whip as the pod bursts open: the left's, the right's.
+	SproutPopL = 0.56,
+	SproutPopR = 0.64,
+	-- The head's thorn leaves at SpitFire, and each side mouth's SpitGap after the one before it (left, right).
 	SpitFire = 0.15,
+	SpitGap = 0.045,
 	GiantSpitFire = 0.11,
 	EruptRoar = 0.8,
 	EruptSlam = 1.5,
@@ -52,13 +59,13 @@ BogCore.BEATS = table.freeze({
 
 -- How tall a level's bud stands over its bulb's floor (the whole pod under the floor before it pushes up), how tall
 -- it stands grown, and where on its head the thorns leave from (its own space, grown, facing +Z) (clips.json).
-BogCore.BUD_TOP = table.freeze({ 2.68, 3.24, 3.77, 4.32 })
-BogCore.GROWN_TOP = table.freeze({ 3.89, 5.54, 6.32, 7.08 })
+BogCore.BUD_TOP = table.freeze({ 2.56, 3.63, 4.65, 6.08 })
+BogCore.GROWN_TOP = table.freeze({ 4.57, 6.05, 7.56, 9.74 })
 BogCore.MOUTH = table.freeze({
-	Vector3.new(0, 3.19, 1.1),
-	Vector3.new(0, 3.58, 1.35),
-	Vector3.new(0, 3.98, 1.59),
-	Vector3.new(0, 4.33, 1.84),
+	Vector3.new(0, 3.18, 1.13),
+	Vector3.new(0, 3.79, 1.46),
+	Vector3.new(0, 4.4, 1.83),
+	Vector3.new(0, 5.02, 2.31),
 })
 
 -- What a pod is at each of its levels (fed Gold: Pod.UPGRADES): thorns a spit (each at its own body while there are
@@ -139,7 +146,7 @@ BogCore.Bite = table.freeze({
 	CHEW_SHARE = 0.2,
 	HEIGHT = 8,
 	-- The Giant Pod's head drawn this many times its size (its shut head about 15 studs out of the floor, round the
-	-- knot); its jaws' hinge (its own space, HeadBite's pose at Open, nose up: GiantPod/anim/clips.json) stood on the
+	-- knot); its jaws' hinge (its own space, HeadBite's pose at Open, nose up: GiantPod/pixel/anim/clips.json) stood on the
 	-- knot's middle HINGE_HIGH over its floor, so the jaws open as a V up out of the floor round it; it starts and ends
 	-- SUNK studs under that; the knot's middle is KNOT_HIGH up.
 	SCALE = 1.3,
@@ -191,15 +198,15 @@ BogCore.Giant = table.freeze({
 	GLOB_SLOW = 0.55,
 	GLOB_SLOW_SECONDS = 2,
 	GLOB_ARC = 9,
-	-- Its own model's points (GiantPod/anim/clips.json): how tall it stands, and as it comes up out of the floor (nose
+	-- Its own model's points (GiantPod/pixel/anim/clips.json): how tall it stands, and as it comes up out of the floor (nose
 	-- up, straight); its mouth (its own space, grown); the same in its Head bone's rest frame, and a bud's drop of sap in
 	-- its Vine_<side>2 bone's (the bones are unturned at rest, so these turn with them); where its slammed beak lands.
-	TOP = 28.8,
-	BURIED_TOP = 31,
-	MOUTH = Vector3.new(0, 17.71, 8.58),
-	MOUTH_IN_HEAD = Vector3.new(0, -0.08, 6.97),
+	TOP = 31.2,
+	BURIED_TOP = 32.1,
+	MOUTH = Vector3.new(0, 17.7, 9.28),
+	MOUTH_IN_HEAD = Vector3.new(0, -0.09, 7.67),
 	BUD_IN_VINE = Vector3.new(0.85, 6.2, 4.32),
-	SLAM_AT = Vector3.new(0, 0, 4.6),
+	SLAM_AT = Vector3.new(0, 0, 4),
 })
 BogCore.GIANT_OUTLINE = table.freeze({
 	Vector3.new(5, 0, 5),
@@ -208,7 +215,7 @@ BogCore.GIANT_OUTLINE = table.freeze({
 	Vector3.new(5, 0, -5),
 })
 
--- The ability cards' poses (Assets/models/Abilities/GiantPod/anim/cards.py): each bone's turn laid on its rest frame,
+-- The ability cards' poses (Assets/models/Abilities/GiantPod/pixel/anim/cards.py): each bone's turn laid on its rest frame,
 -- and the box the card frames (the model's own space: a skinned mesh's own box does not follow its bones). Big Bite's
 -- is the head alone (Models.Bog.BiteHead) on a thin box across its front, so it fills the card; the Overgrowth's the
 -- giant (Models.Bog.Giant) on its whole box.
@@ -223,30 +230,32 @@ BogCore.CARDS = table.freeze({
 		Mandible_R = CFrame.new(0.0000, 0.0000, 0.0000, 0.00000, -0.30902, 0.00000, 0.95106),
 		Frill_R = CFrame.new(0.0000, 0.0000, 0.0000, -0.00000, 0.24192, -0.00000, 0.97030),
 		Frill_T = CFrame.new(0.0000, 0.0000, 0.0000, 0.22495, 0.00000, 0.00000, 0.97437),
-		Box = { At = Vector3.new(0.000, 3.910, 1.392), Size = Vector3.new(14.408, 12.720, 2.000) },
+		Box = { At = Vector3.new(0.000, 4.916, 1.329), Size = Vector3.new(15.438, 15.040, 2.000) },
 	}),
 	Overgrowth = table.freeze({
 		Stalk1 = CFrame.new(0.0000, 0.0000, 0.0000, -0.13325, 0.00000, 0.00000, 0.99108),
 		Stalk2 = CFrame.new(0.0000, 0.0000, 0.0000, -0.03490, 0.00000, 0.00000, 0.99939),
 		Stalk3 = CFrame.new(0.0000, 0.0000, 0.0000, -0.15426, 0.00000, 0.00000, 0.98803),
-		Head = CFrame.new(-0.0000, -0.0000, -0.0000, -0.18329, 0.05325, 0.00104, 0.98161),
-		Jaw = CFrame.new(-0.0000, 0.0000, -0.0000, 0.40894, -0.00000, 0.00000, 0.91256),
+		Head = CFrame.new(-0.0000, 0.0000, -0.0000, -0.18329, 0.05325, 0.00104, 0.98161),
+		Jaw = CFrame.new(0.0000, 0.0000, -0.0000, 0.40894, -0.00000, 0.00000, 0.91256),
 		Tongue1 = CFrame.new(-0.0000, 0.0000, 0.0000, -0.10960, -0.00000, 0.00000, 0.99398),
-		Tongue2 = CFrame.new(-0.0000, 0.0000, 0.0000, -0.08031, -0.00000, 0.00000, 0.99677),
+		Tongue2 = CFrame.new(-0.0000, -0.0000, 0.0000, -0.08031, -0.00000, 0.00000, 0.99677),
 		Mandible_L = CFrame.new(-0.0000, 0.0000, 0.0000, -0.00000, 0.29480, 0.07350, 0.95273),
-		Frill_L = CFrame.new(0.0000, 0.0000, -0.0000, -0.00000, -0.22960, -0.05725, 0.97160),
-		Mandible_R = CFrame.new(0.0000, -0.0000, -0.0000, -0.00000, -0.29480, -0.07350, 0.95273),
-		Frill_R = CFrame.new(-0.0000, -0.0000, 0.0000, 0.00000, 0.22960, 0.05725, 0.97160),
-		Frill_T = CFrame.new(0.0000, -0.0000, -0.0000, 0.23663, -0.00000, 0.00000, 0.97160),
+		Frill_L = CFrame.new(-0.0000, 0.0000, -0.0000, -0.00000, -0.22960, -0.05725, 0.97160),
+		Mandible_R = CFrame.new(0.0000, -0.0000, 0.0000, -0.00000, -0.29480, -0.07350, 0.95273),
+		Frill_R = CFrame.new(0.0000, 0.0000, 0.0000, 0.00000, 0.22960, 0.05725, 0.97160),
+		Frill_T = CFrame.new(-0.0000, 0.0000, 0.0000, 0.23663, -0.00000, 0.00000, 0.97160),
 		Leaf_L = CFrame.new(0.0000, 0.0000, 0.0000, 0.05471, 0.00000, -0.08755, 0.99466),
 		Leaf_R = CFrame.new(0.0000, 0.0000, 0.0000, 0.05508, 0.00000, 0.08814, 0.99458),
 		Leaf_BL = CFrame.new(0.0000, 0.0000, 0.0000, -0.06778, 0.00000, -0.03913, 0.99693),
 		Leaf_BR = CFrame.new(0.0000, 0.0000, 0.0000, -0.06793, 0.00000, 0.03922, 0.99692),
 		Vine_L1 = CFrame.new(0.0000, 0.0000, 0.0000, -0.03488, -0.00122, 0.03482, 0.99878),
 		Vine_L2 = CFrame.new(0.0000, 0.0000, 0.0000, -0.00000, 0.00000, 0.03714, 0.99931),
-		Vine_R1 = CFrame.new(0.0000, 0.0000, 0.0000, -0.02599, 0.00083, -0.03204, 0.99915),
-		Vine_R2 = CFrame.new(0.0000, 0.0000, 0.0000, -0.00000, 0.00000, 0.00009, 1.00000),
-		Box = { At = Vector3.new(-0.167, 13.025, -1.687), Size = Vector3.new(21.674, 28.579, 21.272) },
+		Vine_R1 = CFrame.new(0.0000, 0.0000, 0.0000, -0.02599, 0.00085, -0.03249, 0.99913),
+		Vine_R2 = CFrame.new(0.0000, 0.0000, 0.0000, -0.00000, -0.00000, 0.00009, 1.00000),
+		Maw_U = CFrame.new(0.0000, 0.0000, 0.0000, -0.08666, 0.00000, 0.00000, 0.99624),
+		Maw_D = CFrame.new(0.0000, 0.0000, 0.0000, 0.07879, 0.00000, 0.00000, 0.99689),
+		Box = { At = Vector3.new(-0.234, 15.203, -3.074), Size = Vector3.new(23.533, 32.936, 20.780) },
 	}),
 })
 

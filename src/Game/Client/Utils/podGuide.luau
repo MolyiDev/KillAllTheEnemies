@@ -11,6 +11,7 @@ local Workspace = game:GetService("Workspace")
 -- Through PlayerScripts, the copy that runs: fxBudget requires a controller.
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 
@@ -223,6 +224,7 @@ local function newPixels(index: number)
 	point.Parent = Workspace.Terrain
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Texture = BLOCK
+	voxels.Dress(emitter)
 	emitter.Rate = 0
 	emitter.Enabled = false
 	emitter.LightInfluence = 0

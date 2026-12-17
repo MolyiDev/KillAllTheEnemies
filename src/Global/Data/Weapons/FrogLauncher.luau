@@ -18,8 +18,8 @@ local data: TData.TGun = {
 	Kinds = { "Blast" },
 	-- Every shot its toad leaps onto the body near the crosshair whose splash reaches the most (AreaAimCore), squashes
 	-- it for Damage and splashes FrogCore SPLASH_SHARE of it round it, then hops on from body to body, four landings in
-	-- all; every 6th shot the giant bullfrog (FrogCore). Balance.md section 3: scored level with the Dice Cup.
-	Damage = 15,
+	-- all; every 6th shot the giant bullfrog (FrogCore). Placed by Balance.md section 3.
+	Damage = 26,
 	Spell = "Frog",
 	FireInterval = 0.7,
 	Pellets = 1,

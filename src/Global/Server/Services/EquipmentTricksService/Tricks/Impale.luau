@@ -102,7 +102,7 @@ end
 local function slam(wearer: Types.TWearer, state: TState, field: Types.TField)
 	state.SlamAt = nil
 	local feet = wearer.Root.Position - Vector3.yAxis * Tune.ROOT_HEIGHT
-	Shared.Strike(wearer, feet, IMPALE.RADIUS, IMPALE.SHARE, 0)
+	Shared.Strike(wearer, feet, IMPALE.RADIUS, IMPALE.GUN_SECONDS, 0)
 	if TricksCore.SilkUnderImpaled(wearer.SetName) then
 		field.Slow(feet, IMPALE.RADIUS + TricksCore.GRACE, 1 - SILK.SLOW, SILK.SLOW_SECONDS)
 	end
@@ -149,7 +149,7 @@ function Impale.Step(wearer: Types.TWearer, now: number)
 	end
 	if now < state.StabAt or not field.CanAct(wearer.Player) then return end
 
-	local damage = field.ShotDamage(wearer.Player) * IMPALE.STAB_SHARE
+	local damage = field.GunDamage(wearer.Player) * IMPALE.STAB_GUN_SECONDS
 	if damage <= 0 then return end
 	local root = wearer.Root.Position
 	local feet = root - Vector3.yAxis * Tune.ROOT_HEIGHT

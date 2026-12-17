@@ -26,6 +26,7 @@ local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ServerNetworkRest = Network.Server.Rest
 
 type TPod = {
+	Owner: Player,
 	Frame: CFrame,
 	-- TimeCore.GameClock it is down and open at.
 	LandsAt: number,
@@ -47,6 +48,8 @@ local pods: { [Player]: TPod } = {}
 local extracting: { Player }? = nil
 local liftingPods: { TPod } = {}
 local random = Random.new()
+-- Where each player last stepped out of a pod (the arrival's or a rest's): their root's CFrame at its ramp's foot.
+local exits: { [Player]: CFrame } = {}
 
 -- The player's root while their body stands (not downed, loaded), or nil.
 local function standingRoot(player: Player): BasePart?
@@ -71,6 +74,7 @@ local function stand(pod: TPod)
 	if not root or not root.Parent then return end
 	root.CFrame = PodCore.FootRoot(pod.Frame)
 	root.Anchored = false
+	exits[pod.Owner] = root.CFrame
 end
 
 -- Brings `players` down (in their slots' order): each body is stood at its pod's ramp, where it steps out, and the
@@ -92,14 +96,22 @@ function PodService.Arrive(players: { Player }): boolean
 	if not hasRoom then
 		warn("[PodService] no room on this map for the arrival and its camera: landed on the best spot")
 	end
+	table.clear(exits)
 	for i, root in roots do
 		-- The root's CFrame, never PivotTo: a body loaded from a description pivots on its Head.
 		root.CFrame = PodCore.FootRoot(frames[i])
+		exits[arriving[i]] = root.CFrame
 	end
 
 	ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, frames))
 	CutsceneService.Play(PodCore.ARRIVAL_SECONDS)
 	return true
+end
+
+-- Where `player` last stepped out of a pod: their root's CFrame at its ramp's foot (at an avatar's own size), nil
+-- before any pod brought them.
+function PodService.ExitOf(player: Player): CFrame?
+	return exits[player]
 end
 
 -- A rest opens: a pod falls by each player standing, and everybody is told where.
@@ -119,6 +131,7 @@ function PodService.OpenRest()
 		local frame = Spots.Rest(bodies[i], frames, bodies, random)
 		frames[i] = frame
 		pods[player] = {
+			Owner = player,
 			Frame = frame,
 			LandsAt = TimeCore.GameClock + PodCore.REST_FALL_SECONDS,
 			Seated = nil,
@@ -241,6 +254,7 @@ end :: TPlayerEvents.OnPlayerConnected
 
 PodService.OnPlayerDisconnected = function(player: Player)
 	pods[player] = nil
+	exits[player] = nil
 	local list = extracting
 	if not list then return end
 	local index = table.find(list, player)

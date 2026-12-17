@@ -18,6 +18,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local EquipmentWearController =
 	require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local InertialBlend = require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Utils.inertialBlend)
@@ -450,9 +451,9 @@ function avatarTurntable.Build(spec: TSpec): (Frame, () -> (), Turntable.TTurnta
 		local isActive = spec.IsActive()
 		vide.untrack(function()
 			if isActive and not stepper then
-				stepper = RunService.RenderStepped:Connect(function()
+				stepper = RunService.RenderStepped:Connect(frameLabel("AvatarTurntable", function()
 					clock(UiClock.Now())
-				end)
+				end))
 			elseif not isActive and stepper then
 				stepper:Disconnect()
 				stepper = nil
@@ -664,10 +665,10 @@ function avatarTurntable.BuildInRoom(spec: TSpec): (Frame, () -> (), Turntable.T
 		vide.untrack(function()
 			if isActive then stand() end
 			if isActive and not stepper then
-				stepper = RunService.RenderStepped:Connect(function()
+				stepper = RunService.RenderStepped:Connect(frameLabel("AvatarTurntableCopy", function()
 					clock(UiClock.Now())
 					place()
-				end)
+				end))
 			elseif not isActive and stepper then
 				stepper:Disconnect()
 				stepper = nil

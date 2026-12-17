@@ -52,9 +52,11 @@ def stories(filters):
 
 def run(projects, path, moment, place, out_dir):
     controls = json.dumps({"Moment": moment}) if moment else "{}"
+    # A bench that reads the modules beside it (PanelLooks, TagLooks) has the folder mounted, as its header says.
+    mount = ["--mount", "ReplicatedStorage/UiStories=tools/uimatt"] if "UiStories" in open(path).read() else []
     for attempt in (place, "game" if place == "lobby" else "lobby"):
         result = subprocess.run(
-            ["rur-native", "sequence", "--headless", "--offline", "--rojo", projects[attempt], "--story", path,
+            ["rur-native", "sequence", "--headless", "--offline", "--rojo", projects[attempt], *mount, "--story", path,
              "--viewport", "1920x1080", "--scale", "1", "--from", "0", "--to", "3.5", "--fps", "10", "--no-png",
              "--no-video", "--controls", controls, "--dir", out_dir],
             cwd=ROOT, capture_output=True, text=True, timeout=300)
@@ -76,6 +78,9 @@ def errors(output):
         message = json.loads(failure.group(1)).strip().replace("\n", " | ")[:220]
         found = [error for error in found if not message.startswith(error[0][:60])]
         found.append(("FAILED TO MOUNT: " + message, ""))
+    elif "mount is still waiting" in output or '"status":"yielded"' in output:
+        # Nothing was drawn, so nothing was checked: something it requires waits for what only the place holds.
+        found.append(("NEVER MOUNTED: a require waits (an instance the project does not serve?)", ""))
     return found
 
 

@@ -29,9 +29,4 @@ function RestCore.BonusGems(runGems: number, bossesBeaten: number): number
 	return math.floor(runGems * RestCore.ExtractBonus(bossesBeaten) + 0.5)
 end
 
--- How many bosses a run cleared up to `round` has beaten, one every `bossEvery` waves.
-function RestCore.BossesBeaten(round: number, bossEvery: number): number
-	return round // bossEvery
-end
-
 return table.freeze(RestCore)

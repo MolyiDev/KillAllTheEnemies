@@ -57,6 +57,8 @@ TricksCore.FIRED = table.freeze({
 TricksCore.NOT_WORN = 255
 
 -- Seconds of the game clock.
+-- A trick's blow is so many seconds of the held gun's damage (GUN_SECONDS), never a share of one shot: by the shot the
+-- same stomp was worth eighteen times as much with a Rocket Launcher as with a Minigun (2026-12-16).
 TricksCore.TRICKS = table.freeze({
 	-- A blow that leaves its wearer under UNDER of their health (and standing) lets out a roar: every body within
 	-- RADIUS studs is shoved SHOVE studs away, and for SECONDS every blow takes TAKEN of itself. Then RECHARGE.
@@ -70,43 +72,43 @@ TricksCore.TRICKS = table.freeze({
 		RECHARGE = 60,
 	}),
 	-- A plate of bone grows over the back GROW seconds after the last one went (and once at the match's start): the
-	-- next blow that lands is taken whole, and the plate bursts into shards that hit every body within RADIUS for SHARE
-	-- of the held gun's shot.
+	-- next blow that lands is taken whole, and the plate bursts into shards that hit every body within RADIUS for
+	-- GUN_SECONDS of the held gun's damage.
 	BoneShield = table.freeze({
 		Name = "Bone Shield",
 		GROW = 20,
 		FIRST_GROW = 3,
 		RADIUS = 10,
-		SHARE = 3,
+		GUN_SECONDS = 0.75,
 	}),
-	-- Landing after at least AIR seconds off the floor shakes it: every body within RADIUS takes SHARE of the held gun's
-	-- shot and the living are shoved SHOVE studs away. Then RECHARGE.
+	-- Landing after at least AIR seconds off the floor shakes it: every body within RADIUS takes GUN_SECONDS of the held
+	-- gun's damage and the living are shoved SHOVE studs away. Then RECHARGE.
 	Stomp = table.freeze({
 		Name = "Stomp",
 		AIR = 0.3,
 		RADIUS = 14,
-		SHARE = 4,
+		GUN_SECONDS = 1,
 		SHOVE = 9,
 		RECHARGE = 5,
 	}),
 	-- The Spider Legs: every STAB_EVERY a leg stabs the nearest body whose near side is within STAB_RADIUS of the
-	-- wearer's middle (as far as a blade reaches: make_brood.py's reach map), for STAB_SHARE of the shot, landing
-	-- STRIKE seconds after it starts; every KILLS of the wearer's kills they impale every body within RADIUS for SHARE
-	-- of the shot. The impale's share and the poison's strength were placed by the whole run (Balance.md section 11).
+	-- wearer's middle (as far as a blade reaches: make_brood.py's reach map), for STAB_GUN_SECONDS of the gun's
+	-- damage, landing STRIKE seconds after it starts; every KILLS of the wearer's kills they impale every body within
+	-- RADIUS for GUN_SECONDS of it. Both and the poison's strength were placed by the whole run (Balance.md section 11).
 	-- STAB_RADIUS was 4.5 on legs 1.35 times their first length (2026-12-04, the user: "the legs range is too low, make
 	-- them more longer"); at 1.8 the reach map holds 6 ahead and 8 to the sides and behind.
 	Impale = table.freeze({
 		Name = "Impale",
 		STAB_EVERY = 0.4,
 		STAB_RADIUS = 6.5,
-		STAB_SHARE = 1,
+		STAB_GUN_SECONDS = 0.1,
 		STRIKE = 0.11,
 		-- The stab aims at the head, this high up the body at most (studs over its feet): the head of a body a little
 		-- taller than a player's.
 		STAB_HIGH = 4.8,
 		KILLS = 20,
 		RADIUS = 12,
-		SHARE = 2,
+		GUN_SECONDS = 0.4,
 		-- Seconds from the legs rearing (Fired) to their slam, when the blow lands: what every client draws first.
 		WINDUP = 0.42,
 		-- The hunger is told to everybody each time it passes another of these shares (the legs fill on every client).
@@ -147,8 +149,8 @@ TricksCore.TRICKS = table.freeze({
 	}),
 	-- The Phylactery: a body going down within RADIUS of the wearer (by anybody's blow, on their floor) sends its soul
 	-- into the jar, TWICE for the wearer's own arcane kill. FULL souls fill it: it opens, and OPEN seconds later for
-	-- SECONDS a ray flies from it every RAY_EVERY at the nearest body within RAY_RADIUS, for RAY_SHARE of the held
-	-- gun's shot. Souls are not caught while it is open.
+	-- SECONDS a ray flies from it every RAY_EVERY at the nearest body within RAY_RADIUS, for RAY_GUN_SECONDS of
+	-- the held gun's damage. Souls are not caught while it is open.
 	SoulJar = table.freeze({
 		Name = "Soul Jar",
 		RADIUS = 15,
@@ -158,19 +160,19 @@ TricksCore.TRICKS = table.freeze({
 		SECONDS = 4,
 		RAY_EVERY = 0.25,
 		RAY_RADIUS = 24,
-		RAY_SHARE = 1 / 3,
+		RAY_GUN_SECONDS = 0.1,
 	}),
 	-- The Trophy Belt: every KILLS of the wearer's kills with a melee weapon in hand hang a skull on the belt, at most
 	-- MOST. A blow that lands with a skull on breaks it: the wearer takes TAKEN of the blow, and the skull bursts,
-	-- every body within RADIUS taking SHARE of the held gun's shot and the living shoved SHOVE studs away (the user's
-	-- 5 to 10%, 2026-12-04: the belt was a plain halving next to the Phylactery's rays).
+	-- every body within RADIUS taking GUN_SECONDS of the held gun's damage and the living shoved SHOVE studs away (a
+	-- little one, the user's, 2026-12-04: the belt was a plain halving next to the Phylactery's rays).
 	Trophies = table.freeze({
 		Name = "Trophies",
 		KILLS = 5,
 		MOST = 6,
 		TAKEN = 0.5,
 		RADIUS = 10,
-		SHARE = 0.1,
+		GUN_SECONDS = 0.1,
 		SHOVE = 10,
 	}),
 })
@@ -247,9 +249,11 @@ function TricksCore.Text(trick: TTrick, accent: (string) -> string): (string, st
 	if trick == "Impale" then
 		local impale = TricksCore.TRICKS.Impale
 		return impale.Name,
-			`The legs stab the monsters within their reach on their own for {accent(`{impale.STAB_SHARE}x`)} your gun's shot. Every {accent(
+			`The legs stab the monsters within their reach on their own for {accent(`{impale.STAB_GUN_SECONDS} s`)} of your gun's damage. Every {accent(
 				`{impale.KILLS} kills`
-			)} they impale every monster within {accent(`{impale.RADIUS} studs`)} for {accent(`{impale.SHARE}x`)}.`
+			)} they impale every monster within {accent(`{impale.RADIUS} studs`)} for {accent(
+				`{impale.GUN_SECONDS} s`
+			)} of it.`
 	end
 	if trick == "Bite" then
 		local bite = TricksCore.TRICKS.Bite
@@ -274,14 +278,14 @@ function TricksCore.Text(trick: TTrick, accent: (string) -> string): (string, st
 				`{jar.TWICE}`
 			)} for your arcane kills). At {accent(`{jar.FULL} souls`)} it opens: for {accent(`{jar.SECONDS} s`)} its rays strike the monsters round you, {accent(
 				`{math.round(1 / jar.RAY_EVERY)} a second`
-			)}, each dealing {accent(percent(jar.RAY_SHARE))} of your gun's shot.`
+			)}, each dealing {accent(`{jar.RAY_GUN_SECONDS} s`)} of your gun's damage.`
 	end
 	if trick == "Trophies" then
 		local trophies = TricksCore.TRICKS.Trophies
 		return trophies.Name,
 			`Every {accent(`{trophies.KILLS} melee kills`)} hang a skull on your belt, up to {accent(`{trophies.MOST}`)}. A blow breaks one: the skull takes {accent(
 				percent(1 - trophies.TAKEN)
-			)} of it and bursts, dealing {accent(percent(trophies.SHARE))} of your gun's shot to every monster within {accent(
+			)} of it and bursts, dealing {accent(`{trophies.GUN_SECONDS} s`)} of your gun's damage to every monster within {accent(
 				`{trophies.RADIUS} studs`
 			)} and throwing them back.`
 	end
@@ -289,15 +293,15 @@ function TricksCore.Text(trick: TTrick, accent: (string) -> string): (string, st
 		local stomp = TricksCore.TRICKS.Stomp
 		return stomp.Name,
 			`Land a jump to shake the ground: monsters within {accent(`{stomp.RADIUS} studs`)} take {accent(
-				`{stomp.SHARE}x`
-			)} your gun's shot and are thrown back. Every {accent(`{stomp.RECHARGE} s`)}.`
+				`{stomp.GUN_SECONDS} s`
+			)} of your gun's damage and are thrown back. Every {accent(`{stomp.RECHARGE} s`)}.`
 	end
 
 	local shield = TricksCore.TRICKS.BoneShield
 	return shield.Name,
 		`Every {accent(`{shield.GROW} s`)} a plate of bone grows on your back and takes the next blow whole, then bursts: monsters within {accent(
 			`{shield.RADIUS} studs`
-		)} take {accent(`{shield.SHARE}x`)} your gun's shot.`
+		)} take {accent(`{shield.GUN_SECONDS} s`)} of your gun's damage.`
 end
 
 return table.freeze(TricksCore)

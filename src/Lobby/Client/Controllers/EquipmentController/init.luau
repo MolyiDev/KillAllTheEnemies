@@ -984,9 +984,76 @@ function EquipmentController.ToggleHelp()
 	actions.ToggleHelp()
 end
 
--- What lands the pad's selection again as it changes: the tab, and the locker's section and tab. Reads vide sources.
+-- The slot tab `offset` along from the picked one, round the row, on EQUIPMENT (the pad's L2 / R2). The tab now picked.
+function EquipmentController.TurnFilter(offset: number): Types.TFilter?
+	if not state.IsShown() or state.Mode() ~= "Equipment" then return nil end
+	local filters = Parts.FILTERS
+	local at = table.find(filters, state.Filter()) or 1
+	local filter = filters[(at - 1 + offset) % #filters + 1]
+	SoundsCore.PlayClick()
+	actions.Filter(filter)
+	return filter
+end
+
+-- The locker's tab (ITEMS | COLORS | ADJUST) `offset` along from the picked one, round the section's row, on
+-- COSMETICS (the pad's L2 / R2). The tab now picked; nil on a section with no tabs.
+function EquipmentController.TurnTab(offset: number): Types.TTab?
+	if not state.IsShown() or state.Mode() ~= "Cosmetics" then return nil end
+	local tabs = Sections.Of(state.Section()).Tabs
+	if #tabs == 0 then return nil end
+	local at = table.find(tabs, state.Tab()) or 1
+	-- The analyzer reads the frozen Tabs as plain strings.
+	local tab: Types.TTab = tabs[(at - 1 + offset) % #tabs + 1] :: any
+	SoundsCore.PlayClick()
+	actions.Tab(tab)
+	return tab
+end
+
+-- What the benchmark (GamepadController's TScreenBench) presses on the two pages: each slot tab of EQUIPMENT (tab
+-- `equipmentPage` of the screen), and each section of the locker's rail with each of its tabs (COSMETICS,
+-- `cosmeticsPage`).
+function EquipmentController.BenchPresses(
+	equipmentPage: number,
+	cosmeticsPage: number
+): { { Name: string, Page: number?, Press: () -> () } }
+	local presses = {}
+	for _, filter in Parts.FILTERS do
+		table.insert(presses, {
+			Name = `pieces {filter}`,
+			Page = equipmentPage,
+			Press = function()
+				actions.Filter(filter)
+			end,
+		})
+	end
+	for _, section in Sections.RAIL do
+		table.insert(presses, {
+			Name = `locker {section}`,
+			Page = cosmeticsPage,
+			Press = function()
+				pickSection(section)
+			end,
+		})
+		for index, tab in Sections.Of(section).Tabs do
+			if index == 1 then continue end
+			table.insert(presses, {
+				Name = `locker {section} {tab}`,
+				Page = cosmeticsPage,
+				Press = function()
+					pickSection(section)
+					actions.Tab(tab)
+				end,
+			})
+		end
+	end
+
+	return presses
+end
+
+-- What lands the pad's selection again as it changes: the tab. Never the locker's section (picked on the rail, where
+-- the selection stays) nor its tab (L2 / R2 move the selection only off what the turn hid). Reads vide sources.
 function EquipmentController.RefocusKey(): string
-	return `{state.Mode()}/{state.Section()}/{state.Tab()}`
+	return state.Mode()
 end
 
 -- The picked thing's card name, where the pad's selection lands as the page comes up: the piece's on EQUIPMENT, the

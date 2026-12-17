@@ -361,7 +361,7 @@ boss's wave, with the pod out or due, or right after another of the four.
      studs out), each body taking 2 to 3 shots.
    - **Solo**: one turret with the whole circle, **standing on the crystal**. The turret is two pieces, gun and base;
      alone, its base is the crystal (one more piece, not another model). The rush is smaller, nobody covering its back.
-   - **The siege**, about 45 s: after the shockwave, extra monsters rise round it without end, faster and stronger the
+   - **The siege**, about 30 s (45 until 2026-12-17): after the shockwave, extra monsters rise round it without end, faster and stronger the
      longer it goes. **They are not the wave's** (the user's): no Gold, no ultimate meter, not on the wave's or the
      boss strip's bar (`Tags.Cursed`), each from a slot `RoundService.MakeRoom` frees. **The players' own guns barely
      scratch them** (a share of the damage, set by play): the turrets kill them. Every turret kill sends a soul flying

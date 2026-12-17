@@ -19,6 +19,15 @@ return table.freeze({
 	WaveHard = "WaveHard",
 	WaveNightmare = "WaveNightmare",
 	WaveHell = "WaveHell",
+	-- Missions done, and drop pods ridden home.
+	Missions = "Missions",
+	Extractions = "Extractions",
+	-- Guard the Drill done with it never breaking down.
+	CleanDrills = "CleanDrills",
+	-- The best wave cleared alone with no weapon but the Pistol, nothing bought for the run with Robux.
+	WavePistol = "WavePistol",
+	-- First bosses killed on Hard or harder within FeatsService's FAST_BOSS_SECONDS of the run, the same.
+	FastBosses = "FastBosses",
 	-- The hardest, counted only in a run nothing was bought for with Robux (PurchasesService.HasSoldForRun). Alone is a
 	-- run nobody else was ever in: the best wave cleared so, the best with no blow landed since the first wave, and the
 	-- same on Hell.

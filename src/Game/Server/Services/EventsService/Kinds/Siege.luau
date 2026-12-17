@@ -136,28 +136,27 @@ local Tune = table.freeze({
 	-- Its health: HEALTH times the wave's damage scale, as much again for each player past the first (each holds a side
 	-- of their own). A bite of the wave's crowd lands CROWD_BITE of itself: the rush is what breaks it, the crowd (4 more
 	-- a wave) what makes a later wave harder; no other wave opens while it stands (RoundService.HoldWaves). Set by
-	-- tools/lune/siege.luau (solo, every gun turning all the way round, the user's 2026-12-12 "it should be possible to
-	-- lose it", then its rush a swarm rising far off and taking 2 to 3 shots): nobody on the turret breaks it in 16 to
-	-- 28 s; a slow gunner keeps 62% at wave 6 and 40% at 20 and loses half at 30; a fair one keeps 83% at 6 and 58% at
-	-- 30; a quick one 91% or more.
-	HEALTH = 1100,
+	-- tools/lune/siege.luau for a 30 s siege (the user, 2026-12-17: "too easy"; Balance.md section 9): nobody on the
+	-- turret breaks it in 10 to 16 s; a slow gunner keeps about a third to wave 12, loses a quarter at 20 and all at 30;
+	-- a fair one keeps 57% at wave 6, 44% at 20 and loses a quarter at 30; a quick one 77% to 66%.
+	HEALTH = 750,
 	HEALTH_PER_PLAYER = 1,
-	CROWD_BITE = 0.7,
+	CROWD_BITE = 1,
 	-- The rush is a swarm (the user, 2026-12-12: "it should feel like a swarm, hitting the 200 count or more"): in each
 	-- turret's slice a pack of PACK rises every EVERY seconds (from the first to the last of the siege), PACK_SPREAD
 	-- studs round its spot, RUSH_RADIUS out from the crystal inside the slice's RUSH_ARC share (far from the turrets, the
 	-- user's 2026-12-12: "they should have a lot of space in between"; no floor that far, nearer down to RUSH_NEAREST,
-	-- just outside its dome), until the slice has its
-	-- MOST standing, swelling from FIRST to LAST: solo up to 110 on the side held (as many as its gunner lets stand:
-	-- about 58 round a slow one, 43 a fair one, 32 a quick one) and 60 on each other, the cap (255) holding the rest. A side a player holds rises HELD_, each of its bites RUSH_BITE of itself; one firing on its own
-	-- RUSH_, its bites nothing (a side no player holds is never the one lost: its turret fires slower, AUTO_INTERVAL, so
-	-- its swarm stands round it).
-	HELD_EVERY_FIRST = 1.4,
-	HELD_EVERY_LAST = 0.5,
+	-- just outside its dome), until the slice has its MOST standing, swelling from FIRST to LAST: solo up to 110 on the
+	-- side held (as many as its gunner lets stand: about 85 round a slow one, 69 a fair one, 56 a quick one) and 60 on
+	-- each other, the cap (255) holding the rest. A side a player holds rises HELD_, each of its bites RUSH_BITE of
+	-- itself; one firing on its own RUSH_, its bites nothing (a side no player holds is never the one lost: its turret
+	-- fires slower, AUTO_INTERVAL, so its swarm stands round it).
+	HELD_EVERY_FIRST = 0.9,
+	HELD_EVERY_LAST = 0.35,
 	HELD_PACK = 3,
 	HELD_MOST_FIRST = 40,
 	HELD_MOST_LAST = 110,
-	RUSH_BITE = 0.16,
+	RUSH_BITE = 0.2,
 	RUSH_EVERY_FIRST = 0.45,
 	RUSH_EVERY_LAST = 0.3,
 	RUSH_PACK = 3,
@@ -477,6 +476,7 @@ local function pickLanding(count: number): (Vector3?, number, number?)
 		if not isNodeReached(spot.Node) or not isClear(feet.X, feet.Z) then continue end
 		local at = vector.create(feet.X, feet.Y, feet.Z)
 		if domes.Around(at) or domes.NearOutside(at, Layout.DOME_RADIUS, Tune.HEIGHT) then continue end
+		if not mapRoom.IsFree(at, Layout.DOME_RADIUS) then continue end
 		local nearest = math.huge
 		for _, root in CharactersQuery do
 			local dx, dz = root.Position.X - feet.X, root.Position.Z - feet.Z
@@ -583,6 +583,7 @@ function Siege.Start(complete: (player: Player) -> ()): boolean
 		SendAccumulator = 0,
 		AimAccumulator = 0,
 	}
+	mapRoom.Hold(Siege.Name, vector.create(spot.X, spot.Y, spot.Z), Layout.DOME_RADIUS)
 	ServerNetworkEvents.SiegeFalling.FireAll(spot :: any, yaw, count, Tune.FALL_SECONDS)
 	return true
 end
@@ -761,6 +762,7 @@ end
 -- told everybody's, its ward taken down, its gunners let go and its rush crumbling.
 local function finish(siege: TSiege, outcome: number)
 	active = nil
+	mapRoom.Free(Siege.Name)
 	local now = TimeCore.GameClock
 	dropDome(siege)
 	wallTurrets(siege, false)

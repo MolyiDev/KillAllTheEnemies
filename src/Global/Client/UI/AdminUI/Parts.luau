@@ -3,6 +3,7 @@
 -- and what stops it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
+local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local AdminCore = require(ReplicatedStorage.GlobalShared.Core.AdminCore)
 local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
 local Components = require(script.Parent.Parent.Components)
@@ -222,7 +223,8 @@ function Parts.HeldOf(state: Types.TAdminState, action: AdminCore.TAction): numb
 	return held[action.Held] or 0
 end
 
--- The same in a card's few letters: "19.2K", "LV 5", "OWNED", "3/10", "DONE"; "" for none, or not known.
+-- The same in a card's few letters: "19.2K", "LV 5", "OWNED", "3/10", "DONE", "+50%", "PLAYING", "ON"; "" for none, or
+-- not known.
 function Parts.HeldWords(state: Types.TAdminState, action: AdminCore.TAction): string
 	local count = Parts.HeldOf(state, action)
 	if not count then return "" end
@@ -235,7 +237,12 @@ function Parts.HeldWords(state: Types.TAdminState, action: AdminCore.TAction): s
 	if count <= 0 then return "" end
 	if kind == "Level" then return `LV {count}` end
 	if kind == "Missions" then return `{count}/{#QuestsCore.BOARDS * QuestsCore.BOARD_SIZE}` end
+	if kind == "Achievements" then return `{count}/{AchievementsCore.COUNT}` end
 	if kind == "Owned" then return "OWNED" end
+	if kind == "Done" then return "DONE" end
+	if kind == "Playing" then return "PLAYING" end
+	if kind == "On" then return "ON" end
+	if kind == "Share" then return `+{Parts.Brief(math.round(count * 1000) / 10)}%` end
 
 	return Parts.Brief(count)
 end

@@ -53,6 +53,20 @@ function savedThings.GiveGuns(profile: TProfile.TProfile, guns: { TData.TGun }):
 	return given
 end
 
+-- Owns `guns` at `level` (1 to LoadoutCore.MAX_LEVEL), lower than they were too. A starter at 1 is only everybody's.
+function savedThings.SetGunLevels(profile: TProfile.TProfile, guns: { TData.TGun }, level: number): number
+	local owned = profile.Loadout.Owned
+	local changed = 0
+	for _, gun in guns do
+		local saved = if gun.Price == 0 and level == 1 then nil else level
+		if owned[gun.Name] == saved then continue end
+		owned[gun.Name] = saved
+		changed += 1
+	end
+
+	return changed
+end
+
 -- A starter is everybody's: it only loses its levels. Out of the tier it was picked for, and off the back.
 function savedThings.TakeGuns(profile: TProfile.TProfile, guns: { TData.TGun }): number
 	local loadout = profile.Loadout
@@ -93,6 +107,43 @@ function savedThings.GiveClasses(profile: TProfile.TProfile, classes: { TData.TC
 	profile.AbilityLevels = levels
 
 	return given
+end
+
+-- Owns `classes` with every ability at `level` (1 to AbilitiesCore.MAX_LEVEL), lower than they were too. Level 1 is
+-- not saved (AbilitiesCore.LevelOf).
+function savedThings.SetClassLevels(profile: TProfile.TProfile, classes: { TData.TClass }, level: number): number
+	local levels = profile.AbilityLevels or {}
+	local saved = if level > 1 then level else nil
+	local changed = 0
+	for _, class in classes do
+		local isChanged = false
+		if not table.find(profile.OwnedClasses, class.Id) then
+			table.insert(profile.OwnedClasses, class.Id)
+			isChanged = true
+		end
+		for slot = 1, #class.Abilities + 1 do
+			local key = AbilitiesCore.LevelKey(class, AbilitiesCore.AbilityAt(class, slot) :: TData.TAbility)
+			if levels[key] == saved then continue end
+			levels[key] = saved
+			isChanged = true
+		end
+		if isChanged then
+			changed += 1
+		end
+	end
+	profile.AbilityLevels = if next(levels) then levels else nil
+
+	return changed
+end
+
+-- Owns `class` and plays it. Returns the class played before, nil when it was this one already.
+function savedThings.PlayClass(profile: TProfile.TProfile, class: TData.TClass): number?
+	if not table.find(profile.OwnedClasses, class.Id) then table.insert(profile.OwnedClasses, class.Id) end
+	local before = profile.SelectedClass
+	if before == class.Id then return nil end
+	profile.SelectedClass = class.Id
+
+	return before
 end
 
 -- With its abilities' levels; the Human is everybody's, and whoever played a class taken is the Human again.

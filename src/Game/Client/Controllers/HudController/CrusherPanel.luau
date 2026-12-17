@@ -322,6 +322,12 @@ local function payColumn(
 	})
 end
 
+-- Whether its panel is up: the HUD draws the event panels' root only while one is.
+function CrusherPanel.IsUp(state: Types.THudState): boolean
+	local panel = state.Crusher
+	return EventPanel.IsUp(state, panel.At(), panel.EndedAt())
+end
+
 -- From HudController, as DrillPanel.Build.
 function CrusherPanel.Build(
 	state: Types.THudState,

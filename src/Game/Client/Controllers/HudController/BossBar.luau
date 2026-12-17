@@ -372,6 +372,8 @@ export type TBossMemory = {
 	Cut: number,
 	CutVelocity: number,
 	CutTarget: number,
+	-- A treasure digging this frame: its tag blinks on the HUD's breath, so the HUD breathes while it is true.
+	IsDigging: boolean,
 }
 
 local function newShareMemory(userId: number): TShareMemory
@@ -394,6 +396,7 @@ function BossBar.NewMemory(): TBossMemory
 		Cut = 0,
 		CutVelocity = 0,
 		CutTarget = 0,
+		IsDigging = false,
 	}
 end
 
@@ -531,18 +534,20 @@ local function updateTreasure(
 	end
 	local isDigging = seen.IsDigging == true
 	bar.IsDigging(isDigging)
+	memory.IsDigging = isDigging
 
 	local target = seen.Cut or 0
 	if target > memory.CutTarget and now - bar.CutAt() >= Timing.CUT_EVERY then bar.CutAt(now) end
 	memory.CutTarget = target
 	memory.Cut, memory.CutVelocity = roll(memory.Cut, memory.CutVelocity, target, ShareRoll.CUT_PERIOD, dt)
 	bar.Cut(math.floor(memory.Cut + 0.5))
-	return memory.Cut ~= target or isDigging or (seconds >= 0 and seconds <= Timing.LAST_SECONDS)
+	return memory.Cut ~= target or (seconds >= 0 and seconds <= Timing.LAST_SECONDS)
 end
 
 -- One frame of the bar: writes `bar` from `seen`. Returns the UiClock time the HUD's clock must run until for what this
 -- frame started (-math.huge for nothing).
 function BossBar.Update(bar: Types.TBossBar, memory: TBossMemory, seen: TBossSeen, now: number, dt: number): number
+	memory.IsDigging = false
 	local runUntil = updateWay(bar, memory, seen, now, dt)
 	local share = seen.Share
 	if seen.DataId ~= 0 and seen.DataId ~= memory.DataId then
@@ -1869,8 +1874,11 @@ function BossBar.Build(
 	-- An event with a panel of its own (EventPanels, each under its name in the state) needs no strip: the strip tucks up
 	-- behind the plate as the panel lands in its place, and drops back in once the panel and its closing banner have
 	-- gone. Timed by the panel, never the phase, so a countdown ending under the panel does not bring the strip in again.
+	-- The mission's plate stands beside the HEALTH card, never in the strip's place: a boss or an event body coming during
+	-- a stage keeps its bar.
 	local panels: { { At: () -> number, EndedAt: () -> number } } = {}
 	for key in EventPanels do
+		if key == "Mission" then continue end
 		table.insert(panels, (state :: any)[key])
 	end
 	-- The panel that landed last (one event at a time), worked out again only when a panel lands, not every frame.
@@ -1960,10 +1968,11 @@ function BossBar.Build(
 		return isBossUp() and not isFallen() and boss.Guards() > 0
 	end
 
-	-- Digging, the tag blinks between its loot's colour and white.
+	-- Digging, the tag blinks between its loot's colour and white. On the breath, which memory.IsDigging keeps running:
+	-- on the HUD's main clock, a dig re-ran every reader of it in every root each step.
 	local blink = derive(function(): number
 		if not treasure() or isFallen() or not boss.IsDigging() then return 0 end
-		return 0.5 + 0.5 * math.cos(2 * math.pi * Timing.DIG_BLINK * state.Now())
+		return 0.5 + 0.5 * math.cos(2 * math.pi * Timing.DIG_BLINK * state.Breath())
 	end)
 
 	local tagText = function(): string

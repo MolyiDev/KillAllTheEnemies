@@ -17,10 +17,9 @@ local data: TData.TGun = {
 	-- Every shot is one beat (BoomboxCore): a ring out to SplashRadius round the holder's feet, each body it passes taking
 	-- Damage and slowed a moment; every 4th the bass drop, wider and harder, shoving what it leaves standing out by
 	-- Knockback. A beat every half second: 120 to the minute.
-	-- Balance.md section 3 (2026-12-03): 2.75 between the Auto Shotgun's 2.64 and the Assault Rifle's 2.85. A ring hits
-	-- every body queued at the feet, so past 20 a beat its score hardly moves (3.2 to 3.5 at 20 to 50) and a small blow
-	-- places it: 14 within 10 studs, the drop 2.5 times that within 16. A boss takes BoomboxCore's BOSS_SCALE of it.
-	Damage = 13,
+	-- Placed by Balance.md section 3. A ring hits every body queued at the feet, so its reach is most of its
+	-- worth; a boss takes BoomboxCore's BOSS_SCALE of it.
+	Damage = 22,
 	Spell = "Beat",
 	FireInterval = 0.5,
 	Pellets = 1,
@@ -28,7 +27,7 @@ local data: TData.TGun = {
 	Range = 40,
 	Pierce = 0,
 	HitRadius = 0.5,
-	SplashRadius = 10,
+	SplashRadius = 11,
 	Knockback = 6,
 	Length = 4.2,
 	IsPixelArt = true,

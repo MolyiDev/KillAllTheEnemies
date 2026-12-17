@@ -1,5 +1,5 @@
 -- The places still open in the party, as the players on its pad see them: a black R6 body sat in each free place's
--- drop pod, in one of the pods' poses (podClips.POSES, its root held in the seat as a member's is), with a white
+-- drop pod, as whoever takes it will sit (PadsCore.POSES, its root held in the seat as a member's is), with a white
 -- outline and a plus on its chest, which lights under the pointer and opens the invite list. Each fades in as the
 -- party opens; a player taking its place lifts it off in a white flash, as if they sat down into it.
 -- Built on this client only, out of the server's sight, and drawn over its pod so the whole body is a target.
@@ -54,8 +54,6 @@ local Tune = table.freeze({
 
 -- Each way along an axis, for the hit box's eight corners.
 local SIGNS = table.freeze({ -1, 1 })
--- Each place's pose: two sat back, two out at the door, so a row of open places reads as four different bodies.
-local POSES = table.freeze({ "PoseLean", "PoseDoor", "PoseBoss", "PoseEdge" })
 -- An R6's joints as Roblox builds them: the part, the part it hangs from, and the joint's two ends.
 local SIDE_RIGHT = CFrame.new(0, 0, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0)
 local SIDE_LEFT = CFrame.new(0, 0, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0)
@@ -271,7 +269,7 @@ function Ghosts.Build(pad: BasePart, spot: number, parent: Instance, layer: Scre
 	local animator = Instance.new("Animator")
 	animator.Parent = controller
 	controller.Parent = model
-	local clip = podClips.CLIPS[POSES[(spot - 1) % #POSES + 1]]
+	local clip = podClips.CLIPS[PadsCore.POSES[(spot - 1) % #PadsCore.POSES + 1]]
 	local animation = Instance.new("Animation")
 	animation.AnimationId = clip.Id
 

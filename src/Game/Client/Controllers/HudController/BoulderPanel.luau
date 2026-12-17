@@ -174,7 +174,8 @@ local function stepCell(state: Types.THudState, index: number, isOver: () -> boo
 	})
 end
 
--- A column's count: `text` of it (rolled from `from` since `at` when given) with its picture.
+-- A column's count: `text` of it (rolled from `from` since `at` when given) with its picture, drawn smaller when it
+-- would not fit beside it. Fitted to the amount, never the number rolling up to it, so its size holds through a roll.
 local function countColumn(
 	state: Types.THudState,
 	index: number,
@@ -189,6 +190,9 @@ local function countColumn(
 	local age = derive(function(): number
 		return math.min(state.Now() - at(), seconds)
 	end)
+	local textSize = EventPanel.Fit(function(): string
+		return text(amount())
+	end, Shared.COUNT_SIZE, EventPanel.COUNT_ROOM)
 	return EventPanel.Column(index, {
 		EventPanel.Count(
 			Components.Picture(picture, {
@@ -212,7 +216,7 @@ local function countColumn(
 						return 1 + Timing.COUNT_SCALE * Motion.Bump(Progress(age(), 0, seconds))
 					end,
 				}),
-			})
+			}, textSize)
 		),
 		EventPanel.Label(label),
 	})
@@ -228,6 +232,12 @@ end
 
 local function sized(shown: number): string
 	return `{shown + 1}/{BoulderPanel.STEPS + 1}`
+end
+
+-- Whether its panel is up: the HUD draws the event panels' root only while one is.
+function BoulderPanel.IsUp(state: Types.THudState): boolean
+	local panel = state.Boulder
+	return EventPanel.IsUp(state, panel.At(), panel.EndedAt())
 end
 
 -- From HudController, as DrillPanel.Build.

@@ -10,14 +10,14 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Legendary,
 	Icon = EIcons.RelicPowderKeg,
-	Description = "Every %dth explosion you cause is bigger and deals triple damage",
+	Description = "Every %dth explosion you cause is bigger and deals 5x damage",
 	PercentScale = 1,
 	Kind = "Keg",
 	Numbers = {
 		Value = 10,
 		PerCopy = -2,
 		Most = 4,
-		Scale = 3,
+		Scale = 5,
 		Radius = 10,
 	},
 }

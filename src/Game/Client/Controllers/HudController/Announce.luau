@@ -133,26 +133,35 @@ type TKind = {
 	-- A second count beside the first (an event that pays Gold and Gems both): the word under it. Either count at 0
 	-- is left out while the other is not.
 	SecondLabel: string?,
-	-- An event body's (a treasure, the Cursed Totem): drawn without the line inset round the face.
-	IsTreasure: boolean?,
 }
 
 local KINDS: { [string]: TKind } = table.freeze({
 	Nuke = table.freeze({ Icon = EIcons.Bomb, Accent = Palette.Gold, Words = "NUKED ALL ENEMIES", IsCounted = true }),
+	-- The run's mission (MissionsController): what it is for as it starts, and the way home once it is done.
+	MissionOn = table.freeze({
+		Icon = EIcons.MeteorCrystal,
+		Accent = Color3.fromRGB(226, 110, 255),
+		Words = "BREAK THE CRYSTALS",
+		IsCounted = false,
+	}),
+	MissionDone = table.freeze({
+		Icon = EIcons.MeteorCrystal,
+		Accent = Palette.Green,
+		Words = "PODS ARE COMING!",
+		IsCounted = false,
+	}),
 	-- A treasure body (EventsController.Treasure): it came on, it fell with this player's loot, or it got away.
 	GoldOn = table.freeze({
 		Icon = EIcons.GoldZombie,
 		Accent = Palette.Gold,
 		Words = "KILL IT BEFORE IT DIGS AWAY",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	GemOn = table.freeze({
 		Icon = EIcons.GemZombie,
 		Accent = GEM_ACCENT,
 		Words = "KILL IT BEFORE IT DIGS AWAY",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	GoldDown = table.freeze({
 		Icon = EIcons.GoldZombie,
@@ -161,7 +170,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
-		IsTreasure = true,
 	}),
 	GemDown = table.freeze({
 		Icon = EIcons.GemZombie,
@@ -170,7 +178,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	-- It fell, but this player never hit it: the loot is split by damage.
 	GoldNone = table.freeze({
@@ -178,28 +185,24 @@ local KINDS: { [string]: TKind } = table.freeze({
 		Accent = Palette.Grey,
 		Words = "NO HITS, NO LOOT",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	GemNone = table.freeze({
 		Icon = EIcons.GemZombie,
 		Accent = Palette.Grey,
 		Words = "NO HITS, NO LOOT",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	GoldAway = table.freeze({
 		Icon = EIcons.GoldZombie,
 		Accent = Palette.Grey,
 		Words = "GOT AWAY",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	GemAway = table.freeze({
 		Icon = EIcons.GemZombie,
 		Accent = Palette.Grey,
 		Words = "GOT AWAY",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	-- The Cursed Totem (EventsController.Totem): falling, broken (its prize counted up, or nothing for a player who
 	-- never hit it), or sunk with its time.
@@ -208,7 +211,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		Accent = Theme.Color.Curse,
 		Words = "BREAK IT FOR ITS LOOT",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	TotemDown = table.freeze({
 		Icon = EIcons.CursedTotem,
@@ -217,21 +219,18 @@ local KINDS: { [string]: TKind } = table.freeze({
 		IsCounted = true,
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
-		IsTreasure = true,
 	}),
 	TotemNone = table.freeze({
 		Icon = EIcons.CursedTotem,
 		Accent = Palette.Grey,
 		Words = "NO HITS, NO LOOT",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	TotemGone = table.freeze({
 		Icon = EIcons.CursedTotem,
 		Accent = Palette.Grey,
 		Words = "THE CURSE FADED",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	-- The treasure hunt (EventsController.Hunt), landing where its panel (HuntPanel) stood: over with this player's
 	-- Gold and Gems from its chests counted up, over with none for them, or its time up with nothing dug for them.
@@ -243,21 +242,18 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	HuntNone = table.freeze({
 		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Grey,
 		Words = "NO DIGGING, NO LOOT",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	HuntGone = table.freeze({
 		Icon = EIcons.TreasureHunt,
 		Accent = Palette.Grey,
 		Words = "TIME UP",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	-- The meteor shower (EventsController.Meteor), landing where its panel (MeteorPanel) stood: over with this player's
 	-- Gold and Gems from its crystals counted up, or over with none mined by them.
@@ -269,14 +265,12 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	MeteorNone = table.freeze({
 		Icon = EIcons.MeteorShower,
 		Accent = Palette.Grey,
 		Words = "NO MINING, NO LOOT",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	-- The Gem Drill (EventsController.Drill), landing where its panel (DrillPanel) stood: dug to its jackpot with this
 	-- player's Gold and Gems counted up, broken with what it paid before or with nothing, or recalled as a boss came.
@@ -288,7 +282,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	DrillBroken = table.freeze({
 		Icon = EIcons.GemDrill,
@@ -298,21 +291,18 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	DrillNone = table.freeze({
 		Icon = EIcons.GemDrill,
 		Accent = Palette.Grey,
 		Words = "DRILL DESTROYED",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	DrillGone = table.freeze({
 		Icon = EIcons.GemDrill,
 		Accent = Palette.Grey,
 		Words = "DRILL RECALLED",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	-- The Crystal Siege (EventsController.Siege), landing where its panel (SiegePanel) stood: held to the end with this
 	-- player's prize Gold and Gems counted up, shattered by the crowd (every player the first step), or called off as a boss came.
@@ -324,7 +314,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	SiegeBroken = table.freeze({
 		Icon = EIcons.SiegeCrystal,
@@ -334,7 +323,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	SiegeGone = table.freeze({
 		Icon = EIcons.SiegeCrystal,
@@ -344,7 +332,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	-- The Crusher (EventsController.Crusher), landing where its panel (CrusherPanel) stood: its slams done with this
 	-- player's Gold and Gems from them counted up, done with nothing crushed, or recalled as a boss came.
@@ -356,21 +343,18 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	CrusherNone = table.freeze({
 		Icon = EIcons.Crusher,
 		Accent = Palette.Grey,
 		Words = "NOTHING CRUSHED",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	CrusherGone = table.freeze({
 		Icon = EIcons.Crusher,
 		Accent = Palette.Grey,
 		Words = "CRUSHER RECALLED",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	-- The Hot Potato (EventsController.Potato), landing where its panel (PotatoPanel) stood: its holder's SACRIFICE with
 	-- their Gold and Gems counted up, the blast's kills and Gold counted up for the rest (or for a holder it spared), or defused as a
@@ -383,7 +367,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	PotatoBoom = table.freeze({
 		Icon = EIcons.HotPotato,
@@ -393,7 +376,6 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "KILLED",
 		SecondLabel = "GOLD",
-		IsTreasure = true,
 	}),
 	PotatoSpared = table.freeze({
 		Icon = EIcons.HotPotato,
@@ -403,14 +385,12 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "KILLED",
 		SecondLabel = "GOLD",
-		IsTreasure = true,
 	}),
 	PotatoDefused = table.freeze({
 		Icon = EIcons.HotPotato,
 		Accent = Palette.Grey,
 		Words = "BOMB DEFUSED",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	-- The Boulder Run (EventsController.Boulder), landing where its panel (BoulderPanel) stood: burst with this player's
 	-- Gold and Gems counted up, or crumbled as a boss came.
@@ -422,14 +402,12 @@ local KINDS: { [string]: TKind } = table.freeze({
 		CountSeconds = LOOT_SECONDS,
 		CountLabel = "GOLD",
 		SecondLabel = "GEMS",
-		IsTreasure = true,
 	}),
 	BoulderCrumbled = table.freeze({
 		Icon = EIcons.Boulder,
 		Accent = Palette.Grey,
 		Words = "THE BOULDER CRUMBLED",
 		IsCounted = false,
-		IsTreasure = true,
 	}),
 	Heal = table.freeze({
 		Icon = EIcons.Potion,
@@ -1095,10 +1073,8 @@ function Announce.Build(
 				Glow = accent,
 				GlowTransparency = 0.45,
 				Brackets = true,
-				-- A treasure body's banners go without the line inset round the face (the user, 2026-12-10).
-				HasInsetLine = function()
-					return not kind().IsTreasure
-				end,
+				-- No banner draws the line inset round the face (the user's, 2026-12-10 and 2026-12-16).
+				HasInsetLine = false,
 			}, {
 				Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 				Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),

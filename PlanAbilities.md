@@ -2,7 +2,7 @@
 
 Each class has **2 abilities and 1 ultimate**, and a class above Rare a passive. **Built**: Human (every player's
 class until another is picked), Witch (Uncommon), Mandrake (Rare, `Data/Classes/BogMonster`), Gargoyle (Epic),
-Minotaur (Legendary), Lich (Mythic). Each is sold for Gems and in its bundle (`ShopCore`; console `classes pick
+Minotaur (Legendary), Lich (Mythic). Each is sold for Gems and in its bundle (`ShopCore`; console `playas
 <class>`). **Designed, not built**: the Zombie, Vampire, Ghost and Werewolf (below). How a class is added is "What it
 costs to build" at the end.
 

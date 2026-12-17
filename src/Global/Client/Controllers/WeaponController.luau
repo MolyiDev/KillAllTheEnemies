@@ -66,9 +66,6 @@ local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils
 local ServerNetworkWeapons = Network.Server.Weapons
 local ClientNetworkWeapons = Network.Client.Weapons
 
--- Called per body in the walks below, so hoisted out of its module.
-local addBody = GunsCore.AddBody
-
 local GUNS = DataCore.Weapons.ById
 local SOUND_GROUP = "Guns"
 -- Rendered bodies only: a parked one sits far away and is never under the crosshair.
@@ -485,8 +482,16 @@ local function addBodyAhead(
 	if piecedEntities[entity] then return end
 	local offset = feet - origin
 	if vector.dot(offset, offset) > rangeSq or vector.dot(offset, direction) < -Tune.BEHIND_MARGIN then return end
-	addBody(bodies, feet, aim.z, aim.y)
-	bodyEntities[bodies.Count] = entity
+	-- GunsCore.AddBody's stores, written here: this runs per drawn body every frame, and a call into another module
+	-- is one the compiler cannot see through. Change the two together.
+	local index = bodies.Count + 1
+	bodies.Count = index
+	bodies.X[index] = feet.X
+	bodies.Z[index] = feet.Z
+	bodies.FloorY[index] = feet.Y
+	bodies.Radius[index] = aim.z
+	bodies.Height[index] = aim.y
+	bodyEntities[index] = entity
 end
 
 -- Every long body's pieces, wherever its feet are: its head can be in front of a ray its feet are far from. Gathered

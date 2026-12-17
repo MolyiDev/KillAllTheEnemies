@@ -18,6 +18,7 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local ViewmodelController = require(script.Parent.ViewmodelController)
 local WeaponController = require(script.Parent.WeaponController)
 local bodyFit = require(script.Parent.Parent.Utils.bodyFit)
+local jointWrites = require(script.Parent.Parent.Utils.jointWrites)
 local gunGrips = require(script.Parent.Parent.Utils.gunGrips)
 local wornEquipment = require(script.Parent.Parent.Utils.wornEquipment)
 local whipFx = require(script.Parent.Parent.Utils.whipFx)
@@ -468,7 +469,7 @@ local function animate()
 		if not grip then continue end
 		-- The palm is where the arm's grip is, so the whip never floats off it.
 		local handle = CFrame.new((arm * handGrip).Position) * heldFrame.Rotation * CFrame.new(-held.Palm * scale)
-		grip.C0 = arm:Inverse() * handle * grip.C1
+		jointWrites.Grip(grip, arm, handle)
 	end
 end
 

@@ -185,6 +185,11 @@ DailyController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = DailyController.IsOpen,
 		Close = DailyController.Close,
+		Bench = {
+			Open = function()
+				DailyController.Open(1)
+			end,
+		},
 		First = padFirst,
 		-- A page turned by its tab, by LB / RB or by itself (on to SPIN once today's reward is shown) takes the
 		-- selection to its own first.

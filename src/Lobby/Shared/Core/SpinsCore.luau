@@ -38,12 +38,12 @@ SpinsCore.MAX_COUNT = 5
 -- The reel's order, left to right as it rests (his seven cards: the violet one first, the blue ones fourth and last).
 -- Weights are percent.
 SpinsCore.PRIZES = table.freeze({
-	table.freeze({ Kind = "Gems", Amount = 1000, Weight = 2, IsJackpot = true, IsLucky = true }),
-	table.freeze({ Kind = "Gems", Amount = 60, Weight = 22 }),
-	table.freeze({ Kind = "Gems", Amount = 100, Weight = 14 }),
+	table.freeze({ Kind = "Gems", Amount = 2500, Weight = 2, IsJackpot = true, IsLucky = true }),
+	table.freeze({ Kind = "Gems", Amount = 100, Weight = 22 }),
+	table.freeze({ Kind = "Gems", Amount = 200, Weight = 14 }),
 	table.freeze({ Kind = "Xp", Amount = 50, Weight = 8, IsLucky = true }),
-	table.freeze({ Kind = "Gems", Amount = 150, Weight = 8, IsLucky = true }),
-	table.freeze({ Kind = "Gems", Amount = 25, Weight = 28 }),
+	table.freeze({ Kind = "Gems", Amount = 400, Weight = 8, IsLucky = true }),
+	table.freeze({ Kind = "Gems", Amount = 50, Weight = 28 }),
 	table.freeze({ Kind = "Xp", Amount = 25, Weight = 18 }),
 } :: { TPrize })
 

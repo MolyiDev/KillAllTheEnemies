@@ -13,6 +13,7 @@ local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local EquipmentWearController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
 local rideFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.rideFx)
+local toadRide = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.toadRide)
 local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local avatarTurntable = require(script.Parent.avatarTurntable)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -67,7 +68,7 @@ end
 
 -- Moves `copy` (a Dress) as `movement` does, as players' bodies do (BodyPoseController's glide, winged for Wing
 -- Flight; rideFx's broom), nil for the plain walk. Changed on the same copy, a glide eases in or out and a broom goes
--- in a puff; the Stampede runs on the spot a moment as it is put on, then stands.
+-- in a puff; the Stampede and the Toad Ride run on the spot a moment as they are put on, then stand.
 function classAvatar.Move(copy: Model, movement: TData.TMovement?)
 	BodyPoseController.Glide(copy, movement == "Glide" or movement == "WingFlight", movement == "WingFlight")
 	BodyPoseController.Stampede(copy, movement == "Stampede")
@@ -75,6 +76,11 @@ function classAvatar.Move(copy: Model, movement: TData.TMovement?)
 		rideFx.Stage(copy, classAvatar.WornFolder(copy))
 	else
 		rideFx.Unwear(copy)
+	end
+	if movement == "ToadRide" then
+		toadRide.Stage(copy, classAvatar.WornFolder(copy))
+	else
+		toadRide.Unwear(copy)
 	end
 end
 

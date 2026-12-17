@@ -45,6 +45,11 @@ function fxBudget.Scale(): number
 	return GraphicsQualityController.Scale()
 end
 
+-- The tier's share of a burst, for what throws solid pieces in place of particles and counts them itself.
+function fxBudget.Share(): number
+	return BY_TIER[GraphicsQualityController.Tier()].Share
+end
+
 -- The estimate of burst particles alive now, the one the budget is spent from (the debug readout's).
 function fxBudget.Alive(): number
 	return alive * math.exp((aliveAt - os.clock()) / LIFETIME_SECONDS)

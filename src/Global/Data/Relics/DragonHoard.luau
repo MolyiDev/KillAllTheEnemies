@@ -10,14 +10,14 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Epic,
 	Icon = EIcons.RelicDragonHoard,
-	Description = "+%d%% damage for every 1,000 Gold you hold, up to 40%%",
+	Description = "+%d%% damage for every 1,000 Gold you hold, up to 60%%",
 	PercentScale = 100,
 	Kind = "Hoard",
 	Numbers = {
-		Value = 0.01,
-		PerCopy = 0.005,
+		Value = 0.02,
+		PerCopy = 0.01,
 		Every = 1000,
-		Cap = 0.4,
+		Cap = 0.6,
 	},
 }
 

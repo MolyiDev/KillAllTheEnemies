@@ -387,14 +387,17 @@ function Ragdoll.StartPosed(
 end
 
 -- Writes `body` as it lies now onto a rig's Root and limb bones (`limbs` in LIMB_NAMES order; the torso's own pose is
--- folded into Root's once the fall starts).
-function Ragdoll.PoseBones(rig: TSkinRig, root: Bone, limbs: { Bone }, body: TBody)
+-- folded into Root's once the fall starts), Root's with `shift` added (a rig anchored at a home: EnemiesController's
+-- homeRig), and gives back the torso's frame. One call a corpse a frame: a call across modules is never inlined.
+function Ragdoll.PoseBones(rig: TSkinRig, root: Bone, limbs: { Bone }, body: TBody, shift: Vector3): CFrame
 	local torsoFrame = Ragdoll.TorsoFrame(body)
-	root.Transform = rig.rootRestInverse * torsoFrame * rig.rootRest
+	root.Transform = rig.rootRestInverse * torsoFrame * rig.rootRest + shift
 	local toTorso = torsoFrame:Inverse()
 	for limb, bone in limbs do
 		bone.Transform = rig.limbRestInverse[limb] * toTorso * Ragdoll.LimbFrame(body, limb) * rig.limbRest[limb]
 	end
+
+	return torsoFrame
 end
 
 -- The highest point of the body, for how far it has to sink to be out of sight.

@@ -136,7 +136,7 @@ return {
 		-- The bullfrog toward the back of the case, its hops away from the glass.
 		{ Move = "Shoot", At = 8.2, Aim = V(9, 0, -7), Count = 6 },
 		{ Move = "Bite", At = 10.9, Spot = V(7, 0, -7) },
-		{ Move = "Overgrowth", At = 13.6, Spot = V(15, 0, -4), Seconds = 6.4, Size = 0.5 },
+		{ Move = "Overgrowth", At = 13.6, Spot = V(15, 0, -4), Seconds = 6.4, Size = 0.47 },
 		-- Never idle while the giant fights: toads into its wave, the last leaving the bullfrog in the dish.
 		{ Move = "Shoot", At = 15.2, Aim = V(12, 0, -2), Count = 9 },
 		{ Move = "Shoot", At = 16.2, Aim = V(9, 0, -6), Count = 10 },
@@ -144,7 +144,7 @@ return {
 		-- To the middle of the case for the ending, as the Minotaur's ends there, turned to the glass.
 		{ Move = "Walk", At = 18.2, Seconds = 1.5, To = FRONT, Steps = 4 },
 		{ Move = "Stand", At = 19.8, Face = GLASS_WAY, Look = SKY },
-		{ Move = "Raise", At = 20.8, Spot = FRONT + V(4.6, 0, -0.6), Face = GLASS_WAY },
+		{ Move = "Raise", At = 20.8, Spot = FRONT + V(5.6, 0, -0.6), Face = GLASS_WAY },
 	},
 	-- From the glass, the stage's width in view: the theatre moves no camera, but the Director's lens needs keys.
 	Lens = {

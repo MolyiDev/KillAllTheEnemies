@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
+local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 
 local Levitation = {}
 
@@ -187,6 +188,7 @@ local function emitters(
 	-- Pixels pushed down out of the field, hanging as they slow and go out: a steady trickle, a puff on each catch.
 	local pixels = Instance.new("ParticleEmitter")
 	pixels.Texture = SPRITE.Block
+	voxels.Dress(pixels)
 	pixels.EmissionDirection = Enum.NormalId.Bottom
 	pixels.Shape = Enum.ParticleEmitterShape.Box
 	pixels.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume

@@ -33,6 +33,9 @@ local clearView = {}
 local Tune = table.freeze({
 	-- A piece goes out of a shot, and comes back, over this long; at once across a cut.
 	FADE = 0.2,
+	-- An enemy fades in this many steps: every write of a skinned mesh's LocalTransparencyModifier rebuilds its
+	-- cluster, as Transparency's does (measured 2026-12-17, performance/17).
+	ENEMY_FADE_STEPS = 4,
 	-- A body is in a sight line's way within this of it, past its own size. An avatar is a ball this big round its
 	-- root.
 	BODY_GAP = 1,
@@ -76,6 +79,8 @@ type TFaded = {
 	-- Its parts and their decals (a prop's beams and emitters too).
 	Pieces: { Instance },
 	Amount: number,
+	-- What its pieces were last written (an enemy's in steps of the fade), nil before the first write.
+	Drawn: number?,
 	IsWanted: boolean,
 	-- An enemy's instance id (its Highlight goes out with it), else 0.
 	EnemyId: number,
@@ -295,8 +300,12 @@ local function settle(view: TView, dt: number, isAtOnce: boolean)
 
 		local now = if goal > amount then math.min(amount + step, 1) else math.max(amount - step, 0)
 		entry.Amount = now
-		for _, piece in entry.Pieces do
-			(piece :: any).LocalTransparencyModifier = now
+		local drawn = if entry.EnemyId ~= 0 then math.ceil(now * Tune.ENEMY_FADE_STEPS) / Tune.ENEMY_FADE_STEPS else now
+		if drawn ~= entry.Drawn then
+			entry.Drawn = drawn
+			for _, piece in entry.Pieces do
+				(piece :: any).LocalTransparencyModifier = drawn
+			end
 		end
 		-- Its Highlight is drawn over everything, a mesh that is not there included.
 		if entry.EnemyId ~= 0 and (now == 1 or amount == 1) then

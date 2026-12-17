@@ -513,13 +513,28 @@ function Components.FadeGroup(name: string, shown: () -> number, props: TProps, 
 		end,
 		props,
 	})
+	-- Moving the content is the dear part (every object in it leaves the tree and comes back: 30 ms for the shop's on a
+	-- PC), so it waits for the answer to settle: as a screen opens or shuts, `shown` reads 1 for a moment between its
+	-- state and its clock, and each such moment moved it there and back. Deferred, it is still this frame.
+	local function homeNow(): Instance
+		return if vide.untrack(isFading) then fading else still
+	end
+	local home = vide.source(homeNow())
+	local isSettling = false
+	vide.effect(function()
+		isFading()
+		if isSettling then return end
+		isSettling = true
+		task.defer(function()
+			isSettling = false
+			home(homeNow())
+		end)
+	end)
 	create("Frame")({
 		Name = name,
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Parent = function()
-			return if isFading() then fading else still
-		end,
+		Parent = home,
 		content,
 	})
 

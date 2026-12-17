@@ -114,6 +114,8 @@ local AbilityService = {}
 AbilityService.OnCast = Signal.new()
 
 local loadouts: { [Player]: TLoadout } = {}
+-- Whoever the console's `cooldowns off` set free: casts that cost nothing and wait for nothing (SetCooldownFree).
+local cooldownFree: { [Player]: true } = {}
 -- Each passive's standing holders this frame, and the records they are written in: both reused.
 local holders: { Types.TCaster } = {}
 local holderRecords: { Types.TCaster } = {}
@@ -121,7 +123,14 @@ local holderRecords: { Types.TCaster } = {}
 local lastClock: number? = nil
 
 local function sendState(player: Player, loadout: TLoadout)
-	ServerNetworkAbilities.State.Fire(player, loadout.Class.Id, loadout.Levels, loadout.Casts, loadout.Charge)
+	ServerNetworkAbilities.State.Fire(
+		player,
+		loadout.Class.Id,
+		loadout.Levels,
+		loadout.Casts,
+		loadout.Charge,
+		cooldownFree[player] == true
+	)
 end
 
 local function ultimateOf(loadout: TLoadout): TData.TAbility
@@ -241,6 +250,39 @@ function AbilityService.Sync(player: Player)
 	sendState(player, loadoutOf(player))
 end
 
+-- `player` plays what their save says from now on, in a run too, where it is otherwise read once (the benchmark's
+-- change of class): what they had placed breaks.
+function AbilityService.Reload(player: Player)
+	AbilityService.Withdraw(player)
+	loadouts[player] = nil
+	sendState(player, loadoutOf(player))
+end
+
+-- `player`'s abilities take the levels their save has now (the console's `level class`), each slot keeping its
+-- cooldown and the meter what it holds. A class changed meanwhile is Reload's.
+function AbilityService.Relevel(player: Player)
+	local loadout = loadouts[player]
+	if not loadout then return end
+	local class, levels, abilities = classOf(DatabaseService.Get(player))
+	if class ~= loadout.Class then return end
+	loadout.Levels, loadout.Abilities = levels, abilities
+	sendState(player, loadout)
+end
+
+-- With `isFree`, `player`'s casts cost nothing and wait for nothing, and their ultimate is full again as soon as its
+-- last cast is over (the console's `cooldowns off`), until they leave or it is turned back on. Their client is told
+-- and counts down the same.
+function AbilityService.SetCooldownFree(player: Player, isFree: boolean)
+	cooldownFree[player] = if isFree then true else nil
+	local loadout = loadoutOf(player)
+	if isFree then table.clear(loadout.ReadyAt) end
+	sendState(player, loadout)
+end
+
+function AbilityService.IsCooldownFree(player: Player): boolean
+	return cooldownFree[player] == true
+end
+
 -- The class `player` plays this run. Asked before the run starts, it is the profile's as it stands; the run's start
 -- asks again.
 function AbilityService.GetClass(player: Player): TData.TClass
@@ -349,7 +391,7 @@ local function castQuick(player: Player, loadout: TLoadout, slot: number, abilit
 end
 
 -- A match's cast: its cooldown over and its Gold paid in the same step (free and quick while empowered, unless its kind
--- prices this cast itself: Price), or the meter full.
+-- prices this cast itself: Price; free and at once for a player set free of cooldowns), or the meter full.
 local function castPaid(
 	player: Player,
 	loadout: TLoadout,
@@ -364,6 +406,11 @@ local function castPaid(
 		if loadout.Charge < chargeKillsOf(player, loadout) then return false end
 		loadout.Charge = 0
 		sendState(player, loadout)
+		return true
+	end
+	if cooldownFree[player] then
+		loadout.ReadyAt[slot] = now
+		loadout.CastAt[slot] = now
 		return true
 	end
 
@@ -413,6 +460,18 @@ local function holdersOf(name: TData.TPassiveKind): { Types.TCaster }
 	end
 
 	return holders
+end
+
+-- A cooldown-free player's meter, full again once their ultimate's last cast is no longer out.
+local function refillFree()
+	for player in cooldownFree do
+		local loadout = loadouts[player]
+		if not loadout then continue end
+		local needed = chargeKillsOf(player, loadout)
+		if loadout.Charge >= needed or isOut(player, ultimateOf(loadout)) then continue end
+		loadout.Charge = needed
+		sendState(player, loadout)
+	end
 end
 
 -- A quick field's slots: one whose cast is done comes back QuickSeconds later, an ability's client told at once and
@@ -505,6 +564,7 @@ AbilityService.OnPlayerDisconnected = function(player: Player)
 
 	Empower.Set(player, nil)
 	loadouts[player] = nil
+	cooldownFree[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 -- On the field's clock: a stopped match holds every cast. The game seconds a step are the clock's own steps (never
@@ -522,6 +582,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 	for name, passive in PASSIVES do
 		passive.Step(now, gameDt, holdersOf(name))
 	end
+	refillFree()
 
 	local quickSeconds = field.QuickSeconds
 	if quickSeconds then stepQuick(now, quickSeconds) end

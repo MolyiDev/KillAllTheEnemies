@@ -10,7 +10,18 @@ local CAP_SECONDS = 45
 
 local playerPresence = {}
 
+-- Not every engine build has Presence yet (a Studio build threw "Presence is not a valid member of Player"): with
+-- none, a player counts as here, as Roblox counts a device that never reports.
+local hasPresence: boolean? = nil
+
+local function readPresence(player: Player)
+	return player.Presence
+end
+
 function playerPresence.IsHere(player: Player): boolean
+	if hasPresence == nil then hasPresence = pcall(readPresence, player) end
+	if not hasPresence then return true end
+
 	return player.Presence ~= Enum.PlayerPresence.Loading
 end
 

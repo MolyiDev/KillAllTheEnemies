@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 local fallLean = require(script.Parent.fallLean)
 local chestFx = require(script.Parent.chestFx)
 local huntPieces = require(script.Parent.huntPieces)
+local loopCue = require(script.Parent.loopCue)
 local meteorFx = require(script.Parent.meteorFx)
 local siegeFx = require(script.Parent.siegeFx)
 local siegePieces = require(script.Parent.siegePieces)
@@ -244,8 +245,6 @@ local Tune = table.freeze({
 	CLEAR_TURRET = 8,
 })
 
-type TLoop = { Sound: Sound?, Volume: number, Written: number, Speed: number }
-
 -- Pieces faded out of a gunner's view (LocalTransparencyModifier, never Transparency), and whether they are now.
 type TFade = { Parts: { BasePart }, IsFaded: boolean }
 
@@ -331,7 +330,7 @@ type TShown = {
 	BittenAt: number,
 	BiteFxAt: number,
 	BiteSoundAt: number,
-	Hum: TLoop,
+	Hum: loopCue.TLoop,
 	-- The hurt pulse's last crest heard (nil until its first is counted, which plays nothing).
 	HurtCycle: number?,
 	-- Over: whether it has burst, its prizes still to stand up, and whether it has begun sinking.
@@ -428,42 +427,6 @@ local function wayOf(yaw: number): Vector3
 	return (back * math.cos(elevation) + UP * math.sin(elevation)).Unit
 end
 
--- A looped Sound never fires Ended: dropping its loop destroys the Attachment PlayWorldNamed put it on.
-local function dropLoop(loop: TLoop)
-	local sound = loop.Sound
-	if not sound then return end
-	loop.Sound = nil
-	local host: Instance = sound.Parent or sound
-	host:Destroy()
-end
-
-local function startLoop(loop: TLoop, name: string, at: Vector3)
-	dropLoop(loop)
-	local _, sound = SoundsCore.PlayWorldNamed(EVENTS, name, at)
-	if not sound then return end
-	loop.Sound = sound
-	loop.Volume = sound.Volume
-	loop.Written = -1
-	loop.Speed = -1
-	sound.Volume = 0
-end
-
--- A loop at `share` of its Volume and at `speed`, written only when it changes (in steps of a fiftieth).
-local function stepLoop(loop: TLoop, share: number, speed: number)
-	local sound = loop.Sound
-	if not sound then return end
-	local volume = if share <= 0.01 then 0 else math.round(loop.Volume * share * 50) / 50
-	local rounded = math.round(speed * 50) / 50
-	if volume ~= loop.Written then
-		loop.Written = volume
-		sound.Volume = volume
-	end
-	if rounded ~= loop.Speed then
-		loop.Speed = rounded
-		sound.PlaybackSpeed = rounded
-	end
-end
-
 -- The middle of its gem now.
 local function gemMiddle(current: TShown): Vector3
 	return siegePieces.GemMiddle(current.Crystal)
@@ -481,7 +444,7 @@ local function forget()
 	local current = shown
 	if not current then return end
 	shown = nil
-	dropLoop(current.Hum)
+	loopCue.Drop(current.Hum)
 	local warning = current.Warning
 	if warning then upgradePodFx.FreeWarning(warning) end
 	local carrier = current.Carrier
@@ -644,7 +607,7 @@ local function newShown(at: Vector3, yaw: number, count: number, landsAt: number
 		BittenAt = -math.huge,
 		BiteFxAt = -math.huge,
 		BiteSoundAt = -math.huge,
-		Hum = { Sound = nil, Volume = 0, Written = -1, Speed = -1 },
+		Hum = loopCue.New(),
 		HurtCycle = nil,
 		IsBurst = false,
 		Prizes = {},
@@ -1023,7 +986,7 @@ local function stepCrystal(current: TShown, since: number, dt: number, ending: n
 	end
 	glow += (Tune.PRIZE_GLOW - glow) * ending * ending
 	siegePieces.GemGlow(crystal, glow)
-	stepLoop(
+	loopCue.Step(
 		current.Hum,
 		Tune.HUM_QUIET + (1 - Tune.HUM_QUIET) * fill,
 		Tune.HUM_LOW + (Tune.HUM_HIGH - Tune.HUM_LOW) * (fill + 0.3 * ending)
@@ -1075,7 +1038,7 @@ local function burst(current: TShown)
 	play(Cue.Burst, middle)
 	if isBroken then play(Cue.Broken, middle) end
 	feel(middle, Tune.BURST_SHAKE, 0.6, Tune.BURST_PUNCH, 0.4)
-	dropLoop(current.Hum)
+	loopCue.Drop(current.Hum)
 end
 
 -- This player's Gold and Gems thrown out of `from` to them, with their figures.
@@ -1273,7 +1236,7 @@ local function stepStanding(current: TShown, now: number, dt: number)
 			siegeFx.Glints(current.At + UP * Tune.WELL_UP, 6, Color3.new(1, 1, 1))
 			siegeFx.Wave(current.At, Tune.POWER_RING, 0.45, COLOR, 1.4)
 		end
-		startLoop(current.Hum, Cue.Hum, current.At + UP * siegePieces.GEM_AT)
+		loopCue.Start(current.Hum, EVENTS, Cue.Hum, current.At + UP * siegePieces.GEM_AT)
 	end
 	stepDome(current, now, since)
 	stepCrystal(current, since, dt, 0)

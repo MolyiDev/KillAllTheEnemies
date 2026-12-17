@@ -86,6 +86,7 @@ local function newView(now: () -> number, picture: string, accent: Color3, added
 		Picture = picture,
 		Accent = accent,
 		Now = now,
+		Breath = now,
 		Scale = function()
 			return 1
 		end,

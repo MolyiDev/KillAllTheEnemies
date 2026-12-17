@@ -501,6 +501,7 @@ LevelRewardsController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = LevelRewardsController.IsOpen,
 		Close = LevelRewardsController.Close,
+		Bench = { Open = LevelRewardsController.Open },
 		First = GamepadController.FirstIn("LevelRewards", { "ClaimAll", "Exit" }),
 		Root = GamepadController.RootOf("LevelRewards"),
 		Gui = "LevelRewards",

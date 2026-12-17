@@ -19,6 +19,10 @@ local source = vide.source
 local SHOW_AT = 0.2
 local ANSWER_AT = 1.8
 local SWAPS = {
+	[Icons.MEDAL] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/Medal.png",
+	[Icons.Pictures.AuraLichWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures8.png",
+	[Icons.Pictures.ClassLich.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures7.png",
+	[Icons.Pictures.BossSigil.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures6.png",
 	[Icons.IMAGE] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/hud/Icons.png",
 }
 for page, image in BakedLooks.Pages do
@@ -38,12 +42,12 @@ local function swapImages(root: Instance)
 	root.DescendantAdded:Connect(swap)
 end
 
-local TITLE = { Enter = 25, Mythic = 37, Long = 31, Wear = 32, Close = 3 }
+local TITLE = { Enter = 25, Mythic = 37, Long = 31, Wear = 32, Close = 3, Hardest = 42 }
 
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Enter", "Mythic", "Long", "Wear", "Close" },
+		Moment = { "Enter", "Mythic", "Long", "Wear", "Close", "Hardest" },
 		-- Phone: the page scale a phone held sideways draws it at (360 of 1080), on this canvas.
 		Size = { "Desk", "Phone" },
 	},

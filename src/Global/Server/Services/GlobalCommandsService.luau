@@ -1,6 +1,7 @@
 -- Who may open the conch command console, in both places: a role by the player's rank in the studio's group, and
 -- the full role for everybody in Studio and in the test places. Also the commands both places share (gear, trick,
 -- crown, ...). Every command run on the server marks its runner's run (runCheats) but those in UNMARKED.
+local GroupService = game:GetService("GroupService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -67,6 +68,7 @@ local UNMARKED = table.freeze({
 	analytics = true,
 	announce = true,
 	ban = true,
+	banuser = true,
 	imacheater = true,
 	kick = true,
 	nav = true,
@@ -565,7 +567,53 @@ local function tryBans(method: "BanAsync" | "UnbanAsync", config: { [string]: an
 	return false
 end
 
--- `ban <who> <days> [reason]` and `unban <username>`: Roblox's own bans, from every place of the game and on the accounts
+-- The user id of `username` and the name as typed, an @ before it taken off; nil when nobody on Roblox is called that.
+-- Yields.
+local function userIdOf(username: string): (number?, string)
+	local name = string.match(username, "^%s*@?(%S+)%s*$")
+	if not name then return nil, username end
+	local isFound, userId = pcall(Players.GetUserIdFromNameAsync, Players, name)
+	return if isFound then userId else nil, name
+end
+
+-- `userId`'s rank in the studio's group: their own here, Roblox's word for somebody gone. Nil when Roblox did not
+-- answer. Yields.
+local function rankOf(userId: number): number?
+	local here = Players:GetPlayerByUserId(userId)
+	if here then return ranks[here] or 0 end
+	local isOk, groups = pcall(GroupService.GetGroupsAsync, GroupService, userId)
+	if not isOk then return nil end
+	for _, group in groups do
+		if group.Id == CONSOLE_GROUP_ID then return group.Rank end
+	end
+
+	return 0
+end
+
+-- How long a ban is for Roblox, and in words; nil, the console told why, for anything but whole days or 0 (for ever).
+local function banLength(days: number): (number?, string)
+	if days == 0 then return -1, "for ever" end
+	if not (days >= 1 and days < math.huge) then
+		commandContext.Log("error", "Whole days, or 0 for ever.")
+		return nil, ""
+	end
+	local whole = math.floor(days)
+	return whole * DAY_SECONDS, `for {commandContext.Count(whole, "day")}`
+end
+
+-- What a banned player reads: what was typed, or a plain line; nil, the console told why, past Roblox's length.
+local function banReason(reason: string?): string?
+	local why = if reason and string.match(reason, "%S") then reason else "Banned by a moderator."
+	if (utf8.len(why) or math.huge) > MAX_BAN_REASON then
+		commandContext.Log("error", `The reason is {MAX_BAN_REASON} letters at most.`)
+		return nil
+	end
+
+	return why
+end
+
+-- `ban <who> <days> [reason]`, `banuser <username> <days> [reason]` (somebody gone already) and `unban <username>`:
+-- Roblox's own bans, from every place of the game and on the accounts
 -- it takes for theirs. Roblox filters the reason itself.
 local function registerBans()
 	Conch.register("ban", {
@@ -593,16 +641,9 @@ local function registerBans()
 			if not caller or #banned == 0 then return end
 
 			-- Anything but 0 is whole days: half a day must not come out as for ever.
-			local isForever = days == 0
-			if not isForever and not (days >= 1 and days < math.huge) then
-				commandContext.Log("error", "Whole days, or 0 for ever.")
-				return
-			end
-			local why = if reason and string.match(reason, "%S") then reason else "Banned by a moderator."
-			if (utf8.len(why) or math.huge) > MAX_BAN_REASON then
-				commandContext.Log("error", `The reason is {MAX_BAN_REASON} letters at most.`)
-				return
-			end
+			local duration, long = banLength(days)
+			local why = banReason(reason)
+			if not duration or not why then return end
 
 			local userIds = table.create(#banned)
 			for index, player in banned do
@@ -612,13 +653,55 @@ local function registerBans()
 			local names = commandTargets.Names(banned)
 			local isDone = tryBans("BanAsync", {
 				UserIds = userIds,
-				Duration = if isForever then -1 else math.floor(days) * DAY_SECONDS,
+				Duration = duration,
 				DisplayReason = why,
 				PrivateReason = `By {caller.Name} ({caller.UserId}), from the admin panel or console.`,
 			})
 			if not isDone then return end
-			local long = if isForever then "for ever" else `for {commandContext.Count(math.floor(days), "day")}`
 			commandContext.Log("normal", `Banned {names} {long}.`)
+		end,
+	})
+	Conch.register("banuser", {
+		permissions = { PERMISSION_DEV },
+		description = "Ban somebody by their username, here or gone already: never you, nor anybody ranked over you.",
+		arguments = function()
+			return args.string("username", "Their username, not their display name."),
+				CommandTypes.banDays("days", "How many days (0: for ever)."),
+				args.optional(args.string("reason", "What they are told."))
+		end,
+		callback = function(username: string, days: number, reason: string?)
+			local caller = commandContext.Player()
+			if not caller then return end
+			local duration, long = banLength(days)
+			local why = banReason(reason)
+			if not duration or not why then return end
+			local userId, name = userIdOf(username)
+			if not userId then
+				commandContext.Log("error", `Nobody on Roblox is called {name}.`)
+				return
+			end
+			if userId == caller.UserId then
+				commandContext.Log("error", "You can't ban yourself.")
+				return
+			end
+			local rank = rankOf(userId)
+			if not rank then
+				commandContext.Log("error", "Roblox did not say what rank they have. Try again.")
+				return
+			end
+			if rank > (ranks[caller] or 0) then
+				commandContext.Log("error", "They outrank you.")
+				return
+			end
+
+			local isDone = tryBans("BanAsync", {
+				UserIds = { userId },
+				Duration = duration,
+				DisplayReason = why,
+				PrivateReason = `By {caller.Name} ({caller.UserId}), from the admin panel or console.`,
+			})
+			if not isDone then return end
+			commandContext.Log("normal", `Banned {name} {long}.`)
 		end,
 	})
 	Conch.register("unban", {
@@ -628,13 +711,9 @@ local function registerBans()
 			return args.string("username", "Their username, not their display name.")
 		end,
 		callback = function(username: string)
-			local name = string.match(username, "^%s*@?(%S+)%s*$")
-			local isFound, userId = false, 0
-			if name then
-				isFound, userId = pcall(Players.GetUserIdFromNameAsync, Players, name)
-			end
-			if not isFound then
-				commandContext.Log("error", `Nobody on Roblox is called {username}.`)
+			local userId, name = userIdOf(username)
+			if not userId then
+				commandContext.Log("error", `Nobody on Roblox is called {name}.`)
 				return
 			end
 			if not tryBans("UnbanAsync", { UserIds = { userId } }) then return end

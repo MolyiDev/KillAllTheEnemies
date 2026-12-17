@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
@@ -17,7 +18,7 @@ local Tune = table.freeze({
 	HEIGHT = 13.5,
 	HIDDEN = 70,
 	COME = 1.1,
-	LEAVE = 0.8,
+	LEAVE = 1.4,
 	-- It drifts after the player at this rate, as a thing hung from very high would not.
 	FOLLOW = 2.5,
 	RADIUS = 2.4,
@@ -29,12 +30,19 @@ local Tune = table.freeze({
 	LEAST_BEAMS = 5,
 	REACH = 30,
 	SWEEP = 0.7,
+	-- A beam fully shown is this clear at the ball and most of the way down; it fades in this many steps, each one a
+	-- write to every beam.
+	BEAM_NEAR = 0.1,
+	BEAM_FAR = 0.55,
+	BEAM_STEPS = 20,
 	-- The view's colour: how far toward it, and how much of a beat it takes to turn.
 	TINT = 0.28,
 	TURN = 0.35,
 	SATURATION = 0.2,
 	LIGHT = 0.35,
 	CONFETTI = 34,
+	-- The confetti's longest life: what is falling as it stops comes down before the kit goes.
+	CONFETTI_SECONDS = 5,
 	-- The whole bar lands on this beat of it.
 	BAR = 4,
 	PUNCH = 2,
@@ -69,6 +77,8 @@ local startedAt = 0
 local stoppedAt = 0
 local beat = -1
 local at: Vector3? = nil
+-- How much of the beams is drawn, in Tune.BEAM_STEPS: written only when that changes.
+local beamsShown = 0
 
 local Disco = {}
 
@@ -158,11 +168,7 @@ local function build(): TKit
 		beam.LightEmission = 1
 		beam.LightInfluence = 0
 		beam.Segments = 1
-		beam.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.1),
-			NumberSequenceKeypoint.new(0.8, 0.55),
-			NumberSequenceKeypoint.new(1, 1),
-		})
+		beam.Transparency = NumberSequence.new(1)
 		beam.Parent = model
 		beams[index] = beam
 	end
@@ -184,9 +190,10 @@ local function build(): TKit
 	for index, color in COLORS do
 		local emitter = Instance.new("ParticleEmitter")
 		emitter.Texture = houseFire.Sprites.BLOCK
+		voxels.Dress(emitter)
 		emitter.Color = ColorSequence.new(color)
 		emitter.Size = NumberSequence.new(0.28)
-		emitter.Lifetime = NumberRange.new(4, 5)
+		emitter.Lifetime = NumberRange.new(Tune.CONFETTI_SECONDS - 1, Tune.CONFETTI_SECONDS)
 		emitter.Speed = NumberRange.new(1, 3)
 		emitter.EmissionDirection = Enum.NormalId.Bottom
 		emitter.Acceleration = Vector3.new(0, -3, 0)
@@ -227,6 +234,21 @@ local function colorOf(index: number): Color3
 	return COLORS[index % #COLORS + 1]
 end
 
+-- The beams come and go with the ball, never all at once.
+local function fadeBeams(current: TKit, shown: number)
+	local stepped = math.round(shown * Tune.BEAM_STEPS) / Tune.BEAM_STEPS
+	if stepped == beamsShown then return end
+	beamsShown = stepped
+	local sequence = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1 - (1 - Tune.BEAM_NEAR) * stepped),
+		NumberSequenceKeypoint.new(0.8, 1 - (1 - Tune.BEAM_FAR) * stepped),
+		NumberSequenceKeypoint.new(1, 1),
+	})
+	for _, beam in current.Beams do
+		beam.Transparency = sequence
+	end
+end
+
 local function strike(current: TKit, index: number)
 	for order, beam in current.Beams do
 		beam.Color = ColorSequence.new(colorOf(index + order))
@@ -250,6 +272,7 @@ function Disco.Start(_: Types.TStart)
 	local current = kit or build()
 	kit = current
 	current.Grade.Enabled = true
+	current.Ball.Parent = current.Model
 	for _, emitter in current.Confetti do
 		emitter.Enabled = true
 	end
@@ -274,8 +297,14 @@ function Disco.Step(now: number, dt: number): boolean
 	if not isOn then
 		shown *= 1 - math.clamp((now - stoppedAt) / Tune.LEAVE, 0, 1) ^ 2
 	end
+	fadeBeams(current, shown)
 	if not isOn and shown <= 0 then
-		current.Grade.Enabled = false
+		-- The ball is away and its light out; only the confetti still falling is waited for.
+		if current.Ball.Parent then
+			current.Ball.Parent = nil
+			current.Grade.Enabled = false
+		end
+		if now - stoppedAt < Tune.LEAVE + Tune.CONFETTI_SECONDS then return true end
 		current.Model.Parent = nil
 		at = nil
 		return false

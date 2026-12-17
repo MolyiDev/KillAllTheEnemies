@@ -13,15 +13,13 @@ local data: TData.TGun = {
 	Tier = 2,
 	Price = 3400,
 	Kinds = { "Bullet" },
-	-- Balance.md section 3 (2026-12-01): 2.70 between the Pump Shotgun's 2.44 and the Assault Rifle's 2.82, 132 a second
-	-- into a boss. A pump shotgun's pierce at more than twice its rate: 52 damage and pierce 1 scored 2.48 and dealt a
-	-- boss 171, over the next tier's free gun.
-	Damage = 40,
+	-- Placed by Balance.md section 3: a pump shotgun's pierce at more than twice its rate. Its worth is the crowd.
+	Damage = 42,
 	FireInterval = 0.3,
 	Pellets = 8,
 	SpreadDeg = 7,
 	Range = 100,
-	Pierce = 2,
+	Pierce = 3,
 	-- Less than the pump's 7: a shove every 0.3 s spreads the crowd the next shot meets.
 	Knockback = 3,
 	HitRadius = 0.3,

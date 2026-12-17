@@ -14,6 +14,8 @@ local root: Folder? = nil
 type THeld = { Model: Model, Character: Model }
 local helds: { [Tool]: THeld } = {}
 local heldRoot: Folder? = nil
+-- Bodies whose held tools' models stay in their Tools while they grow (KeepToolsIn), with the tools owed a Hold.
+local keptIn: { [Model]: { Tool } } = {}
 
 -- The folder every character's own folder is kept in.
 function wornLooks.Root(): Folder
@@ -123,6 +125,11 @@ function wornLooks.Hold(tool: Tool, character: Model): boolean
 	if helds[tool] then return true end
 	local model = tool:FindFirstChild("Model")
 	if not model or not model:IsA("Model") then return false end
+	local kept = keptIn[character]
+	if kept then
+		if not table.find(kept, tool) then table.insert(kept, tool) end
+		return true
+	end
 	helds[tool] = { Model = model, Character = character }
 	model.Parent = heldFolder()
 	return true
@@ -146,12 +153,9 @@ function wornLooks.ReleaseAll(character: Model)
 	end
 end
 
--- Runs `run` with every tool `character` holds back in its Tool, then draws them out again: a body or a tool scaled
--- (Model:ScaleTo) grows a tool's model only inside it. The PlayerModule shows whatever is added to a held Tool a moment
--- later, so each part's fade (first person's hiding) is put back after it.
-function wornLooks.WithToolsIn(character: Model, run: () -> ())
+-- Every tool `character` holds back in its Tool, each one's parts' fades kept in `fades`: the tools released.
+local function releaseInto(character: Model, fades: { [Instance]: number }): { Tool }
 	local released: { Tool } = {}
-	local fades: { [Instance]: number } = {}
 	for tool, held in helds do
 		if held.Character ~= character then continue end
 		table.insert(released, tool)
@@ -164,18 +168,52 @@ function wornLooks.WithToolsIn(character: Model, run: () -> ())
 	for _, tool in released do
 		wornLooks.Release(tool)
 	end
+	return released
+end
 
-	run()
-
-	for _, tool in released do
-		if tool.Parent == character then wornLooks.Hold(tool, character) end
-	end
+-- The PlayerModule shows whatever is added to a held Tool a moment later, so each part's fade (first person's hiding)
+-- is put back after it.
+local function restoreFades(fades: { [Instance]: number })
 	if next(fades) == nil then return end
 	task.defer(function()
 		for piece, fade in fades do
 			if piece.Parent then (piece :: any).LocalTransparencyModifier = fade end
 		end
 	end)
+end
+
+-- Runs `run` with every tool `character` holds back in its Tool, then draws them out again: a body or a tool scaled
+-- (Model:ScaleTo) grows a tool's model only inside it.
+function wornLooks.WithToolsIn(character: Model, run: () -> ())
+	local fades: { [Instance]: number } = {}
+	local released = releaseInto(character, fades)
+
+	run()
+
+	for _, tool in released do
+		if tool.Parent == character then wornLooks.Hold(tool, character) end
+	end
+	restoreFades(fades)
+end
+
+-- Keeps `character`'s held tools' models in their Tools while `isIn`, and draws them out again after: a body grown over
+-- many frames (bodyScale) moves each model into a Humanoid's model and out once, where WithToolsIn at every step
+-- moved it twice a step. A tool taken in hand meanwhile is drawn out as it ends.
+function wornLooks.KeepToolsIn(character: Model, isIn: boolean)
+	local kept = keptIn[character]
+	if isIn then
+		if kept then return end
+		local fades: { [Instance]: number } = {}
+		keptIn[character] = releaseInto(character, fades)
+		restoreFades(fades)
+		return
+	end
+
+	if not kept then return end
+	keptIn[character] = nil
+	for _, tool in kept do
+		if tool.Parent == character then wornLooks.Hold(tool, character) end
+	end
 end
 
 return wornLooks

@@ -8,8 +8,10 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
 local Motion = require(script.Parent.Motion)
+local ShardParts = require(script.Parent.ShardParts)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -38,6 +40,19 @@ DetailParts.Look = table.freeze({
 	COST_CURRENCY_TEXT = 21,
 	BALANCE = Vector2.new(96, 58),
 	BALANCE_TEXT = 20,
+	-- The same beside a price in shards (ShardParts), which takes the block's right half: the gem, the words' left and
+	-- the price's size. The picture says GEMS there.
+	SPLIT_GEM = 48,
+	SPLIT_GEM_X = 33,
+	SPLIT_X = 64,
+	SPLIT_VALUE_TEXT = 34,
+	-- How long the Gems take to make room for the shards.
+	SPLIT_PERIOD = 0.34,
+	-- The crown struck, and the light crossing the block, as the last level lands.
+	CROWN_KICK = 0.35,
+	CROWN_PERIOD = 0.3,
+	CROWN_DAMPING = 0.5,
+	CROWN_SHEEN = 0.6,
 	-- How strong the floor glows at its left (the top level's gold glows more), the top level's edge and glow, a
 	-- refusal's wash.
 	FLOOR = 0.28,
@@ -242,6 +257,9 @@ end
 -- and the edge gold, a crown for the gem, MAX LEVEL over `maxed`'s words. While `gift` answers words, it is a thing no
 -- Gems buy: pink, the gift box for the gem, DAILY REWARD over those words. `refused` (0 to 1) washes it pink and
 -- flashes the price and the balance pink. `props` places it (by its top left).
+-- A screen whose last levels ask for shards too hands `Shards` (ShardParts): while the next level asks for some the
+-- Gems make room and a cell for each type slides in on the right, and a refusal flashes what is short alone.
+-- `CrownedAt`: the moment the last level lands, on the screen's clock `Now`; the crown is struck then.
 function DetailParts.Cost(
 	spec: {
 		Width: number,
@@ -250,11 +268,55 @@ function DetailParts.Cost(
 		Maxed: () -> string,
 		Gift: (() -> string?)?,
 		Refused: (() -> number)?,
+		Shards: {
+			Types: number,
+			Costs: () -> { ShardsCore.TCost }?,
+			Held: (shardId: number) -> number,
+		}?,
+		Now: (() -> number)?,
+		CrownedAt: (() -> number)?,
 	},
 	props: { [any]: any }
 ): Frame
-	local refused = spec.Refused or function(): number
+	local flash = spec.Refused or function(): number
 		return 0
+	end
+	local shards = spec.Shards
+	local split = if shards
+		then Hand.Spring(function(): number
+			return if shards.Costs() then 1 else 0
+		end, Look.SPLIT_PERIOD)
+		else function(): number
+			return 0
+		end
+	local isSplit = derive(function(): boolean
+		return split() > 0.5
+	end)
+	-- The Gems answer a refusal unless it is the shards alone that are short.
+	local refused = derive(function(): number
+		local costs = if shards then shards.Costs() else nil
+		if not costs or spec.Gems() < (spec.Cost() or 0) then return flash() end
+		for _, cost in costs do
+			if shards.Held(cost.Shard.Id) < cost.Amount then return 0 end
+		end
+		return flash()
+	end)
+	local crown, strikeCrown = Hand.Kick(Look.CROWN_PERIOD, Look.CROWN_DAMPING)
+	local crowned = derive(function(): number
+		if not spec.Now or not spec.CrownedAt then return 1 end
+		return Motion.Progress(spec.Now(), spec.CrownedAt(), Look.CROWN_SHEEN)
+	end)
+	local isCrowning = derive(function(): boolean
+		return crowned() > 0 and crowned() < 1
+	end)
+	vide.effect(function()
+		if not isCrowning() then return end
+		vide.untrack(function()
+			strikeCrown(Look.CROWN_KICK)
+		end)
+	end)
+	local wordsLeft = function(wide: number): number
+		return math.round(Motion.Lerp(wide, Look.SPLIT_X, split()))
 	end
 	local function giftWords(): string?
 		return if spec.Gift then spec.Gift() else nil
@@ -332,15 +394,37 @@ function DetailParts.Cost(
 		end, {
 			Name = "Gem",
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromOffset(Look.GEM_MIDDLE.X, Look.GEM_MIDDLE.Y),
+			Position = function()
+				return UDim2.fromOffset(Motion.Lerp(Look.GEM_MIDDLE.X, Look.SPLIT_GEM_X, split()), Look.GEM_MIDDLE.Y)
+			end,
 			Size = Components.PictureBox(Look.GEM),
 			ZIndex = 5,
+			create("UIScale")({
+				Scale = function()
+					return Motion.Lerp(1, Look.SPLIT_GEM / Look.GEM, split()) + crown()
+				end,
+			}),
 		}),
+		Components.Sheen(crowned, 6),
+		if shards
+			then ShardParts.Cells({
+				Width = spec.Width,
+				Types = shards.Types,
+				Costs = shards.Costs,
+				Held = shards.Held,
+				Shown = split,
+				Refused = flash,
+			})
+			else nil,
 		label({
 			Name = "Price",
-			Position = UDim2.fromOffset(Look.COST_VALUE.X, Look.COST_VALUE.Y),
+			Position = function()
+				return UDim2.fromOffset(wordsLeft(Look.COST_VALUE.X), Look.COST_VALUE.Y)
+			end,
 			Size = UDim2.fromOffset(spec.Width - Look.COST_VALUE.X - 12, Look.COST_VALUE_TEXT + 2),
-			TextSize = Look.COST_VALUE_TEXT,
+			TextSize = function()
+				return math.round(Motion.Lerp(Look.COST_VALUE_TEXT, Look.SPLIT_VALUE_TEXT, split()))
+			end,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			RichText = true,
 			TextColor3 = function()
@@ -350,13 +434,16 @@ function DetailParts.Cost(
 				if isGift() then return "DAILY REWARD" end
 				local price = spec.Cost()
 				if not price then return "MAX LEVEL" end
+				if isSplit() then return Components.Commas(price) end
 				return `{Components.Commas(price)} <font size="{Look.COST_CURRENCY_TEXT}">GEMS</font>`
 			end,
 			ZIndex = 5,
 		}),
 		label({
 			Name = "Balance",
-			Position = UDim2.fromOffset(Look.BALANCE.X, Look.BALANCE.Y),
+			Position = function()
+				return UDim2.fromOffset(wordsLeft(Look.BALANCE.X), Look.BALANCE.Y)
+			end,
 			Size = UDim2.fromOffset(spec.Width - Look.BALANCE.X - 12, Look.BALANCE_TEXT + 4),
 			FontFace = Font.DisplayBold,
 			TextSize = Look.BALANCE_TEXT,
@@ -367,7 +454,10 @@ function DetailParts.Cost(
 			Text = function()
 				if isGift() then return giftWords() or "" end
 				if isMaxed() then return spec.Maxed() end
-				return `YOU HAVE {Components.Commas(spec.Gems())}`
+				local gems = spec.Gems()
+				-- Past six figures they would run under the shards.
+				local held = if isSplit() and gems >= 100000 then ShardParts.Count(gems) else Components.Commas(gems)
+				return `YOU HAVE {held}`
 			end,
 			ZIndex = 5,
 		}),

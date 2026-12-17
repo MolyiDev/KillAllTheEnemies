@@ -11,6 +11,7 @@ local glowView = require(script.Parent.glowView)
 local upgradeFx = require(script.Parent.upgradeFx)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -356,6 +357,7 @@ local function newEmitter(name: string, parent: Instance): ParticleEmitter
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = BLOCK_SPRITE
+	voxels.Dress(emitter)
 	emitter.LightInfluence = 0
 	emitter.Rate = 0
 	emitter.Enabled = false

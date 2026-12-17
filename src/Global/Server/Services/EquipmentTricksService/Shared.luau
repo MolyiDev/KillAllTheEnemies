@@ -24,12 +24,12 @@ for index, trick in TricksCore.ORDER do
 	numberOf[trick] = index
 end
 
--- Everything within `radius` (and the grace) of `center` takes `share` of the wearer's shot (none with no gun, or
--- `share` 0) and what is left standing is shoved `shove` studs away (TField.Strike).
-function Shared.Strike(wearer: Types.TWearer, center: Vector3, radius: number, share: number, shove: number)
+-- Everything within `radius` (and the grace) of `center` takes `seconds` of the wearer's gun's damage (none with no
+-- gun, or 0 seconds) and what is left standing is shoved `shove` studs away (TField.Strike).
+function Shared.Strike(wearer: Types.TWearer, center: Vector3, radius: number, seconds: number, shove: number)
 	local field = Shared.Field
 	if not field then return end
-	local damage = field.ShotDamage(wearer.Player) * share
+	local damage = field.GunDamage(wearer.Player) * seconds
 	field.Strike(wearer, center, radius + TricksCore.GRACE, damage, shove)
 end
 

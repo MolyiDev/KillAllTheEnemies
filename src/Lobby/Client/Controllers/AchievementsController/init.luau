@@ -247,17 +247,18 @@ local CUES: { [Play.TCue]: (index: number, step: number) -> () } = {
 	Leave = function()
 		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
 	end,
-	Charge = function(_, step: number)
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 0.85 + Tune.TICK_STEP * step)
+	Charge = function(index: number, step: number)
+		-- A hardest one's many ticks climb half as fast, to the same height.
+		local climbed = if LIST[index].IsHardest then step // 2 else step
+		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 0.85 + Tune.TICK_STEP * climbed)
 	end,
-	-- The weekly stamp's blow until the moment has a sound of its own (Assets/sounds/Review/Achievements), under the
-	-- reveal its rarity has on an upgrade card.
-	Strike = function(index: number)
-		SoundsCore.PlayUINamed("UI.Quest", "StampWeekly")
-		local rarity = LIST[index].Rarity
-		if AchievementsCore.RARITY_ORDER[rarity] >= AchievementsCore.RARITY_ORDER.Epic then
-			SoundsCore.PlayUINamed("UI.UpgradePick", `Reveal{rarity}`)
-		end
+	Strike = function()
+		SoundsCore.PlayUINamed("UI.Achievements", "Strike")
+	end,
+	-- The name struck into the title: a lighter blow, and what its title's toast plays.
+	Forge = function(index: number)
+		SoundsCore.PlayUINamed("UI.Quest", "StampDaily")
+		SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[LIST[index].Rarity].Pick)
 	end,
 	Land = function(index: number)
 		SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[LIST[index].Rarity].Pick)

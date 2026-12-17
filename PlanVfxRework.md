@@ -9,6 +9,9 @@ Read before starting: this file; `Assets/ui/rendered/abilities/README.md` (the s
 `Assets/effects/shaped/README.md` (the film already made); VFX.md 5 (budget), 30 (the house recipe), 68 and 69 (the last
 sweep: what failed, what the user took back), 76 (what a glow write costs); then the section of the kit in hand.
 
+**2026-12-17: the Minotaur and the voxels of every kit are in the game (VFX.md 105). Pieces 1 and 5 for the other classes are not
+asked for yet.**
+
 **Where it stands (2026-12-16): the pilot, the Minotaur, is liked after four rounds of films, with studded voxels for
 its loose squares. Nothing is in the game or uploaded: "I just want to keep studying before uploading".** Start at
 `Assets/effects/shaped/minotaur/README.md`: the look as decided, what is next (Studio, the other kits, the phone), how to

@@ -53,11 +53,14 @@ type TWave = {
 	Color: Color3,
 	Thick: number,
 	Squares: { Part },
+	IsSteady: boolean,
 }
 
 type TSoul = {
 	Ball: Part,
 	Trail: Trail,
+	Top: Attachment,
+	Bottom: Attachment,
 	From: Vector3,
 	Lift: Vector3,
 	Target: () -> Vector3,
@@ -137,8 +140,16 @@ end
 
 -- ============================== Shockwaves
 
--- A shockwave out from `center` (on the floor) to `radius` over `seconds`, its squares `thick` across, in `color`.
-function siegeFx.Wave(center: Vector3, radius: number, seconds: number, color: Color3, thick: number)
+-- A shockwave out from `center` (on the floor) to `radius` over `seconds`, its squares `thick` across, in `color`. It
+-- slows as it goes; `isSteady`, it runs at one speed, for a burst that takes each body as it reaches it.
+function siegeFx.Wave(
+	center: Vector3,
+	radius: number,
+	seconds: number,
+	color: Color3,
+	thick: number,
+	isSteady: boolean?
+)
 	local squares = table.create(Tune.WAVE_SQUARES)
 	for index = 1, Tune.WAVE_SQUARES do
 		squares[index] = takeSquare(color)
@@ -151,6 +162,7 @@ function siegeFx.Wave(center: Vector3, radius: number, seconds: number, color: C
 		Color = color,
 		Thick = thick,
 		Squares = squares,
+		IsSteady = isSteady == true,
 	})
 end
 
@@ -163,7 +175,7 @@ local function stepWave(wave: TWave, dt: number): boolean
 		end
 		return false
 	end
-	local radius = math.max(wave.To * easeOut(t), 0.5)
+	local radius = math.max(wave.To * (if wave.IsSteady then t else easeOut(t)), 0.5)
 	local count = #wave.Squares
 	local length = 2 * math.pi * radius / count * Tune.SQUARE_SHARE
 	local fade = math.clamp((t - (1 - Tune.FADE)) / Tune.FADE, 0, 1)
@@ -205,6 +217,8 @@ local function newSoul(): TSoul
 	return {
 		Ball = ball,
 		Trail = trail,
+		Top = top,
+		Bottom = bottom,
 		From = Vector3.zero,
 		Lift = Vector3.zero,
 		Target = function()
@@ -217,8 +231,16 @@ local function newSoul(): TSoul
 end
 
 -- A soul out of a body at `from` flying into whatever `target` says (the crystal's heart as it moves), `isOwn` (this
--- player's kill) bigger and paler; `onArrive` as it goes in. Past SOUL_LIMIT in the air it goes in at once.
-function siegeFx.Soul(from: Vector3, target: () -> Vector3, color: Color3, isOwn: boolean, onArrive: () -> ())
+-- player's kill) bigger and paler, `scale` times a soul's size (1 with none); `onArrive` as it goes in. Past SOUL_LIMIT
+-- in the air it goes in at once.
+function siegeFx.Soul(
+	from: Vector3,
+	target: () -> Vector3,
+	color: Color3,
+	isOwn: boolean,
+	onArrive: () -> (),
+	scale: number?
+)
 	if #souls >= Tune.SOUL_LIMIT then
 		onArrive()
 		return
@@ -232,12 +254,17 @@ function siegeFx.Soul(from: Vector3, target: () -> Vector3, color: Color3, isOwn
 	soul.Seconds = math.min(Tune.SOUL_SECONDS + distance * Tune.SOUL_PER_STUD, Tune.SOUL_MOST)
 	soul.Age = 0
 	soul.OnArrive = onArrive
-	local size = if isOwn then Tune.SOUL_SIZE * 1.4 else Tune.SOUL_SIZE
+	local size = (if isOwn then Tune.SOUL_SIZE * 1.4 else Tune.SOUL_SIZE) * (scale or 1)
+	-- Its trail as wide as it is, for a bigger one.
+	local half = if scale then size / 2 else 0.3
+	soul.Top.Position = UP * half
+	soul.Bottom.Position = -UP * half
 	soul.Ball.Size = Vector3.one * size
 	soul.Ball.Color = if isOwn then color:Lerp(Color3.new(1, 1, 1), 0.45) else color
 	soul.Ball.Transparency = 0
 	soul.Ball.CFrame = CFrame.new(from)
-	soul.Trail.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	-- A bigger one's trail wide enough to show its colour: white, it would be a white streak.
+	soul.Trail.Color = ColorSequence.new(if scale then color else Color3.new(1, 1, 1), color)
 	soul.Trail:Clear()
 	soul.Trail.Enabled = true
 	table.insert(souls, soul)

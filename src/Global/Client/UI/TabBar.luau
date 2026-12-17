@@ -139,6 +139,9 @@ export type TSpec = {
 	IsLive: (() -> boolean)?,
 	-- Optional: the UI clock stamp something last flew into tab `index` (the lab's potions and souls): its glyph punches.
 	LandedAt: ((index: number) -> number)?,
+	-- Optional: where a pad's keys that turn these tabs stand, off the first tab and the last (Components.PadSlot,
+	-- named PadSlot{PadKeys}Prev / Next): a bar whose turn is not LB / RB (GamepadController.Screen's Tabs).
+	PadKeys: string?,
 }
 
 local function label(props: { [any]: any }): TextLabel
@@ -548,6 +551,38 @@ function TabBar.Build(spec: TSpec): { Instance }
 					local origin = spec.Origin()
 					return UDim2.fromOffset(origin.X + Layout.RULE_X, origin.Y + Layout.RULE_Y)
 				end,
+			})
+		)
+	end
+
+	local padKeys = spec.PadKeys
+	if padKeys then
+		local left = tabLeft(spec, metrics, 1)
+		local half = (metrics.Step * (#spec.Tabs - 1) + metrics.Size.X) / 2
+		local function slot(side: number): Frame
+			return Components.PadSlot({
+				Name = padKeys .. (if side < 0 then "Prev" else "Next"),
+				Middle = left + half,
+				Half = half,
+				Y = Layout.TAB_Y + metrics.Size.Y / 2,
+				Side = side,
+				Squeeze = function(): number
+					return 0
+				end,
+			})
+		end
+		table.insert(
+			pieces,
+			create("Frame")({
+				Name = "PadKeys",
+				BackgroundTransparency = 1,
+				Size = UDim2.new(),
+				Position = function()
+					local origin = spec.Origin()
+					return UDim2.fromOffset(origin.X + shift(), origin.Y)
+				end,
+				slot(-1),
+				slot(1),
 			})
 		)
 	end

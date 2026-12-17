@@ -106,7 +106,7 @@ function Trophies.Guard(wearer: Types.TWearer, amount: number, from: Vector3?, _
 	state.Skulls -= 1
 	local chest = wearer.Root.Position + Vector3.yAxis * Tune.CHEST
 	local feet = wearer.Root.Position - Vector3.yAxis * Tune.ROOT_HEIGHT
-	Shared.Strike(wearer, feet, TROPHIES.RADIUS, TROPHIES.SHARE, TROPHIES.SHOVE)
+	Shared.Strike(wearer, feet, TROPHIES.RADIUS, TROPHIES.GUN_SECONDS, TROPHIES.SHOVE)
 	-- Where the blow came from, so the skull breaks on that side.
 	Shared.Fire(wearer, TricksCore.FIRED.TrophyBroke, if from then Vector3.new(from.X, chest.Y, from.Z) else chest)
 	tell(wearer, state)

@@ -10,12 +10,16 @@ local data: TData.TRelic = {
 	Enabled = true,
 	Rarity = ERarities.Rare,
 	Icon = EIcons.RelicThornCollar,
-	Description = "When you're hurt, monsters around you take %dx the blow",
-	PercentScale = 1,
+	Description = "When you're hurt, monsters around you lose %d%% of their health",
+	PercentScale = 100,
 	Kind = "Thorns",
 	Numbers = {
-		Value = 3,
-		PerCopy = 2,
+		Value = 0.15,
+		PerCopy = 0.1,
+		Most = 0.6,
+		BossShare = 0.005,
+		-- The players' hurt window (CharacterService): one answer a blow taken.
+		Cooldown = 0.35,
 		Radius = 10,
 	},
 }

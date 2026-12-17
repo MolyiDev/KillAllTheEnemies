@@ -294,6 +294,16 @@ local function buildRects(kind: number, center: Vector3, yaw: number, size: numb
 	local nz = gridLines(reusableZs, z0, z1, step, phaseZ) - 1
 	local reach = step * 0.7072
 	local c, s = math.cos(yaw), math.sin(yaw)
+	-- Read once here, not once a cell: a boss's warning is thousands of cells, and a call into another module or a
+	-- field of the grid a cell was most of the loop.
+	local distance = TelegraphCore.Distance
+	local centerX, centerY, centerZ = center.X, center.Y, center.Z
+	local originX, originZ, cellSize, gridWidth, gridDepth = 0, 0, 1, 0, 0
+	local firstNodes: buffer?, layerCounts: buffer?, nodeHeights: buffer? = nil, nil, nil
+	if nav then
+		originX, originZ, cellSize, gridWidth, gridDepth = nav.OriginX, nav.OriginZ, nav.CellSize, nav.Width, nav.Depth
+		firstNodes, layerCounts, nodeHeights = nav.CellFirstNode, nav.CellLayerCount, nav.NodeHeight
+	end
 
 	table.clear(reusableCounts)
 	table.clear(reusableHeights)
@@ -306,26 +316,27 @@ local function buildRects(kind: number, center: Vector3, yaw: number, size: numb
 			local base = (cell - 1) * maxLayers
 			local x = (reusableXs[i] + reusableXs[i + 1]) / 2
 			reusableCounts[cell] = 0
-			reusableOutside[cell] = TelegraphCore.Distance(kind, size, width, x, z) > reach
-			if reusableOutside[cell] then continue end
-			if not nav or not floorY then
+			local isOutside = distance(kind, size, width, x, z) > reach
+			reusableOutside[cell] = isOutside
+			if isOutside then continue end
+			if not firstNodes or not layerCounts or not nodeHeights or not floorY then
 				reusableCounts[cell] = 1
-				reusableHeights[base + 1] = center.Y
+				reusableHeights[base + 1] = centerY
 				continue
 			end
 
 			-- The frame's local (x, z) in the world, then the nav cell under it.
-			local wx, wz = center.X + x * c + z * s, center.Z - x * s + z * c
-			local cx = math.floor((wx - nav.OriginX) / nav.CellSize + 0.5)
-			local cz = math.floor((wz - nav.OriginZ) / nav.CellSize + 0.5)
-			if cx < 0 or cx >= nav.Width or cz < 0 or cz >= nav.Depth then continue end
-			local navCell = cz * nav.Width + cx
-			local first = buffer.readu32(nav.CellFirstNode, navCell * 4)
+			local wx, wz = centerX + x * c + z * s, centerZ - x * s + z * c
+			local cx = math.floor((wx - originX) / cellSize + 0.5)
+			local cz = math.floor((wz - originZ) / cellSize + 0.5)
+			if cx < 0 or cx >= gridWidth or cz < 0 or cz >= gridDepth then continue end
+			local navCell = cz * gridWidth + cx
+			local first = buffer.readu32(firstNodes, navCell * 4)
 			local count = 0
-			for node = first, first + buffer.readu8(nav.CellLayerCount, navCell) - 1 do
+			for node = first, first + buffer.readu8(layerCounts, navCell) - 1 do
 				if not reusableFootprint[node] then continue end
 				count += 1
-				reusableHeights[base + count] = skin[node] or ArenaCore.NodeHeight(nav, node)
+				reusableHeights[base + count] = skin[node] or buffer.readf32(nodeHeights, node * 4)
 			end
 
 			reusableCounts[cell] = count

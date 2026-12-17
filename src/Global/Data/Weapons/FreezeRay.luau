@@ -16,11 +16,10 @@ local data: TData.TGun = {
 	Price = 10000,
 	IsBlackMarket = true,
 	Kinds = { "Ice" },
-	-- Balance.md section 3 (2026-12-07): 4.62 between the Grenade Launcher's 4.52 and the Lightning Staff's 4.65, in the
-	-- Poison Flask's band (4.60), 253 a second into a boss. A charged ray a second: its worth is the crowd on its line,
-	-- the chill a little more (4.45 with no mark). A ray every 0.25 s through one body scored the same (4.62) and read
-	-- as a stream of bolts, not a ray (the user, 2026-12-07).
-	Damage = 230,
+	-- Placed by Balance.md section 3. A charged ray a second: its worth is the crowd on its line, the chill a little
+	-- more. A ray every 0.25 s through one body scored the same and read as a stream of bolts, not a ray (the user,
+	-- 2026-12-07).
+	Damage = 300,
 	FireInterval = 1,
 	-- Each shot charges this long before it fires (WeaponController, freezeFx): held, a ray a second.
 	Charge = 0.7,
@@ -28,7 +27,7 @@ local data: TData.TGun = {
 	SpreadDeg = 0.3,
 	Range = 200,
 	-- A thick ray: everything on its line, as far as eight bodies deep, chilled.
-	Pierce = 8,
+	Pierce = 7,
 	HitRadius = 2,
 	-- Each ray chills the bodies it goes through half the way (DebuffsCore: slower the more); the second freezes them
 	-- through, brittle for a moment, and one killed then shatters into the bodies round it.

@@ -9,7 +9,10 @@ local data: TData.TUpgrade = {
 	Name = "Lifesteal",
 	Enabled = true,
 	Icon = EIcons.UpgradeLifesteal,
-	Value = 2,
+	-- A Common card heals 1 a kill: at 5 (Value 2) one card kept a player who never moves from going down at all over 45
+	-- waves (Balance.md section 9). The potions were measured at 2 (section 19).
+	Value = 0.4,
+	PotionValue = 2,
 	MaxLevel = 2,
 	Description = "Every kill heals %d health",
 	PercentScale = 1,

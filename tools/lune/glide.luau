@@ -68,7 +68,7 @@ local function beat(label: string, seconds: number, drive: (t: number) -> ())
 		root.CFrame = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
 		root.AssemblyLinearVelocity = velocity
 		clock += DT
-		local cue, strength = Glide.Step(glide, root :: any, 1, DT, clock)
+		local cue, strength = Glide.Step(glide, root :: any, position.Y - ROOT_HEIGHT > floor + 1e-3, 1, DT, clock)
 		if TRACE == label and math.floor(t / 0.05 + 0.5) ~= math.floor((t - DT) / 0.05 + 0.5) then
 			print(
 				string.format(
@@ -171,6 +171,14 @@ end)
 beat("stop on top", 2, function()
 	walkTo(Vector3.zero)()
 	velocity = Vector3.new(velocity.X, 0, velocity.Z)
+end)
+-- Down a long flight and out onto the level at the lobby's speed: on the floor all the way down, its root falling
+-- 22 studs a second, faster than a landing's (no Land, no hop).
+beat("down a flight", 1.5, function(t)
+	walkTo(Vector3.new(0, 0, -33))()
+	local drop = if t < 1 then 22 else 0
+	floor -= drop * DT
+	velocity = Vector3.new(velocity.X, -drop, velocity.Z)
 end)
 beat("turn on the spot", 1.5, function(t)
 	yaw += (if t < 0.5 then 6 else 0) * DT

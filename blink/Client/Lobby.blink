@@ -22,13 +22,30 @@ event Play {
 	data: ()
 }
 
--- The host's party, once picked. Only the host of a pad still being chosen is heard.
--- (maxPlayers, map (MapsCore.LIST), difficulty (MapsCore.DIFFICULTIES), isFriendsOnly)
-event StartParty {
+-- What the host has picked so far, shown to whoever they invited, and the party made of it (isMade: CREATE). Only the
+-- host of a pad still being chosen is heard.
+-- (maxPlayers, mission (TMission.Id), difficulty (MapsCore.DIFFICULTIES), isFriendsOnly, isMade)
+event PickParty {
 	from: Client,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8, u8, u8, boolean)
+	data: (u8, u8, u8, boolean, boolean)
+}
+
+-- The mission I vote for, as a member the host invited while they choose. (TMission.Id)
+event VoteMission {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- The host's two buttons by the countdown: +15s, once a party (true), or START NOW (false).
+event ChangeCountdown {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
 }
 
 -- Invite a player in this server to the party on my pad. (userId)
@@ -45,12 +62,4 @@ event AnswerInvite {
 	type: Reliable,
 	call: SingleAsync,
 	data: (u8, boolean)
-}
-
--- The party screen has played this map's unlock, so it is never played again. (map (MapsCore.LIST))
-event MapShown {
-	from: Client,
-	type: Reliable,
-	call: SingleAsync,
-	data: u8
 }

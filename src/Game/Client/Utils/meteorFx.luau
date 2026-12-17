@@ -20,6 +20,7 @@ local gargoyleFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.gargoy
 local reachFx = require(script.Parent.reachFx)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 
 local meteorFx = {}
@@ -276,6 +277,7 @@ local function newEmitter(name: string, texture: string, parent: Instance): Part
 	local emitter = Instance.new("ParticleEmitter")
 	emitter.Name = name
 	emitter.Texture = texture
+	if texture == Sprites.BLOCK then voxels.Dress(emitter) end
 	emitter.LightInfluence = 0
 	emitter.Rate = 0
 	emitter.Enabled = false
@@ -499,6 +501,7 @@ local function buildCrystal(anchor: Attachment, bursts: { [string]: ParticleEmit
 	shade.Name = "CrystalShade"
 	shade.SpreadAngle = Vector2.new(180, 180)
 	shade.Color = colors(Crystal.Deep, Crystal.Cool)
+	voxels.Dress(shade)
 	shade.Parent = anchor
 	scaledEmitters.Add(particles, shade)
 	bursts.CrystalShade = shade
@@ -913,8 +916,9 @@ end
 -- Down at `feet`, its warning `radius` out: the statue's slam painted in fire, the white-hot heart, first-frame bars,
 -- the fireball, rays and dark pixels, a ring of dust out along the floor and puffs of it rolling out, the smoke column,
 -- embers, its rock flung out in chunks (a few still hot), the crater of its own dark rock standing `hold` seconds on a
--- scorched floor; with `hasCrystal` its crystal's sparkle.
-function meteorFx.Land(feet: Vector3, radius: number, hasCrystal: boolean, hold: number)
+-- scorched floor; with `hasCrystal` its crystal's sparkle; `isBare`, with no dust ring (a square frame: past 20 studs out it
+-- reads as a pane on the floor, and what lands that big throws waves of its own).
+function meteorFx.Land(feet: Vector3, radius: number, hasCrystal: boolean, hold: number, isBare: boolean?)
 	gargoyleFx.Painted(paint, function()
 		gargoyleFx.Blow(feet, radius, 0, Tune.LAND_BRICKS, Fire.Hue)
 	end)
@@ -922,7 +926,9 @@ function meteorFx.Land(feet: Vector3, radius: number, hasCrystal: boolean, hold:
 	local across = radius * 2
 	made.Bursts.DustRing.Size = numbers({ 0, across * 0.3, 0.25, across * 1.05, 1, across * 1.3 })
 	local heart = feet + UP * Tune.LAND_UP
-	emitAll(Tune.LAND, heart)
+	for name, count in Tune.LAND do
+		if not (isBare and name == "DustRing") then emit(name, count, heart) end
+	end
 	if hasCrystal then emitAll(Tune.LAND_CRYSTAL, heart) end
 
 	throwPieces(rocks(), meteorFx.ROCK, heart, feet.Y, Tune.ROCK_CHUNKS, Tune.CHUNK_OUT, Tune.CHUNK_LIFT, 1)
@@ -1015,6 +1021,8 @@ local function tintedEmitter(name: string, tint: Color3, build: (Color3) -> Colo
 	local copy = made.Bursts[name]:Clone()
 	copy.Name = key
 	copy.Color = build(tint)
+	-- Copied in the frame the kit was built, it is still the flat square.
+	voxels.Dress(copy)
 	scaledEmitters.Add(particles, copy)
 	copy.Parent = made.Anchor
 	made.Bursts[key] = copy

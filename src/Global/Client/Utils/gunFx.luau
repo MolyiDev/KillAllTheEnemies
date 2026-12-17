@@ -253,7 +253,7 @@ local LOOKS: { [string]: TLook } = {
 	},
 	-- A stream, red: three rings in a row down the shot, a tight spray, a ring and its echo on the wall.
 	RifleFx = {
-		Damage = 24,
+		Damage = 43,
 		Light = Color3.fromRGB(255, 62, 30),
 		Speed = 420,
 		TrailEvery = 2,
@@ -321,7 +321,7 @@ local LOOKS: { [string]: TLook } = {
 	},
 	-- A spread, pink: everything at the muzzle; a pellet's landing is a small pop, because eight land together.
 	ShotgunFx = {
-		Damage = 11,
+		Damage = 13,
 		Light = Color3.fromRGB(255, 70, 150),
 		Speed = 250,
 		TrailEvery = 3,
@@ -352,7 +352,7 @@ local LOOKS: { [string]: TLook } = {
 	-- The Multi Pistol's, black powder: its lock's priming flashes and spits sparks, then three barrels go off in a
 	-- flat fan of embers and a white cloud that hangs over the gun; each lead ball's embers cool to ash.
 	MultiPistolFx = {
-		Damage = 12,
+		Damage = 10,
 		Light = Color3.fromRGB(255, 118, 36),
 		Speed = 230,
 		SpeedJitter = 0.06,
@@ -387,7 +387,7 @@ local LOOKS: { [string]: TLook } = {
 	-- The Rocket Launcher's: a back blast out of the exhaust, the gun's own rocket flying on a flame with fire and smoke
 	-- behind it, spinning as a real one does, and a blast where it ends with a ring on the floor out to its reach.
 	RocketLauncherFx = {
-		Damage = 300,
+		Damage = 490,
 		Radius = 17.5,
 		Light = Color3.fromRGB(255, 130, 30),
 		-- The gun's own (TGun.ProjectileSpeed) is what it flies at.
@@ -446,7 +446,7 @@ local LOOKS: { [string]: TLook } = {
 	-- and a blast quicker and flatter than the rocket's: a white-hot pop, a dome of fire pixels, shrapnel flung flat
 	-- and far, a ring of dust rolling out along the floor to the blast's reach.
 	GrenadeLauncherFx = {
-		Damage = 150,
+		Damage = 205,
 		Radius = 12,
 		Light = Color3.fromRGB(255, 190, 60),
 		Speed = 100,
@@ -745,18 +745,18 @@ local darkTints: { [number]: ColorSequence } = {}
 local burstsThisFrame = 0
 local warned: { [string]: boolean } = {}
 
--- The kit `gun` is drawn in, by how it fires: pellets are a spread (pink), a bullet through LINE_PIERCE bodies a line
--- (violet), a shot every STREAM_INTERVAL or faster a stream (red), the rest single shots (gold). A special weapon
--- draws its own once it has one: a gun raised past Uncommon before its kit is made keeps its way's, never the plain
--- tracers.
+-- The kit `gun` is drawn in, by how it fires: pellets are a spread (pink), a shot every STREAM_INTERVAL or faster a
+-- stream (red) whatever it goes through, a bullet through LINE_PIERCE bodies a line (violet), the rest single shots
+-- (gold). A special weapon draws its own once it has one: a gun raised past Uncommon before its kit is made keeps its
+-- way's, never the plain tracers.
 function gunFx.FamilyOf(gun: TData.TGun): string
 	if gun.Rarity ~= "Common" and gun.Rarity ~= "Uncommon" then
 		local own = `{gun.ModelName}Fx`
 		if LOOKS[own] then return own end
 	end
 	if gun.Pellets > 1 then return "ShotgunFx" end
+	if gun.FireInterval <= Tune.STREAM_INTERVAL and not gun.IsBeam then return "RifleFx" end
 	if (gun.Pierce or 0) >= Tune.LINE_PIERCE then return "SniperFx" end
-	if gun.FireInterval <= Tune.STREAM_INTERVAL then return "RifleFx" end
 	return "PistolFx"
 end
 

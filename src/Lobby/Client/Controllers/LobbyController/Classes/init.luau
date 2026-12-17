@@ -28,6 +28,7 @@ local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Le
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
+local ShardParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardParts)
 local StatParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.StatParts)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
@@ -35,6 +36,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local Flight = require(script.Flight)
@@ -181,6 +183,8 @@ local ACCENTS = table.freeze({
 })
 local MAX_LEVEL = AbilitiesCore.MAX_LEVEL
 local STARS = LevelStars.Count(MAX_LEVEL)
+-- How many types of shards an ability's last levels ask for (ShardsCore.CLASS_KINDS).
+local SHARD_TYPES = 1
 
 -- Seconds after the screen opens (or an ability is picked): when each piece starts in, how long it takes, how far it
 -- comes from. The open and shut are every screen's (ScreenMotion): the panels drop in the order the screen is read,
@@ -298,6 +302,17 @@ end
 -- The key of an ability's level in state.UpgradeFlights and state.UpgradeAsks.
 function Classes.UpgradeKey(classId: number, slot: number): string
 	return `{classId}.{slot}`
+end
+
+-- Whether the shards held cover the next of `class`'s ability levels after `level`, past those `asks` still owe. Reads
+-- vide sources.
+function Classes.HasShards(
+	state: Types.TLobbyState,
+	class: TData.TClass,
+	level: number,
+	asks: { Types.TUpgradeAsk }?
+): boolean
+	return ShardsCore.Covers(state.Energy(), AbilitiesCore.UpgradeShards(class, level), asks)
 end
 
 -- ============================== Pieces ==============================
@@ -1053,6 +1068,8 @@ type TLevels = {
 	PaidAt: () -> { [number]: number }?,
 	-- Each star's moment, for the star and its flight (LevelStars.PaidAt).
 	StarPaidAt: { () -> number },
+	-- What each star's level asks for in shards, none for one Gems alone buy.
+	Shards: { [number]: { ShardsCore.TCost } },
 }
 
 -- Each ability stat's picture.
@@ -1244,6 +1261,9 @@ local function details(
 				return LevelStars.IsOutlined(index, levels.Landed(), MAX_LEVEL)
 			end,
 			PaidAt = levels.StarPaidAt[index],
+			IsGrand = function(): boolean
+				return levels.Shards[index] ~= nil
+			end,
 		}, {
 			Name = `Star{index}`,
 			Position = UDim2.fromOffset(Layout.STARS.X + Layout.STAR_STEP * (index - 1), Layout.STARS.Y),
@@ -1382,7 +1402,13 @@ end
 
 -- The next level's price over UPGRADE, every details panel's cost block: it flashes pink and shakes its head when a
 -- press is refused, and reads the top level once there is nothing left to buy.
-local function costLine(state: Types.TLobbyState, cost: () -> number?): { Instance }
+-- `shards` is what the same level asks for besides, nil for none.
+local function costLine(
+	state: Types.TLobbyState,
+	cost: () -> number?,
+	shards: () -> { ShardsCore.TCost }?,
+	lastPaidAt: () -> number
+): { Instance }
 	local shown = dealt(state, Timing.ROW_COST, Timing.DEAL)
 	local refused = derive(function(): number
 		return Motion.Fade(state.Now(), state.UpgradeRefusedAt(), Timing.REFUSED)
@@ -1414,6 +1440,17 @@ local function costLine(state: Types.TLobbyState, cost: () -> number?): { Instan
 				return `LEVEL {MAX_LEVEL} OF {MAX_LEVEL}`
 			end,
 			Refused = refused,
+			Shards = {
+				Types = SHARD_TYPES,
+				Costs = shards,
+				Held = function(shardId: number): number
+					return ShardsCore.Left(state.Energy(), shardId, state.UpgradeAsks())
+				end,
+			},
+			Now = state.Now,
+			CrownedAt = function(): number
+				return lastPaidAt() + Flight.SECONDS
+			end,
 		}, {}),
 	})
 end
@@ -1494,9 +1531,16 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		end),
 		PaidAt = paidAt,
 		StarPaidAt = table.create(STARS),
+		Shards = {},
 	}
+	for star = 1, STARS do
+		levels.Shards[star] = AbilitiesCore.UpgradeShards(class, star)
+	end
 	local cost = derive(function(): number?
-		return AbilitiesCore.UpgradeCost(levels.Asked())
+		return AbilitiesCore.UpgradeCost(class, levels.Asked())
+	end)
+	local shards = derive(function(): { ShardsCore.TCost }?
+		return AbilitiesCore.UpgradeShards(class, levels.Asked())
 	end)
 	-- The Gems still owed for the presses waiting on the server, which the profile has not taken yet.
 	local canPay = derive(function(): boolean
@@ -1506,7 +1550,8 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 		for _, ask in state.UpgradeAsks() do
 			owed += ask.Cost
 		end
-		return state.Gems() - owed >= price
+		if state.Gems() - owed < price then return false end
+		return Classes.HasShards(state, class, levels.Asked(), state.UpgradeAsks())
 	end)
 	-- His gold while it can be bought; past what the Gems reach, or at the top, the slab no press can use.
 	local upgradeKind = derive(function(): string
@@ -1565,6 +1610,12 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				return centreOf(marks[index])
 			end,
 			PaidAt = levels.StarPaidAt[index],
+			Shards = levels.Shards[index],
+			-- The cost block rides the panel's foot (Bottom), which keeps its place as the panel grows over it.
+			ShardFrom = function(type: number): Vector2
+				return Layout.COST + Vector2.new(0, lift()) + ShardParts.ShardAt(SHARD_TYPES, type)
+			end,
+			IsTop = index == STARS,
 		})
 	end
 
@@ -1593,7 +1644,7 @@ local function classInfo(state: Types.TLobbyState, actions: Types.TLobbyActions,
 				BackgroundTransparency = 1,
 				ZIndex = 4,
 				Visible = isOwned,
-				costLine(state, cost),
+				costLine(state, cost, shards, levels.StarPaidAt[STARS]),
 			}),
 			infoSlab(state, {
 				Index = 1,
@@ -1746,6 +1797,11 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 		if state.IsClassesOpen() then return 1 end
 		return ScreenMotion.Shown(false, elapsedOf(state))
 	end)
+	local function closeShownOn(isClasses: boolean): () -> number
+		return derive(function(): number
+			return if (state.ClassesPage() == "Classes") == isClasses then closeShown() else 1
+		end)
+	end
 	local closeDrop = derive(function(): number
 		if state.IsClassesOpen() then return 0 end
 		return ScreenMotion.Drop(false, elapsedOf(state))
@@ -1792,7 +1848,9 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				ZIndex = 2,
-				pageGroup("Screen", closeShown, {
+				-- A group a page, and only the one on show fades: a fade moves the whole group in the tree (FadeGroup), and the
+				-- equipment pages hold 16,000 objects (the locker's cards and rows) that would go with the classes' 1,300.
+				pageGroup("Classes", closeShownOn(true), {
 					create("Frame")({
 						Name = "ClassesPage",
 						Size = UDim2.fromScale(1, 1),
@@ -1800,20 +1858,20 @@ function Classes.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, e
 						Visible = function()
 							return isPageDrawn(state, coverSeconds)
 						end,
-						ZIndex = 2,
 						stageFrame,
 						classList(state, actions, celebrate),
 						infoPanel(state, actions),
 					}),
+				}),
+				pageGroup("Equipment", closeShownOn(false), {
 					create("Frame")({
 						Name = "EquipmentPage",
 						Size = UDim2.fromScale(1, 1),
 						BackgroundTransparency = 1,
-						ZIndex = 3,
 						if equipment then equipment.Pieces else nil,
 					}),
-					tabs(state, actions),
 				}),
+				pageGroup("Tabs", closeShown, { tabs(state, actions) }),
 			}),
 			exitButton(state, actions),
 		}),

@@ -163,11 +163,13 @@ end
 -- `gun` with its holder's passives (`sum`) and the marks of the pieces they wear (`marks`) laid on: its kind's damage,
 -- its area, pierce, pellets, shove, shot speed, durations, big moves and crits, and the debuffs its hits leave. The
 -- record itself when nothing changes it. A passive a weapon has nothing for does nothing (Pellets on a rifle). Both
--- sides shape with the same sum, so what is drawn is what is dealt.
-function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark }?): TGun
+-- sides shape with the same sum, so what is drawn is what is dealt. `levelScale`: what its loadout level makes of every
+-- blow (LoadoutCore.DamageScale), the server's alone, as nothing drawn reads the damage.
+function PassivesCore.Shape(gun: TGun, sum: TSum, marks: { TData.TEquipmentMark }?, levelScale: number?): TGun
 	local kinds = gun.Kinds
-	local main = 1 + sum(PassivesCore.KIND_DAMAGE[kinds[1]])
-	local second = if kinds[2] then 1 + sum(PassivesCore.KIND_DAMAGE[kinds[2]]) else main
+	local level = levelScale or 1
+	local main = (1 + sum(PassivesCore.KIND_DAMAGE[kinds[1]])) * level
+	local second = if kinds[2] then (1 + sum(PassivesCore.KIND_DAMAGE[kinds[2]])) * level else main
 	local area = 1 + sum("Area")
 	local pierce = math.floor(sum("Pierce") + 0.5)
 	local pellets = if gun.Pellets > 1 then math.floor(sum("Pellets") + 0.5) else 0

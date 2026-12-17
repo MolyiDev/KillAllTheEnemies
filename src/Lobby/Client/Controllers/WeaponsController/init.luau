@@ -22,12 +22,14 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local BlurController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BlurController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local MutationController = require(script.Parent.MutationController)
 local RangeController = require(script.Parent.RangeController)
 local ShopController = require(script.Parent.ShopController)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LevelStars)
@@ -111,6 +113,7 @@ local state: Types.TWeaponsState = {
 	ShownAt = source(-math.huge),
 	ShownFor = source(0),
 	Gems = source(0),
+	Energy = MutationController.Energy,
 	IsPlusMember = ShopController.IsPlusMember,
 	Pending = source(nil :: Types.TRequest?),
 	BoughtGun = source(0),
@@ -367,8 +370,9 @@ local actions: Types.TWeaponsActions = {
 			refuse(state.LockedAt)
 			return
 		end
+		local pressed = state.UpgradeAsks()
 		local owed = 0
-		for _, ask in state.UpgradeAsks() do
+		for _, ask in pressed do
 			owed += ask.Cost
 			if ask.Gun == gun.Id then
 				level += 1
@@ -376,13 +380,14 @@ local actions: Types.TWeaponsActions = {
 		end
 		local cost = LoadoutCore.UpgradeCost(gun, level)
 		if not cost then return end
-		if state.Gems() - owed < cost then
+		local shards = LoadoutCore.UpgradeShards(gun, level)
+		if state.Gems() - owed < cost or not ShardsCore.Covers(state.Energy(), shards, pressed) then
 			refuse()
 			cannotAfford("WeaponLevel", gun.Id)
 			return
 		end
-		local asks = table.clone(state.UpgradeAsks())
-		table.insert(asks, { Gun = gun.Id, Cost = cost })
+		local asks = table.clone(pressed)
+		table.insert(asks, { Gun = gun.Id, Cost = cost, Shards = shards })
 		state.UpgradeAsks(asks)
 		table.insert(asked, "Upgrade")
 		ClientNetworkLoadout.Upgrade.Fire(gun.Id)
@@ -564,6 +569,7 @@ WeaponsController.OnStart = function()
 	GamepadController.Screen({
 		IsOpen = WeaponsController.IsOpen,
 		Close = WeaponsController.Close,
+		Bench = { Open = WeaponsController.Open },
 		First = function(): GuiObject?
 			local gun = selectedGun()
 			return (if gun then GamepadController.FirstIn("Weapons", { gun.Name })() else nil) or firstCard()

@@ -28,7 +28,7 @@ local data: TData.TEnemy = {
 	CollisionSize = Vector3.new(9, 6.5, 9),
 	Mass = 1000,
 	-- About 2 s of the gun held at its wave with the average hand: a hunt of six to twenty is a short dig each.
-	BaseMaxHealth = 170,
+	BaseMaxHealth = 128,
 	BaseDamage = 0,
 	BaseMovementSpeed = 0,
 	Attacks = {},

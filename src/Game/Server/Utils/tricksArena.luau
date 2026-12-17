@@ -139,9 +139,9 @@ function tricksArena.Install()
 			local characterEntity = getCharacterEntityFromPlayer(player)
 			return characterEntity ~= nil
 		end,
-		ShotDamage = function(player: Player): number
+		GunDamage = function(player: Player): number
 			local gun = WeaponService.HeldGun(player)
-			return if gun then gun.Damage else 0
+			return if gun then gun.Damage / gun.FireInterval * (1 + passives.Get(player, "FireRate")) else 0
 		end,
 		Strike = strike,
 		Sight = function(origin: Vector3, direction: Vector3): RaycastResult?

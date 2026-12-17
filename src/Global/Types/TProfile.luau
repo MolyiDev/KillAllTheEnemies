@@ -172,6 +172,14 @@ export type TMutation = {
 	BrewsBought: number?,
 }
 
+-- The titles (TitlesCore), by Name: TProfile.Titles.
+export type TTitles = {
+	Worn: string?,
+	Seen: { [string]: boolean }?,
+	Toasted: { [string]: boolean }?,
+	Granted: { [string]: boolean }?,
+}
+
 export type TInviteGift = {
 	IsPaid: boolean,
 	Declines: number,
@@ -250,9 +258,10 @@ export type TProfile = {
 	InviteGift: TInviteGift?,
 	-- The titles (TitlesCore), by Name. Owned is worked out from the rest of the profile, never kept, except for one
 	-- given by hand (Granted: a console's, each true). Worn: the one over the name, nil for none. Seen: each owned one
-	-- the locker's TITLES has shown, true (an owned one not in it is NEW). Nil until the first wear or look, so adding
-	-- it needed no store wipe.
-	Titles: { Worn: string?, Seen: { [string]: boolean }?, Granted: { [string]: boolean }? }?,
+	-- the locker's TITLES has shown, true (an owned one not in it is NEW). Toasted: each owned one the lobby's toast
+	-- has told, true (it is told once). Those owned when the profile first loads with Toasted nil are Seen and Toasted
+	-- at once: a title is news only when won in play. Nil until then, so adding it needed no store wipe.
+	Titles: TTitles?,
 	-- The free rewards' steps claimed (FreeRewardsCore.STEPS' Keys, and Grand for the prize after them all), each true.
 	-- Nil until the first, so adding it needed no store wipe.
 	FreeRewards: { [string]: boolean }?,
@@ -275,11 +284,10 @@ export type TProfile = {
 	-- How many times this player was in the match as each boss fell, by the boss's data Name: its equipment's first
 	-- sure piece and the promise of its Mythics (EquipmentDropsService). Nil until the first, so no store wipe.
 	BossFights: { [string]: number }?,
-	-- The best wave cleared per map and difficulty ("Baseplate:Hard", MapsCore.DifficultyKey): what opens the next
-	-- difficulty on that map. Nil until the first, so adding it needed no store wipe.
+	-- The most bosses of one run killed, as MapsCore.BossBest's waves, per map and difficulty ("Baseplate:Hard",
+	-- MapsCore.DifficultyKey): what opens the next difficulty on that map. Saves from before the bosses came at any wave
+	-- hold the farthest wave cleared, which reads the same. Nil until the first, so adding it needed no store wipe.
 	DifficultyBest: { [string]: number }?,
-	-- The maps whose unlock the party screen has played, by Name, each true. Nil until the first.
-	MapsShown: { [string]: boolean }?,
 	-- Game passes and one-time products, by name ("DoubleGems", "Vip", "StarterPack").
 	Entitlements: { [string]: boolean },
 	-- A gift picked in the shop and not paid for yet (ShopService): the offer's Name and who gets it. Nil until the

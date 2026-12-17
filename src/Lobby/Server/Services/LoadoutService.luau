@@ -1,5 +1,6 @@
 -- The weapons screen's purchases (TProfile.Loadout, LoadoutCore): buying a gun with Gems, claiming one Roblox Plus
--- members get for free, putting an owned one in its tier in one of its owned looks, raising one a level, and wearing
+-- members get for free, putting an owned one in its tier in one of its owned looks, raising one a level (the last two
+-- for shards as well: MutationService sends what is left of them as the profile changes), and wearing
 -- one on the back (BackGunService tells everybody). Every request is answered with the player's whole loadout
 -- (Loadout.Sync), a refused one too, so the screen waiting on it always hears back.
 local Players = game:GetService("Players")
@@ -14,6 +15,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local ShopService = require(ServerScriptService.GlobalServer.Services.ShopService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -185,6 +187,9 @@ ClientNetworkLoadout.Upgrade.On(function(player: Player, gunId: number)
 			if not level then return false end
 			local cost = LoadoutCore.UpgradeCost(gun, level)
 			if not cost or profile.Gems < cost then return false end
+			-- Last of the checks: it takes them.
+			local shards = LoadoutCore.UpgradeShards(gun, level)
+			if shards and not ShardsCore.Take(profile, shards) then return false end
 			profile.Gems -= cost
 			AnalyticsEventsService.SetSource(profile, EEconomySources.WeaponLevel, gun.Name)
 			profile.Loadout.Owned[gun.Name] = level + 1

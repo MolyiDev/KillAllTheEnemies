@@ -73,8 +73,12 @@ local Tune = table.freeze({
 	CAMERA_STEP = 0.02,
 	-- What the landing kills is thrown out of a blast this far under it.
 	BLAST_UNDER = 2,
-	-- A growing body is scaled again once its size has moved this much (each time is every part of it written).
-	SIZE_STEP = 0.01,
+	-- A growing body is scaled again once its size has moved SIZE_STEP and SIZE_SECONDS have passed: each write is
+	-- every part of it, and its whole body drawn again (performance/17). The leap's fast middle moves 0.035 a frame at
+	-- 60 fps, so 60 fps still writes every frame there, and 144 or 240 Hz write 30 to 36 times a growth, not 69 to 78.
+	-- SIZE_SECONDS is a tenth under a 60 fps frame: at 1/60 exactly, every frame a hair short skipped its write.
+	SIZE_STEP = 0.02,
+	SIZE_SECONDS = 0.9 / 60,
 })
 
 local Frenzy = {}
@@ -106,6 +110,10 @@ type TGrowth = {
 	Seconds: number,
 	IsShrinking: boolean,
 	Tools: RBXScriptConnection,
+	-- When it was last drawn at a new size (GameClock), and whether its held tools are kept in for it
+	-- (bodyScale.Growing).
+	WrittenAt: number,
+	IsGrowing: boolean,
 }
 
 local growths: { [number]: TGrowth } = {}
@@ -131,6 +139,7 @@ local function resize(casterId: number, model: Model, to: number, seconds: numbe
 	local growth = growths[casterId]
 	if growth and growth.Model ~= model then
 		growth.Tools:Disconnect()
+		if growth.IsGrowing then bodyScale.Growing(growth.Model, false) end
 		growth = nil
 	end
 	if not growth then
@@ -144,6 +153,8 @@ local function resize(casterId: number, model: Model, to: number, seconds: numbe
 			StartAt = 0,
 			Seconds = 0,
 			IsShrinking = false,
+			WrittenAt = -math.huge,
+			IsGrowing = false,
 			Tools = model.ChildAdded:Connect(function(child: Instance)
 				if not child:IsA("Tool") then return end
 				-- Once its parts have come with it.
@@ -164,6 +175,9 @@ local function resize(casterId: number, model: Model, to: number, seconds: numbe
 	growth.StartAt = TimeCore.GameClock
 	growth.Seconds = seconds
 	growth.IsShrinking = isShrinking
+	if growth.IsGrowing then return end
+	growth.IsGrowing = true
+	bodyScale.Growing(model, true)
 end
 
 -- Every body this client is growing or shrinking, drawn at its size now; one back at its own size is let go.
@@ -172,6 +186,7 @@ local function stepGrowths(now: number)
 		local model = growth.Model
 		if not model.Parent then
 			growth.Tools:Disconnect()
+			if growth.IsGrowing then bodyScale.Growing(model, false) end
 			growths[casterId] = nil
 			continue
 		end
@@ -181,11 +196,18 @@ local function stepGrowths(now: number)
 		local size = growth.From + (growth.To - growth.From) * eased
 		local isDone = share >= 1
 		if isDone then size = growth.To end
-		if math.abs(size - growth.Size) >= Tune.SIZE_STEP or (isDone and size ~= growth.Size) then
+		local isDue = math.abs(size - growth.Size) >= Tune.SIZE_STEP and now - growth.WrittenAt >= Tune.SIZE_SECONDS
+		if isDue or (isDone and size ~= growth.Size) then
 			growth.Size = size
+			growth.WrittenAt = now
 			bodyScale.Set(model, growth.Base * size)
 		end
-		if not isDone or not growth.IsShrinking then continue end
+		if not isDone then continue end
+		if growth.IsGrowing then
+			growth.IsGrowing = false
+			bodyScale.Growing(model, false)
+		end
+		if not growth.IsShrinking then continue end
 		growth.Tools:Disconnect()
 		growths[casterId] = nil
 	end

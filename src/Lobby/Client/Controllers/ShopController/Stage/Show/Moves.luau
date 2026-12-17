@@ -612,7 +612,7 @@ function Moves.Combo(show, beat)
 						Color = show.FloorColor,
 						Params = show.FloorParams,
 						IsClose = false,
-						-- Never the player's own: theirs dims the whole view, and the theatre's plays out in the lobby.
+						-- The player's own dims the whole view: the lobby's, round the theatre's case.
 						IsOwn = false,
 					})
 					show.Blasts.Add(points[1], radius)

@@ -37,8 +37,8 @@ local VIEWS = table.freeze({
 	Awakening = { Yaw = 34, Pitch = -6, Lean = 0, Zoom = 0.89 },
 	-- The Mandrake's (the user's, 2026-12-08): the seed, point down; the Giant Pod's head alone filling the card,
 	-- looking out of it with its jaws thrown open (BogCore.CARDS); the Giant Pod roaring.
-	SpitterPod = { Yaw = 24, Pitch = 10, Lean = -30, Zoom = 1.11 },
-	BigBite = { Yaw = 16, Pitch = 6, Lean = 0, Zoom = 0.9 },
+	SpitterPod = { Yaw = 24, Pitch = 10, Lean = -30, Zoom = 0.95 },
+	BigBite = { Yaw = 16, Pitch = 6, Lean = 0, Zoom = 0.89 },
 	Overgrowth = { Yaw = 30, Pitch = 6, Lean = 0, Zoom = 0.89 },
 })
 

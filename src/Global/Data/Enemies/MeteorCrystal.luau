@@ -30,7 +30,7 @@ local data: TData.TEnemy = {
 	Mass = 1000,
 	-- About 2.5 s of the gun held at its wave with the average hand: a shower's few crystals are each a short dig
 	-- against a fuse of about 13 s.
-	BaseMaxHealth = 210,
+	BaseMaxHealth = 158,
 	BaseDamage = 0,
 	BaseMovementSpeed = 0,
 	Attacks = {},

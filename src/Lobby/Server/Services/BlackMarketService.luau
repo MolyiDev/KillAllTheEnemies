@@ -23,6 +23,7 @@ local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketC
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -146,17 +147,10 @@ end
 -- Takes `gun`'s shards out of `profile` and puts the gun in its tier. False when it cannot be bought now.
 local function buy(profile: TProfile.TProfile, gun: TData.TGun): boolean
 	local costs = BlackMarketCore.PriceOf(gun)
-	local mutation = profile.Mutation
-	if not costs or not mutation then return false end
+	if not costs then return false end
 	if LoadoutCore.LevelOf(profile.Loadout.Owned, gun) then return false end
 	if not isInStock(profile, gun) then return false end
-	if not BlackMarketCore.CanPay(mutation.Energy, gun) then return false end
-
-	local held: { [string]: number? } = mutation.Energy
-	for _, cost in costs do
-		local left = mutation.Energy[cost.Shard.Name] - cost.Amount
-		held[cost.Shard.Name] = if left > 0 then left else nil
-	end
+	if not ShardsCore.Take(profile, costs) then return false end
 	own(profile, gun)
 	AnalyticsEventsService.SetSource(profile, EEconomySources.MarketWeapon, gun.Name)
 

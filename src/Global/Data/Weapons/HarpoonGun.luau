@@ -17,12 +17,11 @@ local data: TData.TGun = {
 	IsBlackMarket = true,
 	-- The harpoon is a bolt; its slam a blast.
 	Kinds = { "Bullet", "Blast" },
-	-- Balance.md section 3 (2026-12-06): 6.44 between the Rocket Launcher's 6.42 and the Laser Cannon's 6.48, 579 a
-	-- second into a boss. Every body on the line takes Damage as the harpoon reaches it; its worth is the slam's reach and
-	-- how soon the harpoon is home (one is out at a time: HarpoonCore.HomeAfter, about half a second at 25 studs), so the
-	-- slam is small on its own and grows with the pile (PerBody), which the tool's crowds rarely carry far but a tier 4
-	-- crowd does. FireInterval is only the least between two shots: the harpoon coming home is what holds the next.
-	Damage = 130,
+	-- Placed by Balance.md section 3. Every body on the line takes Damage as the harpoon reaches it; its worth is the
+	-- slam's reach and how soon the harpoon is home (one is out at a time: HarpoonCore.HomeAfter, about half a second at 25
+	-- studs), so the slam is small on its own and grows with the pile (PerBody). FireInterval is only the least between two
+	-- shots: the harpoon coming home is what holds the next.
+	Damage = 370,
 	FireInterval = 0.35,
 	Pellets = 1,
 	SpreadDeg = 0,

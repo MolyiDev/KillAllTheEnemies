@@ -4,9 +4,13 @@
 -- where, from points it picks on the warning's own floor, so nothing is drawn past what the hit covers. The look is on
 -- templates at ReplicatedStorage.Effects.TelegraphFx, a place instance, not Rojo, made by Assets/effects/telegraphs
 -- (its README.md). No --!native: this is engine calls end to end.
+-- An emitter moved and fired twice in one frame draws only one of the bursts (VFX.md 6), and ror and ree draw both:
+-- every pixel and burst here is a copy this frame has not fired yet. An explosion's heart goes through fxBudget as
+-- any burst does; the rest is the warning's own and stays out of it, as a warning is the hitbox.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local thrownPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.thrownPieces)
+local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 
 local Effects = ReplicatedStorage:WaitForChild("Effects")
@@ -37,7 +41,8 @@ local Tune = table.freeze({
 	-- Everything is drawn in full this near the camera, thinning to nothing at RANGE.
 	NEAR = 90,
 	RANGE = 220,
-	-- Pieces in the air at once over every warning. A landing throws fewer as this fills.
+	-- Pieces in the air at once over every warning, at a graphics scale of 1 (thrownPieces.Allowed scales it). A
+	-- landing throws fewer as this fills.
 	PIECE_PARTS = 72,
 	-- Pieces fly up at LIFT and out from where the blow came from at OUT, studs a second.
 	LIFT_MIN = 14,
@@ -54,8 +59,13 @@ local Tune = table.freeze({
 	LIGHT_LIFT = 2,
 	LIGHTS = 4,
 	-- Copies of each scaled or recoloured template, taken in turn: a copy's new size or colour is also what still
-	-- flies from its last throw.
-	SLOTS = 4,
+	-- flies from its last throw. No fewer than LANDS_PER_FRAME, or a frame's later landings lose their shock.
+	SLOTS = 6,
+	-- Copies of each pixel's template (motes, sprays, fizzles), each fired once a frame: a boss's rim at the end of
+	-- its wind-up asks about 9 a frame at 60 fps. A landing's spray (up to 45) past them waits for the next frames,
+	-- up to WAITING_MAX pixels; past that they are not drawn.
+	PIXEL_COPIES = 16,
+	WAITING_MAX = 64,
 	-- A scaled layer is sized for a radius rounded to this, so a crowd of one size never rebuilds a sequence.
 	RADIUS_STEP = 0.5,
 	-- An explosion's bloom and heart, and a warning's opening ring, stop growing past these radii: GPU fill is the
@@ -92,13 +102,15 @@ type TCopy = {
 	Dust: number,
 }
 
--- Copies of one template in one palette, taken in turn, made on first use. Sizes holds each layer's Size sequence
--- per radius (the template's are for radius 1).
+-- Copies of one template in one palette, taken in turn, made on first use, and how many the frame numbered
+-- FiredFrame has fired. Sizes holds each layer's Size sequence per radius (the template's are for radius 1).
 type TPool = {
 	Template: Attachment,
 	Color: ColorSequence,
 	Copies: { TCopy },
 	Next: number,
+	Fired: number,
+	FiredFrame: number,
 	Sizes: { [number]: { [string]: NumberSequence } },
 }
 
@@ -126,6 +138,16 @@ local lastFrameAt = -1
 local particles = scaledEmitters.New()
 local emitsLeft = 0
 local landsLeft = 0
+-- Counted up by BeginFrame: what a pool fired is counted for one frame.
+local frame = 0
+-- Pixels past their pool's copies this frame, in a ring drawn first the next frame (drainWaiting). A nil dust is a
+-- pixel with no puff.
+local waitingPools: { TPool } = table.create(Tune.WAITING_MAX)
+local waitingPoints: { Vector3 } = table.create(Tune.WAITING_MAX)
+local waitingDusts: { ColorSequence? } = table.create(Tune.WAITING_MAX)
+local waitingKeys: { number } = table.create(Tune.WAITING_MAX)
+local waitingHead = 1
+local waitingCount = 0
 
 -- The kit's templates; nil (said once) while they are not in the place, when the warnings are drawn without them. A
 -- miss is asked again, so templates that reach the client late are still found.
@@ -163,6 +185,8 @@ local function kitOf(): TKit?
 				}),
 				Copies = {},
 				Next = 1,
+				Fired = 0,
+				FiredFrame = 0,
 				Sizes = {},
 			}
 		end
@@ -195,8 +219,15 @@ local function newCopy(pool: TPool): TCopy
 	return { Attachment = attachment, Emitters = emitters, Radius = 1, Dust = -1 }
 end
 
--- The pool's next copy (one only, when nothing it draws is scaled or recoloured per throw).
-local function take(pool: TPool, slots: number): TCopy
+-- The pool's next copy of `slots` taken in turn, nil once this frame has fired all of them.
+local function take(pool: TPool, slots: number): TCopy?
+	if pool.FiredFrame ~= frame then
+		pool.FiredFrame = frame
+		pool.Fired = 0
+	end
+	if pool.Fired >= slots then return nil end
+	pool.Fired += 1
+
 	local slot = pool.Next
 	pool.Next = slot % slots + 1
 	local copy = pool.Copies[slot]
@@ -249,17 +280,63 @@ function telegraphFx.Share(position: Vector3): number
 	return math.max(1 - (distance - Tune.NEAR) / (Tune.RANGE - Tune.NEAR), 0)
 end
 
+-- One pixel of `pool` at `at`, and a puff of `dust` (its dustOf key `dustKey`) with it when given, from a copy
+-- this frame has not fired. False once every copy has.
+local function firePixel(pool: TPool, at: Vector3, dust: ColorSequence?, dustKey: number): boolean
+	local copy = take(pool, Tune.PIXEL_COPIES)
+	if not copy then return false end
+
+	copy.Attachment.Position = at
+	local emitters = copy.Emitters
+	emitters.Pixels:Emit(1)
+	if dust then
+		local puffs = emitters.Puffs
+		if copy.Dust ~= dustKey then
+			copy.Dust = dustKey
+			puffs.Color = dust
+		end
+		puffs:Emit(1)
+	end
+	return true
+end
+
+-- At the ring's tail, unless it is full.
+local function queuePixel(pool: TPool, at: Vector3, dust: ColorSequence?, dustKey: number)
+	if waitingCount >= Tune.WAITING_MAX then return end
+	local index = (waitingHead + waitingCount - 1) % Tune.WAITING_MAX + 1
+	waitingCount += 1
+	waitingPools[index] = pool
+	waitingPoints[index] = at
+	waitingDusts[index] = dust
+	waitingKeys[index] = dustKey
+end
+
+-- A pixel drawn now, or next frame when its pool's copies are spent.
+local function pixel(pool: TPool, at: Vector3, dust: ColorSequence?, dustKey: number)
+	if firePixel(pool, at, dust, dustKey) then return end
+	queuePixel(pool, at, dust, dustKey)
+end
+
+-- Last frame's leftover pixels, oldest first; what still finds no copy waits again.
+local function drainWaiting()
+	for _ = 1, waitingCount do
+		local index = waitingHead
+		waitingHead = index % Tune.WAITING_MAX + 1
+		waitingCount -= 1
+		local pool, at, dust, dustKey =
+			waitingPools[index], waitingPoints[index], waitingDusts[index], waitingKeys[index]
+		if not firePixel(pool, at, dust, dustKey) then queuePixel(pool, at, dust, dustKey) end
+	end
+end
+
 -- One rising pixel at each of the first `count` of `points`, while this frame's pixels last.
 function telegraphFx.Motes(palette: number, points: { Vector3 }, count: number)
 	local pool = poolOf("Mote", palette)
 	if not pool or count <= 0 or emitsLeft <= 0 then return end
 
-	local copy = take(pool, 1)
-	local attachment, emitter = copy.Attachment, copy.Emitters.Pixels
 	local drawn = math.min(count, emitsLeft)
 	for i = 1, drawn do
-		attachment.Position = points[i]
-		emitter:Emit(1)
+		pixel(pool, points[i], nil, 0)
 	end
 	emitsLeft -= drawn
 end
@@ -270,6 +347,7 @@ function telegraphFx.Ping(palette: number, center: Vector3, radius: number)
 	if not pool or telegraphFx.Share(center) <= 0 then return end
 
 	local copy = take(pool, Tune.SLOTS)
+	if not copy then return end
 	sizeFor(pool, copy, math.min(radius, Tune.PING_RADIUS_MAX))
 	copy.Attachment.Position = center
 	copy.Emitters.Frame:Emit(1)
@@ -310,27 +388,28 @@ function telegraphFx.Land(palette: number, center: Vector3, radius: number, hasS
 
 	flashLight(PALETTES[palette], center, radius)
 	local ground = if hasShock then poolOf("Ground", palette) else nil
-	if ground then
-		local copy = take(ground, Tune.SLOTS)
-		sizeFor(ground, copy, radius)
-		copy.Attachment.Position = center
-		copy.Emitters.Wash:Emit(1)
-		copy.Emitters.Shock:Emit(1)
+	local shock = if ground then take(ground, Tune.SLOTS) else nil
+	if ground and shock then
+		sizeFor(ground, shock, radius)
+		shock.Attachment.Position = center
+		shock.Emitters.Wash:Emit(1)
+		shock.Emitters.Shock:Emit(1)
 	end
 
 	local blast = if isExplosion then poolOf("Blast", palette) else nil
-	if blast then
-		local copy = take(blast, Tune.SLOTS)
-		sizeFor(blast, copy, math.min(radius, Tune.BLAST_RADIUS_MAX))
-		copy.Attachment.Position = center + Vector3.new(0, Tune.BLAST_LIFT, 0)
-		local emitters = copy.Emitters
-		emitters.Bloom:Emit(1)
-		emitters.Core:Emit(1)
-		emitters.Flecks:Emit(random:NextInteger(Tune.FLECKS_MIN, Tune.FLECKS_MAX))
+	local heart = if blast then take(blast, Tune.SLOTS) else nil
+	if blast and heart then
+		sizeFor(blast, heart, math.min(radius, Tune.BLAST_RADIUS_MAX))
+		local at = center + Vector3.new(0, Tune.BLAST_LIFT, 0)
+		heart.Attachment.Position = at
+		local emitters = heart.Emitters
+		fxBudget.Emit(emitters.Bloom, 1, at)
+		fxBudget.Emit(emitters.Core, 1, at)
+		fxBudget.Emit(emitters.Flecks, random:NextInteger(Tune.FLECKS_MIN, Tune.FLECKS_MAX), at)
 		-- A template pasted before the glow was added has none of it.
-		for name, count in Tune.BLAST_GLOW do
+		for name, count in Tune.BLAST_GLOW :: { [string]: NumberRange } do
 			local emitter = emitters[name]
-			if emitter then emitter:Emit(random:NextInteger(count.Min, count.Max)) end
+			if emitter then fxBudget.Emit(emitter, random:NextInteger(count.Min, count.Max), at) end
 		end
 	end
 	return true
@@ -354,20 +433,10 @@ function telegraphFx.Spray(palette: number, points: { Vector3 }, count: number, 
 	local pool = poolOf("Spray", palette)
 	if not pool or count <= 0 or emitsLeft <= 0 then return end
 
-	local copy = take(pool, Tune.SLOTS)
 	local sequence, key = dustOf(dust)
-	local pixels, puffs = copy.Emitters.Pixels, copy.Emitters.Puffs
-	if copy.Dust ~= key then
-		copy.Dust = key
-		puffs.Color = sequence
-	end
-
-	local attachment = copy.Attachment
 	local drawn = math.min(count, emitsLeft)
 	for i = 1, drawn do
-		attachment.Position = points[i]
-		pixels:Emit(1)
-		if i % Tune.DUST_EVERY == 0 then puffs:Emit(1) end
+		pixel(pool, points[i], if i % Tune.DUST_EVERY == 0 then sequence else nil, key)
 	end
 	emitsLeft -= drawn
 end
@@ -377,12 +446,9 @@ function telegraphFx.Fizzle(points: { Vector3 }, count: number)
 	local pool = poolOf("Fizzle", telegraphFx.ORDINARY)
 	if not pool or count <= 0 or emitsLeft <= 0 then return end
 
-	local copy = take(pool, 1)
-	local attachment, emitter = copy.Attachment, copy.Emitters.Pixels
 	local drawn = math.min(count, emitsLeft)
 	for i = 1, drawn do
-		attachment.Position = points[i]
-		emitter:Emit(1)
+		pixel(pool, points[i], nil, 0)
 	end
 	emitsLeft -= drawn
 end
@@ -418,6 +484,8 @@ function telegraphFx.BeginFrame(scale: number)
 	scaledEmitters.Set(particles, scale)
 	emitsLeft = Tune.EMITS_PER_FRAME
 	landsLeft = Tune.LANDS_PER_FRAME
+	frame += 1
+	drainWaiting()
 	thrownPieces.Step(pieces, scale)
 
 	for _, slot in lights do

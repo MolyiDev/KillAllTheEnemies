@@ -19,7 +19,9 @@ local Workspace = game:GetService("Workspace")
 local crusherFx = require(script.Parent.crusherFx)
 local crusherPieces = require(script.Parent.crusherPieces)
 local fallLean = require(script.Parent.fallLean)
+local loopCue = require(script.Parent.loopCue)
 local meteorFx = require(script.Parent.meteorFx)
+local skyExit = require(script.Parent.skyExit)
 local upgradePodFx = require(script.Parent.upgradePodFx)
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
 local Theme = require(script.Parent.Parent.Parent.GlobalClient.UI.Theme)
@@ -115,8 +117,8 @@ local Tune = table.freeze({
 	-- A pancaked player is held flat this long (BodyPoseController.Flatten); this player's own view kicked.
 	PANCAKE_SECONDS = 1.1,
 	PANCAKE_SHAKE = 1.4,
-	-- Leaving: its plate pulled in over PULL_IN, then lifting off at LIFT_ACCEL studs a second a second, gone after
-	-- LIFT_SECONDS.
+	-- Leaving: its plate pulled in over PULL_IN, then lifting off at LIFT_ACCEL studs a second a second, shrinking
+	-- into the sky after LIFT_SECONDS (skyExit).
 	PULL_IN = 0.7,
 	LIFT_ACCEL = 60,
 	LIFT_SECONDS = 2.8,
@@ -186,6 +188,8 @@ type TShown = {
 	BeatCount: number,
 	LeftAt: number?,
 	IsLifting: boolean,
+	-- Its leaving once its climb is over.
+	Exit: skyExit.TExit?,
 	Carrier: meteorFx.TCarrier?,
 	ShockAt: number,
 	IsFallHeard: boolean,
@@ -196,9 +200,7 @@ type TShown = {
 	IsArmedHeard: boolean,
 	IsRiseHeard: boolean,
 	Flare: number,
-	Hum: Sound?,
-	HumVolume: number,
-	HumWritten: number,
+	Hum: loopCue.TLoop,
 	Drawn: crusherPieces.TCrusher,
 	Flames: crusherFx.TFlames,
 	Label: TLabel,
@@ -381,19 +383,11 @@ end
 
 -- ============================== Its life
 
-local function dropHum(current: TShown)
-	local sound = current.Hum
-	if not sound then return end
-	current.Hum = nil
-	local host: Instance = sound.Parent or sound
-	host:Destroy()
-end
-
 local function forget()
 	local current = shown
 	if not current then return end
 	shown = nil
-	dropHum(current)
+	loopCue.Drop(current.Hum)
 	floorWarning.FreeFlat(current.Warning)
 	local carrier = current.Carrier
 	if carrier then meteorFx.FreeCarrier(carrier) end
@@ -440,6 +434,7 @@ local function newShown(at: Vector3, landsAt: number): TShown
 		BeatCount = 0,
 		LeftAt = nil,
 		IsLifting = false,
+		Exit = nil,
 		Carrier = nil,
 		ShockAt = -math.huge,
 		IsFallHeard = false,
@@ -449,36 +444,15 @@ local function newShown(at: Vector3, landsAt: number): TShown
 		IsArmedHeard = false,
 		IsRiseHeard = false,
 		Flare = 0,
-		Hum = nil,
-		HumVolume = 0,
-		HumWritten = -1,
+		Hum = loopCue.New(),
 		Drawn = drawn,
 		Flames = crusherFx.NewFlames(drawn.Thrusters),
 		Label = newLabel(drawn),
 	}
 end
 
--- Its hum started (silent until stepped), from a random point of it.
 local function startHum(current: TShown)
-	dropHum(current)
-	local _, sound = SoundsCore.PlayWorldNamed(EVENTS, "CrusherHum", current.At + UP * Size.HULL_BOTTOM)
-	if not sound then return end
-	current.Hum = sound
-	current.HumVolume = sound.Volume
-	current.HumWritten = -1
-	sound.Volume = 0
-	if sound.TimeLength > 0 then sound.TimePosition = random:NextNumber(0, sound.TimeLength) end
-end
-
--- Its hum at `share` of its Volume (and pitch), written in steps of a fiftieth.
-local function stepHum(current: TShown, share: number)
-	local sound = current.Hum
-	if not sound then return end
-	local volume = math.round(current.HumVolume * share * 50) / 50
-	if volume == current.HumWritten then return end
-	current.HumWritten = volume
-	sound.Volume = volume
-	sound.PlaybackSpeed = 0.85 + 0.3 * math.min(share, 1.5)
+	loopCue.Start(current.Hum, EVENTS, "CrusherHum", current.At + UP * Size.HULL_BOTTOM)
 end
 
 -- ============================== Its warning
@@ -741,6 +715,21 @@ local function stepRise(current: TShown)
 	end
 end
 
+-- Its climb is over and it stands where that took it: pushed on from there as it shrinks into the sky (skyExit, by its
+-- heart: the model's pivot, its frame being the floor under it). False once it is out of sight.
+local function leave(current: TShown): boolean
+	local heart = current.Drawn.Heart
+	local exit = current.Exit
+	if not exit then
+		exit = skyExit.New(current.Drawn.Model, crusherClock)
+		current.Exit = exit
+	end
+	local frame = skyExit.Step(exit, heart.CFrame, crusherClock)
+	if not frame then return false end
+	heart.CFrame = frame
+	return true
+end
+
 -- One frame of it hovering at `now` (the game clock).
 local function stepHovering(current: TShown, now: number, dt: number)
 	local drawn = current.Drawn
@@ -772,32 +761,31 @@ local function stepHovering(current: TShown, now: number, dt: number)
 	-- Its hum dies away as it climbs (the sound stays where it hovered, and stopping at full would snap).
 	local humFade = 1
 	local leftAt = current.LeftAt
-	if leftAt then
-		local up = crusherClock - leftAt - Tune.PULL_IN
-		if up > 0 then
-			if not current.IsLifting then
-				current.IsLifting = true
-				play("CrusherLift", current.At)
-				crusherFx.Roar(current.At)
-				upgradePodFx.Lift(current.At)
-			end
-			lift = 0.5 * Tune.LIFT_ACCEL * up * up + 2 * up
-			humFade = math.max(1 - up / Tune.LIFT_SECONDS, 0) ^ 2
-			current.Flare = Tune.LIFT_FLARE
-			if up >= Tune.LIFT_SECONDS then
-				forget()
-				return
-			end
+	local up = if leftAt then crusherClock - leftAt - Tune.PULL_IN else 0
+	if up > 0 then
+		if not current.IsLifting then
+			current.IsLifting = true
+			play("CrusherLift", current.At)
+			crusherFx.Roar(current.At)
+			upgradePodFx.Lift(current.At)
 		end
+		lift = 0.5 * Tune.LIFT_ACCEL * up * up + 2 * up
+		humFade = math.max(1 - up / Tune.LIFT_SECONDS, 0) ^ 2
+		current.Flare = Tune.LIFT_FLARE
 	end
 	crusherPieces.Place(drawn, CFrame.new(current.At + UP * (bob + recoil + lift)) * sway)
+	if up >= Tune.LIFT_SECONDS and not leave(current) then
+		forget()
+		return
+	end
 
-	-- Its flames, hum and glow: hovering, flaring on a crush, roaring as it lifts.
+	-- Its flames, hum and glow: hovering, flaring on a crush, roaring as it lifts, its flames out as it shrinks away.
 	current.Flare += (0 - current.Flare) * (1 - math.exp(-Tune.FLARE_RATE * dt))
 	local power = Tune.HOVER + current.Flare
-	crusherFx.Flames(current.Flames, power)
+	crusherFx.Flames(current.Flames, if current.Exit then 0 else power)
 	crusherPieces.Thrust(drawn, 0.8 + 0.4 * current.Flare)
-	stepHum(current, math.min(Tune.HUM_QUIET + 0.25 * current.Flare, 1.5) * humFade)
+	local hum = math.min(Tune.HUM_QUIET + 0.25 * current.Flare, 1.5) * humFade
+	loopCue.Step(current.Hum, hum, 0.85 + 0.3 * hum)
 
 	-- Its square on the floor: swept full as it charges, beating with its beat once armed, white-hot as it drops.
 	if not leftAt then

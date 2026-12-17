@@ -20,6 +20,7 @@ return table.freeze({
 	FalconDiver = 17,
 	StoneColossus = 18,
 	CrusherButton = 20,
+	GiantCrystal = 21,
 	TRex = 101,
 	SpiderQueen = 102,
 })

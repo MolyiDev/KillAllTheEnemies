@@ -73,10 +73,8 @@ local function card(state: Types.TEquipmentState, actions: Types.TEquipmentActio
 				end,
 			}),
 		}),
+		-- Picked by a press only: on a pad, walking down the rail to another section changes nothing on the way.
 		Activated = function()
-			actions.Section(section.Key)
-		end,
-		OnSelected = function()
 			actions.Section(section.Key)
 		end,
 	})

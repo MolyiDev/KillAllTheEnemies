@@ -1,5 +1,6 @@
 -- Whether the map leaves room for something set down on it (the upgrade pod, an event's body, a chest): no part players
--- collide with inside its box; how near its walls stand, and which way it opens out. The nav grid samples the floor every ArenaCore.CELL_SIZE studs, so a wall thinner than a cell
+-- collide with inside its box, and no floor another such thing holds (Hold), standing or still in the air; how near its
+-- walls stand, and which way it opens out. The nav grid samples the floor every ArenaCore.CELL_SIZE studs, so a wall thinner than a cell
 -- can fall between its rays and leave its cells as open floor: whatever is placed on a grid spot asks here too.
 local Workspace = game:GetService("Workspace")
 
@@ -20,10 +21,34 @@ local function paramsFor(arena: Instance): OverlapParams
 	return made
 end
 
+-- The floor held by what is set down on the map, by its owner's key (the upgrade pod, each event's body, a mission's
+-- crystals): an event and a mission's stage are on the map together, and neither may land on the other.
+local held: { [string]: { At: vector, Radius: number } } = {}
+
+-- Holds the floor `radius` round `at` until Free(key).
+function mapRoom.Hold(key: string, at: vector, radius: number)
+	held[key] = { At = at, Radius = radius }
+end
+
+function mapRoom.Free(key: string)
+	held[key] = nil
+end
+
+-- Whether nobody holds any floor within `radius` (flat) of `at`.
+function mapRoom.IsFree(at: vector, radius: number): boolean
+	for _, one in held do
+		local dx, dz = one.At.x - at.x, one.At.z - at.z
+		local reach = one.Radius + radius
+		if dx * dx + dz * dz < reach * reach then return false end
+	end
+	return true
+end
+
 -- Whether nothing of the map stands in a box of `size` on the floor at `feet`, its bottom `lift` over the floor (over
 -- what the floor may rise across it, so the floor itself is not taken for a wall) and turned `yaw` (rad, as
--- CFrame.Angles(0, yaw, 0)) about up. Clear with no arena.
+-- CFrame.Angles(0, yaw, 0)) about up, nor any floor held near it. Clear with no arena.
 function mapRoom.IsClear(feet: vector, size: Vector3, lift: number, yaw: number?): boolean
+	if not mapRoom.IsFree(feet, math.max(size.X, size.Z) / 2) then return false end
 	local arena = Workspace:FindFirstChild("Arena")
 	if not arena then return true end
 	local box = CFrame.new(feet.x, feet.y + lift + size.Y / 2, feet.z)
@@ -67,8 +92,8 @@ function mapRoom.NearestWall(feet: vector, reach: number, lift: number, height: 
 		local cframe = part.CFrame
 		local here = cframe:PointToObjectSpace(point)
 		local half = size / 2
-		local held = Vector3.new(math.clamp(here.X, -half.X, half.X), here.Y, math.clamp(here.Z, -half.Z, half.Z))
-		local closest = cframe:PointToWorldSpace(held)
+		local inside = Vector3.new(math.clamp(here.X, -half.X, half.X), here.Y, math.clamp(here.Z, -half.Z, half.Z))
+		local closest = cframe:PointToWorldSpace(inside)
 		local flat = Vector3.new(closest.X - point.X, 0, closest.Z - point.Z).Magnitude
 		if flat < nearest then nearest = flat end
 	end

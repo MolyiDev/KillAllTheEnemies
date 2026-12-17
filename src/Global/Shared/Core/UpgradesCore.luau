@@ -16,6 +16,9 @@ UpgradesCore.HAND_SIZE = 3
 -- from it in a row (the user, 2026-12-11: two upgrades every five waves).
 UpgradesCore.WAVES_PER_POD = 5
 UpgradesCore.HANDS_PER_POD = 2
+-- A squad taking its time is owed them sooner: after this many game seconds of waves since the last were owed, with no
+-- pod out or owed, no boss and no rest, whichever comes first (Balance.md section 9, "The boss at any wave").
+UpgradesCore.POD_EVERY_SECONDS = 120
 -- A card adds this many times its upgrade's Value (2.5), and its MaxLevel is as many times fewer (Data/Upgrades, by
 -- hand): the run's cards add up to what a hand every wave did, so every boss and gun step measured against them stands
 -- (Balance.md section 9).

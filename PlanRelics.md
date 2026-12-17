@@ -35,42 +35,42 @@ time, shown in the Index with how many were picked up).
 
 ## 2. The list
 
-Numbers are a first pass, to be measured with `tools/lune/run.luau` (section 8). "Per copy" is what each copy after
+Numbers measured on 2026-12-16 (`tools/lune/relics.luau`, Balance.md section 19). "Per copy" is what each copy after
 the first adds.
 
 | # | Rarity | Relic | What it does | Per copy | Kind |
 | --- | --- | --- | --- | --- | --- |
 | 1 | Common | Troll Tooth | +8% damage | +8% | stat Damage |
 | 2 | Common | Bat Wing | +8% fire rate | +6% | stat FireRate |
-| 3 | Common | Ghoul Eye | +6% crit chance | +4% | stat CritChance |
+| 3 | Common | Ghoul Eye | +8% crit chance | +6% | stat CritChance |
 | 4 | Common | Ogre Knuckle | +15% damage to bosses | +10% | stat BossDamage |
-| 5 | Common | Croc Scale | 6% less damage taken | +4% | stat Armor (the cards' cap, 60%) |
+| 5 | Common | Croc Scale | 8% less damage taken | +6% | stat Armor (the cards' cap, 60%) |
 | 6 | Common | Frog Heart | +20 max health | +20 | stat MaxHealth |
 | 7 | Common | Goblin Boot | +6% walk speed | +4% | stat WalkSpeed (the cards' cap) |
 | 8 | Common | Goblin Coin | Gold jackpots on kills 50% more often | +25% | stat JackpotChance |
 | 9 | Common | Golem Pebble | Your defenses get +20% health | +20% | stat DefenseHealth (new) |
 | 10 | Common | Fire Beetle | 8% of hits set monsters on fire | +4% | Proc Burn |
 | 11 | Common | Toad Venom | 8% of hits poison monsters | +4% | Proc Poison |
-| 12 | Common | Frost Feather | 8% of hits chill monsters | +4% | Proc Chill |
+| 12 | Common | Frost Feather | 5% of hits chill monsters | +3% | Proc Chill |
 | 13 | Common | Turtle Shell | Blocks one blow every 20 seconds | 2 s sooner, 8 s at least | Shell |
 | 14 | Rare | Eel Spine | Your hits arc lightning to 2 nearby monsters for 30% of the hit | +1 monster | Arc |
 | 15 | Rare | Imp Bomb | Kills have a 10% chance to explode for half the monster's health | +5%, 70% at most | Bomb |
 | 16 | Rare | Flea Jar | A burning or poisoned monster that dies passes it to 1 nearby monster | +1 monster | Fleas |
-| 17 | Rare | Thorn Collar | When you're hurt, monsters around you take 3x the blow | +2x | Thorns |
+| 17 | Rare | Thorn Collar | When you're hurt, monsters around you lose 15% of their health | +10%, 60% at most | Thorns |
 | 18 | Rare | Goblin Purse | Each cleared wave, the Gold you hold earns 3% interest, up to 300 | +2%, +200 | Purse |
 | 19 | Rare | Wisp Lantern | Using an ability sets off a burst taking 15% of the health of monsters around you | +10% | Lantern |
-| 20 | Rare | Leech | Heal 2 health a kill | +2 | stat Lifesteal |
+| 20 | Rare | Leech | Heal 1 health a kill | +1 | stat Lifesteal |
 | 21 | Rare | Bone Hourglass | Abilities recharge 8% faster | +6% | stat Haste |
 | 22 | Rare | Storm Horn | Your Ultimate fills 10% faster | +8% | stat UltimateCharge |
 | 23 | Rare, Ammo | Blast Rounds | Your hits burst for 25% of the hit around where they land | +15% | BlastRounds |
-| 24 | Rare, Ammo | Silver Rounds | +25% damage to monsters at full health | +15% | stat FreshDamage (new) |
-| 25 | Epic | Hunter's Tally | +1% damage for every 500 kills this run | +0.5% | Tally |
-| 26 | Epic | Dragon Hoard | +1% damage for every 1,000 Gold you hold, up to 40% | +0.5% | Hoard |
+| 24 | Rare, Ammo | Silver Rounds | +60% damage to monsters at full health | +30% | stat FreshDamage (new) |
+| 25 | Epic | Hunter's Tally | +4% damage for every 500 kills this run | +2.5% | Tally |
+| 26 | Epic | Dragon Hoard | +2% damage for every 1,000 Gold you hold, up to 60% | +1% | Hoard |
 | 27 | Epic | Brimstone | Monsters you set on fire are poisoned too; with 2, monsters you poison catch fire too | unlocks at 2 | Brimstone |
-| 28 | Epic | Boar Tusk | Up to +40% damage as your health falls | +20% | Tusk |
-| 29 | Epic | Giant's Club | 2% of hits deal 10x damage | +1% | Club |
+| 28 | Epic | Boar Tusk | Up to +50% damage as your health falls | +25% | Tusk |
+| 29 | Epic | Giant's Club | 3% of hits deal 10x damage | +1.5% | Club |
 | 30 | Legendary | Ghost Candle | A blow that would down you leaves you at half health instead (once a run) | once more | Candle |
-| 31 | Legendary | Powder Keg | Every 10th explosion you cause is bigger and deals triple damage | 2 sooner, every 4th at most | Keg |
+| 31 | Legendary | Powder Keg | Every 10th explosion you cause is bigger and deals 5x damage | 2 sooner, every 4th at most | Keg |
 | 32 | Legendary | Blood Moon Idol | After your Ultimate, every other relic counts one more copy for 20 seconds | +10 s | Idol |
 | 33 | Legendary | Plague Bloom | Your poison grows the longer it stays, up to 2.5x after 6 seconds | +0.5x | stat PoisonRamp (new) |
 
@@ -81,8 +81,8 @@ the first adds.
   Blast Rounds, Wisp Lantern).
 - **Each proc is capped** per player and relic, so a minigun and a crowd of 200 cost what a pistol does: an arc or a
   burst a 0.2 s, a chance rolled for each body of a volley up to 6 bodies.
-- **Bosses**: the health-share blows (Imp Bomb, Wisp Lantern) take a tenth of their share from a boss, as a poison
-  does (DebuffsCore's `POISON_BOSS_SHARE`); a chill never reaches one (DebuffsService's rule).
+- **Bosses**: the health-share blows (Imp Bomb, Wisp Lantern, Thorn Collar) take a small part of their share from a boss, as a
+  poison does (DebuffsCore's `POISON_BOSS_SHARE`); a chill never reaches one (DebuffsService's rule).
 
 ## 3. How it is built
 

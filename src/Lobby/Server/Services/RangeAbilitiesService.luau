@@ -111,6 +111,9 @@ RangeAbilitiesService.OnStart = function()
 		WaveScale = function(): number
 			return 1
 		end,
+		Power = function(): number
+			return 1
+		end,
 		OverkillRatio = RangeCore.OVERKILL_RATIO,
 
 		FloorY = floorY,

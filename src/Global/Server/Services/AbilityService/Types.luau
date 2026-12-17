@@ -34,6 +34,9 @@ export type TField = {
 	-- How much harder the monsters' blows land now than in the first wave: what a thing they bite stands with is
 	-- grown by it, so it lasts as long in every wave.
 	WaveScale: () -> number,
+	-- What an ability's damage is times now: it keeps up with the monsters' health as a gun's steps do. Damage lays it
+	-- on by itself; only what reckons with a blow before dealing it asks.
+	Power: () -> number,
 	-- A blow that bursts a body rather than downs it is this many times its health.
 	OverkillRatio: number,
 
@@ -60,7 +63,7 @@ export type TField = {
 	-- How it walks now (studs a second), nil when it is not walking.
 	Velocity: (body: TBody) -> vector?,
 
-	-- One blow of `damage` on each of `bodies` from the character, scaled as the character's blows are; DamageOne is
+	-- One blow of `damage` on each of `bodies` from the character, scaled as its blows are and by Power; DamageOne is
 	-- one body's, unscaled (a share of a boss's own health).
 	Damage: (characterEntity: jecs.Entity<any>?, bodies: { TBody }, damage: number) -> (),
 	DamageOne: (characterEntity: jecs.Entity<any>?, body: TBody, damage: number) -> (),

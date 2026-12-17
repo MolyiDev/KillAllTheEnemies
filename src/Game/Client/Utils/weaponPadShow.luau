@@ -15,6 +15,7 @@ local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget
 local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFire)
 local heldSize = require(script.Parent.Parent.Parent.GlobalClient.Utils.heldSize)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
+local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -514,6 +515,7 @@ local function buildFire(pad: TPad)
 
 	local sparks = newEmitter("Sparks", bed)
 	sparks.Texture = Sprites.BLOCK
+	voxels.Dress(sparks)
 	sparks.EmissionDirection = Enum.NormalId.Top
 	sparks.SpreadAngle = Vector2.new(14, 14)
 	sparks.Lifetime = NumberRange.new(0.8, 1.5)
@@ -548,6 +550,7 @@ local function buildFire(pad: TPad)
 			table.insert(pad.Claws, claw)
 			local stream = newEmitter("Stream", claw)
 			stream.Texture = Sprites.BLOCK
+			voxels.Dress(stream)
 			stream.EmissionDirection = Enum.NormalId.Top
 			stream.SpreadAngle = Vector2.new(5, 5)
 			stream.Lifetime = NumberRange.new(0.42, 0.5)
@@ -588,6 +591,7 @@ local function buildBursts(pad: TPad)
 
 	local pixels = newEmitter("Pixels", pad.Anchor)
 	pixels.Texture = Sprites.BLOCK
+	voxels.Dress(pixels)
 	pixels.EmissionDirection = Enum.NormalId.Top
 	pixels.SpreadAngle = Vector2.new(75, 75)
 	pixels.Lifetime = NumberRange.new(0.45, 0.9)
@@ -600,6 +604,7 @@ local function buildBursts(pad: TPad)
 
 	local glints = newEmitter("Glints", pad.Anchor)
 	glints.Texture = Sprites.BLOCK
+	voxels.Dress(glints)
 	glints.SpreadAngle = Vector2.new(180, 180)
 	glints.Lifetime = NumberRange.new(0.6, 1.1)
 	glints.Speed = NumberRange.new(4, 10)

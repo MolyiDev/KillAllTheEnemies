@@ -1,7 +1,8 @@
 -- The crowd fight the headless balance tools share (guns.luau, run.luau): one player standing still, shooting the
 -- nearest body of a round's own mix as it walks in from the spawn ring. Shots are resolved as WeaponService resolves
 -- them (GunsCore's pellets against the bodies' aim shapes, the pierce, the splash), aimed at the chest of the nearest
--- body, as the aim assist does, and lined up through the bodies behind it as the game lines them up (GunsCore.LineUp).
+-- body, as the aim assist does, and lined up through the bodies behind it as the game lines them up (GunsCore.LineUp);
+-- a shot that bursts goes where its burst does most, as the game sends it (AreaAimCore, Crowd.AreaAim).
 -- A shove is only a step back here: the second a shoved body then takes to get back up to speed (enemiesUpdate) is not
 -- modelled, so a shoving gun holds a crowd off better than this shows.
 -- A spell (TGun.Spell, the Eye Book's) is dealt on EyeBookCore's beats as WeaponService deals it: a small eye lands
@@ -102,6 +103,7 @@ local WAVE_SECONDS_MAX = 600
 return function(H)
 	local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 	local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
+	local AreaAimCore = H.require("ReplicatedStorage/GlobalShared/Core/AreaAimCore")
 	local EnemiesCore = H.require("ReplicatedStorage/Shared/Core/EnemiesCore")
 	local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 	local EyeBookCore = H.require("ReplicatedStorage/GlobalShared/Core/EyeBookCore")
@@ -253,6 +255,62 @@ return function(H)
 		shot.Range = gun.Range
 		shot.Pad = gun.HitRadius + LAG_PAD
 		return GunsCore.LineUp(shot)
+	end
+
+	-- What a lob meets on its way here (GunsCore.TLobCast): the crowd's bodies, then the flat floor.
+	local lobPad = 0
+	local function lobCast(from, offset)
+		local length = offset.Magnitude
+		if length < 1e-6 then return nil, nil, 0 end
+		local floor = Crowd.FlatCast(from, offset)
+		local reach = if floor then floor.Distance else length
+		local index, distance = GunsCore.CastBodies(bodies, from, offset / length, reach, lobPad, -1)
+		if index > 0 then return distance, nil, index end
+		if floor then return reach, floor, 0 end
+		return nil, nil, 0
+	end
+
+	-- Whether a shot of `gun` goes where its burst does most (WeaponController's `bursts`).
+	function Crowd.Bursts(gun)
+		return gun.SplashRadius ~= nil and gun.Spell ~= "Beat" and gun.Spell ~= "Eye"
+	end
+
+	local area = {
+		Bodies = bodies,
+		Origin = EYE,
+		CastLob = lobCast,
+		CastWall = function(_, vector)
+			return vector.Magnitude
+		end,
+	}
+	-- The body of `crowd` the smart aim sends a bursting shot at with the crosshair on `target` (AreaAimCore, asked as
+	-- WeaponController asks it), and the point it is sent to.
+	function Crowd.AreaAim(gun, crowd, target)
+		bodies.Count = 0
+		for index, body in crowd do
+			GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+			if body == target then area.Aimed = index end
+		end
+		lobPad = gun.HitRadius + LAG_PAD
+		area.Range = gun.Range
+		area.Aim = Crowd.ChestOf(target)
+		area.Radius = gun.SplashRadius
+		area.IsStraight = gun.Lob == nil and gun.Spell ~= "Shark" and gun.Spell ~= "Frog"
+		area.Lob = if gun.Lob then gun else nil
+		local index = AreaAimCore.Best(area)
+		if index == 0 then return target, Crowd.ChestOf(target) end
+		return crowd[index], AreaAimCore.Point(bodies, index)
+	end
+
+	-- Where `gun`'s lob at `point` ends over `crowd`: (the spot, its seconds in the air, the body it blows in).
+	function Crowd.LobTo(gun, crowd, point)
+		bodies.Count = 0
+		for _, body in crowd do
+			GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+		end
+		lobPad = gun.HitRadius + LAG_PAD
+		local path = GunsCore.Lob(gun, EYE, point, lobCast)
+		return path.At, path.Seconds, if path.Body > 0 then crowd[path.Body] else nil
 	end
 
 	function Crowd.NewBody(enemyData, healthScale, speedScale, x, z)
@@ -434,10 +492,16 @@ return function(H)
 		-- what this blow lays instead of the gun's own (a Potion Flask's throw's).
 		local function land(damage, direction, isTrick, marks)
 			marks = if isTrick then nil else marks or gun.Marks
+			-- What this blow hit, for a holding that answers a whole volley (relics.luau), told once it is dealt.
+			local volley = if trick and trick.Volley and not isTrick then {} else nil
 			for index = #crowd, 1, -1 do
 				local body = crowd[index]
 				local taken = damage[body]
 				if not taken then continue end
+				if trick and trick.Scale and not isTrick then
+					taken *= trick.Scale(body)
+				end
+				if volley then volley[#volley + 1] = { Body = body, Taken = taken } end
 				-- A class's Brittle and curse (classes.luau): every blow on the body, the gun's too.
 				if body.takenScale then
 					taken *= body.takenScale
@@ -485,6 +549,7 @@ return function(H)
 					body.z += direction.Z * push
 				end
 			end
+			if volley and #volley > 0 then trick.Volley(volley, stepNow) end
 		end
 
 		-- Drags the bodies within `radius` of (x, z) in at `speedOf(distance)` for a step, as Push moves them.
@@ -733,8 +798,7 @@ return function(H)
 		-- The Frog Launcher's toads out: { Landings = { { Body, At, DueAt } }, Next, Squash, Splash, Radius, IsBull }.
 		local frogs = {}
 
-		-- Plans a toad from the eye at the nearest body's feet (the smart aim is not modelled, so this counts it low)
-		-- over the living bodies, as WeaponService/Spells/Frog plans it.
+		-- Plans a toad from the eye at `target`'s feet over the living bodies, as WeaponService/Spells/Frog plans it.
 		local function frogShot(target, shots, now, isCrit)
 			local coming = {}
 			for _, frog in frogs do
@@ -1333,6 +1397,8 @@ return function(H)
 					land(damage, nil, true)
 				end,
 				ShoveOff = shoveOff,
+				-- A debuff's mark laid on a living body for a `blow` (DebuffsService.Lay).
+				Lay = lay,
 			})
 		end
 
@@ -1537,416 +1603,269 @@ return function(H)
 			if #sharks > 0 then stepSharks(now) end
 			if #frogs > 0 then stepFrogs(now) end
 
+			-- A wave is over with its last body, whatever is still in the air.
 			if #crowd == 0 then
-				if
-					toSpawn == 0
-					and #spells == 0
-					and #flights == 0
-					and #rings == 0
-					and #throws == 0
-					and #waves == 0
-					and #cracks == 0
-					and #chops == 0
-					and #harpoons == 0
-					and #skullBites == 0
-					and #skullHeads == 0
-					and #sharks == 0
-					and #frogs == 0
-				then
+				if toSpawn == 0 then
 					ran = now
 					break
 				end
 				continue
 			end
 
-			if now < nextShotAt then continue end
-			-- One harpoon out at a time: the next waits until the last is home (HarpoonCore.HomeAfter).
-			if now < harpoonHomeAt then continue end
-			-- A swing waits for a body in its reach: swung at the air it would only be spent.
-			if gun.Spell == "Smack" then
-				local reach = SpatulaCore.Sector(shots + 1, gun)
-				local isNear = false
-				for _, body in crowd do
-					local far = reach + body.aim.z
-					if body.x * body.x + body.z * body.z <= far * far then
-						isNear = true
-						break
-					end
-				end
-				if not isNear then continue end
-			end
-			-- A beat waits for a body in its ring's reach, as a swing does.
-			if gun.Spell == "Beat" then
-				local reach = BoomboxCore.Ring(shots + 1, gun.SplashRadius, gun.Damage) + Beat.GRACE
-				local isNear = false
-				for _, body in crowd do
-					local far = reach + body.aim.z
-					if body.x * body.x + body.z * body.z <= far * far then
-						isNear = true
-						break
-					end
-				end
-				if not isNear then continue end
-			end
-			-- A strum waits for a body in its cone's reach, as a swing does.
-			if gun.Spell == "Strum" then
-				local isNear = false
-				for _, body in crowd do
-					local far = GuitarCore.Reach(gun) + Guitar.GRACE + body.aim.z
-					if body.x * body.x + body.z * body.z <= far * far then
-						isNear = true
-						break
-					end
-				end
-				if not isNear then continue end
-			end
-			-- A crack waits for a body in its lash's reach, as a swing does.
-			if gun.Spell == "Crack" then
-				local isNear = false
-				for _, body in crowd do
-					local far = Whip.REACH * Whip.STRIKE + Whip.GRACE + body.aim.z
-					if body.x * body.x + body.z * body.z <= far * far then
-						isNear = true
-						break
-					end
-				end
-				if not isNear then continue end
-			end
-			-- A chop waits for a body in its arc's reach, as a swing does.
-			if gun.Spell == "Chop" then
-				local isNear = false
-				for _, body in crowd do
-					local far = AxeCore.Reach(gun) + Axe.GRACE + body.aim.z
-					if body.x * body.x + body.z * body.z <= far * far then
-						isNear = true
-						break
-					end
-				end
-				if not isNear then continue end
-			end
-			-- Kept on the gun's own rhythm, not re-armed from this step: the game checks every frame, and re-arming at
-			-- this 20 Hz step would round a 0.1 s gun down to one shot every 0.15 s.
-			local interval = gun.FireInterval
-			if gun.Spell == "Boulder" and Crowd.BoulderTimed then
-				interval = interval * (BoulderCore.Tune.WINDOW_OPEN + BoulderCore.Tune.WINDOW_CLOSE) / 2
-					+ BoulderCore.Tune.SNAP_SECONDS
-			end
-			nextShotAt = math.max(nextShotAt + interval, now - DT)
-			shots += 1
-			local isCrit = Crowd.RollCrit(critRandom)
-
-			-- A spell's aim passes over a body an eye up (flying or gathering) will burst on, unless every body is one
-			-- (WeaponController's spellPoint).
-			local taken = nil
-			if gun.Spell == "Eye" then
-				taken = {}
-				for _, spell in spells do
-					if spell.Kind ~= "Eye" then continue end
-					local mark = spell.Mark
-					local cx, cz = if mark then mark.x else spell.X, if mark then mark.z else spell.Z
+			-- A gun faster than a step shoots as often as it is due in it.
+			while nextShotAt <= now and #crowd > 0 do
+				-- One harpoon out at a time: the next waits until the last is home (HarpoonCore.HomeAfter).
+				if now < harpoonHomeAt then break end
+				-- A swing waits for a body in its reach: swung at the air it would only be spent.
+				if gun.Spell == "Smack" then
+					local reach = SpatulaCore.Sector(shots + 1, gun)
+					local isNear = false
 					for _, body in crowd do
-						local dx, dz = body.x - cx, body.z - cz
-						if dx * dx + dz * dz <= eyeBurst * eyeBurst then taken[body] = true end
+						local far = reach + body.aim.z
+						if body.x * body.x + body.z * body.z <= far * far then
+							isNear = true
+							break
+						end
+					end
+					if not isNear then break end
+				end
+				-- A beat waits for a body in its ring's reach, as a swing does.
+				if gun.Spell == "Beat" then
+					local reach = BoomboxCore.Ring(shots + 1, gun.SplashRadius, gun.Damage) + Beat.GRACE
+					local isNear = false
+					for _, body in crowd do
+						local far = reach + body.aim.z
+						if body.x * body.x + body.z * body.z <= far * far then
+							isNear = true
+							break
+						end
+					end
+					if not isNear then break end
+				end
+				-- A strum waits for a body in its cone's reach, as a swing does.
+				if gun.Spell == "Strum" then
+					local isNear = false
+					for _, body in crowd do
+						local far = GuitarCore.Reach(gun) + Guitar.GRACE + body.aim.z
+						if body.x * body.x + body.z * body.z <= far * far then
+							isNear = true
+							break
+						end
+					end
+					if not isNear then break end
+				end
+				-- A crack waits for a body in its lash's reach, as a swing does.
+				if gun.Spell == "Crack" then
+					local isNear = false
+					for _, body in crowd do
+						local far = Whip.REACH * Whip.STRIKE + Whip.GRACE + body.aim.z
+						if body.x * body.x + body.z * body.z <= far * far then
+							isNear = true
+							break
+						end
+					end
+					if not isNear then break end
+				end
+				-- A chop waits for a body in its arc's reach, as a swing does.
+				if gun.Spell == "Chop" then
+					local isNear = false
+					for _, body in crowd do
+						local far = AxeCore.Reach(gun) + Axe.GRACE + body.aim.z
+						if body.x * body.x + body.z * body.z <= far * far then
+							isNear = true
+							break
+						end
+					end
+					if not isNear then break end
+				end
+				-- Kept on the gun's own rhythm, not re-armed from this step: the game checks every frame, and re-arming at
+				-- this 20 Hz step would round a 0.1 s gun down to one shot every 0.15 s.
+				local interval = gun.FireInterval
+				if gun.Spell == "Boulder" and Crowd.BoulderTimed then
+					interval = interval * (BoulderCore.Tune.WINDOW_OPEN + BoulderCore.Tune.WINDOW_CLOSE) / 2
+						+ BoulderCore.Tune.SNAP_SECONDS
+				end
+				nextShotAt = math.max(nextShotAt + interval, now - DT)
+				shots += 1
+				local isCrit = Crowd.RollCrit(critRandom)
+
+				-- A spell's aim passes over a body an eye up (flying or gathering) will burst on, unless every body is one
+				-- (WeaponController's spellPoint).
+				local taken = nil
+				if gun.Spell == "Eye" then
+					taken = {}
+					for _, spell in spells do
+						if spell.Kind ~= "Eye" then continue end
+						local mark = spell.Mark
+						local cx, cz = if mark then mark.x else spell.X, if mark then mark.z else spell.Z
+						for _, body in crowd do
+							local dx, dz = body.x - cx, body.z - cz
+							if dx * dx + dz * dz <= eyeBurst * eyeBurst then taken[body] = true end
+						end
 					end
 				end
-			end
-			local target, best = nil, math.huge
-			local fallback, fallbackBest = nil, math.huge
-			for _, body in crowd do
-				local distanceSq = body.x * body.x + body.z * body.z
-				if distanceSq < fallbackBest then
-					fallback, fallbackBest = body, distanceSq
-				end
-				if taken and taken[body] then continue end
-				if distanceSq < best then
-					target, best = body, distanceSq
-				end
-			end
-			target = target or fallback
-
-			if gun.Spell == "Smack" then
-				smack(target, shots, isCrit, now)
-				continue
-			end
-
-			if gun.Spell == "Beat" then
-				local radius, damage = BoomboxCore.Ring(shots, gun.SplashRadius, gun.Damage)
-				rings[#rings + 1] = {
-					BeatAt = now,
-					Radius = radius,
-					Damage = damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
-					IsDrop = BoomboxCore.IsDrop(shots),
-					Struck = {},
-				}
-				continue
-			end
-
-			if gun.Spell == "Strum" then
-				-- Strummed at the nearest body, as the aim assist aims.
-				local way = GuitarCore.Way(EYE, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1))
-				waves[#waves + 1] = {
-					StrumAt = now,
-					Way = way,
-					Damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
-					Struck = {},
-					IsPyro = GuitarCore.IsPyro(shots),
-					Burnt = {},
-				}
-				continue
-			end
-
-			if gun.Spell == "Crack" then
-				-- Cracked at the nearest body, as the aim assist aims.
-				local feet = Vector3.new(target.x, 0, target.z)
-				local way = WhipCore.Way(EYE, feet, Vector3.new(0, 0, -1))
-				cracks[#cracks + 1] = {
-					CrackAt = now + Whip.CRACK_AFTER,
-					Way = way,
-					Reach = WhipCore.Reach(Vector3.zero, way, feet),
-					Damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
-				}
-				continue
-			end
-
-			if gun.Spell == "Harpoon" then
-				-- Fired at the floor just behind the nearest body, as the crosshair on it meets the floor.
-				local flat = Vector3.new(target.x, 0, target.z)
-				local aimAt = flat + flat.Unit * AIM_PAST
-				local way, stop = HarpoonCore.Line(EYE, aimAt, gun.Range, nil)
-				bodies.Count = 0
+				local target, best = nil, math.huge
+				local fallback, fallbackBest = nil, math.huge
 				for _, body in crowd do
-					GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
-				end
-				local indices, alongs = {}, {}
-				local met =
-					GunsCore.CastBodiesAll(bodies, EYE, way, stop, gun.HitRadius + HarpoonTune.PAD, indices, alongs)
-				local onLine, distances = {}, {}
-				for hit = 1, math.min(met, HarpoonTune.LINE_MOST) do
-					local body = crowd[indices[hit]]
-					onLine[hit] = body
-					distances[hit] = alongs[hit]
-					if body.data.IsBoss then
-						stop = alongs[hit]
-						break
+					local distanceSq = body.x * body.x + body.z * body.z
+					if distanceSq < fallbackBest then
+						fallback, fallbackBest = body, distanceSq
+					end
+					if taken and taken[body] then continue end
+					if distanceSq < best then
+						target, best = body, distanceSq
 					end
 				end
-				local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
-				harpoonHomeAt = now + HarpoonCore.HomeAfter(stop, distances[1], HarpoonCore.Speed(gun))
-				harpoons[#harpoons + 1] = {
-					CastAt = now,
-					Way = way,
-					Stop = stop,
-					Bodies = onLine,
-					Alongs = distances,
-					Next = 1,
-					First = distances[1],
-					Pile = {},
-					Damage = gun.Damage * crit,
-					Crit = crit,
-				}
-				continue
-			end
-
-			if gun.Spell == "Shark" then
-				-- Launched at the nearest body's feet: the smart aim (AreaAimCore) is not modelled, so this counts it low.
-				local run = SharkCore.Run(gun, EYE, Vector3.new(target.x, 0, target.z), shots, Crowd.FlatCast)
-				local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
-				sharks[#sharks + 1] = { CastAt = now, Run = run, Crit = crit, Flown = 0, Passed = {} }
-				continue
-			end
-
-			if gun.Spell == "Frog" then
-				frogShot(target, shots, now, isCrit)
-				continue
-			end
-
-			if gun.Spell == "Boulder" then
-				-- Thrown at the nearest body's chest lined up, as the aim assist aims; its line ends on the floor.
-				local isTimed = Crowd.BoulderTimed
-				local blow, radius, width =
-					BoulderCore.Blow(shots, isTimed, Crowd.PelletDamage(gun, isCrit), gun.SplashRadius, gun.HitRadius)
-				local direction = (Crowd.LineUp(gun, crowd, target) - EYE).Unit
-				local floor = Crowd.FlatCast(EYE, direction * gun.Range)
-				local reach = if floor then (floor.Position - EYE).Magnitude else gun.Range
-				bodies.Count = 0
-				for _, body in crowd do
-					GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+				target = target or fallback
+				-- A shot that bursts goes where its burst does most (WeaponController), not at the nearest body lined up.
+				local burstAt = nil
+				if Crowd.Bursts(gun) then
+					target, burstAt = Crowd.AreaAim(gun, crowd, target)
 				end
-				local indices, alongs = {}, {}
-				local met = GunsCore.CastBodiesAll(bodies, EYE, direction, reach, width + LAG_PAD, indices, alongs)
-				local ploughed, burstIn = BoulderCore.Stops(shots, met, function(k)
-					return crowd[indices[k]].data.IsBoss == true
-				end)
-				local speed = BoulderCore.Speed(shots, gun.ProjectileSpeed)
-				local flat = Vector3.new(direction.X, 0, direction.Z)
-				local way = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.new(0, 0, -1)
-				for k = 1, ploughed do
-					local landAt = now + BoulderCore.Seconds(speed, alongs[k])
-					spells[#spells + 1] = {
-						Kind = "Plough",
-						Body = crowd[indices[k]],
-						Damage = blow,
-						Way = way,
-						X = 0,
-						Z = 0,
-						LandAt = landAt,
-						EndAt = landAt,
-						Pulled = {},
+
+				if gun.Spell == "Smack" then
+					smack(target, shots, isCrit, now)
+					continue
+				end
+
+				if gun.Spell == "Beat" then
+					local radius, damage = BoomboxCore.Ring(shots, gun.SplashRadius, gun.Damage)
+					rings[#rings + 1] = {
+						BeatAt = now,
+						Radius = radius,
+						Damage = damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
+						IsDrop = BoomboxCore.IsDrop(shots),
+						Struck = {},
 					}
+					continue
 				end
-				local stop = if burstIn > 0 then alongs[burstIn] else reach
-				local at = EYE + direction * stop
-				local landAt = now + BoulderCore.Seconds(speed, stop)
-				spells[#spells + 1] = {
-					Kind = "Rocket",
-					Body = if burstIn > 0 then crowd[indices[burstIn]] else nil,
-					Damage = blow,
-					Radius = radius,
-					X = at.X,
-					Z = at.Z,
-					LandAt = landAt,
-					EndAt = landAt,
-					Pulled = {},
-				}
-				continue
-			end
 
-			if gun.Spell == "Skulls" then
-				-- Cast at the nearest body's chest, as the aim assist aims.
-				local damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
-				local aim = Crowd.ChestOf(target)
-				if SkullStaffCore.IsHead(shots, gun) then
-					local start, way, reach = SkullStaffCore.HeadLine(EYE, aim, Vector3.new(0, 0, -1), nil)
-					skullHeads[#skullHeads + 1] =
-						{ CastAt = now, Start = start, Way = way, Reach = reach, Damage = damage, Chomped = {} }
-				else
-					skullHunt(EYE, aim, Skull.SKULLS, Skull.RELEASE + Skull.FAN_SECONDS, now, damage)
+				if gun.Spell == "Strum" then
+					-- Strummed at the nearest body, as the aim assist aims.
+					local way = GuitarCore.Way(EYE, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1))
+					waves[#waves + 1] = {
+						StrumAt = now,
+						Way = way,
+						Damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
+						Struck = {},
+						IsPyro = GuitarCore.IsPyro(shots),
+						Burnt = {},
+					}
+					continue
 				end
-				continue
-			end
 
-			if gun.Spell == "Chop" then
-				-- Swung at the nearest body, as the aim assist aims.
-				local kind = AxeCore.Kind(shots)
-				chops[#chops + 1] = {
-					CastAt = now,
-					Kind = kind,
-					Way = AxeCore.Way(EYE, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1)),
-					Damage = gun.Damage * (if kind == "Slam" then Axe.SLAM_SCALE else 1) * (if isCrit
-						then GunsCore.Tune.CRIT_MULTIPLIER
-						else 1),
-					Struck = {},
-				}
-				continue
-			end
-
-			if gun.Spell == "Dice" then
-				-- Thrown at the nearest body's feet, on the shot's seed.
-				local throw = DiceCore.Throw(
-					gun.Range,
-					EYE,
-					Vector3.new(target.x, 0, target.z),
-					DiceCore.Seed(shots, seed),
-					shots,
-					Crowd.FlatCast
-				)
-				local rolledThrough = {}
-				for dieIndex = 1, #throw.Dice do
-					rolledThrough[dieIndex] = {}
+				if gun.Spell == "Crack" then
+					-- Cracked at the nearest body, as the aim assist aims.
+					local feet = Vector3.new(target.x, 0, target.z)
+					local way = WhipCore.Way(EYE, feet, Vector3.new(0, 0, -1))
+					cracks[#cracks + 1] = {
+						CrackAt = now + Whip.CRACK_AFTER,
+						Way = way,
+						Reach = WhipCore.Reach(Vector3.zero, way, feet),
+						Damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
+					}
+					continue
 				end
-				throws[#throws + 1] = {
-					Throw = throw,
-					At = now,
-					Damage = Crowd.PelletDamage(gun, isCrit),
-					Struck = rolledThrough,
-					Blown = {},
-				}
-				continue
-			end
 
-			if gun.Spell == "Eye" then
-				-- Aimed at the nearest body's chest, as the aim assist picks it; the hole hangs over the floor there.
-				local chest = Crowd.ChestOf(target)
-				local isHole = EyeBookCore.IsHole(shots)
-				local landAt = now
-					+ if isHole
-						then EyeBookCore.HoleFlight(EYE, Vector3.new(target.x, Eye.HOLE_HEIGHT, target.z))
-						else EyeBookCore.EyeFlight(EYE, chest)
-				spells[#spells + 1] = {
-					Kind = if isHole then "Hole" else "Eye",
-					Mark = if isHole then nil else target,
-					X = target.x,
-					Z = target.z,
-					LandAt = landAt,
-					EndAt = landAt + if isHole then HOLE_BURST_AT else Eye.GATHER_SECONDS,
-					Pulled = {},
-				}
-				continue
-			end
-
-			-- A flask (TGun.Spell "Flask") leaves the hand FlaskCore RELEASE after the throw and comes down on its lob on
-			-- the body aimed at, breaking where it stood.
-			if gun.Spell == "Flask" then
-				local flat = Vector3.new(target.x - EYE.X, 0, target.z - EYE.Z).Magnitude
-				local landAt = now
-					+ FlaskCore.Tune.RELEASE
-					+ gun.Lob.Hang
-					+ math.min(flat, gun.Range) / gun.ProjectileSpeed
-				local throw = FlaskCore.Throw(gun, shots, FLASK_SEED + seed)
-				spells[#spells + 1] = {
-					Kind = "Flask",
-					Throw = throw,
-					Body = target,
-					Damage = Crowd.PelletDamage(gun, isCrit) * throw.Damage / gun.Damage,
-					X = target.x,
-					Z = target.z,
-					LandAt = landAt,
-					EndAt = landAt,
-					Pulled = {},
-				}
-				continue
-			end
-
-			-- A lob (TGun.Lob) comes down on the body aimed at, after its hang and its time over the ground.
-			local lob = gun.Lob
-			if lob and gun.ProjectileSpeed then
-				local flat = Vector3.new(target.x - EYE.X, 0, target.z - EYE.Z).Magnitude
-				local landAt = now + lob.Hang + math.min(flat, gun.Range) / gun.ProjectileSpeed
-				spells[#spells + 1] = {
-					Kind = "Rocket",
-					Body = target,
-					Damage = Crowd.PelletDamage(gun, isCrit),
-					X = target.x,
-					Z = target.z,
-					LandAt = landAt,
-					EndAt = landAt,
-					Pulled = {},
-				}
-				continue
-			end
-
-			if gun.ProjectileSpeed then
-				-- It stops in the first body on its line to the lined-up aim, or at its range.
-				local direction = (Crowd.LineUp(gun, crowd, target) - EYE).Unit
-				bodies.Count = 0
-				for _, body in crowd do
-					GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+				if gun.Spell == "Harpoon" then
+					-- Fired at the floor just behind the nearest body, as the crosshair on it meets the floor.
+					local flat = Vector3.new(target.x, 0, target.z)
+					local aimAt = flat + flat.Unit * AIM_PAST
+					local way, stop = HarpoonCore.Line(EYE, aimAt, gun.Range, nil)
+					bodies.Count = 0
+					for _, body in crowd do
+						GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+					end
+					local indices, alongs = {}, {}
+					local met =
+						GunsCore.CastBodiesAll(bodies, EYE, way, stop, gun.HitRadius + HarpoonTune.PAD, indices, alongs)
+					local onLine, distances = {}, {}
+					for hit = 1, math.min(met, HarpoonTune.LINE_MOST) do
+						local body = crowd[indices[hit]]
+						onLine[hit] = body
+						distances[hit] = alongs[hit]
+						if body.data.IsBoss then
+							stop = alongs[hit]
+							break
+						end
+					end
+					local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
+					harpoonHomeAt = now + HarpoonCore.HomeAfter(stop, distances[1], HarpoonCore.Speed(gun))
+					harpoons[#harpoons + 1] = {
+						CastAt = now,
+						Way = way,
+						Stop = stop,
+						Bodies = onLine,
+						Alongs = distances,
+						Next = 1,
+						First = distances[1],
+						Pile = {},
+						Damage = gun.Damage * crit,
+						Crit = crit,
+					}
+					continue
 				end
-				local index, distance =
-					GunsCore.CastBodies(bodies, EYE, direction, gun.Range, gun.HitRadius + LAG_PAD, -1)
-				if index == 0 then distance = gun.Range end
-				local at = EYE + direction * distance
-				-- A fireball leaves the palm FireballCore RELEASE after the cast (WeaponService/Spells/Fireball).
-				local landAt = if gun.Spell == "Fireball"
-					then now + FireballCore.Seconds(gun.ProjectileSpeed, distance)
-					else now + distance / gun.ProjectileSpeed
-				-- A bolt sticks in the body it stops in (TGun.Stick); one that stops in nothing is spent.
-				if gun.Stick then
+
+				if gun.Spell == "Shark" then
+					-- Launched at the feet of the body the smart aim picked.
+					local run = SharkCore.Run(gun, EYE, Vector3.new(target.x, 0, target.z), shots, Crowd.FlatCast)
+					local crit = if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1
+					sharks[#sharks + 1] = { CastAt = now, Run = run, Crit = crit, Flown = 0, Passed = {} }
+					continue
+				end
+
+				if gun.Spell == "Frog" then
+					frogShot(target, shots, now, isCrit)
+					continue
+				end
+
+				if gun.Spell == "Boulder" then
+					-- Thrown where the smart aim sends it; its line ends on the floor.
+					local isTimed = Crowd.BoulderTimed
+					local blow, radius, width = BoulderCore.Blow(
+						shots,
+						isTimed,
+						Crowd.PelletDamage(gun, isCrit),
+						gun.SplashRadius,
+						gun.HitRadius
+					)
+					local direction = (burstAt - EYE).Unit
+					local floor = Crowd.FlatCast(EYE, direction * gun.Range)
+					local reach = if floor then (floor.Position - EYE).Magnitude else gun.Range
+					bodies.Count = 0
+					for _, body in crowd do
+						GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+					end
+					local indices, alongs = {}, {}
+					local met = GunsCore.CastBodiesAll(bodies, EYE, direction, reach, width + LAG_PAD, indices, alongs)
+					local ploughed, burstIn = BoulderCore.Stops(shots, met, function(k)
+						return crowd[indices[k]].data.IsBoss == true
+					end)
+					local speed = BoulderCore.Speed(shots, gun.ProjectileSpeed)
+					local flat = Vector3.new(direction.X, 0, direction.Z)
+					local way = if flat.Magnitude > 1e-3 then flat.Unit else Vector3.new(0, 0, -1)
+					for k = 1, ploughed do
+						local landAt = now + BoulderCore.Seconds(speed, alongs[k])
+						spells[#spells + 1] = {
+							Kind = "Plough",
+							Body = crowd[indices[k]],
+							Damage = blow,
+							Way = way,
+							X = 0,
+							Z = 0,
+							LandAt = landAt,
+							EndAt = landAt,
+							Pulled = {},
+						}
+					end
+					local stop = if burstIn > 0 then alongs[burstIn] else reach
+					local at = EYE + direction * stop
+					local landAt = now + BoulderCore.Seconds(speed, stop)
 					spells[#spells + 1] = {
-						Kind = "Bolt",
-						Body = if index > 0 then crowd[index] else nil,
-						Damage = Crowd.PelletDamage(gun, isCrit),
-						Blow = gun.Stick.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
+						Kind = "Rocket",
+						Body = if burstIn > 0 then crowd[indices[burstIn]] else nil,
+						Damage = blow,
+						Radius = radius,
 						X = at.X,
 						Z = at.Z,
 						LandAt = landAt,
@@ -1955,63 +1874,205 @@ return function(H)
 					}
 					continue
 				end
-				spells[#spells + 1] = {
-					Kind = "Rocket",
-					Body = if index > 0 then crowd[index] else nil,
-					Damage = Crowd.PelletDamage(gun, isCrit),
-					X = at.X,
-					Z = at.Z,
-					LandAt = landAt,
-					EndAt = landAt,
-					Pulled = {},
-				}
-				continue
-			end
 
-			local damage, direction, stoppedIn =
-				Crowd.Resolve(gun, crowd, Crowd.LineUp(gun, crowd, target), seed * 7919 + shots, isCrit)
-			-- Picked before the bolt's own damage, as WeaponService picks it, from where the body it stopped in stands.
-			local chain = gun.Chain
-			if chain and stoppedIn then
-				local candidates, positions = {}, {}
-				for _, body in crowd do
-					if body == stoppedIn then continue end
-					candidates[#candidates + 1] = body
-					positions[#positions + 1] = Vector3.new(body.x, 0, body.z)
+				if gun.Spell == "Skulls" then
+					-- Cast at the nearest body's chest, as the aim assist aims.
+					local damage = gun.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1)
+					local aim = Crowd.ChestOf(target)
+					if SkullStaffCore.IsHead(shots, gun) then
+						local start, way, reach = SkullStaffCore.HeadLine(EYE, aim, Vector3.new(0, 0, -1), nil)
+						skullHeads[#skullHeads + 1] =
+							{ CastAt = now, Start = start, Way = way, Reach = reach, Damage = damage, Chomped = {} }
+					else
+						skullHunt(EYE, aim, Skull.SKULLS, Skull.RELEASE + Skull.FAN_SECONDS, now, damage)
+					end
+					continue
 				end
-				local order = {}
-				local start = Vector3.new(stoppedIn.x, 0, stoppedIn.z)
-				local jumps = GunsCore.ChainOrder(start, positions, chain.Jumps, chain.Radius, order)
-				local hopDamage = Crowd.PelletDamage(gun, isCrit) * chain.Share
-				for hop = 1, jumps do
-					local landAt = now + hop * GunsCore.Tune.CHAIN_HOP_SECONDS
+
+				if gun.Spell == "Chop" then
+					-- Swung at the nearest body, as the aim assist aims.
+					local kind = AxeCore.Kind(shots)
+					chops[#chops + 1] = {
+						CastAt = now,
+						Kind = kind,
+						Way = AxeCore.Way(EYE, Vector3.new(target.x, 0, target.z), Vector3.new(0, 0, -1)),
+						Damage = gun.Damage * (if kind == "Slam" then Axe.SLAM_SCALE else 1) * (if isCrit
+							then GunsCore.Tune.CRIT_MULTIPLIER
+							else 1),
+						Struck = {},
+					}
+					continue
+				end
+
+				if gun.Spell == "Dice" then
+					-- Thrown at the nearest body's feet, on the shot's seed.
+					local throw = DiceCore.Throw(
+						gun.Range,
+						EYE,
+						Vector3.new(target.x, 0, target.z),
+						DiceCore.Seed(shots, seed),
+						shots,
+						Crowd.FlatCast
+					)
+					local rolledThrough = {}
+					for dieIndex = 1, #throw.Dice do
+						rolledThrough[dieIndex] = {}
+					end
+					throws[#throws + 1] = {
+						Throw = throw,
+						At = now,
+						Damage = Crowd.PelletDamage(gun, isCrit),
+						Struck = rolledThrough,
+						Blown = {},
+					}
+					continue
+				end
+
+				if gun.Spell == "Eye" then
+					-- Aimed at the nearest body's chest, as the aim assist picks it; the hole hangs over the floor there.
+					local chest = Crowd.ChestOf(target)
+					local isHole = EyeBookCore.IsHole(shots)
+					local landAt = now
+						+ if isHole
+							then EyeBookCore.HoleFlight(EYE, Vector3.new(target.x, Eye.HOLE_HEIGHT, target.z))
+							else EyeBookCore.EyeFlight(EYE, chest)
 					spells[#spells + 1] = {
-						Kind = "Hop",
-						Body = candidates[order[hop]],
-						Damage = hopDamage,
-						X = 0,
-						Z = 0,
+						Kind = if isHole then "Hole" else "Eye",
+						Mark = if isHole then nil else target,
+						X = target.x,
+						Z = target.z,
+						LandAt = landAt,
+						EndAt = landAt + if isHole then HOLE_BURST_AT else Eye.GATHER_SECONDS,
+						Pulled = {},
+					}
+					continue
+				end
+
+				-- A flask (TGun.Spell "Flask") leaves the hand FlaskCore RELEASE after the throw and comes down on its lob on
+				-- the body aimed at, breaking where it stood.
+				if gun.Spell == "Flask" then
+					local at, flight, struck = Crowd.LobTo(gun, crowd, burstAt)
+					local landAt = now + FlaskCore.Tune.RELEASE + flight
+					local throw = FlaskCore.Throw(gun, shots, FLASK_SEED + seed)
+					spells[#spells + 1] = {
+						Kind = "Flask",
+						Throw = throw,
+						Body = struck,
+						Damage = Crowd.PelletDamage(gun, isCrit) * throw.Damage / gun.Damage,
+						X = at.X,
+						Z = at.Z,
+						LandAt = landAt,
+						EndAt = landAt,
+						Pulled = {},
+					}
+					continue
+				end
+
+				-- A lob (TGun.Lob) bursts where its way ends, traced as the server traces it: a front row stops it.
+				if gun.Lob and gun.ProjectileSpeed then
+					local at, flight, struck = Crowd.LobTo(gun, crowd, burstAt)
+					local landAt = now + flight
+					spells[#spells + 1] = {
+						Kind = "Rocket",
+						Body = struck,
+						Damage = Crowd.PelletDamage(gun, isCrit),
+						X = at.X,
+						Z = at.Z,
+						LandAt = landAt,
+						EndAt = landAt,
+						Pulled = {},
+					}
+					continue
+				end
+
+				if gun.ProjectileSpeed then
+					-- It stops in the first body on its line to the aim (lined up, or the smart aim's), or at its range.
+					local direction = ((burstAt or Crowd.LineUp(gun, crowd, target)) - EYE).Unit
+					bodies.Count = 0
+					for _, body in crowd do
+						GunsCore.AddBody(bodies, Vector3.new(body.x, 0, body.z), body.aim.z, body.aim.y)
+					end
+					local index, distance =
+						GunsCore.CastBodies(bodies, EYE, direction, gun.Range, gun.HitRadius + LAG_PAD, -1)
+					if index == 0 then distance = gun.Range end
+					local at = EYE + direction * distance
+					-- A fireball leaves the palm FireballCore RELEASE after the cast (WeaponService/Spells/Fireball).
+					local landAt = if gun.Spell == "Fireball"
+						then now + FireballCore.Seconds(gun.ProjectileSpeed, distance)
+						else now + distance / gun.ProjectileSpeed
+					-- A bolt sticks in the body it stops in (TGun.Stick); one that stops in nothing is spent.
+					if gun.Stick then
+						spells[#spells + 1] = {
+							Kind = "Bolt",
+							Body = if index > 0 then crowd[index] else nil,
+							Damage = Crowd.PelletDamage(gun, isCrit),
+							Blow = gun.Stick.Damage * (if isCrit then GunsCore.Tune.CRIT_MULTIPLIER else 1),
+							X = at.X,
+							Z = at.Z,
+							LandAt = landAt,
+							EndAt = landAt,
+							Pulled = {},
+						}
+						continue
+					end
+					spells[#spells + 1] = {
+						Kind = "Rocket",
+						Body = if index > 0 then crowd[index] else nil,
+						Damage = Crowd.PelletDamage(gun, isCrit),
+						X = at.X,
+						Z = at.Z,
+						LandAt = landAt,
+						EndAt = landAt,
+						Pulled = {},
+					}
+					continue
+				end
+
+				local damage, direction, stoppedIn =
+					Crowd.Resolve(gun, crowd, Crowd.LineUp(gun, crowd, target), seed * 7919 + shots, isCrit)
+				-- Picked before the bolt's own damage, as WeaponService picks it, from where the body it stopped in stands.
+				local chain = gun.Chain
+				if chain and stoppedIn then
+					local candidates, positions = {}, {}
+					for _, body in crowd do
+						if body == stoppedIn then continue end
+						candidates[#candidates + 1] = body
+						positions[#positions + 1] = Vector3.new(body.x, 0, body.z)
+					end
+					local order = {}
+					local start = Vector3.new(stoppedIn.x, 0, stoppedIn.z)
+					local jumps = GunsCore.ChainOrder(start, positions, chain.Jumps, chain.Radius, order)
+					local hopDamage = Crowd.PelletDamage(gun, isCrit) * chain.Share
+					for hop = 1, jumps do
+						local landAt = now + hop * GunsCore.Tune.CHAIN_HOP_SECONDS
+						spells[#spells + 1] = {
+							Kind = "Hop",
+							Body = candidates[order[hop]],
+							Damage = hopDamage,
+							X = 0,
+							Z = 0,
+							LandAt = landAt,
+							EndAt = landAt,
+							Pulled = {},
+						}
+					end
+				end
+				if gun.Strike and GunsCore.IsStrike(gun, shots) then
+					-- Where the shot stopped: the body it stopped in, else the one aimed at.
+					local at = stoppedIn or target
+					local landAt = now + gun.Strike.Delay
+					spells[#spells + 1] = {
+						Kind = "Strike",
+						Damage = Crowd.PelletDamage(gun, isCrit) * gun.Strike.Share,
+						X = at.x,
+						Z = at.z,
 						LandAt = landAt,
 						EndAt = landAt,
 						Pulled = {},
 					}
 				end
+				land(damage, direction)
 			end
-			if gun.Strike and GunsCore.IsStrike(gun, shots) then
-				-- Where the shot stopped: the body it stopped in, else the one aimed at.
-				local at = stoppedIn or target
-				local landAt = now + gun.Strike.Delay
-				spells[#spells + 1] = {
-					Kind = "Strike",
-					Damage = Crowd.PelletDamage(gun, isCrit) * gun.Strike.Share,
-					X = at.x,
-					Z = at.z,
-					LandAt = landAt,
-					EndAt = landAt,
-					Pulled = {},
-				}
-			end
-			land(damage, direction)
 		end
 
 		return kills / ran, overkills / ran, ran, reached / math.max(kills, 1), hurt

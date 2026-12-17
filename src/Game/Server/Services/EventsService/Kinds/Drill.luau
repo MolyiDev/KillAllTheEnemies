@@ -292,6 +292,7 @@ function Drill.Start(complete: (player: Player) -> ()): boolean
 		IsDirty = false,
 		SendAccumulator = 0,
 	}
+	mapRoom.Hold(Drill.Name, at, Tune.OUTLINE)
 	ServerNetworkEvents.DrillFalling.FireAll(at :: any, yaw, Tune.FALL_SECONDS)
 	return true
 end
@@ -338,6 +339,7 @@ end
 -- Ends it now, as `outcome` says, telling each player what it paid them: its ward taken down.
 local function finish(drill: TDrill, outcome: number)
 	active = nil
+	mapRoom.Free(Drill.Name)
 	settlesAt = TimeCore.GameClock + (SETTLE_SECONDS[outcome] or 0)
 	if drill.IsStanding then
 		DefenseService.RemoveWard(drill.WardId)

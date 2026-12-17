@@ -11,10 +11,15 @@ local PurchasesService = require(ServerScriptService.GlobalServer.Services.Purch
 local CharacterService = require(script.Parent.CharacterService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RoundService = require(script.Parent.RoundService)
+local WeaponService = require(script.Parent.WeaponService)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
+local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local EFeats = require(ReplicatedStorage.Types.Enums.EFeats)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -24,6 +29,10 @@ local FLUSH_SECONDS = 1
 local FULL_SQUAD = 4
 -- The most one blow adds to a streak: what wipes the floor at once (a bought nuke, the Crusher) is no streak.
 local STREAK_PER_BLOW = 20
+-- Game seconds from the run's first wave to its first boss's death for a fast one (IN A HURRY's words say it). Skipping
+-- all that can be, wave 20 cannot open before 165.
+local FAST_BOSS_SECONDS = 360
+local PISTOL = DataCore.Weapons.ById[EWeaponsIds.Glock19]
 
 local FeatsService = {}
 
@@ -41,6 +50,9 @@ local hitInRun: { [Player]: true } = {}
 local hitByBoss: { [Player]: true } = {}
 -- Whether anybody has been in the run beside its first player: one who leaves again has helped all the same.
 local wasShared = false
+-- TimeCore.GameClock the run's first wave came at, and whether a boss has fallen in it.
+local startedAt = 0
+local hasBossFallen = false
 
 -- Adds `amount` to `player`'s `feat`.
 function FeatsService.Count(player: Player, feat: string, amount: number)
@@ -110,7 +122,7 @@ local function lastStanding(): Player?
 end
 
 -- The player of a run nobody else was ever in and nothing was bought for, nil in any other.
-local function loneStanding(): Player?
+local function loner(): Player?
 	if wasShared or PurchasesService.HasSoldForRun() then return nil end
 	return Players:GetPlayers()[1]
 end
@@ -160,11 +172,22 @@ end)
 
 EnemiesService.OnEnemyDied:Connect(function(_, enemyData: TData.TEnemy)
 	if not enemyData.IsBoss then return end
-	local lone = loneStanding()
+	local lone = loner()
 	if lone and not hitByBoss[lone] then FeatsService.Count(lone, EFeats.CleanBosses, 1) end
 	table.clear(hitByBoss)
 
 	local players = Players:GetPlayers()
+	local isFast = not hasBossFallen
+		and TimeCore.GameClock - startedAt <= FAST_BOSS_SECONDS
+		and RoundService.Difficulty ~= MapsCore.DIFFICULTIES[1]
+		and not PurchasesService.HasSoldForRun()
+	hasBossFallen = true
+	if isFast then
+		for _, player in players do
+			if not RoundService.IsLateJoiner(player) then FeatsService.Count(player, EFeats.FastBosses, 1) end
+		end
+	end
+
 	if #players < FULL_SQUAD then return end
 	for _, player in players do
 		FeatsService.Count(player, EFeats.SquadBosses, 1)
@@ -179,6 +202,8 @@ RoundService.OnRoundStarted:Connect(function(round: number)
 	table.clear(hitInRun)
 	table.clear(hitByBoss)
 	wasShared = #Players:GetPlayers() > 1
+	startedAt = TimeCore.GameClock
+	hasBossFallen = false
 end)
 
 CharacterService.OnHurt:Connect(function(_, player: Player)
@@ -202,9 +227,10 @@ RoundService.OnRoundCleared:Connect(function(round: number)
 	if last then FeatsService.Count(last, EFeats.LastStands, 1) end
 
 	local isHell = RoundService.Difficulty == "Hell"
-	local lone = loneStanding()
+	local lone = loner()
 	if lone then
 		FeatsService.Reach(lone, EFeats.WaveAlone, round)
+		if WeaponService.FirstGun(lone) == PISTOL then FeatsService.Reach(lone, EFeats.WavePistol, round) end
 		if not hitInRun[lone] then
 			FeatsService.Reach(lone, EFeats.WaveUnhit, round)
 			if isHell then FeatsService.Reach(lone, EFeats.WaveHellUnhit, round) end

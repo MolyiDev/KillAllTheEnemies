@@ -1,6 +1,7 @@
 -- The Mandrake's Spitter Pods as every client sees them (PlanAbilities.md, Mandrake; Animations.md section 49):
--- each is a copy of ReplicatedStorage.Models.Bog.Pod<level>, one skinned mesh on 7 bones, its clips its Animator's
--- (BogCore.CLIPS). Its seed is thrown from its Mandrake's hand and goes in point first; the floor breaks, the bud
+-- each is a copy of ReplicatedStorage.Models.Bog.Pod<level>, one skinned mesh on 7 bones and one more for each mouth
+-- it has grown beside its head (Side_L, Side_R: every mouth turns to a body of its own and throws its own thorn), its
+-- clips its Animator's (BogCore.CLIPS). Its seed is thrown from its Mandrake's hand and goes in point first; the floor breaks, the bud
 -- pushes up out of it (its Root bone raised) and bursts open into the pod, snapping at the air (Sprout); it sways
 -- (Idle), turns its stalk to what it spits at FIRST (its Stalk1 bone's rest frame turned, timed as the server times its
 -- thorns: BogCore.TurnSeconds) and only then thrusts to spit (Spit, the thorns leaving from inside its mouth on the
@@ -61,7 +62,7 @@ local Tune = table.freeze({
 	UNDER = 0.35,
 	RISE_LEAD = 0.5,
 	-- Fed, or overgrown: the new rig's Sprout from GROW_FROM (its stretches already out: it rears and snaps).
-	GROW_FROM = 0.46,
+	GROW_FROM = 0.4,
 	-- A bite's flinch at most every HURT_GAP seconds; its wear browns it down to WORN at no health.
 	HURT_GAP = 0.45,
 	WORN = Color3.fromRGB(150, 118, 92),
@@ -88,6 +89,13 @@ local Tune = table.freeze({
 		Sap = NumberRange.new(4, 6),
 		Shade = NumberRange.new(2, 3),
 	},
+	-- A side mouth whipping up out of the pod as it bursts open, and the sap it coughs.
+	POP = {
+		Core = NumberRange.new(1, 1),
+		Leaves = NumberRange.new(3, 5),
+		Petals = NumberRange.new(3, 5),
+		Glints = NumberRange.new(3, 5),
+	},
 	SPROUT = {
 		Core = NumberRange.new(1, 1),
 		Leaves = NumberRange.new(8, 12),
@@ -102,6 +110,11 @@ local Tune = table.freeze({
 		Spray = NumberRange.new(3, 5),
 		Drops = NumberRange.new(0, 1),
 		Mist = NumberRange.new(1, 2),
+	},
+	-- A side mouth's: the same, less of it.
+	SIDE_SPIT = {
+		Core = NumberRange.new(1, 1),
+		Spray = NumberRange.new(2, 3),
 	},
 	HURT = {
 		Core = NumberRange.new(1, 1),
@@ -148,12 +161,38 @@ local Tune = table.freeze({
 		Bubbles = NumberRange.new(5, 8),
 		Mist = NumberRange.new(1, 2),
 	},
-	-- A thorn leaves from inside its mouth: this point of its head (the generator's head space, behind the teeth), the
-	-- head being each level's size (the giant's: BogCore.Giant.MOUTH_IN_HEAD).
-	MOUTH_AT = Vector3.new(0, 0.25, 0.85),
-	HEAD_SIZES = { 0.592, 0.747, 0.892, 1.05 },
-	-- Thorns of one volley leave this far apart; a chest this high when it is unknown.
+	-- A thorn leaves from inside a mouth, a level at a time (SpitterPod/pixel/anim/clips.json): the head's behind its
+	-- teeth in its Head bone (the giant's: BogCore.Giant.MOUTH_IN_HEAD), the left side mouth's ball of sap in its
+	-- Side_L bone and, for a pod playing no clip, in the pod's own space (the right's are the left's mirrored).
+	HEAD_MOUTH = {
+		Vector3.new(0, 0.04, 0.88),
+		Vector3.new(0, 0.06, 1.16),
+		Vector3.new(0, 0.07, 1.49),
+		Vector3.new(0, 0.09, 1.92),
+	},
+	SIDE_MOUTH = {
+		Vector3.zero,
+		Vector3.new(1.13, 1.18, 0.4),
+		Vector3.new(1.34, 1.45, 0.56),
+		Vector3.new(1.57, 1.75, 0.74),
+	},
+	SIDE_MOUTH_REST = {
+		Vector3.zero,
+		Vector3.new(1.22, 2.99, 0.14),
+		Vector3.new(1.45, 3.55, 0.26),
+		Vector3.new(1.69, 4.13, 0.4),
+	},
+	-- A side mouth turns on its neck to its own body, at most this far out from the head's way and in across it
+	-- (radians: past it its petals go into the stalk), over at least SIDE_TURN seconds.
+	SIDE_OUT = 0.6,
+	SIDE_IN = 0.3,
+	SIDE_TURN = 0.12,
+	-- Thorns out of one mouth together leave this far apart across it (times the pod's size); the giant's leave
+	-- VOLLEY_GAP seconds apart; a chest this high when it is unknown.
+	TWIN = 0.3,
 	VOLLEY_GAP = 0.03,
+	-- A thorn that leaves late flies quicker to land when the server deals it, never in less than this.
+	LEAST_FLIGHT = 0.05,
 	CHEST = 2.5,
 	-- A glob climbs this high over its way at its middle. A bud's ball full and not thrown yet waits LOB_HOLD seconds
 	-- for the server's word, then runs out of the bud; a word that comes with no ball filling for it is thrown at once
@@ -201,8 +240,11 @@ type TRig = {
 	Head: Bone,
 	-- The giant's buds' bones (Vine_L2, Vine_R2), whose balls of sap its lobs throw.
 	Buds: { Bone },
+	-- The side mouths it has: left, right.
+	Sides: { Bone },
 	RootRest: CFrame,
 	StalkRest: CFrame,
+	SideRests: { CFrame },
 	Animator: Animator?,
 	Tracks: { [string]: AnimationTrack },
 	Blend: inertialBlend.TInertialBlend,
@@ -234,6 +276,18 @@ type TPod = {
 	TurnAt: number,
 	TurnSeconds: number,
 	Aim: number,
+	-- Each side mouth's turn off the stalk's way (left, right): where its last turn left from and goes, what its rig was
+	-- last given, and when they turned and how long it takes (os.clock).
+	SideFrom: { number },
+	SideTo: { number },
+	LaidSide: { number },
+	SideAt: number,
+	SideSeconds: number,
+	-- The level it has just been fed to, while it bursts up into it, and how many of its side mouths have popped.
+	GrownTo: number?,
+	Pops: number,
+	-- Whether what bursts up is a standing pod's next rig, not a seed's bud.
+	IsSwapped: boolean,
 	-- Its health's share (1 whole), and when it last flinched.
 	Worn: number,
 	HurtAt: number,
@@ -260,15 +314,19 @@ type TPod = {
 -- where it lands and when.
 type TLob = { Bud: number, ThrowAt: number, Target: Vector3?, LandsAt: number }
 
--- A volley heard and not yet spat: its pod, the bodies, the first's chest as heard, when its clip plays and its thorns
--- leave (os.clock), whether the clip has played.
+-- What one mouth of a volley throws: the mouth (0 the head, 1 the left side's, 2 the right's) and a body a thorn.
+type TShot = { Mouth: number, BodyIds: { number } }
+
+-- A volley heard and not yet spat: its pod, what each mouth throws (the head first), the first body's chest as heard,
+-- when its clip plays and its head's thorns leave (os.clock), whether the clip has played, how many mouths have thrown.
 type TVolley = {
 	Pod: TPod,
-	BodyIds: { number },
+	Shots: { TShot },
 	First: Vector3?,
 	ClipAt: number,
 	FireAt: number,
 	IsClipped: boolean,
+	Fired: number,
 }
 
 local pods: { [number]: TPod } = {}
@@ -367,6 +425,14 @@ local function newRig(key: string): TRig?
 		local bud = mesh:FindFirstChild(name, true)
 		if bud and bud:IsA("Bone") then buds[index] = bud end
 	end
+	local sides, sideRests = {}, {}
+	for index, name in { "Side_L", "Side_R" } do
+		local side = mesh:FindFirstChild(name, true)
+		if side and side:IsA("Bone") then
+			sides[index] = side
+			sideRests[index] = side.CFrame
+		end
+	end
 	local rig: TRig = {
 		Key = key,
 		Level = level,
@@ -377,8 +443,10 @@ local function newRig(key: string): TRig?
 		Stalk = stalk,
 		Head = head,
 		Buds = buds,
+		Sides = sides,
 		RootRest = root.CFrame,
 		StalkRest = stalk.CFrame,
+		SideRests = sideRests,
 		Animator = model:FindFirstChildWhichIsA("Animator", true),
 		Tracks = {},
 		Blend = inertialBlend.new(joints, false),
@@ -415,6 +483,9 @@ local function retire(rig: TRig)
 	rig.Sprout = nil
 	rig.Root.CFrame = rig.RootRest
 	rig.Stalk.CFrame = rig.StalkRest
+	for index, side in rig.Sides do
+		side.CFrame = rig.SideRests[index]
+	end
 	if rig.Tint ~= WHITE and rig.Surface then
 		rig.Surface.Color = WHITE
 		rig.Tint = WHITE
@@ -487,17 +558,26 @@ local function shake(at: Vector3, strength: number, seconds: number)
 	if hook then hook(at, strength, seconds) end
 end
 
--- The stalk's turn at os.clock `now`: eased along its last turn.
-local function aimAt(pod: TPod, now: number): number
-	local span = pod.TurnSeconds
-	if span <= 0 then return pod.TurnTo end
-	local share = math.clamp((now - pod.TurnAt) / span, 0, 1)
-	local eased = share * share * (3 - 2 * share)
-	return pod.TurnFrom + BogCore.Wrap(pod.TurnTo - pod.TurnFrom) * eased
+-- How far along a turn begun at `from` and `span` seconds long is at `now`, eased.
+local function turned(from: number, span: number, now: number): number
+	if span <= 0 then return 1 end
+	local share = math.clamp((now - from) / span, 0, 1)
+	return share * share * (3 - 2 * share)
 end
 
--- The rig's root and stalk written: its Root sunk `pod.Sunk` under the floor, its stalk turned by its aim.
--- Each written only when it has moved (an engine call a write, two a pod a frame).
+-- The stalk's turn at os.clock `now`: eased along its last turn.
+local function aimAt(pod: TPod, now: number): number
+	return pod.TurnFrom + BogCore.Wrap(pod.TurnTo - pod.TurnFrom) * turned(pod.TurnAt, pod.TurnSeconds, now)
+end
+
+-- Side mouth `index`'s turn off the stalk's way at `now`.
+local function sideAimAt(pod: TPod, index: number, now: number): number
+	local from = pod.SideFrom[index]
+	return from + (pod.SideTo[index] - from) * turned(pod.SideAt, pod.SideSeconds, now)
+end
+
+-- The rig's root, stalk and side mouths written: its Root sunk `pod.Sunk` under the floor, the others turned by their
+-- aims. Each written only when it has moved (an engine call a write).
 local function lay(pod: TPod)
 	local rig = pod.Rig
 	if not rig then return end
@@ -509,22 +589,49 @@ local function lay(pod: TPod)
 		pod.LaidAim = pod.Aim
 		rig.Stalk.CFrame = rig.StalkRest * CFrame.Angles(0, pod.Aim, 0)
 	end
+	local now = os.clock()
+	for index, side in rig.Sides do
+		local aim = sideAimAt(pod, index, now)
+		if aim == pod.LaidSide[index] then continue end
+		pod.LaidSide[index] = aim
+		side.CFrame = rig.SideRests[index] * CFrame.Angles(0, aim, 0)
+	end
 end
 
--- Where `pod`'s thorns leave from as drawn: inside its mouth (its head's bone with the clip on it), its head's way.
-local function mouthOf(pod: TPod): (Vector3, Vector3)
+-- Everything of `pod`'s rig to be written again (a new rig stands at its rest).
+local function unlay(pod: TPod)
+	pod.LaidSunk, pod.LaidAim = math.huge, math.huge
+	pod.LaidSide[1], pod.LaidSide[2] = math.huge, math.huge
+end
+
+-- `offset`, a point of the left side mouth's, for side `index` (1 left, 2 right).
+local function mirrored(offset: Vector3, index: number): Vector3
+	return if index == 1 then offset else Vector3.new(-offset.X, offset.Y, offset.Z)
+end
+
+-- Where `pod`'s thorns leave from as drawn, and the way that mouth looks: inside its head's mouth (its bone with the
+-- clip on it), or side mouth `side`'s (1 left, 2 right).
+local function mouthOf(pod: TPod, side: number?): (Vector3, Vector3)
 	local rig = pod.Rig
 	local size = if rig then rig.Size else 1
+	if rig and side and side > 0 then
+		local bone = rig.Sides[side]
+		if bone and pod.IsAnimated then
+			local frame = bone.TransformedWorldCFrame
+			return frame * (mirrored(Tune.SIDE_MOUTH[pod.Level], side) * size), frame:VectorToWorldSpace(Vector3.zAxis)
+		elseif bone then
+			local stood = pod.Base * CFrame.Angles(0, pod.Aim, 0)
+			return stood * (mirrored(Tune.SIDE_MOUTH_REST[pod.Level], side) * size), stood.ZVector
+		end
+	end
 	if rig and pod.IsAnimated then
 		-- the bone is unturned at rest, so its +Z is the head's front and its offsets are the generator's
 		local frame = rig.Head.TransformedWorldCFrame
-		local inside = if pod.IsGiant
-			then GIANT.MOUTH_IN_HEAD * size
-			else Tune.MOUTH_AT * Tune.HEAD_SIZES[pod.Level] * size
+		local inside = if pod.IsGiant then GIANT.MOUTH_IN_HEAD * size else Tune.HEAD_MOUTH[pod.Level] * size
 		return frame * inside, frame:VectorToWorldSpace(Vector3.zAxis)
 	end
-	local turned = pod.Base * CFrame.Angles(0, pod.Aim, 0)
-	return turned * (BogCore.MouthOf(pod.Level) * size), turned.ZVector
+	local stood = pod.Base * CFrame.Angles(0, pod.Aim, 0)
+	return stood * (BogCore.MouthOf(pod.Level) * size), stood.ZVector
 end
 
 -- The middle of `pod`'s head as it stands.
@@ -634,6 +741,14 @@ function podFx.Sprout(
 		TurnAt = 0,
 		TurnSeconds = 0,
 		Aim = 0,
+		SideFrom = { 0, 0 },
+		SideTo = { 0, 0 },
+		LaidSide = { math.huge, math.huge },
+		SideAt = 0,
+		SideSeconds = 0,
+		GrownTo = nil,
+		Pops = 0,
+		IsSwapped = false,
 		Worn = 1,
 		HurtAt = -math.huge,
 		IsAnimated = true,
@@ -693,7 +808,7 @@ local function land(pod: TPod)
 	pod.Beats = 0
 	local rig = takeRig(keyOf(pod))
 	pod.Rig = rig
-	pod.LaidSunk, pod.LaidAim = math.huge, math.huge
+	unlay(pod)
 	if rig then
 		rig.Model:PivotTo(pod.Base)
 		lay(pod)
@@ -733,8 +848,10 @@ local function swapRig(pod: TPod)
 	pod.Phase = "Rise"
 	pod.PhaseAt = os.clock() - PodTune.RISE
 	pod.Beats = 0
+	pod.Pops = 0
+	pod.IsSwapped = true
 	pod.Sunk = 0
-	pod.LaidSunk, pod.LaidAim = math.huge, math.huge
+	unlay(pod)
 	if not rig then return end
 	rig.Model:PivotTo(pod.Base)
 	lay(pod)
@@ -746,7 +863,8 @@ local function swapRig(pod: TPod)
 	startClip(pod, `Sprout{pod.Level}`, Tune.GROW_FROM)
 end
 
--- Pod `id` fed to `level`: the next size bursts up where it stood, rearing and snapping, whole again.
+-- Pod `id` fed to `level`: the next size bursts up where it stood, rearing and snapping, whole again, and the mouth the
+-- level gave it whips up out of it (stepRise).
 function podFx.Grow(id: number, level: number)
 	local pod = pods[id]
 	if not pod or pod.IsGiant then return end
@@ -754,6 +872,7 @@ function podFx.Grow(id: number, level: number)
 	pod.Worn = 1
 	if pod.Phase == "Seed" then return end
 	swapRig(pod)
+	pod.GrownTo = level
 	local head = headOf(pod)
 	bogFx.Burst("Grow", Tune.GROW, head, UP, bogFx.Sized(0.7 + level * 0.15))
 	bogFx.Burst("Dirt", Tune.DIRT, pod.At, UP, bogFx.Sized(0.6 + level * 0.15))
@@ -802,9 +921,53 @@ function podFx.Overgrow(id: number, seconds: number)
 	pod.OvergrownUntil = if seconds > 0 then os.clock() + seconds else 0
 end
 
+-- `bodyIds` shared out among `pod`'s mouths, its stalk turned to `aim`: the first is the head's; of the rest the
+-- furthest to the pod's left is its left side mouth's, the furthest to its right its right one's, so no two thorns
+-- cross, and what is left (the Devourer's fourth) is the head's too. Each side mouth starts its turn to its own body.
+local function shareOut(pod: TPod, bodyIds: { number }, aim: number, now: number, turnSeconds: number): { TShot }
+	local head: TShot = { Mouth = 0, BodyIds = { bodyIds[1] } }
+	local shots = { head }
+	local rig = pod.Rig
+	local count = if rig then #rig.Sides else 0
+	if not rig or count == 0 or #bodyIds < 2 then
+		head.BodyIds = bodyIds
+		return shots
+	end
+	local chestOf = podFx.BodyChest
+	local stood = pod.Base * CFrame.Angles(0, aim, 0)
+	local rest = table.move(bodyIds, 2, #bodyIds, 1, {})
+	for index = 1, 2 do
+		pod.SideFrom[index] = sideAimAt(pod, index, now)
+	end
+	for index = 1, count do
+		if #rest == 0 then break end
+		-- the pod's left is its +X
+		local out = if index == 1 then 1 else -1
+		local best, bestAcross, bestAt = 1, -math.huge, nil :: Vector3?
+		for at, bodyId in rest do
+			local chest = if chestOf then chestOf(bodyId) else nil
+			local offset = if chest then stood:PointToObjectSpace(chest) else nil
+			local across = if offset then offset.X * out else -math.huge
+			if across > bestAcross then
+				best, bestAcross, bestAt = at, across, offset
+			end
+		end
+		shots[#shots + 1] = { Mouth = index, BodyIds = { table.remove(rest, best) :: number } }
+		if bestAt then
+			local way = bestAt - mirrored(Tune.SIDE_MOUTH_REST[pod.Level], index) * rig.Size
+			pod.SideTo[index] = math.clamp(math.atan2(way.X * out, way.Z), -Tune.SIDE_IN, Tune.SIDE_OUT) * out
+		end
+	end
+	pod.SideAt, pod.SideSeconds = now, math.max(turnSeconds, Tune.SIDE_TURN)
+	for _, bodyId in rest do
+		head.BodyIds[#head.BodyIds + 1] = bodyId
+	end
+	return shots
+end
+
 -- Pod `id` spits a volley: its stalk turns to the first of `bodyIds` (BogCore.TurnSeconds, as the server waits), it
--- thrusts, and on the clip's Fire a thorn leaves from inside its mouth at each, a few hundredths apart, the spit's
--- burst thrown along their way (queued: Step plays the clip and fires them on their beats).
+-- thrusts, and from the clip's Fire on each of its mouths throws its own thorn (shareOut) one after the other, the
+-- spit's burst thrown along its way (queued: Step plays the clip and fires them on their beats).
 function podFx.Spit(id: number, bodyIds: { number })
 	local pod = pods[id]
 	if not pod or pod.Phase == "Seed" then return end
@@ -823,11 +986,12 @@ function podFx.Spit(id: number, bodyIds: { number })
 	local scale = math.max(lastScale, 0.05)
 	volleys[#volleys + 1] = {
 		Pod = pod,
-		BodyIds = bodyIds,
+		Shots = shareOut(pod, bodyIds, pod.TurnTo, now, turnSeconds),
 		First = first,
 		ClipAt = now + turnSeconds / scale,
 		FireAt = now + (turnSeconds + (if pod.IsGiant then BEATS.GiantSpitFire else BEATS.SpitFire)) / scale,
 		IsClipped = false,
+		Fired = 0,
 	}
 end
 
@@ -837,24 +1001,37 @@ local function onThornLand(at: Vector3, way: Vector3)
 	cue("PodThornHit", at)
 end
 
--- `volley`'s thorns leave its pod's mouth now.
-local function fire(volley: TVolley)
+-- One mouth of `volley` throws its thorns now.
+local function fire(volley: TVolley, shot: TShot)
 	local pod = volley.Pod
-	local bodyIds = volley.BodyIds
+	local bodyIds = shot.BodyIds
+	local isSide = shot.Mouth > 0
 	local chestOf = podFx.BodyChest
-	local mouth = mouthOf(pod)
-	local target = (if chestOf then chestOf(bodyIds[1]) else nil) or volley.First
-	local way = if target and (target - mouth).Magnitude > 0.5 then (target - mouth).Unit else UP
+	local mouth, look = mouthOf(pod, shot.Mouth)
+	local target = (if chestOf then chestOf(bodyIds[1]) else nil) or (if isSide then nil else volley.First)
+	local way = if target and (target - mouth).Magnitude > 0.5 then (target - mouth).Unit else look
 	local kind: bogFx.TFlightKind = if pod.IsGiant then "Giant" elseif pod.IsOvergrownDrawn then "Gold" else "Plain"
-	local size = if pod.IsGiant then 2.4 else 0.4 + pod.Level * 0.12
+	local size = if pod.IsGiant then 2.4 elseif isSide then 0.25 + pod.Level * 0.1 else 0.4 + pod.Level * 0.12
 	local spat = if kind == "Plain" then "Spit" else "SpitGold"
-	bogFx.Burst(spat, Tune.SPIT, mouth + way * 0.4 * size, way, bogFx.Sized(size))
+	bogFx.Burst(spat, if isSide then Tune.SIDE_SPIT else Tune.SPIT, mouth + way * 0.4 * size, way, bogFx.Sized(size))
 	if pod.IsGiant then bogFx.Flash(mouth, 0.5, bogFx.GOLD, 0.15) end
-	cue(if pod.IsGiant then "GiantSpit" else "PodSpit", mouth)
+	if not isSide then cue(if pod.IsGiant then "GiantSpit" else "PodSpit", mouth) end
+	-- the server deals every thorn of a volley as if it left on Fire: one that leaves late makes the time up in flight
+	local late = if isSide then os.clock() - volley.FireAt else 0
+	local across = way:Cross(UP) * Tune.TWIN * (if pod.Rig then pod.Rig.Size else 1)
 	for index, bodyId in bodyIds do
+		local from = if pod.IsGiant or #bodyIds == 1 then mouth else mouth + across * (index - (#bodyIds + 1) / 2)
 		local chest = (if chestOf then chestOf(bodyId) else nil) or (mouth + way * 6)
-		local seconds = math.max((chest - mouth).Magnitude / PodTune.THORN_SPEED, 0.04)
-		bogFx.Thorn(mouth, bodyId, chest, (index - 1) * Tune.VOLLEY_GAP, seconds, onThornLand, kind)
+		local seconds = math.max((chest - from).Magnitude / PodTune.THORN_SPEED - late, Tune.LEAST_FLIGHT)
+		bogFx.Thorn(
+			from,
+			bodyId,
+			chest,
+			if pod.IsGiant then (index - 1) * Tune.VOLLEY_GAP else 0,
+			seconds,
+			onThornLand,
+			kind
+		)
 	end
 end
 
@@ -1073,6 +1250,28 @@ local function stepGiantRise(pod: TPod, age: number)
 	end
 end
 
+-- The side mouths of a pod bursting open, each as it tops its whip `at` seconds into the Sprout clip: leaves thrown and
+-- a cough of sap along its way, the mouth it has just been fed for the biggest.
+local function stepPops(pod: TPod, at: number)
+	local rig = pod.Rig
+	if not rig then return end
+	while pod.Pops < #rig.Sides and at >= (if pod.Pops == 0 then BEATS.SproutPopL else BEATS.SproutPopR) do
+		pod.Pops += 1
+		local side = pod.Pops
+		local mouth, look = mouthOf(pod, side)
+		-- level 2 grew its left mouth, 3 its right; at 4 both have opened into flowers
+		local grown = pod.GrownTo
+		local isNew = grown ~= nil and (grown == 4 or grown == side + 1)
+		local size = bogFx.Sized(if isNew then 0.5 + pod.Level * 0.12 else 0.3 + pod.Level * 0.06)
+		bogFx.Burst("Sprout", Tune.POP, mouth, look, size)
+		bogFx.Burst(if pod.IsOvergrownDrawn then "SpitGold" else "Spit", Tune.SPIT, mouth, look, size)
+		if isNew then
+			bogFx.Flash(mouth, 0.55, bogFx.HOT)
+			shake(pod.At, 0.14, 0.1)
+		end
+	end
+end
+
 local function stepRise(pod: TPod, age: number)
 	local rig = pod.Rig
 	local size = if rig then rig.Size else 1
@@ -1083,19 +1282,29 @@ local function stepRise(pod: TPod, age: number)
 		startClip(pod, `Sprout{pod.Level}`, 0)
 	end
 	local snapAt = PodTune.RISE * Tune.RISE_LEAD + BEATS.SproutSnap
-	if pod.Beats == 0 and age >= snapAt then
+	local sprout = if rig then rig.Sprout else nil
+	if sprout then stepPops(pod, sprout.TimePosition) end
+	-- by the clip where one plays: fed or overgrown, it starts partway in
+	local hasSnapped = if sprout then sprout.TimePosition >= BEATS.SproutSnap else age >= snapAt
+	if pod.Beats == 0 and hasSnapped then
 		pod.Beats = 1
 		local head = headOf(pod)
 		bogFx.Burst("Sprout", Tune.SPROUT, head, UP, bogFx.Sized(0.55 + pod.Level * 0.12))
 		bogFx.Flash(head, 0.5, if pod.IsOvergrownDrawn then bogFx.HOT else nil)
-		cue("PodSprout", head)
+		-- swapped (fed, or overgrown) it has been heard already: PodGrow, PodOvergrow
+		if not pod.IsSwapped then cue("PodSprout", head) end
+		if pod.GrownTo == #BogCore.LEVELS then
+			-- as big as it gets: the snap is felt through the floor
+			bogFx.Shock(pod.At, 9)
+			shake(pod.At, 0.4, 0.25)
+		end
 	end
-	local sprout = if rig then rig.Sprout else nil
 	local isDone = if sprout then not sprout.IsPlaying or sprout.TimePosition >= LENGTHS.Sprout - 0.1 else age >= snapAt
 	if age >= PodTune.RISE and isDone then
 		pod.Phase = "Stand"
 		pod.Sunk = 0
 		pod.Beats = 1
+		pod.GrownTo = nil
 		if rig and sprout then
 			rig.Blend:Start(Tune.BLEND)
 			sprout:Stop(0)
@@ -1149,7 +1358,12 @@ local function stepPod(pod: TPod, now: number)
 	elseif pod.Phase == "Wither" then
 		local sinkAt = if not pod.IsAnimated then 0 elseif pod.IsGiant then Tune.GIANT_SINK_AT else Tune.SINK_AT
 		local seconds = if pod.IsGiant then Tune.GIANT_SINK else Tune.SINK
-		local top = if pod.IsGiant then GIANT.TOP else BogCore.GROWN_TOP[pod.Level]
+		-- its clip has folded it into its bud by the time it is under: sunk by its whole height it was gone well before
+		-- the dirt closed over it
+		local top = if pod.IsGiant
+			then GIANT.TOP
+			elseif pod.IsAnimated then BogCore.BUD_TOP[pod.Level]
+			else BogCore.GROWN_TOP[pod.Level]
 		local share = math.clamp((age - sinkAt) / seconds, 0, 1)
 		pod.Sunk = (top * (if rig then rig.Size else 1) + 0.5) * share * share
 		if share >= 1 then
@@ -1198,9 +1412,14 @@ function podFx.Step(_: number)
 			volley.IsClipped = true
 			if pod.Phase == "Stand" then oneShot(pod, "Spit") end
 		end
-		if now < volley.FireAt then continue end
-		table.remove(volleys, index)
-		fire(volley)
+		while
+			volley.Fired < #volley.Shots
+			and now >= volley.FireAt + volley.Fired * BEATS.SpitGap / math.max(scale, 0.05)
+		do
+			volley.Fired += 1
+			fire(volley, volley.Shots[volley.Fired])
+		end
+		if volley.Fired >= #volley.Shots then table.remove(volleys, index) end
 	end
 end
 

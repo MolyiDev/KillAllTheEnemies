@@ -7,35 +7,35 @@
       "name": "Pest Control",
       "description": "Kill 100 monsters. The first hundred. There are more.",
       "icon": "Assets/ui/achievements/badges/PestControl.png",
-      "badgeId": 0
+      "badgeId": 1007818434872589
     },
     {
       "name_in_code": "BabySteps",
       "name": "Baby Steps",
       "description": "Reach wave 5. It only gets louder from here.",
       "icon": "Assets/ui/achievements/badges/BabySteps.png",
-      "badgeId": 0
+      "badgeId": 338125150066807
     },
     {
       "name_in_code": "Extinct",
       "name": "Extinct",
       "description": "Defeat the Skeleton T-Rex. Again.",
       "icon": "Assets/ui/achievements/badges/Extinct.png",
-      "badgeId": 0
+      "badgeId": 1182235608404181
     },
     {
       "name_in_code": "FindersKeepers",
       "name": "Finders Keepers",
       "description": "Find a relic. Chests hide them. So does the dirt.",
       "icon": "Assets/ui/achievements/badges/FindersKeepers.png",
-      "badgeId": 0
+      "badgeId": 493522813780950
     },
     {
       "name_in_code": "PartyCrasher",
       "name": "Party Crasher",
       "description": "Complete a run event. They drop in mid run. Join in.",
       "icon": "Assets/ui/achievements/badges/PartyCrasher.png",
-      "badgeId": 0
+      "badgeId": 2348366915331702
     },
     {
       "name_in_code": "SnackTime",
@@ -138,7 +138,7 @@
     {
       "name_in_code": "ToughCookie",
       "name": "Tough Cookie",
-      "description": "Clear wave 20 on Hard. Hard opens at wave 50 on Normal.",
+      "description": "Clear wave 20 on Hard. Kill the first boss on Normal to open Hard.",
       "icon": "Assets/ui/achievements/badges/ToughCookie.png",
       "badgeId": 0
     },
@@ -252,6 +252,55 @@
       "name": "100%",
       "description": "Finish every other achievement. All of them. Yes, that one too.",
       "icon": "Assets/ui/achievements/badges/HundredPercent.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "MissionAccomplished",
+      "name": "Mission Accomplished",
+      "description": "Finish a mission. The commander almost smiled.",
+      "icon": "Assets/ui/achievements/badges/MissionAccomplished.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "HomeSafe",
+      "name": "Home Safe",
+      "description": "Ride a drop pod home. You can stay longer next time.",
+      "icon": "Assets/ui/achievements/badges/HomeSafe.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "MadScientist",
+      "name": "Mad Scientist",
+      "description": "Brew 25 potions. Do not drink the green one.",
+      "icon": "Assets/ui/achievements/badges/MadScientist.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "WellOiled",
+      "name": "Well Oiled",
+      "description": "Guard the Drill without it breaking down. Not one bolt lost.",
+      "icon": "Assets/ui/achievements/badges/WellOiled.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "OldSchool",
+      "name": "Old School",
+      "description": "Clear wave 10 alone with only the Pistol. No Robux items. Aim well.",
+      "icon": "Assets/ui/achievements/badges/OldSchool.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "WebCollector",
+      "name": "Web Collector",
+      "description": "Own every weapon only the Web of Fortune sells. The Queen knows your name now.",
+      "icon": "Assets/ui/achievements/badges/WebCollector.png",
+      "badgeId": 0
+    },
+    {
+      "name_in_code": "InAHurry",
+      "name": "In a Hurry",
+      "description": "Kill the first boss in 6 minutes on Hard or harder. No Robux items. Skip everything.",
+      "icon": "Assets/ui/achievements/badges/InAHurry.png",
       "badgeId": 0
     }
   ]

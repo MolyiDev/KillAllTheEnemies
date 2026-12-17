@@ -23,13 +23,13 @@ local data: TData.TAbility = {
 			{ Stat = "AngleDeg", Label = "SPRAY WIDTH", Value = 80 },
 			{ Stat = "Range", Label = "RANGE", Value = 36 },
 		},
-		{ { Stat = "DamageTaken", Label = "EXTRA DAMAGE", Value = 1.8 } },
+		{ { Stat = "DamageTaken", Label = "EXTRA DAMAGE", Value = 1.7 } },
 		{
 			{ Stat = "Duration", Label = "HOLD", Value = 7 },
 			{ Stat = "Cooldown", Label = "COOLDOWN", Value = 9 },
 		},
 		{
-			{ Stat = "DamageTaken", Label = "EXTRA DAMAGE", Value = 2 },
+			{ Stat = "DamageTaken", Label = "EXTRA DAMAGE", Value = 1.8 },
 			{ Stat = "Range", Label = "RANGE", Value = 42 },
 		},
 	},

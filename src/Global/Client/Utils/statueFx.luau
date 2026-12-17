@@ -234,10 +234,12 @@ local Tune = table.freeze({
 	KNOCK_DAMP = 9,
 	KNOCK_SECONDS = 0.55,
 	-- A broken statue lies SINK_AFTER past its last beat, then sinks SINK_DEPTH studs into the floor over SINK; one
-	-- taken away quietly fades over FADE.
+	-- taken away quietly sinks over FADE, deeper by as high as its body stands over its rest. Nothing fades it (the
+	-- file header: a Transparency write rebuilds its cluster), so SINK_DEPTH is its whole height
+	-- (GargoyleCore.HEIGHT) and a little: it is under the floor by the time it goes.
 	SINK_AFTER = 1.2,
 	SINK = 1.1,
-	SINK_DEPTH = 6,
+	SINK_DEPTH = 12,
 	FADE = 0.5,
 	-- Its eyes, in the Head bone's space; its claws' blow on the floor in a swoop, in its own space (clips.json).
 	EYES = { Vector3.new(0.42, 0.55, 1.15), Vector3.new(-0.42, 0.55, 1.15) },
@@ -269,7 +271,6 @@ type TStatue = {
 	Perch: CFrame,
 	Pose: { [string]: CFrame },
 	Model: Model,
-	Mesh: MeshPart,
 	-- Its glow's light, in an Attachment of its own in Terrain, outside the rig.
 	Heat: PointLight,
 	Animator: Animator?,
@@ -328,6 +329,9 @@ type TStatue = {
 	-- A break heard while it still falls, kept for its landing.
 	IsCrumbleDue: boolean,
 	IsAir: boolean,
+	-- Taken away quietly: where its pivot was then and how far it sinks from there.
+	SinkFrom: CFrame,
+	SinkDepth: number,
 	-- Its stone's tint (nil in a model with none), its health drawn (1 whole) and told, and the step last written.
 	Surface: SurfaceAppearance?,
 	Worn: number,
@@ -633,7 +637,6 @@ function statueFx.Drop(id: number, at: Vector3, yaw: number, poseIndex: number, 
 		Perch = CFrame.new(at) * CFrame.Angles(0, yaw, 0),
 		Pose = GargoyleCore.POSES[poseIndex] or GargoyleCore.POSES[1],
 		Model = model,
-		Mesh = mesh,
 		Heat = newHeat(),
 		Animator = model:FindFirstChildWhichIsA("Animator", true),
 		Blend = inertialBlend.new(joints, false),
@@ -679,6 +682,8 @@ function statueFx.Drop(id: number, at: Vector3, yaw: number, poseIndex: number, 
 		Rests = {},
 		IsCrumbleDue = false,
 		IsAir = false,
+		SinkFrom = CFrame.identity,
+		SinkDepth = 0,
 		Surface = mesh:FindFirstChildWhichIsA("SurfaceAppearance"),
 		Worn = 1,
 		WornWant = 1,
@@ -1013,7 +1018,7 @@ local function dropEyes(statue: TStatue)
 	statue.IsEyesLit = false
 end
 
--- Statue `id` breaks, on its plinth or in the air (where this client draws it says which); `isQuiet`, it only fades
+-- Statue `id` breaks, on its plinth or in the air (where this client draws it says which); `isQuiet`, it only sinks
 -- away.
 function statueFx.Crumble(id: number, isQuiet: boolean)
 	local statue = statues[id]
@@ -1021,6 +1026,9 @@ function statueFx.Crumble(id: number, isQuiet: boolean)
 	if isQuiet then
 		statue.Phase = "Fading"
 		statue.Age = 0
+		statue.SinkFrom = statue.Model:GetPivot()
+		local rise = statue.Body.TransformedWorldCFrame.Position.Y - statue.Perch.Y - GargoyleCore.BODY_REST.Y
+		statue.SinkDepth = Tune.SINK_DEPTH + math.max(rise, 0)
 		statue.GlowWant = 0
 		dropEyes(statue)
 		return
@@ -1257,7 +1265,6 @@ local function stepCrumble(statue: TStatue)
 	end
 	local share = math.clamp((statue.Age - sinkAt) / Tune.SINK, 0, 1)
 	statue.Model:PivotTo(statue.Perch - UP * (Tune.SINK_DEPTH * share * share))
-	statue.Mesh.Transparency = share * share
 	if share >= 1 then statueFx.Remove(statue.Id) end
 end
 
@@ -1502,7 +1509,7 @@ local function stepStatue(statue: TStatue, dt: number)
 		return
 	elseif phase == "Fading" then
 		local share = math.clamp(statue.Age / Tune.FADE, 0, 1)
-		statue.Mesh.Transparency = share
+		statue.Model:PivotTo(statue.SinkFrom - UP * (statue.SinkDepth * share * share))
 		if share >= 1 then
 			statueFx.Remove(statue.Id)
 			return

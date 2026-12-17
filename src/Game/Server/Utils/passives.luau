@@ -56,8 +56,8 @@ end
 
 -- `gun` as `player` holds it. Only the equipment, the relics, an ultimate and the console shape it (no card or potion
 -- changes a weapon's shape or kind), since every client shapes it too from those four (its Utils/wornEquipment): what is
--- dealt is what is drawn.
-function passives.Shape(player: Player, gun: TData.TGun): TData.TGun
+-- dealt is what is drawn. `levelScale`: its loadout level's damage, which no match changes, so one shape a gun is kept.
+function passives.Shape(player: Player, gun: TData.TGun, levelScale: number): TData.TGun
 	local outfit = EquipmentService.WornOf(player)
 	local relics = relicsHeld.Sums(player)
 	local empowered = Empower.Passives(player)
@@ -75,7 +75,7 @@ function passives.Shape(player: Player, gun: TData.TGun): TData.TGun
 			+ (relics[name] or 0)
 			+ (if empowered then empowered[name] or 0 else 0)
 			+ (if set then set[name] or 0 else 0)
-	end, EquipmentCore.MarksOfPieces(outfit))
+	end, EquipmentCore.MarksOfPieces(outfit), levelScale)
 	own.Guns[gun] = result
 	return result
 end

@@ -15,7 +15,6 @@ local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services
 local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
-local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -125,7 +124,7 @@ function RestService.ExtractAll(): boolean
 	isPaused = false
 	table.clear(choices)
 
-	bossesBeaten = RestCore.BossesBeaten(RoundService.LastCleared, RoundCore.BOSS_EVERY)
+	bossesBeaten = RoundService.BossesBeaten()
 	extracting = players
 	RestService.OnExtract:Fire(players, bossesBeaten)
 	PodService.Extract(players)
@@ -167,7 +166,7 @@ local function start()
 	secondsLeft = RestCore.SECONDS
 	isPaused = false
 	table.clear(choices)
-	bossesBeaten = RestCore.BossesBeaten(RoundService.LastCleared, RoundCore.BOSS_EVERY)
+	bossesBeaten = RoundService.BossesBeaten()
 	ServerNetworkRest.Started.FireAll(secondsLeft, bossesBeaten)
 	sendTimer()
 	PodService.OpenRest()

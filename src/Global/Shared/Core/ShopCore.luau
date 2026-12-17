@@ -196,8 +196,8 @@ ShopCore.OFFERS = table.freeze({
 		Section = "Featured",
 		Title = "MANDRAKE",
 		Subtitle = "BUNDLE",
-		Description = "Grants the following:\n- Mandrake class\n- Frog Launcher\n- Swamp King title\n- 2,000 Gems",
-		Robux = 749,
+		Description = "Grants the following:\n- Mandrake class\n- Frog Launcher\n- Toad Ride\n- Swamp King title\n- 2,000 Gems",
+		Robux = 649,
 		ProductId = 0,
 		GamePassId = EGamePasses.BogMonsterBundle,
 		GiftProductId = EProducts.GiftBogMonsterBundle,
@@ -205,18 +205,19 @@ ShopCore.OFFERS = table.freeze({
 		Contents = {
 			class(EClassesIds.BogMonster),
 			gun("Frog Launcher"),
+			cosmetic("Toad Ride"),
 			gems(2000),
 		},
 	},
-	-- The Witch's: the only way to the Potion Flask and Broom Ride, as every class bundle is to its own. Its pass and
-	-- gift were created on 2026-12-09 at 699, under the Mandrake's (an Uncommon class).
+	-- The Witch's: the only way to the Potion Flask and Broom Ride, as every class bundle is to its own. Its price and the
+	-- Mandrake's step up to the Gargoyle's by 150 (Balance.md section 18).
 	{
 		Name = "WitchBundle",
 		Section = "Featured",
 		Title = "WITCH",
 		Subtitle = "BUNDLE",
 		Description = "Grants the following:\n- Witch class\n- Potion Flask\n- Broom Ride\n- Hexmaster title\n- 2,000 Gems",
-		Robux = 699,
+		Robux = 499,
 		ProductId = 0,
 		GamePassId = EGamePasses.WitchBundle,
 		GiftProductId = EProducts.GiftWitchBundle,

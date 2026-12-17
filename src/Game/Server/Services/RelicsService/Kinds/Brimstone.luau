@@ -7,7 +7,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Parent.Parent.Types)
 
 -- The poison a fire brings (Toad Venom's) and the fire a poison brings, as a share of the blow a second.
-local POISON_STRENGTH = 0.004
+local POISON_STRENGTH = 0.01
 local BURN_STRENGTH = 0.5
 
 local isLaying = false

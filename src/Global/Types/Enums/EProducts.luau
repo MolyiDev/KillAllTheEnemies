@@ -4,7 +4,7 @@ return table.freeze({
 	Revive = 3734217095,
 	-- A downed player back up now during a run, bought by them (the HUD's REVIVE), 9 Robux.
 	QuickRevive = 3736735611,
-	-- CHARGE NOW under the HUD's ultimate: its meter full at once during a run, 19 Robux.
+	-- CHARGE NOW under the HUD's ultimate: its meter full at once during a run, 9 Robux.
 	ChargeUltimate = 3736778238,
 	-- The results' DOUBLE YOUR GEMS, by how many Gems the run earned (Shared/Utils/doubleGems): 11, 22 and 33 Robux.
 	DoubleGemsSmall = 3734217097,

@@ -367,7 +367,7 @@ local function banner(): Frame
 		}),
 		fading(
 			shown,
-			Components.Panel({ Brackets = true }, {
+			Components.Panel({ Brackets = true, HasInsetLine = false }, {
 				Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 				Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
 				create("TextLabel")({

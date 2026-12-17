@@ -132,6 +132,10 @@ local function standing(out: { any }): { any }
 	return out
 end
 
+local function power(): number
+	return RoundCore.GetAbilityScale(math.max(RoundService.Round, 1))
+end
+
 function abilitiesArena.Install()
 	AbilityService.SetField({
 		Clock = function(): number
@@ -157,6 +161,7 @@ function abilitiesArena.Install()
 			local _, damage = RoundCore.GetScales(math.max(RoundService.Round, 1))
 			return damage
 		end,
+		Power = power,
 		OverkillRatio = EnemiesService.OVERKILL_DAMAGE_RATIO,
 
 		FloorY = ArenaCore.GetFloorY,
@@ -192,6 +197,7 @@ function abilitiesArena.Install()
 
 		-- An ability's blow is a hit its caster's relics answer (RelicsService.Hit), as a weapon's is.
 		Damage = function(characterEntity: jecs.Entity<any>?, enemyEntities: { any }, damage: number)
+			damage *= power()
 			EnemiesService.DamageMultiple(characterEntity, enemyEntities, damage)
 			RelicsService.Hit(characterEntity, nil, enemyEntities, damage)
 		end,

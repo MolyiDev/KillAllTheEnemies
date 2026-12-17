@@ -178,7 +178,8 @@ def upload_asset(path, asset_type, display_name, description=""):
                 raise RuntimeError(f"asset rejected: {done['error']}")
             return {"assetId": done["response"].get("assetId"), "revisionId": done["response"].get("revisionId")}
         time.sleep(2)
-    raise RuntimeError("upload did not finish within 120 s")
+    # the file is up and may still become an asset: ask https://apis.roblox.com/assets/v1/<operation> before sending it again
+    raise RuntimeError(f"upload did not finish within 120 s: {op_path}")
 
 
 def download_asset(asset_id, out_path):

@@ -8,6 +8,8 @@
 -- written on this client for every flare gun it sees fire (gunAction calls Kick and Step); the first-person copy
 -- places its own pieces from `Shift`. It reads a piece's travel as gunAction does (Travel, Moved), never requiring it:
 -- gunAction hands a shot and the frame's step here.
+local jointWrites = require(script.Parent.jointWrites)
+
 local flareAction = {}
 
 local Tune = table.freeze({
@@ -200,11 +202,11 @@ local function placeBarrel(rig: TRig, drop: number, slide: number)
 	rig.Drop, rig.Slide = drop, slide
 	local shifts = rig.Shifts
 	local tube = shiftOf(rig.Tube, drop)
-	rig.Tube.Weld.C0 = tube * rig.Tube.Rest
+	jointWrites.C0(rig.Tube.Weld, tube * rig.Tube.Rest)
 	shifts.Tube = tube
 	-- In the barrel: its slide along the bore at rest, then the barrel's drop.
 	local shell = tube * shiftOf(rig.Shell, slide)
-	rig.Shell.Weld.C0 = shell * rig.Shell.Rest
+	jointWrites.C0(rig.Shell.Weld, shell * rig.Shell.Rest)
 	shifts.Shell = shell
 end
 
@@ -212,14 +214,15 @@ local function placeRing(rig: TRig, swing: number)
 	local lanyard = if rig.LanyardDegrees ~= 0
 		then shiftOf(rig.Lanyard, swing / rig.LanyardDegrees)
 		else CFrame.identity
-	rig.Lanyard.Weld.C0 = lanyard * rig.Lanyard.Rest
+	-- Still between jolts: written only when it swung (jointWrites holds every write of these Welds).
+	jointWrites.C0(rig.Lanyard.Weld, lanyard * rig.Lanyard.Rest)
 	rig.Shifts.Lanyard = lanyard
 end
 
 local function settle(rig: TRig)
 	rig.Drop, rig.Slide = 0, 0
 	for _, piece in { rig.Tube, rig.Shell, rig.Lanyard } do
-		piece.Weld.C0 = piece.Rest
+		jointWrites.C0(piece.Weld, piece.Rest)
 	end
 	if rig.Fade ~= 0 then
 		rig.Fade = 0

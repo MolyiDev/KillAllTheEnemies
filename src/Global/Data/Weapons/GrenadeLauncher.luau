@@ -13,10 +13,8 @@ local data: TData.TGun = {
 	Tier = 3,
 	Price = 8000,
 	Kinds = { "Blast" },
-	-- Balance.md section 3 (2026-12-01): 4.49 between the Sniper's 4.31 and the Minigun's 4.70, as every special sits
-	-- between its tier's best plain gun and the next starter (PlanWeapons.md section 2), 214 a second into a boss. Its
-	-- worth is the crowd: 8.1 kills a second into 45 bodies, the Sniper's 5.8, and 1.6 into 6, the Sniper's 2.0.
-	Damage = 150,
+	-- Placed by Balance.md section 3. Its worth is the crowd; into a few bodies it is under the Sniper.
+	Damage = 205,
 	FireInterval = 0.7,
 	Pellets = 1,
 	SpreadDeg = 0.6,

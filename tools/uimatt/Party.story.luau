@@ -1,31 +1,27 @@
--- The lobby's party screen with fixed picks, for rur to render beside the other lobby screens' previews
+-- The lobby's mission map with fixed picks, for rur to render beside the other lobby screens' previews
 -- (Assets/ui/party/preview):
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
---     --story tools/uimatt/Party.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
+--     --story tools/uimatt/Party.story.luau --viewport 1920x1080 --scale 1 --background 6,8,20 --time 2.6 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
--- Moment: Rest (open and settled: Baseplate, Normal, a party of 4, public, Nightmare and Hell locked), Enter (opening 0.2 s in), Map (the next
--- map picked 0.2 s in), Back (the map before), Dot (the last map picked by its dot), Size (a party of 2 picked), Grow
--- (from 1 to 4), Difficulty (Hell picked), Access (friends picked), Create (CREATE pressed and the party going up),
--- Close (the X), Hurry (the last seconds to pick), Locked (the second map, not open: level 7 of 10, its boss beaten
--- once of three), Unlock (the second map open and its unlock playing from 0.2 s in, as the screen opens on it), Path
--- (the third map picked, its unlock played), Slide (Locked's player turning from the first map to the second 0.2 s in),
--- Mystery (Locked's player on the path's '?'), for `rur-native sequence`. A card's own gestures (its ring, a locked
--- one's shake) answer a press, not a pick: film them with `--actions '[{"type":"click","t":0.3,"node":"Hell"}]'` on
--- Pick (every difficulty open, nothing picked), or `"node":"Nightmare"` on Rest. Modes: 1 (Survival alone) or 3 (two made-up modes
--- after it, to show the plate's arrows). Locked, Unlock, Path and Slide need a
--- second map in MapsCore.LIST: with Baseplate alone they show it. The group-owned images 403 offline, so they are
--- swapped for the local PNGs they were made from.
+-- The planet is the game's (MissionMapController/Globe, filmed by Assets/ui/missionmap/game/film.sh); a plain disc stands
+-- in for it here, turned by the same maths (Turn), so the badges stand where they do in the game.
+-- Moment: Rest (the host alone, Break the Crystals on Normal, a party of 4, Nightmare and Hell locked), Locked (Hard
+-- locked too, the first boss not killed yet), Enter (the screen coming in), Pick (a mission not open yet put on the
+-- page), Difficulty (Hell picked, every one open), Size (a party of 2), Access (friends), Join (a friend sits down), Votes (two friends vote, one changes their mind, both agree), Guest
+-- (a friend's own screen: the host picks Hard meanwhile), Create (CREATE: the corners close on the mission's badge and the view
+-- goes back up), Hurry (the last seconds to pick), Fling (the globe thrown by hand), for `rur-native sequence`.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
+local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Party = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party)
 local PadExit = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Exit)
-local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyController.Party.Parts)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local Turn = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.MissionMapController.Turn)
 
 local source = vide.source
 local create = vide.create
@@ -55,10 +51,16 @@ local SWAPS = {
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
+	["rbxassetid://131076345923453"] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/effects/pistol/soft.png",
 }
+for _, mission in MissionsCore.LIST do
+	SWAPS[mission.Picture] = `{ROOT}missionmap/game/Mission_{mission.Name}.png`
+end
+for page, image in BakedLooks.Pages do
+	SWAPS[image] = `{ROOT}baked/BakedPage{page}.png`
+end
+local HEADS = { "Molyi", "BananaLord", "Luna", "Fartshot" }
 local MOMENT_AT = 0.2
--- The server's answer to CREATE: the pad moves on and the screen shuts.
-local ANSWER = 0.12
 
 local function swapImages(root: Instance)
 	-- On every change of Image too: a picture that follows a pick changes its id rather than being made again.
@@ -66,7 +68,10 @@ local function swapImages(root: Instance)
 		if not (instance:IsA("ImageLabel") or instance:IsA("ImageButton")) then return end
 		local image = instance :: ImageLabel
 		local function apply()
-			local path = SWAPS[image.Image]
+			local userId = tonumber(string.match(image.Image, "rbxthumb://.-id=(%d+)") or "")
+			local path = if userId
+				then `{ROOT}missionmap/art/head_{HEADS[(userId - 1) % #HEADS + 1]}.png`
+				else SWAPS[image.Image]
 			if path then image.Image = path end
 		end
 		apply()
@@ -79,181 +84,259 @@ local function swapImages(root: Instance)
 	root.DescendantAdded:Connect(swap)
 end
 
-local function noop() end
-
--- Made-up modes after Survival, only to show the plate turning: no such modes exist.
-local EXAMPLE_MODES = {
-	Parts.MODES[1],
-	{ Name = "BOSS RUSH", Picture = EIcons.BossSigil, Description = "Every wave is a boss." },
-	{ Name = "ENDLESS", Picture = EIcons.WaveFlag, Description = "No last wave. How far can you go?" },
-}
-
 return {
 	vide = vide,
 	controls = {
 		-- The screen's UIScale: 1 at 1080, 0.667 at 720.
 		Scale = { "1", "0.833", "0.667" },
-		Modes = { "1", "3" },
+		-- The stand-in for the planet: left out to lay the screen over a film of the real one.
+		Disc = true,
 		Moment = {
 			"Rest",
-			"Enter",
-			"Map",
-			"Back",
-			"Dot",
-			"Size",
-			"Grow",
-			"Difficulty",
-			"Access",
-			"Create",
-			"Close",
-			"Hurry",
 			"Locked",
-			"Unlock",
-			"Path",
-			"Slide",
-			"Mystery",
+			"Enter",
 			"Pick",
+			"Difficulty",
+			"Size",
+			"Access",
+			"Join",
+			"Votes",
+			"Guest",
+			"Create",
+			"Hurry",
+			"Fling",
 		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
-		-- Locked's player: level 7, the first map's boss beaten once.
-		local isEarly = moment == "Locked" or moment == "Slide" or moment == "Mystery"
-		local firstMap = if moment == "Locked" or moment == "Unlock"
-			then 2
-			elseif moment == "Path" or moment == "Mystery" then 3
-			else 1
 		local start = os.clock()
 		local at = start + MOMENT_AT
+		local isGuest = moment == "Guest"
+		local isWithFriends = moment == "Votes" or isGuest
+		local function member(userId: number, vote: number)
+			return { UserId = userId, Vote = vote, VoteFrom = 0, JoinedAt = -math.huge, VotedAt = -math.huge }
+		end
 
+		local pad = {
+			Index = 1,
+			Phase = source(PadsCore.EPhase.Choosing),
+			Count = source(1),
+			MaxPlayers = source(4),
+			Mission = source(1),
+			Difficulty = source(1),
+			IsFriendsOnly = source(false),
+			HostId = source(1),
+			Seconds = source(if moment == "Hurry" then 8 else 24),
+			Total = source(30),
+			IsTimeAdded = source(false),
+		}
 		local state = {
 			Scale = source(tonumber(props.controls.Scale()) or 1),
 			PageScale = source(tonumber(props.controls.Scale()) or 1),
-			CurrentPad = source(2),
-			-- The host's time left to pick, counted down on the story's clock below.
-			Pads = {
-				[2] = {
-					Seconds = source(if moment == "Hurry" then 8 else 24),
-					Phase = source(PadsCore.EPhase.Choosing),
-				},
-			},
+			CurrentPad = source(1),
+			Pads = { pad },
 			IsChoosing = source(true),
+			IsHost = source(not isGuest),
+			Members = source(if isWithFriends then { member(1, 0), member(2, 0), member(3, 0) } else { member(1, 0) }),
+			MapPins = source({}),
 			ChoosingAt = source(if moment == "Enter" then at else -math.huge),
-			BestByMap = source({ Baseplate = 23 }),
-			BossKills = source(if isEarly then { Baseplate = 1 } else { Baseplate = 3 }),
-			-- The controller marks a map shown as its unlock starts.
-			MapsShown = source({}),
-			-- Normal cleared to wave 50, so Hard is open and Nightmare and Hell locked; every one open to pick Hell.
+			BossKills = source({}),
+			-- Normal's first boss killed, so Hard is open and Nightmare and Hell locked; every one open to pick Hell.
 			DifficultyBests = source({
-				Baseplate = if moment == "Difficulty" or moment == "Pick" then { 50, 50, 50, 0 } else { 50, 12, 0, 0 },
+				Baseplate = if moment == "Difficulty"
+					then { 40, 40, 40, 0 }
+					elseif moment == "Locked" then { 12, 0, 0, 0 }
+					else { 20, 12, 0, 0 },
 			}),
-			Level = source(if isEarly then 7 else 24),
-			UnlockMap = source(if moment == "Unlock" then 2 else 0),
-			UnlockAt = source(if moment == "Unlock" then at else -math.huge),
-			PickPlayers = source(if moment == "Grow" then 1 else 4),
+			Level = source(4),
+			PickPlayers = source(4),
 			PickDifficulty = source(MapsCore.DIFFICULTIES[1]),
-			PickMap = source(firstMap),
+			PickMission = source(1),
 			PickFriendsOnly = source(false),
-			MapAt = source(-math.huge),
-			MapStep = source(1),
-			MapFrom = source(firstMap),
+			MissionAt = source(-math.huge),
+			MissionFrom = source(1),
 			DifficultyAt = source(-math.huge),
 			DifficultyFrom = source(MapsCore.DIFFICULTIES[1]),
-			PlayersAt = source(-math.huge),
-			PlayersFrom = source(4),
-			AccessAt = source(-math.huge),
 			CreatedAt = source(-math.huge),
 			PartyRefusedAt = source(-math.huge),
 			PartyCallAt = source(-math.huge),
 			Now = source(start),
 		}
 
-		local function setMap(index: number, step: number)
-			state.MapFrom(state.PickMap())
-			state.PickMap(index)
-			state.MapAt(os.clock())
-			state.MapStep(step)
+		local function vote(slot: number, mission: number)
+			local members = table.clone(state.Members())
+			local old = members[slot]
+			members[slot] = {
+				UserId = old.UserId,
+				Vote = mission,
+				VoteFrom = old.Vote,
+				JoinedAt = old.JoinedAt,
+				VotedAt = os.clock(),
+			}
+			state.Members(members)
 		end
-
 		local actions = {
-			Leave = function()
-				state.IsChoosing(false)
-				state.ChoosingAt(os.clock())
-			end,
+			Stir = function() end,
+			Leave = function() end,
+			GrabMap = function() end,
+			OpenInvite = function() end,
 			StartParty = function()
 				state.CreatedAt(os.clock())
+				state.ChoosingAt(os.clock())
+				pad.Phase(PadsCore.EPhase.Open)
+				state.IsChoosing(false)
 			end,
 			PickDifficulty = function(difficulty: string)
-				-- Refused as the controller refuses it.
-				local index = table.find(MapsCore.DIFFICULTIES, difficulty) or 1
-				if not Parts.IsDifficultyOpen(state :: any, Parts.PickedMap(state :: any), index) then
-					state.PartyRefusedAt(os.clock())
-					return
-				end
 				state.DifficultyFrom(state.PickDifficulty())
 				state.PickDifficulty(difficulty)
 				state.DifficultyAt(os.clock())
 			end,
-			Stir = noop,
-			PickMap = function(index: number)
-				setMap(index, if index < state.PickMap() then -1 else 1)
-			end,
-			StepMap = function(step: number)
-				local index = state.PickMap() + step
-				if index >= 1 and index <= Parts.PathCount(state :: any) then setMap(index, step) end
+			PickMission = function(id: number)
+				state.MissionFrom(state.PickMission())
+				state.PickMission(id)
+				state.MissionAt(os.clock())
+				if isGuest then vote(2, id) end
 			end,
 			PickPlayers = function(count: number)
-				state.PlayersFrom(state.PickPlayers())
 				state.PickPlayers(count)
-				state.PlayersAt(os.clock())
 			end,
 			PickFriendsOnly = function(isFriendsOnly: boolean)
 				state.PickFriendsOnly(isFriendsOnly)
-				state.AccessAt(os.clock())
 			end,
 		}
+		-- Each moment's steps, seconds after the first.
+		local steps: { { At: number, Do: () -> () } } = {}
+		local function step(after: number, run: () -> ())
+			table.insert(steps, { At = after, Do = run })
+		end
+		if moment == "Pick" then step(0, function()
+			actions.PickMission(3)
+		end) end
+		if moment == "Difficulty" then step(0, function()
+			actions.PickDifficulty("Hell")
+		end) end
+		if moment == "Size" then step(0, function()
+			actions.PickPlayers(2)
+		end) end
+		if moment == "Access" then step(0, function()
+			actions.PickFriendsOnly(true)
+		end) end
+		if moment == "Create" then step(0, actions.StartParty) end
+		if moment == "Join" then
+			step(0, function()
+				local friend = member(2, 0)
+				friend.JoinedAt = os.clock()
+				state.Members({ member(1, 0), friend })
+			end)
+		end
+		if moment == "Votes" then
+			step(0, function()
+				vote(2, 2)
+			end)
+			step(0.8, function()
+				vote(3, 1)
+			end)
+			step(1.8, function()
+				vote(2, 1)
+			end)
+		end
+		if isGuest then
+			step(0, function()
+				actions.PickMission(4)
+			end)
+			step(0.9, function()
+				actions.PickDifficulty("Hard")
+			end)
+		end
 
-		local pickEndsAt = start + (if moment == "Hurry" then 7.5 else 23.5)
-		local isDone = false
-		local isAnswered = false
+		-- The globe, as MissionMapController steps it.
+		local places, indexOf = {}, {}
+		for index, mission in MissionsCore.LIST do
+			places[index] = Turn.Place(mission.At.Yaw, mission.At.Pitch)
+			indexOf[mission.Id] = index
+		end
+		local turn = Turn.New(places, indexOf[state.PickMission()])
+		local disc = source(Vector3.new(Turn.Tune.MIDDLE.X, Turn.Tune.MIDDLE.Y, Turn.Tune.DISC))
+		local last = os.clock()
+		local done = 0
+		local madeAt: number? = nil
 		RunService.Heartbeat:Connect(function()
 			local now = os.clock()
-			state.Now(now)
-			local left = math.ceil(math.max(pickEndsAt - now, 0))
-			if left ~= state.Pads[2].Seconds() then state.Pads[2].Seconds(left) end
-			if now < at then return end
-			if not isDone then
-				isDone = true
-				if moment == "Map" or moment == "Slide" then actions.StepMap(1) end
-				if moment == "Back" then actions.StepMap(-1) end
-				if moment == "Dot" then actions.PickMap(#MapsCore.LIST) end
-				if moment == "Difficulty" then actions.PickDifficulty("Hell") end
-				if moment == "Size" then actions.PickPlayers(2) end
-				if moment == "Grow" then actions.PickPlayers(4) end
-				if moment == "Access" then actions.PickFriendsOnly(true) end
-				if moment == "Create" then actions.StartParty() end
-				if moment == "Close" then
-					actions.Leave()
-					state.CurrentPad(0)
+			local dt = now - last
+			last = now
+			local left = math.ceil(math.max(start + (if moment == "Hurry" then 7.5 else 23.5) - now, 0))
+			vide.batch(function()
+				state.Now(now)
+				if left ~= pad.Seconds() then pad.Seconds(left) end
+				while steps[done + 1] and now >= at + steps[done + 1].At do
+					done += 1
+					steps[done].Do()
 				end
-			end
-			if moment == "Create" and not isAnswered and now >= at + ANSWER then
-				isAnswered = true
-				actions.Leave()
-			end
+				local goal = indexOf[state.PickMission()]
+				if moment == "Fling" and now > at and now < at + 0.35 then
+					if not turn.IsHeld then Turn.Grab(turn) end
+					Turn.Drag(turn, 900 * dt, 0, dt)
+				elseif turn.IsHeld then
+					Turn.Release(turn)
+					local nearest = Turn.Nearest(turn, places)
+					turn.Goal = nearest
+					actions.PickMission(MissionsCore.LIST[nearest].Id)
+				elseif goal ~= turn.Goal then
+					Turn.Pick(turn, goal)
+				end
+				Turn.Step(turn, places, dt)
+				-- From stepping on the pad: 1.35 s to the screen (Party.MAP_SECONDS), the first 1 of it on the pods.
+				local out, spin = 1, 0
+				if moment == "Enter" then
+					out = math.clamp((now - at + 0.35) / 1.15, 0, 1)
+					spin = 1.5 * (1 - out) ^ 3
+				end
+				if not state.IsChoosing() then
+					local since = madeAt or now
+					madeAt = since
+					out = 1 - math.clamp((now - since - 0.5) / 0.7, 0, 1)
+				end
+				local view = Turn.View(turn, places, out, spin, 1080, dt)
+				state.MapPins(view.Pins)
+				local perPx = math.tan(math.rad(Turn.Tune.FOV / 2)) / 540
+				local depth = -view.Offset.Z
+				disc(
+					Vector3.new(
+						960 + view.Offset.X / depth / perPx,
+						540 - view.Offset.Y / depth / perPx,
+						math.tan(math.asin(Turn.Tune.RADIUS / depth)) / perPx
+					)
+				)
+			end)
 		end)
 
-		local modes = if props.controls.Modes() == "3" then EXAMPLE_MODES else nil
-		local gui = Party.Build(state, actions, modes)
+		local guis = Party.Build(state, actions)
 		local root = create("Frame")({
 			Name = "Stage",
 			BackgroundTransparency = 1,
 			Size = UDim2.fromOffset(1920, 1080),
+			if props.controls.Disc()
+				then create("Frame")({
+					Name = "Planet",
+					AnchorPoint = Vector2.new(0.5, 0.5),
+					Position = function()
+						return UDim2.fromOffset(disc().X, disc().Y)
+					end,
+					Size = function()
+						return UDim2.fromOffset(2 * disc().Z, 2 * disc().Z)
+					end,
+					BackgroundColor3 = Color3.fromRGB(28, 74, 150),
+					create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+				})
+				else nil,
 		})
-		local screen = gui:FindFirstChild("Root") :: Frame
-		screen.Parent = root
+		for index, gui in guis do
+			local screen = gui:FindFirstChild("Root") :: Frame
+			screen.ZIndex = index + 1
+			screen.Parent = root
+		end
 		local exit = PadExit.Build(state, actions):FindFirstChild("Root") :: Frame
-		exit.ZIndex = 2
+		exit.ZIndex = 5
 		exit.Parent = root
 		swapImages(root)
 		return root
