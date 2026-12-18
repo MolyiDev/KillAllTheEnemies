@@ -636,7 +636,7 @@ export type THudState = {
 		At: Source<number>,
 	},
 
-	-- The quest on the notice card (QuestToast): its Id (0 while none is up) and board (QuestsCore.BoardIndex), the
+	-- The order on the notice card (OrderToast): its Id (0 while none is up) and board (OrdersCore.BoardIndex), the
 	-- UiClock time it came up, how long it stays past its stamp, and its own clock, written only while it is up.
 	-- The local player's relics (Relics; their cards are on their squad row): the relic last thrown on the floor and
 	-- when, the relic lying on the floor whose GRAB prompt is up (nil: none), and the clock every relic card's gesture
@@ -664,7 +664,7 @@ export type THudState = {
 		Clock: Source<number>,
 	},
 
-	Quest: {
+	Order: {
 		Id: Source<number>,
 		Board: Source<number>,
 		At: Source<number>,

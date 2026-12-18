@@ -16,6 +16,9 @@ local WeaponPadCore = {}
 -- Its prompt (PromptController draws it by this name): pressed from within REACH studs, held HOLD seconds.
 WeaponPadCore.PROMPT = "WeaponPad"
 WeaponPadCore.REACH = 9
+-- With a pod's prompts reaching near it (the upgrade pod's, a rest's pod), it reaches only NEAR_REACH, about the pad
+-- itself, and is the one pressed there (the client's padPrompt).
+WeaponPadCore.NEAR_REACH = 5
 WeaponPadCore.HOLD = 0.6
 -- A weapon left unbought gives its place to the next better one every this many waves.
 WeaponPadCore.CLIMB_WAVES = 5

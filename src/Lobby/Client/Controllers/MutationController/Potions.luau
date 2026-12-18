@@ -1,7 +1,9 @@
 --!nonstrict
 -- The POTIONS page on his panel: the slots (what is drunk as the next match starts) and every potion held, built from
 -- his pieces (the section headers, his cards and flat tags). A potion card pressed goes into the first free slot, or
--- out of its slot; a slot pressed lets its potion go, or, closed, is bought (the Gems' slot) or prompts its pass.
+-- out of its slot; a slot pressed lets its potion go, or, closed, is bought (the Gems' slot) or prompts its pass. The
+-- grid is the bag (PotionsCore.BagSize): the potions, then its empty slots, then its closed ones, the first of those
+-- bought for Gems on a press.
 -- DISSOLVE turns the grid to picking potions to give back a share of their shards: picked cards go red, and the second
 -- press crunches them and throws their shards into the MUTATE tab.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -30,8 +32,7 @@ local Progress = Motion.Progress
 local Label = Parts.Label
 
 local Layout = table.freeze({
-	SLOTS_HEADER_Y = 282,
-	SLOTS_Y = 342,
+	SLOTS_Y = Parts.TOP,
 	SLOT_SIZE = Vector2.new(398, 124),
 	-- Three across the column, 35 apart: past the bracket check's 27 for a 398 px Operate card.
 	SLOT_GAP = 35,
@@ -46,34 +47,38 @@ local Layout = table.freeze({
 		[3] = { Y = { 58, 77, 96 }, Text = 15 },
 		[4] = { Y = { 56, 72, 88, 104 }, Text = 14 },
 	},
-	GRID_HEADER_Y = 492,
+	GRID_HEADER_Y = 436,
 	-- The window clips, so it stands a bracket's reach outside the cards on every side.
-	WINDOW = Rect.new(312, 540, 1608, 934),
+	WINDOW = Rect.new(312, 484, 1608, 934),
 	WINDOW_PAD = 16,
 	-- The scroll's clip reaches this far past WINDOW at the sides, so the cards' glow (about 30 px) is not cut off
 	-- flat along them; the cards stand as far in from its edge.
 	GLOW_ROOM = 24,
-	CARD_SIZE = Vector2.new(160, 160),
+	-- A row of the bag (PotionsCore.BAG_ROW) across the window: 2 x 16 + 6 x 190 + 5 x 24 = 1,292 of its 1,296.
+	CARD_SIZE = Vector2.new(190, 190),
 	CARD_GAP = 24,
-	COLUMNS = 7,
+	COLUMNS = PotionsCore.BAG_ROW,
 	-- Inside a card (ItemCard's): the bottle in the room over the name plate, sunk under the rarity tag, and the
 	-- badges' inset from the corners.
-	CARD_BOTTLE = 70,
+	CARD_BOTTLE = 84,
 	CARD_BOTTLE_DROP = 7,
 	CARD_CORNER = 8,
 	SCROLLBAR_X = 1607,
 	-- DISSOLVE and CANCEL at the right of YOUR POTIONS, 22 apart (an Operate button's reach at its press is 14), and
 	-- the words left of them.
-	DISSOLVE = Rect.new(1382, 488, 1592, 522),
-	CANCEL = Rect.new(1230, 488, 1360, 522),
+	DISSOLVE = Rect.new(1382, 432, 1592, 466),
+	CANCEL = Rect.new(1230, 432, 1360, 466),
 	ACTION_TEXT = 20,
-	-- The refund's bottom, over the name plate (ItemCard's band: 160 - 3 - 44).
-	CARD_REFUND_BOTTOM = 110,
+	-- The refund's or a closed slot's price's bottom, over the name plate (ItemCard's band: 190 - 3 - 44).
+	CARD_REFUND_BOTTOM = 140,
+	-- A closed bag slot's lock: smaller and raised, so its price stands clear under it.
+	CARD_LOCK = 64,
+	CARD_LOCK_RISE = 14,
 })
 
 local Timing = table.freeze({
-	-- The open is every screen's wave from the top left (ScreenMotion.Deal), in the page's rows: the slots' header, the
-	-- slots, the potions' header, then the potions' rows, the far ones capped at this.
+	-- The open is every screen's wave from the top left (ScreenMotion.Deal), in the page's rows: the slots, the
+	-- potions' header, then the potions' rows, the far ones capped at this.
 	GRID_CAP = 0.5,
 	-- A potion put in or taken out of a slot: the slot's flash and punch.
 	SLOTTED = 0.35,
@@ -110,7 +115,7 @@ end
 
 local function slot(state: Types.TLabState, actions: Types.TLabActions, index: number): TextButton
 	local x = Parts.LEFT + (index - 1) * (Layout.SLOT_SIZE.X + Layout.SLOT_GAP)
-	local dealt = Parts.Dealt(state, 2, ScreenMotion.Deal(0, 2, index))
+	local dealt = Parts.Dealt(state, 2, ScreenMotion.Deal(0, 1, index))
 	local info = derive(function()
 		return state.Slots()[index]
 	end)
@@ -345,6 +350,35 @@ end
 
 -- ============================== Grid ==============================
 
+-- The middle of the grid's cell `index` (from 1) in the scrolling window.
+local function cellMiddle(index: number): Vector2
+	local at = index - 1
+	local column = at % Layout.COLUMNS
+	local row = at // Layout.COLUMNS
+	return Vector2.new(
+		Layout.GLOW_ROOM + Layout.WINDOW_PAD + column * (Layout.CARD_SIZE.X + Layout.CARD_GAP) + Layout.CARD_SIZE.X / 2,
+		Layout.WINDOW_PAD + row * (Layout.CARD_SIZE.Y + Layout.CARD_GAP) + Layout.CARD_SIZE.Y / 2
+	)
+end
+
+-- How a cell built at `index` (from 1) deals in: by its row and column, once it is in the window's sight.
+local function cellDealt(
+	state: Types.TLabState,
+	index: number,
+	isSeen: (top: number, bottom: number) -> boolean
+): () -> number
+	local built = index - 1
+	local top = Layout.WINDOW_PAD + built // Layout.COLUMNS * (Layout.CARD_SIZE.Y + Layout.CARD_GAP)
+	return Parts.Dealt(
+		state,
+		2,
+		ScreenMotion.Deal(0, 3 + built // Layout.COLUMNS, 1 + built % Layout.COLUMNS, nil, Timing.GRID_CAP),
+		function(): boolean
+			return isSeen(top, top + Layout.CARD_SIZE.Y)
+		end
+	)
+end
+
 -- The shards a potion gives back, of every kind together.
 local function refundOf(potion: Types.TPotion): number
 	local total = 0
@@ -383,7 +417,8 @@ local function potionCard(
 	actions: Types.TLabActions,
 	potionId: number,
 	index: () -> number,
-	window: () -> ScrollingFrame
+	window: () -> ScrollingFrame,
+	isSeen: (top: number, bottom: number) -> boolean
 )
 	local potion = derive(function(): Types.TPotion?
 		local leaving = state.Leaving()[potionId]
@@ -399,12 +434,7 @@ local function potionCard(
 		return if held then Parts.Rarity(held.Rarity).Accent else Parts.LOCKED
 	end)
 	-- Staggered by where it stood as it was built: a card that moves later does not deal again.
-	local built = vide.untrack(index) - 1
-	local dealt = Parts.Dealt(
-		state,
-		2,
-		ScreenMotion.Deal(0, 4 + built // Layout.COLUMNS, 1 + built % Layout.COLUMNS, nil, Timing.GRID_CAP)
-	)
+	local dealt = cellDealt(state, vide.untrack(index), isSeen)
 	-- Out of sight until its potion, still flying from the result card, has landed on the tab.
 	local arrived = derive(function(): number
 		for _, flight in state.Flights() do
@@ -436,16 +466,7 @@ local function potionCard(
 	end
 	-- Its middle in the scrolling window.
 	local place = derive(function(): Vector2
-		local at = index() - 1
-		local column = at % Layout.COLUMNS
-		local row = at // Layout.COLUMNS
-		return Vector2.new(
-			Layout.GLOW_ROOM
-				+ Layout.WINDOW_PAD
-				+ column * (Layout.CARD_SIZE.X + Layout.CARD_GAP)
-				+ Layout.CARD_SIZE.X / 2,
-			Layout.WINDOW_PAD + row * (Layout.CARD_SIZE.Y + Layout.CARD_GAP) + Layout.CARD_SIZE.Y / 2
-		)
+		return cellMiddle(index())
 	end)
 	-- Where it stands on the screen, for its shards to leave from.
 	state.Locate[potionId] = function(): Vector2?
@@ -618,11 +639,140 @@ local function potionCard(
 	})
 end
 
+-- A cell of the bag past its potions, at grid cell `index()`: an open slot standing empty (`locked()` 0), or the
+-- `locked()`th closed one, at the price it will cost once those before it are bought. Only the first closed one is
+-- pressed: the slots are bought in order.
+local function bagCell(
+	state: Types.TLabState,
+	actions: Types.TLabActions,
+	locked: () -> number,
+	index: () -> number,
+	isSeen: (top: number, bottom: number) -> boolean
+)
+	local isEmpty = derive(function(): boolean
+		return locked() == 0
+	end)
+	local isNext = derive(function(): boolean
+		return locked() == 1
+	end)
+	local price = derive(function(): number?
+		local nth = locked()
+		return if nth > 0 then PotionsCore.BagSlotPrice(state.BagSlots() + nth - 1) else nil
+	end)
+	local hand = Hand.React("Take", isNext)
+	local accent = derive(function(): Color3
+		return if isNext() then Palette.Gold else Parts.LOCKED
+	end)
+	local dealt = cellDealt(state, vide.untrack(index), isSeen)
+	local shake = shakeOf(state, "BagSlot")
+
+	return ItemCard.Build({
+		Name = "BagCell",
+		Size = Layout.CARD_SIZE,
+		Position = function()
+			local at = cellMiddle(index())
+			local shaking = if isNext() then math.round(shake()) else 0
+			return UDim2.fromOffset(at.X + shaking, at.Y)
+		end,
+		Hand = hand,
+		Accent = accent,
+		Title = function()
+			if isEmpty() then return "EMPTY" end
+			return if isNext() then "UNLOCK" else "LOCKED"
+		end,
+		Lit = function()
+			return if isNext() then 1 else 0
+		end,
+		Grown = dealt,
+		Picture = Components.Picture(function()
+			return if isEmpty() then EIcons.PotionBottle else EIcons.Lock
+		end, {
+			Name = "Picture",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = function()
+				return UDim2.new(0.5, 0, 0.5, if isEmpty() then Layout.CARD_BOTTLE_DROP else -Layout.CARD_LOCK_RISE)
+			end,
+			Size = function()
+				return Components.PictureBox(if isEmpty() then Layout.CARD_BOTTLE else Layout.CARD_LOCK)
+			end,
+			ImageColor3 = function()
+				return if isEmpty() then Parts.LOCKED else Palette.White
+			end,
+			ImageTransparency = function()
+				if isEmpty() then return 0.5 end
+				return if isNext() then 0 else 0.4
+			end,
+		}),
+		Activated = function()
+			if isNext() then actions.BuyBagSlot() end
+		end,
+		Children = {
+			create("Frame")({
+				Name = "Price",
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.fromOffset(Layout.CARD_SIZE.X / 2, Layout.CARD_REFUND_BOTTOM),
+				Size = UDim2.fromOffset(Layout.CARD_SIZE.X - 14, 24),
+				BackgroundTransparency = 1,
+				ZIndex = 5,
+				Visible = function()
+					return price() ~= nil
+				end,
+				create("UIListLayout")({
+					FillDirection = Enum.FillDirection.Horizontal,
+					HorizontalAlignment = Enum.HorizontalAlignment.Center,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					Padding = UDim.new(0, 6),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+				Components.Picture(EIcons.Gem, {
+					LayoutOrder = 1,
+					Size = Components.PictureBox(22),
+				}),
+				Label({
+					LayoutOrder = 2,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, 22),
+					TextSize = 22,
+					-- Gold only on the one a press buys now.
+					TextColor3 = function()
+						local cost = price()
+						return if isNext() and cost and state.Gems() >= cost then Palette.Gold else Palette.Lavender
+					end,
+					Text = function()
+						local cost = price()
+						return if cost then Components.Commas(cost) else ""
+					end,
+				}),
+			}),
+		},
+	})
+end
+
 local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: () -> number): Frame
 	local ids = sorted(state)
+	-- The bag's cells after the potions: 0 for each open slot standing empty, then 1, 2 ... for the closed ones.
+	local cells = derive(function(): { number }
+		local size = PotionsCore.BagSize(state.BagSlots())
+		local empty = math.max(size - #ids(), 0)
+		local list = table.create(empty + PotionsCore.BAG_MAX - size)
+		for at = 1, empty do
+			list[at] = 0
+		end
+		for nth = 1, PotionsCore.BAG_MAX - size do
+			list[empty + nth] = nth
+		end
+		return list
+	end)
 	local rect = Layout.WINDOW
 	-- The cards read it for where they stand; it is made with them.
 	local window: ScrollingFrame
+	local isSeen = Scrollbar.Seen(function()
+		return window
+	end, function(): number
+		return rect.Height + Parts.Lift()
+	end, function()
+		return Parts.DealFrom(state)
+	end)
 	window = create("ScrollingFrame")({
 		Name = "Window",
 		Position = UDim2.fromOffset(-Layout.GLOW_ROOM, 0),
@@ -633,7 +783,7 @@ local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: (
 		ScrollingDirection = Enum.ScrollingDirection.Y,
 		ElasticBehavior = Enum.ElasticBehavior.Never,
 		CanvasSize = function()
-			local rows = math.max(math.ceil(#ids() / Layout.COLUMNS), 1)
+			local rows = math.max(math.ceil((#ids() + #cells()) / Layout.COLUMNS), 1)
 			local height = rows * Layout.CARD_SIZE.Y + (rows - 1) * Layout.CARD_GAP + 2 * Layout.WINDOW_PAD
 			return UDim2.fromOffset(0, height)
 		end,
@@ -641,7 +791,12 @@ local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: (
 		vide.values(ids, function(potionId: number, index: () -> number)
 			return potionCard(state, actions, potionId, index, function()
 				return window
-			end)
+			end, isSeen)
+		end),
+		vide.indexes(cells, function(locked: () -> number, at: number)
+			return bagCell(state, actions, locked, function(): number
+				return #ids() + at
+			end, isSeen)
 		end),
 	})
 
@@ -664,19 +819,6 @@ local function grid(state: Types.TLabState, actions: Types.TLabActions, shown: (
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.fromOffset(Layout.SCROLLBAR_X - rect.Min.X, Layout.WINDOW_PAD),
 			ZIndex = 4,
-		}),
-		Label({
-			Name = "Empty",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.4),
-			Size = UDim2.fromOffset(rect.Width, 22),
-			TextSize = 22,
-			TextColor3 = Palette.Lavender,
-			TextXAlignment = Enum.TextXAlignment.Center,
-			Text = "NO POTIONS YET: BREW ONE ON THE MUTATE PAGE",
-			Visible = function()
-				return #ids() == 0
-			end,
 		}),
 	})
 end
@@ -772,11 +914,9 @@ local function pickedRefund(state: Types.TLabState): number
 end
 
 function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown: () -> number): { any }
-	-- The page's rows from its top: the slots' title, the slots, the potions' title with its count and buttons, the
-	-- potions.
-	local slotsTitled = Parts.Titled(state, 2, ScreenMotion.Deal(0, 1, 1))
-	local gridTitled = Parts.Titled(state, 2, ScreenMotion.Deal(0, 3, 1))
-	local buttons = Parts.Dealt(state, 2, ScreenMotion.Deal(0, 3, 2))
+	-- The page's rows from its top: the slots, the potions' title with its count and buttons, the potions.
+	local gridTitled = Parts.Titled(state, 2, ScreenMotion.Deal(0, 2, 1))
+	local buttons = Parts.Dealt(state, 2, ScreenMotion.Deal(0, 2, 2))
 	local picked = derive(function(): number
 		local count = 0
 		for _ in state.DissolvePicks() do
@@ -790,19 +930,12 @@ function Potions.Build(state: Types.TLabState, actions: Types.TLabActions, shown
 			return `+{pickedRefund(state)} SHARDS BACK`
 		end
 		local count = #state.Potions()
-		return if count == 1 then "1 POTION" else `{count} POTIONS`
+		-- The bag's empty slots stand where this said it on the grid.
+		if count == 0 then return "NO POTIONS YET: BREW ONE ON THE MUTATE PAGE" end
+		return `{count} / {PotionsCore.BagSize(state.BagSlots())} POTIONS`
 	end)
 
 	return {
-		Parts.Header(
-			"POTION SLOTS",
-			"DRUNK AS YOUR NEXT MATCH STARTS",
-			Layout.SLOTS_HEADER_Y,
-			EIcons.Flask,
-			nil,
-			{},
-			slotsTitled
-		),
 		slot(state, actions, 1),
 		slot(state, actions, 2),
 		slot(state, actions, 3),

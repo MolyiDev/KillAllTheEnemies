@@ -7,10 +7,12 @@
 -- out of its own card to the POTIONS tab (init), the empty tray leaves and the shards come back.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
+local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local Brew = require(script.Parent.Brew)
@@ -43,6 +45,10 @@ local Layout = table.freeze({
 	TAG_TEXT = 20,
 	TAG_PAD = 10,
 	TAG_BOTTOM = 16,
+	-- Room kept between a tag and its card's sides. Ten cards are ~106 px, narrower than UNCOMMON's or LEGENDARY's
+	-- tag at TAG_TEXT, so a tag wider than its card gives up its padding down to TAG_PAD_TIGHT, then its word shrinks.
+	TAG_SIDE = 6,
+	TAG_PAD_TIGHT = 4,
 	BRACKET_LENGTH = 18,
 	-- Room round a card inside the group that fades it, for its glow, its brackets and its ring.
 	FADE_MARGIN = 48,
@@ -94,6 +100,9 @@ local Timing = table.freeze({
 })
 
 local Tray = {}
+
+-- Each tag word's width in px at TAG_TEXT, measured once.
+local tagWidths: { [string]: number } = {}
 
 -- Whether the brew on show is a batch: it asked for more than one until the answer, then made more than one (a
 -- batch cut short to one potion is shown on the result card alone).
@@ -181,6 +190,26 @@ function Tray.Info(state: Types.TLabState, soulsShown: () -> number): () -> stri
 	end)
 end
 
+-- A tag of `word`'s text size and padding to stand inside a card `width` px wide, its height kept: TAG_TEXT and
+-- TAG_PAD while it fits. Measured synchronously in GothamBlack (drawn as Montserrat Black), a little wider than drawn,
+-- so the fit is never short; a measure that fails leaves the tag whole.
+local function tagFit(word: string, width: number): (number, number)
+	local wordWidth = tagWidths[word]
+	if not wordWidth then
+		local size = math.max(1, Layout.TAG_TEXT - TextSizeBoost())
+		local isMeasured, bounds =
+			pcall(TextService.GetTextSize, TextService, word, size, Enum.Font.GothamBlack, Vector2.new(1e4, 1e4))
+		wordWidth = if isMeasured then math.ceil(bounds.X) else 0
+		tagWidths[word] = wordWidth
+	end
+
+	local room = width - 2 * Layout.TAG_SIDE
+	if wordWidth + 2 * Layout.TAG_PAD <= room then return Layout.TAG_TEXT, Layout.TAG_PAD end
+	local pad = math.max(Layout.TAG_PAD_TIGHT, math.floor((room - wordWidth) / 2))
+	local textSize = math.min(Layout.TAG_TEXT, math.floor(Layout.TAG_TEXT * (room - 2 * pad) / wordWidth))
+	return textSize, pad
+end
+
 -- One card of the tray, slot `index`: drawn only while a batch holds that many.
 local function trayCard(state: Types.TLabState, index: number): Frame
 	local times = derive(function(): Brew.TTimes?
@@ -242,6 +271,21 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 	local accent = derive(function(): Color3
 		local current = step()
 		return if current > 0 then Parts.Rarity(current).Accent else Parts.LOCKED
+	end)
+	local tagWord = derive(function(): string
+		local current = step()
+		return if current > 0 then Parts.Rarity(current).Text else "?"
+	end)
+	local isInk = derive(function(): boolean
+		local current = step()
+		return current > 0 and Parts.Rarity(current).IsInk
+	end)
+	local tagText = derive(function(): number
+		return (tagFit(tagWord(), width()))
+	end)
+	local tagPad = derive(function(): number
+		local _, pad = tagFit(tagWord(), width())
+		return pad
 	end)
 	-- Its potion has left it for the POTIONS tab.
 	local isThrown = derive(function(): boolean
@@ -412,20 +456,7 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 					return Motion.Lerp(Timing.STAMP_FROM, 1, stamped)
 				end,
 			}),
-			Parts.Tag(
-				function()
-					local current = step()
-					return if current > 0 then Parts.Rarity(current).Text else "?"
-				end,
-				accent,
-				function()
-					local current = step()
-					return current > 0 and Parts.Rarity(current).IsInk
-				end,
-				Layout.TAG_TEXT,
-				{ Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT) },
-				Layout.TAG_PAD
-			),
+			Parts.Tag(tagWord, accent, isInk, tagText, { Size = UDim2.fromOffset(0, Layout.TAG_HEIGHT) }, tagPad),
 		}),
 	})
 

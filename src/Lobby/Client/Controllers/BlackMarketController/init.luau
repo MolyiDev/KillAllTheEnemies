@@ -24,14 +24,13 @@ local WeaponsController = require(script.Parent.WeaponsController)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local cannotAfford = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cannotAfford)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
@@ -126,7 +125,7 @@ local nextSecondAt = 0
 local askScreenAt = 0
 local pendingUntil = 0
 -- Sounds still to play, each at its moment on os.clock().
-local dueSounds: { { At: number, Group: string, Name: string } } = {}
+local dueSounds: { { At: number, Play: () -> () } } = {}
 local selfRoot: BasePart? = nil
 -- Whether the server has said what it knows of this player's market: their profile is loaded, so she may take them.
 local hasSynced = false
@@ -162,7 +161,7 @@ local function open(tab: number, isAway: boolean, focus: number)
 	end)
 	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	CameraController.SetMouseFreed("BlackMarket", true)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Open")
+	uiSounds.Play("Open")
 end
 
 -- Whether this player is on a visit to her, from being taken to standing on the plaza again. Reads a vide source.
@@ -239,8 +238,8 @@ function BlackMarketController.Summon(gunId: number): boolean
 	return true
 end
 
-local function playLater(at: number, group: string, name: string)
-	table.insert(dueSounds, { At = at, Group = group, Name = name })
+local function playLater(at: number, play: () -> ())
+	table.insert(dueSounds, { At = at, Play = play })
 end
 
 local function refuse(index: number)
@@ -249,7 +248,7 @@ local function refuse(index: number)
 		state.RefusedAt(UiClock.Now())
 	end)
 	stir(UiClock.Now() + 0.6)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 local function indexOf(gunId: number): number
@@ -384,7 +383,7 @@ local actions: Types.TActions = {
 		end)
 		Lair.Pick(lair, 0)
 		stir(UiClock.Now() + Tune.MOTION_SECONDS)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+		uiSounds.Play("Deal")
 	end,
 	BuyRobux = function(gunId: number)
 		local gun = DataCore.Weapons.ById[gunId]
@@ -567,7 +566,7 @@ local function update()
 		local due = dueSounds[index]
 		if now < due.At then continue end
 		table.remove(dueSounds, index)
-		SoundsCore.PlayUINamed(due.Group, due.Name)
+		due.Play()
 	end
 
 	-- She first: what she carries is where her bones are now.
@@ -700,7 +699,7 @@ ServerNetworkBlackMarket.Bought.On(function(gunId: number)
 	-- stand aside for it, and OWNED falls as they come back.
 	local gun = DataCore.Weapons.ById[gunId]
 	local now = os.clock()
-	local isBest = gun ~= nil and (gun.Rarity == "Legendary" or gun.Rarity == "Mythic")
+	local rarity = if gun then gun.Rarity else "Epic"
 	-- Bought for Robux on the ALL page: its card is stamped there, with no show over the cards.
 	if index == 0 or state.Tab() ~= 1 or not state.IsOpen() then
 		vide.batch(function()
@@ -708,7 +707,7 @@ ServerNetworkBlackMarket.Bought.On(function(gunId: number)
 			state.RobuxAt(UiClock.Now())
 		end)
 		stir(UiClock.Now() + Tune.MOTION_SECONDS)
-		SoundsCore.PlayUINamed("UI.UpgradePick", if isBest then "RevealLegendary" else "RevealEpic")
+		uiSounds.Reward(rarity)
 		return
 	end
 
@@ -718,9 +717,12 @@ ServerNetworkBlackMarket.Bought.On(function(gunId: number)
 	end)
 	stir(UiClock.Now() + Timing.SALE + 1.5)
 	Lair.Sell(lair, index, now)
-	local rarity = if gun then (Theme.Rarities :: any)[gun.Rarity] else nil
-	playLater(now + Timing.CUT_AT, "UI.UpgradePick", if isBest then "RevealLegendary" else "RevealEpic")
-	if rarity then playLater(now + Timing.CATCH, "UI.UpgradePick", rarity.Pick) end
+	playLater(now + Timing.CUT_AT, function()
+		uiSounds.Reveal(rarity)
+	end)
+	playLater(now + Timing.CATCH, function()
+		uiSounds.Reward(rarity)
+	end)
 end)
 
 -- Somebody else's buy: if that weapon hangs in this player's lair too, she strikes and its cocoon swings.

@@ -80,6 +80,10 @@ type TBody = {
 
 local Stage = {}
 
+-- How long a body falls onto its spot, and how often one of the shaft's landings goes by.
+Stage.DROP_SECONDS = Tune.DROP
+Stage.PASS_SECONDS = Tune.SHAFT_PERIOD / Tune.SHAFT_SPEED
+
 local elevator: Model? = nil
 local origin = CFrame.identity
 -- The part the shaft rides (weldShaft) and where it rests.

@@ -43,6 +43,8 @@ local Game = table.freeze({
 	GUARDS_APART = 17,
 	RAY_CLEAR = 8,
 	SHUN = 20,
+	-- Corpse Lance's ring voices a lance once each SPEAR_GAP seconds at most (Kinds/CorpseLance's).
+	SPEAR_GAP = 0.15,
 	-- The guards are told where they are this often, as the server tells them.
 	MOVE_EVERY = 0.1,
 	-- A skull hook fired within this of the hero is the show's.
@@ -676,9 +678,11 @@ end
 
 -- ============================== Corpse Lance ==============================
 
--- The spikes out of the piles of bones near the Lich (two a pile, beat.Piles at the most), and what they lack of
--- LichCore.Lance.LEAST out of the floor round the Lich: all at the Doomed first while it is owed beat.Doomed spikes,
--- then each at the nearest living body, flown on LanceFlight; each body a spike goes into is killed and thrown on.
+-- The ring of bone round the Lich spearing the nearest bodies in its reach (as the server picks them: TAbility.Blows
+-- of them, each as the ring reaches it), then the spikes out of the piles of bones near the Lich (two a pile,
+-- beat.Piles at the most) and the Lich's own LichCore.Lance.OWN out of the floor round it: all at the Doomed first
+-- while it is owed beat.Doomed spikes, then each at the nearest living body, flown on LanceFlight; each body a spike
+-- goes into is killed and thrown on.
 function LichMoves.Lance(show, beat)
 	local lich = lichOf(show)
 	local fx, core = show.Fx, show.Cores.LichCore
@@ -694,6 +698,28 @@ function LichMoves.Lance(show, beat)
 	show.On(fx.corpseLanceFx, "OnLeft", id, function(_, at: Vector3, index: number)
 		show.Cue("Ability", "LanceFly", at)
 		show.Shake(0.08 + 0.02 * math.min(index, 8))
+	end)
+	show.On(fx.corpseLanceFx, "OnRing", id, function(_, at: Vector3)
+		show.Cue("Ability", "LanceRing", at)
+		show.Shake(0.4)
+	end)
+	-- A lance is heard once each SPEAR_GAP seconds at most, as the game voices them (Kinds/CorpseLance).
+	local spearHeardAt = -math.huge
+	show.On(fx.corpseLanceFx, "OnSpear", id, function(_, at: Vector3, out: Vector3)
+		if os.clock() - spearHeardAt >= Game.SPEAR_GAP then
+			spearHeardAt = os.clock()
+			show.Cue("Ability", "LanceSpear", at)
+		end
+		local best, bestOff = nil, 3
+		for _, zombie in show.Zombies do
+			if not Zombies.IsAlive(zombie) then continue end
+			local off = ((zombie.Feet - at) * FLAT).Magnitude
+			if off < bestOff then
+				best, bestOff = zombie, off
+			end
+		end
+		if best then deal(show, best, data.Damage * (beat.Strength or 1), at - out * 3) end
+		show.Shake(0.12)
 	end)
 	show.On(fx.corpseLanceFx, "OnLanded", id, function(_, at: Vector3, way: Vector3, isBody: boolean)
 		show.Cue("Ability", if isBody then "LanceHit" else "LanceStick", at)
@@ -723,14 +749,11 @@ function LichMoves.Lance(show, beat)
 			isCast = true
 			show.Way = way
 			show.Cue("Ability", "LanceCall", hero.Root.Position)
-			-- The piles near it, nearest first, two spikes each; then its own round it to the least.
+			-- Every pile on the field, nearest first, two spikes each; then its own round it.
 			local feet = show.Feet * FLAT + UP * show.FloorY
 			local piles = {}
 			for pileId, pile in lich.Piles do
-				local off = ((pile.At - feet) * FLAT).Magnitude
-				if off <= data.Radius * (beat.Gather or 1.4) then
-					table.insert(piles, { Id = pileId, Off = off, At = pile.At })
-				end
+				table.insert(piles, { Id = pileId, Off = ((pile.At - feet) * FLAT).Magnitude, At = pile.At })
 			end
 			table.sort(piles, function(a, b)
 				return a.Off < b.Off
@@ -745,7 +768,7 @@ function LichMoves.Lance(show, beat)
 				end
 				lich.Piles[pile.Id] = nil
 			end
-			local own = math.max(tune.LEAST - #froms, beat.Own or 0)
+			local own = math.max(tune.OWN, beat.Own or 0)
 			local facing = math.atan2(way.Z, way.X)
 			for index = 1, own do
 				local turn = facing + math.rad((index - (own + 1) / 2) * tune.OWN_FAN_DEG)
@@ -776,12 +799,28 @@ function LichMoves.Lance(show, beat)
 				ends[index] = if target then target.Feet else from + way * 14
 				seconds[index] = core.LanceFlight((ends[index] - from).Magnitude)
 			end
+			-- The server's ring: the nearest Blows bodies standing in its reach, each as the ring reaches it.
+			local ringed = {}
+			for _, zombie in show.Zombies do
+				if not Zombies.IsUp(zombie) then continue end
+				local off = ((zombie.Feet - feet) * FLAT).Magnitude
+				if off <= data.BlastRadius then table.insert(ringed, { Zombie = zombie, Off = off }) end
+			end
+			table.sort(ringed, function(a, b)
+				return a.Off < b.Off
+			end)
+			local ringIds, delays = {}, {}
+			for index = 1, math.min(#ringed, data.Blows) do
+				ringIds[index] = ringed[index].Zombie.Id
+				delays[index] = core.RingDelay(ringed[index].Off)
+			end
+			fx.corpseLanceFx.Ring(id, feet, data.BlastRadius, ringIds, delays)
 			fx.corpseLanceFx.Volley(id, hero.Torso.Position, froms, targets, pileIds, seconds, ends)
 			lastAt = core.LanceLeaves(#froms) + 0.9
 			show.HeroModule.Kick(hero, 0.4)
 		end
-		-- Thrown back as it calls the dead up, then forward as the volley goes, the free hand flung out after them.
-		local throw = smooth((age - tune.RISE) / 0.12)
+		-- Thrown back as it calls the dead up, then forward as the ring bursts, the free hand flung out after it.
+		local throw = smooth((age - tune.RING_AT) / 0.12)
 		local call = smooth(age / 0.15) * (1 - throw)
 		local back = smooth((age - lastAt + 0.4) / 0.4)
 		pose.Chest += (0.2 * call - 0.24 * throw) * (1 - back)

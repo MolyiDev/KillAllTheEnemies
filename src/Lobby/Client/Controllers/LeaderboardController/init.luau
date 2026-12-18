@@ -18,12 +18,12 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Board = require(script.Board)
 local Sign = require(script.Sign)
 local Statue = require(script.Statue)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkLeaderboards = NetworkMeta.Server.Leaderboards
 
@@ -280,7 +280,7 @@ local function tick(view: TView, now: number)
 		local index = view.Ticked + 1
 		if now < Board.LandedAt(board.DealtAt(), index) then return end
 		view.Ticked = index
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", Tune.TICK_PITCH + Tune.TICK_STEP * index)
+		uiSounds.Tick(Tune.TICK_PITCH + Tune.TICK_STEP * index)
 	end
 end
 

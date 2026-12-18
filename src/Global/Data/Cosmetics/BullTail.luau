@@ -12,6 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Legendary",
 	Description = "A long bull's tail that lashes at every kill.",
 	ModelName = "BullTail",
+	Material = "Cloth",
 	Icon = EIcons.LookBullTail,
 	Colors = { "Tail", "Tuft", "Metal" },
 	Class = "Minotaur",

@@ -99,6 +99,8 @@ local CodesUI = {}
 CodesUI.LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS
 CodesUI.COUNTED_SECONDS = Rewards.COUNTED_SECONDS
 CodesUI.DEAL_STAGGER = Rewards.DEAL_STAGGER
+CodesUI.COUNT_DELAY = Rewards.COUNT_DELAY
+CodesUI.COUNT_SECONDS = Rewards.COUNT_SECONDS
 
 local function label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({

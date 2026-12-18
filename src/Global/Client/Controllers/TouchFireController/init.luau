@@ -25,6 +25,7 @@ local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade
 local FireButton = require(script.FireButton)
 local ESettings = require(ReplicatedStorage.Types.Enums.ESettings)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -158,7 +159,7 @@ local function setLocked(isLocked: boolean, now: number)
 	set(state.IsLocked, isLocked, state.LockedAt, now)
 	WeaponController.IsAutoFire = isLocked
 	if isLocked then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "PickRare")
+		uiSounds.Play("CountLand")
 		GamepadController.Rumble(Tune.LOCK_RUMBLE, Tune.RUMBLE_SECONDS * 2)
 	else
 		SoundsCore.PlayClick()
@@ -236,7 +237,7 @@ local function move(input: InputObject)
 	if isOver ~= state.IsOverLock() then
 		set(state.IsOverLock, isOver, state.OverAt, now)
 		if isOver then
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+			uiSounds.Count(0)
 			GamepadController.Rumble(Tune.OVER_RUMBLE, Tune.RUMBLE_SECONDS)
 		end
 	end

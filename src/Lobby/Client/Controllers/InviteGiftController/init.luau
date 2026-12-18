@@ -19,6 +19,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local Toast = require(script.Toast)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkInvites = NetworkMeta.Server.Invites
 local ClientNetworkInvites = NetworkMeta.Client.Invites
@@ -93,8 +94,8 @@ local function show(now: number)
 	stampAt = now + Toast.STAMP_SECONDS
 	-- Its bar drains the whole time it is up.
 	stir(now + math.max(Toast.ARRIVE_SECONDS, Toast.LAPSE_SECONDS))
-	-- It comes in as the quest card does; its Gems stamp with their own sound (Assets/sounds/Review/InviteGift).
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+	-- It comes in as the order card does; its Gems stamp with their own sound (Assets/sounds/Review/InviteGift).
+	uiSounds.Play("Deal")
 end
 
 local function hide(now: number, answer: string)

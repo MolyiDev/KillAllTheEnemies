@@ -26,17 +26,6 @@ local Tune = table.freeze({
 	-- No more landings on the floor than this are heard a second, each this share of one landing in the player.
 	LAND_GAP = 0.1,
 	KNOCK_VOLUME = 0.6,
-	-- How a match's pieces turn (CoinsController): a coin flips edge-on and back as it falls and rests, then tumbles
-	-- faster the faster it is pulled; a Gem tumbles on every axis the whole way.
-	COIN_SPIN = 14,
-	COIN_TILT = 0.25,
-	TUMBLE = 6,
-	TUMBLE_PER_STUD = 0.25,
-	GEM_SPIN = 9,
-	-- Pulled into the chest rather than the root, as a match's coins are.
-	CHEST_UP = Vector3.new(0, 1, 0),
-	-- A landed piece is hidden and kept this long, so its trail fades where it was instead of being cut off.
-	RETIRE_SECONDS = 0.25,
 })
 
 type TDrop = {
@@ -56,7 +45,21 @@ type TDrop = {
 
 type TRetired = { Part: BasePart, ReturnAt: number }
 
+local Spin = lootPieces.Spin
+local STAND = lootPieces.STAND
+
 local Rain = {}
+
+-- The local body, kept by AbuseController's character hooks, and the floor's cast past it.
+local selfRoot: BasePart? = nil
+local floorParams = RaycastParams.new()
+floorParams.FilterType = Enum.RaycastFilterType.Exclude
+
+-- The local body came (its root) or went (nil).
+function Rain.SetRoot(root: BasePart?)
+	selfRoot = root
+	floorParams.FilterDescendantsInstances = if root then { root.Parent :: Instance } else {}
+end
 
 -- A rain of `kind`: a match's coins or Gems.
 function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
@@ -73,21 +76,12 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 	local heardAt = 0
 	local half = (if isGem then lootPieces.GEM_WIDTH else lootPieces.COIN_DIAMETER) / 2
 
-	local function root(): BasePart?
-		local character = Players.LocalPlayer.Character
-		local found = if character then character:FindFirstChild("HumanoidRootPart") else nil
-		return if found and found:IsA("BasePart") then found else nil
-	end
-
 	local function drop(now: number, body: BasePart)
 		local angle = math.random() * 2 * math.pi
 		local reach = Tune.NEAR + (Tune.RADIUS - Tune.NEAR) * math.sqrt(math.random())
 		local over = body.Position + Vector3.new(math.cos(angle) * reach, 0, math.sin(angle) * reach)
-		local params = RaycastParams.new()
-		params.FilterType = Enum.RaycastFilterType.Exclude
-		params.FilterDescendantsInstances = { body.Parent :: Instance }
 		-- From just over their head: a rain that starts over a roof still lands by them.
-		local hit = Workspace:Raycast(over + Vector3.new(0, 4, 0), Vector3.new(0, -40, 0), params)
+		local hit = Workspace:Raycast(over + Vector3.new(0, 4, 0), Vector3.new(0, -40, 0), floorParams)
 		local floor = if hit then hit.Position.Y else body.Position.Y - 3
 		local from = Vector3.new(over.X, body.Position.Y + Tune.HEIGHT, over.Z)
 		local fall = from.Y - floor
@@ -117,21 +111,21 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 		local speed = if dt > 0 then (at - each.Last).Magnitude / dt else 0
 		each.Last = at
 		if isGem then
-			each.Turn += (Tune.GEM_SPIN + speed * Tune.TUMBLE_PER_STUD) * dt
+			each.Turn += (Spin.GEM + speed * Spin.TUMBLE_PER_STUD) * dt
 			local turn = each.Turn
 			return CFrame.new(at) * CFrame.Angles(turn, turn * 0.7, turn * 0.4)
 		end
 		if not isPulled then
-			each.Turn += Tune.COIN_SPIN * dt
-			return CFrame.new(at) * CFrame.Angles(0, each.Turn, Tune.COIN_TILT) * lootPieces.STAND
+			each.Turn += Spin.FLIP * dt
+			return CFrame.new(at) * CFrame.Angles(0, each.Turn, Spin.TILT) * STAND
 		end
 		-- The pull starts turned as the flip left it, so the hand-over has no jump.
 		if not each.IsPulling then
 			each.IsPulling = true
-			each.Rotation = CFrame.Angles(0, each.Turn, Tune.COIN_TILT) * lootPieces.STAND
+			each.Rotation = CFrame.Angles(0, each.Turn, Spin.TILT) * STAND
 			each.Turn = 0
 		end
-		each.Turn += (Tune.TUMBLE + speed * Tune.TUMBLE_PER_STUD) * dt
+		each.Turn += (Spin.TUMBLE + speed * Spin.TUMBLE_PER_STUD) * dt
 		local turn = each.Turn
 		return CFrame.new(at) * CFrame.Angles(turn, turn * 0.7, 0) * each.Rotation
 	end
@@ -140,7 +134,7 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 		local each = drops[index]
 		lootPieces.Light(each.Part, false)
 		each.Part.Transparency = 1
-		table.insert(retired, { Part = each.Part, ReturnAt = now + Tune.RETIRE_SECONDS })
+		table.insert(retired, { Part = each.Part, ReturnAt = now + lootPieces.RETIRE_SECONDS })
 		drops[index] = drops[#drops]
 		drops[#drops] = nil
 	end
@@ -169,7 +163,7 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 	end
 
 	function rain.Step(now: number, dt: number): boolean
-		local body = root()
+		local body = selfRoot
 		owed = if isOn and body then math.min(owed + rate * dt, 3) else 0
 		while owed >= 1 and body do
 			owed -= 1
@@ -177,7 +171,7 @@ function Rain.New(kind: "Gem" | "Coin"): Types.TEffect
 		end
 		if #retired > 0 then returnRetired(now) end
 
-		local chest = if body then body.Position + Tune.CHEST_UP else nil
+		local chest = if body then body.Position + lootPieces.CHEST_UP else nil
 		local isTaken = false
 		local moved = 0
 		table.clear(moveParts)

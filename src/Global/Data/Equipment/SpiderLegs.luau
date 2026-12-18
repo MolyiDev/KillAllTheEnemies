@@ -16,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = {},
 	Trick = "Impale",
 	ModelName = "SpiderLegs",
+	Material = "Bone",
 	Icon = EIcons.LookSpiderLegs,
 	Colors = { "Bone", "Blades", "Straps", "Neon" },
 	Glow = "Neon",

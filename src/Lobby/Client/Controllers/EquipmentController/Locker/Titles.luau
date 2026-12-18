@@ -1,7 +1,7 @@
 --!nonstrict
 -- TITLES, the locker's section of its own (as OUTFITS): the titles worn over the name on the head tags (TitlesCore,
 -- TitlesController). ALL | OWNED | LOCKED, then a row a title, owned ones first, each part by rarity: its title in its
--- own look, what it takes and the missions' bar toward it (UI/SegmentBar), WORN, a padlock or the bundle that gives
+-- own look, what it takes and the orders' bar toward it (UI/SegmentBar), WORN, a padlock or the bundle that gives
 -- it, NEW on one never shown. A row pressed wears its title (pressed again, takes it off); a locked one shakes, a
 -- bundle's shows the bundle's offer card. The title worn stands over the avatar's head on the stage, alone; one not
 -- owned never does.
@@ -25,10 +25,10 @@ local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local TitlesController = require(script.Parent.Parent.Parent.TitlesController)
 local dressingRoom = require(script.Parent.Parent.Parent.Parent.Utils.dressingRoom)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Bits = require(script.Parent.Bits)
 local Parts = require(script.Parent.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
@@ -276,7 +276,7 @@ function Titles.Build(
 			actions.ShowOffer(bundle)
 		else
 			refuse()
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+			uiSounds.Play("Back")
 		end
 		actions.Stir(Timing.GESTURE)
 	end
@@ -381,13 +381,21 @@ function Titles.Build(
 			local opened = Parts.DealtAt(state) + Parts.Timing.DEAL_DELAY
 			return math.max(opened, state.SectionAt(), filterAt()) + wave()
 		end)
+		-- Only a row on show in the window as it starts growing in does: the rest stand as they will end and read no
+		-- clock (Scrollbar.Seen).
+		local isComing = derive(function(): boolean
+			landAt()
+			return vide.untrack(function(): boolean
+				return isShown() and isInWindow(order())
+			end)
+		end)
 		local dealt = derive(function(): number
-			if not state.IsShown() then return 1 end
+			if not state.IsShown() or not isComing() then return 1 end
 			return Motion.Decelerate(Progress(state.Now(), landAt(), ScreenMotion.Timing.DEAL))
 		end)
 		-- The light crosses it as it lands, and the hand's glint as it comes over it.
 		local landing = derive(function(): number
-			if not state.IsShown() then return 1 end
+			if not state.IsShown() or not isComing() then return 1 end
 			local shared = ScreenMotion.Timing
 			return Progress(state.Now(), landAt() + shared.DEAL - shared.SHEEN_LEAD, shared.SHEEN)
 		end)

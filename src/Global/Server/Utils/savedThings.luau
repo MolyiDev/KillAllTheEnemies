@@ -9,7 +9,8 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -165,23 +166,30 @@ function savedThings.TakeClasses(profile: TProfile.TProfile, classes: { TData.TC
 	return taken
 end
 
--- `amount` more of each of `shards`, or that many fewer (below 0), never under none. Returns how many changed in all.
+-- `amount` more of each of `shards`, never past its cap (ShardsCore.MaxHeld), or that many fewer (below 0), never under
+-- none. Returns how many changed in all.
 function savedThings.AddShards(profile: TProfile.TProfile, shards: { TData.TShard }, amount: number): number
 	local mutation = profile.Mutation or PotionsCore.Empty()
 	local moved = 0
 	for _, shard in shards do
+		if amount > 0 then
+			moved += ShardsCore.Give(mutation.Energy, shard, amount)
+			continue
+		end
 		local before = mutation.Energy[shard.Name] or 0
 		local after = math.max(before + amount, 0)
 		mutation.Energy[shard.Name] = after
-		moved += math.abs(after - before)
+		moved += before - after
 	end
 	if moved > 0 then profile.Mutation = mutation end
 
 	return moved
 end
 
--- Puts a potion of `recipe` at `rarity` in `mutation` and counts the recipe found. Returns the new potion's Id.
+-- Puts a potion of `recipe` at `rarity` in `mutation` and counts the recipe found. Returns the new potion's Id, or 0
+-- with nothing put in when its bag is full (PotionsCore.BagRoom).
 function savedThings.AddPotion(mutation: TProfile.TMutation, recipe: TData.TPotion, rarity: number): number
+	if PotionsCore.BagRoom(mutation.BagSlots or 0, #mutation.Potions) <= 0 then return 0 end
 	local id = mutation.NextId
 	mutation.NextId += 1
 	table.insert(mutation.Potions, {
@@ -233,42 +241,42 @@ function savedThings.TakeLevels(profile: TProfile.TProfile, levels: number): num
 	return before - profile.Level
 end
 
--- Fills the unpaid missions on `kind`'s current board (the one in `slot`, or every one) to their goal and pays them, as a
--- match would. Returns the missions it paid.
-function savedThings.FinishQuests(
+-- Fills the unpaid orders on `kind`'s current board (the one in `slot`, or every one) to their goal and pays them, as a
+-- match would. Returns the orders it paid.
+function savedThings.FinishOrders(
 	profile: TProfile.TProfile,
 	userId: number,
-	kind: QuestsCore.TBoardKind,
+	kind: OrdersCore.TBoardKind,
 	slot: number?
-): { QuestsCore.TQuest }
-	local board = QuestsCore.Current(profile.Quests, kind, userId, os.time())
+): { OrdersCore.TOrder }
+	local board = OrdersCore.Current(profile.Orders, kind, userId, os.time())
 	for index, name in board.Names do
-		local quest = QuestsCore.ByName[name]
-		if (slot and index ~= slot) or not quest or board.Claimed[index] then continue end
-		board.Progress[index] = quest.Goal
+		local order = OrdersCore.ByName[name]
+		if (slot and index ~= slot) or not order or board.Claimed[index] then continue end
+		board.Progress[index] = order.Goal
 	end
-	profile.Quests[kind] = board
+	profile.Orders[kind] = board
 
-	local finished = QuestsCore.TakeReady(board)
+	local finished = OrdersCore.TakeReady(board)
 	if #finished == 0 then return finished end
 	local paying = table.create(#finished)
-	for index, quest in finished do
-		paying[index] = quest.Prizes
+	for index, order in finished do
+		paying[index] = order.Prizes
 	end
 	prizes.Grant(profile, PrizesCore.Merge(paying))
 
 	return finished
 end
 
--- Starts missions on `kind`'s current board over (the one in `slot`, or every one): nothing done, and paid again when
+-- Starts orders on `kind`'s current board over (the one in `slot`, or every one): nothing done, and paid again when
 -- they are. What they paid is kept.
-function savedThings.ResetQuests(
+function savedThings.ResetOrders(
 	profile: TProfile.TProfile,
 	userId: number,
-	kind: QuestsCore.TBoardKind,
+	kind: OrdersCore.TBoardKind,
 	slot: number?
 ): number
-	local board = QuestsCore.Current(profile.Quests, kind, userId, os.time())
+	local board = OrdersCore.Current(profile.Orders, kind, userId, os.time())
 	local reset = 0
 	for index in board.Names do
 		if slot and index ~= slot then continue end
@@ -279,7 +287,7 @@ function savedThings.ResetQuests(
 		if board.Seen then board.Seen[index] = 0 end
 		reset += 1
 	end
-	profile.Quests[kind] = board
+	profile.Orders[kind] = board
 
 	return reset
 end

@@ -16,3 +16,12 @@ event Coins {
 	call: SingleAsync,
 	data: (Vec.Type, u16, boolean)
 }
+
+-- To each player at a boss's fall: the Gems its kill paid them, already credited, drawn as Gems bursting out of it,
+-- falling all round and flying into them. (its chest, amount)
+event BossGems {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, u16)
+}

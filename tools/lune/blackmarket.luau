@@ -9,6 +9,9 @@ local H = require("./harness")(process.args[1])
 
 local BlackMarketCore = H.require("ReplicatedStorage/GlobalShared/Core/BlackMarketCore")
 local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
+local AbilitiesCore = H.require("ReplicatedStorage/GlobalShared/Core/AbilitiesCore")
+local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
+local ShardsCore = H.require("ReplicatedStorage/GlobalShared/Core/ShardsCore")
 local ERarities = H.require("ReplicatedStorage/Types/Enums/ERarities")
 
 local WINDOWS = tonumber(process.args[2]) or 200000
@@ -26,6 +29,33 @@ end
 local function pct(value: number): string
 	return string.format("%5.1f%%", value * 100)
 end
+
+-- No price may ask for more of a type than a player can hold (ShardsCore.MaxHeld): it could never be paid.
+local overCap = {}
+local function checkCap(costs, what: string)
+	for _, cost in costs or {} do
+		local most = ShardsCore.MaxHeld(cost.Shard)
+		if cost.Amount > most then
+			table.insert(
+				overCap,
+				string.format("%s asks %d %s, over the cap of %d", what, cost.Amount, cost.Shard.Name, most)
+			)
+		end
+	end
+end
+for _, gun in DataCore.Weapons.Every do
+	if gun.IsBlackMarket then checkCap(BlackMarketCore.PriceOf(gun), gun.Name) end
+	for level = 1, 5 do
+		checkCap(LoadoutCore.UpgradeShards(gun, level), `{gun.Name} level {level + 1}`)
+	end
+end
+for _, class in DataCore.Classes.Every do
+	for level = 1, 5 do
+		checkCap(AbilitiesCore.UpgradeShards(class, level), `{class.Name} level {level + 1}`)
+	end
+end
+if #overCap > 0 then error("Shard prices over their cap:\n" .. table.concat(overCap, "\n")) end
+print("Every shard price is under its type's cap.")
 
 print(string.format("The pool: %d weapons.", #BlackMarketCore.Pool))
 print("tier  rarity      weapon             Gems    shards")

@@ -18,6 +18,7 @@ local fxBudget = require(script.Parent.fxBudget)
 local fxLater = require(script.Parent.fxLater)
 local fxPaint = require(script.Parent.fxPaint)
 local kitLayers = require(script.Parent.kitLayers)
+local paintedShapes = require(script.Parent.paintedShapes)
 local thrownPieces = require(script.Parent.thrownPieces)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
@@ -130,6 +131,17 @@ local Tune = table.freeze({
 	BONES = 40,
 	BRICK_OUT = NumberRange.new(12, 30),
 	BRICK_LIFT = NumberRange.new(22, 44),
+	-- Its painted shapes (paintedShapes, the kit's `Shapes`), at most SHAPES out at once. A spike is narrow at its foot
+	-- and widest a quarter of the way up: SPIKE_BURY of it is in the floor, or it looks set down there; drawn SPIKE_GROW
+	-- as big, so about as much of it shows (the Minotaur's numbers: they are its meshes). Bone is no light: drawn at
+	-- BONE_LIGHT, born at BONE_FLASH (the soul it bursts out of); violet and soul are, drawn as the Minotaur's embers
+	-- are. Below High only the tier's share stands, never under SPIKES_LEAST.
+	SHAPES = 220,
+	SPIKE_BURY = 0.2,
+	SPIKE_GROW = 1.14,
+	BONE_LIGHT = 1.25,
+	BONE_FLASH = 2.2,
+	SPIKES_LEAST = 0.5,
 	-- A light: this bright (times its strength), this far, gone in LIGHT_SECONDS, its range growing LIGHT_SPREAD more
 	-- as it goes out (a blink read as a cut), LIGHT_UP over where it is asked for; none over LIGHT_REACH studs from the
 	-- camera. LIGHTS at once at the most.
@@ -200,6 +212,7 @@ local slabs = brokenFloor.NewPool("LichSlabs", Tune.SLABS)
 local bricks = thrownPieces.NewPool("LichBricks", Tune.BRICKS)
 bricks.Landed = thrownPieces.BrickLanded
 local bones = thrownPieces.NewPool("LichBones", Tune.BONES)
+local shapes = paintedShapes.NewPool("LichShapes", Tune.SHAPES)
 -- What the slabs, the bricks and Floor stand on (sightCast's params): nil for Workspace.Arena (SetFloorParams).
 local floorParams: RaycastParams? = nil
 local rubble: { BasePart } = {}
@@ -250,6 +263,7 @@ function lichFx.SetWorld(root: WorldRoot, camera: Camera, floor: number, floorCo
 	bricks.FlatFloor = floor
 	bones.Parts.Parent = root
 	bones.FlatFloor = floor
+	shapes.Parts.Parent = root
 	bricks.Landed = nil
 end
 
@@ -924,6 +938,68 @@ function lichFx.DropRig(rig: TRig)
 	rig.Model:Destroy()
 end
 
+-- ================================================================ Painted shapes
+
+-- Whether solid pieces at `at` are worth their parts: asked once by whoever is about to lay many, before it looks for
+-- the floor under each.
+function lichFx.IsNear(at: Vector3): boolean
+	return (at - lichFx.Eye()).Magnitude <= Tune.SLAB_RANGE
+end
+
+-- The share of a move's spikes to stand at this graphics tier.
+function lichFx.SpikeShare(): number
+	return math.max(fxBudget.Share(), Tune.SPIKES_LEAST)
+end
+
+-- The spikes as made (the Minotaur's meshes, ../shaped/minotaur/make_shapes.py): how tall each is. Each is in the
+-- kit once a paint (Assets/effects/lich/make_shapes.py: `<paint>Spike<n>`).
+local SPIKES = table.freeze({
+	{ Index = 1, Tall = 12 },
+	{ Index = 2, Tall = 9 },
+	{ Index = 3, Tall = 6.5 },
+	{ Index = 4, Tall = 4 },
+	{ Index = 5, Tall = 2.4 },
+})
+
+-- The paints a spike comes in: the Corpse Lance picture's bone lances and the violet and soul light round them.
+export type TSpikePaint = "Bone" | "Violet" | "Soul"
+
+-- A painted spike `tall` studs out of the floor at `at` in `paint`, leaning `lean` degrees off upright toward the flat
+-- unit `out`, after `delay`, standing `hold` seconds and drawn back over `sink`. Nothing while the kit lacks it.
+function lichFx.Spike(
+	paint: TSpikePaint,
+	at: Vector3,
+	out: Vector3,
+	lean: number,
+	tall: number,
+	delay: number,
+	hold: number,
+	sink: number
+)
+	local folder = lichFx.Template("Shapes")
+	if not folder then return end
+	local best = SPIKES[#SPIKES]
+	for _, candidate in SPIKES do
+		if math.abs(candidate.Tall - tall) < math.abs(best.Tall - tall) then best = candidate end
+	end
+	local isBone = paint == "Bone"
+	local angle = math.rad(lean)
+	local up = UP * math.cos(angle) + out * math.sin(angle)
+	paintedShapes.Stand(
+		shapes,
+		folder:FindFirstChild(`{paint}Spike{best.Index}`),
+		paintedShapes.Along(at - up * (Tune.SPIKE_BURY * tall), up, random:NextNumber(0, 6)),
+		Vector3.one * (Tune.SPIKE_GROW * tall / best.Tall),
+		{
+			Delay = delay,
+			Hold = hold,
+			Sink = sink,
+			Light = if isBone then Tune.BONE_LIGHT else nil,
+			Flash = if isBone then Tune.BONE_FLASH else nil,
+		}
+	)
+end
+
 -- ================================================================ The frame
 
 -- Once a frame, whichever of the kinds calls it first: `timeScale` is the match's (0 holds the broken floor, the
@@ -938,6 +1014,7 @@ function lichFx.Step(timeScale: number)
 	brokenFloor.Step(slabs, timeScale)
 	thrownPieces.Step(bricks, timeScale)
 	thrownPieces.Step(bones, timeScale)
+	paintedShapes.Step(shapes, timeScale)
 	for _, light in lights do
 		if not light.Light.Enabled then continue end
 		local left = 1 - (now - light.From) / light.Seconds

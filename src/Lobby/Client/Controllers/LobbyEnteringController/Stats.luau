@@ -16,6 +16,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Scrim = require(script.Parent.Scrim)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -81,6 +82,8 @@ local Timing = table.freeze({
 	BEST_SCALE = 0.6,
 	BEST_FLASH = 0.45,
 	LOBBY_DELAY = 1.05,
+	-- When it reads as settled, after its delay.
+	LOBBY_LANDS = 0.22,
 	ASK_EVERY = 3.4,
 	ASK_SHEEN = 0.8,
 })
@@ -501,6 +504,27 @@ local function lobbyButton(state: Types.TState, clock: Types.TClock, actions: Ty
 			}),
 		}),
 	}) :: TextButton
+end
+
+-- The column's sounds: each card coming in and its number landing, NEW BEST stamped on, LOBBY settling.
+function Stats.Score(state: Types.TState, score: uiSounds.TScore)
+	for index, spec in CARDS do
+		local dealAt = Timing.CARDS_DELAY + (index - 1) * Timing.CARD_STAGGER
+		local landsAt = dealAt + Timing.COUNT_DELAY + Timing.COUNT
+		score.Add(dealAt, function()
+			uiSounds.Play("Deal", -2)
+		end)
+		score.Add(landsAt, function()
+			uiSounds.Play("CountLand", -2)
+		end)
+		if not spec.IsNewBest(state) then continue end
+		score.Add(landsAt + Timing.BEST_DELAY + Timing.BEST * 0.5, function()
+			uiSounds.Play("Stamp")
+		end)
+	end
+	score.Add(Timing.LOBBY_DELAY + Timing.LOBBY_LANDS, function()
+		uiSounds.Play("Deal")
+	end)
 end
 
 function Stats.Build(state: Types.TState, clock: Types.TClock, actions: Types.TActions): Frame

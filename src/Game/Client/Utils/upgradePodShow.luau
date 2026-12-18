@@ -19,6 +19,7 @@ local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local fallLean = require(script.Parent.fallLean)
 local meteorFx = require(script.Parent.meteorFx)
+local padPrompt = require(script.Parent.padPrompt)
 local skyExit = require(script.Parent.skyExit)
 local upgradeCard = require(script.Parent.upgradeCard)
 local upgradeFx = require(script.Parent.upgradeFx)
@@ -26,6 +27,7 @@ local upgradePodFx = require(script.Parent.upgradePodFx)
 local upgradePodPieces = require(script.Parent.upgradePodPieces)
 local diceFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.diceFx)
 local domeFx = require(script.Parent.Parent.Parent.GlobalClient.Utils.domeFx)
+local uiSounds = require(script.Parent.Parent.Parent.GlobalClient.Utils.uiSounds)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
@@ -186,15 +188,9 @@ local POP_DAMPING = 2 * Tune.POP_DAMP * 2 * math.pi * Tune.POP_HZ
 local HEAT_STEPS = 300
 
 -- Its cues under Sounds.Events (PodWarn, PodFall, PodLand, PodCharge, PodPowerOn, PodHum, PodUnlatch, PodDoorSlam,
--- PodCardFly, PodCool, PodDoorClose, PodLiftOff), plus the cards' own (UI.UpgradePick) and body level-up (Upgrades).
+-- PodCardFly, PodCool, PodDoorClose, PodLiftOff), plus the cards' own (uiSounds) and body level-up (Upgrades).
 local EVENT_SOUNDS = "Events"
-local SOUNDS = "UI.UpgradePick"
 local BODY_SOUNDS = "Upgrades"
-local REVEAL_SOUNDS = table.freeze({
-	[ERarities.Epic] = "RevealEpic",
-	[ERarities.Legendary] = "RevealLegendary",
-	[ERarities.Mythic] = "RevealMythic",
-})
 -- A card this rare stands a light up out of its pad.
 local LIGHT_RARITY = ERarities.Rare
 
@@ -405,6 +401,19 @@ local function rarityOf(current: TShown?, card: TCard): number
 	return if current then UpgradesCore.RarityAt(card.Rarity, ageOf(current), current.HotSeconds) else card.Rarity
 end
 
+-- The face of the hand's rarest card, the first of several: the one whose reveal is heard, as three would pile up.
+local function rarestFace(current: TShown?): number
+	local rarest, best = 0, 0
+	if not hand then return rarest end
+	for index, card in hand.Cards do
+		local rarity = rarityOf(current, card)
+		if rarity > best then
+			rarest, best = index, rarity
+		end
+	end
+	return rarest
+end
+
 -- ============================== Faces
 
 -- Writes `card` (or none) on face `face`: its sources, its prompt's words and picture.
@@ -482,7 +491,7 @@ function upgradePodShow.SetHand(newHand: THand)
 		end
 		if isSame then return end
 	end
-	if newHand.IsReroll then SoundsCore.PlayUINamed(SOUNDS, "Reroll") end
+	if newHand.IsReroll then uiSounds.Play("ReelStart") end
 	showHand(newHand, newHand.IsReroll)
 end
 
@@ -612,6 +621,7 @@ function upgradePodShow.Drop()
 	if madeRunner then upgradePodFx.Run(madeRunner, CFrame.new(0, -500, 0), false, 0) end
 	resetFaces()
 	marker.Owed(0)
+	padPrompt.ClearPod("UpgradePod")
 end
 
 -- How many strip levels are lit `age` seconds after it lands.
@@ -636,6 +646,7 @@ end
 function upgradePodShow.Call(at: Vector3, yaw: number, seconds: number, hotSeconds: number, podSeconds: number)
 	-- Its faces are reset by the drop (or never used).
 	upgradePodShow.Drop()
+	padPrompt.SetPod("UpgradePod", at, UpgradesCore.POD_REACH)
 	local made = podOf()
 	-- Out of the sky behind its reroll face (the fourth): it comes at whoever its middle card faces.
 	local back = yaw + 1.5 * math.pi
@@ -968,7 +979,7 @@ local function quench(made: upgradePodPieces.TPod, face: TFace)
 	if not face.IsUp or face.FlyAt then return end
 	if face.HeatKit then upgradePodFx.Quench(face.HeatKit) end
 	local _, middle = upgradePodPieces.FaceAt(made, face.Index)
-	SoundsCore.PlayWorldClimb(SOUNDS, "Tick", middle, 0.85 - 0.08 * (face.Index - 1))
+	SoundsCore.PlayWorldClimb("UI.Shared", "Count", middle, 0.85 - 0.08 * (face.Index - 1))
 end
 
 -- One face's item: its way out (rise, sink, spin), its flight, its card shown, its tint and its door.
@@ -1067,9 +1078,8 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 				local rarity = rarityOf(current, face.Card)
 				local _, middle = upgradePodPieces.FaceAt(made, index)
 				upgradePodFx.Reveal(middle, upgradeCard.RarityColor(rarity), rarity)
-				SoundsCore.PlayUINamed(SOUNDS, "Deal")
-				local reveal = REVEAL_SOUNDS[rarity]
-				if reveal then SoundsCore.PlayUINamed(SOUNDS, reveal) end
+				uiSounds.Play("Deal")
+				if index == rarestFace(current) then uiSounds.Reveal(rarity) end
 			end
 		end
 	end
@@ -1103,7 +1113,7 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 				local rarity = rarityOf(current, face.Card)
 				local _, middle = upgradePodPieces.FaceAt(made, index)
 				upgradePodFx.Reveal(middle, upgradeCard.RarityColor(rarity), rarity)
-				SoundsCore.PlayUIClimb(SOUNDS, "Tick", 1 + 0.08 * index)
+				uiSounds.Count(index - 1)
 			end
 		end
 		if u >= 1 then face.SpinAt = nil end
@@ -1155,7 +1165,7 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 		upgradePodPieces.Tint(made, index, color, card ~= nil and rarity >= LIGHT_RARITY and out > 0.5)
 	end
 
-	-- Its prompt: a card up and still, nothing asked.
+	-- Its prompt: a card up and still, nothing asked, and this player not at their weapon pad (padPrompt).
 	local canPrompt = isOpen
 		and not current.GoneAt
 		and hand ~= nil
@@ -1163,6 +1173,7 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 		and not face.SinkAt
 		and not face.SpinAt
 		and askedFace == nil
+		and not padPrompt.IsInReach
 	if index ~= DIE_FACE then canPrompt = canPrompt and card ~= nil end
 	if face.Prompt.Enabled ~= canPrompt then face.Prompt.Enabled = canPrompt end
 end
@@ -1240,6 +1251,7 @@ function upgradePodShow.Gone()
 	end
 	upgradePodShow.ClearHand()
 	marker.Owed(0)
+	padPrompt.ClearPod("UpgradePod")
 	for _, face in faces do
 		if face.IsUp then face.SinkAt = podClock end
 	end
@@ -1316,7 +1328,7 @@ function upgradePodShow.Init(onTriggered: (face: TFace) -> ())
 		end)
 		face.Prompt.PromptShown:Connect(function()
 			if sources then sources.Hover(1) end
-			SoundsCore.PlayUINamed(SOUNDS, "Hover")
+			SoundsCore.PlayUINamed("UI.UpgradePick", "Hover")
 		end)
 		face.Prompt.PromptHidden:Connect(function()
 			if sources then sources.Hover(0) end

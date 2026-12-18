@@ -14,6 +14,7 @@ local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameL
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
+local uiSounds = require(script.Parent.Parent.Parent.GlobalClient.Utils.uiSounds)
 
 local podGuide = {}
 
@@ -25,7 +26,6 @@ local ARROW = table.freeze({
 })
 -- The house sprite (Assets/effects/pistol/images.json, VFX.md 30).
 local BLOCK = "rbxassetid://89149759592651"
-local SOUNDS = "UI.UpgradePick"
 local WHITE = Color3.new(1, 1, 1)
 local UP = Vector3.yAxis
 local PARKED = CFrame.new(0, -500, 0)
@@ -370,7 +370,7 @@ local function picked(guide: TGuide, slot: TSlot)
 	local now = os.clock()
 	guide.Combo = if now - guide.LastPickAt < Tune.COMBO_RESET then math.min(guide.Combo + 1, Tune.COMBO_MAX) else 0
 	guide.LastPickAt = now
-	SoundsCore.PlayUIClimb(SOUNDS, "Tick", Tune.PICK_PITCH * TONE ^ guide.Combo)
+	uiSounds.Tick(Tune.PICK_PITCH * TONE ^ guide.Combo)
 	throwPixels(slot.Floor + UP * 0.4, guide.Color, Tune.PICK_PIXELS)
 end
 
@@ -465,7 +465,7 @@ local function stepSlots(guide: TGuide, now: number, dt: number)
 				forward = turned.Unit
 			end
 		elseif slot.DealPitch then
-			SoundsCore.PlayUIClimb(SOUNDS, "Deal", slot.DealPitch)
+			SoundsCore.PlayUIClimb("UI.Shared", "Deal", slot.DealPitch)
 		end
 		slot.At, slot.Forward = at, forward
 		local castAt = slot.CastAt
@@ -549,7 +549,7 @@ local function stepLeaving(guide: TGuide, now: number)
 		leaving[position] = leaving[#leaving]
 		leaving[#leaving] = nil
 		if kind == "Rush" then
-			SoundsCore.PlayUIClimb(SOUNDS, "Tick", Tune.POUR_PITCH * TONE ^ math.min(slot.Index - 1, Tune.COMBO_MAX))
+			uiSounds.Tick(Tune.POUR_PITCH * TONE ^ math.min(slot.Index - 1, Tune.COMBO_MAX))
 			if #leaving == 0 then throwPixels(guide.Door, guide.Color, Tune.POUR_PIXELS) end
 		end
 	end

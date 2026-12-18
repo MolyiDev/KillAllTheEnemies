@@ -12,7 +12,6 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
@@ -22,6 +21,7 @@ local TitlesController = require(script.Parent.TitlesController)
 local Toast = require(script.Toast)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local LocalPlayer = Players.LocalPlayer
 local source = vide.source
@@ -69,7 +69,7 @@ local function show(now: number)
 	end)
 	stampAt = now + Toast.STAMP_SECONDS
 	stir(now + math.max(Toast.ARRIVE_SECONDS, Toast.LAPSE_SECONDS))
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+	uiSounds.Play("Deal")
 end
 
 local function hide(now: number, answer: string)
@@ -138,7 +138,7 @@ local function step(now: number)
 	if now >= stampAt then
 		stampAt = math.huge
 		local entry = TitlesCore.ById[state.Title()]
-		if entry then SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[entry.Rarity].Pick) end
+		if entry then uiSounds.Reward(entry.Rarity) end
 	end
 	local margin = LobbyController.RightMargin()
 	if state.RightMargin() ~= margin then state.RightMargin(margin) end

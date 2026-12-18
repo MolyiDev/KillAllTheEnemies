@@ -9,8 +9,8 @@ return table.freeze({
 	Chest = "Chest",
 	Relic = "Relic",
 	Extract = "Extract",
-	-- A daily or weekly mission; and the mission a run was for.
-	Mission = "Mission",
+	-- A daily or weekly order; and the mission a run was for.
+	Order = "Order",
 	RunMission = "RunMission",
 	Achievement = "Achievement",
 	LevelReward = "LevelReward",
@@ -36,6 +36,7 @@ return table.freeze({
 	Class = "Class",
 	AbilityLevel = "AbilityLevel",
 	PotionSlot = "PotionSlot",
+	PotionBag = "PotionBag",
 	Brew = "Brew",
 	Health = "Health",
 	Ability = "Ability",

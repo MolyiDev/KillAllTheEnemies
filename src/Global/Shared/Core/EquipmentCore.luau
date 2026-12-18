@@ -26,6 +26,8 @@ export type TLook = {
 	Rarity: TData.TRarity,
 	-- "" for an aura or a movement, which have no model of their own (TCosmetic.Picture is the card's).
 	ModelName: string,
+	-- Nil for one with no model.
+	Material: TData.TWornMaterial?,
 	-- Its render (TEquipment.Icon, TCosmetic.Icon), what a card draws: nil for an aura or a movement with no prop.
 	Icon: string?,
 	-- The piece it is the look of, or the cosmetic it is: one of the two.
@@ -161,6 +163,7 @@ for _, item in DataCore.Equipment.Every do
 		Place = PLACE_OF_PIECE[item.Slot],
 		Rarity = item.Rarity,
 		ModelName = item.ModelName,
+		Material = item.Material,
 		Icon = item.Icon,
 		Piece = item,
 	})
@@ -186,6 +189,7 @@ for _, cosmetic in DataCore.Cosmetics.Every do
 		Place = cosmetic.Place,
 		Rarity = cosmetic.Rarity,
 		ModelName = cosmetic.ModelName or "",
+		Material = cosmetic.Material,
 		Icon = cosmetic.Icon,
 		Cosmetic = cosmetic,
 	})

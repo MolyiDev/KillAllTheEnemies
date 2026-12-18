@@ -14,7 +14,7 @@ local EconomyService = require(ServerScriptService.Server.Services.EconomyServic
 local EnemiesService = require(ServerScriptService.Server.Services.EnemiesService)
 local EnemyMovementService = require(ServerScriptService.Server.Services.EnemyMovementService)
 local NavService = require(ServerScriptService.Server.Services.NavService)
-local QuestProgressService = require(ServerScriptService.Server.Services.QuestProgressService)
+local OrderProgressService = require(ServerScriptService.Server.Services.OrderProgressService)
 local RelicsService = require(ServerScriptService.Server.Services.RelicsService)
 local RoundService = require(ServerScriptService.Server.Services.RoundService)
 local passives = require(script.Parent.passives)
@@ -151,7 +151,7 @@ function abilitiesArena.Install()
 		end,
 		Stat = passives.Get,
 		Count = function(player: Player, metric)
-			QuestProgressService.Add(player, metric, 1)
+			OrderProgressService.Add(player, metric, 1)
 		end,
 		QuickSeconds = nil,
 		BossScale = function(): number
@@ -240,6 +240,7 @@ function abilitiesArena.Install()
 		FreeHold = DefenseService.FreeHold,
 
 		AddMaxHealth = CharacterService.AddMaxHealth,
+		Shield = CharacterService.Shield,
 		Standing = standing,
 		HealthOf = function(player: Player): (number, number)
 			local characterEntity = getCharacterEntityFromPlayer(player)

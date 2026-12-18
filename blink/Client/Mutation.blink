@@ -45,6 +45,14 @@ event BuySlot {
 	data: ()
 }
 
+-- Buy the bag's next slot for Gems (PotionsCore.BagSlotPrice).
+event BuyBagSlot {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
 -- The index has shown these recipes found, so their reveal does not play again. (potion data Ids)
 event Seen {
 	from: Client,

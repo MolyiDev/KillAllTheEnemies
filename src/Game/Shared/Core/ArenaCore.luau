@@ -10,7 +10,10 @@
 --     void planes). When there are any, the grid covers only their footprint, so scenery past them costs nothing;
 --   * Caps: invisible collision for players only, on top of whatever enemies cannot climb (a canopy, a roof), so
 --     no player stands where no enemy can follow. Never floor, never a wall to enemies;
---   * Backdrop: the scenery outside the walls, moved out of the arena when it is placed (arenaMap).
+--   * Backdrop: the scenery outside the walls, moved out of the arena when it is placed (arenaMap);
+--   * Posts: the invisible boxes round a tree's trunk or a crane's mast, which stop players and the Boulder Run (it
+--     strikes them as round, ArenaCore.Posts). Never floor, never a wall to enemies: a body caught on a post that thin
+--     stood there.
 -- With no Workspace.Arena the floor is flat at y = 0 and enemies chase in straight lines.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
@@ -74,6 +77,10 @@ export type TNavGrid = {
 -- nil until Bake runs, and nil for good in a place with no arena.
 ArenaCore.Nav = nil :: TNavGrid?
 ArenaCore.FlatY = 0
+-- The arena's posts as Bake read them: each one's middle, its radius (its widest half) and the heights it stands
+-- between.
+export type TPost = { X: number, Z: number, Radius: number, Bottom: number, Top: number }
+ArenaCore.Posts = {} :: { TPost }
 -- Fired once Bake has published a new grid.
 ArenaCore.OnBaked = Signal.new()
 
@@ -106,6 +113,30 @@ local function getFootprint(folder: Instance): (number?, number, number, number)
 	return minX, maxX, minZ, maxZ
 end
 
+-- The posts under a map's Posts folder (nil: none), as ArenaCore.Posts holds them.
+function ArenaCore.PostsOf(folder: Instance?): { TPost }
+	local posts: { TPost } = {}
+	if not folder then return posts end
+	for _, part in folder:GetDescendants() do
+		if not part:IsA("BasePart") or not part.CanCollide then continue end
+		local frame, half = part.CFrame, part.Size / 2
+		local right, up, look = frame.RightVector, frame.UpVector, frame.LookVector
+		local reachX = math.abs(right.X) * half.X + math.abs(up.X) * half.Y + math.abs(look.X) * half.Z
+		local reachY = math.abs(right.Y) * half.X + math.abs(up.Y) * half.Y + math.abs(look.Y) * half.Z
+		local reachZ = math.abs(right.Z) * half.X + math.abs(up.Z) * half.Y + math.abs(look.Z) * half.Z
+		local at = frame.Position
+		table.insert(posts, {
+			X = at.X,
+			Z = at.Z,
+			Radius = math.max(reachX, reachZ),
+			Bottom = at.Y - reachY,
+			Top = at.Y + reachY,
+		})
+	end
+
+	return posts
+end
+
 -- Bakes Workspace.Arena into ArenaCore.Nav. Yields (a few frames on a big map). Call before enemies spawn.
 -- Each cell is rays straight down, the next starting just under the last hit: inside the part, which a raycast
 -- ignores, so it finds what is under a bridge. A hit on Blockers ends the column.
@@ -113,15 +144,17 @@ function ArenaCore.Bake()
 	local arena = Workspace:FindFirstChild("Arena")
 	if not arena or not arena:IsA("Model") then
 		ArenaCore.Nav = nil
+		ArenaCore.Posts = {}
 		return
 	end
 
 	local caps = getChild(arena, "Caps")
 	local blockers = getChild(arena, "Blockers")
+	local postsFolder = getChild(arena, "Posts")
 	local include = {}
 
 	for _, child in arena:GetChildren() do
-		if child ~= caps then include[#include + 1] = child end
+		if child ~= caps and child ~= postsFolder then include[#include + 1] = child end
 	end
 
 	local rayParams = RaycastParams.new()
@@ -195,6 +228,8 @@ function ArenaCore.Bake()
 			floors[z * width + x + 1] = column
 		end
 	end
+
+	ArenaCore.Posts = ArenaCore.PostsOf(postsFolder)
 
 	local nav = ArenaCore.Build(width, depth, cellSize, originX, originZ, floors)
 	ArenaCore.Nav = nav

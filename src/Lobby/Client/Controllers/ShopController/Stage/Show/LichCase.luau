@@ -163,7 +163,7 @@ return {
 		},
 		{ Move = "DeathsHead", At = 4.7, Aim = V(10, 3, -1), Reach = 20 },
 		{ Move = "Grasp", At = 8.6, Way = ACROSS, Target = PALM, Radius = 5, After = 0.6 },
-		{ Move = "Lance", At = 10.8, Way = ACROSS, Doomed = 4, Strength = 3, Gather = 1.4 },
+		{ Move = "Lance", At = 10.8, Way = ACROSS, Doomed = 4, Strength = 3 },
 		{
 			Move = "Doomsday",
 			At = 12.6,

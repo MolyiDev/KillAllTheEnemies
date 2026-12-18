@@ -47,8 +47,10 @@ local Tune = table.freeze({
 		math.pi,
 	}),
 	-- A rest's pod: rings round its player RING_STEP apart, RING_SAMPLES a ring, clear of every other pod by
-	-- POD_GAP (middle to middle) and of every body by BODY_GAP.
+	-- POD_GAP (middle to middle) and of every body by BODY_GAP. With no room out to REST_FAR (a player standing on a
+	-- weapon pad, whose floor is held, or at a chest, whose prompt's reach is), the rings go on RING_PAST further.
 	RING_STEP = 2,
+	RING_PAST = 12,
 	RING_SAMPLES = 12,
 	POD_GAP = 13,
 	BODY_GAP = 9,
@@ -101,7 +103,7 @@ local function settled(frame: CFrame): CFrame?
 
 	local feet = Vector3.new(at.X, height, at.Z)
 	local _, yaw = frame:ToOrientation()
-	if not mapRoom.IsClear(feet :: any, Tune.BODY_ROOM, Tune.BODY_LIFT, yaw) then return nil end
+	if not mapRoom.IsClear(feet :: any, Tune.BODY_ROOM, Tune.BODY_LIFT, yaw, PodCore.PROMPT_REACH) then return nil end
 	return frame.Rotation + feet
 end
 
@@ -257,7 +259,7 @@ end
 function Spots.Rest(feet: Vector3, taken: { CFrame }, bodies: { Vector3 }, random: Random): CFrame
 	local podGap, bodyGap = Tune.POD_GAP * Tune.POD_GAP, Tune.BODY_GAP * Tune.BODY_GAP
 	local start = random:NextNumber(0, 2 * math.pi)
-	for reach = PodCore.REST_NEAR, PodCore.REST_FAR, Tune.RING_STEP do
+	for reach = PodCore.REST_NEAR, PodCore.REST_FAR + Tune.RING_PAST, Tune.RING_STEP do
 		for k = 1, Tune.RING_SAMPLES do
 			local angle = start + (k - 1) * 2 * math.pi / Tune.RING_SAMPLES
 			local at = feet + Vector3.new(math.cos(angle), 0, math.sin(angle)) * reach

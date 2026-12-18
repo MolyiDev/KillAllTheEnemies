@@ -464,4 +464,13 @@ return table.freeze({
 	IceDamage = "IceDamage",
 	AreaWider = "AreaWider",
 	Hourglass = "Hourglass",
+	BulletDamage = "BulletDamage",
+	PoisonDamage = "PoisonDamage",
+	SoundDamage = "SoundDamage",
+	ArcaneDamage = "ArcaneDamage",
+	ShotgunShell = "ShotgunShell",
+	DefenseHealth = "DefenseHealth",
+	BossDamage = "BossDamage",
+	SlotMachine = "SlotMachine",
+	Horseshoe = "Horseshoe",
 })

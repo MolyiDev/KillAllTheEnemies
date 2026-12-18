@@ -801,7 +801,7 @@ for name in Core.RARITY_ORDER do
 	rarityLooks[name] = { Accent = name, Pick = `Pick{name}` }
 end
 H.Stub(UI .. "Theme", { Rarities = rarityLooks, Palette = {} })
-H.Stub(UI .. "QuestLook", {})
+H.Stub(UI .. "OrderLook", {})
 -- A payout that lands half of what it carries a step.
 local thrown = { Gems = 0, Xp = 0 }
 H.Stub(UI .. "GemPayout", {

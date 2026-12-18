@@ -1,6 +1,6 @@
 --!nonstrict
 -- The stamp slammed onto what is done, one look and one gesture wherever something is stamped (the daily rewards'
--- CLAIMED, a mission's COMPLETE in the lobby and in the match's notice): a green word tag (Components.Tag) with the
+-- CLAIMED, an order's COMPLETE in the lobby and in the match's notice): a green word tag (Components.Tag) with the
 -- tick, slanted, that falls from big onto its place, shrinking into it, then flashes white in its own shape and throws
 -- one ring. A card's header word over its top edge (a toast's NEW TITLE, SURPRISE GIFT) is the same stamp made a
 -- header: its own colour, level, as wide as its word, no picture.

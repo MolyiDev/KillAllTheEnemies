@@ -22,7 +22,6 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
@@ -34,6 +33,7 @@ local Shape = require(script.Shape)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkSpins = NetworkMeta.Server.Spins
 local ClientNetworkSpins = NetworkMeta.Client.Spins
@@ -61,8 +61,6 @@ local Tune = table.freeze({
 	LAST_PAUSE = 0.22,
 	-- Where each reel rests before its first spin: apart, so the reels do not read as copies.
 	RESTS = { 4, 2, 6, 3, 5 },
-	-- Pieces landing tick no closer than this.
-	TICK_GAP = 0.03,
 	-- Spins bought turn once Roblox's dialog is closed, or this long after they arrived if it never says so (the
 	-- shop's receipt waits as long).
 	MAX_DIALOG_WAIT = 10,
@@ -122,11 +120,10 @@ local awaitedSpins = 0
 -- Whether Roblox's purchase dialog is still up (its confirmation not yet pressed), and when the spins it sold arrived.
 local isPrompting = false
 local grantedAt = math.huge
--- How many of each reel's prize pieces have landed, and whether its landing has been heard.
+-- How many of each reel's prize pieces have landed, and whether its landing and their throw have been heard.
 local piecesLanded: { number } = {}
 local hasLandSounded: { boolean } = {}
--- The last tick of a piece landing.
-local lastPayTickAt = -math.huge
+local hasBurstSounded: { boolean } = {}
 local random = Random.new()
 
 -- Whether the reels are turning or their prizes still landing: the page holds the screen until they are done. Reads a
@@ -280,13 +277,14 @@ local function startSpin(count: number)
 		spins[index] = { StartAt = now + (index - 1) * Tune.THROW_STAGGER, From = rests[index] }
 		piecesLanded[index] = 0
 		hasLandSounded[index] = false
+		hasBurstSounded[index] = false
 	end
 	vide.batch(function()
 		state.Spins(spins)
 		updateMode()
 	end)
 	stir(now + Tune.ANSWER_TIMEOUT)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Reroll")
+	uiSounds.Play("ReelStart")
 	ClientNetworkSpins.Spin.Fire(count)
 end
 
@@ -305,7 +303,7 @@ local function refuse()
 	local now = UiClock.Now()
 	state.RefusedAt(now)
 	stir(now + 1)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 -- SPIN wobbles once at `at` to be pressed, when a spin waits for it.
@@ -367,10 +365,7 @@ local actions: Types.TSpinsActions = {
 			refuse()
 		end
 	end,
-	SetMenu = function(isOpen: boolean)
-		setMenu(isOpen)
-		SoundsCore.PlayClick()
-	end,
+	SetMenu = setMenu,
 	PickCount = function(count: number)
 		setMenu(false)
 		vide.batch(function()
@@ -378,7 +373,6 @@ local actions: Types.TSpinsActions = {
 			if #state.Spins() == 0 then updateMode() end
 		end)
 		stir(UiClock.Now() + 0.6)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
 	end,
 }
 
@@ -448,12 +442,11 @@ local function land(prizes: { number })
 	stir(doneAt + 0.2)
 end
 
--- What each reel still holds back of its prize at `now`, and whether Gems are landing in the pill; a tick for each
--- piece landed (no closer than TICK_GAP, with five streams at once).
+-- What each reel still holds back of its prize at `now`, and whether Gems are landing in the pill; the pieces heard as
+-- they are thrown and as each lands.
 local function pay(spins: { Types.TSpin }, now: number)
 	local gems, xp = 0, 0
 	local isLanding = false
-	local hasTicked = false
 	for index, spin in spins do
 		local prize = if spin.Prize and spin.Prize > 0 then SpinsCore.PRIZES[spin.Prize] else nil
 		local payAt = spin.PayAt
@@ -465,9 +458,13 @@ local function pay(spins: { Types.TSpin }, now: number)
 		while now >= payAt and landed < pieces and now - payAt >= Payout.ArriveAt(landed + 1, pieces) do
 			landed += 1
 		end
+		if now >= payAt and not hasBurstSounded[index] then
+			hasBurstSounded[index] = true
+			if rewardFlights.IsShown then uiSounds.Play("GemBurst") end
+		end
 		if landed > (piecesLanded[index] or 0) then
 			piecesLanded[index] = landed
-			hasTicked = true
+			uiSounds.Land(if prize.Kind == "Gems" then "GemLand" else "XpLand", landed - 1)
 		end
 		local left = prize.Amount - math.floor(prize.Amount * landed / pieces)
 		if prize.Kind == "Gems" then
@@ -480,23 +477,19 @@ local function pay(spins: { Types.TSpin }, now: number)
 
 	release(gems, xp)
 	if isLandingGems() ~= isLanding then isLandingGems(isLanding) end
-	if hasTicked and now - lastPayTickAt >= Tune.TICK_GAP then
-		lastPayTickAt = now
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
-	end
 end
 
--- A reel's landing heard, in the voice of what it landed on.
+-- A reel's landing heard, by how good what it landed on is.
 local function soundLanding(spin: Types.TSpin)
 	local prize = if spin.Prize and spin.Prize > 0 then SpinsCore.PRIZES[spin.Prize] else nil
 	if not prize then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 	elseif prize.IsJackpot then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealMythic")
+		uiSounds.Reward("Mythic")
 	elseif prize.Amount >= 100 or prize.Kind == "Xp" and prize.Amount >= 50 then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary")
+		uiSounds.Reward("Epic")
 	else
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealEpic")
+		uiSounds.Reward("Rare")
 	end
 end
 

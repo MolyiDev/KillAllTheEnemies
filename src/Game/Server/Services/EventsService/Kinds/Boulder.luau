@@ -344,6 +344,16 @@ local function isClear(x: number, z: number): boolean
 	return true
 end
 
+-- Whether it rises a stud clear of every post (ArenaCore.Posts: the grid has floor under them).
+local function isOffPosts(x: number, z: number): boolean
+	for _, post in ArenaCore.Posts do
+		local dx, dz = x - post.X, z - post.Z
+		local most = Roll.RADIUS + 1 + post.Radius
+		if dx * dx + dz * dz < most * most then return false end
+	end
+	return true
+end
+
 -- Where it heaves up and who it hunts first (a random standing player): nil with nobody standing or no floor found.
 local function pickSpot(): (vector?, number?, any?)
 	local nav = ArenaCore.Nav
@@ -376,7 +386,7 @@ local function pickSpot(): (vector?, number?, any?)
 		if not isOpen(nav, node) then continue end
 		local x, z = ArenaCore.NodeXZ(nav, node)
 		local y = ArenaCore.NodeHeight(nav, node)
-		if not isClear(x, z) or not isRoomy(nav, x, z, y) then continue end
+		if not isClear(x, z) or not isRoomy(nav, x, z, y) or not isOffPosts(x, z) then continue end
 		local spot = vector.create(x, y, z)
 		if not mapRoom.IsFree(spot, Tune.CLEAR_STUDS) then continue end
 		return spot, firstId, firstEntity
@@ -708,15 +718,14 @@ local function move(boulder: TBoulder, dt: number, now: number)
 	end
 
 	local radius = radiusOf(boulder)
-	probeNav, probeFrom = nav, vector.create(x, at.y, z)
-	local isBlocked, nx, nz, cx, cz = BoulderRunCore.Contact(
-		x,
-		z,
-		boulder.HeadingX,
-		boulder.HeadingZ,
-		if isSqueezing then Tune.CLEAR else radius,
-		isProbeFloor
-	)
+	local feltRadius = if isSqueezing then Tune.CLEAR else radius
+	local isBlocked, nx, nz, cx, cz =
+		BoulderRunCore.PostContact(x, z, at.y, boulder.HeadingX, boulder.HeadingZ, feltRadius, ArenaCore.Posts)
+	if not isBlocked then
+		probeNav, probeFrom = nav, vector.create(x, at.y, z)
+		isBlocked, nx, nz, cx, cz =
+			BoulderRunCore.Contact(x, z, boulder.HeadingX, boulder.HeadingZ, feltRadius, isProbeFloor)
+	end
 	if isBlocked then
 		local square, struck, seconds = BoulderRunCore.Strike(boulder.Speed, boulder.HeadingX, boulder.HeadingZ, nx, nz)
 		local isCalm = now >= boulder.DazedUntil + Roll.RAGE_SECONDS

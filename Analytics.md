@@ -100,7 +100,7 @@ amounts.
 | `Chest` | Gold, Gems | Gameplay | | A boss's chest |
 | `Relic` | Gold | Gameplay | the relic | Goblin Purse's interest |
 | `Extract` | Gems | Gameplay | | The bonus for going home after a boss |
-| `Mission` | Gems | Gameplay | | Daily and weekly missions |
+| `Order` | Gems | Gameplay | | Daily and weekly orders (`Mission` before 2026-12-17) |
 | `RunMission` | Gems | Gameplay | | The mission a run was for, paid as a pod takes the player home |
 | `Achievement` | Gems | Gameplay | | |
 | `LevelReward` | Gems | Gameplay | | Both rows |
@@ -123,6 +123,7 @@ amounts.
 | `Class` | Gems | Shop | the class |
 | `AbilityLevel` | Gems, Shards (the last two levels) | Shop | the ability |
 | `PotionSlot` | Gems | Shop | |
+| `PotionBag` | Gems | Shop | (a slot of the bag of potions held) |
 | `MarketWeapon` | Shards | Shop | the weapon (the shard type is field 3) |
 | `Brew` | Shards | Shop | (the potion is field 3) |
 | `Health` | Gold | Shop | |
@@ -151,7 +152,7 @@ amounts.
 | `RestChoice` | bosses beaten | choice (`Extracted`, `SentBack`, `LeftEmpty`), `Boss 1` to `Boss 4+` | Is the extraction bonus worth taking, and does anybody notice the pod |
 | `EventEnded` | 1 | event, `Completed` or `Missed`, wave band it came in | Which events players fail or ignore. `Completed` is being paid by it |
 | `UpgradePicked` | 1 | card, rarity, `Hand` or `Auto` | Which cards nobody wants, and (`Auto`) how many never reach the pod |
-| `MissionDone` | 1 | board, mission | Which missions nobody finishes |
+| `OrderDone` | 1 | board, order | Which orders nobody finishes (`MissionDone` before 2026-12-17) |
 | `AchievementDone` | 1 | achievement | The same for achievements |
 | `Offer` | 1 | offer, stage (`Shown`, `Asked`, `Bought`), wave band | Of who saw it, who bought it. `Revive` and `DoubleGems` are shown on the results (a doubling earned by its ad counts as `Bought`); `QuickRevive` and `RunWeapon` (the pads) are asked for. The other Robux products are on Roblox's own pages |
 | `MarketVisit` | 1 | `Walk` or `Called`, `Bought` or `Nothing` | Does a visit to the Queen end in a purchase |

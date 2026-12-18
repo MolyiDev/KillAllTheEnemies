@@ -95,7 +95,7 @@ export type TLobbyState = {
 	-- The HUD's: 1080 design px under Roblox's top bar.
 	Scale: Source<number>,
 	-- The screens' (classes, party, queue): his 1920 x 1080 fitted to the whole window and centred, as every other
-	-- lobby screen fits it, so their pieces and EXIT land where the weapons', shop's and quests' do.
+	-- lobby screen fits it, so their pieces and EXIT land where the weapons', shop's and orders' do.
 	PageScale: Source<number>,
 	-- Roblox's top bar, in screen px: the HUD stands under it.
 	TopInset: Source<number>,
@@ -209,11 +209,11 @@ export type TLobbyState = {
 	IsDailyReady: Source<boolean>,
 	-- Whether anything waits on the daily screen at all (a free spin counts): the top bar's Daily button calls for it.
 	IsDailyWaiting: Source<boolean>,
-	-- What the HUD's buttons wear (Notice): how many index discoveries and finished quests wait, and whether the Gems
+	-- What the HUD's buttons wear (Notice): how many index discoveries and finished orders wait, and whether the Gems
 	-- held buy or raise a gun or a class ability; and when the light last crossed the buttons that call for what waits
 	-- (every 2.6 s while anything does).
 	IndexCount: Source<number>,
-	QuestsReady: Source<number>,
+	OrdersReady: Source<number>,
 	CanUpgradeWeapons: Source<boolean>,
 	CanUpgradeClasses: Source<boolean>,
 	-- A brew could go in the Mutation Lab now (MutationController.CanBrew): the LAB card wears "!".
@@ -318,7 +318,7 @@ export type TLobbyActions = {
 	AnswerInvitation: (isJoining: boolean) -> (),
 	OpenClasses: () -> (),
 	OpenWeapons: () -> (),
-	OpenQuests: () -> (),
+	OpenOrders: () -> (),
 	-- The level rewards, from the level plate.
 	OpenLevels: () -> (),
 	OpenIndex: () -> (),

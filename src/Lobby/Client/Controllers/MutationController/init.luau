@@ -37,6 +37,7 @@ local Tray = require(script.Tray)
 local Types = require(script.Types)
 local cannotAfford = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.cannotAfford)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkMutation = NetworkMeta.Server.Mutation
 local ClientNetworkMutation = NetworkMeta.Client.Mutation
@@ -51,24 +52,7 @@ local Tune = table.freeze({
 	LEAVE_SECONDS = ScreenMotion.LEAVE_SECONDS,
 	-- How long the clock keeps ticking after a stamp: the longest gesture is shorter.
 	MOTION_SECONDS = 2.2,
-	-- The sounds of a landing, by rarity, and the reveal layered on the rarer ones.
-	PICK_SOUNDS = {
-		[ERarities.Common] = "PickCommon",
-		[ERarities.Uncommon] = "PickUncommon",
-		[ERarities.Rare] = "PickRare",
-		[ERarities.Epic] = "PickEpic",
-		[ERarities.Legendary] = "PickLegendary",
-		[ERarities.Mythic] = "PickMythic",
-	},
-	REVEAL_SOUNDS = {
-		[ERarities.Epic] = "RevealEpic",
-		[ERarities.Legendary] = "RevealLegendary",
-		[ERarities.Mythic] = "RevealMythic",
-	},
-	-- Each climb step's tick is this much higher than the last, and each landing's in a stream.
-	TICK_STEP = 0.1,
-	-- A batch: each card's opening ticks this much higher than the one before, its climb's ticks a step under it.
-	CARD_TICK_STEP = 0.06,
+	-- A soul landing after a dissolve is this much higher than the one before it.
 	LANDING_STEP = 0.03,
 	LANDING_STEPS = 12,
 	-- While BREW can go, the light crosses it this often.
@@ -105,6 +89,7 @@ local state: Types.TLabState = {
 	Energy = source({} :: { [number]: number }),
 	Potions = source({} :: { Types.TPotion }),
 	Equipped = source({} :: { number }),
+	BagSlots = source(0),
 	Slots = source({ { Kind = SLOT_KINDS.Free, IsOpen = true } } :: { Types.TSlot }),
 	BrewsLeft = source(0),
 	BrewsPerDay = source(PotionsCore.BREWS_PER_DAY),
@@ -145,8 +130,8 @@ local state: Types.TLabState = {
 }
 
 local stir = UiClock.Motion(state.Now)
--- Sounds still to play: each one's moment, group, name and speed.
-local dueSounds: { { At: number, Group: string, Name: string, Speed: number? } } = {}
+-- Sounds still to play, each at its moment.
+local dueSounds: { { At: number, Play: () -> () } } = {}
 -- What the next Brewed answers: the picks it was asked with.
 local isAsking = false
 -- Brews bought from BREW, brewed once they have arrived and Roblox's dialog is down: whether one is awaited, whether
@@ -214,12 +199,11 @@ local function refuse(who: string, text: string)
 		state.RefusedText(text)
 	end)
 	stir(now + 3)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
--- `speed` makes it a step of a pitch run, played on the cue's one take.
-local function schedule(at: number, group: string, name: string, speed: number?)
-	table.insert(dueSounds, { At = at, Group = group, Name = name, Speed = speed })
+local function schedule(at: number, play: () -> ())
+	table.insert(dueSounds, { At = at, Play = play })
 end
 
 -- A brew done or let go: the card goes back to showing what the picks make.
@@ -380,7 +364,7 @@ local function dissolvePicked()
 		state.GainedAt(lastLanding)
 	end)
 	stir(lastLanding + 2)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Reroll")
+	uiSounds.Play("Dissolve")
 	ClientNetworkMutation.Dissolve.Fire(ids)
 end
 
@@ -407,7 +391,7 @@ local actions: Types.TLabActions = {
 		if #picks >= 2 then table.remove(picks, 1) end
 		table.insert(picks, shardId)
 		setPicks(picks, shardId)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+		SoundsCore.PlayUINamed("UI.Mutation", "Soul")
 		if face and face.Sounds and face.Sounds.Idle then
 			SoundsCore.PlayUINamed(face.Sounds.Group, face.Sounds.Idle)
 		end
@@ -448,18 +432,14 @@ local actions: Types.TLabActions = {
 			state.BrewAt(now)
 		end)
 		stir(now + Brew.WINDUP + 4)
-		SoundsCore.PlayUINamed("Craft", "Forge")
+		uiSounds.Play("Brew")
 		ClientNetworkMutation.Brew.Fire(picks[1], picks[2], count)
 	end,
-	SetMenu = function(isOpen: boolean)
-		setMenu(isOpen)
-		SoundsCore.PlayClick()
-	end,
+	SetMenu = setMenu,
 	PickCount = function(count: number)
 		state.BrewCount(count)
 		setMenu(false)
 		stir(UiClock.Now() + 0.6)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
 	end,
 	Dissolve = function()
 		if not state.IsDissolving() then
@@ -487,7 +467,7 @@ local actions: Types.TLabActions = {
 			state.DissolvePicks(picks)
 			stir(now + 1)
 			if picks[potionId] then
-				SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+				uiSounds.Play("Deal")
 			else
 				SoundsCore.PlayClick()
 			end
@@ -511,11 +491,11 @@ local actions: Types.TLabActions = {
 		if slotIndex then
 			table.remove(equipped, slotIndex)
 			ClientNetworkMutation.Unequip.Fire(potionId)
-			SoundsCore.PlayUINamed("UI", "ClickHud")
+			uiSounds.Play("Back")
 		else
 			table.insert(equipped, potionId)
 			ClientNetworkMutation.Equip.Fire(potionId)
-			SoundsCore.PlayUINamed("UI.UpgradePick", Tune.PICK_SOUNDS[potion.Rarity])
+			uiSounds.Play("PotionIn")
 		end
 		vide.batch(function()
 			state.Equipped(equipped)
@@ -539,7 +519,7 @@ local actions: Types.TLabActions = {
 				return
 			end
 			ClientNetworkMutation.BuySlot.Fire()
-			SoundsCore.PlayUINamed("UI", "WeaponUpgrade")
+			uiSounds.Unlock()
 			return
 		end
 		local passId = ShopCore.ByName.PotionSlot.GamePassId
@@ -548,6 +528,16 @@ local actions: Types.TLabActions = {
 			return
 		end
 		MarketplaceService:PromptGamePassPurchase(LocalPlayer, passId)
+	end,
+	BuyBagSlot = function()
+		local price = PotionsCore.BagSlotPrice(state.BagSlots())
+		if not price then return end
+		if state.Gems() < price then
+			refuse("BagSlot", `NOT ENOUGH GEMS: THIS SLOT COSTS {Components.Commas(price)}`)
+			return
+		end
+		ClientNetworkMutation.BuyBagSlot.Fire()
+		uiSounds.Unlock()
 	end,
 	Stir = function(seconds: number)
 		stir(UiClock.Now() + seconds)
@@ -565,32 +555,36 @@ local function playDueSounds(now: number)
 		local due = dueSounds[index]
 		if now < due.At then continue end
 		table.remove(dueSounds, index)
-		if not state.IsOpen() then continue end
-		if due.Speed then
-			SoundsCore.PlayUIClimb(due.Group, due.Name, due.Speed)
-		else
-			SoundsCore.PlayUINamed(due.Group, due.Name)
-		end
+		if state.IsOpen() then due.Play() end
 	end
 end
 
--- The brew's beats from its answer: a tick for each rarity the climb passes, the landing in the rarity's voice, and
--- its potions thrown out of the flask into the POTIONS tab (Flight), rarest last off the card.
--- A batch's beats: each card's climb ticking up to it, its opening a tick higher than the last card's and its landing
--- in its rarity's voice; then each potion thrown out of its own card into the POTIONS tab, one after another.
+local function scheduleStep(at: number, rarity: number)
+	schedule(at, function()
+		uiSounds.RarityStep(rarity)
+	end)
+end
+
+-- The prize at `at`, and the potions thrown out at `flyAt`.
+local function scheduleLanding(at: number, rarity: number, flyAt: number)
+	schedule(at, function()
+		uiSounds.Reward(rarity)
+	end)
+	schedule(flyAt, function()
+		uiSounds.Play("Throw")
+	end)
+end
+
+-- A batch's beats: each card opening and climbing a step a rarity, the last one landing as the brew's prize (a landing
+-- a card would pile up); then each potion thrown out of its own card into the POTIONS tab, one after another.
 local function scheduleBatch(times: Brew.TTimes, cards: { Brew.TCard })
 	local count = #cards
-	for index, card in cards do
-		local pitch = 1 + Tune.CARD_TICK_STEP * (index - 1)
-		for step = ERarities.Common + 1, card.Rarity do
-			local at = card.StartAt + card.Step * (step - ERarities.Common - 1)
-			schedule(at, "UI.UpgradePick", "Tick", pitch + 0.5 * Tune.TICK_STEP * (step - 1))
+	for _, card in cards do
+		for step = ERarities.Common, card.Rarity do
+			scheduleStep(card.StartAt + card.Step * (step - ERarities.Common), step)
 		end
-		schedule(card.LandAt, "UI.UpgradePick", Tune.PICK_SOUNDS[card.Rarity])
-		local reveal = Tune.REVEAL_SOUNDS[card.Rarity]
-		if reveal then schedule(card.LandAt, "UI.UpgradePick", reveal) end
 	end
-	schedule(times.FlyAt, "UI.UpgradePick", "Deal")
+	scheduleLanding(times.LandAt, times.Rarity, times.FlyAt)
 
 	local lastLanding = times.FlyAt
 	for index, potion in state.Batch() do
@@ -608,6 +602,8 @@ local function scheduleBatch(times: Brew.TTimes, cards: { Brew.TCard })
 	stir(lastLanding + 0.8)
 end
 
+-- The brew's beats from its answer: a step for each rarity the climb passes, the prize as it lands, and its potions
+-- thrown out of the flask into the POTIONS tab (Flight), rarest last off the card.
 local function scheduleReveal()
 	local times = Brew.Times(state)
 	if not times then return end
@@ -616,13 +612,10 @@ local function scheduleReveal()
 		scheduleBatch(times, cards)
 		return
 	end
-	for step = ERarities.Common + 1, times.Rarity do
-		schedule(Brew.StepMoment(times, step), "UI.UpgradePick", "Tick", 1 + Tune.TICK_STEP * step)
+	for step = ERarities.Common, times.Rarity do
+		scheduleStep(Brew.StepMoment(times, step), step)
 	end
-	schedule(times.LandAt, "UI.UpgradePick", Tune.PICK_SOUNDS[times.Rarity])
-	local reveal = Tune.REVEAL_SOUNDS[times.Rarity]
-	if reveal then schedule(times.LandAt, "UI.UpgradePick", reveal) end
-	schedule(times.FlyAt, "UI.UpgradePick", "Deal")
+	scheduleLanding(times.LandAt, times.Rarity, times.FlyAt)
 
 	local looks: { Types.TFlightLook } = {}
 	for index, potion in state.Batch() do
@@ -638,8 +631,9 @@ local function scheduleReveal()
 	stir(launch(planned, times.FlyAt) + 0.8)
 end
 
--- Every flight that lands ticks once, a step higher for each before it in the stream, and punches its tab; a potion
--- counts on the POTIONS badge. Flights long landed are let go, and the stream ends with the last of them.
+-- Every flight that lands is heard once, a potion or a soul, a step higher for each before it in the stream, and punches
+-- its tab; a potion counts on the POTIONS badge. Flights long landed are let go, and the stream ends with the last of
+-- them.
 local function landFlights(now: number)
 	local flights = state.Flights()
 	if #flights == 0 then return end
@@ -667,8 +661,12 @@ local function landFlights(now: number)
 			state.LandedAt(landedAt)
 			if potions > 0 and state.Tab() ~= 2 then state.Unseen(state.Unseen() + potions) end
 		end)
-		local step = math.min(landedCount, Tune.LANDING_STEPS)
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Tune.LANDING_STEP * step)
+		if potions > 0 then
+			uiSounds.Land("PotionIn", landedCount - 1, -2)
+		else
+			local step = math.min(landedCount, Tune.LANDING_STEPS)
+			SoundsCore.PlayUIClimb("UI.Mutation", "Soul", 1 + Tune.LANDING_STEP * step)
+		end
 	end
 	if not isStale then return end
 
@@ -841,6 +839,7 @@ ServerNetworkMutation.Sync.On(function(lab)
 		state.Energy(energy)
 		state.Potions(potions)
 		state.Equipped(lab.Equipped)
+		state.BagSlots(lab.BagSlots)
 		state.Slots(slots)
 		state.BrewsLeft(lab.BrewsLeft)
 		state.BrewsPerDay(lab.BrewsPerDay)

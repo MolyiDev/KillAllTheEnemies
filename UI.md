@@ -325,9 +325,9 @@ said not to let any icon escape, even ones left flat "on purpose":
 
 `GlobalClient/UI/Notice` is the chip a button wears while something waits behind it, in both places: an up arrow while
 the Gems held buy or raise something there (WEAPONS, CHARACTER, a weapons tier tab, an owned gun's corner), "!" while
-something is new or ready (QUESTS, INDEX, LAB, the top bar's Daily). **One sign for "something waits", never a count
+something is new or ready (ORDERS, INDEX, LAB, the top bar's Daily). **One sign for "something waits", never a count
 beside a "!"** (the user, 2026-11-26). The weapons slab and tabs share one rule, `WeaponsController/Parts.HasOffer`;
-the signals are written into the lobby state (`CanUpgradeWeapons`, `CanUpgradeClasses`, `IndexCount`, `QuestsReady`).
+the signals are written into the lobby state (`CanUpgradeWeapons`, `CanUpgradeClasses`, `IndexCount`, `OrdersReady`).
 Benches: `src/Lobby/Client/Stories/Notice.story.luau`, `tools/uimatt/LobbyHud.story.luau`.
 
 - **A badge is one of his pieces, not a sticker** (the first chip, gold or red with a thick ink rim, a chunky arrow,
@@ -429,8 +429,13 @@ Check a new screen against each line before showing it.
 - **Everything leaves together**: panel, tabs and scroll are one `Components.FadeGroup`. A piece left out holds at full
   while the panel fades, then vanishes ("some things snap").
 - **Nothing is on screen before its entrance**: a card deals in through a group of its own, with room round it for
-  glow and brackets (a group clips). A veil over a card shows as a dark card. Only what is in view as the screen opens
-  deals.
+  glow and brackets (a group clips). A veil over a card shows as a dark card. **Only what is in view as the screen opens
+  deals** (2026-12-17: the achievements' 43 cards scaled together every frame lagged their open): `Scrollbar.Seen(window,
+  height, from)` answers whether a piece's span of the canvas was in the window as its screen's pieces started coming
+  in (`from`, read again only then); one out of it stands as it will end. The test goes inside the piece's clock derive,
+  ahead of any read of the clock (`if not isComing() then return 1 end`): a vide derive runs on every tick of what it
+  reads whether or not anything reads it, so a gate outside it saves nothing. A list's pieces share one derive where they
+  move alike (the achievements' `Grown`), and the scrollbar's own entrance stays ungated.
 - **A screen opens where it lands**: a scroll's `CanvasPosition` is set on the frame as it is built, never deferred.
 - **Never the engine's scrollbar** (`ScrollBarThickness = 0` and `ScrollBarImageTransparency = 1`: at 0 the engine
   still drew a 1 px thumb): `GlobalClient.UI.Scrollbar` in the margin, with room made for it **only while the list
@@ -490,7 +495,7 @@ part, made once for every screen.
   block, one SHOW / HIDE. One name size across a row of cards (the widest that fits all).
 - **Words**: "+40" (no space), "12 / 50" (spaces), times from `formatCountdown`.
 - **Different on purpose**: the weapons side panels 480 wide (440 elsewhere); the daily and spin cards 49 px in; the
-  quests' and Mutation Lab's cards 26-27 px in; the weapons header's rifle in the art's own grey.
+  orders' and Mutation Lab's cards 26-27 px in; the weapons header's rifle in the art's own grey.
 
 **How to check a UI change so the user does not find the difference first:**
 
@@ -892,7 +897,7 @@ beside it read as a gap), drawn at 1.12 with WEAPONS / CHARACTER at 0.78, bottom
 - **A white flash over a whole face is squared and short** (0.2 s): linear over 0.3 s the slab read pale, like a
   disabled button.
 - **Idle life is light only** (the call every 4.5 s, half a period off the Gems glint); a refusal is `Motion.Shake`
-  plus the toast and the Denied sound.
+  plus the toast and the refusal's sound (`uiSounds`' `Back`).
 
 ### Two pages, one screen: Daily (2026-11-23)
 
@@ -908,7 +913,7 @@ Stories `tools/uimatt/Daily.story.luau`, `TopbarDaily.story.luau`.
   **The header is over the pages, the flights over the header.**
 - **Words that change places wait for the ones going** (`INFO_GAP`).
 - **A tab calls for its page in light** every 2.6 s while its page has something waiting. While the reel turns, a tab
-  picked shakes and says Denied.
+  picked shakes and is refused.
 - **A claim shown moves on to SPIN by itself** while a spin waits there (`DailyRewardsController.ClaimsShown`), and
   the tab's glyph strikes on any pick (`TabAt`), so a pick the screen makes looks like the hand's.
 - **A button that leads to things waiting wears a "!"** (`Topbar.Dress`'s `Count` and `CallAt`), mounted on
@@ -952,7 +957,7 @@ Every screen in both places follows these; a new piece follows them before it is
 
 The peaks come from a spring sim of `Hand` (its pop was halved for this: Take 0.03, Operate 0.02). A piece scaled
 whole scales its brackets too. At OUTSET 6: a 120 px Take card needs 22, a 200 px one 26, a 364 px Operate slab 26; a
-piece whose brackets only open (it does not grow: quest cards, settings and squad rows) reaches OUTSET + OPEN, so two
+piece whose brackets only open (it does not grow: order cards, settings and squad rows) reaches OUTSET + OPEN, so two
 stand 16 apart. Every screen's gaps were set from this formula (the lobby's WEAPONS | PLAY | CHARACTER row is 58, the
 Notice on CHARACTER's corner counted). Check the same reach against what has no brackets too: a badge or section word
 above the first row, a price tag over a slab's edge, a title over a column, the clipping edge of a `ScrollingFrame` (a
@@ -1053,7 +1058,7 @@ PieceColors, PaintPiece (render 1 s in). Renders in `Assets/ui/equipment/preview
   glyph and the pass's price, opening its offer card. The pass arriving sends the try-on and takes the locks off in the
   grid's diagonal wave. No ring on each card: 28 rings at once crossed into a net.
 - **With the pass every pick is sent at once**; each Sync answers the oldest ask, only the last paint's answer is
-  compared, and a refusal puts the picks back with the Denied gesture.
+  compared, and a refusal puts the picks back with the refusal's gesture.
 - **A pick is thrown as paint** (5j): the card pops, flashes and rings in its colour, ten squares (a lifted shade, a
   thin light edge so black reads) burst over a 150 degree fan facing the avatar, hang, and are pulled into the look on
   bowed cubics, landings from 0.5 to 0.9 s on a closing gap (`Parts.Timing.PAINT_LAND`, `PAINT_LAST`). The first
@@ -1066,9 +1071,9 @@ PieceColors, PaintPiece (render 1 s in). Renders in `Assets/ui/equipment/preview
   paints the whole look in one wave. RESET throws the own colours back; with nothing to reset it is refused.
 - **What rur cannot show**: rur's viewports take an EditableImage's pixels once, so the stage keeps its first painting
   in films; the wave is filmed on the real meshes by `tools/ree/lookpaint.sh`.
-- **Sounds**: existing cues only (click, `UI.UpgradePick` Reroll and Tick, the look's rarity Pick on each landing,
-  Denied, `UI.Index` Unlock as the pass arrives). A splat on landing and a shimmer on the wave would be new cues, for a
-  listening round (open).
+- **Sounds**: the shared ones only (Sounds.md, "One thing happening, one sound"): the reels' start as RANDOM rolls, the
+  stamp as the pass arrives, a refusal's. A splat on landing and a shimmer on the wave would be new cues, for a listening
+  round (open).
 
 ### The shop (2026-11-23)
 
@@ -1175,9 +1180,9 @@ a time, once Roblox's dialog has closed and the lobby is not showing the last ru
 | --- | --- | --- |
 | Charge | The dim falls, the light behind gathers to 0.3, a shadow widens where the card will land | 0 to 0.3 |
 | Drop | The card falls from above the screen, faster and faster (t^2) | 0.3 to 0.46 |
-| Slam | Reveal sound by price (Epic under 300 R$, Legendary under 800, else Mythic), one flash, one ring, a 6% sink and 14 px dip, the light all out and cheering | 0.46 |
+| Slam | The reward's sound by price (Epic under 300 R$, Legendary under 800, else Mythic) on the landing of the receipt's own, which starts with the Charge and is cut to these beats (move one, move both), one flash, one ring, a 6% sink and 14 px dip, the light all out and cheering | 0.46 |
 | Tab, name | THANK YOU! grows in over the top edge; the name stamps down from 1.6x | +0.1, +0.2 |
-| Lines | Each slides out from under the card and the lines above, grows from 0.6, lands, rolls its count (8 Ticks), stamps (gun or class PickLegendary, else PickRare); Gems burst into the pill | first +0.62, gaps 0.4 closing x0.9 to 0.2 |
+| Lines | Each slides out from under the card and the lines above, grows from 0.6, lands, rolls its count (8 ticks, climbing), lands it or is unlocked (a gun, a class: each higher than the last); Gems burst into the pill | first +0.62, gaps 0.4 closing x0.9 to 0.2 |
 | Ribbon | FOREVER on a pass | +0.22 after the last line |
 | Finale | Light and art cheer again, the card thumps, the light crosses it | +0.25 |
 | AWESOME! | His green slab grows in from 0.6; idle, the light crosses every 2.6 s | +0.35 |
@@ -1561,6 +1566,31 @@ flair, so they may be loud (a face of their own, ramps, glow, particles); the ch
   picture breaking out of the plate. It opens sideways from its middle, so it never drops over what is being read.
 - A story's `SWAPS` run as it mounts: a picture that changes later needs its `Image` followed too.
 - On the top bar a screen's dim (the settings', this one's) lies over the icons: a press on one shuts the screen first.
+
+### Lines spoken: the radio in the letterbox (2026-12-17, rendered in rur, played in the Game place)
+
+Every line in the game (the station intro, the pods' arrival and extraction) is `DialogueController.Say`, drawn by
+`DialogueController/Radio` **in the scene's bottom bar, never in a box**: lines are only said under a letterbox, so a
+scene hands its bar over first (`Begin(barShare)`, as it does to `CutsceneController`) and lets go as it ends
+(`End()`, `End(true)` on a skip's cut to black). Ported from Last Wave's dialogue card, its letters
+(`GlobalClient/UI/TypedLine`) in our fonts and ink.
+
+- **The pieces, left to right, centred as one**: a voice meter (four bars kicked by each letter typed, flat once the
+  line is whole), the speaker's name in their colour, a thin rule, the words. Laid out in screen px from the frame's
+  size (no UIScale), so every bar and rule is a whole pixel. The column keeps `SIDE` clear at each end for HOLD TO SKIP.
+- **A line comes in**: a trace in the speaker's colour drawn out along the bar's **top edge** (first drawn through the
+  words' middle, it read as a strikethrough), the name slamming in white and cooling to its colour; each letter slams
+  from 1.45x, rises the last of the way and cools from the speaker's colour to white. A `<font color>` word is lit and
+  bobs. Held, it falls out letter by letter; a new line makes the old one fall first.
+- **A voice cut off** (`Cut`, the station's lines ending in `--`): the letters jitter, flicker to static and drop out
+  while the meter flatlines.
+- **Paced for voiced lines**: 0.018 s a letter, short holds at marks, so a station line reaches its `--` before its cut.
+- Every letter and the name hold their own `UITextSizeConstraint` (written with the size), so `TextSizeController`
+  leaves them alone while they slam.
+- **A face in the meter's place** (2026-12-18): `Say(..., portrait)` takes a frame (ECHO's, `GlobalClient/UI/EchoFace`
+  with `IsPortrait`) and draws it where the meter was, 32 x 24 face pixels at 4 px each (whole px, never under 2),
+  slamming in with the name and shrinking as the line fades; the caller makes it talk (`face.Say`), at the voice's pace.
+- Story: `tools/uimatt/Dialogue.story.luau` (Pods, Loss, Long, Leave, Echo, Shop); films in `Assets/ui/dialogue/preview/`.
 
 ### Superseded here
 
@@ -5126,7 +5156,8 @@ label is centred across the whole visible colour, not only the inner well.
 ## Last Wave: score, reward and sound feedback (2026-10-31)
 
 The end screen needed audible satisfaction as points and currencies counted up. Sounds.md owns the audio rules; these
-are the UI ones.
+are the UI ones. This game's screens ask `uiSounds` for theirs, whose ticks, gaps and climbs are its own (Sounds.md 8,
+"One thing happening, one sound"): the numbers below are Last Wave's.
 
 ### Where the behavior lives
 
@@ -6735,7 +6766,7 @@ mouse player started shoulder-locked with the pad's pictures on the HUD. Whether
 `GlobalShared.Utils.padInUse` (through `GamepadController.IsGamepad` or `Pad.IsActive`), never of `PreferredInput`.
 
 Lobby: each HUD button has its own pad button, worn as a sticker on its top right corner (a "!" notice takes the top
-left): SHOP / QUESTS / INDEX / LAB on the d-pad, INVITE on X, WEAPONS / PLAY / CHARACTER on LB / Y / RB
+left): SHOP / ORDERS / INDEX / LAB on the d-pad, INVITE on X, WEAPONS / PLAY / CHARACTER on LB / Y / RB
 (`Hud.PAD_KEYS`), quiet while a screen, the cursor or the range is up. Select brings a cursor onto PLAY, again to the
 top bar.
 
@@ -7198,20 +7229,22 @@ was "underwhelming"; the show's sound is off until asked.
   faces as an argument (`TFaces`), so the story needs no shop controller.
 - **Simulated input never reaches a SurfaceGui** (2026-12-08): the hologram's presses are checked by a player's hand.
 
-## Kill All The Monsters: MISSIONS (`QuestsController`, `HudController/QuestToast`, built 2026-12-10, rendered in rur, not playtested)
+## Kill All The Monsters: ORDERS (`OrdersController`, `HudController/OrderToast`, built 2026-12-10, rendered in rur, not playtested)
 
-The quests remade after Survive a Million Monkeys' bounties (clips in `samm/`): a reset is an event, each mission is a
+The orders (once quests, then missions) remade after Survive a Million Monkeys' bounties (clips in `samm/`): a reset is an event, each order is a
 card, nothing shows in the match until one is done, then its notice slides in and a stamp slams on; prizes are paid
 automatically; the first look at the board in the lobby replays it. The principles only, never their paper, tape,
 lever or monkeys. Picked by the user over five rounds of mock-ups (2026-12-09/10); the mock-up is the visual spec:
 `Assets/ui/missions/mockup/Missions.mockup.story.luau` (its picks rendered in `render/`: `Return_Segments`,
-`Deliver_Deal`, `Notice`). The built story is `tools/uimatt/Quests.story.luau`, its renders
-`Assets/ui/missions/preview/`; the numbers and beats are `QuestsController/Parts` (`Layout`, `Beat`).
+`Deliver_Deal`, `Notice`). The built story is `tools/uimatt/Orders.story.luau`, its renders
+`Assets/ui/missions/preview/`; the numbers and beats are `OrdersController/Parts` (`Layout`, `Beat`).
 
-- **The name is MISSIONS** (it scales to any goal); the saved key stays `TProfile.Quests`.
-- **Paid in the match, no claim**: CLAIM and CLAIM ALL are gone. The lobby replays from `TQuestBoard.Seen` (what the
+- **The name is ORDERS** (the user's, 2026-12-17: QUESTS read as fantasy, and MISSIONS is the planet map's, PlanMissions.md;
+  orders are what the commander gives), in code too (`OrdersCore`, `TProfile.Orders`, `ESystems.Orders`, the `order`
+  command), the saved key moved by `DatabaseService`'s first migration.
+- **Paid in the match, no claim**: CLAIM and CLAIM ALL are gone. The lobby replays from `TOrderBoard.Seen` (what the
   player last saw): bars fill from there, a finished card is stamped, its prizes flash one after another, the Gems fly
-  into the HUD's counter and **the XP into the level plate, which stays up over MISSIONS** (the user's: "on the missions
+  into the HUD's counter and **the XP into the level plate, which stays up over ORDERS** (the user's: "on the missions
   tab should appear the xp / lvl bar so it can fly to it too"). Both are held back from the moment the lobby learns of
   them until they land.
 - **The card** (`Components.Card`, Tall, the group's accent turning DONE green as it is stamped): picture, name, the goal
@@ -7233,13 +7266,13 @@ lever or monkeys. Picked by the user over five rounds of mock-ups (2026-12-09/10
   delivery was rejected ("doesn't go with this style"). A board never looked at is dealt once; every later open is the
   screens' own and replays only what moved since (Seen is mirrored on the client the moment it is sent, so a quick
   reopen does not deal again).
-- **The match notice**: the picture in a framed tile, DAILY MISSION or WEEKLY MISSION in gold (never "COMPLETE": the
+- **The match notice**: the picture in a framed tile, DAILY ORDER or WEEKLY ORDER in gold (never "COMPLETE": the
   stamp says it), the name, the prizes on a dark strip, no bar; each prize flashes after the slam. Its Gems are already
   paid.
 
 ## Kill All The Monsters: ACHIEVEMENTS (`AchievementsController`, `UI/Medal`, `HudController/AchievementToast`, built 2026-12-16, rendered in rur, not playtested, not seen by the user)
 
-The third tab of MISSIONS (the user's: "add a new tab on the missions as 'achievements'"). Stories: `Quests` (Wall... and
+The third tab of ORDERS (the user's: "add a new tab on the missions as 'achievements'"). Stories: `Orders` (Wall... and
 Finish... moments), `Hud` (Achievement...). Renders and films in `Assets/ui/achievements/preview/`; the look not built
 (a list, two to a row) is `Assets/ui/achievements/mockup/`.
 
@@ -7251,19 +7284,19 @@ Finish... moments), `Hud` (Achievement...). Renders and films in `Assets/ui/achi
   Common one is silver: the rarity's grey beside a blank read as not earned. The badge on Roblox is the same medal.
 - **The wall** (`Wall`): every one in a fixed order, easiest first, on the house's grid card (`ItemCard`), so it lights up
   from the top as a player goes on. Earned, the plate takes the rarity's colour and the corner the seal. The
-  card beside it is a mission's (`QuestsController/Card.Face`, shared), and opens on the one nearest its goal.
+  card beside it is an order's (`OrdersController/Card.Face`, shared), and opens on the one nearest its goal.
 - **The card says how rare and since when**: the rarity's tag carries how many players have it ("RARE 4.2%") once enough
   badges were given, and a done one's count gives way to the day it was earned. The stage spells the share out.
 - **A secret one** hangs as ? with no name and tells only a hint, its progress hidden (a medal filling would tell).
 - **Nothing is stamped on its card** (the user, 2026-12-16: "a player that completed an achievement needs to go outside of
-  the game to know what was that achievement"): the missions' COMPLETE lay over the words, and a done achievement is read
+  the game to know what was that achievement"): the orders' COMPLETE lay over the words, and a done achievement is read
   as often as any. A done one wears the seal on its medal, the full green bar and the day it was earned.
 - **The seal** (`Medal.Seal`) is the medal's own hexagon, small and green, with the tick on it. The house tick (a flat green
   square, `WeaponsController/Parts.Badge`) stood here first and did not go with the medals (the user, 2026-12-16): a mark
   laid on a faceted thing is cut as it is.
 - **A name longer than its card** is drawn at the size that fits one line (`ItemCard.LineFit`), the card's words under it at
-  their own: NOBODY LEFT BEHIND ran past both edges. `WallOff:<Name>` in the Quests story shows any one's card.
-- **A finish has the screen to itself** (`Stage`), since a mission's stamp on its card is what happens every day: the room
+  their own: NOBODY LEFT BEHIND ran past both edges. `WallOff:<Name>` in the Orders story shows any one's card.
+- **A finish has the screen to itself** (`Stage`), since an order's stamp on its card is what happens every day: the room
   goes dark, its medal comes off the wall still a blank, its colour rises while it shakes, it draws in and is struck:
   lit white, the whole room in its colour a moment, rays, one ring, square chips; the name falls, the prizes fly to the
   counters, the title it gives moves as it does over a head; then it flies home, its place flashes and the light runs
@@ -7277,15 +7310,14 @@ Finish... moments), `Hud` (Achievement...). Renders and films in `Assets/ui/achi
 - **The six hardest** (`AchievementsCore.IsHardest`) charge three times as long while light is pulled in from all over the
   room and the medal goes white hot, and throw the most. In the match the notice says + TITLE.
 - **What plays it is `Play`**, hooks handed in, so the story plays the game's own beats.
-- **The match's notice** takes its turn in the missions' queue and corner, bigger, the medal breaking out of the card and
-  struck in place of the stamp. On a touch screen it stands right of the thumbstick (a mission's is under the thumb).
+- **The match's notice** takes its turn in the orders' queue and corner, bigger, the medal breaking out of the card and
+  struck in place of the stamp. On a touch screen it stands right of the thumbstick (an order's is under the thumb).
 - **A difficulty opened is told on the same card** (`StruckCard`, which the achievement's and `DifficultyToast` are built on):
   its skull dark under a straining padlock, knocked off and lit by the strike, "PRIZES x1.5" on the strip
   (`Assets/ui/party/preview/difficulty_unlocked_2026-12-16.mp4`; `Hud` story, `DifficultyHard` and on). It comes after any
-  achievement of the same kill, one card and then the other (the user's): it joins the queue `QuestToast.DIFFICULTY_WAIT`
+  achievement of the same kill, one card and then the other (the user's): it joins the queue `OrderToast.DIFFICULTY_WAIT`
   later, as the server judges achievements a little after the kill, and the first one stays less. A difficulty's picture and colour are `UI/DifficultyLook`'s.
-- The strike's sound is borrowed (the weekly stamp, with the rarity's reveal from Epic up); seven candidates wait for a
-  listening round in `Assets/sounds/Review/Achievements/`.
+- The strike has a sound of its own (`UI/Achievements/Strike`, the user's pick), the medal's way home its rarity's reward.
 - vide: a child that depends on which thing is picked and builds reactive pieces is a `vide.switch`, never a function
   child ("cannot create a new reactive scope inside another reactive scope").
 

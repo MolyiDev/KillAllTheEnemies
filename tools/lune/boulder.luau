@@ -6,7 +6,7 @@
 -- as the server does), when first, its top speed, its slams (and the seconds stunned) and grinds, and the floor it swept
 -- (its width with its reach times its way, thousands of square studs: what it flattens goes by it). The user's rule
 -- (2026-12-12): turns never slow it, so in the open it catches you; make it strike what stands in its way and it
--- stops. Run from the repo root:
+-- stops. A tree's trunk and a crane's mast are posts, struck as round (Core.PostContact). Run from the repo root:
 --   lune run tools/lune/boulder.luau "$PWD"
 local process = require("@lune/process")
 local H = require("./harness")(process.args[1])
@@ -43,7 +43,8 @@ local function run(
 	startX: number,
 	startZ: number,
 	move: (number, number, number, number, number) -> (number, number),
-	startSpeed: number?
+	startSpeed: number?,
+	posts: { any }?
 )
 	local isFloor = floorOf(boxes)
 	local px, pz = startX, startZ
@@ -82,7 +83,10 @@ local function run(
 		end
 
 		local x, z = bx + hx * speed * DT, bz + hz * speed * DT
-		local isBlocked, nx, nz = Core.Contact(x, z, hx, hz, radius, isFloor)
+		local isBlocked, nx, nz = Core.PostContact(x, z, 0, hx, hz, radius, posts or {})
+		if not isBlocked then
+			isBlocked, nx, nz = Core.Contact(x, z, hx, hz, radius, isFloor)
+		end
 		if isBlocked then
 			local square, _, daze = Core.Strike(speed, hx, hz, nx, nz)
 			if daze > 0 and t >= dazedUntil + Tune.RAGE_SECONDS then
@@ -212,6 +216,9 @@ local OPEN: { TBox } = {}
 local WALL: { TBox } = { { -200, 60, 200, 64 } }
 -- A pillar 6 studs square 40 ahead.
 local PILLAR: { TBox } = { { -3, 37, 3, 43 } }
+-- A dead tree's trunk 40 ahead, and a crane's mast (ArenaCore.Posts: no part of the floor's grid).
+local TREE = { { X = 0, Z = 40, Radius = 1.1, Bottom = -1, Top = 12 } }
+local MAST = { { X = 0, Z = 40, Radius = 2.5, Bottom = -1, Top = 64 } }
 
 for _, steps in { 0, 4, Tune.STEPS } do
 	print(`-- size step {steps} (radius {Core.Radius(steps)})`)
@@ -238,6 +245,13 @@ for _, steps in { 0, 4, Tune.STEPS } do
 	print("   a pillar 40 ahead (aimed through)")
 	run("circle it 7 round", steps, PILLAR, 0, 33, circle(7, 0, 40))
 	run("circle it 10 round", steps, PILLAR, 0, 30, circle(10, 0, 40))
+	for _, post in { { "a tree's trunk", TREE }, { "a crane's mast", MAST } } do
+		print(`   {post[1]} 40 ahead (aimed through)`)
+		run("behind it, sidestep at 10", steps, OPEN, 0, 30, bait(47, 10), nil, post[2])
+		run("behind it, sidestep at 6", steps, OPEN, 0, 30, bait(47, 6), nil, post[2])
+		run("circle it 7 round", steps, OPEN, 0, 33, circle(7, 0, 40), nil, post[2])
+		run("circle it 10 round", steps, OPEN, 0, 30, circle(10, 0, 40), nil, post[2])
+	end
 end
 
 -- One charge: the player stands 60 ahead (a wall 4 behind them, or none), it comes at full speed, and they step aside

@@ -17,8 +17,8 @@ return table.freeze({
 	LevelRewards = "LevelRewards",
 	FreeRewards = "FreeRewards",
 	Codes = "Codes",
-	-- Missions neither count nor pay, and achievements are neither finished nor paid.
-	Missions = "Missions",
+	-- Orders neither count nor pay, and achievements are neither finished nor paid.
+	Orders = "Orders",
 	-- The gift for inviting friends: who came waits in the inbox and is paid once it is back on.
 	Invites = "Invites",
 	-- The AFK world's Gems and XP: players may stay there, unpaid.

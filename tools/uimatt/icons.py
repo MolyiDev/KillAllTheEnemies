@@ -49,7 +49,7 @@ CONFIRM = "08_Settings_Reset_Confirm/assets/"
 LOBBY = "01_Lobby_HUD/assets/"
 WEAPONS = "02_Weapons_Shop/assets/"
 SPINS = "12_Daily_Spins/assets/"
-QUESTS = "09_Quests_Daily/assets/"
+ORDERS = "09_Quests_Daily/assets/"  # his folder keeps its old name
 INDEX = "04_Index/assets/"
 OUT = os.path.join(ROOT, "Assets", "ui", "hud")
 CELL = 128
@@ -191,8 +191,8 @@ ICONS = {
     "Check": (WEAPONS + "86162458886427.png", light, (234, 88, 304, 154)),
     "Lock": (WEAPONS + "75316907530001.png", white, (290, 72, 320, 106)),
     "Star": (WEAPONS + "94894442574611.png", gold, (56, 172, 90, 202)),
-    # The quests screen's scroll (the title's, pink on nothing).
-    "Scroll": (QUESTS + "83344093114314.png", pink, (0, 0, 92, 106)),
+    # The orders screen's scroll (the title's, pink on nothing).
+    "Scroll": (ORDERS + "83344093114314.png", pink, (0, 0, 92, 106)),
     # The spins screen's: the die on SPIN (white on green), and the reel's pointer, drawn (pointer()).
     "Dice": (SPINS + "73494365881083.png", light, (310, 90, 386, 165)),
     "Pointer": None,

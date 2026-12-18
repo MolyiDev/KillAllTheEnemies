@@ -66,6 +66,10 @@ gift taken out of the inbox. Never for Gems, drops or a pass (`syncPasses` asks 
 - **A gift's steps**, each saved before the next starts: the pick (`PendingGift`), the receipt with `GiftsOut`, the
   receiver's inbox, their profile (a receipt of its own, `gift:<id>`), the inbox emptied. An offer the receiver's server
   does not know stays in the inbox.
+- **Every key of one player's data is `User_<id>`** (`GlobalServer/Utils/userKey`: the profile, the gift and invite
+  inboxes, every leaderboard), each write storing the id beside it, so Roblox deletes it by itself on a
+  right-to-be-forgotten request once the universe's templates are published (`tools/rtbf/templates.py`, read off the
+  code). A new store of one player's data is keyed the same way and gets a line in that tool (2026-12-17; run headless).
 - **What is bought for a run is given in that run or paid in Gems in the lobby** (2026-12-16; run headless, not
   playtested). The run's products (revives, HEAL ALL, NUKE, CHARGE NOW, Gold, the doubling, the pad's weapon) and their
   prices are `RunProductsCore`, the one list the HUD's tags and the lobby read; one missing there fails as the match
@@ -212,7 +216,11 @@ spawns or takes an id from a client asks `SwitchesCore.IsOn` beside `Enabled`.**
   rest or under a console boss. Full, its boss comes in the wave being fought, or in the one a countdown was for
   (`attachBoss`, the countdown cut short as ever), and that wave is a boss round for this run
   (`RoundService.IsBossRound`: its clear pays `BOSS_ROUND_GEMS`, no event or chest for sale comes in it). Its fall
-  starts the next way after the wave it came in (`endWay`) and owes the rest. Kills made while a boss is coming or up
+  starts the next way after the wave it came in (`endWay`) and owes the rest. **Nothing pours in from the boss's
+  coming to the end of that rest** (the user's, 2026-12-17: skipped waves poured into the fight, and before that into
+  the extraction): as it arrives `cutOwed` drops what every open wave still owes and shrinks their kill counts to
+  match (`OnRoundKilled`: pods and free revives), so only the bodies on the map are fought with it, its wave clears
+  and pays before the rest, and the waves go on from the countdown after it. Kills made while a boss is coming or up
   count for no way. **Anything keyed to the boss asks RoundService, never the wave number**: which boss is the run's
   count (`RoundCore.GetBoss(number)`, `RoundService.BossesBeaten`), its health its wave's
   (`RoundCore.GetBossHealthScale`, `LATER_BOSS_HEALTH` for every 20 waves past the 20th, never for the bosses before:
@@ -394,7 +402,7 @@ the floor, make a crater and then it spawns enemies that are stronger, those ene
 ... so the player cannot abuse it in any shape or form"):
 
 - **Nothing it brings pays** (`Tags.Cursed`, on the totem and every body it raises): `EnemiesService.Kill` and
-  `KillMultiple` leave a cursed body out of `OnEnemyDied` (Gold and its jackpot, quests, the index, lifesteal, brew
+  `KillMultiple` leave a cursed body out of `OnEnemyDied` (Gold and its jackpot, orders, the index, lifesteal, brew
   energy, equipment tricks) and `OnEnemyKilled` (kills counted, leaderboards, the ultimate's charge), and a volley's
   kill count (`DamageMultiple`'s return, the Double Axe's heal) counts only kills that pay. The client lists them in
   `targetHits.Barren`, so nothing pictures a reward for one (the axe's soul). A new kill reward goes through those
@@ -680,7 +688,9 @@ user's pick of the new events; its boulder the uploaded model since the same day
   (`StepTarget`, a ward's node a wall), and **what it strikes is felt at its edge** (`Contact`: 0.95 of its radius
   ahead and 0.55 rad either side, each judged by rolling out to it from its middle a step at a time, so a stair is never
   a wall however far its edge reaches; the wall's face read off the floor round the point; a wall a side probe only
-  grazes, its face along its way, is rolled past, never struck): struck at 20 studs a second or
+  grazes, its face along its way, is rolled past, never struck), or **a post**, a tree's trunk or a crane's mast
+  (the map's `Posts`, no part of the grid: `PostContact` strikes it as round, asked before `Contact`; the user's,
+  2026-12-17, "too difficult ... there are no obstacles in the map"): struck at 20 studs a second or
   more into it and at least 0.55 square on (`Strike`), **it slams** (`Events.BoulderSlam`): stunned 1.8 s, 3.2 at full
   speed square on, thrown back off the wall at 10 braking 6 a second, hurting nobody, then waking at 13 and **enraged 4
   s** (no wall stuns it: a player baiting it at one wall kept it stunned 20 s of 30 in the sim), and every monster
@@ -1178,6 +1188,12 @@ acknowledged by every client, then registered).
 
 - **The hurt window**: after a blow, 0.35 s in which only a harder one lands, for what it is over the hardest so far. A
   crowd costs its hardest blow a window, and a scratch never shields a body from a boss's.
+- **The shield** (`CharacterService.Shield`, the abilities' `TField.Shield`): no blow lands for some seconds of game
+  time (a pause holds it, the longer one wins, a new run clears it; `Kill` ignores it). Given for 3 s to everybody standing once a boss's intro lets the match go
+  (`BossIntroService.Tune.SHIELD_SECONDS`), 3 s to a revived body once it is let go (`REVIVE_SHIELD_SECONDS`, after the
+  2.1 s hold), and by the ultimates that commit their caster: Doomsday through its charge and 1 s into the ray, Frenzy
+  through the leap and 0.75 s past the landing, Midnight Ride through the mount and the dismount and 0.5 s past each.
+  An ultimate the caster moves freely through (Orbital Cannon, Awakening, Overgrowth) has none. Nothing draws it yet.
 - **Avatars** are loaded by `GlobalServer.Utils.loadCharacter`: R6 from the place's avatar type, the player's own
   avatar whole (packages, head, accessories; `fitBody` clears only a picked head shape). **Each client draws a body part
   as R6's own only while a worn piece sits on it** (`equipmentPieces.CoverAvatar`'s `plainParts`, from every look's
@@ -1368,10 +1384,13 @@ aim (`Abilities.Cast`); cooldowns, the ultimate's meter (kills, never time) and 
     `EquipmentWearController.CrownCue`, and every kill's soul flies into it (VFX.md 72).
   - The Doom passive holds a curse on the toughest body near its Lich (`DebuffsService.HoldCurse`: set, never stacked);
     the Doomed are a leaf (`AbilityService/Doomed`). The marked body dies into a pile of bones (two for a Grasp's kill).
-  - Corpse Lance's spikes come up out of a crater in the floor over the crowd's heads and dive through their bodies into
-    the floor (another crater). It fires from piles of bones only (`AbilityService/Corpses`; where a body merely died is
-    not kept: nothing is drawn there) and fills a cast to its least out of the floor round its Lich; each spike is dealt
-    as it lands.
+  - Corpse Lance's ring is dealt first: a spike under each of the `Blows` nearest bodies within `BlastRadius` of its Lich,
+    each as the ring reaches it (`LichCore.RingDelay`, the client drawing it on the same clock), thrown up, shoved
+    out and staggered (`TField.Calm` and `Slow` for `RING_HOLD`). Then its spikes come up out of a crater in the floor over the crowd's heads and dive through their bodies into
+    the floor (another crater): the Lich's own `LichCore.Lance.OWN` out of the floor before it every cast, and on top
+    of them two from every pile of bones on the field, however far, hunting round the Lich and round each pile
+    (`AbilityService/Corpses`; where a body merely died is not kept: nothing
+    is drawn there); each spike is dealt as it lands. One `CorpseLanced` carries the ring and the volley.
   - The Grasp of the Grave's hand is moved by the server and steered as it slides, never turned standing
     (`LichCore.GraspSteer`, shared with its film: a crowd nearer than its palm lands is ploughed past and come back
     round onto in an arc). It hurts and shoves what its forearm ploughs through, topples onto its crowd as it slides on,
@@ -1571,6 +1590,84 @@ RANDOM | RESET | FRONT under the avatar, which stays turned as the hand leaves i
   (`EquipmentController.StageCopy`), so a tab change moves nothing; only another class shown on CLASSES gets a copy of
   its own, stepping on in a puff (`dressingRoom.Stand`), the one off the disc waiting on it hidden (`hiddenBodies`).
 
+#### The tutorial's intro (StationController, TutorialService; 2026-12-17, round 5: the fall and the landing, `tutorial on`)
+
+The room the intro's shots 3 to 5 play in (PlanTutorial.md section 2, Maps.md section 19), on one client, far over the map.
+The offline films (`Assets/cinematics/intro`) run these same files, copied with their `PlayerScripts` requires pointed at the
+films' mounts (`mounts.sh`), so a change here is filmed as it is.
+
+- **`Room`**: dresses a copy of `ReplicatedStorage.Models.Station` (`tools/tutorial/station.luau`) and plays its moments:
+  `Mode` (a trooper's line, and their hatch, name, lamp and stretch of cornice with it), `Blow` (the fist: `Punch`), `Alarm`
+  (swept down the room from the desk at `SWEEP` studs a second, each beacon coming on as it gets there), `Run` (the way to the
+  last pod lit), `Hatch`, `Pass` (a meteor by the far window), `Quake`. Every light is a piece with its own colour on its way
+  (`tint` with a wait or a speed from the desk), written only while it moves. It writes `Lighting.Ambient` itself: the lobby's
+  almost full ambient while calm, falling with each line lost.
+- **`Punch`**: VFX.md 30 and 68 on a metal top: a white first frame, a square ring, bars of light along the top, voxel sparks
+  and arcs, dust rolled flat, glints, smoke out of the dent; the top cut and sunk (`Dent`), a hot twin of it cooling, cracks
+  running out and cooling; bits of the desk thrown that bounce on it and on the floor; the broken edge light spitting for
+  three seconds. `Smash` is the headset spiked into the desk: the same layers, fewer, from a copy of the holder placed where
+  it lands (an emitter moved and fired in one frame draws once). No cracks: the user did not want lines out of the dent.
+- **`Screens`**: the vitals, the squads, the dig, the signs, the header, the desk's small screens.
+- **`Space`**: the lobby's sky pieces (`Models.SkyPieces`) hung for the room's windows (the giant behind the last pod, the
+  moon in the left side window, three belts of rocks) or for a scene out in space (`Hang`, `ShowRocks`).
+- **`Look`**: the place lit as the station on this client and put back after (the lobby's sky, bloom 1 at 24 over 2, no
+  sun, air or grade). LightingStyle cannot be set at run time: the Game place's Soft stays. `Impact` is a blow's grey
+  first frames. The room writes `Ambient`; `OutdoorAmbient` keeps `Room.SKY_KEPT` of the calm light, and `Space` lifts the
+  worlds' glow as the room darkens: with both following the room the planet in the windows went dim with the alarm
+  (sent back), pinned the room's red went grey through its windows.
+- **`Shots`**: where the scene is seen from, the films' and the game's one set of numbers. `Fly`: `station look`'s camera.
+- **`Scene`**: the whole scene on one clock (`Scene.T`), from the roar cut dead to the pod through its hatch: the losses,
+  the fist, the headset torn off and spiked into the desk, the walk, the pod, the name card, the launch (`dropPodLaunch`,
+  the lobby's, moved to GlobalClient Utils for it). It returns the camera; whoever plays it gives a stage (`TStage`: the
+  room, the pod, the body, the headset, and hooks for the cues, the lines, the card, the flash, the black, the grade). The
+  films' `Shots/Vitals` is that stage in ree; the game's is `init`'s `begin`.
+- **`Commander`**: any R6 model posed with no Animator (the player's avatar copied in the game, the films' stand-in). Poses
+  on springs (the station's own `POSES`), the stride from the reference walk's legs (Animations.md 56, `REF_*`, its studs a
+  cycle worked out from them so the planted foot keeps its place), `Reach` (the right hand put on a point, turned as the
+  poses turn an arm, so a hand-over never swings the arm the long way round its length: that was a 65 degree snap),
+  `Clip` (Clips), `Anchor` (the root held on a seat while a walk carries the body to it), the walk's `STYLES`, `HandNow` / `HeadNow` (this frame's hand and head from the Transforms written, not the parts, which a
+  joint reaches a frame late).
+- **`Headset`**: `Models.StationHeadset` (`Assets/models/Station/CommanderHeadset.rbxm`, uploaded) as a rig placed whole
+  each frame; `Break` throws a piece off on its own (the aerial, on the spike). From the grip the headset is placed at the
+  hand times the offset taken that frame, so it never leaves the hand.
+- **`Clips`**: KeyframeSequences sampled at any moment: `Models.StationClips` (GetIn, Launch and the commander's seat,
+  `PoseCommand`, from `Assets/animations/Pod/pod_clips.py`; never uploaded: sampled, not played).
+- **`Overlay`** (vide): the letterbox, a radio line typed under its speaker's tag, the name card, the flash, the black;
+  stepped by the scene's clock. **`Cues`**: `Sounds.Station` (the films' cues rendered one file each by
+  `Assets/sounds/Station/render.py` and uploaded), flat; a bed (`Looped`) runs until the scene stops it, `Cut/All` cuts
+  everything. `warmAssets.Place("Station")` fetches them as `station` is typed.
+- **Another scene taking the camera closes it** (`LOST_SECONDS` with no frame asked for): left open, the match stayed lit as
+  the station (found in the first playtest, the run's own pod arrival). It will not open while another scene has the camera.
+- **`Fall`** (shot 5 after the hatch, on from `Scene.LENGTH`): out in space the pod falls at **`Planet`** (the lobby's,
+  `Models.Planet`, under the station, +Y toward it) while **`Rain`** brings the meteor event's violet rocks down on it from
+  every side (`Impacts`, copied from the films' spread by `Assets/models/Station/spread/spread.py`) and the crystals' light
+  runs out from each: `Models.PlanetSpread`, a shell a step, each holding every step before it, so one is shown at a time
+  and nothing stacks. Then inside the pod (a second pod stood apart at `Fall.CABIN`, rider and cabin shaken as one, the
+  Pilot's line), then on fire over the map from above its path, the meteor's fire trail on it (`meteorFx`'s carrier), the
+  pods' blaze and shock rings (`upgradePodFx`), speed lines and clouds. Its stage (`Fall.TDrop`) is the landing's too.
+- **`Landing`** (shot 6): the run's own pod (`dropPodShow`: its fall on fire, legs, brake, crater, settle, doors) lands
+  where the server said, seen from the eyes the arrival's are worked out from (`podViews`, which the server checks clear
+  before it picks the spot); a bigger blast over it (`meteorFx.Land` at `BLAST`), the impact frame, the title (`Overlay.
+  Title`), the crowd walking in, the hull drummed on in the dark (the cabin again, `Look.Shot("Dark")`), the door, the
+  game's `GetOut`, and the camera turned round onto the player's own view (`podViews.Turn` to `CameraController.
+  ReturnPose`), on which it hands back. The pod shuts and lifts off behind them (`init`'s `leave`).
+- **`init`** plays `Scene`, `Fall` and `Landing` on one clock (`LENGTH`), hides the player's own body (`hiddenBodies`)
+  while the copy plays and gives it back once `BodyPoseController.TakenOver`. `Look.Shot` gives each shot its light
+  (space, inside, dark; the Environment scales off inside, or the place's sky lights the cabin). `station play <seconds>`
+  holds the clock still there (`holdAt`): a screenshot in Studio comes late, so a moment is only looked at held.
+- **TutorialService** (server): `tutorial on` sets `IsOn` and restarts the run (`MatchService.Restart`, every system of
+  the run cleared and every body fresh); `MatchService`'s arrival then calls `TutorialService.Begin` in place of the pods':
+  each body parked off the map (`PARK`), unhurtable, and told where its pod lands (`Cutscenes.TutorialIntro`, the landing
+  from `PodService.LandingFor`). The client says its beats (`Cutscenes.TutorialBeat`, in order, once each): 1 the pod is
+  coming (the body sat in its seat where it lands, the dead raised round it and shown to everybody), 2 it hits (the run
+  begins, **a kill pays only once it has**, with its first wave held; every raised body within `BLAST` killed, paid to
+  the rider; more raised further off), 3 the door is open (the body stood at its ramp's foot and let go, the wave let
+  go). A client that never says them is moved on after `INTRO_SECONDS`; one cut short says 3. `tutorial off` restarts the
+  run as an ordinary one and gives back what it made unhurtable.
+- Not built: the first join's teleport and the tutorial's own beats after the landing (the Decoy in the pod, the survivor,
+  the T-Rex: PlanTutorial.md section 3); the waves stand in for them. The avatar is copied from the character, so worn
+  pieces drawn outside it (`wornLooks`) are not on the commander (a light it carries, a class aura, is).
+
 #### The drop pods (PodService, PodController; 2026-12-14, played in Studio by probe, not yet seen by the user)
 
 The aircraft left the runs (its code is kept beside its model, `Assets/models/Heli/game_src/`). PlanTutorial.md 4b is
@@ -1606,14 +1703,30 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
   (`CameraController.Seat` round the window, `WeaponController.IsMounted`).
 - **`Riders`**: a copy of the body with its root in the seat and an Animator playing `podClips`. **A clip that does
   not loop is kept on its own clock** (`ClipAt`): an animation that arrives late is caught up, never played from its
-  start behind its beat (the first take walked out half a second late), and is held on its last pose.
+  start behind its beat (the first take walked out half a second late), and is held on its last pose. **The real
+  body is held (`BodyPoseController.Hold`) while its copy stands in**, so a glide, the Stampede or a mount's seat eases
+  back in after the hand back instead of appearing whole, and **a pod scene lets bodies' poses run through the match's
+  hold** (`BodyPoseController.RunThroughHold`): the arrival hands each body back 3 s before it lets the match go, and
+  frozen there the gun stayed low and pointing down from its draw. A rest's copy hands back only once its body is out of
+  the seat (this client's own placed at the ramp's foot, another's let go by the server), never shown in it. **The
+  copy is a live stand-in, so nothing jumps at the hand back** (2026-12-17, measured by probe: torso 0.05 studs, gun
+  0.1 and 1 degree, crown 0.07): its worn pieces hang beside it (wornLooks) and its moving looks move and burn as the
+  body's (`EquipmentWearController.StandIn`: a crown already formed, its fire and light; anything else on the root is
+  put on its Head or Torso), and it is posed by BodyPoseController (`Adopt`, `Ahead`), walking out empty-handed (the
+  user's pick) and drawing a copy of the body's gun over its last two steps (`DrawFromHands`: from where its arms hang,
+  never raised from low; the hand back waits for it), held as the body holds it. **A pose's turn
+  on the RootJoint's C0 swings a pod clip's walk** (it carries the torso 6 studs in the Transform): the gun's stance
+  turned it 2.6 studs aside, so a travelling body (`Adopt`'s `isTravelling`) has the shift that undoes it in its C0
+  (`Motion.Pose`). Moving the root instead left the legs 2.6 studs off, posed against it. The body takes over hidden (`BodyPoseController.TakeOver`:
+  the gun up, aimed ahead as the copy's), and the copy gives way only once it has been posed through a physics step
+  (`TakenOver`): the arms' Transforms show only after one, and a body shown at once held its gun 51 degrees off.
 - **`dropPodShow`**: a pod's moves by times on the caller's clock (`LandAt`, `Open`, `Shut`, `Lift`, `Timer`), on the
-  upgrade pod's effects and sounds (`upgradePodFx`, `meteorFx`, the `Events` group's `Pod*` cues). A scene steps
-  those effects at scale 1: the match's clock is held while it plays.
+  upgrade pod's effects (`upgradePodFx`, `meteorFx`) and sounds: the `Events` group's `DropPod*` cues, its own, and the
+  upgrade pod's `Pod*` for what both do. A scene steps those effects at scale 1: the match's clock is held while it
+  plays.
 - **`rest`** (console) opens a rest now, to try it.
-- **Not done**: the cues are the upgrade pod's own (no listening round of the pod's own yet); a body bigger than an
-  avatar (`TClass.BodySize`) sits by the same root (a clip's slide does not scale); a late joiner sees the pods fall
-  again; the tutorial itself.
+- **Not done**: a body bigger than an avatar (`TClass.BodySize`) sits by the same root (a clip's slide does not scale); a
+  late joiner sees the pods fall again; the tutorial itself.
 
 ### Enemies and navigation
 
@@ -1772,7 +1885,9 @@ The rules are in CLAUDE.md; this is the detail behind them.
   (Normal: no tactics, `TargetTactics` in the tick); a calm build-up (under `CalmBelow` for `CalmSeconds`) pours
   `CalmPour` as fast and hunts one difficulty up, and after `SurgeAfter` a surge: the farthest stuck bodies go
   under and, with the wave's owed, climb out together in a ring 26 to 36 studs round the player 1.5 s later, the
-  floor rumbling and the camera shaking (`Rounds.Surge`, `Client/Utils/surgeShow`). Its mercy (a `CharacterService`
+  floor rumbling and the camera shaking (`Rounds.Surge`, `Client/Utils/surgeShow`). None before wave 6 or under 40
+  bodies alive (`SURGE_FROM_ROUND`, `SURGE_CROWD`): it is for a swarm, where far bodies going under are lost in the
+  crowd; the user, 2026-12-17, saw a few sink on wave 2 and read it as a bug. Its mercy (a `CharacterService`
   guard): what a blow takes below `MercyBelow` of the bar counts `MercyShare` (Normal 35% and a half, Hell none).
   The music's Tension layer follows the phase (`Rounds.Pace`, MatchController: up at a peak, half at a rest).
   Measured (`swarm.luau DIRECTOR=1`, a player kiting at 16 studs a second, 6 kills a second, 12 a blow, three
@@ -1957,8 +2072,10 @@ The rules are in CLAUDE.md; this is the detail behind them.
 #### The leaderboards
 
 `LeaderboardService` (global), `LeaderboardController`, `LeaderboardsCore`. MOST KILLS and HIGHEST WAVE, each ALL TIME,
-WEEKLY and DAILY, one OrderedDataStore a board and period (Studio writes its own); MOST KILLS is the most own kills in
-one run, never a total.
+WEEKLY and DAILY, one OrderedDataStore a board of a fixed name (Studio writes its own; the deletion templates match the
+names), a week's or a day's figure stored past its period's floor (`LeaderboardsCore.Floor`: the period times 2^32), so
+a new period reads only its own posts and overwrites an older one's; MOST KILLS is the most own kills in one run, never
+a total.
 
 - The Game place posts a run's kills as they land and the wave a player who started the run reached as it is saved
   (`MatchService`), written every minute, on leaving and on close; the lobby posts the all-time figures from the profile
@@ -2026,20 +2143,20 @@ that ends as the card's does; the Shark Launcher's `TheatreController/SharkShow`
 `TGun.IsPlus`), over the screen up, with its price under it and EXIT going back one step: UI.md, "The offer card". Plus
 membership is `Player.HasRobloxSubscription` (ShopService, `Shop.Plus`), never `MembershipType`.
 
-#### MISSIONS
+#### ORDERS
 
-The quests on screen (`QuestsCore`; UI.md, "Kill All The Monsters: MISSIONS"; the screen's third tab is the achievements',
-below) are paid, never claimed: a mission pays its `Prizes`
+The daily and weekly orders (`OrdersCore`; UI.md, "Kill All The Monsters: ORDERS"; the screen's third tab is the achievements',
+below) are paid, never claimed: an order pays its `Prizes`
 (`PrizesCore`, through `GlobalServer/Utils/prizes`, which every payer uses) the moment it finishes in a match
-(`QuestProgressService`), and the match's notice stamps it (`HudController/QuestToast`). The lobby's screen
-(`QuestsController`) replays each board from what its player last saw (`TQuestBoard.Seen`, written by `Quests.Seen` once
-the replay has played): bars fill, missions finished since are stamped (`UI/Stamp`, the daily rewards' CLAIMED too)
+(`OrderProgressService`), and the match's notice stamps it (`HudController/OrderToast`). The lobby's screen
+(`OrdersController`) replays each board from what its player last saw (`TOrderBoard.Seen`, written by `Orders.Seen` once
+the replay has played): bars fill, orders finished since are stamped (`UI/Stamp`, the daily rewards' CLAIMED too)
 and their Gems and XP fly into the counter and the level plate, both held back from the HUD from the moment the lobby
 learns of them until they land. A list of prizes on screen is `UI/PrizeParts`, a count toward a goal `UI/SegmentBar`.
 
 #### Achievements and badges (2026-12-16: run headless and rendered, not playtested; five badges exist on Roblox)
 
-Forty-three goals finished once and for good, the third tab of MISSIONS, each with a Roblox badge (`AchievementsCore.LIST`;
+Forty-three goals finished once and for good, the third tab of ORDERS, each with a Roblox badge (`AchievementsCore.LIST`;
 UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
 
 - **Goals are the titles'** (`TitlesCore.TGoal`, counted by `TitlesCore.ProgressOf` for both): worked out from what the
@@ -2079,7 +2196,7 @@ UI.md, "Kill All The Monsters: ACHIEVEMENTS"; Balance.md section 17).
   given it that day, which falls to nothing. The day one was earned is the profile's, no call. `EBadges` holds the ids; 0 is one not made yet, passed over. None in Studio. They are made by `tools/badges`
   (its README), never without the user's yes. **Roblox's own badge notice is off**
   (`BadgesNotificationsActive`, `DefaultRobloxUI.client`): it came up over the abilities, in a boss's scene too.
-- Switched off with the missions (`ESystems.Missions`): nothing is finished meanwhile, and all that was met is once it is
+- Switched off with the orders (`ESystems.Orders`): nothing is finished meanwhile, and all that was met is once it is
   back on.
 - **Adding one**: an entry at its rarity's place in `LIST` with a new Id, then `lune run tools/lune/achievements.luau
   "$PWD"`, `Assets/ui/achievements/badges/build.py`, `tools/badges/catalog.py`, and the badge with the user's yes.
@@ -2242,7 +2359,6 @@ the floor, its `Clouds` shell turned by the client.
   pad opens again, the leaves shutting under it.
 - **The AFK world's map is rebuilt whole by `tools/afk/build.py`**: after one, run `drop_bays.py plan <dump> <out>
   --afk` and `push <out> afk` again (its hall is not stretched, its bays stand side by side), and `put_planet.py`.
-- **Not done**: the launch has the upgrade pod's cues only (a listening round is owed).
 
 ### Analytics
 

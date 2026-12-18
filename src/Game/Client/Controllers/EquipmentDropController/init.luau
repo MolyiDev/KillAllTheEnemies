@@ -16,24 +16,15 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Card = require(script.Card)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkEquipment = NetworkMeta.Server.Equipment
 local LocalPlayer = Players.LocalPlayer
 
 local source = vide.source
 local PIECES = DataCore.Equipment.ById
-
-local REVEAL_SOUNDS = table.freeze({
-	Common = "RevealEpic",
-	Uncommon = "RevealEpic",
-	Rare = "RevealEpic",
-	Epic = "RevealEpic",
-	Legendary = "RevealLegendary",
-	Mythic = "RevealMythic",
-})
 
 local EquipmentDropController = {}
 
@@ -71,7 +62,7 @@ local function showNext()
 		now(at)
 	end)
 	stir(at + Card.SECONDS)
-	SoundsCore.PlayUINamed("UI.UpgradePick", REVEAL_SOUNDS[item.Rarity])
+	uiSounds.Reward(item.Rarity, -1)
 end
 
 EquipmentDropController.OnStart = function()

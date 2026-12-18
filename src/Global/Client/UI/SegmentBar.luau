@@ -2,11 +2,11 @@
 -- A count toward a goal drawn as the boss's bar and the way to it are: the goal cut into parts (one a count up to 10,
 -- else 5), each filled flat with a lighter strip over its top, a pale trail running ahead of the fill while it climbs
 -- and a white head block at its end. A part that fills is struck: a white flash, one ring in its own shape grown off
--- it, chips thrown off it. Full, a light runs along the parts and they go green. The missions' bars.
+-- it, chips thrown off it. Full, a light runs along the parts and they go green. The orders' bars.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Motion = require(script.Parent.Motion)
-local QuestLook = require(script.Parent.QuestLook)
+local OrderLook = require(script.Parent.OrderLook)
 local Theme = require(script.Parent.Theme)
 
 local create = vide.create
@@ -91,7 +91,7 @@ local function chip(spec: TSpec, struckAt: () -> number?, at: () -> Vector2, ind
 	return create("Frame")({
 		Name = "Chip",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		BackgroundColor3 = QuestLook.BAR_FILLING:Lerp(Palette.White, Look.CHIP_LIGHT),
+		BackgroundColor3 = OrderLook.BAR_FILLING:Lerp(Palette.White, Look.CHIP_LIGHT),
 		BorderSizePixel = 0,
 		ZIndex = zIndex + 4,
 		Size = UDim2.fromOffset(Look.CHIP, Look.CHIP),
@@ -145,7 +145,7 @@ function SegmentBar.Build(spec: TSpec, props: { [any]: any }?): Frame
 		return (spec.Width - (count - 1) * Look.GAP) / count
 	end)
 	local color = derive(function(): Color3
-		return if spec.Count() >= spec.Of() then QuestLook.BAR_FULL else QuestLook.BAR_FILLING
+		return if spec.Count() >= spec.Of() then OrderLook.BAR_FULL else OrderLook.BAR_FILLING
 	end)
 	local indexes = derive(function(): { number }
 		local list = table.create(parts())
@@ -194,7 +194,7 @@ function SegmentBar.Build(spec: TSpec, props: { [any]: any }?): Frame
 				Size = function()
 					return UDim2.fromScale(fillOf(spec.Goal()), 1)
 				end,
-				BackgroundColor3 = QuestLook.BAR_FILLING:Lerp(Palette.White, Look.TRAIL_LIGHT),
+				BackgroundColor3 = OrderLook.BAR_FILLING:Lerp(Palette.White, Look.TRAIL_LIGHT),
 				BackgroundTransparency = function()
 					return if spec.Goal() > spec.Count() + 1e-3 then Look.TRAIL else 1
 				end,

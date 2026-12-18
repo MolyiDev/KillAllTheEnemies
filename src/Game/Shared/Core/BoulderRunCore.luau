@@ -185,6 +185,42 @@ function BoulderRunCore.Contact(
 	return false, 0, 0, x, z
 end
 
+-- Whether its middle at (x, z) on a floor at `y`, `radius` round and heading (hx, hz), strikes one of `posts`
+-- (ArenaCore.Posts, struck as round): the nearest it overlaps ahead of its middle, the post's face (from the post's
+-- middle to its own) and the point struck, as Contact returns them. One beside or behind its middle is rolled past, as
+-- wallFace rolls past a face along its way, so it grinds round a post it glanced. Posts are no part of the grid
+-- Contact feels, and too thin for its probes to find between them.
+function BoulderRunCore.PostContact(
+	x: number,
+	z: number,
+	y: number,
+	hx: number,
+	hz: number,
+	radius: number,
+	posts: { { X: number, Z: number, Radius: number, Bottom: number, Top: number } }
+): (boolean, number, number, number, number)
+	local nearest = math.huge
+	local nx, nz, px, pz = 0, 0, x, z
+	for _, post in posts do
+		if post.Bottom > y + radius * 2 or post.Top < y + 0.5 then continue end
+		local dx, dz = x - post.X, z - post.Z
+		local reach = radius + post.Radius
+		local squared = dx * dx + dz * dz
+		if squared >= reach * reach or squared >= nearest then continue end
+		local distance = math.sqrt(squared)
+		local fx, fz = -hx, -hz
+		if distance > 1e-3 then
+			fx, fz = dx / distance, dz / distance
+		end
+		if fx * hx + fz * hz > -0.05 then continue end
+		nearest = squared
+		nx, nz = fx, fz
+		px, pz = post.X + fx * post.Radius, post.Z + fz * post.Radius
+	end
+
+	return nearest < math.huge, nx, nz, px, pz
+end
+
 -- What a strike does, heading (hx, hz) at `speed` into a wall whose face is (nx, nz): how square on it struck (0 to
 -- 1), the speed it struck at, and the seconds it is stunned (0: it grinds on instead).
 function BoulderRunCore.Strike(speed: number, hx: number, hz: number, nx: number, nz: number): (number, number, number)

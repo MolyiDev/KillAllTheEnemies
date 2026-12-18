@@ -13,6 +13,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Epic",
 	Description = "A pair of stone bat wings. Folded on the back, or beating with Wing Flight.",
 	ModelName = "GargoyleWings",
+	Material = "Bone",
 	Icon = EIcons.LookGargoyleWings,
 	Colors = { "Skin", "Bones", "Claws", "Gem" },
 	Glow = "Gem",

@@ -1,7 +1,7 @@
 # Launch plan
 
 What is left before the game opens to everybody, written 2026-12-16 from the code and the docs of this repo and of
-`../Ballarc` (Studio and the Creator Hub were not opened for it). The user's own list was maps, onboarding, funnels,
+`../Ballarc` (Studio and the Creator Hub were not opened for it), brought up to date 2026-12-17. The user's own list was maps, onboarding, funnels,
 economy, balance and a lot of playtesting; the rest was added from what Ballarc has and this game does not. Each
 feature's detail stays in its own `Plan*.md`; this file is the order and the state.
 
@@ -11,15 +11,17 @@ live configs and place publishes. Section 5 is the list waiting for that yes.
 
 ## 1. Needed before launch
 
-| # | What | State on 2026-12-16 |
+| # | What | State on 2026-12-17 |
 | --- | --- | --- |
-| 1 | **Maps** | Only `Baseplate` is in `MapsCore.LIST`. Plan.md puts PirateCove and GrassLands in the Game place, not playable: no entry, no perch check (Maps.md). The tutorial wants the fossil dig as the first map |
+| 1 | **Maps** | `MapsCore.LIST` has `Baseplate` and `FossilDig`, but no mission is played on the Fossil Dig yet, so the lobby sends nobody there, and a live server that cannot read its party's token plays Baseplate (`MapsCore.DEFAULT`). Plan.md puts PirateCove and GrassLands in the Game place, not playable: no entry, no perch check (Maps.md). The tutorial wants the fossil dig as the first map |
 | 2 | **Onboarding** | PlanTutorial.md: the story and two offline mockups; the playable tutorial is not built (`TProfile.Tutorial` is saved, nothing reads it) |
 | 3 | **Analytics and funnels** | Built 2026-12-16, checked headless, not playtested (section 2) |
 | 4 | **Kill switches** | Built 2026-12-16, checked headless, not playtested; work once the three places are published (section 3) |
-| 5 | **Save migrations** | None, on purpose, until release. From the first real player on, a change to the save's shape needs one (`DatabaseService`; DocumentService takes a `migrations` list) |
+| 5 | **Save migrations** | None, on purpose, until release. From the first real player on, a change to the save's shape needs one (`DatabaseService`; DocumentService takes a `migrations` list). The save's key changed on 2026-12-17 (8): every profile made before starts again |
 | 6 | **Economy and balance** | Done headless 2026-12-16 (section 5, "Balance pass"), every tool run again after it with nothing off; the harder difficulties open on bosses, no longer at wave 50 (Balance.md section 12). What is left needs playing, not numbers |
 | 7 | **Playtesting** | Section 4 |
+| 8 | **Deleting a player's data on request** | Built 2026-12-17, checked headless, not playtested; the 20 templates are published (2026-12-17, the user's yes) and take effect for the new keys once the three places are published. Every key of one player's data is `User_<id>` (`GlobalServer/Utils/userKey`): the profile, the gift and invite inboxes, the leaderboards, each write storing the id beside it. The daily and weekly boards were a new store every period, which no template can match: each board is one store now, a period's figure stored past its floor (Architecture.md, The leaderboards). Profiles, inboxes and boards all start again under the new keys; what was saved under the old ones is still in the stores, unread |
+| 9 | **A test universe** | Moved up from section 6: launch week means fixes, and today every publish and config upload goes straight to players. `EPlaceIds`' TEST ids are 0 and `upload.py` knows only the live universe. Needs a second experience with the three places, its ids in `EPlaceIds` and `UNIVERSES` |
 
 ## 2. Analytics (3)
 
@@ -59,6 +61,11 @@ Built and not played, or only in part (grep the docs for "not played"): missions
 black market's sale and restock, the weapon pads, the Boulder Run's smoke, the events' newer parts, the crowd going
 under and up, the pacing director, Hell's tactics, the cosmetics in a full lobby, the mummies in a long run.
 
+Since 2026-12-17: the planet map (the host's pick, friends' votes, the pods falling toward the place), Break the
+Crystals, Guard the Drill, no pods after a boss until the mission is done, its prize as the pod takes everybody home;
+the effects' loose pixels as studded voxels in all three places; a new save and the leaderboards on their new stores
+(a run's kills and wave on every board, a daily board starting empty at 00:00 UTC, the crowns).
+
 - **Four real players** in one run, from the lobby's pad to the results and back.
 - **The user's phone** and a weak PC, a full wave at the cap, a boss and an event.
 - **Real purchases**: one of each kind with its item at once, a gift to somebody in the server, two in a row, one just
@@ -79,6 +86,16 @@ Filled in as the work is reviewed.
   kill and can still be bought (the user, 2026-12-16; both built).
 - **Creator Hub: which developer products are Listed.** Listed ones can be bought outside the game. Gifts, run products
   and random items should be Unlisted. Not looked at.
+
+**Deleting a player's data on request** (done; the code works from the next publish of the three places):
+
+- **Published 2026-12-17 (the user's yes), read back: 20 templates live.** `python3 tools/rtbf/templates.py` prints
+  them (the profile, the gift and invite inboxes and the six boards, each for Live and Studio, and the old places'
+  `Profiles` and `AfkEarnings` saves under `Player_<id>`); `--publish` sends them again after a change, `--live` reads
+  back what Roblox has. Publishing replaces the whole list. Until the three places are published, the game still writes
+  the old keys, which no template matches.
+- The old places' leaderboards, if they had any, are not covered (none found in `research/OldGame`, `OldLobby`), nor
+  this game's boards from before 2026-12-17 (keyed by the bare id, the daily ones a store a day): test players only.
 
 **Analytics** (nothing to upload; the next publish turns it on):
 
@@ -143,15 +160,15 @@ their Gems (Balance.md section 16), not played.
 | --- | --- |
 | **Purchase safety** | Built 2026-12-16, checked headless (`tools/lune/purchases.luau`: crashes, outages and shutdowns on the real services), not played. Roblox is told a purchase was granted only once it is saved; before, a server crash could lose up to 150 s of them. Architecture.md, Persistence |
 | **The Gargoyle and Mandrake bundles** | Ready 2026-12-16, rendered and checked headless, not playtested: cards, shows, receipts and store pictures done, hidden until their ids exist (section 5) |
-| **Badges and achievements** | Built 2026-12-16: forty-three achievements on MISSIONS' third tab, the match's notice, `BadgesService`, the icons. Rendered in rur and checked headless (`tools/lune/achievements.luau`), not playtested. No badge made on Roblox yet (section 5) |
-| **A test universe** | `EPlaceIds`' TEST ids are 0 and `upload.py` knows only the live universe, so a config or an update goes straight to players |
+| **Badges and achievements** | Built 2026-12-16: forty-three achievements on ORDERS' third tab, the match's notice, `BadgesService`, the icons. Rendered in rur and checked headless (`tools/lune/achievements.luau`), not playtested. No badge made on Roblox yet (section 5) |
 | **An exploit and bug audit** | Ballarc's (`../Ballarc/data/audit/REPORT.md`) found a way for any player to kick anybody from any lobby. The same pass over this game, last, once the features stop moving |
-| **The store page** | Icon, thumbnails, description, social links, the content questionnaire, and "Allow Mesh / Image APIs" on in the experience's settings (off, every painted cosmetic fails on live servers). `../Ballarc/Marketing.md` has what the user liked and sent back in artwork |
+| **The store page** | Icon, thumbnails, description, social links, the content questionnaire, and "Allow Mesh / Image APIs" on in the experience's settings (off, every painted cosmetic fails on live servers). `../Ballarc/Marketing.md` has what the user liked and sent back in artwork. **The questionnaire declares paid random items**: the black market's restock for Robux (`BlackMarketCore.RESTOCK_PRODUCT`, 39 Robux) is one, its odds shown and kept from players `ShopService.IsRandomRestricted` names |
 | **A bans and moderation path** | The console is there for the group's ranks; no ban command. Creator Hub's own bans may be enough |
 
 ## 7. Order
 
 1. Kill switches, analytics, purchase safety, the two bundles, badges (2026-12-16, one agent each).
-2. Maps and the tutorial, with playtests from now on.
+2. Maps and the tutorial, with playtests from now on; the test universe (9), before launch week's first fix.
 3. Balance, from the playtests' numbers.
-4. The audit, migrations switched on, the store page, then launch.
+4. The audit, migrations switched on, the store page and its questionnaire, then
+   launch.

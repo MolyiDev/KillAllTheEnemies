@@ -17,6 +17,7 @@ local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Card = require(script.Parent.Card)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Parent.Types)
@@ -145,7 +146,9 @@ local function slot(
 	local hand = Hand.React("Operate", isInviting)
 	local filledAt = source(-math.huge)
 	Parts.OnChange(filled, function(isFilled: boolean)
-		if isFilled then filledAt(UiClock.Now()) end
+		if not isFilled then return end
+		filledAt(UiClock.Now())
+		uiSounds.Play("Deal", 1)
 	end)
 	local popped = Parts.Since(state, filledAt, Timing.JOIN)
 	local flashed = Parts.Since(state, filledAt, Timing.JOIN_FLASH)

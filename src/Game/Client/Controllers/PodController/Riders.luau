@@ -1,7 +1,11 @@
 -- The bodies in the drop pods (PodController): a copy of each body stands in for it, its root held in its pod's seat
 -- and its whole move the clip's (podClips: getting in, sitting, the ride down, the touchdown, getting out), the real
--- body hidden on this client meanwhile, its feet heard as they land (podClips' Steps). A plain module: PodController
--- keeps each rider and steps it.
+-- body hidden on this client meanwhile and held (BodyPoseController.Hold), so its movement look (a glide, the Stampede,
+-- a mount's seat) eases back in once it takes over instead of appearing whole, its feet heard as they land (podClips'
+-- Steps). The copy wears what the body does, its moving looks moved and burning as the body's (EquipmentWearController
+-- .StandIn), and walks out empty-handed, drawing a copy of its gun as it stops, held as the body holds it
+-- (BodyPoseController, aiming ahead), so nothing appears or jumps as the body takes over (BodyPoseController.TakeOver).
+-- A plain module: PodController keeps each rider and steps it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -9,7 +13,11 @@ local Workspace = game:GetService("Workspace")
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 -- By the PlayerScripts path: fxBudget and BodyPoseController read the same copy's hidden bodies.
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
+local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local FootstepsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.FootstepsController)
+local EquipmentWearController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.EquipmentWearController)
+local wornLooks = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornLooks)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 
 local Tune = table.freeze({
@@ -21,6 +29,11 @@ local Tune = table.freeze({
 	DRIFT = 0.08,
 	-- A step this far behind the clip's clock is let go silent: a clip begun part way, or a hitch, plays no burst.
 	STEP_LATE = 0.2,
+	-- The clip that ends standing at the ramp's foot as the body takes over: its copy draws its gun from its hands this
+	-- long before its end, over its last two steps (Step2 2.0, Land 2.55 of 2.85), so the draw (BodyPoseController's
+	-- HAND_DRAW, 1.1 s) is done as the clip ends.
+	DRAW_CLIP = "GetOut",
+	DRAW_BEFORE_END = 1.2,
 })
 
 -- What a rider's feet come down on in the pod: its metal cabin and ramp, whose parts take no ray. Past the ramp's foot
@@ -47,6 +60,9 @@ export type TRider = {
 	Seat: CFrame,
 	-- What reaches the real body after it was copied, put on the copy too.
 	Dressing: RBXScriptConnection,
+	-- The copy's worn pieces' folder, beside it (wornLooks'), and the copy of the gun it holds once it draws.
+	Worn: Instance?,
+	Gun: Tool?,
 }
 
 local Riders = {}
@@ -83,6 +99,101 @@ local function dress(puppet: Model, humanoid: Humanoid, piece: Instance)
 	end
 end
 
+-- The pieces in `worn` (`puppet`'s worn folder) that ride its root and nothing moves (`moved`: the moving looks
+-- EquipmentWearController.StandIn took) put on its Head, or its Torso for those under the neck, where they stand now:
+-- its root is held in the seat while the clip carries the body out, and they would wait there.
+local function ridePuppet(puppet: Model, root: BasePart, worn: Instance, moved: { [BasePart]: true })
+	local head = puppet:FindFirstChild("Head")
+	local torso = puppet:FindFirstChild("Torso")
+	if not head or not head:IsA("BasePart") or not torso or not torso:IsA("BasePart") then return end
+	local neckHeight = head.Position.Y - head.Size.Y / 2
+
+	for _, joint in worn:GetDescendants() do
+		if not joint:IsA("JointInstance") or (joint.Part0 ~= root and joint.Part1 ~= root) then continue end
+		local isPart0 = joint.Part0 == root
+		local piece = if isPart0 then joint.Part1 else joint.Part0
+		if not piece or moved[piece] then continue end
+		local limb = if piece.Position.Y > neckHeight then head else torso
+		if isPart0 then
+			joint.C0 = limb.CFrame:ToObjectSpace(root.CFrame * joint.C0)
+			joint.Part0 = limb
+		else
+			joint.C1 = limb.CFrame:ToObjectSpace(root.CFrame * joint.C1)
+			joint.Part1 = limb
+		end
+	end
+end
+
+-- A copy of the gun the rider's body holds, put in its copy's hand: BodyPoseController draws it from low and holds it
+-- as the body holds its own (the copy is Adopted). Nothing of it runs, sounds, glows or collides.
+local function draw(rider: TRider)
+	local tool = rider.Body:FindFirstChildOfClass("Tool")
+	local puppet = rider.Puppet
+	local hand = puppet:FindFirstChild("Right Arm")
+	if rider.Gun or not tool or not hand or not hand:IsA("BasePart") then return end
+	local wasArchivable = tool.Archivable
+	tool.Archivable = true
+	local gun = wornLooks.CloneTool(tool)
+	tool.Archivable = wasArchivable
+	local handle = gun:FindFirstChild("Handle")
+	if not handle or not handle:IsA("BasePart") then
+		gun:Destroy()
+		return
+	end
+
+	for _, child in gun:GetDescendants() do
+		local isJoint = child:IsA("JointInstance") or child:IsA("WeldConstraint")
+		local part0 = if isJoint then (child :: any).Part0 else nil
+		local part1 = if isJoint then (child :: any).Part1 else nil
+		-- A joint onto the real body (its hold's grip) would carry the copy's gun with it.
+		local isOffGun = (part0 and not part0:IsDescendantOf(gun)) or (part1 and not part1:IsDescendantOf(gun))
+		local isAlive = child:IsA("LuaSourceContainer")
+			or child:IsA("Sound")
+			or child:IsA("ParticleEmitter")
+			or child:IsA("Light")
+			or child:IsA("Beam")
+			or child:IsA("Trail")
+		if isOffGun or isAlive then
+			child:Destroy()
+		elseif child:IsA("BasePart") then
+			child.Anchored = false
+			child.CanCollide = false
+			child.CanQuery = false
+			child.CanTouch = false
+			child.Massless = true
+		end
+	end
+	-- The hold moves the gun by this weld's C0 (Aim.Hold), named as the Humanoid's own so it is found; made before the
+	-- Tool goes in, so the gun is never loose for a frame.
+	local grip = Instance.new("Weld")
+	grip.Name = "RightGrip"
+	grip.Part0 = hand
+	grip.Part1 = handle
+	grip.C0 = CFrame.new(0, -1, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
+	grip.C1 = gun.Grip
+	grip.Parent = hand
+	BodyPoseController.DrawFromHands(puppet)
+	gun.Parent = puppet
+	rider.Gun = gun
+end
+
+-- Any grip the copy's Humanoid made for its gun besides draw's: two welds on one handle fight.
+local function keepOneGrip(rider: TRider)
+	local gun = rider.Gun
+	local handle = if gun then gun:FindFirstChild("Handle") else nil
+	local hand = rider.Puppet:FindFirstChild("Right Arm")
+	if not handle or not hand then return end
+	local kept = false
+	for _, child in hand:GetChildren() do
+		if not child:IsA("Weld") or child.Part1 ~= handle then continue end
+		if kept then
+			child:Destroy()
+		else
+			kept = true
+		end
+	end
+end
+
 -- A copy of `body` (`player`'s) to ride a pod, its root at `seat` (PodCore.SeatRoot). Nil when it cannot be copied
 -- or is no R6 body. Only its root is anchored, so its joints carry the limbs and the clips move them; nothing of it
 -- collides.
@@ -96,6 +207,14 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 		return nil
 	end
 
+	-- A joint the copy took onto something not its own (the Humanoid's grip on the body's gun) would join it to the body,
+	-- and the hold would move that one.
+	for _, joint in puppet:GetDescendants() do
+		if not joint:IsA("JointInstance") and not joint:IsA("WeldConstraint") then continue end
+		local part0, part1 = (joint :: any).Part0, (joint :: any).Part1
+		local isOwn = (not part0 or part0:IsDescendantOf(puppet)) and (not part1 or part1:IsDescendantOf(puppet))
+		if not isOwn then joint:Destroy() end
+	end
 	for _, part in puppet:GetDescendants() do
 		if not part:IsA("BasePart") then continue end
 		part.Anchored = part == root
@@ -103,6 +222,16 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 		part.CanTouch = false
 		part.Massless = true
 	end
+	-- Its worn pieces beside it, never in it, as a player's are (wornLooks): every part of a model holding a Humanoid is
+	-- one FastCluster, and the crown's glow writes would rebuild the whole copy.
+	local found = puppet:FindFirstChild("Equipment")
+	local worn = if found and found:IsA("Folder") then found else nil
+	if worn then
+		wornLooks.Set(puppet, worn)
+		ridePuppet(puppet, root, worn, EquipmentWearController.StandIn(puppet, body, worn))
+	end
+	BodyPoseController.Adopt(puppet, true)
+	BodyPoseController.Ahead(puppet, true)
 	humanoid.EvaluateStateMachine = false
 	humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
 	local animator = humanoid:FindFirstChildOfClass("Animator")
@@ -117,10 +246,12 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 	for _, part in puppet:GetDescendants() do
 		if part:IsA("BasePart") then part.CanCollide = false end
 	end
+	if worn then worn.Parent = wornLooks.Root() end
 
 	local dressing = body.ChildAdded:Connect(function(piece: Instance)
 		dress(puppet, humanoid, piece)
 	end)
+	BodyPoseController.Hold(body, true)
 
 	return {
 		Player = player,
@@ -136,6 +267,8 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 		NextStep = 1,
 		Seat = seat,
 		Dressing = dressing,
+		Worn = worn,
+		Gun = nil,
 	}
 end
 
@@ -143,7 +276,10 @@ end
 function Riders.Destroy(rider: TRider)
 	rider.Dressing:Disconnect()
 	FootstepsController.Forget(rider.Puppet)
+	wornLooks.Set(rider.Puppet, nil)
 	rider.Puppet:Destroy()
+	if rider.Worn then rider.Worn:Destroy() end
+	BodyPoseController.Hold(rider.Body, false)
 	Riders.Hide(rider, false)
 end
 
@@ -217,6 +353,7 @@ end
 -- One frame of it: its root in its seat (`seat`: PodCore.SeatRoot of its pod as it is drawn now), and a clip that
 -- does not loop held on its last pose.
 function Riders.Step(rider: TRider, seat: CFrame)
+	if rider.Gun then keepOneGrip(rider) end
 	if seat ~= rider.Seat then
 		rider.Seat = seat
 		rider.Root.CFrame = seat
@@ -226,6 +363,7 @@ function Riders.Step(rider: TRider, seat: CFrame)
 	if not track or not clip or clip.IsLooped or track.Length <= 0 then return end
 	local since = os.clock() - rider.ClipAt
 	stepFeet(rider, clip, since)
+	if rider.Clip == Tune.DRAW_CLIP and since >= clip.Seconds - Tune.DRAW_BEFORE_END then draw(rider) end
 
 	-- On its own clock: an animation that arrived late is caught up, never played from its start behind its beat.
 	local last = clip.Seconds - Tune.HOLD_BEFORE_END

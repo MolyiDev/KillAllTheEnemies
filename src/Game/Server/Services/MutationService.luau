@@ -1,8 +1,8 @@
 -- The Mutation Lab's part of a match (PotionsCore): the shards kills drop, and the potions each player drinks as a run
 -- starts. A kill drops a shard of its type (TEnemy.Shard) for its killer on its own chance; a boss's drops for everybody
--- in the match, each on their own roll. A drop is told to its player at once (Mutation.EnergyDropped) and gathered in
--- memory, written every FLUSH_SECONDS and once more as the player leaves, since a nuke can drop a dozen in one frame
--- and a profile write clones the whole profile.
+-- in the match, each on their own roll, and none of a type held to its cap (ShardsCore.MaxHeld). A drop is told to its
+-- player at once (Mutation.EnergyDropped) and gathered in memory, written every FLUSH_SECONDS and once more as the player
+-- leaves, since a nuke can drop a dozen in one frame and a profile write clones the whole profile.
 --
 -- A potion drunk adds its effects to the run upgrades' sums (upgradeStats), so every service that reads an upgrade
 -- reads the potion too, from the run's start. It is used up by one match (a Mythic by two), counted only once the player
@@ -21,6 +21,7 @@ local UpgradesService = require(script.Parent.UpgradesService)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
@@ -36,8 +37,8 @@ local SPEND_AFTER_ROUNDS = 5
 local MutationService = {}
 
 local random = Random.new()
--- Per player: shards dropped and not written yet, by shard type Name.
-local pending: { [Player]: { [string]: number } } = {}
+-- Per player: shards dropped and not written yet, by shard type.
+local pending: { [Player]: { [TData.TShard]: number } } = {}
 local nextFlushAt = 0
 -- Per player: the Ids of the potions drunk this run and not spent yet.
 local unspent: { [Player]: { number } } = {}
@@ -112,11 +113,17 @@ end
 
 local function drop(player: Player, shard: TData.TShard, at: vector)
 	local counts = pending[player]
+	local waiting = if counts then counts[shard] or 0 else 0
+	-- A profile not loaded yet holds none: the flush caps what it drops.
+	local profile = DatabaseService.Get(player)
+	local mutation = if profile then profile.Mutation else nil
+	local held = if mutation then mutation.Energy[shard.Name] or 0 else 0
+	if held + waiting >= ShardsCore.MaxHeld(shard) then return end
 	if not counts then
 		counts = {}
 		pending[player] = counts
 	end
-	counts[shard.Name] = (counts[shard.Name] or 0) + 1
+	counts[shard] = waiting + 1
 	ServerNetworkMutation.EnergyDropped.Fire(player, shard.Id, Vector3.new(at.x, at.y, at.z))
 end
 
@@ -126,8 +133,8 @@ local function flush(player: Player)
 	if not counts then return end
 	local isWritten = DatabaseService.Update(player, function(profile)
 		local mutation = profile.Mutation or PotionsCore.Empty()
-		for name, amount in counts do
-			mutation.Energy[name] = (mutation.Energy[name] or 0) + amount
+		for shard, amount in counts do
+			ShardsCore.Give(mutation.Energy, shard, amount)
 		end
 		profile.Mutation = mutation
 		AnalyticsEventsService.SetSource(profile, EEconomySources.Kill)

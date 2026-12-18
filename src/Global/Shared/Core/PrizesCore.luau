@@ -1,5 +1,5 @@
 -- One prize, the same wherever something is given (a shop offer's contents, a level, a daily reward, a spin, a code, the
--- AFK world, a quest, the free rewards, an invite): what it is and how much, made by this module's constructors, which
+-- AFK world, a order, the free rewards, an invite): what it is and how much, made by this module's constructors, which
 -- check that the thing named exists. GlobalServer.Utils.prizes pays a list of them into a profile; a new kind of prize
 -- is added here and there, once.
 --

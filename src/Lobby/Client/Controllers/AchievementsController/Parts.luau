@@ -4,7 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
-local QuestLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.QuestLook)
+local OrderLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OrderLook)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
@@ -14,7 +14,7 @@ local Parts = {}
 
 local LIST = AchievementsCore.LIST
 
--- The wall, in px at 1080 from the tab's top left (its first mission card's corner, QuestsController/Screen): the
+-- The wall, in px at 1080 from the tab's top left (its first order card's corner, OrdersController/Screen): the
 -- picked one's card stands where DAILY's first card does, and the medals fill the rest, COLUMNS to a row. The gaps are
 -- a Take card's reach (UI.md, "Brackets, picked and side by side").
 Parts.Wall = table.freeze({
@@ -132,7 +132,7 @@ Parts.Timing = ScreenMotion.Timing
 
 -- A medal not earned yet hangs on a plate in this; earned, in its rarity's colour.
 Parts.LOCKED = Color3.fromRGB(96, 80, 152)
-Parts.DONE = QuestLook.BAR_FULL
+Parts.DONE = OrderLook.BAR_FULL
 
 -- The metal of the medal at `index`: its rarity's colour. A Common one is silver: the rarity's grey beside a blank's
 -- read as one not earned.

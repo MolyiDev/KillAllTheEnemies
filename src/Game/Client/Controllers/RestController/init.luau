@@ -20,6 +20,7 @@ local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Panel = require(script.Panel)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkRest = Network.Server.Rest
 local ClientNetworkRest = Network.Client.Rest
@@ -173,7 +174,7 @@ local function step(dt: number)
 	if shown == RestController.SecondsShown() then return end
 	RestController.SecondsShown(shown)
 	if shown <= HOT_SECONDS and shown > 0 then
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + 0.06 * (HOT_SECONDS - shown))
+		SoundsCore.PlayUIClimb("UI", "CountdownTick", 1 + 0.06 * (HOT_SECONDS - shown))
 	end
 end
 
@@ -192,7 +193,11 @@ end)
 ServerNetworkRest.Timer.On(function(seconds: number, isHeld: boolean, hostUserId: number)
 	secondsLeft = seconds
 	if isHeld ~= state.IsPaused() and RestController.IsUp() then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", if isHeld then 0.8 else 1.2)
+		if isHeld then
+			uiSounds.Play("Back")
+		else
+			SoundsCore.PlayClick()
+		end
 	end
 	RestController.IsPaused(isHeld)
 	canPause(hostUserId == LocalPlayer.UserId)
@@ -204,7 +209,11 @@ ServerNetworkRest.Choice.On(function(player: Player, choice: number)
 		if choice == EChoices.Continue and isPanelUp() then downAt(UiClock.Now()) end
 		myChoice(choice)
 		pickedAt(UiClock.Now())
-		SoundsCore.PlayUINamed("UI.UpgradePick", if choice == EChoices.None then "Tick" else "Deal")
+		if choice == EChoices.None then
+			uiSounds.Play("Back")
+		else
+			SoundsCore.PlayClick()
+		end
 	end
 	recount()
 	RestController.OnChoice:Fire(player, choice)

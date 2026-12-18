@@ -15,6 +15,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Card = require(script.Card)
 
 local ServerNetworkGame = Network.Server.Game
@@ -145,7 +146,11 @@ local function hear(holderId: number)
 	end
 	stir(t + math.max(Card.MOTION_SECONDS, GREY_SECONDS))
 	if isFirst then return end
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Tick", if held then 0.8 else 1.2)
+	if held then
+		uiSounds.Play("Back")
+	else
+		SoundsCore.PlayClick()
+	end
 end
 
 ServerNetworkGame.MenuPaused.On(function(holderId: number)

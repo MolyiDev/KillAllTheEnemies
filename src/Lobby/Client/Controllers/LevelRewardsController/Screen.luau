@@ -1,5 +1,5 @@
 --!nonstrict
--- The level rewards screen on his 1920 x 1080, in the quests' and the daily screen's window: the lobby dimmed, the
+-- The level rewards screen on his 1920 x 1080, in the orders' and the daily screen's window: the lobby dimmed, the
 -- panel with its LEVEL REWARDS header (the player's level and XP in gold), the FREE and PREMIUM columns' heads (UNLOCK
 -- with the pass's price while the premium row is shut), the road (Road), CLAIM ALL with how many wait, and EXIT. The HUD's Gems pill stays up over it as the screen's balance. The panel
 -- arrives first, its title slides in, the rows are dealt in a diagonal wave as the road fills to the player's place,
@@ -545,7 +545,7 @@ end
 function Screen.Build(state: Types.TLevelsState, actions: Types.TLevelsActions): { any }
 	local elapsed = Parts.Elapsed(state)
 	local dimFaded = Parts.Faded(state, elapsed, 0)
-	-- What stands on the panel (its header, the heads, the road, CLAIM ALL) comes and goes with it, as on the quests
+	-- What stands on the panel (its header, the heads, the road, CLAIM ALL) comes and goes with it, as on the orders
 	-- screen: its drop and its fade both ways.
 	local shown = derive(function(): number
 		return ScreenMotion.Shown(state.IsOpen(), elapsed())

@@ -18,16 +18,16 @@ a match and alone in the lobby. Pick players on the left, a card in the middle, 
 button. It says what it will do, and why when it can't; a red one may have to be pressed twice. A moderator sees only what
 a moderator may do (BRING, GO TO, KICK).
 
-- **Pick one player and the panel shows what they have**: the PLAYER tab opens on their level, Gems, missions, weapons,
+- **Pick one player and the panel shows what they have**: the PLAYER tab opens on their level, Gems, orders, weapons,
   classes, gear, cosmetics and potions (press one to see the list), and every card says how much of it they have.
 - **GIVE and TAKE**, beside the search, turns every card round: TAKE takes Gems, levels, shards, potions, weapons, classes,
-  gear, cosmetics, bundles, passes and achievements away, starts missions over and clears passives. It goes back to GIVE
+  gear, cosmetics, bundles, passes and achievements away, starts orders over and clears passives. It goes back to GIVE
   when the panel shuts.
 - **PLAY AS** (on PLAYER) changes the class they play, in a run too: given first if it isn't theirs. The card of the class
   they play now says PLAYING.
 - **Weapons and classes** are given at the LEVEL picked (6 is the top), lower than they have too, and a run going takes
   the new level at once. A class's card shows the level of its lowest ability.
-- **MISSIONS** has each of the player's ten missions on a card of its own.
+- **ORDERS** has each of the player's ten daily and weekly orders on a card of its own.
 - **ACHIEVEMENTS** (on PLAYER) finishes each one and pays it, with its Roblox badge, or takes it off their save. What it
   paid stays, and so does the badge: Roblox lets no game take a badge back. One whose goal they meet can't be taken, or
   it would come straight back and pay again.
@@ -61,14 +61,14 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `gear cosmetic <cosmetic\|all> [who]` | Give a cosmetic and put it on |
 | `gear clear` | Clear your equipment |
 | `crown kills\|wave\|both\|clear` | Wear a champion's crown and aura |
-| `achievements finish <name\|all>` | Finish an achievement (or all) and pay it, with its notice in a match or its moment on the MISSIONS screen's tab (no badge) |
+| `achievements finish <name\|all>` | Finish an achievement (or all) and pay it, with its notice in a match or its moment on the ORDERS screen's tab (no badge) |
 | `achievements unsee` / `achievements clear` | Play every finished one again on the tab's next look / forget them all |
 | `trick <roar\|shield\|stomp\|impale\|jar\|trophy>` | Set off a worn piece's trick |
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
 | `policy on\|off\|reset` | Paid random items off (on) or allowed (off) |
-| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `mission <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge) |
-| `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `mission` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin; `achievement` keeps what it paid and its Roblox badge, and refuses one whose goal they meet |
+| `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `order <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge) |
+| `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `order` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin; `achievement` keeps what it paid and its Roblox badge, and refuses one whose goal they meet |
 | `resetdata <who>` | Delete their saved data and kick them: they rejoin as a new player, off the leaderboards. Receipts stay, and passes they bought on Roblox come back as they rejoin. Roblox keeps a save's old versions for 30 days |
 | `kick <who> [reason]` | Kick a player, or several (moderators too), you included; never anybody ranked over you. Roblox filters the reason |
 | `ban <who> <days> [reason]` | Ban from the whole game, on their other accounts too (0 days: for ever); never you, nor anybody ranked over you. Not in Studio |
@@ -95,6 +95,8 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `nextwave` | Open the next wave now |
 | `win` | Extract the whole squad now |
 | `rest` | Open the rest after a boss now (a drop pod by each player) |
+| `tutorial on\|off` | `on`: the run starts over as the tutorial's (TutorialService): everything of the run cleared, your body fresh, parked off the map and unhurtable, and the intro in place of the pods' arrival (the station, the fall through space under the meteors, the landing, which raises a ring of the dead where it lands and kills it for real, paid to you), then the waves, held until the pod's door opens. `off`: the run starts over as an ordinary one |
+| `station play [seconds]\|look` | The tutorial's intro on your client alone (StationController): `play` plays it with you as the commander (the station's scene, the fall, the landing in front of you; nobody raised or killed), `play <seconds>` holds it still that far in (again with a later number while held: on to that), `look` flies round the station (WASD, Q, E, right mouse); again to leave |
 | `pause enemies\|spawns\|all\|reset` | Toggle a pause |
 | `timescale <scale>` / `timescale reset` | Speed the match up or down |
 | `tactics normal\|hard\|nightmare\|hell` | Make the crowd hunt as cleverly as that difficulty does (timed swings, cutting runners off, aiming ahead and covering escapes), the run's own difficulty and records left as they were |
@@ -133,7 +135,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `stat set <name> [value] [who]` / `stat clear [who]` | Set or clear run upgrades |
 | `passive <name\|all> <value> [who]` | Add to a passive until they leave (`0` takes it off, `passive all 0` takes off every one). It also changes what their client works out: cooldowns, walk speed, fire rate |
 | `debuff <name> [strength] [radius]` | Debuff enemies near you |
-| `quest [daily\|weekly\|all] [who]` | Complete missions and pay them |
+| `order [daily\|weekly\|all] [who]` | Complete orders and pay them |
 
 ## Lobby
 
@@ -143,7 +145,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `weapon skin <weapon> [look]` | Own and hold a weapon skin |
 | `classes give <class\|all> [who]` / `classes clear` | Give classes at the top level, or clear yours (playing one is `playas`) |
 | `unlock all [who]` / `unlock clear` | Unlock everything, or clear yours |
-| `quest [daily\|weekly\|all] [who]` | Complete missions and pay them (the screen replays them) |
+| `order [daily\|weekly\|all] [who]` | Complete orders and pay them (the screen replays them) |
 | `maps unlock\|lock <map\|all>` | Unlock or lock maps |
 | `maps bosskills <map> <amount>` | Set a map's boss kills |
 | `levels set <level>` | Set your level |

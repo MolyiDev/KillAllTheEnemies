@@ -53,6 +53,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local doubleGems = require(ReplicatedStorage.Shared.Utils.doubleGems)
 local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local TopbarPlus = require(ReplicatedStorage.GlobalShared.TopbarPlus)
 local Announce = require(script.Announce)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
@@ -72,7 +73,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Topbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Topbar)
 local Overhead = require(script.Overhead)
 local Overlays = require(script.Overlays)
-local QuestToast = require(script.QuestToast)
+local OrderToast = require(script.OrderToast)
 local Relics = require(script.Relics)
 local Results = require(script.Results)
 local Shop = require(script.Shop)
@@ -175,7 +176,6 @@ local Tune = table.freeze({
 	-- failed, or Studio, which cannot teleport). Its fill moves in LEAVE_FILL_STEPS, about one a pixel.
 	LEAVE_HOLD_SECONDS = 0.9,
 	LEAVE_TICKS = 4,
-	LEAVE_TICK_PITCH = 0.12,
 	LEAVE_DRAIN_SECONDS = 0.35,
 	LEAVE_WAIT_SECONDS = 10,
 	LEAVE_HINT_SECONDS = 1.6,
@@ -453,11 +453,11 @@ local state: Types.THudState = {
 		Out = source(Toast.OUT),
 		Clock = source(0),
 	},
-	Quest = {
+	Order = {
 		Id = source(0),
 		Board = source(1),
 		At = source(-math.huge),
-		Hold = source(QuestToast.HOLD),
+		Hold = source(OrderToast.HOLD),
 		Clock = source(0),
 	},
 	Gun = source(nil :: TData.TGun?),
@@ -585,12 +585,12 @@ local chargeFlight: Shop.TChargeFlight? = nil
 local lastBoughtAt = -math.huge
 local owedShare = 0
 local chargedSeen = -math.huge
--- Quests finished and not shown yet, as (board, quest Id), oldest first; questClock until which the card on show runs.
-local questQueue: { { number } } = {}
-local questUntil = -math.huge
+-- Orders finished and not shown yet, as (board, order Id), oldest first; orderClock until which the card on show runs.
+local orderQueue: { { number } } = {}
+local orderUntil = -math.huge
 -- Seconds the HUD has been drawn: a card on show stands still while the HUD is hidden (the upgrade cards over it), so
 -- it is never missed.
-local questClock = 0
+local orderClock = 0
 -- The UiClock time until which the results' clock runs (the last of their one-off gestures to end).
 local resultsUntil = -math.huge
 local runStartedAt = 0
@@ -1307,7 +1307,11 @@ end
 local function landCharge(owed: number)
 	owedShare = owed
 	stamp(state.Ultimate.LandedAt, UiClock.Now())
-	SoundsCore.PlayUINamed("UI.UpgradePick", if owed > 0 then "Tick" else "RevealLegendary")
+	if owed > 0 then
+		uiSounds.Count(0)
+	else
+		uiSounds.Reward("Legendary")
+	end
 end
 
 -- `gameNow` for what runs on the match's clock (cooldowns, the beam), `now` for the HUD's own gestures.
@@ -1406,15 +1410,13 @@ local function updateLeave(now: number, dt: number)
 		local ticks = math.floor(leaveFill * Tune.LEAVE_TICKS)
 		if ticks > leaveTicks then
 			leaveTicks = ticks
-			if ticks < Tune.LEAVE_TICKS then
-				SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Tune.LEAVE_TICK_PITCH * ticks)
-			end
+			if ticks < Tune.LEAVE_TICKS then uiSounds.Count(ticks - 1, Tune.LEAVE_TICKS, 2) end
 		end
 		if leaveFill >= 1 then
 			leaveHeldAt = nil
 			isSent = true
 			stamp(leave.SentAt, now)
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+			SoundsCore.PlayClick()
 			GamepadController.Rumble(Tune.LEAVE_RUMBLE, Tune.LEAVE_RUMBLE_SECONDS)
 			MatchController.LeaveToLobby()
 		end
@@ -1496,18 +1498,18 @@ local function isSquadUp(): boolean
 	return not SettingsController.IsOpen() and not AdminController.IsOpen() and UiFade.IsUp()
 end
 
--- Runs the quest card on show, and brings up the next one waiting once it has gone, only while the HUD is drawn (a
--- quest finished as a wave clears lands under the upgrade pick, and waits for it).
-local function updateQuest(dt: number)
+-- Runs the order card on show, and brings up the next one waiting once it has gone, only while the HUD is drawn (a
+-- order finished as a wave clears lands under the upgrade pick, and waits for it).
+local function updateOrder(dt: number)
 	if toasts.DifficultyHeld ~= 0 and os.clock() >= toasts.DifficultyAt then
-		table.insert(questQueue, { QuestToast.DIFFICULTY, toasts.DifficultyHeld })
+		table.insert(orderQueue, { OrderToast.DIFFICULTY, toasts.DifficultyHeld })
 		toasts.DifficultyHeld = 0
 	end
 	if not isHudUp() then return end
-	questClock += dt
-	local now = questClock
-	local notice = state.Quest
-	if now < questUntil then
+	orderClock += dt
+	local now = orderClock
+	local notice = state.Order
+	if now < orderUntil then
 		notice.Clock(now)
 		return
 	end
@@ -1516,16 +1518,16 @@ local function updateQuest(dt: number)
 		notice.Id(0)
 	end
 
-	local nextQuest = questQueue[1]
-	if not nextQuest then return end
-	table.remove(questQueue, 1)
-	local hold = QuestToast.HoldOf(nextQuest[1], questQueue[1] ~= nil or toasts.DifficultyHeld ~= 0)
-	questUntil = now + QuestToast.Seconds(hold, nextQuest[1])
-	notice.Board(nextQuest[1])
+	local nextOrder = orderQueue[1]
+	if not nextOrder then return end
+	table.remove(orderQueue, 1)
+	local hold = OrderToast.HoldOf(nextOrder[1], orderQueue[1] ~= nil or toasts.DifficultyHeld ~= 0)
+	orderUntil = now + OrderToast.Seconds(hold, nextOrder[1])
+	notice.Board(nextOrder[1])
 	notice.Hold(hold)
 	notice.At(now)
 	notice.Clock(now)
-	notice.Id(nextQuest[2])
+	notice.Id(nextOrder[2])
 end
 
 -- The down's fields (DownedController), each written only as it changes, and the squadmates down for the chips and
@@ -1736,7 +1738,7 @@ local function update(dt: number)
 	debug.profilebegin("Hud.rest")
 	updateLeave(now, dt)
 	updateResults(now)
-	updateQuest(dt)
+	updateOrder(dt)
 	updateDown(now)
 	debug.profileend()
 	-- A prompted item breathes for as long as it asks, a full ultimate for as long as it waits, a paused rest's number
@@ -2028,24 +2030,24 @@ MarketplaceService.PromptProductPurchaseFinished:Connect(function()
 	MatchController.SetBuying(false)
 end)
 
--- A quest finished: its card waits its turn (updateQuest).
+-- A order finished: its card waits its turn (updateOrder).
 NetworkMeta.Server.BlackMarket.Stocked.On(function(gunId: number)
 	toasts.MarketHeld = gunId
 end)
 
-NetworkMeta.Server.Quests.Completed.On(function(board: number, questId: number)
-	table.insert(questQueue, { board, questId })
+NetworkMeta.Server.Orders.Completed.On(function(board: number, orderId: number)
+	table.insert(orderQueue, { board, orderId })
 end)
 
--- An achievement finished: its card waits its turn among the missions'.
+-- An achievement finished: its card waits its turn among the orders'.
 NetworkMeta.Server.Achievements.Completed.On(function(achievementId: number)
-	table.insert(questQueue, { QuestToast.ACHIEVEMENT, achievementId })
+	table.insert(orderQueue, { OrderToast.ACHIEVEMENT, achievementId })
 end)
 
 -- A difficulty opened: its card comes after the achievements of the same kill, which the server tells a little later.
 NetworkMeta.Server.Achievements.DifficultyOpened.On(function(difficultyIndex: number)
 	toasts.DifficultyHeld = difficultyIndex
-	toasts.DifficultyAt = os.clock() + QuestToast.DIFFICULTY_WAIT
+	toasts.DifficultyAt = os.clock() + OrderToast.DIFFICULTY_WAIT
 end)
 
 -- A treasure body: on, down with this player's share counted up (none if they never hit it), or gone into the floor (a run ending says nothing).
@@ -2661,7 +2663,7 @@ HudController.OnStart = function()
 			})
 		end
 		local results = Results.Build(state, actions)
-		local questToast = QuestToast.Build(state)
+		local orderToast = OrderToast.Build(state)
 
 		-- The live pieces, each in a root of its own, since a write lays out its whole root again (~4 us an element on a
 		-- PC) and each animates on its own condition: the wave's countdown and boss bar, the event panels, the
@@ -2716,7 +2718,7 @@ HudController.OnStart = function()
 				stepsAside("Banners", { huntPanel, announceBanner }),
 				weaponUpgrade,
 				healthUpgrade,
-				questToast,
+				orderToast,
 				Toast.Build(state),
 				results,
 			}, { if flight then flight.Layer else nil }),

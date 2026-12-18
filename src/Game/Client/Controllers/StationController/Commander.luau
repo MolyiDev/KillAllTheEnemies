@@ -1,0 +1,803 @@
+-- The commander's body in the tutorial's station (PlanTutorial.md section 2): any R6 model (the player's own avatar copied
+-- in the game, the films' stand-in offline) moved with no Animator. A pose is every part's turn in the body's own terms,
+-- each part sprung toward it on its own clock, so a change never snaps and never moves as one block; the stride is the
+-- reference walk's legs (Animations.md 56: hung ahead of the hip and trailing far behind it, straight) under the
+-- commander's carriage; a hand can be put on a point (Reach); a clip (Clips) is sampled at any moment. A change of source
+-- is blended from where the body was.
+-- A plain module: StationController's Scene makes one and steps it, and so do the offline films.
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Clips = require(script.Parent.Clips)
+local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
+
+local Commander = {}
+
+-- Channels: torso place (3) and turn (3), head turn (3), then right arm, left arm, right leg, left leg turns (3 each).
+-- Turns are CFrame.Angles(x, y, z): x forward and up (a limb swung to the front), y about the limb, z out to the side.
+local COUNT = 21
+local TORSO, HEAD, ARM_R, ARM_L, LEG_R, LEG_L = 1, 7, 10, 13, 16, 19
+Commander.CHANNELS =
+	table.freeze({ TORSO = TORSO, HEAD = HEAD, ARM_R = ARM_R, ARM_L = ARM_L, LEG_R = LEG_R, LEG_L = LEG_L })
+local JOINT_NAMES = { "RootJoint", "Neck", "Right Shoulder", "Left Shoulder", "Right Hip", "Left Hip" }
+local PART_NAMES = { "Torso", "Head", "Right Arm", "Left Arm", "Right Leg", "Left Leg" }
+-- R6's own C0 and C1 for each joint: a copy of a live character carries whatever its body pose had turned them to (the
+-- lean, the hips' turn, the head's aim), and a clip or a pose read over those came out twisted.
+local function r6(x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22): CFrame
+	return CFrame.new(x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22)
+end
+local R6 = table.freeze({
+	{ r6(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0), r6(0, 0, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0) },
+	{ r6(0, 1, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0), r6(0, -0.5, 0, -1, 0, 0, 0, 0, 1, 0, 1, 0) },
+	{ r6(1, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0), r6(-0.5, 0.5, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0) },
+	{ r6(-1, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0), r6(0.5, 0.5, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0) },
+	{ r6(1, -1, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0), r6(0.5, 1, 0, 0, 0, 1, 0, 1, 0, -1, 0, 0) },
+	{ r6(-1, -1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0), r6(-0.5, 1, 0, 0, 0, -1, 0, 1, 0, 1, 0, 0) },
+})
+
+-- Each channel group's share of a pose's pace: the torso leads, the head and the arms come after it, the left arm last.
+local PACE = table.create(COUNT, 1)
+for i = HEAD, HEAD + 2 do
+	PACE[i] = 0.82
+end
+for i = ARM_R, ARM_R + 2 do
+	PACE[i] = 0.9
+end
+for i = ARM_L, ARM_L + 2 do
+	PACE[i] = 0.76
+end
+
+local Tune = table.freeze({
+	-- How a body driven along a path gathers speed and turns (studs a second a second, radians a second).
+	ACCEL = 22,
+	TURN_RATE = 4.2,
+	-- How fast the gait comes and goes.
+	GAIT_RATE = 7,
+	-- A turn on the spot steps the feet as this many studs a second for each radian a second.
+	TURN_STEPS = 1.4,
+	-- A hand put on a point comes this far out of or into its shoulder (R6's elbow) to reach it.
+	SLIDE_OUT = 0.3,
+	SLIDE_IN = 0.55,
+})
+
+-- One leg of the reference walk (Assets/animations/R6Reference/arczi walk_v1, Animations.md 56) at sixteenths of its
+-- cycle from the moment it lands ahead: its swing (degrees, under 0 ahead of the hip), its top ahead of the hip, and how
+-- far it is slid up its own length (under 0: pulled out of the hip). On the floor to about 0.58, carried through after.
+local REF_SWING = { -25, -18, -7, 4, 14, 26, 36, 40, 43, 47, 49, 46, 34, 14, -8, -22 }
+local REF_AHEAD =
+	{ 0.49, 0.46, 0.42, 0.35, 0.19, -0.11, -0.36, -0.40, -0.32, -0.20, 0.01, 0.36, 0.64, 0.67, 0.58, 0.52 }
+local REF_ALONG =
+	{ -0.11, -0.08, 0.0, 0.04, 0.03, -0.06, -0.22, -0.28, -0.28, -0.25, -0.08, 0.26, 0.51, 0.44, 0.22, 0.01 }
+-- How the commander carries the stride (the legs are the reference's, only their reach changes). Each a whole
+-- way of walking, never a mirror of another, and none a runway's: little hip in it, the weight landing.
+--   Reach: the reference's stride this much bigger. Speed: studs a second.
+--   Lean / Nod: the chest ahead, and more on each foot as the weight lands on it. Drop: the hips sinking with it.
+--   Twist, Roll, Sway: the chest's turn with the legs, its tip over the standing leg, the hips' slide over it.
+--   Swing / Ahead / Out / Late: each arm's swing against its leg, where it swings about, how far out from the body, how
+--   far behind the legs' beat. Head / Bob: where the eyes are, and the nod as each foot lands.
+export type TStyle = {
+	Reach: number,
+	Speed: number,
+	Lean: number,
+	Nod: number,
+	Drop: number,
+	Twist: number,
+	Roll: number,
+	Sway: number,
+	Swing: number,
+	Ahead: number,
+	Out: number,
+	Late: number,
+	Head: number,
+	Bob: number,
+}
+Commander.STYLES = table.freeze({
+	-- A: heavy and set, every step landing in the shoulders, the arms held a little ahead and swinging short.
+	Heavy = table.freeze({
+		Reach = 1.05,
+		Speed = 6,
+		Lean = 0.15,
+		Nod = 0.06,
+		Drop = 0.1,
+		Twist = 0.07,
+		Roll = 0.012,
+		Sway = 0.015,
+		Swing = 0.3,
+		Ahead = 0.18,
+		Out = 0.17,
+		Late = 0.1,
+		Head = -0.08,
+		Bob = 0.05,
+	}) :: TStyle,
+	-- B: a soldier's: upright, the arms straight and swung hard front to back, crisp on every step.
+	March = table.freeze({
+		Reach = 1.12,
+		Speed = 7.2,
+		Lean = 0.03,
+		Nod = 0.02,
+		Drop = 0.03,
+		Twist = 0.035,
+		Roll = 0,
+		Sway = 0,
+		Swing = 0.62,
+		Ahead = 0.05,
+		Out = 0.06,
+		Late = 0.03,
+		Head = 0.02,
+		Bob = 0.015,
+	}) :: TStyle,
+	-- C, the user's pick (2026-12-17): stalking: long slow strides, leant right into them, the arms hanging out from the body, the head low.
+	Stalk = table.freeze({
+		Reach = 1.28,
+		Speed = 5.2,
+		Lean = 0.24,
+		Nod = 0.06,
+		Drop = 0.12,
+		Twist = 0.1,
+		Roll = 0.02,
+		Sway = 0.03,
+		Swing = 0.16,
+		Ahead = 0.08,
+		Out = 0.25,
+		Late = 0.16,
+		Head = -0.24,
+		Bob = 0.05,
+	}) :: TStyle,
+})
+local STYLES = Commander.STYLES
+
+-- A stood leg's top sits a little ahead of the hip (the reference's idle).
+local STAND_AHEAD = 0.12
+-- Where in its cycle each foot comes down.
+local LANDS = 0.0
+
+local function pose(spec): { number }
+	local out = table.create(COUNT, 0)
+	local function put(start: number, values: { number }?)
+		if not values then return end
+		for i, value in values do
+			out[start + i - 1] = value
+		end
+	end
+	put(TORSO, spec.Torso)
+	put(HEAD, spec.Head)
+	put(ARM_R, spec.ArmR)
+	put(ARM_L, spec.ArmL)
+	put(LEG_R, spec.LegR)
+	put(LEG_L, spec.LegL)
+	return out
+end
+
+Commander.POSES = table.freeze({
+	Stand = pose({ ArmR = { 0, 0, 0.06 }, ArmL = { 0, 0, -0.06 } }),
+	-- Standing easy, chin a little down.
+	Cool = pose({
+		Torso = { 0, 0, 0, -0.03, 0, 0 },
+		Head = { -0.12, 0, 0 },
+		ArmR = { 0.05, 0, 0.1 },
+		ArmL = { 0.05, 0, -0.1 },
+	}),
+	-- At the console: leant on both hands on the desk, eyes up at the screen.
+	Console = pose({
+		Torso = { 0, -0.12, 0, -0.3, 0, 0 },
+		Head = { 0.72, 0, 0 },
+		ArmR = { 1.35, 0, 0.2 },
+		ArmL = { 1.35, 0, -0.2 },
+		LegR = { -0.12, 0, 0.08 },
+		LegL = { -0.12, 0, -0.08 },
+	}),
+	-- A loss taken: the shoulders drop, the head with them.
+	ConsoleLow = pose({
+		Torso = { 0, -0.2, 0, -0.42, 0, 0 },
+		Head = { -0.3, 0, 0 },
+		ArmR = { 1.5, 0, 0.2 },
+		ArmL = { 1.5, 0, -0.2 },
+		LegR = { -0.16, 0, 0.08 },
+		LegL = { -0.16, 0, -0.08 },
+	}),
+	-- The fist up over the shoulder, the body wound back.
+	PunchUp = pose({
+		Torso = { 0, 0, 0.1, 0.06, -0.3, 0 },
+		Head = { -0.2, 0.2, 0 },
+		ArmR = { 2.75, 0, 0.35 },
+		ArmL = { 1.2, 0, -0.2 },
+	}),
+	-- The fist down in the desk, the whole body over it.
+	PunchDown = pose({
+		Torso = { 0, -0.3, -0.15, -0.6, 0.12, 0 },
+		Head = { -0.42, 0, 0 },
+		ArmR = { 1.78, 0, -0.35 },
+		ArmL = { 1.62, 0, -0.2 },
+		LegR = { -0.3, 0, 0.1 },
+		LegL = { -0.2, 0, -0.1 },
+	}),
+	-- Still over the desk after the blow, what was in the arm gone out of it.
+	Spent = pose({
+		Torso = { 0, -0.22, -0.1, -0.46, 0.06, 0 },
+		Head = { -0.5, 0, 0.04 },
+		ArmR = { 1.62, 0, -0.1 },
+		ArmL = { 1.55, 0, -0.2 },
+		LegR = { -0.2, 0, 0.1 },
+		LegL = { -0.16, 0, -0.1 },
+	}),
+	-- Up off the desk, the head turned down and away from the right hand coming up to the band (Reach puts the hand on it:
+	-- the arm here is near where that is, so the two never part the long way round).
+	HeadsetGrab = pose({
+		Torso = { 0.04, -0.06, 0, -0.18, 0.08, 0.05 },
+		Head = { -0.3, -0.1, 0.12 },
+		ArmR = { 2.7, 0, -0.35 },
+		ArmL = { 0.45, 0, -0.16 },
+		LegR = { -0.06, 0, 0.08 },
+		LegL = { -0.08, 0, -0.08 },
+	}),
+	-- Torn off: the arm straight up and out, the head ducked down and away out from under it.
+	HeadsetLift = pose({
+		Torso = { -0.06, -0.14, 0.04, -0.2, 0.12, 0.16 },
+		Head = { -0.55, -0.1, 0.3 },
+		ArmR = { 2.95, 0, 0.42 },
+		ArmL = { 0.3, 0, -0.3 },
+		LegR = { -0.04, 0, 0.1 },
+		LegL = { -0.1, 0, -0.1 },
+	}),
+	-- Wound across the body: the chest turned away to the left, the headset carried over to the left shoulder, the eyes
+	-- staying out to the right where it is going.
+	HeadsetWind = pose({
+		Torso = { 0.06, -0.1, 0.05, -0.14, 0.62, 0.07 },
+		Head = { -0.08, -0.42, 0 },
+		ArmR = { 1.3, 0, -1.05 },
+		ArmL = { 0.45, 0, -0.55 },
+		LegR = { 0.1, 0, 0.12 },
+		LegL = { -0.16, 0, -0.1 },
+	}),
+	-- Hurled backhand out to the right and down at the floor: the chest unwound all the way round, the arm flung out
+	-- straight, the other thrown the other way.
+	HeadsetToss = pose({
+		Torso = { -0.14, -0.18, 0, -0.22, -0.72, -0.12 },
+		Head = { -0.2, -0.1, 0 },
+		ArmR = { 0.5, 0, 1.5 },
+		ArmL = { 0.7, 0, -0.75 },
+		LegR = { -0.2, 0, 0.16 },
+		LegL = { 0.14, 0, -0.1 },
+	}),
+	-- After it: still turned to where it went, breathing, the arm let fall (the head follows it: LookPoint).
+	HeadsetAfter = pose({
+		Torso = { 0, -0.08, 0, -0.16, -0.34, 0 },
+		Head = { -0.15, 0, 0 },
+		ArmR = { 0.15, 0, 0.32 },
+		ArmL = { 0.2, 0, -0.12 },
+		LegR = { -0.1, 0, 0.1 },
+		LegL = { 0, 0, -0.1 },
+	}),
+	-- Straightened, the chin down, about to turn.
+	Resolve = pose({
+		Torso = { 0, 0, 0, -0.06, 0, 0 },
+		Head = { -0.2, 0, 0 },
+		ArmR = { 0.08, 0, 0.12 },
+		ArmL = { 0.06, 0, -0.12 },
+	}),
+})
+local POSES = Commander.POSES
+
+export type TBody = {
+	Model: Model,
+	Root: BasePart,
+	Parts: { BasePart },
+	Joints: { Motor6D },
+	C0: { CFrame },
+	C1: { CFrame },
+	Clips: Clips.TClips?,
+	Value: { number },
+	Velocity: { number },
+	Target: { number },
+	Frequency: number,
+	Damping: number,
+	Gait: number,
+	Phase: number,
+	Speed: number,
+	TurnSpeed: number,
+	Facing: Vector3?,
+	Path: any,
+	Clip: any,
+	Blend: any,
+	Last: { CFrame }?,
+	LastFrame: CFrame?,
+	WasAt: Vector3?,
+	LookPoint: Vector3?,
+	LookYaw: number,
+	LookPitch: number,
+	Reach: any,
+	HeadOut: CFrame?,
+	-- Where the body is (its root as it would stand), and where its root part is held instead when it is (Anchor).
+	Frame: CFrame,
+	Anchor: CFrame?,
+	Style: string,
+	OnStep: ((foot: string, scale: number) -> ())?,
+}
+
+-- The R6 model `model` (its HumanoidRootPart anchored and its joints put back to R6's own by this), sampling clips from
+-- `clips`.
+function Commander.New(model: Model, clips: Clips.TClips?): TBody
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart
+	local torso = model:FindFirstChild("Torso") :: BasePart
+	root.Anchored = true
+	local parts, joints, c0s, c1s = {}, {}, {}, {}
+	for i, name in JOINT_NAMES do
+		local holder = if i == 1 then root else torso
+		local joint = holder:FindFirstChild(name) :: Motor6D
+		joint.C0, joint.C1 = R6[i][1], R6[i][2]
+		joints[i], c0s[i], c1s[i] = joint, R6[i][1], R6[i][2]
+		parts[i] = model:FindFirstChild(PART_NAMES[i]) :: BasePart
+	end
+	return {
+		Model = model,
+		Root = root,
+		Parts = parts,
+		Joints = joints,
+		C0 = c0s,
+		C1 = c1s,
+		Clips = clips,
+		Value = table.clone(POSES.Stand),
+		Velocity = table.create(COUNT, 0),
+		Target = POSES.Stand,
+		Frequency = 5,
+		Damping = 1,
+		Gait = 0,
+		Phase = 0,
+		Speed = 0,
+		TurnSpeed = 0,
+		Facing = nil,
+		Path = nil,
+		Clip = nil,
+		Blend = nil,
+		Last = nil,
+		LastFrame = nil,
+		WasAt = nil,
+		LookPoint = nil,
+		LookYaw = 0,
+		LookPitch = 0,
+		Reach = nil,
+		HeadOut = nil,
+		Frame = root.CFrame,
+		Anchor = nil,
+		Style = "Stalk",
+		OnStep = nil,
+	}
+end
+
+-- Blends what comes next from where the body is now, over `seconds`.
+local function blend(body: TBody, seconds: number)
+	if not body.Last then return end
+	body.Blend = { From = table.clone(body.Last), Root = body.LastFrame, Age = 0, For = seconds, Offsets = nil }
+end
+
+function Commander.Pose(body: TBody, target: { number }, frequency: number?, damping: number?)
+	body.Target = target
+	body.Frequency = frequency or 5
+	body.Damping = damping or 1
+	if body.Clip then
+		blend(body, 0.3)
+		body.Clip = nil
+	end
+end
+
+-- Puts the body on a pose at once (a cut).
+function Commander.Snap(body: TBody, target: { number })
+	body.Target = target
+	body.Value = table.clone(target)
+	for i = 1, COUNT do
+		body.Velocity[i] = 0
+	end
+	body.Clip, body.Blend, body.Last, body.Path, body.Reach, body.Facing = nil, nil, nil, nil, nil, nil
+	body.Gait, body.Speed, body.TurnSpeed, body.LookYaw, body.LookPitch = 0, 0, 0, 0, 0
+	body.WasAt = nil
+end
+
+-- A push on one channel (radians or studs a second): a flinch that the spring takes back.
+function Commander.Kick(body: TBody, channel: number, speed: number)
+	body.Velocity[channel] += speed
+end
+
+-- Plays a clip from `from` seconds in at `rate`, until a pose is asked for; blended in over `seconds`.
+function Commander.Clip(body: TBody, name: string, rate: number?, from: number?, seconds: number?)
+	blend(body, seconds or 0.3)
+	-- A pod's clip says where its feet come down (podClips): the next one still to come.
+	local info = podClips.CLIPS[name]
+	local steps = if info then info.Steps else {}
+	local upcoming = 1
+	while steps[upcoming] and steps[upcoming].At < (from or 0) do
+		upcoming += 1
+	end
+	body.Clip = { Name = name, Time = from or 0, Rate = rate or 1, Steps = steps, Next = upcoming }
+	body.Gait, body.Speed, body.Path = 0, 0, nil
+end
+
+-- The right hand put on the point `at()` gives, by `weight` (0 to 1, eased by whoever asks); nil lets it go.
+function Commander.Reach(body: TBody, at: (() -> Vector3)?, weight: number?)
+	body.Reach = if at then { At = at, Weight = weight or 1 } else nil
+end
+
+-- Walks along `points` at `speed` studs a second: gathering pace, turning as it goes and easing to a stand at the end,
+-- where it turns to `facing` when given.
+function Commander.Go(body: TBody, points: { Vector3 }, speed: number, facing: Vector3?)
+	body.Path = { Points = points, Index = 1, Speed = speed, Facing = facing }
+end
+
+-- Turns on the spot to face along `way`, stepping round.
+function Commander.Face(body: TBody, way: Vector3)
+	body.Facing = Vector3.new(way.X, 0, way.Z).Unit
+end
+
+function Commander.Place(body: TBody, at: CFrame)
+	body.Frame = at
+	if not body.Anchor then body.Root.CFrame = at end
+	body.Facing, body.Path, body.WasAt, body.Speed = nil, nil, nil, 0
+end
+
+-- The root part held at `at` while the body goes where Place and Go put it, carried by the torso's joint; nil lets it
+-- go with the body again (where the body is: hold it where it will be wanted). A root moved under a body playing on
+-- shows it a frame at the new place in the old pose (a joint's Transform reaches its part a frame after the root), so a
+-- walk into a clip that holds the root on a pod's seat has the root waiting on the seat from the start.
+function Commander.Anchor(body: TBody, at: CFrame?)
+	body.Anchor = at
+	body.Root.CFrame = at or body.Frame
+end
+
+-- The torso's frame at `from` seconds into clip `name` played with the root at `root`: where the clip has the body.
+function Commander.ClipStart(body: TBody, name: string, from: number, root: CFrame): CFrame
+	local at = Clips.At(body.Clips :: Clips.TClips, name, from)[1]
+	return root * body.C0[1] * at * body.C1[1]:Inverse()
+end
+
+-- Where the right hand closes: the end of its arm.
+function Commander.Hand(body: TBody): CFrame
+	return body.Parts[3].CFrame * CFrame.new(0, -1, 0)
+end
+
+local function wrap(angle: number): number
+	return (angle + math.pi) % (2 * math.pi) - math.pi
+end
+
+-- The root a frame along its path or round to its facing.
+local function drive(body: TBody, dt: number)
+	local path = body.Path
+	local frame = body.Frame
+	local look = frame.LookVector
+	local yaw = math.atan2(-look.X, -look.Z)
+	local wanted = nil
+	local position = frame.Position
+	if path then
+		local goal = path.Points[path.Index]
+		local to = (goal - position) * Vector3.new(1, 0, 1)
+		while path.Index < #path.Points and to.Magnitude < 1.6 do
+			path.Index += 1
+			goal = path.Points[path.Index]
+			to = (goal - position) * Vector3.new(1, 0, 1)
+		end
+		local left = to.Magnitude
+		for i = path.Index, #path.Points - 1 do
+			left += (path.Points[i + 1] - path.Points[i]).Magnitude
+		end
+		local target = math.min(path.Speed, math.sqrt(2 * Tune.ACCEL * 0.55 * math.max(left - 0.04, 0)))
+		body.Speed += math.clamp(target - body.Speed, -Tune.ACCEL * 2 * dt, Tune.ACCEL * dt)
+		if left < 0.06 then
+			body.Speed, body.Path = 0, nil
+			if path.Facing then body.Facing = path.Facing.Unit end
+		else
+			wanted = math.atan2(-to.X, -to.Z)
+			-- It goes the way it faces, closing on the line as it comes round: a body turned away first turns.
+			local off = wrap(wanted - yaw)
+			local heading = Vector3.new(-math.sin(yaw), 0, -math.cos(yaw))
+				:Lerp(to.Unit, 1 - math.clamp(math.abs(off) / 1.4, 0, 0.75))
+			local step =
+				math.min(body.Speed * math.max(0.12, math.cos(math.min(math.abs(off), 1.5))) * dt, to.Magnitude)
+			position += heading.Unit * step
+			position = Vector3.new(position.X, position.Y + (goal.Y - position.Y) * math.min(1, dt * 8), position.Z)
+		end
+	end
+	if not wanted and body.Facing then wanted = math.atan2(-body.Facing.X, -body.Facing.Z) end
+	if wanted then
+		local off = wrap(wanted - yaw)
+		local rate = math.clamp(off * 6, -Tune.TURN_RATE, Tune.TURN_RATE)
+		body.TurnSpeed += (rate - body.TurnSpeed) * math.min(1, dt * 9)
+		yaw += body.TurnSpeed * dt
+		body.Frame = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
+	else
+		body.TurnSpeed = 0
+		if path then body.Frame = CFrame.new(position) * frame.Rotation end
+	end
+end
+
+local function limb(v: { number }, start: number, joint: Vector3, onPart: Vector3): CFrame
+	return CFrame.new(joint) * CFrame.Angles(v[start], v[start + 1], v[start + 2]) * CFrame.new(onPart)
+end
+
+-- Each part's frame on its Part0 for channel values. A standing body's legs stay where they stand while the torso tips,
+-- turns and sinks over them; a body sunk below its hips takes them with it.
+local function frames(v: { number }): { CFrame }
+	local torso = CFrame.new(v[TORSO], v[TORSO + 1], v[TORSO + 2])
+		* CFrame.Angles(v[TORSO + 3], v[TORSO + 4], v[TORSO + 5])
+	local ride = math.clamp((-v[TORSO + 1] - 0.5) / 0.4, 0, 1)
+	local stood = torso:ToObjectSpace(
+		CFrame.new(v[TORSO] * 0.55, 0, v[TORSO + 2] * 0.35) * CFrame.Angles(0, v[TORSO + 4] * 0.35, 0)
+	)
+	local under = stood:Lerp(CFrame.identity, ride)
+	return {
+		torso,
+		CFrame.new(0, 1, 0) * CFrame.Angles(v[HEAD], v[HEAD + 1], v[HEAD + 2]) * CFrame.new(0, 0.5, 0),
+		limb(v, ARM_R, Vector3.new(1, 0.5, 0), Vector3.new(0.5, -0.5, 0)),
+		limb(v, ARM_L, Vector3.new(-1, 0.5, 0), Vector3.new(-0.5, -0.5, 0)),
+		under * limb(v, LEG_R, Vector3.new(0.5, -1, 0), Vector3.new(0, -1, 0)),
+		under * limb(v, LEG_L, Vector3.new(-0.5, -1, 0), Vector3.new(0, -1, 0)),
+	}
+end
+
+local function transforms(body: TBody, parts: { CFrame }): { CFrame }
+	local out = table.create(6)
+	for i = 1, 6 do
+		out[i] = body.C0[i]:Inverse() * parts[i] * body.C1[i]
+	end
+	return out
+end
+
+-- A periodic curve through sixteen evenly spaced keys at `u` (0 to 1), smooth through every key.
+local function loop16(keys: { number }, u: number): number
+	local at = (u % 1) * 16
+	local i = math.floor(at)
+	local s = at - i
+	local function key(k: number): number
+		return keys[k % 16 + 1]
+	end
+	local v0, v1, v2, v3 = key(i - 1), key(i), key(i + 1), key(i + 2)
+	local m1, m2 = (v2 - v0) / 2, (v3 - v1) / 2
+	local s2, s3 = s * s, s * s * s
+	return (2 * s3 - 3 * s2 + 1) * v1 + (s3 - 2 * s2 + s) * m1 + (-2 * s3 + 3 * s2) * v2 + (s3 - s2) * m2
+end
+
+-- How much of the weight a leg at `p` of its cycle carries (the two legs' add to about 1).
+local function stance(p: number): number
+	p %= 1
+	local function smooth(x: number): number
+		x = math.clamp(x, 0, 1)
+		return x * x * (3 - 2 * x)
+	end
+	return if p < 0.3 then smooth(p / 0.08) else 1 - smooth((p - 0.5) / 0.08)
+end
+
+-- One leg at `p`: its swing (radians, forward and up as the channels have it), its top ahead of the hip, its slide.
+local function leg(p: number, g: number, reach: number): (number, number, number)
+	local swing = math.rad(loop16(REF_SWING, p)) * reach * g
+	local ahead = STAND_AHEAD + (loop16(REF_AHEAD, p) * reach - STAND_AHEAD) * g
+	return -swing, ahead, loop16(REF_ALONG, p) * g
+end
+
+-- The studs the body goes in one cycle of a stride `reach` times the reference's: how far a planted sole travels back
+-- under it over its stance.
+local function cycleStuds(reach: number): number
+	local function sole(p: number): number
+		local x, ahead, along = leg(p, 1, reach)
+		return ahead + (2 - along) * math.sin(x)
+	end
+	return (sole(0) - sole(0.5)) / 0.5
+end
+local CYCLE_STUDS = {}
+for name, style in STYLES do
+	CYCLE_STUDS[name] = cycleStuds(style.Reach)
+end
+
+-- The stride's parts at phase `p` (the left leg's; the right is half a cycle on), at gait `g`, over pose values `v`, in
+-- `style`: the legs hang from the hips at the reference's numbers, the hips ride at the height the weighted legs stand
+-- them at, and the chest, the arms and the head go over them as the style has it, each on a beat of its own.
+local function stride(v: { number }, p: number, g: number, style: TStyle): { CFrame }
+	local u = table.clone(v)
+	local wave = 2 * math.pi
+	local function mix(i: number, value: number)
+		u[i] = v[i] * (1 - g) + g * value
+	end
+	-- How much a foot's landing is in the body now: twice a cycle, a little after each foot comes down.
+	local landed = (0.5 + 0.5 * math.cos(2 * wave * (p - 0.08))) ^ 2
+	local headLanded = (0.5 + 0.5 * math.cos(2 * wave * (p - 0.13))) ^ 2
+	local twist = style.Twist * math.cos(wave * (p - 0.02))
+	mix(TORSO, style.Sway * math.sin(wave * (p - 0.04)))
+	mix(TORSO + 2, 0.08)
+	mix(TORSO + 3, -(style.Lean + style.Nod * landed))
+	mix(TORSO + 4, twist)
+	mix(TORSO + 5, -style.Roll * math.sin(wave * (p - 0.04)))
+	mix(HEAD, style.Head - style.Bob * headLanded + style.Nod * 0.6 * landed)
+	mix(HEAD + 1, -0.7 * twist)
+	mix(HEAD + 2, 0.4 * style.Roll * math.sin(wave * (p - 0.12)))
+	-- Each arm against its leg, the right a little ahead of the left, with a beat of its own on the way through.
+	local right = wave * (p - 0.05 - style.Late)
+	local left = wave * (p - 0.09 - style.Late)
+	mix(ARM_R, style.Ahead + style.Swing * (math.cos(right) + 0.12 * math.cos(2 * right + 0.6)))
+	mix(ARM_R + 2, style.Out + 0.03 * math.cos(right))
+	mix(ARM_L, style.Ahead * 0.9 - style.Swing * 0.92 * (math.cos(left) - 0.1 * math.cos(2 * left + 1.1)))
+	mix(ARM_L + 2, -(style.Out * 0.94 + 0.03 * math.cos(left)))
+
+	-- The hips at the height the legs that carry the weight stand them at, their soles on the floor (3 under the root).
+	local legs = {}
+	local high, weights = 0, 0
+	for i, at in { p + 0.5, p } do
+		local x, ahead, along = leg(at, g, style.Reach)
+		local need = -2 - (along - 2) * math.cos(x)
+		local w = stance(at) + 1e-3
+		high += need * w
+		weights += w
+		legs[i] = { x, ahead, along }
+	end
+	u[TORSO + 1] = v[TORSO + 1] * (1 - g) + g * (high / weights - style.Drop * landed)
+	local parts = frames(u)
+	local torso = parts[1]
+	local pelvis = CFrame.new(u[TORSO], u[TORSO + 1], u[TORSO + 2]) * CFrame.Angles(0, u[TORSO + 4] * 0.5, 0)
+	for i, side in { 0.5, -0.5 } do
+		local x, ahead, along = legs[i][1], legs[i][2], legs[i][3]
+		local hip = Vector3.new(side, -1, -ahead)
+		local mine = pelvis * CFrame.new(hip) * CFrame.Angles(x, 0, 0) * CFrame.new(0, along - 1, 0)
+		parts[4 + i] = parts[4 + i]:Lerp(torso:ToObjectSpace(mine), g)
+	end
+	return parts
+end
+
+-- The right arm's frame on the torso for its hand to be on `point` (the torso's space): turned as the poses turn an arm
+-- (CFrame.Angles(x, 0, z), so going to or from a pose never swings it the other way round its length), slid out of or
+-- into its shoulder to reach.
+local ARM_HAND = Vector3.new(0.5, -1.5, 0)
+local ARM_LONG = ARM_HAND.Magnitude
+local ARM_PHASE = math.atan2(ARM_HAND.Unit.Y, ARM_HAND.Unit.X)
+local function armTo(point: Vector3): CFrame
+	local shoulder = Vector3.new(1, 0.5, 0)
+	local to = point - shoulder
+	local d = to.Unit
+	local a = ARM_HAND.Unit
+	-- Out to the side first (z), so the hand is as far across as it must be; then forward and up (x).
+	local spread = math.acos(math.clamp(d.X, -1, 1))
+	local z = spread - ARM_PHASE
+	local low = a.X * math.sin(z) + a.Y * math.cos(z)
+	if low > 0 then
+		z = -spread - ARM_PHASE
+		low = a.X * math.sin(z) + a.Y * math.cos(z)
+	end
+	local x = if math.abs(low) > 1e-4 then math.atan2(d.Z / low, d.Y / low) else 0
+	local slide = math.clamp(to.Magnitude - ARM_LONG, -Tune.SLIDE_IN, Tune.SLIDE_OUT)
+	return CFrame.new(shoulder + d * slide) * CFrame.Angles(x, 0, z) * CFrame.new(0.5, -0.5, 0)
+end
+
+local function passed(from: number, to: number, at: number): boolean
+	if to < 1 then return from < at and to >= at end
+	return from < at or to - 1 >= at
+end
+
+-- A frame of the body.
+function Commander.Step(body: TBody, dt: number)
+	dt = math.min(dt, 1 / 30)
+	if dt <= 0 then dt = 1e-4 end
+	drive(body, dt)
+	local frame = body.Frame
+	local velocity = Vector3.zero
+	if body.WasAt and not body.Clip then
+		velocity = (frame.Position - body.WasAt) / dt
+		-- Moved by a cut.
+		if velocity.Magnitude > 45 then velocity = Vector3.zero end
+		velocity = Vector3.new(velocity.X, 0, velocity.Z)
+	end
+	body.WasAt = frame.Position
+
+	-- The pose's springs.
+	local value, speeds, target = body.Value, body.Velocity, body.Target
+	for i = 1, COUNT do
+		local omega = body.Frequency * PACE[i]
+		local accel = omega * omega * (target[i] - value[i]) - 2 * body.Damping * omega * speeds[i]
+		speeds[i] += accel * dt
+		value[i] += speeds[i] * dt
+	end
+	local parts = frames(value)
+
+	-- The stride over it, as fast as the body goes (a turn on the spot steps round too).
+	local pace = velocity.Magnitude + math.abs(body.TurnSpeed) * Tune.TURN_STEPS
+	body.Gait += ((if pace > 0.5 then 1 else 0) - body.Gait) * (1 - math.exp(-Tune.GAIT_RATE * dt))
+	if body.Gait > 0.004 then
+		local from = body.Phase
+		local to = from + math.max(pace, 1.5 * body.Gait) / CYCLE_STUDS[body.Style] * dt
+		if pace > 0.5 and body.OnStep then
+			if passed(from, to, LANDS) then body.OnStep("Left", body.Gait) end
+			if passed(from, to, LANDS + 0.5) then body.OnStep("Right", body.Gait) end
+		end
+		body.Phase = to % 1
+		local g = body.Gait * body.Gait * (3 - 2 * body.Gait)
+		parts = stride(value, body.Phase, g, STYLES[body.Style])
+	end
+
+	-- A hand put somewhere.
+	local reach = body.Reach
+	if reach and reach.Weight > 0 then
+		local arm = armTo((frame * parts[1]):PointToObjectSpace(reach.At()))
+		parts[3] = parts[3]:Lerp(arm, math.clamp(reach.Weight, 0, 1))
+	end
+	local out = transforms(body, parts)
+
+	local clip = body.Clip
+	if clip and body.Clips then
+		clip.Time += dt * clip.Rate
+		out = Clips.At(body.Clips, clip.Name, clip.Time)
+		local due = clip.Steps[clip.Next]
+		if due and clip.Time >= due.At then
+			clip.Next += 1
+			if body.OnStep then body.OnStep(due.Foot, 1) end
+		end
+	end
+
+	-- Eased out of where it was when its source changed.
+	local change = body.Blend
+	if change then
+		if not change.Offsets then
+			-- A root put somewhere else meanwhile (stood on a pod's seat for its clip): the body itself has not moved.
+			local base = body.C0[1]
+			change.From[1] = base:Inverse() * (frame:Inverse() * change.Root) * base * change.From[1]
+			change.Offsets = table.create(6)
+			for i = 1, 6 do
+				change.Offsets[i] = out[i]:Inverse() * change.From[i]
+			end
+		end
+		change.Age += dt
+		local u = math.clamp(change.Age / change.For, 0, 1)
+		local left = 1 - u * u * (3 - 2 * u)
+		for i = 1, 6 do
+			out[i] *= CFrame.identity:Lerp(change.Offsets[i], left)
+		end
+		if u >= 1 then body.Blend = nil end
+	end
+	body.Last = table.clone(out)
+	body.LastFrame = frame
+
+	-- The head to what it looks at, over whatever the body does.
+	local c0s = body.C0
+	local wantYaw, wantPitch = 0, 0
+	if body.LookPoint then
+		local torso = frame * c0s[1] * out[1] * body.C1[1]:Inverse()
+		local to = torso:PointToObjectSpace(body.LookPoint) - Vector3.new(0, 1.5, 0)
+		wantYaw = math.clamp(math.atan2(-to.X, -to.Z), -1.15, 1.15)
+		wantPitch = math.clamp(math.atan2(to.Y, math.sqrt(to.X ^ 2 + to.Z ^ 2)), -0.7, 0.75)
+	end
+	local follow = 1 - math.exp(-5.5 * dt)
+	body.LookYaw += (wantYaw - body.LookYaw) * follow
+	body.LookPitch += (wantPitch - body.LookPitch) * follow
+	if math.abs(body.LookYaw) + math.abs(body.LookPitch) > 0.002 then
+		local neck = CFrame.new(0, 1, 0)
+		out[2] = c0s[2]:Inverse()
+			* neck
+			* CFrame.Angles(0, body.LookYaw, 0)
+			* CFrame.Angles(body.LookPitch, 0, 0)
+			* neck:Inverse()
+			* c0s[2]
+			* out[2]
+	end
+	body.HeadOut = out[2]
+	local anchor = body.Anchor
+	if anchor then
+		-- The torso carried from the held root to where the body is.
+		out[1] = c0s[1]:Inverse() * anchor:ToObjectSpace(frame) * c0s[1] * out[1]
+	else
+		body.Root.CFrame = frame
+	end
+	for i, joint in body.Joints do
+		joint.Transform = out[i]
+	end
+end
+
+-- The same frame's parts worked out without waiting for the engine (a joint's Transform reaches its part a frame late):
+-- the right hand at the end of its arm, from the root and the last Transforms written.
+function Commander.HandNow(body: TBody): CFrame
+	local out = body.Last
+	if not out then return Commander.Hand(body) end
+	local c0s, c1s = body.C0, body.C1
+	local torso = body.Frame * c0s[1] * out[1] * c1s[1]:Inverse()
+	return torso * c0s[3] * out[3] * c1s[3]:Inverse() * CFrame.new(0, -1, 0)
+end
+
+-- The head the same way.
+function Commander.HeadNow(body: TBody): CFrame
+	local out = body.Last
+	if not out then return body.Parts[2].CFrame end
+	local c0s, c1s = body.C0, body.C1
+	local torso = body.Frame * c0s[1] * out[1] * c1s[1]:Inverse()
+	return torso * c0s[2] * (body.HeadOut or out[2]) * c1s[2]:Inverse()
+end
+
+return Commander

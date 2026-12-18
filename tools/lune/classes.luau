@@ -155,6 +155,10 @@ return function(H)
 			Healed = 0,
 			Regen = 0,
 			Downs = 0,
+			-- Seconds fought, seconds with a body on the player, and bodies on them summed over seconds.
+			Fought = 0,
+			Pressed = 0,
+			OnPlayer = 0,
 			Dealt = {}, -- by ability name
 			Casts = {},
 			Spent = 0,
@@ -1233,27 +1237,55 @@ return function(H)
 				end)
 				for _, pile in piles do
 					if #spikes >= Lance.MOST then break end
-					if pile.X * pile.X + pile.Z * pile.Z > lance.Radius * lance.Radius then continue end
 					while pile.Spikes > 0 and #spikes < Lance.MOST do
 						pile.Spikes -= 1
 						spikes[#spikes + 1] = { pile.X, pile.Z }
 					end
 				end
-				while #spikes < Lance.LEAST do
+				for _ = 1, Lance.OWN do
 					spikes[#spikes + 1] = { 0, 0 }
 				end
+				-- The ring: the nearest Blows bodies whose near side is within its reach, each as the ring reaches it,
+				-- thrown out (CorpseLance's server kind).
 				local predicted = {}
+				local ringed = {}
+				for _, body in crowd do
+					local far = math.sqrt(body.x * body.x + body.z * body.z)
+					if body.hp > 0 and far - body.aim.z <= lance.BlastRadius then
+						ringed[#ringed + 1] = { body, far }
+					end
+				end
+				table.sort(ringed, function(a, b)
+					return a[2] < b[2]
+				end)
+				for index = 1, math.min(#ringed, lance.Blows) do
+					local body, far = ringed[index][1], ringed[index][2]
+					predicted[body] = lance.Damage
+					later(now + LichCore.RingDelay(far), function(at)
+						if body.hp <= 0 then return end
+						local damage = { [body] = lance.Damage }
+						deal("Corpse Lance", damage, at)
+						ctx.ShoveOff(damage, 0, 0, studs(Lance.RING_SHOVE))
+						if not body.data.IsBoss then
+							body.calmUntil = at + Lance.RING_HOLD
+							body.slowUntil, body.slowShare = at + Lance.RING_HOLD, Lance.RING_SLOW
+						end
+					end)
+				end
 				for index, spike in spikes do
 					local target, best = nil, math.huge
 					local doomed = nil
 					for _, body in crowd do
-						if body.x * body.x + body.z * body.z > lance.Range * lance.Range then continue end
+						-- Hunted round the Lich and round the pile it bursts from.
+						local fromPile = (body.x - spike[1]) ^ 2 + (body.z - spike[2]) ^ 2
+						if math.min(body.x * body.x + body.z * body.z, fromPile) > lance.Range * lance.Range then
+							continue
+						end
 						local left = body.hp - (predicted[body] or 0)
 						if left <= 0 then continue end
 						if body == marked or (body.curseUntil or 0) > now then doomed = doomed or body end
-						local distanceSq = (body.x - spike[1]) ^ 2 + (body.z - spike[2]) ^ 2
-						if distanceSq < best then
-							target, best = body, distanceSq
+						if fromPile < best then
+							target, best = body, fromPile
 						end
 					end
 					target = doomed or target
@@ -1298,11 +1330,14 @@ return function(H)
 					end
 				end
 
-				-- Corpse Lance: free and quick through Doomsday, so cast then at a body or more.
+				-- Corpse Lance: free and quick through Doomsday, so cast then at a body or more; paid for, once the crowd
+				-- has come into its ring (a ring cast at a crowd still coming spears nothing).
 				local lance = abilities[1]
 				if canCast(1, now) then
-					local least = if isEmpowered(1, now) then 1 else LEAST
-					if count(0, 0, lance.Range) >= least and pay(1, now) then castLance(now) end
+					local isFree = isEmpowered(1, now)
+					local least = if isFree then 1 else LEAST
+					local reach = if isFree then lance.Range else lance.BlastRadius
+					if count(0, 0, reach) >= least and pay(1, now) then castLance(now) end
 				end
 
 				local grasp = abilities[2]
@@ -1583,6 +1618,14 @@ return function(H)
 				end
 				self.Hurt += landed
 				return landed
+			end
+
+			function wave.Watch(onPlayer, dt)
+				self.Fought += dt
+				self.OnPlayer += onPlayer * dt
+				if onPlayer > 0 then
+					self.Pressed += dt
+				end
 			end
 
 			function wave.Step(now)

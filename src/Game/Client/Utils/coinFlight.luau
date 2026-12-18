@@ -1,6 +1,7 @@
 -- How a coin flies from a kill into its taker: thrown out against drag until it hangs, then pulled by a magnet that
 -- only gets stronger, aimed at where he is THIS frame and over the crowd between, coming down into him. And how a
 -- bought pack's coins fly (the Shower): out of the buyer and back into him, each landing at a time it was given.
+-- And a boss's Gems before their pull (the Scatter): thrown out of it, bouncing on the floor and lying there.
 -- Pure, so `tools/lune/coins.luau` flies both headless.
 local CoinFlight = {}
 
@@ -66,8 +67,26 @@ CoinFlight.Shower = table.freeze({
 	BOW_MAX = 0.5,
 })
 
+-- A boss's Gems (CoinsController.Scatter): thrown high out of its chest all round, falling under a game's gravity
+-- (snappier than the world's) onto the floor, bouncing BOUNCES times and lying there until the pull takes them.
+CoinFlight.Scatter = table.freeze({
+	GRAVITY = 80,
+	-- The throw's speed up and out, studs a second: the slowest land by the boss's feet, the fastest well round it.
+	UP_MIN = 24,
+	UP_MAX = 46,
+	OUT_MIN = 5,
+	OUT_MAX = 21,
+	-- Each bounce leaves this share of the speed it came down at upward (at most BOUNCE_MAX), and keeps this share of
+	-- its speed along the floor.
+	BOUNCES = 2,
+	BOUNCE = 0.34,
+	BOUNCE_MAX = 15,
+	SLIDE = 0.3,
+})
+
 local Tune = CoinFlight.Tune
 local Shower = CoinFlight.Shower
+local Scatter = CoinFlight.Scatter
 
 export type TFlight = {
 	Position: Vector3,
@@ -92,6 +111,78 @@ export type TShower = {
 	Carry: Vector3,
 	Turn: Vector3,
 }
+
+-- One scattered Gem, worked out whole as it is thrown: its fall, then each bounce a hop off the floor from where the
+-- last came down, then where it lies.
+export type TScatter = {
+	From: Vector3,
+	Velocity: Vector3,
+	-- Seconds from the throw it first touches the floor, and from which it lies still.
+	LandAt: number,
+	RestAt: number,
+	-- Each bounce's start (seconds), where it leaves the floor, and its speed up and along the floor.
+	HopAt: { number },
+	HopFrom: { Vector3 },
+	HopUp: { number },
+	HopSide: { Vector3 },
+	Rest: Vector3,
+}
+
+-- A Gem thrown from `from` at `velocity` whose middle lies at height `floor` (the floor plus half its height).
+function CoinFlight.NewScatter(from: Vector3, velocity: Vector3, floor: number): TScatter
+	local gravity = Scatter.GRAVITY
+	local drop = math.max(from.Y - floor, 0)
+	local landAt = (velocity.Y + math.sqrt(velocity.Y * velocity.Y + 2 * gravity * drop)) / gravity
+	local side = Vector3.new(velocity.X, 0, velocity.Z)
+	local at = Vector3.new(from.X, floor, from.Z) + side * landAt
+	local down = gravity * landAt - velocity.Y
+	local hopAt = table.create(Scatter.BOUNCES)
+	local hopFrom = table.create(Scatter.BOUNCES)
+	local hopUp = table.create(Scatter.BOUNCES)
+	local hopSide = table.create(Scatter.BOUNCES)
+	local clock = landAt
+
+	for i = 1, Scatter.BOUNCES do
+		local up = math.min(down * Scatter.BOUNCE, Scatter.BOUNCE_MAX)
+		side *= Scatter.SLIDE
+		hopAt[i], hopFrom[i], hopUp[i], hopSide[i] = clock, at, up, side
+		local seconds = 2 * up / gravity
+		clock += seconds
+		at += side * seconds
+		down = up
+	end
+
+	return {
+		From = from,
+		Velocity = velocity,
+		LandAt = landAt,
+		RestAt = clock,
+		HopAt = hopAt,
+		HopFrom = hopFrom,
+		HopUp = hopUp,
+		HopSide = hopSide,
+		Rest = at,
+	}
+end
+
+-- Where the Gem is `age` seconds after its throw.
+function CoinFlight.ScatterAt(scatter: TScatter, age: number): Vector3
+	local gravity = Scatter.GRAVITY
+	if age < scatter.LandAt then
+		return scatter.From + scatter.Velocity * age - Vector3.new(0, gravity * age * age / 2, 0)
+	end
+	if age >= scatter.RestAt then return scatter.Rest end
+
+	local hopAt = scatter.HopAt
+	local hop = #hopAt
+	while hop > 1 and age < hopAt[hop] do
+		hop -= 1
+	end
+	local t = age - hopAt[hop]
+	return scatter.HopFrom[hop]
+		+ scatter.HopSide[hop] * t
+		+ Vector3.new(0, scatter.HopUp[hop] * t - gravity * t * t / 2, 0)
+end
 
 function CoinFlight.New(at: Vector3, velocity: Vector3, hangSeconds: number): TFlight
 	local flat = Vector3.new(velocity.X, 0, velocity.Z)

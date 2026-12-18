@@ -21,6 +21,7 @@ local TextSizeBoost = require(script.Parent.TextSizeBoost)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
+local uiSounds = require(script.Parent.Parent.Utils.uiSounds)
 
 local create = vide.create
 local derive = vide.derive
@@ -124,7 +125,6 @@ local Timing = table.freeze({
 	DRAIN = 0.3,
 	-- Six ticks across a hold, each a little higher, and a pulse of the key on each.
 	TICKS = 6,
-	TICK_PITCH = 0.08,
 	TICK_PULSE = 0.14,
 	-- The tremble starts this far into the fill and grows to its reach at the end.
 	TREMBLE_FROM = 0.55,
@@ -1001,7 +1001,7 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 		local tick = math.floor(WorldPrompt.Fill(tl, t) * Timing.TICKS)
 		if tick <= ticks then return end
 		ticks = tick
-		if tick < Timing.TICKS then SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Timing.TICK_PITCH * tick) end
+		if tick < Timing.TICKS then uiSounds.Count(tick - 1, Timing.TICKS, 2) end
 	end
 	RunService:BindToRenderStep(stepName, Enum.RenderPriority.Camera.Value + 2, frameLabel("WorldPrompt", step))
 
@@ -1015,7 +1015,8 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 	end)
 	local triggered = prompt.Triggered:Connect(function()
 		tl.Trigger(UiClock.Now())
-		if prompt.HoldDuration > 0 then SoundsCore.PlayUINamed("UI.UpgradePick", "Deal") end
+		-- It has no button, so it plays the click a button's press makes.
+		if prompt.HoldDuration > 0 then SoundsCore.PlayClick() end
 	end)
 
 	local resize = Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(function()

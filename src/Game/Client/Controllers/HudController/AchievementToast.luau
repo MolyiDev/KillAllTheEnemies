@@ -21,7 +21,7 @@ local AchievementToast = {}
 -- The notice's card for an achievement, up while `isMine` says the notice is of one.
 function AchievementToast.Build(state: Types.THudState, isMine: () -> boolean): Frame
 	local entry = derive(function(): AchievementsCore.TAchievement?
-		return if isMine() then AchievementsCore.ById[state.Quest.Id()] else nil
+		return if isMine() then AchievementsCore.ById[state.Order.Id()] else nil
 	end)
 	local rarity = derive(function()
 		local current = entry()

@@ -51,6 +51,8 @@ local Tune = table.freeze({
 	LEVEL = 0.5,
 	ROOM = Vector3.new(8, 9, 8),
 	ROOM_LIFT = 0.4,
+	-- The floor a point holds all run (mapRoom): the pad and a rest pod's ramp round it, so no pod comes down on it.
+	HOLD = 8,
 	WALL_GAP = 5,
 	WALL_LIFT = 1.5,
 	WALL_HEIGHT = 9,
@@ -188,6 +190,17 @@ local function tellAll()
 	end
 end
 
+local function holdKey(index: number): string
+	return `WeaponPad{index}`
+end
+
+-- `at` becomes a point. Any of them may show a pad (whoever stands nearest it), so each holds its floor all run. Its
+-- prompt's reach is not held: a pod may come down in it (padPrompt shrinks the pad's prompt and puts it first).
+local function addSpot(at: vector)
+	table.insert(spots, Vector3.new(at.x, at.y, at.z))
+	mapRoom.Hold(holdKey(#spots), at, Tune.HOLD)
+end
+
 -- The first point, once the floors players reach are known: the pads come up at it.
 local function placeFirst()
 	local nav = ArenaCore.Nav
@@ -195,7 +208,7 @@ local function placeFirst()
 	local first = nearSpot(nav)
 	if not first then return end
 	isOwed, isMoreOwed = false, true
-	table.insert(spots, Vector3.new(first.x, first.y, first.z))
+	addSpot(first)
 	tellAll()
 end
 
@@ -204,15 +217,29 @@ local function placeMore()
 	local nav = ArenaCore.Nav
 	local far = if nav and #spots < Tune.COUNT then farSpot(nav) else nil
 	if far then
-		table.insert(spots, Vector3.new(far.x, far.y, far.z))
+		addSpot(far)
 		return
 	end
 	isMoreOwed = false
 	tellAll()
 end
 
+-- Whether a prompt reaching `reach` (flat) from `at` stays off every point's whole reach: a chest's. Only beside a pod
+-- does the pad's prompt shrink and come first (the client's padPrompt).
+function WeaponPadService.IsReachClear(at: vector, reach: number): boolean
+	local away = reach + WeaponPadCore.REACH + mapRoom.PROMPT_GAP
+	for _, spot in spots do
+		local dx, dz = spot.X - at.x, spot.Z - at.z
+		if dx * dx + dz * dz < away * away then return false end
+	end
+	return true
+end
+
 -- A new run: the last one's pads are gone, and new ones come down as its first countdown starts.
 function WeaponPadService.ResetRun()
+	for index in spots do
+		mapRoom.Free(holdKey(index))
+	end
 	table.clear(spots)
 	table.clear(climbSince)
 	table.clear(picks)

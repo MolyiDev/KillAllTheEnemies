@@ -157,14 +157,14 @@ export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number
 export type Server_Loadout_Player_Type = Player
 export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? }
 export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }
-export type Server_Quests_QuestBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }
+export type Server_Orders_OrderBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }
 export type Server_Index_DataId_Type = number
 export type Server_Classes_DataId_Type = number
 export type Server_Classes_ClassLevels = { Class: number, Levels: { number }, Owned: boolean }
 export type Server_Equipment_Player_Type = Player
 export type Server_Mutation_DataId_Type = number
 export type Server_Mutation_Vec_Type = Vector3
-export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
+export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
 export type Server_BlackMarket_Player_Type = Player
 export type Server_WeaponPads_Vec_Type = Vector3
 export type Server_Missions_EnemyInstanceId_Type = number
@@ -205,7 +205,7 @@ return {
 		},
 		Results = {
 		},
-		Quests = {
+		Orders = {
 		},
 		Codes = {
 		},
@@ -277,7 +277,7 @@ return {
 		},
 		Results = {
 		},
-		Quests = {
+		Orders = {
 		},
 		Codes = {
 		},

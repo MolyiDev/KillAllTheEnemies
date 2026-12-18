@@ -27,7 +27,7 @@ local spots: { TSpot } = {}
 -- The field's clock until which a body counts as struck by a Grasp (whose kills leave more bones).
 local grasped: { [any]: number } = {}
 local nextPile = 0
--- Scratch for Take: the spots in reach and how far each is.
+-- Scratch for Take: the spots, to be put nearest first, and how far each is.
 local near: { TSpot } = {}
 local distances: { [TSpot]: number } = {}
 local gone: { number } = {}
@@ -76,17 +76,10 @@ function Corpses.Forget(body: any)
 	grasped[body] = nil
 end
 
--- Takes up to `most` spikes from the piles within `radius` of `center`, the nearest first: where each bursts out into
+-- Takes up to `most` spikes from the piles, however far, the nearest `center` first: where each bursts out into
 -- `froms` and the pile it is fired from into `piles`, both cleared first. A pile not emptied keeps what is left.
 -- Returns how many.
-function Corpses.Take(
-	center: Vector3,
-	radius: number,
-	most: number,
-	now: number,
-	froms: { vector },
-	piles: { number }
-): number
+function Corpses.Take(center: Vector3, most: number, now: number, froms: { vector }, piles: { number }): number
 	prune(now)
 	table.clear(froms)
 	table.clear(piles)
@@ -94,10 +87,8 @@ function Corpses.Take(
 	table.clear(distances)
 	for _, spot in spots do
 		local dx, dz = spot.At.x - center.X, spot.At.z - center.Z
-		local distance2 = dx * dx + dz * dz
-		if distance2 > radius * radius then continue end
 		near[#near + 1] = spot
-		distances[spot] = distance2
+		distances[spot] = dx * dx + dz * dz
 	end
 	table.sort(near, function(a: TSpot, b: TSpot): boolean
 		return distances[a] < distances[b]

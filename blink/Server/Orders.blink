@@ -1,0 +1,28 @@
+-- One order board as it stands (OrdersCore): its orders' Ids, how far each has got, whether it was paid (paid the
+-- moment it reached its goal), each one's progress when the player last looked at the board (none: never looked), in
+-- the board's order, and the seconds until it is dealt again.
+struct OrderBoard {
+	Ids: u8[],
+	Progress: u32[],
+	Claimed: boolean[],
+	Seen: u32[]?,
+	SecondsLeft: u32,
+}
+
+-- To one player: both boards (Daily, then Weekly), once their profile loads, after every change to it and as a new
+-- period starts.
+event State {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (OrderBoard, OrderBoard)
+}
+
+-- To one player, in a match (OrderProgressService): an order just reached its goal and was paid.
+-- (board: 1 Daily, 2 Weekly; the order's Id)
+event Completed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}

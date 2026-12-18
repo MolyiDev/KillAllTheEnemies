@@ -9,7 +9,7 @@ local data: TData.TAbility = {
 	Name = "Doomsday",
 	Description = "Storm clouds roll in and two giant skeletons rise and hunt monsters on their own. Fire a ray you can sweep across the field that Dooms all it touches, and Corpse Lance has no cooldown.",
 	Icon = EIcons.AbilityDoomsday,
-	ChargeKills = 57,
+	ChargeKills = 71,
 	Range = 60,
 	Radius = 7,
 	Duration = 10,
@@ -22,7 +22,7 @@ local data: TData.TAbility = {
 			{ Stat = "Damage", Label = "RAY DAMAGE", Value = 420 },
 			{ Stat = "GuardDamage", Label = "GUARD DAMAGE", Value = 190 },
 		},
-		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 50 } },
+		{ { Stat = "ChargeKills", Label = "CHARGE", Value = 66 } },
 		{
 			{ Stat = "Duration", Label = "GUARD TIME", Value = 13 },
 			{ Stat = "Radius", Label = "RAY WIDTH", Value = 9 },
@@ -30,7 +30,7 @@ local data: TData.TAbility = {
 		{
 			{ Stat = "Damage", Label = "RAY DAMAGE", Value = 600 },
 			{ Stat = "GuardDamage", Label = "GUARD DAMAGE", Value = 240 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 42 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 60 },
 		},
 	},
 }

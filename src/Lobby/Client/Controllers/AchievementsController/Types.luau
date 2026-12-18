@@ -1,5 +1,5 @@
 -- What the ACHIEVEMENTS tab's pieces read and what they may ask for. init.luau owns every source and writes them from
--- the network, the hand and the screen the tab is on (QuestsController); the pieces only read them and call the
+-- the network, the hand and the screen the tab is on (OrdersController); the pieces only read them and call the
 -- actions. Every `index` is an achievement's place in AchievementsCore.LIST, every time is UiClock's.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)

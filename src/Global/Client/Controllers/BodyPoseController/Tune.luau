@@ -44,6 +44,13 @@ local Tune = {
 	RAISE_DROP = 1.1,
 	RAISE_TILT = 0.9,
 	RAISE_OVERSHOOT = 1.4,
+	-- A draw from where the arms hang (DrawFromHands, a scene's): the gun hangs in the right hand as a Tool does (its
+	-- grip on R6's RightGripAttachment) and both arms carry it into the hold over HAND_DRAW seconds, the left hand
+	-- setting off HAND_DRAW_LEFT of the way in. Animations.md: a stud or more in under 0.2 s is a snap; at 0.65 s the
+	-- hand moved 1.6 studs in 0.2 s at its fastest (measured in the torso's frame).
+	HAND_DRAW = 1.1,
+	HAND_DRAW_LEFT = 0.1,
+	HUNG_GRIP = CFrame.new(0, -1, 0) * CFrame.Angles(-math.pi / 2, 0, 0),
 	-- A shot's jolt: its spring, how far it throws the arms up, and how much of it the hands, muzzle, head and chest
 	-- take. KICK_BACK shoves the gun back along its barrel and KICK_SLIDE lets the arms into the shoulders with it.
 	KICK_SPEED = 30,

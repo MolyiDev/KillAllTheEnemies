@@ -21,10 +21,11 @@ local EnemyMovementService = require(script.Parent.EnemyMovementService)
 local MatchService = require(script.Parent.MatchService)
 local MissionsService = require(script.Parent.MissionsService)
 local NavService = require(script.Parent.NavService)
-local QuestProgressService = require(script.Parent.QuestProgressService)
+local OrderProgressService = require(script.Parent.OrderProgressService)
 local RelicsService = require(script.Parent.RelicsService)
 local RestService = require(script.Parent.RestService)
 local RoundService = require(script.Parent.RoundService)
+local TutorialService = require(script.Parent.TutorialService)
 local TimeService = require(script.Parent.TimeService)
 local UpgradesService = require(script.Parent.UpgradesService)
 local WeaponPadService = require(script.Parent.WeaponPadService)
@@ -43,7 +44,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -398,33 +399,33 @@ local function registerWeapon()
 	})
 end
 
--- `quest <daily|weekly|all>` finishes the board's quests as if played, so their notices come up in the HUD.
-local function registerQuest()
-	Conch.register("quest", {
+-- `order <daily|weekly|all>` finishes the board's orders as if played, so their notices come up in the HUD.
+local function registerOrder()
+	Conch.register("order", {
 		permissions = { PERMISSION_DEV },
-		description = "Complete a player's daily or weekly missions, or both, and show their notices.",
+		description = "Complete a player's daily or weekly orders, or both, and show their notices.",
 		arguments = function()
-			return CommandTypes.questBoardOrAll("board", "Daily, weekly, or all."), CommandTypes.whoOrYou()
+			return CommandTypes.orderBoardOrAll("board", "Daily, weekly, or all."), CommandTypes.whoOrYou()
 		end,
 		callback = function(target: string, who: string?)
 			local targets = commandTargets.Of(who)
 			if #targets == 0 then return end
 			local boards = {}
-			for _, kind in QuestsCore.BOARDS do
+			for _, kind in OrdersCore.BOARDS do
 				if target == "all" or string.lower(kind) == target then table.insert(boards, kind) end
 			end
 
 			local finished = 0
 			for _, player in targets do
-				finished += #QuestProgressService.Complete(player, boards)
+				finished += #OrderProgressService.Complete(player, boards)
 			end
 			if finished == 0 then
-				commandContext.Log("error", `No missions left to finish for {commandTargets.Names(targets)}.`)
+				commandContext.Log("error", `No orders left to finish for {commandTargets.Names(targets)}.`)
 				return
 			end
 			commandContext.Log(
 				"normal",
-				`Finished {commandContext.Count(finished, "mission")} for {commandTargets.Names(targets)}.`
+				`Finished {commandContext.Count(finished, "order")} for {commandTargets.Names(targets)}.`
 			)
 		end,
 	})
@@ -1152,6 +1153,36 @@ local function registerRestart()
 	})
 end
 
+-- `tutorial on` starts the run over as the tutorial's: everything of the run cleared, every body fresh and parked off the
+-- map, and the intro (the station, the fall, the landing) in place of the pods' arrival. `tutorial off` starts it over
+-- as an ordinary run.
+local function registerTutorial()
+	Conch.register("tutorial", {
+		permissions = { PERMISSION_DEV },
+		description = "Start the run over as the tutorial (the intro in place of the arrival), or as an ordinary run.",
+		arguments = function()
+			return args.overload({
+				{
+					description = "The run over as the tutorial: the station, the fall and the landing, then the waves",
+					arguments = { args.literal("on") },
+				},
+				{
+					description = "The run over as an ordinary one, with the pods' arrival",
+					arguments = { args.literal("off") },
+				},
+			})
+		end,
+		callback = function(word: string)
+			TutorialService.IsOn = word == "on"
+			MatchService.Restart()
+			commandContext.Log(
+				"normal",
+				if TutorialService.IsOn then "Tutorial on: the intro plays." else "Tutorial off: an ordinary run."
+			)
+		end,
+	})
+end
+
 -- `wave <n>` goes on from wave n's countdown with no bodies up, the waves before it counted as cleared.
 local function registerWave()
 	Conch.register("wave", {
@@ -1330,8 +1361,8 @@ local function runHoldings(player: Player): { [string]: number }
 end
 
 CommandsService.OnStart = function()
-	-- `gift mission` shows each one's notice, as a mission finished by playing does.
-	SaveCommandsService.FinishMissions = QuestProgressService.Complete
+	-- `gift order` shows each one's notice, as an order finished by playing does.
+	SaveCommandsService.FinishOrders = OrderProgressService.Complete
 	AdminService.RunHoldings = runHoldings
 	-- `level` reaches the run's weapons at once (its abilities are AbilityService's own).
 	SaveCommandsService.OnChanged:Connect(WeaponService.Reread)
@@ -1359,12 +1390,13 @@ CommandsService.OnStart = function()
 	registerPod()
 	registerRelic()
 	registerStat()
-	registerQuest()
+	registerOrder()
 	registerKill()
 	registerExecute()
 	registerKillTest()
 	registerRevive()
 	registerRestart()
+	registerTutorial()
 	registerWave()
 	registerNextWave()
 	registerWin()

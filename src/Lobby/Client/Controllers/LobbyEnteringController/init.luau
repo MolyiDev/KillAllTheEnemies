@@ -6,6 +6,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -24,11 +25,13 @@ local Stage = require(script.Stage)
 local Stats = require(script.Stats)
 local Types = require(script.Types)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local fitBody = require(ReplicatedStorage.GlobalShared.Utils.Functions.fitBody)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkResults = NetworkMeta.Server.Results
 local ClientNetworkResults = NetworkMeta.Client.Results
@@ -47,6 +50,11 @@ local Timing = table.freeze({
 	-- CLOSE (the camera goes back to the player there), then out of it.
 	CUT_OPEN = 0.5,
 	CUT_CLOSE = 0.35,
+	-- The cut starts lifting, and the first of the shaft's landings goes by.
+	LIFTS = 0.05,
+	FIRST_PASS = 0.3,
+	-- The elevator's hum comes up with the picture.
+	HUM_IN = 0.5,
 })
 local RENDER_STEP = "LobbyEnteringStage"
 
@@ -69,6 +77,12 @@ LobbyEnteringController.IsOpen = state.IsOpen
 -- Counts the records shown: an avatar that loads for one already gone is thrown away.
 local generation = 0
 local isStaged = false
+
+-- The screen's sounds (each piece adds its own beats) and the elevator's hum under them, made the first time.
+local score = uiSounds.NewScore()
+local hum: Sound? = nil
+local humVolume = 0
+local nextPass = 0
 
 local function elapsed(): number
 	return state.Now() - state.ToggledAt()
@@ -110,6 +124,49 @@ local function stepStage(dt: number)
 		end
 		Stage.Step(state, clock, dt, arriveAt)
 	end)
+end
+
+local function startSounds()
+	score.Clear()
+	score.Add(Timing.LIFTS, function()
+		uiSounds.Play("OpenLastRun")
+	end)
+	nextPass = Timing.FIRST_PASS
+	Header.Score(state, score)
+	Squad.Score(state, score, Stage.DROP_SECONDS)
+	Stats.Score(state, score)
+
+	if not hum then
+		local clip = SoundsCore.FindNamed("UI.Shared", "Elevator")
+		if not clip then return end
+		local made = clip:Clone()
+		made.Parent = SoundService
+		hum, humVolume = made, clip.Volume
+	end
+	local sound = hum :: Sound
+	sound.Volume = 0
+	sound:Play()
+end
+
+-- The hum follows the picture: up as the cut lifts, gone with the screen.
+local function stepSounds()
+	if state.IsOpen() then
+		score.Step(elapsed())
+		-- The shaft's landings go by for as long as the screen is up.
+		if elapsed() >= nextPass then
+			nextPass += Stage.PASS_SECONDS
+			uiSounds.Play("ShaftPass")
+		end
+	end
+	local sound = hum
+	if not sound or not sound.IsPlaying then return end
+	if state.IsOpen() then
+		sound.Volume = humVolume * Progress(elapsed(), Timing.LIFTS, Timing.HUM_IN)
+		return
+	end
+	local left = 1 - Progress(elapsed(), 0, Timing.CLOSE)
+	sound.Volume = humVolume * left
+	if left <= 0 then sound:Stop() end
 end
 
 -- Into the elevator.
@@ -207,6 +264,7 @@ local function show(record: TProfile.TMatchRecord)
 		state.ToggledAt(now)
 		state.Now(now)
 	end)
+	startSounds()
 
 	stage()
 	for _, member in members do
@@ -223,6 +281,7 @@ local actions: Types.TActions = {
 			state.IsOpen(false)
 			state.ToggledAt(now)
 		end)
+		score.Clear()
 
 		-- Once it has gone, the avatars go with it.
 		local closedGeneration = generation
@@ -243,7 +302,10 @@ local function update()
 	state.Width(viewport.X / scale)
 
 	local now = os.clock()
-	if state.IsOpen() or now - state.ToggledAt() < Timing.CLOSE + Timing.CUT_CLOSE + 0.1 then state.Now(now) end
+	if state.IsOpen() or now - state.ToggledAt() < Timing.CLOSE + Timing.CUT_CLOSE + 0.1 then
+		state.Now(now)
+		stepSounds()
+	end
 end
 
 -- Sent as the profile loads, while the loading screen still covers the lobby: held until it lifts, so the cut in

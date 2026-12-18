@@ -1,6 +1,6 @@
 --!nonstrict
 -- An achievement's medal, one look wherever it is drawn (the wall, its card, its moment, the match's notice), and the
--- shape of its Roblox badge: a hexagon of flat facets in the rarity's colour, as the icons and the mission crests are
+-- shape of its Roblox badge: a hexagon of flat facets in the rarity's colour, as the icons and the order crests are
 -- cut (Assets/ui/achievements/badges/plate.py draws both), with the picture in its dish.
 --
 -- It fills with its colour from the foot up as its goal is got: under the line it is as it will be once earned, over it

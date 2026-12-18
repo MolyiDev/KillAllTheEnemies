@@ -21,8 +21,8 @@ local MissionMapController = require(script.Parent.MissionMapController)
 local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.BodyPoseController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local Bay = require(script.Bay)
-local Launch = require(script.Launch)
 local Target = require(script.Target)
+local dropPodLaunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodLaunch)
 local dropPodRig = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.dropPodRig)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
@@ -92,7 +92,7 @@ type TPlace = {
 	Door: number,
 	IsOpen: boolean,
 	-- Its launch's fire and steam, made the first time it leaves.
-	Launch: Launch.TLaunch?,
+	Launch: dropPodLaunch.TLaunch?,
 	-- The launch: whether it falls.
 	IsFalling: boolean,
 }
@@ -287,7 +287,7 @@ local function stepLaunch(bay: TBay, t: number, dt: number)
 		spot.IsFalling = true
 		local launch = spot.Launch
 		if not launch then
-			launch = Launch.New(rig, spot.Spot.Puff, folderOf())
+			launch = dropPodLaunch.New(rig, spot.Spot.Puff, folderOf())
 			spot.Launch = launch
 		end
 		spot.Door = math.max(spot.Door - dt / Tune.SHUT, 0)
@@ -298,13 +298,13 @@ local function stepLaunch(bay: TBay, t: number, dt: number)
 		dropPodRig.Slit(rig, if isBeat then Colors.Leaving else Colors.Boarded)
 		dropPodRig.Lights(rig, if t < Tune.DROP_AT then math.ceil(dropPodRig.LIGHTS * charge) else dropPodRig.LIGHTS)
 		Bay.Hatch(spot.Spot, hatch)
-		if isHatchDue then Launch.Hatch(launch) end
+		if isHatchDue then dropPodLaunch.Hatch(launch) end
 
 		local fallen = t - Tune.DROP_AT - (order - 1) * Tune.STAGGER
 		local frame = spot.Spot.Home
 		if fallen > 0 then
 			frame *= CFrame.new(0, -0.5 * Tune.FALL * fallen * fallen, 0)
-			if fallen >= Launch.Tune.BURN_AFTER then dropPodRig.Thrust(rig, 1) end
+			if fallen >= dropPodLaunch.Tune.BURN_AFTER then dropPodRig.Thrust(rig, 1) end
 			dropPodRig.Heat(rig, span(fallen, 0.4, 1.4))
 		elseif charge > 0 then
 			-- Charging, it shakes on its hatch, harder toward the drop, its bells warming.
@@ -314,11 +314,11 @@ local function stepLaunch(bay: TBay, t: number, dt: number)
 		end
 		if fallen < Tune.FALL_SECONDS then
 			dropPodRig.Place(rig, frame)
-			Launch.Step(launch, charge, fallen, Tune.FALL * math.max(fallen, 0))
+			dropPodLaunch.Step(launch, charge, fallen, Tune.FALL * math.max(fallen, 0))
 		elseif rig.Model.Parent then
 			-- Gone: its fire goes with it; what it left in the chute fades where it is.
 			rig.Model.Parent = nil
-			Launch.Stop(launch)
+			dropPodLaunch.Stop(launch)
 		end
 		-- The server holds the root in its seat; drawn here it falls with its pod (a write of this client's own).
 		if root.Parent then root.CFrame = frame * PadsCore.SEAT end
@@ -339,7 +339,7 @@ local function stepReturn(bay: TBay, t: number)
 		dropPodRig.Thrust(rig, 0)
 		dropPodRig.Heat(rig, 0)
 		local launch = spot.Launch
-		if launch then Launch.Stop(launch) end
+		if launch then dropPodLaunch.Stop(launch) end
 		Bay.Hatch(spot.Spot, 1 - ease(span(u, 0.7, 0.3)))
 		local root = spot.Root
 		if root and root.Parent then root.CFrame = frame * PadsCore.SEAT end

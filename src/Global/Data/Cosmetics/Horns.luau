@@ -12,6 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Legendary",
 	Description = "Two bone horns sweeping up and forward. Charge first, ask later.",
 	ModelName = "Horns",
+	Material = "Bone",
 	Icon = EIcons.LookHorns,
 	Colors = { "Horn", "Band" },
 	Class = "Minotaur",

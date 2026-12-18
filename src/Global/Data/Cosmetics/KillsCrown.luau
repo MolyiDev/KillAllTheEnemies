@@ -12,6 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "Red stones in a crown of blood fire. Only the player with the most kills in a run wears it.",
 	ModelName = "ChampionCrownKills",
+	Material = "Metal",
 	Icon = EIcons.LookChampionCrownKills,
 	Colors = { "Metal", "Stones", "Inlay", "Beads" },
 	Leaderboard = "Kills",

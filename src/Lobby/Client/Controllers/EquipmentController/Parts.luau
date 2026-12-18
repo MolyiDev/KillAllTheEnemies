@@ -211,9 +211,17 @@ end
 
 -- 0 to 1: a piece of a panel's contents coming in `delay` after the page comes up (or its other tab is picked), over
 -- `seconds`, and again from the moment `again` stamps if it is given. 1 while the page goes: it leaves with its panel.
-function Parts.Dealt(state: Types.TEquipmentState, delay: number, seconds: number, again: (() -> number)?): () -> number
+-- `isComing` false (one out of its window as it comes in): 1 at once, reading no clock.
+function Parts.Dealt(
+	state: Types.TEquipmentState,
+	delay: number,
+	seconds: number,
+	again: (() -> number)?,
+	isComing: (() -> boolean)?
+): () -> number
 	return derive(function(): number
 		if not state.IsShown() then return 1 end
+		if isComing and not isComing() then return 1 end
 		local now = state.Now()
 		local opened = Progress(now, Parts.DealtAt(state), seconds, Parts.Timing.DEAL_DELAY + delay)
 		local redealt = if again then Progress(now, again(), seconds, delay) else 1

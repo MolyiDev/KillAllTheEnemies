@@ -436,8 +436,15 @@ local function page(
 	local builtAt = UiClock.Now()
 	local size = Parts.Size(category)
 	actions.Stir(Timing.DEAL_DELAY + Timing.DEAL + Timing.DEAL_STAGGER * size)
-	local function dealt(order: number): () -> number
+	local window: ScrollingFrame? = nil
+	local isSeen = Scrollbar.Seen(function()
+		return window
+	end, windowHeight, state.ToggledAt)
+	-- `isGated`: a card out of the window as it comes in stands at 1 and reads no clock (not the scrollbar's).
+	local function dealt(order: number, isGated: boolean): () -> number
+		local middle = placeOf(order).Y
 		return derive(function(): number
+			if isGated and not isSeen(middle - Layout.CARD.Y / 2, middle + Layout.CARD.Y / 2) then return 1 end
 			if not present() then
 				return 1 - Motion.Accelerate(Progress(state.Now(), state.CategoryAt(), Timing.SWEEP))
 			end
@@ -451,21 +458,21 @@ local function page(
 	local room = source(1)
 	local children = table.create(size)
 	for order, enemy in category.Enemies do
-		children[order] = enemyCard(state, actions, enemy, order, dealt(order), room)
+		children[order] = enemyCard(state, actions, enemy, order, dealt(order, true), room)
 	end
 	for order, event in category.Events or {} do
-		children[order] = eventCard(state, actions, event, order, dealt(order), room)
+		children[order] = eventCard(state, actions, event, order, dealt(order, true), room)
 	end
 	for order, recipe in category.Potions or {} do
-		children[order] = potionCard(state, actions, recipe, order, dealt(order), room)
+		children[order] = potionCard(state, actions, recipe, order, dealt(order, true), room)
 	end
 	for order, relic in category.Relics or {} do
-		children[order] = relicCard(state, actions, relic, order, dealt(order), room)
+		children[order] = relicCard(state, actions, relic, order, dealt(order, true), room)
 	end
 
 	local rows = math.max(1, math.ceil(size / Layout.COLUMNS))
-	local firstDealt = dealt(1)
-	local holder = Scrollbar.Window({
+	local firstDealt = dealt(1, false)
+	local holder, scroller = Scrollbar.Window({
 		Name = category.Word,
 		Width = Layout.SIZE.X,
 		Top = Layout.WINDOW_Y,
@@ -477,6 +484,7 @@ local function page(
 		end,
 		Room = room,
 	}, children)
+	window = scroller
 	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
 	-- instance's Parent is locked.
 	vide.cleanup(function()

@@ -122,7 +122,7 @@ the first adds.
   (streams of light climbing it, a fan of rays behind it, pixels orbiting it), then is pulled into its taker
   (`Client/Utils/relicShow`, VFX.md 95); only as it lands does the HUD show it: the slot opens (the row slides to
   make room), punches, its count ticks up with a pop. A toast slides in with the rarity tag, the name, NEW or x2, and
-  the line of what it does. The rarity's pick sound (UI.UpgradePick's bag), a Rare one with a bigger burst and a
+  the line of what it does. Its rarity's reward sounds (`uiSounds.Reward`), a Rare one with a bigger burst and a
   shake. A teammate's find is a small line on their toast.
 - **Working**: **a slot flashes and bumps each time its relic does something**, so a player sees which relic is
   carrying them (Megabonk's lesson). Timed ones (Turtle Shell, Ghost Candle spent, Blood Moon) sweep their recharge

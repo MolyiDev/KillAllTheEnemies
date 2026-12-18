@@ -1,6 +1,6 @@
 -- The class abilities in the shooting range: the range is their field (AbilityService.SetField: its dummies, real time,
 -- the hall's floor), so every kind plays there as it does in a match. A cast there is free and counts toward no
--- quest, and every slot, the ultimate's too, comes back a moment after its cast is done. A dummy is held to its stand:
+-- order, and every slot, the ultimate's too, comes back a moment after its cast is done. A dummy is held to its stand:
 -- what a match's body is tossed or shoved by knocks a dummy flat (RangeService.StrikeSome), foam keeps a biter from
 -- striking (RangeTricksService.Calm), and nothing carries, slows or lures one. A wall (a Gargoyle's statue) is
 -- RangeTricksService's, which its biters bite. Whoever walks in is told their class
@@ -102,7 +102,7 @@ RangeAbilitiesService.OnStart = function()
 			return true
 		end,
 		Stat = EquipmentService.StatOf,
-		-- Free here: no quest counts a cast.
+		-- Free here: no order counts a cast.
 		Count = nothing,
 		QuickSeconds = RangeCore.ABILITY_QUICK_SECONDS,
 		BossScale = function(): number
@@ -199,6 +199,8 @@ RangeAbilitiesService.OnStart = function()
 
 		-- The range has a health of its own (RangeTricksService), which no ability raises.
 		AddMaxHealth = nothing,
+		-- The range downs nobody: nothing to shield a moment from.
+		Shield = nothing,
 		Standing = function(out: { any }): { any }
 			table.clear(out)
 			for _, player in Players:GetPlayers() do

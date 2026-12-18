@@ -85,6 +85,10 @@ export type TRig = {
 	-- The held gun is the Frog Launcher (its "Frog" hold): frogAction is told it is held.
 	IsFrog: boolean,
 	Raise: number,
+	-- A gun drawn from where the arms hang (BodyPoseController.DrawFromHands): asked for the next gun, then the arms'
+	-- Transforms it began from and when (os.clock), nil once it is up.
+	HandDraw: boolean,
+	DrawFrom: { Right: CFrame, Left: CFrame, At: number }?,
 	-- Smoothed aim: pitch, yaw against the body, the torso's share of the yaw.
 	Pitch: number,
 	Yaw: number,
@@ -136,6 +140,8 @@ export type TRig = {
 	StanceNodVelocity: number,
 	-- The body looks the way it goes, not where it aims (BodyPoseController.Ahead).
 	IsAhead: boolean,
+	-- Its clips carry its torso far from a root that stays (BodyPoseController.Adopt's isTravelling).
+	IsTravelling: boolean,
 	WantChest: number,
 	WantDrop: number,
 	WantNod: number,

@@ -7,7 +7,8 @@
 --
 -- CharacterAutoLoads is off (game.project.json): this loads every rig, and a death lasts until MatchService revives.
 -- A downed body stays where it fell, frozen and passed through (every client draws it as a pile of bricks); a revive
--- stands the new body there, held still and unhurt while the clients build it back (REVIVE_HOLD_SECONDS). Roblox's Reset
+-- stands the new body there, held still and unhurt while the clients build it back (REVIVE_HOLD_SECONDS), then lets it go
+-- unhurt a moment more (REVIVE_SHIELD_SECONDS, the shield bosses and committed abilities give too). Roblox's Reset
 -- button kills nobody: a standing body is stood again where its player last stepped out of a pod (Characters.Restart).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -65,6 +66,8 @@ local Tune = table.freeze({
 	-- How long a revived body is held still and unhurt while every client builds it out of the old body's bricks:
 	-- Client/Utils/reviveFx's MORPH_AT + MORPH (1.78 s) and a margin for the body reaching a client late. Change both.
 	REVIVE_HOLD_SECONDS = 2.1,
+	-- How long a revived body, let go, stays unhurt in the fight (Shield): time to get away from the crowd it fell in.
+	REVIVE_SHIELD_SECONDS = 3,
 	-- How long the revived notice goes ahead of the body: a few frames, past Blink's once-a-frame send.
 	REVIVED_LEAD_SECONDS = 0.05,
 	-- An R6 root's centre over its feet, and how far under where a body fell its floor is looked for.
@@ -100,6 +103,8 @@ local regenerated: { jecs.Entity<any> } = {}
 local healthLevels: { [Player]: number } = {}
 -- The players the `god` command made unhurtable, kept across deaths and runs until it is toggled off.
 local godPlayers: { [Player]: true } = {}
+-- The game clock until which each player's body is unhurt (Shield): a pause holds it, a new run forgets it.
+local shieldedUntil: { [Player]: number } = {}
 -- What may soften a blow that lands on a player before their armour (a piece's trick: AddGuard), in the order added.
 local guards: { (characterEntity: jecs.Entity<any>, player: Player, amount: number, source: any) -> number } = {}
 -- Where each downed player's body fell (its root), for the revive to stand them there.
@@ -276,6 +281,7 @@ function CharacterService.RespawnAll()
 	table.clear(fellAt)
 	table.clear(startedAt)
 	table.clear(heldUntil)
+	table.clear(shieldedUntil)
 	table.clear(claims)
 	table.clear(arriving)
 	for _, player in Players:GetPlayers() do
@@ -329,6 +335,23 @@ function CharacterService.IsGod(player: Player): boolean
 	return godPlayers[player] == true
 end
 
+-- No blow lands on the standing body of `characterEntity` for `seconds` of game time: a boss just come on, a revive, a
+-- class's committed moment (an ultimate's charge or leap). One still to run longer is kept, never shortened.
+function CharacterService.Shield(characterEntity: jecs.Entity<any>, seconds: number)
+	if not World:has(characterEntity, Tags.Alive) then return end
+	local player = getPlayerFromCharacterEntity(characterEntity)
+	if not player then return end
+	local untilAt = TimeCore.GameClock + seconds
+	if untilAt > (shieldedUntil[player] or 0) then shieldedUntil[player] = untilAt end
+end
+
+-- Every standing body unhurt for `seconds` (Shield).
+function CharacterService.ShieldAll(seconds: number)
+	for characterEntity in World:query(Components.CurrentHealth):with(Tags.Character, Tags.Alive) do
+		CharacterService.Shield(characterEntity, seconds)
+	end
+end
+
 -- Health just reached 0: the body is frozen where it fell and passed through (every client hides it under its pile of
 -- bricks), and kept for the revive. `source`: the enemy whose blow it was.
 local function fall(characterEntity: jecs.Entity<any>, player: Player?, source: any)
@@ -368,7 +391,7 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 	-- blow a window, but a scratch never shields its body from a boss's bite.
 	local taken = if isInWindow then World:get(characterEntity, Components.HurtBlow) or 0 else 0
 	if amount <= taken then return end
-	if player and (godPlayers[player] or heldUntil[player]) then return end
+	if player and (godPlayers[player] or heldUntil[player] or now < (shieldedUntil[player] or 0)) then return end
 	-- The window runs from its first blow: a harder one in it does not hold it open.
 	if not isInWindow then World:set(characterEntity, Components.HurtUntil, now + Tune.HURT_WINDOW_SECONDS) end
 	World:set(characterEntity, Components.HurtBlow, amount)
@@ -420,7 +443,7 @@ function CharacterService.AddGuard(guard: (
 	table.insert(guards, guard)
 end
 
--- The `kill` command: down at once, whatever the hurt window, the god command or a hold. `source` as Damage's.
+-- The `kill` command: down at once, whatever the hurt window, the god command, a hold or a shield. `source` as Damage's.
 function CharacterService.Kill(characterEntity: jecs.Entity<any>, source: any)
 	if not World:has(characterEntity, Tags.Alive) then return end
 	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return end
@@ -479,6 +502,8 @@ end
 -- A new run: everyone's bought HEALTH levels are gone, and a body still standing is back to the base maximum.
 function CharacterService.ResetRun()
 	hasRunBegun = true
+	-- Stamped on the clock the run before ran on.
+	table.clear(shieldedUntil)
 	for player in healthLevels do
 		ServerNetworkCharacters.HealthLevel.FireAll(player, 0)
 	end
@@ -548,6 +573,7 @@ CharacterService.OnPlayerDisconnected = function(player: Player)
 	arriving[player] = nil
 	healthLevels[player] = nil
 	godPlayers[player] = nil
+	shieldedUntil[player] = nil
 	fellAt[player] = nil
 	heldUntil[player] = nil
 	claims[player] = nil
@@ -594,6 +620,7 @@ local function releaseHeld(now: number)
 		local characterEntity = getCharacterEntityFromPlayer(player)
 		local root = if characterEntity then World:get(characterEntity, Components.HumanoidRootPart) else nil
 		if root then root.Anchored = false end
+		if characterEntity then CharacterService.Shield(characterEntity, Tune.REVIVE_SHIELD_SECONDS) end
 		CharacterService.OnStood:Fire(player)
 	end
 end

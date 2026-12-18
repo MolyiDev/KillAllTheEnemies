@@ -232,14 +232,15 @@ event BonePilesGone {
 	data: u16[]
 }
 
--- A Corpse Lance, to everybody: one spike a place a body died, in the order they fly (LichCore.LanceLeaves). (caster,
--- where each bursts out, the body each flies at: 0 for none, the pile each is fired from: 0 for a body's own spot,
--- seconds each is in the air, where each lands if its body is not there)
+-- A Corpse Lance, to everybody: its ring round the Lich's feet, then one spike a pile's spike, in the order they fly
+-- (LichCore.LanceLeaves). (caster, where each bursts out, the body each flies at: 0 for none, the pile each is fired
+-- from, seconds each is in the air, where each lands if its body is not there; the floor under the Lich, the ring's
+-- reach, the bodies it spears and when each spike bursts up under its body, seconds after the cast)
 event CorpseLanced {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (CharacterInstanceId.Type, Vec.Type[], EnemyInstanceId.Type[], u16[], f32[], Vec.Type[])
+	data: (CharacterInstanceId.Type, Vec.Type[], EnemyInstanceId.Type[], u16[], f32[], Vec.Type[], Vec.Type, f32, EnemyInstanceId.Type[], f32[])
 }
 
 -- A Grasp of the Grave's hand claws out of the floor, to everybody. (caster, the elbow's hole on the floor, the flat

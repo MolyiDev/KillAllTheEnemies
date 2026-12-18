@@ -14,13 +14,13 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkDailyRewards = NetworkMeta.Server.DailyRewards
 local ClientNetworkDailyRewards = NetworkMeta.Client.DailyRewards
@@ -42,12 +42,9 @@ local Tune = table.freeze({
 	SHOWN_AFTER = 0.35,
 })
 
--- A rarity's reveal, for a gun let go.
-local REVEALS = table.freeze({
-	Epic = "RevealEpic",
-	Legendary = "RevealLegendary",
-	Mythic = "RevealMythic",
-})
+-- A day's reward let go, by its place in the week: the small days, the big two (Cards' pink), a week's pile. The gun is
+-- the best there is.
+local DAY_RARITIES = table.freeze({ "Rare", "Rare", "Rare", "Rare", "Epic", "Epic", "Legendary" })
 
 local DailyRewardsController = {}
 
@@ -92,6 +89,8 @@ local latest: { Day: number, IsClaimable: boolean, SecondsLeft: number, Owned: {
 -- A claim's let-go, still to come: its moment, and the impact its stamp makes.
 local releaseAt = math.huge
 local impactAt = math.huge
+-- The moment today's card pings, for its sound.
+local pingAt = math.huge
 -- A week's last day claimed: the moment the screen turns to the next week, and that week.
 local turnAt = math.huge
 local turnWeek = 1
@@ -190,6 +189,7 @@ function DailyRewardsController.SetShown(isShown: boolean, delay: number?)
 		stamp(state.ToggledAt, at)
 		-- Today's card pings once it has been dealt in, and is called once the page has settled.
 		stamp(state.ReadyAt, at)
+		pingAt = at + Screen.PingAfter((state.Day() - 1) % DailyRewardsCore.WEEK + 1)
 		-- The focused card's second ping comes later than any stamp's motion: the clock is kept going for it.
 		if focus > 0 then stir(at + Tune.FOCUS_SECONDS) end
 		nextCall = at + Tune.CALL_EVERY
@@ -204,7 +204,7 @@ local function refuse(which: number)
 		state.Refused(which)
 		stamp(state.RefusedAt, UiClock.Now())
 	end)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 local actions: Types.TDailyActions = {
@@ -249,6 +249,7 @@ local function apply()
 	state.IsClaimable(current.IsClaimable)
 	if isNewlyReady and state.IsOpen() then
 		stamp(state.ReadyAt, UiClock.Now())
+		pingAt = UiClock.Now()
 		local week = DailyRewardsCore.WeekOf(current.Day)
 		if state.Week() ~= week then showWeek(week) end
 	end
@@ -260,15 +261,9 @@ end
 local function release(now: number)
 	releaseAt = math.huge
 	impactAt = now + Screen.IMPACT_SECONDS
-	local gun = DataCore.Weapons.ById[state.ClaimedGun()]
-	if gun then
-		SoundsCore.PlayUINamed("UI.UpgradePick", REVEALS[gun.Rarity] or "RevealEpic")
-	else
-		SoundsCore.PlayUINamed("UI.UpgradePick", "PickRare")
-	end
-
 	local gems = state.ClaimedGems()
 	local slot = (state.ClaimedDay() - 1) % DailyRewardsCore.WEEK + 1
+	uiSounds.Reward(if DataCore.Weapons.ById[state.ClaimedGun()] then "Mythic" else DAY_RARITIES[slot])
 	local glyph = glyphs[slot]
 	if gems <= 0 or not payout or not glyph or not state.IsOpen() then
 		heldGems(0)
@@ -279,7 +274,6 @@ local function release(now: number)
 	payout.Burst(from, gems, now, function(owed: number)
 		heldGems(owed)
 		isLanding(owed > 0)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
 	end)
 end
 
@@ -325,7 +319,11 @@ DailyRewardsController.OnStart = function()
 		if now >= releaseAt then release(now) end
 		if now >= impactAt then
 			impactAt = math.huge
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+			uiSounds.Play("Stamp")
+		end
+		if now >= pingAt then
+			pingAt = math.huge
+			if state.IsOpen() and state.IsClaimable() then uiSounds.RarityStep("Rare") end
 		end
 		if now >= turnAt then
 			turnAt = math.huge

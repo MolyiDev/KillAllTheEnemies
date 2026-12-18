@@ -75,6 +75,8 @@ export type TLabState = {
 	Energy: Source<{ [number]: number }>,
 	Potions: Source<{ TPotion }>,
 	Equipped: Source<{ number }>,
+	-- The bag's slots bought on top of its free ones (PotionsCore.BagSize).
+	BagSlots: Source<number>,
 	Slots: Source<{ TSlot }>,
 	BrewsLeft: Source<number>,
 	BrewsPerDay: Source<number>,
@@ -157,6 +159,8 @@ export type TLabActions = {
 	CancelDissolve: () -> (),
 	-- A closed slot pressed: buy it (Gems), or prompt the pass.
 	BuySlot: (kind: number) -> (),
+	-- The bag's next closed slot pressed: bought for Gems.
+	BuyBagSlot: () -> (),
 	-- Keeps the clock ticking for a gesture a view starts on its own.
 	Stir: (seconds: number) -> (),
 }

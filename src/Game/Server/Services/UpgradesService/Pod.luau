@@ -1,11 +1,12 @@
 -- Where the upgrade pod lands and what its landing does. Where: a random floor a short walk from the nearest player
 -- (NEAR_MIN to NEAR_MAX studs by path) that some player's field reaches, runs level across its foot, leaves room for
--- its body and a walk up to every face, and stands clear of every player (with none, the nearest round the party, else
--- anywhere on the map). How far each player walks to it (WalkSeconds) is added to their heat (UpgradesService), so a
--- far landing costs nobody the hot pick (the user, 2026-12-12: "that's not skill, that's luck"). Its landing throws the
--- monsters round it out and up (dealt a Basic's whole health by nobody, so it pays nothing) and hurts no player: it is
--- a gift. Its dome going up throws out whatever stands under it, and its going down shoves back the crowd pressed on
--- it.
+-- its body and a walk up to every face, keeps its prompts' reach off a chest's (one key would press both; by a weapon
+-- pad, the pad's prompt shrinks and comes first instead: the client's padPrompt) and stands clear of every player (with
+-- none, the nearest round the party, else anywhere on the map). How far each player walks to it (WalkSeconds) is added
+-- to their heat (UpgradesService), so a far landing costs nobody the hot pick (the user, 2026-12-12: "that's not skill,
+-- that's luck"). Its landing throws the monsters round it out and up (dealt a Basic's whole health by nobody, so it
+-- pays nothing) and hurts no player: it is a gift. Its dome going up throws out whatever stands under it, and its going
+-- down shoves back the crowd pressed on it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local EnemiesService = require(script.Parent.Parent.EnemiesService)
 local EnemyMovementService = require(script.Parent.Parent.EnemyMovementService)
@@ -137,11 +138,12 @@ local function isEveryFaceReached(nav: any, at: vector, yaw: number): boolean
 	return true
 end
 
--- Whether nothing of the map stands in its body or its lanes on `at`, turned `yaw`.
+-- Whether nothing of the map stands in its body or its lanes on `at`, turned `yaw`, and no chest's prompt reach comes
+-- near its own.
 local function hasRoom(at: vector, yaw: number): boolean
 	-- Its faces look along (cos, sin) of yaw in XZ; CFrame.Angles(0, -yaw, 0) turns +X that way.
 	local turn = -yaw
-	return mapRoom.IsClear(at, Tune.BODY_ROOM, Tune.BODY_LIFT, turn)
+	return mapRoom.IsClear(at, Tune.BODY_ROOM, Tune.BODY_LIFT, turn, UpgradesCore.POD_REACH)
 		and mapRoom.IsClear(at, PATH_ALONG, Tune.PATH_LIFT, turn)
 		and mapRoom.IsClear(at, PATH_ACROSS, Tune.PATH_LIFT, turn)
 end

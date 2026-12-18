@@ -17,6 +17,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Page = require(script.Page)
 local Parts = require(script.Parts)
 local Picks = require(script.Picks)
@@ -350,7 +351,7 @@ function Party.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): { 
 	Parts.OnChange(function(): boolean
 		return state.IsChoosing() and elapsed() >= 0
 	end, function(isUp: boolean)
-		if isUp then SoundsCore.PlayUINamed("UI.UpgradePick", "Open") end
+		if isUp then uiSounds.Play("Open") end
 	end)
 
 	local screen = create("ScreenGui")({

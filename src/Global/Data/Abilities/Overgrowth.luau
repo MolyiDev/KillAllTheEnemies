@@ -9,7 +9,7 @@ local data: TData.TAbility = {
 	Name = "Overgrowth",
 	Icon = EIcons.AbilityOvergrowth,
 	Description = "A giant Spitter Pod erupts where you aim, slamming the monsters round it away, then rains huge thorns and globs of swamp on them. Every pod of yours is healed, grows and turns fiery, spitting faster and harder, and Spitter Pods are free.",
-	ChargeKills = 150,
+	ChargeKills = 180,
 	Range = 40,
 	Radius = 7,
 	BlastRadius = 10,
@@ -22,7 +22,7 @@ local data: TData.TAbility = {
 		{ { Stat = "Duration", Label = "GIANT TIME", Value = 14 } },
 		{
 			{ Stat = "Health", Label = "GIANT HEALTH", Value = 2000 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 125 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 144 },
 		},
 		{
 			{ Stat = "Damage", Label = "THORN DAMAGE", Value = 44 },
@@ -30,7 +30,7 @@ local data: TData.TAbility = {
 		},
 		{
 			{ Stat = "Duration", Label = "GIANT TIME", Value = 16 },
-			{ Stat = "ChargeKills", Label = "CHARGE", Value = 108 },
+			{ Stat = "ChargeKills", Label = "CHARGE", Value = 119 },
 		},
 	},
 }

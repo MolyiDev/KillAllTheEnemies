@@ -96,7 +96,7 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.Event] = "Gameplay",
 	[EEconomySources.Relic] = "Gameplay",
 	[EEconomySources.Extract] = "Gameplay",
-	[EEconomySources.Mission] = "Gameplay",
+	[EEconomySources.Order] = "Gameplay",
 	[EEconomySources.Achievement] = "Gameplay",
 	[EEconomySources.LevelReward] = "Gameplay",
 	[EEconomySources.Dissolve] = "Shop",
@@ -117,6 +117,7 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.Class] = "Shop",
 	[EEconomySources.AbilityLevel] = "Shop",
 	[EEconomySources.PotionSlot] = "Shop",
+	[EEconomySources.PotionBag] = "Shop",
 	[EEconomySources.Brew] = "Shop",
 	[EEconomySources.Health] = "Shop",
 	-- Paid for in the moment.
@@ -531,8 +532,8 @@ end
 
 -- ============================== Anywhere ==============================
 
-function AnalyticsEventsService.LogMission(player: Player, board: string, name: string)
-	logCustom(player, "MissionDone", 1, board, name)
+function AnalyticsEventsService.LogOrder(player: Player, board: string, name: string)
+	logCustom(player, "OrderDone", 1, board, name)
 end
 
 function AnalyticsEventsService.LogAchievement(player: Player, name: string)

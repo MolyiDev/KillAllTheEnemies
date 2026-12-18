@@ -12,6 +12,7 @@ local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local CutsceneService = require(script.Parent.CutsceneService)
 local Spots = require(script.Spots)
+local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -48,6 +49,8 @@ local pods: { [Player]: TPod } = {}
 local extracting: { Player }? = nil
 local liftingPods: { TPod } = {}
 local random = Random.new()
+-- How many of a rest's pods hold their floor (mapRoom: "RestPod1" on).
+local heldPods = 0
 -- Where each player last stepped out of a pod (the arrival's or a rest's): their root's CFrame at its ramp's foot.
 local exits: { [Player]: CFrame } = {}
 
@@ -108,6 +111,15 @@ function PodService.Arrive(players: { Player }): boolean
 	return true
 end
 
+-- Where one pod lands for the bodies `roots` (the tutorial's intro): where the arrival would set its first, with room
+-- round it for the camera. Nil with no landing on this map.
+function PodService.LandingFor(roots: { BasePart }): CFrame?
+	local landing = Spots.Landing(roots)
+	if not landing or #roots == 0 then return nil end
+	local frames = Spots.Arc(landing, 1, roots[1].Position - Vector3.yAxis * PodCore.ROOT_HEIGHT)
+	return frames[1]
+end
+
 -- Where `player` last stepped out of a pod: their root's CFrame at its ramp's foot (at an avatar's own size), nil
 -- before any pod brought them.
 function PodService.ExitOf(player: Player): CFrame?
@@ -139,6 +151,13 @@ function PodService.OpenRest()
 			IsSentBack = false,
 		}
 	end
+	-- Held once all are placed: the squad's own pods stand as near each other as POD_GAP lets them, each prompt its
+	-- owner's.
+	for i, frame in frames do
+		local at = frame.Position
+		mapRoom.Hold(`RestPod{i}`, vector.create(at.X, at.Y, at.Z), PodCore.RADIUS, PodCore.PROMPT_REACH)
+	end
+	heldPods = #frames
 	if #standing > 0 then ServerNetworkRest.Pods.FireAll(standing, podsOf(standing, frames)) end
 end
 
@@ -148,6 +167,10 @@ function PodService.CloseRest()
 		stand(pod)
 	end
 	table.clear(pods)
+	for i = 1, heldPods do
+		mapRoom.Free(`RestPod{i}`)
+	end
+	heldPods = 0
 end
 
 -- Whether `player` may get into their pod now: it is down, still here, and they stand at its door.

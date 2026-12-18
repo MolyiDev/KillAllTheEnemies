@@ -85,9 +85,6 @@ local Layout = table.freeze({
 local Shared = ScreenMotion.Timing
 local Gesture = table.freeze({
 	DIM = Shared.DIM,
-	-- The cards in view as it opens grow onto their places as a diagonal wave from the grid's top left, as every
-	-- screen's do (ScreenMotion.Deal); a card further down the wave than this is in place at once.
-	DEALT_ROWS = 4,
 	-- A card that turns up while the list is up (a player arriving, a friend coming online) grows in from nothing as a
 	-- dealt card does, with its flash: never past its size (with a ring too, cards grew into each other and past the
 	-- panel). One that turns up this soon after the open deals with the rest.
@@ -215,6 +212,15 @@ type TCardSpec = {
 	Cell: () -> number,
 	At: () -> Vector2,
 	Wave: Vector2,
+}
+
+-- What every card of the list shares: the screen's clock (motionOf), a sent invite's flight, whether the list is up
+-- (cards made later are arrivals), and whether a span of the scroll is in view as the screen opens.
+type TList = {
+	Elapsed: () -> number,
+	Fly: (from: GuiObject) -> (),
+	IsMounted: () -> boolean,
+	IsSeen: (top: number, bottom: number) -> boolean,
 }
 
 -- One sent invite in the air, worked out as it is thrown: where it left and where it pops up to (the window's px), its
@@ -433,14 +439,7 @@ end
 -- One card: its picture, its two lines, and the slab saying what an invite stands at. Pressed while it says INVITE, it
 -- asks; pressed when it cannot, it shakes. Its state changing flashes it, rings it, punches it and stamps the new word,
 -- and SENT throws the paper plane.
-local function card(
-	state: Types.TLobbyState,
-	actions: Types.TLobbyActions,
-	spec: TCardSpec,
-	elapsed: () -> number,
-	fly: (from: GuiObject) -> (),
-	isMounted: () -> boolean
-): TextButton
+local function card(state: Types.TLobbyState, actions: Types.TLobbyActions, spec: TCardSpec, list: TList): TextButton
 	local status = derive(spec.Status)
 	local look = derive(function(): TLook
 		return LOOKS[status()]
@@ -453,17 +452,21 @@ local function card(
 	-- Made once the list was up (not as it opened, nor with the screen): it grows in on its own rather than in the
 	-- open's wave.
 	local bornAt = UiClock.Now()
-	local isLate = isMounted()
+	local isLate = list.IsMounted()
 		and vide.untrack(state.IsInviteOpen)
 		and bornAt - vide.untrack(state.InviteAt) > Gesture.ARRIVE_AFTER
 	local arrivedAt = source(if isLate then bornAt else -math.huge)
 	local arrived = Parts.Since(state, arrivedAt, Gesture.ARRIVE)
 	local wave = spec.Wave
+	-- The cards in view as it opens grow onto their places as a diagonal wave from the grid's top left, as every
+	-- screen's do (ScreenMotion.Deal); the rest are in place at once and read no clock.
+	local builtY = vide.untrack(spec.At).Y
 	local dealt = derive(function(): number
 		if isLate then return Motion.Decelerate(arrived()) end
-		if not state.IsInviteOpen() or wave.X > Gesture.DEALT_ROWS then return 1 end
+		if not state.IsInviteOpen() then return 1 end
+		if not list.IsSeen(builtY - Layout.CARD.Y / 2, builtY + Layout.CARD.Y / 2) then return 1 end
 		local delay = ScreenMotion.Deal(0, wave.X, wave.Y)
-		return Motion.Decelerate(Progress(elapsed(), delay, Shared.DEAL))
+		return Motion.Decelerate(Progress(list.Elapsed(), delay, Shared.DEAL))
 	end)
 	local x = Hand.Spring(function(): number
 		return spec.At().X
@@ -509,7 +512,7 @@ local function card(
 		changedAt(UiClock.Now())
 		strikePunch(Gesture.PUNCH)
 		actions.Stir(Gesture.RING + 0.1)
-		if current == "Sent" then fly(slab) end
+		if current == "Sent" then list.Fly(slab) end
 	end)
 	if isLate then actions.Stir(Gesture.ARRIVE + 0.1) end
 	local flashed = Parts.Since(state, function(): number
@@ -1021,6 +1024,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 		return hasMounted
 	end
 
+	local scroll: ScrollingFrame
 	-- Sent invites in the air, and the title's punch as each one lands.
 	local window: Frame
 	local flights = source({} :: { TFlight })
@@ -1059,6 +1063,17 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 		end)
 	end)
 
+	local shared: TList = {
+		Elapsed = elapsed,
+		Fly = fly,
+		IsMounted = isMounted,
+		IsSeen = Scrollbar.Seen(function()
+			return scroll
+		end, function(): number
+			return list.Y
+		end, state.InviteAt),
+	}
+
 	local function hereCard(player: Types.TInvitePlayer, index: () -> number): TextButton
 		return card(state, actions, {
 			Name = `Here{vide.untrack(index)}`,
@@ -1078,7 +1093,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 				return spreadAt(cellAt(index(), HERE_TOP))
 			end,
 			Wave = waveAt(vide.untrack(index), 1),
-		}, elapsed, fly, isMounted)
+		}, shared)
 	end
 
 	local function friendCard(friend: Types.TOnlineFriend, index: () -> number): TextButton
@@ -1101,7 +1116,7 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 				return spreadAt(cellAt(index(), friendsCards()))
 			end,
 			Wave = waveAt(vide.untrack(index), vide.untrack(hereRows) + 1),
-		}, elapsed, fly, isMounted)
+		}, shared)
 	end
 
 	local allFriends = card(state, actions, {
@@ -1121,11 +1136,11 @@ function Invite.Build(state: Types.TLobbyState, actions: Types.TLobbyActions): S
 			return spreadAt(cellAt(friendCount() + 1, friendsCards()))
 		end,
 		Wave = waveAt(vide.untrack(friendCount) + 1, vide.untrack(hereRows) + 1),
-	}, elapsed, fly, isMounted)
+	}, shared)
 
 	-- Sized from the sections rather than automatically: the scrollbar reads the canvas in its own px.
 	local cardsLeft = Layout.GLOW_ROOM + Layout.WINDOW_PAD
-	local scroll = create("ScrollingFrame")({
+	scroll = create("ScrollingFrame")({
 		Name = "Players",
 		Position = UDim2.fromOffset(Layout.LIST.X - Layout.GLOW_ROOM, Layout.LIST.Y),
 		Size = UDim2.fromOffset(list.X + 2 * Layout.GLOW_ROOM, list.Y),

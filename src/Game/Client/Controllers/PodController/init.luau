@@ -25,6 +25,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CutsceneController = require(script.Parent.CutsceneController)
+local DialogueController = require(script.Parent.DialogueController)
 local EdgeMarkController = require(script.Parent.EdgeMarkController)
 local MatchController = require(script.Parent.MatchController)
 local MissionsController = require(script.Parent.MissionsController)
@@ -39,6 +40,7 @@ local Shots = require(script.Shots)
 local Timeline = require(script.Timeline)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
+local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
 local podGuide = require(script.Parent.Parent.Utils.podGuide)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
@@ -55,6 +57,7 @@ local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local podViews = require(ReplicatedStorage.Shared.Utils.podViews)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -100,9 +103,6 @@ local Tune = table.freeze({
 	FOCUS_RADIUS = 14,
 	NEAR_BLUR = 0.2,
 	FAR_BLUR = 0.3,
-	-- The radio's line types out at this many letters a second and stays this long.
-	TYPE_RATE = 45,
-	LINE_HOLD = 2.6,
 	-- The black held over the world from the loading screen's lift until the arrival begins, at most this long.
 	HOLD_SECONDS = 12,
 	-- The EXTRACTED card: its title's punch, the Gems counting up after it.
@@ -124,6 +124,11 @@ local Tune = table.freeze({
 	SHUT_AFTER_SIT = 0.1,
 	LEAVE_AFTER_LEVER = 0.55,
 	LEVER_SECONDS = 0.22,
+	-- Out of its seat, another player's copy waits on its last pose for the server to let their body go, at most this
+	-- long; handed back, for its copy's draw to end and its body to be posed (BodyPoseController.TakenOver), at most
+	-- this long.
+	FREE_WAIT = 1.5,
+	HAND_WAIT = 1,
 	-- The seat's view: round the pod's window from this far.
 	SEAT_DISTANCE = 15,
 	-- Its last lights: the walls' strips go amber and it beeps.
@@ -207,14 +212,14 @@ local playing: TScene? = nil
 local leaving: { dropPodShow.TPod } = {}
 local leavingSince = 0
 local restPods: { [Player]: TRestPod } = {}
+-- Riders handed back, each copy kept until its body is posed to take its place (BodyPoseController.TakenOver), and
+-- since when (os.clock).
+local handing: { { Rider: Riders.TRider, At: number } } = {}
 local isSeatHeld = false
 local selfRoot: BasePart? = nil
--- What the overlay draws: the bars (0 to 1), the black (0 to 1), the radio's line and when it began, and the card.
+-- What the overlay draws: the bars (0 to 1), the black (0 to 1) and the card.
 local bars = source(0)
 local black = source(0)
-local lineSpeaker = source("")
-local lineText = source("")
-local lineAt = source(-math.huge)
 local isOverlayUp = source(false)
 local endedAt = -math.huge
 -- Black over the world as the loading screen lifts, until the arrival takes it (or the hold runs out).
@@ -239,9 +244,8 @@ local function due(scene: TScene, name: string, at: number): boolean
 end
 
 local function say(speaker: string, text: string)
-	lineSpeaker(speaker)
-	lineText(text)
-	lineAt(os.clock())
+	DialogueController.Say(text, speaker)
+	uiSounds.Play("Radio")
 end
 
 local function lines(scene: TScene, list: { { any } })
@@ -254,22 +258,47 @@ local function nameOf(player: Player): string
 	return player.DisplayName
 end
 
--- The real body takes over where its copy stands, facing as it does, and draws its gun: the hand back shows the body
--- the player will move, not a swap on its last frame.
+-- `rider`'s real body takes over where its copy stands at `pod`'s ramp, facing as it does, its gun up as the copy
+-- held it: the hand back shows the body the player will move, not a swap on its last frame.
+local function handBack(rider: Riders.TRider, pod: CFrame)
+	local body = rider.Body
+	-- This client moves its own body: stood at its ramp's foot facing out, as its copy ended (a rest's is still held in
+	-- its seat until the server's word comes). Another player's is theirs to place.
+	local root = body:FindFirstChild("HumanoidRootPart")
+	if rider.Player == LocalPlayer and root and root:IsA("BasePart") then root.CFrame = PodCore.FootRoot(pod) end
+	BodyPoseController.TakeOver(body)
+	table.insert(handing, { Rider = rider, At = os.clock() })
+end
+
+-- Each copy handed back gives way to its body once that is posed, holding its last pose meanwhile.
+local function stepHanding()
+	for index = #handing, 1, -1 do
+		local entry = handing[index]
+		local rider = entry.Rider
+		Riders.Step(rider, rider.Seat)
+		local isDue = os.clock() - entry.At >= Tune.HAND_WAIT
+		-- Its copy's gun all the way up first: a body taking over mid-draw would cut it.
+		local isReady = not BodyPoseController.IsDrawing(rider.Puppet) and BodyPoseController.TakenOver(rider.Body)
+		if not isReady and not isDue then continue end
+		Riders.Destroy(rider)
+		table.remove(handing, index)
+	end
+end
+
+-- Whether `rider`'s real body is out of its seat to take over: this client's own is placed by handBack, another's is
+-- once the server lets its root go (by `giveUpAt` at the latest, os.clock), or it would show in the seat a moment.
+local function isOutOfSeat(rider: Riders.TRider, giveUpAt: number): boolean
+	if rider.Player == LocalPlayer or os.clock() >= giveUpAt then return true end
+	local root = rider.Body:FindFirstChild("HumanoidRootPart")
+	return not root or not root:IsA("BasePart") or not root.Anchored
+end
+
 local function handOver(actor: TActor)
 	actor.IsHandedOver = true
 	local rider = actor.Rider
 	if not rider then return end
 	actor.Rider = nil
-	local body = rider.Body
-	-- This client moves its own body: stood at its ramp's foot facing out, as its copy ended. Another player's is
-	-- theirs to place.
-	local root = body:FindFirstChild("HumanoidRootPart")
-	if actor.Player == LocalPlayer and root and root:IsA("BasePart") then
-		root.CFrame = PodCore.FootRoot(actor.Pod.At)
-	end
-	Riders.Destroy(rider)
-	BodyPoseController.Draw(body)
+	handBack(rider, actor.Pod.At)
 end
 
 -- The arrival at its clock: each pod down in its turn, open, its rider out; then the draw, and the pods shut and go.
@@ -360,7 +389,8 @@ local function finish(scene: TScene)
 	freeScene(scene)
 	CutsceneController.End()
 	PodController.IsPlaying(false)
-	lineAt(-math.huge)
+	BodyPoseController.RunThroughHold(false)
+	DialogueController.End()
 
 	if scene.Kind == "Arrival" then
 		-- They leave on their own while the run begins, on the scene's clock carried on.
@@ -393,6 +423,7 @@ local function finish(scene: TScene)
 		cardMission(paid.Mission)
 		cardAt(os.clock())
 		isCardUp(true)
+		uiSounds.Reward("Legendary")
 		black(1)
 		bars(0)
 		return
@@ -577,6 +608,7 @@ local function addPrompts(rest: TRestPod)
 	local out = newPrompt(PodCore.PROMPT_GET_OUT, "GET OUT", door)
 	local send = newPrompt(PodCore.PROMPT_SEND_BACK, "SEND IT BACK", lever)
 	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = extract, out, send
+	padPrompt.SetPod("RestPod", frame.Position, PodCore.PROMPT_REACH)
 	extract.Triggered:Connect(function()
 		ClientNetworkRest.Choose.Fire(EChoices.Extract)
 	end)
@@ -603,6 +635,8 @@ end
 local function removePrompts(rest: TRestPod)
 	if rest.Anchor then rest.Anchor:Destroy() end
 	if rest.Lever then rest.Lever:Destroy() end
+	-- Only this player's own pod has prompts.
+	if rest.ExtractPrompt then padPrompt.ClearPod("RestPod") end
 	rest.Anchor, rest.Lever = nil, nil
 	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = nil, nil, nil
 	rest.IsExtractShown, rest.IsSendShown = false, false
@@ -817,12 +851,10 @@ local function stepRest(rest: TRestPod, clock: number, dt: number)
 			Riders.Play(rider, "GetOut")
 		end
 		Riders.Step(rider, PodCore.SeatRoot(pod.Frame))
-		if rest.FreeAt and clock >= rest.FreeAt then
+		if rest.FreeAt and clock >= rest.FreeAt and isOutOfSeat(rider, rest.FreeAt + Tune.FREE_WAIT) then
 			rest.Rider = nil
 			rest.OutAt, rest.FreeAt = nil, nil
-			local body = rider.Body
-			Riders.Destroy(rider)
-			BodyPoseController.Draw(body)
+			handBack(rider, pod.At)
 			if rest.Owner == LocalPlayer then holdSeat(nil) end
 		end
 	end
@@ -832,9 +864,11 @@ local function stepRest(rest: TRestPod, clock: number, dt: number)
 	if guide then podGuide.SetShown(guide, selfRoot ~= nil and isChoosing(rest)) end
 	local canUse = dropPodShow.IsOpenAt(pod, clock) and RestController.IsUp() and not rest.SentAt
 	local isOut = not rest.IsBoarded and rest.Rider == nil
+	-- Standing at their weapon pad, its prompt comes first (padPrompt).
+	local canChoose = canUse and isOut and not padPrompt.IsInReach
 	local extract, out, send = rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt
-	if extract and extract.Enabled ~= (canUse and isOut) then extract.Enabled = canUse and isOut end
-	if send and send.Enabled ~= (canUse and isOut) then send.Enabled = canUse and isOut end
+	if extract and extract.Enabled ~= canChoose then extract.Enabled = canChoose end
+	if send and send.Enabled ~= canChoose then send.Enabled = canChoose end
 	-- Shut on them, the door's prompt lets them out.
 	local canLeave = rest.IsBoarded and RestController.IsUp() and rider ~= nil and rider.Clip == "Seat"
 	if out and out.Enabled ~= canLeave then out.Enabled = canLeave end
@@ -884,7 +918,10 @@ local function start(scene: TScene)
 	isOverlayUp(false)
 	isCardUp(false)
 	PodController.IsPlaying(true)
+	-- The bodies it hands back move on while it holds the match: drawing their guns, their glides easing in.
+	BodyPoseController.RunThroughHold(true)
 	CutsceneController.Begin(barShare)
+	DialogueController.Begin(barShare)
 	UiFade.SetHidden(true)
 	CameraController.Script(cameraStep)
 end
@@ -1055,69 +1092,6 @@ local function label(props: { [any]: any }): TextLabel
 	})
 end
 
--- The radio's line under the picture: the speaker's tag and the words typing out. Faded whole through a FadeGroup:
--- the tag's baked face takes no transparency of its own. `now` ticks every frame: the derives pass on only a change.
-local function subtitle()
-	local shown = vide.derive(function(): number
-		local age = now() - lineAt()
-		if age < 0 then return 0 end
-		local typed = string.len(lineText()) / Tune.TYPE_RATE
-		return math.clamp(age / 0.2, 0, 1) * (1 - math.clamp((age - typed - Tune.LINE_HOLD) / 0.4, 0, 1))
-	end)
-	local letters = vide.derive(function(): number
-		return math.clamp(math.floor((now() - lineAt()) * Tune.TYPE_RATE), 0, string.len(lineText()))
-	end)
-
-	return create("Frame")({
-		Name = "Line",
-		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -40),
-		Size = UDim2.fromOffset(1100, 56),
-		BackgroundTransparency = 1,
-		ZIndex = 9,
-		Visible = function()
-			return shown() > 0
-		end,
-		-- Room round the line for the tag's glow (its blur and drop), which the group would clip while fading.
-		Components.FadeGroup("Line", shown, {
-			Position = UDim2.fromOffset(-28, -28),
-			Size = UDim2.new(1, 56, 1, 56),
-		}, {
-			create("UIListLayout")({
-				FillDirection = Enum.FillDirection.Horizontal,
-				HorizontalAlignment = Enum.HorizontalAlignment.Center,
-				VerticalAlignment = Enum.VerticalAlignment.Center,
-				Padding = UDim.new(0, 14),
-				SortOrder = Enum.SortOrder.LayoutOrder,
-			}),
-			Components.Slab({ Kind = "Steel" }, {
-				Name = "Speaker",
-				LayoutOrder = 1,
-				Size = UDim2.fromOffset(110, 40),
-				label({
-					Size = UDim2.fromScale(1, 1),
-					TextSize = 22,
-					TextColor3 = Palette.Ink,
-					Text = lineSpeaker,
-					ZIndex = 5,
-				}),
-			}),
-			label({
-				Name = "Words",
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, 40),
-				FontFace = Font.Bold,
-				TextSize = 30,
-				Text = lineText,
-				MaxVisibleGraphemes = letters,
-				ZIndex = 9,
-				create("UIStroke")({ Color = Palette.Ink, Thickness = 2 }),
-			}),
-		}),
-	})
-end
-
 -- EXTRACTED: the title punching down, then the run's Gems and the bonus counting up into what was paid.
 local function card()
 	local age = function(): number
@@ -1258,7 +1232,6 @@ local function overlay()
 		BackgroundTransparency = 1,
 		ZIndex = 9,
 		scale,
-		subtitle(),
 		card(),
 	})
 	local function fit()
@@ -1300,7 +1273,7 @@ local function stepCard()
 	local u = Motion.Progress(os.clock(), cardAt() + Tune.COUNT_AFTER, Tune.COUNT_SECONDS)
 	local tick = math.floor(u * Tune.COUNT_TICKS)
 	if tick ~= lastTick and tick > 0 and tick <= Tune.COUNT_TICKS and u < 1 then
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + 0.05 * tick)
+		uiSounds.Count(tick - 1, Tune.COUNT_TICKS)
 	end
 	lastTick = tick
 end
@@ -1365,7 +1338,7 @@ CutsceneController.OnSkipped:Connect(function()
 		return
 	end
 	scene.SkippedAt = os.clock()
-	lineAt(-math.huge)
+	DialogueController.End(true)
 end)
 
 PodController.OnPlayerDisconnected = function(player: Player)
@@ -1398,6 +1371,7 @@ PodController.OnStart = function()
 		now(os.clock())
 		if isHeld() and os.clock() >= heldUntil then release() end
 		stepLeaving(dt)
+		stepHanding()
 		stepRests(dt)
 		stepAfter()
 		stepCard()

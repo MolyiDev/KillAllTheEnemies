@@ -58,11 +58,14 @@ local function row(
 	state: Types.TShopState,
 	actions: Types.TShopActions,
 	player: Types.TGiftPlayer,
-	order: number
+	order: number,
+	isSeen: (top: number, bottom: number) -> boolean
 ): Frame
 	local hand = Hand.React("Operate")
+	-- One out of the list's window as it opens stands at 1 and reads no clock.
+	local top = Layout.LIST_PADDING + (order - 1) * (Layout.ROW.Y + Layout.ROW_GAP)
 	local dealt = derive(function(): number
-		if not state.GiftOffer() then return 1 end
+		if not state.GiftOffer() or not isSeen(top, top + Layout.ROW.Y) then return 1 end
 		local t = state.Now() - state.GiftToggledAt() - Timing.ROW_DELAY - Timing.ROW_STAGGER * math.min(order - 1, 6)
 		return Motion.Decelerate(math.clamp(t / Timing.IN, 0, 1))
 	end)
@@ -168,11 +171,18 @@ function Gift.Build(state: Types.TShopState, actions: Types.TShopActions): { Ins
 		return if offer.Subtitle then `{offer.Title} {offer.Subtitle}` else offer.Title
 	end
 
+	local listHeight = Layout.PANEL.Y - Layout.HEADER - 24
+	local list: ScrollingFrame
+	local isSeen = Scrollbar.Seen(function()
+		return list
+	end, function(): number
+		return listHeight
+	end, state.GiftToggledAt)
 	-- Its canvas is sized from the rows rather than automatically: the scrollbar reads it in the canvas's own px.
-	local list = create("ScrollingFrame")({
+	list = create("ScrollingFrame")({
 		Name = "List",
 		Position = UDim2.fromOffset(0, Layout.HEADER + 12),
-		Size = UDim2.fromOffset(Layout.PANEL.X, Layout.PANEL.Y - Layout.HEADER - 24),
+		Size = UDim2.fromOffset(Layout.PANEL.X, listHeight),
 		BackgroundTransparency = 1,
 		BorderSizePixel = 0,
 		CanvasSize = function()
@@ -193,7 +203,7 @@ function Gift.Build(state: Types.TShopState, actions: Types.TShopActions): { Ins
 			Padding = UDim.new(0, Layout.ROW_GAP),
 		}),
 		vide.values(state.GiftPlayers, function(player: Types.TGiftPlayer, index: () -> number)
-			return row(state, actions, player, vide.untrack(index))
+			return row(state, actions, player, vide.untrack(index), isSeen)
 		end),
 	}) :: ScrollingFrame
 

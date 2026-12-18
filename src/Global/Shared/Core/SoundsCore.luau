@@ -452,6 +452,8 @@ function SoundsCore.PlayWorldSound(source: Sound, position: Vector3, volumeScale
 	attachment.WorldPosition = position
 
 	local sound = source:Clone()
+	-- A UI clip placed in the world: the attachment going as it ends would play it again.
+	sound.PlayOnRemove = false
 	sound.Volume = source.Volume * (volumeScale or 1)
 	sound.Parent = attachment
 	sound.Ended:Once(function()
@@ -586,10 +588,11 @@ end
 -- ============================== UI ==============================
 -- Flat, on the UI bus. Never played: every UI clip is authored PlayOnRemove, so parenting the clone and destroying it
 -- IS the play, and nothing is left to clean up.
-local function playFlat(source: Sound, playbackSpeed: number?)
+local function playFlat(source: Sound, playbackSpeed: number?, volumeScale: number?)
 	wake(source)
 	local sound = source:Clone()
 	if playbackSpeed then sound.PlaybackSpeed = source.PlaybackSpeed * playbackSpeed end
+	if volumeScale then sound.Volume = source.Volume * volumeScale end
 	sound.Parent = SoundService
 	sound:Destroy()
 end
@@ -601,8 +604,9 @@ function SoundsCore.PlayUISound(soundId: number)
 end
 
 -- A UI clip by name: `name` is a clip, or a bag of takes to roll. Silent when it is not in the tree.
--- `playbackSpeed` scales the take's own pitch (one cue's own pitch; a rising run is PlayUIClimb).
-function SoundsCore.PlayUINamed(group: string, name: string, playbackSpeed: number?)
+-- `playbackSpeed` scales the take's own pitch (one cue's own pitch; a rising run is PlayUIClimb), `volumeScale` its
+-- Volume.
+function SoundsCore.PlayUINamed(group: string, name: string, playbackSpeed: number?, volumeScale: number?)
 	local folder = resolveGroup(group)
 	local node = if folder then folder:FindFirstChild(name) else nil
 	if not node then return end
@@ -611,14 +615,33 @@ function SoundsCore.PlayUINamed(group: string, name: string, playbackSpeed: numb
 	if not takes and not isClip then return end
 	if not claim(node, 0) then return end
 
-	playFlat(if takes then takes[rollIndex(takes)] else node :: Sound, playbackSpeed)
+	playFlat(if takes then takes[rollIndex(takes)] else node :: Sound, playbackSpeed, volumeScale)
 end
 
 -- PlayWorldClimb on the UI bus: one step of a pitch run, always on the same take.
-function SoundsCore.PlayUIClimb(group: string, name: string, playbackSpeed: number)
+function SoundsCore.PlayUIClimb(group: string, name: string, playbackSpeed: number, volumeScale: number?)
 	local source, node = resolveRunTake(group, name)
 	if not source or not claim(node, 0) then return end
-	playFlat(source, playbackSpeed)
+	playFlat(source, playbackSpeed, volumeScale)
+end
+
+-- PlayUIClimb on one kept voice, each play cutting the last off: steps that come faster than the clip is long.
+local cutVoices: { [Sound]: Sound } = {}
+
+function SoundsCore.PlayUICut(group: string, name: string, playbackSpeed: number, volumeScale: number?)
+	local source = resolveRunTake(group, name)
+	if not source then return end
+	local voice = cutVoices[source]
+	if not voice then
+		voice = source:Clone()
+		voice.PlayOnRemove = false
+		voice.Parent = SoundService
+		cutVoices[source] = voice
+	end
+	voice.PlaybackSpeed = source.PlaybackSpeed * playbackSpeed
+	voice.Volume = source.Volume * (volumeScale or 1)
+	voice.TimePosition = 0
+	voice:Play()
 end
 
 -- Every UI's hover and click (bags under Sounds.UI), named once here for all their callers.

@@ -6,7 +6,9 @@
 -- Open Cloud's asset delivery, `tools/studio_mcp.py`'s download_asset). Run from the repo root:
 --   lune run tools/lune/boulder_map.luau "$PWD" <game.rbxl> <spot> [seed] [runs]
 -- Spots: terraces, crates (wandering round them), top, tier, tierCorner, gap, gapNorth, gapSouth, pitEdge (standing).
--- BOULDER_STEPS=9 runs it at its biggest (no monster here grows it). Its own spawn is drawn unseeded: runs vary.
+-- <game.rbxl> may be a built map instead (tools/maps/check.py's map.rbxm): Fossil Dig's spots are tree and mast.
+-- BOULDER_STEPS=9 runs it at its biggest (no monster here grows it), SLAMS=1 prints where each slam struck. Its own
+-- spawn is drawn unseeded: runs vary.
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 local H = require("./harness")(process.args[1])
@@ -19,7 +21,7 @@ local STEPS = tonumber(process.env.BOULDER_STEPS or "0")
 assert(PLACE, "usage: lune run tools/lune/boulder_map.luau <repo> <game.rbxl> <spot> [seed] [runs]")
 
 -- Its network: where it is (BoulderMove) and when it slams, the rest dropped.
-local sent = { At = nil :: vector?, Velocity = nil :: vector?, SlamAt = -math.huge }
+local sent = { At = nil :: vector?, Velocity = nil :: vector?, SlamAt = -math.huge, Slams = 0 }
 local now = 0
 local function remote(name: string)
 	return {
@@ -28,6 +30,9 @@ local function remote(name: string)
 				sent.At, sent.Velocity = ...
 			elseif name == "BoulderSlam" then
 				sent.SlamAt = now
+				sent.Slams += 1
+				local at = ...
+				if process.env.SLAMS then print(string.format("  slam at %.0f %.0f", at.X, at.Z)) end
 			end
 		end,
 		Fire = function() end,
@@ -51,6 +56,7 @@ H.Stub("ServerScriptService/Server/Services/EconomyService", {
 	end,
 })
 H.Stub("ServerScriptService/Server/Services/EnemiesService", { KillMultiple = function() end })
+H.Stub("ServerScriptService/Server/Services/FeatsService", { Count = function() end })
 H.Stub("ServerScriptService/Server/Services/RoundService", { Round = 6 })
 H.StubService("Players", {
 	GetPlayers = function()
@@ -76,10 +82,21 @@ local Tags = H.require("ReplicatedStorage/GlobalShared/ECS/Tags")
 local World = H.require("ReplicatedStorage/GlobalShared/ECS/Worlds/World")
 local Boulder = H.require("ServerScriptService/Server/Services/EventsService/Kinds/Boulder")
 
-local bakeBaseplate = require("./baseplate")
-local nav = bakeBaseplate(H, PLACE)
+-- A built map (tools/maps/build.luau's .rbxm) is read as the map checks read it, its posts as ArenaCore.Bake does.
+local nav
+if PLACE:sub(-5) == ".rbxm" then
+	local floors = require("../maps/floors")
+	local map = floors.Read(PLACE)
+	nav = floors.Of(H, map).Nav
+	ArenaCore.Nav = nav
+	ArenaCore.Posts = ArenaCore.PostsOf(map:FindFirstChild("Posts"))
+else
+	nav = require("./baseplate")(H, PLACE)
+end
 NavService.Reset()
-print(string.format("Baseplate baked: %d nodes; boulder size step %d", nav.NodeCount, STEPS))
+print(
+	string.format("%s baked: %d nodes, %d posts; boulder size step %d", PLACE, nav.NodeCount, #ArenaCore.Posts, STEPS)
+)
 
 -- The player: a root and a humanoid in the World, its flowfield flooded whenever it reaches another node.
 local Vector3 = roblox.Vector3
@@ -117,6 +134,9 @@ local SPOTS = {
 	gapNorth = { -27, 33 },
 	gapSouth = { -27, 21 },
 	pitEdge = { -40, 48 },
+	-- Fossil Dig's: round a dead tree and round a crane's mast.
+	tree = { -144, -53, 12 },
+	mast = { -51, -52, 14 },
 }
 local spot = assert(SPOTS[SPOT], "no spot " .. SPOT)
 local reach = spot[3] or 0
@@ -206,4 +226,13 @@ for run = 1, RUNS do
 		)
 	end
 end
-print(string.format("%s: stuck in %d of %d runs, %.1f s in all", SPOT, stuckRuns, RUNS, stuckSeconds))
+print(
+	string.format(
+		"%s: stuck in %d of %d runs, %.1f s in all; %d slams",
+		SPOT,
+		stuckRuns,
+		RUNS,
+		stuckSeconds,
+		sent.Slams
+	)
+)

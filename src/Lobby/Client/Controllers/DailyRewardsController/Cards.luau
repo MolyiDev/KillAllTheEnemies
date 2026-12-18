@@ -266,13 +266,23 @@ type TCard = {
 	Counted: () -> number,
 }
 
-local function cardState(state: Types.TDailyState, elapsed: () -> number, shown: () -> number, slot: number): TCard
-	local isPrize = slot == WEEK
+-- How long after the page comes in the card at `slot` is dealt.
+local function dealDelayOf(slot: number): number
 	-- One wave down the grid from its top left (ScreenMotion.Deal): three days a row, the week's prize a column of its
 	-- own at the right.
-	local dealDelay = if isPrize
+	return if slot == WEEK
 		then ScreenMotion.Deal(0, 1, 4)
 		else ScreenMotion.Deal(0, (slot - 1) // 3 + 1, (slot - 1) % 3 + 1)
+end
+
+-- How long after the page comes in the card at `slot` pings, when it is today's.
+function Cards.PingAfter(slot: number): number
+	return dealDelayOf(slot) + Timing.DEAL
+end
+
+local function cardState(state: Types.TDailyState, elapsed: () -> number, shown: () -> number, slot: number): TCard
+	local isPrize = slot == WEEK
+	local dealDelay = dealDelayOf(slot)
 	local restAccent = ACCENTS[slot]
 
 	local stagger = Timing.WEEK_STAGGER * (slot - 1)

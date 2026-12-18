@@ -116,6 +116,7 @@ return {
 			OpenedAt = source(opensAt),
 			RoadFrom = source(roadFrom),
 			DealFrom = source(dealFrom),
+			DealTo = source(Parts.LevelAt(placed :: any, top + 520)),
 			Level = source(level),
 			Xp = source(40),
 			Free = source(free),

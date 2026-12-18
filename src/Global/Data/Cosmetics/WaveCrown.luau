@@ -12,6 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "Deep sea stones in a crown of the tide. Only the player who reached the highest wave wears it.",
 	ModelName = "ChampionCrownWave",
+	Material = "Metal",
 	Icon = EIcons.LookChampionCrownWave,
 	Colors = { "Metal", "Stones", "Inlay", "Beads" },
 	Leaderboard = "Wave",

@@ -5,7 +5,7 @@
 --     --story tools/uimatt/Panels.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Look": "Glass", "Screen": "Settings"}' --dir <out>
 -- Look: Current (the panel today) or one of PanelLooks.ORDER. Screen: Board (every look side by side on a small
--- window), or the name of a story here (Settings, Shop, Quests, Codes, ...), drawn at its Moment (Rest by default).
+-- window), or the name of a story here (Settings, Shop, Orders, Codes, ...), drawn at its Moment (Rest by default).
 -- Sweep: true to catch the light half way across every face. Cards: with Glass, every Components.Card in Glass too
 -- (PanelLooks.GlassCard), on by default. Streaks: false for every new look's face without the streak texture.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

@@ -1,10 +1,10 @@
 --!nonstrict
--- The match's big notice (an achievement finished, a difficulty opened): the missions' notice (QuestToast) made bigger
+-- The match's big notice (an achievement finished, a difficulty opened): the orders' notice (OrderToast) made bigger
 -- and rarer, in the same corner and the same queue. Its card slides in with its emblem still dull, breaking out of the
 -- card's end; the emblem is struck, bursting out with rays turning behind it, a ring and chips thrown off it, and the
 -- card takes its colour; what is on the card's strip flashes after it.
 --
--- It runs off the notice's own clock (state.Quest), so it waits under a boss's scene as a mission's does.
+-- It runs off the notice's own clock (state.Order), so it waits under a boss's scene as an order's does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -13,9 +13,10 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Medal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Medal)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
-local QuestLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.QuestLook)
+local OrderLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OrderLook)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Parent.Types)
 
 local create = vide.create
@@ -50,11 +51,11 @@ export type TSpec = {
 	Strip: (flash: (order: number) -> number) -> any,
 }
 
--- In px at 1080: the card's place (a mission's, its foot on the same line) and size, the emblem's middle and width,
+-- In px at 1080: the card's place (an order's, its foot on the same line) and size, the emblem's middle and width,
 -- and the words from the card's top left.
 local Layout = table.freeze({
 	LEFT = 40,
-	-- On a touch screen a mission's place is under the thumb on the stick: the card's middle stands this far left of
+	-- On a touch screen an order's place is under the thumb on the stick: the card's middle stands this far left of
 	-- the screen's, clear of the Gold counter, and past the stick wherever the screen is wide enough.
 	TOUCH_FROM_MIDDLE = 470,
 	TOP = 864,
@@ -74,7 +75,7 @@ local Layout = table.freeze({
 	STRIP_ITEM = 27,
 })
 
--- Seconds from the card's start: in as a mission's, then the emblem draws in over WIND and is struck at STRIKE.
+-- Seconds from the card's start: in as an order's, then the emblem draws in over WIND and is struck at STRIKE.
 local Timing = table.freeze({
 	SLIDE = 0.34,
 	STRIKE = 0.86,
@@ -180,7 +181,7 @@ end
 
 -- The card, up while its IsMine says so.
 function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
-	local notice = state.Quest
+	local notice = state.Order
 	-- Seconds into the card, held at its end so a card gone reads as gone; not read while the notice is another's.
 	local elapsed = derive(function(): number
 		if not spec.IsMine() then return 0 end
@@ -211,7 +212,7 @@ function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
 	vide.effect(function()
 		local shown = isShown()
 		vide.untrack(function()
-			if shown then SoundsCore.PlayUINamed("UI.UpgradePick", "Deal") end
+			if shown then uiSounds.Play("Deal") end
 		end)
 	end)
 	vide.effect(function()
@@ -318,7 +319,7 @@ function StruckCard.Build(state: Types.THudState, spec: TSpec): Frame
 				Position = UDim2.fromOffset(Layout.WORDS_X, Layout.STRIP_Y),
 				AutomaticSize = Enum.AutomaticSize.X,
 				Size = UDim2.fromOffset(0, Layout.STRIP_HEIGHT),
-				BackgroundColor3 = QuestLook.PLAQUE_FACE,
+				BackgroundColor3 = OrderLook.PLAQUE_FACE,
 				BackgroundTransparency = 0.1,
 				BorderSizePixel = 0,
 				ZIndex = 4,

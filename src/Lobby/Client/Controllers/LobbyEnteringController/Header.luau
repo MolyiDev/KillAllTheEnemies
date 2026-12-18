@@ -14,6 +14,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -80,6 +81,10 @@ local Timing = table.freeze({
 	RING = 0.6,
 	RING_REACH = 46,
 	MOTES = 0.8,
+	-- What pours lands a piece this often.
+	POUR_TICK = 0.075,
+	-- A chip reads as landed this long after its deal.
+	CHIP_LANDS = 0.1,
 })
 
 -- His bar's colours: the green fill lighter at its top, the dark track.
@@ -264,6 +269,27 @@ local function chip(clock: Types.TClock, pour: TPour, index: number): Frame
 	})
 end
 
+-- The panel's sounds: the badge stamped, each chip coming in, its Xp pouring into the bar. LEVEL UP plays as the bar
+-- crosses it (Build).
+function Header.Score(state: Types.TState, score: uiSounds.TScore)
+	score.Add(Timing.BADGE_DELAY + Timing.BADGE * 0.6, function()
+		uiSounds.Play("Stamp", -1)
+	end)
+	local landed = 0
+	for index, pour in pours(state) do
+		score.Add(Timing.CHIPS_DELAY + (index - 1) * Timing.CHIP_STAGGER + Timing.CHIP_LANDS, function()
+			uiSounds.Play("Deal", -1)
+		end)
+		for tick = 1, math.floor(pour.Seconds / Timing.POUR_TICK) do
+			local order = landed
+			landed += 1
+			score.Add(pour.At + Timing.POUR_TICK * tick, function()
+				uiSounds.Land("XpLand", order)
+			end)
+		end
+	end
+end
+
 function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 	local list = derive(function()
 		return pours(state)
@@ -309,11 +335,15 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 	vide.effect(function()
 		local current = level()
 		vide.untrack(function()
-			if lastLevel and current > lastLevel and state.IsOpen() then
+			-- Only by what pours in: the record arriving raises it too, from the 1 of no record.
+			local first = list()[1]
+			local isPoured = first ~= nil and clock.Elapsed() > first.At
+			if lastLevel and current > lastLevel and state.IsOpen() and isPoured then
 				strikePunch(1)
 				strikeFlash(1)
 				configureRing({ position = 0, velocity = 0 })
 				levelUpAt(state.Now())
+				uiSounds.Reward("Legendary")
 			end
 			lastLevel = current
 		end)

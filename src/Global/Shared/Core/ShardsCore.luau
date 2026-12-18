@@ -31,6 +31,18 @@ local SHARDS_PER_GEM = table.freeze({
 -- (tools/lune/economy.luau; Balance.md section 16).
 local TIME_SHARE = 0.5
 local TIME_SHARE_ALSO_FOR_GEMS = 0.75
+-- The most of each type a player holds, so shards never stack for ever (the user's, 2026-12-18; a new type needs one):
+-- about twice the dearest thing the type buys (the Eye Book's 1,100 Basic; tools/lune/blackmarket.luau fails on a price
+-- over its cap), and each in proportion to SHARDS_PER_GEM, so every type takes as many runs to fill (25,000 Gems' worth).
+local MAX_HELD = table.freeze({
+	[EShardsIds.Basic] = 2000,
+	[EShardsIds.Fast] = 1500,
+	[EShardsIds.Explosive] = 700,
+	[EShardsIds.Heavy] = 900,
+	[EShardsIds.Armored] = 700,
+	[EShardsIds.Magic] = 800,
+	[EShardsIds.Boss] = 60,
+} :: { [number]: number })
 
 local ShardsCore = {}
 
@@ -105,6 +117,23 @@ function ShardsCore.Price(gems: number, ids: { number }, share: number, least: n
 	end
 
 	return table.freeze(costs)
+end
+
+-- The most of `shard`'s type a player may hold.
+function ShardsCore.MaxHeld(shard: TData.TShard): number
+	return MAX_HELD[shard.Id]
+end
+
+-- Puts `amount` more of `shard` in `energy` (TMutation.Energy, by shard type Name), inside its write, never past its
+-- MaxHeld; what a save already held over it stays. Returns how many went in.
+function ShardsCore.Give(energy: { [string]: number }, shard: TData.TShard, amount: number): number
+	local held = energy[shard.Name] or 0
+	local room = ShardsCore.MaxHeld(shard) - held
+	if amount <= 0 or room <= 0 then return 0 end
+	local added = math.min(amount, room)
+	energy[shard.Name] = held + added
+
+	return added
 end
 
 -- Whether `energy` (TMutation.Energy, by shard type Name) holds `costs`.

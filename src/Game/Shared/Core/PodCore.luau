@@ -35,6 +35,9 @@ PodCore.REST_NEAR = 12
 PodCore.REST_FAR = 20
 PodCore.REST_FALL_SECONDS = 2.6
 PodCore.BOARD_REACH = 9
+-- How far (flat) from a rest's pod's middle its prompts are pressed: the ramp's foot and BOARD_REACH past it. Nothing
+-- with a prompt of its own stands within it (mapRoom).
+PodCore.PROMPT_REACH = PodCore.FOOT.Magnitude + PodCore.BOARD_REACH
 -- Getting out, the body gets up this long after it asks, once the ramp is down.
 PodCore.GET_OUT_DELAY = 0.45
 -- The pod's own timer: this many lights, going out one by one as the rest runs down.

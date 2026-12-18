@@ -59,8 +59,8 @@ Each asks for something different: shoot targets, hold a spot, fight a boss, hun
 | --- | --- | --- | --- |
 | **Break the crystals** (the easy one) | CRYSTALS 0 / 6 | Two giant crystals fall at waves 3, 7 and 12. Shoot them, in any order. The last one bursts and takes the whole crowd with it | Each raises its own dead for as long as it stands |
 | **Guard the drill** | FUEL, SITES 0 / 3 | It lands, massive, and needs FUEL: every kill inside its ring flies into it. Bitten down it breaks, until somebody has stood in its ring long enough to repair it (no prompt: the user's, 2026-12-16). Filled, it bursts and goes to the next site. As long as it takes | It only runs on kills |
-| **Kill the T-Rex** | ARMOR 0 / 3, then his bar | Stronger than the normal one, in crystal armor, he attacks at about waves 4, 9 and 14: break a piece and he runs. At wave 20 he stays. **Each piece is an attack of his, and broken it is gone for good**: the head a crystal breath swept over the floor, the back crystals raining on marked spots, the tail a swing that throws them | He is the danger |
-| **Rescue Bravo** (story) | BRAVO 0 / 4 | Four troopers shut in crystal. Monsters in the waves glow with a piece of the key; three pieces open one. **The trooper freed stays and fights beside the squad**, so each one makes the waves easier and feels like an upgrade | Keys only come with the waves; nobody is walked anywhere |
+| **Kill the T-Rex** | ARMOR 0 / 3, then his bar | Stronger than the normal one, in the green crystal armor grown back since the tutorial's Cannon broke it, he attacks at about waves 4, 9 and 14: break a piece and he runs. At wave 20 he stays. **Each piece is an attack of his, and broken it is gone for good**: the head a crystal breath swept over the floor, the back crystals raining on marked spots, the tail a swing that throws them | He is the danger |
+| **Rescue Bravo** (story) | BRAVO 0 / 4 | Four troopers shut in crystal, back to back by the dig's pit where the tutorial's scan found them, marked from the landing. Crystal rounds would hurt them inside: their crystals open only to **the breaker**, made from the tutorial's shard. Monsters in the waves glow with a piece of the key, its charge; three pieces open one. **The trooper freed stays and fights beside the squad**, so each one makes the waves easier and feels like an upgrade | Keys only come with the waves; nobody is walked anywhere |
 | **Launch the rocket** | FUEL CELLS 0 / 3 | Kills fill a cell. Carrying one, slow and with no gun, wakes a pack out of the ground that hunts its carrier, **and another every few seconds until it is loaded**, carried or dropped. Then a countdown with a rush of its own, and it takes off and wipes the map | The packs keep coming |
 
 **Two or three in one run** (the user's, 2026-12-16): a bigger mission is made of these, their stages taking turns on later
@@ -73,6 +73,27 @@ stranger walking onto the pad needs it themselves.
 
 Order to make them: crystals (nearly all of it exists, and it is the fiction's own: the crystals wake the dead), the
 drill, the rocket, the T-Rex, Bravo.
+
+### The story through the missions
+
+Decided 2026-12-18 with the tutorial's story (PlanTutorial.md section 1): the tutorial finds Bravo shut in crystal,
+saves nobody, and brings back **a shard of the T-Rex's green armor**, the first crystal anything had broken. Every
+mission is then **a chapter of getting them out**, so playing the missions is playing the story. Each mission's card on
+the planet carries one line of ECHO's (the station's AI, PlanTutorial.md section 1), its face beside it, said again as the run starts:
+
+| Chapter | Mission | ECHO | What it gives the story |
+| --- | --- | --- | --- |
+| 1 | Break the crystals | "Your sample made crystal rounds. Test them." | Why guns break crystal in every real run (they could not in the tutorial) |
+| 2 | Guard the drill | "The lab needs more crystal for the breaker. Dig it out." | The breaker's making |
+| 3 | Kill the T-Rex | "He's grown his armor back. It's the purest crystal down there." | The breaker's heart, from the green crystal that got into him |
+| 4 | Rescue Bravo | "The breaker is ready. Bring them home." | The finale: BRAVO 0/4 counts four people the player has seen and heard knock |
+
+- **The crystals that cannot be broken still cannot**: the dig's rooted violet ones (the field round Bravo) are the
+  meteor's own, as Bravo's are; crystal rounds break the giant crystals that fall in a mission and the meteor shower's,
+  and only the breaker opens a rooted one.
+- **The rocket has no chapter yet**: it stands as a mission of its own until the story needs it.
+- A chapter is never locked behind the one before by the story alone: what opens a mission stays the level (above). The
+  card's line reads as the next step to whoever reaches it.
 
 **A map with three missions plays as three maps**, which is the point for a team of one. A mission is a map and a goal;
 only `Baseplate` is in `MapsCore.LIST` today, so every pin leads there until the dig is built.
@@ -156,10 +177,11 @@ second on Hard, the second on Nightmare. It was wave 50 on the one before, and t
 
 ## 5. What it changes elsewhere
 
-- **The daily and weekly MISSIONS need another name**, or two things on one screen rail share a word. Proposed:
-  **CHALLENGES** (the screen, the match's notice, the settings, `ESystems`' shown name; never the saved keys).
+- **The daily and weekly MISSIONS are ORDERS** (the user's, 2026-12-17; done): the lobby's card, the screen, the
+  match's notice and the admin panel; in code too (`OrdersCore`, `TProfile.Orders`, `ESystems.Orders`).
 - **PlanTutorial.md** put the planet map "for much later": it is this plan now. Its section 3b is this plan's Rescue
-  Bravo, changed on 2026-12-16: the troopers stay and fight instead of being sent home one by one.
+  Bravo, changed on 2026-12-16 (the troopers stay and fight instead of being sent home one by one) and on 2026-12-18
+  (nobody is saved in the tutorial; the missions are the chapters of getting them out, section 2).
 - The map's unlock (a level and boss kills, the path under the showcase) becomes a place lighting up on the globe: the
   padlock on its pin, its unlock played there.
 
@@ -215,7 +237,7 @@ Analytics from the first: mission picked, each stage done, done, extracted or st
 ## 8. Open decisions
 
 1. **The screen's look**, from the films.
-2. **The daily missions' new name**: CHALLENGES (proposed).
+2. **The daily missions' new name**: decided, ORDERS (section 5).
 3. **What opens a harder difficulty**: decided, bosses (section 4).
 4. **How often the pods come once the mission is done**: every 20 waves, after each boss (the user's, 2026-12-16: "leave it to 20 waves
    right now").

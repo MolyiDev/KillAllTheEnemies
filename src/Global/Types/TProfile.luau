@@ -85,11 +85,11 @@ export type TDaily = {
 	LastDay: number,
 }
 
--- One board of quests (QuestsCore): the period it was dealt for (a UTC day, or a UTC week from Monday), and its quests
+-- One board of orders (OrdersCore): the period it was dealt for (a UTC day, or a UTC week from Monday), and its orders
 -- by Name with how far each has got and whether it was paid (Claimed: paid the moment it reached its goal), in the
--- same order. Seen is each quest's progress the last time its player looked at the board in the lobby (nil until the
+-- same order. Seen is each order's progress the last time its player looked at the board in the lobby (nil until the
 -- first look): the screen replays what happened since.
-export type TQuestBoard = {
+export type TOrderBoard = {
 	Period: number,
 	Names: { string },
 	Progress: { number },
@@ -159,7 +159,8 @@ export type TPotionFound = {
 -- The Mutation Lab (PotionsCore). Energy: the shards held, by shard type Name (Data/Shards). Equipped: potion Ids in slot order, never more
 -- than the slots open. BrewDay / BrewsUsed: the UTC day brews were last used on and how many. Found: by recipe Name.
 -- HasGemSlot: the slot bought with Gems. BrewsBought: brews bought with Robux and not used yet (nil for none, so adding
--- it needed no store wipe); the day's free ones go first.
+-- it needed no store wipe); the day's free ones go first. BagSlots: the bag's slots bought on top of
+-- PotionsCore.BAG_FREE (nil for none, so adding it needed no store wipe).
 export type TMutation = {
 	Energy: { [string]: number },
 	Potions: { TPotion },
@@ -170,6 +171,7 @@ export type TMutation = {
 	Found: { [string]: TPotionFound },
 	HasGemSlot: boolean,
 	BrewsBought: number?,
+	BagSlots: number?,
 }
 
 -- The titles (TitlesCore), by Name: TProfile.Titles.
@@ -209,11 +211,11 @@ export type TProfile = {
 	AbilityLevels: { [string]: number }?,
 	-- Nil until the first piece is got, equipped or hidden, so adding it needed no store wipe.
 	Equipment: TEquipmentSave?,
-	-- The daily and weekly quest boards (QuestsCore). Each is nil until its first write, and a board from a past period
+	-- The daily and weekly order boards (OrdersCore). Each is nil until its first write, and a board from a past period
 	-- is dealt again on the next one, so the default stays {}.
-	Quests: {
-		Daily: TQuestBoard?,
-		Weekly: TQuestBoard?,
+	Orders: {
+		Daily: TOrderBoard?,
+		Weekly: TOrderBoard?,
 	},
 	-- Nil until the first claim, so adding it needed no store wipe.
 	Daily: TDaily?,

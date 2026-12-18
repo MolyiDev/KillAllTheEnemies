@@ -1,7 +1,7 @@
 -- A boss's arrival (PlanBosses.md): it is placed on a stage facing the party, shown to everyone, and the whole match
 -- is held at once while its intro plays (BossIntroController, CutsceneService), every time a boss comes on. Nobody can
--- be hurt while it plays (CharacterService), anyone joining meanwhile is simply held with the rest, and the squad can
--- hold to skip it.
+-- be hurt while it plays (CharacterService), nor for SHIELD_SECONDS once it lets go, anyone joining meanwhile is simply
+-- held with the rest, and the squad can hold to skip it.
 --
 -- The stage is picked here, not kept per map: a spot round the party with floor for the walk-in and the body, nobody
 -- standing in it, whose intro shots (BossesCore.INTRO_SHOTS) see the boss past the arena, so every map's intro
@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local CharacterService = require(script.Parent.CharacterService)
 local CutsceneService = require(script.Parent.CutsceneService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -47,12 +48,18 @@ local Tune = table.freeze({
 	PLAYER_COST = 6,
 	-- A stage's floor is looked for from this far over the party's.
 	PROBE_UP = 20,
+	-- Everybody standing is unhurt this long once the intro lets the match go (or the boss comes on, with none): time
+	-- to see where it stands and get clear of what came on with it.
+	SHIELD_SECONDS = 3,
 })
 
 local BossIntroService = {}
 
 -- Where everyone standing has their feet, as PickStage last found them.
 local party: { vector } = {}
+-- The boss whose intro holds the match now: its end shields the squad. A run reset lets the hold go with no end, and
+-- takes the boss with it.
+local introBoss: any? = nil
 
 -- Where the party stands: the middle of everyone standing (kept in `party`), nil for nobody.
 local function partyMiddle(): vector?
@@ -143,10 +150,22 @@ function BossIntroService.Arrive(dataId: number, healthScale: number?, damageSca
 	EnemiesService.ShowBodyToEveryone(instanceId)
 
 	local kit = enemyData.Boss
-	if not kit then return entity end
+	if not kit then
+		CharacterService.ShieldAll(Tune.SHIELD_SECONDS)
+		return entity
+	end
 	ServerNetworkBosses.Intro.FireAll(instanceId, dataId, position :: any, yaw)
 	CutsceneService.Play(BossesCore.IntroSeconds(kit.Intro))
+	introBoss = entity
 	return entity
 end
+
+-- Run out, skipped or cut short by another scene: the fight starts now.
+CutsceneService.OnEnded:Connect(function()
+	local boss = introBoss
+	introBoss = nil
+	if not boss or not EnemyWorld:contains(boss) then return end
+	CharacterService.ShieldAll(Tune.SHIELD_SECONDS)
+end)
 
 return Ignis.Register(BossIntroService)

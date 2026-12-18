@@ -14,4 +14,9 @@ function fxBudget.Scale(): number
 	return 0
 end
 
+-- The share of solid pieces a move stands (lichFx.SpikeShare): all of them, parts the viewport draws.
+function fxBudget.Share(): number
+	return 1
+end
+
 return fxBudget

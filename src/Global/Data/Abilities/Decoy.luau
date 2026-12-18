@@ -9,7 +9,8 @@ local data: TData.TAbility = {
 	Name = "Decoy",
 	Icon = EIcons.AbilityDecoy,
 	Description = "Throw a blow-up copy of yourself. Nearby enemies swarm it, and it pops in their faces.",
-	Cost = 40,
+	-- Dear to cast early: at a cheap start its lure made the free class the safest in the first waves (Balance.md 15).
+	Cost = 55,
 	CostStep = 16,
 	CostStepGrowth = 4,
 	Cooldown = 14,

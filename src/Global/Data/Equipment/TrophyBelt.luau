@@ -16,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "MeleeDamage", Value = 0.1 } },
 	Trick = "Trophies",
 	ModelName = "TrophyBelt",
+	Material = "Leather",
 	Icon = EIcons.LookTrophyBelt,
 	Colors = { "Belt", "Skulls", "Metal" },
 }

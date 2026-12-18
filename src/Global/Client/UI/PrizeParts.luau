@@ -1,6 +1,6 @@
 --!nonstrict
 -- Prizes on screen, one look wherever a list of them (PrizesCore) is shown: a kind's picture, colour and word in one
--- table, a row of them centred (each a picture and its words, "60", "15 XP", "1 SPIN"), and the band a mission card
+-- table, a row of them centred (each a picture and its words, "60", "15 XP", "1 SPIN"), and the band an order card
 -- wears across its foot (the settings rows' glass, PRIZES over the row). A prize can be dim (not won yet) and lit, and
 -- flashes as it is paid.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")

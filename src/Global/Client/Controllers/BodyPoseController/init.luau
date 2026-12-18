@@ -64,10 +64,16 @@ local stampeders: { [Model]: true } = {}
 local shows: { [Model]: number } = {}
 -- The bodies held in a pose a clip of their own plays whole (Hold), kept apart from the rigs as the gliders are.
 local heldBodies: { [Model]: true } = {}
+-- Bodies taking over from a copy while still hidden (TakeOver), posed as if shown: false until the arms' pass
+-- (animate) has posed one, true after.
+local takingOver: { [Model]: boolean } = {}
 local random = Random.new()
 -- The local body's playing walk clip (the default Animate's), to turn backwards while backpedalling.
 local walkTrack: AnimationTrack? = nil
 local walkConnection: RBXScriptConnection? = nil
+-- A scene that shows bodies while it holds the match (RunThroughHold): "Scene" while it plays, "Ending" from its end
+-- until the match runs again, nil otherwise.
+local sceneHold: "Scene" | "Ending" | nil = nil
 
 -- A jolt up the arms and chest for one shot, `scale` times the base.
 function BodyPoseController.Kick(model: Model?, scale: number)
@@ -190,11 +196,90 @@ function BodyPoseController.WingbeatOf(model: Model): (Wingbeat.TWingbeat?, numb
 	return glide.Wings, glide.Share
 end
 
--- Brings `model`'s held gun up from low again, as if just drawn: a body a scene stood in for takes over from its
--- empty-handed copy.
-function BodyPoseController.Draw(model: Model)
+-- A held gun's handle: a Tool with a Muzzle under its Handle (buildGunTool's shape).
+local function findHandle(tool: Tool?): BasePart?
+	local handle = if tool then tool:FindFirstChild("Handle") else nil
+	if not handle or not handle:IsA("BasePart") or not handle:FindFirstChild("Muzzle") then return nil end
+	return handle
+end
+
+-- A gun newly in the hands: its grips and hold, measured once, and the raise from the start.
+local function equip(rig: Types.TRig, handle: BasePart?)
+	if handle == rig.GripsHandle then return end
+	rig.GripsHandle = handle
+	rig.GripWeld = nil
+	local tool = if handle then handle.Parent else nil
+	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
+	rig.Grips = if gun and handle and tool then gunGrips(gun, handle, tool) else nil
+	rig.Tool = if tool and tool:IsA("Tool") then tool else nil
+	rig.LeftHandOn = if gun then gun.LeftHandOn else nil
+	rig.Hold = if gun then Tune.HOLDS[gun.Hold] else nil
+	rig.IsShark = gun ~= nil and gun.Hold == "Shark"
+	rig.IsFrog = gun ~= nil and gun.Hold == "Frog"
+	rig.Raise = 0
+	rig.DrawFrom = nil
+	if not rig.HandDraw or not handle then return end
+	-- Drawn from where the arms hang: up at once, the arms and the gun carried there from this pose (Aim.Hold).
+	rig.HandDraw = false
+	rig.Raise = 1
+	rig.DrawFrom = { Right = rig.Right.Transform, Left = rig.Left.Transform, At = os.clock() }
+end
+
+-- The next gun put in `model`'s hands is drawn from where its arms hang as it comes (a drop pod's rider at the end of
+-- its walk out), in hand at once and carried into the hold over Tune.HAND_DRAW, never raised from low.
+function BodyPoseController.DrawFromHands(model: Model)
 	local rig = rigs[model]
-	if rig then rig.Raise = 0 end
+	if rig then rig.HandDraw = true end
+end
+
+-- Whether `model` is still drawing its gun from its hands (DrawFromHands).
+function BodyPoseController.IsDrawing(model: Model): boolean
+	local rig = rigs[model]
+	return rig ~= nil and (rig.HandDraw or rig.DrawFrom ~= nil)
+end
+
+-- `model`, hidden, takes over from a copy that stood in for it with its gun drawn (a drop pod's rider, posed by Adopt and
+-- Ahead): the gun up at once and aimed level and ahead, as the copy's was, never drawn again, and the body posed while
+-- still hidden. Show it once TakenOver says so: the arms are turned by their Transforms in the arms' pass
+-- (PreSimulation), which the engine applies only at the next physics step, so a body shown at once was drawn for a frame
+-- or more with its gun turned 51 degrees off the copy's.
+function BodyPoseController.TakeOver(model: Model)
+	local rig = rigs[model]
+	if not rig then return end
+	rig.Handle = findHandle(model:FindFirstChildOfClass("Tool"))
+	equip(rig, rig.Handle)
+	rig.Raise = 1
+	-- Where Aim.Step settles aiming straight ahead: the hold's blade stance turned in.
+	rig.Pitch, rig.Yaw = 0, 0
+	rig.Twist = -(if rig.Hold then rig.Hold.Blade else 0)
+	takingOver[model] = false
+end
+
+-- Whether `model` (TakeOver) has been posed through a physics step and can be shown. Once it has, it is forgotten here.
+function BodyPoseController.TakenOver(model: Model): boolean
+	if takingOver[model] ~= true then return takingOver[model] == nil end
+	takingOver[model] = nil
+	return true
+end
+
+-- A scene holds the match while it shows bodies (the drop pods' arrival hands each back before it ends): their poses
+-- go on at real time through the hold, as their clips do, instead of freezing as a pause holds them. Let go with
+-- false at its end, they run on until the match does.
+function BodyPoseController.RunThroughHold(isOn: boolean)
+	if isOn then
+		sceneHold = "Scene"
+	elseif sceneHold == "Scene" then
+		sceneHold = "Ending"
+	end
+end
+
+-- Whether poses wait with the match: held by a pause, never by a scene that shows them.
+local function isMatchHeld(): boolean
+	if not TimeCore.IsPaused then
+		if sceneHold == "Ending" then sceneHold = nil end
+		return false
+	end
+	return sceneHold == nil
 end
 
 -- Puts `copy`, a clone of `model`, back at rest: the clone took the pose's C0s (the lean, the hips' turn, the head's
@@ -298,6 +383,8 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		IsShark = false,
 		IsFrog = false,
 		Raise = 1,
+		HandDraw = false,
+		DrawFrom = nil,
 		Pitch = 0,
 		Yaw = 0,
 		Twist = 0,
@@ -333,6 +420,7 @@ local function buildRig(model: Model, humanoid: Humanoid): Types.TRig?
 		StanceNod = 0,
 		StanceNodVelocity = 0,
 		IsAhead = false,
+		IsTravelling = false,
 		WantChest = 0,
 		WantDrop = 0,
 		WantNod = 0,
@@ -358,11 +446,14 @@ end
 
 -- Poses `model`, a body that is no player's (a stage's copy of an avatar), as every character is until it is
 -- destroyed: asked to glide or sit, it shows it. A copy carries no wanted aim, so it looks level and ahead.
-function BodyPoseController.Adopt(model: Model)
+-- `isTravelling`: its clips carry its torso far from a root that stays (a drop pod's rider, walked 6 studs out in its
+-- RootJoint's Transform), so the pose turns it about where its clip puts it (Motion.Pose).
+function BodyPoseController.Adopt(model: Model, isTravelling: boolean?)
 	if rigs[model] then return end
 	local humanoid = model:FindFirstChildOfClass("Humanoid")
 	local rig = if humanoid then buildRig(model, humanoid) else nil
 	if not rig then return end
+	rig.IsTravelling = isTravelling == true
 	rigs[model] = rig
 	copies[model] = true
 	model.Destroying:Once(function()
@@ -372,29 +463,6 @@ function BodyPoseController.Adopt(model: Model)
 		shows[model] = nil
 		copies[model] = nil
 	end)
-end
-
--- A held gun's handle: a Tool with a Muzzle under its Handle (buildGunTool's shape).
-local function findHandle(tool: Tool?): BasePart?
-	local handle = if tool then tool:FindFirstChild("Handle") else nil
-	if not handle or not handle:IsA("BasePart") or not handle:FindFirstChild("Muzzle") then return nil end
-	return handle
-end
-
--- A gun newly in the hands: its grips and hold, measured once, and the raise from the start.
-local function equip(rig: Types.TRig, handle: BasePart?)
-	if handle == rig.GripsHandle then return end
-	rig.GripsHandle = handle
-	rig.GripWeld = nil
-	local tool = if handle then handle.Parent else nil
-	local gun = if tool then GunsCore.FromToolName(tool.Name) else nil
-	rig.Grips = if gun and handle and tool then gunGrips(gun, handle, tool) else nil
-	rig.Tool = if tool and tool:IsA("Tool") then tool else nil
-	rig.LeftHandOn = if gun then gun.LeftHandOn else nil
-	rig.Hold = if gun then Tune.HOLDS[gun.Hold] else nil
-	rig.IsShark = gun ~= nil and gun.Hold == "Shark"
-	rig.IsFrog = gun ~= nil and gun.Hold == "Frog"
-	rig.Raise = 0
 end
 
 -- Has `model`'s whole body take a stance on top of its pose, sprung onto it and held until the next call: its chest
@@ -442,7 +510,7 @@ end
 -- a player's body too far from the camera to see a pose on (Tune.POSE_RANGE: the player's own while the camera is in
 -- a show room). A copy (Adopt) may stand in a ViewportFrame, whose space is not the camera's.
 local function isUnseen(model: Model, rig: Types.TRig, camera: Vector3): boolean
-	if hiddenBodies.Is(model) then return true end
+	if hiddenBodies.Is(model) then return takingOver[model] == nil end
 	if copies[model] then return false end
 	local offset = rig.Root.Position - camera
 	return offset:Dot(offset) > POSE_RANGE_SQUARED
@@ -484,7 +552,7 @@ local function render(dt: number)
 	-- A frame can report no time at all (an engine fault, reported at 240 fps). Stepped, the lean divides by it and is
 	-- NaN for good, and the engine writes a NaN C0 as identity: the head and the legs fold into the torso until the
 	-- body is made again.
-	local isStopped = TimeCore.IsPaused or dt <= 0
+	local isStopped = isMatchHeld() or dt <= 0
 
 	for model, rig in rigs do
 		if rig.Humanoid.Health <= 0 or isUnseen(model, rig, camera) then continue end
@@ -500,8 +568,8 @@ local function render(dt: number)
 			if rig.IsShark then sharkAction.Hold(tool) end
 			if rig.IsFrog then frogAction.Hold(tool) end
 		end
-		-- A stopped match (or frame) holds every pose as it stood: the C0s keep their last write, and the aim, the
-		-- lean and every spring wait.
+		-- A stopped match (or frame) holds every pose as it stood (a pod scene's hold does not: RunThroughHold): the
+		-- C0s keep their last write, and the aim, the lean and every spring wait.
 		if isStopped then continue end
 		rig.Raise = math.min(1, rig.Raise + dt / Tune.RAISE_TIME)
 		Aim.Step(rig, model == localCharacter, target, look, alpha, twistAlpha, dt)
@@ -597,11 +665,13 @@ end
 local function animate()
 	local localCharacter = LocalPlayer.Character
 	-- Stopped, the local gun holds the aim it had (the frozen Yaw and Pitch) instead of the live crosshair.
-	local target = if TimeCore.IsPaused then nil else BodyPoseController.Target
+	local target = if isMatchHeld() then nil else BodyPoseController.Target
 	local isFirstPerson = BodyPoseController.IsFirstPerson
 	local camera = Workspace.CurrentCamera.CFrame.Position
 	for model, rig in rigs do
 		if isUnseen(model, rig, camera) then continue end
+		-- Posed in this pass, it is drawn so after the physics step that follows.
+		if takingOver[model] == false then takingOver[model] = true end
 		-- Before anything else that writes a joint: the arms' grips and hold go over it.
 		local stampede = rig.Stampede
 		if stampede and rig.Humanoid.Health > 0 then Motion.Stampede(rig, stampede) end
@@ -668,6 +738,7 @@ end :: TCharacterEvents.OnCharacterAdded
 
 BodyPoseController.OnCharacterRemoving = function(character)
 	rigs[character] = nil
+	takingOver[character] = nil
 	gliders[character] = nil
 	stampeders[character] = nil
 	heldBodies[character] = nil

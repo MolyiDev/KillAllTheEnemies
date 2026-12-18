@@ -10,7 +10,7 @@ local LevelStars = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Le
 local ShardFlight = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ShardFlight)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local Info = require(script.Parent.Info)
 local Stage = require(script.Parent.Stage)
@@ -29,9 +29,9 @@ local function gunTo(): Vector2
 	return Stage.GUN_AT
 end
 
-local function onBought(isLast: boolean)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
-	if isLast then SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary") end
+local function onBought(isLast: boolean, landed: number)
+	uiSounds.Land("GemLand", landed - 1)
+	if isLast then uiSounds.Play("Bought") end
 end
 
 function Flight.Build(state: Types.TWeaponsState): { ImageLabel }

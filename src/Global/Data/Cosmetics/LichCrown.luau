@@ -12,6 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "A crown of bone that floats over the head and drinks the soul of every kill.",
 	ModelName = "LichCrown",
+	Material = "Metal",
 	Icon = EIcons.LookLichCrown,
 	Colors = { "Bone", "Iron", "Gold", "Soul" },
 	Glow = "Soul",

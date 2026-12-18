@@ -21,9 +21,10 @@ local ARRIVAL = {
 	HAND_BACK = 0,
 	-- A skip cuts to here, the pods down and shut just before they lift off.
 	SKIP_TO = 0,
+	-- Rich text: a word in a `<font color>` is lit and bobs (DialogueController).
 	LINES = table.freeze({
-		{ 0.5, "RADIO", "Pods away. Brace for the ground!" },
-		{ 5.3, "RADIO", "Doors open. Good hunting, squad!" },
+		{ 0.5, "RADIO", "Pods away. Brace for the <font color='#FFC13B'>ground</font>!" },
+		{ 5.3, "RADIO", "Doors open. <font color='#FFC13B'>Good hunting</font>, squad!" },
 	}),
 }
 ARRIVAL.DRAW = ARRIVAL.LAST_LAND + ARRIVAL.OUT_AFTER + podClips.CLIPS.GetOut.Seconds + 0.1
@@ -46,8 +47,8 @@ Timeline.EXTRACTION = table.freeze({
 	SHOT_AWAY = 6.3,
 	FADE_OUT = 8,
 	LINES = table.freeze({
-		{ 0.3, "RADIO", "Pods sealed. Bringing you home!" },
-		{ 4.3, "RADIO", "Clean lift. Next stop: orbit." },
+		{ 0.3, "RADIO", "Pods sealed. Bringing you <font color='#FFC13B'>home</font>!" },
+		{ 4.3, "RADIO", "Clean lift. Next stop: <font color='#FFC13B'>orbit</font>." },
 	}),
 })
 

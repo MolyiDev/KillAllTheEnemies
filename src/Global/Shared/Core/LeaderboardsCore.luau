@@ -1,10 +1,11 @@
 -- The lobby's two leaderboards, MOST KILLS (the most own kills in one run) and HIGHEST WAVE, each over three periods:
--- all time, the UTC week from Monday and the UTC day (QuestsCore's periods, so a board resets with the quests). One OrderedDataStore a board and
--- period, the week's and the day's named by their period so a new one starts empty. Boards are numbered 1 to 6 on the
--- wire: Kills then Wave, each AllTime, Weekly, Daily.
+-- all time, the UTC week from Monday and the UTC day (OrdersCore's periods, so a board resets with the orders).
+-- One OrderedDataStore a board, of a fixed name (the right-to-be-forgotten templates match it), keyed by `userKey`: a
+-- week's or a day's entry is stored past its period's Floor, so a new period's board reads only what was posted in it.
+-- Boards are numbered 1 to 6 on the wire: Kills then Wave, each AllTime, Weekly, Daily.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 
 export type TStat = "Kills" | "Wave"
 export type TPeriod = "AllTime" | "Weekly" | "Daily"
@@ -19,6 +20,8 @@ LeaderboardsCore.COUNT = #LeaderboardsCore.STATS * #LeaderboardsCore.PERIODS
 -- The crowns in the order they are given, so a #1 on both given all three at once wears the grand one.
 LeaderboardsCore.CROWNS = table.freeze({ "Kills", "Wave", "Both" } :: { TCrown })
 
+-- Every figure on a board is under this (a u32 on the wire): each period's posts have a span of their own (Floor).
+LeaderboardsCore.SPAN = 2 ^ 32
 -- One GetSortedAsync page (its most): the ranks a player past the rows drawn can still be told.
 LeaderboardsCore.FETCH = 100
 -- The rows a board draws.
@@ -84,20 +87,26 @@ function LeaderboardsCore.Board(index: number): (TStat?, TPeriod?)
 	return stat, period
 end
 
--- The OrderedDataStore of a board at `time` (os.time()). Studio writes its own, so a test never reaches the game's.
-function LeaderboardsCore.StoreName(stat: TStat, period: TPeriod, time: number): string
+-- The OrderedDataStore of a board. Studio writes its own, so a test never reaches the game's.
+function LeaderboardsCore.StoreName(stat: TStat, period: TPeriod): string
 	local place = if RunService:IsStudio() then "Studio" else "Live"
-	local key = STORE_KEYS[stat]
-	if period == "AllTime" then return `KATM_{place}_{key}_AllTime` end
+	return `KATM_{place}_Board_{STORE_KEYS[stat]}_{period}`
+end
 
-	return `KATM_{place}_{key}_{period}_{QuestsCore.Period(period, time)}`
+-- What a board's entries of the period at `time` are stored past: a figure is posted as Floor + figure, so a later
+-- period's posts outrank and overwrite an earlier one's. 0 all time; a day's stays under 2^53 (a double's whole
+-- numbers) for a thousand years.
+function LeaderboardsCore.Floor(period: TPeriod, time: number): number
+	if period == "AllTime" then return 0 end
+
+	return OrdersCore.Period(period, time) * LeaderboardsCore.SPAN
 end
 
 -- Seconds from `time` until a board of `period` starts over (math.huge for all time).
 function LeaderboardsCore.SecondsLeft(period: TPeriod, time: number): number
 	if period == "AllTime" then return math.huge end
 
-	return QuestsCore.SecondsLeft(period, time)
+	return OrdersCore.SecondsLeft(period, time)
 end
 
 return table.freeze(LeaderboardsCore)

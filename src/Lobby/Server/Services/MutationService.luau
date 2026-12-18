@@ -1,8 +1,8 @@
 -- The Mutation Lab in the lobby (PotionsCore): each player's lab told to their screen (Mutation.Sync), brewing potions
--- from two types of shards (Data/Shards), dissolving them back, putting them in and out of the slots, the slot sold for
--- Gems, brews sold for Robux, the index's potion reveals marked as played, and the `potions` console command. The
--- shards are dropped and the potions drunk in the Game place (its MutationService). The rarity is rolled here and the
--- potion written in the same write that spends the shards and the brew.
+-- from two types of shards (Data/Shards), dissolving them back, putting them in and out of the slots, the slot and the
+-- bag's slots sold for Gems, brews sold for Robux, the index's potion reveals marked as played, and the `potions`
+-- console command. The shards are dropped and the potions drunk in the Game place (its MutationService). The rarity is
+-- rolled here and the potion written in the same write that spends the shards and the brew.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
@@ -19,6 +19,7 @@ local commandTargets = require(ServerScriptService.GlobalServer.Utils.commandTar
 local savedThings = require(ServerScriptService.GlobalServer.Utils.savedThings)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
+local ShardsCore = require(ReplicatedStorage.GlobalShared.Core.ShardsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local DailyRewardsCore = require(ReplicatedStorage.Shared.Core.DailyRewardsCore)
@@ -105,6 +106,7 @@ local function send(player: Player, profile: TProfile.TProfile)
 		PotionRarities = rarities,
 		PotionMatches = matches,
 		Equipped = if mutation then table.clone(mutation.Equipped) else {},
+		BagSlots = if mutation then mutation.BagSlots or 0 else 0,
 		SlotKinds = slotKinds,
 		SlotsOpen = slotsOpen,
 		BrewsLeft = PotionsCore.BrewsLeft(mutation, DailyRewardsCore.Today(now), perDay),
@@ -128,9 +130,10 @@ local function rollOver()
 end
 
 -- Brews `recipe` into `mutation`: spends both types' shards and a brew (the day's free ones first, then a bought one),
--- rolls the rarity, and returns the new potion's Id, or 0 when the shards or the brew are not there.
+-- rolls the rarity, and returns the new potion's Id, or 0 when the shards, the brew or the bag's room are not there.
 local function brew(mutation: TProfile.TMutation, recipe: TData.TPotion, today: number, perDay: number, luck: number)
 	if PotionsCore.BrewsLeft(mutation, today, perDay) <= 0 then return 0 end
+	if PotionsCore.BagRoom(mutation.BagSlots or 0, #mutation.Potions) <= 0 then return 0 end
 	for _, shardId in recipe.Shards do
 		local shard = DataCore.Shards.ById[shardId]
 		if (mutation.Energy[shard.Name] or 0) < shard.Cost then return 0 end
@@ -183,8 +186,7 @@ local function dissolve(mutation: TProfile.TMutation, potionId: number): boolean
 	if not recipe or not rarity then return true end
 	for at, amount in PotionsCore.Refund(recipe, rarity) do
 		if amount <= 0 then continue end
-		local shard = DataCore.Shards.ById[recipe.Shards[at]]
-		mutation.Energy[shard.Name] = (mutation.Energy[shard.Name] or 0) + amount
+		ShardsCore.Give(mutation.Energy, DataCore.Shards.ById[recipe.Shards[at]], amount)
 	end
 	return true
 end
@@ -280,28 +282,31 @@ local function registerPotions()
 				if action == "shards" then
 					local amount = math.max(math.floor(first or 0), 0)
 					local types = shardsNamed(second)
-					for _, shard in types do
-						mutation.Energy[shard.Name] = (mutation.Energy[shard.Name] or 0) + amount
-					end
+					local given = savedThings.AddShards(profile, types, amount)
 					summary = if #types == 1
-						then `{commandContext.Count(amount, `{types[1].Name} shard`)} given`
-						else `{commandContext.Number(amount)} of every shard given`
+						then `{commandContext.Count(given, `{types[1].Name} shard`)} given`
+						else `{commandContext.Count(given, "shard")} given in all`
+					if given < amount * #types then
+						summary ..= ", the rest over the cap"
+					end
 				elseif action == "give" then
 					local recipes = recipesNamed(first or "")
 					local rarity = rarityNamed(second)
 					local count = math.clamp(math.floor(third or 1), 1, MAX_GIVEN_POTIONS)
 					local luck = ShopCore.Luck(profile, ShopService.IsRandomRestricted(player))
+					local given = 0
 					for _, recipe in recipes do
 						for _ = 1, count do
-							savedThings.AddPotion(
-								mutation,
-								recipe,
-								rarity or PotionsCore.RollRarity(random:NextNumber(), luck)
-							)
+							local roll = rarity or PotionsCore.RollRarity(random:NextNumber(), luck)
+							if savedThings.AddPotion(mutation, recipe, roll) == 0 then break end
+							given += 1
 						end
 					end
 					local what = if #recipes == 1 then `{recipes[1].Name} potion` else "potion"
-					summary = `{commandContext.Count(#recipes * count, what)} given`
+					summary = `{commandContext.Count(given, what)} given`
+					if given < #recipes * count then
+						summary ..= ", the rest over the bag's room"
+					end
 				elseif action == "brews" then
 					mutation.BrewsUsed = 0
 					summary = "today's brews are back"
@@ -423,6 +428,24 @@ ClientNetworkMutation.BuySlot.On(function(player: Player)
 		profile.Gems -= PotionsCore.GEM_SLOT_PRICE
 		AnalyticsEventsService.SetSource(profile, EEconomySources.PotionSlot)
 		mutation.HasGemSlot = true
+		profile.Mutation = mutation
+		return true
+	end)
+
+	local profile = DatabaseService.Get(player)
+	if not isBought and profile then send(player, profile) end
+end)
+
+-- The bag's next slot, at its price.
+ClientNetworkMutation.BuyBagSlot.On(function(player: Player)
+	local isBought = DatabaseService.Update(player, function(profile)
+		local mutation = profile.Mutation or PotionsCore.Empty()
+		local bought = mutation.BagSlots or 0
+		local price = PotionsCore.BagSlotPrice(bought)
+		if not isOpen() or not price or profile.Gems < price then return false end
+		profile.Gems -= price
+		AnalyticsEventsService.SetSource(profile, EEconomySources.PotionBag)
+		mutation.BagSlots = bought + 1
 		profile.Mutation = mutation
 		return true
 	end)

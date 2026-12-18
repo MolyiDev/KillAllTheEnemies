@@ -82,7 +82,7 @@ local Layout = table.freeze({
 	PLUS_GAP = 18,
 	PLUS_SIZE = 80,
 	PLUS_ARM = Vector2.new(28, 9),
-	-- The rail, on the left (the invite card and the gift toast have the right): SHOP, MISSIONS, INDEX and LAB in two
+	-- The rail, on the left (the invite card and the gift toast have the right): SHOP, ORDERS, INDEX and LAB in two
 	-- columns read left to right (the daily ones went to the top bar), and INVITE FRIENDS a line across both under
 	-- them. A card is 150 x 156: at his 119 its word drew under 5 pt on a phone, and five that size do not fit one
 	-- column over Roblox's thumbstick, whose top stands at about 760 of 1080 on phones. 40 px between pieces: the
@@ -157,10 +157,10 @@ local INDEX_RED = Color3.fromRGB(230, 60, 72)
 -- How faint the slabs' glow is at rest, as his.
 local SLAB_GLOW_TRANSPARENCY = 0.55
 
--- What waits behind a button, worn as a Notice: the index's discoveries, the finished quests, a brew and the level
+-- What waits behind a button, worn as a Notice: the index's discoveries, the finished orders, a brew and the level
 -- rewards ("!"), and a gun or a class ability the Gems held can pay for (the up arrow). The button also calls for it in
 -- light.
-type TNotice = "Index" | "Quests" | "Lab" | "Weapons" | "Classes" | "Levels"
+type TNotice = "Index" | "Orders" | "Lab" | "Weapons" | "Classes" | "Levels"
 
 -- A rail card: its word, its picture (Icons.Pictures), its accent (and its glow where his is not the accent), the
 -- action's name in TLobbyActions (nil: nothing to open yet), and what waits behind it.
@@ -204,12 +204,12 @@ local CARDS: { TCardSpec } = table.freeze({
 		Action = "OpenShop",
 	},
 	{
-		Name = "MISSIONS",
+		Name = "ORDERS",
 		PadKey = Enum.KeyCode.DPadRight,
 		Picture = EIcons.Scroll,
 		Accent = Palette.Steel,
-		Action = "OpenQuests",
-		Notice = "Quests",
+		Action = "OpenOrders",
+		Notice = "Orders",
 	},
 	{
 		Name = "INDEX",
@@ -398,7 +398,7 @@ local Gesture = table.freeze({
 	NOTICE_AFTER = 0.15,
 })
 -- Each Notice's place in the wave, and the last place.
-local NOTICE_ORDER = table.freeze({ Quests = 0, Index = 1, Lab = 2, Weapons = 3, Classes = 4, Levels = 5 })
+local NOTICE_ORDER = table.freeze({ Orders = 0, Index = 1, Lab = 2, Weapons = 3, Classes = 4, Levels = 5 })
 local NOTICE_LAST = 5
 -- PLAY's life, every beat a curve of the clock from its stamp. Every few seconds (init's call) the light crosses it
 -- and its glow swells CALL_GLOW. A press launches it: the face flashes white, its glow surges and one white ring
@@ -655,7 +655,7 @@ local function waiting(state: Types.TLobbyState, name: TNotice?, delay: number, 
 
 	local isCalling = derive(function(): boolean
 		if name == "Index" then return state.IndexCount() > 0 end
-		if name == "Quests" then return state.QuestsReady() > 0 end
+		if name == "Orders" then return state.OrdersReady() > 0 end
 		if name == "Lab" then return state.CanBrew() end
 		if name == "Weapons" then return state.CanUpgradeWeapons() end
 		if name == "Levels" then return state.LevelsReady() > 0 end

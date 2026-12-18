@@ -65,8 +65,8 @@ call-site scale. World cues are measured in mono. Roles, set by ear in Last Wave
 | Basic weapon shot | -6 to -11 | shotgun -6, revolver -10.4 |
 | Ultimate / ability ready | -6 / -8 | ultimate above ability |
 | Ability or one-off world cue | about -12 | most of the bank |
-| UI confirmation, quest event | -10 to -11 | |
-| Frequent stream (many a second) | -11 to -15.5 | enemy hit -11, counter ticks -14, death -15.5 |
+| UI confirmation, order event | -10 to -11 | |
+| Frequent stream (many a second) | -11 to -15.5 | enemy hit -11, counter ticks -14 (here -19: "too soundy"), death -15.5 |
 | Echo, hover, subtle | -17 to -20 | hover -20 |
 
 - A frequent stream sits under a one-off of the same weight, because many overlap. An enemy hit at -8.7 and death at
@@ -255,8 +255,8 @@ a sound is satisfying, non-goofy or as loud as its neighbour to a listener.
 - A UI tick needs a readable length: a 49 ms tick was inaudible; a 131 ms blip read.
 - End-of-run stats play once for the local screen, ticks with a minimum gap (75 ms); closing a screen stops new ticks
   and never leaves a backlog to play later.
-- A pitch chain for rewards (+0.01 a step, capped near 1.14, reset after a 0.45 s gap) suits pickups and counters, not
-  combat ultimates.
+- A pitch chain suits pickups and counters, not combat ultimates. (Last Wave's was +0.01 a step, capped near 1.14, which
+  is hardly heard; this game's climbs are in section 8.)
 - Same-frame pickups are batched. Claims play after the server's success.
 
 ### Style meter: its own cues
@@ -383,6 +383,74 @@ to 650 Hz.
 6. **Then in a match**: a server script that spawns each thing and a client one that prints every Sound starting under
    `Workspace.Terrain` (name, `IsLoaded`, bus). A film says nothing about the code.
 
+### One thing happening, one sound (`Review/Shared/`, shipped in nine rounds)
+
+The user, 2026-12-17, on 104 moments of 14 screens each with sounds of its own: "there are a lot of sounds that should
+use the same sound, like something good being stamped, we don't need to have like 100k sounds for the exact same thing
+that is happening, that would just leave incoherence." Ninety sounds, picked and in the game the same day.
+
+**In the code.** A screen asks for what happens, by its name, through `GlobalClient/Utils/uiSounds` (the bank's
+`UI/Shared`), never for another screen's cue by its path:
+
+| Asked for | What it is |
+| --- | --- |
+| `Play("Stamp")`, `"Deal"`, `"CountLand"`, `"Back"`, ... | stamped; a card or a line comes in; a number lands; taken back or refused |
+| `Reward(rarity)` | yours now, six sizes: a card taken, a purchase, a prize, where the wheel stops, LEVEL UP |
+| `Unlock(order)`, `Play("Bought")` | a slot, a class, a receipt's line; a bought gun, which alone has the big one |
+| `Reveal(rarity)`, `RarityStep(rarity)` | a rare thing shows up (Epic and up, the rarest of several); a climb's step |
+| `Count(step, steps)`, `Tick(speed)` | a number going up or a hold filling; a run whose climb is its own |
+| `Equip(material)`, `Unequip()` | a piece put on, by its data's `Material`, as it lands; taken off |
+| `Land("GemLand", index)` | one of a stream. **Gems and XP that fly are heard from `UI/GemPayout`**: a caller plays nothing |
+
+A screen with many beats adds them to a `NewScore()` beside the timings they belong to (`LobbyEnteringController`'s
+pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in a heap.
+
+**What a sound is.**
+
+- **Name what happens, not the screen**: a new screen's moments go in `Review/Shared/places.py`, and only what nothing
+  there says (a potion boiling, a reel) gets a round. A size is a rung of the one sound, never a sound of its own.
+- **A screen opening is the exception, never shared**: each is laid on its own motion (the receipt's light gathers, the
+  card falls, it lands). One for all, even in three sizes, "doesn't reflect any of that".
+- **A sound lasts as long as its effects**: one blow under a bought gun's flash, turn and falling light was
+  "underwhelming having in mind all the effects that appear".
+- **A press that has a button has its sound already** ("why not just the click sound?"): only what follows the press gets
+  one. A prompt held in the world plays the click as it goes through.
+- **What is pressed again and again is a bag**: four or more recordings, another bag for the way back, shorter and quieter
+  than a reward, what it is made of told apart. For the same reason a title worn or a relic poked plays a card or a
+  rarity's step, never its reward (a Mythic's is 3.5 s long).
+- **A sound that can repeat many times a second is shorter than its gap**: the cards' tick, 0.4 s long at up to twenty a
+  second, was "too soundy" as a number's tick, though liked. Cut to 0.12 s and levelled at -19 it was picked.
+- **What lands several times in a row climbs** ("They should go up in pitch if they land more than one per bundle"): a
+  count a semitone a tick, half an octave at most over the run; things unlocked 7% each; a stream 3% each.
+- **A climb in rarity is one short sound a step**, up a scale and a little louder, each step cutting the last (Ballarc's
+  `rarityLook.Note`; `SoundsCore.PlayUICut`); only Epic and up land with a sound of their own. A voice a rarity on every
+  step "stack on top of each other and its bad".
+- **Two sizes of a ladder are two different things happening**, never one held longer ("Mythic is not really different
+  from legendary"): measure it, `make_round6.py --ladders`. The old Legendary and Mythic cards were 0.9 apart, the ones
+  picked 13 to 36.
+- **What goes out never lands**: SQUAD WIPED's versions were sent back for "like a thump sound at the final". Picked: a
+  switch, the power dying, a wind after it. `make_round7.py`'s `late` finds a thump.
+- **The game's sounds are not music**: "you're going for some type of musical vibe with all the chords and little songs".
+  Two chords picked for two rare moments (the wave's clear, the achievement's strike) are the exception. A win is a blow,
+  its material thrown out of it and the machine's power behind it, and grows by weight, never by notes; done is a clamp, a
+  latch, a slab landing. `Review/Shared/musical.py bank` scores it: three quarters of the bank is under 0.22, and a new cue
+  stays under 0.3 but for gems and glass, which ring.
+
+**Running such a round.**
+
+- **The game's shipped cue is offered as it is, never as a layer of new ones**: rounds 2 and 3, mixed from shipped cues,
+  came back as "I Don't like almost any". New versions are off packs' finished game sounds. A mix of two versions the user
+  has just heard is another thing: they ask for it, and it ships as they heard it.
+- **Offer a few whole voices** (steel, magic, energy, loot) and one with all of them at once, which is what the user took in
+  198 of 240 earlier moments, and here for most of what was open.
+- **Film the screens again first**: a film two weeks old showed screens that no longer existed (`Review/Shared/films/`).
+- **Every page of the review keeps**: each version alone, find others, a comment, mixing two into one, and every whole
+  screen playing from the start, its unpicked sounds marked as suggestions.
+- **"Find others" twice in a row: ask what is off, then show every version offered so far on one page**, each under its round
+  and letter. The invite was sent back twice; "let me see the ones of the invite of before" took one from the round that
+  had been sent back (`make_round9.py`). Candidates from before a change of taste are made again, not shown.
+- **A pick the user had in another of their games is offered as it is** when they name it, retro or not; they chose ours.
+
 ### This repo's bank and review pipeline
 
 - **The bank** is `tools/sounds/Sounds.txt`, one Sound a line (`path|SoundId|Volume|PlaybackSpeed|bus|flags`, flags
@@ -411,6 +479,9 @@ to 650 Hz.
   Please try again at 2026-12-25" with four event rounds shipping. The quota is the key owner's ("User does not have
   available quota"): the user's second key, `ROBLOX_GROUP_OPEN_CLOUD_KEY` (read first by `tools/rig/upload.py`), still
   uploads as the group. Upload only picks, and a bag no bigger than it needs.
+  **"Asset has not been reviewed"** is a fresh upload, not a fault: approval took up to a few minutes (2026-12-17, 70
+  files). `GET /assets/v1/assets/<id>`'s `moderationResult` says when; then check `IsLoaded` once more. A ship script that
+  lists only what has no id yet (`Review/Shared/ship_picks.py new`) is simply run again after a dropped connection.
 - **A sound is fetched by playing it, and the first play waits for it**: a cue the client has not played yet starts
   0.4 s late in Studio (about a second live), and PreloadAsync does not fetch audio (`Failure` on 13 of 13 takes, one
   at a time too, 2026-12-11). `GlobalClient/Utils/warmAssets` starts each Sound where it stands, muted and stopped in
@@ -446,45 +517,19 @@ to 650 Hz.
 - **Packs the user buys mid-review land in `~/Downloads/sounds`**: look there at the start of every round, copy them
   into the library (archive beside the unpacked folder), compare by checksum against what is already there, and say
   which candidates use them. A folder named like a scene release (`-DISCOVER`, an `.nfo`) is flagged for its licence.
-- **A new thing's sounds never borrow a source another cue already ships**, a sweetener, sub or sparkle layer
+- **A new thing's sounds prefer a source no cue ships**, a sweetener, sub or sparkle layer
   included: the user knows the bank by ear ("you're reusing some sounds we are already using", the Spatula). Already
   everywhere, so never a new thing's layer: Gamemaster's `collect_item_sparkle_pop`, ESM's `Designed_Bass_Hits`, Forge &
   Fantasy's `Impact_Powerful` and `Impact_Juicy`, FilmCow's `body fall`, Gamemaster's `punch_head_weapon_bat_impact`
   (the enemy hit), Plasma Core, ESM Fantasy, Gamemaster's `Magic_Spells`, the Lego pack. A layer the user picks anyway
   ships as picked; say so. Two exceptions, both the user's: a reference ("like X") opens X's family ("The Lich class"),
   and when a moment is sent back, the game's own shipped sounds may be offered in the row (the Mandrake class).
-- **The source check** has grown with each round; use the newest (`Review/Potato/shipped_check.py`: the drill's, the
-  claims of rounds built beside it, and every partial name another round loads). What each round found it missed:
-  - Rounds name files by patterns (`Club_Swing_{:02d}.wav`, `explosion_large_0*.wav`): match every string literal
-    holding `{..}`, `*` or `[..]` as a pattern, skipping fragments with no run of 10 plain characters
-    (`Review/Minotaur/fresh_check.py`).
-  - zapsplat files are named through helpers without their prefix (`zap(folder, stem)`): match the bare stem and
-    zapsplat's own number (`_86039`) too (`Review/Lich/fresh_check.py`). An id alone can be the only name
-    (the Flare Gun).
-  - Refusing every name any review offered closed whole families. Refuse a file a **shipped** cue is built from
-    (`Review/used_sources.json`, built 2026-12-02, plus later reviews' shipped picks run with every decoded file
-    recorded: `Review/Witch/lich_used.py`, `Review/Gargoyle/witch_used.py`), take its siblings, and name shared
-    families in the README (`Review/Lich/shipped_check.py`).
-  - A pattern refuses too much and an exact name too little: keep an `ALLOW` list of pattern-only matches checked by
-    hand against what the other round shipped.
-  - A review's own scripts are not "another review": rebuild the text without the round's own folder.
-  - A range over `{:02d}` hides the numbers: list each family a candidate draws from, grep every review for the
-    family's prefix with `{` after it, and read the numbers ("The Frog Launcher").
-  - Collect every stale source and stop with the whole list, not on the first (`Review/DiceCup/make_round1.py`).
-  - A file another round names by a part of its name (`load("distant_long_blast_long_heavy_impact")`) passes the stem
-    test: the drill's shipped landing blast read open. Match every string literal of 16 characters or more inside the
-    file's name, with the `ALLOW` list for families named with their own take numbers (`Review/BoulderRun`), and every
-    `load` / `files` / `fresh` / `exact` / `zap` first argument, refusing only the numbered takes when numbers follow
-    (`Review/Potato/shipped_check.py`'s `PARTS`: it catches short parts like "air duster").
-  - A round that loads earlier rounds' helpers by path gets another round's `shipped_check` from Python's import cache
-    when it then writes `import shipped_check`: it refused its own files. Load the round's check by path under a name
-    of its own, and give every cached check module the round's text (`Review/BoulderRun/shipped_check.py`).
-  - Rounds since the treasure's pick files by number (`load("Mecha FOOTSTEP", (21, 22))`), which no text search reads:
-    run the earlier rounds' `CANDIDATES` with ffprobe watched and refuse every file they decode
-    (`Review/Siege/event_used.py`, 627 files from the event rounds on 2026-12-12).
-- **Rounds built at the same time reach for the same unused families**, and the check only sees what another round has
-  already written: before choosing sources, `ListAgents` and tell the busy sessions which families a round claims; a
-  split agreed by word goes into the round's check (`Review/LaserCannon/make_round1.py`'s `RELEASED_BY`).
+- **No library-wide source check before a round** (the user, 2026-12-12, after an hour of one: "Just use the sounds from
+  the assets folder of the hdd disk. If you need to use the same ones as other things so it sounds good then go on"). Grep
+  the other reviews' scripts for a chosen file, by its bare stem and, for zapsplat's, its number (files are named through
+  patterns and helpers: `Club_Swing_{:02d}`, `zap(folder, stem)`), and say in the README which layers are shared.
+- **Rounds built at the same time reach for the same unused families**: `ListAgents` and tell the busy sessions which
+  families a round claims.
 - **Recorded foley as a base is out of style** (see "The Lightning Staff", "The Lich class"): a weapon, class or
   creature starts from designed game sounds and the shipped cues of its kind; a recording is a layer under them, and
   the thing's own recordings (a whip, a dice cup, a reel) are its material.
@@ -863,8 +908,9 @@ place, and in a playtest every Sound added for a while (`game.DescendantAdded`, 
 - The aircraft: loops on Effects, hydraulics on Focus, the rotor 1.3 to 0.32 ("the helicopter sound is too loud").
 - PirateCove's six cicada loops (no bus): on Effects through `arenaMap`. Nothing else in either place is on no bus, and
   the client makes no character sounds of Roblox's own.
-- The lobby (measured, not heard): its UI cues sit on their roles (click -13, hover -22, ticks -16, picks -6 to -9; the
-  countdown tick's -24 is the user's). The masker was the music: `Music/Lobby` at 0.45 ran 4 dB over `Tension` (400 ms
+- The lobby (measured, not heard): its UI cues sit on their roles (click -13, hover -22; the shared ones since 2026-12-17:
+  a number's tick -19, a Gem or XP landing -17, a card -16, a stamp -15, a piece put on -13, a reward -12 Common to -6
+  Mythic; the countdown tick's -24 is the user's). The masker was the music: `Music/Lobby` at 0.45 ran 4 dB over `Tension` (400 ms
   median -26.3, loud passages to -19.8), over the countdown tick. Now 0.28. A track with no local copy is fetched with
   `tools/oldplaces/fetch.py` into `Assets/sounds/Library/<id>.ogg`.
 
@@ -875,14 +921,12 @@ place, and in a playtest every Sound added for a while (`game.DescendantAdded`, 
 - **A button is never given a sound of its own**: every `Components.Button` plays the universal hover and click
   (`Components.ButtonSounds`). "Don't come up with new click / hover sounds, use the universal ones". A UI piece's round
   covers only its own moments, never its presses.
-- **Most unused Pixel Combat families are hiss** (over half past 50% above 6.5 kHz): `survey.py` before naming
-  candidates. Usable mid-range ones left then: Generic Use, Tonal Item, Retro Zap, Coin Zap, Tonal Click, Energy Riser,
-  Bubbly Gather, Casting Buff, Pew Laser.
 - Gems on offer sit under Gems paid (-11 under -8.5).
 
 ### The match's potions banner and souls (`Review/MatchMutation/`, shipped)
 
-- **A count that stacks is a bag, not a climb** in code: the picked takes play as authored.
+- **The souls' count is a bag, not a climb**: the picked takes play as authored. (A number on a screen climbs: "One thing
+  happening, one sound".)
 - zapsplat's `Attach_Single_Block_Base` 1 and 4 rattle (many clicks); 2, 3 and 5 are one click.
 - **A HUD moment driven by the server is filmed whole**: rur's loopback runs the real controller while a harness fires
   its real Blink events (`tools/uimatt/MatchMutation.story.luau` and `.harness.luau`).
@@ -1130,6 +1174,23 @@ thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort
   offering a round (it flags a take climbing 15 dB or more after its peak). A flag that is the sound's own (a storm's
   next roll) is said in the README.
 
+### Corpse Lance's ring (`Review/LanceRing/`, 2 cues shipped: both a, round 2)
+
+Two moments the ring added to the cast (VFX.md 67): the ring bursting out round the Lich (`LanceRing`, -10) and a bone
+lance up through a body (`LanceSpear`, -14), on the class's own film with the bank's Lance cues round them. Picked: a
+stone grinding open over a deep thump and a dark swell, and a wet stab (each one upload, its bag the file at 0.97 and 1.03).
+
+- **Round 1 went out on a page of my own and came back** ("The html is nowhere near how the other html pages for sounds
+  are"), as the Toad Ride's three films did: **every round, the first included, is on the house page** (`make_round2.py`
+  there is the Toad Ride's builder for one thing on one film, with the game's own sounds under it as the Colossus's).
+
+- **Ten things landing within 0.05 s are one sound**: the spears are voiced once a caster each 0.15 s (the kind played
+  four borrowed cues in that time).
+- **Small hits built from recordings sit an octave over the class's own**: the spears came out at 1,160 and 1,760 Hz
+  against the shipped spike hit's 472. Measure the centre beside the shipped cue of its kind before offering.
+- **This machine's ffmpeg spins for ever encoding mono AAC at 192k** (2026-12-17, no CPU limit, no error: `-b:a 128k` is
+  instant). A film mux that never ends is that, not the disk or Python.
+
 ### The Witch class (`Review/Witch/`, 26 cues shipped)
 
 - **ror sets `Context.Seconds` to the film's length**, over `--context`: pass a duration under another name.
@@ -1283,8 +1344,6 @@ thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort
 
 ### The Frog Launcher (`Review/FrogLauncher/`, 12 cues shipped)
 
-- **A source check reads names, not patterns**: list each family a candidate draws from and grep the reviews for its
-  prefix with `{` after it (the pipeline section).
 - **A quiet loop under busy hits is not heard** ("I didn't even hear it"): the frog has no flight loop. A loop earns
   its place on one long flight.
 - **"Too different takes" is answered with one sound** and copies 1.5-3% slower and faster.
@@ -1421,12 +1480,6 @@ thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort
 - **No cue for what the game already voices**: a crush is an overkill, so the kills' own overkill and mass-kill sounds
   play; the crush and pancake cues were dropped. Lay those shared sounds in the review's bed.
 
-- **Rounds built beside each other write each other's claims into their checks**, and a check that refuses any name
-  another review mentions then refuses its own half: skip the other rounds' claim lists (`shipped_check.py`'s
-  `BESIDE`), keep their round scripts.
-- **A family loaded by number is invisible to a text search** (`load("Mecha FOOTSTEP", (21, 22))`): refuse every
-  (family, numbers) pair another review loads (`NUMBERED`), or every file the earlier rounds decode
-  (`Review/Siege/event_used.json`).
 - **A refusal pattern matches the file's name, not its folders**: "splat" refused all of zapsplat and the folder
   `Cartoon Splat and Squelch`.
 - **A loop left where its thing was dies with it**: the hum stays where the press hovered, so it stopped dead 240 studs
@@ -1521,9 +1574,6 @@ thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort
 - **A blast cut short reads as low quality**: round 1's were cut to 1.3-2.4 s and were "not impactful". A payoff keeps
   its sources' whole tails, layers a crack, a body and a deep tail, and plays louder (the meteor's rule).
 - **A take faded fast where it is cut ends in a snap** ("it cuts so soon"): let every take die away on its own.
-- **The source check reads whole stems only**: names another round loads by part (`load("air duster", (1, 2, 3, 4))`)
-  passed as open, and three shipped sources slipped into round 1. `Review/Potato/shipped_check.py` refuses every
-  partial name another round loads (only its numbered takes when numbers follow it): use it, or newer.
 
 ### The wave's clear (`Review/WaveDone/`, z shipped in four rounds)
 
@@ -1572,6 +1622,31 @@ thump (its distant thumps) baked together as `Footsteps.Hoof.Stomp`, and a snort
   clip heaves; its body is its own body's series, shared with its other blows on purpose.
 - **A take written for a review is 24-bit, brought under full scale**: a take levelled by its body peaks over it, the
   late-swell check reads no float WAV, and the ship sets its level by Volume anyway; the page plays it at its level.
+
+### The disco (`Review/Disco/`, 17 files shipped in two rounds)
+
+- **The library has no dance music**: the three grooves (Disco, Funk, Party) are synthesized (`music.py`, on the Boombox's `synth.py`) at the event's 120
+  a minute, 16 s loops whose bars start on the drop. A server rolls one a run; `Disco/Music` puts the track back on the beat when it drifts
+  over 0.05 s (read in play: within 0.016).
+- **"Add the variants X and Y" beside a pick is a bag**: the pick and both play in turn.
+- **A barred recording bars every version that holds it** (the reel in a and d): the moment goes back out with other kinds.
+- **Measure when a swell peaks, not its length**: whooshes cut to the second had peaked at 0.2 to 0.4 s and were over before the landing;
+  `lead` lines up the energy's height. A quiet start trimmed at a tenth of the peak pulls a swell early the same way.
+- The event's landing is its first opening: one sound for both. Its fall plays the moment the event is heard of, so the lobby fetches it
+  ahead (`warmAssets`), and one that still comes late starts as far in as the fall is, to end on the landing.
+
+### Meteors seen from space (`Review/SpaceMeteors/`, round 1 out)
+
+The tutorial's drop and the mission map's planet, one family for both (its README has the recipe and the sources).
+
+- **Space is heard as it is felt**: muffled (the top off at 1.3 to 2.6 kHz), a low drop under each blow (62 falling to 31 Hz,
+  driven into its overtones for a phone), the body's 150 Hz - 2 kHz brought up, and a dark echo after a breath (0.11 s
+  pre-delay, 2.2 s, under 650 Hz). A far blow's boom comes 0.06 s after its flash.
+- **Every distant boom in the library is 85 to 100% under 150 Hz**: as it comes, a phone plays none of it.
+- **A bed is a noise drone, never a tonal pad**: Surreal Drones' "Tonal" ones scored 0.65 to 0.75 on `musical.py`.
+- **A rain of a hundred landings is one sound**: thinned to the biggest every 0.11 s and levelled as a whole.
+- **ffmpeg's default AAC coder can loop for ever on a mix** (to a file, never to null): `-aac_coder fast`, and a film's
+  pictures and its mix encoded apart, then joined with `-c copy`.
 
 ### The mummies (`Review/Mummies/`, eight rounds, all shipped; `preview/Mummies_final.mp4`)
 

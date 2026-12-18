@@ -2,7 +2,8 @@
 -- How many a button makes at once (the Mutation Lab's BREW, the daily SPIN): a trigger beside it (the count picked)
 -- and the menu it unrolls upward (the smallest count nearest the trigger). One plate slides to the row under the hand,
 -- its leading edge on a quicker spring so it stretches toward the row and snaps shut on it; each row's hover is a step
--- higher. A row may say what that many would cost in Robux. A press anywhere else folds it.
+-- higher. A row may say what that many would cost in Robux. A press anywhere else folds it. Its presses click here
+-- (the trigger is a Components.Button, which clicks on its own): the caller plays none.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -233,6 +234,7 @@ local function menu(props: TProps, open: () -> number): { Instance }
 				if hovered() == row then hovered(0) end
 			end,
 			Activated = function()
+				SoundsCore.PlayClick()
 				props.Pick(count)
 			end,
 			label({
@@ -308,6 +310,7 @@ local function menu(props: TProps, open: () -> number): { Instance }
 			ZIndex = 11,
 			Visible = props.IsOpen,
 			Activated = function()
+				SoundsCore.PlayClick()
 				props.SetOpen(false)
 			end,
 		}),
@@ -327,7 +330,7 @@ local function menu(props: TProps, open: () -> number): { Instance }
 			ClipsDescendants = true,
 			Visible = isDrawn,
 			ZIndex = 12,
-			Components.Panel({ Glow = Palette.Pink, GlowTransparency = 0.55 }, {
+			Components.Panel({ Glow = Palette.Pink, GlowTransparency = 0.55, HasInsetLine = false }, {
 				Name = "Body",
 				AnchorPoint = Vector2.new(0, 1),
 				Position = UDim2.new(0, Layout.GLOW_ROOM, 1, -Layout.GLOW_ROOM),

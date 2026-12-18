@@ -1,7 +1,7 @@
 -- The Mutation Lab's rules, the same on both sides and in both places: the types of shards kills drop (Data/Shards,
 -- TEnemy.Shard), what a brew of two types takes and makes (Data/Potions), the rarity it comes out at and what that
--- rarity adds, the daily brews, and the potion slots. The lobby brews and equips (MutationService), a match drops the
--- shards and drinks what is equipped as it starts (the Game place's MutationService).
+-- rarity adds, the daily brews, the potion slots and the bag. The lobby brews and equips (MutationService), a match
+-- drops the shards and drinks what is equipped as it starts (the Game place's MutationService).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -41,6 +41,14 @@ PotionsCore.BREW_PRODUCTS = table.freeze({
 } :: { [number]: number })
 -- The second (or third) slot, bought once for good.
 PotionsCore.GEM_SLOT_PRICE = 100000
+-- The bag of potions held, in rows of the POTIONS page's grid (the user's, 2026-12-18: potions never stack for ever):
+-- its first row is everybody's, the other three are bought a slot at a time for Gems, each dearer than the last
+-- (BagSlotPrice: 500, 750 ... 4,750; 47,250 in all, about eight days of a regular's Gems).
+PotionsCore.BAG_ROW = 6
+PotionsCore.BAG_FREE = PotionsCore.BAG_ROW
+PotionsCore.BAG_MAX = 4 * PotionsCore.BAG_ROW
+PotionsCore.BAG_FIRST_PRICE = 500
+PotionsCore.BAG_PRICE_STEP = 250
 -- What a potion of each rarity adds, times PotionsCore.Value of its upgrades, and how often each comes out of a brew
 -- (weights): the run upgrade cards' (UpgradesCore), so a potion reads like a card of its rarity.
 PotionsCore.MULTIPLIERS = table.freeze({
@@ -275,6 +283,23 @@ function PotionsCore.SlotCount(profile: TProfile.TProfile): number
 		count += 1
 	end
 	return count
+end
+
+-- How many potions the bag holds with `bought` slots bought (TMutation.BagSlots): the free ones and those.
+function PotionsCore.BagSize(bought: number): number
+	return math.min(PotionsCore.BAG_FREE + bought, PotionsCore.BAG_MAX)
+end
+
+-- The Gems the next bag slot costs with `bought` bought, nil once the bag is whole.
+function PotionsCore.BagSlotPrice(bought: number): number?
+	if PotionsCore.BAG_FREE + bought >= PotionsCore.BAG_MAX then return nil end
+	return PotionsCore.BAG_FIRST_PRICE + bought * PotionsCore.BAG_PRICE_STEP
+end
+
+-- How many more potions fit with `bought` slots bought and `held` potions in: none in a bag a save filled past its size
+-- before it had one.
+function PotionsCore.BagRoom(bought: number, held: number): number
+	return math.max(PotionsCore.BagSize(bought) - held, 0)
 end
 
 -- A profile's lab before its first shard.

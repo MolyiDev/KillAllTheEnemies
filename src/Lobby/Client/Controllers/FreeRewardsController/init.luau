@@ -22,7 +22,6 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local FreeRewardsCore = require(ReplicatedStorage.Shared.Core.FreeRewardsCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local FreeRewardsUI = require(script.FreeRewardsUI)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -30,6 +29,7 @@ local Types = require(script.FreeRewardsUI.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EPlaceIds = require(ReplicatedStorage.Types.Enums.EPlaceIds)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkFreeRewards = NetworkMeta.Server.FreeRewards
 local ClientNetworkFreeRewards = NetworkMeta.Client.FreeRewards
@@ -223,7 +223,7 @@ function FreeRewardsController.Open()
 	end)
 	CameraController.SetMouseFreed("FreeRewards", true)
 	stir(now + Tune.MOTION_SECONDS)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Open")
+	uiSounds.Play("Open")
 end
 
 function FreeRewardsController.Close()
@@ -245,7 +245,7 @@ local function nudge(index: number, text: string?)
 	end
 	stir(now + 0.6)
 	if text then say(text, "Bad") end
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 -- Step `index`'s button back to Go, with `text` (nil for nothing said).
@@ -458,7 +458,7 @@ local function answer(index: number, status: number, gems: number)
 		step.NudgedAt(now)
 		say(if status == Status.Asked then MESSAGES.Like else MESSAGES.Rejoin, "Hint")
 		stir(now + 0.6)
-		if state.IsOpen() then SoundsCore.PlayUINamed("UI.UpgradePick", "Deal") end
+		if state.IsOpen() then uiSounds.Play("Deal") end
 		return
 	end
 	if status ~= Status.Paid and status ~= Status.Already then
@@ -498,12 +498,12 @@ local function answer(index: number, status: number, gems: number)
 
 	if index == GRAND then
 		say(MESSAGES.Grand, "Good")
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealMythic")
+		uiSounds.Reward("Mythic")
 	else
 		local isLast = FreeRewardsCore.Done(mask) >= #STEPS and not FreeRewardsCore.Has(mask, GRAND)
 		say(if isLast then MESSAGES.Ready else MESSAGES.Paid, "Good")
 		if isLast then readyCueAt = now + Tune.READY_DELAY end
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealEpic")
+		uiSounds.Reward("Rare")
 	end
 	stir(now + Tune.MOTION_SECONDS)
 end
@@ -522,7 +522,6 @@ local function throw(index: number, now: number)
 	current.Burst(glyph.AbsolutePosition + glyph.AbsoluteSize / 2, owed, now, function(left: number)
 		owing[index] = if left > 0 then left else nil
 		updateHeld()
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
 	end)
 end
 
@@ -539,7 +538,7 @@ local function step(now: number)
 		readyCueAt = math.huge
 		state.ReadyAt(now)
 		stir(now + Tune.MOTION_SECONDS)
-		if state.IsOpen() then SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary") end
+		if state.IsOpen() then uiSounds.Reveal("Legendary") end
 	end
 
 	for index, at in promptedAt do

@@ -16,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "ArcaneDamage", Value = 0.1 } },
 	Trick = "SoulJar",
 	ModelName = "Phylactery",
+	Material = "Metal",
 	Icon = EIcons.LookPhylactery,
 	Colors = { "Frame", "Bars", "Skull", "Soul" },
 	Glow = "Soul",

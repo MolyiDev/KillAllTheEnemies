@@ -418,7 +418,7 @@ local function playWaves(G: any, first: number, last: number)
 				bodies[cause] = nil
 				Characters.OnCharacterReady:Fire(nil, player)
 			end
-			if wave % 10 == 0 then G.Analytics.LogMission(player, "Daily", "ZombieSlayer") end
+			if wave % 10 == 0 then G.Analytics.LogOrder(player, "Daily", "ZombieSlayer") end
 		end
 		Round.OnRoundCleared:Fire(wave)
 		-- The pod falls once the wave's kills are made.
@@ -708,7 +708,7 @@ check(bought, "a name with quotes goes out without them, in the lobby")
 
 print("\nPlayers from before the funnel, and from before its steps changed")
 local veteran, renumbered = newPlayer("Old"), newPlayer("Renumbered")
-saved[tostring(veteran.UserId)] = deepFreeze({
+saved[`User_{veteran.UserId}`] = deepFreeze({
 	Version = 1,
 	Gems = 5,
 	Xp = 0,
@@ -716,7 +716,7 @@ saved[tostring(veteran.UserId)] = deepFreeze({
 	OwnedClasses = {},
 	SelectedClass = 1,
 	Loadout = { Owned = {}, Equipped = {} },
-	Quests = {},
+	Orders = {},
 	Achievements = {},
 	Records = { ["Baseplate:Solo"] = { HighestReached = 9, HighestCompleted = 8 } },
 	Entitlements = {},
@@ -724,10 +724,10 @@ saved[tostring(veteran.UserId)] = deepFreeze({
 	Tutorial = { Step = 0 },
 	Settings = { IsAutoSkip = false, CameraMode = 0 },
 })
-local other = table.clone(saved[tostring(veteran.UserId)])
+local other = table.clone(saved[`User_{veteran.UserId}`])
 other.Records = {}
 other.Onboarding = { Version = 0, Done = { LobbyLoaded = true } }
-saved[tostring(renumbered.UserId)] = deepFreeze(other)
+saved[`User_{renumbered.UserId}`] = deepFreeze(other)
 from = mark()
 G = load(PLACES.Lobby)
 for _, player in { veteran, renumbered } do
@@ -785,7 +785,7 @@ local MOVES = { "%.Gems %+=", "%.Gems %-=", "rizes%.Grant%(", "Energy%[.-%] = " 
 -- Where the source is named further off, by whoever calls this.
 local KNOWN: { [string]: string } = {
 	["src/Global/Server/Utils/prizes.luau"] = "every caller of Grant names its own",
-	["src/Global/Server/Utils/savedThings.luau"] = "commandSaves and QuestProgressService do, as the console's",
+	["src/Global/Server/Utils/savedThings.luau"] = "commandSaves and OrderProgressService do, as the console's",
 	["src/Global/Server/Services/ShopService.luau"] = "grant names it on its first line",
 	["src/Lobby/Server/Services/LevelRewardsService.luau"] = "pay's caller does, once for both rows",
 	["src/Lobby/Server/Services/MutationService.luau"] = "dissolve's caller does",

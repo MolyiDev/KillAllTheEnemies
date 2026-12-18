@@ -30,6 +30,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local runCheats = require(script.Parent.Parent.Utils.runCheats)
+local userKey = require(script.Parent.Parent.Utils.userKey)
 local Names = require(script.Names)
 local Statues = require(script.Statues)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
@@ -42,15 +43,16 @@ local ServerNetworkLeaderboards = NetworkMeta.Server.Leaderboards
 local Tune = table.freeze({
 	FLUSH_SECONDS = 60,
 	READ_SECONDS = 15,
-	-- A u32 on the wire.
-	MAX_VALUE = 2 ^ 32 - 1,
+	MAX_VALUE = LeaderboardsCore.SPAN - 1,
 	-- A crown's hold is written on only once this much of it has run, so a #1 in the lobby is not a profile write at
 	-- every read.
 	CROWN_SLACK_SECONDS = 15 * 60,
 })
 
+-- Floor: that of the period it was read in (LeaderboardsCore.Floor), taken off every value.
 type TBoard = {
 	Store: string,
+	Floor: number,
 	UserIds: { number },
 	Names: { string },
 	Values: { number },
@@ -132,29 +134,31 @@ local function clampValue(value: number): number
 	return math.clamp(math.floor(value), 0, Tune.MAX_VALUE)
 end
 
--- Keeps the most of what is stored and `value`. False when the write failed.
-local function keepMost(name: string, key: string, value: number): boolean
+-- Keeps the most of what is stored and `value` posted past `floor` (LeaderboardsCore.Floor). False when the write
+-- failed.
+local function keepMost(name: string, key: string, value: number, floor: number): boolean
 	if value <= 0 then return true end
+	local stored = floor + value
+	local userIds = userKey.IdsOf(key)
 	local ok, err = pcall(function()
-		storeOf(name):UpdateAsync(key, function(old: number?): number?
-			if old and old >= value then return nil end
-			return value
+		storeOf(name):UpdateAsync(key, function(old: number?): (number?, { number }?)
+			if old and old >= stored then return nil end
+			return stored, userIds
 		end)
 	end)
 	if not ok then report(name, err) end
 	return ok
 end
 
--- Takes `player` off every board of now (their data is being reset) and posts nothing more of theirs from this server.
--- Yields. False when a board kept them.
+-- Takes `player` off every board, past periods' entries too (their data is being reset), and posts nothing more of
+-- theirs from this server. Yields. False when a board kept them.
 function LeaderboardService.Forget(player: Player): boolean
 	posts[player] = nil
-	local key = tostring(player.UserId)
-	local now = os.time()
+	local key = userKey.Of(player.UserId)
 	local isGone = true
 	for _, stat in LeaderboardsCore.STATS do
 		for _, period in LeaderboardsCore.PERIODS do
-			local name = LeaderboardsCore.StoreName(stat, period, now)
+			local name = LeaderboardsCore.StoreName(stat, period)
 			local isOk, err = pcall(function()
 				storeOf(name):RemoveAsync(key)
 			end)
@@ -172,7 +176,7 @@ local function flush(player: Player, post: TPost)
 	if post.IsFlushing or player.UserId <= 0 or not isOn() then return end
 	post.IsFlushing = true
 
-	local key = tostring(player.UserId)
+	local key = userKey.Of(player.UserId)
 	local now = os.time()
 	local wave = post.Wave
 	post.Wave = 0
@@ -181,14 +185,15 @@ local function flush(player: Player, post: TPost)
 	if runKills > post.PostedRunKills then
 		local isWritten = true
 		for _, period in LeaderboardsCore.PERIODS do
-			isWritten = keepMost(LeaderboardsCore.StoreName("Kills", period, now), key, runKills) and isWritten
+			local name = LeaderboardsCore.StoreName("Kills", period)
+			isWritten = keepMost(name, key, runKills, LeaderboardsCore.Floor(period, now)) and isWritten
 		end
 		if isWritten then post.PostedRunKills = runKills end
 	end
 	local bestKills = clampValue(post.BestKills)
 	if
 		bestKills > post.PostedBestKills
-		and keepMost(LeaderboardsCore.StoreName("Kills", "AllTime", now), key, bestKills)
+		and keepMost(LeaderboardsCore.StoreName("Kills", "AllTime"), key, bestKills, 0)
 	then
 		post.PostedBestKills = bestKills
 	end
@@ -196,14 +201,13 @@ local function flush(player: Player, post: TPost)
 	if wave > 0 then
 		local isWritten = true
 		for _, period in LeaderboardsCore.PERIODS do
-			isWritten = keepMost(LeaderboardsCore.StoreName("Wave", period, now), key, wave) and isWritten
+			local name = LeaderboardsCore.StoreName("Wave", period)
+			isWritten = keepMost(name, key, wave, LeaderboardsCore.Floor(period, now)) and isWritten
 		end
 		if not isWritten then post.Wave = math.max(post.Wave, wave) end
 	end
 	local bestWave = clampValue(post.BestWave)
-	if
-		bestWave > post.PostedBestWave and keepMost(LeaderboardsCore.StoreName("Wave", "AllTime", now), key, bestWave)
-	then
+	if bestWave > post.PostedBestWave and keepMost(LeaderboardsCore.StoreName("Wave", "AllTime"), key, bestWave, 0) then
 		post.PostedBestWave = bestWave
 	end
 
@@ -313,9 +317,10 @@ local function sendOwn(player: Player, index: number, board: TBoard)
 		rank, value = found, board.Values[found]
 	elseif userId > 0 then
 		local ok, stored = pcall(function()
-			return storeOf(board.Store):GetAsync(tostring(userId))
+			return storeOf(board.Store):GetAsync(userKey.Of(userId))
 		end)
-		if ok and type(stored) == "number" then value = clampValue(stored) end
+		-- Below the floor: posted in an earlier period, nothing in this one.
+		if ok and type(stored) == "number" and stored > board.Floor then value = clampValue(stored - board.Floor) end
 	end
 	if not player.Parent then return end
 
@@ -353,9 +358,12 @@ end
 local function read(index: number)
 	local stat, period = LeaderboardsCore.Board(index)
 	if not stat or not period or not isOn() then return end
-	local name = LeaderboardsCore.StoreName(stat, period, os.time())
+	local name = LeaderboardsCore.StoreName(stat, period)
+	local floor = LeaderboardsCore.Floor(period, os.time())
 	local ok, page = pcall(function()
-		return storeOf(name):GetSortedAsync(false, LeaderboardsCore.FETCH, 1):GetCurrentPage()
+		return storeOf(name)
+			:GetSortedAsync(false, LeaderboardsCore.FETCH, floor + 1, floor + Tune.MAX_VALUE)
+			:GetCurrentPage()
 	end)
 	if not ok then
 		report(name, page)
@@ -365,14 +373,14 @@ local function read(index: number)
 	local userIds = table.create(#page)
 	local values = table.create(#page)
 	for row, entry in page do
-		userIds[row] = tonumber(entry.key) or 0
-		values[row] = clampValue(entry.value)
+		userIds[row] = userKey.IdOf(entry.key) or 0
+		values[row] = clampValue(entry.value - floor)
 	end
 
 	local board = boards[index]
-	local isChanged = not board or board.Store ~= name or not isSame(board, userIds, values)
+	local isChanged = not board or board.Floor ~= floor or not isSame(board, userIds, values)
 	if isChanged then
-		board = { Store = name, UserIds = userIds, Names = Names.Of(userIds), Values = values }
+		board = { Store = name, Floor = floor, UserIds = userIds, Names = Names.Of(userIds), Values = values }
 		boards[index] = board
 		sendBoard(nil, index, board)
 	end

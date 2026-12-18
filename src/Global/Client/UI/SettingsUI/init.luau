@@ -238,6 +238,17 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	end)
 
 	local sectionYs, volumeYs, toggleYs, keybindYs, canvasHeight = placeRows(state)
+	-- The scroll between the header's rule and the footer's, as tall as the panel leaves it.
+	local listHeight = derive(function(): number
+		return state.Height() - Layout.LIST_TOP - Layout.FOOTER_RULE_UP
+	end)
+	-- Whether a piece standing at `y` comes in as the screen opens: the list opens at its top (below), so only what
+	-- stands in its height then comes in, and the rest stands as it will end and reads no clock (Scrollbar.Seen).
+	local function comesIn(y: number): () -> boolean
+		return function(): boolean
+			return state.IsOpen() and y - Layout.LIST_TOP < listHeight()
+		end
+	end
 
 	-- Where the wave down the list reaches a piece standing at `y`.
 	local function waveAt(y: number): number
@@ -247,9 +258,10 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 	local function section(index: number): Frame
 		local data = SECTIONS[index]
 		local delay = waveAt(sectionYs[index])
+		local isComing = comesIn(sectionYs[index])
 		-- Out with the panel, so no fade of its own while the screen shuts.
 		local titleShown = function(): number
-			if not state.IsOpen() then return 1 end
+			if not isComing() then return 1 end
 			return ScreenMotion.Shown(true, elapsed(), delay)
 		end
 
@@ -263,14 +275,14 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 				Text = data.Text,
 				Glyph = data.Icon,
 				Slide = function()
-					return ScreenMotion.Title(state.IsOpen(), elapsed(), delay)
+					return ScreenMotion.Title(isComing(), elapsed(), delay)
 				end,
 				Shown = titleShown,
 			}, {
 				Position = UDim2.fromOffset(0, Layout.SECTION_TITLE_MIDDLE),
 			}),
 			rule(UDim2.fromOffset(0, Layout.SECTION_RULE_Y), Layout.SECTION_WIDTH, function()
-				return ScreenMotion.Rule(state.IsOpen(), elapsed(), delay)
+				return ScreenMotion.Rule(isComing(), elapsed(), delay)
 			end),
 		})
 	end
@@ -287,6 +299,12 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		local text: string, description: string? = spec.Text, spec.Description
 		local order: number = spec.Order
 		local delay = waveAt(spec.Y)
+		local isComing = comesIn(spec.Y)
+		-- 0 to 1 as the row's own gesture runs after the screen opens; all done for a row out of view.
+		local function rowSince(at: number, seconds: number): number
+			if not isComing() then return 1 end
+			return Progress(elapsed(), at, seconds)
+		end
 		local isHovered = source(false)
 		local isPicked = function(): boolean
 			return state.PickedRow() == order
@@ -295,13 +313,13 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			return if isHovered() then 1 else 0
 		end, 0.2, 0.9)
 		local counted = function(): number
-			return Motion.Out(since(delay + Timing.COUNT_DELAY, Timing.COUNT))
+			return Motion.Out(rowSince(delay + Timing.COUNT_DELAY, Timing.COUNT))
 		end
 		-- The light crosses as the row lands, and again as its reset sends it home. Derived, so that once both are
 		-- over the clock ticking for another row redraws nothing here.
 		local sheen = derive(function(): number
 			return math.min(
-				since(delay + Timing.ROW_SHEEN_DELAY, Timing.ROW_SHEEN),
+				rowSince(delay + Timing.ROW_SHEEN_DELAY, Timing.ROW_SHEEN),
 				Progress(state.Now(), spec.ResetAt(), Timing.ROW_SHEEN)
 			)
 		end)
@@ -311,7 +329,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		-- 2026-11-30). Shutting, the list's group fades it with everything in it.
 		return create("Frame")({
 			Name = text,
-			-- Grown from its middle, as the quests' cards are: from its corner it read as coming out of the top left.
+			-- Grown from its middle, as the orders' cards are: from its corner it read as coming out of the top left.
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(
 				Layout.ROW_X + Layout.ROW_SIZE.X / 2,
@@ -325,7 +343,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			ZIndex = 2,
 			create("UIScale")({
 				Scale = function()
-					return Motion.Decelerate(since(delay, Timing.ROW))
+					return Motion.Decelerate(rowSince(delay, Timing.ROW))
 				end,
 			}),
 			Components.Card({
@@ -489,10 +507,6 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 		})
 	end
 
-	-- The scroll between the header's rule and the footer's, as tall as the panel leaves it.
-	local listHeight = derive(function(): number
-		return state.Height() - Layout.LIST_TOP - Layout.FOOTER_RULE_UP
-	end)
 	local scrolled = source(0)
 	local range = derive(function(): number
 		return math.max(canvasHeight - listHeight(), 0)

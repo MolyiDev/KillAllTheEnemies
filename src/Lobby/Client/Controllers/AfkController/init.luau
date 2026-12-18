@@ -20,7 +20,6 @@ local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local AfkCore = require(ReplicatedStorage.Shared.Core.AfkCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -29,6 +28,7 @@ local Panel = require(script.Panel)
 local Types = require(script.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkAfk = NetworkMeta.Server.Afk
 local ClientNetworkAfk = NetworkMeta.Client.Afk
@@ -214,7 +214,6 @@ local function throw(
 			state.LandedAt(UiClock.Now())
 			stir(UiClock.Now() + Panel.MOTION_SECONDS)
 		end
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
 	end)
 end
 
@@ -400,7 +399,7 @@ ServerNetworkAfk.Paid.On(function(gems: number, xp: number)
 	barFrom = before % 1
 	barTo = if before < 0 then 1 else ProfileController.Xp / 100
 	stir(now + Panel.MOTION_SECONDS)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+	uiSounds.Play("Deal")
 end)
 
 -- Said on the panel's line, which the idle watch clears once the time is up.

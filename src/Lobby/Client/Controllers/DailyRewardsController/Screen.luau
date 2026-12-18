@@ -74,6 +74,7 @@ Screen.CLAIM_SECONDS = Cards.CLAIM_SECONDS
 Screen.TURN_SECONDS = Cards.TURN_SECONDS
 Screen.WIND_UP_SECONDS = Cards.WIND_UP_SECONDS
 Screen.CALL_SECONDS = Cards.CALL_SECONDS
+Screen.PingAfter = Cards.PingAfter
 Screen.WINK_AFTER_TURN_SECONDS = Cards.WINK_AFTER_TURN_SECONDS
 
 -- The furthest week that may be looked at: the one he is in and the one after it.

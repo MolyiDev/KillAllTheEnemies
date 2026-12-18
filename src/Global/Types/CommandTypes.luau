@@ -10,7 +10,7 @@ local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.Achievement
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCatalog = require(ReplicatedStorage.GlobalShared.Core.SwitchesCatalog)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -242,9 +242,9 @@ for _, entry in AchievementsCore.LIST do
 	table.insert(achievements, { Word = string.lower(entry.Name) })
 end
 
-local questBoards: { TOption } = { ALL }
-for _, kind in QuestsCore.BOARDS do
-	table.insert(questBoards, { Word = string.lower(kind) })
+local orderBoards: { TOption } = { ALL }
+for _, kind in OrdersCore.BOARDS do
+	table.insert(orderBoards, { Word = string.lower(kind) })
 end
 
 -- The store's offers, by their saved Name.
@@ -368,9 +368,9 @@ return {
 	serverScope = choice("server_scope", wordsOf({ "here", "everywhere" })),
 	passiveOrAll = choice("passive_or_all", joined({ ALL }, passives)),
 	debuffName = choice("debuff_name", wordsOf({ "burn", "poison", "chill", "shock", "curse", "execute" })),
-	questBoardOrAll = choice("quest_board_or_all", questBoards),
-	-- A mission's place on its board, 0 for every one of them.
-	questSlot = number("quest_slot", { { 0, "every one" }, 1, 2, 3, 4, 5 }),
+	orderBoardOrAll = choice("order_board_or_all", orderBoards),
+	-- An order's place on its board, 0 for every one of them.
+	orderSlot = number("order_slot", { { 0, "every one" }, 1, 2, 3, 4, 5 }),
 	achievementOrAll = choice("achievement_or_all", achievements),
 	difficulty = choice("difficulty", difficulties),
 	pauseTarget = choice("pause_target", wordsOf({ "enemies", "spawns", "all", "reset" })),

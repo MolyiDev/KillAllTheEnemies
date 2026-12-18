@@ -7,23 +7,27 @@ local data: TData.TAbility = {
 	Id = EAbilitiesIds.CorpseLance,
 	Kind = "CorpseLance",
 	Name = "Corpse Lance",
-	Description = "Spikes of bone burst out of the ground around you and out of every pile of bones near you, and hunt the Doomed one first.",
+	Description = "A ring of bone bursts out of the ground around you, spearing the nearest monsters and throwing them back Stunned for 2 seconds. Every pile of bones on the field adds spikes that hunt the Doomed one.",
 	Icon = EIcons.AbilityCorpseLance,
-	Cost = 40,
+	Cost = 30,
 	CostStep = 8,
 	Cooldown = 8,
+	-- How far round the Lich, and round each pile of bones (gathered from anywhere), the volley's spikes hunt; the
+	-- ring's reach and how many bodies it spears.
 	Range = 50,
-	Radius = 25,
+	Radius = 0,
+	BlastRadius = 16,
+	Blows = 10,
 	Duration = 6,
 	Damage = 65,
 	Levels = {
 		{ { Stat = "Damage", Label = "SPIKE DAMAGE", Value = 90 } },
-		{ { Stat = "Radius", Label = "GATHER RANGE", Value = 32 } },
+		{ { Stat = "BlastRadius", Label = "RING SIZE", Value = 19 } },
 		{ { Stat = "Damage", Label = "SPIKE DAMAGE", Value = 120 } },
 		{ { Stat = "Cooldown", Label = "COOLDOWN", Value = 6 } },
 		{
-			{ Stat = "Damage", Label = "SPIKE DAMAGE", Value = 245 },
-			{ Stat = "Radius", Label = "GATHER RANGE", Value = 40 },
+			{ Stat = "Damage", Label = "SPIKE DAMAGE", Value = 210 },
+			{ Stat = "Blows", Label = "RING SPIKES", Value = 14 },
 		},
 	},
 }

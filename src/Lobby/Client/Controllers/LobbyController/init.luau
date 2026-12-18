@@ -1,7 +1,7 @@
 -- The lobby's screen (GDD 3): the designer's HUD (Hud), every pad's light and board, the mission map a party is picked on
 -- and the queue that follows it (Party; MissionMapController draws the planet under it), the classes screen (Classes), the top bar's Daily, Codes and Settings buttons, and
--- opening the weapons, index, daily and quests screens (WeaponsController, IndexController, DailyController,
--- QuestsController). The server decides everything (LobbyService); this draws what it is told and sends requests.
+-- opening the weapons, index, daily and orders screens (WeaponsController, IndexController, DailyController,
+-- OrdersController). The server decides everything (LobbyService); this draws what it is told and sends requests.
 -- A pad's light is this player's own answer to "could I step on now", which is why it is drawn here.
 --
 -- A countdown is sent as seconds left at the moment of a change and counted down here, so the server only sends on a
@@ -57,7 +57,7 @@ local DailyRewardsController = require(script.Parent.DailyRewardsController)
 local DailyController = require(script.Parent.DailyController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
 local SpinsController = require(script.Parent.SpinsController)
-local QuestsController = require(script.Parent.QuestsController)
+local OrdersController = require(script.Parent.OrdersController)
 local LevelRewardsController = require(script.Parent.LevelRewardsController)
 local ShopController = require(script.Parent.ShopController)
 local InviteGiftController = require(script.Parent.InviteGiftController)
@@ -88,6 +88,7 @@ local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkLobby = NetworkMeta.Server.Lobby
 local ClientNetworkLobby = NetworkMeta.Client.Lobby
@@ -279,7 +280,7 @@ local state: Types.TLobbyState = {
 	IsDailyReady = source(false),
 	IsDailyWaiting = source(false),
 	IndexCount = source(0),
-	QuestsReady = source(0),
+	OrdersReady = source(0),
 	CanUpgradeWeapons = source(false),
 	CanUpgradeClasses = source(false),
 	CanBrew = source(false),
@@ -499,7 +500,7 @@ local function isPlayerScreenUp(): boolean
 		or isClassesCovered
 		or WeaponsController.IsOpen()
 		or IndexController.IsOpen()
-		or QuestsController.IsOpen()
+		or OrdersController.IsOpen()
 		or LevelRewardsController.IsOpen()
 		or DailyController.IsOpen()
 		or SettingsController.IsOpen()
@@ -591,11 +592,11 @@ local function updateCover()
 		if state.GemsDockAt() ~= dock then state.GemsDockAt(dock) end
 	end
 	if state.IsGemsDocked() ~= isDocked then state.IsGemsDocked(isDocked) end
-	-- The level plate stays up over the daily, codes and missions screens: what they pay in XP flies into it.
+	-- The level plate stays up over the daily, codes and orders screens: what they pay in XP flies into it.
 	restamp(
 		state.IsPlateCovered,
 		state.PlateCoveredAt,
-		isCovered and not DailyController.IsOpen() and not CodesController.IsOpen() and not QuestsController.IsOpen()
+		isCovered and not DailyController.IsOpen() and not CodesController.IsOpen() and not OrdersController.IsOpen()
 	)
 	-- The Gems counter stays up over the shops, where Gems are spent and land, and goes for settings, which has no use
 	-- for it, and for the offer card (ShopController's), which sells for Robux: the card is all that is up.
@@ -699,7 +700,7 @@ local function closeScreens(): boolean
 	setClassesOpen(false)
 	WeaponsController.Close()
 	IndexController.Close()
-	QuestsController.Close()
+	OrdersController.Close()
 	LevelRewardsController.Close()
 	DailyController.Close()
 	SettingsController.Close()
@@ -769,7 +770,7 @@ end
 function LobbyController.IsClosed(system: string?): boolean
 	local word = if system then Hud.ClosedWord(system) else nil
 	if not word then return false end
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 	showNotice("Closed", word)
 	return true
 end
@@ -886,7 +887,7 @@ local function refuseUpgrade()
 	local now = UiClock.Now()
 	state.UpgradeRefusedAt(now)
 	stir(now + Classes.SETTLE_SECONDS)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 -- Checked here first only to answer at once: the server checks it again. A press is never held for the last one's
@@ -929,7 +930,7 @@ end
 local function equipClass(classId: number)
 	if equipAsked or not DataCore.Classes.ById[classId] or state.EquippedClass() == classId then return end
 	if not state.OwnedClasses()[classId] or Classes.IsOff(DataCore.Classes.ById[classId]) then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 		return
 	end
 
@@ -950,7 +951,7 @@ local function getClass(classId: number)
 	if buyAsked or not class or #state.UpgradeAsks() > 0 then return end
 	local price = if Classes.IsOff(class) then nil else class.Price
 	if not price or state.Gems() < price then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 		if price then WeaponsController.CannotAfford("Class", classId) end
 		return
 	end
@@ -1090,7 +1091,7 @@ local function showInvitation(now: number, realNow: number)
 	end)
 	nextInvitationCall = now + InviteTune.CALL_SECONDS
 	stir(now + Invitation.ARRIVE_SECONDS)
-	SoundsCore.PlayUINamed("UI.Index", "Unlock")
+	uiSounds.Play("OpenInvite")
 end
 
 -- The invite on show goes: "Join" lifts it away, "Decline" and "Lapse" slide it back out.
@@ -1122,7 +1123,10 @@ local function expireInviteResults(now: number)
 			then PadsCore.INVITE_SECONDS
 			elseif answer.Result == EInvite.Declined then PadsCore.INVITE_DECLINED_SECONDS
 			else InviteTune.ANSWER_SECONDS
-		if now - answer.At >= seconds then setInviteResult(userId, nil) end
+		if now - answer.At < seconds then continue end
+		setInviteResult(userId, nil)
+		-- Never answered.
+		if answer.Result == EInvite.Sent and state.IsInviteOpen() then uiSounds.Play("Back", -3) end
 	end
 end
 
@@ -1202,7 +1206,6 @@ local actions: Types.TLobbyActions = {
 		if not state.IsInviteOpen() or state.InviteResults()[userId] then return end
 		setInviteResult(userId, EInvite.Sent)
 		stir(UiClock.Now() + Invite.SETTLE_SECONDS)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "PickRare")
 		ClientNetworkLobby.InvitePlayer.Fire(userId)
 	end,
 	-- One Roblox prompt at a time: a second press while one is up would only queue behind it.
@@ -1233,7 +1236,6 @@ local actions: Types.TLobbyActions = {
 		ClientNetworkLobby.AnswerInvite.Fire(invitation.Pad, isJoining)
 		if not isJoining then return end
 		closeScreens()
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealEpic")
 	end,
 	StartParty = picking.Create,
 	PickDifficulty = picking.Difficulty,
@@ -1262,8 +1264,8 @@ local actions: Types.TLobbyActions = {
 	OpenWeapons = function()
 		WeaponsController.Open()
 	end,
-	OpenQuests = function()
-		QuestsController.Open()
+	OpenOrders = function()
+		OrdersController.Open()
 	end,
 	OpenLevels = function()
 		swapTo(LevelRewardsController.Open, LevelRewardsController.IsOpen, "LevelRewards")
@@ -1289,7 +1291,7 @@ local actions: Types.TLobbyActions = {
 		state.GemsGlyph(glyph)
 		DailyRewardsController.SetGemsTarget(glyph)
 		SpinsController.SetGemsTarget(glyph)
-		QuestsController.SetGemsTarget(glyph)
+		OrdersController.SetGemsTarget(glyph)
 		LevelRewardsController.SetGemsTarget(glyph)
 		CodesController.SetGemsTarget(glyph)
 		FreeRewardsController.SetGemsTarget(glyph)
@@ -1301,7 +1303,7 @@ local actions: Types.TLobbyActions = {
 		SpinsController.SetXpTarget(bar)
 		CodesController.SetXpTarget(bar)
 		AfkController.SetXpTarget(bar)
-		QuestsController.SetXpTarget(bar)
+		OrdersController.SetXpTarget(bar)
 	end,
 	CloseClasses = function()
 		setClassesOpen(false)
@@ -1575,11 +1577,11 @@ local function updateGhosts(now: number)
 	end
 end
 
--- Whether any button calls for what waits behind it: the daily screen, the index, the quests, an upgrade.
+-- Whether any button calls for what waits behind it: the daily screen, the index, the orders, an upgrade.
 local function isAnythingWaiting(): boolean
 	return state.IsDailyWaiting()
 		or state.IndexCount() > 0
-		or state.QuestsReady() > 0
+		or state.OrdersReady() > 0
 		or state.LevelsReady() > 0
 		or state.CanUpgradeWeapons()
 		or state.CanUpgradeClasses()
@@ -1763,7 +1765,7 @@ ServerNetworkLobby.PadMembers.On(function(members: { { UserId: number, Vote: num
 	local before = state.Members()
 	local isFirst = #before == 0
 	local after: { Types.TPartyMember } = table.create(#members)
-	local hasNews = false
+	local hasNews, hasJoined = false, false
 	for index, member in members do
 		local old: Types.TPartyMember? = nil
 		for _, each in before do
@@ -1774,6 +1776,7 @@ ServerNetworkLobby.PadMembers.On(function(members: { { UserId: number, Vote: num
 			continue
 		end
 		hasNews = hasNews or not isFirst
+		hasJoined = hasJoined or (not isFirst and old == nil)
 		after[index] = {
 			UserId = member.UserId,
 			Vote = member.Vote,
@@ -1784,7 +1787,12 @@ ServerNetworkLobby.PadMembers.On(function(members: { { UserId: number, Vote: num
 	end
 	state.Members(after)
 	stir(now + Party.SETTLE_SECONDS)
-	if hasNews and state.IsChoosing() then SoundsCore.PlayUINamed("UI.UpgradePick", "Tick") end
+	if not hasNews or not state.IsChoosing() then return end
+	if hasJoined then
+		uiSounds.Play("Deal", 1)
+	else
+		uiSounds.Count(0)
+	end
 end)
 
 ServerNetworkLobby.PadFriends.On(function(count: number)
@@ -1797,7 +1805,7 @@ ServerNetworkLobby.PadRefused.On(function(index: number, reason: number)
 		local now = UiClock.Now()
 		state.PlayRefusedAt(now)
 		stir(now + Hud.PLAY_SECONDS)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 		showNotice("PadsFull", "Try again in a moment.")
 		return
 	end
@@ -1853,9 +1861,9 @@ ServerNetworkLobby.InviteAnswered.On(function(userId: number, result: number)
 	setInviteResult(userId, result)
 	stir(UiClock.Now() + Invite.SETTLE_SECONDS)
 	if result == EInvite.Joined then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealEpic")
+		uiSounds.Play("Stamp")
 	elseif result ~= EInvite.Sent then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 	end
 end)
 
@@ -1874,10 +1882,10 @@ ServerNetworkClasses.Sync.On(function(classes: { { Class: number, Levels: { numb
 		buyAsked = nil
 		state.ClassLevels(byClass)
 		if owned[bought] then
-			SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary")
+			uiSounds.Unlock()
 			equipClass(bought)
 		else
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+			uiSounds.Play("Back")
 		end
 		return
 	end
@@ -1939,7 +1947,7 @@ ServerNetworkClasses.Equipped.On(function(pickedId: number)
 	local class = DataCore.Classes.ById[classId]
 	if classId ~= asked or not class then
 		state.EquippedClass(classId)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 		return
 	end
 
@@ -1949,7 +1957,8 @@ ServerNetworkClasses.Equipped.On(function(pickedId: number)
 		state.ClassEquippedAt(now)
 	end)
 	stir(now + Classes.SETTLE_SECONDS)
-	SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[class.Rarity].Pick)
+	-- A whole body put on: one material for every class.
+	uiSounds.Equip("Leather")
 end)
 
 ServerNetworkLobby.MapRecords.On(function(records: { { BossKills: number, DifficultyBests: { number } } })
@@ -2682,7 +2691,7 @@ LobbyController.OnStart = function()
 		vide.effect(function()
 			WeaponsController.IsOpen()
 			IndexController.IsOpen()
-			QuestsController.IsOpen()
+			OrdersController.IsOpen()
 			LevelRewardsController.IsOpen()
 			LobbyEnteringController.IsOpen()
 			DailyController.IsOpen()
@@ -2717,7 +2726,7 @@ LobbyController.OnStart = function()
 			state.IndexCount(IndexController.NewCount())
 		end)
 		vide.effect(function()
-			state.QuestsReady(QuestsController.UnseenCount())
+			state.OrdersReady(OrdersController.UnseenCount())
 		end)
 		vide.effect(function()
 			state.LevelsReady(LevelRewardsController.ReadyCount())
@@ -2734,7 +2743,7 @@ LobbyController.OnStart = function()
 		vide.effect(function()
 			local held = DailyRewardsController.HeldGems()
 				+ SpinsController.HeldGems()
-				+ QuestsController.HeldGems()
+				+ OrdersController.HeldGems()
 				+ LevelRewardsController.HeldGems()
 				+ CodesController.HeldGems()
 				+ FreeRewardsController.HeldGems()
@@ -2742,7 +2751,7 @@ LobbyController.OnStart = function()
 				+ AfkController.HeldGems()
 			local isFed = DailyRewardsController.IsLandingGems()
 				or SpinsController.IsLandingGems()
-				or QuestsController.IsLandingGems()
+				or OrdersController.IsLandingGems()
 				or LevelRewardsController.IsLandingGems()
 				or CodesController.IsLandingGems()
 				or FreeRewardsController.IsLandingGems()
@@ -2752,12 +2761,12 @@ LobbyController.OnStart = function()
 				holdGems(held, isFed)
 			end)
 		end)
-		-- A spin's, a code's, a mission's or an AFK payout's XP rolls into the plate a slice at a time as it lands.
+		-- A spin's, a code's, an order's or an AFK payout's XP rolls into the plate a slice at a time as it lands.
 		vide.effect(function()
 			local held = SpinsController.HeldXp()
 				+ CodesController.HeldXp()
 				+ AfkController.HeldXp()
-				+ QuestsController.HeldXp()
+				+ OrdersController.HeldXp()
 			vide.untrack(function()
 				if held == state.XpHeld() then return end
 				state.XpHeld(held)

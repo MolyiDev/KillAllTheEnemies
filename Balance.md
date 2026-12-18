@@ -729,7 +729,9 @@ The user reached the first boss in 2:22 of play ("it's too little"): its way wen
   the Spider Queen from 8,800 to 7,450 and `LATER_BOSS_HEALTH` from 1.5 to 1.62: 2:58, 3:59 and 4:58 with the average
   hand. Their summons, section 8.
 - **A blow never downs a player at full health** (section 8): the third boss's Chomp reached 101 at wave 60.
-- **A boss's wave pays 80 Gems** (60 before): a boss every 20 waves keeps a run's 10 Gems a wave.
+- **A boss's wave pays 80 Gems** (60 before): a boss every 20 waves keeps a run's 10 Gems a wave. Since 2026-12-18, 74
+  of them are paid on its killing blow (`RoundCore.GetBossKillGems`, thrown out of its body as Gems on the floor) and the
+  wave's clear pays the other 6, so the sum and every tool's numbers stay the same.
 - **The way there**: 8:59 solo in the model (it was 5:40), 6:27 for four. The model's player stands still and plays no
   skip: the user's 2:22 was about 0.4 of the model's 5:40, so expect about 3:45 now.
 
@@ -905,7 +907,7 @@ The Gems to 30 hold one boss's 80 where they held two of 60: `BOSS_ROUND_GEMS` k
 ### The Cursed Totem (2026-12-10)
 
 **The rule: its kill and its monsters pay nothing; breaking it pays one prize**: its kill and every body it raises are
-`Tags.Cursed` (no Gold, Gems, ultimate charge, kill count, quest or lifesteal), and none of them counts toward a wave or
+`Tags.Cursed` (no Gold, Gems, ultimate charge, kill count, order or lifesteal), and none of them counts toward a wave or
 a boss's way. Breaking it pays the Gold Zombie's jackpot for the same wave and party (`RoundCore.GetTreasurePot`, 30
 Gold solo at wave 1), split by damage, once, so an event pays the same whichever kind comes and the tables above stand
 (events alternate between the two; a Gem Zombie's turn pays Gems instead). Sunk, it pays nothing. To be swapped for a
@@ -1098,16 +1100,17 @@ shrinks to hide what it is slower by (level 1, 26:00 to 23:16 where `TIME=0` rea
 
 | Class | Level 1 | Level 3 | Level 6 |
 | --- | --- | --- | --- |
-| Human | 28:37 | 27:38 | 24:46 |
+| Human | 28:40 | 27:58 | 24:52 |
 | Witch | 27:10 | 26:24 | 23:53 |
-| Mandrake | 26:47 | 26:12 | 23:47 |
+| Mandrake | 26:51 | 26:00 | 23:47 |
 | Gargoyle | 26:14 | 25:16 | 23:30 |
-| Minotaur | 25:49 | 25:02 | 22:44 |
-| Lich | 24:56 | 24:26 | 22:04 |
+| Minotaur | 25:56 | 25:03 | 22:52 |
+| Lich | 24:48 | 24:12 | 21:49 |
 
-Pro, level 1: 25:58, 25:45, 26:14, 26:50, 24:41, 24:05; level 6: 23:34, 22:03, 22:11, 23:48, 21:07, 21:07 (the Witch gets the
-most from a good aim, the Gargoyle the least). Noob, level 1: 25:51, 28:16, 26:44, 28:35, 26:51, 26:17; level 6: 23:56, 25:10,
-23:17, 24:04, 23:24, 24:10: a noob Human still runs ahead of most, as it did (what it has aims itself). What moved:
+Pro, level 1: 25:50, 25:45, 26:21, 26:50, 24:45, 24:00; level 6: 23:20, 22:03, 22:58, 23:48, 21:30, 20:57 (the Witch gets the
+most from a good aim, the Gargoyle the least). Noob, level 1: 25:49, 28:16, 27:02, 28:35, 26:44, 25:36; level 6: 24:02, 25:10,
+23:37, 24:04, 23:48, 23:48: a noob Human still runs ahead of most, as it did (what it has aims itself). The first waves are
+measured apart (below, "The first waves"). What moved:
 
 - **Human**: the Orbital Cannon's levels had made it three times itself (11 s, 12 studs), and **a beam that long fills its
   own next charge**, so its charge did nothing to the run (110 to 200 kills, the same 26 minutes). Its levels add half a
@@ -1116,6 +1119,57 @@ most from a good aim, the Gargoyle the least). Noob, level 1: 25:51, 28:16, 26:4
   nothing here, so she is worth more than this in a squad.
 - **Mandrake**: the giant charges later. **Gargoyle**, **Minotaur** and **Lich**: sooner.
 - **Run the grid after anything that changes how the crowd stands or an ability's reach**: 36 runs take under a minute.
+- **Lich, 2026-12-17** (Corpse Lance's ring, PlanAbilities.md): every cast spears the 10 nearest bodies within 16 studs
+  (14 and 19 by its levels) and fires its own five spikes, the piles' on top. Corpse Lance deals 1.7 times what it did
+  over a run (normal, level 1: 371,000 to 621,000), and the Lich ran 17 s faster at level 1 and 34 s at level 6
+  (24:39, 21:30). Its last level's spike damage barely moved that (160 to 245: 15 s): the kills fill Doomsday sooner,
+  so **Doomsday's charge took it back** (57 / 50 / 42 kills to 62 / 54 / 46), the run where it was with Corpse Lance
+  carrying more of it. Pro 24:17, 23:41, 20:51; noob 26:26, 25:42, 24:14. What it was for is measured in "The first
+  waves" below.
+
+### The first waves (2026-12-17)
+
+**A class is judged at the start too, not only by its whole run** (the user's, 2026-12-17: the Decoy and the Bull Rush
+"feel safe" and pay from the first wave, Corpse Lance had to be built up). Measured as a whole class, never one ability
+alone: the Human's Decoy kills and lures while its Foam Cannon kills nothing but holds and makes the crowd brittle.
+
+- **The measure**: `run.luau ... 1 10` and `1 20` (waves 1 to 10 and 1 to 20), level 1, `SEEDS=12` (the early waves
+  swing: one weaker ultimate came out safer on 3 seeds), at `SHARE=0.3` and `SHARE=0.6` (a player who leans on their
+  abilities). Beside time and downs a class run prints **left alone**: the share of the fight with no body in reach of
+  the player, one walking to a Decoy, a statue or a pod not counted. It is the time a lure, a wall or a throw buys,
+  which a damage figure never shows (gun alone: 64% to wave 10, 52% to 20).
+- **What it found**: early casts are bought with Gold, not held by cooldowns (about one cast an ability by wave 5),
+  so **a price is the lever for the start** and an ultimate's charge the lever for the run; and the paid classes kept
+  their power in their ultimates, the Human in its abilities: its pair was the best pair of all to wave 20 (5.0 downs,
+  68% left alone, where the paid pairs went down 9 to 10 times, about the gun's 10.7).
+- **The bot cast Corpse Lance with 3 bodies within 50 studs**, so its ring mostly speared nothing: it now casts paid
+  ones once 3 are inside the ring (as a player does), worth 2.7 fewer downs by wave 20 on its own (`SHARE=0.6`).
+- **What changed**: the ring Stuns what it spears for 2 s (no swing, a tenth of its speed: `LichCore.Lance.RING_HOLD`,
+  `RING_SLOW`); first casts cheaper for Corpse Lance (40 to 30), the Bull Rush (45 to 30), the Ghost Axe (55 to 40)
+  and Big Bite (45 to 35); the Decoy dearer (40 to 55: cheap, its lure made the free class the safest of all once a
+  player leaned on it); Corpse Lance's piles counted from anywhere on the field (the user's: they were gathered within
+  25, 32 and 40 studs by level; a far pile's spikes hunt round it), its last level's spike damage 245 to 210; and the
+  ultimates took back what the run gained (Doomsday 62 / 54 / 46 kills to 71 / 66 / 60,
+  Frenzy 61 / 53 / 46 to 64 / 57 / 51, Overgrowth 150 / 125 / 108 to 180 / 144 / 119), every whole run within 20 s of
+  where it was. A cheaper Cauldron (60 to 45) was tried and left out: it barely moved the start and made the Witch's
+  whole run 30 s slower. A weaker Decoy pop (70%, 50%) was tried and left out: the same safety to wave 20, a run 40 to
+  110 s slower.
+
+Normal player, level 1, time / downs / left alone (before is the game as it was, with the bot's Corpse Lance fixed):
+
+| Class | Waves 1-20, `SHARE=0.3` | Waves 1-10, `SHARE=0.6` | Waves 1-20, `SHARE=0.6` |
+| --- | --- | --- | --- |
+| Human | 10:20 / 4.3 / 68% (was 10:15 / 4.4 / 68%) | 3:09 / 1.2 / 79% (2:52 / 0.1 / 89%) | 10:33 / 5.3 / 72% |
+| Witch | 10:04 / 5.2 / 61% | 2:41 / 0.0 / 82% | 9:23 / 2.8 / 74% |
+| Mandrake | 10:15 / 3.4 / 67% (10:27 / 5.5 / 66%) | 2:46 / 0.0 / 88% (2:53 / 0.4 / 80%) | 10:07 / 3.9 / 76% |
+| Gargoyle | 10:35 / 0.2 / 96% | 3:15 / 0.0 / 92% | 10:44 / 0.2 / 94% |
+| Minotaur | 9:37 / 4.5 / 66% (9:37 / 4.3 / 66%) | 2:51 / 0.4 / 75% (3:06 / 1.2 / 67%) | 10:21 / 7.8 / 61% |
+| Lich | 9:09 / 3.9 / 69% (9:34 / 5.2 / 63%) | 2:57 / 1.2 / 68% (2:57 / 1.3 / 66%) | 9:32 / 4.0 / 68% |
+
+What it still does not show: the Bull Rush carries its Minotaur out of the crowd (the bot stands still, so the
+Minotaur's ability-heavy run reads weakest here, against the user's feel in play); the Witch's heals on teammates
+count for nothing solo, so she is the least left alone at `SHARE=0.3`; a Lich leaning on its abilities is still less
+left alone than the Human to wave 10 (68% to 79%), with the same downs and a minute and more ahead by wave 20.
 
 The runs before that, normal player (2026-12-08, after the Mandrake was placed and the ladder spaced; the gun alone runs 47:55 with
 211 downs):
@@ -1221,6 +1275,12 @@ raises its type's income**: give it a lower `Chance`, or measure again and copy 
 - Today's prices run from the UZI's 45 Basic and 30 Fast to the Eye Book's 1,100 Basic, 420 Magic and 35 Boss. **The lab
   spends the same shards** (a brew takes `Cost` of each of its two types, 10 Basic for one): a player who saves for a
   weapon brews less.
+- **A player holds at most so many of each type** (`ShardsCore.MaxHeld`, the user's, 2026-12-18: shards never stack for
+  ever): Basic 2,000, Fast 1,500, Explosive 700, Heavy 900, Armored 700, Magic 800, Boss 60. About twice the dearest
+  thing each type buys (the Eye Book's 1,100 Basic), and each in proportion to `SHARDS_PER_GEM`, so every type fills
+  in about the same runs (about 25,000 Gems' worth). A kill drops nothing of a full type; a potion dissolved and the
+  console's gifts fill only to it; a save already over it keeps what it holds. `blackmarket.luau` fails on any
+  price, market or level, over its type's cap: raise the cap with the price.
 - Measure again after a drop chance, a spawn weight, an `IntroRound`, the boss order or a wave's Gems changes, and
   copy the 2-player, wave-40 row into `SHARDS_PER_GEM`.
 
@@ -1436,5 +1496,9 @@ speed and ability effects not played). Runs to wave 60, starter guns, 51:36 and 
 - A Common is worth 5%, and one of Boss shards twice that (it has four effects for two): right, at one such brew an hour.
 - Two free brews a day and one drunk a slot keep a stash from being power: one slot is free, the others a pass and 100,000
   Gems. A Mythic is one brew in a hundred, so three at once is nobody's plan.
+- **The bag holds 24 potions at most** (`PotionsCore.BagSize`, the user's, 2026-12-18: potions never stack for ever): a row
+  of 6 free, then three rows of 6 bought a slot at a time for Gems, each 250 dearer than the last (`BagSlotPrice`: 500 to
+  4,750, 47,250 for all 18, about eight days of a regular's Gems). A full bag brews nothing and a batch stops at its
+  last slot; brews bought with Robux wait; the console's gifts fill only to it; a save holding more keeps them.
 - **To watch**: three slots of Boss potions bring enough Gold for the Minigun at the first boss, which then falls in under a
   minute. Left: it asks for both bought slots and lucky brews.

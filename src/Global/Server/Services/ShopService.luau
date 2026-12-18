@@ -24,6 +24,7 @@ local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local prizes = require(script.Parent.Parent.Utils.prizes)
+local userKey = require(script.Parent.Parent.Utils.userKey)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
@@ -254,7 +255,7 @@ end
 -- whose receipt is already in the profile was taken before a crash: it is only cleared. One this server does not know
 -- (an offer newer than it) stays for one that does.
 local function takeInbox(player: Player)
-	local key = tostring(player.UserId)
+	local key = userKey.Of(player.UserId)
 	local ok, entries = pcall(inbox.GetAsync, inbox, key)
 	if not ok or type(entries) ~= "table" or #entries == 0 then return end
 
@@ -288,7 +289,7 @@ local function takeInbox(player: Player)
 		for _, entry in current or {} do
 			if not ids[entry.Id] then table.insert(kept, entry) end
 		end
-		return kept
+		return kept, { player.UserId }
 	end)
 end
 
@@ -330,7 +331,7 @@ local function deliver(giver: Player)
 		tried[gift.Id] = true
 
 		local isIn = false
-		local ok = pcall(inbox.UpdateAsync, inbox, tostring(gift.UserId), function(current: { TInboxEntry }?)
+		local ok = pcall(inbox.UpdateAsync, inbox, userKey.Of(gift.UserId), function(current: { TInboxEntry }?)
 			local entries = current or {}
 			for _, entry in entries do
 				if entry.Id ~= gift.Id then continue end
@@ -340,7 +341,7 @@ local function deliver(giver: Player)
 			if #entries >= Tune.MAX_INBOX then return nil end
 			table.insert(entries, { Id = gift.Id, Offer = gift.Offer, From = giver.DisplayName })
 			isIn = true
-			return entries
+			return entries, { gift.UserId }
 		end)
 		if not ok or not isIn then continue end
 

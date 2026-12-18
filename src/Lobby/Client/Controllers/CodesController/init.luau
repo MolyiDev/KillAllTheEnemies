@@ -17,13 +17,13 @@ local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local CodesCore = require(ReplicatedStorage.GlobalShared.Core.CodesCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local CodesUI = require(script.CodesUI)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Types = require(script.CodesUI.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkCodes = NetworkMeta.Server.Codes
 local ClientNetworkCodes = NetworkMeta.Client.Codes
@@ -120,6 +120,8 @@ local releaseAt = math.huge
 local clearAt = math.huge
 local burstAt = math.huge
 local xpBurstAt = math.huge
+-- A redeemed code's cards: dealt, the first one's number running up.
+local score = uiSounds.NewScore()
 -- UiClock time of the last key, for the caret's blink.
 local typedAt = -math.huge
 local nextGhost = 1
@@ -215,6 +217,7 @@ function CodesController.Close()
 		state.IsOpen(false)
 		state.ToggledAt(UiClock.Now())
 	end)
+	score.Clear()
 	CameraController.SetMouseFreed("Codes", false)
 	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 end
@@ -249,7 +252,7 @@ local function typeText(text: string)
 	typedAt = now
 	clearAt = math.huge
 	stir(now + 0.5 + Tune.PASTE_STAGGER * added)
-	SoundsCore.PlayHover()
+	uiSounds.Play(if #text < #old then "TypeDelete" else "Type")
 end
 
 local function refuse(text: string, now: number)
@@ -259,7 +262,7 @@ local function refuse(text: string, now: number)
 		say(text, "Bad", now)
 	end)
 	stir(now + Tune.MOTION_SECONDS)
-	if state.IsOpen() then SoundsCore.PlayUINamed("UI.UpgradePick", "Denied") end
+	if state.IsOpen() then uiSounds.Play("Back") end
 end
 
 -- The answer let go at `now`. One that comes back to a shut screen is shown if it is opened again, without a sound.
@@ -294,7 +297,17 @@ local function answer(status: number, gems: number, xp: number, now: number)
 		barTo = if before < 0 then 1 else ProfileController.Xp / 100
 	end
 	stir(now + Tune.CLEAR_DELAY + Tune.MOTION_SECONDS)
-	if state.IsOpen() then SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary") end
+	if not state.IsOpen() then return end
+	uiSounds.Reward("Legendary")
+	local dealAt = now + Tune.REWARDS_DELAY
+	uiSounds.AddCount(score, dealAt + CodesUI.COUNT_DELAY, CodesUI.COUNT_SECONDS, if gems > 0 then gems else xp)
+	for _, amount in { gems, xp } do
+		if amount <= 0 then continue end
+		score.Add(dealAt, function()
+			uiSounds.Play("Deal")
+		end)
+		dealAt += CodesUI.DEAL_STAGGER
+	end
 end
 
 local actions: Types.TCodesActions = {
@@ -321,7 +334,7 @@ local actions: Types.TCodesActions = {
 				say(MESSAGES.Empty, "Bad", now)
 			end)
 			stir(now + 0.8)
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+			uiSounds.Play("Back")
 			return
 		end
 
@@ -353,13 +366,13 @@ local function throw(
 	current.Burst(glyph.AbsolutePosition + glyph.AbsoluteSize / 2, held(), now, function(owed: number)
 		held(owed)
 		if onLanding then onLanding(owed > 0) end
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
 	end)
 end
 
 -- Each frame: the answer let go, the field swept, the Gems and the XP thrown, a lost answer given up on, the caret's
 -- blink.
 local function step(now: number)
+	score.Step(now)
 	local answered = pending
 	if answered and now >= releaseAt then
 		pending = nil

@@ -3,7 +3,7 @@
 -- alone, in a match or in the lobby's shooting range alike.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local jecs = require(ReplicatedStorage.Packages.jecs)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
 -- A body an ability reaches, as the field names it (the match's enemy entity, the range's dummy index).
@@ -24,8 +24,8 @@ export type TField = {
 	Pay: (player: Player, gold: number, name: string) -> boolean,
 	-- What `player`'s run cards and equipment add up to for one passive.
 	Stat: (player: Player, name: TData.TPassive) -> number,
-	-- A cast counted toward the player's quests.
-	Count: (player: Player, metric: QuestsCore.TMetric) -> (),
+	-- A cast counted toward the player's orders.
+	Count: (player: Player, metric: OrdersCore.TMetric) -> (),
 	-- Seconds every slot, the ultimate's too, comes back in once its last cast is done, free (Abilities.Cooling, the
 	-- range's); nil for each ability's own cooldown and price, and kills filling the ultimate.
 	QuickSeconds: number?,
@@ -117,6 +117,9 @@ export type TField = {
 
 	-- The character's max health raised by `amount` (lowered with a negative one).
 	AddMaxHealth: (characterEntity: jecs.Entity<any>, amount: number) -> (),
+	-- No blow lands on the character for `seconds` of the field's clock (a longer one still running is kept): the
+	-- moments an ability commits its caster to (an ultimate's charge, a leap and its landing).
+	Shield: (characterEntity: jecs.Entity<any>, seconds: number) -> (),
 	-- Every player standing where abilities play, the caster too, as casters, into `out` (cleared), which is returned:
 	-- who a heal can reach. Each record is new, never reused: a kind may keep one (a bottle in the air its teammate).
 	Standing: (out: { TCaster }) -> { TCaster },

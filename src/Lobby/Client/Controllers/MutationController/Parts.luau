@@ -37,6 +37,8 @@ Parts.Lift = panelTop.Lift(Parts.PANEL.Min.Y)
 -- Inside it, the column every row lines up on.
 Parts.LEFT = 328
 Parts.RIGHT = 1592
+-- Both pages' first row stands at this top, so a tab switch moves nothing (no title over either).
+Parts.TOP = 286
 
 -- The header is every tab bar's (TabBar), its rule ROOM px higher than his, and the pages' first rows stand under it
 -- as the daily screen's do: the MUTATE page's rows his ROOM px higher (Mutate, Tray), the room going to its cards.
@@ -129,15 +131,20 @@ function Parts.Faded(state: Types.TLabState, elapsed: () -> number, delay: numbe
 	end)
 end
 
+-- When a page's pieces start coming in: its pick, or the screen opening on it.
+function Parts.DealFrom(state: Types.TLabState): number
+	return math.max(state.TabAt(), state.ToggledAt())
+end
+
 -- 0 to 1 as a page's piece grows onto its place, after the page is picked (or the screen opens on it) and `delay`; 1
 -- while it is on show, and while the screen shuts: the panel takes its pieces out with it, where dealing them back
--- would drop them all at once.
-function Parts.Dealt(state: Types.TLabState, tab: number, delay: number): () -> number
+-- would drop them all at once. `isComing` false (one out of its window as it comes in): 1 at once, reading no clock.
+function Parts.Dealt(state: Types.TLabState, tab: number, delay: number, isComing: (() -> boolean)?): () -> number
 	return derive(function(): number
 		if not state.IsOpen() then return 1 end
 		if state.Tab() ~= tab then return 0 end
-		local at = math.max(state.TabAt(), state.ToggledAt())
-		return Motion.Decelerate(Progress(state.Now(), at, ScreenMotion.Timing.DEAL, delay))
+		if isComing and not isComing() then return 1 end
+		return Motion.Decelerate(Progress(state.Now(), Parts.DealFrom(state), ScreenMotion.Timing.DEAL, delay))
 	end)
 end
 
@@ -228,10 +235,10 @@ function Parts.Header(
 	})
 end
 
--- A word tag (x10, NEW POTION, EPIC; Components.Tag) in `accent`, its word in ink or white. `text`, `accent` and
--- `isInk` may be sources. Its size is the caller's (`props.Size`), the word centred; or, given `padX`, it is that many
+-- A word tag (x10, NEW POTION, EPIC; Components.Tag) in `accent`, its word in ink or white. `text`, `accent`,
+-- `isInk`, `textSize` and `padX` may be sources. Its size is the caller's (`props.Size`), the word centred; or, given `padX`, it is that many
 -- px wider than its word on each side and only its height is the caller's.
-function Parts.Tag(text: any, accent: any, isInk: any, textSize: number, props: { [any]: any }, padX: number?): Frame
+function Parts.Tag(text: any, accent: any, isInk: any, textSize: any, props: { [any]: any }, padX: any?): Frame
 	local size: UDim2 = props.Size
 	return Components.Tag({
 		Accent = accent,

@@ -1,5 +1,5 @@
 --!nonstrict
--- Gems a claim pays, bursting out of where they were won (a daily reward's gem, a quest's reward) and pulled into the
+-- Gems a claim pays, bursting out of where they were won (a daily reward's gem, a order's reward) and pulled into the
 -- lobby HUD's Gems pill (UI.md 5j), or a code's XP into the level plate's bar: thrown out
 -- round the gem against drag, they hang, then each is pulled home on its own bend, carrying on the way it was thrown
 -- before it turns. They land one at a time on a closing beat, each handing the pill its slice, so the count climbs in
@@ -9,12 +9,16 @@
 -- Drawn in screen px on a full-screen layer with no scale of its own, since both ends are measured off the screen
 -- (the card's gem, the pill's glyph). A fixed pool, stepped by the controller every frame while it is busy. With the
 -- settings' REWARD FLIGHTS off a reward's payout flies nothing and hands the whole amount over on its next step.
+--
+-- A reward is heard from here, so its Gems and its XP sound the same on every screen: the burst as it is thrown, and
+-- each piece as it lands.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(script.Parent.Icons)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
 local rewardFlights = require(script.Parent.Parent.Utils.rewardFlights)
+local uiSounds = require(script.Parent.Parent.Utils.uiSounds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -122,6 +126,10 @@ function GemPayout.Build(
 	local throw = if isReel then Reel else Tune
 	local random = Random.new()
 	local flown = Icons.Pictures[picture or EIcons.Gem]
+	local voice: "GemLand" | "XpLand" | nil = if shouldAlwaysFly
+		then nil
+		elseif picture == EIcons.Rank then "XpLand"
+		else "GemLand"
 	local pieces = table.create(Tune.POOL)
 	local icons = table.create(Tune.POOL)
 	local streaks = table.create(Tune.POOL)
@@ -173,6 +181,7 @@ function GemPayout.Build(
 	local function payTo(rank: number)
 		if rank <= landed or not land then return end
 		landed = rank
+		if voice then uiSounds.Land(voice, rank - 1) end
 		local owed = if rank >= count then 0 else amount - math.floor(amount * rank / count)
 		land(owed)
 		if owed == 0 then land = nil end
@@ -203,6 +212,7 @@ function GemPayout.Build(
 		count = if isReel then math.clamp(math.round(4 + math.sqrt(total)), Reel.MIN, Reel.MAX) else Tune.COUNT
 		burstAt = now
 		lastNow = now
+		if voice then uiSounds.Play("GemBurst") end
 		local unit = scale()
 		lastTarget = target(1) or lastTarget
 		if isReel then firstTarget = target(0) or firstTarget end

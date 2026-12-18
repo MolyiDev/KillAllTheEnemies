@@ -13,6 +13,7 @@ local data: TData.TEquipment = {
 	Description = "A dented steel helm. Ugly, heavy, and it keeps your head where it belongs.",
 	Stats = { { Stat = "MaxHealth", Value = 20 } },
 	ModelName = "KnightHelmet",
+	Material = "Metal",
 	Icon = EIcons.LookKnightHelmet,
 	Colors = { "Metal", "Plume", "Trim" },
 	EarlyUnlock = true,

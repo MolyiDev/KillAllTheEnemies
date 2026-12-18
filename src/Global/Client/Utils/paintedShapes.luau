@@ -32,6 +32,9 @@ export type TStand = {
 	-- A plain Part's colour (a slab: it is moved, not grown) and how far it comes up from, in the world.
 	Color: Color3?,
 	Drop: Vector3?,
+	-- How bright its paint is drawn at rest and the frame it is born (LIGHT and FLASH): bone is no light.
+	Light: number?,
+	Flash: number?,
 }
 
 type TShape = {
@@ -46,6 +49,8 @@ type TShape = {
 	IsSettled: boolean,
 	Heat: number,
 	Drop: Vector3,
+	Light: number,
+	Flash: number,
 }
 
 type TFlung = {
@@ -116,6 +121,8 @@ function paintedShapes.Stand(pool: TPool, template: Instance?, foot: CFrame, sca
 		IsSettled = false,
 		Heat = 0,
 		Drop = how.Drop or foot.UpVector * scale.Y,
+		Light = how.Light or Tune.LIGHT,
+		Flash = how.Flash or Tune.FLASH,
 	})
 end
 
@@ -299,7 +306,7 @@ local function stepShape(pool: TPool, shape: TShape, now: number): boolean
 	local heat = math.ceil((1 - math.min(age / Tune.FLASH_SECONDS, 1)) * Tune.FLASH_STEPS) / Tune.FLASH_STEPS
 	if heat ~= shape.Heat or age < 1e-3 then
 		shape.Heat = heat
-		paint(mover, Tune.LIGHT + (Tune.FLASH - Tune.LIGHT) * heat)
+		paint(mover, shape.Light + (shape.Flash - shape.Light) * heat)
 	end
 	return true
 end

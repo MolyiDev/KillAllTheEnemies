@@ -39,6 +39,7 @@ local RestService = require(script.Parent.RestService)
 local RoundService = require(script.Parent.RoundService)
 local RunAnalyticsService = require(script.Parent.RunAnalyticsService)
 local TimeService = require(script.Parent.TimeService)
+local TutorialService = require(script.Parent.TutorialService)
 local UpgradesService = require(script.Parent.UpgradesService)
 local WeaponPadService = require(script.Parent.WeaponPadService)
 local WeaponService = require(script.Parent.WeaponService)
@@ -285,6 +286,8 @@ local function arrive()
 	if arrivalThread and coroutine.running() ~= arrivalThread then task.cancel(arrivalThread) end
 	arrivalThread = nil
 
+	-- The tutorial's intro brings them down instead, and begins the waves itself once they are out.
+	if TutorialService.IsOn and TutorialService.Begin(Players:GetPlayers()) then return end
 	PodService.Arrive(Players:GetPlayers())
 	RoundService.Begin()
 end
@@ -384,6 +387,7 @@ end
 local function resetRun()
 	-- Before the bodies and the commands used are forgotten. Whoever went home in a pod is out of it already.
 	RunAnalyticsService.EndAll("Wiped", getWaveReached(), math.floor(TimeCore.GameClock))
+	TutorialService.Stop()
 	isArrivalOwed = false
 	if arrivalThread then task.cancel(arrivalThread) end
 	arrivalThread = nil

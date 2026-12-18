@@ -16,6 +16,7 @@ local data: TData.TEquipment = {
 	Stats = { { Stat = "Duration", Value = 0.2 } },
 	Trick = "SilkTrail",
 	ModelName = "SilkBoots",
+	Material = "Cloth",
 	Icon = EIcons.LookSilkBoots,
 	Colors = { "Silk", "Bone", "Straps", "Neon" },
 	Glow = "Neon",

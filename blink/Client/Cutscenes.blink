@@ -5,3 +5,12 @@ event VoteSkip {
 	call: SingleAsync,
 	data: ()
 }
+
+-- The tutorial's intro reached a beat (TutorialService's EBeats, in order): 1 the pod is coming down, 2 it hits, 3 its
+-- door is open. Each is taken once a player, in order; the server ends the intro by itself if they never come.
+event TutorialBeat {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}

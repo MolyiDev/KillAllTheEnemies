@@ -1,4 +1,4 @@
--- The achievements (the MISSIONS screen's ACHIEVEMENTS), the same on both sides: each one's words, picture, goal and
+-- The achievements (the ORDERS screen's ACHIEVEMENTS), the same on both sides: each one's words, picture, goal and
 -- prizes, how far a profile has got, and which are done. Finished once and for good, paid the moment it happens
 -- wherever that is (AchievementsService), each with a Roblox badge (EBadges, BadgesService).
 --

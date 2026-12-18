@@ -3,7 +3,8 @@
 -- driven up out of it one after another to hang over the crowd's heads, turning onto what it will hit and drawing
 -- back, then the volley: each climbs and dives on a curve with its marrow's ribbon behind it, through its body and
 -- into the floor at its feet with a snap of light and the floor broken round it, quivers, stands there, and sinks back
--- into the floor shedding bone.
+-- into the floor shedding bone. Before the volley, every cast's ring: a burst under the Lich, cracks of glowing squares
+-- and rings of spikes of light rolling out, and a lance of bone up through each body it spears.
 -- Timed in the match's seconds from the cast (LichCore.LanceLeaves and the flight the server says), so a spike lands
 -- on the frame its blow is dealt.
 local lichFx = require(script.Parent.lichFx)
@@ -24,6 +25,10 @@ corpseLanceFx.OnLeft = nil :: ((casterId: number, at: Vector3, index: number, co
 corpseLanceFx.OnLanded = nil :: ((casterId: number, at: Vector3, way: Vector3, isBody: boolean) -> ())?
 -- Called as a spike is fired from a pile of bones (the pile's id).
 corpseLanceFx.OnPileSpent = nil :: ((pileId: number) -> ())?
+-- Called as the ring bursts out round its Lich (the floor under them, its reach) and as its spike bursts up under a
+-- body (where, the flat unit way out from the Lich, its place in the ring).
+corpseLanceFx.OnRing = nil :: ((casterId: number, at: Vector3, reach: number) -> ())?
+corpseLanceFx.OnSpear = nil :: ((casterId: number, at: Vector3, out: Vector3, index: number) -> ())?
 
 local UP = Vector3.yAxis
 local LanceTune = LichCore.Lance
@@ -111,6 +116,81 @@ local Tune = table.freeze({
 	GRAVITY = 70,
 	-- A spike's light as it goes in, of a full blow's.
 	HIT_LIGHT = 0.4,
+	-- Rock (a crater, or chunks) is laid only ROCK_APART studs from what was laid in the last ROCK_KEEP seconds: a cast's
+	-- craters, a crater a spike, heaped one on another (the user's, 2026-12-17: "the debris rocks stack a lot").
+	ROCK_APART = 5,
+	ROCK_KEEP = 1.6,
+	-- The ring (LichCore.Lance.RING_*: what is dealt). Under the Lich as it bursts: the floor's burst at STOMP_SIZE
+	-- (dust, chips, a pool; never the palm's slam, whose rays were a white sheet over its caster's view, and no crater,
+	-- or its caster stands in a heap), a light, and the square shock out to the reach. CRACKS rows of glowing squares
+	-- CRACK_WIDE across run out to the reach in CRACK_PIECES bent pieces, each square laid as the ring passes it.
+	STOMP_SIZE = 1.5,
+	STOMP_LIGHT = 0.5,
+	CRACKS = 5,
+	CRACK_PIECES = 3,
+	CRACK_BEND = 0.32,
+	CRACK_WIDE = 0.9,
+	CRACK_FROM = 1.6,
+	-- The wave: rings of small spikes of the Lich's light rolling out with it (where, of the reach; one every WAVE_EVERY
+	-- studs round; how tall), each down again as the next comes up, leaning WAVE_LEAN out; every WAVE_SOUL-th of the
+	-- soul's blue, the rest violet (the Corpse Lance picture's light round its lances).
+	WAVE = { { 0.22, 3.4 }, { 0.44, 3.1 }, { 0.66, 2.7 }, { 0.88, 2.2 } },
+	WAVE_EVERY = 2.6,
+	WAVE_LEAN = 34,
+	WAVE_HOLD = 0.12,
+	WAVE_SINK = 0.2,
+	WAVE_SOUL = 3,
+	-- Under each body speared: a lance of bone SPEAR_TALL studs up through it, leaning SPEAR_LEAN out, and SPEAR_SIDE
+	-- spikes of light (violet, then soul) beside it (SIDE_TALL of it, SIDE_OUT studs off, leaning SIDE_LEAN), standing
+	-- SPEAR_HOLD and drawn back over SPEAR_SINK; a crater for the first SPEAR_CRATERS of a ring (the rest a few chunks),
+	-- the light for SPEAR_LIGHTS.
+	SPEAR_TALL = NumberRange.new(7, 9.5),
+	SPEAR_LEAN = 12,
+	SPEAR_SIDE = 2,
+	SIDE_TALL = 0.42,
+	SIDE_OUT = 1.1,
+	SIDE_LEAN = 40,
+	SPEAR_HOLD = 0.5,
+	SPEAR_SINK = 0.3,
+	SPEAR_CRATER = 2.4,
+	SPEAR_CRATERS = 8,
+	SPEAR_LIGHTS = 3,
+	SPEAR_BONES = 4,
+	-- A spike between the camera and the Lich stands in the lens (the player's camera is a dozen studs straight back):
+	-- one whose way out faces the camera is cut by up to CAMERA_CUT of its height, the camera within the reach and
+	-- CAMERA_NEAR studs more.
+	CAMERA_CUT = 0.6,
+	CAMERA_NEAR = 18,
+	STOMP_BURST = {
+		Core = NumberRange.new(1, 1),
+		Puffs = NumberRange.new(5, 7),
+		Chips = NumberRange.new(8, 11),
+		Shade = NumberRange.new(3, 4),
+		Pool = NumberRange.new(1, 1),
+	},
+	SPEAR_BURST = {
+		Core = NumberRange.new(1, 1),
+		Puffs = NumberRange.new(3, 4),
+		Chips = NumberRange.new(6, 9),
+		Bone = NumberRange.new(5, 8),
+		Pixels = NumberRange.new(4, 6),
+		Shade = NumberRange.new(2, 3),
+		Pool = NumberRange.new(1, 1),
+	},
+	-- Through the body: the first SPEAR_LIGHTS of a ring with its light and bars, the rest without (ten at once by the
+	-- camera were a white sheet).
+	SPEAR_HIT = {
+		Core = NumberRange.new(1, 1),
+		Bars = NumberRange.new(2, 3),
+		Sparks = NumberRange.new(6, 8),
+		Bone = NumberRange.new(4, 6),
+		Pixels = NumberRange.new(4, 6),
+	},
+	SPEAR_HIT_LATE = {
+		Sparks = NumberRange.new(4, 6),
+		Bone = NumberRange.new(4, 6),
+		Pixels = NumberRange.new(3, 5),
+	},
 })
 
 type TSpike = {
@@ -148,9 +228,24 @@ type TSpike = {
 }
 
 type TVolley = { Age: number, Spikes: { TSpike } }
+-- A ring's spike to burst up under body `TargetId`, `Delay` seconds after its cast.
+type TSpear = { TargetId: number, Delay: number }
+-- A ring: its spears in the order they burst (Count of them out), whether the burst under its Lich (Reach out) is out.
+type TRing = {
+	Age: number,
+	CasterId: number,
+	At: Vector3,
+	Reach: number,
+	Spears: { TSpear },
+	Count: number,
+	IsBurst: boolean,
+}
 type TShard = { Part: BasePart, Velocity: Vector3, Spin: CFrame, Age: number }
 
 local volleys: { TVolley } = {}
+local rings: { TRing } = {}
+-- The rock laid lately: where, and the os.clock it no longer counts.
+local rocks: { { At: Vector3, Until: number } } = {}
 local shards: { TShard } = {}
 local random = Random.new()
 
@@ -184,6 +279,22 @@ local function targetOf(spike: TSpike): (Vector3, boolean, number)
 	local aim = if shape and ground then shape(spike.TargetId) else nil
 	if ground and aim then return ground.Position, true, aim.x end
 	return spike.End, false, 0
+end
+
+-- Whether rock may be laid at `at` (ROCK_APART from what was laid lately); if so, it counts from now.
+local function hasRoom(at: Vector3): boolean
+	local now = os.clock()
+	for index = #rocks, 1, -1 do
+		local rock = rocks[index]
+		if now >= rock.Until then
+			rocks[index] = rocks[#rocks]
+			rocks[#rocks] = nil
+		elseif (rock.At - at).Magnitude < Tune.ROCK_APART then
+			return false
+		end
+	end
+	rocks[#rocks + 1] = { At = at, Until = now + Tune.ROCK_KEEP }
+	return true
 end
 
 -- The floor broken round `at`: `count` of its narrowest chunks stood up `radius` out, leaning off it, for `hold`.
@@ -237,9 +348,10 @@ local function burstOut(spike: TSpike, casterAt: Vector3?)
 
 	lichFx.Burst("SpikeBurst", Tune.BURST, spike.From, UP)
 	lichFx.Print(spike.From, Tune.HOLE * 1.4)
-	if spike.Index <= Tune.HOLES_MOST then
+	local isRoom = hasRoom(spike.From)
+	if isRoom and spike.Index <= Tune.HOLES_MOST then
 		lichFx.Crater(spike.From, Tune.HOLE, Tune.ROCK, Tune.HOLE_HOLD)
-	else
+	elseif isRoom then
 		broken(spike.From, Tune.HOLE_ROCKS, Tune.HOLE * 0.6, Tune.HOLE_HOLD)
 	end
 	lichFx.Bricks(spike.From, 2)
@@ -324,6 +436,74 @@ function corpseLanceFx.Volley(
 	-- The first is out the frame it is called.
 	if spikes[1] then burstOut(spikes[1], casterAt) end
 	return spikes
+end
+
+-- How much of its height a ring's spike on the flat unit way `out` from `middle` keeps: less facing a camera near.
+local function cameraCut(middle: Vector3, reach: number, out: Vector3): number
+	local toEye = (lichFx.Eye() - middle) * Vector3.new(1, 0, 1)
+	local far = toEye.Magnitude
+	if far > reach + Tune.CAMERA_NEAR or far < 0.5 then return 1 end
+	local facing = math.max(out:Dot(toEye / far), 0)
+	return 1 - Tune.CAMERA_CUT * facing * facing
+end
+
+-- The ring of Lich `casterId` round the floor `at` under them, out to `reach`: a spike bursting up under each of
+-- `targets` (bodies' ids) `delays[index]` seconds after the cast (LichCore.RingDelay: when it is dealt). The wave of
+-- spikes, the cracks and the blow under the Lich are laid at once, on the same clock.
+function corpseLanceFx.Ring(casterId: number, at: Vector3, reach: number, targets: { number }, delays: { number })
+	local floor = lichFx.Floor(at)
+	local spears = table.create(#targets)
+	for index, id in targets do
+		spears[index] = { TargetId = id, Delay = delays[index] or LanceTune.RING_AT }
+	end
+	table.sort(spears, function(a, b)
+		return a.Delay < b.Delay
+	end)
+	rings[#rings + 1] =
+		{ Age = 0, CasterId = casterId, At = floor, Reach = reach, Spears = spears, Count = 0, IsBurst = false }
+
+	if not lichFx.IsNear(floor) then return end
+	-- The cracks: rows of glowing squares running out to the reach, each laid as the ring passes it.
+	local turn = random:NextNumber(0, 2 * math.pi)
+	for index = 1, Tune.CRACKS do
+		local angle = turn + (index + random:NextNumber(-0.25, 0.25)) / Tune.CRACKS * 2 * math.pi
+		local out = Tune.CRACK_FROM
+		local last = floor + Vector3.new(math.cos(angle), 0, math.sin(angle)) * out
+		for piece = 1, Tune.CRACK_PIECES do
+			local inner = out
+			angle += random:NextNumber(-Tune.CRACK_BEND, Tune.CRACK_BEND)
+			out = Tune.CRACK_FROM + (reach - Tune.CRACK_FROM) * piece / Tune.CRACK_PIECES
+			local point = lichFx.Floor(floor + Vector3.new(math.cos(angle), 0, math.sin(angle)) * out)
+			local wide = Tune.CRACK_WIDE * (1 - 0.35 * (piece - 1) / Tune.CRACK_PIECES)
+			lichFx.Prints(last, point, wide, LichCore.RingDelay(inner), LichCore.RingDelay(out))
+			last = point
+		end
+	end
+
+	-- The wave: rings of spikes of light rolling out, each down as the next comes up.
+	local standing = lichFx.SpikeShare()
+	for ring, spec in Tune.WAVE do
+		local out = spec[1] * reach
+		local count = math.max(math.round(2 * math.pi * out / Tune.WAVE_EVERY * standing), 4)
+		local start = turn + ring * 0.7
+		for index = 1, count do
+			local angle = start + (index + random:NextNumber(-0.2, 0.2)) / count * 2 * math.pi
+			local way = Vector3.new(math.cos(angle), 0, math.sin(angle))
+			lichFx.Spike(
+				if index % Tune.WAVE_SOUL == 0 then "Soul" else "Violet",
+				lichFx.Floor(floor + way * (out + random:NextNumber(-0.5, 0.5))),
+				way,
+				Tune.WAVE_LEAN + random:NextNumber(-6, 6),
+				spec[2]
+					* (if index % 2 == 0 then 1 else 0.7)
+					* random:NextNumber(0.9, 1.1)
+					* cameraCut(floor, reach, way),
+				LichCore.RingDelay(out),
+				Tune.WAVE_HOLD + random:NextNumber(0, 0.06),
+				Tune.WAVE_SINK
+			)
+		end
+	end
 end
 
 -- The curve a spike flies on from its point at `from` to `to` (its body's feet, or the floor): through a top over
@@ -415,9 +595,10 @@ local function stepSpike(spike: TSpike, age: number, dt: number, casterAt: Vecto
 		lichFx.Burst("SpikeImpale", Tune.IMPALE, target, UP)
 		lichFx.Flash(target + UP * chest, Tune.HIT_LIGHT, lichFx.SOUL, 0.18)
 		lichFx.Print(target, Tune.CRATER * 1.5)
-		if spike.Index <= Tune.CRATERS_MOST then
+		local isRoom = hasRoom(target)
+		if isRoom and spike.Index <= Tune.CRATERS_MOST then
 			lichFx.Crater(target, Tune.CRATER, Tune.ROCK, Tune.STUCK + Tune.CRUMBLE)
-		else
+		elseif isRoom then
 			broken(target, Tune.CRATER_ROCKS, Tune.CRATER * 0.6, Tune.STUCK + Tune.CRUMBLE)
 		end
 		local flat = Vector3.new(way.X, 0, way.Z)
@@ -430,8 +611,104 @@ local function stepSpike(spike: TSpike, age: number, dt: number, casterAt: Vecto
 	return true
 end
 
+-- The ring's spike bursting up under body `id` now, its `index`-th: one big spike up through the body leaning out from
+-- the Lich, smaller ones beside it, the floor broken round it, bone thrown out.
+local function spear(ring: TRing, id: number, index: number)
+	local frame = corpseLanceFx.BodyFrame
+	local ground = if frame then frame(id) else nil
+	if not ground then return end
+	local feet = lichFx.Floor(ground.Position)
+	local away = (feet - ring.At) * Vector3.new(1, 0, 1)
+	local out = if away.Magnitude > 0.2 then away.Unit else Vector3.xAxis
+	local shape = corpseLanceFx.BodyShape
+	local aim = if shape then shape(id) else nil
+	local chest = if aim then aim.x else 2.5
+
+	if lichFx.IsNear(feet) then
+		local reach = (feet - ring.At).Magnitude + 1
+		local cut = cameraCut(ring.At, reach, out)
+		local tall = random:NextNumber(Tune.SPEAR_TALL.Min, Tune.SPEAR_TALL.Max) * cut
+		lichFx.Spike(
+			"Bone",
+			feet,
+			out,
+			Tune.SPEAR_LEAN + random:NextNumber(-4, 4),
+			tall,
+			0,
+			Tune.SPEAR_HOLD,
+			Tune.SPEAR_SINK
+		)
+		local side = Vector3.new(-out.Z, 0, out.X)
+		for one = 1, Tune.SPEAR_SIDE do
+			local sign = if one % 2 == 0 then 1 else -1
+			local lean = (side * sign + out * 0.5).Unit
+			lichFx.Spike(
+				if one % 2 == 0 then "Soul" else "Violet",
+				lichFx.Floor(feet + lean * Tune.SIDE_OUT),
+				lean,
+				Tune.SIDE_LEAN + random:NextNumber(-6, 6),
+				tall * Tune.SIDE_TALL * random:NextNumber(0.85, 1.15),
+				0.03 * one,
+				Tune.SPEAR_HOLD * 0.8,
+				Tune.SPEAR_SINK
+			)
+		end
+		-- Never on the camera's side (it heaped in the lens), and only where no rock lies yet.
+		local isRoom = cut > 0.8 and hasRoom(feet)
+		if isRoom and index <= Tune.SPEAR_CRATERS then
+			lichFx.Crater(feet, Tune.SPEAR_CRATER, Tune.ROCK, Tune.SPEAR_HOLD + Tune.SPEAR_SINK)
+		elseif isRoom then
+			broken(feet, Tune.HOLE_ROCKS, Tune.SPEAR_CRATER * 0.6, Tune.SPEAR_HOLD + Tune.SPEAR_SINK)
+		end
+		-- Bone and floor thrown out from the Lich, never at the camera: up and to the sides there.
+		local throw = if cut > 0.8 then out else nil
+		lichFx.Bones(feet + UP * 0.6, Tune.SPEAR_BONES, throw, 70, 0.8)
+		if throw then lichFx.Bricks(feet, 2, throw, 70) end
+	end
+	lichFx.Burst("SpikeBurst", Tune.SPEAR_BURST, feet, UP)
+	lichFx.Burst(
+		"SpikeHit",
+		if index <= Tune.SPEAR_LIGHTS then Tune.SPEAR_HIT else Tune.SPEAR_HIT_LATE,
+		feet + UP * chest,
+		(UP * 2 + out).Unit
+	)
+	lichFx.Print(feet, Tune.CRATER * 1.5)
+	if index <= Tune.SPEAR_LIGHTS then lichFx.Flash(feet + UP * chest, Tune.HIT_LIGHT, lichFx.SOUL, 0.2) end
+	local onSpear = corpseLanceFx.OnSpear
+	if onSpear then onSpear(ring.CasterId, feet + UP * chest, out, index) end
+end
+
+-- The burst under the Lich as the ring breaks out: the floor's burst, its square, its light; the shock to the reach.
+local function burst(ring: TRing)
+	ring.IsBurst = true
+	local at, reach = ring.At, ring.Reach
+	lichFx.Burst("SpikeImpale", Tune.STOMP_BURST, at, UP, lichFx.Sized(Tune.STOMP_SIZE))
+	lichFx.Shock(at, reach)
+	lichFx.Flash(at, Tune.STOMP_LIGHT, lichFx.VIOLET, 0.32)
+	local onRing = corpseLanceFx.OnRing
+	if onRing then onRing(ring.CasterId, at, reach) end
+end
+
+-- One ring `dt` seconds on. False once all of it is out.
+local function stepRing(ring: TRing, dt: number): boolean
+	ring.Age += dt
+	if not ring.IsBurst and ring.Age >= LanceTune.RING_AT then burst(ring) end
+	local spears = ring.Spears
+	while spears[ring.Count + 1] and ring.Age >= spears[ring.Count + 1].Delay do
+		ring.Count += 1
+		spear(ring, spears[ring.Count].TargetId, ring.Count)
+	end
+	return not ring.IsBurst or ring.Count < #spears
+end
+
 -- `dt`: the match's seconds since the last frame. `casterAtOf`: where a Lich's chest is now, nil when not drawn.
 function corpseLanceFx.Step(dt: number, timeScale: number, casterAtOf: (casterId: number) -> Vector3?)
+	for index = #rings, 1, -1 do
+		if stepRing(rings[index], dt) then continue end
+		rings[index] = rings[#rings]
+		rings[#rings] = nil
+	end
+
 	for index = #volleys, 1, -1 do
 		local volley = volleys[index]
 		volley.Age += dt
@@ -471,6 +748,8 @@ function corpseLanceFx.Clear()
 		end
 	end
 	table.clear(volleys)
+	table.clear(rings)
+	table.clear(rocks)
 end
 
 return corpseLanceFx

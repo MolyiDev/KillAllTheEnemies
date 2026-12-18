@@ -12,6 +12,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
 local EventPanel = require(script.Parent.EventPanel)
 local Overhead = require(script.Parent.Overhead)
 local Types = require(script.Parent.Types)
@@ -150,21 +151,45 @@ local function heatShare(state: Types.THudState): number
 end
 
 -- Its mark over the bomb in the world, for everybody but its holder: the bomb thumping with its beeps over its holder's
--- name, seen through walls at any distance.
+-- name (the world's lettering, hopping on each beep), seen through walls at any distance.
 function PotatoPanel.Marker(state: Types.THudState): BillboardGui
 	local potato = state.Potato
 	local beepAge = beepAgeOf(state)
+	local function isUp(): boolean
+		if potato.Bomb() == nil or state.Phase() == "Ended" then return false end
+		return not potato.IsSelfHolder() and potato.Outcome() < 0
+	end
 	return Overhead.Over(state, {
 		Name = "PotatoMark",
 		Adornee = potato.Bomb,
 		Offset = Vector3.new(0, 2.6, 0),
 		Width = Layout.MARK_WIDTH,
 		Height = Layout.MARK_HEIGHT,
-		IsUp = function()
-			if potato.Bomb() == nil or state.Phase() == "Ended" then return false end
-			return not potato.IsSelfHolder() and potato.Outcome() < 0
-		end,
+		IsUp = isUp,
 		Bar = function(props)
+			local holder = WorldWords.new({ Name = "Holder", Size = Layout.MARK_NAME, MaxWidth = Layout.MARK_WIDTH })
+			holder.Accent(ACCENT)
+			holder.Root.AnchorPoint = Vector2.new(0.5, 1)
+			holder.Root.Position = UDim2.fromScale(0.5, 1)
+			vide.effect(function()
+				holder.Set(potato.Holder())
+			end)
+			vide.effect(function()
+				if isUp() then
+					holder.Show()
+				else
+					holder.Hide()
+				end
+			end)
+			vide.effect(function()
+				potato.BeepAt()
+				holder.Hop()
+			end)
+			-- A frame on: vide unparents the mark after its cleanups.
+			vide.cleanup(function()
+				task.defer(holder.Destroy)
+			end)
+
 			local bombBox = Components.PictureBox(Layout.MARK_PICTURE)
 			return create("Frame")({
 				Name = "Mark",
@@ -186,20 +211,7 @@ function PotatoPanel.Marker(state: Types.THudState): BillboardGui
 						end,
 					}),
 				}),
-				create("TextLabel")({
-					Name = "Holder",
-					AnchorPoint = Vector2.new(0.5, 1),
-					Position = UDim2.fromScale(0.5, 1),
-					Size = UDim2.new(1, 0, 0, Layout.MARK_NAME),
-					BackgroundTransparency = 1,
-					FontFace = Font.Display,
-					TextSize = Layout.MARK_NAME,
-					TextColor3 = ACCENT,
-					TextStrokeTransparency = 0.4,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					AutoLocalize = false,
-					Text = potato.Holder,
-				}),
+				holder.Root,
 			})
 		end,
 	})

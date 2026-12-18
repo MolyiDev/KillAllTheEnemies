@@ -19,6 +19,7 @@ local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -124,8 +125,8 @@ local Tune = table.freeze({
 	-- Its sign is a small thing in the world, never on the screen: SIGN px on a board of SIGN_PX px a stud over the
 	-- weapon's highest point by SIGN_GAP studs, turned to the camera, hidden by what stands before it and gone past
 	-- OP_FAR studs. In pixels of the screen it grew beside the pad as the camera went back, and was in the way (the
-	-- user's, 2026-12-15). OP! in the display face on its own deep shadow, leaning LEAN degrees; the arrow under it hops
-	-- ARROW_HOP px, HOP_RATE times a second. Faded at FADE a second in steps.
+	-- user's, 2026-12-15). OP! in the world's lettering (WorldWords), OP_TEXT px; the arrow under it hops ARROW_HOP px,
+	-- HOP_RATE times a second. Faded at FADE a second in steps.
 	OP_FAR = 36,
 	FADE = 5,
 	FADE_STEP = 0.1,
@@ -133,8 +134,6 @@ local Tune = table.freeze({
 	SIGN_PX = 125,
 	SIGN_GAP = 0.3,
 	OP_TEXT = 84,
-	OP_DEEP = 7,
-	LEAN = -4,
 	ARROW = 40,
 	ARROW_HOP = 8,
 	HOP_RATE = 0.9,
@@ -153,11 +152,16 @@ type TWeapon = {
 	LeftAt: number?,
 }
 
+-- Its OP! (Words) and arrow: how far they are faded in (Op, and OpLevel unstepped), the arrow's hop, whether OP! is
+-- shown and whether the sign is drawn at all (OP! still dropping out), and the pad's hop OP! last hopped with.
 type TSign = {
-	Accent: vide.Source<Color3>,
+	Words: WorldWords.TWords,
 	Op: vide.Source<number>,
 	Hop: vide.Source<number>,
+	IsDrawn: vide.Source<boolean>,
 	OpLevel: number,
+	IsShown: boolean,
+	HoppedAt: number,
 	Unmount: () -> (),
 }
 
@@ -275,49 +279,15 @@ end
 -- ============================== The sign over it
 
 local function newSign(board: BasePart, gui: Instance): TSign
-	local accent = source(WHITE)
 	local op, hop = source(0), source(0)
+	local isDrawn = source(false)
 	local function faded(): number
 		return 1 - op()
 	end
-	-- OP! once: its shadow a solid block of its rarity's deep tone under it, its face white to the rarity's pale.
-	local function letters(name: string, drop: number, isFace: boolean)
-		return create("TextLabel")({
-			Name = name,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(0.5, 0, 0.5, drop),
-			Size = UDim2.fromScale(1, 1),
-			BackgroundTransparency = 1,
-			ZIndex = if isFace then 2 else 1,
-			FontFace = Theme.Font.Display,
-			TextSize = Tune.OP_TEXT,
-			TextColor3 = if isFace
-				then WHITE
-				else function()
-					return accent():Lerp(INK, 0.45)
-				end,
-			Text = "OP!",
-			TextTransparency = faded,
-			create("UIStroke")({
-				Color = INK,
-				Thickness = math.round(Tune.OP_TEXT * Theme.INK_SHARE),
-				Transparency = faded,
-			}),
-			if isFace
-				then create("UIGradient")({
-					Rotation = 90,
-					Color = function()
-						return ColorSequence.new({
-							ColorSequenceKeypoint.new(0, WHITE),
-							ColorSequenceKeypoint.new(0.5, WHITE),
-							ColorSequenceKeypoint.new(0.51, accent():Lerp(WHITE, 0.62)),
-							ColorSequenceKeypoint.new(1, accent():Lerp(WHITE, 0.45)),
-						})
-					end,
-				})
-				else nil,
-		})
-	end
+	local words = WorldWords.new({ Name = "Op", Size = Tune.OP_TEXT })
+	words.Set("OP!")
+	words.Root.AnchorPoint = Vector2.new(0.5, 0.5)
+	words.Root.Position = UDim2.fromOffset(Tune.SIGN.X / 2, Tune.OP_TEXT * 0.6)
 	local unmount = vide.mount(function()
 		return create("SurfaceGui")({
 			Name = "WeaponPadSign",
@@ -327,9 +297,8 @@ local function newSign(board: BasePart, gui: Instance): TSign
 			LightInfluence = 0,
 			SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
 			CanvasSize = Tune.SIGN,
-			Enabled = function()
-				return op() > 0
-			end,
+			ClipsDescendants = false,
+			Enabled = isDrawn,
 			create("Frame")({
 				Name = "Holder",
 				AnchorPoint = Vector2.new(0.5, 1),
@@ -341,16 +310,7 @@ local function newSign(board: BasePart, gui: Instance): TSign
 						return 0.7 + 0.3 * op()
 					end,
 				}),
-				create("Frame")({
-					Name = "Op",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromOffset(Tune.SIGN.X / 2, Tune.OP_TEXT * 0.6),
-					Size = UDim2.fromOffset(Tune.SIGN.X, Tune.OP_TEXT),
-					BackgroundTransparency = 1,
-					Rotation = Tune.LEAN,
-					letters("Shadow", Tune.OP_DEEP, false),
-					letters("Face", 0, true),
-				}),
+				words.Root,
 				UiComponents.Picture(EIcons.Arrow, {
 					Name = "Arrow",
 					AnchorPoint = Vector2.new(0.5, 1),
@@ -366,7 +326,19 @@ local function newSign(board: BasePart, gui: Instance): TSign
 		})
 	end, gui)
 
-	return { Accent = accent, Op = op, Hop = hop, OpLevel = 0, Unmount = unmount }
+	return {
+		Words = words,
+		Op = op,
+		Hop = hop,
+		IsDrawn = isDrawn,
+		OpLevel = 0,
+		IsShown = false,
+		HoppedAt = -math.huge,
+		Unmount = function()
+			unmount()
+			words.Destroy()
+		end,
+	}
 end
 
 -- Writes `to` once it changes.
@@ -659,7 +631,7 @@ local function dress(pad: TPad, gun: TGun)
 	-- Its rarity from the start: a wide white square on the floor reads as a blow's warning.
 	pad.Bursts.Ring.Color = ColorSequence.new(accent:Lerp(WHITE, 0.25), accent)
 	pad.Bursts.Pixels.Color = ramp
-	pad.Sign.Accent(accent)
+	pad.Sign.Words.Accent(accent)
 end
 
 -- `pad` stands at `spot`, on the floor.
@@ -895,13 +867,29 @@ local function hopOf(pad: TPad, clock: number): number
 	return math.exp(-Tune.HOP_DECAY * since) * math.sin(Tune.HOP_SPRING * since)
 end
 
--- OP! fading by how far this player is, its board turned to the camera, the arrow hopping.
+-- OP! slamming in and dropping out by how far this player is (hopping as the weapon jumps), the sign fading, its board
+-- turned to the camera, the arrow hopping.
 local function stepSign(pad: TPad, clock: number, dt: number, distance: number, isOut: boolean)
 	local sign = pad.Sign
+	local words = sign.Words
 	local isShown = isOut and distance < Tune.OP_FAR
+	if isShown ~= sign.IsShown then
+		sign.IsShown = isShown
+		if isShown then
+			words.Show()
+		else
+			words.Hide()
+		end
+	end
+	if clock >= pad.HopAt and sign.HoppedAt ~= pad.HopAt then
+		sign.HoppedAt = pad.HopAt
+		words.Hop()
+	end
 	sign.OpLevel = math.clamp(sign.OpLevel + (if isShown then 1 else -1) * Tune.FADE * dt, 0, 1)
 	put(sign.Op, math.round(sign.OpLevel / Tune.FADE_STEP) * Tune.FADE_STEP)
-	if sign.OpLevel <= 0 then return end
+	local isDrawn = sign.OpLevel > 0 or words.IsDrawn()
+	if sign.IsDrawn() ~= isDrawn then sign.IsDrawn(isDrawn) end
+	if not isDrawn then return end
 	put(sign.Hop, math.round(math.abs(math.sin(clock * Tune.HOP_RATE * math.pi)) * 8) / 8)
 	local camera = Workspace.CurrentCamera
 	if camera then pad.Board.CFrame = CFrame.lookAt(pad.SignAt, camera.CFrame.Position) end

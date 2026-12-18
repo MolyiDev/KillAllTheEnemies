@@ -24,10 +24,11 @@ local meteorFx = require(script.Parent.meteorFx)
 local skyExit = require(script.Parent.skyExit)
 local upgradePodFx = require(script.Parent.upgradePodFx)
 local floorWarning = require(script.Parent.Parent.Parent.GlobalClient.Utils.floorWarning)
-local Theme = require(script.Parent.Parent.Parent.GlobalClient.UI.Theme)
+local WorldWords = require(script.Parent.Parent.Parent.GlobalClient.UI.WorldWords)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local crusherTune = require(ReplicatedStorage.Shared.Utils.crusherTune)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 
 local UP = Vector3.yAxis
@@ -131,12 +132,13 @@ local Tune = table.freeze({
 	-- A slam's pay cue pitched up PAY_RISE a tier (reward sounds rise). A crush has no cue of its own: the kills'
 	-- overkill and mass-kill sounds voice it.
 	PAY_RISE = 0.08,
-	-- The count on it: punched SCALE_PUNCH bigger as it changes, settling over PUNCH_SECONDS; LABEL_AT studs off its
-	-- hull's middle, in the gap between the hull and the plate (over the hull it hid behind the HUD's top panels in a
-	-- playtest), with SHOOT! pointing up to the button over it.
-	SCALE_PUNCH = 0.45,
-	PUNCH_SECONDS = 0.25,
+	-- The count on it, COUNT_TEXT px, LABEL_AT studs off its hull's middle, in the gap between the hull and the plate
+	-- (over the hull it hid behind the HUD's top panels in a playtest), with SHOOT! (SHOOT_TEXT px) pointing up to the
+	-- button over it, in a LABEL box the letters' slams and hops draw out of.
+	COUNT_TEXT = 58,
+	SHOOT_TEXT = 34,
 	LABEL_AT = -5.5 * SCALE,
+	LABEL = Vector2.new(320, 150),
 	-- The Gems' figure stands this far over the Gold's.
 	GEMS_LIFT = 3.5,
 	-- A shot into its button is drawn this far clear of its hull and plate (Blocks).
@@ -147,17 +149,17 @@ type TState = "Falling" | "Hovering" | "Leaving"
 -- Its plate: down on the floor (after a crush), on a cycle (rising, charging, armed) or winding up to a slam.
 type TPlate = "Down" | "Cycle" | "Winding"
 
+-- The count and SHOOT! in the world's lettering (WorldWords): the count written, whether SHOOT! is shown, the beat's
+-- phase last step, whether the count is shown and whether the billboard is on, as last written.
 type TLabel = {
 	Gui: BillboardGui,
-	Count: TextLabel,
-	CountScale: UIScale,
-	Shoot: TextLabel,
+	Count: WorldWords.TWords,
+	Shoot: WorldWords.TWords,
 	Written: number,
-	PunchedAt: number,
 	IsShootShown: boolean,
-	-- The punch's scale and whether it is up, as last written (a property read is an engine call).
-	Scale: number,
+	Beat: number,
 	IsUp: boolean,
+	IsEnabled: boolean,
 }
 
 type TShown = {
@@ -292,58 +294,45 @@ local function newLabel(drawn: crusherPieces.TCrusher): TLabel
 	local gui = Instance.new("BillboardGui")
 	gui.Name = "CrusherCount"
 	gui.Adornee = drawn.Heart
-	gui.Size = UDim2.fromOffset(320, 150)
+	gui.Size = UDim2.fromOffset(Tune.LABEL.X, Tune.LABEL.Y)
 	gui.StudsOffsetWorldSpace = Vector3.new(0, Tune.LABEL_AT, 0)
 	gui.LightInfluence = 0
 	gui.AlwaysOnTop = true
+	gui.ClipsDescendants = false
 	gui.MaxDistance = 400
 
-	local count = Instance.new("TextLabel")
-	count.Name = "Count"
-	count.AnchorPoint = Vector2.new(0.5, 0.5)
-	count.Position = UDim2.fromScale(0.5, 0.64)
-	count.Size = UDim2.fromScale(1, 0.56)
-	count.BackgroundTransparency = 1
-	count.FontFace = Theme.Font.Display
-	count.TextSize = 58
-	count.TextColor3 = Color3.new(1, 1, 1)
-	count.Text = "0"
-	count.AutoLocalize = false
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 4
-	stroke.Color = Color3.fromRGB(14, 16, 30)
-	stroke.Parent = count
-	local scale = Instance.new("UIScale")
-	scale.Parent = count
-	count.Parent = gui
+	local count = WorldWords.new({ Name = "Count", Size = Tune.COUNT_TEXT })
+	count.Set("\u{00D7}0")
+	count.Root.AnchorPoint = Vector2.new(0.5, 0.5)
+	count.Root.Position = UDim2.fromScale(0.5, 0.64)
+	count.Root.Parent = gui
 
-	local shoot = Instance.new("TextLabel")
-	shoot.Name = "Shoot"
-	shoot.AnchorPoint = Vector2.new(0.5, 0.5)
-	shoot.Position = UDim2.fromScale(0.5, 0.16)
-	shoot.Size = UDim2.fromScale(1, 0.3)
-	shoot.BackgroundTransparency = 1
-	shoot.FontFace = Theme.Font.Display
-	shoot.TextSize = 34
-	shoot.TextColor3 = Palette.Red
-	shoot.Text = "\u{25B2} SHOOT! \u{25B2}"
-	shoot.Visible = false
-	local shootStroke = stroke:Clone()
-	shootStroke.Thickness = 3
-	shootStroke.Parent = shoot
-	shoot.Parent = gui
+	-- The house arrow points right: turned up, at the button.
+	local shoot = WorldWords.new({
+		Name = "Shoot",
+		Size = Tune.SHOOT_TEXT,
+		Lead = EIcons.Arrow,
+		LeadRotation = -90,
+		Trail = EIcons.Arrow,
+		TrailRotation = -90,
+	})
+	shoot.Accent(Palette.Red)
+	shoot.Set("SHOOT!")
+	shoot.Root.AnchorPoint = Vector2.new(0.5, 0.5)
+	shoot.Root.Position = UDim2.fromScale(0.5, 0.16)
+	shoot.Root.Parent = gui
 
 	gui.Parent = drawn.Heart
 	return {
 		Gui = gui,
 		Count = count,
-		CountScale = scale,
 		Shoot = shoot,
-		Written = -1,
-		PunchedAt = -math.huge,
+		Written = 0,
 		IsShootShown = false,
-		Scale = 1,
-		IsUp = true,
+		Beat = 0,
+		IsUp = false,
+		-- On until its first step: ror leaves out a gui that is off on its first frame (Assets/effects/crusher).
+		IsEnabled = true,
 	}
 end
 
@@ -354,30 +343,40 @@ local function countColor(count: number): Color3
 	return Color3.new(1, 1, 1):Lerp(Palette.Gold, math.clamp(share * 1.6, 0, 1))
 end
 
--- The count over it and SHOOT! under it (blinking at `beat` while armed), each written only when it changes.
+-- The count over it (its changed figures slamming in) and SHOOT! under it while armed, hopping on each `beat`; each
+-- dropping out as it goes, the billboard on while anything of it is drawn.
 local function stepLabel(current: TShown, count: number, isArmed: boolean, beat: number)
 	local label = current.Label
-	if count ~= label.Written then
-		if count > label.Written then label.PunchedAt = crusherClock end
-		label.Written = count
-		label.Count.Text = `\u{00D7}{count}`
-		label.Count.TextColor3 = countColor(count)
-	end
-	local punch = math.max(1 - (crusherClock - label.PunchedAt) / Tune.PUNCH_SECONDS, 0)
-	local scale = math.round((1 + Tune.SCALE_PUNCH * punch * punch) * 50) / 50
-	if scale ~= label.Scale then
-		label.Scale = scale
-		label.CountScale.Scale = scale
-	end
-	local isShootShown = isArmed and beat % 1 < 0.6 and current.Plate == "Cycle"
-	if isShootShown ~= label.IsShootShown then
-		label.IsShootShown = isShootShown
-		label.Shoot.Visible = isShootShown
-	end
 	local isUp = current.State == "Hovering" and not current.LeftAt
+	if count ~= label.Written then
+		label.Written = count
+		label.Count.Accent(countColor(count))
+		label.Count.Set(`\u{00D7}{count}`)
+	end
 	if isUp ~= label.IsUp then
 		label.IsUp = isUp
-		label.Gui.Enabled = isUp
+		if isUp then
+			label.Count.Show()
+		else
+			label.Count.Hide()
+		end
+	end
+	local isShootShown = isUp and isArmed and current.Plate == "Cycle"
+	if isShootShown ~= label.IsShootShown then
+		label.IsShootShown = isShootShown
+		if isShootShown then
+			label.Shoot.Show()
+		else
+			label.Shoot.Hide()
+		end
+	end
+	-- Its phase starting over is the beat (its beep).
+	if isShootShown and beat < label.Beat then label.Shoot.Hop() end
+	label.Beat = beat
+	local isEnabled = label.Count.IsDrawn() or label.Shoot.IsDrawn()
+	if isEnabled ~= label.IsEnabled then
+		label.IsEnabled = isEnabled
+		label.Gui.Enabled = isEnabled
 	end
 end
 
@@ -392,6 +391,8 @@ local function forget()
 	local carrier = current.Carrier
 	if carrier then meteorFx.FreeCarrier(carrier) end
 	crusherFx.FreeFlames(current.Flames)
+	current.Label.Count.Destroy()
+	current.Label.Shoot.Destroy()
 	crusherPieces.Free(current.Drawn)
 	bar.IsHovering = false
 end

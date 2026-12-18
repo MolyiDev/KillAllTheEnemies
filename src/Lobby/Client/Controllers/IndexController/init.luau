@@ -24,7 +24,6 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local Parts = require(script.Parts)
 local Screen = require(script.Screen)
@@ -32,6 +31,7 @@ local Types = require(script.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkIndex = NetworkMeta.Server.Index
 local ClientNetworkIndex = NetworkMeta.Client.Index
@@ -100,7 +100,7 @@ local state: Types.TIndexState = {
 
 local stir = UiClock.Motion(state.Now)
 -- Reveal sounds still to play: each one's moment and its sound.
-local dueSounds: { { At: number, Group: string, Name: string, Speed: number? } } = {}
+local dueSounds: { { At: number, Play: () -> () } } = {}
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function IndexController.IsOpen(): boolean
@@ -164,16 +164,22 @@ local function revealStart(): number
 end
 
 -- Queues the sounds of reveal `order` (from 0) of a run starting at `start`, and returns its moment: its padlock's
--- click, higher for each reveal before it, and `sound` as it comes through.
-local function queueReveal(start: number, order: number, sound: string): number
+-- click, higher for each reveal before it, and its `rarity` (Epic at least) as it comes through.
+local function queueReveal(start: number, order: number, rarity: string): number
 	local at = start + Tune.REVEAL_STAGGER * order
+	local speed = 1 + Tune.UNLOCK_STEP * math.min(order, Tune.UNLOCK_MAX_STEPS)
 	table.insert(dueSounds, {
 		At = at + Parts.Timing.REVEAL_CLICK,
-		Group = "UI.Index",
-		Name = "Unlock",
-		Speed = 1 + Tune.UNLOCK_STEP * math.min(order, Tune.UNLOCK_MAX_STEPS),
+		Play = function()
+			SoundsCore.PlayUINamed("UI.Shared", "Stamp", speed)
+		end,
 	})
-	table.insert(dueSounds, { At = at + Parts.REVEAL_LIT, Group = "UI.UpgradePick", Name = sound })
+	table.insert(dueSounds, {
+		At = at + Parts.REVEAL_LIT,
+		Play = function()
+			uiSounds.Reveal(rarity)
+		end,
+	})
 
 	return at
 end
@@ -191,7 +197,7 @@ local function revealPage()
 	for _, enemy in category.Enemies do
 		local id = enemy.Id
 		if not hidden[id] then continue end
-		revealAt[id] = queueReveal(start, count, if enemy.IsBoss then "RevealLegendary" else "RevealEpic")
+		revealAt[id] = queueReveal(start, count, if enemy.IsBoss then "Legendary" else "Epic")
 		hidden[id] = nil
 		unread[id] = true
 		count += 1
@@ -241,14 +247,15 @@ local function revealEvents()
 	for _, event in EVENT_LIST do
 		local id = event.Id
 		if not hidden[id] then continue end
-		local sound = if event.Rarity == "Rare" then "RevealLegendary" else "RevealEpic"
-		revealAt[id] = queueReveal(start, count, sound)
+		revealAt[id] = queueReveal(start, count, if event.Rarity == "Rare" then "Legendary" else "Epic")
 		if id == selected then
 			local sounds = event.Sounds
-			table.insert(
-				dueSounds,
-				{ At = revealAt[id] + Parts.REVEAL_LIT, Group = sounds.Group, Name = sounds.Reveal }
-			)
+			table.insert(dueSounds, {
+				At = revealAt[id] + Parts.REVEAL_LIT,
+				Play = function()
+					SoundsCore.PlayUINamed(sounds.Group, sounds.Reveal)
+				end,
+			})
 		end
 		hidden[id] = nil
 		unread[id] = true
@@ -298,8 +305,7 @@ local function revealRelics()
 	for _, relic in RELIC_LIST do
 		local id = relic.Id
 		if not hidden[id] then continue end
-		local sound = if relic.Rarity == ERarities.Legendary then "RevealLegendary" else "RevealEpic"
-		revealAt[id] = queueReveal(start, count, sound)
+		revealAt[id] = queueReveal(start, count, if relic.Rarity == ERarities.Legendary then "Legendary" else "Epic")
 		hidden[id] = nil
 		unread[id] = true
 		count += 1
@@ -351,7 +357,7 @@ local function revealPotions()
 		local id = recipe.Id
 		local entry = found[id]
 		if not entry or not entry.IsNew or revealAt[id] then continue end
-		revealAt[id] = queueReveal(start, count, "RevealEpic")
+		revealAt[id] = queueReveal(start, count, "Epic")
 		unread[id] = true
 		count += 1
 		ids[count] = id
@@ -515,18 +521,17 @@ local actions: Types.TIndexActions = {
 			if Parts.IsPotionShown(state, state.SelectedPotion()) then
 				SoundsCore.PlayClick()
 			else
-				SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+				uiSounds.Play("Back")
 			end
 			return
 		end
 		if state.Category() == Parts.RELICS then
-			-- A found one answers in its rarity's pick, as it did when it was found in the run.
+			-- A found one answers with its rarity's note: short, as it may be poked again and again.
 			local relic = RELICS[state.SelectedRelic()]
 			if relic and Parts.IsRelicShown(state, relic.Id) then
-				local look = Theme.RaritiesByNumber[relic.Rarity] or Theme.Rarities.Common
-				SoundsCore.PlayUINamed("UI.UpgradePick", look.Pick)
+				uiSounds.RarityStep(relic.Rarity)
 			else
-				SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+				uiSounds.Play("Back")
 			end
 			return
 		end
@@ -535,7 +540,7 @@ local actions: Types.TIndexActions = {
 			if event and Parts.IsEventShown(state, event.Id) then
 				SoundsCore.PlayUINamed(event.Sounds.Group, event.Sounds.Poke)
 			else
-				SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+				uiSounds.Play("Back")
 			end
 			return
 		end
@@ -543,7 +548,7 @@ local actions: Types.TIndexActions = {
 		if isFound(enemyId) then
 			voice(enemyId, "Attack")
 		else
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+			uiSounds.Play("Back")
 		end
 	end,
 	Stir = function(seconds: number)
@@ -562,7 +567,7 @@ local function playDueSounds(now: number)
 		local due = dueSounds[index]
 		if now < due.At then continue end
 		table.remove(dueSounds, index)
-		if state.IsOpen() then SoundsCore.PlayUINamed(due.Group, due.Name, due.Speed) end
+		if state.IsOpen() then due.Play() end
 	end
 end
 

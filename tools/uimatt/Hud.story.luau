@@ -8,8 +8,8 @@
 -- CoinsBig for a big streak), a wave's pay (WavePay), Gold spent (Spend) and a purchase refused for want of it (Broke),
 -- CHARGE NOW bought (UltBought from 62%,
 -- UltBoughtEmpty from nothing), CHARGE NOW coming in as wave 11 starts (ChargeArrive) and going as the meter fills
--- (ChargeLeave), a quest finished (Quest, QuestWeekly,
--- QuestLong), an achievement finished (Achievement, Rare; AchievementMythic; AchievementLong, the longest name, Rare),
+-- (ChargeLeave), a order finished (Order, OrderWeekly,
+-- OrderLong), an achievement finished (Achievement, Rare; AchievementMythic; AchievementLong, the longest name, Rare),
 -- a difficulty opened (DifficultyHard, DifficultyNightmare, DifficultyHell; DifficultyAfter, behind EXTINCT),
 -- the countdown's last beats (Go: 1, GO, then the wave starts) and the squad screen's (Squad opens it,
 -- SquadKill opens it and scores on the second row a second later, SquadClose shuts it, SquadJoin opens it with two and
@@ -159,7 +159,7 @@ local Teammates = require(hud.Teammates)
 local BakedLooks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.BakedLooks)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
-local QuestToast = require(hud.QuestToast)
+local OrderToast = require(hud.OrderToast)
 local Toast = require(hud.Toast)
 local BarJuice = require(hud.BarJuice)
 local BossBar = require(hud.BossBar)
@@ -191,6 +191,8 @@ local SWAPS = {
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.Pictures.MegaDrill.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures28.png",
+	[Icons.Pictures.CritDamage.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures29.png",
+	[Icons.Pictures.Horseshoe.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures30.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -569,11 +571,11 @@ local function state(phase: string, moment: string)
 			Amount = source(0),
 			At = source(-math.huge),
 		},
-		Quest = {
+		Order = {
 			Id = source(0),
 			Board = source(1),
 			At = source(-math.huge),
-			Hold = source(QuestToast.HOLD),
+			Hold = source(OrderToast.HOLD),
 			Clock = source(os.clock()),
 		},
 		Toast = {
@@ -791,9 +793,9 @@ return {
 			"SquadTip",
 			"SquadTipMate",
 			"SquadDrop",
-			"Quest",
-			"QuestWeekly",
-			"QuestLong",
+			"Order",
+			"OrderWeekly",
+			"OrderLong",
 			"Achievement",
 			"AchievementMythic",
 			"AchievementLong",
@@ -1550,38 +1552,38 @@ return {
 			task.delay(MOMENT_AT + 0.6, function()
 				Announce.FromBar(hudState, "GoldDown", "GOLD ZOMBIE DOWN", 486, os.clock())
 			end)
-		elseif string.sub(moment, 1, 5) == "Quest" then
-			-- A daily quest, a weekly one, and the longest title on either board.
-			local id = if moment == "QuestWeekly" then 110 elseif moment == "QuestLong" then 10 else 1
-			hudState.Quest.Board(if moment == "QuestWeekly" then 2 else 1)
-			hudState.Quest.Id(id)
-			hudState.Quest.At(at)
+		elseif string.sub(moment, 1, 5) == "Order" then
+			-- A daily order, a weekly one, and the longest title on either board.
+			local id = if moment == "OrderWeekly" then 110 elseif moment == "OrderLong" then 10 else 1
+			hudState.Order.Board(if moment == "OrderWeekly" then 2 else 1)
+			hudState.Order.Id(id)
+			hudState.Order.At(at)
 		elseif string.sub(moment, 1, 11) == "Achievement" then
 			local id = if moment == "AchievementMythic" then 30 elseif moment == "AchievementLong" then 15 else 13
-			hudState.Quest.Board(QuestToast.ACHIEVEMENT)
-			hudState.Quest.Hold(QuestToast.HoldOf(QuestToast.ACHIEVEMENT, false))
-			hudState.Quest.Id(id)
-			hudState.Quest.At(at)
+			hudState.Order.Board(OrderToast.ACHIEVEMENT)
+			hudState.Order.Hold(OrderToast.HoldOf(OrderToast.ACHIEVEMENT, false))
+			hudState.Order.Id(id)
+			hudState.Order.At(at)
 		elseif moment == "DifficultyAfter" then
-			-- A first T-Rex: EXTINCT, gone sooner with the unlock behind it, then HARD (init's updateQuest).
-			local hold = QuestToast.HoldOf(QuestToast.ACHIEVEMENT, true)
-			hudState.Quest.Board(QuestToast.ACHIEVEMENT)
-			hudState.Quest.Hold(hold)
-			hudState.Quest.Id(AchievementsCore.ByName.Extinct.Id)
-			hudState.Quest.At(at)
-			task.delay(MOMENT_AT + QuestToast.Seconds(hold, QuestToast.ACHIEVEMENT), function()
-				hudState.Quest.Id(0)
-				hudState.Quest.Board(QuestToast.DIFFICULTY)
-				hudState.Quest.Hold(QuestToast.HoldOf(QuestToast.DIFFICULTY, false))
-				hudState.Quest.At(os.clock())
-				hudState.Quest.Clock(os.clock())
-				hudState.Quest.Id(2)
+			-- A first T-Rex: EXTINCT, gone sooner with the unlock behind it, then HARD (init's updateOrder).
+			local hold = OrderToast.HoldOf(OrderToast.ACHIEVEMENT, true)
+			hudState.Order.Board(OrderToast.ACHIEVEMENT)
+			hudState.Order.Hold(hold)
+			hudState.Order.Id(AchievementsCore.ByName.Extinct.Id)
+			hudState.Order.At(at)
+			task.delay(MOMENT_AT + OrderToast.Seconds(hold, OrderToast.ACHIEVEMENT), function()
+				hudState.Order.Id(0)
+				hudState.Order.Board(OrderToast.DIFFICULTY)
+				hudState.Order.Hold(OrderToast.HoldOf(OrderToast.DIFFICULTY, false))
+				hudState.Order.At(os.clock())
+				hudState.Order.Clock(os.clock())
+				hudState.Order.Id(2)
 			end)
 		elseif string.sub(moment, 1, 10) == "Difficulty" then
-			hudState.Quest.Board(QuestToast.DIFFICULTY)
-			hudState.Quest.Hold(QuestToast.HoldOf(QuestToast.DIFFICULTY, false))
-			hudState.Quest.Id(table.find(MapsCore.DIFFICULTIES, string.sub(moment, 11)) or 2)
-			hudState.Quest.At(at)
+			hudState.Order.Board(OrderToast.DIFFICULTY)
+			hudState.Order.Hold(OrderToast.HoldOf(OrderToast.DIFFICULTY, false))
+			hudState.Order.Id(table.find(MapsCore.DIFFICULTIES, string.sub(moment, 11)) or 2)
+			hudState.Order.At(at)
 		elseif moment == "GoldPack" or moment == "GoldPackBig" then
 			-- The counter lands on the new amount as the last coin does (CoinsController holds it back until then).
 			local amount = if moment == "GoldPack" then 1000 else 99999
@@ -2110,7 +2112,7 @@ return {
 			hudState.Relics.Clock(os.clock())
 			weapon.Clock(os.clock())
 			hudState.Vital.Clock(os.clock())
-			hudState.Quest.Clock(os.clock())
+			hudState.Order.Clock(os.clock())
 			hudState.Toast.Clock(os.clock())
 			-- The bar's growth, as HudController walks it.
 			local landAt = hudState.Vital.LandAt()
@@ -2179,7 +2181,7 @@ return {
 				else nil
 		)
 		squadFrame = squad
-		local questToast = QuestToast.Build(hudState)
+		local orderToast = OrderToast.Build(hudState)
 		local root = create("Frame")({
 			Name = "Root",
 			BackgroundTransparency = 1,
@@ -2205,7 +2207,7 @@ return {
 				announce,
 				weaponUpgrade,
 				healthUpgrade,
-				questToast,
+				orderToast,
 				Toast.Build(hudState),
 				squad,
 				if flight then flight.Layer else nil,

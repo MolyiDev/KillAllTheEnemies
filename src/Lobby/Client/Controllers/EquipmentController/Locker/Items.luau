@@ -214,38 +214,56 @@ local function grid(
 	local looks = Sections.LooksFor(slot, owns)
 	local room = source(1)
 	local cards = table.create(#looks + 1)
-	local function dealt(order: number): () -> number
+	local function windowHeight(): number
+		return height() - Layout.FOOT_FROM_BOTTOM - 20 - top
+	end
+	local function again(): number
+		return math.max(state.TabAt(), state.PlaceAt())
+	end
+	local window: ScrollingFrame? = nil
+	local isSeen = Scrollbar.Seen(
+		function()
+			return window
+		end,
+		windowHeight,
+		function()
+			return math.max(Parts.DealtAt(state), Bits.DealtAgain(state, again))
+		end
+	)
+	-- `isGated`: a card out of the window as it comes in stands at 1 and reads no clock (not the scrollbar's).
+	local function dealt(order: number, isGated: boolean): () -> number
 		local delay = ScreenMotion.Deal(0, (order - 1) // Layout.COLUMNS + 1, (order - 1) % Layout.COLUMNS + 1)
-		return Bits.Dealt(state, delay, function(): number
-			return math.max(state.TabAt(), state.PlaceAt())
+		local cardTop = Layout.CARD_TOP + (order - 1) // Layout.COLUMNS * Layout.CARD_STEP.Y
+		return Bits.Dealt(state, delay, again, function(): boolean
+			return not isGated or isSeen(cardTop, cardTop + Layout.CARD.Y)
 		end)
 	end
-	cards[1] = card(state, actions, owns, 0, section.None, 1, dealt(1), room)
+	cards[1] = card(state, actions, owns, 0, section.None, 1, dealt(1, true), room)
 	for index, look in looks do
-		cards[index + 1] = card(state, actions, owns, look.Id, section.None, index + 1, dealt(index + 1), room)
+		cards[index + 1] = card(state, actions, owns, look.Id, section.None, index + 1, dealt(index + 1, true), room)
 	end
 	local rows = math.ceil(#cards / Layout.COLUMNS)
-	local firstDealt = dealt(1)
+	local firstDealt = dealt(1, false)
 
+	local holder, scroller = Scrollbar.Window({
+		Name = "LockerCards",
+		Width = Layout.PANEL_SIZE.X,
+		Top = top,
+		Height = windowHeight,
+		Canvas = Layout.CARD_TOP + (rows - 1) * Layout.CARD_STEP.Y + Layout.CARD.Y + Scrollbar.Room.UNDER,
+		Shown = function(): number
+			return if isOn() then firstDealt() else 0
+		end,
+		Room = room,
+	}, cards)
+	window = scroller
 	local frame = create("Frame")({
 		Name = place,
 		BackgroundTransparency = 1,
 		Size = UDim2.fromScale(1, 1),
 		Visible = isOn,
 		ZIndex = 3,
-		Scrollbar.Window({
-			Name = "LockerCards",
-			Width = Layout.PANEL_SIZE.X,
-			Top = top,
-			Height = function()
-				return height() - Layout.FOOT_FROM_BOTTOM - 20 - top
-			end,
-			Canvas = Layout.CARD_TOP + (rows - 1) * Layout.CARD_STEP.Y + Layout.CARD.Y + Scrollbar.Room.UNDER,
-			Shown = function(): number
-				return if isOn() then firstDealt() else 0
-			end,
-			Room = room,
-		}, cards),
+		holder,
 	})
 	-- Destroyed after vide has unparented it (built again as ownership changes): a destroyed instance's Parent is
 	-- locked.

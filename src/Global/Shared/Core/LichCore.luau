@@ -33,9 +33,24 @@ LichCore.Lance = table.freeze({
 	MOST = 24,
 	PILE_SPIKES = 2,
 	GUARD_PILE_SPIKES = 6,
-	-- A cast fires LEAST spikes or more: what the piles near it do not give comes out of the floor round its Lich,
-	-- OWN_OUT studs from their feet and OWN_FAN_DEG apart about the way they face.
-	LEAST = 5,
+	-- The Lich's own, every cast, piles or none (PlanAbilities.md, Lich: what keeps it safe and pays from the first
+	-- wave). A ring of bone bursts out of the floor round its feet RING_AT seconds after the cast and rolls out at
+	-- RING_SPEED studs a second to TAbility.BlastRadius, a spike driven up under each of the TAbility.Blows nearest
+	-- bodies in it as the ring reaches them (RingDelay). Each takes TAbility.Damage, is thrown up at RING_TOSS and
+	-- shoved RING_SHOVE studs out from where the Lich stood, then staggers for RING_HOLD seconds: no swing, walking at
+	-- RING_SLOW of its speed (the time it buys is the ring's worth early, Balance.md 15; Corpse Lance's description says
+	-- the seconds). A boss only takes the blow. A body is in it when its feet are within RING_HEIGHT of the Lich's and
+	-- its near side within the reach.
+	RING_AT = 0.1,
+	RING_SPEED = 60,
+	RING_TOSS = 26,
+	RING_SHOVE = 7,
+	RING_HOLD = 2,
+	RING_SLOW = 0.1,
+	RING_HEIGHT = 8,
+	-- And OWN spikes out of the floor round its feet, OWN_OUT studs off and OWN_FAN_DEG apart about the way it faces,
+	-- fly with the piles' (theirs on top, never in place of these).
+	OWN = 5,
 	OWN_OUT = 4.5,
 	OWN_FAN_DEG = 42,
 	-- A spike stands out of the floor RISE seconds before the first flies; they fly STAGGER apart, the nearest to
@@ -454,6 +469,12 @@ end
 function LichCore.LanceLeaves(index: number): number
 	local Lance = LichCore.Lance
 	return Lance.RISE + (index - 1) * Lance.STAGGER
+end
+
+-- When the ring's spike under a body `distance` studs from where its Lich stood bursts up, in seconds after the cast.
+function LichCore.RingDelay(distance: number): number
+	local Lance = LichCore.Lance
+	return Lance.RING_AT + distance / Lance.RING_SPEED
 end
 
 -- How long a spike is in the air over `distance` studs.

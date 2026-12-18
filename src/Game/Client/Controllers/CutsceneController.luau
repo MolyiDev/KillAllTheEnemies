@@ -25,6 +25,7 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
@@ -74,7 +75,6 @@ local Tune = table.freeze({
 	HOLD_SECONDS = 0.9,
 	DRAIN_SECONDS = 0.35,
 	TICKS = 6,
-	TICK_PITCH = 0.08,
 	-- The plate's way in (after the scene's first beat) and out, its flash and ring as the vote goes, a count's pop.
 	IN_DELAY = 1.2,
 	IN = 0.45,
@@ -160,13 +160,13 @@ local function step(dt: number)
 		local tick = math.floor(fillValue * Tune.TICKS)
 		if tick > ticks then
 			ticks = tick
-			if tick < Tune.TICKS then SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Tune.TICK_PITCH * tick) end
+			if tick < Tune.TICKS then uiSounds.Count(tick - 1, Tune.TICKS, 2) end
 		end
 		if fillValue >= 1 then
 			heldAt = nil
 			isSent(true)
 			sentAt(t)
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+			SoundsCore.PlayClick()
 			GamepadController.Rumble(Tune.RUMBLE, Tune.RUMBLE_SECONDS)
 			ClientNetworkCutscenes.VoteSkip.Fire()
 		end

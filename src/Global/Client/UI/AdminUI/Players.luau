@@ -1,7 +1,7 @@
 --!nonstrict
 -- The admin panel's left side: everybody in the server, each a row to pick or let go, and EVERYONE over them. What a
 -- press gives flies into its player's row (Flights): the row punches, flashes and throws up what it got. An action for
--- the whole match needs nobody, and dims the list.
+-- the whole match needs nobody: the rows give way to a note.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Parent.Components)
@@ -40,6 +40,11 @@ local Layout = table.freeze({
 	NAME_TEXT = 25,
 	USER_TEXT = 20,
 	TICK = 30,
+	-- The note's middle, under the window's top, and the gap between its two lines.
+	NOTE_Y = 122,
+	NOTE_GAP = 8,
+	NOTE_TEXT = 26,
+	NOTE_SUB = 20,
 })
 
 local Timing = table.freeze({
@@ -53,8 +58,9 @@ local Timing = table.freeze({
 	JOIN = 0.36,
 	PICK_PERIOD = 0.22,
 	TICK_DAMPING = 0.55,
-	DIM_PERIOD = 0.25,
-	DIM = 0.9,
+	-- The rows dealt out and the note in, for an action that needs nobody.
+	GIVE_WAY_PERIOD = 0.25,
+	NOTE_RISE = 10,
 })
 
 local ROW_ACCENT = Color3.fromRGB(118, 93, 180)
@@ -308,13 +314,32 @@ function Players.Build(
 	local windowHeight = function(): number
 		return Parts.Height(state) - Layout.WINDOW - Scrollbar.Room.BOTTOM
 	end
-	-- Where the rows stand in the open's wave: EVERYONE the first.
+	-- The list gives way to the note while the action needs nobody: `listShown` 1 with the list in, 0 once it is gone.
+	local givenWay = Hand.Spring(function(): number
+		local action = state.Picked()
+		return if action and action.Target == "Server" then 1 else 0
+	end, Timing.GIVE_WAY_PERIOD)
+	local listShown = derive(function(): number
+		return math.clamp(1 - givenWay(), 0, 1)
+	end)
+	local window: ScrollingFrame? = nil
+	local isSeen = Scrollbar.Seen(function()
+		return window
+	end, windowHeight, state.ToggledAt)
+	-- Where the rows stand in the open's wave, EVERYONE the first, and dealt back out as the list gives way: a row at
+	-- no size takes no press. One out of the window as the panel opens stands at 1 and reads no clock; one who joined
+	-- since (`bornAt`) grows in on their own.
 	local function dealt(index: number, bornAt: number?): () -> number
-		return derive(function(): number
+		local middle = rowMiddle(index - 1)
+		local came = derive(function(): number
 			if not state.IsOpen() then return 1 end
+			if not bornAt and not isSeen(middle - Layout.ROW.Y / 2, middle + Layout.ROW.Y / 2) then return 1 end
 			local opened = state.ToggledAt() + ScreenMotion.Deal(0, index, 1, nil, 0.3)
 			return Progress(state.Now(), math.max(opened, bornAt or -math.huge), Shared.DEAL)
 		end)
+		return function(): number
+			return came() * listShown()
+		end
 	end
 
 	-- A player here as the panel was built is in with its wave; one who joins later grows in on their own.
@@ -367,7 +392,7 @@ function Players.Build(
 		Activated = actions.ToggleAll,
 	})
 
-	local holder, window = Scrollbar.Window({
+	local holder, scroller = Scrollbar.Window({
 		Name = "PlayerList",
 		Width = WIDTH,
 		Top = Layout.WINDOW,
@@ -375,21 +400,15 @@ function Players.Build(
 		Canvas = function(): number
 			return rowMiddle(count()) + Layout.ROW.Y / 2 + Scrollbar.Room.UNDER
 		end,
-		Shown = shown,
+		Shown = function(): number
+			return shown() * listShown()
+		end,
 		ZIndex = 3,
 	}, { everyone, rows })
-	window:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
-		state.ListScroll(window.CanvasPosition.Y / Scrollbar.Units(window))
+	window = scroller
+	scroller:GetPropertyChangedSignal("CanvasPosition"):Connect(function()
+		state.ListScroll(scroller.CanvasPosition.Y / Scrollbar.Units(scroller))
 	end)
-
-	-- The list gives way while the action needs nobody.
-	local isForAll = derive(function(): boolean
-		local action = state.Picked()
-		return action ~= nil and action.Target == "Server"
-	end)
-	local dim = Hand.Spring(function(): number
-		return if isForAll() then 1 else 0
-	end, Timing.DIM_PERIOD)
 
 	return {
 		Heading.Title("Panel", {
@@ -418,35 +437,42 @@ function Players.Build(
 			Position = UDim2.fromOffset(Layout.RULE.X, Layout.RULE.Y),
 		}),
 		holder,
+		-- Where the rows stood, in the look of any list's empty note: no backdrop over the panel.
 		create("Frame")({
 			Name = "NotNeeded",
-			Position = UDim2.fromOffset(8, Layout.WINDOW),
-			Size = function()
-				return UDim2.fromOffset(WIDTH - 16, windowHeight())
+			Position = function()
+				return UDim2.fromOffset(0, Layout.WINDOW + Layout.NOTE_Y + math.round(Timing.NOTE_RISE * listShown()))
 			end,
-			BackgroundColor3 = Components.PANEL_FACE,
-			BackgroundTransparency = function()
-				return 1 - Timing.DIM * dim()
-			end,
-			BorderSizePixel = 0,
-			ZIndex = 7,
+			Size = UDim2.fromOffset(WIDTH, 0),
+			BackgroundTransparency = 1,
+			ZIndex = 4,
 			Visible = function()
-				return dim() > 0.01
+				return listShown() < 0.99
 			end,
 			Label({
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = function()
-					return UDim2.new(0.5, 0, 0.42, math.round(10 * (1 - dim())))
-				end,
-				Size = UDim2.fromOffset(WIDTH - 80, 64),
-				TextSize = 26,
-				TextWrapped = true,
+				Name = "Note",
+				AnchorPoint = Vector2.new(0.5, 1),
+				Position = UDim2.new(0.5, 0, 0, -Layout.NOTE_GAP / 2),
+				Size = UDim2.fromOffset(WIDTH - 48, Layout.NOTE_TEXT),
+				TextSize = Layout.NOTE_TEXT,
+				TextColor3 = Palette.Lavender,
 				TextXAlignment = Enum.TextXAlignment.Center,
+				TextTransparency = listShown,
+				Text = "NOBODY TO PICK",
+			}),
+			Label({
+				Name = "Why",
+				AnchorPoint = Vector2.new(0.5, 0),
+				Position = UDim2.new(0.5, 0, 0, Layout.NOTE_GAP / 2),
+				Size = UDim2.fromOffset(WIDTH - 48, Layout.NOTE_SUB),
+				FontFace = Font.DisplayBold,
+				TextSize = Layout.NOTE_SUB,
+				TextColor3 = Palette.Lavender,
 				TextTransparency = function()
-					return 1 - dim()
+					return 0.3 + 0.7 * listShown()
 				end,
-				Text = "NOBODY TO PICK FOR THIS ONE",
-				ZIndex = 8,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Text = "This one is for the whole server.",
 			}),
 		}),
 	}

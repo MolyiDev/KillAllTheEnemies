@@ -43,9 +43,11 @@ local Receipt = require(script.Receipt)
 local Receipts = require(script.Receipts)
 local Screen = require(script.Screen)
 local Stage = require(script.Stage)
+local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkShop = NetworkMeta.Server.Shop
 local ClientNetworkShop = NetworkMeta.Client.Shop
@@ -90,11 +92,6 @@ local Tune = table.freeze({
 	-- plays once it has gone (6 too, but the card shuts as the grant comes in) and the Gems pill (7).
 	POPUP_DISPLAY_ORDER = 6,
 })
-
--- What a receipt's landing and lines sound like: its weight's reveal, and a line's stamp by what it is.
-local REVEALS = table.freeze({ Epic = "RevealEpic", Legendary = "RevealLegendary", Mythic = "RevealMythic" })
-local STAMP_SOUND = "PickRare"
-local UNLOCK_SOUND = "PickLegendary"
 
 local GIFT_REFUSED = 1
 
@@ -292,7 +289,7 @@ end
 
 local function refuse(name: string)
 	stampOffer(state.RefusedAt, name)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 local function glideTo(section: ShopCore.TSection)
@@ -360,7 +357,7 @@ local function openPopup(key: string)
 	stir(UiClock.Now() + Tune.MOTION_SECONDS)
 	SoundsCore.SetMuffled("Offer", true)
 	BlurController.SetBlurred("Offer", true)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Open")
+	uiSounds.Play("Open")
 end
 
 -- Shows offer `name`'s card over the screen up (a bundle a slab names): its price and gift under it.
@@ -368,7 +365,7 @@ function ShopController.ShowOffer(name: string)
 	local offer = ShopCore.ByName[name]
 	if not offer or not Popup.CanShow(name) then return end
 	if not ShopCore.IsOnSale(offer) then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 		return
 	end
 	plusClaim = nil
@@ -602,7 +599,7 @@ local function showReceipt(receipt: Types.TReceipt, now: number)
 	stirReceipt(plan.ButtonAt + Tune.RECEIPT_SETTLE)
 	SoundsCore.SetMuffled("Receipt", true)
 	BlurController.SetBlurred("Receipt", true)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Open")
+	uiSounds.Play("OpenReceipt")
 end
 
 -- Whether a receipt is up and still revealing (a press lands it all), or over and waiting for CONTINUE.
@@ -663,7 +660,6 @@ local function payGems(receipt: Types.TReceipt, index: number, now: number)
 	flight.Burst(from, gems, now, function(owed: number)
 		heldGems(math.max(others, 0) + owed)
 		isLandingGems(owed > 0)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
 	end)
 end
 
@@ -676,33 +672,42 @@ local function stepReceipt(now: number)
 
 	if not played.Slam and now >= plan.SlamAt then
 		played.Slam = true
-		SoundsCore.PlayUINamed("UI.UpgradePick", REVEALS[receipt.Tier])
+		uiSounds.Reward(receipt.Tier)
 	end
+	-- The lines that unlock something, down to the one looked at.
+	local unlocks = 0
 	for index, rowPlan in plan.Rows do
-		if stamped[index] then continue end
 		local data = receipt.Rows[index]
+		if data.Tag then
+			unlocks += 1
+		end
+		if stamped[index] then continue end
 		local count = data.Count or 0
 		if not printed[index] and now >= rowPlan.PrintAt then
 			printed[index] = true
-			if not isHurried then SoundsCore.PlayUINamed("UI.UpgradePick", "Deal") end
+			if not isHurried then uiSounds.Play("Deal") end
 		end
 		if now >= rowPlan.StampAt then
 			stamped[index] = true
 			if not isHurried then
-				SoundsCore.PlayUINamed("UI.UpgradePick", if data.Tag then UNLOCK_SOUND else STAMP_SOUND)
+				if data.Tag then
+					uiSounds.Unlock(unlocks - 1)
+				else
+					uiSounds.Play("CountLand")
+				end
 			end
 			if data.PaysGems and count > 0 then payGems(receipt, index, now) end
 		elseif count > 0 and not isHurried and now >= rowPlan.LandAt then
 			local tick = math.floor((now - rowPlan.LandAt) / (rowPlan.StampAt - rowPlan.LandAt) * Tune.ROLL_TICKS)
 			if tick > (ticks[index] or 0) then
 				ticks[index] = tick
-				SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+				uiSounds.Count(tick - 1, Tune.ROLL_TICKS)
 			end
 		end
 	end
 	if receipt.Ribbon and not played.Ribbon and now >= plan.RibbonAt then
 		played.Ribbon = true
-		SoundsCore.PlayUINamed("UI.Index", "Unlock")
+		uiSounds.Play("Stamp")
 	end
 
 	local leftAt = state.ReceiptLeftAt()
@@ -785,14 +790,13 @@ local function step(now: number)
 			popupPlayed.Land = true
 			local gunId = Popup.GunOf(key :: string)
 			local gun = if gunId then DataCore.Weapons.ById[gunId] else nil
-			SoundsCore.PlayUINamed(
-				"UI.UpgradePick",
-				if gun then REVEALS[gun.Rarity] or "RevealEpic" else "RevealLegendary"
-			)
+			-- A gun under Epic still reveals as one: the card is an offer, never a plain thing.
+			local tier = if gun then ERarities[gun.Rarity] else ERarities.Legendary
+			uiSounds.Reveal(math.max(tier, ERarities.Epic))
 		end
 		if not popupPlayed.Row and since >= Popup.ROW_AT then
 			popupPlayed.Row = true
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+			uiSounds.Play("Deal")
 		end
 	elseif key and now - state.PopupAt() > Popup.LEAVE_SECONDS then
 		state.Popup(nil)
@@ -1194,7 +1198,7 @@ ServerNetworkShop.Plus.On(function(isMember: boolean)
 	local key = state.Popup()
 	if not key or not state.IsPopupUp() or not Popup.GunOf(key) then return end
 	stampOffer(state.GrantedAt, Parts.PLUS)
-	SoundsCore.PlayUINamed("UI.Index", "Unlock")
+	uiSounds.Play("Stamp")
 end)
 
 ShopController.OnSelfCharacterAdded = function(character)

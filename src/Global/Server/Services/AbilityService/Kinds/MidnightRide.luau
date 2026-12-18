@@ -16,6 +16,9 @@ local ServerNetworkAbilities = Network.Server.Abilities
 
 local RideTune = WitchCore.Ride
 local FLAT = Vector3.new(1, 0, 1)
+-- The Witch is unhurt while the broom lifts her (MOUNT) and while it sets her down (DISMOUNT), and this long past each
+-- (Field.Shield): the two moments the ride holds her body, the second wherever her flight ended.
+local SHIELD_PAST = 0.5
 local EMPOWERED_KINDS: { [TData.TAbilityKind]: true } = table.freeze({ PotionToss = true })
 
 type TRide = {
@@ -26,6 +29,8 @@ type TRide = {
 	FlyAt: number,
 	EndsAt: number,
 	SparkAt: number,
+	-- Its landing is shielded already.
+	IsLandingShielded: boolean,
 	-- The teammates the wave has still to reach, and the clock it reaches each.
 	Waiting: { [Player]: number },
 	-- The structures it has healed (a statue or a pod): every other one it reaches while she rides is.
@@ -130,9 +135,11 @@ function MidnightRide.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Ve
 		FlyAt = flyAt,
 		EndsAt = endsAt,
 		SparkAt = flyAt,
+		IsLandingShielded = false,
 		Waiting = waiting,
 		Mended = {},
 	}
+	field.Shield(caster.CharacterEntity, RideTune.MOUNT + SHIELD_PAST)
 	Empower.Set(caster.Player, {
 		Since = now,
 		Until = endsAt,
@@ -151,6 +158,10 @@ function MidnightRide.Step(now: number, _: number, _: number)
 		if not root or now >= ride.EndsAt then
 			finish(ride)
 			continue
+		end
+		if not ride.IsLandingShielded and now >= ride.EndsAt - RideTune.DISMOUNT then
+			ride.IsLandingShielded = true
+			field.Shield(ride.Caster.CharacterEntity, ride.EndsAt - now + SHIELD_PAST)
 		end
 		if next(ride.Waiting) then sweep(ride, now) end
 		mend(ride, now)

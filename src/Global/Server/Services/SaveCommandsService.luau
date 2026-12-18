@@ -1,5 +1,5 @@
 -- The console's commands on what players keep, in both places: `gift` and `take` (Gems, levels, shards, potions,
--- weapons, classes, gear, cosmetics, missions, achievements and the store's offers), `level`, `playas` and `resetdata`.
+-- weapons, classes, gear, cosmetics, orders, achievements and the store's offers), `level`, `playas` and `resetdata`.
 -- What is given or taken is in the save at once; a run already going keeps the weapons it was dealt, but takes their
 -- levels at once, and a class played or levelled here.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -24,7 +24,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
@@ -44,10 +44,10 @@ SaveCommandsService.OnChanged = Signal.new()
 local PERMISSION_DEV = "command.dev"
 local MAX_POTIONS = 100
 -- How many arguments a thing takes before who it is for, where it is not one.
-local PLACES = table.freeze({ potion = 3, shards = 2, mission = 2 }) :: { [string]: number }
+local PLACES = table.freeze({ potion = 3, shards = 2, order = 2 }) :: { [string]: number }
 
 -- How one thing is given to `player` or taken from them, handed what was typed after its name. Returns how much
--- changed, what it was ("every weapon", "Pistol", "3 missions") and, when nothing did for a reason of its own, the
+-- changed, what it was ("every weapon", "Pistol", "3 orders") and, when nothing did for a reason of its own, the
 -- reason.
 type TDo = (player: Player, ...any) -> (number, string, string?)
 
@@ -106,9 +106,9 @@ local function inLocker(
 	end
 end
 
-local function boardsOf(word: string): { QuestsCore.TBoardKind }
+local function boardsOf(word: string): { OrdersCore.TBoardKind }
 	local boards = {}
-	for _, kind in QuestsCore.BOARDS do
+	for _, kind in OrdersCore.BOARDS do
 		if word == savedThings.ALL or string.lower(kind) == word then table.insert(boards, kind) end
 	end
 
@@ -158,10 +158,10 @@ local GIVE: { [string]: TDo } = {
 	cosmetic = inLocker(ECosmeticsIds, DataCore.Cosmetics, "cosmetic", EquipmentService.GrantCosmetic),
 	shards = function(player, word: string, amount: number)
 		local shards = savedThings.Named(EShardsIds, DataCore.Shards, word)
-		return write(player, function(profile)
+		local given = write(player, function(profile)
 			return savedThings.AddShards(profile, shards, amount)
-		end),
-			shardWords(shards, amount)
+		end)
+		return given, shardWords(shards, given), "Those shards are already at their cap."
 	end,
 	potion = function(player, word: string, rarityWord: string, count: number)
 		local recipes = savedThings.Named(EPotionsIds, DataCore.Potions, word)
@@ -171,19 +171,22 @@ local GIVE: { [string]: TDo } = {
 			local luck = ShopCore.Luck(profile, ShopService.IsRandomRestricted(player))
 			local mutation = profile.Mutation or PotionsCore.Empty()
 			profile.Mutation = mutation
+			local added = 0
 			for _, recipe in recipes do
 				for _ = 1, each do
-					savedThings.AddPotion(mutation, recipe, rarity or PotionsCore.RollRarity(random:NextNumber(), luck))
+					local roll = rarity or PotionsCore.RollRarity(random:NextNumber(), luck)
+					if savedThings.AddPotion(mutation, recipe, roll) == 0 then return added end
+					added += 1
 				end
 			end
-			return #recipes * each
+			return added
 		end)
 		local kind = if rarityName then `{rarityName} ` else ""
-		return given, `{kind}{wordsFor(recipes, "potion")} x{each}`
+		return given, `{kind}{wordsFor(recipes, "potion")} x{given}`, "Their potion bag is full."
 	end,
-	mission = function(player, board: string, slot: number)
-		local finished = SaveCommandsService.FinishMissions(player, boardsOf(board), if slot > 0 then slot else nil)
-		return #finished, if #finished == 1 then `"{finished[1].Title}"` else commandContext.Count(#finished, "mission")
+	order = function(player, board: string, slot: number)
+		local finished = SaveCommandsService.FinishOrders(player, boardsOf(board), if slot > 0 then slot else nil)
+		return #finished, if #finished == 1 then `"{finished[1].Title}"` else commandContext.Count(#finished, "order")
 	end,
 	offer = function(player, word: string)
 		local offer = offerOf(word)
@@ -240,15 +243,15 @@ local TAKE: { [string]: TDo } = {
 		end)
 		return taken, `{wordsFor(recipes, "potion")} x{taken}`
 	end,
-	mission = function(player, board: string, slot: number)
+	order = function(player, board: string, slot: number)
 		local reset = write(player, function(profile)
 			local sum = 0
 			for _, kind in boardsOf(board) do
-				sum += savedThings.ResetQuests(profile, player.UserId, kind, if slot > 0 then slot else nil)
+				sum += savedThings.ResetOrders(profile, player.UserId, kind, if slot > 0 then slot else nil)
 			end
 			return sum
 		end)
-		return reset, commandContext.Count(reset, "mission")
+		return reset, commandContext.Count(reset, "order")
 	end,
 	-- With the class, weapon, piece and cosmetics that came in it; Gems, spins and brews may be spent already.
 	offer = function(player, word: string)
@@ -322,10 +325,10 @@ local function argumentsOf(isTaking: boolean): { any }
 			CommandTypes.count("count", "How many of each.")
 		),
 		thing(
-			"mission",
-			if isTaking then "Start missions over" else "Finish missions and pay them",
-			CommandTypes.questBoardOrAll("board", "Daily, weekly, or all."),
-			CommandTypes.questSlot("place", "Which one on the board, 1 to 5 (0: every one).")
+			"order",
+			if isTaking then "Start orders over" else "Finish orders and pay them",
+			CommandTypes.orderBoardOrAll("board", "Daily, weekly, or all."),
+			CommandTypes.orderSlot("place", "Which one on the board, 1 to 5 (0: every one).")
 		),
 		thing(
 			"offer",
@@ -366,7 +369,7 @@ local function registerChange(name: string, description: string, things: { [stri
 			for place = 1, places do
 				local value = values[place]
 				if type(value) ~= "number" then continue end
-				-- Whole, and never below 0 (a mission's place 0 is every one): taking less than nothing would give.
+				-- Whole, and never below 0 (an order's place 0 is every one): taking less than nothing would give.
 				if not (value >= 0 and value < math.huge) then
 					commandContext.Log("error", "That number can't be used.")
 					return
@@ -398,7 +401,7 @@ local function registerChange(name: string, description: string, things: { [stri
 				local names = commandTargets.Names(changed)
 				commandContext.Log(
 					"normal",
-					if thing == "mission"
+					if thing == "order"
 						then if isTaking then `Started {what} over for {names}.` else `Finished {what} for {names}.`
 						elseif isTaking then `Took {what} from {names}.`
 						else `Gave {what} to {names}.`
@@ -416,8 +419,8 @@ local function registerChange(name: string, description: string, things: { [stri
 			local names = commandTargets.Names(targets)
 			commandContext.Log(
 				"error",
-				if thing == "mission"
-					then `No missions left to {if isTaking then "start over" else "finish"} for {names}.`
+				if thing == "order"
+					then `No orders left to {if isTaking then "start over" else "finish"} for {names}.`
 					elseif isTaking then `Nothing to take from {names}.`
 					else `Nothing new for {names}: owned already.`
 			)
@@ -580,18 +583,18 @@ local function registerPlayAs()
 	})
 end
 
--- Finishes `player`'s missions on `boards` (the one in `slot`, or every one) and pays them. Returns them. The Game place
--- puts its own in (QuestProgressService), which shows each one's notice.
-function SaveCommandsService.FinishMissions(
+-- Finishes `player`'s orders on `boards` (the one in `slot`, or every one) and pays them. Returns them. The Game place
+-- puts its own in (OrderProgressService), which shows each one's notice.
+function SaveCommandsService.FinishOrders(
 	player: Player,
-	boards: { QuestsCore.TBoardKind },
+	boards: { OrdersCore.TBoardKind },
 	slot: number?
-): { QuestsCore.TQuest }
+): { OrdersCore.TOrder }
 	local finished = {}
 	write(player, function(profile)
 		for _, kind in boards do
-			for _, quest in savedThings.FinishQuests(profile, player.UserId, kind, slot) do
-				table.insert(finished, quest)
+			for _, order in savedThings.FinishOrders(profile, player.UserId, kind, slot) do
+				table.insert(finished, order)
 			end
 		end
 		return #finished

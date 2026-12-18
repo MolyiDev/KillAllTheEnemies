@@ -12,6 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Mythic",
 	Description = "A floating jewel over a crown of purple fire. Only the player at the top of both boards wears it.",
 	ModelName = "ChampionCrownBoth",
+	Material = "Metal",
 	Icon = EIcons.LookChampionCrownBoth,
 	Colors = { "Metal", "Stones", "Inlay", "Beads" },
 	Leaderboard = "Both",

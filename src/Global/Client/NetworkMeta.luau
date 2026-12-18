@@ -256,14 +256,14 @@ export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number
 export type Server_Loadout_Player_Type = Player
 export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? }
 export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }
-export type Server_Quests_QuestBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }
+export type Server_Orders_OrderBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }
 export type Server_Index_DataId_Type = number
 export type Server_Classes_DataId_Type = number
 export type Server_Classes_ClassLevels = { Class: number, Levels: { number }, Owned: boolean }
 export type Server_Equipment_Player_Type = Player
 export type Server_Mutation_DataId_Type = number
 export type Server_Mutation_Vec_Type = Vector3
-export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
+export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
 export type Server_BlackMarket_Player_Type = Player
 export type Server_WeaponPads_Vec_Type = Vector3
 export type Server_Missions_EnemyInstanceId_Type = number
@@ -782,7 +782,7 @@ function SerdesFunctions.Server_Results_ReadEVENT_Show(): ({ MapName: string, Wa
 	return Value
 end
 
-function SerdesFunctions.Server_Quests_ReadEVENT_State(): ({ Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }, { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number })
+function SerdesFunctions.Server_Orders_ReadEVENT_State(): ({ Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }, { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number })
 	-- Read BLOCK: 22 bytes
 	local BLOCK_START = Read(22)
 	local Value1 = {} :: any
@@ -920,7 +920,7 @@ function SerdesFunctions.Server_Quests_ReadEVENT_State(): ({ Ids: { number }, Pr
 	return Value1, Value2
 end
 
-function SerdesFunctions.Server_Quests_ReadEVENT_Completed(): (number, number)
+function SerdesFunctions.Server_Orders_ReadEVENT_Completed(): (number, number)
 	-- Read BLOCK: 2 bytes
 	local BLOCK_START = Read(2)
 	local Value1 = buffer.readu8(RecieveBuffer, BLOCK_START + 0)
@@ -1399,9 +1399,9 @@ function SerdesFunctions.Server_Shop_ReadEVENT_Plus(): (boolean)
 	return Value
 end
 
-function SerdesFunctions.Server_Mutation_ReadEVENT_Sync(): ({ Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } })
-	-- Read BLOCK: 34 bytes
-	local BLOCK_START = Read(34)
+function SerdesFunctions.Server_Mutation_ReadEVENT_Sync(): ({ Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } })
+	-- Read BLOCK: 35 bytes
+	local BLOCK_START = Read(35)
 	local Value = {} :: any
 	-- START ARRAY
 	local Length = buffer.readu16(RecieveBuffer, BLOCK_START + 0)
@@ -1523,8 +1523,9 @@ function SerdesFunctions.Server_Mutation_ReadEVENT_Sync(): ({ Discovered: { numb
 		table.insert(Value.Equipped, Item_1)
 	end
 	-- END ARRAY
+	Value.BagSlots = buffer.readu8(RecieveBuffer, BLOCK_START + 16)
 	-- START ARRAY
-	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 16)
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 17)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
 	Value.SlotKinds = table.create(Length)
@@ -1539,7 +1540,7 @@ function SerdesFunctions.Server_Mutation_ReadEVENT_Sync(): ({ Discovered: { numb
 	end
 	-- END ARRAY
 	-- START ARRAY
-	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 18)
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 19)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
 	Value.SlotsOpen = table.create(Length)
@@ -1553,12 +1554,12 @@ function SerdesFunctions.Server_Mutation_ReadEVENT_Sync(): ({ Discovered: { numb
 		table.insert(Value.SlotsOpen, Item_1)
 	end
 	-- END ARRAY
-	Value.BrewsLeft = buffer.readu16(RecieveBuffer, BLOCK_START + 20)
-	Value.BrewsPerDay = buffer.readu8(RecieveBuffer, BLOCK_START + 22)
-	Value.SecondsLeft = buffer.readu32(RecieveBuffer, BLOCK_START + 23)
-	Value.Luck = buffer.readu8(RecieveBuffer, BLOCK_START + 27)
+	Value.BrewsLeft = buffer.readu16(RecieveBuffer, BLOCK_START + 21)
+	Value.BrewsPerDay = buffer.readu8(RecieveBuffer, BLOCK_START + 23)
+	Value.SecondsLeft = buffer.readu32(RecieveBuffer, BLOCK_START + 24)
+	Value.Luck = buffer.readu8(RecieveBuffer, BLOCK_START + 28)
 	-- START ARRAY
-	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 28)
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 29)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
 	Value.FoundIds = table.create(Length)
@@ -1573,7 +1574,7 @@ function SerdesFunctions.Server_Mutation_ReadEVENT_Sync(): ({ Discovered: { numb
 	end
 	-- END ARRAY
 	-- START ARRAY
-	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 30)
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 31)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
 	Value.FoundCounts = table.create(Length)
@@ -1588,7 +1589,7 @@ function SerdesFunctions.Server_Mutation_ReadEVENT_Sync(): ({ Discovered: { numb
 	end
 	-- END ARRAY
 	-- START ARRAY
-	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 32)
+	Length = buffer.readu16(RecieveBuffer, BLOCK_START + 33)
 	if Length < 0 then error(`Expected "Length" to be larger than 0, got {Length} instead.`) end
 	if Length > 65535 then error(`Expected "Length" to be smaller than 65535, got {Length} instead.`) end
 	Value.FoundNew = table.create(Length)
@@ -2615,7 +2616,7 @@ function SerdesFunctions.Client_Results_WriteEVENT_Dismiss(Value: nil): ()
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 106)
 end
 
-function SerdesFunctions.Client_Quests_WriteEVENT_Seen(Value: number): ()
+function SerdesFunctions.Client_Orders_WriteEVENT_Seen(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 107)
@@ -2829,10 +2830,16 @@ function SerdesFunctions.Client_Mutation_WriteEVENT_BuySlot(Value: nil): ()
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 128)
 end
 
+function SerdesFunctions.Client_Mutation_WriteEVENT_BuyBagSlot(Value: nil): ()
+	-- Allocate BLOCK: 1 bytes
+	local BLOCK_START = Allocate(1)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 129)
+end
+
 function SerdesFunctions.Client_Mutation_WriteEVENT_Seen(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 129)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 130)
 	-- START ARRAY
 	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
 		-- Allocate BLOCK: 1 bytes
@@ -2850,13 +2857,13 @@ end
 function SerdesFunctions.Client_Invites_WriteEVENT_DeclineGift(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 130)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 131)
 end
 
 function SerdesFunctions.Client_LevelRewards_WriteEVENT_Claim(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 4 bytes
 	local BLOCK_START = Allocate(4)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 131)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 132)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu16(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -2864,48 +2871,30 @@ end
 function SerdesFunctions.Client_Afk_WriteEVENT_Rejoin(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 132)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 133)
 end
 
 function SerdesFunctions.Client_Afk_WriteEVENT_Leave(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 133)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 134)
 end
 
 function SerdesFunctions.Client_FreeRewards_WriteEVENT_Claim(Value: number): ()
-	-- Allocate BLOCK: 2 bytes
-	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 134)
-	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
-end
-
-function SerdesFunctions.Client_Titles_WriteEVENT_Wear(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 135)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
-function SerdesFunctions.Client_Titles_WriteEVENT_Seen(Value: { number }): ()
-	-- Allocate BLOCK: 3 bytes
-	local BLOCK_START = Allocate(3)
+function SerdesFunctions.Client_Titles_WriteEVENT_Wear(Value: number): ()
+	-- Allocate BLOCK: 2 bytes
+	local BLOCK_START = Allocate(2)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 136)
-	-- START ARRAY
-	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
-		-- Allocate BLOCK: 1 bytes
-	local ARRAY_START_1 = Allocate(1 * #Value)
-	for Index = 1, #Value do
-		local Item_1 = Value[Index]
-		-- Allocate 1
-		local OPERATION_OFFSET_0 = ARRAY_START_1
-		ARRAY_START_1 += 1
-		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
-	end
-	-- END ARRAY
+	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
-function SerdesFunctions.Client_Titles_WriteEVENT_Toasted(Value: { number }): ()
+function SerdesFunctions.Client_Titles_WriteEVENT_Seen(Value: { number }): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
 	buffer.writeu8(SendBuffer, BLOCK_START + 0, 137)
@@ -2923,47 +2912,65 @@ function SerdesFunctions.Client_Titles_WriteEVENT_Toasted(Value: { number }): ()
 	-- END ARRAY
 end
 
+function SerdesFunctions.Client_Titles_WriteEVENT_Toasted(Value: { number }): ()
+	-- Allocate BLOCK: 3 bytes
+	local BLOCK_START = Allocate(3)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 138)
+	-- START ARRAY
+	buffer.writeu16(SendBuffer, BLOCK_START + 1, #Value)
+		-- Allocate BLOCK: 1 bytes
+	local ARRAY_START_1 = Allocate(1 * #Value)
+	for Index = 1, #Value do
+		local Item_1 = Value[Index]
+		-- Allocate 1
+		local OPERATION_OFFSET_0 = ARRAY_START_1
+		ARRAY_START_1 += 1
+		buffer.writeu8(SendBuffer, OPERATION_OFFSET_0, Item_1)
+	end
+	-- END ARRAY
+end
+
 function SerdesFunctions.Client_BlackMarket_WriteEVENT_Buy(Value: number): ()
 	-- Allocate BLOCK: 2 bytes
 	local BLOCK_START = Allocate(2)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 138)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 139)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_BlackMarket_WriteEVENT_Enter(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 139)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 140)
 end
 
 function SerdesFunctions.Client_BlackMarket_WriteEVENT_Visit(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 140)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 141)
 end
 
 function SerdesFunctions.Client_BlackMarket_WriteEVENT_Leave(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 141)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 142)
 end
 
 function SerdesFunctions.Client_WeaponPads_WriteEVENT_Ask(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 142)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 143)
 end
 
 function SerdesFunctions.Client_Achievements_WriteEVENT_Seen(Value: nil): ()
 	-- Allocate BLOCK: 1 bytes
 	local BLOCK_START = Allocate(1)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 143)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 144)
 end
 
 function SerdesFunctions.Client_Analytics_WriteEVENT_CannotAfford(Value1: number, Value2: number): ()
 	-- Allocate BLOCK: 3 bytes
 	local BLOCK_START = Allocate(3)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 144)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 145)
 	buffer.writeu8(SendBuffer, BLOCK_START + 1, Value1)
 	buffer.writeu8(SendBuffer, BLOCK_START + 2, Value2)
 end
@@ -2971,7 +2978,7 @@ end
 function SerdesFunctions.Client_Admin_WriteEVENT_Run(Value: { Id: number, Action: string, Players: { number }, Amount: number, Choice: number, Text: string, IsTaking: boolean }): ()
 	-- Allocate BLOCK: 19 bytes
 	local BLOCK_START = Allocate(19)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 145)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 146)
 	buffer.writeu32(SendBuffer, BLOCK_START + 1, Value.Id)
 	local Length = #Value.Action
 	buffer.writeu8(SendBuffer, BLOCK_START + 5, Length)
@@ -3001,14 +3008,14 @@ end
 function SerdesFunctions.Client_Admin_WriteEVENT_Look(Value: number): ()
 	-- Allocate BLOCK: 9 bytes
 	local BLOCK_START = Allocate(9)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 146)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 147)
 	buffer.writef64(SendBuffer, BLOCK_START + 1, Value)
 end
 
 function SerdesFunctions.Client_Console_WriteEVENT_BenchStep(Value: { Kind: ("Class" | "Looks" | "Done"), Names: string }): ()
 	-- Allocate BLOCK: 4 bytes
 	local BLOCK_START = Allocate(4)
-	buffer.writeu8(SendBuffer, BLOCK_START + 0, 147)
+	buffer.writeu8(SendBuffer, BLOCK_START + 0, 148)
 	if Value.Kind == "Class" then
 		buffer.writeu8(SendBuffer, BLOCK_START + 1, 0)
 	elseif Value.Kind == "Looks" then
@@ -3119,7 +3126,7 @@ if not RunService:IsRunning() then
 				On = NOOP
 			},
 		},
-		Quests = {
+		Orders = {
 			State = {
 				On = NOOP
 			},
@@ -3443,7 +3450,7 @@ if not RunService:IsRunning() then
 				Fire = NOOP
 			},
 		},
-		Quests = {
+		Orders = {
 			Seen = {
 				Fire = NOOP
 			},
@@ -3526,6 +3533,9 @@ if not RunService:IsRunning() then
 				Fire = NOOP
 			},
 			BuySlot = {
+				Fire = NOOP
+			},
+			BuyBagSlot = {
 				Fire = NOOP
 			},
 			Seen = {
@@ -3882,7 +3892,7 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[22], {Value} :: {any})
 			end
 		elseif Index == 23 then
-			local Value1: { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }, Value2: { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number } = SerdesFunctions.Server_Quests_ReadEVENT_State()
+			local Value1: { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }, Value2: { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number } = SerdesFunctions.Server_Orders_ReadEVENT_State()
 			if Events.Reliable[23] ~= nil then
 				task.spawn(Events.Reliable[23], Value1, Value2)
 			else
@@ -3892,7 +3902,7 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[23], {Value1, Value2} :: {any})
 			end
 		elseif Index == 24 then
-			local Value1: number, Value2: number = SerdesFunctions.Server_Quests_ReadEVENT_Completed()
+			local Value1: number, Value2: number = SerdesFunctions.Server_Orders_ReadEVENT_Completed()
 			if Events.Reliable[24] ~= nil then
 				task.spawn(Events.Reliable[24], Value1, Value2)
 			else
@@ -4062,7 +4072,7 @@ Reliable.OnClientEvent:Connect(function(Buffer: buffer, Instances: {Instance})
 				table.insert(Queue.Reliable[40], {Value} :: {any})
 			end
 		elseif Index == 41 then
-			local Value: { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } } = SerdesFunctions.Server_Mutation_ReadEVENT_Sync()
+			local Value: { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } } = SerdesFunctions.Server_Mutation_ReadEVENT_Sync()
 			if Events.Reliable[41] ~= nil then
 				task.spawn(Events.Reliable[41], Value)
 			else
@@ -4891,7 +4901,7 @@ local Returns = table.freeze({
 				end
 			},
 		},
-		Quests = {
+		Orders = {
 			State = {
 				On = function(Listener: (Value1: { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }, Value2: { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }) -> ()): () -> ()
 					Events.Reliable[23] = Listener
@@ -5167,7 +5177,7 @@ local Returns = table.freeze({
 			Vec = {
 			},
 			Sync = {
-				On = function(Listener: (Value: { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }) -> ()): () -> ()
+				On = function(Listener: (Value: { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }) -> ()): () -> ()
 					Events.Reliable[41] = Listener
 					for Index, Arguments in Queue.Reliable[41] do
 						task.spawn(Listener, table.unpack(Arguments))
@@ -5959,10 +5969,10 @@ local Returns = table.freeze({
 				end
 			},
 		},
-		Quests = {
+		Orders = {
 			Seen = {
 				Fire = function(Value: number): ()
-					SerdesFunctions.Client_Quests_WriteEVENT_Seen(Value)
+					SerdesFunctions.Client_Orders_WriteEVENT_Seen(Value)
 				end
 			},
 		},
@@ -6086,6 +6096,11 @@ local Returns = table.freeze({
 			BuySlot = {
 				Fire = function(Value: nil): ()
 					SerdesFunctions.Client_Mutation_WriteEVENT_BuySlot(Value)
+				end
+			},
+			BuyBagSlot = {
+				Fire = function(Value: nil): ()
+					SerdesFunctions.Client_Mutation_WriteEVENT_BuyBagSlot(Value)
 				end
 			},
 			Seen = {

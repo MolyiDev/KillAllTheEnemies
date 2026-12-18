@@ -29,6 +29,7 @@ local Outfits = require(script.Locker.Outfits)
 local Sections = require(script.Locker.Sections)
 local classAvatar = require(script.Parent.Parent.Utils.classAvatar)
 local dressingRoom = require(script.Parent.Parent.Utils.dressingRoom)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Types)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 
@@ -186,7 +187,7 @@ end
 
 local function refuse()
 	stamp(state.RefusedAt)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 -- A fresh copy of the avatar for the stage, bare: the stage dresses it as the class worn (SetBody) and in what the page
@@ -357,12 +358,12 @@ local function pressLook(lookId: number)
 		if was == 0 then return end
 		EquipmentCore.TakeOff(dress, slot)
 		wear(dress, "Off", slot, was)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+		uiSounds.Unequip()
 		return
 	end
 	EquipmentCore.PutOn(dress, look, slot, owns)
 	wear(filled(dress), "On", slot, lookId)
-	SoundsCore.PlayUINamed("UI.UpgradePick", Parts.RARITIES[look.Rarity].Pick)
+	uiSounds.Equip(look.Material)
 end
 
 -- `color` among RECENT's, first unless it is there already: a chip stays where it is as it is picked again.
@@ -747,7 +748,7 @@ local actions: Types.TEquipmentActions = {
 		local dress = EquipmentCore.CloneDress(state.Dress())
 		dress.Paints[look.Id] = paints
 		wear(dress, "Paint", state.Slot(), look.Id)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Reroll")
+		uiSounds.Play("ReelStart")
 	end,
 	ResetColors = function()
 		local look = slotLook()
@@ -800,7 +801,7 @@ local actions: Types.TEquipmentActions = {
 		end
 		wear(filled(EquipmentCore.CloneDress(outfit)), "Whole", "", 0)
 		dressingRoom.Swap()
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Reroll")
+		uiSounds.Play("ReelStart")
 	end,
 	SaveOutfit = function()
 		if state.Outfit() > state.OutfitSlots() then
@@ -810,7 +811,7 @@ local actions: Types.TEquipmentActions = {
 		state.DeleteArmedAt(-math.huge)
 		looksAsked += 1
 		ClientNetworkEquipment.SaveOutfit.Fire(state.Outfit())
-		SoundsCore.PlayUINamed("UI.Index", "Unlock")
+		uiSounds.Play("Stamp")
 	end,
 	-- The first press arms it for Outfits.ARM_SECONDS; the second empties the slot at once (the server's answer
 	-- confirms it), its picture blowing away.
@@ -825,7 +826,7 @@ local actions: Types.TEquipmentActions = {
 		if now - state.DeleteArmedAt() >= Outfits.ARM_SECONDS then
 			stamp(state.DeleteArmedAt)
 			stir(now + Outfits.ARM_SECONDS)
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+			uiSounds.Count(0)
 			return
 		end
 
@@ -845,7 +846,7 @@ local actions: Types.TEquipmentActions = {
 		heard.Outfits = ""
 		looksAsked += 1
 		ClientNetworkEquipment.DeleteOutfit.Fire(index)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Reroll")
+		uiSounds.Play("ReelStart")
 	end,
 	-- Roblox's dialog for the next slot; the card for sale waits on it, and the slot opens once the server has it.
 	BuyOutfitSlot = function()
@@ -856,7 +857,7 @@ local actions: Types.TEquipmentActions = {
 		end
 		slotAsk += 1
 		state.IsBuyingSlot(true)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Open")
+		uiSounds.Play("Open")
 		MarketplaceService:PromptProductPurchase(LocalPlayer, EProducts.OutfitSlot)
 	end,
 	Undo = function()
@@ -871,12 +872,12 @@ local actions: Types.TEquipmentActions = {
 		if state.RollUntil() > now then return end
 		state.RollUntil(now + Tune.ROLL_SECONDS)
 		stir(now + Tune.ROLL_SECONDS + Parts.Timing.SETTLED)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Reroll")
+		uiSounds.Play("ReelStart")
 		task.delay(Tune.ROLL_SECONDS, function()
 			if not state.IsShown() then return end
 			wear(randomDress(), "Whole", "", 0)
 			dressingRoom.Swap()
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+			uiSounds.Count(0)
 		end)
 	end,
 	-- The dress sends only the looks it wears, so every other look's colours are cleared by a request of their own.
@@ -922,9 +923,9 @@ local function answer(owned: { [number]: boolean }?, equipped: { [string]: numbe
 	stamp(state.ChangedAt)
 	local item = PIECES[pendingItem]
 	if pending == "Equip" and item then
-		SoundsCore.PlayUINamed("UI.UpgradePick", Parts.RARITIES[item.Rarity].Pick)
+		uiSounds.Equip(item.Material)
 	else
-		SoundsCore.PlayClick()
+		uiSounds.Unequip()
 	end
 end
 
@@ -937,7 +938,7 @@ local function setPass(hasPass: boolean)
 		if hasPass and state.IsShown() then stamp(state.UnlockedAt) end
 	end)
 	if not hasPass or not wasTryOn then return end
-	SoundsCore.PlayUINamed("UI.Index", "Unlock")
+	uiSounds.Play("Stamp")
 	send(state.Dress())
 end
 
@@ -1083,8 +1084,10 @@ local function openSlots(slots: number)
 		local at = now + open.LEAD + open.STAGGER * (index - was - 1)
 		opened[index] = at
 		forgetAt(state.OpenedAt, index, at, at + open.SECONDS)
-		task.delay(at - now + open.CLICK, SoundsCore.PlayUINamed, "UI.Index", "Unlock")
-		task.delay(at - now + open.POP, SoundsCore.PlayUINamed, "UI.UpgradePick", "PickLegendary")
+		task.delay(at - now + open.CLICK, function()
+			uiSounds.Play("Stamp")
+		end)
+		task.delay(at - now + open.POP, uiSounds.Unlock, index - was - 1)
 	end
 	state.OpenedAt(opened)
 	state.Outfit(was + 1)

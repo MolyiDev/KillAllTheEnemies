@@ -149,14 +149,15 @@ local function headshot(userId: () -> number, size: number, props: { [any]: any 
 	})
 end
 
--- The number shown in a slot at `now`: counting up as it deals in, from its old number after a change.
-local function shownValue(board: Types.TBoard, slot: Types.TSlot, index: number): () -> number
+-- The number shown in a slot at `now`: counting up as it deals in (`isDealt`), from its old number after a change.
+local function shownValue(board: Types.TBoard, slot: Types.TSlot, index: number, isDealt: boolean): () -> number
 	return derive(function(): number
 		local row = slot.Row()
 		if not row then return 0 end
 		local now = board.Now()
-		local landed = Board.LandedAt(board.DealtAt(), index)
-		local counted = Motion.Out(Progress(now, landed, Timing.COUNT))
+		local counted = if isDealt
+			then Motion.Out(Progress(now, Board.LandedAt(board.DealtAt(), index), Timing.COUNT))
+			else 1
 		local changed = Motion.Out(Progress(now, slot.ChangedAt(), Timing.COUNT))
 		local from = slot.From()
 		local value = from + (row.Value - from) * changed
@@ -164,19 +165,22 @@ local function shownValue(board: Types.TBoard, slot: Types.TSlot, index: number)
 	end)
 end
 
-local function slotRow(board: Types.TBoard, slot: Types.TSlot, index: number, width: number): Frame
+-- `isDealt`: whether it stands in the window as a deal starts (always at the list's top). The rest stand at rest and
+-- read no clock while those come in (Scrollbar.Seen).
+local function slotRow(board: Types.TBoard, slot: Types.TSlot, index: number, width: number, isDealt: boolean): Frame
 	local medal = MEDALS[index]
 	local isOwn = derive(function(): boolean
 		local row = slot.Row()
 		return row ~= nil and row.UserId == LocalPlayer.UserId
 	end)
 	local slide = derive(function(): number
+		if not isDealt then return 0 end
 		local t = Progress(board.Now(), Board.DealAt(board.DealtAt(), index), Timing.DEAL)
 		local settle = Motion.Bump(math.clamp((t - Timing.SETTLE_FROM) / (1 - Timing.SETTLE_FROM), 0, 1))
 		return math.round(Timing.DEAL_TRAVEL * (1 - Motion.Decelerate(t)) - Timing.OVERSHOOT * settle)
 	end)
 	local pop = derive(function(): number
-		if not medal then return 1 end
+		if not medal or not isDealt then return 1 end
 		local landed = Board.DealAt(board.DealtAt(), index) + Timing.DEAL * 0.7
 		local t = Progress(board.Now(), landed, Timing.POP_SECONDS)
 		return 1 + Timing.POP * Motion.Bump(t)
@@ -187,7 +191,7 @@ local function slotRow(board: Types.TBoard, slot: Types.TSlot, index: number, wi
 		local found = if isOwn() then Motion.Fade(now, board.FoundAt(), Timing.FOUND) else 0
 		return math.max(changed, found)
 	end)
-	local value = shownValue(board, slot, index)
+	local value = shownValue(board, slot, index, isDealt)
 
 	local face
 	if medal then
@@ -466,7 +470,8 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions): (Frame, Scro
 
 	local rows = {}
 	for index, slot in board.Slots do
-		rows[index] = slotRow(board, slot, index, rowWidth)
+		local top = Board.RowSpan(index)
+		rows[index] = slotRow(board, slot, index, rowWidth, top < windowHeight)
 	end
 
 	local holder, window = Scrollbar.Window({

@@ -169,6 +169,9 @@ return {
 			CanBuyBrew = source(true),
 			Potions = source(potions),
 			Equipped = source(if moment == "Full" then { 2, 4, 1 } else { 2 }),
+			-- The bag (PotionsCore.BagSize): whole on Full; on the POTIONS page an empty slot, the next to buy and the
+			-- rest closed past the nine held; room enough elsewhere for a batch of ten.
+			BagSlots = source(if moment == "Full" then 18 elseif isPotions then 4 else 13),
 			Slots = source(slots),
 			BrewsLeft = source(if moment == "Buy" then 0 elseif moment == "Batch" then 12 else 2),
 			BrewsPerDay = source(2),
@@ -300,6 +303,7 @@ return {
 				Dissolve = noop,
 				CancelDissolve = noop,
 				BuySlot = noop,
+				BuyBagSlot = noop,
 				Stir = noop,
 			}),
 		})

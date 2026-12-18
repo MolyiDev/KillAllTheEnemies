@@ -73,6 +73,9 @@ local Tune = table.freeze({
 	RAY_DEAL_EVERY = 0.05,
 	RAY_PIECES = 10,
 	RAY_SENDS_PER_SECOND = 15,
+	-- The Lich is unhurt from the cast through the charge and this far into the ray (Field.Shield): dying with the
+	-- ultimate in hand, or as its ray comes out, throws away all it was saved up for.
+	RAY_SHIELD = 1,
 })
 
 type TGuard = {
@@ -304,6 +307,8 @@ local function fireRay(doom: TDoom, root: BasePart, toward: Vector3?, now: numbe
 	sendRay(doom, now)
 	doom.RayDealtAt = now
 	dealRay(doom, now)
+
+	Field.Get().Shield(doom.CharacterEntity, Tune.RAY_SHIELD)
 end
 
 -- The ray burning: it follows its Lich's feet, its near part turns onto their aim, its far part after the near one.
@@ -608,7 +613,8 @@ end
 -- ================================================================ The kind
 
 function Doomsday.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vector3)
-	local now = Field.Get().Clock()
+	local field = Field.Get()
+	local now = field.Clock()
 	local feet = feetOf(caster.CharacterEntity, caster.Root)
 	local way = flat(caster.Root.CFrame.LookVector, Vector3.zAxis)
 	local count = math.clamp(DoomTune.GUARDS_MOST - standing(), 0, DoomTune.GUARDS)
@@ -663,6 +669,8 @@ function Doomsday.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vector
 		Feet = feet,
 		MovedAt = 0,
 	}
+	-- Through the charge to the latest the ray goes out; its firing shields on from there.
+	field.Shield(caster.CharacterEntity, DoomTune.RAY_AT + DoomTune.RAY_LATE)
 	Empower.Set(caster.Player, {
 		Since = now,
 		Until = endsAt,

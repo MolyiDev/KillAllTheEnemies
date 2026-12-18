@@ -6,7 +6,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local AdminCore = require(ReplicatedStorage.GlobalShared.Core.AdminCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local Components = require(script.Parent.Parent.Components)
 local Hand = require(script.Parent.Parent.Hand)
 local Theme = require(script.Parent.Parent.Theme)
@@ -62,11 +62,11 @@ local TILES: { TTile } = {
 		else { Word = "TROPHIES", Icon = EIcons.Trophy, Key = "Trophies" },
 	{ Word = "GEMS", Icon = EIcons.Gem, Key = "Gems", Card = "Gems" },
 	{
-		Word = "MISSIONS",
+		Word = "ORDERS",
 		Icon = EIcons.Scroll,
-		Key = "Missions",
-		Most = #QuestsCore.BOARDS * QuestsCore.BOARD_SIZE,
-		Card = "Missions",
+		Key = "Orders",
+		Most = #OrdersCore.BOARDS * OrdersCore.BOARD_SIZE,
+		Card = "Orders",
 	},
 	{
 		Word = "WEAPONS",

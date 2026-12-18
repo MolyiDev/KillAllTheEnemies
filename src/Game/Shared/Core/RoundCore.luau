@@ -195,10 +195,16 @@ function RoundCore.GetTreasureSpill(pot: number, playerCount: number): (number, 
 end
 
 -- What every player present earns for clearing `round`: (Gold, Gems, XP percent). A wave a boss came in (`isBoss`)
--- pays the boss's Gems.
+-- pays the boss's Gems: the game pays all but ROUND_GEMS of them at its kill (GetBossKillGems), so its clear pays an
+-- ordinary wave's, and this sum stays what such a wave pays in all.
 function RoundCore.GetClearRewards(round: number, isBoss: boolean?): (number, number, number)
 	local gems = if isBoss then Tune.BOSS_ROUND_GEMS else Tune.ROUND_GEMS
 	return Tune.ROUND_GOLD + Tune.ROUND_GOLD_PER_ROUND * (round - 1), gems, Tune.ROUND_XP_PERCENT
+end
+
+-- The Gems every player present is paid as a boss is killed, thrown at them out of its body.
+function RoundCore.GetBossKillGems(): number
+	return Tune.BOSS_ROUND_GEMS - Tune.ROUND_GEMS
 end
 
 -- Whether `enemyData` comes on `mapName` (TEnemy.Maps).

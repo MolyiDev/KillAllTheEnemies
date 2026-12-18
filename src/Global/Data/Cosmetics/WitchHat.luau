@@ -12,6 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Rare",
 	Description = "A crooked black hat with a gold buckle and a moon hung from its tip. Every potion tastes better in it.",
 	ModelName = "WitchHat",
+	Material = "Cloth",
 	Icon = EIcons.LookWitchHat,
 	Colors = { "Hat", "Ribbon", "Trim" },
 	Class = "Witch",

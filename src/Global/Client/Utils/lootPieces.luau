@@ -11,6 +11,21 @@ lootPieces.COIN_DIAMETER = 1.4
 lootPieces.GEM_WIDTH = 1.2
 -- The mesh is a disc in its own XZ plane; this stands it on its rim so a turn about Y shows it edge-on and back.
 lootPieces.STAND = CFrame.Angles(math.pi / 2, 0, 0)
+-- Flown into the chest rather than the root, so it lands in the body instead of at the hips.
+lootPieces.CHEST_UP = Vector3.new(0, 1, 0)
+-- A landed piece is hidden and kept this long, so its trail fades where it was instead of being cut off.
+lootPieces.RETIRE_SECONDS = 0.25
+
+-- How a piece turns in flight (radians a second): a coin flips edge-on and back about Y, tilted, until it is pulled
+-- home, then tumbles faster the faster it flies, so the speed-up reads on the coin itself as well as its trail; a Gem
+-- tumbles on every axis the whole way.
+lootPieces.Spin = table.freeze({
+	FLIP = 14,
+	TILT = 0.25,
+	TUMBLE = 6,
+	TUMBLE_PER_STUD = 0.25,
+	GEM = 9,
+})
 
 -- The anime sprites (Assets/effects/anime, VFX.md 15).
 lootPieces.Sprites = table.freeze({

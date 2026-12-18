@@ -16,6 +16,7 @@ local ConsoleController = require(script.Parent.ConsoleController)
 local GamepadController = require(script.Parent.GamepadController)
 local AdminCore = require(ReplicatedStorage.GlobalShared.Core.AdminCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local TopbarPlus = require(ReplicatedStorage.GlobalShared.TopbarPlus)
 local AdminUI = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AdminUI)
 local Parts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AdminUI.Parts)
@@ -231,7 +232,7 @@ end
 -- ============================== The hand ==============================
 
 local function refuse()
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 	stamp(state.RefusedAt, UiClock.Now())
 end
 
@@ -343,7 +344,7 @@ local function run()
 		local now = UiClock.Now()
 		local since = now - state.ArmedAt()
 		if since > Parts.ARM_SECONDS then
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+			uiSounds.Play("Deal")
 			state.ArmedAt(now)
 			stir(now + Parts.ARM_SECONDS + 0.5)
 			return
@@ -461,11 +462,10 @@ local function land(at: number, play: () -> ())
 	if #landings == 1 then UiClock.Wake(stepLandings) end
 end
 
--- The sound an action ends on: its rarity's own, or a rare thing's.
-local function pickSound(action: AdminCore.TAction): string
+-- The rarity whose reward an action ends on: its own, or a rare thing's.
+local function rarityOf(action: AdminCore.TAction): string
 	local accent = action.Accent
-	local rarity = if type(accent) == "string" then (Theme.Rarities :: any)[accent] else nil
-	return if rarity then rarity.Pick else "PickRare"
+	return if type(accent) == "string" and (Theme.Rarities :: any)[accent] then accent else "Rare"
 end
 
 -- What the tag over a row says it got or lost: what was lately, added up.
@@ -541,7 +541,7 @@ local function throw(request: TPending)
 				end)
 			end
 			land(setsOff + AdminUI.FLIGHT_SECONDS, function()
-				SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", if isTaking then 1 / tone else tone)
+				uiSounds.Tick(if isTaking then 1 / tone else tone)
 				if isTaking then state.Caught(state.Caught() + 1) end
 			end)
 		end
@@ -549,7 +549,7 @@ local function throw(request: TPending)
 
 	stir(now + Tune.STAGGER_IN_ALL + AdminUI.FLIGHT_SECONDS)
 	land(now + stagger * (order - 1) + AdminUI.FLIGHT_SECONDS, function()
-		SoundsCore.PlayUINamed("UI.UpgradePick", if isTaking then "PickCommon" else pickSound(action))
+		uiSounds.Reward(if isTaking then "Common" else rarityOf(action))
 	end)
 end
 
@@ -749,7 +749,7 @@ ServerNetworkAdmin.Answer.On(function(id: number, isOk: boolean, text: string)
 	-- Nobody is left to fly to.
 	task.delay(Tune.LOOK_AFTER, look)
 	if request.Action.IsLeaving or #request.Targets == 0 then
-		SoundsCore.PlayUINamed("UI.UpgradePick", pickSound(request.Action))
+		uiSounds.Reward(rarityOf(request.Action))
 		return
 	end
 	throw(request)

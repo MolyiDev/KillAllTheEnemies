@@ -8460,3 +8460,152 @@ python3 pixel/unseen.py; python3 pixel/lean.py [head]; python3 pixel/game_views.
 - **In the game**: `SpitterPod/upload.py`, `build_model.luau` (`Pixelated`, a white glow of 1.4, the head's 1), `put_model.py`; `BogCore.Giant`'s
   points and `CARDS` from `pixel/anim/clips.json` and `cards.py`: copy them again when the shape changes. Both ability pictures are drawn
   from it (`pictures.py`; Overgrowth's stands out of its hole so the grin shows). The AFK place still holds the flat one (its Studio was closed).
+
+## 117. A mirror ball that opens on the drop: every mirror a facet, gems in swirls, a belt of lamps over a drum of light (admin abuse's disco): round 1, uploaded and in the Lobby and AFK places (2026-12-17)
+
+`Assets/models/Events/DiscoBall/disco_ball.py`, on the satellite's build (section 103), after the admin panel's own DISCO picture.
+
+```sh
+cd Assets/models/Events/DiscoBall
+python3 disco_ball.py preview; python3 unseen.py faces      # DiscoBall.bbmodel, tex/, rig.json, preview/; the lean lists
+python3 export_disco_ball.py && TO_FBX_EXPORT=$PWD/export_disco_ball blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_disco_ball.py --go     # ball_ids.json; then tools/uimatt/strip.py, build_disco_ball.luau [local], put_disco_ball.py lobby afk
+```
+
+- **1,086 triangles, 4 bones (`Root`, `Top`, `Belt`, `Bottom`), 21 MeshParts, a 128 x 64 map** at 8 a stud; 8.2 studs across, 10 tall.
+- **It opens downward**: the top half stays on the cap, the belt slides off it and the bottom half off the belt, the drum inside never
+  leaving either, so all of it is seen to hang.
+- **A round thing of facets is painted a facet at a time on the facet's own edges** (`Picture`): on the kit's level grid, the joints of
+  mirrors that narrow toward the pole ran down in steps. The picture is a rectangle laid corner to corner; its pixels lean 8 degrees at most.
+- **The ball's size makes the mirror's**: a side a hair under 8 pixels, 20 round, 18 degrees a row, so a mirror is a stud square at the belt.
+- A ring or a circle painted on a flat 50 pixels across is a saw: those flats are one tone, and a pixel of the map each.
+
+## 118. The same box a fifth time: a dragon's chest, crimson scales in obsidian, two wings, a crest of horn and an ember in a gold cage for its lock (the Mythic Chest): in Blockbench, round 2 (its wings remade to fold as the Gargoyle's), not uploaded (2026-12-17)
+
+The chests' fifth and rarest (PlanEvents.md section 12's "a Mythic boss chest as a fifth (the rarity colours go to
+red)"), from "study the other chests. This should be better than the others". `Assets/models/Events/MythicChest/mythic.py`
+builds it and paints it in pixels, copying the Legendary's file (section 83); nothing else reads it yet (`ChestsCore`
+has four grades).
+
+```sh
+cd Assets/models/Events/MythicChest
+python3 mythic.py            # MythicChest.bbmodel, tex/, rig.json (16 bones, the poses, the wings' joints and poses); the
+                             # kit's checks, the lock's swing, and every chest pose with every wing pose (check_wings)
+python3 mythic.py preview    # and preview/*.png: hero, views, open, poses, wingposes, socket, above_below, lock, crest,
+                             # wing, feet, lid, loot, velvet, compare (beside the other four), match (30 and 60 studs)
+python3 unseen.py            # section 72's survey (about 12 minutes)
+python3 ../../../../tools/models/check.py MythicChest.bbmodel -v   # 0 to look at; MythicChest.allow has what it lets off
+```
+
+- **What it is**: the Wooden Chest's box at `SIZE` 1.85, on the same six bones, pivots and poses (`POSES` is the
+  Wooden Chest's with `wings` "rest" in each), and the wings' ten bones more. Its walls, staves and lid ends are crimson
+  scales (Theme's Mythic red, tone 3 of `SCALE`): the rarity's colour is its skin where the other four wear theirs on
+  their frames. Every frame (posts, rail, both bands, the arches, the feet, the wings' bones) is black obsidian with a
+  cold sheen; every fitting gold. A **wing** off each end that folds as the Gargoyle's (below), out of an obsidian boss
+  on the body's band, as tall as the chest, leaning 18 degrees out with its back turned 42 out: an arm to an elbow
+  that juts forward with a horn spur out of its bend, a wrist block with a fire stone in its outer face and a horn
+  thumb hooked up out of it, four fingers fanned back, each a slat ending in a claw with its blade of skin off its
+  trailing side, scalloped. A **crest** of five horn spines along the strap, tallest over the top, leaning back, each
+  in a fire stone let into the strap. Three horn **talons** out of each foot's cut corner. Its lock is **an ember in a
+  cage**: a round cut stone of fire (a girdle of eight, a table each way) hung in four gold bars from a cap on the pin
+  to a finial, clear of the bars. Open: crimson velvet with flames worked in gold thread rising from the hinge behind
+  the heap, the Wooden Chest's heap with twelve Gems more set in it, the ember hung over it. 18 studs wide over its
+  wings at rest (the chest itself 8.4 over its lugs), 9.9 tall to its thumbs' claws.
+- **2,703 triangles, 16 bones, 66 meshes, one 256 x 416 map at 8 a stud** (after its lean pass, below): Root 600 (the
+  talons 232, the feet 104, the bosses 44, the box), Lid 284 (the crest's five spines 60), Lock 282 (its four bars
+  136, the ember 44), a ring 64, a wing 80 and its four fingers 54 to 56 each (a wing in all 300), Loot 809 (the heap
+  and coins 414, seventeen Gems 395).
+- **The wings, as the Gargoyle's** (Models.md 62; `wing`, `finger`, `wing_joints`; `rig.json`'s `wing_joints` and
+  `wing_poses`): five bones a side. `WingL` turns at `PIVOT`, a knot in the middle of the boss, so it turns any way and
+  its root never leaves the boss: it **tips** back about its normal, **sweeps** about the upright and **flaps** out
+  about the line of its back (sweep, then flap, then tip). `Finger1L` (leading) to `Finger4L` **fan** on the wrist
+  about the wing's normal. A positive turn opens every joint, either side. Through the wing's thickness each moving
+  thing has a layer of its own (`ARM_C`, `BANDS`: the arm's innermost, the leading finger's outermost, each a pixel
+  thick at least); a slat fills its band and its blade lies at the band's foot, as wide as the gap behind it wide open
+  (`BLADE_WIDE`, ending on the next slat's leading half), so a blade passes over every finger behind it at any angle.
+  The wrist is a block through every layer: every slat and blade starts inside it, and a slat's root end and the arm's
+  knot end are left out (`root_end`: inside the next bone's block at every turn). `WING_POSES`: rest, folded (laid back
+  along the chest's end, the fan drawn in), spread (out, wide open), raised (the top of a beat) and beat (its foot, out
+  and down); every chest pose was built with each and nothing crosses (`check_wings`, 20 builds).
+  `preview/wingposes.png` draws them.
+- **The survey** (`unseen.py`): no hole, and 99 drawn triangles no game camera sees: the talons' undersides on the
+  floor 70, the feet's soles 12, the rail's underside 6, the lid hinge leaves' edges 4, a ring's bar in its lug 2 each,
+  the strap's foot 2, a sliver of one blade 1. All open to the air, so all kept (section 77).
+- **What says MYTHIC from 60 studs** (`preview/match.png`, `compare.png`): red where the others are brown, black, pink
+  and gold, the two wings on its outline (no other chest is wider than its box), the crest, and the ember, the
+  brightest light on any chest.
+- **Each rarity's own second material and shapes** (sections 82, 83): the Mythic's are obsidian and dragon horn,
+  wings, a crest, talons and a caged ember.
+
+### What its first build taught
+
+- **A wing that stands in the chest's end plane is a stick from the far three-quarter**: turned 30 degrees off the
+  back, the far wing showed edge on in the hero shot. At 52 the membrane faces the front enough to read from both
+  three-quarters and dead ahead.
+- **Scales at six by three pixels are a checkerboard**, and a scallop four pixels wide on a six-pixel scale reads as
+  bricks: eight by four, a U a tone down with its middle two down, and a sheen on its top.
+- **Flames on a lid's lining rise from the hinge**: drawn from the front edge (where the lock lies), they hang down
+  like drips once the lid is open.
+- **Fingers out of one wrist each take their own thickness** (the Gargoyle's rule, section 62): at one size their faces
+  lay in one plane where they cross. Out of one knuckle block, square to the wing, so its pixels run with it; the skin
+  starts in it (short of it, it stood half a pixel off).
+- **What is flat in a tilted wing is painted in the wing's own plane** (`plane`, a frame of (back, up, through)), the
+  right one the left's in a mirror: on the bone's level grid its pixels ran across the edges (`check.py` diagonal).
+- **A cage's bar runs on its own curve into the cap and the finial**: turned in to their middle, the bend at the cap
+  opened a hole `check.py` found. Its bars are stacks with a `foot`, so their pictures run along them. Four stretches
+  read as five did (32 triangles fewer, `preview` compared).
+- **Two talons mirrored about the diagonal can share a face's plane** (the kit's flicker): the third is 0.94 of the
+  first. **A talon under the rail** stands below the foot's top, or it is under a pixel off the rail and the post.
+- **A foot's top is square where a post stands in it**: cut as its sole, the posts' feet stood out of the cut (36
+  triangles drawn for nothing, the survey).
+- **A spine's root goes through the strap into the stave**: sunk in the strap alone it stood under a pixel off the
+  stave below.
+- **Blockbench focuses the tab already open for a path** instead of opening a second: a round is loaded from a copy at
+  another path (`MythicChest round 1`).
+- Not done: the export, the upload, a fifth grade in `ChestsCore` (and `RelicsCore.CHEST_ODDS`, `PRICE_GRADE`,
+  `OPENS`, `BOSS_SHARES`, `BOSS_PAY`), its sounds and effects, a clip for the wings (its joints and poses are ready).
+
+### What the user sent back (round 1, their words), and round 2
+
+"I think the wings are too tiny compared to the chest itself and I can see them going out of the socket" (a close-up:
+the arm's bar running down through the boss and out of its foot, the skin into the boss), "They should be prepared to
+be moved like the gargoyle wings cosmetic and the gargoyle wings of the gargoyle statue".
+
+- **A wing on a chest is as big as the chest**: round 1's rose half the chest's height over the lid and read as a
+  trim. The wrist now stands a chest's height over its boss and the fan reaches as far back.
+- **A joint's root is a knot in the middle of what it turns in**: the arm started a stretch below the boss's middle and
+  its bar ran out of the boss's foot; the skin ran into the boss. Now the arm's first ring is a small knot at the pivot
+  (inside the boss at any turn), the arm leaves the boss through one face, and the arm's skin starts outside it
+  (`preview/socket.png`, from every side and below, at rest and at a beat's foot).
+- **A wing that is to move is the Gargoyle's fan of rigid pieces** (Models.md 62): a bone a finger, a layer a finger,
+  blades as wide as their gap wide open. Round 1's three fingers and their skin were one bone and could only turn as a
+  sheet.
+- **On a chest, what stops a wing tipping forward is the lid**: the elbow juts forward and comes over the arch at a few
+  degrees (the Gargoyle's is stopped by the player's arm), so a fold lies BACK along the chest's end.
+- **A wing on a chest beats by flapping about the line of its back**, a third turn the Gargoyle's did not need: its
+  wing lies in the back's plane, where a turn about the normal is the beat; a chest's faces out, where the same turn
+  only tips it forward or back (the first "raised" read as leaning back).
+- **Name each finger's pieces with its number**: four "Wing Blade L"s in four bones are one name to `check.py`, which
+  mixed their lines.
+- **A blade is one picture laid along its finger** (the Gargoyle's `plate_pictures`; here the blade's blocks in
+  `ONE_PICTURE` with a frame along the finger): a picture a stretch on the wing's own grid ran across the fan's edges.
+- **A layer a pixel thick at least**: the last finger's, at half a pixel, held its claw 0.3 px deep.
+- **A bar's end inside another bone's block is left out by hand** (`root_end`): the build's cull asks only its own
+  bone, so the slats' ends in the wrist and the arm's knot in the boss were drawn (20 triangles).
+
+### "Good, this is the most optimized it can be?" (the user, on round 2)
+
+Every drawn face asked two things (`scratchpad lean.py`, the Legendary's method, section 83): its share in the open
+(sampled, every other block asked) and how wide it is in pixels. Round 2 had 124 triangles of strips (under a tenth in
+the open) and 252 under half a pixel across. Then the dearest pieces were each tried simpler and drawn beside the
+picked one close up (feet, wings, hero):
+
+- **Taken** (2,845 to 2,703): the talons seated just inside the foot's cut, three stretches for four (76 fewer; a
+  stretch buried in the foot was 36 triangles of strips, now 10); each blade three stretches along its hem for four
+  (64 fewer; the scallop reads the same).
+- **Tried and left**: a finger's claw as one point from inside the slat (64 fewer): as wide as the slat lets its root
+  be, it read as a thin dark needle where the picked one is a pale hook; it is the wing's tip.
+- **Left as they are**: the strips that remain are the hinges' and the lock's pins in the seam, the bands round them
+  and the shared heap and set Gems, the same as the Legendary's (section 83 kept them: the user's fittings, the game's
+  heap); under half a pixel, the blades' rims (each closes its blade: a face open to the air stays) and the claws'
+  points. The rings (64 each) and the ember's cage (four bars of four stretches, section 118's first pass) as before.

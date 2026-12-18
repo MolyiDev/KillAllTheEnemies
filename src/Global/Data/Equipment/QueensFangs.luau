@@ -25,6 +25,7 @@ local data: TData.TEquipment = {
 	Marks = marks,
 	Trick = "Bite",
 	ModelName = "QueensFangs",
+	Material = "Bone",
 	Icon = EIcons.LookQueensFangs,
 	Colors = { "Bone", "Strap", "Fangs" },
 	Glow = "Fangs",

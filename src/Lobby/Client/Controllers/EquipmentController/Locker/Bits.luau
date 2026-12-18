@@ -141,13 +141,23 @@ function Bits.AccentOf(lookId: number): Color3
 	return if look then Parts.RARITIES[look.Rarity].Accent else Palette.Grey
 end
 
+-- When the locker's pieces last started coming in: its section or tab picked, or `again` (a stamp).
+function Bits.DealtAgain(state: Types.TEquipmentState, again: (() -> number)?): number
+	local at = math.max(state.SectionAt(), state.ModeAt())
+	return if again then math.max(at, again()) else at
+end
+
 -- 0 to 1: a piece of the locker dealt in `delay` after the page comes up, or after its section, tab or slot is picked
--- (`again`, a stamp), over Timing.DEAL.
-function Bits.Dealt(state: Types.TEquipmentState, delay: number, again: (() -> number)?): () -> number
+-- (`again`, a stamp), over Timing.DEAL. `isComing` as Parts.Dealt's.
+function Bits.Dealt(
+	state: Types.TEquipmentState,
+	delay: number,
+	again: (() -> number)?,
+	isComing: (() -> boolean)?
+): () -> number
 	return Parts.Dealt(state, delay, Bits.Timing.DEAL, function(): number
-		local at = math.max(state.SectionAt(), state.ModeAt())
-		return if again then math.max(at, again()) else at
-	end)
+		return Bits.DealtAgain(state, again)
+	end, isComing)
 end
 
 -- NONE's picture: a ring struck through (WALK's is the player's mark).

@@ -357,7 +357,7 @@ local function call(now: number)
 		LeaveAt = nil,
 	}
 	pod = current
-	mapRoom.Hold(DOME, at, UpgradesCore.POD_DOME_RADIUS)
+	mapRoom.Hold(DOME, at, UpgradesCore.POD_DOME_RADIUS, UpgradesCore.POD_REACH)
 	for player, seconds in hot do
 		ServerNetworkUpgrades.PodCalled.Fire(
 			player,

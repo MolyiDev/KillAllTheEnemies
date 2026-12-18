@@ -1293,7 +1293,7 @@ local function headerPlate(px: any, corner: number, accent: () -> Color3): Frame
 	})
 end
 
--- His accent card (HEAL ALL, the upgrade and ability cards, the hotbar slots, every ItemCard, the quest rows, the shop's
+-- His accent card (HEAL ALL, the upgrade and ability cards, the hotbar slots, every ItemCard, the order rows, the shop's
 -- hero and bundles) in the glass look: the panels' smooth face round the card's own accent edge (lit at its top, a dark
 -- rim outside it), a pane of light in the accent across its top, a strong lip and a shade, the name plate, the accent's
 -- glow, and on a big card (Wide or Tall) the panels' reflection. No line inside it, and no reflection on a small card:
@@ -1688,6 +1688,11 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 
 	local isFixed = spec.Width ~= nil
 	local pad = spec.Pad or math.round(tall * Look.TAG_PAD)
+	local padding = if type(pad) == "function"
+		then function(): UDim
+			return UDim.new(0, pad())
+		end
+		else UDim.new(0, pad)
 	return create("Frame")({
 		Name = "Tag",
 		AutomaticSize = if isFixed then Enum.AutomaticSize.None else Enum.AutomaticSize.X,
@@ -1718,7 +1723,7 @@ local function tagPlate(spec: TProps, squareSide: string?, isHalf: boolean, prop
 			Size = if isFixed then UDim2.fromScale(1, 1) else UDim2.fromOffset(0, tall),
 			BackgroundTransparency = 1,
 			ZIndex = 4,
-			create("UIPadding")({ PaddingLeft = UDim.new(0, pad), PaddingRight = UDim.new(0, pad) }),
+			create("UIPadding")({ PaddingLeft = padding, PaddingRight = padding }),
 			create("UIListLayout")({
 				FillDirection = Enum.FillDirection.Horizontal,
 				HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -1761,8 +1766,9 @@ end
 -- `spec` fields that may be sources: Accent, Text, IsInk (ink letters on a bright accent, white otherwise), Flash (0 to
 -- 1 toward white: a grant's punch), Transparency (fades it whole); one that moves with a clock goes in a derive, or the
 -- tag repaints every step. Plain: IsQuiet, Height (px, 30 by default), Width (px: a fixed width, the word centred; nil,
--- as wide as its word), TextSize, Pad (px each side of the word), Icon (an EIcons picture before the word),
--- AutoLocalize (false for a number rewritten often). `props` is the outer Frame's.
+-- as wide as its word), TextSize and Pad (px each side of the word; either may be a source, to fit a narrow slot),
+-- Icon (an EIcons picture before the word), AutoLocalize (false for a number rewritten often). `props` is the outer
+-- Frame's.
 function Components.Tag(spec: TProps, props: TProps?): Frame
 	return tagPlate(spec, nil, false, props or NO_PROPS)
 end

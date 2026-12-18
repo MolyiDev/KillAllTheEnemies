@@ -6,14 +6,16 @@
 -- (SaveAsync: a receipt, a gift's pick, a gift taken), because Roblox never sends a receipt again once it is told it
 -- was granted.
 --
--- NO MIGRATIONS YET, deliberately: until release a schema change is a store wipe. From the day the game ships, a
--- change to DEFAULT needs a migration.
+-- A change to DEFAULT needs a migration (MIGRATIONS): `check` refuses a document missing a key the default has, and a
+-- refused document is a save the player cannot open.
 local DataStoreService = game:GetService("DataStoreService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 local DocumentService = require(ReplicatedStorage.Packages.DocumentService)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
+local userKey = require(ServerScriptService.GlobalServer.Utils.userKey)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -40,7 +42,7 @@ local DEFAULT: TProfile.TProfile = {
 	OwnedClasses = { EClassesIds.Human },
 	SelectedClass = EClassesIds.Human,
 	Loadout = { Owned = {}, Equipped = {} },
-	Quests = {},
+	Orders = {},
 	Achievements = {},
 	Records = {},
 	Entitlements = {},
@@ -85,37 +87,54 @@ local function guardSessions(dataStore: DataStore): any
 			return dataStore:RemoveAsync(...)
 		end,
 		UpdateAsync = function(_, key: string, transform: (value: any, info: any) -> any)
+			local userIds = userKey.IdsOf(key)
 			return dataStore:UpdateAsync(key, function(value: any, info: any)
 				local result = transform(value, info)
 				-- Nothing to write, or an open given up (it hands the value back as it was).
-				if type(result) ~= "table" or result == value then return result end
+				if type(result) ~= "table" or result == value then return result, userIds end
 				-- Only an open changes whose document it is.
 				if type(value) ~= "table" or result.sessionLockId ~= value.sessionLockId then
 					sessions[key] = result.sessionLockId
-					return result
+					return result, userIds
 				end
-				if sessions[key] == result.sessionLockId then return result end
+				if sessions[key] == result.sessionLockId then return result, userIds end
 
 				-- Shown as still locked by the other session, which is what DocumentService answers SessionLockedError to.
 				local held = table.clone(value)
 				held.isLocked = true
 				held.lockTimestamp = os.time()
-				return transform(held, info)
+				return transform(held, info), userIds
 			end)
 		end,
 	}
 end
 
+-- Each one takes a saved profile one version on (DocumentService counts from 0, a document saved before any). Never
+-- edit or drop one that has shipped.
+local MIGRATIONS: DocumentService.Migrations = {
+	-- 0 -> 1: the daily and weekly boards were renamed from quests to orders.
+	{
+		backwardsCompatible = false,
+		migrate = function(data: any): any
+			local migrated = table.clone(data)
+			migrated.Orders = if type(data.Quests) == "table" then data.Quests else {}
+			migrated.Quests = nil
+			return migrated
+		end,
+	},
+}
+
 local store = DocumentService.DocumentStore.new({
 	dataStore = guardSessions(DataStoreService:GetDataStore(getStoreName())),
 	check = check,
 	default = DEFAULT,
+	migrations = MIGRATIONS,
 	lockSessions = true,
 	bindToClose = true,
 })
 
 local function getOpenDocument(player: Player): any
-	local document = store:GetDocument(tostring(player.UserId))
+	local document = store:GetDocument(userKey.Of(player.UserId))
 	if not document:IsOpen() then return nil end
 	return document
 end
@@ -270,7 +289,7 @@ local function openFor(player: Player, document: any): boolean
 end
 
 DatabaseService.OnPlayerConnected = function(player: Player)
-	local document = store:GetDocument(tostring(player.UserId))
+	local document = store:GetDocument(userKey.Of(player.UserId))
 	-- A player who left as it was opening and is back on this server already: the close their last join still owes would
 	-- shut it under this one, with everything they buy from then on kept nowhere.
 	while opening[document] do

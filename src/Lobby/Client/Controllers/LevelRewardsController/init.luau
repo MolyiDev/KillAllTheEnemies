@@ -31,6 +31,7 @@ local Parts = require(script.Parts)
 local Screen = require(script.Screen)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkLevelRewards = NetworkMeta.Server.LevelRewards
 local ClientNetworkLevelRewards = NetworkMeta.Client.LevelRewards
@@ -60,9 +61,8 @@ local Tune = table.freeze({
 	FOLLOW_AT = 0.55,
 	FOLLOW_EASE = 0.08,
 	FOLLOW_AFTER = 0.3,
-	-- Sounds closer together than these are one: a long claim's strikes, and the Gems of several cards landing.
+	-- A long claim's strikes closer together than this are one sound.
 	STRIKE_GAP = 0.06,
-	TICK_GAP = 0.035,
 	-- How many cards' Gems can be in the air at once: a card past them takes the oldest's place, which hands over what
 	-- it still carried.
 	PAYOUTS = 8,
@@ -83,6 +83,7 @@ local state: Types.TLevelsState = {
 	OpenedAt = source(-math.huge),
 	RoadFrom = source(LevelRewardsCore.FIRST_LEVEL),
 	DealFrom = source(LevelRewardsCore.FIRST_LEVEL),
+	DealTo = source(LevelRewardsCore.FIRST_LEVEL + 6),
 	Level = source(ProfileController.Level),
 	Xp = source(ProfileController.Xp),
 	Free = source(LevelRewardsCore.FIRST_LEVEL - 1),
@@ -130,7 +131,6 @@ local cascade: { From: number, Levels: { number }, Until: number }? = nil
 local landScroll = 0
 local landFrames = 0
 local lastStrikeSoundAt = -math.huge
-local lastTickAt = -math.huge
 
 -- Whether the screen is up. Reads a vide source, so a view that calls it follows it.
 function LevelRewardsController.IsOpen(): boolean
@@ -212,6 +212,7 @@ function LevelRewardsController.Open()
 		stamp(state.ToggledAt, now)
 		state.OpenedAt(now)
 		state.DealFrom(dealFrom)
+		state.DealTo(Parts.LevelAt(state, top + windowHeight()))
 		state.UnlockedAt(-math.huge)
 		state.Strikes({ Free = {}, Premium = {} })
 		updateShown(top)
@@ -239,7 +240,7 @@ local function refuse(row: number, level: number)
 		state.RefusedLevel(level)
 		stamp(state.RefusedAt, UiClock.Now())
 	end)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 -- Prompts the premium row's pass (UNLOCK, CLAIM ALL PREMIUM, a locked card).
@@ -282,7 +283,7 @@ local actions: Types.TLevelsActions = {
 				LevelRewardsController.Unlock()
 				return
 			end
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+			uiSounds.Play("Back")
 			return
 		end
 
@@ -319,7 +320,7 @@ local function apply()
 		local now = UiClock.Now()
 		stamp(state.UnlockedAt, now)
 		stir(now + Card.UNLOCK_SECONDS + Tune.MOTION_SECONDS)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary")
+		uiSounds.Reward("Legendary")
 	end
 end
 
@@ -336,10 +337,10 @@ end
 -- A card's moment: its sound, and its Gems out of its picture.
 local function strike(job: TBurst, now: number)
 	if job.IsFirst then
-		SoundsCore.PlayUINamed("UI.UpgradePick", if job.IsPremium then "PickEpic" else "PickRare")
+		uiSounds.Reward(if job.IsPremium then "Epic" else "Rare")
 		lastStrikeSoundAt = now
 	elseif now - lastStrikeSoundAt >= Tune.STRIKE_GAP then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+		uiSounds.Play("Deal")
 		lastStrikeSoundAt = now
 	end
 
@@ -365,11 +366,6 @@ local function strike(job: TBurst, now: number)
 	payouts[slot].Burst(from, job.Gems, now, function(left: number)
 		owed[slot] = left
 		hold(true)
-		local tickAt = os.clock()
-		if tickAt - lastTickAt >= Tune.TICK_GAP then
-			lastTickAt = tickAt
-			SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
-		end
 	end)
 	owed[slot] = job.Gems
 	hold(isLanding())
@@ -601,7 +597,7 @@ ServerNetworkLevelRewards.Claimed.On(
 				if pressedRow > 0 then
 					refuse(pressedRow, pressedLevel)
 				else
-					SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+					uiSounds.Play("Back")
 				end
 				return
 			end

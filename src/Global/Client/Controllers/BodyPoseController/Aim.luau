@@ -156,6 +156,12 @@ local function pull(
 	return shift + span * ((within - distance) / distance)
 end
 
+-- Eased in and out from and to still, at its fastest 1.5 times its mean speed (smootherstep's 1.875 made the left hand
+-- of a 1.1 s draw move 1.12 studs in 0.2 s, past Animations.md's snap).
+local function smoothstep(u: number): number
+	return u * u * (3 - 2 * u)
+end
+
 -- Both empty hands on a bar (a broom ridden): each arm turned so its hand rests on top of its point (`up` the bar's
 -- up), sliding out of the shoulder as far as a gun's hold lets it, laid over the clip by `share` (0 to 1).
 function Aim.Grip(rig: Types.TRig, rightAt: Vector3, leftAt: Vector3, up: Vector3, share: number)
@@ -248,6 +254,18 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 	gun += shift
 	local rightArmFrame = reach(rig.Right, right, rightFrame, rightPoint + shift, gun.UpVector, slideIn, slideOut)
 	reach(rig.Left, left, leftFrame, leftPoint + shift, gun.UpVector, slideIn, slideOut)
+	-- Drawn from where the arms hung (DrawFromHands): each arm carried from there to its reach, the gun in the right
+	-- hand from a Tool's hang to the hold, the left hand setting off late.
+	local drawFrom = rig.DrawFrom
+	local drawn = if drawFrom then math.clamp((os.clock() - drawFrom.At) / Tune.HAND_DRAW, 0, 1) else 1
+	if drawFrom and drawn >= 1 then rig.DrawFrom = nil end
+	local fullArmFrame = rightArmFrame
+	if drawFrom and drawn < 1 then
+		local late = math.clamp((drawn - Tune.HAND_DRAW_LEFT) / (1 - Tune.HAND_DRAW_LEFT), 0, 1)
+		rig.Right.Transform = drawFrom.Right:Lerp(rig.Right.Transform, smoothstep(drawn))
+		rig.Left.Transform = drawFrom.Left:Lerp(rig.Left.Transform, smoothstep(late))
+		rightArmFrame = rightFrame * rig.Right.Transform * right.C1Inverse
+	end
 
 	-- The Tool's weld into the hand, looked up once per gun (it can arrive a frame after the Tool).
 	local weld = rig.GripWeld
@@ -260,7 +278,11 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 	end
 
 	-- Written when it moves: a joint write solves the body's whole assembly again (performance/18).
-	local held = rightArmFrame:Inverse() * gun * weld.C1
+	local held = fullArmFrame:Inverse() * gun * weld.C1
+	if drawn < 1 then
+		local hung = CFrame.new(Tune.HUNG_GRIP.Position * scale) * Tune.HUNG_GRIP.Rotation
+		held = hung:Lerp(held, smoothstep(drawn))
+	end
 	if not weld.C0:FuzzyEq(held, 1e-4) then weld.C0 = held end
 end
 

@@ -19,7 +19,7 @@ local Font = Theme.Font
 
 local Parts = {}
 
--- His panel's top in px at 1080 (the quests' and the daily screen's window, so they stand in one place), and how far
+-- His panel's top in px at 1080 (the orders' and the daily screen's window, so they stand in one place), and how far
 -- it is raised to just under the top bar, its bottom staying put: the header rides up with its top and the road's
 -- window grows into the room.
 local PANEL_TOP = 169
@@ -64,7 +64,7 @@ Parts.Layout = table.freeze({
 	-- From one row's top to the next one's; the first row's top under the canvas's top (a press's brackets reach out).
 	ROW_STEP = 112,
 	ROW_TOP = 14,
-	-- CLAIM ALL, every screen's primary slab, where the quests screen has it; its bottom his 917.
+	-- CLAIM ALL, every screen's primary slab, where the orders screen has it; its bottom his 917.
 	CLAIM_ALL = Vector2.new(26, 670),
 	CLAIM_ALL_SIZE = Vector2.new(1266, 78),
 	CLAIM_ALL_TEXT = 30,

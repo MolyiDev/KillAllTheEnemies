@@ -817,6 +817,13 @@ Players are R6 and walk on Roblox's default Animate. `BodyPoseController` lays t
   body.
 - **Per frame:** one gun lookup per body, no tables built. The same pose runs for every body on every client, from
   replicated velocity and the relayed aim (`Weapons.Aims`).
+- **A gun drawn in a scene comes from where the arms hang** (`BodyPoseController.DrawFromHands`, the drop pod's copy
+  at the end of its walk out, 2026-12-18): the gun appears hanging in the right hand as a Tool does and each arm is
+  carried from its clip pose into the hold, the left a tenth later, on a smoothstep over 1.1 s. The usual raise (from
+  low, pointing down, 0.32 s) jumped the arms from the clip onto a low gun in one frame: "still is a snap, or it's too
+  fast". Measured in the torso's frame (the walk carries the hands too): at 0.65 s the hand moved 1.6 studs in its
+  fastest 0.2 s; 1.1 s with smootherstep left the left hand, from further, at 1.12; smoothstep (peak 1.5 times the
+  mean against 1.875) put the right hand at 0.62, the gun 0.63, the left 0.91.
 
 ## 16. A skinned boss from a delivered place (the Skeleton T-Rex, 2026-11-24)
 
@@ -3496,3 +3503,50 @@ only: the root runs at its own even 22 studs a second.
   `toad_hop.luau`'s `stairs` beat must print no Jump and no Slam.
 - **Cost**: about 16 us a toad a frame on the PC (Studio, the 19 bone writes included), every other frame past 70 studs.
   `--!native` gained nothing: it is CFrame calls.
+
+## 64. The commander at the station: a stride, a hand put on a headset, a seat, in code (2026-12-17, filmed in ree / ror, not yet played by the user)
+
+The user, of round 3's films: the headsets "are not touching the hand on the lift up"; "the normal walk animation of the
+r6 is not good for this, study the walk animations of the r6 references and make it look better, cooler"; "the position
+used for the r6 on the pod is not good for this situation"; "the throw of the headset is too light after demolishing a
+table". Built in `StationController/Commander` (the game's and the films' one body) and `Scene`.
+
+- **The stride is the reference's legs** (section 56's `REF_SWING`, `REF_AHEAD`, `REF_ALONG`, sixteen keys a cycle,
+  through a smooth periodic curve), 1.18 times their reach, under a carriage of the commander's own: chest up and 6
+  degrees ahead, twisting 7 with the legs, arms swung hard against them and carried out from the body, the head steady.
+  The hips ride at the height the legs bearing the weight stand them at (each leg's need weighted by its stance), so no
+  sole floats or sinks. **Its pace is worked out from the legs**: the studs a planted sole travels back over its stance
+  (`CYCLE_STUDS`, about 7.5 a cycle) turn the body's speed into the cycle's rate, so a foot down stays where it is. A
+  turn on the spot steps round (`TURN_STEPS`).
+- **A hand put on a point** (`Commander.Reach`): the arm aimed so its end is on the point, slid out of or into its
+  shoulder to reach (R6's elbow). **Solve it in the poses' own angles** (`CFrame.Angles(x, 0, z)`): a first solve that
+  kept the arm's front ahead disagreed with the poses by half a turn about the arm's length when the arm was overhead,
+  and the hand-over from the reach to the next pose swung it 65 degrees in a frame (`bench/snaps.py`). The pose being
+  blended from also holds the arm near the reach (`HeadsetGrab`'s), so the two never part the long way round.
+- **A held thing is placed from the hand, never sought**: at the grip the offset from the hand (worked out from the
+  Transforms written this frame, `HandNow`: a part is a frame late) to the headset is kept, and every frame after it is
+  hand times offset, swung a little on the grip as the hand moves (a pendulum pushed by the hand's speed). It cannot
+  leave the hand. The grip is on the band over the right side of the head: the one place on a head an R6 hand reaches
+  at its own length (the ear is 1.0 from the shoulder, the hand 1.58).
+- **A hurl, not a second punch**: the spike down into the desk was sent back as "just like the punch in the table".
+  The arm winds across the body (the chest turned away to the left, the eyes staying right), then the chest unwinds
+  all the way round and the arm is flung out straight to the right; let go as it passes, at the hand's own speed, it
+  strikes the deck's floor out past the desk's end (sparks, the aerial snapped off), goes end over end, skids on
+  spinning and rocks still, always resting on its lowest point. The head follows it (`LookPoint`) and so does the
+  camera, back to the commander as they straighten.
+- **The commander's tread is the Minotaur's** (the user's): `Footsteps/Heavy`, the stone step at 0.72 of its speed and
+  1.45 times as loud with a hoof's stomp under it (FootstepsController's bull, `StationController/Cues`; `mix.py`).
+- **The walk is three styles to pick from** (`Commander.STYLES`; `FILM=walks film.sh` films them, `WALK=<name>` films
+  the scene on one). The first stride was sent back as "a model going through the gangway": the hips swaying, the arms
+  swung high and straight, every part on one beat. Each style now lands its weight (the hips sink and the chest nods a
+  little after each foot comes down), keeps the hips nearly still, and gives the arms a beat of their own behind the
+  legs: Heavy, March, Stalk (picked by the user, 2026-12-17: the scene's walk). A pod clip's steps (podClips) are voiced by
+  `Commander.Clip` as the walk's are: the way into the pod was silent.
+- **A walk into a clip that holds the root on a seat** (the commander up the pod's ramp): a root moved under a playing
+  body shows it one frame at the new place in the old pose (ree drew the body in the seat facing out for a frame, a 177
+  degree snap). `Commander.Anchor` holds the root on the seat from the cut and carries the walk in the torso's joint,
+  so nothing moves at the hand-over; the walk hands over while still walking (GetIn from 0.35 s, at 1.15 times).
+- **The seat** (`PoseCommand`, `Assets/animations/Pod/pod_clips.py`, 8 s loop, sampled, never uploaded): forward on the
+  seat's front leaning in over the grips and holding them, legs together, the head down and the eyes up into the lens
+  1.75 s in, breathing hard with the shoulders closing on the grips. PoseBoss (arms folded, a leg over the other) read
+  as cocky after the squad was lost.

@@ -1,5 +1,5 @@
--- The achievements (AchievementsCore) in the lobby: the ACHIEVEMENTS tab of the missions screen, whose page this builds
--- (Page, and Stage over the whole screen) and QuestsController puts on its third tab. One pays the moment it is
+-- The achievements (AchievementsCore) in the lobby: the ACHIEVEMENTS tab of the orders screen, whose page this builds
+-- (Page, and Stage over the whole screen) and OrdersController puts on its third tab. One pays the moment it is
 -- finished, wherever that is (AchievementsService), so there is nothing to claim: the tab's first look after plays
 -- what happened since the last (Parts.Replay, Play), the Gems flying into the HUD's counter and the XP into the level
 -- plate, both held back from the HUD (HeldGems, HeldXp) from the moment the lobby learns of them until they land. Once
@@ -14,7 +14,6 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one would load a second controller.
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
@@ -29,6 +28,7 @@ local Types = require(script.Types)
 local Wall = require(script.Wall)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkAchievements = NetworkMeta.Server.Achievements
 local ClientNetworkAchievements = NetworkMeta.Client.Achievements
@@ -41,8 +41,6 @@ local Tune = table.freeze({
 	PAYOUTS = 3,
 	-- Each tick of a run is this much higher than the last (about a whole tone).
 	TICK_STEP = 0.12,
-	-- Ticks of Gems landing closer together than this are one.
-	TICK_GAP = 0.035,
 })
 
 -- Achievements.Shares' word for one whose share is not known.
@@ -93,7 +91,6 @@ local xpRanges: { Vector2 } = table.create(Tune.PAYOUTS, Vector2.zero)
 local nextPayout = 1
 local gemsTarget: GuiObject? = nil
 local xpTarget: GuiObject? = nil
-local lastTickAt = -math.huge
 
 local medals: { [number]: GuiObject } = {}
 local stagePrizes: { [number]: GuiObject } = {}
@@ -143,13 +140,6 @@ function AchievementsController.SetXpTarget(bar: GuiObject)
 	xpTarget = bar
 end
 
-local function tick()
-	local now = os.clock()
-	if now - lastTickAt < Tune.TICK_GAP then return end
-	lastTickAt = now
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
-end
-
 local function hold()
 	local gems, xp = 0, 0
 	for _, amount in owedGems do
@@ -186,7 +176,6 @@ local function throw(isGems: boolean, amount: number, from: GuiObject?, take: (l
 		take(last - left)
 		last = left
 		hold()
-		tick()
 	end)
 end
 
@@ -238,30 +227,30 @@ end
 
 local CUES: { [Play.TCue]: (index: number, step: number) -> () } = {
 	Fill = function(_, step: number)
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 0.85 + Tune.TICK_STEP * step)
+		uiSounds.Tick(0.85 + Tune.TICK_STEP * step)
 	end,
 	Quick = function(_, step: number)
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 0.85 + Tune.TICK_STEP * math.min(step, 8))
-		SoundsCore.PlayUINamed("UI.Quest", "StampDaily")
+		uiSounds.Tick(0.85 + Tune.TICK_STEP * math.min(step, 8))
+		SoundsCore.PlayUINamed("UI.Order", "StampDaily")
 	end,
 	Leave = function()
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+		uiSounds.Play("Deal")
 	end,
 	Charge = function(index: number, step: number)
 		-- A hardest one's many ticks climb half as fast, to the same height.
 		local climbed = if LIST[index].IsHardest then step // 2 else step
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 0.85 + Tune.TICK_STEP * climbed)
+		uiSounds.Tick(0.85 + Tune.TICK_STEP * climbed)
 	end,
 	Strike = function()
 		SoundsCore.PlayUINamed("UI.Achievements", "Strike")
 	end,
 	-- The name struck into the title: a lighter blow, and what its title's toast plays.
 	Forge = function(index: number)
-		SoundsCore.PlayUINamed("UI.Quest", "StampDaily")
-		SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[LIST[index].Rarity].Pick)
+		SoundsCore.PlayUINamed("UI.Order", "StampDaily")
+		uiSounds.Reward(LIST[index].Rarity)
 	end,
 	Land = function(index: number)
-		SoundsCore.PlayUINamed("UI.UpgradePick", Theme.Rarities[LIST[index].Rarity].Pick)
+		uiSounds.Reward(LIST[index].Rarity)
 	end,
 }
 
@@ -334,7 +323,7 @@ local function startReplay(at: number)
 	stir(replay.EndsAt + Parts.Beat.TAIL)
 end
 
--- The tab picked or left, or the screen under it opened or shut (QuestsController): `isOn` whether it is the one on
+-- The tab picked or left, or the screen under it opened or shut (OrdersController): `isOn` whether it is the one on
 -- show on a screen that is up.
 function AchievementsController.SetShown(isOn: boolean, now: number)
 	if isOn == isShown then return end
@@ -367,7 +356,7 @@ function AchievementsController.SetOpen(isOpen: boolean, now: number)
 	if isOpen then state.OpenedAt(now) end
 end
 
--- The tab's page, for QuestsController/Screen's vide.switch.
+-- The tab's page, for OrdersController/Screen's vide.switch.
 function AchievementsController.BuildPage(place: Page.TPlace, present: () -> boolean): (Frame, number)
 	drop = function(): number
 		return math.round(vide.untrack(place.Lift) / 2)

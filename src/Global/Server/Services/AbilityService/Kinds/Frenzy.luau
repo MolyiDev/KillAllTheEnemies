@@ -30,6 +30,9 @@ local Tune = table.freeze({
 	-- The widest body's half width: the spatial hash keeps a body by its middle.
 	MAX_BODY_RADIUS = 4,
 	FLOOR_LOOK_UP = 1,
+	-- The caster is unhurt through the leap and this long after it lands (Field.Shield): a body the leap carried into
+	-- the crowd it came down on gets to the frenzy, never dies in the air or on its landing.
+	LANDING_SHIELD = 0.75,
 })
 
 type TFrenzy = {
@@ -151,6 +154,7 @@ function Frenzy.Cast(caster: Types.TCaster, ability: TData.TAbility, aimPoint: V
 		HasLanded = false,
 		Health = 0,
 	}
+	field.Shield(caster.CharacterEntity, flight + Tune.LANDING_SHIELD)
 	ServerNetworkAbilities.FrenzyLeapt.FireAll(
 		caster.InstanceId,
 		origin,

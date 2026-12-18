@@ -3,8 +3,8 @@
 --     --story tools/uimatt/Admin.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 2 \
 --     --controls '{"Moment": "Rest"}' --dir <out>
 -- Moment: Rest (a match's panel, Gold for two of four), Loot, Monsters, Match (each tab at rest), Lobby and
--- LobbyGear (the lobby's panel), Profile (one player picked: what they have), Taking (the switch on TAKE), Mission, Potion
--- Ban and Unban (a mission, the rarities, a reason, a username), Owned and Store, Abuse and Announce, TakeFly (Gold taken), Search (RIFLE searched), Alone (nobody picked: the button says why), Crowd (twenty in
+-- LobbyGear (the lobby's panel), Profile (one player picked: what they have), Taking (the switch on TAKE), Order, Potion
+-- Ban and Unban (an order, the rarities, a reason, a username), Owned and Store, Abuse and Announce, TakeFly (Gold taken), Search (RIFLE searched), Alone (nobody picked: the button says why), Crowd (twenty in
 -- the server), Long (the longest names and words), Open, Give (a press answered: the flights), Refuse (one turned down),
 -- Danger (one press on a dangerous one), Tab (another tab picked), Shut, Passives (the LOOT tab's passives, two set),
 -- Achievements and AchievementTake (the PLAYER tab's achievements, a few done; the switch on TAKE),
@@ -48,6 +48,7 @@ local SWAPS = {
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
 	[Icons.Pictures.Megaphone.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures28.png",
+	[Icons.Pictures.Horseshoe.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures30.png",
 	[Icons.Pictures.CritDamage.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures29.png",
 	[Icons.Pictures.Admin.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures27.png",
 	[Icons.Pictures.WeaponBoomboxEven.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures20.png",
@@ -111,7 +112,7 @@ local PICKED = {
 	Match = "Event:siege",
 	Danger = "Down",
 	Taking = "Gems",
-	Mission = "Mission:Daily:1",
+	Order = "Order:Daily:1",
 	Potion = "Potion:secondwind",
 	Ban = "Ban",
 	Unban = "Unban",
@@ -125,7 +126,7 @@ local PICKED = {
 local LOOKED = {
 	Profile = true,
 	Taking = true,
-	Mission = true,
+	Order = true,
 	Potion = true,
 	Owned = true,
 	Store = true,
@@ -147,7 +148,7 @@ local HELD = {
 	Gears = 4,
 	Cosmetics = 8,
 	Potions = 5,
-	Missions = 3,
+	Orders = 3,
 	["Shards:basic"] = 340,
 	["Gun:glock19"] = 6,
 	["Gun:uzi"] = 3,
@@ -164,10 +165,10 @@ local HELD = {
 	["Achievement:finderskeepers"] = 1,
 }
 for slot, id in { 1, 3, 7, 10, 12 } do
-	HELD[`Quest:Daily:{slot}`] = id
-	HELD[`Quest:Weekly:{slot}`] = ({ 101, 103, 107, 110, 112 })[slot]
-	HELD[`Mission:Daily:{slot}`] = ({ 150, 12, 10, 0, 4 })[slot]
-	HELD[`Mission:Weekly:{slot}`] = ({ 1204, 88, 3, 1, 31 })[slot]
+	HELD[`OrderId:Daily:{slot}`] = id
+	HELD[`OrderId:Weekly:{slot}`] = ({ 101, 103, 107, 110, 112 })[slot]
+	HELD[`OrderProgress:Daily:{slot}`] = ({ 150, 12, 10, 0, 4 })[slot]
+	HELD[`OrderProgress:Weekly:{slot}`] = ({ 1204, 88, 3, 1, 31 })[slot]
 end
 
 return {
@@ -182,7 +183,7 @@ return {
 			"LobbyGear",
 			"Profile",
 			"Taking",
-			"Mission",
+			"Order",
 			"Potion",
 			"Ban",
 			"Unban",

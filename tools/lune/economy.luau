@@ -24,7 +24,7 @@ local LoadoutCore = global("LoadoutCore")
 local AbilitiesCore = global("AbilitiesCore")
 local BlackMarketCore = global("BlackMarketCore")
 local MissionsCore = global("MissionsCore")
-local QuestsCore = global("QuestsCore")
+local OrdersCore = global("OrdersCore")
 local AchievementsCore = global("AchievementsCore")
 local PotionsCore = global("PotionsCore")
 local PrizesCore = global("PrizesCore")
@@ -166,34 +166,34 @@ local function runOf(last: number, pace: number, lobbyMinutes: number, extracts:
 end
 
 -- What a board of `kind` pays (Gems, Xp) a player who does `perDay` runs of `run` for `days` days: each group's average
--- over its quests, a quest counted when its goal is reached in the period.
+-- over its orders, a order counted when its goal is reached in the period.
 local function boardOf(kind: string, run, player, runsADay: number, days: number): (number, number)
 	local groups = {}
-	for _, quest in QuestsCore.ById do
-		if (kind == "Daily") ~= (quest.Id < 100) then continue end
+	for _, order in OrdersCore.ById do
+		if (kind == "Daily") ~= (order.Id < 100) then continue end
 		local runs = runsADay * days
 		local done
-		if quest.Metric == "Kills" then
-			done = runs * (if quest.Enemy then run.ByEnemy[quest.Enemy] or 0 else run.Kills)
-		elseif quest.Metric == "Bosses" then
-			done = runs * (if quest.Enemy then run.BossKills[quest.Enemy] or 0 else run.Bosses)
-		elseif quest.Metric == "Waves" then
+		if order.Metric == "Kills" then
+			done = runs * (if order.Enemy then run.ByEnemy[order.Enemy] or 0 else run.Kills)
+		elseif order.Metric == "Bosses" then
+			done = runs * (if order.Enemy then run.BossKills[order.Enemy] or 0 else run.Bosses)
+		elseif order.Metric == "Waves" then
 			done = runs * player.Wave
-		elseif quest.Metric == "BestWave" then
+		elseif order.Metric == "BestWave" then
 			done = player.Wave
-		elseif quest.Metric == "Runs" then
+		elseif order.Metric == "Runs" then
 			done = runs
-		elseif quest.Metric == "Abilities" then
+		elseif order.Metric == "Abilities" then
 			done = runs * player.Wave * player.CastsAWave
 		else
 			done = runs * run.Kills / ULTIMATE_KILLS
 		end
-		local group = groups[quest.Group] or { Count = 0, Gems = 0, Xp = 0 }
-		groups[quest.Group] = group
+		local group = groups[order.Group] or { Count = 0, Gems = 0, Xp = 0 }
+		groups[order.Group] = group
 		group.Count += 1
-		if done >= quest.Goal then
-			group.Gems += QuestsCore.GemsOf(quest)
-			group.Xp += PrizesCore.AmountOf(quest.Prizes, "Xp")
+		if done >= order.Goal then
+			group.Gems += OrdersCore.GemsOf(order)
+			group.Xp += PrizesCore.AmountOf(order.Prizes, "Xp")
 		end
 	end
 	local gems, xp = 0, 0

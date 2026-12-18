@@ -5,7 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local AdminCore = require(ReplicatedStorage.GlobalShared.Core.AdminCore)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local Components = require(script.Parent.Parent.Components)
 local Hand = require(script.Parent.Parent.Hand)
 local Theme = require(script.Parent.Parent.Theme)
@@ -208,12 +208,12 @@ function Parts.Looked(state: Types.TAdminState): Types.TPlayer?
 	return looked
 end
 
--- The mission standing in `action`'s place for the player looked at.
-function Parts.Quest(state: Types.TAdminState, action: AdminCore.TAction): QuestsCore.TQuest?
-	local place = action.Mission
+-- The order standing in `action`'s place for the player looked at.
+function Parts.Order(state: Types.TAdminState, action: AdminCore.TAction): OrdersCore.TOrder?
+	local place = action.Order
 	local held = state.Held()
 	if not place or not held then return nil end
-	return QuestsCore.ById[held[`Quest:{place.Board}:{place.Slot}`] or 0]
+	return OrdersCore.ById[held[`OrderId:{place.Board}:{place.Slot}`] or 0]
 end
 
 -- How much of `action`'s thing the player looked at has; nil when that is not known.
@@ -229,14 +229,14 @@ function Parts.HeldWords(state: Types.TAdminState, action: AdminCore.TAction): s
 	local count = Parts.HeldOf(state, action)
 	if not count then return "" end
 	local kind = action.HeldKind
-	if kind == "Mission" then
-		local quest = Parts.Quest(state, action)
-		if not quest then return "" end
-		return if count >= quest.Goal then "DONE" else `{Parts.Brief(count)}/{Parts.Brief(quest.Goal)}`
+	if kind == "Order" then
+		local order = Parts.Order(state, action)
+		if not order then return "" end
+		return if count >= order.Goal then "DONE" else `{Parts.Brief(count)}/{Parts.Brief(order.Goal)}`
 	end
 	if count <= 0 then return "" end
 	if kind == "Level" then return `LV {count}` end
-	if kind == "Missions" then return `{count}/{#QuestsCore.BOARDS * QuestsCore.BOARD_SIZE}` end
+	if kind == "Orders" then return `{count}/{#OrdersCore.BOARDS * OrdersCore.BOARD_SIZE}` end
 	if kind == "Achievements" then return `{count}/{AchievementsCore.COUNT}` end
 	if kind == "Owned" then return "OWNED" end
 	if kind == "Done" then return "DONE" end

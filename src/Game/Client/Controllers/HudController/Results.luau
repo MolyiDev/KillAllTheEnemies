@@ -16,6 +16,8 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -216,6 +218,8 @@ local Timing = table.freeze({
 	TICK_DROP = 6,
 	LAST_SECONDS = 5,
 	LAST_SWELL = 0.14,
+	-- Each of them is heard this much higher than the one before.
+	LAST_CLIMB = 0.06,
 	-- A count that changed swells its number.
 	VOTE = 0.3,
 	VOTE_SCALE = 0.2,
@@ -229,6 +233,18 @@ local Timing = table.freeze({
 	BEAT_EVERY = 1.3,
 	BEAT = 0.2,
 	BEAT_SCALE = 0.16,
+})
+
+-- Every piece dealt onto the panel, for its sound.
+local DEAL_DELAYS = table.freeze({
+	Timing.WAVE_DELAY,
+	Timing.GEMS_DELAY,
+	Timing.DOUBLE_DELAY,
+	Timing.LOBBY_DELAY,
+	Timing.AGAIN_DELAY,
+	Timing.VOTES_DELAY,
+	Timing.REVIVE_DELAY,
+	Timing.UPGRADES_DELAY,
 })
 
 -- How see-through his stat plates are: the ink face and the edge round it.
@@ -1367,8 +1383,94 @@ local function flights(gems: TGems): Frame
 	})
 end
 
+-- The Gems of one batch of flights set off at `at`: the throw, and each as it lands.
+local function addFlights(score: uiSounds.TScore, at: number, count: number)
+	if count == 0 or not rewardFlights.IsShown then return end
+	score.Add(at, function()
+		uiSounds.Play("GemBurst")
+	end)
+	local lands = table.create(count)
+	for index = 1, count do
+		lands[index] = FLIGHTS[index].LandAt
+	end
+	table.sort(lands)
+	for index, land in lands do
+		score.Add(at + land, function()
+			uiSounds.Land("GemLand", index - 1)
+		end)
+	end
+end
+
+-- The screen's sounds as it goes up at `at`: the world going out under it, each piece dealt, the wave counted up,
+-- landing and stamped, the Gems flying.
+local function addOpening(score: uiSounds.TScore, results: Types.TResults, at: number)
+	score.Add(at, function()
+		uiSounds.Play("OpenResults")
+	end)
+	for _, delay in DEAL_DELAYS do
+		score.Add(at + delay, function()
+			uiSounds.Play("Deal", -1)
+		end)
+	end
+
+	local landsAt = at + Timing.WAVE_COUNT_DELAY + Timing.WAVE_COUNT
+	uiSounds.AddCount(score, at + Timing.WAVE_COUNT_DELAY, Timing.WAVE_COUNT, results.Wave())
+	score.Add(landsAt, function()
+		uiSounds.Play("CountLand", 2)
+	end)
+	if results.IsNewBest() then
+		score.Add(landsAt + Timing.BEST_DELAY + Timing.BEST * 0.6, function()
+			uiSounds.Play("Stamp", 1)
+		end)
+	end
+	addFlights(score, at + Timing.GEMS_FLY_DELAY, math.min(results.Gems(), #FLIGHTS))
+end
+
+-- Everything the screen is heard by, stepped on its beat (every frame while it is up, 0 once it is down).
+local function listen(results: Types.TResults)
+	local score = uiSounds.NewScore()
+	local shownAt, doubledAt = -math.huge, -math.huge
+	local heartbeats = 0
+	vide.effect(function()
+		local now = results.Beat()
+		vide.untrack(function()
+			if now == 0 then
+				score.Clear()
+				return
+			end
+			-- A frame after it went up, when the run's numbers are in.
+			local toggledAt = results.ToggledAt()
+			if toggledAt ~= shownAt and now > toggledAt then
+				shownAt, doubledAt = toggledAt, results.DoubledAt()
+				addOpening(score, results, toggledAt)
+			end
+			if results.DoubledAt() ~= doubledAt then
+				doubledAt = results.DoubledAt()
+				uiSounds.Reward("Legendary")
+				addFlights(score, doubledAt, math.min(results.Gems(), #FLIGHTS))
+			end
+			score.Step(now)
+
+			local beats = now // Timing.BEAT_EVERY
+			if beats == heartbeats then return end
+			heartbeats = beats
+			if results.CanRevive() and now > toggledAt + Timing.REVIVE_DELAY + Timing.DEAL then
+				uiSounds.Play("Heart")
+			end
+		end)
+	end)
+	vide.effect(function()
+		local left = results.ReturnIn()
+		vide.untrack(function()
+			if not results.IsOpen() or left <= 0 or left > Timing.LAST_SECONDS then return end
+			SoundsCore.PlayUIClimb("UI", "CountdownTick", 1 + Timing.LAST_CLIMB * (Timing.LAST_SECONDS - left))
+		end)
+	end)
+end
+
 function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 	local results = state.Results
+	listen(results)
 	local elapsed = derive(function(): number
 		return results.Clock() - results.ToggledAt()
 	end)

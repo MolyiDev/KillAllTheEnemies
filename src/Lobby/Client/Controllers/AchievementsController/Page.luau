@@ -1,5 +1,5 @@
 --!nonstrict
--- The ACHIEVEMENTS tab's page on the missions screen: the picked one's card where DAILY's first card stands
+-- The ACHIEVEMENTS tab's page on the orders screen: the picked one's card where DAILY's first card stands
 -- (Feature) and the wall of medals right of it (Wall), all grown in together as the tab comes up and shrunk away as
 -- another tab is picked.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -8,7 +8,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
-local QuestParts = require(script.Parent.Parent.QuestsController.Parts)
+local OrderParts = require(script.Parent.Parent.OrdersController.Parts)
 local Feature = require(script.Parent.Feature)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
@@ -18,14 +18,14 @@ local create = vide.create
 local derive = vide.derive
 local Progress = Motion.Progress
 
--- The old page's way out, as the boards' (QuestsController/Screen).
+-- The old page's way out, as the boards' (OrdersController/Screen).
 local SWEEP = 0.12
-local CARD = QuestParts.Card.SIZE
+local CARD = OrderParts.Card.SIZE
 
 local Page = {}
 
 export type TPlace = {
-	-- The panel's top left and size (QuestsController/Screen), how far it is raised, and the cards' corner in it.
+	-- The panel's top left and size (OrdersController/Screen), how far it is raised, and the cards' corner in it.
 	Panel: Vector2,
 	PanelSize: Vector2,
 	Lift: () -> number,
@@ -50,7 +50,7 @@ function Page.Build(
 	end)
 	-- Every card grows in at once, as the index's: dealt in a wave over the wall's eight rows, most medals were still
 	-- dots while the first had grown. Held at 1 as the screen shuts: they leave with everything else
-	-- (QuestsController/Screen's Content).
+	-- (OrdersController/Screen's Content).
 	local dealt = derive(function(): number
 		return if state.IsOpen() then Progress(state.Now(), base() + Timing.DEAL_DELAY, Timing.DEAL) else 1
 	end)

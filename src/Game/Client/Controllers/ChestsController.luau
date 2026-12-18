@@ -11,7 +11,6 @@ local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
-local vide = require(ReplicatedStorage.Packages.vide)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local DamageNumbersController =
@@ -25,8 +24,8 @@ local huntPieces = require(script.Parent.Parent.Utils.huntPieces)
 local sceneProps = require(script.Parent.Parent.Utils.sceneProps)
 local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
-local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
@@ -44,8 +43,6 @@ local ServerNetworkChests = Network.Server.Chests
 local ClientNetworkChests = Network.Client.Chests
 local Models = ReplicatedStorage:WaitForChild("Models")
 
-local create = vide.create
-local source = vide.source
 local Palette = Theme.Palette
 local Layout = ChestsCore.Tune
 local UP = Vector3.yAxis
@@ -79,18 +76,13 @@ local Tune = table.freeze({
 	POP_PUNCH = 2.5,
 	POP_PUNCH_SECONDS = 0.35,
 	-- Its tag shows while this player stands within TAG_NEAR studs of it (flat): farther than its prompt reaches
-	-- (ChestsCore's REACH), so a buy is weighed on the way. It fades in and out at TAG_FADE a second, growing from
-	-- TAG_FROM of its size, written in steps of TAG_STEP. It stands TAG_REACH_OVER studs (the Wooden Chest's round
+	-- (ChestsCore's REACH), so a buy is weighed on the way. It stands TAG_REACH_OVER studs (the Wooden Chest's round
 	-- reach, grown with a bigger chest) up the screen from the chest's middle. Its words TAG_TEXT px (the seconds
-	-- TAG_SECONDS) in a TAG_STROKE px outline, in a TAG_WIDTH by TAG_HEIGHT box.
+	-- TAG_SECONDS), in a TAG_WIDTH by TAG_HEIGHT box their slams and hops draw out of.
 	TAG_NEAR = 34,
-	TAG_FADE = 7,
-	TAG_FROM = 0.8,
-	TAG_STEP = 0.1,
 	TAG_REACH_OVER = 3.6,
 	TAG_TEXT = 34,
 	TAG_SECONDS = 24,
-	TAG_STROKE = 2.5,
 	TAG_WIDTH = 220,
 	TAG_HEIGHT = 64,
 	-- A refused press (not enough Gold) flashes its tag for this long.
@@ -98,13 +90,21 @@ local Tune = table.freeze({
 	GEMS_LIFT = 1.4,
 })
 
--- Its tag's outline, its price's grey while this player is short, and its warning red.
-local OUTLINE = Color3.fromRGB(26, 20, 12)
+-- Its price's grey while this player is short, and its warning red.
 local SHORT = Color3.fromRGB(176, 176, 182)
 local WARN_RED = Color3.fromRGB(230, 60, 72)
 
 -- A coin flying into a bought chest: shown once its turn comes (Start, chestClock).
 type TCoinFlight = { Part: BasePart, From: Vector3, To: Vector3, Start: number, Pitch: number, IsOut: boolean }
+
+-- Its tag over it: its words (its price beside the coin, or whose it is) and its seconds over them, each the world's
+-- lettering (WorldWords).
+type TTag = {
+	Gui: BillboardGui,
+	Main: WorldWords.TWords,
+	Seconds: WorldWords.TWords,
+	IsEnabled: boolean,
+}
 
 type TShown = {
 	Id: number,
@@ -128,23 +128,23 @@ type TShown = {
 	Opener: Player?,
 	Gold: number,
 	Gems: number,
-	-- Its tag's sources (its price worked out for this player's count of chests opened, PricedFor) and its unmount.
-	Price: vide.Source<number>,
+	-- Its price worked out for this player's count of chests opened (PricedFor), and what its tag shows: whether this
+	-- player is short, its seconds, its refusal's flash (in tenths).
+	Price: number,
 	PricedFor: number,
-	IsShort: vide.Source<boolean>,
-	Seconds: vide.Source<number>,
-	Flash: vide.Source<number>,
+	IsShort: boolean,
+	Seconds: number,
+	Flash: number,
 	-- Which of its nudge's knocks is heard next (past the last: none due) and the clock its nudge started at.
 	KnockNext: number,
 	NudgeFrom: number,
 	-- Clock its rarity's build sound starts at (nil: none due).
 	BuildAt: number?,
-	-- How far its tag is shown (0 to 1, in steps), and whether it is for anyone to open still.
-	Shown: vide.Source<number>,
-	ShownLevel: number,
+	-- Whether its tag is shown (this player near), and whether it is for anyone to open still.
+	IsNear: boolean,
 	IsUp: boolean,
 	FlashUntil: number,
-	Unmount: () -> (),
+	Tag: TTag,
 	Connections: { RBXScriptConnection },
 }
 
@@ -205,9 +205,9 @@ end
 local function priceOf(chest: TShown): number
 	if chest.PricedFor ~= opened then
 		chest.PricedFor = opened
-		chest.Price(ChestsCore.Price(chest.Round, chest.Grade, opened))
+		chest.Price = ChestsCore.Price(chest.Round, chest.Grade, opened)
 	end
-	return chest.Price()
+	return chest.Price
 end
 
 -- A coin to fly, out of the pool (the Wooden Chest's coin, or a plain disc until it is in the place).
@@ -285,121 +285,69 @@ local function stepCoins()
 	end
 end
 
--- Plain words over it in the house's display face with a dark outline, no plate (Survive a Million Monkeys' price
--- over a chest), fading with `chest.Shown`.
-local function word(chest: TShown, order: number, size: number, text: () -> string, color: () -> Color3): TextLabel
-	return create("TextLabel")({
-		Name = "Word",
-		LayoutOrder = order,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, size),
-		BackgroundTransparency = 1,
-		FontFace = Theme.Font.Display,
-		TextSize = size,
-		TextColor3 = color,
-		TextTransparency = function()
-			return 1 - chest.Shown()
-		end,
-		AutoLocalize = false,
-		Text = text,
-		create("UIStroke")({
-			Color = OUTLINE,
-			Thickness = Tune.TAG_STROKE,
-			Transparency = function()
-				return 1 - chest.Shown()
-			end,
-		}),
-	})
+-- Its price's colour: gold while this player can pay it, grey while not, flushing red as a press is refused.
+local function priceAccent(chest: TShown): Color3
+	local base = if chest.IsShort then SHORT else Palette.Gold
+	return if chest.Flash > 0 then base:Lerp(WARN_RED, chest.Flash) else base
 end
 
--- Its tag: its price in Gold beside the coin (gold while this player can pay it, grey while not, flushing red as a
--- press is refused), or whose it is, and its seconds in its last ones. Never its rarity: the chest, its light and its
--- sounds tell that, and a player learns it by playing. It stands over the chest on the screen whatever the camera's
+-- Its tag: its price in Gold beside the coin, or whose it is, and its seconds in its last ones, in the world's
+-- lettering with no plate (Survive a Million Monkeys' price over a chest). Never its rarity: the chest, its light and
+-- its sounds tell that, and a player learns it by playing. It stands over the chest on the screen whatever the camera's
 -- tilt: hung on the chest's middle, raised along the camera's up by the chest's round reach (StudsOffset is the
 -- camera's), its foot there (SizeOffset), so a camera looking down never puts it on the chest.
-local function mountTag(chest: TShown): () -> ()
+local function newTag(chest: TShown): TTag
 	local owner = chest.Owner
-	local gui = playerGui or LocalPlayer:WaitForChild("PlayerGui")
 	local drawn = chest.Piece.Drawn
 	local reach = Tune.TAG_REACH_OVER * drawn.Shape.Size / chestShapes("WoodenChest").Size
-	return vide.mount(function()
-		local priceRow: Instance
-		if owner then
-			priceRow = word(chest, 2, Tune.TAG_TEXT, function()
-				return if owner == LocalPlayer then "YOURS" else string.upper(owner.DisplayName)
-			end, function()
-				return Palette.White
-			end)
-		else
-			priceRow = create("Frame")({
-				Name = "Price",
-				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Tune.TAG_TEXT),
-				BackgroundTransparency = 1,
-				create("UIListLayout")({
-					FillDirection = Enum.FillDirection.Horizontal,
-					HorizontalAlignment = Enum.HorizontalAlignment.Center,
-					VerticalAlignment = Enum.VerticalAlignment.Center,
-					SortOrder = Enum.SortOrder.LayoutOrder,
-					Padding = UDim.new(0, 4),
-				}),
-				UiComponents.Mark(EIcons.GoldCoin, Tune.TAG_TEXT, nil, {
-					LayoutOrder = 1,
-					ImageTransparency = function()
-						return 1 - chest.Shown()
-					end,
-				}),
-				word(chest, 2, Tune.TAG_TEXT, function()
-					return tostring(chest.Price())
-				end, function()
-					local base = if chest.IsShort() then SHORT else Palette.Gold
-					local flash = chest.Flash()
-					return if flash > 0 then base:Lerp(WARN_RED, flash) else base
-				end),
-			})
-		end
-		return create("BillboardGui")({
-			Name = `ChestTag{chest.Id}`,
-			Adornee = chest.Beam.Anchor,
-			ResetOnSpawn = false,
-			AlwaysOnTop = true,
-			LightInfluence = 0,
-			Size = UDim2.fromOffset(Tune.TAG_WIDTH, Tune.TAG_HEIGHT),
-			StudsOffsetWorldSpace = UP * (drawn.Height * 0.5),
-			StudsOffset = Vector3.new(0, reach, 0),
-			SizeOffset = Vector2.new(0, 0.5),
-			Enabled = function()
-				return chest.Shown() > 0
-			end,
-			create("Frame")({
-				Name = "Holder",
-				AnchorPoint = Vector2.new(0.5, 1),
-				Position = UDim2.fromScale(0.5, 1),
-				Size = UDim2.fromScale(1, 1),
-				BackgroundTransparency = 1,
-				create("UIScale")({
-					Scale = function()
-						return Tune.TAG_FROM + (1 - Tune.TAG_FROM) * chest.Shown()
-					end,
-				}),
-				create("UIListLayout")({
-					FillDirection = Enum.FillDirection.Vertical,
-					HorizontalAlignment = Enum.HorizontalAlignment.Center,
-					VerticalAlignment = Enum.VerticalAlignment.Bottom,
-					SortOrder = Enum.SortOrder.LayoutOrder,
-					Padding = UDim.new(0, 0),
-				}),
-				word(chest, 1, Tune.TAG_SECONDS, function()
-					local seconds = chest.Seconds()
-					return if seconds > 0 then `{seconds}s` else ""
-				end, function()
-					return WARN_RED
-				end),
-				priceRow,
-			}),
-		})
-	end, gui)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = `ChestTag{chest.Id}`
+	gui.Adornee = chest.Beam.Anchor
+	gui.ResetOnSpawn = false
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.ClipsDescendants = false
+	gui.Size = UDim2.fromOffset(Tune.TAG_WIDTH, Tune.TAG_HEIGHT)
+	gui.StudsOffsetWorldSpace = UP * (drawn.Height * 0.5)
+	gui.StudsOffset = Vector3.new(0, reach, 0)
+	gui.SizeOffset = Vector2.new(0, 0.5)
+	gui.Enabled = false
+	local list = Instance.new("UIListLayout")
+	list.FillDirection = Enum.FillDirection.Vertical
+	list.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	list.VerticalAlignment = Enum.VerticalAlignment.Bottom
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = gui
+
+	local main = WorldWords.new({
+		Name = "Main",
+		Size = Tune.TAG_TEXT,
+		Lead = if owner then nil else EIcons.GoldCoin,
+	})
+	if owner then
+		main.Accent(Palette.White)
+		main.Set(if owner == LocalPlayer then "YOURS" else string.upper(owner.DisplayName))
+	else
+		main.Accent(priceAccent(chest))
+		main.Set(tostring(priceOf(chest)))
+	end
+	main.Root.LayoutOrder = 2
+	main.Root.Parent = gui
+
+	local seconds = WorldWords.new({ Name = "Seconds", Size = Tune.TAG_SECONDS })
+	seconds.Accent(WARN_RED)
+	seconds.Set("")
+	seconds.Root.LayoutOrder = 1
+	seconds.Root.Parent = gui
+
+	gui.Parent = playerGui or LocalPlayer:WaitForChild("PlayerGui")
+	return { Gui = gui, Main = main, Seconds = seconds, IsEnabled = false }
+end
+
+local function freeTag(tag: TTag)
+	tag.Main.Destroy()
+	tag.Seconds.Destroy()
+	tag.Gui:Destroy()
 end
 
 -- Its prompt at its mouth (a prompt on the floor loses its line of sight to the floor and flickers): OPEN and its price
@@ -431,6 +379,7 @@ local function onTriggered(chest: TShown)
 	if chest.Opener or chest.IsGone then return end
 	if not chest.Owner and MatchController.Gold < priceOf(chest) then
 		chest.FlashUntil = chestClock + Tune.REFUSE_FLASH
+		chest.Tag.Main.Shake()
 		DamageNumbersController.ShowWord(mouthOf(chest) + UP * 2, "NOT ENOUGH GOLD")
 		play(EVENTS, "HuntTooFar", mouthOf(chest))
 		cannotAfford("Chest")
@@ -445,7 +394,7 @@ local function release(chest: TShown)
 	for _, connection in chest.Connections do
 		connection:Disconnect()
 	end
-	chest.Unmount()
+	freeTag(chest.Tag)
 	sceneProps.Remove(chest.Beam.Anchor)
 	sceneProps.Remove(chest.Piece.Drawn.Model)
 	chestBeam.Destroy(chest.Beam)
@@ -498,6 +447,8 @@ local function stepWaiting(chest: TShown, clock: number)
 		huntPieces.Nudge(chest.Piece, clock)
 		chest.NudgeFrom = clock
 		chest.KnockNext = 1
+		chest.Tag.Main.Hop()
+		chest.Tag.Seconds.Hop()
 	end
 	stepKnocks(chest, clock)
 
@@ -506,32 +457,51 @@ local function stepWaiting(chest: TShown, clock: number)
 		chest.IsWarned = true
 		chestBeam.Warn(chest.Beam, clock, chest.EndsAt)
 	end
+	local tag = chest.Tag
 	local seconds = if chest.IsWarned then math.max(math.ceil(left), 0) else 0
-	if chest.Seconds() ~= seconds then chest.Seconds(seconds) end
-	if not chest.Owner then
-		local shownPrice = chest.Price()
-		local price = priceOf(chest)
-		if price ~= shownPrice then chest.Prompt.ObjectText = `{price} GOLD` end
-		local isShort = MatchController.Gold < price
-		if chest.IsShort() ~= isShort then chest.IsShort(isShort) end
+	if chest.Seconds ~= seconds then
+		chest.Seconds = seconds
+		tag.Seconds.Set(if seconds > 0 then `{seconds}s` else "")
+		if seconds > 0 and chest.IsNear then tag.Seconds.Show() end
 	end
+	if chest.Owner then return end
+	local shownPrice = chest.Price
+	local price = priceOf(chest)
+	if price ~= shownPrice then
+		chest.Prompt.ObjectText = `{price} GOLD`
+		tag.Main.Set(tostring(price))
+	end
+	local isShort = MatchController.Gold < price
 	local flash = if clock < chest.FlashUntil then 0.5 + 0.5 * math.cos((chest.FlashUntil - clock) * 30) else 0
 	local flashStep = math.round(flash * 10) / 10
-	if chest.Flash() ~= flashStep then chest.Flash(flashStep) end
+	if isShort == chest.IsShort and flashStep == chest.Flash then return end
+	chest.IsShort, chest.Flash = isShort, flashStep
+	tag.Main.Accent(priceAccent(chest))
 end
 
--- Its tag fading in while this player (standing at `root`) is near it and it is theirs to open, out otherwise.
-local function stepTag(chest: TShown, dt: number, root: BasePart?)
+-- Its tag slamming in while this player (standing at `root`) is near it and it is theirs to open, dropping out
+-- otherwise; its billboard on only while anything of it is drawn.
+local function stepTag(chest: TShown, root: BasePart?)
 	local isNear = false
 	if chest.IsUp and chest.IsRaised and root then
 		local away = root.Position - chest.Feet
 		isNear = away.X * away.X + away.Z * away.Z < Tune.TAG_NEAR * Tune.TAG_NEAR
 	end
-	local target = if isNear then 1 else 0
-	local level = chest.ShownLevel + math.clamp(target - chest.ShownLevel, -Tune.TAG_FADE * dt, Tune.TAG_FADE * dt)
-	chest.ShownLevel = level
-	local shownStep = math.round(level / Tune.TAG_STEP) * Tune.TAG_STEP
-	if chest.Shown() ~= shownStep then chest.Shown(shownStep) end
+	local tag = chest.Tag
+	if isNear ~= chest.IsNear then
+		chest.IsNear = isNear
+		if isNear then
+			tag.Main.Show()
+			if chest.Seconds > 0 then tag.Seconds.Show() end
+		else
+			tag.Main.Hide()
+			tag.Seconds.Hide()
+		end
+	end
+	local isEnabled = tag.Main.IsDrawn() or tag.Seconds.IsDrawn()
+	if isEnabled == tag.IsEnabled then return end
+	tag.IsEnabled = isEnabled
+	tag.Gui.Enabled = isEnabled
 end
 
 -- One frame of `chest` in `view`, this player at `root`. Returns false once it is gone (its owner lets it go).
@@ -556,7 +526,7 @@ local function stepChest(chest: TShown, dt: number, view: chestBeam.TView, root:
 		chest.BuildAt = nil
 		play(EVENTS, huntPieces.GradeOf(chest.Piece).BuildCue, mouthOf(chest))
 	end
-	stepTag(chest, dt, root)
+	stepTag(chest, root)
 
 	local isPiece, isSinkStart = huntPieces.StepChest(chest.Piece, clock, dt)
 	if isSinkStart then play(EVENTS, "HuntChestSink", chest.Feet) end
@@ -600,24 +570,23 @@ ServerNetworkChests.ChestPlaced.On(
 			Opener = nil,
 			Gold = 0,
 			Gems = 0,
-			Price = source(0),
+			Price = 0,
 			PricedFor = -1,
-			IsShort = source(false),
-			Seconds = source(0),
-			Flash = source(0),
-			Shown = source(0),
-			ShownLevel = 0,
+			IsShort = false,
+			Seconds = 0,
+			Flash = 0,
+			IsNear = false,
 			BuildAt = nil,
 			KnockNext = #huntPieces.NUDGE_LANDS + 1,
 			NudgeFrom = 0,
 			IsUp = true,
 			FlashUntil = 0,
-			Unmount = function() end,
+			Tag = nil :: any,
 			Connections = {},
 		}
-		chest.IsShort(MatchController.Gold < priceOf(chest))
+		chest.IsShort = MatchController.Gold < priceOf(chest)
 		chest.Prompt = newPrompt(chest)
-		chest.Unmount = mountTag(chest)
+		chest.Tag = newTag(chest)
 		table.insert(
 			chest.Connections,
 			chest.Prompt.Triggered:Connect(function()

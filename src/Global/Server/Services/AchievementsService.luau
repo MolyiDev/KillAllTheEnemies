@@ -98,7 +98,7 @@ local function judge(player: Player)
 		if before then setAside(player, before, counts) end
 		return
 	end
-	if not SwitchesCore.IsSystemOn(ESystems.Missions) then return end
+	if not SwitchesCore.IsSystemOn(ESystems.Orders) then return end
 
 	local ready = AchievementsCore.ReadyOf(profile)
 	if #ready == 0 or not finish(player, ready, os.time(), true) then return end

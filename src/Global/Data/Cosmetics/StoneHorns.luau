@@ -12,6 +12,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Epic",
 	Description = "Two horns of cut stone, straight off a cathedral roof.",
 	ModelName = "GargoyleHorns",
+	Material = "Bone",
 	Icon = EIcons.LookGargoyleHorns,
 	Colors = { "Horns" },
 	Class = "Gargoyle",

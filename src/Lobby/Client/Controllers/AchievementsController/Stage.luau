@@ -14,7 +14,7 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Medal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Medal)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
-local QuestLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.QuestLook)
+local OrderLook = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.OrderLook)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
@@ -799,7 +799,7 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 						)
 					end,
 					Size = UDim2.fromOffset(Layout.PRIZES_SIZE.X, Layout.PRIZES_SIZE.Y),
-					BackgroundColor3 = QuestLook.PLAQUE_FACE,
+					BackgroundColor3 = OrderLook.PLAQUE_FACE,
 					BackgroundTransparency = 0.2,
 					BorderSizePixel = 0,
 					ZIndex = 8,

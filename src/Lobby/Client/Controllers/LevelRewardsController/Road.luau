@@ -354,19 +354,25 @@ end
 
 -- One level's row: its node and its two rewards, dealt in as one diagonal of the screen's wave.
 local function row(state: Types.TLevelsState, actions: Types.TLevelsActions, level: number, fill: () -> number): Frame
+	-- Only a row in the window as the screen opened comes in; the one built either side of it stands at rest and reads
+	-- no clock.
+	local function isComing(): boolean
+		return level >= state.DealFrom() and level <= state.DealTo()
+	end
 	local function startsAt(column: number): number
-		local order = math.max(level - state.DealFrom(), 0) + 1
+		local order = level - state.DealFrom() + 1
 		return ScreenMotion.Deal(state.OpenedAt(), order, column, nil, Timing.DEAL_CAP)
 	end
 	local function dealt(column: number): () -> number
 		return derive(function(): number
 			-- They leave with everything else as the screen shuts (Screen's Content group).
-			if not state.IsOpen() then return 1 end
+			if not state.IsOpen() or not isComing() then return 1 end
 			return Progress(state.Now(), startsAt(column), ScreenMotion.Timing.DEAL)
 		end)
 	end
 	local function landsAt(column: number): () -> number
 		return derive(function(): number
+			if not isComing() then return -math.huge end
 			return startsAt(column) + ScreenMotion.Timing.DEAL
 		end)
 	end

@@ -25,7 +25,6 @@ local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Uti
 local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -36,19 +35,16 @@ local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TData = require(ReplicatedStorage.Types.TData)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkUpgrades = Network.Server.Upgrades
 local ClientNetworkUpgrades = Network.Client.Upgrades
 local LocalPlayer = Players.LocalPlayer
 local UPGRADES = DataCore.Upgrades.ById
-local RARITIES = Theme.RaritiesByNumber
 
 local create = vide.create
 
 local UpgradePickController = {}
-
--- The cards' clips (UI.UpgradePick): the one a pick is heard with, by the rarity it was taken at.
-local SOUNDS = "UI.UpgradePick"
 
 -- What the run's picks add up to, by upgrade id.
 local stats: { [number]: number } = {}
@@ -70,8 +66,7 @@ function UpgradePickController.Resolve(player: Player, index: number, rarity: nu
 		if card and data then stats[card.Id] = (stats[card.Id] or 0) + UpgradesCore.Amount(data, rarity) end
 		upgradePodShow.ClearHand()
 		if not card then return end
-		local pick = RARITIES[rarity]
-		if pick then SoundsCore.PlayUINamed(SOUNDS, pick.Pick) end
+		uiSounds.Reward(rarity)
 	end
 	if index > 0 then upgradePodShow.Fly(if isOwn then nil else player, index, rarity, isAuto) end
 end
@@ -83,7 +78,7 @@ local function onTriggered(face: upgradePodShow.TFace)
 	if not hand then return end
 	if face.Index == upgradePodPieces.DIE_FACE then
 		if MatchController.Gold < hand.RerollPrice then
-			SoundsCore.PlayUINamed(SOUNDS, "Denied")
+			uiSounds.Play("Back")
 			cannotAfford("Reroll")
 			return
 		end

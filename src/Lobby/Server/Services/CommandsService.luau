@@ -15,7 +15,7 @@ local SaveCommandsService = require(ServerScriptService.GlobalServer.Services.Sa
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
@@ -287,32 +287,32 @@ local function registerUnlock()
 	})
 end
 
--- `quest <daily|weekly|all>` finishes the current board's missions and pays them, as a match would: the missions
+-- `order <daily|weekly|all>` finishes the current board's orders and pays them, as a match would: the orders
 -- screen replays them on its next open.
-local function registerQuest()
-	Conch.register("quest", {
+local function registerOrder()
+	Conch.register("order", {
 		permissions = { PERMISSION_DEV },
-		description = "Complete your daily or weekly missions, or both, paid as in a match.",
+		description = "Complete your daily or weekly orders, or both, paid as in a match.",
 		arguments = function()
-			return CommandTypes.questBoardOrAll("board", "Daily, weekly, or all."), CommandTypes.whoOrYou()
+			return CommandTypes.orderBoardOrAll("board", "Daily, weekly, or all."), CommandTypes.whoOrYou()
 		end,
 		callback = function(target: string, who: string?)
-			-- No sync: QuestsService sends the boards on every profile write.
+			-- No sync: OrdersService sends the boards on every profile write.
 			local written, completed = commandSaves.Write(who, function(profile, player)
 				local count = 0
-				for _, kind in QuestsCore.BOARDS do
+				for _, kind in OrdersCore.BOARDS do
 					if target ~= ALL and string.lower(kind) ~= target then continue end
-					count += #savedThings.FinishQuests(profile, player.UserId, kind)
+					count += #savedThings.FinishOrders(profile, player.UserId, kind)
 				end
 				return count
 			end)
 			if #written == 0 then return end
 			local names = commandTargets.Names(written)
 			if completed == 0 then
-				commandContext.Log("error", `No missions left to finish for {names}.`)
+				commandContext.Log("error", `No orders left to finish for {names}.`)
 				return
 			end
-			commandContext.Log("normal", `Finished {commandContext.Count(completed, "mission")} for {names}.`)
+			commandContext.Log("normal", `Finished {commandContext.Count(completed, "order")} for {names}.`)
 		end,
 	})
 end
@@ -574,7 +574,7 @@ CommandsService.OnStart = function()
 	registerWeapon()
 	registerClasses()
 	registerUnlock()
-	registerQuest()
+	registerOrder()
 	registerMaps()
 	registerLevels()
 	registerTitles()

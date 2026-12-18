@@ -13,6 +13,7 @@ local data: TData.TEquipment = {
 	Description = "A pouch on the belt with room for every coin a monster drops.",
 	Stats = { { Stat = "KillGold", Value = 0.2 } },
 	ModelName = "HipPack",
+	Material = "Leather",
 	Icon = EIcons.LookHipPack,
 	Colors = { "Leather", "Metal", "Gold", "Pennant" },
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.05 },

@@ -8,7 +8,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local MissionsCore = require(ReplicatedStorage.GlobalShared.Core.MissionsCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local PadsCore = require(ReplicatedStorage.Shared.Core.PadsCore)
 local Parts = require(script.Parent.Party.Parts)
 local Types = require(script.Parent.Types)
@@ -44,7 +44,7 @@ function Picking.New(state: Types.TLobbyState, deps: TDeps): TPicking
 	local picking = {}
 
 	local function deny()
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 	end
 
 	-- Only the host picks what the party is: a friend's press is turned down with a word.

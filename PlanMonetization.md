@@ -70,10 +70,10 @@ Pressure the player meets in the fight stays the director's, and never changes b
 
 The user likes the whole plan above, and adds:
 
-- **A mythic chest** for the "one more chest" offer, for later: a new model, bigger than the others, with heavy
+- **A mythic chest** for the "one more chest" offer: a new model, bigger than the others, with heavy
   effects, animations and sounds of its own, "so it feels extremely good". It starts from the Legendary Chest's kit
   (`Assets/models/Events/LegendaryChest`). A chest with random contents bought with Robux, or with Gems that Robux can
-  buy, is a paid random item: behind PolicyService (section 4).
+  buy, is a paid random item: behind PolicyService (section 4). **Its place is the trader robot's back (section 8).**
 - **The button that sells what is missing wobbles**, whenever the player tries something they cannot pay for:
   - any purchase without the coins for it (the run's weapon, health and ability cards; a chest for sale; the lobby's
     Gem prices): the button to get more wobbles (the HUD's Gold packs, the lobby's Gems);
@@ -106,6 +106,118 @@ The user likes the whole plan above, and adds:
     and its appearing with a sound everytime"). It sounds only for what the player does at it: the upgrade pod's strip
     charge a level as its prompt is held, the unlatch as the purchase opens, the Crusher's pay as it is bought.
 
+## 8. The trader robot at the rest (the user's, 2026-12-17 and 18)
+
+A robot comes down from space at the rest after a boss, sets up a stall while the squad decides whether to extract,
+and leaves with the pods. A player who stays gets to spend the run's Gold on power for the next boss. On its back, a
+flying mythic chest for Robux. The reference is SAMM's shop between waves (`samm/shop.mp4`); the user: "it should have
+an animation like that, the robot gets the things in the shop, but obviously in our style, also a section to be able
+to sell the relics".
+
+**What SAMM's clip shows** (read frame by frame, 2026-12-18):
+
+- The boss dies and the shop opens at once with a 90 s countdown on top, GO TO SHOP and SKIP SHOP (a vote).
+- The stall **builds itself piece by piece** in a few seconds: pallets, crates, a plank laid across them as a counter,
+  then the goods popping onto it one by one with a sparkle. Its keeper sits on a tank behind it.
+- Each item stands on the counter in the world with its price floating over it (`$585`, `x2` for the stock). Walking
+  up shows E BUY with its name, and a card with what it does and how many are left.
+- Bought, a card slides in at the bottom with its name and what it does, and the money counter drops.
+- **Selling** is a place of its own: a bin under a SELL sign with a ring on the floor. Standing in it opens the squad
+  panel, where a click on one of your items sells it for half its price (`$585` bought, `$292` sold).
+
+**Ours:**
+
+- **Arrival, in our style:** it comes down from the sky on its thruster, braking as the pods do (memory: event
+  machines share the pod's tech), and stops a short walk from the squad. Then the robot builds its stall the way SAMM's builds itself,
+  except here we see who does it. It unfolds the counter, takes each item out of its body or its crates and puts it on
+  the counter, and each price comes on as the item is set down. Each move is its own animated beat, never a pop. Model
+  in Blockbench, painted in pixels at 8 a stud; clips and sounds made by their methods (Animations.md, Sounds.md 8),
+  shown as films before any of it is wired.
+- **The robot** (the user's, on the concepts, 2026-12-18; `Assets/models/TraderRobot/concepts/`): a giant butler, about
+  two and a half avatars from its waist to its cap, in a navy tuxedo of armour plates with a white shirt front and a
+  gold bow tie, a square white head with a screen face and cyan eyes, a small navy cap (round 3's `horseshoe/gemini_1`,
+  its shirt front plain, no lines). White-grey hands, the white of its arm joints, four digits (three fingers and a
+  thumb), every fingertip gold. Model sheets of it and of every piece below: `concepts/round4/`, for the user to build. **No legs, no tail: it hovers on a blue fire thruster under the
+  tuxedo**, so it is plainly a machine. Floating with nothing under it, or on a tail, is how the monsters fly, and the
+  line is drawn there. Without legs it is easier to animate too.
+- **The robot is ECHO** (the user's, 2026-12-18; PlanTutorial.md section 1): the station's AI in its body, the voice
+  and face that guide the player from the tutorial's first scene. The new player meets it in the station, beside the
+  commander, and sees it stay behind when they drop: it is built to serve and to trade, not to fight, and somebody has
+  to fly the pods. **Its coming down at the rest is the payoff**: the first safe moment after a boss, ECHO in person
+  with goods for the squad. So the shop has a character players already know instead of a stranger.
+  - **Its screen face is ECHO's face sheet**, made once for both (worried, scared, glad, alarmed, sad, determined,
+    thinking, neutral; blinks and a mouth that moves with its machine voice). At the stall: glad at a buy, sad at a
+    sale, its eyes wide at a mythic chest bought. A mood changes on what a player does, never fidgeting.
+  - It speaks at the stall as it does everywhere: a short line as a subtitle in its machine voice, never a paragraph.
+- **How it is built and how its face changes** (the user's go, 2026-12-18, from the research below; nothing built or
+  measured yet):
+  - **Rigid parts on Motor6Ds, not one skinned mesh**: it is plates, a box head and jointed digits, nothing bends,
+    as the drop pod (`dropPodRig`) and R6 are built. The head is one part like the others, so the screen follows every
+    clip with no script. Skinned, a SurfaceGui or a Decal likely draws where the part sits and not where its bone has
+    moved it (not tested), the screen would need placing from the head bone every frame, and a write on a skinned mesh
+    rebuilds its cluster (performance/17). Skinning pays for 255 bodies drawn together; there is one robot. Its clips
+    are KeyframeSequences posed by part name, as R6's are.
+  - **The face is one sheet of cells**, every face of the face sheet and a blink frame in a grid on one image, the
+    screen pointed at a cell: swapping one image for another can show nothing while the new one loads the first time.
+    The crystals do the same (`meteorPieces.stepShine` steps a Texture's `OffsetStudsV`, written on a change).
+  - **Drawn by a SurfaceGui on the screen's face**: an ImageLabel picking its cell by `ImageRectOffset` and
+    `ImageRectSize`, `ResampleMode = Pixelated`, the SurfaceGui at `LightInfluence = 0` and `Brightness` above 1 so the
+    cyan glows as a screen does. A Texture (the crystals' way) is shaded by the world's light and has nothing to glow.
+    At 8 a stud a screen about 3 studs wide is about 24 by 18 pixels, the whole sheet about 96 by 72; each cell kept a
+    pixel or two apart, or the blur seen from far takes in its neighbour.
+  - **Changed in three layers, none at 60 Hz, each writing only when the cell changes**: the mood keyed in the clip
+    itself, a `Face` marker whose value is the mood (`Glad` the frame an item is set down), heard through
+    `AnimationTrack:GetMarkerReachedSignal("Face")`; the blink on its own clock every 3 to 5 s over whatever mood is up;
+    the mouth stepping 8 to 12 times a second while its voice plays, from the line's timing or its loudness. The same
+    sheet and code are ECHO's face in the tutorial.
+  - **Left out:** the head mesh's own texture swapped (`TextureID` cannot be sampled `Pixelated`, a SurfaceAppearance
+    write on a skinned mesh rebuilds its cluster); a face drawn live on an EditableImage (never `Pixelated`, and its
+    memory budget); eyes as pieces moved by bones (the faces change shape, ^ ^, o o, coins for SOLD, not just place).
+  - Before it ships: the screen's writes counted with `performance/scripts/fastcluster-probe.luau`.
+  - **Made 2026-12-18, not uploaded or wired** (`Assets/models/TraderRobot/face/README.md`): the sheet of 11 moods
+    (the eight and the stall's Wink, Sold and Wow) in four layers (brows; eyes open, half and shut; a mouth family a
+    mood; extras), a red page for the alarm, a glow sheet, and `src/Global/Client/UI/EchoFace` (its `Clock`, a pure
+    function of the state and the time, and the drawing, written on change), filmed on the model and in the radio.
+- **The Mythic Chest comes from below, not from the robot** (the user's): the robot comes from the sky with goods
+  (heaven, and someone from the player's own company), the chest stands for the enemies. A hole opens in the floor
+  as if from hell and the chest flies up out of it on its own wings, beating, like a living thing. It is never held by
+  the robot or carried on it.
+- **The layout** (the user's, round 3): a horseshoe of the three stands opening to the front, the robot hovering at its
+  back behind the main counter. The chest right behind the robot, facing the other way, its contrary. The shredder
+  on the opposite side from the robot, out past the horseshoe's opening, a little far, as SAMM's sell bin stands apart.
+- **What it sells, for run Gold only**, on three stands, as SAMM has a counter of six in the middle and little stands
+  at its sides (the user: five things are not enough, and several players shop at once):
+  - **Relics**, six on the main counter, at prices worked out from their rarity and run cost
+    (`tools/lune/relics.luau`, run again).
+  - **Upgrade cards** on a stand of their own: the upgrade pod's cards (damage, fire rate and the rest, by rarity), for
+    the rest of the run. Measured against the pod's hands (`tools/lune/run.luau`) so the shop adds to them without
+    making the pod a lesser gift.
+  - **One-use abilities** on the other stand: any class's ability, ultimates left out for now, cast once from one new hotbar slot holding a
+    few charges. Every ability works without its class's body (the user: the Witch's broom can come out on any body),
+    so the stock can be any of them. A taste of another class is also the best ad for its bundle. The slot needs a key,
+    a gamepad button and a phone button clear of the thumbstick and the fire button.
+  - Every player sees the same stock and buys their own copies. An item's stock counts per player, so nobody takes
+    another player's pick.
+- **The sell corner:** a shredder (a hopper the robot grinds things in), with a ring on the floor.
+  Standing in the ring opens a small panel of your relics. Picking one sells a copy for half what it costs, and the
+  robot drops it in and throws the Gold back (the coins fly as they always do, `CoinsController`).
+- **The mythic chest, for Robux:** the shop's one Robux item. Held prompt at the chest, Roblox's purchase dialog, then
+  the chest flies to the buyer and opens with its own effects. It gives **three things, all for this run
+  only** (the user: no cosmetics for now, nothing in the game is good enough to be given by a chest except the bundles):
+  relics and one-use abilities, none a dud. Duplicates stack, and at least one is Epic or better. Its odds are on the
+  stall. Where PolicyService restricts paid random items, the chest is not shown (memory: paid random items policy).
+  Price to be set beside the pad's 79 R$.
+- **The rest's length:** 45 s today (`RestCore.SECONDS`), too short to shop; SAMM gives 90. While the robot is down,
+  the rest lasts longer (about 75 s, to be measured), still ends 5 s after everybody has extracted or sent their pod
+  back (`CHOSEN_SECONDS`), and the robot takes off with the empty pods. No GO TO SHOP teleport: places are walked to
+  (memory), with the pod's guide pointing at the stall the way it points at the pod.
+- **Never:** a stall over a fight. It comes only at the rest, which no event, pod or boss shares, and a mission holds
+  back its rests, so the robot comes with them.
+
+Not built. Open questions: the concepts' round 3 (the stands' layout), the chest's price, how many of each a stand
+holds (in SAMM two of each), the one-use slot's charges, whether the
+robot comes at every rest or every other one.
+
 ## 7. Order of work
 
 1. The segment in the profile and its refresh (a migration once live: DatabaseService).
@@ -113,7 +225,9 @@ The user likes the whole plan above, and adds:
 3. The boss-wave boost and the NEW BEST pack (new products).
 4. The whales' exclusives (new looks: PlanCosmetics.md).
 5. Analytics and the A/B switch.
-6. Section 6's additions, in the order the user picks: the wobble is the smallest; the mythic chest is for later.
+6. Section 6's additions, in the order the user picks: the wobble is the smallest.
+7. The trader robot (section 8): the robot's concepts, then its model (rigid parts) and its face sheet, the stall's build-up filmed, the sell corner,
+   then the mythic chest's model and opening; each shown before it is wired.
 
 Sources: [FTC, Epic Games settlement](https://www.ftc.gov/node/80648),
 [GamesRadar on the $245M order](https://www.gamesradar.com/fortnite-developer-ordered-to-pay-dollar245-million-to-players-tricked-into-making-unwanted-purchases),

@@ -44,6 +44,7 @@ local Stage = require(script.Stage)
 local TData = require(ReplicatedStorage.Types.TData)
 local Types = require(script.Types)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkLoadout = NetworkMeta.Server.Loadout
 local ClientNetworkLoadout = NetworkMeta.Client.Loadout
@@ -270,7 +271,7 @@ end
 -- purchase, a gun's way in).
 local function refuse(at: Types.Source<number>?)
 	stamp(at or state.RefusedAt, UiClock.Now())
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+	uiSounds.Play("Back")
 end
 
 local function selectedGun()
@@ -524,7 +525,7 @@ local function answer(loadout: TLoadout)
 		state.BoughtGun(gun.Id)
 		stamp(state.BoughtAt, now)
 		stamp(state.EquippedAt, now)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary")
+		uiSounds.Play("Bought")
 	elseif pending == "Equip" and equipped[gun.Tier] == gun.Id then
 		apply(loadout)
 		stamp(state.EquippedAt, now)

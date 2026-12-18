@@ -303,6 +303,7 @@ local function laySides(template: Beam, points: { Attachment }, all: { Beam }): 
 		local beam = template:Clone()
 		beam.Attachment0 = points[index]
 		beam.Attachment1 = points[index % POINTS + 1]
+		beam.Enabled = false
 		beam.Parent = Workspace.Terrain
 		sides[index] = beam
 		all[#all + 1] = beam
@@ -310,9 +311,8 @@ local function laySides(template: Beam, points: { Attachment }, all: { Beam }): 
 	return sides
 end
 
-local function takeRing(): TRing?
-	local spare = table.remove(spareRings)
-	if spare then return spare end
+-- A ring lying unlit, or nil while the place lacks the kit.
+local function buildRing(): TRing?
 	local found = ringTemplates()
 	if not found then return nil end
 
@@ -411,7 +411,7 @@ local function startRing(
 	isDrop: boolean,
 	hasWall: boolean
 )
-	local ring = takeRing()
+	local ring = table.remove(spareRings) or buildRing()
 	if not ring then return end
 	ring.Feet = feet
 	ring.Radius = radius
@@ -439,6 +439,14 @@ function boomboxFx.Ring(feet: Vector3, count: number, radius: number, isClose: b
 		local color = boomboxFx.Lamp(count + index * 3)
 		startRing(feet, reach, color, index * Tune.DROP_ECHO, isClose, now, true, index == 0)
 	end
+end
+
+-- Builds one of the rings a drop takes, if any is still to build: 160 Beams each, so whoever knows a drop is coming asks
+-- once a frame ahead of it (all three in the drop's own frame were 4 ms on a PC).
+function boomboxFx.WarmDrop()
+	if #spareRings >= Tune.DROP_RINGS then return end
+	local ring = buildRing()
+	if ring then spareRings[#spareRings + 1] = ring end
 end
 
 -- The drop's rings alone, out to `reach` from `feet` now, for whoever has no box (the disco's).

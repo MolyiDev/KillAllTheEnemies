@@ -2866,6 +2866,7 @@ do. Bone, rock and dust are not light.
 | --- | --- |
 | The aura | soul fire: violet tongues and wisps over the hue's dark smoke, fire off both hands, runes and a low mist, a breathing light; every layer LockedToPart, ZOffset negative (-0.3 to -1.4) so the body draws over it. Now the Lich Aura cosmetic |
 | Doom | the crystal skull as a rig of five pieces over the marked body: faces the eye, bobs, jaw chattering; moving on it flies 0.42 s on an arc, jaw open, snapped shut on arrival (`DoomLand`). Its body killed: swells 45%, jaw past open, bursts (`DoomPop`), pieces flung out spinning. A Doomsday line is the same skull at 60%, up to ten |
+| Corpse Lance's ring | below (2026-12-17) |
 | Corpse Lance | `Call` (soul pixels hung toward each source, never a line); the floor cracks open and the spike is driven up to hang 5.5 studs up, then climbs and dives on a curve over the higher end (`corpseLanceFx`'s `flight`) through its body into the floor, the floor broken where it comes out and goes in; it quivers, stands 1.1 s and sinks over 0.5 s shedding bone |
 | A pile of bones | one MeshPart (`bonePileFx`): rises with `PileRise`, smaller as spikes are fired from it, sunk when its time is over |
 | The Grasp | the forearm claws out of the floor (`HandBurst`), slides on a spring after the server's word leaving a furrow (a chunk of floor stood up either side every 2.4 studs, bricks, dust, a `Print` where its hole was), topples onto its palm as one motion (`lichFx.Blow`: violet glow, `Ring`, a crater with cracks of glowing squares, bricks, a light); what the palm kills sinks into the floor (`sinks`, `Pull`); the hand lies half a second and sinks |
@@ -2897,9 +2898,10 @@ General rules:
 
 The user's rounds, as rules:
 
-- **An ability always does something when pressed**: Corpse Lance with no piles near fills its cast to five out of the
-  floor round the Lich. **A source that is not drawn is no source**: spikes fire only from piles of bones (a corpse is
-  each client's own and sinks); the marked body dies into a pile (two for a Grasp's kill).
+- **An ability always does something when pressed**: Corpse Lance fires its ring and five spikes out of the floor round
+  the Lich every cast, the piles' on top. **A source that is not drawn is no source**: past the Lich's own, spikes fire
+  only from piles of bones (a corpse is each client's own and sinks); the marked body dies into a pile (two for a
+  Grasp's kill).
 - **A warning is for a blow whose landing its player must judge**: the palm's circle and the guards' bands went; the
   Ghost Axe and Frenzy keep theirs. **An ultimate's ray is charged, not warned**: it runs level to the first wall or a
   great length, like the Laser Cannon's.
@@ -2981,6 +2983,50 @@ The user's rounds, as rules:
 
 Open: none of the Lich's kit seen in play by the user's eye in a match; the caster's own ray steering; the guards
 against a real crowd's pathing.
+
+### Corpse Lance's ring (2026-12-17, filmed in ror; not uploaded, not in a place, not played)
+
+The user: the Decoy and Bull Rush "feel safe" (they kill a bunch and get you out from the first wave) where Corpse Lance
+had to be built up. Every cast now opens with a ring of bone round the Lich (PlanAbilities.md, Lich), drawn by
+`corpseLanceFx.Ring` on the server's clock (`LichCore.RingDelay`: each spike bursts up as it is dealt), studied on the
+Minotaur's painted shapes (section 105). Films: `Assets/effects/lich/preview/ring_round1/`, `ring_round2/`, `ring_round3/` (the old cast on the same
+crowd left, the new right; `preview_abilities.sh ring_own`, `ring_side`, `ring_slow`, `ring_top`, `ring`).
+
+| Beat | What it draws |
+| --- | --- |
+| The press | the caster's stance thrown back (its call), forward as the ring bursts at `RING_AT` |
+| The burst | under the Lich, the floor's `SpikeImpale` burst at 1.5 (dust, chips, a pool), a violet light, the square shock out to the reach |
+| The wave | four rings of small bone spikes rolling out at `RING_SPEED`, each down as the next comes up, leaning out; five cracks of glowing squares laid as it passes |
+| A body speared | a bone spike 7 to 9.5 studs up through it leaning out, two smaller beside it, a crater (the first 8), bone and bricks thrown out from the Lich, `SpikeBurst` and `SpikeHit` (bars and a light for the first 3) |
+
+- **The ring's spikes are the Minotaur's meshes painted as the abilities' pictures paint theirs** (`Assets/effects/lich/
+  make_shapes.py`: `paint.calm`'s ragged bands of ten close tones from foot to point), in the three of the Corpse Lance
+  picture: **bone** lances (cream, as its lances are) up through the bodies speared, **violet** and the soul's **blue**
+  (light at the foot, deep at the point, as the Minotaur's embers) in the wave and beside each lance. The same five
+  meshes, checked byte for byte, so only the 15 pictures go up. They are the kit's `Shapes` (`<Paint>Spike<n>`;
+  `lichFx.Spike` on a `paintedShapes` pool of its own). **Bone is no light**: a shape takes its own rest and birth
+  brightness (`TStand.Light`, `Flash`; bone 1.25 and 2.2, the violet and soul the Minotaur's 1.7 and 2.8).
+  The rounds: round 1 was bone alone in the calm bands at 4 a stud (a flat cream cone: "the models should have the
+  texture"); round 2 painted each face to Textures.md 2's recipe at 8 a stud, panels, blotches and a soul band ("I don't
+  like the texture, look at the one of the image of the abilities of the lich and the one of the minotaur"): **an
+  effect's shape takes the pictures' paint, never a model's face recipe**.
+- **Rock only where none lies** (round 1's craters, one a spear and one a spike's hole, "stack a lot"): a crater or chunks
+  are laid 5 studs from any laid in the last 1.6 s (`hasRoom`), the ring's never on the camera's side.
+- **A spike between the camera and its Lich stands in the lens** (the player's camera is a dozen studs straight back):
+  a spike whose way out faces a camera within the reach is cut by up to 60% (`cameraCut`), and bone and bricks are
+  never thrown at it.
+- **The palm's slam at the caster's feet was a white sheet over their view**: its rays. The ring's burst is the
+  floor's, with no rays. Ten bodies killed in a tenth of a second by the camera are still a white flash: the enemies'
+  own kill burst (section 105's open "kill burst covers a big blow in a crowd").
+- A Doomsday makes Corpse Lance free every 0.6 s: the cracks are 5 rows (each square a particle), the wave thinned by
+  the tier (`SpikeShare`), and the shapes' pool (220) is the cap.
+- **In the Game, Lobby and AFK places** (2026-12-17, after round 3 was picked: "Go on"): the 15 pictures uploaded
+  (`make_shapes.py --upload`, ids in `shapes.json`) and the kit's `Shapes` folder alone put in
+  (`Assets/effects/lich/lich_shapes.luau`, run by `tools/studio_mcp.py run game|lobby ... --save`): the place's kit
+  is otherwise left as it is (two of its emitters, the ray's smokes, are flat where the generator now makes voxels).
+- The AFK place has them too (the same day, saved).
+- Open: a playtest; the phone. Its sounds
+  are shipped (`LanceRing`, `LanceSpear`: `Assets/sounds/Review/LanceRing`).
 
 ## 68. What 45 VFX packs and 52 creator posts taught, and the Double Axe filmed before and after (studied 2026-12-05; the film accepted and put in the game the same day)
 
@@ -5000,3 +5046,23 @@ voxels". The rounds and their words: `Assets/effects/shaped/minotaur/README.md`.
 - **Cost** (the recorded run, High, no monsters; the table is in the README): 19% more particles, 21% more drawn area, the modules'
   Luau 64 -> 87 us a frame, the worst frame the same. Other kits throw what they threw: a light's voxel is drawn 1.8 to 2.3 times
   the area, rock's about half. **Not measured on the phone.**
+
+## 106. Kill All The Monsters: the disco, a mirror ball whose lamps throw the beams and whose mirrors light the floor (built 2026-12-17; seen in ror, its numbers read in an AFK playtest, not seen by an agent in Studio)
+
+`AbuseController/Disco` (the beats) and `Disco/Ball` (the model's rig), films by `Assets/effects/disco/preview.sh`. All of it hangs on the
+place holding `Models.Events.DiscoBall`: the Game place does not, and keeps the ball of Parts on the Boombox's beats.
+
+- **Hung over the player it was never seen** (the camera looks down): it hangs 24 studs ahead in the view, 12.5 up, nearer where a wall is in
+  the way. **Read where a thing lands on the screen with the HUD's panels in mind** (`WorldToViewportPoint` in a playtest): at 19 ahead and
+  14.5 up it was exactly behind the AFK panel.
+- **The mirrors' light is one picture** (`make_disco_lights.py`, squares in rings, bigger further out) on two sheets turning against each other:
+  two writes a frame for some 300 lights. Each beam lands as a square pane of light on a floor found by one ray a frame, the feet in turn.
+- **One beat drives everything** (`AbuseCore.DISCO_BEAT`): most of a turn on the beat and a little between, a dip, one gem colour flaring, the beat
+  before the drop gathering. It arrives on a beat and lands ON the first drop.
+- **What the first drop borrows is built during the fall** (`boomboxFx.WarmDrop`, one ring of 160 Beams a frame): all three in the landing's own
+  frame were 4 ms on a PC. A frame of the disco is about 0.1 ms, a third of it its three rays (read in an AFK playtest; not on the phone).
+- **What lies on the floor takes its height from a ray to the floor, never from the player's root**: off the root's height it rose with every
+  jump (the user's, round 1). It is put on a new floor at once; only the ball eases there. `preview.sh jump` films it.
+- A big square ring thrown level round the ball was a pane of glass in the air from the player's camera: taken out.
+- A burst all round is a `Cylinder` emitter's surface, `Outward`; a wide `SpreadAngle` about one face went off to one side.
+

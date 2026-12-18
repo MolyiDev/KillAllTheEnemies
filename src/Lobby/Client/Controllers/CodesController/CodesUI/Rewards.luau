@@ -59,7 +59,10 @@ local GLOW_TRANSPARENCY = 0.7
 
 local Rewards = {}
 
--- When the first card's number has run up, from its deal, and how much later each card after it is dealt.
+-- When the first card's number starts running up, from its deal, how long it runs and when it is up, and how much later
+-- each card after it is dealt.
+Rewards.COUNT_DELAY = Timing.COUNT_DELAY
+Rewards.COUNT_SECONDS = Timing.COUNT
 Rewards.COUNTED_SECONDS = Timing.COUNT_DELAY + Timing.COUNT
 Rewards.DEAL_STAGGER = Timing.DEAL_STAGGER
 

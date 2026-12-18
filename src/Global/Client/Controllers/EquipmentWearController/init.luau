@@ -518,6 +518,89 @@ function EquipmentWearController.StageAura(copy: Model, kind: TData.TAuraKind?, 
 	if worn.Aura then championAura.Paint(worn.Aura, paint) end
 end
 
+-- Each instance under `source` against its twin under `copy`, a clone of it with some children taken out since (a copy
+-- loses its effects and sounds), matched by name and class in order.
+local function pairTwins(source: Instance, copy: Instance, into: { [Instance]: Instance })
+	local used: { [Instance]: true } = {}
+	local twins = copy:GetChildren()
+	for _, child in source:GetChildren() do
+		for _, twin in twins do
+			if used[twin] or twin.Name ~= child.Name or twin.ClassName ~= child.ClassName then continue end
+			used[twin] = true
+			into[child] = twin
+			pairTwins(child, twin, into)
+			break
+		end
+	end
+end
+
+-- `piece` as its twin worn by `copy` (twins: pairTwins'), nil when a part of it has none.
+local function twinPiece(
+	piece: equipmentPieces.TPiece,
+	twins: { [Instance]: Instance },
+	copy: Model
+): equipmentPieces.TPiece?
+	local accessory, handle, attachment = twins[piece.Accessory], twins[piece.Handle], twins[piece.Attachment]
+	if not accessory or not handle or not attachment then return nil end
+	local twin = table.clone(piece)
+	twin.Accessory = accessory :: Accessory
+	twin.Handle = handle :: BasePart
+	twin.Attachment = attachment :: Attachment
+	twin.Mesh = if piece.Mesh then (twins[piece.Mesh] :: any) :: SpecialMesh? else nil
+	twin.Pivot = if piece.Pivot then (twins[piece.Pivot] :: any) :: Attachment? else nil
+	twin.Weld = if piece.Weld then (twins[piece.Weld] :: any) :: Motor6D? else nil
+	local bodyAttachment = piece.BodyAttachment
+	local limb = if bodyAttachment and bodyAttachment.Parent
+		then copy:FindFirstChild(bodyAttachment.Parent.Name)
+		else nil
+	local found = if limb and bodyAttachment then limb:FindFirstChild(bodyAttachment.Name) else nil
+	twin.BodyAttachment = if found and found:IsA("Attachment") then found else nil
+	return twin
+end
+
+-- Moves the looks `copy` wears as `character` is drawn wearing them, `copy` standing in for it a while (a drop pod's
+-- rider: copyCharacter's, its worn folder `folder`, wornLooks'): each moving look's pieces moved as the body's are
+-- (Stage), a crown already formed, in their paint, and the aura it wears (StageAura). Returns the handles moved.
+function EquipmentWearController.StandIn(copy: Model, character: Model, folder: Instance): { [BasePart]: true }
+	local moved: { [BasePart]: true } = {}
+	local wearer = wearers[character]
+	if not wearer then return moved end
+	local twins: { [Instance]: Instance } = {}
+	pairTwins(wearer.Folder, folder, twins)
+	local paints = drawnPaints[wearer.Player]
+
+	for lookId, worn in wearer.Worn do
+		if worn.IsLeaving or worn.LentUntil or not worn.Rig then continue end
+		local pieces = {}
+		for _, piece in worn.Parts do
+			local twin = twinPiece(piece, twins, copy)
+			if twin then table.insert(pieces, twin) end
+		end
+		local glow = EquipmentCore.GlowOf(worn.Look, if paints then paints[lookId] else nil)
+		EquipmentWearController.Stage(copy, lookId, pieces, glow)
+		local stage = staged[copy]
+		local rig = if stage then stage.Rigs[lookId] else nil
+		if not rig then continue end
+		-- It is on the body already: never formed again over it.
+		if rig.Crown then rig.Crown.FormAt = os.clock() - 60 end
+		for _, piece in pieces do
+			moved[piece.Handle] = true
+		end
+	end
+
+	local kind = wearer.AuraKind
+	if not kind then return moved end
+	for _, lookId in drawnIds[wearer.Player] or {} do
+		local look = EquipmentCore.LookById[lookId]
+		local cosmetic = if look then look.Cosmetic else nil
+		if not cosmetic or cosmetic.Aura ~= kind then continue end
+		EquipmentWearController.StageAura(copy, kind, if paints then paints[lookId] else nil)
+		break
+	end
+
+	return moved
+end
+
 -- The Phylactery `character` wears (its rig), or nil.
 local function jarOf(character: Model): Phylactery.TRig?
 	local wearer = wearers[character]

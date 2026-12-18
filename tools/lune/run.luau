@@ -69,7 +69,8 @@ local TREASURE_FIRST, TREASURE_GAPS, TREASURE_GEM_CHANCE = 4, { 2, 3 }, 0.25
 local SHARE = tonumber(process.env.SHARE) or 0.3
 assert(SET == nil or SET == "Tyrant" or SET == "Brood", "a set worn is Tyrant or Brood")
 local MAP = "Baseplate"
-local SEEDS = 3
+-- Each wave is played this many times and averaged (SEEDS=12 steadies an early comparison, Balance.md 15).
+local SEEDS = tonumber(process.env.SEEDS) or 3
 -- The share of a boss fight its body can be shot and the player is shooting it: the rest is its dives, leaps and
 -- hangs, and the player running from a warning with their back to it. An estimate, not measured.
 local BOSS_UPTIME = 0.7
@@ -518,6 +519,15 @@ if isClass then
 	table.sort(lines)
 	print("the class: " .. table.concat(lines, "; "))
 	print(string.format("Gold on abilities: %.0f", worn.Spent / SEEDS))
+	-- The time a lure, a wall or a throw buys, beside what it kills.
+	print(
+		string.format(
+			"left alone %.0f%% of %.0f s fought; %.2f bodies on the player on average",
+			100 * (1 - worn.Pressed / math.max(worn.Fought, 1)),
+			worn.Fought / SEEDS,
+			worn.OnPlayer / math.max(worn.Fought, 1)
+		)
+	)
 else
 	print(string.format("Its tricks dealt %.0f.", worn.Dealt / SEEDS))
 	local firedNames = {}

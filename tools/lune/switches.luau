@@ -467,7 +467,7 @@ for _, raw in
 		{ Classes = { "Human" } },
 		{ Enemies = { "Gold Enemy" } },
 		{ Enemies = { "Spider Queen" } },
-		{ Maps = { MAP } },
+		{ Maps = SwitchesCatalog.Names("Maps") },
 		{ Difficulties = { "Normal", "Hard", "Nightmare", "Hell" } },
 		{ Guns = { "Eye Book" } },
 		{ Weapons = "Eye Book" },

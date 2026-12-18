@@ -13,7 +13,7 @@ local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
-local QuestsCore = require(ReplicatedStorage.GlobalShared.Core.QuestsCore)
+local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EClassesIds = require(ReplicatedStorage.Types.Enums.Data.EClassesIds)
@@ -61,15 +61,15 @@ export type TTake = {
 	Args: TArgs,
 }
 
--- How a card says what the player looked at has of it (Holdings): how many, a level, that they have it, how far a
--- mission has got, how many of the two boards' are done, that it is done, how many achievements are, a share
+-- How a card says what the player looked at has of it (Holdings): how many, a level, that they have it, how far an
+-- order has got, how many of the two boards' are done, that it is done, how many achievements are, a share
 -- (0.5 is +50%), that it is the class they play, or that it is on.
 export type THeldKind =
 	"Count"
 	| "Level"
 	| "Owned"
-	| "Mission"
-	| "Missions"
+	| "Order"
+	| "Orders"
 	| "Done"
 	| "Achievements"
 	| "Share"
@@ -106,8 +106,8 @@ export type TAction = {
 	-- Its key in what a player has, and how that is said.
 	Held: string?,
 	HeldKind: THeldKind?,
-	-- A place on a missions board: which mission stands there is each player's own.
-	Mission: { Board: QuestsCore.TBoardKind, Slot: number }?,
+	-- A place on an orders board: which order stands there is each player's own.
+	Order: { Board: OrdersCore.TBoardKind, Slot: number }?,
 	-- The console command run and its arguments; `who` is CommandTypes.who's word for the players picked.
 	Command: string,
 	Args: TArgs,
@@ -373,7 +373,7 @@ local LEVELS: TAction = {
 	},
 }
 
--- Each group's word for a place nobody's mission is known to stand in.
+-- Each group's word for a place nobody's order is known to stand in.
 local GROUP_WORDS = table.freeze({
 	Slay = "SLAY",
 	Hunt = "HUNT",
@@ -382,64 +382,64 @@ local GROUP_WORDS = table.freeze({
 	Skill = "SKILL",
 }) :: { [string]: string }
 
--- Every mission at once, then each place on both boards: which mission stands in one is each player's own.
-local function missions(): TSection
+-- Every order at once, then each place on both boards: which order stands in one is each player's own.
+local function orders(): TSection
 	local actions: { TAction } = {
 		{
-			Id = "Missions",
-			Name = "ALL MISSIONS",
-			About = "Finishes today's and this week's missions and pays them.",
+			Id = "Orders",
+			Name = "ALL ORDERS",
+			About = "Finishes today's and this week's orders and pays them.",
 			Verb = "FINISH",
 			Icon = EIcons.Scroll,
 			Accent = "Gold",
 			Target = "Players",
-			Held = "Missions",
-			HeldKind = "Missions",
+			Held = "Orders",
+			HeldKind = "Orders",
 			Command = "gift",
 			Args = function(who: string)
-				return { "mission", "all", 0, who }
+				return { "order", "all", 0, who }
 			end,
 			Take = {
-				About = "Starts every mission over. What they paid is kept.",
+				About = "Starts every order over. What they paid is kept.",
 				Verb = "START OVER",
 				Command = "take",
 				Args = function(who: string)
-					return { "mission", "all", 0, who }
+					return { "order", "all", 0, who }
 				end,
 			},
 		},
 	}
-	for _, board in QuestsCore.BOARDS do
-		for slot, group in QuestsCore.GROUPS do
+	for _, board in OrdersCore.BOARDS do
+		for slot, group in OrdersCore.GROUPS do
 			local word = string.lower(board)
 			table.insert(actions, {
-				Id = `Mission:{board}:{slot}`,
+				Id = `Order:{board}:{slot}`,
 				Name = `{string.upper(board)} {GROUP_WORDS[group]}`,
-				About = `Finishes their {word} mission of this kind and pays it.`,
+				About = `Finishes their {word} order of this kind and pays it.`,
 				Verb = "FINISH",
 				Icon = EIcons.Scroll,
 				Accent = if board == "Daily" then "Gold" else "Violet",
 				Target = "Players",
-				Held = `Mission:{board}:{slot}`,
-				HeldKind = "Mission",
-				Mission = { Board = board, Slot = slot },
+				Held = `OrderProgress:{board}:{slot}`,
+				HeldKind = "Order",
+				Order = { Board = board, Slot = slot },
 				Command = "gift",
 				Args = function(who: string)
-					return { "mission", word, slot, who }
+					return { "order", word, slot, who }
 				end,
 				Take = {
 					About = "Starts it over, to be done and paid again. What it paid is kept.",
 					Verb = "START OVER",
 					Command = "take",
 					Args = function(who: string)
-						return { "mission", word, slot, who }
+						return { "order", word, slot, who }
 					end,
 				},
 			})
 		end
 	end
 
-	return { Name = "MISSIONS", Actions = actions }
+	return { Name = "ORDERS", Actions = actions }
 end
 
 -- Every achievement at once, then each one: finished as if earned, its Roblox badge with it, or taken off the save.
@@ -865,7 +865,7 @@ local function matchPlayer(): TTab
 				},
 			},
 			playAs(),
-			missions(),
+			orders(),
 			achievements(),
 			{
 				Name = "HELP",
@@ -984,7 +984,7 @@ local function lobbyPlayer(): TTab
 		Sections = {
 			{ Name = "GIVE", Actions = { GEMS, LEVELS } },
 			playAs(),
-			missions(),
+			orders(),
 			achievements(),
 			keptShards(),
 			movePlayers(),
@@ -1106,27 +1106,27 @@ local PASSIVE_LOOKS: { [string]: TPassiveLook } = {
 	},
 	Lifesteal = { Section = 1, Icon = EIcons.UpgradeLifesteal, Amount = count("HP A KILL", { 1, 5, 20 }, 10000) },
 	WalkSpeed = { Section = 1, Icon = EIcons.UpgradeSpeed },
-	DefenseHealth = { Section = 1, Icon = EIcons.AbilityStoneWard },
+	DefenseHealth = { Section = 1, Icon = EIcons.DefenseHealth },
 	Damage = { Section = 2, Icon = EIcons.UpgradeDamage },
 	FireRate = { Section = 2, Icon = EIcons.UpgradeFireRate },
 	CritChance = { Section = 2, Icon = EIcons.CritChance },
 	CritDamage = { Section = 2, Icon = EIcons.CritDamage },
-	BossDamage = { Section = 2, Icon = EIcons.BossSigil },
+	BossDamage = { Section = 2, Icon = EIcons.BossDamage },
 	FreshDamage = { Section = 2, Icon = EIcons.FreshDamage },
-	BulletDamage = { Section = 2, Icon = EIcons.Rifle },
+	BulletDamage = { Section = 2, Icon = EIcons.BulletDamage },
 	BlastDamage = { Section = 2, Icon = EIcons.BlastDamage },
 	FireDamage = { Section = 2, Icon = EIcons.FireDamage },
-	PoisonDamage = { Section = 2, Icon = EIcons.WeaponPoisonFlaskEven },
+	PoisonDamage = { Section = 2, Icon = EIcons.PoisonDamage },
 	PoisonRamp = { Section = 2, Icon = EIcons.PoisonRamp },
 	LightningDamage = { Section = 2, Icon = EIcons.LightningDamage },
-	SoundDamage = { Section = 2, Icon = EIcons.WeaponBoomboxEven },
+	SoundDamage = { Section = 2, Icon = EIcons.SoundDamage },
 	MeleeDamage = { Section = 2, Icon = EIcons.MeleeDamage },
 	BeamDamage = { Section = 2, Icon = EIcons.BeamDamage },
-	ArcaneDamage = { Section = 2, Icon = EIcons.WeaponEyeBookEven },
+	ArcaneDamage = { Section = 2, Icon = EIcons.ArcaneDamage },
 	IceDamage = { Section = 2, Icon = EIcons.IceDamage },
 	Area = { Section = 3, Icon = EIcons.AreaWider },
 	Pierce = { Section = 3, Icon = EIcons.Pierce, Amount = count("HOW MANY", { 1, 3, 10 }, 100) },
-	Pellets = { Section = 3, Icon = EIcons.WeaponDoubleBarrelEven, Amount = count("HOW MANY", { 1, 3, 10 }, 50) },
+	Pellets = { Section = 3, Icon = EIcons.ShotgunShell, Amount = count("HOW MANY", { 1, 3, 10 }, 50) },
 	Shove = { Section = 3, Icon = EIcons.Shove },
 	ShotSpeed = { Section = 3, Icon = EIcons.ShotSpeed },
 	Duration = { Section = 3, Icon = EIcons.Hourglass },
@@ -1136,8 +1136,8 @@ local PASSIVE_LOOKS: { [string]: TPassiveLook } = {
 	Discount = { Section = 4, Icon = EIcons.UpgradeDiscount },
 	KillGold = { Section = 5, Icon = EIcons.UpgradeGreed },
 	Gems = { Section = 5, Icon = EIcons.GemPile },
-	JackpotChance = { Section = 5, Icon = EIcons.GoldSack },
-	DropLuck = { Section = 5, Icon = EIcons.Clover },
+	JackpotChance = { Section = 5, Icon = EIcons.SlotMachine },
+	DropLuck = { Section = 5, Icon = EIcons.Horseshoe },
 }
 table.freeze(PASSIVE_LOOKS)
 -- A share's percentage: 10 is +10%.
@@ -1736,8 +1736,8 @@ end
 
 -- What a player has, by the key its card reads it with (TAction.Held), out of their saved profile; what is only in the run
 -- is its place's to add. A thing they have none of is left out. Besides the cards' own keys: Level, Xp, Trophies, how many
--- of each kind of thing (Guns, Classes, Gears, Cosmetics, Potions, Achievements), and the mission on each place of the
--- boards (Quest:Daily:1, its Id).
+-- of each kind of thing (Guns, Classes, Gears, Cosmetics, Potions, Achievements), and the order on each place of the
+-- boards (OrderId:Daily:1, its Id; OrderProgress:Daily:1, how far it has got).
 function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: number): { [string]: number }
 	local held: { [string]: number } = {
 		Gems = profile.Gems,
@@ -1749,7 +1749,7 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 		Gears = 0,
 		Cosmetics = 0,
 		Potions = 0,
-		Missions = 0,
+		Orders = 0,
 		Achievements = 0,
 	}
 
@@ -1800,15 +1800,17 @@ function AdminCore.Holdings(profile: TProfile.TProfile, userId: number, now: num
 		held[key] = (held[key] or 0) + 1
 	end
 
-	for _, board in QuestsCore.BOARDS do
-		local current = QuestsCore.Current(profile.Quests, board, userId, now)
+	for _, board in OrdersCore.BOARDS do
+		local current = OrdersCore.Current(profile.Orders, board, userId, now)
 		for slot, name in current.Names do
-			local quest = QuestsCore.ByName[name]
-			if not quest then continue end
-			held[`Quest:{board}:{slot}`] = quest.Id
-			held[`Mission:{board}:{slot}`] = if current.Claimed[slot] then quest.Goal else current.Progress[slot] or 0
+			local order = OrdersCore.ByName[name]
+			if not order then continue end
+			held[`OrderId:{board}:{slot}`] = order.Id
+			held[`OrderProgress:{board}:{slot}`] = if current.Claimed[slot]
+				then order.Goal
+				else current.Progress[slot] or 0
 			if current.Claimed[slot] then
-				held.Missions += 1
+				held.Orders += 1
 			end
 		end
 	end

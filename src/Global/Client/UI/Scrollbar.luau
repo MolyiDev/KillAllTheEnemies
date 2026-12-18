@@ -585,6 +585,33 @@ function Scrollbar.Window(spec: TWindowSpec, content: { any }): (Frame, Scrollin
 	return holder, window
 end
 
+-- Whether a piece of a window's canvas, from `top` to `bottom` (design px), is in view as its screen's pieces start
+-- coming in (`from`, read so the answer is worked out again each time, and only then): one out of view stands as it
+-- will end and reads no clock while the rest come in (the achievements' 43 cards scaled together every frame lagged
+-- their open, 2026-12-17). `window` is nil until built: `opensAt` (design px, the canvas's top by default) is in view
+-- then. `height` is the window's, in design px.
+function Scrollbar.Seen(
+	window: () -> ScrollingFrame?,
+	height: () -> number,
+	from: () -> any,
+	opensAt: number?
+): (top: number, bottom: number) -> boolean
+	-- A Vector2, so the pieces hear of it only when it changed.
+	local span = derive(function(): Vector2
+		from()
+		return vide.untrack(function(): Vector2
+			local frame = window()
+			local viewTop = if frame then frame.CanvasPosition.Y / Scrollbar.Units(frame) else opensAt or 0
+			return Vector2.new(viewTop, viewTop + height())
+		end)
+	end)
+
+	return function(top: number, bottom: number): boolean
+		local shown = span()
+		return bottom > shown.X and top < shown.Y
+	end
+end
+
 -- Glides `frame` the least way that brings its canvas from `top` to `bottom` (design px) into view, over Tune.GLIDE on
 -- a decelerating curve: something that moved out of view (a gun bought gliding into OWNED) is followed. A scroll of
 -- the player's own meanwhile (the position no longer the one written) lets it go.

@@ -283,8 +283,10 @@ local function card(
 		return hush() == 0 and leaving() == 0
 	end)
 	local buyHand = Hand.React("Operate", isLive)
-	-- Dealt as the screen opens, as a new six come, and as its tab is picked again (as the ALL page's are).
+	-- Dealt as the screen opens, as a new six come, and as its tab is picked again (as the ALL page's are). Settled
+	-- while the ALL page is up: hidden, it was dealt again as that page was picked.
 	local elapsed = derive(function(): number
+		if state.Tab() ~= 1 then return Timing.SETTLED end
 		local since = state.Now() - math.max(state.ToggledAt(), state.DealtAt(), state.TabAt())
 		return math.min(since, Timing.SETTLED)
 	end)

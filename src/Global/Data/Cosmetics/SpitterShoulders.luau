@@ -13,6 +13,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Rare",
 	Description = "A hungry spitter pod on each shoulder, its roots wound down your arms. They snap at every kill.",
 	ModelName = "SpitterShoulders",
+	Material = "Leather",
 	Icon = EIcons.LookSpitterShoulders,
 	Colors = { "Head", "Vines", "Leaves", "Sap" },
 	Glow = "Sap",

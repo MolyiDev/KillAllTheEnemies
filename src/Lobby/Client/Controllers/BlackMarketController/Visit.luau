@@ -10,10 +10,9 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local LairCore = require(ReplicatedStorage.Shared.Core.LairCore)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local TData = require(ReplicatedStorage.Types.TData)
 local Body = require(script.Parent.Body)
 local Cocoon = require(script.Parent.Cocoon)
@@ -351,11 +350,8 @@ local function stepRise(visit: TVisit, now: number)
 		end
 		Body.Place(body, at)
 		Body.Rise(body, share)
-		-- Put away with the sound of a thing of its rarity put on, as every screen has it.
-		local gun = visit.Gun
-		if Body.Stow(body, t / Timing.STOW) and visit.IsSelf and gun then
-			SoundsCore.PlayUINamed("UI.UpgradePick", (Theme.Rarities :: any)[gun.Rarity].Pick)
-		end
+		-- Put away with the sound of a thing put on, as every screen has it.
+		if Body.Stow(body, t / Timing.STOW) and visit.IsSelf and visit.Gun then uiSounds.Landed("Metal") end
 	end
 	if share < 1 or (body and body.Gun) or (not isFree and t < Tune.LAND_WAIT) then return end
 

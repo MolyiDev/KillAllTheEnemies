@@ -23,7 +23,7 @@ and they take turns: wave 15 the principal, 30 the filler, 45 the principal.
 ## Removing the Zombie King
 
 Done. Its id 100 stays retired in `EEnemiesIds` (ids are never reused). Its picture `EIcons.ZombieKing` is still the
-heavy zombies' quest picture in `QuestsCore`.
+heavy zombies' order picture in `OrdersCore`.
 
 ## The rig: the T-Rex fits the enemy contract with two changes
 

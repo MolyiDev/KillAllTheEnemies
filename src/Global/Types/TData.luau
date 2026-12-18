@@ -1085,10 +1085,11 @@ export type TAbility = {
 	-- Seconds it lasts once it is out: the doll standing, the foam set, the beam burning.
 	Duration: number,
 
-	-- Decoy: the blows it takes before it pops, and how long it is in the air.
+	-- Decoy: the blows it takes before it pops, and how long it is in the air. CorpseLance: how many bodies its ring
+	-- spears.
 	Blows: number?,
 	FlightSeconds: number?,
-	-- Decoy: the pop's blow on every body within BlastRadius of it (flat studs).
+	-- Decoy: the pop's blow on every body within BlastRadius of it (flat studs). CorpseLance: its ring's reach.
 	Damage: number?,
 	BlastRadius: number?,
 
@@ -1119,8 +1120,8 @@ export type TAbility = {
 	BonusArea: number?,
 	EmpoweredCooldown: number?,
 
-	-- CorpseLance: Radius is how near its caster a body must have died (or a pile of bones lie), Duration how many
-	-- seconds ago at the most, Range how far its spikes hunt, Damage each spike's.
+	-- CorpseLance: Range is how far round its caster, and round each pile of bones it takes from (any on the field),
+	-- its spikes hunt; Damage each spike's, its ring's too (BlastRadius, Blows). It has no Radius.
 	-- GraveGrasp: Radius is the palm's reach (the hand is drawn Radius / LichCore.Grasp.HAND_RADIUS times its model),
 	-- Speed how fast it slides, Duration how long it slides at the most, Range how far from its caster it looks for
 	-- what to come down on, Damage the palm's blow.
@@ -1425,6 +1426,9 @@ export type TEquipmentDrop = {
 	Chance: number,
 }
 
+-- What a worn look is mostly made of, heard as it goes on (uiSounds.Equip): stone and horn are Bone, vines Leather.
+export type TWornMaterial = "Metal" | "Bone" | "Leather" | "Cloth"
+
 -- A look that is no piece of equipment: drawn in a slot of its place, adding nothing. A player owns it for good
 -- (TProfile.Equipment.CosmeticsOwned) and wears it from the cosmetics locker (EquipmentCore's looks, beside every owned
 -- piece's own).
@@ -1439,6 +1443,8 @@ export type TCosmetic = {
 	Description: string,
 	-- Its accessories under ReplicatedStorage.Models.Equipment, as a piece's. Nil for an aura, which has no model.
 	ModelName: string?,
+	-- Nil for a look with no model.
+	Material: TWornMaterial?,
 	-- An aura's (Place "Aura"): what it draws on its wearer.
 	Aura: TAuraKind?,
 	-- A movement's (Place "Movement"): how its wearer moves, and the look it brings while no slot wears it (a cosmetic
@@ -1499,6 +1505,7 @@ export type TEquipment = {
 	Trick: TEquipmentTrick?,
 	-- Its accessories under ReplicatedStorage.Models.Equipment (a Folder of Accessories, one per body attachment).
 	ModelName: string,
+	Material: TWornMaterial,
 	-- Its model's render (an EIcons id), what its cards draw (Assets/ui/rendered/live/capture.py).
 	Icon: string,
 	-- Everybody owns it from their first visit, so the profile never needs to hold it.

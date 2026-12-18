@@ -13,9 +13,9 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local bodyPull = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyPull)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local AbuseCore = require(ReplicatedStorage.GlobalShared.Core.AbuseCore)
 local AdminCore = require(ReplicatedStorage.GlobalShared.Core.AdminCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Bodies = require(script.Bodies)
 local Disco = require(script.Disco)
 local Moon = require(script.Moon)
@@ -99,7 +99,11 @@ local function showNext()
 		banner(nextBanner)
 	end)
 	stir(at + nextBanner.Seconds)
-	SoundsCore.PlayUINamed("UI.UpgradePick", if nextBanner.IsSpeech then "PickRare" else "RevealLegendary")
+	if nextBanner.IsSpeech then
+		uiSounds.Play("Deal")
+	else
+		uiSounds.Reveal("Legendary")
+	end
 	-- On the UI's own clock, which stands still through a freeze.
 	UiClock.Wake(function(clock: number): boolean
 		if clock < at + nextBanner.Seconds then return true end
@@ -227,6 +231,16 @@ AbuseController.OnCharacterAdded = function(character: TCharacter.TCharacter)
 		end
 	end
 end :: TCharacterEvents.OnCharacterAdded
+
+AbuseController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
+	Disco.SetRoot(character.HumanoidRootPart)
+	Rain.SetRoot(character.HumanoidRootPart)
+end :: TCharacterEvents.OnCharacterAdded
+
+AbuseController.OnSelfCharacterRemoving = function()
+	Disco.SetRoot(nil)
+	Rain.SetRoot(nil)
+end :: TCharacterEvents.OnCharacterRemoving
 
 ServerNetworkAbuse.Started.On(function(start)
 	local kind = AbuseCore.ById[start.Kind]

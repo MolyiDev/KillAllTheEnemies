@@ -9,7 +9,7 @@
 -- gain rolling in and landing), Fed (Gems flown in landing a slice at a time, then the last), Spend (Gems paid out, the
 -- count rolling down), Dock (the classes or weapons page opening: the Gems counter glides into his coin slot), PlayCall
 -- (the light crossing PLAY), Play (PLAY pressed: the launch), PlayRefused (no pad free: PLAY shakes), Waiting (every
--- button's Notice up: 2 quests, 6 discoveries, a gun and an ability to pay for; the call every 1.2 s from 0.3 s),
+-- button's Notice up: 2 orders, 6 discoveries, a gun and an ability to pay for; the call every 1.2 s from 0.3 s),
 -- NoticesArrive (all four popping in at 0.2 s), CountUp (the index's count 5 to 6 at 0.2 s: its "!" holds), NoticesClear (all four
 -- going at 0.2 s), for `rur-native sequence`.
 -- The HUD's root starts under Roblox's top bar strip, as in the game: the strip is drawn (Studio's 58 px, the taller one,
@@ -167,7 +167,7 @@ return {
 		local at = os.clock() + MOMENT_AT
 		local shown = LEVEL + XP / 100
 		local isMoving = moment ~= "Rest"
-		-- Each Notice moment's counts before and after its moment: quests, discoveries, weapons, classes.
+		-- Each Notice moment's counts before and after its moment: orders, discoveries, weapons, classes.
 		local notices = ({
 			Waiting = { { 2, 6, 1, 1 }, { 2, 6, 1, 1 } },
 			NoticesArrive = { { 0, 0, 0, 0 }, { 2, 6, 1, 1 } },
@@ -211,12 +211,12 @@ return {
 			GemsDockAt = source(Vector2.new(1640, 85)),
 			IsDailyReady = source(false),
 			IsDailyWaiting = source(false),
-			QuestsReady = source(before[1]),
+			OrdersReady = source(before[1]),
 			IndexCount = source(before[2]),
 			CanUpgradeWeapons = source(before[3] > 0),
 			CanUpgradeClasses = source(before[4] > 0),
 			CanBrew = source(before[1] > 0),
-			-- The level plate's "!": rewards wait whenever quests do.
+			-- The level plate's "!": rewards wait whenever orders do.
 			LevelsReady = source(if before[1] > 0 then 3 else 0),
 			CallAt = source(-math.huge),
 			PlayAt = source(if moment == "Play" then at else -math.huge),
@@ -248,7 +248,7 @@ return {
 				local now = os.clock()
 				state.Now(now)
 				if now >= at and state.IndexCount() ~= after[2] then
-					state.QuestsReady(after[1])
+					state.OrdersReady(after[1])
 					state.IndexCount(after[2])
 					state.CanUpgradeWeapons(after[3] > 0)
 					state.CanUpgradeClasses(after[4] > 0)

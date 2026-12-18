@@ -666,8 +666,8 @@ local function picture(
 		}),
 		Components.Picture(function(): string?
 			local action = state.Picked()
-			local quest = if action then Parts.Quest(state, action) else nil
-			return if quest then quest.Picture elseif action then action.Icon else nil
+			local order = if action then Parts.Order(state, action) else nil
+			return if order then order.Picture elseif action then action.Icon else nil
 		end, {
 			Name = "Picture",
 			AnchorPoint = Vector2.new(0.5, 0.5),
@@ -712,8 +712,8 @@ local function words(state: Types.TAdminState, came: () -> number, top: () -> nu
 			TextTransparency = faded,
 			Text = function()
 				local action = state.Picked()
-				local quest = if action then Parts.Quest(state, action) else nil
-				return if quest then quest.Title elseif action then action.Name else ""
+				local order = if action then Parts.Order(state, action) else nil
+				return if order then order.Title elseif action then action.Name else ""
 			end,
 			ZIndex = 5,
 			create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME, MinTextSize = 20 }),
@@ -735,8 +735,8 @@ local function words(state: Types.TAdminState, came: () -> number, top: () -> nu
 			Text = function()
 				local action, form = state.Picked(), Parts.Form(state)
 				if not action or not form then return "" end
-				local quest = Parts.Quest(state, action)
-				return if quest then `{quest.Description}. {form.About}` else form.About
+				local order = Parts.Order(state, action)
+				return if order then `{order.Description}. {form.About}` else form.About
 			end,
 		}),
 	}

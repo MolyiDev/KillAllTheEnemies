@@ -12,9 +12,8 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Types = require(script.Parent.Types)
-local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
@@ -59,12 +58,6 @@ local Timing = table.freeze({
 	-- The bought step lights this long after the buy (or the card's arrival, if later), popping white.
 	PIP_AT = 0.3,
 	PIP = 0.4,
-})
-
--- A rarer find's reveal, played over its pick sound (UI.UpgradePick's bag).
-local REVEALS = table.freeze({
-	[ERarities.Epic] = "RevealEpic",
-	[ERarities.Legendary] = "RevealLegendary",
 })
 
 local Toast = {}
@@ -203,9 +196,8 @@ function Toast.Build(state: Types.THudState): Frame
 		return accent()
 	end)
 
-	-- A find lands with the rarity's own pick sound (a rarer one's reveal over it), as a card picked at the pod does; a
-	-- drop with the deal of a card, quieter: nothing was won. A weapon upgrade's sound is the buy's own
-	-- (WeaponRunController).
+	-- A find lands with its rarity's reward, as a card picked at the pod does; a drop with the deal of a card: nothing
+	-- was won. A weapon upgrade's sound is the buy's own (WeaponRunController).
 	local isUp = derive(function(): boolean
 		return shown() > 0
 	end)
@@ -215,15 +207,13 @@ function Toast.Build(state: Types.THudState): Frame
 		vide.untrack(function()
 			local slot = toast.Relic()
 			local sold = marketGun()
-			if up and sold then SoundsCore.PlayUINamed("UI.UpgradePick", "Deal") end
+			if up and sold then uiSounds.Play("Deal") end
 			if not up or not slot then return end
 			if isDropped() then
-				SoundsCore.PlayUINamed("UI.UpgradePick", "Deal")
+				uiSounds.Play("Deal")
 				return
 			end
-			SoundsCore.PlayUINamed("UI.UpgradePick", rarityOf(slot.Relic).Pick)
-			local reveal = REVEALS[slot.Relic.Rarity]
-			if reveal then SoundsCore.PlayUINamed("UI.UpgradePick", reveal) end
+			uiSounds.Reward(slot.Relic.Rarity)
 		end)
 	end)
 

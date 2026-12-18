@@ -1,0 +1,313 @@
+-- The tutorial's landing (PlanTutorial.md section 2, shot 6), on from the fall's end: seen from the floor among the
+-- dead, the pod comes down on fire as every pod does (dropPodShow) and hits where they close in; its blast throws the
+-- ring of them (the server kills them for real, so the coins fly), and the game's title slams across the smoke. The rest
+-- walk in on it from every side; inside, in the dark, the commander sits and listens to the fists on the hull. Then the
+-- door opens, they stride out, and the camera comes round behind them onto the player's own view.
+-- A plain module: StationController gives it the fall's stage (Fall.TDrop) and steps it.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Commander = require(script.Parent.Commander)
+local Fall = require(script.Parent.Fall)
+local dropPodShow = require(script.Parent.Parent.Parent.Utils.dropPodShow)
+local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
+local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
+local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
+local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
+local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local podViews = require(ReplicatedStorage.Shared.Utils.podViews)
+
+local Landing = {}
+
+-- The beats, in seconds from the landing's first frame (the fall's end). The pod hits at HIT, its fall drawn over the
+-- seconds before (dropPodShow's FALL_SHOWN), so it is in the sky as the shot opens.
+local HIT: number = dropPodShow.Tune.FALL_SHOWN
+local OPEN = HIT + 10.9
+-- The commander gets up as the ramp comes down, and is out on its foot once the game's getting out has played.
+local OUT = OPEN + 0.55
+local HAND = OUT + podClips.CLIPS.GetOut.Seconds
+local T = table.freeze({
+	CUT_LAND = HIT - 0.6,
+	HIT = HIT,
+	SEAT = HIT + 0.65,
+	TITLE = HIT + 0.85,
+	-- After the title's first row: Overlay's TITLE_GAP (change both).
+	TITLE_GAP = 0.28,
+	TITLE_OUT = HIT + 3.05,
+	SWARM = HIT + 1.75,
+	CUT_PUSH = HIT + 3.45,
+	CUT_INSIDE = HIT + 7.95,
+	OPEN = OPEN,
+	-- The ramp is down (dropPodShow's RAMP_AFTER and RAMP_FALL): the server stands the body at its foot.
+	DOWN = OPEN + dropPodShow.Tune.RAMP_AFTER + dropPodShow.Tune.RAMP_FALL,
+	OUT = OUT,
+	-- The camera comes round behind them onto the player's own view, which it hands back on.
+	TURN = HAND - 1.3,
+	HAND = HAND,
+	-- After the hand back: the pod shuts behind them and lifts off.
+	SHUT = HAND + 0.05,
+	LIFT = HAND + 0.45,
+})
+Landing.T = T
+Landing.LENGTH = T.HAND :: number
+
+local Tune = table.freeze({
+	-- The hit's own blast, over the pod's: its crater and dust ring as wide as the ring it kills (TutorialService's
+	-- BLAST), standing this long.
+	BLAST = 16,
+	CRATER_HOLD = 12,
+	-- The lens kicked back by the hit this far, and how fast it comes in again.
+	KICK = 5,
+	KICK_RATE = 3,
+	-- The fists on the hull, inside: a blow every so often, each jolting the cabin.
+	THUD_MIN = 0.22,
+	THUD_MAX = 0.6,
+})
+local UP = Vector3.yAxis
+local FLAT = Vector3.new(1, 0, 1)
+
+export type TLanding = {
+	Stage: Fall.TDrop,
+	Done: { [string]: boolean },
+	Clock: number,
+	Shake: number,
+	Jolt: number,
+	ThudAt: number,
+	Pod: dropPodShow.TPod?,
+	Front: podViews.TFront,
+	Frame: CFrame,
+	Cabin: any,
+	CabinLight: PointLight,
+	-- Where the turn round them starts (the open shot's eye and look as it began), and the view it ends on.
+	TurnFrom: { Eye: Vector3, Look: Vector3 }?,
+	Random: Random,
+	-- Gives the camera back on the player's own view (StationController): the view it hands back on, or nil.
+	ReturnPose: () -> CFrame?,
+}
+
+local function ease(share: number): number
+	share = math.clamp(share, 0, 1)
+	return share * share * (3 - 2 * share)
+end
+
+local function span(t: number, from: number, to: number): number
+	return math.clamp((t - from) / (to - from), 0, 1)
+end
+
+local function shake(clock: number, magnitude: number): CFrame
+	if magnitude <= 0 then return CFrame.identity end
+	local x = math.sin(clock * 31.7) * 0.5 + math.sin(clock * 53.3 + 1.3) * 0.3 + math.sin(clock * 17.1 + 4) * 0.2
+	local y = math.sin(clock * 37.9 + 2) * 0.5 + math.sin(clock * 47.1 + 0.4) * 0.3 + math.sin(clock * 21.3 + 5) * 0.2
+	local z = math.sin(clock * 29.3 + 3) * 0.5 + math.sin(clock * 59.9 + 2.2) * 0.3
+	return CFrame.new(x * 0.5 * magnitude, y * 0.5 * magnitude, 0)
+		* CFrame.Angles(y * 0.02 * magnitude, x * 0.02 * magnitude, z * 0.015 * magnitude)
+end
+
+local function once(landing: TLanding, name: string, at: number, t: number): boolean
+	if t < at or landing.Done[name] then return false end
+	landing.Done[name] = true
+	return true
+end
+
+-- `cabin` and its light: the fall's pod stood apart to look inside (Fall.Cabin's), handed on.
+function Landing.New(stage: Fall.TDrop, cabin: any, cabinLight: PointLight, returnPose: () -> CFrame?): TLanding
+	local frame = podViews.Frame({ stage.Landing })
+	local landing: TLanding = {
+		Stage = stage,
+		Done = {},
+		Clock = 0,
+		Shake = 0,
+		Jolt = 0,
+		ThudAt = 0,
+		Pod = dropPodShow.New(stage.Landing, T.HIT, stage.Name),
+		Front = podViews.Front(frame, { stage.Landing }),
+		Frame = frame,
+		Cabin = cabin,
+		CabinLight = cabinLight,
+		TurnFrom = nil,
+		Random = Random.new(31),
+		ReturnPose = returnPose,
+	}
+	local pod = landing.Pod
+	if pod then
+		dropPodShow.Timer(pod, dropPodRig.LIGHTS, dropPodRig.Colors.Leaving)
+		pod.Feel = function(_at: Vector3, strength: number)
+			landing.Shake = math.max(landing.Shake, strength * 1.5)
+		end
+	end
+	return landing
+end
+
+-- Where the commander sits in the pod now.
+local function seat(landing: TLanding): CFrame
+	local pod = landing.Pod
+	return PodCore.SeatRoot(if pod then pod.Frame else landing.Stage.Landing)
+end
+
+-- The hit: the blast over the pod's own, the flash and the impact frame, the ring thrown (the server's kills).
+local function hit(landing: TLanding)
+	local stage = landing.Stage
+	local at = stage.Landing.Position
+	meteorFx.Land(at, Tune.BLAST, false, Tune.CRATER_HOLD)
+	upgradePodFx.Land(at)
+	stage.Cue("Intro/Boom")
+	stage.Flash(1, 2.2)
+	stage.Impact(true)
+	landing.Shake = 3.4
+	Commander.Clip(stage.Body, "Impact", 1, 0, 0.05)
+	stage.Beat(2)
+end
+
+-- The camera while it is outside: (eye, look, field of view).
+local function outside(landing: TLanding, t: number): (Vector3, Vector3, number)
+	local stage = landing.Stage
+	local front = landing.Front
+	local pod = landing.Pod
+	if t < T.CUT_LAND then
+		-- Low among them, looking up where it comes down from: up only part of the way, so they stand in the frame
+		-- under it, the fire coming down at them.
+		local falling = if pod then pod.Frame.Position else stage.Landing.Position
+		local u = ease(t / T.CUT_LAND)
+		local away = falling - front.Low
+		local flat = away * FLAT
+		local pitch = math.atan2(away.Y, flat.Magnitude) * 0.62
+		local look = front.Low + flat.Unit * math.cos(pitch) * 10 + UP * math.sin(pitch) * 10
+		return front.Low, look, 72 - u * 6
+	elseif t < T.CUT_PUSH then
+		-- Wide on the floor: the hit comes at the lens, then it creeps in through the smoke under the title.
+		local kick = if t >= T.HIT then math.exp(-(t - T.HIT) * Tune.KICK_RATE) * Tune.KICK else 0
+		local creep = ease(span(t, T.HIT + 0.5, T.CUT_PUSH))
+		local base = front.Far:Lerp(front.Near, creep * 0.7) + UP * 2.5
+		local back = ((base - front.PodLook) * FLAT).Unit
+		local falling = if pod and t < T.HIT then pod.Frame.Position + UP * 4 else front.PodLook
+		local look = falling:Lerp(front.PodLook, ease(span(t, T.HIT - 0.15, T.HIT + 0.2)))
+		return base + back * kick + UP * (creep * 1.2), look, 56 + landing.Shake * 3
+	elseif t < T.CUT_INSIDE then
+		-- Up over their heads, turning slowly round the front of the pod as they close on it from every side.
+		local u = ease(span(t, T.CUT_PUSH - 0.3, T.CUT_INSIDE + 0.4))
+		local out = front.Near - front.PodLook
+		local turn = CFrame.Angles(0, math.rad(28 - u * 42), 0)
+		local reach = (out * FLAT).Magnitude * (1.35 - u * 0.4)
+		local eye = front.PodLook + turn:VectorToWorldSpace((out * FLAT).Unit) * reach + UP * (18 - u * 9)
+		return eye, front.PodLook + UP * (u * 1.2 - 1), 56 - u * 6
+	end
+	-- The door opens on the squad's eye; they come out at it, and the camera turns round behind them.
+	local u = ease(span(t, T.OPEN, T.OUT + 1))
+	local eye = front.Near:Lerp(front.Squad, u)
+	local look = front.PodLook:Lerp(front.SquadLook, u)
+	if t < T.TURN then return eye, look, podViews.FOV_PODS end
+	local from = landing.TurnFrom or { Eye = eye, Look = look }
+	landing.TurnFrom = from
+	local pose = landing.ReturnPose()
+	if not pose then return eye, look, podViews.FOV_SQUAD end
+	local turned, pivot = podViews.Turn(landing.Frame, from.Eye, from.Look, pose, ease(span(t, T.TURN, T.HAND)))
+	return turned, pivot, podViews.FOV_SQUAD
+end
+
+-- Inside, in the dark: the hull drummed on, the cabin jumping with each blow.
+local function inside(landing: TLanding, t: number, dt: number): CFrame
+	local stage = landing.Stage
+	local rig = landing.Cabin
+	if once(landing, "inside", T.CUT_INSIDE, t) then
+		stage.Look("Dark")
+		stage.Cue("Cut/All")
+		stage.Cue("Intro/Muffle")
+		rig.Model.Parent = stage.Folder
+		Commander.Clip(stage.Body, "PoseCommand", 1, 0, 0.01)
+		-- Shut in the dark: its own lights down to a glow.
+		dropPodRig.Cabin(rig, 0.12)
+		dropPodRig.Lamp(rig, 0)
+		dropPodRig.Lights(rig, 2)
+		dropPodRig.Slit(rig, nil)
+		landing.ThudAt = t + 0.4
+	end
+	if t >= landing.ThudAt then
+		landing.ThudAt = t + landing.Random:NextNumber(Tune.THUD_MIN, Tune.THUD_MAX)
+		landing.Jolt = 1
+		landing.Shake = math.max(landing.Shake, 0.5)
+		stage.Cue("Intro/ThudIn", landing.Random:NextNumber(0.7, 1))
+	end
+	landing.Jolt = math.max(0, landing.Jolt - dt * 7)
+	local cabinAt = Fall.CABIN
+	local offset = shake(landing.Clock * 2 + 3, 0.05 + landing.Jolt * 0.5)
+	dropPodRig.Place(rig, cabinAt * CFrame.new(offset.Position * 0.6))
+	local crawl = 0.5 + 0.5 * math.sin(landing.Clock * 5.1) * math.sin(landing.Clock * 3.3 + 1)
+	-- What light there is comes through the slits, cut by what crawls over them.
+	landing.CabinLight.Brightness = 0.04 + 0.2 * crawl
+	Commander.Place(stage.Body, PodCore.SeatRoot(rig.Frame))
+	local head = (cabinAt * PodCore.SEAT).Position + UP * 0.9
+	local u = ease(span(t, T.CUT_INSIDE, T.OPEN))
+	local eye = head + cabinAt:VectorToWorldSpace(Vector3.new(1.5 - u * 0.5, 1.5 - u * 0.2, -5 + u * 0.5))
+	return CFrame.lookAt(eye, head - UP * 0.3) * shake(landing.Clock, landing.Shake * 0.4)
+end
+
+-- A frame of the landing `t` seconds in; gives back the camera.
+function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number)
+	local stage = landing.Stage
+	local body = stage.Body
+	local pod = landing.Pod
+	landing.Clock += dt
+	if once(landing, "start", 0, t) then
+		stage.Cue("Intro/Incoming")
+		stage.Pod.Model.Parent = nil
+	end
+	if pod then dropPodShow.Step(pod, t, dt) end
+	if once(landing, "hit", T.HIT, t) then hit(landing) end
+	if once(landing, "impactOff", T.HIT + 0.09, t) then stage.Impact(false) end
+	if once(landing, "seat", T.SEAT, t) then Commander.Clip(body, "Seat", 1, 0, 0.4) end
+	if once(landing, "title", T.TITLE, t) then
+		stage.Title(true)
+		stage.Flash(0.6, 4)
+		stage.Cue("Intro/TitleHit")
+		landing.Shake = math.max(landing.Shake, 1.8)
+	end
+	if once(landing, "title2", T.TITLE + T.TITLE_GAP, t) then
+		stage.Cue("Intro/TitleHit2")
+		landing.Shake = math.max(landing.Shake, 1.5)
+	end
+	if once(landing, "titleOut", T.TITLE_OUT, t) then stage.Title(false) end
+	if once(landing, "swarm", T.SWARM, t) then stage.Cue("Intro/Swarm") end
+
+	local frame, fov
+	if t >= T.CUT_INSIDE and t < T.OPEN then
+		frame, fov = inside(landing, t, dt), 56
+	else
+		if once(landing, "open", T.OPEN, t) then
+			stage.Look(nil)
+			landing.Cabin.Model.Parent = nil
+			if pod then dropPodShow.Open(pod, T.OPEN) end
+			Commander.Clip(body, "Seat", 1, 0, 0.01)
+		end
+		if once(landing, "down", T.DOWN, t) then stage.Beat(3) end
+		if once(landing, "out", T.OUT, t) then Commander.Clip(body, "GetOut", 1, 0, 0.2) end
+		Commander.Place(body, seat(landing))
+		local eye, look, wide = outside(landing, t)
+		frame, fov = CFrame.lookAt(eye, look) * shake(landing.Clock, 0.06 + landing.Shake), wide
+	end
+	Commander.Step(body, dt)
+	upgradePodFx.Step(1)
+	meteorFx.Step(1)
+	landing.Shake = math.max(0, landing.Shake - dt * 2.4)
+	return frame, fov
+end
+
+-- After the hand back: the pod shuts behind them and lifts off; true once it is gone.
+function Landing.Leave(landing: TLanding, t: number, dt: number): boolean
+	local pod = landing.Pod
+	if not pod then return true end
+	if once(landing, "shut", T.SHUT, t) then
+		dropPodShow.Shut(pod, T.SHUT)
+		dropPodShow.Lift(pod, T.LIFT)
+	end
+	dropPodShow.Step(pod, t, dt)
+	upgradePodFx.Step(1)
+	meteorFx.Step(1)
+	return pod.IsGone
+end
+
+function Landing.Destroy(landing: TLanding)
+	if landing.Pod then dropPodShow.Destroy(landing.Pod) end
+	landing.Pod = nil
+	dropPodRig.Destroy(landing.Cabin)
+end
+
+return Landing

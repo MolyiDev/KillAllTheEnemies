@@ -556,7 +556,7 @@ local function plateKeys(accent: Color3, share: number): { { any } }
 	return { { 0, light }, { middle / share, accent }, { 1, at(share) } }
 end
 
--- Glass for Components.Card (every quest row, the shop's hero and bundles, every picture card): the panel's face, lit
+-- Glass for Components.Card (every order row, the shop's hero and bundles, every picture card): the panel's face, lit
 -- glass and stronger lip, round the card's own accent edge, its name plate and its glow. No line inset round it (the
 -- user sent one back on cards: it ran behind the pictures), and the reflection only on the big ones, never behind a
 -- small card's picture. Same spec as Components.Card.

@@ -26,6 +26,7 @@ local PrizesCore = require(ReplicatedStorage.GlobalShared.Core.PrizesCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local commandContext = require(ServerScriptService.GlobalServer.Utils.commandContext)
+local userKey = require(ServerScriptService.GlobalServer.Utils.userKey)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
 local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
@@ -136,7 +137,7 @@ local function drop(key: string, entries: { TInboxEntry })
 		for _, entry in current or {} :: { TInboxEntry } do
 			if not ids[entry.UserId] then table.insert(kept, entry) end
 		end
-		return kept
+		return kept, userKey.IdsOf(key)
 	end)
 end
 
@@ -150,7 +151,7 @@ local function claim(player: Player)
 	if not DatabaseService.Get(player) or not SwitchesCore.IsSystemOn(ESystems.Invites) then return end
 	isClaiming[player] = true
 
-	local key = tostring(player.UserId)
+	local key = userKey.Of(player.UserId)
 	local ok, entries = pcall(inbox.GetAsync, inbox, key)
 	if ok and type(entries) == "table" and #entries > 0 and take(player, entries) then drop(key, entries) end
 
@@ -167,8 +168,8 @@ local function post(inviterId: number, userId: number, name: string, isGift: boo
 	local ok = pcall(
 		inbox.UpdateAsync,
 		inbox,
-		tostring(inviterId),
-		function(current: { TInboxEntry }?): { TInboxEntry }?
+		userKey.Of(inviterId),
+		function(current: { TInboxEntry }?): ({ TInboxEntry }?, { number }?)
 			isIn = false
 			local entries: { TInboxEntry } = current or {}
 			for _, entry in entries do
@@ -179,7 +180,7 @@ local function post(inviterId: number, userId: number, name: string, isGift: boo
 			if #entries >= Tune.MAX_INBOX then return nil end
 			table.insert(entries, { UserId = userId, Name = name, IsGift = if isGift then true else nil })
 			isIn = true
-			return entries
+			return entries, { inviterId }
 		end
 	)
 	if not ok or not isIn then return false end

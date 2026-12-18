@@ -13,6 +13,7 @@ local data: TData.TEquipment = {
 	Description = "Steel plates bolted over both shoulders. Claws skid right off them.",
 	Stats = { { Stat = "Armor", Value = 0.1 } },
 	ModelName = "KnightShoulders",
+	Material = "Metal",
 	Icon = EIcons.LookKnightShoulders,
 	Colors = { "Metal", "Cloth", "Trim" },
 	Drop = { Enemy = EEnemiesIds.TRex, Chance = 0.15 },

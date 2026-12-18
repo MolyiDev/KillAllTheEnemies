@@ -14,6 +14,7 @@ local EconomyService = require(script.Parent.EconomyService)
 local EnemiesService = require(script.Parent.EnemiesService)
 local RelicsService = require(script.Parent.RelicsService)
 local RoundService = require(script.Parent.RoundService)
+local WeaponPadService = require(script.Parent.WeaponPadService)
 local Shockwave = require(script.Parent.EventsService.Shockwave)
 local levelFloor = require(script.Parent.Parent.Utils.levelFloor)
 local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
@@ -128,6 +129,18 @@ local function newId(): number
 	return nextId
 end
 
+-- A chest holds its floor and its prompt's reach while it stands (mapRoom), so nothing with a prompt of its own (the
+-- upgrade pod, a rest's pod) is set down where one key would press both; it stands off the weapon pads' reach itself.
+local function holdKey(id: number): string
+	return `Chest{id}`
+end
+
+-- `id` is gone from the map.
+local function forget(id: number)
+	chests[id] = nil
+	mapRoom.Free(holdKey(id))
+end
+
 local function tellPlaced(chest: TChest, player: Player?, isNew: boolean)
 	local left = math.max(chest.EndsAt - TimeCore.GameClock, 0)
 	local feet = Vector3.new(chest.Feet.x, chest.Feet.y, chest.Feet.z)
@@ -172,6 +185,7 @@ local function place(grade: number, round: number, feet: vector, toward: vector?
 		Gems = 0,
 	}
 	chests[chest.Id] = chest
+	mapRoom.Hold(holdKey(chest.Id), feet, Tune.ROOM.X / 2, Layout.REACH)
 	tellPlaced(chest, nil, true)
 	return chest
 end
@@ -220,7 +234,8 @@ local function scatterSpot(): vector?
 		local gap, toPlayer = nearestTo(at)
 		if gap < SPACING_SQUARED or toPlayer < CLEAR_SQUARED then continue end
 		if gap > bestGap then
-			if not mapRoom.IsClear(at, Tune.ROOM, Tune.ROOM_LIFT) then continue end
+			if not WeaponPadService.IsReachClear(at, Layout.REACH) then continue end
+			if not mapRoom.IsClear(at, Tune.ROOM, Tune.ROOM_LIFT, nil, Layout.REACH) then continue end
 			local wall = wallGap(at)
 			if wall < Tune.WALL_GAP then
 				if wall > roomiestWall then
@@ -251,7 +266,8 @@ local function ringSpot(at: vector, angle: number): vector?
 		local node = ArenaCore.NodeAt(nav, spot.x, spot.y + ArenaCore.MAX_STEP, spot.z, ArenaCore.MAX_STEP * 2)
 		if node == ArenaCore.NO_NODE then continue end
 		local floor = floorOf(nav, node)
-		if not floor or not mapRoom.IsClear(floor, Tune.ROOM, Tune.ROOM_LIFT) then continue end
+		if not floor or not WeaponPadService.IsReachClear(floor, Layout.REACH) then continue end
+		if not mapRoom.IsClear(floor, Tune.ROOM, Tune.ROOM_LIFT, nil, Layout.REACH) then continue end
 		local wall = wallGap(floor)
 		if wall >= Tune.WALL_GAP then return floor end
 		if wall > roomiestWall then
@@ -316,7 +332,8 @@ local function owedBy(at: vector, round: number)
 end
 
 -- A boss's chests up now round where it fell, one for each player still here, each facing them, spread round evenly
--- from the first player's side.
+-- from the first player's side. Every floor is found before any is held: each prompt is its owner's alone, so the
+-- squad's own chests may stand within each other's reach.
 local function raiseBossChests(due: { At: vector, Round: number, Grades: { [Player]: number } })
 	local owners: { Player } = {}
 	for player in due.Grades do
@@ -330,12 +347,19 @@ local function raiseBossChests(due: { At: vector, Round: number, Grades: { [Play
 	local start = if firstRoot
 		then math.atan2(firstRoot.Position.X - due.At.x, firstRoot.Position.Z - due.At.z)
 		else random:NextNumber(0, 2 * math.pi)
+	local spots: { [Player]: vector } = {}
 	for index, owner in owners do
 		local angle = start + (index - 1) * 2 * math.pi / #owners
 		local root = rootOf(owner)
 		local spot = ringSpot(due.At, angle)
 		if not spot and root then spot = vector.create(root.Position.X, root.Position.Y - 3, root.Position.Z) end
+		if spot then spots[owner] = spot end
+	end
+
+	for _, owner in owners do
+		local spot = spots[owner]
 		if not spot then continue end
+		local root = rootOf(owner)
 		local toward = if root then vector.create(root.Position.X, 0, root.Position.Z) else due.At
 		place(due.Grades[owner], due.Round, spot, toward, owner, Layout.BOSS_LIFE)
 	end
@@ -377,7 +401,7 @@ end
 
 -- It pops: its relic out of its mouth to its opener, and the crowd round it thrown off.
 local function pop(chest: TChest, now: number)
-	chests[chest.Id] = nil
+	forget(chest.Id)
 	local feet = chest.Feet
 	local mouth = Vector3.new(feet.x, feet.y + chestShapes(ChestsCore.NAMES[chest.Grade] or "").Mouth, feet.z)
 	local opener = chest.Opener
@@ -390,6 +414,7 @@ end
 -- Every chest gone at once, silently on no client (a sink each), and the run's counts over.
 local function clearAll()
 	for id in chests do
+		mapRoom.Free(holdKey(id))
 		ServerNetworkChests.ChestGone.FireAll(id)
 	end
 	table.clear(chests)
@@ -451,7 +476,7 @@ local function step(now: number)
 			open(chest, owner, false)
 			continue
 		end
-		chests[id] = nil
+		forget(id)
 		ServerNetworkChests.ChestGone.FireAll(id)
 	end
 
@@ -474,7 +499,7 @@ SwitchesCore.Observe(function()
 	if canSell() then return end
 	for id, chest in chests do
 		if chest.Owner or chest.Opener then continue end
-		chests[id] = nil
+		forget(id)
 		ServerNetworkChests.ChestGone.FireAll(id)
 	end
 end)

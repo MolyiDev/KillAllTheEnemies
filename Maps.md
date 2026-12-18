@@ -4,7 +4,7 @@ How this game's maps and the lobby's world are built. Sections 1 to 7 are the ar
 map, whose generator `tools/arena/` is in neither repo now: the rules carry over, the procedure does not). Maps are
 stud-style (LEGO-like bricks at real scale), never pixel art or anime.
 
-Sections 8 to 17 are this game's lobby: the shooting range, the order of work for anything in the lobby, the AFK
+Section 18 is the method and the tools for a new arena map. Sections 8 to 17 are this game's lobby: the shooting range, the order of work for anything in the lobby, the AFK
 place's map, the leaderboards room, the dressing room, the armoury, the SHOP's theatre, the PLAY hall's drop bays and
 the map's audit. Read section 9 before changing anything under `Workspace.Lobby.Map`, section 10 before changing the
 AFK place's, and run section 16's audit after any change to either.
@@ -17,7 +17,8 @@ AFK place's, and run section 16's audit after any change to either.
 - **A map is built in Studio and saved with the Game place** (`PirateCove`, `GrassLands`). Rojo never maps
   `ServerStorage.Maps`: a sync would replace them.
 - **Inside a map's Model**: the playable parts in folders by area, `Blockers` (invisible walls round the play area;
-  the nav grid covers only their footprint), `Caps` (section 3), `Backdrop` (section 6), a `SpawnLocation`.
+  the nav grid covers only their footprint), `Caps` (section 3), `Backdrop` (section 6), `Posts` (section 5), a
+  `SpawnLocation`.
   `ArenaCore.Bake` skips `Caps` and every part players cannot collide with (water sheets, foliage); `arenaMap` moves
   `Backdrop` to `Workspace` first. No enemy spawn parts: enemies drop in on a ring round a player, on a floor that
   leads to them (`RoundService`). The authoring contract is `ArenaCore`'s header.
@@ -31,9 +32,20 @@ AFK place's, and run section 16's audit after any change to either.
 
 ## 2. The pipeline
 
-Ballarc's generator is gone; maps here are built by hand in Studio. What carries over: before a map ships, nothing
+**Section 18 is the method for an arena map, with the tools that check it: start there.** What carries over from Ballarc: before a map ships, nothing
 z-fights, nothing floats, and every spot a player can stand on is reached by the nav grid (section 3). Then read the
 routes (section 4) and look at it from where players stand.
+
+**A map a builder sends as a place file** goes in with `python3 tools/maps/import.py <sent.rbxl> <Map>` (Game place in
+Edit; save it after), and again for each new version. `tools/maps/build.luau`'s `MAPS` says which folder is the map,
+what is `Backdrop`, the point that becomes the origin and where players spawn; it bakes the floor offline, floods it
+from the spawn, and closes whatever enemies cannot walk to and back from: `Blockers` of each rock's own shape, and over
+the lower beaches and the sea; `Caps` over the ledges left. So never edit those in Studio: they are made again.
+
+- **FossilDig** (2026-12-17, Matt's `MAP1MATT.rbxl`): a desert island round a pit of bones, a wide stair up to each of two decks; what
+  Studio plays (`MapsCore.DEFAULT`). No mission is on it yet, so the lobby does not lead there. It is his map **dressed**
+  by `tools/maps/dress/FossilDig.luau` (section 18) as it is built. His plain one is `ServerStorage.Maps.FossilDigBackup`
+  and `Assets/models/Maps/FossilDig/backup/`.
 
 ## 3. No player stands where zombies cannot follow
 
@@ -81,7 +93,10 @@ Ballarc's trees were grown by space colonization (BeACastleLord's `TreeCore`). T
   carved trunk. Straight runs merged into long blocks read as a plain pole and were rejected.
 - **Foliage**: `Grass` cubes, 2.6 to 4.4, tumbled at random round each twig tip; a pine as flat level pads.
 - **Bark and leaves never collide and are never queried.** The only collision is an invisible trunk box from the
-  ground to the first fork (capped like everything else). The crown is no floor.
+  ground to the first fork or higher, out of a jump's reach (capped like everything else), in the map's top-level
+  `Posts` folder: it stops players and the Boulder Run (struck as round, `ArenaCore.Posts`), never a monster (the bake
+  skips `Posts` as it does `Caps`: a body caught on a post that thin stood there). A crane's mast is one too. The crown
+  is no floor.
 - **Budget**: about 190 parts a tree. Bark under 0.8 studs wide casts no shadow (the foliage shades it anyway), which
   halved the map's shadow casters.
 
@@ -760,3 +775,124 @@ python3 tools/lobby/black_market.py push <out> lobby|afk               # in Edit
   the generator and in `src/Lobby/Shared/Core/LairCore.luau` together** (the generator asserts every cocoon hangs
   clear of the rock).
 - **The audit** leaves the market's Neon out of OVERHANG (threads and prisms hang in the air).
+
+## 18. A new arena map, start to finish
+
+Written after Fossil Dig (2026-12-17), which took five rounds with the user; every round was something a check could have
+said first. The checks exist now. **Do the steps in order, and show the user nothing `check.py` has not passed.**
+
+### What the user wants of a map
+
+- **The wave is what is looked at, not the map.** Asked for "the most satisfying and juicier it can be", the first try added a
+  stream, dunes, a camp, giant skeletons, a wreck: "too overwhelming". Better means the small details, the edges, the colours
+  and the routes; add no prop unasked. Survive a Million Monkeys' cove is how calm: one plain floor, a ragged edge, two
+  or three landmarks, wide stairs, an empty sea. Never a copy of it.
+- **Every solid thing has studs**, the far ones too. Few colours: the floor, two rocks, one dark band at one height.
+- **Pieces meet**: no seam, step, gap, overhang or flicker. They look at every joint from a stud away, in Studio.
+- **Cheap on a phone**: about 2,800 parts drawn, 1,000 casting a shadow, one or two see-through ones.
+- **Keep a backup** of what is replaced (`ServerStorage.Maps.<Map>Backup`, and the files in `Assets/models/Maps/<Map>/backup/`).
+
+### The steps
+
+1. **Read it.** A sent place file goes to `Assets/models/Maps/<Map>/backup/`; one already in Studio comes out with
+   `pull.py`. `render.py` draws it. Add its line to `MAPS` in `build.luau`: the folder, the origin (EVEN numbers), the spawn.
+2. **`check.py <sent> <Map> <out> --plain` before changing anything**, and look at `routes.png`: alleys, ramps and dead floors are the
+   first work, not the look. (It fails; that is the list.)
+3. **Dress it in code**, `dress/<Map>.luau` on `kit.luau`, never by hand in Studio: the builder's next version, and every
+   fix, is then one command. Copy `dress/FossilDig.luau`'s order: what goes, colours, decks and stairs, the ground, bands, sea.
+4. **Colours from `colours.py`**, wanted colour in, source out, 5 seconds. The place's grading turns a plain sand neon yellow;
+   never pick one by eye or touch the Lighting.
+5. **`check.py` until it passes** (2 minutes; `--fast` leaves the horde out), then LOOK at the views, close on every joint.
+6. **`import.py`, `save_place`, a playtest**: `live.py walk` up, down and ACROSS every deck in the run's first seconds, then
+   `live.py jump 120`. Then show it, saying what was not tried (frame rate on a phone, bosses, events).
+
+| Tool (`tools/maps/`) | What it is |
+|---|---|
+| `check.py` | the build and every offline check below, one verdict |
+| `build.luau`, `kit.luau`, `dress/` | the map made: walls, caps, spawn; colours, parts, stairs; each map's own |
+| `zfight.luau` | pairs of faces on one plane, any turn, any colour, and one of each drawn in |
+| `stands.luau`, `reach.luau` | every stud a player can stand on: hit by a blow? walked to? walled across? |
+| `routes.luau`, `routes.py` | how much longer a walk is than the straight line; the picture |
+| `crowd.luau` | the real enemiesUpdate against a player on each awkward spot; bodies held at one place |
+| `live.py` | on foot and jumping, in the playtest that is running |
+| `import.py`, `pull.py`, `render.py`, `colours.py` | into Studio, out of it, drawn offline, the colour to use |
+
+### What went wrong, and what it is now
+
+| Fault | Rule |
+|---|---|
+| An alley behind the mountains: ten times as far to walk to whoever stood there | shut its ways in with rock, down to the seabed (one that stopped at the floor hung in the air) |
+| Ramps of crooked slabs at 35 degrees | `kit.Stairs`: straight, 30 wide, treads one cell deep on ODD studs, solid to the ground |
+| A stair met a deck turned 2.5 degrees in a wedge of nothing | the deck's front is a square block of ours, the builder's ends buried in it, the stair flush on that |
+| A pit climbed out of on some sides only | steps all the way round, each under `MAX_STEP` |
+| A square no enemy entered under a hanging load | over `MAX_LAYERS` (4) solid tops in a column and the floor is none: what hangs out of reach does not collide |
+| Seams, 0.06 steps and holes in the floor | the ground is ONE field of 4-stud cells, boxes in multiples of 4 so studs line up; another colour or height is other cells of it, never a piece laid on it |
+| A strip of grass past the edge, flickering | the same |
+| Z-fighting | `zfight.luau` on every build; one colour fights too, its studs do |
+| Post tops, twigs, ledges out of every blow's reach | the 2-stud grid cannot see them: `stands.luau` asks every stud |
+| Borders made of square cells stuck out of turned rocks | a border is the rock's OWN shape and turn, from its top up, in `Blockers` (in `Caps` the bake counts the rock's top as floor) |
+| A cap over the hollow under the stairs shut both decks | nothing goes up from under a floor; `Cut` fails the check and the import |
+| A trim 0.7 thick buried in a deck put a thin wall across it; a 1-stud slit was walled to the sky | `Crossed` fails the check and the import; a slit is filled to its brim |
+| A face on an EVEN stud: a body pressed to it has no floor under its cell, and the horde walks to where it last had one | faces of walls on odd studs, both sides |
+| Boulders by cliffs left a neck one body wide, or half a step, and the horde jammed | a boulder stands in the open or goes; a floor under 6 studs wide is shut |
+| Bodies caught on cactuses, trees, small bones | plants, small bones and pebbles collide with nothing and stop no shot; a tree's trunk and a crane's mast are a box in `Posts`, stopping players and the boulder alone |
+| The Boulder Run had nothing in the open to be lured into | the same posts: it strikes them as round, so a player hides behind a tree |
+| The sea: four clear sheets, or four tiles meeting in a dark line | one clear sheet (a BlockMesh of scale 2 on a 2048 part) over an opaque seabed, paler by the beach |
+| Running water by script | a Beam's `TextureSpeed`; it runs along its attachments' X and is wide along their Y |
+
+### How the checking itself went wrong
+
+- **A body teleported onto a deck proves nothing about the stairs.** Walk it.
+- **A test that passes everything has to fail something first**: each new check was run on the map that had the fault.
+- **"Not hit" in a playtest may be the run**: a rest, god mode, the last run's dead. Stand the body on open floor as a control.
+- **A copy of the map left in Workspace takes the players** (its SpawnLocation is one more): the user puts one there to look
+  at. It is theirs: say so, never delete it from the place, and take it out only inside your own playtest.
+- **The instance ids the user quotes (UniqueId) cannot be read** from the MCP: work from the picture and the place described.
+- **Studio draws no 3D while its window is hidden**; `render.py` matched a screenshot of theirs closely. Trust it, and say so.
+
+## 19. The station (the tutorial's set)
+
+Where the tutorial's intro has the commander hear Bravo go dark and leave (PlanTutorial.md section 2, shots 3 to 5). The
+user's, 2026-12-17: "better if its one thing instead of two (should have coherence)". **One room on one axis**: the big
+screen and the desk on a raised deck, three steps down, Bravo's four empty hatches either side of a lane, the last pod at its
+end before a window. Only cameras see it: nothing collides, no bake. Its model is stored in the Game place
+(`ReplicatedStorage.Models.Station`, with the lobby's `SkyPieces`), played by `StationController` (Architecture.md, "The
+tutorial's station"; the console's `station play|look`).
+
+```
+lune run tools/tutorial/station.luau Assets/models/Station/Station.rbxm   # "z-fights: 0, loose: 0" or it does not ship
+Assets/cinematics/intro/bridge.sh                                          # stills, each state -> Assets/models/Station/preview
+python3 tools/tutorial/put_station.py [look|clear]                         # into the Game place; look: a copy over the Lobby
+SHEET=16 SIZE=960x540 Assets/cinematics/intro/film.sh 3                    # shot 3 (or 4, 5) in it, with sound
+```
+
+- **The lobby's way of building, not only its palette** (the user's, round 2: "study the lobby thoroughly, it has some things like
+  the flags, the depth on some lights"). Round 1 had its stud, greys and neon on flat walls, and did not look like it. Measured
+  off the PLAY hall's end wall (a grid of rays at its meshes; they are Draco: `uv run --with DracoPy --with numpy`):
+  - **A light sits in a pocket**: cut 0.29 deep through a panel, its edges bevelled, half a stud wider than the light all round, the
+    light's face 0.08 under the panel's. Never a bar on a wall. A tall blue one in pale grey (`#787a8a`), a short green one beside
+    it in the dark (`#4b4c56`); the wall itself is `#5b5d69`.
+  - **Flags**: studded cloth `#004890`, its foot on a slant, a thin line of neon set in from the edge, hung from a round grey pole,
+    clear of the wall.
+  - **The wall's foot and its cornice**: a heavy course with a bevelled top; a 45 degree slope under the ceiling with cream light
+    in its face. Screens and windows have thick frames with their light inside them.
+  - **Its light**: Ambient all but full, Bloom 1 at size 24 over 2, no contrast or saturation. The Game place's Bloom is 0.1 at
+    size 6: neon there has hard edges, so a room like this is judged in the Lobby place, and a scene sets the lobby's values.
+- **Lines meet** (both of the user's own edits): a line of light runs to the step, wall or line it heads for, at that line's height.
+- **Symmetry** (the user's, round 3: "each pillar should have the same space between each one, I like symmetry"): five pairs
+  of pillars every 18 studs (`PILLARS`), four bays between them, and whatever stands in a bay stands in its middle
+  (`BAYS`: the side windows, each pair of hatches with its signs and lamps, the last pod between its flags). Two lights side by
+  side read as one too many: one blue light up each pillar, nothing else on that wall.
+- **The windows are composed** (`StationController/Space`): a world in each, cut by its frame, hung where the scene's cameras
+  look through it, rocks near enough to cross in front.
+- **Every light is somebody's**: a trooper's hatch, its conduit, their name, their lamp and their stretch of wall are one
+  thing (`Racks.Rack<n>`), and go dark with their line. The line that comes back runs in amber over the desk, the steps and the
+  lane (`Lane.Step<n>`, `Run<n>`) to the pod. A new piece of light belongs to one of these, or to the room's `Lines`.
+- **Who has which hatch is set by the lens** (`Bridge.SQUAD`'s `Rack`): the first two lost are on the side the camera comes up
+  by, Reyes's is the one behind the commander.
+- **Studs run on across every cut**: `piece` counts each face's studs from the room's axes (or a turned panel's own, `Base`). A
+  course or a slant still ends on a stud's edge, or it cuts a row in half.
+- **Its sky is drawn at `ClockTime` 12 with `Brightness` 0**: at night the sky's own picture is darkened to black.
+- **What the screen throws is paler than the screen** (a cyan light turned every grey cyan), and a key is lit, not Neon.
+- The numbers the code shares with the generator (`Bridge.LAST`, `FIST`, `FLOOR`) change in both.
+- For the game: 717 parts (174 of them bevels), 424 stud Textures, 20 lights (one casts shadows), not measured on a phone.

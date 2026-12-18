@@ -1418,16 +1418,19 @@ return function(H)
 
 			-- Walk in, queueing behind whoever is already in the way.
 			local blow = 0
+			local onPlayer = 0
 			for _, body in crowd do
 				if body.carried then continue end
 				local distance = math.sqrt(body.x * body.x + body.z * body.z)
 				if distance <= REACH then
+					onPlayer += 1
 					if not body.reached then
 						body.reached = true
 						-- Its first blow lands a wind-up after it arrives.
 						body.blowAt = now + body.data.Attacks[1].Delay
 					end
-					if now >= body.blowAt then
+					-- A staggered body (TField.Calm) starts no swing.
+					if now >= body.blowAt and now >= (body.calmUntil or 0) then
 						local attack = body.data.Attacks[1]
 						body.blowAt = now + attack.Delay + attack.Cooldown
 						blow = math.max(blow, body.data.BaseDamage * damageScale * attack.DamageScale)
@@ -1464,7 +1467,11 @@ return function(H)
 				windowBlow = blow
 				hurt += if trick then trick.Hurt(landed, now) else landed
 			end
-			if trick then trick.Step(now) end
+			if trick then
+				-- How long the player is left alone (a lure's worth beside what it kills).
+				if trick.Watch then trick.Watch(onPlayer, DT) end
+				trick.Step(now)
+			end
 
 			if #spells > 0 then stepSpells(now) end
 			-- Every puddle's beat: a body standing in any takes one puddle's tick (WeaponService/Spells/Flask).

@@ -628,7 +628,8 @@ function World:Gift(server: any, giver: number, receiver: number, offer: any)
 end
 
 function World:StorePath(userId: number): string
-	return `{H.require("ReplicatedStorage/GlobalShared/Utils/Functions/getStoreName")()}/{userId}`
+	local store = H.require("ReplicatedStorage/GlobalShared/Utils/Functions/getStoreName")()
+	return `{store}/{H.require("ServerScriptService/GlobalServer/Utils/userKey").Of(userId)}`
 end
 
 function World:Stored(userId: number): any
@@ -1163,7 +1164,7 @@ local function giftCase(crashAfter: number?, whose: string?)
 	end
 	world:Settle({ A, B })
 	local giver, receiver = world:Stored(A).Gems, world:Stored(B).Gems
-	local box = world.Data[`{string.gsub(world:StorePath(B), "/.*", "")}_Gifts/{B}`]
+	local box = world.Data[`{string.gsub(world:StorePath(B), "/.*", "")}_Gifts/User_{B}`]
 	if whose then
 		local words = "    %-34s giver: %d Gems, receiver: %d Gems, Roblox told: %s"
 		print(string.format(words, whose, giver, receiver, told(receipt)))

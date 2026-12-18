@@ -190,6 +190,23 @@ local PLACES = table.freeze({
 					"CrusherPay",
 				},
 			},
+			-- What happens on any screen (uiSounds), but for the lab's, the locker's, the reels' and last run's.
+			{
+				Folder = { "Sounds", "UI", "Shared" },
+				Prefixes = {
+					"Back",
+					"Count",
+					"Deal",
+					"Gem",
+					"Heart",
+					"OpenResults",
+					"Radio",
+					"ReelStart",
+					"Reveal",
+					"Reward",
+					"Stamp",
+				},
+			},
 		},
 		-- The pod's dome plays the T-Rex's shield cues, whichever boss is next. Every enemy's clips come now, its Spawn
 		-- with them: a body climbing out of the floor on a clip still loading stands up straight, then drops under.
@@ -229,8 +246,32 @@ local PLACES = table.freeze({
 		},
 	},
 	-- The AFK world is the lobby's code.
+	-- The tutorial's station (StationController): its scene's cues and the commander's footsteps, the headset it is
+	-- drawn with and the pod it leaves in, the planet it falls at and the meteors coming down on it, and the pod's own
+	-- fall and landing (dropPodShow's Events cues).
+	Station = {
+		Sounds = { "Station" },
+		Effects = {},
+		Picked = {},
+		Fetched = {
+			{ "Sounds", "Footsteps", "Stone" },
+			{ "Sounds", "Footsteps", "Hoof", "Stomp" },
+			{ "Sounds", "Events", "PodFall" },
+			{ "Sounds", "Events", "PodLand" },
+			{ "Sounds", "Events", "DropPodSettle" },
+			{ "Sounds", "Events", "DropPodLegs" },
+			{ "Sounds", "Events", "DropPodBrake" },
+		},
+		Drawn = {
+			{ "Models", "StationHeadset" },
+			{ "Models", "Events", "DropPod" },
+			{ "Models", "Events", "Meteor" },
+			{ "Models", "Planet" },
+			{ "Models", "PlanetSpread" },
+		},
+	},
 	Lobby = {
-		Sounds = { "Footsteps", "Equip", "Build", "Craft", "Weapons", "Impacts", "Casings", "Debris" },
+		Sounds = { "Footsteps", "Equip", "Build", "Weapons", "Impacts", "Casings", "Debris" },
 		Effects = { "StepFx", "EnemyFx", "LeaderboardFx", "ToadRideFx" },
 		-- The drop bays' pods (DropBayController): their doors, the launch's charge, hatch, fall and ride.
 		Picked = {
@@ -259,6 +300,8 @@ local PLACES = table.freeze({
 					"PodFall",
 					"DropPodChargeUp",
 					"DropPodRide",
+					-- The disco's first second, which plays as the event is heard of (Disco/Music).
+					"DiscoFall",
 				},
 			},
 			-- The Web of Fortune's (BlackMarketController): her cues as she takes, holds, sells and sends a player off,
@@ -282,11 +325,15 @@ local PLACES = table.freeze({
 					"Whoosh",
 				},
 			},
-			{ Folder = { "Sounds", "UI", "UpgradePick" }, Prefixes = { "Open", "Deal", "Denied", "Reveal", "Pick" } },
 		},
 		-- The range's dummies and the shows' monsters: their clips, and their bodies staged as the Game place's. The
 		-- market's held body plays clips of its own.
-		Fetched = { { "Animations", "Enemies" }, { "Animations", "MarketHeld" } },
+		Fetched = {
+			{ "Animations", "Enemies" },
+			{ "Animations", "MarketHeld" },
+			{ "Sounds", "UI", "Shared" },
+			{ "Sounds", "UI", "Mutation", "Soul" },
+		},
 		Drawn = { { "Models", "Enemies" }, { "Models", "RideToad" } },
 	},
 } :: { [string]: TPlace })
@@ -817,6 +864,8 @@ function warmAssets.Boss(enemyId: number)
 	local drawn: { Instance } = {}
 	local bank = if enemy.Sounds then enemy.Sounds.Group else nil
 	if bank then addOnce(folderAt(string.split(`Sounds.{bank}`, ".")), assets) end
+	-- Every boss's fall throws its Gems with the Gem Zombie's jackpot (CoinsController).
+	addOnce(folderAt({ "Sounds", "Treasure", "GemJackpot" }), assets)
 
 	local extra = BOSS_EXTRAS[enemy.ModelName]
 	if extra then
@@ -872,6 +921,23 @@ function warmAssets.Events(names: { string })
 		end
 		fetch(assets, drawn, group)
 	end
+end
+
+-- Fetches what the admin abuse named `name` (AbuseCore) plays: its cues under Sounds.Events and its music, both named after
+-- it.
+function warmAssets.Abuse(name: string)
+	local group = newGroup(`Abuse {name}`)
+	if not group then return end
+	local assets: { Instance } = {}
+	local cues = folderAt({ "Sounds", "Events" })
+	if cues then addPrefixed(cues, { name }, assets) end
+	addOnce(folderAt({ "Sounds", "Music", name }), assets)
+	fetch(assets, {}, group)
+end
+
+-- Lets go of what warmAssets.Abuse fetched for `name`.
+function warmAssets.ForgetAbuse(name: string)
+	forget(`Abuse {name}`)
 end
 
 -- Holds exactly the run's mission named `name` (its data's Name, MISSIONS), nil for none.

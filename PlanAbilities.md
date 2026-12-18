@@ -313,12 +313,17 @@ Highlight.
 - **Passive: Doom.** A skull hangs over the toughest monster near the Lich (a boss before anything) and it takes more
   from everybody (a held curse, set, never stacked: `DebuffsService.HoldCurse`). When it dies the skull flies to the
   next. **The marked body dies into a pile of bones**, two if the Grasp killed it (the user's, 2026-12-05).
-- **Q: Corpse Lance.** Spikes of bone burst out of craters under the piles of bones near the Lich, hang over the
-  crowd's heads, then each dives through a body into the floor, the Doomed first. **It fires from piles of bones
-  only**: where a body merely died is not kept (the user's: those bodies "didn't leave any piles of bones so there is
-  no point on making them raise from there"), and **a cast is never empty**: what the piles do not give comes out of
-  the floor round the Lich (the first build refused the press with nothing near). Five spike looks so a volley is not
-  one spike repeated.
+- **Q: Corpse Lance.** **A ring of bone bursts out of the floor round the Lich** and rolls out, a spike driven up
+  through each of the nearest monsters as it reaches them, which are thrown up, shoved out and Stunned for 2 seconds (no
+  swing, a tenth of their speed: the time the ring buys is its worth early, Balance.md 15) (the user's, 2026-12-17:
+  the Decoy and Bull Rush "feel safe" since they kill a bunch and get you out from the first wave, where Corpse Lance
+  had to be built up first; **its own spikes always fire, piles add on top**, and the ring is the panic button). Then
+  the volley: spikes of bone burst out of craters, hang over the crowd's heads, then each dives through a body into the
+  floor, the Doomed first. Five come out of the floor round the Lich every cast (the first build refused the press
+  with nothing near), and two more out of every pile of bones on the field, however far (the user's, 2026-12-17: a far pile's spikes
+  hunt round it, the Doomed one first): **where a body merely died is not kept** (the
+  user's: those bodies "didn't leave any piles of bones so there is no point on making them raise from there"). Five
+  spike looks so a volley is not one spike repeated; the ring's spikes are the Minotaur's painted spikes in bone.
 - **E: Grasp of the Grave.** One giant skeletal hand, a single hit with no grip (the user's, 2026-12-04, from
   `https://www.youtube.com/watch?v=TMajNO4CqG0` 0:14 to 0:19): it claws out of the floor ahead, slides upright through
   the crowd breaking the floor, steering to the nearest boss else the crowd worth most, and topples palm first onto

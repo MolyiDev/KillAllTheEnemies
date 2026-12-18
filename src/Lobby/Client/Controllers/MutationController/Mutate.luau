@@ -43,7 +43,7 @@ local Label = Parts.Label
 -- His drawn rects in px at 1080, from the screen's top left.
 local Layout = table.freeze({
 	-- 4 px under his: a slot grown by the panel's rise reaches 20 px up under a press, 2 px short of the header's rule.
-	INGREDIENTS = { Vector2.new(328, 286), Vector2.new(638, 286) },
+	INGREDIENTS = { Vector2.new(328, Parts.TOP), Vector2.new(638, Parts.TOP) },
 	INGREDIENT_SIZE = 230,
 	-- Inside an ingredient: the cost tag, the picture, the name band.
 	COST_TAG = Rect.new(12, 12, 72, 44),
@@ -55,7 +55,7 @@ local Layout = table.freeze({
 	PLUS_SIZE = 34,
 	ARROW = Vector2.new(909, 401),
 	ARROW_SIZE = 44,
-	RESULT = Rect.new(952, 286, 1592, 516),
+	RESULT = Rect.new(952, Parts.TOP, 1592, 516),
 	-- Inside the result card.
 	FLASK_CENTRE = Vector2.new(119, 115),
 	BOTTLE = 124,
@@ -209,9 +209,15 @@ local function affordable(state: Types.TLabState): number
 	return most
 end
 
--- How many potions a brew of the picks could make now: their shards and the brews left both pay. Reads sources.
+-- How many more potions the bag holds.
+local function bagRoom(state: Types.TLabState): number
+	return PotionsCore.BagRoom(state.BagSlots(), #state.Potions())
+end
+
+-- How many potions a brew of the picks could make now: their shards, the brews left and the bag's room all allow.
+-- Reads sources.
 function Mutate.Possible(state: Types.TLabState): number
-	return math.min(affordable(state), state.BrewsLeft())
+	return math.min(affordable(state), state.BrewsLeft(), bagRoom(state))
 end
 
 -- How many BREW makes now: the count picked, held to what is possible, at least 1.
@@ -222,7 +228,7 @@ end
 -- How many brews BREW sells once the day's are used: the count picked, held to what the shards pay for, down to a
 -- count sold on its own (PotionsCore.BREW_PRODUCTS). 0 when none is for sale.
 function Mutate.BuyCount(state: Types.TLabState): number
-	local most = math.min(state.BrewCount(), affordable(state))
+	local most = math.min(state.BrewCount(), affordable(state), bagRoom(state))
 	local best = 0
 	for _, count in PotionsCore.BREW_COUNTS do
 		local productId = PotionsCore.BREW_PRODUCTS[count]
@@ -246,6 +252,8 @@ function Mutate.Blocker(state: Types.TLabState): string?
 		local kind = Parts.Shard(shardId)
 		if (energy[shardId] or 0) < kind.Cost then return `NOT ENOUGH {Parts.ShardsWord(kind)}` end
 	end
+	-- Before the brews: a full bag never sells one.
+	if bagRoom(state) <= 0 then return "POTION BAG FULL" end
 	if state.BrewsLeft() <= 0 then return NO_BREWS end
 	return nil
 end

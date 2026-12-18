@@ -135,6 +135,19 @@ local function setC0(joint: Motor6D, value: CFrame)
 	joint.C0 = value
 end
 
+-- How far a travelling body (Types.TRig.IsTravelling) is moved, in the root's frame, for `posed` (its RootJoint's C0)
+-- to turn it about where its clip puts it: the C0 comes before the Transform that carries the torso from the root, so a
+-- turn of the chest (a held gun's stance) swung the whole walk about the root, 2.6 studs aside out of a drop pod. The
+-- legs, posed against the unturned torso, stay under it.
+local function travelShift(rig: Types.TRig, posed: CFrame, base: CFrame): Vector3
+	local joint = rig.RootJoint
+	local transform = joint.Transform
+	local still = transform.Rotation
+	local unC1 = joint.C1:Inverse()
+	local walk = (base * transform * unC1).Position - (base * still * unC1).Position
+	return (posed * still * unC1).Position + walk - (posed * transform * unC1).Position
+end
+
 -- Lean (from the feet), the torso's twist and kick (about the hips), the hips turned back under it to where the legs
 -- walk, and the head: the aim's pitch, held level through the lean.
 function Motion.Pose(rig: Types.TRig)
@@ -166,6 +179,7 @@ function Motion.Pose(rig: Types.TRig)
 		* rig.UnhipCFrame
 	rig.ChestFrame = chest
 	local rootC0 = lean * chest * base
+	if rig.IsTravelling then rootC0 = CFrame.new(travelShift(rig, rootC0, base)) * rootC0 end
 	setC0(rootJoint, rootC0)
 
 	-- The legs keep the lean but not the twist or kick, and turn about the torso's centre toward the walk; they pivot

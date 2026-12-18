@@ -113,9 +113,9 @@ local function card(
 	local isOut = derive(function(): boolean
 		return state.IsTaking() and action.Take ~= nil and Parts.HeldOf(state, action) == 0
 	end)
-	local quest = if action.Mission
+	local order = if action.Order
 		then derive(function()
-			return Parts.Quest(state, action)
+			return Parts.Order(state, action)
 		end)
 		else nil
 	-- What they have changed under the panel: the chip pops.
@@ -137,18 +137,18 @@ local function card(
 		Position = UDim2.fromOffset(middle.X, middle.Y),
 		Hand = hand,
 		Accent = Parts.Accent(action),
-		Title = if quest
+		Title = if order
 			then function(): string
-				local current = quest()
+				local current = order()
 				return if current then current.Title else action.Name
 			end
 			else action.Name,
 		IsSelected = isPicked,
 		Grown = dealt,
 		Picture = Components.Picture(
-			if quest
+			if order
 				then function(): string?
-					local current = quest()
+					local current = order()
 					return if current then current.Picture else action.Icon
 				end
 				else action.Icon,
@@ -211,9 +211,27 @@ local function page(
 ): Frame
 	local builtAt = UiClock.Now()
 	actions.Stir(Timing.SWEEP + Timing.WAVE_CAP + Shared.DEAL + 0.1)
-	-- 0 to 1 as what stands on `row` and `column` of the wave comes in, and back as the page goes.
-	local function dealtAt(row: number, column: number): () -> number
+	-- Where each section starts in the canvas (`y` ends at its bottom) and the one it was opened on, which it opens
+	-- scrolled to: known before anything is built, so what is out of the window as it opens comes in already.
+	local jumpTo = vide.untrack(state.JumpTo)
+	local opensAt = 0
+	local sectionTops = table.create(#sections)
+	local y = if hasProfile then 14 + Profile.HEIGHT + Layout.PROFILE_GAP else 0
+	for sectionIndex, section in sections do
+		sectionTops[sectionIndex] = y
+		if section.Name == jumpTo then opensAt = y end
+		y += (if sectionIndex > 1 then Layout.SECTION_GAP else 0) + Layout.TITLE_ROOM
+		y += Layout.STEP.Y * math.ceil(#section.Actions / Layout.COLUMNS)
+	end
+	local window: ScrollingFrame? = nil
+	local isSeen = Scrollbar.Seen(function()
+		return window
+	end, windowHeight, state.ToggledAt, opensAt)
+	-- 0 to 1 as what stands on `row` and `column` of the wave comes in, and back as the page goes. Given its span of
+	-- the canvas, one out of the window as it comes in stands at 1 and reads no clock.
+	local function dealtAt(row: number, column: number, top: number?, bottom: number?): () -> number
 		return derive(function(): number
+			if top and bottom and not isSeen(top, bottom) then return 1 end
 			if not present() then return 1 - Motion.Accelerate(Progress(state.Now(), state.TabAt(), Timing.SWEEP)) end
 			if not state.IsOpen() then return 1 end
 			local opened = state.ToggledAt()
@@ -225,23 +243,18 @@ local function page(
 	end
 
 	local pieces: { Instance } = {}
-	local y = 0
 	local row = 0
 	if hasProfile then
-		table.insert(pieces, Profile.Build(state, actions, dealtAt(1, 1), Vector2.new(Layout.LEFT, 14)))
-		y += 14 + Profile.HEIGHT + Layout.PROFILE_GAP
+		table.insert(
+			pieces,
+			Profile.Build(state, actions, dealtAt(1, 1, 14, 14 + Profile.HEIGHT), Vector2.new(Layout.LEFT, 14))
+		)
 		row += 2
 	end
-	-- Where the section it was opened on starts.
-	local jumpTo = vide.untrack(state.JumpTo)
-	local opensAt = 0
-	for order, section in sections do
+	for sectionIndex, section in sections do
 		row += 1
-		if section.Name == jumpTo then opensAt = y end
-		if order > 1 then
-			y += Layout.SECTION_GAP
-		end
-		local came = dealtAt(row, 1)
+		local top = sectionTops[sectionIndex] + (if sectionIndex > 1 then Layout.SECTION_GAP else 0)
+		local came = dealtAt(row, 1, top, top + Layout.TITLE_ROOM)
 		table.insert(
 			pieces,
 			Heading.Title("Section", {
@@ -251,29 +264,28 @@ local function page(
 				end,
 				Shown = came,
 			}, {
-				Position = UDim2.fromOffset(Layout.LEFT, y + Layout.TITLE_Y),
+				Position = UDim2.fromOffset(Layout.LEFT, top + Layout.TITLE_Y),
 			})
 		)
 		table.insert(
 			pieces,
 			Heading.Rule({ Width = Layout.RULE_WIDTH, Drawn = came }, {
-				Position = UDim2.fromOffset(Layout.LEFT, y + Layout.TITLE_Y + Heading.Look.SECTION_RULE_GAP - 12),
+				Position = UDim2.fromOffset(Layout.LEFT, top + Layout.TITLE_Y + Heading.Look.SECTION_RULE_GAP - 12),
 			})
 		)
-		y += Layout.TITLE_ROOM
+		local cardsTop = top + Layout.TITLE_ROOM
 
 		for index, action in section.Actions do
 			local column = (index - 1) % Layout.COLUMNS
 			local line = (index - 1) // Layout.COLUMNS
 			local middle = Vector2.new(
 				Layout.LEFT + Layout.STEP.X * column + Layout.CARD.X / 2,
-				y + Layout.STEP.Y * line + Layout.CARD.Y / 2 + 8
+				cardsTop + Layout.STEP.Y * line + Layout.CARD.Y / 2 + 8
 			)
-			table.insert(pieces, card(state, actions, action, middle, dealtAt(row + line, column + 1)))
+			local dealt = dealtAt(row + line, column + 1, middle.Y - Layout.CARD.Y / 2, middle.Y + Layout.CARD.Y / 2)
+			table.insert(pieces, card(state, actions, action, middle, dealt))
 		end
-		local lines = math.ceil(#section.Actions / Layout.COLUMNS)
-		row += lines
-		y += Layout.STEP.Y * lines
+		row += math.ceil(#section.Actions / Layout.COLUMNS)
 	end
 	local whole = dealtAt(1, 1)
 	if #sections == 0 then
@@ -295,7 +307,7 @@ local function page(
 		)
 	end
 
-	local holder, window = Scrollbar.Window({
+	local holder, scroller = Scrollbar.Window({
 		Name = `Cards{key}`,
 		Width = WIDTH,
 		Top = Layout.WINDOW,
@@ -306,10 +318,11 @@ local function page(
 		end,
 		ZIndex = 3,
 	}, pieces)
+	window = scroller
 	if opensAt > 0 then
 		-- Once it is laid out: until then its canvas has no height to scroll.
 		task.defer(function()
-			window.CanvasPosition = Vector2.new(0, opensAt * Scrollbar.Units(window))
+			scroller.CanvasPosition = Vector2.new(0, opensAt * Scrollbar.Units(scroller))
 		end)
 	end
 	-- Destroyed after vide has unparented it: a destroyed instance's Parent is locked.

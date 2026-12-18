@@ -1,6 +1,7 @@
 -- Corpse Lance as every client sees it (Utils/corpseLanceFx, and the piles of bones it fires: Utils/bonePileFx): the
--- threads, the spikes bursting out one after another, the volley and each spike going in. What a spike kills is
--- thrown on along its flight (Utils/blasts).
+-- ring of bone bursting out round the Lich and up through the bodies it spears, then the threads, the spikes bursting
+-- out of the piles one after another, the volley and each spike going in. What a spike kills is thrown on along its
+-- flight, what the ring kills out from the Lich (Utils/blasts).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -27,8 +28,8 @@ local ServerNetworkAbilities = Network.Server.Abilities
 local LanceTune = LichCore.Lance
 
 local Tune = table.freeze({
-	-- The caster's stance: thrown back as they call the dead up, then forward as the volley goes, given back
-	-- STANCE_SECONDS after the last spike leaves.
+	-- The caster's stance: thrown back as they call the dead up, then forward as the ring bursts out of the floor,
+	-- given back STANCE_SECONDS after the last spike leaves.
 	CALL_CHEST = 0.2,
 	CALL_NOD = 0.18,
 	THROW_CHEST = -0.24,
@@ -47,6 +48,24 @@ local Tune = table.freeze({
 	HIT_SHAKE_SECONDS = 0.12,
 	HIT_NEAR = 10,
 	HIT_REACH = 70,
+	-- The ring bursting out round its caster: a jolt of their view, lens and pad, and the views near it; each spike up
+	-- under a body a small one more, up to SPEAR_MOST of them. A spike is heard once each SPEAR_GAP seconds a caster at
+	-- most: ten land within 0.05 s on a close crowd, and things landing that close are one sound (Sounds.md 8).
+	RING_SHAKE = 1.1,
+	RING_SHAKE_SECONDS = 0.22,
+	RING_FOV = 1.6,
+	RING_FOV_RETURN = 0.32,
+	RING_BUZZ = 0.6,
+	RING_BUZZ_SECONDS = 0.12,
+	RING_NEAR = 12,
+	RING_REACH = 80,
+	SPEAR_SHAKE = 0.25,
+	SPEAR_SHAKE_SECONDS = 0.08,
+	SPEAR_MOST = 6,
+	SPEAR_GAP = 0.15,
+	-- What a spike up through a body kills is thrown on out and up: the blast this far behind it, this big.
+	SPEAR_THROW_BACK = 2.5,
+	SPEAR_THROW_RADIUS = 6,
 })
 
 local CorpseLance = {}
@@ -54,6 +73,8 @@ local CorpseLance = {}
 -- The casters whose stance is theirs for now, by the GameClock it changes: thrown forward, then given back.
 local throwsAt: { [number]: number } = {}
 local backsAt: { [number]: number } = {}
+-- When each caster's ring last voiced a spike, by the GameClock.
+local spearHeardAt: { [number]: number } = {}
 
 local function chestOf(casterId: number): Vector3?
 	local model = Cues.ModelOf(casterId)
@@ -65,7 +86,7 @@ function CorpseLance.CastAhead(_: TData.TAbility, root: BasePart, _: Vector3)
 	Cues.PlayOnPart("LanceCall", root)
 	if Local.Id == 0 then return end
 	BodyPoseController.Stance(Local.Character, Tune.CALL_CHEST, 0, Tune.CALL_NOD)
-	throwsAt[Local.Id] = TimeCore.GameClock + LanceTune.RISE
+	throwsAt[Local.Id] = TimeCore.GameClock + LanceTune.RING_AT
 	backsAt[Local.Id] = TimeCore.GameClock + LanceTune.RISE + Tune.STANCE_SECONDS
 end
 
@@ -116,6 +137,29 @@ end
 
 corpseLanceFx.OnPileSpent = bonePileFx.Spend
 
+corpseLanceFx.OnRing = function(casterId: number, at: Vector3, _: number)
+	Cues.Play("LanceRing", at)
+	if casterId ~= Local.Id then
+		Cues.ShakeBy(at, Tune.RING_SHAKE, Tune.RING_SHAKE_SECONDS, Tune.RING_NEAR, Tune.RING_REACH)
+		return
+	end
+	CameraController.Shake(Tune.RING_SHAKE, Cues.SHAKE_ROUGHNESS, Tune.RING_SHAKE_SECONDS)
+	fovPunch.Punch(Tune.RING_FOV, Tune.RING_FOV_RETURN)
+	GamepadController.Rumble(Tune.RING_BUZZ, Tune.RING_BUZZ_SECONDS)
+end
+
+corpseLanceFx.OnSpear = function(casterId: number, at: Vector3, out: Vector3, index: number)
+	local now = TimeCore.GameClock
+	if now - (spearHeardAt[casterId] or -math.huge) >= Tune.SPEAR_GAP then
+		spearHeardAt[casterId] = now
+		Cues.Play("LanceSpear", at)
+	end
+	-- What it kills is thrown on out from the Lich: the kill reaches this client about now.
+	blasts.Add(at - out * Tune.SPEAR_THROW_BACK, Tune.SPEAR_THROW_RADIUS)
+	if casterId ~= Local.Id or index > Tune.SPEAR_MOST then return end
+	CameraController.Shake(Tune.SPEAR_SHAKE, Cues.SHAKE_ROUGHNESS, Tune.SPEAR_SHAKE_SECONDS)
+end
+
 ServerNetworkAbilities.CorpseLanced.On(
 	function(
 		casterId: number,
@@ -123,8 +167,13 @@ ServerNetworkAbilities.CorpseLanced.On(
 		targets: { number },
 		piles: { number },
 		seconds: { number },
-		ends: { Vector3 }
+		ends: { Vector3 },
+		ground: Vector3,
+		reach: number,
+		ringTargets: { number },
+		ringDelays: { number }
 	)
+		corpseLanceFx.Ring(casterId, ground, reach, ringTargets, ringDelays)
 		corpseLanceFx.Volley(casterId, chestOf(casterId), froms, targets, piles, seconds, ends)
 		EquipmentWearController.CrownCue(Cues.ModelOf(casterId), "Cast")
 		-- Another's cast is heard and posed from here; the caster's own was, as they pressed.
@@ -135,9 +184,9 @@ ServerNetworkAbilities.CorpseLanced.On(
 			local root = if model then model:FindFirstChild("HumanoidRootPart") else nil
 			if root and root:IsA("BasePart") then Cues.PlayOnPart("LanceCall", root) end
 			BodyPoseController.Stance(model, Tune.CALL_CHEST, 0, Tune.CALL_NOD)
-			throwsAt[casterId] = now + LanceTune.RISE
+			throwsAt[casterId] = now + LanceTune.RING_AT
 		end
-		backsAt[casterId] = now + last + Tune.STANCE_SECONDS
+		backsAt[casterId] = now + math.max(last, LanceTune.RISE) + Tune.STANCE_SECONDS
 	end
 )
 

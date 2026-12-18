@@ -143,9 +143,9 @@ One line each; the doc pointer has the rest.
   from the locker and from the toast and see it on another client's head tag; a run that earns one (the toast back in
   the lobby); buying a bundle in the lobby (its title owned at once); the cost of a few animated head tags on a phone.
   A launch title (DAY ONE's kind, given by date) and titles for the leaderboards' champions are not made.
-- **MISSIONS** (UI.md, MISSIONS): not playtested. In Studio: finish a mission in a match (it pays, the notice stamps),
-  back in the lobby (the counter holds the Gems back, opening MISSIONS replays and lands them), a second open (nothing
-  replays), a new day (Deal), a profile saved with a mission waiting to be claimed (paid on load). The shared prize
+- **ORDERS** (UI.md, ORDERS): not playtested. In Studio: finish an order in a match (it pays, the notice stamps),
+  back in the lobby (the counter holds the Gems back, opening ORDERS replays and lands them), a second open (nothing
+  replays), a new day (Deal), a profile saved with an order waiting to be claimed (paid on load). The shared prize
   code (`PrizesCore`, `Server/Utils/prizes`) is not playtested either: claim a daily reward, a level reward and a code.
   Spins and brews have no target on the missions screen (they only flash).
 - **VFX sweep** (VFX.md 68, 69): every kit's After is in both places but unseen in Studio, under its bloom and in first

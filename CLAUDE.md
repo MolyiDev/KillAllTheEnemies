@@ -115,6 +115,9 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
 - **Maps:** built in Studio, saved with the Game place under `ServerStorage.Maps` (a Model per `MapsCore.LIST` name),
   never mapped in Rojo; optional `Blockers` (invisible walls: never floor) and `Backdrop` (scenery moved out before the
   bake); no spawn parts. `Maps.md`; the rule that matters most: **no player may stand where enemies cannot follow**.
+  **A new arena map, or a change to one, follows Maps.md section 18**: dressed in code (`tools/maps/dress/<Map>.luau`),
+  `python3 tools/maps/check.py <sent.rbxl> <Map> <out>` passed and its pictures looked at before the user sees it, then
+  `import.py` and `live.py` (walked, never teleported). The map stays calm: routes first, no prop nobody asked for.
 - **The lobby's world:** `Workspace.Lobby.Map`, built in Studio and saved with the Lobby place; `tools/lobby/` reads,
   renders and rebuilds it offline (`preview.py dump` / `render`, the range's, the leaderboards room's and the show
   rooms' generators). Read `Maps.md` section 9 before changing anything there, and after any change run the audit
@@ -253,7 +256,9 @@ EEconomySources.X, item?)` inside the `Update`), as `EconomyService.AddGold` and
 dashboard says `Unknown`. `ProfileSyncService` mirrors the HUD's part
 of the profile (`Profile.Sync`, Meta network) to `ProfileController`. Run Gold and abilities are never saved. **Once
 the game is live, every schema change needs a migration.** The store is `KillAllTheMonsters_Live` / `_Studio`
-(`getStoreName`). The old places save in this universe through ProfileStore under `"Profiles"`: a different store this
+(`getStoreName`). **A key of one player's data is `userKey.Of(userId)`** (`User_<id>`, its write
+returning the id as UpdateAsync's second value) with a line in `tools/rtbf/templates.py`, so a deletion request needs no
+hand work. The old places save in this universe through ProfileStore under `"Profiles"`: a different store this
 game never opens (carrying old saves over would be a deliberate migration).
 
 ### Live configs
@@ -391,8 +396,8 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **A clip that keys some bones only goes up as a KeyframeSequence cut to them** (`GiantPod/anim/vine_only.luau`):
   Roblox's FBX importer gives every bone a pose at weight 1, which holds the rest.
 
-**Equipment and looks** (Architecture.md, EquipmentService): **a new worn piece or cosmetic is made paintable from its
-generator on** (Models.md section 63, then `Assets/models/Equipment/paint_map.py` after every upload of its texture);
+**Equipment and looks** (Architecture.md, EquipmentService): a new worn piece says its `Material` (how it sounds going
+on); **a new worn piece or cosmetic is made paintable from its generator on** (Models.md section 63, then `Assets/models/Equipment/paint_map.py` after every upload of its texture);
 **a trick's effects follow its piece's painted glow** (a boss's own are never painted); **no two auras may differ only
 in colour** (VFX.md 77); **a piece that floats off the body rides the root, never the Torso**, on eased springs, never
 clamped.
@@ -529,7 +534,7 @@ screen over it); the bays are built into the place (`Workspace.Lobby.DropBays`, 
 Maps.md 15) and `DropBayController` draws their pods and plays the launch
 (`PadsCore.LAUNCH_SECONDS`, the pods falling through their hatches before the teleport). Architecture.md, The lobby,
 has the rest (the sky: `SkyController`, never a second Sky, SunRays or Atmosphere; leaderboards and champions' crowns, the range's
-dummies, the SHOP's theatre, the offer card, MISSIONS, the free rewards).
+dummies, the SHOP's theatre, the offer card, ORDERS, the free rewards).
 
 - **The lobby has no `Workspace.Arena`**, and `sightCast` with no params casts at the arena: a client that needs the
   lobby's floor or walls casts with params including `Workspace.Lobby` (`stepFx`, `WhipController`,
@@ -605,6 +610,9 @@ never from Wally.
   (`tools/uimatt/phone_measure.py`, `phone_frame.py`; UI.md, "Phones, round 2"). On a desk screen
   (`GuiService.ViewportDisplaySize` Medium, no touch) a HUD draws it at `Theme.DESK_SCALE` (0.8) through
   `Theme.HudScale`; what stays big takes `Theme.FitScale`.
+- **A screen's sound is asked for by what happens** (`GlobalClient/Utils/uiSounds`: stamped, a number up, a reward by
+  rarity, a card dealt), the same on every screen, never another screen's cue by its path; flying Gems and XP are heard
+  from `UI/GemPayout` itself, and a press with a button has its click already (Sounds.md 8).
 - **Every UI gesture is timed on `UiClock`** (`GlobalClient.UI.UiClock`), never `os.clock()`: stamps read
   `UiClock.Now()`, and a clock that runs only while something moves is `UiClock.Motion(clock)` (`stir(untilAt)`), never
   `if now < motionUntil then clock(now) end` (a phone's 3 s hitch drew the fire button at nothing all match). Real time
@@ -624,6 +632,9 @@ never from Wally.
   it asks `PromptController.Draw(name, picture?, placement?)`, which shows `UI/WorldPrompt`: a ScreenGui under the
   thing the prompt is for (`WorldPrompt.TPlacement`: its middle and half height), centred on it and kept inside the
   screen, so first person still shows it.
+- **Only what is in view as a screen opens comes in** (`Scrollbar.Seen`, UI.md "A screen's life"): a piece out of its
+  scroll's window then stands at rest and reads no clock, the test inside its clock derive (vide runs a derive on every
+  tick of what it reads, read or not).
 - **A big screen keeps what it built** (`UI/Kept`, performance/bench): rebuilt on every open, the shop was one 140 ms frame
   in and two of 60 out on a PC. `Kept.Show` builds at the first open, `Kept.Soon` puts off what is out of sight then, and
   what an open decides anew (where the scroll starts, which cards deal in) is worked out in an effect on `IsOpen`, never

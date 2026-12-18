@@ -45,3 +45,12 @@ event Extracted {
 	call: SingleAsync,
 	data: (u32, u32, f32, u16)
 }
+
+-- The tutorial's intro (TutorialService), to each player it is for: their body is parked off the map, and their pod
+-- lands at the pod given (its door toward Yaw) once the station's scene and the fall have played.
+event TutorialIntro {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: Pod.Type
+}

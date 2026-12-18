@@ -1,8 +1,9 @@
--- Corpse Lance: every pile of bones lying near its caster (the Corpses leaf) bursts into spikes of bone that fly at a
--- Doomed body first, then the nearest living one to where each burst out. With too few piles near, the rest of a
--- cast's least come out of the floor round the caster's own feet. Each spike is dealt as it lands (LichCore.Lance's
--- flight), never as it is cast, so a body that walks on is still hit and one already dead passes its spike to its
--- neighbour.
+-- Corpse Lance: a ring of bone bursts out of the floor round its caster and spears the nearest bodies in its reach,
+-- each as the ring reaches it (LichCore.RingDelay), thrown up, shoved out and staggered; then the caster's own spikes
+-- out of the floor before them and every pile of bones on the field, however far (the Corpses leaf), burst into spikes
+-- that fly at a Doomed body first, then the nearest living one to where each burst out. Each spike is dealt as it lands
+-- (LichCore.Lance's flight), never as it is cast, so a body that walks on is still hit and one already dead passes its
+-- spike to its neighbour. The ring's spike is under its body: one already dead spears nothing.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
@@ -28,6 +29,17 @@ local Tune = table.freeze({
 	MAX_BODY_RADIUS = 4,
 })
 
+-- The ring's spike under a body: its caster, the blow, the body, where the Lich stood (it is shoved out from there)
+-- and when it bursts up.
+type TSpear = {
+	Player: Player,
+	CharacterEntity: jecs.Entity<any>,
+	Damage: number,
+	Target: Types.TBody?,
+	From: vector,
+	LandsAt: number,
+}
+
 type TSpike = {
 	Player: Player,
 	CharacterEntity: jecs.Entity<any>,
@@ -41,6 +53,7 @@ type TSpike = {
 local CorpseLance = {}
 
 local flying: { TSpike } = {}
+local spears: { TSpear } = {}
 
 -- Scratch, reused so a cast or a landing allocates as little as it can.
 local froms: { vector } = {}
@@ -53,6 +66,12 @@ local left: { [Types.TBody]: number } = {}
 local landing: { Types.TBody } = {}
 local landed: { [Types.TBody]: number } = {}
 local round: { Types.TBody } = {}
+-- The ring's: who is in it and how far, the spikes landing this step, a shove's one body, the wire's lists.
+local ringed: { Types.TBody } = {}
+local ringFar: { [Types.TBody]: number } = {}
+local speared: { Types.TBody } = {}
+local thrown: { Types.TBody } = {}
+local one: { Types.TBody } = {}
 
 local function flatDistance2(a: vector, b: vector): number
 	local dx, dz = a.x - b.x, a.z - b.z
@@ -105,18 +124,59 @@ local function nearestLiving(at: vector): Types.TBody?
 	return best
 end
 
+-- Adds the living bodies within `reach` of `center` (in `shelter`'s dome when the Lich stands in one) not yet added
+-- to `living`, `left` and `doomed`.
+local function gatherLiving(center: Vector3, reach: number, shelter: domes.TDome?, now: number)
+	local field = Field.Get()
+	field.Bodies(center, reach, candidates)
+	for _, body in candidates do
+		if left[body] then continue end
+		local feet = field.Feet(body)
+		if not field.IsLiving(body) or not feet then continue end
+		if shelter and not domes.Holds(shelter, feet) then continue end
+		living[#living + 1] = body
+		left[body] = field.Health(body)
+		if Doomed.Is(body, now) then doomed[#doomed + 1] = body end
+	end
+end
+
+-- The ring: the `count` nearest living bodies whose near side is within `reach` of `feet` (and in `shelter`'s dome when
+-- the Lich stands in one), nearest first, each speared as the ring reaches it. Fills `ringed` and `ringFar`.
+local function gatherRing(feet: vector, reach: number, count: number, shelter: domes.TDome?)
+	local field = Field.Get()
+	table.clear(ringed)
+	table.clear(ringFar)
+	field.Bodies(Vector3.new(feet.x, feet.y, feet.z), reach + Tune.MAX_BODY_RADIUS, candidates)
+	for _, body in candidates do
+		local at = field.Feet(body)
+		local aim = field.Shape(body)
+		if not at or not aim or not field.IsLiving(body) then continue end
+		if math.abs(at.y - feet.y) > LanceTune.RING_HEIGHT then continue end
+		if shelter and not domes.Holds(shelter, at) then continue end
+		local far = math.sqrt(flatDistance2(at, feet))
+		if far - aim.z > reach then continue end
+		ringed[#ringed + 1] = body
+		ringFar[body] = far
+	end
+	table.sort(ringed, function(a, b)
+		return ringFar[a] < ringFar[b]
+	end)
+	for index = #ringed, count + 1, -1 do
+		ringed[index] = nil
+	end
+end
+
 function CorpseLance.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vector3)
 	local field = Field.Get()
 	local now = field.Clock()
 	local origin = caster.Root.Position
 	local look = caster.Root.CFrame.LookVector
-	local count = Corpses.Take(origin, ability.Radius, LanceTune.MOST, now, froms, piles)
+	local count = Corpses.Take(origin, LanceTune.MOST, now, froms, piles)
 
-	-- The Lich's own: out of the floor in a fan before them, so a cast with no pile near is still a volley.
-	local own = LanceTune.LEAST - count
+	-- The Lich's own: out of the floor in a fan before them, on top of what the piles give.
 	local facing = math.atan2(look.Z, look.X)
-	for index = 1, own do
-		local turn = facing + math.rad((index - (own + 1) / 2) * LanceTune.OWN_FAN_DEG)
+	for index = 1, LanceTune.OWN do
+		local turn = facing + math.rad((index - (LanceTune.OWN + 1) / 2) * LanceTune.OWN_FAN_DEG)
 		local x = origin.X + math.cos(turn) * LanceTune.OWN_OUT
 		local z = origin.Z + math.sin(turn) * LanceTune.OWN_OUT
 		count += 1
@@ -125,24 +185,52 @@ function CorpseLance.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vec
 	end
 
 	local shelter = if domes.IsAny() then domes.Around(origin) else nil
+	local damage = ability.Damage or 0
+
+	-- The ring, round the Lich's feet: every cast, piles or none.
+	local ground =
+		vector.create(origin.X, field.FloorY(origin.X, origin.Z, origin.Y) or origin.Y - Tune.ROOT_UP, origin.Z)
+	gatherRing(ground, ability.BlastRadius or 0, ability.Blows or 0, shelter)
+	local ringTargets = table.create(#ringed)
+	local ringDelays = table.create(#ringed)
+	for index, body in ringed do
+		local delay = LichCore.RingDelay(ringFar[body])
+		spears[#spears + 1] = {
+			Player = caster.Player,
+			CharacterEntity = caster.CharacterEntity,
+			Damage = damage,
+			Target = body,
+			From = ground,
+			LandsAt = now + delay,
+		}
+		ringTargets[index] = field.Id(body) or 0
+		ringDelays[index] = delay
+	end
+
+	-- Who the volley hunts: what is round the Lich and round every pile it takes from (a pile's spikes come in a row).
 	table.clear(living)
 	table.clear(doomed)
 	table.clear(left)
-	field.Bodies(origin, ability.Range, candidates)
-	for _, body in candidates do
-		local feet = field.Feet(body)
-		if not field.IsLiving(body) or not feet then continue end
-		if shelter and not domes.Holds(shelter, feet) then continue end
-		living[#living + 1] = body
-		left[body] = field.Health(body)
-		if Doomed.Is(body, now) then doomed[#doomed + 1] = body end
+	gatherLiving(origin, ability.Range, shelter, now)
+	local lastPile = 0
+	for index = 1, count do
+		local pile = piles[index]
+		if pile == 0 or pile == lastPile then continue end
+		lastPile = pile
+		local from = froms[index]
+		gatherLiving(Vector3.new(from.x, from.y, from.z), ability.Range, shelter, now)
+	end
+	-- What the ring will take off them first: the volley goes to what it leaves standing.
+	local dealt = damage * field.Power()
+	for _, body in ringed do
+		if left[body] then
+			left[body] -= dealt
+		end
 	end
 
 	local idle =
 		vector.create(origin.X + look.X * Tune.IDLE_REACH, origin.Y - Tune.ROOT_UP, origin.Z + look.Z * Tune.IDLE_REACH)
 	if shelter then idle = domes.ClipTo(shelter, origin, idle, 0.5) end
-	local damage = ability.Damage or 0
-	local dealt = damage * field.Power()
 	local wireFroms = table.create(count)
 	local wireTargets = table.create(count)
 	local wireSeconds = table.create(count)
@@ -177,13 +265,66 @@ function CorpseLance.Cast(caster: Types.TCaster, ability: TData.TAbility, _: Vec
 		wireTargets,
 		table.clone(piles),
 		wireSeconds,
-		wireEnds :: any
+		wireEnds :: any,
+		ground :: any,
+		ability.BlastRadius or 0,
+		ringTargets,
+		ringDelays
 	)
+end
+
+-- The ring's spikes bursting up this step under bodies still standing: one blow a caster and a figure, then the
+-- bodies thrown up, shoved out from where their Lich stood and staggered (a boss stands its ground).
+local function stepSpears(now: number)
+	local field = Field.Get()
+	while true do
+		local first: TSpear? = nil
+		table.clear(speared)
+		for index = #spears, 1, -1 do
+			local spear = spears[index]
+			if now < spear.LandsAt then continue end
+			if first and (spear.CharacterEntity ~= first.CharacterEntity or spear.Damage ~= first.Damage) then
+				continue
+			end
+			first = first or spear
+			spears[index] = spears[#spears]
+			spears[#spears] = nil
+			local target = spear.Target
+			if target and field.IsLiving(target) and not table.find(speared, target) then
+				speared[#speared + 1] = target
+			end
+		end
+		if not first then return end
+		if #speared == 0 then continue end
+
+		-- Who is thrown: what the blow leaves standing, bosses aside.
+		table.clear(thrown)
+		for _, body in speared do
+			if not field.IsBoss(body) then thrown[#thrown + 1] = body end
+		end
+		field.Damage(first.CharacterEntity, speared, first.Damage)
+		for index = #thrown, 1, -1 do
+			if not field.IsLiving(thrown[index]) then table.remove(thrown, index) end
+		end
+		if #thrown == 0 then continue end
+		field.Toss(thrown, LanceTune.RING_TOSS)
+		local from = first.From
+		field.Slow(thrown, LanceTune.RING_SLOW, LanceTune.RING_HOLD)
+		for _, body in thrown do
+			field.Calm(body, LanceTune.RING_HOLD)
+			local at = field.Feet(body)
+			if not at then continue end
+			local away = Vector3.new(at.x - from.x, 0, at.z - from.z)
+			one[1] = body
+			field.Push(one, if away.Magnitude > 0.1 then away else Vector3.xAxis, LanceTune.RING_SHOVE)
+		end
+	end
 end
 
 -- The spikes landing this step, one blow a body a caster and a figure: a body two spikes land on in one step takes the
 -- second in a second blow.
 function CorpseLance.Step(now: number, _: number, _: number)
+	if #spears > 0 then stepSpears(now) end
 	if #flying == 0 then return end
 	local field = Field.Get()
 
@@ -241,11 +382,15 @@ function CorpseLance.IsBusy(player: Player): boolean
 	for _, spike in flying do
 		if spike.Player == player then return true end
 	end
+	for _, spear in spears do
+		if spear.Player == player then return true end
+	end
 	return false
 end
 
 function CorpseLance.Clear()
 	table.clear(flying)
+	table.clear(spears)
 end
 
 function CorpseLance.PlayerLeft(player: Player)
@@ -254,9 +399,17 @@ function CorpseLance.PlayerLeft(player: Player)
 		flying[index] = flying[#flying]
 		flying[#flying] = nil
 	end
+	for index = #spears, 1, -1 do
+		if spears[index].Player ~= player then continue end
+		spears[index] = spears[#spears]
+		spears[#spears] = nil
+	end
 end
 
 function CorpseLance.BodyRemoving(body: Types.TBody)
+	for _, spear in spears do
+		if spear.Target == body then spear.Target = nil end
+	end
 	local feet = Field.Get().Feet(body)
 	for _, spike in flying do
 		if spike.Target ~= body then continue end

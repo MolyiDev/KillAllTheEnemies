@@ -1,20 +1,24 @@
 -- Coins popping out of a kill and homing into the player (GDD 17), a bought Gold pack's coins showering out of the
--- buyer and back into him, and a treasure body's loot (Throw): its Gold or Gems spilled at whoever hurt it and
--- fountained at everyone as it falls. The Gold was credited on the server before these were sent; the HUD holds back
--- `PendingGold` and counts each of the player's own coins in as it lands, so the number climbs WITH them. A
--- teammate's loot flies into them, a picture only. With the settings' REWARD FLIGHTS off nothing is thrown, so
--- nothing is held back and the HUD takes the Gold at once.
+-- buyer and back into him, a treasure body's loot (Throw): its Gold or Gems spilled at whoever hurt it and fountained
+-- at everyone as it falls, and a boss's Gems (Economy.BossGems): thrown out of it all round, lying on the floor a
+-- moment and pulled in, the nearest first. The Gold was credited on the server before these were sent; the HUD holds
+-- back `PendingGold` and counts each of the player's own coins in as it lands, so the number climbs WITH them. A
+-- teammate's loot flies into them, a picture only. With the settings' REWARD FLIGHTS off nothing is thrown, so nothing
+-- is held back and the HUD takes the Gold at once.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterEntityFromPlayer =
 	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
 local ObjectPooler = require(ReplicatedStorage.GlobalShared.Utils.ObjectPooler)
 local MatchController = require(script.Parent.MatchController)
 local CoinFlight = require(script.Parent.Parent.Utils.coinFlight)
@@ -22,6 +26,7 @@ local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local GraphicsQualityController =
 	require(script.Parent.Parent.Parent.GlobalClient.Controllers.GraphicsQualityController)
+local DamageNumbersController = require(script.Parent.Parent.Parent.GlobalClient.Controllers.DamageNumbersController)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
@@ -29,11 +34,13 @@ local lootPieces = require(script.Parent.Parent.Parent.GlobalClient.Utils.lootPi
 -- By the StarterPlayer path: the copy SettingsController writes.
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 
+local ServerNetworkEconomy = Network.Server.Economy
 local LocalPlayer = Players.LocalPlayer
 local TemporalFolder = Workspace:WaitForChild("Temporal")
 local Sprites = lootPieces.Sprites
 local Colors = lootPieces.Colors
 local STAND = lootPieces.STAND
+local Spin = lootPieces.Spin
 
 -- At most this many coins a kill, and this many in the air at once, whatever the amount, at a graphics scale of 1
 -- (GraphicsQualityController.Scale moves both: the phone's coins cost 1-1.7 ms a frame). Fewer coins carry the same
@@ -41,8 +48,7 @@ local STAND = lootPieces.STAND
 local COINS_PER_KILL = 4
 local MAX_COINS = 90
 local TAU = 2 * math.pi
--- Aimed at the chest rather than the root, so it lands in the body instead of at the hips.
-local BODY_TARGET_UP = Vector3.new(0, 1, 0)
+local BODY_TARGET_UP = lootPieces.CHEST_UP
 -- In first person the chest is a stud under the eye, and coins homing on it fly through the view and land in the
 -- face: each goes to a point this far off the body's side it started on and this far behind the eye, so it curves
 -- out past the edge of the screen.
@@ -61,17 +67,10 @@ local Pop = table.freeze({
 	HANG_FIRST = 0.3,
 	HANG_SPREAD = 0.22,
 	HANG_JITTER = 0.03,
-	SPIN = 14,
-	TILT = 0.25,
 })
 
-local Pull = table.freeze({
-	-- Tumbles faster the faster it flies, so the speed-up reads on the coin itself as well as its trail.
-	TUMBLE = 6,
-	TUMBLE_PER_STUD = 0.25,
-	-- A bought pack's coin flips as a popped one does while it hangs, and this many times as fast coming in.
-	SHOWER_SPIN = 3,
-})
+-- A bought pack's coin flips as a popped one does while it hangs, and this many times as fast coming in.
+local SHOWER_SPIN = 3
 
 -- A jackpot kill (RoundCore.JACKPOT_*): this many coins at most, thrown all round this much higher and wider, their
 -- hangs spread over longer, under a gold flash and fountain of pixels (EnemyFx's Overkill layers in gold).
@@ -96,15 +95,57 @@ local Treasure = table.freeze({
 	FOUNTAIN_UP = 2.6,
 	FOUNTAIN_SIDE = 4.2,
 	FOUNTAIN_HANG_SPREAD = 1,
-	-- A gem tumbles on every axis as it flies, this fast.
-	GEM_SPIN = 9,
 })
 
 local Effects = table.freeze({
 	POP_STREAKS = 7,
 	POP_FLASHES = 1,
-	-- A landed coin is hidden and kept this long, so its trail fades where it was instead of being cut off.
-	RETIRE_SECONDS = 0.25,
+})
+
+-- A boss's Gems (scatterGems; their throw and bounces are CoinFlight.Scatter).
+local BossGems = table.freeze({
+	-- At most this many at a graphics scale of 1 and never fewer than MIN (one a Gem of the amount at most).
+	GEMS = 44,
+	MIN = 12,
+	-- Each this many times a flown Gem's size: a boss's prize is seen from across the arena.
+	BIG = 1.6,
+	-- Thrown out over this long, FIRST_SHARE of them on the blow itself: a gush rather than one pop.
+	POUR_SECONDS = 0.3,
+	FIRST_SHARE = 0.45,
+	-- The floor each lands on is looked for from this far over the boss's chest, this far down.
+	FLOOR_LOOK_UP = 4,
+	FLOOR_SEARCH = 80,
+	-- Thrown, it tumbles this many times a flown Gem's speed; lying, it stands up over its bounces, turning this fast
+	-- and bobbing this high this fast.
+	AIR_SPIN = 1.6,
+	REST_SPIN = 2.4,
+	BOB_STUDS = 0.14,
+	BOB_RATE = 3.2,
+	-- The pull: from PULL_AT after the throw, the nearest first and the last PULL_SPREAD later, the gaps closing, so
+	-- the field empties toward the player in a rattle that speeds up. A player walking within NEAR_STUDS of one lying
+	-- takes it at once; none goes before it has lain MIN_LYING.
+	PULL_AT = 2.7,
+	PULL_SPREAD = 0.9,
+	PULL_GAPS = 0.7,
+	NEAR_STUDS = 7,
+	MIN_LYING = 0.12,
+	-- Each leaves the floor on a hop this fast and hangs this long before the magnet takes it.
+	HOP_UP = 17,
+	HOP_SIDE = 2.5,
+	HOP_HANG = 0.1,
+	-- Its landings on the floor: no closer than this apart, each this share of one in the player.
+	KNOCK_GAP = 0.07,
+	KNOCK_VOLUME = 0.7,
+	-- The burst out of the boss (the jackpot's layers in the Gem's blue, BURST_LAYERS times as many), and the sparkle
+	-- on the body as the last one lands.
+	BURST_LAYERS = 1.8,
+	BURST_STREAKS = 16,
+	BURST_FLASHES = 2,
+	FINISH_SPARKLES = 20,
+	FINISH_FLASHES = 1,
+	-- Its loot's cue, the Gem Zombie's jackpot: a node of Sounds.Treasure.
+	SOUNDS = "Treasure",
+	SOUND = "GemJackpot",
 })
 
 type TCoin = {
@@ -118,17 +159,44 @@ type TCoin = {
 	-- Gold held back from the HUD until it lands: 0 for a gem or a teammate's coin.
 	Value: number,
 	IsGem: boolean,
+	-- A boss's Gem, from the big ones' pool.
+	IsBig: boolean,
 	-- A teammate's root it flies into instead of the player's own (Throw), nil for the player's.
 	Target: BasePart?,
 	-- Which side of the view it was born on (1 right, -1 left): the side it comes home by in first person.
 	Side: number,
 	Turn: number,
 	Rotation: CFrame,
+	-- A boss's Gem before its pull: its throw (flown from Born), its throw's group, when the pull takes it, and
+	-- whether it has touched the floor and has stopped on it.
+	Scatter: CoinFlight.TScatter?,
+	Group: TScatterGroup?,
+	ReleaseAt: number,
+	HasLanded: boolean,
+	IsLying: boolean,
+}
+
+-- One boss's Gems: when their pull starts and whether its order is set, those thrown, and how many are still to be
+-- thrown and to land in the player.
+type TScatterGroup = {
+	PullAt: number,
+	IsRanked: boolean,
+	Coins: { TCoin },
+	Unborn: number,
+	Left: number,
+}
+
+-- A Gem of a group still to be thrown, at `At` on the match's clock.
+type TScatterBirth = {
+	At: number,
+	Scatter: CoinFlight.TScatter,
+	Group: TScatterGroup,
 }
 
 type TRetired = {
 	Part: BasePart,
 	IsGem: boolean,
+	IsBig: boolean,
 	ReturnAt: number,
 }
 
@@ -148,14 +216,19 @@ local moveParts: { BasePart } = table.create(MAX_COINS)
 local moveCFrames: { CFrame } = table.create(MAX_COINS)
 -- Reused per kill: who lands when, shuffled apart from where it was thrown.
 local hangOrder: { number } = table.create(COINS_PER_KILL)
--- The jackpot's burst (jackpotBurst), built on the first.
-local jackpotAnchor: Attachment? = nil
-local jackpotEmitters: { ParticleEmitter } = {}
+-- The jackpot's burst (jackpotBurst) in each look it was asked for, built on the first.
+type TJackpotLook = { Color: Color3, Scale: number }
+type TJackpotKit = { Anchor: Attachment, Emitters: { ParticleEmitter } }
+local jackpotKits: { [TJackpotLook]: TJackpotKit } = {}
 -- The bursts, run at the match's scale; the flying coins' wakes follow its steps (update).
 local bursts = scaledEmitters.New()
 -- The match's clock as the packs' showers fly on it, so each lands on the beat of the burst on its buyer (goldFx,
--- on the same clock).
+-- on the same clock). A boss's Gems fly on it too.
 local showerClock = 0
+-- The boss Gems' groups still flying and the Gems still to be thrown, and when one last knocked on the floor.
+local scatterGroups: { TScatterGroup } = {}
+local scatterBirths: { TScatterBirth } = {}
+local knockedAt = 0
 
 -- Kill coins in the air now (the debug readout's).
 function CoinsController.InAir(): number
@@ -165,6 +238,31 @@ end
 lootPieces.Warm()
 local coinPool = ObjectPooler.new(lootPieces.Template(false), 16, 8, ObjectPooler.ReturnCF, TemporalFolder)
 local gemPool = ObjectPooler.new(lootPieces.Template(true), 8, 8, ObjectPooler.ReturnCF, TemporalFolder)
+-- `sequence` (an emitter's Size) `scale` times over.
+local function scaledSize(sequence: NumberSequence, scale: number): NumberSequence
+	local keys = sequence.Keypoints
+	local scaled = table.create(#keys)
+	for i, key in keys do
+		scaled[i] = NumberSequenceKeypoint.new(key.Time, key.Value * scale, key.Envelope * scale)
+	end
+
+	return NumberSequence.new(scaled)
+end
+
+-- A boss's Gems are the flown Gem BIG times over, trails and glints too: scaled once on a template of their own, as
+-- lootPieces scales its own (a MeshPart.Size write rebuilds its geometry), and pooled apart.
+local bigGemTemplate = lootPieces.Template(true):Clone()
+bigGemTemplate.Size *= BossGems.BIG
+for _, child in bigGemTemplate:GetChildren() do
+	if child:IsA("Attachment") then
+		child.Position *= BossGems.BIG
+	elseif child:IsA("ParticleEmitter") then
+		child.Size = scaledSize(child.Size, BossGems.BIG)
+	end
+end
+local bigGemPool = ObjectPooler.new(bigGemTemplate, 16, 8, ObjectPooler.ReturnCF, TemporalFolder)
+-- A lying boss's Gem's middle stands this far over the floor (it stands table up).
+local GEM_HALF_HEIGHT = bigGemTemplate.Size.Y / 2
 
 -- One world-space anchor for the kill bursts: moved to the spot, emitted, moved on. Emitted particles stay where
 -- they were born, so a frame can fire it at many places.
@@ -199,6 +297,36 @@ flash.Parent = burstAnchor
 scaledEmitters.Add(bursts, streaks)
 scaledEmitters.Add(bursts, flash)
 
+-- The boss Gems' streaks and flash, the coins' in the Gem's blue, and the sparkle as the last lands in the player.
+local gemStreaks = streaks:Clone()
+gemStreaks.Color = ColorSequence.new(Colors.GEM_LIGHT, Colors.GEM_GLOW)
+gemStreaks.LightEmission = 0.5
+gemStreaks.Speed = NumberRange.new(22, 40)
+gemStreaks.Parent = burstAnchor
+local gemFlash = flash:Clone()
+gemFlash.Color = ColorSequence.new(Colors.WHITE, Colors.GEM_GLOW)
+gemFlash.Size = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 2.5),
+	NumberSequenceKeypoint.new(0.25, 6),
+	NumberSequenceKeypoint.new(1, 0),
+})
+gemFlash.Parent = burstAnchor
+local gemSparkles = lootPieces.NewEmitter(Sprites.FLARE)
+gemSparkles.Color = ColorSequence.new(Colors.WHITE, Colors.GEM_GLOW)
+gemSparkles.LightEmission = 0.6
+gemSparkles.Lifetime = NumberRange.new(0.3, 0.6)
+gemSparkles.Speed = NumberRange.new(5, 13)
+gemSparkles.Drag = 5
+gemSparkles.Size = NumberSequence.new({
+	NumberSequenceKeypoint.new(0, 1.1),
+	NumberSequenceKeypoint.new(1, 0),
+})
+gemSparkles.Transparency = NumberSequence.new(0, 1)
+gemSparkles.Parent = burstAnchor
+scaledEmitters.Add(bursts, gemStreaks)
+scaledEmitters.Add(bursts, gemFlash)
+scaledEmitters.Add(bursts, gemSparkles)
+
 local function setTrails(coin: TCoin, isEnabled: boolean)
 	for _, trail in coin.Trails do
 		trail.Enabled = isEnabled
@@ -207,10 +335,10 @@ end
 
 -- A coin at `at` carrying `value` Gold, for its caller to give a Flight or a Shower; nil at the cap, when its Gold
 -- is never held back and the counter takes it at once.
-local function newCoin(at: Vector3, value: number, isGem: boolean?, target: BasePart?): TCoin?
+local function newCoin(at: Vector3, value: number, isGem: boolean?, target: BasePart?, isBig: boolean?): TCoin?
 	if #coins >= math.round(MAX_COINS * GraphicsQualityController.Scale()) then return nil end
 
-	local part = if isGem then gemPool:Get() else coinPool:Get()
+	local part = if isBig then bigGemPool:Get() elseif isGem then gemPool:Get() else coinPool:Get()
 	part.CFrame = CFrame.new(at) * STAND
 	local across = Workspace.CurrentCamera.CFrame:PointToObjectSpace(at).X
 	local coin: TCoin = {
@@ -222,10 +350,16 @@ local function newCoin(at: Vector3, value: number, isGem: boolean?, target: Base
 		Born = 0,
 		Value = value,
 		IsGem = isGem == true,
+		IsBig = isBig == true,
 		Target = target,
 		Side = if math.abs(across) > 0.5 then math.sign(across) elseif random:NextNumber() < 0.5 then 1 else -1,
 		Turn = random:NextNumber(0, TAU),
 		Rotation = CFrame.identity,
+		Scatter = nil,
+		Group = nil,
+		ReleaseAt = math.huge,
+		HasLanded = false,
+		IsLying = false,
 	}
 	-- Switched on only once placed: on at the parking spot, the trails would draw a ribbon from there.
 	for _, trail in coin.Trails do
@@ -245,7 +379,8 @@ local function retireCoin(index: number, now: number)
 	setTrails(coin, false)
 	coin.Wake.Enabled = false
 	coin.Part.Transparency = 1
-	retired[#retired + 1] = { Part = coin.Part, IsGem = coin.IsGem, ReturnAt = now + Effects.RETIRE_SECONDS }
+	retired[#retired + 1] =
+		{ Part = coin.Part, IsGem = coin.IsGem, IsBig = coin.IsBig, ReturnAt = now + lootPieces.RETIRE_SECONDS }
 	CoinsController.PendingGold -= coin.Value
 
 	local last = #coins
@@ -258,7 +393,9 @@ local function returnRetired(now: number)
 		local entry = retired[i]
 		if now < entry.ReturnAt then continue end
 		entry.Part.Transparency = 0
-		if entry.IsGem then
+		if entry.IsBig then
+			bigGemPool:Return(entry.Part)
+		elseif entry.IsGem then
 			gemPool:Return(entry.Part)
 		else
 			coinPool:Return(entry.Part)
@@ -275,6 +412,113 @@ local function landAll(now: number)
 	end
 
 	CoinsController.PendingGold = 0
+	table.clear(scatterGroups)
+	table.clear(scatterBirths)
+end
+
+-- The boss Gems due on the match's clock thrown; one past the cap is never thrown.
+local function bearScatter()
+	for i = #scatterBirths, 1, -1 do
+		local birth = scatterBirths[i]
+		if showerClock < birth.At then continue end
+		scatterBirths[i] = scatterBirths[#scatterBirths]
+		scatterBirths[#scatterBirths] = nil
+		local group = birth.Group
+		group.Unborn -= 1
+		local coin = newCoin(birth.Scatter.From, 0, true, nil, true)
+		if not coin then continue end
+		coin.Scatter = birth.Scatter
+		coin.Born = showerClock
+		coin.Group = group
+		group.Coins[#group.Coins + 1] = coin
+		group.Left += 1
+	end
+end
+
+-- A group whose pull has come: those still lying (or still falling) taken nearest the player first, on gaps that close.
+local function rankScatter(group: TScatterGroup, target: Vector3)
+	group.IsRanked = true
+	local waiting: { TCoin } = {}
+	local distances: { [TCoin]: number } = {}
+	for _, coin in group.Coins do
+		local scatter = coin.Scatter
+		if not scatter then continue end
+		waiting[#waiting + 1] = coin
+		distances[coin] = Vector3.new(scatter.Rest.X - target.X, 0, scatter.Rest.Z - target.Z).Magnitude
+	end
+	table.sort(waiting, function(a, b)
+		return distances[a] < distances[b]
+	end)
+
+	local count = #waiting
+	for rank, coin in waiting do
+		local order = if count > 1 then (rank - 1) / (count - 1) else 0
+		coin.ReleaseAt = group.PullAt + BossGems.PULL_SPREAD * order ^ BossGems.PULL_GAPS
+	end
+end
+
+-- A lying Gem let go: a hop off the floor, then the kill coins' magnet, its tumble starting from how it stood.
+local function releaseScatter(coin: TCoin, at: Vector3)
+	coin.Scatter = nil
+	local side = BossGems.HOP_SIDE
+	coin.Flight = CoinFlight.New(
+		at,
+		Vector3.new(random:NextNumber(-side, side), BossGems.HOP_UP, random:NextNumber(-side, side)),
+		BossGems.HOP_HANG
+	)
+	coin.Rotation = CFrame.Angles(0, coin.Turn, 0)
+	coin.Turn = 0
+	for _, trail in coin.Trails do
+		trail:Clear()
+	end
+	setTrails(coin, true)
+end
+
+-- A boss Gem landing in the player at `at`: the last of its group sparkles on the body.
+local function scatterLanded(group: TScatterGroup, at: Vector3)
+	group.Left -= 1
+	if group.Left > 0 or group.Unborn > 0 then return end
+	burstAnchor.Position = at
+	fxBudget.Emit(gemSparkles, BossGems.FINISH_SPARKLES, at)
+	fxBudget.Emit(gemFlash, BossGems.FINISH_FLASHES, at)
+end
+
+-- Where a boss Gem is this frame, `age` into its throw, and how it is turned: tumbling while thrown, standing up over
+-- its bounces, then turning upright and bobbing. Knocks on the floor as it first touches it.
+local function scatterFrame(coin: TCoin, scatter: CoinFlight.TScatter, age: number, dt: number): (CFrame, Vector3)
+	local at = CoinFlight.ScatterAt(scatter, age)
+	if age < scatter.LandAt then
+		coin.Turn += Spin.GEM * BossGems.AIR_SPIN * dt
+		local turn = coin.Turn
+		return CFrame.new(at) * CFrame.Angles(turn, turn * 0.7, turn * 0.4), at
+	end
+
+	if not coin.HasLanded then
+		coin.HasLanded = true
+		local turn = coin.Turn
+		coin.Rotation = CFrame.Angles(turn, turn * 0.7, turn * 0.4)
+		coin.Turn = 0
+		local now = os.clock()
+		if now - knockedAt >= BossGems.KNOCK_GAP then
+			knockedAt = now
+			lootPieces.Knock(true, at, BossGems.KNOCK_VOLUME)
+		end
+	end
+	coin.Turn += BossGems.REST_SPIN * dt
+	local upright = CFrame.Angles(0, coin.Turn, 0)
+	if age < scatter.RestAt then
+		local settled = (age - scatter.LandAt) / (scatter.RestAt - scatter.LandAt)
+		return CFrame.new(at) * coin.Rotation:Lerp(upright, 1 - (1 - settled) * (1 - settled)), at
+	end
+
+	-- Lying still its trails would draw a ribbon round itself as it turns.
+	if not coin.IsLying then
+		coin.IsLying = true
+		setTrails(coin, false)
+	end
+	local bob = math.sin((age - scatter.RestAt) * BossGems.BOB_RATE) * BossGems.BOB_STUDS
+
+	return CFrame.new(at + Vector3.new(0, bob, 0)) * upright, at
 end
 
 -- Every coin flies on the match's clock and holds where it is while it is stopped, a bought pack's shower too.
@@ -289,6 +533,7 @@ local function update(frameDt: number)
 		end
 	end
 	if #retired > 0 then returnRetired(now) end
+	if #scatterBirths > 0 then bearScatter() end
 	if #coins == 0 then return end
 	local root = selfRoot
 	-- Switched off with coins in the air: they are in at once, unheard.
@@ -309,10 +554,35 @@ local function update(frameDt: number)
 	local gemsArrived = 0
 	local moved = 0
 
+	-- A group is done once nothing of it is left to throw or to land (its Gems refused by the cap included).
+	for i = #scatterGroups, 1, -1 do
+		local group = scatterGroups[i]
+		if group.Left == 0 and group.Unborn == 0 then
+			scatterGroups[i] = scatterGroups[#scatterGroups]
+			scatterGroups[#scatterGroups] = nil
+		elseif not group.IsRanked and showerClock >= group.PullAt then
+			rankScatter(group, target)
+		end
+	end
+
 	table.clear(moveParts)
 	table.clear(moveCFrames)
 	for i = #coins, 1, -1 do
 		local coin = coins[i]
+		local scatter = coin.Scatter
+		if scatter then
+			local age = showerClock - coin.Born
+			local cframe, at = scatterFrame(coin, scatter, age, dt)
+			if age >= scatter.LandAt + BossGems.MIN_LYING then
+				local isNear = Vector3.new(at.X - target.X, 0, at.Z - target.Z).Magnitude < BossGems.NEAR_STUDS
+				if isNear or showerClock >= coin.ReleaseAt then releaseScatter(coin, at) end
+			end
+			moved += 1
+			moveParts[moved] = coin.Part
+			moveCFrames[moved] = cframe
+			continue
+		end
+
 		local shower = coin.Shower
 		if shower then
 			local age = showerClock - coin.Born
@@ -322,11 +592,11 @@ local function update(frameDt: number)
 				continue
 			end
 
-			coin.Turn += Pop.SPIN * (if age < shower.HangAt then 1 else Pull.SHOWER_SPIN) * dt
+			coin.Turn += Spin.FLIP * (if age < shower.HangAt then 1 else SHOWER_SPIN) * dt
 			moved += 1
 			moveParts[moved] = coin.Part
 			moveCFrames[moved] = CFrame.new(target + showerAt(shower, age))
-				* CFrame.Angles(0, coin.Turn, Pop.TILT)
+				* CFrame.Angles(0, coin.Turn, Spin.TILT)
 				* STAND
 			continue
 		end
@@ -350,6 +620,8 @@ local function update(frameDt: number)
 			elseif coin.IsGem and not into then
 				gemsArrived += 1
 			end
+			local group = coin.Group
+			if group then scatterLanded(group, target) end
 			retireCoin(i, now)
 			continue
 		end
@@ -357,20 +629,21 @@ local function update(frameDt: number)
 		local cframe: CFrame
 		if coin.IsGem then
 			-- A gem tumbles on every axis the whole way, faster as it is pulled.
-			coin.Turn += (Treasure.GEM_SPIN + flight.Velocity.Magnitude * Pull.TUMBLE_PER_STUD) * dt
+			coin.Turn += (Spin.GEM + flight.Velocity.Magnitude * Spin.TUMBLE_PER_STUD) * dt
 			local turn = coin.Turn
-			cframe = CFrame.new(flight.Position) * CFrame.Angles(turn, turn * 0.7, turn * 0.4)
+			-- From how it was turned before the throw: upright, for a boss's Gem let off the floor.
+			cframe = CFrame.new(flight.Position) * CFrame.Angles(turn, turn * 0.7, turn * 0.4) * coin.Rotation
 		elseif not flight.IsPulling then
 			-- The pop: flipped edge-on and back like a tossed coin.
-			coin.Turn += Pop.SPIN * dt
-			cframe = CFrame.new(flight.Position) * CFrame.Angles(0, coin.Turn, Pop.TILT) * STAND
+			coin.Turn += Spin.FLIP * dt
+			cframe = CFrame.new(flight.Position) * CFrame.Angles(0, coin.Turn, Spin.TILT) * STAND
 		else
 			-- The pull starts turned as the pop left it, so the hand-over has no jump.
 			if not wasPulling then
-				coin.Rotation = CFrame.Angles(0, coin.Turn, Pop.TILT) * STAND
+				coin.Rotation = CFrame.Angles(0, coin.Turn, Spin.TILT) * STAND
 				coin.Turn = 0
 			end
-			coin.Turn += (Pull.TUMBLE + flight.Velocity.Magnitude * Pull.TUMBLE_PER_STUD) * dt
+			coin.Turn += (Spin.TUMBLE + flight.Velocity.Magnitude * Spin.TUMBLE_PER_STUD) * dt
 			local turn = coin.Turn
 			cframe = CFrame.new(flight.Position) * CFrame.Angles(turn, turn * 0.7, 0) * coin.Rotation
 		end
@@ -387,39 +660,36 @@ local function update(frameDt: number)
 	lootPieces.Landed(false, target)
 end
 
--- The jackpot's flash and fountain: EnemyFx's Overkill layers (Jackpot.LAYERS) copied once, in gold. Nothing when
--- the templates are not in the place.
-local function jackpotBurst(at: Vector3)
-	local anchor = jackpotAnchor
-	if not anchor then
+-- The jackpot's flash and fountain: EnemyFx's Overkill layers (Jackpot.LAYERS) copied once a look, in its colour and
+-- its Scale times as many. Nothing when the templates are not in the place.
+local function jackpotBurst(at: Vector3, look: TJackpotLook)
+	local found = jackpotKits[look]
+	if not found then
 		local effects = ReplicatedStorage:FindFirstChild("Effects")
 		local kit = if effects then effects:FindFirstChild("EnemyFx") else nil
 		local template = if kit then kit:FindFirstChild("Overkill") else nil
 		if not template then return end
-		anchor = Instance.new("Attachment")
+		local anchor = Instance.new("Attachment")
 		anchor.Name = "JackpotBurst"
+		local emitters = {}
 		for _, child in template:GetChildren() do
 			if not child:IsA("ParticleEmitter") or not Jackpot.LAYERS[child.Name] then continue end
 			local emitter = child:Clone()
-			local keys = emitter.Size.Keypoints
-			local scaled = table.create(#keys)
-			for i, key in keys do
-				scaled[i] =
-					NumberSequenceKeypoint.new(key.Time, key.Value * Jackpot.SCALE, key.Envelope * Jackpot.SCALE)
-			end
-			emitter.Size = NumberSequence.new(scaled)
-			emitter.Color = ColorSequence.new(Jackpot.GOLD)
+			emitter.Size = scaledSize(emitter.Size, Jackpot.SCALE)
+			emitter.Color = ColorSequence.new(look.Color)
 			scaledEmitters.Add(bursts, emitter)
 			emitter.Parent = anchor
-			jackpotEmitters[#jackpotEmitters + 1] = emitter
+			emitters[#emitters + 1] = emitter
 		end
 		anchor.Parent = Workspace.Terrain
-		jackpotAnchor = anchor
+		found = { Anchor = anchor, Emitters = emitters }
+		jackpotKits[look] = found
 	end
 
-	anchor.WorldPosition = at
-	for _, emitter in jackpotEmitters do
-		fxBudget.Emit(emitter, Jackpot.LAYERS[emitter.Name], at)
+	local kit = found :: TJackpotKit
+	kit.Anchor.WorldPosition = at
+	for _, emitter in kit.Emitters do
+		fxBudget.Emit(emitter, math.round(Jackpot.LAYERS[emitter.Name] * look.Scale), at)
 	end
 end
 
@@ -434,6 +704,9 @@ type TBurst = {
 	IsGem: boolean,
 	Target: BasePart?,
 }
+
+local JACKPOT_LOOK: TJackpotLook = table.freeze({ Color = Jackpot.GOLD, Scale = 1 })
+local BOSS_GEMS_LOOK: TJackpotLook = table.freeze({ Color = Colors.GEM_GLOW, Scale = BossGems.BURST_LAYERS })
 
 local KILL_BURST: TBurst = table.freeze({
 	MaxCount = COINS_PER_KILL,
@@ -532,6 +805,51 @@ function CoinsController.Throw(
 	fxBudget.Emit(flash, Effects.POP_FLASHES, at)
 end
 
+-- A boss's Gems (Economy.BossGems): `amount`, already credited, burst out of its `chest` all round under a blue flash,
+-- each falling onto the floor where it lands (found as it is thrown), bouncing and lying there, until the pull takes
+-- them nearest first or the player walks over them.
+local function scatterGems(chest: Vector3, amount: number)
+	if not selfRoot or not rewardFlights.IsShown then return end
+	local most = math.max(math.round(BossGems.GEMS * GraphicsQualityController.Scale()), BossGems.MIN)
+	local count = math.clamp(amount, 1, most)
+	local look = Vector3.new(0, BossGems.FLOOR_LOOK_UP, 0)
+	local search = Vector3.new(0, -(BossGems.FLOOR_LOOK_UP + BossGems.FLOOR_SEARCH), 0)
+	local under = sightCast(chest + look, search)
+	local feet = if under then under.Position.Y else chest.Y - BossGems.FLOOR_LOOK_UP
+	local group: TScatterGroup = {
+		PullAt = showerClock + BossGems.PULL_AT,
+		IsRanked = false,
+		Coins = table.create(count),
+		Unborn = count,
+		Left = 0,
+	}
+	local turn = random:NextNumber(0, TAU)
+	local tune = CoinFlight.Scatter
+
+	for i = 1, count do
+		-- Evenly round and then jittered, out to an even spread over the ring rather than bunched at its middle.
+		local angle = turn + (i + random:NextNumber(-0.45, 0.45)) / count * TAU
+		local out = tune.OUT_MIN + (tune.OUT_MAX - tune.OUT_MIN) * math.sqrt(random:NextNumber())
+		local velocity =
+			Vector3.new(math.cos(angle) * out, random:NextNumber(tune.UP_MIN, tune.UP_MAX), math.sin(angle) * out)
+		-- Where it would come down on the boss's own floor, and the floor found there.
+		local guess = CoinFlight.NewScatter(chest, velocity, feet + GEM_HALF_HEIGHT)
+		local spot = Vector3.new(guess.Rest.X, chest.Y, guess.Rest.Z)
+		local floor = sightCast(spot + look, search)
+		local scatter = if floor
+			then CoinFlight.NewScatter(chest, velocity, floor.Position.Y + GEM_HALF_HEIGHT)
+			else guess
+		local delay = if i <= count * BossGems.FIRST_SHARE then 0 else random:NextNumber(0, BossGems.POUR_SECONDS)
+		scatterBirths[#scatterBirths + 1] = { At = showerClock + delay, Scatter = scatter, Group = group }
+	end
+	scatterGroups[#scatterGroups + 1] = group
+
+	burstAnchor.Position = chest
+	fxBudget.Emit(gemStreaks, BossGems.BURST_STREAKS, chest)
+	fxBudget.Emit(gemFlash, BossGems.BURST_FLASHES, chest)
+	jackpotBurst(chest, BOSS_GEMS_LOOK)
+end
+
 MatchController.OnCoins:Connect(function(position: Vector3, amount: number, isJackpot: boolean)
 	if not rewardFlights.IsShown then return end
 	throwBurst(position, amount, if isJackpot then JACKPOT_BURST else KILL_BURST)
@@ -539,7 +857,7 @@ MatchController.OnCoins:Connect(function(position: Vector3, amount: number, isJa
 	burstAnchor.Position = at
 	fxBudget.Emit(streaks, Effects.POP_STREAKS, at)
 	fxBudget.Emit(flash, Effects.POP_FLASHES, at)
-	if isJackpot then jackpotBurst(at) end
+	if isJackpot then jackpotBurst(at, JACKPOT_LOOK) end
 end)
 
 -- The buyer's own pack: its Gold thrown out of him all round and pulled back in, each coin landing on its beat. With
@@ -559,6 +877,13 @@ MatchController.OnGoldBought:Connect(function(buyer: Player, amount: number)
 		coin.Shower = shower
 		coin.Born = showerClock
 	end
+end)
+
+-- Heard and counted whatever the flights' setting: only the Gems' flight is a picture that can be switched off.
+ServerNetworkEconomy.BossGems.On(function(chest: Vector3, amount: number)
+	SoundsCore.PlayWorldNamed(BossGems.SOUNDS, BossGems.SOUND, chest)
+	DamageNumbersController.ShowGems(chest, amount)
+	scatterGems(chest, amount)
 end)
 
 CoinsController.OnStart = function()

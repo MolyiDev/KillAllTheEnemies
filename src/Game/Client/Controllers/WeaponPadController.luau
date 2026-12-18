@@ -15,6 +15,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
 local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.WeaponController)
 local glowView = require(script.Parent.Parent.Utils.glowView)
+local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
 local weaponPadShow = require(script.Parent.Parent.Utils.weaponPadShow)
 local bodyFit = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyFit)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
@@ -53,10 +54,11 @@ local Tune = table.freeze({
 local WeaponPadController = {}
 
 -- `Spot` is where it stands or is going (nil: sinking for good), `IsUp` whether it is up, `Held` how far its
--- lights are on (0 to 1) and `IsHeld` whether its prompt is held now.
+-- lights are on (0 to 1), `IsHeld` whether its prompt is held now and `Reach` the reach its prompt was given.
 type TShown = {
 	Pad: weaponPadShow.TPad,
 	Prompt: ProximityPrompt,
+	Reach: number,
 	Spot: Vector3?,
 	IsUp: boolean,
 	Held: number,
@@ -97,6 +99,23 @@ local function stepHold(entry: TShown, dt: number)
 	end
 end
 
+-- Its prompt's reach, shrunk beside a pod's prompts (padPrompt), and whether this player stands in it with the prompt
+-- up, which puts it before the pods'.
+local function stepReach(entry: TShown)
+	local spot = entry.Pad.Spot
+	local reach = padPrompt.ReachAt(spot)
+	if entry.Reach ~= reach then
+		entry.Reach = reach
+		entry.Prompt.MaxActivationDistance = reach
+	end
+	local root = selfRoot
+	-- Measured as the engine measures the prompt's: from its point over the pad.
+	padPrompt.IsInReach = root ~= nil
+		and entry.IsUp
+		and not isAsking
+		and (root.Position - (spot + Vector3.yAxis * Tune.PROMPT_UP)).Magnitude <= reach
+end
+
 -- Its prompt held through: the server opens the purchase.
 local function ask(entry: TShown)
 	if isAsking or not entry.IsUp then return end
@@ -126,6 +145,7 @@ local function newShown(spot: Vector3, gun: TData.TGun): TShown
 	local entry: TShown = {
 		Pad = pad,
 		Prompt = prompt,
+		Reach = WeaponPadCore.REACH,
 		Spot = spot,
 		IsUp = false,
 		Held = 0,
@@ -196,8 +216,12 @@ local function step()
 	end
 	local entry = shown
 	local camera = Workspace.CurrentCamera
-	if not entry or not camera then return end
+	if not entry or not camera then
+		padPrompt.IsInReach = false
+		return
+	end
 	stepHold(entry, dt)
+	stepReach(entry)
 	weaponPadShow.StepFrame(TimeCore.TimeScale)
 	local pad = entry.Pad
 	local distance = (eyeOf() - pad.Spot).Magnitude

@@ -408,9 +408,22 @@ local function page(
 )
 	local builtAt = UiClock.Now()
 	actions.Stir(ScreenMotion.Timing.DEAL_DELAY + Timing.DEAL * 3)
-	local function dealt(order: number): () -> number
+	local window: ScrollingFrame? = nil
+	local isSeen = Scrollbar.Seen(
+		function()
+			return window
+		end,
+		windowHeight,
+		function()
+			return Parts.DealtAt(state)
+		end
+	)
+	-- `isGated`: a card out of the window as it comes in stands at 1 and reads no clock (not the scrollbar's).
+	local function dealt(order: number, isGated: boolean): () -> number
 		local delay = ScreenMotion.Deal(0, (order - 1) // Timing.COLUMNS + 1, (order - 1) % Timing.COLUMNS + 1)
+		local top = Layout.CARD_TOP + (order - 1) // Timing.COLUMNS * Layout.ROW_STEP
 		return derive(function(): number
+			if isGated and not isSeen(top, top + Layout.CARD.Y) then return 1 end
 			if not present() then
 				return 1 - Motion.Accelerate(Progress(state.Now(), state.FilterAt(), Timing.SWEEP))
 			end
@@ -427,12 +440,12 @@ local function page(
 	local room = source(1)
 	local cards = table.create(#items)
 	for order, item in items do
-		cards[order] = card(state, actions, item, order, dealt(order), room)
+		cards[order] = card(state, actions, item, order, dealt(order, true), room)
 	end
 
 	local rows = math.max(1, math.ceil(#items / Timing.COLUMNS))
-	local firstDealt = dealt(1)
-	local frame = Scrollbar.Window({
+	local firstDealt = dealt(1, false)
+	local frame, scroller = Scrollbar.Window({
 		Name = filter,
 		Width = Layout.SIZE.X,
 		Top = Layout.WINDOW_Y,
@@ -444,6 +457,7 @@ local function page(
 		end,
 		Room = room,
 	}, cards)
+	window = scroller
 	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
 	-- instance's Parent is locked.
 	vide.cleanup(function()

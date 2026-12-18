@@ -16,7 +16,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local SpinsCore = require(ReplicatedStorage.Shared.Core.SpinsCore)
 local Parts = require(script.Parent.Parts)
 local ReelMotion = require(script.Parent.ReelMotion)
@@ -694,11 +694,11 @@ function Reel.Build(reel: TReel, reading: () -> Vector2, elapsed: () -> number):
 			local isSpinning = reel.Spin() ~= nil
 			if isSpinning and lastUnder and current ~= lastUnder then
 				local now = os.clock()
+				local speed = math.abs(reading().Y)
 				if now - lastTickAt >= Turn.TICK_GAP then
 					lastTickAt = now
-					SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
+					uiSounds.Play(if speed < Turn.FLICK_BELOW then "ReelTickSlow" else "ReelTick")
 				end
-				local speed = math.abs(reading().Y)
 				if isLead and speed < Turn.FLICK_BELOW then strikeFlick(Turn.FLICK) end
 			end
 			lastUnder = current

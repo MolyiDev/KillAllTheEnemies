@@ -20,6 +20,7 @@ local SpinsController = require(script.Parent.SpinsController)
 local Shell = require(script.Shell)
 local Types = require(script.Types)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local LocalPlayer = Players.LocalPlayer
 local source = vide.source
@@ -137,7 +138,7 @@ local function pickTab(tab: number)
 			state.Refused(tab)
 			stamp(state.RefusedAt, UiClock.Now())
 		end)
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Denied")
+		uiSounds.Play("Back")
 		return
 	end
 

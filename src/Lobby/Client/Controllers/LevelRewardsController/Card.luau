@@ -1,5 +1,5 @@
 --!nonstrict
--- One reward on the road: the quest card's look in its row's colour (steel free, gold premium), the reward's picture
+-- One reward on the road: the order card's look in its row's colour (steel free, gold premium), the reward's picture
 -- in its tile, what it is, and CLAIM, CLAIMED, LOCKED or the level it comes at.
 --
 -- A card grows onto its place as its row is dealt, and a reward that waits grows its CLAIM in as it lands, the light
@@ -15,7 +15,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local LevelRewardsCore = require(ReplicatedStorage.Shared.Core.LevelRewardsCore)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
@@ -29,7 +29,7 @@ local Font = Theme.Font
 local Progress = Motion.Progress
 local Label = Parts.Label
 
--- In px at 1080, from the card's top left (Parts.Layout.CARD: 516 x 96), the quest card's pieces where they fit.
+-- In px at 1080, from the card's top left (Parts.Layout.CARD: 516 x 96), the order card's pieces where they fit.
 local Layout = table.freeze({
 	TILE = Vector2.new(12, 12),
 	TILE_SIZE = 72,
@@ -547,9 +547,7 @@ function Card.Build(
 	vide.effect(function()
 		local isUp = isClaimUp()
 		vide.untrack(function()
-			if isUp and not wasUp and state.IsOpen() and motion.IsReady() then
-				SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
-			end
+			if isUp and not wasUp and state.IsOpen() and motion.IsReady() then uiSounds.Count(0) end
 			wasUp = isUp
 		end)
 	end)

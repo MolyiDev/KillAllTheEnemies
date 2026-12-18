@@ -13,6 +13,7 @@ local Hand = require(script.Parent.Hand)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local uiSounds = require(script.Parent.Parent.Utils.uiSounds)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
@@ -36,8 +37,6 @@ local Tune = table.freeze({
 	-- A star shards were paid for too (TStar.IsGrand) is struck harder, and its echo goes further.
 	GRAND_POP = 0.85,
 	GRAND_REACH = 4.2,
-	-- Its landings climb by this much of their pitch each, as the lab's do.
-	GRAND_STEP = 0.05,
 })
 
 export type TStar = {
@@ -69,17 +68,13 @@ function LevelStars.Count(maxLevel: number): number
 	return maxLevel - 1
 end
 
--- One of a level's Gems landing in its star, `landed` of them in. A level shards were paid for too (`isGrand`) climbs to
--- its landing, and the top one lands on a purchase's reveal in place of the level's cue.
+-- One of a level's Gems landing in its star, `landed` of them in. The top level, one shards were paid for too
+-- (`isGrand`), lands on a Legendary's reward in place of the level's cue.
 function LevelStars.PlayLanding(isLast: boolean, landed: number, isGrand: boolean, isTop: boolean)
-	if isGrand then
-		SoundsCore.PlayUIClimb("UI.UpgradePick", "Tick", 1 + Tune.GRAND_STEP * (landed - 1))
-	else
-		SoundsCore.PlayUINamed("UI.UpgradePick", "Tick")
-	end
+	uiSounds.Land("GemLand", landed - 1)
 	if not isLast then return end
 	if isGrand and isTop then
-		SoundsCore.PlayUINamed("UI.UpgradePick", "RevealLegendary")
+		uiSounds.Reward("Legendary")
 	else
 		SoundsCore.PlayUINamed("UI", "WeaponUpgrade")
 	end

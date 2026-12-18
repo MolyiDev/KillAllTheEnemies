@@ -55,11 +55,8 @@ local function tile(
 	local entry = LIST[index]
 	local row, column = Parts.CellOf(index)
 	-- Only a card in view grows in and goes; the rest stand at full size and read no clock.
-	local isMoving = derive(function(): boolean
-		return isInView(row)
-	end)
 	local dealt = derive(function(): number
-		return if isMoving() then shared.Dealt() else 1
+		return if isInView(row) then shared.Dealt() else 1
 	end)
 	local middle = Parts.MiddleOf(index)
 	local accent = Parts.AccentOf(index)
@@ -147,7 +144,7 @@ local function tile(
 			return state.Picked() == index
 		end,
 		Grown = function()
-			return if isMoving() then shared.Grown() else 1
+			return if isInView(row) then shared.Grown() else 1
 		end,
 		Pop = pop,
 		Flash = flash,
@@ -226,28 +223,13 @@ function Wall.Build(
 	local function windowHeight(): number
 		return height() - top - Scrollbar.Room.BOTTOM
 	end
-	-- The first and last rows in the window as the cards start growing in, worked out once a deal: 43 cards scaled
-	-- together every frame lagged the open (the user, 2026-12-17). A Vector2 so the derive tells the cards only when it
-	-- changed; before the window is laid out it is at its top.
 	local window: ScrollingFrame? = nil
-	local shownRows = derive(function(): Vector2
-		entrance.From()
-		return vide.untrack(function(): Vector2
-			local viewTop = if window then window.CanvasPosition.Y / Scrollbar.Units(window) else 0
-			local viewBottom = viewTop + windowHeight()
-			local firstTop = Layout.FIRST.Y + drop()
-			local shown = Vector2.new(rows + 1, 0)
-			for row = 1, rows do
-				local rowTop = firstTop + (row - 1) * Layout.STEP.Y
-				if rowTop + Layout.TILE.Y <= viewTop or rowTop >= viewBottom then continue end
-				shown = Vector2.new(math.min(shown.X, row), row)
-			end
-			return shown
-		end)
-	end)
+	local isSeen = Scrollbar.Seen(function()
+		return window
+	end, windowHeight, entrance.From)
 	local function isInView(row: number): boolean
-		local shown = shownRows()
-		return row >= shown.X and row <= shown.Y
+		local rowTop = Layout.FIRST.Y + vide.untrack(drop) + (row - 1) * Layout.STEP.Y
+		return isSeen(rowTop, rowTop + Layout.TILE.Y)
 	end
 	-- One scale for the cards in view, as they grow in and go together.
 	local shared = {

@@ -13,6 +13,7 @@ local data: TData.TCosmetic = {
 	Rarity = "Epic",
 	Description = "A long stone tail that coils, curls and cracks like a whip.",
 	ModelName = "GargoyleTail",
+	Material = "Bone",
 	Icon = EIcons.LookGargoyleTail,
 	Colors = { "Tail", "Spikes", "Gems" },
 	Glow = "Gems",

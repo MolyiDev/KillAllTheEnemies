@@ -408,7 +408,6 @@ local function leave(now: number, nextEntry: any?)
 	phase, phaseAt = "Leaving", now
 	Case.Frost(case, true, now)
 	Case.Flash(case, 0.6, now)
-	SoundsCore.PlayUINamed("UI.UpgradePick", "Close")
 end
 
 -- Now and then one of the show's standing bodies groans (its data's Idle), as a match's crowd does.

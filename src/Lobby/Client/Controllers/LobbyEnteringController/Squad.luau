@@ -13,6 +13,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 local Scrim = require(script.Parent.Scrim)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -54,6 +55,8 @@ local Timing = table.freeze({
 	TAG_DELAY = 0.5,
 	TAG = 0.38,
 	TAG_DROP = 18,
+	-- It reads as dropped in this far into it.
+	TAG_LANDS = 0.05,
 	KILLS_DELAY = 0.3,
 	KILLS = 0.8,
 	MVP_DELAY = 0.5,
@@ -293,6 +296,33 @@ local function layer(name: string, zIndex: number, children: () -> { Instance })
 		ZIndex = zIndex,
 		children,
 	})
+end
+
+-- The squad's sounds: each body landing (the MVP's harder), its tag dropping in, its kills, the MVP's badge stamped. A
+-- body falls for `dropSeconds`; one whose avatar is late to come lands as it comes.
+function Squad.Score(state: Types.TState, score: uiSounds.TScore, dropSeconds: number)
+	for order, member in state.Members() do
+		local function after(delay: number): () -> number
+			return function(): number
+				return Squad.ArriveAt(state, member) + delay
+			end
+		end
+		score.Add(function(): number
+			return math.max(Squad.ArriveAt(state, member) + dropSeconds, member.LoadedAt() - state.ToggledAt())
+		end, function()
+			uiSounds.Play(if member.IsMvp then "SquadLandMvp" else "SquadLand")
+		end)
+		score.Add(after(Timing.TAG_DELAY + Timing.TAG_LANDS), function()
+			uiSounds.Play("Deal", -2)
+		end)
+		score.Add(after(Timing.TAG_DELAY + Timing.KILLS_DELAY), function()
+			uiSounds.Count(order - 1, #state.Members(), -3)
+		end)
+		if not member.IsMvp then continue end
+		score.Add(after(Timing.TAG_DELAY + Timing.MVP_DELAY + Timing.MVP * 0.6), function()
+			uiSounds.Play("Stamp", 1)
+		end)
+	end
 end
 
 function Squad.Build(state: Types.TState, clock: Types.TClock): Frame

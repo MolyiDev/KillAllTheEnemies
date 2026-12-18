@@ -17,10 +17,11 @@ export type TLevelsState = {
 	ToggledAt: Source<number>,
 	-- When it last opened: the rows' deal and the road's fill run from here.
 	OpenedAt: Source<number>,
-	-- The road's first row, set as the screen opens (Parts.RoadStart), and the first level in view as it opened: the
-	-- rows deal in from it, and the road fills in from its row.
+	-- The road's first row, set as the screen opens (Parts.RoadStart), and the first and last levels in view as it
+	-- opened: the rows deal in from the first, the road fills in from its row, and those past either stand at rest.
 	RoadFrom: Source<number>,
 	DealFrom: Source<number>,
+	DealTo: Source<number>,
 	-- The profile's level and its XP into the next (Profile.Sync, 0 to 100).
 	Level: Source<number>,
 	Xp: Source<number>,

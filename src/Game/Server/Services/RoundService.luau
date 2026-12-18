@@ -90,6 +90,10 @@ local Tune = table.freeze({
 	SURGE_RISE = 1.5,
 	SURGE_MIN_RADIUS = 26,
 	SURGE_MAX_RADIUS = 36,
+	-- None before this wave, nor under SURGE_CROWD bodies alive: a surge is for a swarm, where far bodies going under
+	-- are lost in the crowd; a few sinking in the first waves read as a bug.
+	SURGE_FROM_ROUND = 6,
+	SURGE_CROWD = 40,
 })
 
 -- A flow pass's step of steadyRuns' average.
@@ -242,6 +246,8 @@ local wayClockAt = 0
 -- them).
 local bossesFallen = 0
 local bossRounds: { [number]: boolean } = {}
+-- The rounds whose boss was killed: its Gems were paid at the kill (payBossGems), so their clear pays a wave's.
+local bossGemsPaid: { [number]: boolean } = {}
 -- Each round's size once it has opened (the rest are worked out for the party here), and the way last sent the HUD.
 local roundSizes: { [number]: number } = {}
 local sentWayNumber, sentWayKills, sentWayNeeded = -1, -1, -1
@@ -424,7 +430,7 @@ function RoundService.Prepare(round: number)
 		return
 	end
 
-	-- Only with nothing left open: a wave skipped into the boss's still pours in, and is fought out first.
+	-- Only with nothing left open: what a wave skipped into the boss's left on the map is fought out first.
 	if canRest() then
 		setRestOwed(false)
 		RoundService.State = ERoundState.Resting
@@ -598,6 +604,7 @@ function RoundService.Stop()
 	way = table.clone(WAY_STUB)
 	bossesFallen = 0
 	table.clear(bossRounds)
+	table.clear(bossGemsPaid)
 	table.clear(roundSizes)
 	sentWayNumber, sentWayKills, sentWayNeeded = -1, -1, -1
 	wavesHeldUntil = 0
@@ -801,8 +808,38 @@ local function track(open: TOpenRound, enemyEntity: jecs.Entity<any>?)
 	roundOf[enemyEntity] = open
 end
 
--- A boss comes once its way is full and the HUD has let it in (attachBoss), then plays its intro (BossIntroService).
--- The upgrade pod takes off for it (UpgradesService).
+-- Every round reached by the kills counted (OnRoundKilled), oldest first.
+local function countRoundsKilled()
+	local oldest = uncountedRounds[1]
+	while oldest and uncountedKills >= oldest.Size do
+		table.remove(uncountedRounds, 1)
+		uncountedKills -= oldest.Size
+		RoundService.OnRoundKilled:Fire(oldest.Round)
+		oldest = uncountedRounds[1]
+	end
+end
+
+-- A boss has come: what every open wave still owes is cut (the user's, 2026-12-17: skipped waves poured thousands into
+-- the fight, and earlier into the extraction). Only the bodies on the map are fought with it, so its wave clears and
+-- pays before the rest, and the waves go on from the countdown after it. The rounds' kill counts shrink by as many, so
+-- no pod or free revive waits on a body that never comes.
+local function cutOwed()
+	for _, open in openRounds do
+		local cut = open.ToSpawn
+		if cut == 0 then continue end
+		open.ToSpawn = 0
+		for _, uncounted in uncountedRounds do
+			if uncounted.Round == open.Round then
+				uncounted.Size -= cut
+			end
+		end
+	end
+
+	countRoundsKilled()
+end
+
+-- A boss comes once its way is full and the HUD has let it in (attachBoss), then plays its intro (BossIntroService),
+-- and nothing more pours in until the rest after its fall (cutOwed). The upgrade pod takes off for it (UpgradesService).
 local function spawnBosses()
 	for _, open in openRounds do
 		if not open.IsBossPending or TimeCore.GameClock < open.BossAt then continue end
@@ -832,6 +869,7 @@ local function spawnBosses()
 			EnemyWorld:set(enemyEntity, Components.SummonScale, RoundCore.GetSummonHealthScale(open.Round, playerCount))
 		end
 		open.IsBossPending = false
+		cutOwed()
 	end
 end
 
@@ -934,6 +972,8 @@ end
 -- the bodies farthest from every player go under now, and they and as many of the wave's owed bodies climb out
 -- together SURGE_RISE seconds later (riseSurge), the floor rumbling for everyone meanwhile. Nothing to bring: no surge.
 local function startSurge(player: Player, center: Vector3, count: number)
+	if RoundService.Round < Tune.SURGE_FROM_ROUND or EnemiesService.GetCount() < Tune.SURGE_CROWD then return end
+
 	local want = paceTune().SurgeCount
 	local found = 0
 	for enemyEntity in roundOf do
@@ -1161,7 +1201,7 @@ local function tellOpened(player: Player, difficultyIndex: number?)
 end
 
 local function payClear(round: number)
-	local gold, gems, xpPercent = RoundCore.GetClearRewards(round, bossRounds[round])
+	local gold, gems, xpPercent = RoundCore.GetClearRewards(round, bossRounds[round] and not bossGemsPaid[round])
 	local key = RoundService.RecordKey
 
 	for _, player in Players:GetPlayers() do
@@ -1187,6 +1227,23 @@ local function payClear(round: number)
 		end)
 
 		ServerNetworkRounds.Rewards.Fire(player, round, paidGold, paidGems, paidXp)
+	end
+end
+
+-- A boss of `round` killed: its Gems paid to everybody there at once, each told to see them burst out of its body and
+-- fly into them, and its round's clear left to pay a wave's (bossGemsPaid). Read before its row goes.
+local function payBossGems(round: number, enemyEntity: jecs.Entity<any>)
+	bossGemsPaid[round] = true
+	local position = EnemyWorld:get(enemyEntity, Components.Position)
+	local enemyData = EnemyWorld:get(enemyEntity, Components.Data) :: TData.TEnemy?
+	local chest = if position and enemyData
+		then Vector3.new(position.x, position.y + EnemiesCore.AimShape(enemyData).x, position.z)
+		else nil
+	local gems = RoundCore.GetBossKillGems()
+
+	for _, player in Players:GetPlayers() do
+		local paid = EconomyService.AddGameplayGems(player, gems, EEconomySources.Wave)
+		if paid > 0 and chest then ServerNetworkEconomy.BossGems.Fire(player, chest, math.min(paid, 65535)) end
 	end
 end
 
@@ -1277,6 +1334,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 		bossesFallen += 1
 		endWay(open.Round)
 		if not isKilled then return end
+		payBossGems(open.Round, enemyEntity)
 		-- The kill opens the next difficulty, not its wave's last body, and for everybody there, late or downed: the
 		-- lobby asks for a boss killed, and a squad may still fall to what it leaves standing.
 		for _, player in Players:GetPlayers() do
@@ -1296,14 +1354,8 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 		way.Kills += 1
 		checkWay()
 	end
-	local oldest = uncountedRounds[1]
 	uncountedKills += 1
-	while oldest and uncountedKills >= oldest.Size do
-		table.remove(uncountedRounds, 1)
-		uncountedKills -= oldest.Size
-		RoundService.OnRoundKilled:Fire(oldest.Round)
-		oldest = uncountedRounds[1]
-	end
+	countRoundsKilled()
 end)
 
 RoundService.OnPlayerConnected = function(player: Player)
@@ -1404,7 +1456,6 @@ RunService.Heartbeat:Connect(function(dt: number)
 		return
 	end
 
-	-- A round's boss up stops nothing: every open wave's bodies go on pouring in beside it.
 	if not RoundService.IsSpawningPaused and next(loneBosses) == nil then
 		spawnBosses()
 		spawnBodies(dt)

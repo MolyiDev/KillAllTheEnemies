@@ -73,7 +73,7 @@ end
 -- The notice's card for a difficulty (its place in MapsCore.DIFFICULTIES), up while `isMine` says the notice is of one.
 function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): Frame
 	local index = derive(function(): number?
-		local id = state.Quest.Id()
+		local id = state.Order.Id()
 		return if isMine() and MapsCore.DIFFICULTIES[id] then id else nil
 	end)
 	local difficulty = derive(function(): string
@@ -94,7 +94,7 @@ function DifficultyToast.Build(state: Types.THudState, isMine: () -> boolean): F
 		Title = function(): string
 			return string.upper(difficulty())
 		end,
-		Sound = { "UI.Index", "Unlock" },
+		Sound = { "UI.Shared", "Stamp" },
 		Emblem = function(moment: StruckCard.TMoment)
 			return {
 				Components.Picture(function(): string

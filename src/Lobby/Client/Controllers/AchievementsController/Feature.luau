@@ -1,5 +1,5 @@
 --!nonstrict
--- The picked achievement's card, left of the wall: a mission's card (QuestsController/Card.Face) with the medal where
+-- The picked achievement's card, left of the wall: an order's card (OrdersController/Card.Face) with the medal where
 -- its picture goes, its rarity over it (and how many players have it, once Roblox's count of its badge says), the day
 -- it was earned in place of its count and, for one that gives a title, the title as its wearer will have it. A secret
 -- one tells only its hint until it is done. Nothing is stamped on it: a done one is read as often as any (what was that
@@ -16,8 +16,8 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local AchievementsCore = require(ReplicatedStorage.GlobalShared.Core.AchievementsCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
-local Card = require(script.Parent.Parent.QuestsController.Card)
-local QuestParts = require(script.Parent.Parent.QuestsController.Parts)
+local Card = require(script.Parent.Parent.OrdersController.Card)
+local OrderParts = require(script.Parent.Parent.OrdersController.Parts)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
 
@@ -26,7 +26,7 @@ local derive = vide.derive
 local Palette = Theme.Palette
 local Progress = Motion.Progress
 local Beat = Parts.Beat
-local Layout = QuestParts.Card
+local Layout = OrderParts.Card
 local LIST = AchievementsCore.LIST
 
 -- From the card's top left, in px at 1080: the rarity's tag (its middle), the medal's width, the title's middle between
@@ -99,12 +99,12 @@ local function motionOf(state: Types.TAchievementsState): Card.TCardMotion
 	local count = derive(function(): number
 		if not isFilling() then return reached() end
 		local start = from()
-		return start + (reached() - start) * QuestParts.FillCurve((state.Now() - fillAt()) / fillSeconds())
+		return start + (reached() - start) * OrderParts.FillCurve((state.Now() - fillAt()) / fillSeconds())
 	end)
 	local function timeOf(value: number): number?
 		local start, last = from(), reached()
 		if value <= start or value > last then return nil end
-		return fillAt() + fillSeconds() * QuestParts.FillTimeOf((value - start) / (last - start))
+		return fillAt() + fillSeconds() * OrderParts.FillTimeOf((value - start) / (last - start))
 	end
 	local stampAt = derive(function(): number?
 		if not isDone() then return nil end
@@ -115,7 +115,7 @@ local function motionOf(state: Types.TAchievementsState): Card.TCardMotion
 		local at = stampAt()
 		if not at then return 0 end
 		if at == -math.huge then return 1 end
-		return Progress(state.Now(), at + Stamp.LANDS_AFTER, QuestParts.Beat.MARK)
+		return Progress(state.Now(), at + Stamp.LANDS_AFTER, OrderParts.Beat.MARK)
 	end)
 	-- Reads the clock only for a moment of this look: a card at rest follows no tick.
 	local function pulse(at: number?, length: number): number
@@ -124,7 +124,7 @@ local function motionOf(state: Types.TAchievementsState): Card.TCardMotion
 	end
 
 	return {
-		Quest = derive(function(): Card.TWords?
+		Order = derive(function(): Card.TWords?
 			local current = entry()
 			if not isSecret() then return current end
 			return {
@@ -159,22 +159,22 @@ local function motionOf(state: Types.TAchievementsState): Card.TCardMotion
 			local at = stampAt()
 			return if at and at ~= -math.huge
 				then pulse(
-					at + Stamp.LANDS_AFTER + QuestParts.Beat.PRIZE_STEP * (order - 1),
-					QuestParts.Beat.PRIZE_FLASH
+					at + Stamp.LANDS_AFTER + OrderParts.Beat.PRIZE_STEP * (order - 1),
+					OrderParts.Beat.PRIZE_FLASH
 				)
 				else 0
 		end,
 		Wash = function(): number
 			local at = stampAt()
-			return if at then pulse(at + Stamp.LANDS_AFTER, QuestParts.Beat.WASH) else 0
+			return if at then pulse(at + Stamp.LANDS_AFTER, OrderParts.Beat.WASH) else 0
 		end,
 		FullFlash = function(): number
 			local at = stampAt()
-			return if at then pulse(at, QuestParts.Beat.FULL_FLASH) else 0
+			return if at then pulse(at, OrderParts.Beat.FULL_FLASH) else 0
 		end,
 		Dip = function(): number
 			local at = stampAt()
-			return if at then QuestParts.Beat.DIP * pulse(at + Stamp.LANDS_AFTER, QuestParts.Beat.DIP_SECONDS) else 0
+			return if at then OrderParts.Beat.DIP * pulse(at + Stamp.LANDS_AFTER, OrderParts.Beat.DIP_SECONDS) else 0
 		end,
 		Accent = derive(function(): Color3
 			return Parts.AccentOf(state.Picked()):Lerp(Parts.DONE, marked())
@@ -209,7 +209,7 @@ function Feature.FillOf(state: Types.TAchievementsState, index: number): number
 			reached = from
 		elseif from < reached then
 			local t = (state.Now() - replay.FillAt) / Beat.FILL
-			reached = from + (reached - from) * QuestParts.FillCurve(t)
+			reached = from + (reached - from) * OrderParts.FillCurve(t)
 		end
 	end
 
@@ -328,7 +328,7 @@ function Feature.Build(
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					Padding = UDim.new(0, 8),
 				}),
-				QuestParts.Label({
+				OrderParts.Label({
 					Name = "Caption",
 					LayoutOrder = 1,
 					AutomaticSize = Enum.AutomaticSize.X,
@@ -383,7 +383,7 @@ function Feature.Build(
 			Name = "Hit",
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
-			-- It picks nothing: it only answers the hand, as a mission's card does, and is no stop for a pad.
+			-- It picks nothing: it only answers the hand, as an order's card does, and is no stop for a pad.
 			Selectable = false,
 			Activated = hand.Commit,
 			hand.Events,

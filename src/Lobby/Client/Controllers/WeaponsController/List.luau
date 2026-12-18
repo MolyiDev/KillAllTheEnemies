@@ -352,10 +352,16 @@ local function tierPage(
 	-- When this page's cards start growing in: the later of the open and the pick of the tier.
 	local builtAt = UiClock.Now()
 	actions.Stir(Timing.DEAL_DELAY + Timing.DEAL * 3)
-	-- `row` and `column` (1 the first) are where the card stands as the page comes up: its step in the wave.
-	local function dealt(row: number, column: number): () -> number
+	local window: ScrollingFrame? = nil
+	local isSeen = Scrollbar.Seen(function()
+		return window
+	end, windowHeight, state.ToggledAt)
+	-- `row` and `column` (1 the first) are where the card stands as the page comes up: its step in the wave. Given its
+	-- middle in the canvas, one out of the window as it comes in stands at 1 and reads no clock.
+	local function dealt(row: number, column: number, middle: number?): () -> number
 		local wave = (row - 1) + (column - 1)
 		return derive(function(): number
+			if middle and not isSeen(middle - Layout.CARD.Y / 2, middle + Layout.CARD.Y / 2) then return 1 end
 			if not present() then return 1 - Motion.Accelerate(Progress(state.Now(), state.TierAt(), Timing.SWEEP)) end
 			-- They leave with the panel, under the cards' own fade (List.Build).
 			if not state.IsOpen() then return 1 end
@@ -393,7 +399,7 @@ local function tierPage(
 		local at = firstPlaces[gun.Id]
 		local column = if at.X > Layout.CARD_XS[2] then 2 else 1
 		children[order], scales[gun.Id] =
-			card(state, actions, gun, spread(glide), dealt(table.find(tops, at.Y) :: number, column))
+			card(state, actions, gun, spread(glide), dealt(table.find(tops, at.Y) :: number, column, at.Y))
 	end
 
 	local whole = dealt(1, 1)
@@ -488,7 +494,7 @@ local function tierPage(
 		end)
 	end)
 
-	local page, window = Scrollbar.Window({
+	local page, scroller = Scrollbar.Window({
 		Name = `Tier{tier}Guns`,
 		Width = Layout.SIZE.X,
 		Top = Layout.WINDOW_Y,
@@ -536,6 +542,7 @@ local function tierPage(
 			}),
 		}),
 	})
+	window = scroller
 	-- A gun bought leaves its place for OWNED once it is held no longer: the window glides along to where it lands,
 	-- with the section's word over it, and its margin, when it is the first row.
 	local wasHeld = vide.untrack(held)
@@ -549,7 +556,7 @@ local function tierPage(
 			local at = arrange(guns, state.Levels(), 0).Places[bought]
 			if not at then return end
 			local top = at.Y - Layout.CARD.Y / 2 - Layout.ROWS_DROP - Layout.OWNED_Y
-			Scrollbar.Follow(window, top, at.Y + Layout.CARD.Y / 2 + Scrollbar.Room.UNDER)
+			Scrollbar.Follow(scroller, top, at.Y + Layout.CARD.Y / 2 + Scrollbar.Room.UNDER)
 		end)
 	end)
 	-- Destroyed after vide has unparented it: vide unparents a branch's instances after its cleanup, and a destroyed
