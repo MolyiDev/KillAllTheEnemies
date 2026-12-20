@@ -22,6 +22,10 @@ local Tune = table.freeze({
 	REACH_MIN = 30,
 	REACH_MAX = 125,
 	LANDING_CLEAR = 20,
+	-- Clear in front of the landing's door, this far and this wide either side (radians): the walk out is filmed from
+	-- there (StationController/Landing's EXIT_OUT), and nothing may stand in the lens.
+	FRONT = 46,
+	FRONT_HALF = math.rad(55),
 	BRAVO_CLEAR = 17,
 	-- Clear of the T-Rex's way from the pit to Bravo (studs either side of it).
 	CHARGE_CLEAR = 11,
@@ -52,12 +56,13 @@ Field.Tune = Tune
 export type TCrystal = { At: vector, Yaw: number, Size: number, Look: number }
 export type TField = {
 	Crystals: { TCrystal },
-	-- Bravo's middle, and Reyes's crystal (the first of the four, the nearest the landing).
+	-- Bravo's middle, and Reyes's crystal (the first of the four, the nearest the pit).
 	Bravo: vector,
 	Reyes: vector,
 	-- Where the pit's heap is (the T-Rex's rise).
 	Pit: vector,
-	Nodes: { { number } },
+	-- Each crystal's walled floor, by its index (Bravo's four once WallBravo has run).
+	Nodes: { [number]: { number } },
 }
 
 local function flat(a: vector, b: vector): number
@@ -126,6 +131,8 @@ end
 function Field.Build(landing: CFrame): TField?
 	if not ArenaCore.Nav then return nil end
 	local landingAt = vector.create(landing.X, landing.Y, landing.Z)
+	local facing = landing.LookVector
+	local door = vector.normalize(vector.create(facing.X, 0, facing.Z) + vector.create(1e-6, 0, 0))
 	local heap = BossesCore.FindHeap()
 	local heapAt = if heap then (heap.PrimaryPart :: BasePart).Position else nil
 	local pit = if heapAt then vector.create(heapAt.X, heapAt.Y, heapAt.Z) else landingAt + vector.create(0, 0, -60)
@@ -133,10 +140,13 @@ function Field.Build(landing: CFrame): TField?
 	if not bravo then return nil end
 
 	local crystals: { TCrystal } = {}
-	-- Bravo's four, back to back: each turned out from the middle, Reyes's the nearest the landing.
-	local toLanding = math.atan2(landingAt.x - bravo.x, landingAt.z - bravo.z)
+	-- Bravo's four, back to back: each turned out from the middle, Reyes's the nearest the pit. The commander comes to
+	-- it (the knock) and holds there in Bravo's place, their crystals at their back and open ground ahead to the pit,
+	-- so the T-Rex's charge comes straight at them with nothing in its way or the lens's (the user's, 2026-12-20: the map
+	-- thought round the end's scene).
+	local toPit = math.atan2(pit.x - bravo.x, pit.z - bravo.z)
 	for i = 1, 4 do
-		local angle = toLanding + (i - 1) * math.pi / 2
+		local angle = toPit + (i - 1) * math.pi / 2
 		local out = vector.create(math.sin(angle), 0, math.cos(angle))
 		local spot = bravo + out * Tune.BRAVO_SPREAD
 		local floorY = ArenaCore.GetFloorY(spot.x, spot.z, bravo.y + 4) or bravo.y
@@ -161,6 +171,10 @@ function Field.Build(landing: CFrame): TField?
 		if not feet then continue end
 		local foot = Tune.FOOT * size
 		if flat(feet, landingAt) < Tune.LANDING_CLEAR + foot then continue end
+		local away = vector.create(feet.x - landingAt.x, 0, feet.z - landingAt.z)
+		local distance = vector.magnitude(away)
+		local cosine = if distance > 1e-3 then vector.dot(away / distance, door) else 1
+		if distance < Tune.FRONT + foot and cosine > math.cos(Tune.FRONT_HALF) then continue end
 		if flat(feet, bravo) < Tune.BRAVO_CLEAR + foot then continue end
 		if fromSegment(feet, pit, bravo) < Tune.CHARGE_CLEAR + foot then continue end
 		if not isApart(feet, size, crystals) or not fits(feet, size) then continue end
@@ -168,8 +182,10 @@ function Field.Build(landing: CFrame): TField?
 		table.insert(crystals, { At = feet, Yaw = random:NextNumber(0, math.pi * 2), Size = size, Look = look })
 	end
 
-	local nodes = table.create(#crystals)
+	-- Bravo's own four are walled only once they stand (WallBravo): in the intro's dig the dead close on Bravo there.
+	local nodes = {}
 	for i, crystal in crystals do
+		if i <= 4 then continue end
 		local foot = Tune.FOOT * crystal.Size
 		nodes[i] = Foot.Wall(crystal.At, foot * 0.9)
 		mapRoom.Hold(`TutorialCrystal{i}`, crystal.At, foot)
@@ -182,6 +198,17 @@ function Field.Build(landing: CFrame): TField?
 		Pit = pit,
 		Nodes = nodes,
 	}
+end
+
+-- Bravo's four crystals stand (the intro's cut to the station): their floor walled and held, once.
+function Field.WallBravo(field: TField)
+	for i = 1, 4 do
+		local crystal = field.Crystals[i]
+		if field.Nodes[i] or not crystal then continue end
+		local foot = Tune.FOOT * crystal.Size
+		field.Nodes[i] = Foot.Wall(crystal.At, foot * 0.9)
+		mapRoom.Hold(`TutorialCrystal{i}`, crystal.At, foot)
+	end
 end
 
 -- The field taken off the map: its floor open again.

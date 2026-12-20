@@ -181,6 +181,7 @@ function AdminController.Open()
 	end)
 	CameraController.SetMouseFreed("Admin", true)
 	stamp(state.ToggledAt, UiClock.Now())
+	ClientNetworkAdmin.Open.Fire(true)
 	look()
 end
 
@@ -209,6 +210,7 @@ function AdminController.Close()
 	settle()
 	CameraController.SetMouseFreed("Admin", false)
 	stamp(state.ToggledAt, UiClock.Now())
+	ClientNetworkAdmin.Open.Fire(false)
 end
 
 local function updateScale()

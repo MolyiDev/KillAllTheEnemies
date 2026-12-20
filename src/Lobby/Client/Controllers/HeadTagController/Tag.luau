@@ -1,6 +1,6 @@
 --!nonstrict
 -- One head tag with nothing behind it, so the world shows round it and the title has the room (the user's pick of four
--- mock-ups, 2026-12-13): the title worn on top, under it the class's card, the username and VIP's slab in one row, and
+-- mock-ups, 2026-12-13): the title worn on top, under it the class's card, the username, VIP's slab and a donor's bill in one row, and
 -- under that the level, the kills and the best wave reached (the leaderboards' marks for each), all lined in ink. The title moves
 -- on its own clock, which the controller writes while the tag is near and drawn (TitleText); every gesture runs on the
 -- tag's own clock (UiClock.Motion), written only while one plays, so a tag at rest costs nothing.
@@ -17,6 +17,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -73,6 +74,10 @@ local Layout = table.freeze({
 	TAG_TEXT = 28,
 	TAG_TRACKING = 2,
 	TAG_PADDING = 14,
+	-- A donor's bill (their tier's picture) after VIP, lined in ink as the figures' marks are, a little taller than the
+	-- name so the notes read.
+	DONOR = 58,
+	DONOR_LETTERS = 40,
 	-- The figures' row: each in a slot of its own (its middle STAT_STEP from the next), its mark then its number.
 	STATS_Y = 218,
 	STAT_STEP = 196,
@@ -397,13 +402,15 @@ local function stat(spec: TStat): Frame
 	})
 end
 
--- The tag of `name`, showing `public` (a source; nil until the server has said) and VIP after the name while `isVip`,
--- its title moving on `titleClock` (seconds; one that stands draws it still) and its light and particles while
--- `isTitleLive`. Sized BOX, held by its middle. Drawn at rest until it is told to Arrive.
+-- The tag of `name`, showing `public` (a source; nil until the server has said), VIP after the name while `isVip` and
+-- the bill of the donation tier `donorTier` has reached (0 for none) after that, its title moving on `titleClock`
+-- (seconds; one that stands draws it still) and its light and particles while `isTitleLive`. Sized BOX, held by its
+-- middle. Drawn at rest until it is told to Arrive.
 function Tag.Build(
 	name: string,
 	public: () -> TPublic?,
 	isVip: () -> boolean,
+	donorTier: () -> number,
 	titleClock: () -> number,
 	isTitleLive: () -> boolean
 ): TTag
@@ -418,6 +425,8 @@ function Tag.Build(
 	local waveAt = source(-math.huge)
 	local classAt = source(-math.huge)
 	local vipAt = source(-math.huge)
+	local donorAt = source(-math.huge)
+	local donorNewAt = source(-math.huge)
 	local titleAt = source(-math.huge)
 	-- The title last worn, drawn on while one taken off fades.
 	local lastTitle = 0
@@ -464,6 +473,7 @@ function Tag.Build(
 	-- What changed since the last figures, each its own gesture. The first figures are no change: nothing plays on load.
 	local last: TPublic? = nil
 	local wasVip: boolean? = nil
+	local wasTier: number? = nil
 	vide.effect(function()
 		local figures = public()
 		vide.untrack(function()
@@ -496,6 +506,20 @@ function Tag.Build(
 		vide.untrack(function()
 			if wasVip == false and current then play(vipAt, Timing.GROW + Timing.SHEEN) end
 			wasVip = current
+		end)
+	end)
+	-- A first donation made in this lobby grows the bill in as VIP's slab is; a tier climbed punches it, a ring off it.
+	-- The first read plays nothing.
+	vide.effect(function()
+		local current = donorTier()
+		vide.untrack(function()
+			if wasTier == 0 and current > 0 then
+				play(donorNewAt, Timing.GROW + Timing.RING)
+				donorAt(donorNewAt())
+			elseif wasTier ~= nil and current > wasTier then
+				play(donorAt, Timing.POP + Timing.RING)
+			end
+			wasTier = current
 		end)
 	end)
 
@@ -541,6 +565,7 @@ function Tag.Build(
 	end)
 	local bannerSheen = track(levelAt, Timing.SHEEN, Timing.BANNER_AT + Timing.BANNER_SHEEN_AT)
 	local classPop = track(classAt, Timing.POP, nil, pop)
+	local donorPop = track(donorAt, Timing.POP, nil, pop)
 	-- The card lit as it lands on arrival, and as a class is picked.
 	local landingFlash = track(arrivedAt, Timing.LANDING_FLASH, Timing.CARD_AT + Timing.GROW * 0.6, flashed)
 	local classFlash = track(classAt, Timing.FLASH, nil, flashed)
@@ -569,6 +594,18 @@ function Tag.Build(
 		return if bought > 0 and bought < 1 then bought else vipSweptSheen()
 	end)
 
+	-- The bill dealt in after VIP, grown from nothing the first time its tier is reached, punched as it climbs.
+	local donorDealtIn = dealt(Timing.TAG_AT + 0.04)
+	local donorBought = track(donorNewAt, Timing.GROW)
+	local donorDealt = derive(function(): number
+		local bought = donorBought()
+		return if bought < 1 then Decelerate(bought) else donorDealtIn()
+	end)
+	local donorPicture = derive(function(): string
+		local tier = DonationsCore.TIERS[math.max(donorTier(), 1)]
+		return tier.Picture
+	end)
+
 	local level = figure("Level", statAt(1))
 	local kills = figure("Kills", statAt(2))
 	local bestWave = figure("BestWave", statAt(3))
@@ -587,11 +624,15 @@ function Tag.Build(
 		if not isVip() then return 0 end
 		return (Layout.ROW_GAP + vipWidth() + 2 * Layout.TAG_PADDING) * vipGrown()
 	end
+	local function donorRoom(): number
+		if donorTier() <= 0 then return 0 end
+		return (Layout.ROW_GAP + Layout.DONOR) * donorDealt()
+	end
 	local function nameShownWidth(): number
 		return math.min(nameWidth(), Layout.NAME_WIDTH)
 	end
 	local function rowLeft(): number
-		local width = Layout.CARD + Layout.ROW_GAP + nameShownWidth() + vipRoom()
+		local width = Layout.CARD + Layout.ROW_GAP + nameShownWidth() + vipRoom() + donorRoom()
 		return math.round(Layout.BOX.X / 2 - width / 2)
 	end
 	local cardGrown = dealt(Timing.CARD_AT)
@@ -683,6 +724,41 @@ function Tag.Build(
 		BackgroundTransparency = 1,
 		ZIndex = 4,
 		vip,
+	})
+
+	local donorHolder = create("Frame")({
+		Name = "Donor",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			local left = rowLeft() + Layout.CARD + Layout.ROW_GAP + nameShownWidth() + vipRoom() + Layout.ROW_GAP
+			return UDim2.fromOffset(left + Layout.DONOR / 2, Layout.ROW_Y)
+		end,
+		Size = UDim2.fromOffset(Layout.DONOR, Layout.DONOR),
+		BackgroundTransparency = 1,
+		Visible = function()
+			return donorTier() > 0
+		end,
+		ZIndex = 4,
+		create("UIScale")({
+			Scale = function()
+				return math.max(donorDealt() * (1 + Timing.PUNCH * donorPop()), 0.01)
+			end,
+		}),
+		Lettered.Picture({
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			Picture = donorPicture,
+			Longest = Layout.DONOR,
+			LetterSize = Layout.DONOR_LETTERS,
+			Color = Palette.Green,
+			ZIndex = 4,
+		}),
+		ring(
+			track(donorAt, Timing.RING),
+			Vector2.new(Layout.DONOR / 2, Layout.DONOR / 2),
+			Vector2.new(Layout.DONOR, Layout.DONOR),
+			Palette.Green
+		),
 	})
 
 	local stats = {
@@ -869,6 +945,7 @@ function Tag.Build(
 		card,
 		nameLabel,
 		vipHolder,
+		donorHolder,
 		stats,
 		title,
 		effects,

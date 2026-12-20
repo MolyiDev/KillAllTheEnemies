@@ -20,6 +20,7 @@ local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Netw
 local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
+local DonorsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.DonorsController)
 local VipController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.VipController)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -230,6 +231,8 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 		})
 		view = Tag.Build(player.Name, public, function()
 			return VipController.IsVip(player.UserId)
+		end, function()
+			return DonorsController.TierOf(player.UserId)
 		end, titleClock, isTitleLive)
 		view.Frame.Parent = scaled
 		vide.cleanup(function()

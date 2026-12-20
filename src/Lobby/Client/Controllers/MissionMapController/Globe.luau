@@ -17,9 +17,14 @@ local Sprites = table.freeze({
 	BLOCK = "rbxassetid://89149759592651",
 	FRAME = "rbxassetid://75984748419851",
 })
--- The copy's size against the place's planet. Every length below is in the copy's studs.
-local SCALE = 0.1
+-- Every length here is in studs as designed, times K (Turn's DRAWN: the share the whole scene is drawn at). SCALE: the
+-- copy's size against the place's planet.
+local K = Turn.Tune.DRAWN
+local SCALE = 0.1 * K
 local RADIUS = Turn.Tune.RADIUS
+-- A mark's thickness, and the steps its width is written in.
+local THIN = 0.1 * K
+local MARK_STEP = 0.05 * K
 
 local Tune = table.freeze({
 	-- How much of the planet is lit at each difficulty, and the seconds a harder one takes to run over it.
@@ -28,17 +33,17 @@ local Tune = table.freeze({
 	SPREAD_DELAY = 0.35,
 	HEAT = 0.8,
 	-- A layer of light stands this far off the ground, and is never drawn half clear for longer than its cross.
-	LIGHT_LIFT = 0.8,
+	LIGHT_LIFT = 0.8 * K,
 	LIGHT_CROSS = 0.7,
 	CLOUDS_TURN = 0.018,
 	-- A place's mark on the ground: its width, and the picked one's and how far its echo runs, how often.
-	MARK = 7,
-	MARK_PICKED = 2.6,
-	ECHO_REACH = 19,
+	MARK = 7 * K,
+	MARK_PICKED = 2.6 * K,
+	ECHO_REACH = 19 * K,
 	ECHO_SECONDS = 1.5,
-	MARK_LIFT = 0.9,
-	LIGHT_LENGTH = 62,
-	LIGHT_UP = 26,
+	MARK_LIFT = 0.9 * K,
+	LIGHT_LENGTH = 62 * K,
+	LIGHT_UP = 26 * K,
 	PICK_RATE = 9,
 	PICK_STRIKE = 0.45,
 	-- Each place comes up this long after the last.
@@ -52,7 +57,7 @@ local Tune = table.freeze({
 	BURSTS = 8,
 	FACING = 0.35,
 	-- The rim's light in the space behind the globe: this far behind its middle, this many times its radius out.
-	HALO_BACK = 20,
+	HALO_BACK = 20 * K,
 	HALO_REACH = 2.3,
 })
 -- The meteors heard from space (Assets/sounds/Review/SpaceMeteors, round 3's picks of 2026-12-18), flat as the screen
@@ -243,38 +248,38 @@ local function burstOf(parent: Instance): TBurst
 				Emitter = emitter(holder, Sprites.SOFT, {
 					Lifetime = NumberRange.new(0.32, 0.4),
 					Speed = NumberRange.new(0),
-					Size = grow(15, 4),
+					Size = grow(15 * K, 4 * K),
 					Transparency = fade(0, 0.5),
 					Color = ColorSequence.new(Color3.fromRGB(255, 236, 255)),
 					LightEmission = 1,
-					ZOffset = 3,
+					ZOffset = 3 * K,
 				}),
 				Count = 1,
 			},
 			{
 				Emitter = emitter(holder, Sprites.FRAME, {
 					Lifetime = NumberRange.new(0.6, 0.7),
-					Speed = NumberRange.new(0.02),
+					Speed = NumberRange.new(0.02 * K),
 					Orientation = Enum.ParticleOrientation.VelocityPerpendicular,
 					EmissionDirection = Enum.NormalId.Top,
-					Size = grow(2, 19),
+					Size = grow(2 * K, 19 * K),
 					Transparency = fade(0, 0.4),
 					Color = ColorSequence.new(Color3.fromRGB(255, 210, 255), Color3.fromRGB(150, 60, 255)),
 					LightEmission = 0.8,
-					ZOffset = 2.4,
+					ZOffset = 2.4 * K,
 				}),
 				Count = 1,
 			},
 			{
 				Emitter = emitter(holder, Sprites.BLOCK, {
 					Lifetime = NumberRange.new(0.5, 1),
-					Speed = NumberRange.new(6, 21),
+					Speed = NumberRange.new(6 * K, 21 * K),
 					SpreadAngle = Vector2.new(60, 60),
 					EmissionDirection = Enum.NormalId.Top,
 					Drag = 2.2,
 					Size = NumberSequence.new({
-						NumberSequenceKeypoint.new(0, 1.2),
-						NumberSequenceKeypoint.new(0.6, 0.8),
+						NumberSequenceKeypoint.new(0, 1.2 * K),
+						NumberSequenceKeypoint.new(0.6, 0.8 * K),
 						NumberSequenceKeypoint.new(1, 0),
 					}),
 					Color = ColorSequence.new({
@@ -283,7 +288,7 @@ local function burstOf(parent: Instance): TBurst
 						ColorSequenceKeypoint.new(1, Color3.fromRGB(96, 30, 190)),
 					}),
 					LightEmission = 0.6,
-					ZOffset = 2.6,
+					ZOffset = 2.6 * K,
 				}),
 				Count = 14,
 			},
@@ -302,7 +307,7 @@ end
 local function markOf(folder: Instance, holder: Part, place: TPlace): TMark
 	local accent = place.Accent
 	local function slab(name: string): (Part, Decal)
-		local made = part(folder, Vector3.new(Tune.MARK, 0.1, Tune.MARK))
+		local made = part(folder, Vector3.new(Tune.MARK, THIN, Tune.MARK))
 		made.Name = name
 		local decal = Instance.new("Decal")
 		decal.Face = Enum.NormalId.Top
@@ -317,9 +322,9 @@ local function markOf(folder: Instance, holder: Part, place: TPlace): TMark
 	local beams = {}
 	for layer, look in
 		{
-			{ Wide = 8.4, Clear = 0.72, Color = accent },
-			{ Wide = 3, Clear = 0.35, Color = accent },
-			{ Wide = 0.8, Clear = 0.1, Color = accent:Lerp(Color3.new(1, 1, 1), 0.6) },
+			{ Wide = 8.4 * K, Clear = 0.72, Color = accent },
+			{ Wide = 3 * K, Clear = 0.35, Color = accent },
+			{ Wide = 0.8 * K, Clear = 0.1, Color = accent:Lerp(Color3.new(1, 1, 1), 0.6) },
 		}
 	do
 		local beam = Instance.new("Beam")
@@ -333,7 +338,7 @@ local function markOf(folder: Instance, holder: Part, place: TPlace): TMark
 		beam.LightEmission, beam.LightInfluence = 0.45, 0
 		beam.FaceCamera = true
 		beam.Segments = 1
-		beam.ZOffset = layer * 0.1
+		beam.ZOffset = layer * 0.1 * K
 		beam.Enabled = false
 		beam.Parent = folder
 		beams[layer] = { Beam = beam, Wide = look.Wide }
@@ -369,7 +374,7 @@ function Globe.New(places: { TPlace }): TGlobe?
 	local inner, outer = copies.RimInner, copies.RimOuter
 	if not ground or not clouds or not inner or not outer then return nil end
 	-- Closer over its small ground than the place's are: they are seen from the side here.
-	clouds.Size = Vector3.one * (RADIUS * 2 + 3)
+	clouds.Size = Vector3.one * (RADIUS * 2 + 3 * K)
 
 	local lights: { BasePart } = {}
 	local models = ReplicatedStorage:FindFirstChild("Models")
@@ -454,7 +459,7 @@ local function rockOf(globe: TGlobe): TRock
 		beam.LightEmission, beam.LightInfluence = look.Emission, 0
 		beam.FaceCamera = true
 		beam.Segments = 1
-		beam.ZOffset = look.Lift
+		beam.ZOffset = look.Lift * K
 		beam.Transparency = NumberSequence.new({
 			NumberSequenceKeypoint.new(0, look.Clear),
 			NumberSequenceKeypoint.new(0.5, look.Clear + 0.1),
@@ -488,7 +493,7 @@ local function drop(globe: TGlobe, out: Vector3, landsAt: number, seconds: numbe
 	rock.Out, rock.LandsAt, rock.Seconds, rock.Size = out, landsAt, seconds, size
 	-- From over it to nearly along the ground, and always off the lens's side of the sky.
 	rock.Lean = Vector3.new(random:NextNumber(-0.9, 0.9), random:NextNumber(0.1, 1), random:NextNumber(0.1, 0.5))
-	rock.Far = random:NextNumber(90, 150)
+	rock.Far = random:NextNumber(90, 150) * K
 	rock.Long = random:NextNumber(23, 38)
 	rock.Spin = random:NextNumber(2, 5)
 	rock.IsDown = false
@@ -608,10 +613,10 @@ local function stepMarks(globe: TGlobe, frame: CFrame, up: Vector3, dt: number, 
 		local isPicked = index == globe.Picked and clock > globe.BornAt
 		mark.Lit += ((if isPicked then 1 else 0) - mark.Lit) * math.min(1, dt * Tune.PICK_RATE)
 		local born = smooth((clock - globe.BornAt - Tune.BORN_STAGGER * (index - 1)) / Tune.BORN)
-		local size = math.round((Tune.MARK + Tune.MARK_PICKED * mark.Lit) * 20) / 20
+		local size = math.round((Tune.MARK + Tune.MARK_PICKED * mark.Lit) / MARK_STEP) * MARK_STEP
 		if size ~= mark.Size then
 			mark.Size = size
-			mark.Ring.Size = Vector3.new(size, 0.1, size)
+			mark.Ring.Size = Vector3.new(size, THIN, size)
 		end
 		if hasMoved then mark.Ring.CFrame = spot end
 		local faded = 1 - born
@@ -625,7 +630,7 @@ local function stepMarks(globe: TGlobe, frame: CFrame, up: Vector3, dt: number, 
 		else
 			mark.EchoDecal.Transparency = 1 - born * (1 - wave)
 			local spread = size + Tune.ECHO_REACH * (1 - (1 - wave) ^ 3)
-			mark.Echo.Size = Vector3.new(spread, 0.1, spread)
+			mark.Echo.Size = Vector3.new(spread, THIN, spread)
 			mark.Echo.CFrame = spot
 		end
 		local isStanding = mark.Lit > 0.02 and born > 0
@@ -665,8 +670,10 @@ local function stepRocks(globe: TGlobe, lens: CFrame, frame: CFrame)
 	local clock = globe.Clock
 	for index = #globe.Rocks, 1, -1 do
 		local rock = globe.Rocks[index]
+		-- Its Size is as designed: it is heard by it.
+		local size = rock.Size * K
 		local out = frame:VectorToWorldSpace(rock.Out)
-		local ground = frame.Position + out * (RADIUS + 0.8)
+		local ground = frame.Position + out * (RADIUS + 0.8 * K)
 		local way = (out * 0.7 + lens:VectorToWorldSpace(rock.Lean)).Unit
 		local left = rock.LandsAt - clock
 		local u = left / rock.Seconds
@@ -676,7 +683,7 @@ local function stepRocks(globe: TGlobe, lens: CFrame, frame: CFrame)
 		local isShown = u < 1 and tail > 0
 		if not rock.IsDown and isShown then
 			rock.Body.Transparency = 0
-			rock.Body.Size = Vector3.one * rock.Size
+			rock.Body.Size = Vector3.one * size
 			rock.Body.CFrame = CFrame.new(at) * CFrame.Angles(clock * rock.Spin, clock * rock.Spin * 0.7, 0)
 		end
 		for n, beam in rock.Tails do
@@ -684,9 +691,9 @@ local function stepRocks(globe: TGlobe, lens: CFrame, frame: CFrame)
 			if beam.Enabled ~= isShown then beam.Enabled = isShown end
 			local from, to = beam.Attachment0, beam.Attachment1
 			if not isShown or not from or not to then continue end
-			beam.Width0, beam.Width1 = look.Wide * rock.Size, 0
-			from.WorldPosition = at - way * rock.Size * 0.4
-			to.WorldPosition = at + way * rock.Long * look.Long * tail * rock.Size / 2
+			beam.Width0, beam.Width1 = look.Wide * size, 0
+			from.WorldPosition = at - way * size * 0.4
+			to.WorldPosition = at + way * rock.Long * look.Long * tail * size / 2
 		end
 		if rock.IsDown and tail <= 0 then
 			table.remove(globe.Rocks, index)
@@ -697,7 +704,7 @@ local function stepRocks(globe: TGlobe, lens: CFrame, frame: CFrame)
 		local out = burst.Out
 		if not out then continue end
 		local way = frame:VectorToWorldSpace(out)
-		local at = frame.Position + way * (RADIUS + 1)
+		local at = frame.Position + way * (RADIUS + 1 * K)
 		burst.Part.CFrame = CFrame.lookAt(at, at + way, lens.UpVector) * FLAT
 	end
 end

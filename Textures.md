@@ -547,6 +547,23 @@ and slide, its colours the drill of Parts' (`gemDrillPieces.Palette`).
   Gems' light `#ffffff #d2f6ff #96e6ff #50cdff #2aa2ea #2278c8 #1f549c #1b3870` (tone 3 is `Palette.Gem`), a flute
   cooled `#4a2a22 #331a17 #22100f`; navy and glass are the upgrade pod's, steel the Wooden Chest's iron.
 
+### Twenty-one potions at the Potion Flask's 20 a stud, the recipe in the glass (Models.md 122, 2026-12-20)
+
+`Assets/models/Potions/potions.py`, the relics' painters at 2.5 times their pixel. What the finer pixel bought and
+what it asked:
+
+- **A liquid is the flask's, worked out by height** (`brew`): each liquid steps a tone darker going down (the upper
+  once, the lower twice), the two meet in teeth a pixel deep, a light swirl runs round it, a bubble and two small ones
+  rise on a wide wall, its surface is the lightest row, and the glass's own corners show as a pale line over it. One
+  glint, on a wall facing the light. The shard type's colour is the liquid's `spark_ramp`, alight; its wax the same
+  colour unlit.
+- **A mark sits in its picture's middle only on a picture of its own parity**: odd on odd, even on even. A 5-wide
+  keyhole on a 6-wide plate is half a pixel off, and it shows (`AUDIT=1 python3 potions.py`).
+- **A skull's face is holes, not dots**: the Lich's sockets slant down to the nose, an ember low in each, the fangs
+  shut like a zip on the mouth's dark. Two black squares on a lump read as a toy.
+- **A gem in a setting**: the setting is the metal's `metal` painter, the stone the kit's `gem_paint`; at 64 px the
+  setting's ring is what makes the stone read as set.
+
 ### Thirty-three small things at 8 pixels a stud, an icon each (the relics, 2026-12-11)
 
 `Assets/models/Relics/relics.py` on `relickit.py` (Models.md section 85): the totem's `Picture` on props 14 to 23
@@ -1826,6 +1843,20 @@ paints a tone a flat and nothing else. Models.md section 69 has the files and th
   (on one of 2 it was half the facet).
 - **Nothing darker than tone 5**: it spins as it flies, and its far side is what its thrower sees.
 - **The bud's heart is one pixel**, on its facet toward the light: one a facet was a white bulb.
+
+### Eight shards 14 to 39 pixels tall in the crystal's paint (the kill's shards, 2026-12-20)
+
+`Assets/models/Shards/shards.py` (Models.md section 123): the meteor crystal's `paint_gem` rules on stones a fifth of its
+size, a ramp a type round its `TShard.Color`.
+
+- **Carry the family's paint over whole, then judge it**: calmed for the small size (no bands, no shoulder line) the
+  shards read plainer than the crystal beside them; with every rule of the crystal's (bands lighter toward the point and
+  darker toward the break, slanted one pixel up every two across, a lit edge, the pale shoulder line, a bar of shine)
+  they read as its pieces.
+- **A break is the darkest thing on a shard**: tone 6 inside a tone-4 rim, a few tone-2 chips in it, every face round it
+  kept off its tone; a table is the lightest.
+- **A face under 7 pixels across takes no lit edge** (the burst's spikes were stripes); its shoulder line is a tone up,
+  not two.
 
 ## 5. Measuring a model (the scripts that produced this)
 

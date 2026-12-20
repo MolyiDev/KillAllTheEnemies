@@ -6,7 +6,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Categories = require(script.Parent.Categories)
 local Grid = require(script.Parent.Grid)
@@ -45,7 +45,7 @@ function Screen.Build(state: Types.TIndexState, actions: Types.TIndexActions): {
 		Categories.Build(state, actions, elapsed),
 		Grid.Build(state, actions, elapsed),
 		Info.Build(state, actions, elapsed),
-		Components.Exit(
+		ExitButton.Build(
 			vide.derive(function(): number
 				return ScreenMotion.Gone(state.IsOpen(), elapsed())
 			end),

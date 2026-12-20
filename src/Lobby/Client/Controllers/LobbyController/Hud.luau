@@ -1550,6 +1550,7 @@ local function railCard(
 		Accent = spec.Accent,
 		Glow = spec.Glow,
 		Title = spec.Name,
+		IsLettered = true,
 		GlowLift = function()
 			return if waits.IsCalling() then Gesture.CALL_GLOW else 0
 		end,
@@ -1686,7 +1687,11 @@ local function slab(state: Types.TLobbyState, actions: Types.TLobbyActions, inde
 			LayoutOrder = 1,
 			Size = UDim2.fromOffset(spec.PictureWidth :: number, size.Y),
 			BackgroundTransparency = 1,
-			Components.Picture(spec.Picture, {
+			Lettered.Picture({
+				Picture = spec.Picture,
+				Longest = spec.PictureSize :: number,
+				LetterSize = spec.TextSize,
+				Color = spec.Face,
 				Name = "Glyph",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
@@ -1701,7 +1706,6 @@ local function slab(state: Types.TLobbyState, actions: Types.TLobbyActions, inde
 				Rotation = function()
 					return Gesture.KICK_TURN * recoil()
 				end,
-				Size = Components.PictureBox(spec.PictureSize :: number),
 				ZIndex = 4,
 				create("UIScale")({
 					Scale = function()
@@ -1727,7 +1731,14 @@ local function slab(state: Types.TLobbyState, actions: Types.TLobbyActions, inde
 			Padding = UDim.new(0, spec.Gap or 0),
 		}),
 		glyph,
-		Components.Tracked(spec.Name, spec.TextSize, spec.Tracking, Font.Display, { LayoutOrder = 2 }),
+		Lettered.Tracked({
+			Text = spec.Name,
+			Size = spec.TextSize,
+			Tracking = spec.Tracking,
+			Color = spec.Face,
+			LayoutOrder = 2,
+			ZIndex = 4,
+		}),
 	})
 
 	return Components.Button({

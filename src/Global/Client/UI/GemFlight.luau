@@ -48,6 +48,8 @@ export type TSpec = {
 	-- Something other than Gems: its picture, each piece's tint, its longer side in px and the way it is thrown
 	-- (THROW_ANGLE's degrees).
 	Picture: string?,
+	-- A picture a piece (each shard's type), in place of Picture.
+	PictureOf: ((index: number) -> string)?,
 	Color: ((index: number) -> Color3)?,
 	Size: number?,
 	ThrowAngle: number?,
@@ -94,6 +96,7 @@ function GemFlight.Build(spec: TSpec): { ImageLabel }
 
 	local isOn = spec.IsOn
 	local picture = spec.Picture or EIcons.Gem
+	local pictureOf = spec.PictureOf
 	local color = spec.Color
 	local throwAngle = spec.ThrowAngle or Tune.THROW_ANGLE
 	local pieces = table.create(Tune.COUNT)
@@ -108,41 +111,48 @@ function GemFlight.Build(spec: TSpec): { ImageLabel }
 			return Progress(spec.Now(), spec.PaidAt(), Tune.FLIGHT, Tune.STAGGER * (index - 1))
 		end)
 
-		pieces[index] = Components.Picture(picture, {
-			Name = `{picture}{index}`,
-			ImageColor3 = if color
-				then function(): Color3
-					return color(index)
+		pieces[index] = Components.Picture(
+			if pictureOf
+				then function(): string
+					return pictureOf(index)
 				end
-				else nil,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = function()
-				local progress = t()
-				local from, to = spec.From(index), spec.To()
-				local trip = to - from
-				local side = Vector2.new(-trip.Y, trip.X) * bend
-				local along = Tune.LINEAR * progress + (1 - Tune.LINEAR) * progress * progress
-				local at = bezier(from, from + throw, to + side - trip * 0.15, to, along)
-				return UDim2.fromOffset(at.X, at.Y)
-			end,
-			Size = Components.PictureBox(spec.Size or Tune.GEM),
-			ImageTransparency = function()
-				local progress = t()
-				local appear = math.clamp(progress / Tune.FADE_IN, 0, 1)
-				local vanish = math.clamp((1 - progress) / Tune.FADE_OUT, 0, 1)
-				return 1 - math.min(appear, vanish)
-			end,
-			Visible = function()
-				local progress = t()
-				return progress > 0 and progress < 1
-			end,
-			ZIndex = 20,
-			create("UIScale")({
-				Scale = function()
-					return 1 - 0.45 * t()
+				else picture,
+			{
+				Name = `{picture}{index}`,
+				ImageColor3 = if color
+					then function(): Color3
+						return color(index)
+					end
+					else nil,
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = function()
+					local progress = t()
+					local from, to = spec.From(index), spec.To()
+					local trip = to - from
+					local side = Vector2.new(-trip.Y, trip.X) * bend
+					local along = Tune.LINEAR * progress + (1 - Tune.LINEAR) * progress * progress
+					local at = bezier(from, from + throw, to + side - trip * 0.15, to, along)
+					return UDim2.fromOffset(at.X, at.Y)
 				end,
-			}),
-		})
+				Size = Components.PictureBox(spec.Size or Tune.GEM),
+				ImageTransparency = function()
+					local progress = t()
+					local appear = math.clamp(progress / Tune.FADE_IN, 0, 1)
+					local vanish = math.clamp((1 - progress) / Tune.FADE_OUT, 0, 1)
+					return 1 - math.min(appear, vanish)
+				end,
+				Visible = function()
+					local progress = t()
+					return progress > 0 and progress < 1
+				end,
+				ZIndex = 20,
+				create("UIScale")({
+					Scale = function()
+						return 1 - 0.45 * t()
+					end,
+				}),
+			}
+		)
 	end
 
 	return pieces

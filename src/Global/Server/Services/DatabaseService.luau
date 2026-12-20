@@ -492,6 +492,56 @@ local MIGRATIONS: DocumentService.Migrations = {
 			return migrated
 		end),
 	},
+	-- 1 -> 2: seventeen of the Mutation Lab's potions were renamed to plain words a kid reads (2026-12-20). A potion is
+	-- saved by its recipe's Name, in the bag and in Found's keys.
+	{
+		backwardsCompatible = false,
+		migrate = guarded(function(data: any): any
+			local renamed = {
+				["Second Wind"] = "Quick Feet",
+				["Undying Fury"] = "Bull Rage",
+				["Bloodroot"] = "Tough Root",
+				["Iron Hide"] = "Iron Skin",
+				["Healing Hex"] = "Heart Brew",
+				["Golden Pulse"] = "Gold Beat",
+				["Trigger Storm"] = "Fast Shots",
+				["Leech Volley"] = "Life Steal",
+				["Steel Rush"] = "Rocket Run",
+				["Quick Spell"] = "Fast Magic",
+				["Juggernaut"] = "Big Tank",
+				["Vampire's Kiss"] = "Vampire Bite",
+				["Hex Bomb"] = "Magic Bomb",
+				["Bounty Hunter"] = "Gold Hunter",
+				["Bone Ward"] = "Bone Shield",
+				["King's Feast"] = "King's Cup",
+				["Vault Guard"] = "Gold Lock",
+			}
+			local mutation = data.Mutation
+			if type(mutation) ~= "table" then return data end
+			local migrated = table.clone(data)
+			local moved = table.clone(mutation)
+			if type(mutation.Potions) == "table" then
+				local potions: { any } = table.clone(mutation.Potions)
+				for index, potion in potions do
+					local name = if type(potion) == "table" then renamed[potion.Name] else nil
+					if not name then continue end
+					local copy = table.clone(potion)
+					copy.Name = name
+					potions[index] = copy
+				end
+				moved.Potions = potions
+			end
+			if type(mutation.Found) == "table" then
+				local found = {}
+				for name, entry in mutation.Found do
+					found[renamed[name] or name] = entry
+				end
+				moved.Found = found
+			end
+			migrated.Mutation = moved
+			return migrated
+		end),
+	},
 }
 
 local store = DocumentService.DocumentStore.new({

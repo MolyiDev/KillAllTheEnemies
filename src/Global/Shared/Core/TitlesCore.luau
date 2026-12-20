@@ -1,7 +1,7 @@
 -- The titles (the cosmetics locker's TITLES, worn over the name on the lobby's head tags), the same on both sides:
 -- each one's words, look and goal, and how far a profile has got toward it. A title is owned once its goal is met
 -- (worked out from what the profile already keeps: kills by enemy, best waves, bosses fought, events completed, relics,
--- ability levels, a bundle's pass), or once it was given by hand (TProfile.Titles.Granted). Nothing counts toward a
+-- ability levels, a bundle's pass, the Robux donated), or once it was given by hand (TProfile.Titles.Granted). Nothing counts toward a
 -- title on its own, so a title added later is owned at once by everybody who already met it.
 --
 -- Saved by Name (the worn one, the seen ones): changing a Name renames it in every save. Id is the wire's, never
@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
 local BlackMarketCore = require(ReplicatedStorage.GlobalShared.Core.BlackMarketCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -24,7 +25,8 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 -- TProfile.Feats, what a run did that nothing else keeps). Events counts every event completed, EventKinds the
 -- different ones; Guns the weapons got (never the free starters), GunLevel the most levels bought for one; AnyClassMax the
 -- ability levels of the class that has the most; MarketGuns the weapons only the black market sells; Brews the
--- potions brewed; Set the pieces held of the boss's set nearest whole. Achievements is
+-- potions brewed; Set the pieces held of the boss's set nearest whole; Donated the Robux given to the game in all
+-- (TProfile.Donations). Achievements is
 -- the achievements finished besides Of, the one that asks for them, and whole for good once Of itself is.
 export type TGoalKind =
 	"Level"
@@ -52,6 +54,7 @@ export type TGoalKind =
 	| "Brews"
 	| "Feat"
 	| "Achievements"
+	| "Donated"
 
 export type TGoal = {
 	Kind: TGoalKind,
@@ -70,9 +73,9 @@ export type TWithGoal = { Goal: TGoal }
 -- Glitch: the word tears into slices now and then, its colours pulled apart. ShineEvery: seconds between two lights
 -- through the letters. Crest: a picture (EIcons) on a medal of the title's rarity, worn before the word: the hardest
 -- achievements' alone, their own medal, so a head tag shows what it took.
--- Particles: what drifts round the word. Ink: the line round each letter (a dark of the first colour if nil).
+-- Particles: what drifts round the word (Cash: banknotes and coins turning over as they fall, the donors' own). Ink: the line round each letter (a dark of the first colour if nil).
 -- IsTitleCase: written as its Name is, never in capitals (a blackletter face cannot be read in capitals).
-export type TParticles = "Sparkle" | "Embers" | "Bubbles" | "Wisps" | "Flames" | "Snow" | "Orbit" | "Confetti"
+export type TParticles = "Sparkle" | "Embers" | "Bubbles" | "Wisps" | "Flames" | "Snow" | "Orbit" | "Confetti" | "Cash"
 
 export type TLook = {
 	Font: string,
@@ -501,6 +504,59 @@ TitlesCore.TITLES = table.freeze({
 		Wave = true,
 		Particles = "Bubbles",
 	}),
+	-- The donors' (DonationsCore.TIERS, one a tier): owned with the Robux given, so whoever gave before has it too. Money
+	-- green and gold, climbing as every rarity does; the top two rain banknotes and coins (Cash), as the Money Aura does.
+	title(44, "Supporter", "Common", { Kind = "Donated", Target = DonationsCore.TIERS[1].Robux }, {
+		Font = "Montserrat",
+		Weight = heavy,
+		Colors = { rgb(150, 236, 130) },
+	}),
+	title(45, "Big Fan", "Uncommon", { Kind = "Donated", Target = DonationsCore.TIERS[2].Robux }, {
+		Font = "Bangers",
+		Colors = { rgb(220, 255, 170), rgb(70, 204, 100) },
+	}),
+	title(46, "Patron", "Rare", { Kind = "Donated", Target = DonationsCore.TIERS[3].Robux }, {
+		Font = "RomanAntique",
+		Colors = { rgb(255, 240, 160), rgb(255, 186, 50) },
+		Glow = rgb(255, 190, 60),
+	}),
+	title(47, "High Roller", "Epic", { Kind = "Donated", Target = DonationsCore.TIERS[4].Robux }, {
+		Font = "Sarpanch",
+		Weight = heavy,
+		Colors = { rgb(210, 255, 180), rgb(84, 214, 96), rgb(255, 214, 90) },
+		Glow = rgb(110, 230, 100),
+		Flow = 3,
+		Shine = true,
+	}),
+	title(48, "Tycoon", "Legendary", { Kind = "Donated", Target = DonationsCore.TIERS[5].Robux }, {
+		Font = "Oswald",
+		Weight = bold,
+		Colors = { rgb(255, 248, 200), rgb(255, 200, 56), rgb(110, 226, 116), rgb(255, 226, 120) },
+		Ink = rgb(44, 30, 4),
+		Glow = rgb(255, 196, 60),
+		Flow = 2.4,
+		Shine = true,
+		Pulse = true,
+		Particles = "Cash",
+	}),
+	title(49, "Billionaire", "Mythic", { Kind = "Donated", Target = DonationsCore.TIERS[6].Robux }, {
+		Font = "LuckiestGuy",
+		Colors = {
+			rgb(255, 255, 230),
+			rgb(255, 214, 70),
+			rgb(130, 255, 150),
+			rgb(255, 176, 40),
+			rgb(200, 255, 170),
+		},
+		Ink = rgb(30, 36, 6),
+		Glow = rgb(255, 206, 70),
+		Flow = 1.6,
+		Shine = true,
+		ShineEvery = 1.6,
+		Pulse = true,
+		Wave = true,
+		Particles = "Cash",
+	}),
 } :: { TTitle })
 
 TitlesCore.ById = {} :: { [number]: TTitle }
@@ -590,6 +646,7 @@ function TitlesCore.DescriptionOf(entry: TTitle): string
 	if kind == "Deaths" then return `Go down {target} times` end
 	if kind == "Friends" then return `Invite {target} friends who join` end
 	if kind == "Equipment" then return `Own {target} pieces of equipment` end
+	if kind == "Donated" then return `Donate {target} Robux to the game` end
 	-- A bundle: its card's words (MANDRAKE BUNDLE), each word capitalised.
 	local offer = ShopCore.ByName[goal.Of or ""]
 	local words = if offer then string.lower(ShopCore.FullTitle(offer)) else "a bundle"
@@ -759,6 +816,8 @@ function TitlesCore.ProgressOf(profile: TProfile.TProfile, entry: TWithGoal): nu
 	elseif kind == "Feat" then
 		local feats = profile.Feats
 		value = if feats then feats[goal.Of or ""] or 0 else 0
+	elseif kind == "Donated" then
+		value = if profile.Donations then profile.Donations.Robux else 0
 	end
 
 	return math.clamp(value, 0, TitlesCore.TargetOf(entry))

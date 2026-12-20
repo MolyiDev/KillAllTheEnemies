@@ -233,13 +233,14 @@ local PLACES = table.freeze({
 		},
 		-- Every enemy's body staged (each is textured by a SurfaceAppearance, which PreloadAsync skips): the first of a
 		-- type would otherwise come in untextured and its paint snap on. So is whatever any run shows, event or none:
-		-- the arrival's drop pods, the coins and Gems of the first kill, the weapon pads, the relics chests give.
+		-- the arrival's drop pods, the coins, Gems and shards of the first kill, the weapon pads, the relics chests give.
 		Drawn = {
 			{ "Models", "Enemies" },
 			{ "Models", "Events", "DropPod" },
 			{ "Models", "Events", "WeaponPad" },
 			{ "Models", "Coin" },
 			{ "Models", "Gem" },
+			{ "Models", "Shards" },
 			{ "Models", "Relics" },
 			{ "Models", "Events", "UpgradePod" },
 			{ "Models", "Events", "Dome" },

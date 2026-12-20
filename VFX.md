@@ -3619,6 +3619,12 @@ Each has its own shapes, its own motion and its own beat (`championAura.BEATS`),
   `Assets/ui/leaderboards/preview_statues.sh`. A new aura is filmed beside the rest in one paint.
 - A place missing round 2's kit draws none of its new templates: `tools/studio_mcp.py run game|afk
   Assets/effects/leaderboards/leaderboard_effects.luau --save`.
+- **The money aura, remade 2026-12-20** ("not really on our style"): gold is the aura and green only the notes' ink. The
+  vault's deep green haze behind the body read as a muddy shadow: it is a gold haze now (`Haze`, ending in a deep brown),
+  with studded gold motes rising off the body's shell and hanging (`Motes`). The notes are the game's own bill model
+  tumbling (`note_sheet.py` from `Assets/models/Money/bill.py`, Models.md 124), drawn bigger (0.95 a note in the rain):
+  the old sheet's note with a `$` was a generic one. Before and after: `preview/aura/money_before_after.mp4`, the old kit
+  in `before_money/`. In the Lobby, Game and AFK places (saved 2026-12-20).
 
 ## 78. The Gargoyle's flight: dust blown out under every beat, grit off the wings, an amber pulse (2026-12-07)
 
@@ -5267,3 +5273,27 @@ crowd, keeps the world drained until the blast and floods the colour back on it.
   (Studio drew no 3D out of sight).
 - Open: its sounds (`Revive/Charge` and `Revive/Blast` are called and silent until made, Sounds.md 8); seen in a
   playtest, and with a squad of two or more.
+
+## 112. Kill All The Monsters: a kill's shard, its type's model popped out of the body, hung and pulled in (built 2026-12-20; filmed in ror through the real code, not yet played)
+
+`Client/Utils/shardDrops` (the flight), `Client/Utils/shardPieces` (each type's template and its pop), thrown by the
+match's `MutationController` on `Mutation.EnergyDropped`, its chip counting each landing. It replaced a picture flown on
+the screen from the kill into the chip: the shard is now the model the pictures are rendered from (Models.md 123), so
+what flies is what the HUD shows.
+
+- **As a kill's coins, a prize's beats** (section 16, UI.md 5j): born 2 studs over the body, thrown up 2.8 and out 2.6
+  studs away from the player against drag (half in 0.1 s), then it HANGS near eye height, bobbing, spinning on its own
+  upright axis (thrown fast, slowing), **winds up** over its last 0.16 s and **twinkles** (a flare riding it) as it is let
+  go into `coinFlight`'s magnet, tumbling in. Shards dropped together hang on closing gaps (0.55 s, the last 0.5 s
+  later), sorted a kind at a time, so a blast's land as a rattle and the chip counts each kind up. A boss's is thrown
+  1.3x higher, hangs 0.35 s longer and pops 1.8x as hard. 4.2 studs up was out of the top of the view close to a kill.
+- **The pop is the type's colour**: a flash, studded voxels (`voxels.Dress`) and streaks, three emitters a type on one
+  anchor, through `fxBudget`. The trails are the Gem's two (a white core in a glow of the type's colour), the wake its
+  glints. **The landing has nothing of its own** (section 16's rule): the trail, the chip's tick and its sound.
+- **Pooled a type** (`ObjectPooler`, two to start), at most 24 in the air (past it, it lands at once), moved with one
+  `BulkMoveTo`, a landed one hidden `RETIRE` 0.25 s so its trail fades where it was. It runs at the match's
+  `TimeScale` whatever the HUD does; a drop while the HUD is hidden, with REWARD FLIGHTS off or with no body lands at once.
+- **Filmed**: `sh Assets/effects/shards/preview.sh [shoulder|close]` drives the real `shardDrops`, `shardPieces` and
+  `coinFlight` (the boss Gems' stubs, a `DataCore` of the shard types alone) over a crowd of stand-ins: one kill a type,
+  a blast of five, a boss's; `preview/shards_*.mp4`. Not played in Studio yet (2026-12-20: the Game Studio was in
+  another session's tutorial playtest).

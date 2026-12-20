@@ -8,10 +8,16 @@
 -- slides, never jumps.
 local Turn = {}
 
+-- The whole scene (the globe, everything on it and the space behind it) is drawn at this share of the size it was made
+-- at, and as much nearer the lens: the same picture, with its farthest layer inside the 500 studs the engine still draws
+-- at the lowest graphics level (GraphicsQualityController.DrawnStuds). Every length in Globe and Space is made times it.
+local DRAWN = 0.3
+
 Turn.Tune = table.freeze({
+	DRAWN = DRAWN,
 	-- The lens, degrees top to bottom of the screen, and the globe in studs of its own (Workspace.Planet's, SCALE of it).
 	FOV = 20,
-	RADIUS = 98.4,
+	RADIUS = 98.4 * DRAWN,
 	-- The globe at rest on the 1920 x 1080 page: its middle and its radius.
 	MIDDLE = Vector2.new(534, 592),
 	DISC = 388,
@@ -238,7 +244,7 @@ function Turn.View(state: TState, places: { TPlace }, out: number, spin: number,
 	local rim = disc + Tune.RIM
 	for index, place in places do
 		local way = turn:VectorToWorldSpace(place.Out)
-		local at = offset + way * (Tune.RADIUS + 0.6)
+		local at = offset + way * (Tune.RADIUS + 0.6 * DRAWN)
 		local ground = PAGE / 2 + Vector2.new(at.X, -at.Y) / -at.Z / perPx
 		local facing = way.Z - Tune.RADIUS / depth
 		local hidden = 1 - smoother((facing + 0.1) / 0.24)

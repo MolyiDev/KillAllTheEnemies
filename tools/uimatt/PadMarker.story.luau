@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PadMarker)
 
@@ -50,7 +51,7 @@ return {
 		vide.mount(function()
 			buttons[1] = card("Health", 640, Enum.KeyCode.C, Enum.KeyCode.DPadUp, Color3.fromRGB(51, 217, 128))
 			buttons[2] = card("Gun", 860, Enum.KeyCode.V, Enum.KeyCode.DPadDown, Color3.fromRGB(255, 193, 59))
-			buttons[3] = Components.Exit(function()
+			buttons[3] = ExitButton.Build(function()
 				return 0
 			end, function() end)
 			return create("Frame")({

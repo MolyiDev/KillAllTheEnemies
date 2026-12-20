@@ -104,7 +104,12 @@ Conch.register("bench", {
 	permissions = { PERMISSION_DEV },
 	description = "Measure everything this place has (every screen, ability, gun, enemy, boss move, event ...) on your device, one after another; with words, only the cases whose names hold one of them. `bench stop` ends it.",
 	arguments = function()
-		return args.optional(args.string("filter", 'Words parted by commas ("ability,screen"), or stop.'))
+		return args.optional(
+			args.string(
+				"filter",
+				'Words parted by commas ("ability,screen"); a word after - leaves out what holds it ("screen,-admin"); or stop.'
+			)
+		)
 	end,
 	callback = function(filter: string?)
 		local player = commandContext.Player()

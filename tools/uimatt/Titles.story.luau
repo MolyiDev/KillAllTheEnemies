@@ -3,7 +3,8 @@
 --     --story tools/uimatt/Titles.story.luau --viewport 1920x1080 --scale 1 --background 20,16,36 --time 1.5 --dir <out>
 -- Moment: All (every title at the list's size, three columns), Big (a big size, the Epic and better), Still (All with
 -- the clock standing, as a still tier draws them), Stop (Big, stopped 1 s in as a head tag the camera leaves is: the
--- light and the particles fade out where they stand), Hardest (the hardest achievements' six, as a head tag draws them).
+-- light and the particles fade out where they stand), Hardest (the hardest achievements' six, as a head tag draws them),
+-- Donors (the donation tiers' six, the same).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
@@ -36,7 +37,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "All", "Big", "Still", "Stop", "Hardest" },
+		Moment = { "All", "Big", "Still", "Stop", "Hardest", "Donors" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -54,7 +55,8 @@ return {
 			end)
 			else nil
 
-		local isHardest = moment == "Hardest"
+		local isDonors = moment == "Donors"
+		local isHardest = moment == "Hardest" or isDonors
 		local isBig = moment == "Big" or moment == "Stop"
 		local size = if isHardest then 78 elseif isBig then 54 else 34
 		local columns = if isBig or isHardest then 2 else 3
@@ -64,7 +66,8 @@ return {
 			else Vector2.new(620, 76)
 		local entries = {}
 		for _, entry in TitlesCore.TITLES do
-			if isHardest and not entry.Look.Crest then continue end
+			if isDonors and entry.Goal.Kind ~= "Donated" then continue end
+			if moment == "Hardest" and not entry.Look.Crest then continue end
 			if not isBig or RARITY_ORDER[entry.Rarity] >= 4 then table.insert(entries, entry) end
 		end
 

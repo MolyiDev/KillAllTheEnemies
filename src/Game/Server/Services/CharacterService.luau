@@ -19,6 +19,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local AdminService = require(ServerScriptService.GlobalServer.Services.AdminService)
 local CharacterIdsService = require(ServerScriptService.GlobalServer.Services.CharacterIdsService)
 local EquipmentService = require(ServerScriptService.GlobalServer.Services.EquipmentService)
 local bareHumanoid = require(ServerScriptService.GlobalServer.Utils.bareHumanoid)
@@ -396,6 +397,8 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 	local taken = if isInWindow then World:get(characterEntity, Components.HurtBlow) or 0 else 0
 	if amount <= taken then return end
 	if player and (godPlayers[player] or heldUntil[player] or now < (shieldedUntil[player] or 0)) then return end
+	-- An admin with the panel up cannot see or move for it.
+	if player and AdminService.IsPanelOpen(player) then return end
 	-- The window runs from its first blow: a harder one in it does not hold it open.
 	if not isInWindow then World:set(characterEntity, Components.HurtUntil, now + Tune.HURT_WINDOW_SECONDS) end
 	World:set(characterEntity, Components.HurtBlow, amount)

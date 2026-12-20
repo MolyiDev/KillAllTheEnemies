@@ -144,6 +144,8 @@ local reported: { [string]: { At: number, Count: number } } = {}
 local donated: { [number]: { Values: { [number]: number }, Until: number } } = {}
 -- Each stat's prizes: its crown and its aura (TCosmetic.Leaderboard), and the stats that have a crown.
 local prizes: { [LeaderboardsCore.TCrown]: { TData.TCosmetic } } = {}
+-- Each donor in this server and the tier they have reached (DonationsCore.TIERS' index), for the bill they wear.
+local donors: { [Player]: number } = {}
 local hasCrown: { [LeaderboardsCore.TCrown]: boolean } = {}
 for _, cosmetic in DataCore.Cosmetics.All do
 	local board = cosmetic.Leaderboard
@@ -759,9 +761,44 @@ local function showDonated(player: Player, donations: TProfile.TDonations)
 	end
 end
 
+-- The tier `donations` have reached, 0 for none: what is under the smallest tier wears no bill.
+local function donorTierOf(donations: TProfile.TDonations?): number
+	local robux = DonationsCore.Of(donations, "AllTime", os.time())
+	if robux < DonationsCore.TIERS[1].Robux then return 0 end
+	local _, index = DonationsCore.TierOf(robux)
+	return index
+end
+
+local function donorLists(): ({ number }, { number })
+	local userIds, tiers = {}, {}
+	local count = 0
+	for player, tier in donors do
+		count += 1
+		userIds[count] = player.UserId
+		tiers[count] = tier
+	end
+
+	return userIds, tiers
+end
+
+-- `player`'s bill as `donations` now stand, told to everybody when it changed (true then).
+local function setDonor(player: Player, donations: TProfile.TDonations?): boolean
+	local tier = donorTierOf(donations)
+	if (donors[player] or 0) == tier then return false end
+	if tier > 0 then
+		donors[player] = tier
+	else
+		donors[player] = nil
+	end
+	ServerNetworkLeaderboards.Donors.FireAll(donorLists())
+
+	return true
+end
+
 -- `player` has donated `robux` more (a tier's receipt, granted into their profile as `donations`): posted, put on this
 -- lobby's boards and told to everybody in it, the donor's own receipt among them.
 local function donate(player: Player, robux: number, donations: TProfile.TDonations)
+	if player.Parent then setDonor(player, donations) end
 	local post = posts[player]
 	if post then
 		post.Donations = donations
@@ -817,6 +854,8 @@ end
 LeaderboardService.OnDataLoaded = function(player: Player)
 	local profile = DatabaseService.Get(player)
 	if not profile then return end
+	-- Everybody hears of a new donor, the joiner among them; a joiner who brings none is told who is here.
+	if not setDonor(player, profile.Donations) then ServerNetworkLeaderboards.Donors.Fire(player, donorLists()) end
 	-- Kept off the boards (`unboard`): they read them, and post nothing.
 	local isOff = profile.IsOffBoards == true
 	forgotten[player.UserId] = if isOff then true else nil
@@ -863,6 +902,10 @@ LeaderboardService.OnPlayerDisconnected = function(player: Player)
 	local post = posts[player]
 	posts[player] = nil
 	sentOwn[player] = nil
+	if donors[player] then
+		donors[player] = nil
+		ServerNetworkLeaderboards.Donors.FireAll(donorLists())
+	end
 	if not post or not owes(post) then return end
 	gone[post] = true
 	task.spawn(flush, post)

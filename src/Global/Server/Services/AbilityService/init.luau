@@ -699,6 +699,14 @@ function AbilityService.Detonate(player: Player, slot: number)
 	if detonate then detonate(player) end
 end
 
+-- A story has `player`'s next cast of slot `slot` stand `seconds`, whatever lands on it (its kind's Keep).
+function AbilityService.Keep(player: Player, slot: number, seconds: number)
+	local ability = AbilitiesCore.AbilityAt(AbilityService.GetClass(player), slot)
+	local kind = if ability then KINDS[ability.Kind] else nil
+	local keep = if kind then kind.Keep else nil
+	if keep then keep(player, seconds) end
+end
+
 function AbilityService.CastFor(player: Player, slot: number, aimPoint: Vector3)
 	cast(player, slot, aimPoint, true)
 end

@@ -18,15 +18,30 @@ TutorialCore.EBeats = table.freeze({
 	Lift = 7,
 	-- The escape's cut inside the pod: the dig emptied for its last look (nobody there but the wind).
 	Clear = 8,
+	-- The intro's dig (shots 1 and 2, before the station): the first hand out of the sand by Mira's boot, the dead
+	-- climbing out all round Bravo, the T-Rex bursting out of his heap, his run at them, and the cut to the station.
+	DigHand = 9,
+	DigRise = 10,
+	DigRex = 11,
+	DigOver = 12,
+	-- The T-Rex's run from the pit at Bravo: the dead in his way thrown down.
+	DigCharge = 13,
 })
+
+-- Where the dig's first hand comes up: this far out from the third of Bravo's crystals (Mira's), away from their middle.
+TutorialCore.DIG_HAND_OUT = 6
+-- Where it comes up, from Bravo's middle and Mira's crystal (both sides work it out the same).
+function TutorialCore.DigHand(bravo: Vector3, mira: Vector3): Vector3
+	local out = (mira - bravo) * Vector3.new(1, 0, 1)
+	out = if out.Magnitude > 1e-3 then out.Unit else Vector3.zAxis
+	return mira + out * TutorialCore.DIG_HAND_OUT
+end
 
 -- What the server tells its player (Cutscenes.TutorialStep: the step, a place, a second place), each once, in order.
 TutorialCore.ESteps = table.freeze({
-	-- The first wave is down: Bravo is looked for through a stretch of killing (at: nothing).
-	Find = 1,
 	-- The caller's scan rings out over the field (at: Bravo's middle; to: Reyes's crystal).
 	Scan = 2,
-	-- The commander's hand is on Reyes's crystal, and Reyes knocks (at: the crystal).
+	-- The scan has found them: Reyes knocks from inside his crystal (at: the crystal), wherever the commander stands.
 	Alive = 3,
 	-- The stand in Bravo's place with the minigun while the Cannon comes round (at: Bravo's middle).
 	Stand = 4,
@@ -34,9 +49,9 @@ TutorialCore.ESteps = table.freeze({
 	Charge = 5,
 	-- The Cannon called: its scene (at: where it was called).
 	Cannon = 6,
-	-- The T-Rex down under the beam, the shard thrown out of his armor (at: his chest; to: where it lands).
+	-- The T-Rex down under the beam, the shard thrown out of his armor (at: his chest) straight to the commander.
 	Down = 7,
-	-- The shard taken (at: the commander).
+	-- The shard in their hand (at: the commander).
 	Shard = 8,
 	-- One pod home (at: where it lands; to: a point its door faces).
 	OnePod = 9,
@@ -48,14 +63,26 @@ TutorialCore.ESteps = table.freeze({
 	Buy = 12,
 	-- The first wave comes at the commander (at: nothing): TutorialCount counts it down.
 	Wave = 13,
+	-- The first wave down: its Gold buys the Double Barrel from the same card (at: nothing).
+	Upgrade = 14,
+	-- The Double Barrel bought: a bigger wave to try it on (at: nothing), counted as the first.
+	More = 15,
 })
 
--- The tutorial's run, both sides: walking this near the shard takes it; standing this near the pod's ramp foot holds
--- EXTRACT; the pod falls this long (game seconds) once told.
-TutorialCore.SHARD_REACH = 5
--- The first wave's bodies (TutorialService raises them, the goal counts them).
-TutorialCore.WAVE = 24
-TutorialCore.SHARD_FLIGHT = 1.3
+-- The tutorial's run, both sides: standing this near the pod's ramp foot holds EXTRACT; the pod falls this long (game
+-- seconds) once told.
+-- The Decoy out of the pod's door: where it lands in the pod's frame (out in front and off to the side the walk out's
+-- camera looks down), and how long it stands, whatever bites it (the commander is out and watching for the last of it).
+TutorialCore.DECOY_AT = Vector3.new(14, 0, -20)
+TutorialCore.DECOY_LIFE = 10
+-- The stand over Bravo while the Orbital Cannon charges (game seconds): the goal counts it down.
+TutorialCore.STAND = 30
+-- The first wave's bodies (TutorialService raises them, the goal counts them), and the second's, after the Double Barrel
+-- (the user's, 2026-12-20: a few with the pistol, enough Gold for the next gun, then more to try it on).
+TutorialCore.WAVE = 6
+TutorialCore.MORE = 16
+-- The shard's flight from the T-Rex's chest to the commander's hand (game seconds).
+TutorialCore.SHARD_FLIGHT = 1.6
 TutorialCore.POD_REACH = 10
 TutorialCore.POD_FALL = 4.2
 -- The four in Bravo's crystals, in the field's first four: Reyes, who knocks, is the first.

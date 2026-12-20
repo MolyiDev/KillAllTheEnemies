@@ -29,8 +29,14 @@ local Tune = table.freeze({
 	FILL = Color3.fromRGB(226, 238, 255),
 	FILL_BRIGHTNESS = 0.35,
 	FILL_RANGE = 40,
-	-- The house's square frame for the ray's magic circles (Assets/effects/pistol/images.json's fatframe).
+	-- The house's square frame for the ray's magic circles (Assets/effects/pistol/images.json's fatframe): no circle,
+	-- seal or rune of the Lich's is drawn on the Cannon (the user's, 2026-12-20: square decals only).
 	SEAL = "rbxassetid://75984748419851",
+	ROUND = table.freeze({
+		["rbxassetid://104304356944629"] = true,
+		["rbxassetid://123893073605945"] = true,
+		["rbxassetid://95964908646384"] = true,
+	}),
 	-- The caster id the ray is kept under: no character's.
 	KEY = -7,
 	-- Glows are written in eighths: a write only when one changes.
@@ -91,8 +97,10 @@ function Satellite.Warm()
 	for _, item in kit:GetDescendants() do
 		if item:IsA("ParticleEmitter") or item:IsA("Beam") or item:IsA("Trail") then
 			item.Color = redSequence(item.Color)
+			if Tune.ROUND[item.Texture] then item.Texture = Tune.SEAL end
 		elseif item:IsA("Decal") or item:IsA("Texture") then
 			item.Color3 = red(item.Color3)
+			if Tune.ROUND[item.Texture] then item.Texture = Tune.SEAL end
 		elseif item:IsA("Light") or item:IsA("BasePart") or item:IsA("SurfaceAppearance") then
 			(item :: any).Color = red((item :: any).Color)
 		end

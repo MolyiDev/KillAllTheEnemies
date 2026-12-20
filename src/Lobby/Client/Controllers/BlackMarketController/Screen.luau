@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -159,12 +160,11 @@ local function costRow(
 		Size = UDim2.fromOffset(Layout.CARD.X - 2 * Layout.COST_INSET, Layout.COST_ROW),
 		BackgroundTransparency = 1,
 		ZIndex = 4,
-		Components.Picture(EIcons.Shard, {
+		Components.Picture(cost.Shard.Icon, {
 			Name = "Shard",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromScale(0, 0.5),
 			Size = Components.PictureBox(Layout.SHARD),
-			ImageColor3 = cost.Shard.Color,
 			ImageTransparency = function()
 				return OWNED_FADE * dim()
 			end,
@@ -727,7 +727,7 @@ function Screen.Build(state: Types.TState, actions: Types.TActions): { any }
 				return All.Build(state, actions, Layout.CARDS_BOTTOM)
 			end),
 		}),
-		Components.Exit(
+		ExitButton.Build(
 			derive(function(): number
 				return math.max(ScreenMotion.Gone(state.IsOpen(), elapsed()), hush())
 			end),

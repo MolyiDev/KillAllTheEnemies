@@ -7,6 +7,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local ExitButton = require(script.Parent.ExitButton)
 local Heading = require(script.Parent.Heading)
 local Motion = require(script.Parent.Motion)
 local ScreenMotion = require(script.Parent.ScreenMotion)
@@ -750,7 +751,7 @@ function SettingsUI.Build(state: Types.TSettingsState, actions: Types.TActions):
 			Size = UDim2.fromOffset(1920, 1080),
 			BackgroundTransparency = 1,
 			ZIndex = 3,
-			Components.Exit(exitGone, actions.Close, {
+			ExitButton.Build(exitGone, actions.Close, {
 				vide.action(function(instance: Instance)
 					exit = instance :: GuiObject
 				end),

@@ -72,10 +72,11 @@ local Under = table.freeze({
 -- The missing bakes Studio has named already.
 local warned: { [string]: boolean } = {}
 
--- Keys Words and Picture read themselves; the rest goes on the frame holding the pieces.
+-- Keys Words, Tracked and Picture read themselves; the rest goes on the frame holding the pieces.
 local OWN_KEYS = table.freeze({
 	Text = true,
 	Size = true,
+	Tracking = true,
 	Color = true,
 	Clock = true,
 	SlamAt = true,
@@ -327,6 +328,67 @@ function Lettered.Words(props: TWords): Frame
 	})
 end
 
+export type TTracked = {
+	Text: string,
+	Size: number,
+	-- Px between letters (a button's spaced-out word: PLAY, CREATE).
+	Tracking: number,
+	Color: Color3 | () -> Color3,
+	TextTransparency: (number | () -> number)?,
+	ZIndex: number?,
+	-- The rest (Name, AnchorPoint, Position, LayoutOrder, Visible, children) goes on the frame holding the rows.
+	[any]: any,
+}
+
+-- Words spaced out a letter at a time, lettered: a TextLabel has no tracking, so each letter is its own, every block on
+-- a row under every face (a letter's ink would paint over its neighbour's face, as the Gold counter's digits did).
+function Lettered.Tracked(props: TTracked): Frame
+	local zIndex = props.ZIndex or 1
+	local function row(part: "Block" | "Face", layer: number): Frame
+		local letters = {}
+		local count = 0
+		-- By character, not byte: a letter may be more than one.
+		for _, code in utf8.codes(props.Text) do
+			count += 1
+			letters[count] = Lettered.Words({
+				Text = utf8.char(code),
+				Size = props.Size,
+				Color = props.Color,
+				TextTransparency = props.TextTransparency,
+				Part = part,
+				LayoutOrder = count,
+				ZIndex = layer,
+			})
+		end
+
+		return create("Frame")({
+			Name = part,
+			BackgroundTransparency = 1,
+			Size = UDim2.fromScale(0, 1),
+			AutomaticSize = Enum.AutomaticSize.X,
+			ZIndex = layer,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				SortOrder = Enum.SortOrder.LayoutOrder,
+				Padding = UDim.new(0, props.Tracking),
+			}),
+			letters,
+		})
+	end
+
+	-- The two rows lie on each other, the faces' over the blocks'.
+	return create("Frame")({
+		Name = "Tracked",
+		BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(0, props.Size + Lettered.DeepOf(props.Size)),
+		AutomaticSize = Enum.AutomaticSize.X,
+		ZIndex = zIndex,
+		row("Block", zIndex),
+		row("Face", zIndex + 2),
+		restOf(props),
+	})
+end
+
 -- A white picture's face in the words' face colours, its split across the screen whichever way it is turned.
 local function faceGradient(props: TPicture, rotation: any): UIGradient
 	return create("UIGradient")({
@@ -406,9 +468,10 @@ local function warnMissing(name: string, weight: number)
 	print(`[LETTER-MISS] {key}: no baked under-layer (Assets/ui/rendered/build.py LETTERED)`)
 end
 
--- A picture beside lettered words, lettered with them as the chests' coin is: its ink outline and its block in the
--- words' deep tone, its face in its own colours (a white picture with IsLetter takes the words' face). Two ImageLabels:
--- the under-layer build.py bakes (black ink, white block, tinted the deep tone) and the picture over it.
+-- A picture beside lettered words, lettered with them as the chests' coin is: an ink outline round it and its block in
+-- the words' deep tone, its face in its own colours (a white picture with IsLetter takes the words' face). Two
+-- ImageLabels: the under-layer build.py bakes (one bevelled outline round the picture and its block swept down under
+-- it, the block white so the deep tone tints it) and the picture over it.
 function Lettered.Picture(props: TPicture): Frame
 	local name = props.Picture
 	local isMark = type(name) == "string" and Components.IsFlatMark(name)

@@ -130,7 +130,7 @@ GunsCore.STARTER_LADDER = GunsCore.Ladder({})
 -- after it the levels hold a body's seconds about where wave 100 has them while the waves' health climbs on. Saving
 -- for one sooner gives up the relics and comes out weaker (tools/lune/deep.luau, SAVER=1).
 GunsCore.RUN_LEVEL_DAMAGE = 0.06
-GunsCore.RUN_LEVEL_BASE = 50000
+GunsCore.RUN_LEVEL_BASE = 100000
 GunsCore.RUN_LEVEL_CLIMB = 300
 
 -- What run weapon level `level` (1 the first) costs in run Gold.

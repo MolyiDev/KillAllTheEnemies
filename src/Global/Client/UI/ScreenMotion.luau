@@ -92,7 +92,7 @@ function ScreenMotion.Drop(isOpen: boolean, elapsed: number, delay: number?, tra
 	return -Timing.LIFT * Accelerate(Progress(elapsed, 0, Timing.OUT))
 end
 
--- 1 to 0: how far EXIT (Components.Exit) still has to come. It shrinks away on the shut's own clock.
+-- 1 to 0: how far EXIT (ExitButton) still has to come. It shrinks away on the shut's own clock.
 function ScreenMotion.Gone(isOpen: boolean, elapsed: number, delay: number?): number
 	if isOpen then return 1 - Decelerate(Progress(elapsed, delay or Timing.EXIT_DELAY, Timing.EXIT_IN)) end
 	return Accelerate(Progress(elapsed, 0, Timing.OUT))

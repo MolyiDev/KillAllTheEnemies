@@ -64,7 +64,7 @@ local Layout = table.freeze({
 	START_SIZE = Vector2.new(242, 100),
 	START_TEXT = 23,
 	HOST_GLYPH = 48,
-	-- FRIEND BOOST's panel: its left, level with EXIT's middle (Components.Exit) and as tall, and what is on it from
+	-- FRIEND BOOST's panel: its left, level with EXIT's middle (ExitButton) and as tall, and what is on it from
 	-- its left: the friends' picture, then the title over the Gem and the boost.
 	BOOST = Vector2.new(48, 1005),
 	BOOST_SIZE = Vector2.new(332, 84),

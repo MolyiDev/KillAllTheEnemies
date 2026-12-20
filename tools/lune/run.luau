@@ -18,7 +18,7 @@
 -- Shards (TEnemy.Shard, the Game place's MutationService): each wave body's type at its share of the wave's mix, at
 -- its drop chance, to the player who killed it (a party's own share of the wave); a boss's to every player at its own
 -- chance. The last table is a player's shards of each kind and Gems at every 20th wave: the black market's prices.
--- POTIONS="Bounty Hunter:Common,Iron Hide:Mythic" drinks those as the run starts (PotionsCore.Effects): their damage, fire
+-- POTIONS="Gold Hunter:Common,Iron Skin:Mythic" drinks those as the run starts (PotionsCore.Effects): their damage, fire
 -- rate, Gold from kills, armour, regeneration and lifesteal are played, their speed and ability effects are not.
 -- A boss comes as its way fills (RoundCore.GetWayShare: the bodies of the 20 waves since the last, or time), in the wave
 -- it fills in; an upgrade pod every 5 waves' kills or UpgradesCore.POD_EVERY_SECONDS of waves, whichever first. Both

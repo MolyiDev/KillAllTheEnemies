@@ -550,6 +550,8 @@ export type TShard = {
 	Cost: number,
 	Color: Color3,
 	Face: number,
+	-- Its own picture (an EIcons value), rendered from the model a kill throws (ReplicatedStorage.Models.Shards).
+	Icon: string,
 }
 
 -- Head, arms and bare skin; the torso's clothes; the legs'.
@@ -1307,6 +1309,8 @@ export type TPotion = {
 	-- false keeps it from players (DataCore's All); the console and what already holds it still reach it.
 	Enabled: boolean,
 	Shards: { number },
+	-- Its picture, rendered from its own model (Assets/models/Potions/icons.py), an EIcons name.
+	Icon: string,
 	-- One line for the index: what it is like to drink.
 	Description: string,
 }

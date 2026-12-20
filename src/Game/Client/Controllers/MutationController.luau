@@ -1,8 +1,8 @@
 --!nonstrict
 -- The Mutation Lab's part of a match on this player's screen: the shards a kill dropped for them (Mutation.EnergyDropped),
--- each popping out of the body and flying into a chip right of the money plate that counts it as it lands, and the
--- potions they drank as the run started (Mutation.Drunk), on a banner over the money plate. Built from his panel and
--- his flat tags.
+-- each its type's model popping out of the body, hanging and pulled into the player as a coin is (shardDrops), a chip
+-- right of the money plate counting it as it lands; and the potions they drank as the run started
+-- (Mutation.Drunk), on a banner over the money plate. Built from his panel and his flat tags.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -13,17 +13,19 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local SettingsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.SettingsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
-local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
+local shardDrops = require(script.Parent.Parent.Utils.shardDrops)
+local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 -- By the StarterPlayer path: the copy SettingsController writes.
 local rewardFlights = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.rewardFlights)
 
@@ -75,46 +77,6 @@ local Timing = table.freeze({
 	ROW_STAGGER = 0.18,
 })
 
--- A shard's flight from its kill into the chip (UI.md 5j's recipe, as GemPayout throws Gems): it pops out of the body
--- against drag and hangs, then is pulled home on a bend, carrying on the way it was thrown before it turns. Distances
--- are design px at 1080.
-local Flight = table.freeze({
-	POOL = 24,
-	-- Born this high over where the body died (its chest), thrown up give or take SPREAD degrees.
-	LIFT = 2,
-	SPREAD = 60,
-	REACH_MIN = 70,
-	REACH_MAX = 130,
-	-- 1 - e^(-k t): half its reach in 0.09 s.
-	DRAG = 8,
-	HANG_MIN = 0.24,
-	HANG_MAX = 0.36,
-	PULL_MIN = 0.42,
-	PULL_MAX = 0.56,
-	-- Shards dropped together (a nuke's) land at least this far apart, so each tick is heard and seen.
-	GAP = 0.08,
-	-- The pull: how far it carries on along its throw, its bend as a share of the trip, and where its last control
-	-- point stands back along the trip.
-	CARRY = 90,
-	BEND_MIN = 0.2,
-	BEND_MAX = 0.45,
-	HOME_SHARE = 0.35,
-	-- Its size (the shard's own height) flying, popped in over BIRTH, white-hot over FLASH, drawn down to the chip's
-	-- picture as it arrives; its spin in degrees a second, dying as e^(-SPIN_DECAY t).
-	SIZE = 44,
-	BIRTH = 0.14,
-	FLASH = 0.18,
-	SPIN = 540,
-	SPIN_DECAY = 2.4,
-	-- The streak behind it: the distance it covers in this long, up to MAX.
-	STREAK_SECONDS = 0.05,
-	STREAK_MAX = 90,
-	STREAK_WIDTH = 0.3,
-	STREAK_TRANSPARENCY = 0.25,
-	-- A kill off the screen starts this far in from its edge.
-	EDGE = 60,
-})
-
 local MutationController = {}
 
 local scale = source(1)
@@ -134,36 +96,11 @@ local chipStartedAt = source(-math.huge)
 local drunk = source({} :: { { Recipe: number, Rarity: number } })
 local drunkAt = source(-math.huge)
 
--- A shard in the air: its kind, where its body died, its throw (a screen direction and reach in px), its spin's way,
--- its bend, the clock's stamps of its birth, hang and landing, where it hung (set once it turns home) and where it
--- was drawn last (for its streak).
-type TShard = {
-	IsLive: boolean,
-	Type: number,
-	Color: Color3,
-	World: Vector3,
-	Out: Vector2,
-	Reach: number,
-	Spin: number,
-	Bend: number,
-	BornAt: number,
-	HangAt: number,
-	LandAt: number,
-	Hang: Vector2?,
-	Last: Vector2?,
-}
-local shards: { TShard } = table.create(Flight.POOL)
-local shardIcons: { ImageLabel } = table.create(Flight.POOL)
-local shardStreaks: { Frame } = table.create(Flight.POOL)
--- How many are up (the Flights layer is on only while any is), and when the last one is due.
-local flying = source(0)
-local lastLandAt = -math.huge
-local flightRandom = Random.new()
+-- The player's body, which the shards fly into.
+local selfRoot: BasePart? = nil
 -- Drops told this frame, thrown together at the next step grouped by kind, so a blast's shards land a kind at a time
 -- and the chip counts each kind up instead of turning to another on every landing.
-local dropped: { { Type: number, At: Vector3 } } = {}
--- The design frame the chip is laid out in: where a shard lands is measured off it.
-local root: Frame? = nil
+local dropped: { shardDrops.TDrop } = {}
 
 local function stir(seconds: number)
 	motionUntil = math.max(motionUntil, clock + seconds)
@@ -258,11 +195,13 @@ local function chip(): Frame
 			Components.Panel({ Glow = color, GlowTransparency = 0.6, HasInsetLine = false }, {
 				Position = UDim2.fromOffset(Layout.MARGIN, Layout.MARGIN),
 				Size = UDim2.new(1, -Layout.MARGIN * 2, 1, -Layout.MARGIN * 2),
-				Components.Picture(EIcons.Shard, {
+				Components.Picture(function(): string
+					local kind = DataCore.Shards.ById[chipKind()]
+					return if kind then kind.Icon else EIcons.Shard
+				end, {
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.CHIP_PICTURE_X, Layout.CHIP_SIZE.Y / 2),
 					Size = Components.PictureBox(Layout.BOLT),
-					ImageColor3 = color,
 					ZIndex = 3,
 				}),
 				create("TextLabel")({
@@ -406,13 +345,12 @@ local function banner(): Frame
 						end,
 						BackgroundTransparency = 1,
 						ZIndex = 3,
-						Components.Picture(EIcons.PotionBottle, {
+						Components.Picture(function()
+							return PotionsCore.Picture(entry().Recipe)
+						end, {
 							AnchorPoint = Vector2.new(0.5, 0.5),
 							Position = UDim2.fromOffset(Layout.BOTTLE / 2, (Layout.ROW - 6) / 2),
 							Size = Components.PictureBox(Layout.BOTTLE),
-							ImageColor3 = function()
-								return look().Accent
-							end,
 							ImageTransparency = alpha,
 						}),
 						create("TextLabel")({
@@ -474,75 +412,8 @@ local function land(shardId: number)
 	voice("Soul")
 end
 
--- Where `world` is on the screen, in px; a point behind the camera or off the screen is drawn on its side's edge, so
--- its shard still comes in from the way the kill was.
-local function onScreen(camera: Camera, world: Vector3, viewport: Vector2, edge: number): Vector2
-	local point = camera:WorldToViewportPoint(world)
-	local at = Vector2.new(point.X, point.Y)
-	if point.Z <= 0 then at = viewport - at end
-	return Vector2.new(math.clamp(at.X, edge, viewport.X - edge), math.clamp(at.Y, edge, viewport.Y - edge))
-end
-
-local function cubic(a: Vector2, b: Vector2, c: Vector2, d: Vector2, t: number): Vector2
-	local u = 1 - t
-	return a * (u * u * u) + b * (3 * u * u * t) + c * (3 * u * t * t) + d * (t * t * t)
-end
-
-local function hideShard(index: number)
-	shards[index].IsLive = false
-	shardIcons[index].Visible = false
-	shardStreaks[index].Visible = false
-	flying(flying() - 1)
-end
-
--- Throws a shard of `shardId` out of the body that died at `at`. With REWARD FLIGHTS off it lands at once; with every
--- slot up, the oldest lands to make room.
-local function launch(shardId: number, at: Vector3)
-	local kind = DataCore.Shards.ById[shardId]
-	if not rewardFlights.IsShown or not kind then
-		land(shardId)
-		return
-	end
-
-	local slot, oldest = nil, nil
-	for index, shard in shards do
-		if not shard.IsLive then
-			slot = index
-			break
-		end
-		if not oldest or shard.LandAt < shards[oldest].LandAt then oldest = index end
-	end
-	if not slot then
-		slot = oldest :: number
-		local typeOut = shards[slot].Type
-		hideShard(slot)
-		land(typeOut)
-	end
-
-	local angle = math.rad(-90 + flightRandom:NextNumber(-Flight.SPREAD, Flight.SPREAD))
-	local hangAt = clock + flightRandom:NextNumber(Flight.HANG_MIN, Flight.HANG_MAX)
-	local landAt = math.max(hangAt + flightRandom:NextNumber(Flight.PULL_MIN, Flight.PULL_MAX), lastLandAt + Flight.GAP)
-	lastLandAt = landAt
-	local shard = shards[slot]
-	shard.IsLive = true
-	shard.Type = shardId
-	shard.Color = kind.Color
-	shard.World = at + Vector3.new(0, Flight.LIFT, 0)
-	shard.Out = Vector2.new(math.cos(angle), math.sin(angle))
-	shard.Reach = flightRandom:NextNumber(Flight.REACH_MIN, Flight.REACH_MAX)
-	shard.Spin = if flightRandom:NextNumber() < 0.5 then Flight.SPIN else -Flight.SPIN
-	shard.Bend = flightRandom:NextNumber(Flight.BEND_MIN, Flight.BEND_MAX)
-	shard.BornAt = clock
-	shard.HangAt = hangAt
-	shard.LandAt = landAt
-	shard.Hang = nil
-	shard.Last = nil
-	shardStreaks[slot].BackgroundColor3 = shard.Color
-	flying(flying() + 1)
-	stir(landAt - clock + 0.05)
-end
-
 -- Throws what dropped since the last step, the chip's own kind first (it carries on counting), then a kind at a time.
+-- With REWARD FLIGHTS off, nobody to fly into or past the cap, shardDrops lands it at once.
 local function throwDropped()
 	local showing = chipKind()
 	table.sort(dropped, function(a, b)
@@ -551,152 +422,8 @@ local function throwDropped()
 		if b.Type == showing then return false end
 		return a.Type < b.Type
 	end)
-	for _, drop in dropped do
-		launch(drop.Type, drop.At)
-	end
+	shardDrops.Throw(dropped, if rewardFlights.IsShown then selfRoot else nil, land)
 	table.clear(dropped)
-end
-
--- Moves every shard in the air by the clock's `step`; one that is due lands.
-local function stepFlights(step: number)
-	if #dropped > 0 then throwDropped() end
-	if flying() == 0 or not root then return end
-	local camera = Workspace.CurrentCamera
-	local viewport = camera.ViewportSize
-	local unit = scale()
-	local home = root.AbsolutePosition
-		+ Vector2.new(Layout.CHIP.X + Layout.CHIP_PICTURE_X, Layout.CHIP.Y)
-			* root.AbsoluteSize.Y
-			/ Layout.DESIGN_HEIGHT
-	local edge = Flight.EDGE * unit
-	local flown = Flight.SIZE / Icons.PICTURE_SHARE * unit
-	local arrived = Layout.BOLT / Flight.SIZE
-
-	for index, shard in shards do
-		if not shard.IsLive then continue end
-		if clock >= shard.LandAt then
-			local shardId = shard.Type
-			hideShard(index)
-			land(shardId)
-			continue
-		end
-
-		local age = clock - shard.BornAt
-		local reach = shard.Out * (shard.Reach * unit)
-		local at: Vector2
-		local size = 1
-		if clock < shard.HangAt then
-			at = onScreen(camera, shard.World, viewport, edge) + reach * (1 - math.exp(-Flight.DRAG * age))
-		else
-			local hang = shard.Hang
-			if not hang then
-				hang = onScreen(camera, shard.World, viewport, edge)
-					+ reach * (1 - math.exp(-Flight.DRAG * (shard.HangAt - shard.BornAt)))
-				shard.Hang = hang
-			end
-			local chord = home - hang
-			local distance = math.max(chord.Magnitude, 1)
-			local across = Vector2.new(-chord.Y, chord.X) / distance
-			-- It bows the way it was already heading.
-			local turn = if shard.Out.X * chord.Y - shard.Out.Y * chord.X >= 0 then 1 else -1
-			local s = (clock - shard.HangAt) / (shard.LandAt - shard.HangAt)
-			at = cubic(
-				hang,
-				hang + shard.Out * (Flight.CARRY * unit),
-				home + (hang - home) * Flight.HOME_SHARE + across * (turn * distance * shard.Bend),
-				home,
-				s * s
-			)
-			if s > 0.5 then size = 1 - (1 - arrived) * (s - 0.5) / 0.5 end
-		end
-		if age < Flight.BIRTH then
-			size *= Motion.OutBack(age / Flight.BIRTH)
-		end
-
-		local icon, streak = shardIcons[index], shardStreaks[index]
-		local side = math.max(1, math.round(flown * size))
-		icon.Position = UDim2.fromOffset(at.X, at.Y)
-		icon.Size = UDim2.fromOffset(side, side)
-		icon.Rotation = shard.Spin / Flight.SPIN_DECAY * (1 - math.exp(-Flight.SPIN_DECAY * age))
-		-- White-hot, cooling to its colour: written until the first frame past the flash, then left.
-		if age - step < Flight.FLASH then
-			icon.ImageColor3 = Palette.White:Lerp(shard.Color, math.min(age / Flight.FLASH, 1))
-		end
-		icon.Visible = true
-
-		-- The streak: the motion it has just made, centred half a streak back, since a frame turns about its middle.
-		local last = shard.Last or at
-		shard.Last = at
-		local moved = at - last
-		local length =
-			math.min(moved.Magnitude / math.max(step, 1 / 240) * Flight.STREAK_SECONDS, Flight.STREAK_MAX * unit)
-		if length > 2 then
-			local heading = moved.Unit
-			local middle = at - heading * (length / 2)
-			streak.Position = UDim2.fromOffset(middle.X, middle.Y)
-			streak.Size = UDim2.fromOffset(length, math.max(2, side * Flight.STREAK_WIDTH))
-			streak.Rotation = math.deg(math.atan2(heading.Y, heading.X))
-			streak.Visible = true
-		else
-			streak.Visible = false
-		end
-	end
-end
-
--- The layer the shards fly on: a ScreenGui of its own, on only while one is up, since every write in a ScreenGui lays
--- out all of it again. Screen px with no inset, as the camera projects.
-local function flights(): ScreenGui
-	local picture = Icons.Pictures[EIcons.Shard]
-	for index = 1, Flight.POOL do
-		shards[index] = {
-			IsLive = false,
-			Type = 0,
-			Color = Palette.White,
-			World = Vector3.zero,
-			Out = Vector2.zero,
-			Reach = 0,
-			Spin = 0,
-			Bend = 0,
-			BornAt = 0,
-			HangAt = 0,
-			LandAt = 0,
-		}
-		shardIcons[index] = create("ImageLabel")({
-			Name = "Shard",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BackgroundTransparency = 1,
-			Image = picture.Image,
-			ImageRectOffset = picture.Offset,
-			ImageRectSize = Icons.PICTURE_CELL_SIZE,
-			ScaleType = Enum.ScaleType.Fit,
-			Visible = false,
-			ZIndex = 2,
-		})
-		shardStreaks[index] = create("Frame")({
-			Name = "Streak",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			BorderSizePixel = 0,
-			Visible = false,
-			ZIndex = 1,
-			create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
-			-- Solid at the shard, nothing at its tail.
-			create("UIGradient")({ Transparency = NumberSequence.new(1, Flight.STREAK_TRANSPARENCY) }),
-		})
-	end
-
-	return create("ScreenGui")({
-		Name = "MutationFlights",
-		ResetOnSpawn = false,
-		IgnoreGuiInset = true,
-		ScreenInsets = Enum.ScreenInsets.None,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		DisplayOrder = 3,
-		Enabled = function()
-			return flying() > 0 and isUp()
-		end,
-		shardStreaks,
-		shardIcons,
-	})
 end
 
 local function updateScale()
@@ -716,9 +443,6 @@ MutationController.OnStart = function()
 			UiFade.Group({
 				create("Frame")({
 					Name = "Root",
-					vide.action(function(frame: Instance)
-						root = frame :: Frame
-					end),
 					AnchorPoint = Vector2.new(0.5, 0),
 					Position = UDim2.fromScale(0.5, 0),
 					Size = function()
@@ -732,10 +456,12 @@ MutationController.OnStart = function()
 			}),
 		})
 	end, LocalPlayer:WaitForChild("PlayerGui"))
-	vide.mount(flights, LocalPlayer:WaitForChild("PlayerGui"))
 
-	-- The clock runs only while a shard, the chip or the banner is up, and on screen.
+	-- The chip's and the banner's clock runs only while one is up, and on screen.
 	RunService.PreRender:Connect(frameLabel("MutationController", function(dt: number)
+		-- The shards are in the world: they fly whatever the HUD is doing, at the match's speed.
+		if #dropped > 0 then throwDropped() end
+		shardDrops.Step(dt * TimeCore.TimeScale, if rewardFlights.IsShown then selfRoot else nil, land)
 		if not isUp() then return end
 		if next(heldSounds) then
 			for name in heldSounds do
@@ -748,20 +474,26 @@ MutationController.OnStart = function()
 		local step = math.min(dt, UiClock.MAX_STEP)
 		clock += step
 		now(clock)
-		stepFlights(step)
 	end))
 	Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateScale)
 	updateScale()
 end
 
+MutationController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
+	selfRoot = character.HumanoidRootPart
+end
+
+MutationController.OnSelfCharacterRemoving = function()
+	selfRoot = nil
+end
+
 ServerNetworkMutation.EnergyDropped.On(function(shardId: number, at: Vector3)
-	-- Hidden, nothing steps: it lands at once, and the chip waits for the HUD.
+	-- Hidden (the settings, a boss's intro): it lands at once, and the chip waits for the HUD.
 	if not isUp() then
 		land(shardId)
 		return
 	end
 	dropped[#dropped + 1] = { Type = shardId, At = at }
-	stir(0.1)
 end)
 
 ServerNetworkMutation.Drunk.On(function(recipeIds: { number }, rarities: { number })

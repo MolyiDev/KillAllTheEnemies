@@ -51,6 +51,8 @@ local Tune = table.freeze({
 	-- The Crowd sounds (coins, casings, debris, hits) playing at once on each tier (SoundsCore.SetCrowdVoices): a phone's
 	-- FMOD mixer went 6.4 -> 4.3 ms a frame held to 10 (performance/phone).
 	CROWD_VOICES = table.freeze({ 6, 10, math.huge }),
+	-- Studs the engine still draws at its lowest level (DrawnStuds).
+	LEAST_DRAWN = 500,
 })
 
 -- What each tier switches off in Lighting, as long as it holds; a higher tier puts back the place's own values. Phones
@@ -84,6 +86,13 @@ end
 -- What distances and counts are multiplied by: 1 is the norm.
 function GraphicsQualityController.Scale(): number
 	return scale
+end
+
+-- How far out the engine is sure to draw, studs. Below High it may be at its lowest level, which draws nothing past 500
+-- (Roblox's rendering team, DevForum 2026-11-05: "not designing around exact numbers" above that): scenery hung farther
+-- (a sky's worlds, a far backdrop) comes nearer and smaller, so it looks the same and is drawn.
+function GraphicsQualityController.DrawnStuds(): number
+	return if tier < GraphicsQualityController.HIGH then Tune.LEAST_DRAWN else math.huge
 end
 
 -- The level the player set (1-10), or what the engine reports for Automatic where a script may read it; 0 for neither.

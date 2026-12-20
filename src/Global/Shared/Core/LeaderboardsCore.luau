@@ -22,12 +22,12 @@ LeaderboardsCore.COUNT = #LeaderboardsCore.STATS * #LeaderboardsCore.PERIODS
 -- The crowns in the order they are given, so a #1 on both given all three at once wears the grand one, and the #1
 -- donor the Money Aura over any.
 LeaderboardsCore.CROWNS = table.freeze({ "Kills", "Wave", "Both", "Donations" } :: { TCrown })
--- The periods whose #1 is given a stat's crown: any of the play boards', only all time's for donations, so the Money
--- Aura is one player's (the user's: "the top one").
+-- The periods whose #1 is given a stat's crown: every board's, all time, the week's and the day's (the Money Aura too,
+-- since 2026-12-20: "the same as the kills and waves leaderboard").
 LeaderboardsCore.CROWNED_PERIODS = table.freeze({
 	Kills = LeaderboardsCore.PERIODS,
 	Wave = LeaderboardsCore.PERIODS,
-	Donations = table.freeze({ "AllTime" } :: { TPeriod }),
+	Donations = LeaderboardsCore.PERIODS,
 })
 
 -- Every figure on a board is under this (a u32 on the wire): each period's posts have a span of their own (Floor).

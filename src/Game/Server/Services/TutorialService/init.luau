@@ -1,11 +1,13 @@
 -- The tutorial run (PlanTutorial.md), on while `IsOn` (the console's `tutorial on`): a run told as one story, with no
--- waves. It opens on the intro in place of the pods' arrival: each body waits parked off the map, in god mode, while its
--- client plays the station, the fall and the landing (StationController), and the server does what is real in it (the
+-- waves. It opens on the intro in place of the pods' arrival: each body waits hidden in Bravo's ring, in god mode, while
+-- its client plays the dig (the dead it raises close on Bravo there, and Bravo's guns drop them), then parked off the
+-- map through the station, the fall and the landing (StationController), and the server does what is real in it (the
 -- dead raised round the landing, the ring the hit kills, paid to the commander, the body sat in the pod and stood out of
 -- it). Then the story (section 3), on the server's clock, every beat ended by a timer if the player does not end it:
--- the Decoy out of the pod's door, the first weapon bought (from nothing in hand), the first wave, the caller's scan
--- finding Bravo shut in crystal, the stand in their place with the minigun while the Cannon comes round, the T-Rex's
--- charge in slow motion, the Cannon, the shard out of his armor, one pod home, the escape. No upgrade pod, no event.
+-- the Decoy out of the pod's door, the first weapon bought (from nothing in hand), a few of the dead, the Double Barrel
+-- bought with their Gold and a bigger wave to try it on, the caller's scan
+-- finding Bravo shut in crystal, the stand with the minigun while the Cannon charges, the T-Rex out of the floor
+-- before them in slow motion, the Cannon, the shard out of his armor into their hand, one pod home, the escape. No upgrade pod, no event.
 -- The client draws it (TutorialController), told each step (TutorialCore.ESteps). The commander cannot die: a blow
 -- leaves them 1 health at the least.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -65,7 +67,7 @@ local Tune = table.freeze({
 	-- Far off any map and under nothing: the body waits here while the station plays on its client.
 	PARK = CFrame.new(0, 2600, 14000),
 	-- The dead raised round the landing as the pod comes down: they climb out and close on where it will hit.
-	RING = 24,
+	RING = 30,
 	RING_NEAR = 15,
 	RING_FAR = 32,
 	-- Every body this near the pod as it hits dies in its blast, paid to its rider.
@@ -74,12 +76,13 @@ local Tune = table.freeze({
 	-- A pod standing on the map crushes every body this far past its shell (a cell's diagonal: its walled floor's
 	-- reach) as it comes to rest.
 	CRUSH_PAST = 3,
-	-- Game seconds from the door scene's end to the landing's pod off the floor.
-	LANDING_LIFTS = 1.2,
+	-- Game seconds from the door opening (the Open beat) to the landing's pod off the floor: the commander walks out and
+	-- watches the doll, and it lifts off behind them.
+	LANDING_LIFTS = 4,
 	-- More climb out further off as it lands, and walk in on it with the ring's last.
-	MORE = 18,
-	MORE_NEAR = 34,
-	MORE_FAR = 58,
+	MORE = 34,
+	MORE_NEAR = 30,
+	MORE_FAR = 50,
 	-- Of every 10 raised: how many of each.
 	MIX = table.freeze({
 		{ Id = EEnemiesIds.Basic, Share = 7 },
@@ -87,20 +90,40 @@ local Tune = table.freeze({
 		{ Id = EEnemiesIds.Heavy, Share = 1 },
 	}),
 	-- The intro is over by now, whatever its client says (a client that never sends a beat leaves nobody parked).
-	INTRO_SECONDS = 150,
-	-- The Decoy is thrown this far out of the pod's door, and set off this long after (game seconds: in the shot that
-	-- watches it, the crowd piled on it), taking every monster on the dig with it.
-	DECOY_OUT = 13,
-	DECOY_POP = 2.3,
+	INTRO_SECONDS = 190,
+	-- The intro's dig: the dead climbing out round Bravo (this many, this near and far) and kept coming to the cut, this
+	-- many up, a few more a step; Bravo's guns dropping the nearest within reach of their middle one at a time, this
+	-- often (game seconds: all of them at once emptied the dig before the T-Rex came up); as the T-Rex bursts out of
+	-- his heap, every one this near it is thrown down.
+	DIG_RISE = 30,
+	DIG_NEAR = 18,
+	DIG_FAR = 48,
+	DIG_KEEP = 24,
+	DIG_KEEP_BATCH = 2,
+	DIG_KEEP_EVERY = 0.4,
+	DIG_REACH = 14,
+	DIG_EVERY = 0.3,
+	-- None reaches the four: one this near drops at once.
+	DIG_CLOSE = 6.5,
+	DIG_REX = 26,
+	-- His run at Bravo tramples a lane this wide either side of his way, up to this short of their middle.
+	DIG_REX_WIDE = 9,
+	DIG_REX_NEAR = 12,
+	-- The Decoy is thrown out of the pod's door (TutorialCore.DECOY_AT) and set off as its life ends (its flight, then
+	-- TutorialCore.DECOY_LIFE: the commander is out and watching the crowd on it by then), taking every monster on the
+	-- dig with it.
+	DECOY_FLIGHT = 0.5,
+	DECOY_EARLY = 0.1,
 	-- The crowd kept up round the commander through each beat: this many alive, raised between NEAR and FAR studs off,
 	-- at most this many a step, a step this often (game seconds).
 	KEEP = table.freeze({
 		Out = 0,
 		Buy = 0,
 		Wave = 0,
+		Upgrade = 0,
+		More = 0,
 		Stretch = 0,
 		Scan = 0,
-		Walk = 14,
 		Alive = 6,
 		Stand = 48,
 		Rex = 0,
@@ -120,26 +143,25 @@ local Tune = table.freeze({
 	STAND_FAR = 30,
 	-- The beats (game seconds): the first weapon's prompt this long after the walk out; a breath after the first wave
 	-- before the scan (the user's, 2026-12-19: the wave cleared, it scans); the scan's shockwave this far into it; the
-	-- walk to Bravo at most; the knock's lines; the stand.
-	OUT = 1.6,
+	-- knock's lines (wherever the commander stands: the user's, 2026-12-20, nobody has to walk to Bravo); the stand
+	-- (TutorialCore.STAND).
+	OUT = 1.2,
+	-- With no Decoy thrown (the intro cut short), the first weapon's prompt comes this long after the walk out.
+	OUT_MOST = 12,
 	-- The first weapon (PlanTutorial.md, the user's, 2026-12-18: SAMM's first prompt): its Gold made up if the kills
 	-- left them short, bought for them if not bought by then.
 	BUY_MOST = 24,
-	-- The first wave (TutorialCore.WAVE of them): at most BATCH climbing out a step, a step this often, this near and far.
+	-- The waves (TutorialCore.WAVE, then MORE): at most BATCH climbing out a step, a step this often, this near and far.
 	WAVE_BATCH = 4,
 	WAVE_EVERY = 0.9,
 	WAVE_NEAR = 30,
 	WAVE_FAR = 52,
 	-- The show never waits: what is left of the wave falls this long in, paid to them.
 	WAVE_MOST = 60,
-	STRETCH = 2.2,
+	STRETCH = 1.4,
 	SCAN_WAVE = 3.6,
 	SCAN = 9.5,
-	WALK_MOST = 24,
-	-- From Reyes's crystal's middle: its rock and collider stand about 9 studs out.
-	CRYSTAL_REACH = 15,
-	ALIVE = 11,
-	STAND = 30,
+	ALIVE = 7,
 	-- As each of the commander's moments starts, the dead round them take a step back (PlanTutorial.md section 3:
 	-- "the monsters round them taking one step back"), so the moment has room; and when, into each phase.
 	SHOVE = table.freeze({
@@ -167,27 +189,37 @@ local Tune = table.freeze({
 		Daze = 0.3,
 		DazeSeconds = 3,
 	}),
-	-- The T-Rex: stood at this share of a boss's health (it never comes down to it: unhurtable until the beam), his
-	-- charge forced once his intro is over, the slow motion as he comes on (this near, or this long after the intro).
+	-- The T-Rex: stood at this share of a boss's health (it never comes down to it: unhurtable until the beam). Once
+	-- his intro is over he goes under the floor and bursts out of it REX_STOP from the commander, facing them, his
+	-- snout over them (the user's, 2026-12-20, twice: "really close, like the mockup"; the films' T-Rex is 1.8 times
+	-- this one's size, so the same frame needs him that much nearer. His charge, forced, ran wide or stopped at the
+	-- pit's edge 40 studs off: BossService.DiveTo puts him where the scene is laid out). The slow motion takes him
+	-- SLOW_AFTER into that burst; with no dive to be had by SLOW_MOST, it starts wherever he is.
 	REX_HEALTH = 1,
-	SLOW_REACH = 72,
-	SLOW_AFTER = 1.2,
-	SLOW_MOST = 6,
-	-- The monsters' clock under the slow motion's: the T-Rex crawls while the beam's second runs out.
-	CRAWL = 0.08,
+	REX_STOP = 27,
+	-- Where he comes up is looked for round the commander from his side, this many steps of this angle either way.
+	REX_TRIES = 6,
+	REX_TURN = math.rad(25),
+	-- As the slow motion starts, every body this near the commander, or this near the line from the T-Rex to them, is
+	-- down.
+	CLEAR_ROUND = 30,
+	CLEAR_LANE = 10,
+	SLOW_AFTER = 0.5,
+	SLOW_MOST = 18,
+	-- The monsters' clock under the slow motion's while the prompt waits (he hangs in his burst, never stopped), and
+	-- from the call (he is up and over them as the beam lands).
+	CRAWL = 0.1,
+	CRAWL_CALLED = 1,
 	SLOW_IN = 0.35,
 	SLOW_HOLD = 90,
 	-- The Cannon is called for them this long (real seconds) into its prompt, if their client never said.
 	CANNON_MOST = 15,
 	-- After the beam lands (its TargetSeconds of game time from the call), the T-Rex falls.
 	BEAM_LANDS = 0.04,
-	-- The shard lands this far from the commander toward him; taken by walking over it, or flown to them after this long.
-	SHARD_OUT = 7,
-	SHARD_MOST = 14,
-	-- One pod: asked for this long after the shard is taken; ECHO and the commander's answer before it falls; it lands
-	-- this far off; the escape plays for whoever never holds EXTRACT after this long.
-	ONE_POD_AFTER = 3.2,
-	ONE_POD_LINES = 6,
+	-- One pod: asked for this long after the shard is taken; ECHO's line before it falls; it lands this far off; the
+	-- escape plays for whoever never holds EXTRACT after this long.
+	ONE_POD_AFTER = 2.4,
+	ONE_POD_LINES = 3.5,
 	POD_OUT = 15,
 	POD_MOST = 40,
 	-- What the first session pays (Gems, scaled as any run's): the trip's results (PlanTutorial.md section 4).
@@ -211,9 +243,13 @@ type TStory = {
 	-- The commander's moments shoved for (each moment's room cleared once).
 	Shoved: { [string]: boolean },
 	Rex: any?,
-	IsCharging: boolean,
+	-- The T-Rex's way to the commander (Wait: to be sent under; Sink; Under; Up: out of the floor before them), and
+	-- the game clock the slow motion takes him at once he is up.
+	RexStage: string,
+	SlowAt: number,
 	CastAt: number,
-	ShardAt: vector,
+	-- The game clock the landing's door opened on (the pod's floor is freed LANDING_LIFTS after).
+	OpenedAt: number,
 	PodFrame: CFrame?,
 	PodLandsAt: number,
 	-- The first weapon's step before the buy; the wave's bodies raised and how many of it are dead.
@@ -232,6 +268,10 @@ local hasHit = false
 local endThread: thread? = nil
 -- Whom the intro made unhurtable, for its end to give back.
 local madeGod: { [Player]: boolean } = {}
+-- Whose intro is on its dig (shots 1 and 2), when Bravo's guns next drop one and when more next climb out (game clock).
+local digFor: Player? = nil
+local digKillAt = 0
+local digKeepAt = 0
 -- Who has thrown the Decoy out of their pod, the game clock it was thrown and where it landed; once set off, gone.
 local thrown: { [Player]: { At: number, Feet: Vector3, IsOff: boolean } } = {}
 local random = Random.new()
@@ -354,6 +394,11 @@ end
 
 -- The pod is coming down: its rider is sat in it where it will land, and the dead climb out round it.
 local function coming(player: Player)
+	if digFor == player then
+		digFor = nil
+		EnemiesService.ClearAll()
+	end
+	if field then Field.WallBravo(field) end
 	hold(player, PodCore.SeatRoot(landing :: CFrame), true)
 	if hasRing then return end
 	hasRing = true
@@ -405,8 +450,9 @@ end
 local function throwDecoy(player: Player)
 	local frame = landing
 	if not frame then return end
-	local aim = (frame * CFrame.new(0, 0, -Tune.DECOY_OUT)).Position
+	local aim = (frame * CFrame.new(TutorialCore.DECOY_AT)).Position
 	thrown[player] = { At = TimeCore.GameClock, Feet = aim, IsOff = false }
+	AbilityService.Keep(player, 1, TutorialCore.DECOY_LIFE)
 	AbilityService.CastFor(player, 1, aim)
 end
 
@@ -424,6 +470,14 @@ local function setOff(player: Player)
 	if #killed > 0 then EnemiesService.KillMultiple(getCharacterEntityFromPlayer(player), killed, Tune.BLAST_DAMAGE) end
 	local feet = throw.Feet
 	tell(player, ESteps.Cleared, vector.create(feet.X, feet.Y, feet.Z))
+	-- Nothing touched them while it stood (the user's, 2026-12-20: they watch it draw the crowd): hurtable from here.
+	if madeGod[player] and not beats[player] then
+		madeGod[player] = nil
+		CharacterService.SetGod(player, false)
+	end
+	-- The first weapon's prompt follows the pop.
+	local run = story
+	if run and run.Player == player and run.Phase == "Out" then phaseTo(run, "Out") end
 end
 
 -- Its door is open: `player` stands at its ramp's foot and is let go, hurtable again (to 1 health: the guard), and the
@@ -432,7 +486,9 @@ local function open(player: Player)
 	hold(player, PodCore.FootRoot(landing :: CFrame), false)
 	if field and not story then WeaponService.Disarm(player) end
 	beats[player] = nil
-	if madeGod[player] then
+	-- Unhurtable still while their Decoy stands (setOff gives it back).
+	local throw = thrown[player]
+	if madeGod[player] and (not throw or throw.IsOff) then
 		madeGod[player] = nil
 		CharacterService.SetGod(player, false)
 	end
@@ -454,9 +510,10 @@ local function open(player: Player)
 		HasThrown = false,
 		Shoved = {},
 		Rex = nil,
-		IsCharging = false,
+		RexStage = "Wait",
+		SlowAt = 0,
 		CastAt = 0,
-		ShardAt = vector.zero,
+		OpenedAt = TimeCore.GameClock,
 		PodFrame = nil,
 		PodLandsAt = 0,
 		BuyFrom = 1,
@@ -504,13 +561,13 @@ local function keep(run: TStory, count: number, centre: vector, near: number, fa
 	end
 end
 
--- The first wave: its next few climbing out round the commander, its dead counted and sent as they change. True once
+-- A wave of `total`: its next few climbing out round the commander, its dead counted and sent as they change. True once
 -- all of it is up and dead.
-local function stepWave(run: TStory, feet: vector): boolean
+local function stepWave(run: TStory, feet: vector, total: number): boolean
 	local now = TimeCore.GameClock
-	if run.WaveRaised < TutorialCore.WAVE and now >= run.KeepAt then
+	if run.WaveRaised < total and now >= run.KeepAt then
 		run.KeepAt = now + Tune.WAVE_EVERY
-		for _ = 1, math.min(Tune.WAVE_BATCH, TutorialCore.WAVE - run.WaveRaised) do
+		for _ = 1, math.min(Tune.WAVE_BATCH, total - run.WaveRaised) do
 			local angle = random:NextNumber(0, math.pi * 2)
 			local out = random:NextNumber(Tune.WAVE_NEAR, Tune.WAVE_FAR)
 			local entity = raiseAt(
@@ -534,10 +591,32 @@ local function stepWave(run: TStory, feet: vector): boolean
 	local dead = run.WaveRaised - alive
 	if dead ~= run.WaveDead then
 		run.WaveDead = dead
-		ServerNetworkCutscenes.TutorialCount.Fire(run.Player, dead, TutorialCore.WAVE)
+		ServerNetworkCutscenes.TutorialCount.Fire(run.Player, dead, total)
 	end
 
-	return run.WaveRaised >= TutorialCore.WAVE and dead >= TutorialCore.WAVE
+	return run.WaveRaised >= total and dead >= total
+end
+
+-- What is left of a wave falls once it has run this long, paid to them: the show never waits.
+local function finishWave(run: TStory, since: number, total: number)
+	if since < Tune.WAVE_MOST or run.WaveRaised < total then return end
+	local left = {}
+	for _, entity in run.Wave do
+		if EnemyWorld:contains(entity) then table.insert(left, entity) end
+	end
+	if #left > 0 then EnemiesService.KillMultiple(getCharacterEntityFromPlayer(run.Player), left, Tune.BLAST_DAMAGE) end
+end
+
+-- The next gun on the card is theirs to buy: what their Gold is short of its price is made up (a Decoy bought, a kill
+-- missed), and the step they buy from kept.
+local function offerNext(run: TStory, step: number, phase: string)
+	local player = run.Player
+	local price = WeaponService.NextPrice(player) or 0
+	local gold = EconomyService.GetGold(player)
+	if gold < price then EconomyService.AddGold(player, price - gold, EEconomySources.Tutorial) end
+	run.BuyFrom = WeaponService.StepOf(player)
+	tell(player, step)
+	phaseTo(run, phase)
 end
 
 local function rexAt(run: TStory): vector?
@@ -546,8 +625,33 @@ local function rexAt(run: TStory): vector?
 	return EnemyWorld:get(rex, Components.Position)
 end
 
+-- The commander's own ground as the minigun left it, and the T-Rex's way to them: every body this near them or in his
+-- lane goes down (paid to them), so the Cannon's scene is the two of them (its cameras stand on that ground: a body
+-- left there filled the lens).
+local function clearGround(run: TStory)
+	local feet = feetOf(run.Player)
+	if not feet then return end
+	local rex = run.Rex
+	local from = rexAt(run) or feet
+	local along = vector.create(feet.x - from.x, 0, feet.z - from.z)
+	local length = vector.magnitude(along)
+	along = if length > 1e-3 then along / length else vector.create(0, 0, 1)
+	local cleared = {}
+	for entity, position in EnemyBodies do
+		if entity == rex then continue end
+		local away = vector.create(position.x - from.x, 0, position.z - from.z)
+		local ahead = vector.dot(away, along)
+		local isInLane = ahead >= 0 and ahead <= length and vector.magnitude(away - along * ahead) <= Tune.CLEAR_LANE
+		if isInLane or flat(position, feet) <= Tune.CLEAR_ROUND then table.insert(cleared, entity) end
+	end
+	if #cleared > 0 then
+		EnemiesService.KillMultiple(getCharacterEntityFromPlayer(run.Player), cleared, Tune.BLAST_DAMAGE)
+	end
+end
+
 -- The T-Rex's charge in slow motion: the world at a crawl and the Cannon's prompt up.
 local function charge(run: TStory)
+	clearGround(run)
 	TimeService.SlowMotion({
 		At = 0,
 		Scale = TutorialCore.SLOW_SCALE,
@@ -560,19 +664,39 @@ local function charge(run: TStory)
 	phaseTo(run, "Charge")
 end
 
+-- Where the T-Rex comes up: REX_STOP from the commander on open floor at their level, on his side of them first.
+local function rexSpot(run: TStory): (vector?, number)
+	local feet = feetOf(run.Player)
+	local at = rexAt(run)
+	if not feet or not at then return nil, 0 end
+	local start = math.atan2(at.x - feet.x, at.z - feet.z)
+	for i = 0, Tune.REX_TRIES * 2 do
+		local angle = start + (if i % 2 == 0 then 1 else -1) * math.ceil(i / 2) * Tune.REX_TURN
+		local x, z = feet.x + math.sin(angle) * Tune.REX_STOP, feet.z + math.cos(angle) * Tune.REX_STOP
+		local floorY = ArenaCore.GetFloorY(x, z, feet.y + 6)
+		if not floorY or math.abs(floorY - feet.y) > 3 then continue end
+		local spot = vector.create(x, floorY, z)
+		if not Foot.IsOpen(spot, 2) then continue end
+		return spot, math.atan2(feet.x - x, feet.z - z)
+	end
+	return nil, 0
+end
+
 -- The Cannon called (by the player, or for them): its scene plays, and time comes back as it ends.
 local function cannonCalled(run: TStory, aim: Vector3)
 	if run.Phase ~= "Charge" then return end
 	run.CastAt = TimeCore.GameClock
 	local feet = feetOf(run.Player)
 	if feet then throwFrom(run, feet, Tune.SHOVE) end
+	-- He is up out of the floor and over them as the beam lands (the slow motion lets go then).
+	TimeService.SetEnemyCrawl(Tune.CRAWL_CALLED)
 	TimeService.EndSlowMotion(TutorialCore.CANNON_SECONDS - TutorialCore.CANNON_OUT, TutorialCore.CANNON_OUT)
 	tell(run.Player, ESteps.Cannon, vector.create(aim.X, aim.Y, aim.Z))
 	phaseTo(run, "Cannon")
 end
 
 -- The beam is on him: his armor shatters and he falls (his death scene), the world at its own speed again, and the
--- shard thrown out at the commander's feet.
+-- shard thrown out of it straight to the commander's hand.
 local function rexDown(run: TStory)
 	TimeService.SetEnemyCrawl(1)
 	local rex = run.Rex
@@ -582,13 +706,7 @@ local function rexDown(run: TStory)
 		EnemyWorld:remove(rex, Components.Immunity)
 		EnemiesService.Kill(getCharacterEntityFromPlayer(run.Player), rex, math.huge)
 	end
-	local from = at or playerFeet
-	local way = vector.create(from.x - playerFeet.x, 0, from.z - playerFeet.z)
-	way = if vector.magnitude(way) > 1e-3 then vector.normalize(way) else vector.create(0, 0, 1)
-	local spot = playerFeet + way * Tune.SHARD_OUT
-	local floorY = ArenaCore.GetFloorY(spot.x, spot.z, spot.y + 6) or playerFeet.y
-	run.ShardAt = vector.create(spot.x, floorY, spot.z)
-	tell(run.Player, ESteps.Down, from + vector.create(0, 9, 0), run.ShardAt)
+	tell(run.Player, ESteps.Down, (at or playerFeet) + vector.create(0, 9, 0), playerFeet)
 	phaseTo(run, "Down")
 end
 
@@ -648,38 +766,33 @@ local function stepStory(run: TStory)
 	end
 
 	-- The landing's pod lifts off behind them once the door scene hands back (StationController/Landing's LIFT).
-	if podFloors.TutorialLanding and (phase ~= "Out" or since >= Tune.LANDING_LIFTS) then freePod("TutorialLanding") end
+	if podFloors.TutorialLanding and now - run.OpenedAt >= Tune.LANDING_LIFTS then freePod("TutorialLanding") end
 
 	if phase == "Out" then
-		if since >= Tune.OUT then
-			-- The kills paid for it; what they left short of its price is made up.
-			local price = WeaponService.NextPrice(player) or 0
-			local gold = EconomyService.GetGold(player)
-			if gold < price then EconomyService.AddGold(player, price - gold, EEconomySources.Tutorial) end
-			run.BuyFrom = WeaponService.StepOf(player)
-			tell(player, ESteps.Buy)
-			phaseTo(run, "Buy")
+		-- After the Decoy's pop (setOff starts the wait again), or with none thrown.
+		local throw = thrown[player]
+		local isPopped = throw ~= nil and throw.IsOff
+		if (isPopped and since >= Tune.OUT) or (not throw and since >= Tune.OUT_MOST) then
+			offerNext(run, ESteps.Buy, "Buy")
 		end
-	elseif phase == "Buy" then
+	elseif phase == "Buy" or phase == "Upgrade" then
 		if WeaponService.StepOf(player) > run.BuyFrom then
-			tell(player, ESteps.Wave)
-			phaseTo(run, "Wave")
+			table.clear(run.Wave)
+			run.WaveRaised, run.WaveDead, run.KeepAt = 0, -1, 0
+			tell(player, if phase == "Buy" then ESteps.Wave else ESteps.More)
+			phaseTo(run, if phase == "Buy" then "Wave" else "More")
 		elseif since >= Tune.BUY_MOST then
 			WeaponService.Upgrade(player)
 		end
-	elseif phase == "Wave" then
-		if since >= Tune.WAVE_MOST and run.WaveRaised >= TutorialCore.WAVE then
-			local left = {}
-			for _, entity in run.Wave do
-				if EnemyWorld:contains(entity) then table.insert(left, entity) end
+	elseif phase == "Wave" or phase == "More" then
+		local total = if phase == "Wave" then TutorialCore.WAVE else TutorialCore.MORE
+		finishWave(run, since, total)
+		if feet and stepWave(run, feet, total) then
+			if phase == "Wave" then
+				offerNext(run, ESteps.Upgrade, "Upgrade")
+			else
+				phaseTo(run, "Stretch")
 			end
-			if #left > 0 then
-				EnemiesService.KillMultiple(getCharacterEntityFromPlayer(player), left, Tune.BLAST_DAMAGE)
-			end
-		end
-		if feet and stepWave(run, feet) then
-			tell(player, ESteps.Find)
-			phaseTo(run, "Stretch")
 		end
 	elseif phase == "Stretch" then
 		if since >= Tune.STRETCH then
@@ -691,10 +804,7 @@ local function stepStory(run: TStory)
 			run.HasThrown = true
 			throwFrom(run, feet, Tune.SCAN_THROW)
 		end
-		if since >= Tune.SCAN then phaseTo(run, "Walk") end
-	elseif phase == "Walk" then
-		local isThere = feet ~= nil and flat(feet, laid.Reyes) <= Tune.CRYSTAL_REACH
-		if isThere or since >= Tune.WALK_MOST then
+		if since >= Tune.SCAN then
 			tell(player, ESteps.Alive, laid.Reyes)
 			phaseTo(run, "Alive")
 		end
@@ -705,7 +815,7 @@ local function stepStory(run: TStory)
 			phaseTo(run, "Stand")
 		end
 	elseif phase == "Stand" then
-		if since >= Tune.STAND then
+		if since >= TutorialCore.STAND then
 			AbilityService.FillUltimate(player, true)
 			local rex = BossIntroService.Arrive(EEnemiesIds.TRex, Tune.REX_HEALTH)
 			run.Rex = rex
@@ -722,10 +832,29 @@ local function stepStory(run: TStory)
 		if rex and EnemyWorld:contains(rex) then EnemyWorld:set(rex, Components.Immunity, math.huge) end
 		phaseTo(run, "RexUp")
 	elseif phase == "RexUp" then
-		if not run.IsCharging and BossService.ForceNext("charge") > 0 then run.IsCharging = true end
-		local at = rexAt(run)
-		local isNear = at ~= nil and feet ~= nil and flat(at, feet) <= Tune.SLOW_REACH
-		if (isNear and since >= Tune.SLOW_AFTER) or since >= Tune.SLOW_MOST or not at then charge(run) end
+		-- Under the floor and up before the commander (asked until he is free to go); the slow motion SLOW_AFTER into
+		-- his burst out of it.
+		local rex = run.Rex
+		if not rex or not EnemyWorld:contains(rex) then
+			charge(run)
+			return
+		end
+		local isUnder = EnemyWorld:has(rex, Tags.Submerged)
+		if run.RexStage == "Wait" then
+			local spot, yaw = rexSpot(run)
+			if spot and BossService.DiveTo(rex, spot, yaw) then run.RexStage = "Sink" end
+		elseif run.RexStage == "Sink" then
+			if isUnder then run.RexStage = "Under" end
+		elseif run.RexStage == "Under" then
+			if not isUnder then
+				run.RexStage = "Up"
+				run.SlowAt = now + Tune.SLOW_AFTER
+			end
+		elseif now >= run.SlowAt then
+			charge(run)
+			return
+		end
+		if since >= Tune.SLOW_MOST then charge(run) end
 	elseif phase == "Charge" then
 		if os.clock() - run.SinceReal >= Tune.CANNON_MOST then
 			local at = rexAt(run) or feet or vector.zero
@@ -738,10 +867,7 @@ local function stepStory(run: TStory)
 		local lands = if ability and ability.TargetSeconds then ability.TargetSeconds else 1
 		if now >= run.CastAt + lands + Tune.BEAM_LANDS then rexDown(run) end
 	elseif phase == "Down" then
-		local isTaken = since >= TutorialCore.SHARD_FLIGHT
-			and feet ~= nil
-			and flat(feet, run.ShardAt) <= TutorialCore.SHARD_REACH
-		if isTaken or since >= Tune.SHARD_MOST then
+		if since >= TutorialCore.SHARD_FLIGHT then
 			tell(player, ESteps.Shard, feet)
 			phaseTo(run, "Shard")
 		end
@@ -804,10 +930,12 @@ function TutorialService.Begin(players: { Player }): boolean
 	else
 		warn("[TutorialService] no room for the crystal field on this map: the story after the landing will not play")
 	end
+	-- In Bravo's ring for the dig (the dead it raises close on them), off the map with no field to stand in.
+	local waitAt = if field then CFrame.new(toVector3(field.Bravo) + Vector3.yAxis * PodCore.ROOT_HEIGHT) else Tune.PARK
 	for _, player in players do
 		if not CharacterService.IsGod(player) then madeGod[player] = true end
 		CharacterService.SetGod(player, true)
-		hold(player, Tune.PARK, true)
+		hold(player, waitAt, true)
 		beats[player] = 0
 		ServerNetworkCutscenes.TutorialField.Fire(player, crystals :: any)
 		ServerNetworkCutscenes.TutorialIntro.Fire(player, { At = frame.Position, Yaw = PodCore.YawOf(frame) })
@@ -827,6 +955,7 @@ end
 function TutorialService.Stop()
 	if endThread then task.cancel(endThread) end
 	endThread = nil
+	digFor = nil
 	for player in beats do
 		local root = rootOf(player)
 		if root then root.Anchored = false end
@@ -852,10 +981,96 @@ function TutorialService.Stop()
 	TimeService.SetEnemyCrawl(1)
 end
 
+-- The intro's dig, on its client's beats (only while its intro has not reached the pod): the first hand, the dead all
+-- round Bravo, the T-Rex out of his heap, the cut to the station.
+local function digBeat(player: Player, beat: number)
+	local laid = field
+	if beats[player] ~= 0 or not laid then return end
+	local bravo = laid.Bravo
+	if beat == EBeats.DigHand then
+		local hand = TutorialCore.DigHand(toVector3(bravo), toVector3(laid.Crystals[3].At))
+		raiseAt(EEnemiesIds.Basic, hand.X, hand.Z, bravo.y, true)
+	elseif beat == EBeats.DigRise then
+		digFor, digKillAt, digKeepAt = player, TimeCore.GameClock + 1.4, TimeCore.GameClock + 2.5
+		for i = 1, Tune.DIG_RISE do
+			local angle = (i / Tune.DIG_RISE + random:NextNumber(-0.3, 0.3) / Tune.DIG_RISE) * math.pi * 2
+			local out = random:NextNumber(Tune.DIG_NEAR, Tune.DIG_FAR)
+			raiseAt(pickMix(i), bravo.x + math.cos(angle) * out, bravo.z + math.sin(angle) * out, bravo.y, true)
+		end
+	elseif beat == EBeats.DigRex then
+		local near = {}
+		for entity, position in EnemyBodies do
+			if flat(position, laid.Pit) <= Tune.DIG_REX then table.insert(near, entity) end
+		end
+		if #near > 0 then EnemiesService.KillMultiple(nil, near, Tune.BLAST_DAMAGE) end
+	elseif beat == EBeats.DigCharge then
+		-- His run from the pit to them: every body in his way goes down under him.
+		local from = laid.Pit
+		local along = vector.create(bravo.x - from.x, 0, bravo.z - from.z)
+		local length = vector.magnitude(along)
+		if length < 1 then return end
+		along /= length
+		local trampled = {}
+		for entity, position in EnemyBodies do
+			local away = vector.create(position.x - from.x, 0, position.z - from.z)
+			local run = vector.dot(away, along)
+			if run < 0 or run > length - Tune.DIG_REX_NEAR then continue end
+			if vector.magnitude(away - along * run) <= Tune.DIG_REX_WIDE then table.insert(trampled, entity) end
+		end
+		if #trampled > 0 then EnemiesService.KillMultiple(nil, trampled, Tune.BLAST_DAMAGE) end
+	elseif beat == EBeats.DigOver then
+		digFor = nil
+		EnemiesService.ClearAll()
+		Field.WallBravo(laid)
+		hold(player, Tune.PARK, true)
+	end
+end
+
+-- Bravo's guns on the dig: the nearest of the dead within reach of their middle drops, one at a time; and more climb
+-- out further off as they fall, until the cut.
+local function stepDig()
+	local laid = field
+	local now = TimeCore.GameClock
+	if not digFor or not laid then return end
+	local bravo = laid.Bravo
+	if now >= digKeepAt then
+		digKeepAt = now + Tune.DIG_KEEP_EVERY
+		local alive = 0
+		for _ in EnemyBodies do
+			alive += 1
+		end
+		for i = 1, math.min(Tune.DIG_KEEP - alive, Tune.DIG_KEEP_BATCH) do
+			local angle = random:NextNumber(0, math.pi * 2)
+			local out = random:NextNumber(Tune.DIG_NEAR + 10, Tune.DIG_FAR + 8)
+			raiseAt(pickMix(alive + i), bravo.x + math.cos(angle) * out, bravo.z + math.sin(angle) * out, bravo.y, true)
+		end
+	end
+	local isDue = now >= digKillAt
+	local nearest, nearestAt = nil, Tune.DIG_REACH
+	local close = {}
+	for entity, position in EnemyBodies do
+		local away = flat(position, bravo)
+		if away < Tune.DIG_CLOSE then
+			table.insert(close, entity)
+		elseif away < nearestAt then
+			nearest, nearestAt = entity, away
+		end
+	end
+	if isDue and nearest then
+		digKillAt = now + Tune.DIG_EVERY
+		table.insert(close, nearest)
+	end
+	if #close > 0 then EnemiesService.KillMultiple(nil, close, Tune.BLAST_DAMAGE) end
+end
+
 ClientNetworkCutscenes.TutorialBeat.On(function(player: Player, beat: number)
 	-- The intro's beats: only the intro playing for this player moves, and only forward.
 	if beat <= EBeats.Open then
 		reach(player, beat)
+		return
+	end
+	if beat >= EBeats.DigHand and beat <= EBeats.DigCharge then
+		digBeat(player, beat)
 		return
 	end
 	-- The Decoy from the pod: between its hit and its door opening, once.
@@ -920,9 +1135,11 @@ CutsceneService.OnEnded:Connect(function()
 end)
 
 RunService.Heartbeat:Connect(function()
+	stepDig()
 	-- Each Decoy thrown from a landing pod is set off once the crowd is piled on it.
 	for player, throw in thrown do
-		if not throw.IsOff and TimeCore.GameClock >= throw.At + Tune.DECOY_POP then setOff(player) end
+		local popAt = throw.At + Tune.DECOY_FLIGHT + TutorialCore.DECOY_LIFE - Tune.DECOY_EARLY
+		if not throw.IsOff and TimeCore.GameClock >= popAt then setOff(player) end
 	end
 	local run = story
 	if not run or TimeCore.IsPaused then return end

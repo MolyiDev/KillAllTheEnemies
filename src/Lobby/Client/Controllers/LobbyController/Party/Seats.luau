@@ -7,6 +7,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -21,7 +22,7 @@ local Palette = Theme.Palette
 local Label = Parts.Label
 local Progress = Motion.Progress
 
--- Px at 1080 from the screen's top left. A seat and INVITE stand as tall as EXIT beside them (Components.Exit).
+-- Px at 1080 from the screen's top left. A seat and INVITE stand as tall as EXIT beside them (ExitButton).
 local Layout = table.freeze({
 	SEAT = 84,
 	FIRST = Vector2.new(112, 1005),
@@ -220,19 +221,22 @@ function Seats.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, ela
 				Size = UDim2.fromScale(1, 1),
 				ZIndex = 5,
 				Hand.WashLayer(hand, 3, 10),
-				Components.Picture(EIcons.Friends, {
+				Lettered.Picture({
+					Picture = EIcons.Friends,
+					Longest = Layout.INVITE_GLYPH,
+					LetterSize = Layout.INVITE_TEXT,
+					Color = Palette.Violet,
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.new(0, 50, 0.5, 0),
-					Size = Components.PictureBox(Layout.INVITE_GLYPH),
 					ZIndex = 11,
 				}),
-				Label({
+				Lettered.Words({
+					Text = "INVITE",
+					Size = Layout.INVITE_TEXT,
+					Color = Palette.Violet,
+					MaxWidth = 140,
 					AnchorPoint = Vector2.new(0, 0.5),
 					Position = UDim2.new(0, 88, 0.5, 0),
-					Size = UDim2.fromOffset(140, 36),
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextSize = Layout.INVITE_TEXT,
-					Text = "INVITE",
 					ZIndex = 11,
 				}),
 			}),

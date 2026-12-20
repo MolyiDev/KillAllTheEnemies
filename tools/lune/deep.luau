@@ -7,12 +7,13 @@
 --   lune run tools/lune/deep.luau "$PWD" [last wave] [free|best] [configs]
 -- configs: a comma list of base (no run weapon levels) and A (the game's, the default both). best: the Shark Launcher
 -- at its top level in tier 4 and the class's abilities at their top level, where free has the Minigun and level 1.
--- Environment: CLASS (Human; "none" for the gun alone), SKILL (pro), PACE (0.5), SKIP (1), SEEDS (1), LEVEL_DAMAGE,
--- LEVEL_PRICE and LEVEL_BASE (GunsCore's RUN_LEVEL_DAMAGE, RUN_LEVEL_CLIMB and RUN_LEVEL_BASE, to try others), KEEP_CHESTS
--- (0: chests' Gold kept back from the levels for the next wave's chests), LEVELS_FROM (0: the first wave A's levels are
--- sold on, the ladder done), LEVEL_BASE (0: added to every level's price), SAVER (0; 1: the next level's Gold kept back
--- from chests and the stall), CACHE (the crowd fights measured, a JSON
--- file; delete it after changing a gun, an enemy, a class or RoundCore).
+-- Environment:
+--   CLASS (Human; "none": the gun alone), SKILL (pro), PACE (0.5), SKIP (1), SEEDS (1: each crowd fight's), PLAY_SEED (7:
+--   the run's own draws of relics, hands and chests: another seed is another run of the same player), POTIONS (none);
+--   LEVEL_DAMAGE, LEVEL_PRICE, LEVEL_BASE (GunsCore's RUN_LEVEL_DAMAGE, RUN_LEVEL_CLIMB, RUN_LEVEL_BASE, to try others),
+--   LEVELS_FROM (0: the first wave levels are sold on, the ladder done), SAVER (0; 1: the next level's Gold kept back
+--   from chests and the stall), KEEP_CHESTS (0: chests' Gold kept back from the levels for the next wave's chests);
+--   CACHE (the crowd fights measured, a JSON file; delete it after changing a gun, an enemy, a class or RoundCore).
 --
 -- How it is worked out, and what it leaves out:
 --   * Up to wave CROWD_UP_TO each wave is fought in crowd.luau as run.luau fights it. Past it a wave's seconds are its
@@ -24,7 +25,9 @@
 --     3 and 6 copies, held past 6 for a relic with a Most, carried on in a line for one without). Relics relics.luau
 --     does not play (Gold, walking, defenses, downings, the ultimate, poison alone) add nothing here.
 --   * A boss is timed as run.luau times it (BOSS_UPTIME of the fight on its body, its shields), on the gun alone.
---   * The player is never hurt here: dodging, downs, revives, potions and equipment are left out. Events pay their
+--   * POTIONS="Gold Hunter:Common,Fast Shots:Mythic" drinks those as the run starts (PotionsCore.Effects), summed
+--     with the cards as upgradeStats sums them: their damage, fire rate, haste, Gold and discount count here.
+--   * The player is never hurt here: dodging, downs, revives and equipment are left out. Events pay their
 --     average (EVENT_GEMS of a Gem Zombie's pot, EVENT_GOLD of a Gold Zombie's), a hunt's chest every eighth.
 --   * A buyer who splits the Gold: CAST_SHARE of every wave's for the casts, the rest for the ladder, the health
 --     levels, every chest on the map and every stall good, then (A) weapon levels with what is left (KEEP_CHESTS: but
@@ -40,6 +43,7 @@ local ChestsCore = H.require("ReplicatedStorage/Shared/Core/ChestsCore")
 local DataCore = H.require("ReplicatedStorage/GlobalShared/Core/DataCore")
 local GunsCore = H.require("ReplicatedStorage/GlobalShared/Core/GunsCore")
 local LoadoutCore = H.require("ReplicatedStorage/GlobalShared/Core/LoadoutCore")
+local PotionsCore = H.require("ReplicatedStorage/GlobalShared/Core/PotionsCore")
 local RelicsCore = H.require("ReplicatedStorage/GlobalShared/Core/RelicsCore")
 local RoundCore = H.require("ReplicatedStorage/Shared/Core/RoundCore")
 local StallCore = H.require("ReplicatedStorage/Shared/Core/StallCore")
@@ -64,12 +68,26 @@ local CLASS_LEVEL = if IS_BEST then 6 else 1
 local PACE = tonumber(process.env.PACE) or 0.5
 local IS_SKIP = (process.env.SKIP or "1") == "1"
 local SEEDS = tonumber(process.env.SEEDS) or 1
+-- The run's own draws (relics, hands, chests' grades): another seed is another run of the same player.
+local PLAY_SEED = tonumber(process.env.PLAY_SEED) or 7
 local LEVEL_DAMAGE = tonumber(process.env.LEVEL_DAMAGE) or GunsCore.RUN_LEVEL_DAMAGE
 local LEVEL_PRICE = tonumber(process.env.LEVEL_PRICE) or GunsCore.RUN_LEVEL_CLIMB
 local KEEP_CHESTS = tonumber(process.env.KEEP_CHESTS) or 0
 local LEVELS_FROM = tonumber(process.env.LEVELS_FROM) or 0
 local LEVEL_BASE = tonumber(process.env.LEVEL_BASE) or GunsCore.RUN_LEVEL_BASE
 local IS_SAVER = process.env.SAVER == "1"
+-- What the potions drunk (POTIONS) add to each upgrade, by its id.
+local DRUNK: { [number]: number } = {}
+for named, rarity in string.gmatch(process.env.POTIONS or "", "([^,:]+):(%a+)") do
+	local recipe = nil
+	for _, potion in DataCore.Potions.All do
+		if potion.Name == named then recipe = potion end
+	end
+	assert(recipe and ERarities[rarity], `no potion {named}:{rarity}`)
+	for _, effect in PotionsCore.Effects(recipe, ERarities[rarity]) do
+		DRUNK[effect.Upgrade] = (DRUNK[effect.Upgrade] or 0) + effect.Amount
+	end
+end
 local CACHE = process.env.CACHE or "/tmp/katm_deep_cache.json"
 local MAP = "Baseplate"
 
@@ -337,7 +355,7 @@ end
 
 local function play(config: string)
 	local isLevels = string.find(config, "A") ~= nil
-	local random = H.Random.new(7)
+	local random = H.Random.new(PLAY_SEED)
 	local classData = nil
 	for _, class in DataCore.Classes.All do
 		if class.Name == CLASS then classData = class end
@@ -353,7 +371,7 @@ local function play(config: string)
 	local spentOn = { Ladder = 0, Health = 0, Abilities = 0, Chests = 0, Stall = 0, Levels = 0 }
 	local earnedGold = 0
 	local cardLevels: { [number]: number } = {}
-	local cardSums: { [number]: number } = {}
+	local cardSums: { [number]: number } = table.clone(DRUNK)
 	local cardCount = 0
 	local copies: { [number]: number } = {}
 	local relicCount = 0
@@ -537,7 +555,7 @@ local function play(config: string)
 		-- Gold and Gems of the wave.
 		local clearGold, waveGems = RoundCore.GetClearRewards(round, isBoss, bossesBeaten)
 		local greed = cardSums[EUpgradesIds.Greed] or 0
-		local earned = killGold * count + clearGold * (1 + greed)
+		local earned = (killGold * count + clearGold) * (1 + greed)
 		gems += waveGems
 		waveGemsTotal += waveGems
 

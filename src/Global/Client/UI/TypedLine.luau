@@ -389,19 +389,21 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 	local textSize = 0
 	local lineH = 0
 	local deep = 0
-	local inkMax = 1
-	-- Each accent's gradient and block colour, made once.
-	local gradients: { [Color3]: ColorSequence } = {}
-	local litGradients: { [Color3]: ColorSequence } = {}
+	-- Where the light's middle is along the line now (far off while none crosses).
+	local shineMiddle = math.huge
+	-- Each face's gradient, made once, by its colour's hex and palette: a Color3 key is its object, and each line reads
+	-- its lit colours afresh.
+	local gradients: { [string]: ColorSequence } = {}
 
 	local function gradientOf(accent: Color3, isLit: boolean): ColorSequence
-		local made = if isLit then litGradients else gradients
-		local existing = made[accent]
+		local isDeepFace = isLit or isDeep
+		local key = if isDeepFace then accent:ToHex() .. "D" else accent:ToHex()
+		local existing = gradients[key]
 		if existing then return existing end
-		local sequence = if isLit or isDeep
+		local sequence = if isDeepFace
 			then faceColors(accent, Tune.DeepPale, Tune.DeepPaler)
 			else faceColors(accent, Tune.Pale, Tune.Paler)
-		made[accent] = sequence
+		gradients[key] = sequence
 		return sequence
 	end
 
@@ -514,7 +516,7 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 				label.TextSize = size
 				glyph.Caps[slot].MaxTextSize = size
 			end
-			local ink = math.clamp(math.round(size * Theme.INK_SHARE), 1, inkMax)
+			local ink = math.clamp(math.round(size * Theme.INK_SHARE), 1, Tune.InkMax)
 			for _, stroke in glyph.Strokes do
 				stroke.Thickness = ink
 			end
@@ -559,12 +561,10 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 
 	-- How far the light tints a letter now.
 	local function shineOn(glyph: TGlyph): number
-		if shineAge >= Tune.ShineSeconds then return 0 end
 		local band = Tune.ShineBand * textSize
-		local middle = -band + (widest + 2 * band) * (shineAge / Tune.ShineSeconds)
 		-- Down a row it comes a little later, so the light runs on along the line.
 		local across = glyph.X + (glyph.Y / math.max(lineH, 1) - 0.5) * band
-		return math.max(0, 1 - math.abs(across - middle) / band)
+		return math.max(0, 1 - math.abs(across - shineMiddle) / band)
 	end
 
 	-- Draws a letter where everything on it puts it now (stamp, fall, hop, wave, light); returns whether it still
@@ -673,7 +673,7 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 
 		-- Pass two: the centres. A letter's box is its advance and its ink by its size: the gradient spans the box, so
 		-- its white ends at the letter's middle. The face rides DEEP over the row's middle, its block under it.
-		local ink = math.clamp(math.round(textSize * Theme.INK_SHARE), 1, inkMax)
+		local ink = math.clamp(math.round(textSize * Theme.INK_SHARE), 1, Tune.InkMax)
 		local currentRow = 0
 		for letterIndex = 1, count do
 			local glyph = glyphs[letterIndex]
@@ -700,6 +700,7 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 	local function hide()
 		table.clear(moving)
 		shineAge = math.huge
+		shineMiddle = math.huge
 		for _, glyph in glyphs do
 			glyph.State = "Hidden"
 			glyph.HopAge = nil
@@ -753,6 +754,12 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 		local isCutTick = math.floor(cutTick) ~= math.floor(cutBefore)
 		local isShining = shineAge < Tune.ShineSeconds
 		shineAge += dt
+		if shineAge < Tune.ShineSeconds then
+			local band = Tune.ShineBand * textSize
+			shineMiddle = -band + (widest + 2 * band) * (shineAge / Tune.ShineSeconds)
+		else
+			shineMiddle = math.huge
+		end
 		if #waving > 0 then
 			waveClock += dt
 		end
@@ -798,7 +805,6 @@ function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
 			textSize = nextLayout.TextSize
 			lineH = nextLayout.LineHeight
 			deep = math.max(2, math.round(textSize * Tune.DeepShare))
-			inkMax = Tune.InkMax
 			lay()
 		end,
 		Set = function(richText: string, accent: Color3)

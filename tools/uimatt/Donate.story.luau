@@ -15,46 +15,13 @@ local source = vide.source
 local create = vide.create
 
 local ROOT = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/"
--- Every icon page in order (Assets/ui/rendered/asset_ids.json): copy it again after a re-upload.
-local ATLASES = {
-	"rbxassetid://121967489305929",
-	"rbxassetid://96140807370315",
-	"rbxassetid://120452785674769",
-	"rbxassetid://97937910191948",
-	"rbxassetid://136796484204697",
-	"rbxassetid://84093583395783",
-	"rbxassetid://124492245905449",
-	"rbxassetid://110939464584434",
-	"rbxassetid://123382832179720",
-	"rbxassetid://106001678436389",
-	"rbxassetid://94213135048917",
-	"rbxassetid://73715466579800",
-	"rbxassetid://80030088780804",
-	"rbxassetid://72418632004776",
-	"rbxassetid://94728833857317",
-	"rbxassetid://121447225157294",
-	"rbxassetid://122625634773757",
-	"rbxassetid://73951815601084",
-	"rbxassetid://134861248750456",
-	"rbxassetid://87763500382864",
-	"rbxassetid://108850650796149",
-	"rbxassetid://74542517321175",
-	"rbxassetid://70483376711172",
-	"rbxassetid://114028088743584",
-	"rbxassetid://90769743281169",
-	"rbxassetid://77396872679025",
-	"rbxassetid://87894777857842",
-	"rbxassetid://109484001618429",
-	"rbxassetid://81971047642332",
-	"rbxassetid://131435511215708",
-	"rbxassetid://74353764744934",
-}
 local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 	[BakedLooks.Pages[1]] = ROOT .. "baked/BakedPage1.png",
 }
-for index, image in ATLASES do
+-- The rendered pages as the game has them now (a list copied here went stale as pages were added).
+for index, image in Icons.PICTURE_PAGES do
 	SWAPS[image] = `{ROOT}rendered/Pictures{index}.png`
 end
 local MOMENT_AT = 0.2

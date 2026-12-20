@@ -8,6 +8,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Dialog = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Dialog)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -474,7 +475,7 @@ function Popup.Build(
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
 			ZIndex = 30,
-			Components.Exit(function(): number
+			ExitButton.Build(function(): number
 				return if state.Popup() ~= nil then 0 else 1
 			end, actions.ClosePopup),
 		}),

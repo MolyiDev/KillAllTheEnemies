@@ -96,7 +96,7 @@ local Timing = table.freeze({
 	-- A changed row's flash and the struck own row's.
 	FLASH = 0.7,
 	FOUND = 0.9,
-	-- DONATE's heart beats as the board's Beat (the controller's) thumps, swelling by BEAT of its size.
+	-- DONATE's bill thumps as the board's Beat (the controller's) thumps, swelling by BEAT of its size.
 	BEAT = 0.16,
 })
 
@@ -484,7 +484,7 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 	}) :: TextButton
 end
 
--- DONATE, the donations board's way to the donate screen: the gold slab with the beating heart, growing under the hand
+-- DONATE, the donations board's way to the donate screen: the gold slab with the thumping bill, growing under the hand
 -- as something to take.
 local function donateButton(board: Types.TBoard, actions: Types.TActions, width: number, top: number): TextButton
 	local hand = Hand.React("Take")
@@ -523,15 +523,15 @@ local function donateButton(board: Types.TBoard, actions: Types.TActions, width:
 					Padding = UDim.new(0, 16),
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
-				-- The heart in a box of its own, so its beat swells it from its middle and moves nothing round it.
+				-- The bill in a box of its own, so its beat swells it from its middle and moves nothing round it.
 				create("Frame")({
-					Name = "HeartBox",
+					Name = "BillBox",
 					LayoutOrder = 1,
 					Size = UDim2.fromOffset(Layout.DONATE_GLYPH, Layout.DONATE_GLYPH),
 					BackgroundTransparency = 1,
 					ZIndex = 7,
-					Components.Picture(EIcons.DonateHeart, {
-						Name = "Heart",
+					Components.Picture(EIcons.DonateBill, {
+						Name = "Bill",
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = UDim2.fromScale(0.5, 0.5),
 						Size = Components.PictureBox(Layout.DONATE_GLYPH),

@@ -10,6 +10,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local DetailParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DetailParts)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
@@ -36,7 +37,7 @@ local GRAND = FreeRewardsCore.GRAND
 -- moved up into the middle of the room it has (PANELS_BOTTOM).
 local Layout = table.freeze({
 	PANEL = Vector2.new(301, 169),
-	-- Where every lobby screen's panel ends, 23 over EXIT (Components.Exit).
+	-- Where every lobby screen's panel ends, 23 over EXIT (ExitButton).
 	PANELS_BOTTOM = 940,
 	WIDTH = 1318,
 	-- Taller than the level rewards' (772): the step cards' brackets stay clear of the panel's inset line.
@@ -1106,7 +1107,7 @@ function FreeRewardsUI.Build(
 				message,
 				steps,
 			}),
-			Components.Exit(exitGone, actions.Close),
+			ExitButton.Build(exitGone, actions.Close),
 		}),
 	},
 		stepGlyphs,

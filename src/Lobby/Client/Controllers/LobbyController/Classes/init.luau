@@ -21,6 +21,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local DetailParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.DetailParts)
 local AbilityPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityPicture)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
@@ -1710,7 +1711,7 @@ end
 -- ============================== EXIT and the dim ==============================
 
 local function exitButton(state: Types.TLobbyState, actions: Types.TLobbyActions): TextButton
-	return Components.Exit(function(): number
+	return ExitButton.Build(function(): number
 		return ScreenMotion.Gone(state.IsClassesOpen(), elapsedOf(state))
 	end, actions.CloseClasses, { ZIndex = 5 })
 end

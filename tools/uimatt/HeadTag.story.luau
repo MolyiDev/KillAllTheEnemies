@@ -2,8 +2,9 @@
 --   rur-native render --headless --offline --rojo <lobby.project.json without its comments> \
 --     --story tools/uimatt/HeadTag.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 --dir <out>
 -- Moment: Rest, Arrive (each dealt in, counting up), LevelUp, Kills (a run's kills added), Wave (a new best wave), Vip
--- (the middle one buys it), Sweep (the light at rest), Title (each puts on another title), TitleOff (the first takes
--- its title off), Hardest (the hardest achievements' titles on); each plays MOMENT_AT seconds in, on every tag.
+-- (the middle one buys it), Donate (the middle one gives its first, then climbs a tier), Sweep (the light at rest), Title (each puts on another title), TitleOff (the first takes
+-- its title off), Hardest (the hardest achievements' titles on); each plays MOMENT_AT seconds in, on every tag. The
+-- left one wears VIP and the smallest donor's bill, the right one the biggest's.
 -- In the game each is drawn in a BillboardGui, scaled to it. The group-owned images 403 offline, so they are swapped
 -- for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -76,6 +77,11 @@ local function swapImages(root: Instance)
 		if instance:IsA("ImageLabel") or instance:IsA("ImageButton") then
 			local path = SWAPS[instance.Image]
 			if path then instance.Image = path end
+			-- A picture changed after it is built (a donor's bill as its tier climbs) is swapped again.
+			instance:GetPropertyChangedSignal("Image"):Connect(function()
+				local changed = SWAPS[instance.Image]
+				if changed then instance.Image = changed end
+			end)
 		end
 	end
 
@@ -88,7 +94,19 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Rest", "Arrive", "LevelUp", "Kills", "Wave", "Vip", "Sweep", "Title", "TitleOff", "Hardest" },
+		Moment = {
+			"Rest",
+			"Arrive",
+			"LevelUp",
+			"Kills",
+			"Wave",
+			"Vip",
+			"Donate",
+			"Sweep",
+			"Title",
+			"TitleOff",
+			"Hardest",
+		},
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -110,8 +128,9 @@ return {
 				Title = if moment == "Hardest" then 40 + index else spec.Title,
 			})
 			local isVip = source(index == 1)
-			local tag = Tag.Build(spec.Name, public, isVip, clock, live)
-			tags[index] = { Tag = tag, Public = public, IsVip = isVip }
+			local donorTier = source(({ 1, 0, 6 })[index])
+			local tag = Tag.Build(spec.Name, public, isVip, donorTier, clock, live)
+			tags[index] = { Tag = tag, Public = public, IsVip = isVip, DonorTier = donorTier }
 			frames[index] = create("Frame")({
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromOffset(spec.At.X, spec.At.Y),
@@ -155,6 +174,12 @@ return {
 			end,
 			Vip = function()
 				tags[2].IsVip(true)
+			end,
+			Donate = function()
+				tags[2].DonorTier(3)
+				task.delay(1.2, function()
+					tags[2].DonorTier(4)
+				end)
 			end,
 			Sweep = function()
 				for _, entry in tags do

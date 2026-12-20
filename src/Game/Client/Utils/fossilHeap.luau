@@ -8,6 +8,7 @@
 local Workspace = game:GetService("Workspace")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local trexFx = require(game:GetService("Players").LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 
@@ -60,7 +61,8 @@ local Tune = table.freeze({
 	-- Drawn only from this near (studs from the camera): the glow, then the shivers.
 	GLOW_NEAR = 320,
 	SHIVER_NEAR = 150,
-	-- After he is gone, back once it is out of view and he has been gone this long, or this long whatever.
+	-- After he is gone, back once it is out of view and he has been gone this long, or this long whatever. Game
+	-- seconds, as his corpse lies and sinks: a pause holds both, so it is never back while he is still above the floor.
 	BACK_AFTER = 15,
 	BACK_ANYWAY = 90,
 	-- A map with no heap is looked over again this often (seconds), not every frame.
@@ -90,6 +92,7 @@ local writtenGlow = -1
 local writtenLight = -1
 local isMoved = false
 local isHidden = false
+-- The game clock (TimeCore.GameClock) when he was last up.
 local goneAt = -math.huge
 local beatPhase = 0
 local jolts: { TJolt } = {}
@@ -167,6 +170,13 @@ function fossilHeap.Hide()
 	setHidden(true)
 end
 
+-- Gone as he bursts out from under it in a scene (the tutorial's intro): back once out of view after BACK_AFTER, as
+-- after his fall.
+function fossilHeap.Gone()
+	goneAt = TimeCore.GameClock
+	fossilHeap.Hide()
+end
+
 -- How far the heap is from the camera, and whether any of it is in view.
 local function seen(camera: Camera): (number, boolean)
 	local middle = boneRest.Position
@@ -230,13 +240,13 @@ end
 function fossilHeap.Step(dt: number, now: number, way: number, isUp: boolean)
 	if not find() then return end
 	if isUp then
-		goneAt = now
+		goneAt = TimeCore.GameClock
 		fossilHeap.Hide()
 		return
 	end
 	local distance, isInView = seen(Workspace.CurrentCamera)
 	if isHidden then
-		local gone = now - goneAt
+		local gone = TimeCore.GameClock - goneAt
 		if gone < Tune.BACK_ANYWAY and (gone < Tune.BACK_AFTER or isInView) then return end
 		setHidden(false)
 	end

@@ -2657,6 +2657,20 @@ function BossService.ForceNext(name: string): number
 	return count
 end
 
+-- A story has boss `entity` go under the floor where it stands and come up at `spot` facing `yaw`, whatever its dive's
+-- cooldown (the tutorial's T-Rex, out of the ground right before the commander). False while it is in a move or under
+-- already, or for a boss with no dive: ask again.
+function BossService.DiveTo(entity: any, spot: vector, yaw: number): boolean
+	local boss = bosses[entity]
+	if not boss or boss.IsBusy or boss.Burrow then return false end
+	local index, attack = travelOf(boss)
+	if not index or not attack or attack.Kind ~= "Dive" then return false end
+	local position = EnemyWorld:get(entity, Components.Position)
+	if not position then return false end
+	diveToBody(boss, index, attack, TimeCore.EnemyClock, position, spot, yaw)
+	return true
+end
+
 local function isInPhase(attack: TData.TEnemyAttack, share: number): boolean
 	if attack.HealthBelow and share >= attack.HealthBelow then return false end
 	if attack.HealthAbove and share < attack.HealthAbove then return false end

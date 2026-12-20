@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -583,7 +584,7 @@ function Screen.Build(state: Types.TLevelsState, actions: Types.TLevelsActions):
 			Road.Build(state, actions, shown),
 			claimAll(state, actions, elapsed),
 		}),
-		Components.Exit(
+		ExitButton.Build(
 			derive(function(): number
 				return ScreenMotion.Gone(state.IsOpen(), elapsed())
 			end),

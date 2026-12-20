@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -236,7 +237,7 @@ return {
 				Components.Picture(EIcons.Arrow, { LayoutOrder = 2, Size = Components.PictureBox(34), ZIndex = 6 }),
 			}),
 		})
-		pieces[#pieces + 1] = Components.Exit(function()
+		pieces[#pieces + 1] = ExitButton.Build(function()
 			return 0
 		end, function() end, {})
 

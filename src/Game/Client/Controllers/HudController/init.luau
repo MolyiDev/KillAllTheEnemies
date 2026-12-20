@@ -2698,7 +2698,8 @@ local function hudRoot(
 	displayOrder: number,
 	pieces: { any },
 	unscaled: { any }?,
-	isUp: (() -> boolean)?
+	isUp: (() -> boolean)?,
+	isKept: boolean?
 ): ScreenGui
 	return create("ScreenGui")({
 		Name = name,
@@ -2708,7 +2709,7 @@ local function hudRoot(
 		IgnoreGuiInset = true,
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
-		UiFade.Group({
+		(if isKept then UiFade.GroupKept else UiFade.Group)({
 			-- Scaled from a 1080-tall design: the root is sized 1 / scale so that after its UIScale it fills the screen.
 			create("Frame")({
 				Name = "Root",
@@ -2903,9 +2904,19 @@ HudController.OnStart = function()
 					return isHudUp() and EventPanels.EnemiesLeft.IsUp(state)
 				end
 			),
-			hudRoot("HudAbilities", Tune.DISPLAY_ORDERS.Live, {
-				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { abilitySlots }),
-			}),
+			-- Kept up through a scene that teaches a card in its place (UiFade.SetKept: the tutorial's Decoy in the pod).
+			hudRoot(
+				"HudAbilities",
+				Tune.DISPLAY_ORDERS.Live,
+				{
+					Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { abilitySlots }),
+				},
+				nil,
+				function()
+					return not SettingsController.IsOpen() and not AdminController.IsOpen() and UiFade.IsKeptUp()
+				end,
+				true
+			),
 			hudRoot("HudUltimate", Tune.DISPLAY_ORDERS.Live, {
 				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { ultimateSlot }),
 			}),

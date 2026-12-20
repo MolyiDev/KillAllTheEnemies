@@ -168,6 +168,59 @@ end
 
 Commander.POSES = table.freeze({
 	Stand = pose({ ArmR = { 0, 0, 0.06 }, ArmL = { 0, 0, -0.06 } }),
+	-- Squad Bravo at ease on the dig (Dig): the gun low in both hands before the belt, its muzzle at the sand; the gun
+	-- hung in one hand at the side, the weight on one leg; a hand up to the helmet's side on the radio.
+	GuardLow = pose({
+		Torso = { 0, -0.03, 0, 0.03, 0.12, 0 },
+		Head = { 0.02, -0.1, 0 },
+		ArmR = { 0.72, 0, -0.3 },
+		ArmL = { 0.95, 0, 0.62 },
+		LegR = { 0.05, 0, 0.1 },
+		LegL = { -0.07, 0, -0.08 },
+	}),
+	GuardSide = pose({
+		Torso = { 0.08, -0.05, 0, 0, -0.1, 0.05 },
+		Head = { 0.04, 0.12, 0 },
+		ArmR = { 0.1, 0, 0.12 },
+		ArmL = { 0.3, 0, -0.3 },
+		LegR = { -0.1, 0, 0.16 },
+		LegL = { 0.14, 0, -0.06 },
+	}),
+	Radio = pose({
+		Torso = { 0, 0, 0, 0.02, 0, 0.03 },
+		Head = { 0.02, 0, 0.1 },
+		ArmR = { 2.55, 0, 0.5 },
+		ArmL = { 0.05, 0, -0.1 },
+		LegR = { 0.04, 0, 0.08 },
+		LegL = { -0.06, 0, -0.06 },
+	}),
+	-- The gun let drop, the head back: looking up at something far too big.
+	Awe = pose({
+		Torso = { 0, -0.04, 0.12, 0.12, 0, 0 },
+		Head = { 0.42, 0, 0 },
+		ArmR = { 0.28, 0, 0.12 },
+		ArmL = { 0.2, 0, -0.16 },
+		LegR = { 0.16, 0, 0.08 },
+		LegL = { -0.22, 0, -0.08 },
+	}),
+	-- Blown back on the heels, an arm over the face.
+	Brace = pose({
+		Torso = { 0, -0.28, 0.25, 0.22, 0.2, 0 },
+		Head = { -0.3, 0, 0 },
+		ArmR = { 0.4, 0, 0.35 },
+		ArmL = { 2.3, 0, 0.5 },
+		LegR = { -0.4, 0, 0.14 },
+		LegL = { 0.42, 0, -0.14 },
+	}),
+	-- The gun low, the eyes on the ground by the boots.
+	LookDown = pose({
+		Torso = { 0, -0.06, 0, -0.16, 0, 0 },
+		Head = { -0.62, 0.2, 0 },
+		ArmR = { 0.7, 0, -0.1 },
+		ArmL = { 0.9, 0, 0.5 },
+		LegR = { 0.1, 0, 0.1 },
+		LegL = { -0.2, 0, -0.1 },
+	}),
 	-- Standing easy, chin a little down.
 	Cool = pose({
 		Torso = { 0, 0, 0, -0.03, 0, 0 },
@@ -309,26 +362,6 @@ Commander.POSES = table.freeze({
 		ArmL = { 0.06, 0, -0.14 },
 		LegR = { -0.14, 0, 0.1 },
 		LegL = { 0.12, 0, -0.08 },
-	}),
-	-- The head shaken: each side of it (the scene swings between them), the shoulders steady.
-	ShakeL = pose({
-		Torso = { 0, 0, 0, -0.04, 0.05, 0 },
-		Head = { -0.12, 0.5, 0 },
-		ArmR = { 0.1, 0, 0.12 },
-		ArmL = { 0.08, 0, -0.12 },
-	}),
-	ShakeR = pose({
-		Torso = { 0, 0, 0, -0.04, -0.05, 0 },
-		Head = { -0.12, -0.5, 0 },
-		ArmR = { 0.1, 0, 0.12 },
-		ArmL = { 0.08, 0, -0.12 },
-	}),
-	-- A hand laid flat on the chest: only me. The right arm folded across, the chin up.
-	ChestHand = pose({
-		Torso = { 0, 0, 0, 0.04, 0.08, 0 },
-		Head = { 0.08, 0.06, 0 },
-		ArmR = { 1.15, 0, -1.25 },
-		ArmL = { 0.06, 0, -0.14 },
 	}),
 	-- The salute off the brow: the right hand up at the temple, the elbow out, standing square, chin level.
 	Salute = pose({

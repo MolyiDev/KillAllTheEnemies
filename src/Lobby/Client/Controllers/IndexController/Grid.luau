@@ -28,7 +28,6 @@ local Picture = require(script.Parent.Picture)
 local padlock = require(script.Parent.Parent.Parent.Utils.padlock)
 local panelTop = require(script.Parent.Parent.Parent.Utils.panelTop)
 local Types = require(script.Parent.Types)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
@@ -379,8 +378,8 @@ local function relicCard(
 	}, order, dealt, room)
 end
 
--- A recipe's card: its bottle in its colour once brewed, a dark bottle under the padlock before. A recipe new from the
--- lab is revealed on it as an enemy is.
+-- A recipe's card: its own picture once brewed, dark under the padlock before. A recipe new from the lab is revealed
+-- on it as an enemy is.
 local function potionCard(
 	state: Types.TIndexState,
 	actions: Types.TIndexActions,
@@ -410,13 +409,13 @@ local function potionCard(
 			actions.SelectPotion(id)
 		end,
 		Picture = function(burned: () -> number, lit: () -> number, _)
-			return Components.Picture(EIcons.PotionBottle, {
+			return Components.Picture(recipe.Icon, {
 				Name = "Bottle",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = UDim2.fromScale(0.5, 0.5),
 				Size = Components.PictureBox(Layout.BOTTLE),
 				ImageColor3 = function()
-					return Parts.SILHOUETTE:Lerp(Palette.White, burned()):Lerp(color, lit())
+					return Parts.EventTint(burned(), lit())
 				end,
 			})
 		end,

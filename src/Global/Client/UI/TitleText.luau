@@ -101,6 +101,8 @@ local PARTICLES = table.freeze({
 	Orbit = table.freeze({ Count = 7, Life = 6, Size = 0.19, White = 0 }),
 	-- Chips of every rarity's colour tossed off the top of the letters.
 	Confetti = table.freeze({ Count = 14, Life = 1.7, Size = 0.13, White = 0, IsBehind = true }),
+	-- Banknotes and coins in turn, raining down past the word and turning over as they fall (CASH): a donor's.
+	Cash = table.freeze({ Count = 12, Life = 2.2, Size = 0.32, White = 0 }),
 })
 -- A flame's colour through its life, hot to soot: it cools while it is solid, and is gone dark.
 local FLAMES = table.freeze({
@@ -113,6 +115,19 @@ local FACETS = table.freeze({
 	Color3.fromRGB(150, 232, 255),
 	Color3.fromRGB(255, 160, 226),
 	Color3.fromRGB(255, 226, 140),
+})
+-- Cash's money, the Money Aura's: a note's face, its pale paper edge and its deep tone edge on; a coin's gold, its rim.
+-- A face turned from the eye darkens toward its deep tone, so the turn reads as a turn and not a squeeze.
+local CASH = table.freeze({
+	Note = Color3.fromRGB(96, 214, 100),
+	Paper = Color3.fromRGB(214, 255, 190),
+	NoteDeep = Color3.fromRGB(24, 112, 52),
+	Coin = Color3.fromRGB(255, 204, 52),
+	Rim = Color3.fromRGB(178, 104, 14),
+	CoinDeep = Color3.fromRGB(150, 80, 10),
+	-- Turns over each life, and how far a note leans as it sways.
+	SPINS = 2.5,
+	LEAN = 24,
 })
 local CONFETTI = table.freeze({
 	Theme.Palette.Steel,
@@ -357,6 +372,11 @@ local function particle(
 			local fall = textSize * (1.35 * u - 0.2)
 			local drift = textSize * 0.14 * math.sin(u * 5 + seed) + textSize * 0.2 * (u - 0.5)
 			return x, fall, drift, eased(u, 0.25)
+		elseif kind == "Cash" then
+			-- From over the word down past its foot, swaying, each on a drift of its own: never past REACH either end.
+			local fall = textSize * (1.7 * u - 0.35)
+			local drift = textSize * 0.16 * math.sin(u * 4 + seed) + textSize * 0.18 * (sway - 0.5)
+			return x, fall, drift, eased(u, 0.2)
 		elseif kind == "Confetti" then
 			-- Tossed off the top, slowing as it goes out to the side, and hanging.
 			local out = 1 - math.exp(-3.2 * u)
@@ -507,6 +527,51 @@ local function particle(
 			BorderSizePixel = 0,
 			BackgroundTransparency = alpha,
 			Visible = isOn,
+		})
+	end
+
+	if kind == "Cash" then
+		-- Every other one a note, 2 to 1, the rest coins; its width is the cosine of its turn, so it turns over in depth.
+		local isNote = index % 2 == 0
+		local coin = math.max(2, math.round(size * 0.7))
+		local full = if isNote then Vector2.new(size, math.max(2, math.round(size * 0.5))) else Vector2.new(coin, coin)
+		local face = if isNote then CASH.Note else CASH.Coin
+		local deep = if isNote then CASH.NoteDeep else CASH.CoinDeep
+		local spin = if index % 3 == 0 then -1 else 1
+		local turn = derive(function(): number
+			return math.cos(2 * math.pi * (CASH.SPINS * (along() % 1) * spin + phase))
+		end)
+		return create("Frame")({
+			Name = if isNote then "Note" else "Coin",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = position,
+			Size = function()
+				return UDim2.fromOffset(math.max(1, math.round(full.X * math.abs(turn()))), full.Y)
+			end,
+			Rotation = if isNote
+				then function(): number
+					return CASH.LEAN * math.sin(2 * math.pi * (along() % 1) + seed)
+				end
+				else 0,
+			BackgroundColor3 = function()
+				local t = turn()
+				-- Its back a little darker than its face, both darkening edge on; in eighths, so most steps write the
+				-- colour it already has, which the engine skips.
+				local shade = 0.65 * (1 - math.abs(t)) + (if t < 0 then 0.15 else 0)
+				return face:Lerp(deep, math.round(shade * 8) / 8)
+			end,
+			BorderSizePixel = 0,
+			BackgroundTransparency = alpha,
+			Visible = isOn,
+			ZIndex = 9,
+			if isNote then nil else create("UICorner")({ CornerRadius = UDim.new(0.5, 0) }),
+			create("UIStroke")({
+				Color = if isNote then CASH.Paper else CASH.Rim,
+				Thickness = 1,
+				Transparency = function()
+					return if full.X * math.abs(turn()) < 3 then 1 else alpha()
+				end,
+			}),
 		})
 	end
 

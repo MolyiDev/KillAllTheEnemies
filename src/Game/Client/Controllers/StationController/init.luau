@@ -1,4 +1,5 @@
--- The tutorial's intro on this client alone (PlanTutorial.md section 2, shots 3 to 6): the station (Room, Screens,
+-- The tutorial's intro on this client alone (PlanTutorial.md section 2): the dig on the map itself (Dig: shots 1 and 2,
+-- where the tutorial's own run gives it Bravo's places, SetDig), then the station (Room, Screens,
 -- Punch), the space outside its windows (Space) and the place lit as it is (Look), stood far from any map while it plays;
 -- its scene (Scene) with the player's own avatar as the commander, then the fall at the planet under the meteors (Fall,
 -- Planet, Rain) and the landing on the map (Landing), on one clock, with its captions, name card and title (Overlay) and
@@ -13,12 +14,14 @@ local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 local Conch = require(ReplicatedStorage.Packages.conch)
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local CutsceneController = require(script.Parent.CutsceneController)
 local DialogueController = require(script.Parent.DialogueController)
 local Clips = require(script.Clips)
 local Commander = require(script.Commander)
 local Cues = require(script.Cues)
+local Dig = require(script.Dig)
 local Fall = require(script.Fall)
 local Fly = require(script.Fly)
 local Headset = require(script.Headset)
@@ -30,6 +33,7 @@ local Overlay = require(script.Overlay)
 local Planet = require(script.Planet)
 local Room = require(script.Room)
 local Scene = require(script.Scene)
+local Scenes = require(script.Scenes)
 local Shots = require(script.Shots)
 local Space = require(script.Space)
 -- Through PlayerScripts, the copies that run.
@@ -38,15 +42,16 @@ local BodyPoseController = require(Players.LocalPlayer.PlayerScripts.GlobalClien
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
 local dropPodLaunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodLaunch)
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 local tutorialPrompt = require(script.Parent.Parent.Utils.tutorialPrompt)
 local hiddenBodies = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.hiddenBodies)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local CommandTypes = require(ReplicatedStorage.Types.CommandTypes)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
-local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 
@@ -55,6 +60,10 @@ local ClientNetworkCutscenes = Network.Client.Cutscenes
 local args = Conch.args
 
 local StationController = {}
+
+-- The dig's beats for what the tutorial draws itself ("Grow": the field's crystals shoot up round the meteor, from
+-- (Vector3?, nil: at once) and whether they are Bravo's own four).
+StationController.OnDigBeat = Signal.new()
 
 -- Far over any map, so nothing of one is in its windows.
 local AT = CFrame.new(0, 6000, 0)
@@ -89,10 +98,18 @@ type TStation = {
 	IsTutorial: boolean,
 	-- The player's own body, kept out of view while the commander's copy plays.
 	Hidden: Model?,
-	-- The Decoy's prompt while the landing waits for it, and since when (os.clock()).
+	-- The Decoy's prompt while the landing waits for it, and since when (os.clock()); whether its wait has begun (the
+	-- HUD's card kept up, the line said), the prompt lit once the card is drawn.
 	Prompt: tutorialPrompt.TPrompt?,
 	PromptSince: number,
+	IsDecoyAsked: boolean,
 	PromptInput: RBXScriptConnection?,
+	-- The dig before the station (shots 1 and 2), its stage, and how long it is on the intro's clock (0 with none).
+	Dig: Dig.TDig?,
+	DigStage: Dig.TStage?,
+	DigLength: number,
+	-- The station's scene, made once the dig is over.
+	SceneStage: Scene.TStage?,
 	-- Whether the scene holds the ability presses (the Decoy's slot is its until the hand back: the card casts on the
 	-- key's lift too, and a lift let through threw a second doll), and the gate it held them over (the story's).
 	IsGated: boolean,
@@ -128,6 +145,25 @@ local PLAY_AHEAD = 22
 local selfCharacter: Model? = nil
 -- `station play <seconds>`: the intro held still once its clock gets there, to look at a moment of it.
 local holdAt: number? = nil
+-- A probe's: every moment's and the escape's clock stopped where it is, to look at a frame of it.
+local isFrozen = false
+-- Where the tutorial's dig is played (SetDig): Bravo's four places, their middle and the first hand's spot.
+local digPlaces: { Stands: { CFrame }, Bravo: Vector3, Hand: Vector3 }? = nil
+-- The numbered scene playing, in the screen's corner (Scenes): on in Studio, `station scenes` flips it.
+local isSceneTagOn = RunService:IsStudio()
+local sceneTag: Scenes.TTag? = nil
+
+-- The corner tag shows `scene` (nil hides it).
+local function tagScene(scene: Scenes.TScene?, into: number?)
+	if not isSceneTagOn then scene = nil end
+	local tag = sceneTag
+	if not tag then
+		if not scene then return end
+		tag = Scenes.NewTag()
+		sceneTag = tag
+	end
+	Scenes.Write(tag :: Scenes.TTag, scene, into or 0)
+end
 
 -- Brings the station in, lit; nil where the place has no model of it.
 local function open(): TStation?
@@ -161,9 +197,14 @@ local function open(): TStation?
 		Hidden = nil,
 		Prompt = nil,
 		PromptSince = 0,
+		IsDecoyAsked = false,
 		PromptInput = nil,
 		IsGated = false,
 		WasGate = nil,
+		Dig = nil,
+		DigStage = nil,
+		DigLength = 0,
+		SceneStage = nil,
 	}
 	local pod = made.Pod
 	if pod then
@@ -206,6 +247,7 @@ local function close(isLost: boolean)
 	local made = station
 	if not made then return end
 	station = nil
+	tagScene(nil)
 	if not isLost then
 		CameraController.Script(nil)
 		UiFade.SetHidden(false)
@@ -216,6 +258,7 @@ local function close(isLost: boolean)
 	made.Prompt = nil
 	if made.PromptInput then made.PromptInput:Disconnect() end
 	made.PromptInput = nil
+	UiFade.SetKept(false)
 	ungate(made)
 	AbilityController.SetThrowFrom(nil)
 	unhide(made)
@@ -223,6 +266,10 @@ local function close(isLost: boolean)
 	if made.Overlay then
 		made.Overlay.Destroy()
 		DialogueController.End(true)
+	end
+	if made.Dig then
+		Dig.Destroy(made.Dig)
+		made.Dig = nil
 	end
 	if made.Fall then Fall.Clear(made.Fall) end
 	if made.Landing then
@@ -329,6 +376,28 @@ local function begin(made: TStation, landing: CFrame): string?
 		Black = black,
 		Impact = Look.Impact,
 	}
+	local places = digPlaces
+	if made.IsTutorial and places and #places.Stands == 4 then
+		made.DigStage = {
+			Stands = places.Stands,
+			Bravo = places.Bravo,
+			Hand = places.Hand,
+			Folder = made.Folder,
+			Radio = function(text: string, hold: number, who: number)
+				local trooper = Room.SQUAD[who]
+				DialogueController.Say(text, trooper.Name, trooper.Mark, hold)
+			end,
+			Hush = hush,
+			Flash = flash,
+			Black = black,
+			Beat = function(number: number)
+				beat(made, number)
+			end,
+			Grow = function(from: Vector3?, isBravo: boolean)
+				StationController.OnDigBeat:Fire("Grow", from, isBravo)
+			end,
+		}
+	end
 	made.Drop = {
 		At = AT,
 		Room = made.Room,
@@ -376,11 +445,12 @@ local function soundsIn(): boolean
 	return true
 end
 
--- What the player's own camera looks at as the intro hands back to it: straight out from the pod's ramp.
+-- What the player's own camera looks at as the intro hands back to it: the Decoy and the crowd on it, off to the side
+-- of the door (straight out from the ramp, the camera behind them stood inside the pod they had just left).
 local function ownLookAt(made: TStation): Vector3?
 	local landing = made.LandingAt
 	if not landing then return nil end
-	return PodCore.FootRoot(landing).Position + landing.LookVector * 20
+	return (landing * CFrame.new(TutorialCore.DECOY_AT)).Position + Vector3.yAxis * 3
 end
 
 -- After the hand back: the commander's copy gives way to the body once that is posed, and the pod shuts and lifts off
@@ -411,10 +481,12 @@ local function handBack(made: TStation)
 	-- Asked for by every frame past the end until this ran.
 	if station ~= made then return end
 	station = nil
+	tagScene(nil)
 	ungate(made)
 	AbilityController.SetThrowFrom(nil)
 	CameraController.Script(nil, ownLookAt(made))
 	UiFade.SetHidden(false)
+	UiFade.SetKept(false)
 	if made.Cues then Cues.StopAll(made.Cues) end
 	if made.Overlay then
 		made.Overlay.Destroy()
@@ -433,7 +505,7 @@ local function handBack(made: TStation)
 	end
 end
 
--- The Decoy taken: the prompt punches away and the landing goes on.
+-- The Decoy taken: the light lets go of its card, which stays up with its cooldown running, and the landing goes on.
 local function pressDecoy(made: TStation, landing: Landing.TLanding)
 	if landing.IsPressed then return end
 	Landing.Press(landing)
@@ -451,25 +523,27 @@ local function pressDecoy(made: TStation, landing: Landing.TLanding)
 	end
 end
 
+-- The HUD's own Decoy card, once it is drawn.
+local function decoyCard(): GuiObject?
+	local gui = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	local root = if gui then gui:FindFirstChild("HudAbilities") else nil
+	local card = if root then root:FindFirstChild("Ability1", true) else nil
+	if not card or not card:IsA("GuiObject") or card.AbsoluteSize.X <= 0 then return nil end
+	return card
+end
+
 -- Shut in the dark pod (the tutorial's only): the Decoy's slot is the one way out. Its press is the scene's (the gate),
 -- its prompt climbs the ladder, and at its top the Decoy is thrown for them.
 local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number)
 	if not made.IsTutorial or not Landing.IsWaiting(landing, t) then return end
-	local prompt = made.Prompt
-	if not prompt then
+	if not made.IsDecoyAsked then
+		made.IsDecoyAsked = true
 		made.PromptSince = os.clock()
-		-- Where the HUD keeps the Decoy's card (the HUD is down in the scene): it is there when the HUD comes back.
-		DialogueController.Echo("Commander, they are at the door. Give them something else to hold.", "Worried", 3)
-		local shown = tutorialPrompt.Show({
-			Slot = 1,
-			Picture = EIcons.AbilityDecoy,
-			Action = EKeybinds.AbilityOne,
-			Name = "DECOY",
-			Accent = Color3.fromRGB(255, 120, 196),
-			Word = "THROW THE DECOY",
-		})
-		shown.SetLineFrom(DialogueController.EchoFrame())
-		made.Prompt = shown
+		-- The HUD's own card, where it always is, kept up over the dark (the rest of the HUD comes back at the hand back):
+		-- the press is seen on it, and its cooldown after.
+		hudLocks.Open("Ability1", UiClock.Now())
+		UiFade.SetKept(true)
+		DialogueController.Echo("They're at the door. Give them something to hold.", "Worried", 3)
 		made.IsGated, made.WasGate = true, AbilityController.Gate
 		AbilityController.Gate = function(slot: number): boolean
 			if slot == 1 then pressDecoy(made, landing) end
@@ -486,13 +560,24 @@ local function waitForDecoy(made: TStation, landing: Landing.TLanding, t: number
 		end)
 		return
 	end
+	local prompt = made.Prompt
+	if not prompt then
+		local card = decoyCard()
+		if not card then return end
+		local shown =
+			tutorialPrompt.Show({ Target = card, Accent = Color3.fromRGB(255, 120, 196), Word = "THROW THE DECOY" })
+		shown.SetLineFrom(DialogueController.EchoFrame())
+		made.Prompt = shown
+		prompt = shown
+	end
+	local lit = prompt :: tutorialPrompt.TPrompt
 	local up = os.clock() - made.PromptSince
 	if up >= LADDER[3] then
 		pressDecoy(made, landing)
 	elseif up >= LADDER[2] then
-		prompt.SetLevel(3)
+		lit.SetLevel(3)
 	elseif up >= LADDER[1] then
-		prompt.SetLevel(2)
+		lit.SetLevel(2)
 	end
 end
 
@@ -532,14 +617,46 @@ local function show(dt: number): (CFrame, number)
 			planet.Model.Parent = nil
 		end
 		made.Pending = nil
-		made.Scene = Scene.New(pending)
+		local stage = made.DigStage
+		if stage then
+			-- On the dig first: the station and its sky out of the world, the place lit as the tutorial's dusk.
+			made.SceneStage = pending
+			made.DigLength = Dig.LENGTH
+			made.Room.Model.Parent = nil
+			made.Space.Folder.Parent = nil
+			Look.Off()
+			made.Dig = Dig.New(stage)
+		else
+			made.Scene = Scene.New(pending)
+		end
 	end
 	if holdAt then dt = math.clamp(holdAt - made.Clock, 0, dt) end
+	if isFrozen then dt = 0 end
 	made.Clock += dt
-	local t = made.Clock
+	local dig = made.Dig
+	if dig and made.Clock < made.DigLength then
+		local digFrame, digFov = Dig.Step(dig, made.Clock, dt)
+		tagScene(Scenes.Of("Dig", made.Clock))
+		Overlay.Step(made.Overlay :: Overlay.TOverlay, dt)
+		Cues.Step(made.Cues :: Cues.TCues, dt)
+		-- The particle budget thins by distance from what the shot is of (the pit is 60 studs from the lens).
+		Workspace.CurrentCamera.Focus = CFrame.new(dig.Focus)
+		return digFrame, digFov
+	end
+	if dig then
+		-- The hard cut to the station on the roar.
+		Dig.Destroy(dig)
+		made.Dig = nil
+		made.Room.Model.Parent = Workspace
+		made.Space.Folder.Parent = Workspace
+		Look.On()
+		made.Scene = Scene.New(made.SceneStage :: Scene.TStage)
+	end
+	local t = made.Clock - made.DigLength
 	local frame, fov
 	if t < FALL_FROM then
 		frame, fov = Scene.Step(made.Scene :: Scene.TScene, t, dt)
+		tagScene(Scenes.Of("Station", t))
 		-- The planet under the hatch as it opens.
 		local planet = made.Planet
 		if planet and t >= (Scene.T.LAUNCH :: number) and not planet.Model.Parent then
@@ -553,6 +670,7 @@ local function show(dt: number): (CFrame, number)
 			made.Fall = fall
 		end
 		frame, fov = Fall.Step(fall :: Fall.TFall, t - FALL_FROM, dt)
+		tagScene(Scenes.Of("Fall", t - FALL_FROM))
 	else
 		local landing = made.Landing
 		if not landing then
@@ -563,13 +681,13 @@ local function show(dt: number): (CFrame, number)
 			end)
 			made.Landing = landing
 		end
-		frame, fov = Landing.Step(
-			landing :: Landing.TLanding,
-			math.min(t - LANDING_FROM, Landing.LENGTH + Landing.Held(landing :: Landing.TLanding)),
-			dt
-		)
+		local landingAt = math.min(t - LANDING_FROM, Landing.LENGTH + Landing.Held(landing :: Landing.TLanding))
+		frame, fov = Landing.Step(landing :: Landing.TLanding, landingAt, dt)
+		-- On the landing's beats: the Decoy's wait is held out of its clock.
+		tagScene(Scenes.Of("Landing", landingAt - Landing.Held(landing :: Landing.TLanding)))
 		waitForDecoy(made, landing :: Landing.TLanding, t - LANDING_FROM)
 	end
+	if made.Planet then Planet.Fit(made.Planet, frame.Position) end
 	Overlay.Step(made.Overlay :: Overlay.TOverlay, dt)
 	Cues.Step(made.Cues :: Cues.TCues, dt)
 	-- The particle budget thins by distance from here.
@@ -618,6 +736,7 @@ local escape: Escape.TEscape? = nil
 local function endMoment(made: Moments.TMoment)
 	if moment ~= made then return end
 	moment = nil
+	tagScene(nil)
 	local character = selfCharacter
 	local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 	if root and root:IsA("BasePart") then
@@ -640,6 +759,19 @@ end
 -- Whether the station's scene (the intro, or the console's look at the station) has the camera.
 function StationController.IsPlaying(): boolean
 	return station ~= nil
+end
+
+-- Where the tutorial's intro plays its dig (shots 1 and 2): Bravo's four places in their crystals (facing out), their
+-- middle and the first hand's spot (TutorialCore.DigHand); nil plays the intro from the station.
+function StationController.SetDig(places: { Stands: { CFrame }, Bravo: Vector3, Hand: Vector3 }?)
+	digPlaces = places
+end
+
+-- For looking at a frame of a scene (a probe's, the console's `station hold`): the intro's clock held once it gets
+-- `seconds` in (nil lets it run on), and every scene's stopped where it is while `isStopped`.
+function StationController.Hold(seconds: number?, isStopped: boolean?)
+	holdAt = seconds
+	isFrozen = isStopped == true
 end
 
 function StationController.IsSceneUp(): boolean
@@ -665,7 +797,13 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 		local camera = Workspace.CurrentCamera
 		if moment ~= made then return camera.CFrame, camera.FieldOfView end
 		momentAt = os.clock()
-		local frame, fov, isOver = Moments.Step(made, dt)
+		local frame, fov, isOver = Moments.Step(made, if isFrozen then 0 else dt)
+		local cannon = made.Cannon
+		if cannon then
+			tagScene(Scenes.OfCannon(cannon))
+		else
+			tagScene(Scenes.Of(made.Kind, made.Clock))
+		end
 		if isOver then task.defer(endMoment, made) end
 		return frame, fov
 	end)
@@ -674,6 +812,7 @@ function StationController.Moment(kind: Moments.TKind, spec: Moments.TArgs): boo
 		while moment == made do
 			if os.clock() - momentAt > MOMENT_LOST_SECONDS then
 				moment = nil
+				tagScene(nil)
 				local root2 = if character.Parent then character:FindFirstChild("HumanoidRootPart") else nil
 				if root2 and root2:IsA("BasePart") then root2.Anchored = false end
 				Moments.Destroy(made)
@@ -695,12 +834,23 @@ function StationController.PressMoment(): boolean
 	return true
 end
 
+-- The shard thrown out of the T-Rex's armor flies to the commander over `flight` seconds: the Cannon's scene, if it
+-- is up, has their hand go up and take it. Gives back where that hand is while the scene is up (nil once it is not).
+function StationController.ShardMoment(flight: number): () -> Vector3?
+	local made = moment
+	local hand = if made then Moments.Shard(made, flight) else nil
+	return function(): Vector3?
+		return if hand and moment == made then hand() else nil
+	end
+end
+
 -- The tutorial's escape (Escape) from the pod at `pod`, held as a scene (the server's cutscene: hold to skip works);
 -- `say` says its line (ECHO's, with its face), `onBeat` hears its beats (Knock, Lift, Clear, Beat, Eye, Results). It ends at its length or on a skip.
 
 local function endEscape(made: Escape.TEscape)
 	if escape ~= made then return end
 	escape = nil
+	tagScene(nil)
 	Escape.Destroy(made)
 	CutsceneController.End()
 	DialogueController.End(true)
@@ -738,7 +888,8 @@ function StationController.Escape(
 	CameraController.Script(function(dt: number): (CFrame, number)
 		local camera = Workspace.CurrentCamera
 		if escape ~= made then return camera.CFrame, camera.FieldOfView end
-		local frame, fov = Escape.Step(made, dt)
+		local frame, fov = Escape.Step(made, if isFrozen then 0 else dt)
+		tagScene(Scenes.Of("Escape", made.Clock))
 		if made.Clock >= Escape.LENGTH then task.defer(endEscape, made) end
 		return frame, fov
 	end)
@@ -793,9 +944,19 @@ StationController.OnStart = function()
 					description = "Fly round the station (WASD, Q, E, right mouse); again to leave",
 					arguments = { args.literal("look") },
 				},
+				{
+					description = "Show or hide the tutorial's scene number in the corner while it plays (on in Studio)",
+					arguments = { args.literal("scenes") },
+				},
 			})
 		end,
 		callback = function(word: string, seconds: number?)
+			if word == "scenes" then
+				isSceneTagOn = not isSceneTagOn
+				if not isSceneTagOn then tagScene(nil) end
+				Conch.log("normal", if isSceneTagOn then "Scene numbers shown." else "Scene numbers hidden.")
+				return
+			end
 			-- Held still: on to the next moment asked for.
 			if station and holdAt and seconds then
 				holdAt = seconds

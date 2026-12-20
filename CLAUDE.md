@@ -13,7 +13,9 @@ pixelated** (its texture painted in sharp pixels, sampled `Pixelated` in the gam
 size: 8 a stud as the game draws it** for what stands in the world, the packs' 20 for what is held (Models.md 90). The
 designer's UI spec is `UI Matt.rbxl`, inventoried in `UIMatt.md`. `Plan.md` is the status and what is still to do.
 **`Architecture.md` has each system's detail** (weapons, classes, equipment and paint, bosses, the lobby's rooms, the
-AFK world, Studio probes): read its section before changing that system.
+AFK world, Studio probes): read its section before changing that system. **"Scene N" is a scene of the tutorial's
+cinematic**, numbered in `PlanTutorial.md`'s "The scenes, numbered" (its edges, its files; the number is shown in the
+corner while it plays in Studio).
 
 Three reference games in `../`, each still worth reading: **Anime Zombie Survival** (`../Anime Zombie Survival`, the
 code this repo started from on 2026-11-20: lobby pads, match and rounds, run Gold, the camera, and above all **the

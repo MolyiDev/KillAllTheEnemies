@@ -8817,3 +8817,132 @@ blender -b TRexFossilHeap.blend --python fossil_glow.py -- <out> <level 0-1> [vi
   and measured in Studio: the clip's first frame on that stage puts his skull, chest, tail and a toe within 0.003 studs
   of the heap's. `Client/Utils/fossilHeap` wakes the crystal and shivers the bones (a rigid jolt of the two parts about
   the Bone part's middle: a few degrees at most would show the heap is one mesh, so 0.75 at most).
+
+## 122. Twenty-one potions for their pictures, on the relics' kit at the Potion Flask's pixel (the Mutation Lab's recipes): round 3 passed, icons uploaded and in the index and the lab (2026-12-20)
+
+`Assets/models/Potions/potions.py` (docstring: the parts), one model for each recipe in `Data/Potions`, for the index's
+POTIONS page, the lab and the shop's Starter Pack. Pictures only: no mesh goes into the game.
+
+```sh
+cd Assets/models/Potions
+python3 potions.py [preview] [unseen joins buried] [number or name ...]   # <Name>.bbmodel, tex/, Potions.bbmodel (the shelf), preview/
+AUDIT=1 python3 potions.py                                                # also lists every mark that cannot sit in its picture's middle
+python3 zoom.py <out.png> <number> ...                                    # each from its picture side and its front, no glow
+python3 icons.py [number or name ...]                                     # Assets/ui/rendered/potion_<name>.png, preview/icons.png
+```
+
+- **Two things tell a potion, and they never mix**: what is IN it is its recipe (two liquids layered, each its shard
+  type's `Color` from `Data/Shards`, the first of `Shards` under the second, both alight); what HOLDS it is the potion
+  (a vessel of its own outline and one fitting no other has: a syringe, a chalice, a padlock, a coffin). The family's
+  parts are the Potion Flask's (section 27): pale glass, a cork wider at its top, wax run down it, a rope, a paper tag.
+- **The pixel is the flask's, 20 a stud** (the user's pick after round 1 at the relics' 8 read low-poly beside the
+  flask): the kit run at 20 by `rk.PX = tp.PX = 20`, `rk.sk.UNIT = 20`, `P.k = 2 / 20`, so a potion's numbers are units
+  of two pixels and every half unit is a whole pixel. Section 90's rule is for what stands in the world or is held;
+  a model that is only ever a picture takes the size of the family it is seen with. The shelf's spacing follows the
+  pixel (`write_shelf`'s step 28 overlapped at 20: 56).
+- **What lies ON a vessel is placed from the vessel's own outline, never a circle**: the kit's `octo` is an octagon, so
+  a root wound at a circle's radius was buried at each flat's ends and stood off at its corners. `octo_r(w, deg)` is
+  how far the octagon reaches toward a direction; a wound bar takes a bend at every corner it passes
+  (22.62 and 67.38 degrees past each quarter) so each stretch lies along one flat, a fifth of a unit into it (Bloodroot's
+  root, Bone Ward's ribs). A tag on a cone lies along the slope (`tag(..., slope=)`), its BACK given, never its middle:
+  hung plumb it went into Blood Magic's cone.
+- **A small thing grows out of the thing it is on at that thing's width**: a leaf starts inside the stem at the stem's
+  width (two plates laid across it read as stuck on); a rod thinner than the ring it leaves goes into the ring's bar;
+  a collar is the flange's own lathe at full width from the flange's top, with no glass under it; a bow's ends start
+  in its knot.
+- **A stone is held, never stuck on**: `setting()` stands a collar round it that goes into the wall and rises just
+  over its girdle (Hex Bomb's band, King's Feast's cup). Rubies on a cup go where a jeweller puts them, on a band under
+  the rim (the user's reference), never at its middle.
+- **Steps on one flat thing are whole pixels**: Bounty Hunter's star (a pentagon with five points laid on it, each a
+  hundredth lower than the last) and Vampire's Kiss's bat (wings a fifth of a pixel under its body) showed lines across
+  one shape. The star is now five kites cut from one middle, a ridge each, every rim corner at one height.
+- **A mark goes on a picture of its own parity**: an odd-wide mark on an even-wide picture stands half a pixel off
+  (Vault Guard's keyhole, Trigger Storm's bolt). `AUDIT=1` lists every one.
+- **House parts, by their source**: the skull is the Lich's block skull (`Abilities/BonePile/pile.py` `skull`: flat top
+  with its rim cut, a brow over the face, sockets slanting to the nose with an ember low in each, a narrower jaw, fangs
+  shut like a zip), never a lump with eyes painted on; the heart is the Witch's Cauldron's (a ruby standing in a heart
+  of gold, straight sides and cut lobes: `make_cauldron.py`'s `BEZEL_HALF`, `RUBY_HALF` halved into units).
+- **A fault the user names is looked for in every sibling** (the user's, this round): the same sinking was in Second
+  Wind's wings, Undying Fury's tag, Gold Rush's coin, Vault Guard's keyplate, Iron Hide's shield and Archmage's crystal.
+- **Checks**: the kit's build checks, then `tools/models/check.py` on all 21: 0 to look at each, 53 `.allow` lines
+  (leaves and bow loops not mirrored on purpose, stones in settings, tags and strings off the glass). 6,364 triangles,
+  166 to 642 each (Bone Ward's skull and ribs the most).
+- **Icons**: `icons.py`, the relics' `icon_render.py` on a little export a potion (each wears its own map, as the
+  health kit's icon, section 109), then `heads/compose.py` with `drop=1` and the liquids' glow at `HALO` 0.7.
+  Uploaded (`build.py`'s `NAMES`, `Potion<Name>`, appended after the lettered loop) and named by each recipe's
+  `TPotion.Icon`. Drawn white, never tinted: the index's card and stage, the lab's slots, bag, result card (once the
+  recipe is known; a sealed brew keeps the plain bottle in its rarity's colour), its tray (once a card lands), the
+  flights into POTIONS, and the match's POTIONS ACTIVE banner. Renders: `preview/ui_*.png`.
+- **Kept**: round 1 (8 a stud) and round 2 in `versions/round1/`, `versions/round2/`.
+- **Renamed after the icons** (the user's, 2026-12-20: "readable even for a child"): 17 recipes' `Name`s became plain
+  words (Second Wind is Quick Feet, Bone Ward Bone Shield, Vault Guard Gold Lock...; Blood Magic, Archmage, Rune Armor
+  and Gold Rush kept), saved names moved by `DatabaseService`'s migration 1 -> 2. The generator, the model and icon
+  files, `EIcons` and `EPotionsIds` keep the first names, as a gun keeps its pack's.
+
+Before building the next one: place from the outline, grow from the width, hold every stone, whole-pixel steps, marks
+on their own parity, the house part by its file, and every fault named looked for in every sibling.
+
+## 123. Eight shards cut as the meteor crystal is, a type's outline each, one map: uploaded and in the Game place (2026-12-20)
+
+What a kill drops (`Data/Shards`: Basic, Fast, Explosive, Heavy, Armored, Magic, Boss) and the T-Rex's of the tutorial,
+flown out of a body as a coin is (VFX.md 112) and rendered into each type's picture (`TShard.Icon`). Asked for as "the
+shards that come out of the zombies be models instead of icons ... look at the crystals for references".
+
+```sh
+cd Assets/models/Shards
+python3 shards.py [preview]   # <Name>.bbmodel a shard, Shards.bbmodel (all eight on a shelf), tex/Shards_color.png and
+                              # _emissive.png (one map for all eight); exits 1 on a face no flat made, a face twice, rows
+                              # not level, spikes through each other or a face under a pixel wide
+python3 compare.py            # preview/compare_*.png: beside the meteor crystal's cluster and prisms, at one scale
+python3 export.py             # export/ (meshes about their middles, point up) for to_fbx.py, meshes/ for ror and the icons
+TO_FBX_EXPORT=$PWD/export blender -b --factory-startup --python ../Abilities/Witch/to_fbx.py
+python3 upload.py --go        # ids in shards_ids.json (a changed mesh: `model` out of it and upload.rbxm deleted)
+python3 ../../../tools/uimatt/strip.py export/Shards/upload.rbxm export/Shards/upload_stripped.rbxm Tags
+cd ../../.. && lune run Assets/models/Shards/build_shards.luau [local]   # shards.rbxm (_local.rbxmx for ror, icons)
+python3 Assets/models/Shards/put_shards.py                              # ReplicatedStorage.Models.Shards, Game place
+```
+
+- **A shard is a piece broken off**: a point at one end and a BREAK at the other (two or three flats of the blow, dark
+  with bright chips in them), where the meteor's prisms have a foot in their rock. **No two differ only in colour**: each
+  type's outline says what its monsters do: Basic the plain six-sided prism, Fast a thin blade with a swept point,
+  Explosive a burst of six spikes out of a lump, Heavy a fat ingot with a flat top, Armored a keeled shield with its top
+  broken off, Magic a whole crystal with a point at each end, Boss a crown (a tall prism with one grown out of each side),
+  the T-Rex's a slab of his armor with a table cut across its point.
+- **Every stone is the flats that cut it** (a side, a crown's facet, a table, a break), built as the corners where three
+  meet inside all the others (`corners`): every face is one flat and a stone cannot pass through itself. A spike is a
+  stone of its own whose foot is inside its core (the build fails a foot that shows).
+- **The paint is the crystal's, carried over whole** (Textures.md 4, "A cut gem"): slanted bands lighter toward the
+  point and darker toward the break, a lit edge down every facet, the pale shoulder line, a bar of shine on a lit side,
+  the point white for a pixel. Round 1 calmed the bands for the shards' small size and they read plainer than the
+  crystal beside them (`compare.py` showed it at once): carry a liked family's paint over before judging it too busy.
+  Each type's ramp is made round its own `TShard.Color` (tone 3), hue turning as it darkens. Nothing darker than tone 5
+  but a break: a shard spins.
+- **Too thin for an edge**: the burst's spikes took the lit edge and came out candy-striped; a stone under 7 pixels
+  wide keeps only a soft shoulder line.
+- **The lean pass** (the user's "is this the most optimized?"): a break plane that clipped a side to a 0.2 px sliver (the
+  build now fails any face under a pixel wide), four-sided small spikes where three read the same (82 -> 67 triangles),
+  and eight maps a third painted packed onto one 128 x 112. **299 triangles for all eight** (18 to 67 each); no face
+  unseen; the faces 85-92% buried where a side crystal or a spike enters its core are kept, as the strip that shows
+  closes the join.
+- **8 pixels a stud, drawn at the file's size**: a dropped shard is 1.7 to 2.8 studs tall; the T-Rex's 4.9, drawn at
+  that on the dig (`greenShard`'s scale is still counted against the old 3.5-stud prism: its 1.4 is the file's size).
+- **Glow 0.5** over the colour map (the Gem's 0.45); `greenShard` lifts the T-Rex's to 1.1 in its scenes.
+- Its pictures: `Assets/ui/rendered/events/render.py shard_*` (UI.md, Icons).
+
+
+## 124. The game's banknote, one bent note on the relics' kit: the money aura's turning sheet and the donation tiers' icons (2026-12-20)
+
+`Assets/models/Money/bill.py` (`preview`, `survey`), asked for as "a money bill model in our style": pale paper round a
+printed green note, the coin's skull in a pale medallion that breaks the frame line, a stud each side of it; its back a
+plain panel with one diamond, so a tumbling note flashes two faces. 23 x 11 pixels, one thick, 8 a stud; one piece, a 32 x
+32 map. Three designs (`DESIGNS`): `BillFlat` (12 triangles), `BillWave` (28, the ends bent opposite ways: the one used)
+and `BillCurl` (28); `Bills.bbmodel` holds all three side by side. Nothing of it is in a place as a mesh: the aura draws
+it through `Assets/effects/leaderboards/note_sheet.py` (64 frames, its paint turned to greys so an emitter tints it), and
+the six tier icons are drawn after it (`Assets/ui/rendered/STYLE.md`, `donate_bill` to `donate_hoard`).
+
+- **A bent flat is stretches that share the ring at each bend, every ring leaning the same way**: a mitred end made one
+  face 7.1 pixels long, an eighth column cut to a sliver. Each stretch has a frame of its own whose x runs along the
+  paper, so its rows stay level and its print is read off (place along the paper, row).
+- **A thing seen tumbling has a back of its own** (a different print), or a turn reads as the same face flicking.
+- **A plus on a note read as a first-aid mark**: the marks beside the medallion are studs.
+- `check.py` reads the two different prints as one mark turned over (`flipped`, allowed in `BillWave.allow`).

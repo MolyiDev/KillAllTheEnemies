@@ -271,8 +271,8 @@ run is often longer than 30 minutes: without it, a player in a run never sees a 
 
 - **Shards are seven types, not one an enemy** ("if we add like 80 more enemies we would have 80 new shards and a lot more
   potions"): BASIC, FAST, EXPLOSIVE, HEAVY, ARMORED, MAGIC and BOSS (`Data/Shards`), so there are 21 potions however many
-  enemies there are. MAGIC took the Spider Queen's place and its six potions their own names (Healing Hex, Quick Spell,
-  Rune Armor, Hex Bomb, Blood Magic, Archmage). **Shards saved by enemy name are not carried over** (no migrations before
+  enemies there are. MAGIC took the Spider Queen's place and its six potions their own names (Heart Brew, Fast Magic,
+  Rune Armor, Magic Bomb, Blood Magic, Archmage). **Shards saved by enemy name are not carried over** (no migrations before
   release): `potions shards` gives some back.
 - **The Epic, Legendary and Mythic weapons Gems sold are sold only here**: 12 of them, so section 7's "her own weapons" are
   no longer what the ALL page waits for. Gems keep the Uncommons and Rares, which hang in the cocoons too.

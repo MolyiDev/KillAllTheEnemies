@@ -394,6 +394,12 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 			Size = UDim2.fromOffset(Layout.SIZE, Layout.SIZE),
 			BackgroundTransparency = 1,
 			ZIndex = 6,
+			-- Gone once landed: the wall's own medal shows from then (Wall's isAway) and scrolls with the wall, which this
+			-- copy, held where it landed until the next one starts, would not.
+			Visible = function()
+				local finish = current()
+				return finish ~= nil and state.Now() < finish.LandAt
+			end,
 			create("UIScale")({ Scale = scale }),
 			Medal.Build({
 				Size = Layout.SIZE,

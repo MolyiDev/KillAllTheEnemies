@@ -6,6 +6,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -34,6 +35,7 @@ local Layout = table.freeze({
 	NAME_Y = 62,
 	NAME_STEP = 57,
 	NAME_TEXT = 60,
+	NAME_WIDTH = 460,
 	GOAL_Y = 188,
 	GOAL_TEXT = 23,
 	PRIZES_Y = 242,
@@ -116,26 +118,24 @@ local function pageOf(state: Types.TLobbyState, elapsed: () -> number, mission: 
 	local tagsSlide, goalSlide = slide(0), slide(3)
 
 	local names = {}
+	local nameMiddle = Layout.NAME_Y + (Layout.NAME_TEXT + Lettered.DeepOf(Layout.NAME_TEXT)) / 2
 	for row, words in mission.Title do
 		local nameSlide = slide(row)
-		names[row] = Label({
+		names[row] = Lettered.Words({
 			Name = `Name{row}`,
+			-- A long name shrinks to fit about its left middle.
+			AnchorPoint = Vector2.new(0, 0.5),
 			Position = function()
-				return UDim2.fromOffset(Layout.PAD - 3 + nameSlide(), Layout.NAME_Y + Layout.NAME_STEP * (row - 1))
+				return UDim2.fromOffset(Layout.PAD - 3 + nameSlide(), nameMiddle + Layout.NAME_STEP * (row - 1))
 			end,
-			Size = UDim2.fromOffset(460, Layout.NAME_TEXT),
-			TextSize = Layout.NAME_TEXT,
 			Text = words,
+			Size = Layout.NAME_TEXT,
+			Color = mission.Accent,
+			MaxWidth = Layout.NAME_WIDTH,
+			TextXAlignment = Enum.TextXAlignment.Left,
 			TextTransparency = faded,
 			Visible = isDrawn,
 			ZIndex = 8,
-			create("UIStroke")({
-				Color = Color3.fromRGB(16, 10, 34),
-				Thickness = 4,
-				Transparency = function()
-					return math.min(1, 0.25 + faded())
-				end,
-			}),
 		})
 	end
 

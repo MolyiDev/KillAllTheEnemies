@@ -363,8 +363,9 @@ local function picture(name: string, center: Vector2, longest: number, light: ()
 	})
 end
 
--- A Gem pack's picture beside its lettered amount, lettered with it (its ink and block those of letters
--- `letterSize` px in `color`), lifting and swelling under the hand as `picture` does.
+-- An offer's picture beside its lettered words, lettered with them (its ink and block those of letters `letterSize` px
+-- in `color`), lifting and swelling under the hand as `picture` does. Each picture's weight here is baked
+-- (Assets/ui/rendered/build.py's LETTERED): a new card or size needs its own, or Studio prints [LETTER-MISS].
 local function letteredPicture(
 	name: string,
 	center: Vector2,
@@ -1961,7 +1962,7 @@ function Cards.StarterPack(state: Types.TShopState, actions: Types.TShopActions,
 		Parts.Tag("ONE TIME OFFER", accent, true, false, { Position = UDim2.fromOffset(Layout.LEFT, 36) }, Layout.TAG),
 		title("STARTER", "PACK", accent, 86, Layout.TITLE),
 		chips(state, cheer, since, contents(offer, state.IsRestricted()), 226),
-		picture(look.Picture, center, 300, light, cheer),
+		letteredPicture(look.Picture, center, 300, light, cheer, Layout.TITLE, accent),
 		if spec.IsBare then nil else buy(state, actions, offer, size, false, since),
 	})
 end
@@ -2167,8 +2168,10 @@ function Cards.Pass(
 	local since = sinceSeen(state, spec)
 	local center = Vector2.new(if isWide then 190 else 150, size.Y / 2)
 	local left = if isWide then 380 else 300
+	local nameSize = if isWide then 72 else 46
 
-	local shown = picture(look.Picture, center, if isWide then 200 else 170, light, cheer)
+	local shown =
+		letteredPicture(look.Picture, center, if isWide then 200 else 170, light, cheer, nameSize, look.Accent)
 
 	local body
 	if isWide then
@@ -2224,13 +2227,9 @@ function Cards.Pass(
 			Floor = 80,
 		}),
 		shown,
-		faceWords({
+		fittedWords(offer.Title, look.Accent, size.X - left - Layout.RIGHT, nameSize, {
 			Name = "Name",
-			Position = UDim2.fromOffset(left, if isWide then 36 else 34),
-			Size = UDim2.fromOffset(900, if isWide then 72 else 46),
-			TextSize = if isWide then 72 else 46,
-			TextColor3 = if isWide then look.Accent else Palette.White,
-			Text = offer.Title,
+			Position = UDim2.fromOffset(left - 2, if isWide then 36 else 34),
 		}),
 		body,
 		if spec.IsBare then nil else buy(state, actions, offer, size, isWide, since),

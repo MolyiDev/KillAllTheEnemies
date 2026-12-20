@@ -63,6 +63,10 @@ local SWAPS = {
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
 end
+-- Every rendered picture page by its number (each shard type's picture is on a late one).
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
 -- A half hour whose six hold a spread of rarities.
 local WINDOW = 985003
 local EVENT_AT = 0.4

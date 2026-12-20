@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -485,7 +486,7 @@ local function exit(state: Types.TShopState, actions: Types.TShopActions, elapse
 		return ScreenMotion.Gone(state.IsOpen(), elapsed())
 	end)
 
-	return Components.Exit(gone, function()
+	return ExitButton.Build(gone, function()
 		if state.GiftOffer() then
 			actions.CloseGift()
 		else

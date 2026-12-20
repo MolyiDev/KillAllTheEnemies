@@ -1,7 +1,6 @@
 -- The commander's moments on the dig (PlanTutorial.md section 3), each a short scene with the player's avatar copied
 -- as the commander (Commander) while the match runs on under it: the caller raised for the scan (its ring rings out on
--- the beat "Pulse"), the head shaken at five pods and a hand to the chest for one ("One"), and the Orbital Cannon as a
--- scene of its own (Cannon: it waits for the press, Press, and says Prompt, Press and Land). Gestures are made with the
+-- the beat "Pulse"), and the Orbital Cannon as a scene of its own (Cannon: it waits for the press, Press, and says Prompt, Press and Land). Gestures are made with the
 -- whole arm, the head and the body: an R6 hand has no fingers.
 -- A plain module: StationController makes one, steps it as the camera's script and hands the camera back after.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,13 +12,13 @@ local Overlay = require(script.Parent.Overlay)
 
 local Moments = {}
 
-export type TKind = "Scan" | "OnePod" | "Cannon"
+export type TKind = "Scan" | "Cannon"
 
 -- What a moment is about: where it looks (Bravo's middle, the crystal, the T-Rex), and that thing's size.
 export type TArgs = {
 	Target: Vector3,
 	Size: number?,
-	-- Each named beat as it comes (Pulse, One, Prompt, Press, Land).
+	-- Each named beat as it comes (Pulse, Prompt, Press, Land).
 	OnBeat: (name: string) -> (),
 }
 
@@ -48,7 +47,7 @@ export type TMoment = {
 
 local Tune = table.freeze({
 	-- The Cannon's is its own (Cannon: it waits for the press).
-	LENGTHS = table.freeze({ Scan = 5.6, OnePod = 4.4 }),
+	LENGTHS = table.freeze({ Scan = 5.6 }),
 	-- The scan: the caller up, the ring out on PULSE (StationController starts it so that falls on the server's wave).
 	PULSE = 1.25,
 	-- The caller in the right hand (from the Right Arm's middle): at the hand's end, standing up out of the fist when
@@ -193,6 +192,17 @@ function Moments.Press(moment: TMoment)
 	if moment.Cannon then Cannon.Press(moment.Cannon) end
 end
 
+-- The shard his armor threw out flies to the commander over `flight` seconds: the Cannon's scene has a hand go up for
+-- it. Gives back where that hand is, asked each frame (nil with no Cannon's scene).
+function Moments.Shard(moment: TMoment, flight: number): (() -> Vector3)?
+	local cannon = moment.Cannon
+	if not cannon then return nil end
+	Cannon.Shard(cannon, flight)
+	return function(): Vector3
+		return Cannon.Hand(cannon)
+	end
+end
+
 local function scan(moment: TMoment, t: number): (Vector3, Vector3, number)
 	local body = moment.Body
 	if once(moment, "ready", 0) then Commander.Pose(body, Commander.POSES.CallerReady, 6, 0.8) end
@@ -220,34 +230,6 @@ local function scan(moment: TMoment, t: number): (Vector3, Vector3, number)
 	return near:Lerp(far, u), look, 56 + u * 12
 end
 
-local function onePod(moment: TMoment, t: number): (Vector3, Vector3, number)
-	local body = moment.Body
-	local poses = Commander.POSES
-	for i, at in { 0.15, 0.5, 0.85, 1.2 } do
-		if once(moment, `shake{i}`, at) then
-			Commander.Pose(body, if i % 2 == 1 then poses.ShakeL else poses.ShakeR, 9, 0.7)
-		end
-	end
-	if once(moment, "still", 1.55) then Commander.Pose(body, poses.Cool, 5, 1) end
-	if once(moment, "chest", 1.95) then
-		Commander.Pose(body, poses.ChestHand, 5, 0.85)
-		Commander.Reach(body, function(): Vector3
-			local head = Commander.HeadNow(body)
-			return head.Position - UP * 1.55 + head.LookVector * 0.62 - head.RightVector * 0.15
-		end, 1)
-	end
-	if once(moment, "one", 2.6) then moment.Args.OnBeat("One") end
-	if once(moment, "down", 3.75) then
-		Commander.Reach(body, nil)
-		Commander.Pose(body, poses.Cool, 4, 1)
-	end
-	-- In front of them, a little low, pushing in slowly.
-	local frame = moment.Frame
-	local u = ease(t / Tune.LENGTHS.OnePod)
-	local eye = frame * Vector3.new(1.4 - u * 0.4, 1.0, -7.8 + u * 1.6)
-	return eye, frame.Position + UP * 1.6, 46 - u * 4
-end
-
 -- A frame of the moment; gives back the camera, and whether it is over.
 function Moments.Step(moment: TMoment, dt: number): (CFrame, number, boolean)
 	moment.Clock += dt
@@ -259,12 +241,7 @@ function Moments.Step(moment: TMoment, dt: number): (CFrame, number, boolean)
 		Overlay.Step(moment.Overlay, dt)
 		return frame, fov, isOver
 	end
-	local eye, look, fov
-	if moment.Kind == "Scan" then
-		eye, look, fov = scan(moment, t)
-	else
-		eye, look, fov = onePod(moment, t)
-	end
+	local eye, look, fov = scan(moment, t)
 	Commander.Step(moment.Body, dt)
 	Overlay.Step(moment.Overlay, dt)
 	moment.Shake = math.max(0, moment.Shake - dt * 3)

@@ -17,7 +17,7 @@ time, shown in the Index with how many were picked up).
   potions and the equipment and reaches every reader they reach. This replaces PlanEvents.md section 12's "the items
   are effects, never a stat".
 - **DEFENSES** is the one word for statues, pods and every future thing a class puts down that monsters bite
-  (Stone Ward is an ability and Bone Ward a potion, so not "wards"). Ability text that means all of them says
+  (Stone Ward is an ability, and Bone Shield, a potion, was once Bone Ward, so not "wards"). Ability text that means all of them says
   defenses.
 - **Copies stack**, each copy after the first adding its relic's `PerCopy` (linear, with an explicit cap where one
   is needed). A chance past 100% is a sure proc.

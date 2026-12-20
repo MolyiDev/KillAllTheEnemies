@@ -1,16 +1,23 @@
 -- The tutorial's crystal field as this client draws it (PlanTutorial.md sections 1 and 3): every crystal the server
 -- laid (TutorialService/Field) as the meteor shower's own cluster (meteorPieces) at its size, violet, standing under
 -- Workspace.Arena so a shot lands on it (sparks and a jolt: WeaponController.OnWall, Strike) and never breaks it, a
--- collider round its foot so nobody walks through it. Bravo's four are the first four: a trooper stood inside each, dark
--- and unseen until the scan's ring reaches them, when their crystals turn mostly clear and light from within, and a
--- glowing shell round each body shows it from anywhere (no Highlight: the 255 are the crowd's). Knock shivers one from
--- inside and flares its trooper's glow. A plain module: TutorialController owns the field and steps it.
+-- collider round its foot so nobody walks through it. Bravo's four are the first four: a trooper of theirs inside each
+-- (bravoSquad: their kit, their guns, the last stand they were taken in), unseen until the scan's ring reaches them,
+-- when their crystals light from within and each body is outlined in a Highlight, seen through the crystal from
+-- anywhere (the user's, 2026-12-20: four of them, over the crowd's 255; the tutorial's crowd is never near its cap;
+-- the crystal itself stays solid, not a little clear: the outline is what shows them).
+-- Knock shivers one from inside and flares its trooper's light. A plain module: TutorialController owns the field and
+-- steps it.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local Scan = require(script.Parent.Scan)
+local bravoSquad = require(script.Parent.Parent.Parent.Utils.bravoSquad)
 local meteorFx = require(script.Parent.Parent.Parent.Utils.meteorFx)
 local meteorPieces = require(script.Parent.Parent.Parent.Utils.meteorPieces)
 local siegeFx = require(script.Parent.Parent.Parent.Utils.siegeFx)
+local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
+local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 
 local Field = {}
@@ -26,14 +33,16 @@ type TCrystal = {
 	-- The ring's reach of it (studs from where the scan rang out), and whether it has flickered.
 	IsSwept: boolean,
 	HitAt: number,
-	-- Bravo's: the trooper inside, how clear the crystal is (0 to 1 written in steps) and its light from within.
+	-- Bravo's: where its trooper stands (on the floor under its spire, facing out) and the trooper once made, and its
+	-- light from within.
+	Stand: CFrame?,
 	Trooper: Model?,
-	Clear: number,
-	ClearGoal: number,
 	Inner: PointLight?,
-	-- The trooper's glowing shell: its parts, how bright it is (0 hidden, 1 at rest once seen, more on a knock) and
-	-- the step last written.
-	Shell: { BasePart },
+	-- The field's clock it bursts up out of the sand at with its effects (Grow from a point), nil once it has.
+	BurstAt: number?,
+	-- The trooper's outline: how bright it is (0 hidden, 1 at rest once seen, more on a knock) and the step last
+	-- written.
+	Outline: Highlight?,
 	Glow: number,
 	GlowShown: number,
 }
@@ -51,6 +60,8 @@ export type TField = {
 	ScanReach: number,
 	ScanSeconds: number,
 	IsRevealed: boolean,
+	-- The field's clock a crystal's burst was last heard at.
+	HeardAt: number,
 }
 
 local Tune = table.freeze({
@@ -58,102 +69,32 @@ local Tune = table.freeze({
 	FOREVER = 1e9,
 	-- A struck crystal's sparks, at most this often.
 	HIT_EVERY = 0.07,
-	-- Mostly clear once revealed (prisms' Transparency), written in this many steps; its light from within.
-	CLEAR = 0.72,
-	CLEAR_SECONDS = 0.6,
-	CLEAR_STEPS = 6,
+	-- Bravo's light from within once revealed.
 	INNER = 0.35,
 	-- A collider round a crystal's foot (its rock is about 8 across at size 1), as tall as a body.
 	COLLIDER = 3.8,
 	COLLIDER_HEIGHT = 7,
+	-- Grow's run out from the meteor (studs a second), each crystal up to this much later than its distance says.
+	GROW_SPEED = 80,
+	GROW_JITTER = 0.25,
+	-- A crystal bursting up: the chips it throws, the rock it shoulders aside, and how often one is heard.
+	BURST_CHIPS = 7,
+	BURST_ROCK = Color3.fromRGB(190, 152, 116),
+	BURST_HEARD = 0.22,
 	-- Lights only on these: Bravo's and the biggest (a light on every crystal is light for nothing at a distance).
 	LIT_SIZE = 2.4,
-	-- The shell round each trooper's parts: this much bigger, this colour, this clear at rest once seen and on a knock's
-	-- flare, which settles back at GLOW_RATE, written in GLOW_STEPS steps.
-	SHELL_GROW = 0.28,
-	SHELL = Color3.fromRGB(232, 206, 255),
-	SHELL_REST = 0.5,
-	SHELL_FLARE = 0.15,
+	-- The outline round each trooper: this colour, its fill this clear at rest once seen and on a knock's flare, which
+	-- settles back at GLOW_RATE, written in GLOW_STEPS steps; its edge solid.
+	OUTLINE = Color3.fromRGB(236, 214, 255),
+	OUTLINE_EDGE = Color3.fromRGB(255, 255, 255),
+	SHELL_REST = 0.55,
+	SHELL_FLARE = 0.1,
 	GLOW_RATE = 3,
 	GLOW_STEPS = 6,
-	-- Bravo's kit, one colour of squad uniform, dark inside the crystal.
-	SUIT = Color3.fromRGB(64, 74, 58),
-	SKIN = Color3.fromRGB(150, 118, 96),
-	GEAR = Color3.fromRGB(38, 42, 36),
 })
 
-local function still(part: BasePart, isQueried: boolean)
-	part.Anchored = true
-	part.CanCollide, part.CanTouch = false, false
-	part.CanQuery = isQueried
-	part.CastShadow = false
-end
-
--- A trooper of Bravo's, standing at `feet` facing out along `out`, rifle up: R6's parts in squad kit, posed still,
--- each body part in a glowing shell (hidden until the scan), handed back too.
-local function newTrooper(feet: Vector3, out: Vector3): (Model, { BasePart })
-	local model = Instance.new("Model")
-	model.Name = "Trooper"
-	local torso = CFrame.lookAt(feet + Vector3.new(0, 3, 0), feet + Vector3.new(0, 3, 0) + out)
-	local function part(name: string, size: Vector3, frame: CFrame, color: Color3): Part
-		local made = Instance.new("Part")
-		made.Name = name
-		made.Size = size
-		made.CFrame = frame
-		made.Color = color
-		made.Material = Enum.Material.SmoothPlastic
-		made.Transparency = 1
-		still(made, false)
-		made.Parent = model
-		return made
-	end
-	part("Torso", Vector3.new(2, 2, 1), torso, Tune.SUIT)
-	local head = part("Head", Vector3.new(2, 1, 1), torso * CFrame.new(0, 1.5, 0), Tune.SKIN)
-	local round = Instance.new("SpecialMesh")
-	round.MeshType = Enum.MeshType.Head
-	round.Scale = Vector3.one * 1.25
-	round.Parent = head
-	part("Helmet", Vector3.new(1.35, 0.5, 1.35), torso * CFrame.new(0, 2.05, 0), Tune.GEAR)
-	part("Pack", Vector3.new(1.6, 1.6, 0.6), torso * CFrame.new(0, 0.1, 0.8), Tune.GEAR)
-	-- Both arms up and ahead on the rifle, the last stand they were taken in.
-	local aim = math.rad(82)
-	part(
-		"Right Arm",
-		Vector3.new(1, 2, 1),
-		torso * CFrame.new(1.5, 1, 0) * CFrame.Angles(aim, 0, 0) * CFrame.new(0, -1, 0),
-		Tune.SUIT
-	)
-	part(
-		"Left Arm",
-		Vector3.new(1, 2, 1),
-		torso * CFrame.new(-1.5, 1, 0) * CFrame.Angles(aim, 0.5, 0) * CFrame.new(0.4, -1, 0),
-		Tune.SUIT
-	)
-	part("Rifle", Vector3.new(0.3, 0.45, 3), torso * CFrame.new(0.6, 0.85, -2.2), Tune.GEAR)
-	part("Right Leg", Vector3.new(1, 2, 1), torso * CFrame.new(0.55, -2, 0) * CFrame.Angles(0, 0, -0.06), Tune.SUIT)
-	part("Left Leg", Vector3.new(1, 2, 1), torso * CFrame.new(-0.55, -2, 0.1) * CFrame.Angles(0.12, 0, 0.06), Tune.SUIT)
-	local shell: { BasePart } = {}
-	for _, item in model:GetChildren() do
-		if not item:IsA("BasePart") or item.Name == "Rifle" or item.Name == "Pack" then continue end
-		local glow = Instance.new("Part")
-		glow.Name = `{item.Name}Glow`
-		glow.Size = item.Size + Vector3.one * Tune.SHELL_GROW
-		glow.CFrame = item.CFrame
-		glow.Color = Tune.SHELL
-		glow.Material = Enum.Material.Neon
-		glow.Transparency = 1
-		still(glow, false)
-		if item.Name == "Head" then
-			local glowRound = Instance.new("SpecialMesh")
-			glowRound.MeshType = Enum.MeshType.Head
-			glowRound.Scale = Vector3.one * 1.25
-			glowRound.Parent = glow
-		end
-		glow.Parent = model
-		table.insert(shell, glow)
-	end
-	return model, shell
-end
+-- A trooper waits this far under its spire until the scan finds it.
+local HIDDEN_DEPTH = 600
 
 -- Every crystal of `specs` stood up at once, grown (the dig has been like this since the meteor).
 function Field.New(specs: { TSpec }): TField
@@ -172,6 +113,7 @@ function Field.New(specs: { TSpec }): TField
 		ScanReach = 0,
 		ScanSeconds = 1,
 		IsRevealed = false,
+		HeardAt = -math.huge,
 	}
 	for i, spec in specs do
 		local turn = CFrame.Angles(0, spec.Yaw, 0)
@@ -189,11 +131,11 @@ function Field.New(specs: { TSpec }): TField
 			IsBravo = isBravo,
 			IsSwept = false,
 			HitAt = 0,
+			Stand = nil,
 			Trooper = nil,
-			Clear = 0,
-			ClearGoal = 0,
 			Inner = nil,
-			Shell = {},
+			BurstAt = nil,
+			Outline = nil,
 			Glow = 0,
 			GlowShown = 0,
 		}
@@ -216,20 +158,19 @@ function Field.New(specs: { TSpec }): TField
 		collider.CanCollide, collider.CanQuery, collider.CanTouch = true, false, false
 		collider.Parent = folder
 		if isBravo then
-			-- Inside its spire (the cluster's first prism, stood upright), facing out from the four.
+			-- Under its spire (the cluster's first prism, stood upright), their boots on the dig's floor as they stood
+			-- when it took them, facing out from the four.
 			local spire = crystal.Prisms[1]
 			local foot = (CFrame.new(spec.At) * turn * spire.Foot).Position
 			local out = Vector3.new(math.sin(spec.Yaw), 0, math.cos(spec.Yaw))
-			local trooper, shell = newTrooper(foot, out)
-			trooper.Parent = folder
-			entry.Trooper = trooper
-			entry.Shell = shell
+			local at = Vector3.new(foot.X, spec.At.Y + 3, foot.Z)
+			entry.Stand = CFrame.lookAt(at, at + out)
 			local inner = Instance.new("PointLight")
 			inner.Color = TutorialCore.VIOLET
 			inner.Range = 10
 			inner.Brightness = 0
 			inner.Shadows = false
-			inner.Parent = trooper:FindFirstChild("Torso")
+			inner.Parent = crystal.Prisms[1].Part
 			entry.Inner = inner
 		end
 		crystal.Model.Parent = folder
@@ -237,6 +178,26 @@ function Field.New(specs: { TSpec }): TField
 	end
 	folder.Parent = arena
 	return field
+end
+
+-- Every crystal of the field under the sand, until Grow (the intro's meteor has not fallen yet).
+function Field.Bury(field: TField)
+	for _, entry in field.Crystals do
+		meteorPieces.Grow(entry.Crystal, math.huge)
+	end
+end
+
+-- The crystals shoot up out of the sand, the nearest `from` first, running out from it at GROW_SPEED: the field's
+-- (`isBravo` false: the meteor's hit) or Bravo's four (true: they are taken, off screen). Nil `from`: all at once.
+function Field.Grow(field: TField, from: Vector3?, isBravo: boolean)
+	for _, entry in field.Crystals do
+		if entry.IsBravo ~= isBravo then continue end
+		local away = if from then (entry.Spec.At - from).Magnitude else 0
+		local at = field.Clock + away / Tune.GROW_SPEED + math.random() * Tune.GROW_JITTER
+		meteorPieces.Grow(entry.Crystal, at)
+		-- Seen (the meteor's hit): each bursts up with its own sparkle, chips and torn floor.
+		entry.BurstAt = if from then at else nil
+	end
 end
 
 -- A shot landed on `part` from `from`: its crystal jolts and throws sparks, never a mark. Returns whether it was one
@@ -261,15 +222,35 @@ function Field.Scan(field: TField, from: Vector3, reach: number, seconds: number
 	siegeFx.Wave(from, reach * 0.55, seconds * 0.55, Color3.new(1, 1, 1), 2.5, true)
 end
 
--- Bravo's four light from within, half clear: the troopers are seen.
-local function reveal(entry: TCrystal)
-	entry.ClearGoal = Tune.CLEAR
-	local trooper = entry.Trooper
-	if trooper then
-		for _, item in trooper:GetChildren() do
-			if item:IsA("BasePart") and not string.find(item.Name, "Glow$") then item.Transparency = 0 end
-		end
+-- Trooper `entry`'s body made, outlined (unseen until reveal sets its light), and stood in its spire once swept; kept
+-- far under the floor until then (a Humanoid's model put back in the Workspace collides again).
+local function standTrooper(field: TField, entry: TCrystal)
+	local stand = entry.Stand
+	if not stand then return end
+	local hidden = if entry.IsSwept then stand else stand - Vector3.new(0, HIDDEN_DEPTH, 0)
+	if entry.Trooper then
+		local root = entry.Trooper:FindFirstChild("HumanoidRootPart")
+		if root and root:IsA("BasePart") and root.CFrame ~= hidden then root.CFrame = hidden end
+		return
 	end
+	if not bravoSquad.IsReady() then return end
+	local trooper = bravoSquad.New(entry.Index, field.Folder, hidden)
+	if not trooper then return end
+	entry.Trooper = trooper.Model
+	local outline = Instance.new("Highlight")
+	outline.FillColor = Tune.OUTLINE
+	outline.OutlineColor = Tune.OUTLINE_EDGE
+	outline.FillTransparency = 1
+	outline.OutlineTransparency = 1
+	outline.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+	outline.Parent = trooper.Model
+	entry.Outline = outline
+	entry.GlowShown = -1
+end
+
+-- Bravo's four light from within and their troopers' outlines show through the crystal.
+local function reveal(field: TField, entry: TCrystal)
+	standTrooper(field, entry)
 	-- Seen with a flare that settles to the shell's rest.
 	entry.Glow = 1 + (Tune.SHELL_REST - Tune.SHELL_FLARE) / (1 - Tune.SHELL_REST)
 	for _, item in entry.Crystal.Prisms do
@@ -298,17 +279,26 @@ function Field.Knock(field: TField, index: number)
 	meteorFx.Hit(entry.Spec.At, middle)
 end
 
--- The shell's transparency for glow `glow` (1 at rest, more flaring): written in whole steps.
+-- The outline's fill for glow `glow` (1 at rest, more flaring): written in whole steps, its edge solid once seen.
 local function stepGlow(entry: TCrystal, dt: number)
-	if entry.Glow <= 0 then return end
+	local outline = entry.Outline
+	if entry.Glow <= 0 or not outline then return end
 	entry.Glow = 1 + (entry.Glow - 1) * math.exp(-Tune.GLOW_RATE * dt)
-	local transparency = 1 - (1 - Tune.SHELL_REST) * entry.Glow
+	local transparency = math.max(1 - (1 - Tune.SHELL_REST) * entry.Glow, 0)
 	local stepped = math.round(transparency * Tune.GLOW_STEPS * 4) / (Tune.GLOW_STEPS * 4)
 	if stepped == entry.GlowShown then return end
 	entry.GlowShown = stepped
-	for _, part in entry.Shell do
-		part.Transparency = stepped
+	outline.FillTransparency = stepped
+	outline.OutlineTransparency = 0
+end
+
+-- Where Bravo's four stand in their crystals' spires, facing out from their middle (the first four's).
+function Field.Stands(field: TField): { CFrame }
+	local stands = {}
+	for _, entry in field.Crystals do
+		if entry.Stand then table.insert(stands, entry.Stand) end
 	end
+	return stands
 end
 
 -- Where crystal `index` stands (its feet), and its top.
@@ -318,13 +308,27 @@ function Field.At(field: TField, index: number): (Vector3?, Vector3?)
 	return entry.Spec.At, meteorPieces.TopOf(entry.Crystal)
 end
 
-local function writeClear(entry: TCrystal, clear: number)
+-- Crystal `entry` breaks the sand: its sparkle and ring, chips of it thrown, the floor shouldered up round it.
+local function burst(field: TField, entry: TCrystal)
+	local feet = entry.Spec.At
+	local middle = meteorPieces.MiddleOf(entry.Crystal)
+	meteorFx.Grow(feet, middle)
+	siegeFx.Chips(feet + Vector3.new(0, 2, 0), math.ceil(Tune.BURST_CHIPS * entry.Spec.Size), TutorialCore.VIOLET)
+	trexFx.Burrow(
+		feet,
+		Vector3.yAxis,
+		Tune.BURST_ROCK,
+		Vector3.new(math.sin(entry.Spec.Yaw), 0, math.cos(entry.Spec.Yaw))
+	)
 	for _, item in entry.Crystal.Prisms do
-		item.Part.Transparency = clear
+		item.Flash = 1
 	end
+	if field.Clock - field.HeardAt < Tune.BURST_HEARD then return end
+	field.HeardAt = field.Clock
+	SoundsCore.PlayFlatNamed("Events", "CrystalGrow")
 end
 
--- One frame of the field: each crystal's shine and jolts, the scan's ring passing, the four clearing.
+-- One frame of the field: each crystal's shine and jolts, the scan's ring passing, the four lighting.
 function Field.Step(field: TField, dt: number)
 	field.Clock += dt
 	local clock = field.Clock
@@ -344,18 +348,16 @@ function Field.Step(field: TField, dt: number)
 					item.Flash = math.max(item.Flash, if entry.IsBravo then 1 else 0.7)
 				end
 				entry.Crystal.IsAwake = true
-				if entry.IsBravo then reveal(entry) end
+				if entry.IsBravo then reveal(field, entry) end
 			end
 		end
-		if entry.Clear ~= entry.ClearGoal then
-			local stepSize = Tune.CLEAR / Tune.CLEAR_STEPS
-			local next = math.min(entry.Clear + Tune.CLEAR * dt / Tune.CLEAR_SECONDS, entry.ClearGoal)
-			-- Written in whole steps: a few writes on one beat.
-			if math.floor(next / stepSize) ~= math.floor(entry.Clear / stepSize) or next == entry.ClearGoal then
-				writeClear(entry, math.floor(next / stepSize + 1e-6) * stepSize)
-			end
-			entry.Clear = next
+		local burstAt = entry.BurstAt
+		if burstAt and clock >= burstAt then
+			entry.BurstAt = nil
+			burst(field, entry)
 		end
+		-- Made as soon as the bodies are (bravoSquad.Warm), hidden until the scan: never built on its beat.
+		if entry.IsBravo and not entry.Trooper then standTrooper(field, entry) end
 		stepGlow(entry, dt)
 		local inner = entry.Inner
 		if inner and entry.IsSwept then

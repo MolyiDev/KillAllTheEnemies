@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
@@ -350,7 +351,7 @@ function Screen.Build(state: Types.TLabState, actions: Types.TLabActions): { any
 			gained(state, shift),
 			toast(state),
 		}),
-		Components.Exit(
+		ExitButton.Build(
 			derive(function(): number
 				return ScreenMotion.Gone(state.IsOpen(), elapsed())
 			end),

@@ -1,7 +1,7 @@
 -- The tutorial's escape (PlanTutorial.md section 4), played as a held scene once EXTRACT is held at the one pod: the
--- commander climbs in and the door shuts, the pod lifts off on its fire out of the canyon, up into the dark; inside, at
--- its window, the green shard in their hand lights their face over the planet the crystals' light has run over, and
--- ECHO says the one thing there is to say. Then the dig, nobody left on it: a knock from inside Reyes's crystal, and in
+-- commander climbs in and the door shuts, the pod lifts off on its fire out of the canyon, up into the dark; then it
+-- is seen from outside over the planet the crystals' light has run over, and through its window: the commander sat in
+-- its light with the green shard in their hand, and ECHO says the one thing there is to say. Then the dig, nobody left on it: a knock from inside Reyes's crystal, and in
 -- the pit the T-Rex's bones, his crystal beating once, his eye lighting. Black, and the results (the beat "Results").
 -- A plain module: StationController makes it and steps it as the camera's script.
 local Players = game:GetService("Players")
@@ -37,12 +37,12 @@ export type TArgs = {
 local T = table.freeze({
 	SHUT = 2.5,
 	LIFT = 3.3,
-	CUT_HIGH = 8.2,
-	CUT_INSIDE = 11.2,
-	SAY = 13.4,
-	CUT_FACE = 15.6,
-	NOD = 17.0,
-	TURN = 18.1,
+	CUT_SPACE = 8.2,
+	CUT_WINDOW = 14.3,
+	SAY = 14.9,
+	CUT_FACE = 17.7,
+	NOD = 18.6,
+	TURN = 19.5,
 	CUT_DIG = 21.2,
 	KNOCK = 23.1,
 	CUT_PIT = 24.9,
@@ -51,14 +51,22 @@ local T = table.freeze({
 	BLACK = 28.4,
 	RESULTS = 29.0,
 })
+Escape.T = T
 Escape.LENGTH = TutorialCore.ESCAPE_SECONDS
 
 local Tune = table.freeze({
 	-- The planet seen through the window: below and ahead of the cabin, its top toward it.
 	PLANET_OUT = CFrame.new(0, -520, -1350),
-	-- The shard in the left hand, and its light on the face (VFX.md 86: a light that stays peaks at 0.35).
+	-- The shard in the left hand, and its light (a little of its green on them, never the cabin's only light: the
+	-- whole body went dark green).
 	SHARD_GRIP = CFrame.new(0, -1.15, -0.35) * CFrame.Angles(math.rad(20), 0, math.rad(15)),
-	SHARD_LIGHT = 0.35,
+	SHARD_LIGHT = 0.22,
+	SHARD_RANGE = 6,
+	-- The cabin's own light on its rider: before the face and a little to its side, soft and cool.
+	FACE_LIGHT = CFrame.new(-0.9, 4.3, -3.1),
+	FACE_COLOR = Color3.fromRGB(226, 234, 255),
+	FACE_BRIGHTNESS = 0.9,
+	FACE_RANGE = 14,
 	-- The eye's light in the pit: a flash, then held low.
 	EYE_FLASH = 0.8,
 	EYE_HELD = 0.3,
@@ -77,6 +85,7 @@ export type TEscape = {
 	Planet: Planet.TPlanet?,
 	Shard: Model?,
 	ShardLight: PointLight?,
+	FaceLight: Part?,
 	EyeLight: PointLight?,
 	Shake: number,
 	IsInside: boolean,
@@ -119,6 +128,7 @@ function Escape.New(character: Model?, args: TArgs): TEscape
 		Planet = nil,
 		Shard = nil,
 		ShardLight = nil,
+		FaceLight = nil,
 		EyeLight = nil,
 		Shake = 0,
 		IsInside = false,
@@ -156,7 +166,7 @@ local function holdShard(escape: TEscape)
 	shard.Parent = model
 	local light = Instance.new("PointLight")
 	light.Color = TutorialCore.GREEN
-	light.Range = 9
+	light.Range = Tune.SHARD_RANGE
 	light.Brightness = Tune.SHARD_LIGHT
 	light.Shadows = false
 	light.Parent = shard.PrimaryPart
@@ -173,7 +183,20 @@ local function goInside(escape: TEscape)
 		escape.Pod = nil
 	end
 	Look.On()
-	Look.Shot("Inside")
+	Look.Shot("Window")
+	local holder = Instance.new("Part")
+	holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = true, false, false, false
+	holder.Transparency = 1
+	holder.Size = Vector3.one * 0.2
+	holder.CFrame = Fall.CABIN * Tune.FACE_LIGHT
+	local face = Instance.new("PointLight")
+	face.Color = Tune.FACE_COLOR
+	face.Brightness = Tune.FACE_BRIGHTNESS
+	face.Range = Tune.FACE_RANGE
+	face.Shadows = false
+	face.Parent = holder
+	holder.Parent = Workspace
+	escape.FaceLight = holder
 	local cabin = dropPodRig.New()
 	if cabin then
 		dropPodRig.Place(cabin, Fall.CABIN)
@@ -181,7 +204,8 @@ local function goInside(escape: TEscape)
 		dropPodRig.Legs(cabin, 0)
 		dropPodRig.Visor(cabin, 1)
 		dropPodRig.Ramp(cabin, 0)
-		dropPodRig.Cabin(cabin, 0.35)
+		dropPodRig.Cabin(cabin, 1)
+		dropPodRig.Lamp(cabin, 1)
 		cabin.Model.Parent = Workspace
 	end
 	escape.Cabin = cabin
@@ -207,6 +231,8 @@ local function goOut(escape: TEscape)
 	Look.Off()
 	if escape.Cabin then dropPodRig.Destroy(escape.Cabin) end
 	escape.Cabin = nil
+	if escape.FaceLight then escape.FaceLight:Destroy() end
+	escape.FaceLight = nil
 	if escape.Planet then Planet.Destroy(escape.Planet) end
 	escape.Planet = nil
 	if escape.Model then escape.Model.Parent = nil end
@@ -230,32 +256,33 @@ local function outside(escape: TEscape, t: number): (Vector3, Vector3, number)
 		local u = ease(t / T.LIFT)
 		local eye = frame * Vector3.new(3.5 - u * 1.5, 3.2 + u * 0.6, -15 + u * 2)
 		return eye, frame.Position + UP * (4 + u * 0.5), 50
-	elseif t < T.CUT_HIGH then
-		-- Low on the floor off its side, looking up as it climbs on its fire.
-		local u = ease(span(t, T.LIFT, T.CUT_HIGH))
-		local eye = frame * Vector3.new(-16, 1.5, -18)
-		return eye, podAt + UP * (4 + u * 10), 62 + u * 6
 	end
-	-- High over the dig, the pod climbing past.
-	local u = ease(span(t, T.CUT_HIGH, T.CUT_INSIDE))
-	local eye = frame.Position + Vector3.new(36, 120 + u * 80, 30)
-	return eye, podAt:Lerp(frame.Position, 0.3 * (1 - u)), 60
+	-- Low on the floor off its side, looking up as it climbs on its fire; the cut is to it over the planet (a look
+	-- down from high over the dig showed an empty sky: it is gone by then).
+	local u = ease(span(t, T.LIFT, T.CUT_SPACE))
+	local eye = frame * Vector3.new(-16, 1.5, -18)
+	return eye, podAt + UP * (4 + u * 10), 62 + u * 6
 end
 
+-- The pod over the planet, in the cabin's frame (its window toward -Z, its floor at y = 0): first from outside and
+-- above, the planet filling the frame beyond it; then through its window from in front (the films' shot: the whole
+-- cabin and the commander sat in it); then in on the face and the shard. No eye is inside the pod's shell: over the
+-- shoulder, the head and the hull filled the frame.
 local function inside(t: number): (Vector3, Vector3, number)
 	local cabin = Fall.CABIN
-	local head = (cabin * PodCore.SEAT).Position + UP * 1.2
-	if t < T.CUT_FACE then
-		-- Over the shoulder, out of the window at the planet, the shard's light in the foreground.
-		local u = ease(span(t, T.CUT_INSIDE, T.CUT_FACE))
-		local eye = head + cabin:VectorToWorldSpace(Vector3.new(0.9, 0.5 - u * 0.1, 1.6 - u * 0.3))
-		local look = (cabin * CFrame.new(0, 3.5 - u * 2.5, -40)).Position
-		return eye, look, 58
+	if t < T.CUT_WINDOW then
+		local u = ease(span(t, T.CUT_SPACE, T.CUT_WINDOW))
+		local eye = cabin * Vector3.new(14 - u * 4, 12.5 - u * 2.5, 24 - u * 6)
+		return eye, cabin * Vector3.new(-2, -4, -40), 58 - u * 4
+	elseif t < T.CUT_FACE then
+		local u = ease(span(t, T.CUT_WINDOW, T.CUT_FACE))
+		local eye = cabin * Vector3.new(1.6 - u * 0.8, 4.6 - u * 0.2, -13.5 + u * 1.6)
+		return eye, cabin * Vector3.new(0, 4.0, 0), 46 - u * 3
 	end
-	-- From the window's side, on their face lit green, the planet behind them.
+	-- Close on the window from outside: the face behind the glass, the shard's green on it.
 	local u = ease(span(t, T.CUT_FACE, T.CUT_DIG))
-	local eye = head + cabin:VectorToWorldSpace(Vector3.new(1.4 - u * 0.2, -0.1, -1.9 + u * 0.2))
-	return eye, head - UP * 0.1, 46 - u * 4
+	local eye = cabin * Vector3.new(1.8 - u * 0.8, 4.5 - u * 0.1, -8.2 + u * 1.4)
+	return eye, cabin * Vector3.new(0, 4.1, -0.35), 38 - u * 4
 end
 
 local function dig(escape: TEscape, t: number): (Vector3, Vector3, number)
@@ -291,9 +318,9 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	if pod then dropPodShow.Step(pod, t, dt) end
 	-- The commander rides in it: the copy goes with the pod's frame until the cut inside.
 	if body and pod and not escape.IsInside then Commander.Place(body, PodCore.SeatRoot(pod.Frame)) end
-	if t >= T.LIFT + 0.5 and t < T.CUT_INSIDE then escape.Shake = math.max(escape.Shake, 0.5) end
+	if t >= T.LIFT + 0.5 and t < T.CUT_SPACE then escape.Shake = math.max(escape.Shake, 0.5) end
 
-	if once(escape, "inside", T.CUT_INSIDE) then
+	if once(escape, "inside", T.CUT_SPACE) then
 		goInside(escape)
 		args.OnBeat("Clear")
 	end
@@ -328,7 +355,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	if once(escape, "results", T.RESULTS) then args.OnBeat("Results") end
 
 	local eye, look, fov
-	if t < T.CUT_INSIDE then
+	if t < T.CUT_SPACE then
 		eye, look, fov = outside(escape, t)
 	elseif t < T.CUT_DIG then
 		eye, look, fov = inside(t)
@@ -341,6 +368,7 @@ function Escape.Step(escape: TEscape, dt: number): (CFrame, number)
 	Overlay.Step(escape.Overlay, dt)
 	escape.Shake = math.max(0, escape.Shake - dt * 1.2)
 	local frame = CFrame.lookAt(eye, look) * shake(t, escape.Shake)
+	if escape.Planet then Planet.Fit(escape.Planet, frame.Position) end
 	Workspace.CurrentCamera.Focus = frame * CFrame.new(0, 0, -12)
 	return frame, fov
 end

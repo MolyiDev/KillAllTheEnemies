@@ -3,14 +3,23 @@
 -- spread: one shell a step, each holding every step before it, so one is shown at a time and they never stack). Its
 -- frame is the model's: +Y toward the station, the dig right under it.
 local ContentProvider = game:GetService("ContentProvider")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Workspace = game:GetService("Workspace")
 local Impacts = require(script.Parent.Impacts)
+-- Through PlayerScripts, the copy that runs.
+local GraphicsQualityController =
+	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 
 local Planet = {}
 
 -- The ground's radius, and how far over it a meteor's burst is drawn.
 Planet.RADIUS = 984
 local OVER = 8
+-- Where the engine draws less far (GraphicsQualityController.DrawnStuds), the planet's nearest ground is brought inside
+-- this share of it, toward the eye and as much smaller (Fit), in steps of FIT_STEP: the same picture, drawn.
+local FIT = 0.96
+local FIT_STEP = 0.01
 
 export type TImpact = { At: Vector3, Out: Vector3, When: number }
 export type TPlanet = {
@@ -18,6 +27,12 @@ export type TPlanet = {
 	Frame: CFrame,
 	Shells: { BasePart },
 	Shown: number,
+	-- Every part of it (each stands at Frame), its size as made, where each is drawn this frame, and the share of its
+	-- distance and size it is drawn at (Fit).
+	Parts: { BasePart },
+	Sizes: { Vector3 },
+	Frames: { CFrame },
+	Fit: number,
 	-- When every picture of it was fetched (the globe's, the clouds', each shell's), nil until then: the station's
 	-- opening waits on it.
 	LoadedAt: number?,
@@ -52,7 +67,23 @@ function Planet.New(frame: CFrame): TPlanet?
 		shell.Parent = model
 		shells[step] = shell
 	end
-	local made: TPlanet = { Model = model, Frame = frame, Shells = shells, Shown = 0, LoadedAt = nil }
+	local parts: { BasePart }, sizes: { Vector3 } = {}, {}
+	for _, part in model:GetDescendants() do
+		if not part:IsA("BasePart") then continue end
+		table.insert(parts, part)
+		table.insert(sizes, part.Size)
+	end
+	local made: TPlanet = {
+		Model = model,
+		Frame = frame,
+		Shells = shells,
+		Shown = 0,
+		Parts = parts,
+		Sizes = sizes,
+		Frames = table.create(#parts, frame),
+		Fit = 1,
+		LoadedAt = nil,
+	}
 	-- Every picture fetched before the hatch opens on it (the shells are in the model): the globe's map streamed in
 	-- in stripes on screen, and a shell not yet fetched comes in blank.
 	task.spawn(function()
@@ -76,6 +107,30 @@ function Planet.WarmView(planet: TPlanet): (CFrame, number)
 	local frame = planet.Frame
 	local eye = frame:PointToWorldSpace(Vector3.new(0, Planet.RADIUS + 260, 160))
 	return CFrame.lookAt(eye, frame:PointToWorldSpace(Vector3.new(0, Planet.RADIUS, -200))), 70
+end
+
+-- Drawn for a camera at `eye` this frame: as it is, or nearer and smaller about the eye where its ground would be past
+-- what the engine draws. Whatever lands on it (meteors, a ray) is placed on the planet as it is: the two differ only in
+-- the station's last shot and the fall's first second, before anything lands.
+function Planet.Fit(planet: TPlanet, eye: Vector3)
+	if not planet.Model.Parent then return end
+	local frame = planet.Frame
+	local near = (frame.Position - eye).Magnitude - Planet.RADIUS
+	local reach = GraphicsQualityController.DrawnStuds() * FIT
+	local fit = if near > reach then math.floor(reach / near / FIT_STEP) * FIT_STEP else 1
+	if fit == 1 and planet.Fit == 1 then return end
+
+	if fit ~= planet.Fit then
+		planet.Fit = fit
+		for index, part in planet.Parts do
+			part.Size = planet.Sizes[index] * fit
+		end
+	end
+	local drawn = frame.Rotation + eye + (frame.Position - eye) * fit
+	for index in planet.Parts do
+		planet.Frames[index] = drawn
+	end
+	Workspace:BulkMoveTo(planet.Parts, planet.Frames, Enum.BulkMoveMode.FireCFrameChanged)
 end
 
 -- How far the light has run out over it, 0 to 1.

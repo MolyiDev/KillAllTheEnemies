@@ -9,6 +9,9 @@ local Turn = require(script.Parent.Turn)
 local shootingStar = require(script.Parent.Parent.Parent.Utils.shootingStar)
 local skyPictures = require(script.Parent.Parent.Parent.Utils.skyPictures)
 
+-- Every depth is made times Turn's DRAWN (LAYERS' At where it is read); what is in page px follows its depth.
+local DRAWN = Turn.Tune.DRAWN
+
 local Tune = table.freeze({
 	-- A picture's tile at rest (page px), and how fast a drift runs (radians a second, two ways off a clean ratio).
 	TILE = 1024,
@@ -26,11 +29,11 @@ local Tune = table.freeze({
 	DAMP = 0.5,
 	SWELL = 0.6,
 	-- No layer comes nearer than this (studs): the globe is in front of it, always.
-	NEAREST = 960,
+	NEAREST = 960 * DRAWN,
 	-- Glints: how many at once on the page they wrap round, their depth and share, sizes (page px) and breath.
 	GLINTS = 26,
 	GLINT_PAGE = Vector2.new(2760, 1500),
-	GLINT_AT = 1200,
+	GLINT_AT = 1200 * DRAWN,
 	GLINT_SHARE = 0.15,
 	GLINT_DRIFT = 22,
 	GLINT_LEAN = 24,
@@ -283,7 +286,8 @@ local function stepLayers(space: TSpace, lens: CFrame, turned: Vector2, tall: nu
 	local breath = math.sin(space.Clock * 1.9)
 	for index, spec in LAYERS do
 		local layer = space.Layers[index]
-		local scale = perPx * spec.At
+		local at = spec.At * DRAWN
+		local scale = perPx * at
 		local tile = Tune.TILE * spec.Tile * scale
 		if isResized then
 			layer.Texture.StudsPerTileU, layer.Texture.StudsPerTileV = tile, tile
@@ -295,7 +299,7 @@ local function stepLayers(space: TSpace, lens: CFrame, turned: Vector2, tall: nu
 
 		local shift = shiftOf(space, turned, spec.Share, spec.Drift, spec.Lean) * scale
 		local x, y = shift.X % tile - tile / 2, shift.Y % tile - tile / 2
-		layer.Part.CFrame = lens * CFrame.new(x, -y, -math.max(spec.At / growthOf(space, spec.Share), Tune.NEAREST))
+		layer.Part.CFrame = lens * CFrame.new(x, -y, -math.max(at / growthOf(space, spec.Share), Tune.NEAREST))
 		if spec.Breath == 0 then continue end
 		local clear = math.round((spec.Clear + Tune.TWINKLE * (0.5 + 0.5 * breath * spec.Breath)) * 25) / 25
 		if clear == layer.Clear then continue end

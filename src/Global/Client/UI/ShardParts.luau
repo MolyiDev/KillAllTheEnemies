@@ -313,12 +313,15 @@ local function cell(spec: TSpec, index: number): Frame
 			end,
 			BorderStrokePosition = Enum.BorderStrokePosition.Inner,
 		}),
-		Components.Picture(EIcons.Shard, {
+		Components.Picture(function(): string
+			local current = cost()
+			return if current then current.Shard.Icon else EIcons.Shard
+		end, {
 			Name = "Shard",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0, if isSingle then Look.SINGLE_SHARD_X else Look.ROW_SHARD_X, 0.5, 0),
 			Size = Components.PictureBox(if isSingle then Look.SINGLE_SHARD else Look.ROW_SHARD),
-			ImageColor3 = color,
+
 			ImageTransparency = textShown,
 			Rotation = function()
 				return Look.REFUSED_TILT * Motion.Swing(1 - refused())

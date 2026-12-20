@@ -18,7 +18,6 @@ local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local Brew = require(script.Parent.Brew)
 local Parts = require(script.Parent.Parts)
 local Types = require(script.Parent.Types)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 
 local create = vide.create
@@ -342,6 +341,12 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 		if not t or not isRayed() then return 0 end
 		return Progress(t, 0, Timing.RAYS) * (1 - left())
 	end)
+	-- Its recipe by its own picture once it has landed; sealed, the shared bottle climbs in the rarity's colour.
+	local pictured = derive(function(): number?
+		if not since() then return nil end
+		local potion = state.Batch()[index]
+		return if potion then potion.Recipe else nil
+	end)
 	local bottleCentre = function(): UDim2
 		local wobble = jiggle()
 		return UDim2.new(0.5, math.round(wobble.X), Layout.BOTTLE_Y, math.round(wobble.Y))
@@ -409,7 +414,9 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 				Size = UDim2.new(1, 6, 1, 6),
 				BackgroundTransparency = 1,
 				back,
-				Components.Picture(EIcons.PotionBottle, {
+				Components.Picture(function()
+					return PotionsCore.Picture(pictured())
+				end, {
 					Name = "Bottle",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = bottleCentre,
@@ -418,7 +425,9 @@ local function trayCard(state: Types.TLabState, index: number): Frame
 							math.min(math.round(width() * Layout.BOTTLE_SHARE), Layout.BOTTLE_MAX)
 						)
 					end,
-					ImageColor3 = accent,
+					ImageColor3 = function()
+						return if pictured() then Palette.White else accent()
+					end,
 					ImageTransparency = function()
 						if isThrown() then return 1 end
 						return if step() > 0 then 0 else 0.3

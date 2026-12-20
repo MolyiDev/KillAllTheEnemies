@@ -555,7 +555,10 @@ local function stage(
 			}),
 			3
 		),
-		Components.Picture(EIcons.PotionBottle, {
+		Components.Picture(function()
+			local recipe = potion()
+			return if recipe then recipe.Icon else EIcons.PotionBottle
+		end, {
 			Name = "Bottle",
 			Visible = function()
 				return potion() ~= nil
@@ -568,7 +571,7 @@ local function stage(
 			Size = Components.PictureBox(Layout.BOTTLE_SIZE),
 			ImageColor3 = function()
 				local recipe = potion()
-				return if recipe and isBrewed() then Parts.PotionColor(recipe) else Parts.SILHOUETTE
+				return if recipe and isBrewed() then Palette.White else Parts.SILHOUETTE
 			end,
 			ImageTransparency = function()
 				return math.max(stageFade(), 1 - Motion.Out(risen()))

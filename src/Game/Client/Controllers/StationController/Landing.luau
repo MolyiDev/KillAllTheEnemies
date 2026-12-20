@@ -2,8 +2,9 @@
 -- dead, the pod comes down on fire as every pod does (dropPodShow) and hits where they close in; its blast throws the
 -- ring of them (the server kills them for real, so the coins fly), and the game's title slams across the smoke. The rest
 -- walk in on it from every side; inside, in the dark, the commander sits and listens to the fists on the hull. Then the
--- door opens on the Decoy, which takes every one of them with it, and through the door left open they stride out, the
--- camera coming round behind them onto the player's own view.
+-- door opens on the Decoy, thrown far out over their heads: every one of them turns and goes for it, and through the
+-- door left open the commander strides out behind their backs, the camera coming round behind them onto the player's
+-- own view, the doll and the crowd on it in the middle of it (it pops a few seconds later: TutorialCore.DECOY_LIFE).
 -- A plain module: StationController gives it the fall's stage (Fall.TDrop) and steps it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,6 +18,7 @@ local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Gam
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local podClips = require(ReplicatedStorage.GlobalShared.Utils.podClips)
 local PodCore = require(ReplicatedStorage.Shared.Core.PodCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
 local podViews = require(ReplicatedStorage.Shared.Utils.podViews)
 
 local Landing = {}
@@ -25,14 +27,17 @@ local Landing = {}
 -- seconds before (dropPodShow's FALL_SHOWN), so it is in the sky as the shot opens.
 local HIT: number = dropPodShow.Tune.FALL_SHOWN
 -- Shut in, in the dark, the scene waits at WAIT for the Decoy (the landing's clock held while it does: Held), then the
--- door opens, the doll is thrown out into them and pops (TutorialService's DECOY_POP after the throw), and with nothing
--- left out there the commander gets up and walks out of the door it opened.
+-- door opens and the doll is thrown out far over them (THROW); the shot outside watches them turn and go for it, and
+-- at OPEN the commander gets up and walks out of the door it opened.
 local WAIT = HIT + 9.65
-local DECOY = 4.3
-local OPEN = WAIT + DECOY
--- The commander gets up as the ramp comes down, and is out on its foot once the game's getting out has played.
+local THROW = WAIT + 0.1 + dropPodShow.Tune.RAMP_AFTER + 0.12
+local OPEN = THROW + 1.5
+-- The commander gets up as the ramp comes down, and is out on its foot once the game's getting out has played (FOOT);
+-- they watch the crowd on the doll while the pod shuts and lifts off behind them, and the camera comes round onto the
+-- player's own view with it gone (handed back with it still standing, the pod's hull filled half of that view).
 local OUT = OPEN + 0.55
-local HAND = OUT + podClips.CLIPS.GetOut.Seconds
+local FOOT = OUT + podClips.CLIPS.GetOut.Seconds
+local HAND = FOOT + 1.5
 local T = table.freeze({
 	CUT_LAND = HIT - 0.6,
 	HIT = HIT,
@@ -41,7 +46,6 @@ local T = table.freeze({
 	TITLE = HIT + 0.85,
 	TITLE_GAP = GameTitle.GAP,
 	TITLE_OUT = HIT + 3.05,
-	SWARM = HIT + 1.75,
 	CUT_PUSH = HIT + 3.45,
 	CUT_INSIDE = HIT + 7.95,
 	WAIT = WAIT,
@@ -49,7 +53,7 @@ local T = table.freeze({
 	-- (dropPodShow's RAMP_AFTER and RAMP_FALL), its pop, and at OPEN the cut to the door the commander comes out of.
 	CRACK = WAIT + 0.1,
 	CUT_DOOR = WAIT + 0.2,
-	THROW = WAIT + 0.1 + dropPodShow.Tune.RAMP_AFTER + 0.12,
+	THROW = THROW,
 	OPEN = OPEN,
 	-- The ramp has been down since the throw: the server stands the body at its foot.
 	DOWN = OPEN + 0.1,
@@ -57,9 +61,10 @@ local T = table.freeze({
 	-- The camera comes round behind them onto the player's own view, which it hands back on.
 	TURN = HAND - 1.3,
 	HAND = HAND,
-	-- After the hand back: the pod shuts behind them and lifts off.
-	SHUT = HAND + 0.05,
-	LIFT = HAND + 0.45,
+	-- Off its ramp: the pod shuts behind them and lifts off.
+	FOOT = FOOT,
+	SHUT = FOOT + 0.05,
+	LIFT = FOOT + 0.25,
 })
 Landing.T = T
 Landing.LENGTH = T.HAND :: number
@@ -72,6 +77,11 @@ local Tune = table.freeze({
 	-- The lens kicked back by the hit this far, and how fast it comes in again.
 	KICK = 5,
 	KICK_RATE = 3,
+	-- The walk out: the eye this far in front of the door, to its side and up, at this field of view.
+	EXIT_OUT = 17,
+	EXIT_SIDE = -8,
+	EXIT_UP = 6.2,
+	EXIT_FOV = 52,
 	-- The fists on the hull, inside: a blow every so often, each jolting the cabin.
 	THUD_MIN = 0.22,
 	THUD_MAX = 0.6,
@@ -209,17 +219,20 @@ local function outside(landing: TLanding, t: number): (Vector3, Vector3, number)
 		local eye = front.PodLook + turn:VectorToWorldSpace((out * FLAT).Unit) * reach + UP * (18 - u * 9)
 		return eye, front.PodLook + UP * (u * 1.2 - 1), 56 - u * 6
 	end
-	-- The door opens on the squad's eye; they come out at it, and the camera turns round behind them.
-	local u = ease(span(t, T.OPEN, T.OUT + 1))
-	local eye = front.Near:Lerp(front.Squad, u)
-	local look = front.PodLook:Lerp(front.SquadLook, u)
-	if t < T.TURN then return eye, look, podViews.FOV_PODS end
+	-- Out in front of the open door and over the heads of the dead, on the side away from the doll they are leaving
+	-- for (the field keeps that ground clear: TutorialService/Field's FRONT): the commander comes down the ramp behind
+	-- their backs; then the camera turns round behind them as the pod lifts off.
+	local frame = landing.Frame
+	local u = ease(span(t, T.OPEN, T.TURN))
+	local eye = (frame * CFrame.new(Tune.EXIT_SIDE + u * 1.5, Tune.EXIT_UP - u * 0.4, -(Tune.EXIT_OUT - u * 3))).Position
+	local look = (frame * CFrame.new(0, 4.4 - u * 0.8, -3 - u * 4)).Position
+	if t < T.TURN then return eye, look, Tune.EXIT_FOV end
 	local from = landing.TurnFrom or { Eye = eye, Look = look }
 	landing.TurnFrom = from
 	local pose = landing.ReturnPose()
 	if not pose then return eye, look, podViews.FOV_SQUAD end
 	local turned, pivot = podViews.Turn(landing.Frame, from.Eye, from.Look, pose, ease(span(t, T.TURN, T.HAND)))
-	return turned, pivot, podViews.FOV_SQUAD
+	return turned, pivot, Tune.EXIT_FOV + (podViews.FOV_SQUAD - Tune.EXIT_FOV) * ease(span(t, T.TURN, T.HAND))
 end
 
 -- Inside, in the dark: the hull drummed on, the cabin jumping with each blow.
@@ -260,15 +273,15 @@ local function inside(landing: TLanding, t: number, dt: number): CFrame
 	return CFrame.lookAt(eye, head - UP * 0.3) * shake(landing.Clock, landing.Shake * 0.4)
 end
 
--- The Decoy's shot: low on the floor beside the door, the doll out in the crowd piling onto it.
+-- The Decoy's shot: out in front of the pod and to its side, over the heads at its door: the open doorway at one edge
+-- of the frame, the doll thrown out of it far over them to where it lands, and every one of them turning after it.
 local function decoyShot(landing: TLanding, t: number): CFrame
 	local frame = landing.Frame
 	local u = ease(span(t, T.CUT_DOOR, T.OPEN))
-	-- Up over the pile beside the door, looking down past the open door onto the doll as they bury it.
-	local door = (frame * CFrame.new(0, 2.6, -3.4)).Position
-	local doll = (frame * CFrame.new(0, 1, -13)).Position
-	local eye = (frame * CFrame.new(-6.5 + u * 1.5, 8.5 + u * 1.5, -2.5 - u * 1.5)).Position
-	local look = door:Lerp(doll, 0.45 + u * 0.4)
+	local door = (frame * CFrame.new(0, 3, -3.6)).Position
+	local doll = (frame * CFrame.new(TutorialCore.DECOY_AT)).Position + UP * 2
+	local eye = (frame * CFrame.new(-14 + u * 2, 8 - u, -15 + u * 2)).Position
+	local look = door:Lerp(doll, 0.4 + u * 0.35)
 	return CFrame.lookAt(eye, look) * shake(landing.Clock, 0.08 + landing.Shake)
 end
 
@@ -323,7 +336,6 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 		landing.Shake = math.max(landing.Shake, 1.5)
 	end
 	if once(landing, "titleOut", T.TITLE_OUT, t) then stage.Title(false) end
-	if once(landing, "swarm", T.SWARM, t) then stage.Cue("Intro/Swarm") end
 
 	if once(landing, "press", T.WAIT + 0.001, t) then
 		landing.Jolt = 1
@@ -336,16 +348,25 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	end
 	-- The server throws it (TutorialService's Decoy beat) as the shot outside looks at the doorway.
 	if once(landing, "throw", T.THROW, t) then stage.Beat(4) end
+	if once(landing, "go", T.THROW + 0.9, t) then stage.Say("They can't resist it. Go!", 2, "Glad") end
 
 	local frame, fov
 	if t >= T.CUT_DOOR and t < T.OPEN then
-		frame, fov = decoyShot(landing, t), 58
+		frame, fov = decoyShot(landing, t), 64
 	elseif t >= T.CUT_INSIDE and t < T.OPEN then
 		frame, fov = inside(landing, t, dt), 56
 	else
 		if once(landing, "open", T.OPEN, t) then Commander.Clip(body, "Seat", 1, 0, 0.01) end
 		if once(landing, "down", T.DOWN, t) then stage.Beat(3) end
 		if once(landing, "out", T.OUT, t) then Commander.Clip(body, "GetOut", 1, 0, 0.2) end
+		-- Off the ramp: their eyes on the crowd on the doll, the pod shut and gone up behind them.
+		if once(landing, "watch", T.FOOT - 0.5, t) then
+			body.LookPoint = (landing.Frame * CFrame.new(TutorialCore.DECOY_AT)).Position + UP * 2
+		end
+		if once(landing, "shut", T.SHUT, t) and pod then
+			dropPodShow.Shut(pod, T.SHUT)
+			dropPodShow.Lift(pod, T.LIFT)
+		end
 		Commander.Place(body, seat(landing))
 		local eye, look, wide = outside(landing, t)
 		frame, fov = CFrame.lookAt(eye, look) * shake(landing.Clock, 0.06 + landing.Shake), wide
@@ -357,14 +378,10 @@ function Landing.Step(landing: TLanding, t: number, dt: number): (CFrame, number
 	return frame, fov
 end
 
--- After the hand back: the pod shuts behind them and lifts off; true once it is gone.
+-- After the hand back: the pod (shut and lifting off since FOOT) climbs away; true once it is gone.
 function Landing.Leave(landing: TLanding, t: number, dt: number): boolean
 	local pod = landing.Pod
 	if not pod then return true end
-	if once(landing, "shut", T.SHUT, t) then
-		dropPodShow.Shut(pod, T.SHUT)
-		dropPodShow.Lift(pod, T.LIFT)
-	end
 	dropPodShow.Step(pod, t, dt)
 	upgradePodFx.Step(1)
 	meteorFx.Step(1)

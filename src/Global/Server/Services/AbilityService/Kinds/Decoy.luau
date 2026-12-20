@@ -43,6 +43,8 @@ type TDecoy = {
 local Decoy = {}
 
 local decoys: { [number]: TDecoy } = {}
+-- Whose next doll stands a story's own time (Keep), and how long.
+local kept: { [Player]: number } = {}
 local nextDecoyId = 0
 
 -- Scratch, reused so a blast allocates nothing.
@@ -126,18 +128,21 @@ function Decoy.Cast(caster: Types.TCaster, ability: TData.TAbility, aimPoint: Ve
 
 	local now = Field.Get().Clock()
 	local flight = ability.FlightSeconds or 0
+	local keptFor = kept[player]
+	kept[player] = nil
+	local life = keptFor or ability.Duration
 	decoys[nextDecoyId] = {
 		Id = nextDecoyId,
 		Owner = player,
 		Ability = ability,
 		Feet = feet,
 		LandsAt = now + flight,
-		EndsAt = now + flight + ability.Duration,
+		EndsAt = now + flight + life,
 		IsOut = false,
-		Blows = ability.Blows or 1,
+		Blows = if keptFor then math.huge else ability.Blows or 1,
 		HurtUntil = 0,
 	}
-	ServerNetworkAbilities.DecoyThrown.FireAll(nextDecoyId, caster.InstanceId, feet :: any, flight, ability.Duration)
+	ServerNetworkAbilities.DecoyThrown.FireAll(nextDecoyId, caster.InstanceId, feet :: any, flight, life)
 end
 
 function Decoy.Step(now: number, _: number, _: number)
@@ -168,6 +173,12 @@ function Decoy.Detonate(player: Player)
 	end
 end
 
+-- A story has the next doll `player` throws stand `seconds`, whatever blows land on it (the tutorial's, thrown from
+-- the pod's door and watched until the commander is out and has seen what it does).
+function Decoy.Keep(player: Player, seconds: number)
+	kept[player] = seconds
+end
+
 function Decoy.Clear()
 	for _, decoy in decoys do
 		pop(decoy, false)
@@ -175,6 +186,7 @@ function Decoy.Clear()
 end
 
 function Decoy.PlayerLeft(player: Player)
+	kept[player] = nil
 	for _, decoy in decoys do
 		if decoy.Owner == player then pop(decoy, false) end
 	end

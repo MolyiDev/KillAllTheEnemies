@@ -38,15 +38,64 @@ are its spread.
 - The probe's own movement loop (740 `Root.Transform` writes a frame) is ~0.45-0.5 ms in every 740 variant, against
   ~0.16 ms at 255.
 
+## The phone (Galaxy A13, 2026-12-20)
+
+The benchmark's `flash/` cases (`src/Game/Client/Bench/FlashCrowd.luau`, `Cases.luau`), started from the admin panel's
+BENCHMARK card in a solo match, read with `bench.py phone flash-phone2 --dumps` (run
+`performance/bench/runs/2026-12-20_0206-phone-flash-phone2.json`, dumps `performance/phone/mp/2026-12-20_02*-flash-*`).
+Graphics level 1 (Automatic), 31-32 C, the lean mummy (Models.md 120). Frame lengths in ms; a dump was taken in every
+phase, so the max and p99 carry its hitch: read P50.
+
+| Case, phase | P50 | Mean | Render CPU | GPU | Triangles | Case's own Luau |
+| --- | --- | --- | --- | --- | --- | --- |
+| own 255, rest | 51.1 | 55.2 | 35.3 | 37.9 | 122k | 1.3 |
+| own 255, hit30 | 51.9 | 56.1 | 42.4 | 43.1 | 204k | 1.7 |
+| swap 740, rest | 63.8 | 83.6 | 71.8 | 73.8 | 419k | 5.4 |
+| swap 740, swap 0.5 + hit30 | 125.5 | 139.4 | 130.1 | 114.6 | 479k | 6.7 |
+| swap 740, swap 5 + hit30 | 56.7 | 75.3 | 63.9 | 68.5 | 521k | 5.8 |
+| swap 740, rest again | 58.1 | 73.2 | 57.2 | 56.1 | 495k | 5.4 |
+| pool 740, rest | 82.7 | 86.6 | 43.9 | 42.2 | 128k | 28.6 |
+| pool 740, hit30 | 94.5 | 99.5 | 53.4 | 62.8 | 297k | 32.8 |
+
+- **The swap holds on the phone**: 5 swaps a frame cost nothing seen (that phase is no slower than rest). The
+  swap 0.5 phase's 125 ms is assets loading in the same seconds (`AssetCacheRead` 40-50 ms on two workers, the GPU
+  waited on in `queuePresent` 59 ms, `Id_Transparent` 23 ms), not the swaps.
+- **What 740 costs is the triangles**: ~2.5-3.5x today's drawn, the GPU 38 -> 56-74 ms, the median frame 51 -> 58-64
+  ms (about 19.5 -> 16-17 fps). The phone is GPU-bound here; fewer triangles a far body (LOD) is the lever.
+- **Pool (SAMM's way, a Humanoid model each, moved by its part) is the worst**: moving 740 parts in Humanoid models
+  costs 29-35 ms a frame of Luau and engine, and its bodies come in drawn only over seconds (128k -> 356k).
+  Moved by their Root bone instead (the first phone run), most of them were never drawn.
+- The match is slow before any crowd: ~51 ms at rest with 255, the physics step 11-19 ms in every case.
+
+Faults the first phone run found in the bench (fixed): Roblox on Android cuts a printed line at ~1,000 bytes (the
+runner now sends pieces, `tools/bench` joins them); a dump 2 s after a case began caught the 740 rigs being built (now
+1 s into every phase); the phone has no console key (the admin panel's BENCHMARK card runs `bench`).
+
+**Third run, with RenderFidelity Performance** (`flash/swap 740 perf`: the same swap of `Models.Bench.Mummy4Perf`, a
+copy of Mummy4 at Performance; run `performance/bench/runs/2026-12-20_*-phone-flash-phone3.json`, 31.6 C):
+
+| Case, phase | P50 | Mean | Render CPU | GPU | Triangles |
+| --- | --- | --- | --- | --- | --- |
+| own (154 bodies), rest | 43.9 | 46.6 | 33.9 | 31.9 | 106k |
+| swap 740, swap 5 + hit30 | 51.0 | 61.7 | 42.3 | 49.3 | 487k |
+| swap 740, rest again | 52.9 | 59.8 | 41.7 | 50.0 | 469k |
+| swap 740 Performance, rest | 52.0 | 55.2 | 38.0 | 45.4 | 418k |
+| swap 740 Performance, swap 5 + hit30 | 53.5 | 56.9 | 39.2 | 47.4 | 486k |
+| swap 740 Performance, rest again | 53.7 | 63.1 | 47.7 | 55.1 | 469k |
+| pool 740, rest | 79.3 | 82.9 | 41.2 | 40.3 | 121k |
+
+- **RenderFidelity Performance changes nothing**: the same triangles phase for phase (418k, 486k, 469k), the frame
+  within the runs' noise. A lean skinned mesh of ~560 triangles is drawn whole whatever its fidelity; fewer triangles a
+  far body has to come from the mesh itself, or from fewer bodies drawn.
+- **The "own 255" case held 154 bodies**: the place already had 101 Highlights before the crowd was built (the game's
+  parked rigs keep theirs), so own was 154 and swap's near set 154. 586 more bodies cost ~8-10 ms of median frame
+  (~44 -> 51-54), the GPU 32 -> 45-55 ms: ~530 triangles a body drawn, as the lean mummy has.
+- The first phase after a case's build runs slower (assets and the GC settling): compare the later phases.
+
 ## Not measured yet
 
-- **The phone (Galaxy A13).** The variants A, B and C are the benchmark's `flash/` cases
-  (`src/Game/Client/Bench/FlashCrowd.luau`, `Cases.luau`): after a publish, a solo run on the phone, the console's
-  `bench flash/`, and `python3 tools/bench/bench.py phone <label> --dumps` here. The crowd's build line prints as
-  `[flash]` in `adb logcat`. Checked in Studio through `bench.py studio game flash-studio --only=flash/ --hidden --fast`
-  (the world not drawn): engine CPU a frame 3.2 (own 255), 3.7 (swap 740), 5.0 ms (pool 740), the same order.
-- **The GPU.** The four 740 variants draw the same bodies. B adds 200 enabled Highlights at FillTransparency 1 (doc 13:
-  240 render for ~0.05 ms), triangles ~3x today's at the cap.
+- **Highlights on parked rigs**: 101 were in the place before the crowd. Whether a parked rig's Highlight takes one of
+  the engine's 255 (the near set's size depends on it).
 - **The server and the rest of the game at 740**: movement, the crowd simulations, events making room, the network
   stream (ids are already u16), corpses (each holds a Highlight today), clips (the animated set stays 100).
 

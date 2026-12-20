@@ -9,7 +9,8 @@ each measured by the game itself (src/*/Client/Bench) and, in Studio, by its Mic
         --hidden runs without: what the scripts and the UI cost is right, what the world costs to draw is missing.
     python3 tools/bench/bench.py phone <label> [--dumps]
         Reads a bench running on the phone (adb logcat) until it is done: start it there with the console's `bench`
-        or the admin panel. --dumps fetches a MicroProfiler dump in each case's longest phase (tools/phone/mp.py).
+        or the admin panel. --dumps fetches a MicroProfiler dump 1 s into every phase (tools/phone/mp.py); the dump
+        hitches the phone, so read a phase's max and p99 from a run without it.
     python3 tools/bench/bench.py report <run.json> [top]       the worst cases, hitches and leaks
     python3 tools/bench/bench.py case <run.json> <name>        one case whole, with its timers
     python3 tools/bench/bench.py compare <before.json> <after.json> [over ms]
@@ -160,33 +161,77 @@ def phone_run(label, with_dumps):
     import mp
     import phone
 
-    phone.adb("logcat", "-c")
-    log = subprocess.Popen(["adb", "logcat", "-v", "raw"], stdout=subprocess.PIPE, text=True, errors="replace")
-    records, start = [], {}
-    print("waiting for the phone's bench (the console's `bench`, or the admin panel) ...", flush=True)
-    for line in log.stdout:
-        found = re.search(r"\[bench\] (START|CASE|RESULT|DONE) (.*)$", line)
-        if not found:
-            continue
-        kind, body = found.groups()
+    def heat():
+        # The skin's and the chip's, and Android's thermal status: the A13 throttles from ~36 C skin.
         try:
-            data = json.loads(body)
-        except json.JSONDecodeError:
-            print(f"cut short: {body[:100]}")
-            continue
-        if kind == "START":
-            start = data
-            print(f"{data['Cases']} cases, tier {data['Tier']}", flush=True)
-        elif kind == "CASE" and with_dumps:
-            time.sleep(2)
-            mp.fetch(re.sub(r"[^\w]+", "-", data["Case"]), 30)
-        elif kind == "RESULT":
-            records.append(data)
-            print(f"{len(records):3d} {data['Case']} #{data['Pass']}\n{one_line(data)}", flush=True)
-        elif kind == "DONE":
-            break
-    log.terminate()
-    report(save(label, "phone", records, start))
+            read = phone.temperatures()
+        except Exception:
+            return None
+        return {"Skin": read["temps"].get("SKIN"), "Chip": read["temps"].get("AP"), "Status": read["status"]}
+
+    phone.adb("logcat", "-c")
+    awake = phone.keep_awake()
+    records, start, pieces, case, seen = [], {}, {}, "", set()
+    path = None
+    is_done = False
+    print("waiting for the phone's bench (the console's `bench`, or the admin panel) ...", flush=True)
+    print(f"heat {heat()}", flush=True)
+    try:
+        while not is_done:
+            # A long run's stream can end (the phone's log restarting, the cable): take it up again from its last line.
+            follow = ["-T", "1"] if start else []
+            log = subprocess.Popen(["adb", "logcat", "-v", "raw", *follow], stdout=subprocess.PIPE, text=True,
+                                   errors="replace")
+            for line in log.stdout:
+                found = re.search(r"\[bench\] (START|CASE|PHASE|RESULT|DONE)(\+?) (.*)$", line)
+                if not found:
+                    continue
+                # Roblox on Android cuts a printed line at about 1,000 bytes: the runner sends a long one in pieces.
+                kind, more, body = found.groups()
+                if more:
+                    pieces[kind] = pieces.get(kind, "") + body
+                    continue
+                body = pieces.pop(kind, "") + body
+                try:
+                    data = json.loads(body)
+                except json.JSONDecodeError:
+                    print(f"cut short: {body[:100]}")
+                    continue
+                if kind == "START":
+                    start = data
+                    print(f"{data['Cases']} cases, tier {data['Tier']}", flush=True)
+                elif kind == "CASE":
+                    case = data["Case"]
+                    data["Heat"] = heat()
+                    start.setdefault("Heat", {})[f"{case} #{data['Pass']}"] = data["Heat"]
+                elif kind == "PHASE" and with_dumps:
+                    # Inside the phase: a case's set-up (the 740 rigs built) is over by then.
+                    time.sleep(1)
+                    mp.fetch(re.sub(r"[^\w]+", "-", f"{case} {data['Phase']}"), 30)
+                elif kind == "RESULT":
+                    key = (data["Case"], data["Pass"])
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    data["Heat"] = start.get("Heat", {}).get(f"{data['Case']} #{data['Pass']}")
+                    records.append(data)
+                    path = save(label, "phone", records, start)
+                    skin = (data["Heat"] or {}).get("Skin")
+                    print(f"{len(records):3d} {data['Case']} #{data['Pass']}  skin {skin}\n{one_line(data)}", flush=True)
+                elif kind == "DONE":
+                    is_done = True
+                    break
+            log.terminate()
+            if not is_done:
+                print("the phone's log stream ended: taking it up again", flush=True)
+                time.sleep(2)
+    except KeyboardInterrupt:
+        print("stopped here: what was read is kept", flush=True)
+    finally:
+        phone.restore_awake(awake)
+    print(f"heat {heat()}", flush=True)
+    if records:
+        report(save(label, "phone", records, start))
 
 
 # ============================== Reading ==============================

@@ -227,6 +227,8 @@ function World:Start(isLobby: boolean?)
 		Uncrowned = {},
 		-- Each Donated told to everybody: { UserId, Robux, Total }.
 		Donated = {},
+		-- The last donors' list told to everybody: tier by user id.
+		Donors = {},
 	}
 	local task = taskOf(self, server)
 	server.Task = task
@@ -315,6 +317,15 @@ function World:Start(isLobby: boolean?)
 						if type(args[1]) == "table" then table.remove(args, 1) end
 						table.insert(server.Donated, { UserId = args[1], Robux = args[3], Total = args[4] })
 					end),
+					Donors = {
+						Fire = function() end,
+						FireAll = function(userIds, tiers)
+							table.clear(server.Donors)
+							for index, userId in userIds do
+								server.Donors[userId] = tiers[index]
+							end
+						end,
+					},
 				},
 			},
 		},
@@ -884,6 +895,7 @@ do
 	check(lobby.Boards[daily] and lobby.Boards[daily].Values[1] == 100, "and on the day's")
 	local told = lobby.Donated[1]
 	check(told and told.UserId == ANN and told.Robux == 100 and told.Total == 100, "everybody told who gave what")
+	check(lobby.Donors[ANN] == 2 and lobby.Donors[BOB] == nil, "everybody told Ann wears the second tier's bill")
 	world:Run(5)
 	check(
 		world:Value("Donations", "AllTime", ANN) == 100,
@@ -900,6 +912,7 @@ do
 	)
 	local board = lobby.Boards[allTime]
 	check(board.UserIds[1] == ANN and board.UserIds[2] == BOB, "Ann's 110 over Bob's 50")
+	check(lobby.Donors[ANN] == 2 and lobby.Donors[BOB] == 1, "Bob's 50 wears the first tier's bill")
 	-- A read comes round and the store agrees: nothing moves back.
 	world:Run(LeaderboardsCore.COUNT * 15 + 5)
 	board = lobby.Boards[allTime]

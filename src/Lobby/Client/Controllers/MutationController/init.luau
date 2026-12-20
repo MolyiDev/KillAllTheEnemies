@@ -25,7 +25,6 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local Brew = require(script.Brew)
 local Flight = require(script.Flight)
@@ -337,8 +336,8 @@ local function dissolvePicked()
 			local kind = Parts.Shard(recipe.Shards[index])
 			for _ = 1, math.min(amount, Tune.SOULS_PER_KIND) do
 				table.insert(looks, {
-					Picture = EIcons.Shard,
-					Color = kind.Color,
+					Picture = kind.Icon,
+					Color = Color3.new(1, 1, 1),
 					Size = Tune.SOUL_SIZE,
 					Tab = 1,
 					PotionId = 0,
@@ -589,8 +588,8 @@ local function scheduleBatch(times: Brew.TTimes, cards: { Brew.TCard })
 	local lastLanding = times.FlyAt
 	for index, potion in state.Batch() do
 		local look: Types.TFlightLook = {
-			Picture = EIcons.PotionBottle,
-			Color = Parts.Rarity(potion.Rarity).Accent,
+			Picture = PotionsCore.Picture(potion.Recipe),
+			Color = Color3.new(1, 1, 1),
 			Size = Tune.POTION_SIZE,
 			Tab = 2,
 			PotionId = potion.Id,
@@ -620,8 +619,8 @@ local function scheduleReveal()
 	local looks: { Types.TFlightLook } = {}
 	for index, potion in state.Batch() do
 		looks[index] = {
-			Picture = EIcons.PotionBottle,
-			Color = Parts.Rarity(potion.Rarity).Accent,
+			Picture = PotionsCore.Picture(potion.Recipe),
+			Color = Color3.new(1, 1, 1),
 			Size = Tune.POTION_SIZE,
 			Tab = 2,
 			PotionId = potion.Id,

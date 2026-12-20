@@ -1,7 +1,8 @@
 --!nonstrict
 -- The shards a weapon's or an ability's last levels ask for, beside the Gems (GemFlight): out of their cells in the cost
 -- block and up into the star the level lights, each landing on a Gem's landing so the two are counted as one run. The
--- star is struck by the last and bursts: a ring of their shards thrown off it, slowing and going out.
+-- star is struck by the last and bursts: a ring of their shards thrown off it, slowing and going out. Each piece is
+-- its type's own picture (TShard.Icon), never a tint.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
@@ -50,9 +51,9 @@ function ShardFlight.Build(spec: TSpec): { ImageLabel }
 		local costs = spec.Costs()
 		return if costs then (index - 1) % #costs + 1 else 1
 	end
-	local function colorOf(index: number): Color3
+	local function pictureOf(index: number): string
 		local costs = spec.Costs()
-		return if costs then costs[typeOf(index)].Shard.Color else Color3.new(1, 1, 1)
+		return if costs then costs[typeOf(index)].Shard.Icon else EIcons.Shard
 	end
 	local isOn = derive(function(): boolean
 		return spec.Costs() ~= nil
@@ -65,8 +66,7 @@ function ShardFlight.Build(spec: TSpec): { ImageLabel }
 			return spec.From(typeOf(index))
 		end,
 		To = spec.To,
-		Picture = EIcons.Shard,
-		Color = colorOf,
+		PictureOf = pictureOf,
 		Size = Tune.SIZE,
 		ThrowAngle = Tune.THROW_ANGLE,
 		IsOn = isOn,
@@ -91,7 +91,9 @@ function ShardFlight.Build(spec: TSpec): { ImageLabel }
 		local reach = Motion.Lerp(Tune.REACH_MIN, Tune.REACH_MAX, scatter(index, 5))
 		local turn = (scatter(index, 6) - 0.5) * 2 * Tune.TURN
 		count += 1
-		pieces[count] = Components.Picture(EIcons.Shard, {
+		pieces[count] = Components.Picture(function(): string
+			return pictureOf(index)
+		end, {
 			Name = `Burst{index}`,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
@@ -101,9 +103,6 @@ function ShardFlight.Build(spec: TSpec): { ImageLabel }
 			Size = Components.PictureBox(Tune.BURST_SIZE),
 			Rotation = function()
 				return turn * thrown()
-			end,
-			ImageColor3 = function()
-				return colorOf(index)
 			end,
 			ImageTransparency = function()
 				return 1 - math.clamp((1 - burst()) / Tune.BURST_OUT, 0, 1)

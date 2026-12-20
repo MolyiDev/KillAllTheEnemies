@@ -28,6 +28,9 @@ local Tune = table.freeze({
 	-- The shells' size (studs across; a part's limit is 2048) and how far in front of them the giant and the moon hang.
 	SHELL = 2000,
 	BODY_AT = 800,
+	-- Where the engine draws less far (GraphicsQualityController.DrawnStuds), each world is brought this share of it
+	-- toward the eye, and made as much smaller: the same picture, drawn. The station's walls toward them are nearer still.
+	FIT = 0.96,
 	-- The light in the giant's and the moon's hearts breathes: seconds a breath, how bright, and the steps it is written in.
 	HEART = 5.5,
 	HEART_LOW = 0.9,
@@ -110,6 +113,8 @@ local BODIES = table.freeze({
 -- Clear: how see-through it was last made. A property keeps fewer digits than a Luau number, so it is never the one compared.
 type TShell = { Part: BasePart, Follow: number, Turn: number, Breath: number, Clear: number }
 type TMoving = { Name: string, Share: number, Tip: CFrame, Spin: number, Way: Vector3, Breath: number }
+-- Ball: the world's width as designed; Far: how far its farthest piece hangs from the eye; Fit: the share of both it is
+-- drawn at (fitBodies).
 type TBody = {
 	Part: BasePart,
 	Glow: BasePart,
@@ -118,6 +123,10 @@ type TBody = {
 	Toward: Vector3,
 	Follow: number,
 	Surface: SurfaceAppearance?,
+	Ball: number,
+	Share: number,
+	Far: number,
+	Fit: number,
 }
 type TRock = {
 	Part: BasePart,
@@ -201,7 +210,24 @@ local function buildBodies(pieces: Instance)
 			Toward = spec.Toward.Unit,
 			Follow = spec.Follow,
 			Surface = part:FindFirstChildOfClass("SurfaceAppearance"),
+			Ball = spec.Ball,
+			Share = spec.Share,
+			Far = Tune.BODY_AT + spec.Ball / math.min(spec.Share, moving.Share) / 2 + moving.Way.Magnitude,
+			Fit = 1,
 		})
+	end
+end
+
+-- Each world as near and as small as the graphics level needs to draw it whole.
+local function fitBodies()
+	local reach = GraphicsQualityController.DrawnStuds() * Tune.FIT
+	for _, body in bodies do
+		local fit = math.min(reach / body.Far, 1)
+		body.Fit = fit
+		local ball = body.Ball * fit
+		body.Part.Size = Vector3.one * ball / body.Share
+		body.Extra.Size = Vector3.one * ball / body.Moving.Share
+		body.Glow.Size = Vector3.new(ball * 2, ball * 2, 0.2)
 	end
 end
 
@@ -315,15 +341,16 @@ local function step(dt: number)
 	local hasBeaten = heart ~= heartShown
 	heartShown = heart
 	for _, body in bodies do
-		local from = middle + off * body.Follow
-		local at = from + body.Toward * Tune.BODY_AT
+		-- From the eye: where it hangs as designed, brought its Fit of the way.
+		local fit = body.Fit
+		local at = eye.Position + (body.Toward * Tune.BODY_AT - off * (1 - body.Follow)) * fit
 		-- Each is seen from its +Z.
 		local frame = CFrame.lookAlong(at, body.Toward)
 		body.Part.CFrame = frame
 		body.Glow.CFrame = frame
 		local moving = body.Moving
 		body.Extra.CFrame = frame
-			* CFrame.new(moving.Way * breathOf(moving.Breath))
+			* CFrame.new(moving.Way * breathOf(moving.Breath) * fit)
 			* moving.Tip
 			* CFrame.Angles(0, math.rad(clock * moving.Spin % 360), 0)
 		local surface = body.Surface
@@ -350,11 +377,13 @@ SkyController.OnStart = function()
 
 	buildShells(pieces)
 	buildBodies(pieces)
+	fitBodies()
 	buildRocks(pieces)
 	dealRocks()
 	buildShot()
 	folder.Parent = Workspace
 	GraphicsQualityController.OnChanged:Connect(dealRocks)
+	GraphicsQualityController.OnChanged:Connect(fitBodies)
 	-- After the camera, so a layer stands where the frame is drawn from.
 	RunService:BindToRenderStep(
 		"SkyController",

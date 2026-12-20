@@ -46,4 +46,10 @@ return table.freeze({
 	[35] = table.freeze({ Core = 42, Width = 209 }), -- Warlord
 	[36] = table.freeze({ Core = 43, Width = 250 }), -- Deathless
 	[37] = table.freeze({ Core = 72, Width = 346 }), -- Riptide
+	[44] = table.freeze({ Core = 58, Width = 542 }), -- Supporter
+	[45] = table.freeze({ Core = 72, Width = 255 }), -- Big Fan
+	[46] = table.freeze({ Core = 56, Width = 300 }), -- Patron
+	[47] = table.freeze({ Core = 44, Width = 473 }), -- High Roller
+	[48] = table.freeze({ Core = 55, Width = 214 }), -- Tycoon
+	[49] = table.freeze({ Core = 72, Width = 549 }), -- Billionaire
 })

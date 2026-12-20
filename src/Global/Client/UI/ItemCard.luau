@@ -12,6 +12,7 @@ local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
 
@@ -114,6 +115,8 @@ export type TSpec = {
 	IsWide: boolean?,
 	-- Smaller words and chips (Look.COMPACT_*), for a small card whose picture matters most.
 	IsCompact: boolean?,
+	-- The title lettered as the billboards' words are, in the accent, on one line (a button's word: the lobby rail).
+	IsLettered: boolean?,
 	-- Badges, chips, ribbons and the rest, laid over the face (ItemCard.TopLeft / TopRight place a badge).
 	Children: { any }?,
 	Activated: (() -> ())?,
@@ -317,11 +320,19 @@ function ItemCard.Build(spec: TSpec): TextButton
 	local isOneLine = isWide or spec.IsCompact == true
 	local givenTitle = spec.Title
 	local titleMax = spec.TitleMax
-	local title = derive(function(): TTitle?
-		local text = if type(givenTitle) == "function" then givenTitle() else givenTitle
-		local most = if titleMax then math.min(titleMax(), mostTitle) else mostTitle
-		return layoutOf(text, room, most, isOneLine)()
-	end)
+	-- A lettered title fits itself (Lettered's MaxWidth): it is never measured here.
+	local title = if spec.IsLettered
+		then nil
+		else derive(function(): TTitle?
+			local text = if type(givenTitle) == "function" then givenTitle() else givenTitle
+			local most = if titleMax then math.min(titleMax(), mostTitle) else mostTitle
+			return layoutOf(text, room, most, isOneLine)()
+		end)
+	local titleAnchor = if isWide then Vector2.new(0, 0.5) else Vector2.new(0.5, 0.5)
+	local titleAt = if isWide
+		then UDim2.fromOffset(size.Y, size.Y / 2)
+		else UDim2.fromOffset(size.X / 2, bandTop + band / 2)
+	local titleAlignment = if isWide then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center
 	local isRinging = if ring
 		then derive(function(): boolean
 			local at = ring()
@@ -421,38 +432,52 @@ function ItemCard.Build(spec: TSpec): TextButton
 				}),
 				spec.Picture,
 			}),
-			create("TextLabel")({
-				Name = "Title",
-				AnchorPoint = if isWide then Vector2.new(0, 0.5) else Vector2.new(0.5, 0.5),
-				Position = if isWide
-					then UDim2.fromOffset(size.Y, size.Y / 2)
-					else UDim2.fromOffset(size.X / 2, bandTop + band / 2),
-				Size = UDim2.fromOffset(room.X, room.Y),
-				TextXAlignment = if isWide then Enum.TextXAlignment.Left else Enum.TextXAlignment.Center,
-				BackgroundTransparency = 1,
-				FontFace = Font.Display,
-				-- Cut into lines already (layOut). Not TextScaled, so TextSizeController holds it against the phone's Text
-				-- Size setting.
-				TextWrapped = false,
-				TextSize = function()
-					local laid = title()
-					return if laid then laid.Size else mostTitle
-				end,
-				LineHeight = Look.TITLE_LINE_HEIGHT,
-				-- On a plate the name is white and edged in the plate's dark, which a lavender name did not read on.
-				TextColor3 = function()
-					if not isWide then return Palette.White end
-					return if lit then Palette.Lavender:Lerp(Palette.White, lit()) else Palette.White
-				end,
-				Text = function()
-					local laid = title()
-					return if laid then laid.Text else ""
-				end,
-				ZIndex = 5,
-				if not isWide
-					then create("UIStroke")({ Color = Color3.new(), Transparency = Light.PLATE_STROKE, Thickness = 1.5 })
-					else nil,
-			}),
+			if not title
+				then Lettered.Words({
+					Name = "Title",
+					AnchorPoint = titleAnchor,
+					Position = titleAt,
+					Text = givenTitle,
+					Size = mostTitle,
+					MaxWidth = room.X,
+					Color = accent,
+					TextXAlignment = titleAlignment,
+					ZIndex = 5,
+				})
+				else create("TextLabel")({
+					Name = "Title",
+					AnchorPoint = titleAnchor,
+					Position = titleAt,
+					Size = UDim2.fromOffset(room.X, room.Y),
+					TextXAlignment = titleAlignment,
+					BackgroundTransparency = 1,
+					FontFace = Font.Display,
+					-- Cut into lines already (layOut). Not TextScaled, so TextSizeController holds it against the phone's Text
+					-- Size setting.
+					TextWrapped = false,
+					TextSize = function()
+						local laid = title()
+						return if laid then laid.Size else mostTitle
+					end,
+					LineHeight = Look.TITLE_LINE_HEIGHT,
+					-- On a plate the name is white and edged in the plate's dark, which a lavender name did not read on.
+					TextColor3 = function()
+						if not isWide then return Palette.White end
+						return if lit then Palette.Lavender:Lerp(Palette.White, lit()) else Palette.White
+					end,
+					Text = function()
+						local laid = title()
+						return if laid then laid.Text else ""
+					end,
+					ZIndex = 5,
+					if not isWide
+						then create("UIStroke")({
+							Color = Color3.new(),
+							Transparency = Light.PLATE_STROKE,
+							Thickness = 1.5,
+						})
+						else nil,
+				}),
 			spec.Children,
 			if flash
 				then create("Frame")({

@@ -1,16 +1,20 @@
 -- Who holds VIP in this server (ShopService sends it, Shop.Vips), for the marks VIP wears: a gold [VIP] before their
--- name in chat here, and the head tag's VIP block in the lobby (HeadTagController reads IsVip).
+-- name in chat here, and the head tag's VIP block in the lobby (HeadTagController reads IsVip). It owns the chat's one
+-- callback, so a donor's bill there (DonorsController) is put on here too.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local TextChatService = game:GetService("TextChatService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local DonorsController = require(script.Parent.DonorsController)
 
 local ServerNetworkShop = NetworkMeta.Server.Shop
 
 -- His gold (Theme.Palette.Gold), as rich text.
 local PREFIX = `<font color="#FFC13B"><b>[VIP]</b></font> `
+-- A donor's: chat draws no pictures but emoji, and this one is a banknote, the bill they wear on their head tag.
+local DONOR_PREFIX = "\u{1F4B5} "
 
 local VipController = {}
 
@@ -25,10 +29,15 @@ VipController.OnStart = function()
 	-- The one OnIncomingMessage callback on this client: a second assignment would replace this one.
 	TextChatService.OnIncomingMessage = function(message: TextChatMessage): TextChatMessageProperties?
 		local source = message.TextSource
-		if not source or not vips()[source.UserId] then return nil end
+		if not source then return nil end
+		local isVip = vips()[source.UserId] == true
+		local isDonor = DonorsController.TierOf(source.UserId) > 0
+		if not isVip and not isDonor then return nil end
 
 		local properties = Instance.new("TextChatMessageProperties")
-		properties.PrefixText = PREFIX .. message.PrefixText
+		properties.PrefixText = (if isVip then PREFIX else "")
+			.. (if isDonor then DONOR_PREFIX else "")
+			.. message.PrefixText
 		return properties
 	end
 end

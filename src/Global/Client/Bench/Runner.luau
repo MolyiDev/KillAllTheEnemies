@@ -23,8 +23,9 @@ local Tune = table.freeze({
 	-- The profiler has a frame a few after it ended.
 	SNAP_AFTER_FRAMES = 4,
 	SNAP_FRAMES = 5,
-	-- Roblox cuts a printed line long before this on a phone.
-	LINE = 3500,
+	-- Roblox on Android cuts a printed line at about 1,000 bytes: a longer one goes out in pieces, each but the last
+	-- marked `+`, which tools/bench joins.
+	PIECE = 700,
 })
 
 Runner.IsRunning = false
@@ -32,7 +33,19 @@ local isStopping = false
 
 local function say(kind: string, what: any)
 	local line = HttpService:JSONEncode(what)
-	print(`[bench] {kind} {string.sub(line, 1, Tune.LINE)}`)
+	local from = 1
+	while #line - from + 1 > Tune.PIECE do
+		local to = from + Tune.PIECE - 1
+		-- Never between the bytes of one letter, nor after a space (a log may trim it).
+		while to > from do
+			local after = string.byte(line, to + 1)
+			if not ((after >= 0x80 and after < 0xC0) or string.byte(line, to) == 0x20) then break end
+			to -= 1
+		end
+		print(`[bench] {kind}+ {string.sub(line, from, to)}`)
+		from = to + 1
+	end
+	print(`[bench] {kind} {string.sub(line, from)}`)
 end
 
 local function profilerOf(): BindableFunction?
@@ -63,6 +76,8 @@ local function runPhase(phase: Types.TPhase): Types.TReading
 		framesToSnap = Tune.SNAP_AFTER_FRAMES
 	end
 
+	-- tools/bench takes a phone's profiler dump on this word.
+	say("PHASE", { Phase = phase.Name, Seconds = phase.Seconds })
 	Meter.Start()
 	local from = os.clock()
 	if phase.Run then phase.Run() end
@@ -151,13 +166,20 @@ local function keep(index: number, record: any)
 	value.Parent = folder
 end
 
--- Whether `name` holds one of `filter`'s words (parted by commas).
+-- Whether `name` holds one of `filter`'s words (parted by commas) and none of its words that start with `-`.
 local function isWanted(name: string, filter: string): boolean
-	if filter == "" then return true end
+	local lower = string.lower(name)
+	local isAsked, isAny = false, false
 	for _, word in string.split(string.lower(filter), ",") do
-		if word ~= "" and string.find(string.lower(name), word, 1, true) then return true end
+		if string.sub(word, 1, 1) == "-" then
+			local left = string.sub(word, 2)
+			if left ~= "" and string.find(lower, left, 1, true) then return false end
+		elseif word ~= "" then
+			isAny = true
+			if string.find(lower, word, 1, true) then isAsked = true end
+		end
 	end
-	return false
+	return isAsked or not isAny
 end
 
 local function makeLabel(): (TextLabel, ScreenGui)

@@ -38,3 +38,14 @@ event Donated {
 	call: SingleAsync,
 	data: (f64, string, u32, u32)
 }
+
+-- To everybody (LeaderboardService), as anyone's changes, and to one player as they join: every donor in this server
+-- and the donation tier each has reached (DonationsCore.TIERS' index, 1 the smallest), for the bill they wear on their
+-- head tag and in chat.
+-- (userIds, tiers)
+event Donors {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f64[], u8[])
+}

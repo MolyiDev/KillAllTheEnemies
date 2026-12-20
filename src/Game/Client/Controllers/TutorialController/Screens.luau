@@ -28,6 +28,7 @@ local Look = table.freeze({
 	GOAL_TOP = 0.13,
 	GOAL_WORD = 34,
 	GOAL_TAG = 20,
+	GOAL_NOTE = 24,
 	-- How long the goal's words take to land and cool (Lettered's slam).
 	GOAL_SLAM = 0.4,
 	-- The results: each row this long after the last, from the card's opening.
@@ -58,15 +59,18 @@ end
 
 export type TGoal = {
 	Set: (words: string?) -> (),
+	-- A quiet line under the words (a countdown: written each second with no slam or sound), nil for none.
+	Note: (words: string?) -> (),
 	Destroy: () -> (),
 }
 
 -- The goal's line: `Set` changes it (lettered, slammed in), nil takes it away.
 function Screens.Goal(): TGoal
-	local words, slam, slamAt, stir
+	local words, slam, slamAt, stir, note
 	local gui: ScreenGui
 	local unmount = vide.root(function()
 		words = source("")
+		note = source("")
 		slam = source(0)
 		local scale = spring(slam, 0.18, 0.5)
 		local now = source(UiClock.Now())
@@ -106,6 +110,23 @@ function Screens.Goal(): TGoal
 						AnchorPoint = Vector2.new(0.5, 1),
 						Position = UDim2.fromScale(0.5, 1),
 					}),
+					create("TextLabel")({
+						Name = "Note",
+						AnchorPoint = Vector2.new(0.5, 0),
+						Position = UDim2.new(0.5, 0, 1, 8),
+						Size = UDim2.fromOffset(520, Look.GOAL_NOTE),
+						BackgroundTransparency = 1,
+						FontFace = Theme.Font.Display,
+						TextSize = Look.GOAL_NOTE,
+						TextColor3 = Palette.White,
+						-- Rewritten every second.
+						AutoLocalize = false,
+						Text = note,
+						Visible = function()
+							return note() ~= ""
+						end,
+						create("UIStroke")({ Thickness = 2, Color = Color3.new(0, 0, 0), Transparency = 0.25 }),
+					}),
 				}),
 			}),
 		})
@@ -123,6 +144,9 @@ function Screens.Goal(): TGoal
 			task.delay(0.12, function()
 				slam(0)
 			end)
+		end,
+		Note = function(text: string?)
+			if (text or "") ~= note() then note(text or "") end
 		end,
 		Destroy = function()
 			gui:Destroy()

@@ -127,6 +127,8 @@ function TopNotice.Build(state: Types.TLobbyState): Frame
 			Glow = accent,
 			GlowTransparency = 0.5,
 			Brackets = true,
+			-- No notice at the top draws the line inset round the face, as no match banner does (the user's, 2026-12-20).
+			HasInsetLine = false,
 		}, {
 			Name = "Card",
 			AnchorPoint = Vector2.new(0.5, 0.5),

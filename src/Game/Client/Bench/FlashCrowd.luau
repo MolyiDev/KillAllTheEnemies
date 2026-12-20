@@ -6,7 +6,8 @@
 -- Kinds:
 --   own   every body owning a bound Highlight (the game today), at most 255
 --   swap  plain rigs for all and rigs owning a Highlight worn by the nearest: a far body takes one by its Root.Transform
---   pool  a Humanoid in every body's model (its own cluster), a pool of Highlights re-aimed at whoever is hit
+--   pool  a Humanoid in every body's model (its own cluster), moved by its part as SAMM's are (moved by its Root bone,
+--         most of them were not drawn on the phone), a pool of Highlights re-aimed at whoever is hit
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -45,6 +46,8 @@ type TRig = {
 	Root: Bone,
 	Base: CFrame,
 	Flash: Highlight?,
+	-- Moved by this part (a Humanoid's model), not by its Root bone.
+	Part: MeshPart?,
 }
 
 type TBody = {
@@ -56,6 +59,7 @@ type TBody = {
 }
 
 local kind = "own"
+local template: Model = nil :: any
 local folder: Folder? = nil
 local bodies: { TBody } = {}
 local pool: { Highlight } = {}
@@ -98,7 +102,7 @@ local function newFlash(): Highlight
 end
 
 local function makeRig(parent: Folder, home: Vector3, hasFlash: boolean, hasHumanoid: boolean): TRig
-	local model = (ReplicatedStorage.Models.Enemies :: any)[Tune.TEMPLATE]:Clone() :: Model
+	local model = template:Clone()
 	local mesh = model.PrimaryPart :: MeshPart
 	for _, part in model:GetDescendants() do
 		if part:IsA("BasePart") then
@@ -119,6 +123,11 @@ local function makeRig(parent: Folder, home: Vector3, hasFlash: boolean, hasHuma
 		humanoid.Parent = model
 	end
 	local root = mesh:FindFirstChild("Root") :: Bone
+	if hasHumanoid then
+		mesh.CFrame = FAR_AWAY
+		model.Parent = parent
+		return { Model = model, Root = root, Base = root.CFrame:Inverse(), Flash = flash, Part = mesh }
+	end
 	root.Transform = FAR_AWAY
 	model.Parent = parent
 	return { Model = model, Root = root, Base = (mesh.CFrame * root.CFrame):Inverse(), Flash = flash }
@@ -141,6 +150,11 @@ local function place(body: TBody)
 	local at = body.At + Vector3.new(math.cos(angle), 0, math.sin(angle)) * Tune.WALK_RADIUS
 	local facing = Vector3.new(-math.sin(angle), 0, math.cos(angle))
 	local rig = body.Rig
+	local part = rig.Part
+	if part then
+		part.CFrame = CFrame.lookAt(at, at + facing) * rig.Base
+		return
+	end
 	rig.Root.Transform = rig.Base * CFrame.lookAt(at, at + facing)
 end
 
@@ -164,10 +178,17 @@ local function spots(count: number, feet: Vector3): { TBody }
 	return list
 end
 
--- Builds the crowd of `count` bodies of `crowdKind` before the camera, standing at `feet`: what it built, for the log.
-function FlashCrowd.Build(crowdKind: string, count: number, feet: Vector3): string
+-- Builds the crowd of `count` bodies of `crowdKind` before the camera, standing at `feet`, of the template `model` (a
+-- name in `Models.Bench`, then in `Models.Enemies`; Tune.TEMPLATE without): what it built, for the log. `Models.Bench`
+-- holds the Game place's copies made for the bench alone (Mummy4Perf: RenderFidelity Performance, which no script can
+-- set at run time).
+function FlashCrowd.Build(crowdKind: string, count: number, feet: Vector3, model: string?): string
 	FlashCrowd.Destroy()
 	kind = crowdKind
+	local name = model or Tune.TEMPLATE
+	local models = ReplicatedStorage.Models :: any
+	local bench = models:FindFirstChild("Bench")
+	template = (if bench then bench:FindFirstChild(name) else nil) or models.Enemies[name]
 	random = Random.new(7)
 	homes = 0
 	frame = 0
@@ -229,7 +250,7 @@ function FlashCrowd.Build(crowdKind: string, count: number, feet: Vector3): stri
 		end
 	end))
 
-	return `{kind}: {#bodies} bodies, {homes} homes, {highlightsIn()} Highlights in the place ({Tune.HIGHLIGHT_CAP - room} before), {if kind
+	return `{kind} of {name}: {#bodies} bodies, {homes} homes, {highlightsIn()} Highlights in the place ({Tune.HIGHLIGHT_CAP - room} before), {if kind
 			== "swap"
 		then near
 		else 0} near`
@@ -240,6 +261,8 @@ local function hit()
 	if kind == "swap" and not body.IsNear then return end
 	local flash = body.Rig.Flash
 	if kind == "pool" then
+		-- No room left under the engine's 255 (the place's own Highlights): nothing to re-aim.
+		if #pool == 0 then return end
 		local pooled = pool[poolNext]
 		poolNext = poolNext % #pool + 1
 		pooled.Adornee = body.Rig.Model

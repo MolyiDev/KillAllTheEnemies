@@ -456,7 +456,7 @@ local CROWN_WORDS = table.freeze({
 	Kills = { Board = "#1 IN MOST KILLS", Aura = "+ THE KILLS AURA", Picture = EIcons.SkullBurning },
 	Wave = { Board = "#1 IN HIGHEST WAVE", Aura = "+ THE WAVE AURA", Picture = EIcons.WaveFlag },
 	Both = { Board = "#1 IN KILLS AND WAVE", Aura = "+ THE GRAND AURA", Picture = EIcons.Trophy },
-	Donations = { Board = "#1 TOP DONATOR", Aura = "THE MONEY AURA", Picture = EIcons.DonateHeartCrown },
+	Donations = { Board = "#1 TOP DONATOR", Aura = "THE MONEY AURA", Picture = EIcons.DonateHoard },
 })
 -- Each board's aura cosmetic's picture (TCosmetic.Picture).
 local AURA_PICTURES: { [string]: string } = {}
@@ -497,12 +497,12 @@ local function auraReceipt(cosmetic: TData.TCosmetic, stat: string): Types.TRece
 	}
 end
 
--- The thanks for a donation of `robux` (Leaderboards.Donated), `total` given in all: its tier's name and heart on the
+-- The thanks for a donation of `robux` (Leaderboards.Donated), `total` given in all: its tier's name and bill on the
 -- card, and how hard it lands climbing with what was given.
 function Receipts.Donation(robux: number, total: number): Types.TReceipt
 	local tier = DonationsCore.TierOf(robux)
 	local accent = Theme.Rarities[tier.Rarity].Accent
-	local aura = AURA_PICTURES.Donations or EIcons.DonateHeartCrown
+	local aura = AURA_PICTURES.Donations or EIcons.DonateHoard
 	return {
 		Offer = "",
 		Theme = "Donation",
@@ -515,7 +515,7 @@ function Receipts.Donation(robux: number, total: number): Types.TReceipt
 		ArtAccent = Palette.Pink,
 		Tier = if robux >= 10000 then TOP_TIER elseif robux >= 1000 then "Legendary" else "Epic",
 		Rows = {
-			{ Count = robux, Prefix = "", Text = "ROBUX DONATED", Accent = Palette.Pink, Picture = EIcons.DonateHeart },
+			{ Count = robux, Prefix = "", Text = "ROBUX DONATED", Accent = Palette.Pink, Picture = EIcons.DonateBill },
 			{
 				Count = total,
 				Prefix = "",

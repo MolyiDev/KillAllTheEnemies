@@ -28,6 +28,8 @@ local LOOK_SPACING = 0.1
 local budgets: { [Player]: { Left: number, At: number } } = {}
 -- When each player last looked.
 local lookedAt: { [Player]: number } = {}
+-- Who has the panel up: unhurt meanwhile (CharacterService asks IsPanelOpen).
+local openPlayers: { [Player]: true } = {}
 
 local function canAsk(player: Player): boolean
 	local now = os.clock()
@@ -110,6 +112,11 @@ local function run(player: Player, request: any): (boolean, string)
 	return reply.IsOk, reply.Text
 end
 
+-- Whether `player` has the admin panel up: nothing hurts them while it is.
+function AdminService.IsPanelOpen(player: Player): boolean
+	return openPlayers[player] == true
+end
+
 -- What is in `player`'s run and not in their save, which the Game place adds (its CommandsService).
 function AdminService.RunHoldings(_: Player): { [string]: number }
 	return {}
@@ -118,6 +125,7 @@ end
 AdminService.OnPlayerDisconnected = function(player: Player)
 	budgets[player] = nil
 	lookedAt[player] = nil
+	openPlayers[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
 ClientNetworkAdmin.Run.On(function(player: Player, request)
@@ -153,6 +161,12 @@ ClientNetworkAdmin.Look.On(function(player: Player, userId: number)
 		table.insert(list, { Key = key, Count = count })
 	end
 	ServerNetworkAdmin.Holdings.Fire(player, userId, list)
+end)
+
+-- Only a player with a role is shown the panel, so nobody else's word is taken.
+ClientNetworkAdmin.Open.On(function(player: Player, isOpen: boolean)
+	if not GlobalCommandsService.HasAccess(player) then return end
+	openPlayers[player] = if isOpen then true else nil
 end)
 
 return Ignis.Register(AdminService)

@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -121,6 +122,13 @@ for _, potion in DataCore.Potions.All do
 	local key = pairKey(potion.Shards[1], potion.Shards[2])
 	assert(recipes[key] == nil, `[PotionsCore] two recipes for {key}`)
 	recipes[key] = potion
+end
+
+-- A recipe's own picture (rendered from its model in full colour: drawn white, never tinted), or the shared bottle
+-- for none: an empty slot, a sealed brew, a recipe not found yet.
+function PotionsCore.Picture(recipeId: number?): string
+	local recipe = if recipeId then DataCore.Potions.ById[recipeId] else nil
+	return if recipe then recipe.Icon else EIcons.PotionBottle
 end
 
 -- A type of shards' word, as its lab card, the match's chip and the black market's prices say it.

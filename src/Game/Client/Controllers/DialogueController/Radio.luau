@@ -185,6 +185,7 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 	local nameShown = 0
 	local traceX = 0
 	local nameW = 0
+	local groupH = 0
 	local meterLevels = table.create(Tune.METER_BARS, 0)
 	local meterFloor = 0
 	-- What the draw last wrote, so a line at rest writes nothing.
@@ -304,9 +305,10 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		local wordsX = ruleX + sizes.RuleW + px(Tune.RULE_GAP)
 		local groupW = wordsX + wordsW
 		local leadH = if portrait then sizes.PortraitH else sizes.MeterTall
-		group.Size = UDim2.fromOffset(groupW, math.max(wordsH, leadH))
+		groupH = math.max(wordsH, leadH)
+		group.Size = UDim2.fromOffset(groupW, groupH)
 		sizes.TraceW = groupW + 2 * px(Tune.TRACE_PAST)
-		if placed then placed(if bare then bare() + math.max(wordsH, leadH) else nil) end
+		if placed then placed(if bare then bare() + groupH else nil) end
 
 		local barGap = px(Tune.METER_GAP)
 		for index, meterBar in meterBars do
@@ -353,10 +355,7 @@ function Radio.New(parent: GuiObject, clock: () -> number, placed: ((top: number
 		local size = parent.AbsoluteSize
 		local barH = math.round(size.Y * bar() / 2) * 2
 		local center = Vector2.new(math.round(size.X / 2), size.Y - barH / 2)
-		if bare then
-			local groupH = group.Size.Y.Offset
-			center = Vector2.new(center.X, size.Y - bare() - math.ceil(groupH / 2))
-		end
+		if bare then center = Vector2.new(center.X, size.Y - bare() - math.ceil(groupH / 2)) end
 		if center ~= drawn.Center then
 			drawn.Center = center
 			group.Position = UDim2.fromOffset(center.X, center.Y)

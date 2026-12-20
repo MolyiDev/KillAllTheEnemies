@@ -31,3 +31,12 @@ event Look {
 	call: SingleAsync,
 	data: f64
 }
+
+-- The panel shown or put away: while it is up its admin is unhurt (AdminService.IsPanelOpen), as the panel holds their
+-- hands and the screen.
+event Open {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: boolean
+}

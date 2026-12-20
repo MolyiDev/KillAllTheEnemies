@@ -614,6 +614,15 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 	local accent = function(): Color3
 		return look().Accent
 	end
+	-- The recipe the card shows by its own picture: the potion shown, or a found recipe the picks make; none while it
+	-- brews (the sealed bottle climbs in the rarity's colour) or before it is found.
+	local pictured = derive(function(): number?
+		if brewing() then return nil end
+		local shownPotion = state.Shown()
+		if shownPotion then return shownPotion.Recipe end
+		local made = recipe()
+		return if made and state.Found()[made.Id] then made.Id else nil
+	end)
 	-- The words: the potion shown, or the recipe the picks make, or what is missing.
 	local nameText = derive(function(): string
 		local shownPotion = state.Shown()
@@ -806,7 +815,9 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 					BackgroundTransparency = 1,
 					back,
 					bubbles(state, look),
-					Components.Picture(EIcons.PotionBottle, {
+					Components.Picture(function()
+						return PotionsCore.Picture(pictured())
+					end, {
 						Name = "Bottle",
 						AnchorPoint = Vector2.new(0.5, 0.5),
 						Position = flaskCentre,
@@ -815,7 +826,7 @@ local function resultCard(state: Types.TLabState, actions: Types.TLabActions, sh
 						end,
 						ImageColor3 = function()
 							if isFaded() then return Parts.LOCKED end
-							return look().Accent
+							return if pictured() then Palette.White else look().Accent
 						end,
 						ImageTransparency = function()
 							return if isFaded() then 0.35 else 0

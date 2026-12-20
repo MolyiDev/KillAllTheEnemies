@@ -160,6 +160,16 @@ local function addFlashCrowds(cases: { Types.TCase })
 			},
 		},
 		{
+			-- The same with every body's mesh at RenderFidelity Performance: what 740 costs is the triangles.
+			Kind = "swap",
+			Count = 740,
+			Model = "Mummy4Perf",
+			Work = {
+				{ Name = "swap0.5 hit30", Hits = 30, Swaps = 0.5 },
+				{ Name = "swap5 hit30", Hits = 30, Swaps = 5 },
+			},
+		},
+		{
 			Kind = "pool",
 			Count = 740,
 			Work = { { Name = "hit3", Hits = 3, Swaps = 0 }, { Name = "hit30", Hits = 30, Swaps = 0 } },
@@ -171,12 +181,15 @@ local function addFlashCrowds(cases: { Types.TCase })
 			table.insert(phases, { Name = work.Name, Seconds = 6, Each = FlashCrowd.Work(work.Hits, work.Swaps) })
 		end
 		table.insert(phases, { Name = "rest again", Seconds = 6, Each = FlashCrowd.Work(0, 0) })
-		add(cases, `flash/{crowd.Kind} {crowd.Count}`, function()
+		local suffix = if crowd.Model then " perf" else ""
+		add(cases, `flash/{crowd.Kind} {crowd.Count}{suffix}`, function()
 			local why = emptied()
 			if why then return why end
 			local root = Kit.Root()
 			if not root then return "no body" end
-			print(`[flash] {FlashCrowd.Build(crowd.Kind, crowd.Count, root.Position - Vector3.new(0, 3, 0))}`)
+			print(
+				`[flash] {FlashCrowd.Build(crowd.Kind, crowd.Count, root.Position - Vector3.new(0, 3, 0), crowd.Model)}`
+			)
 			task.wait(2)
 			return nil
 		end, phases, FlashCrowd.Destroy)

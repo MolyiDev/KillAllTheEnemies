@@ -279,6 +279,9 @@ said not to let any icon escape, even ones left flat "on purpose":
 - **Offline**: each story's `SWAPS` maps an atlas's uploaded id to its local PNG, keyed by one picture on that page, so
   a re-upload needs no story edit; a new atlas page needs a line in every story (`tools/uimatt/*.story.luau` and the
   three in `src/Lobby/Client/Stories`).
+- **Each shard type's picture is its model rendered** (`TShard.Icon`, `EIcons.Shard<Type>`, `events/render.py`'s
+  `shard_*`, leaning over to its right; 2026-12-20): drawn as it is, never the white `EIcons.Shard` tinted to the type
+  (Architecture.md, the black market's shards paragraph). The white one stays for shards in general (a tab, a header).
 - **A boss's own picture is its head rendered from its mesh** (`Assets/ui/rendered/heads/`, named by
   `TEnemyBoss.Icon`), not a generated take. A new boss needs one.
 - **An event's mark is its own models rendered as the index draws them** (`Assets/ui/rendered/events/`: posed, glowing
@@ -419,7 +422,7 @@ Check a new screen against each line before showing it.
   up and do nothing.
 - **One way out, in one place: EXIT.** Every lobby screen and modal leaves by his pink EXIT, 302 x 72 at (809, 969)
   on 1080 (middle (960, 1005)): the thumb learns one spot. No corner X. A panel ends by y 940. EXIT is one component,
-  `Components.Exit(gone, onPress, props)`, on the screen, not the panel; it drops in with the first panel
+  `ExitButton.Build(gone, onPress, props)`, on the screen, not the panel; it drops in with the first panel
   (`ScreenMotion.Gone`) and shrinks away as the screen shuts. Something opened over a screen has no close of its own:
   EXIT goes back one step. A click on a modal's dim still shuts it. Screens that follow one another with the same way
   out share ONE EXIT that stays put (the pad's `Party/Exit`, from the party screen through the queue): one shrinking
@@ -464,7 +467,7 @@ part, made once for every screen.
 | Lines, window / panel / section titles, gold info words | `GlobalClient.UI.Heading` | `Rule`, `Title("Window" / "Panel" / "Section")`, `Info`, `Look` |
 | A details panel's ?, cost block, SHOW / HIDE, a slab's glyph and spaced word | `GlobalClient.UI.DetailParts` | the weapons screen is the model |
 | A stat, a bonus | `GlobalClient.UI.StatParts` | `Meter`, `Bonus` (`IsStacked`), `LevelRow` |
-| The way out | `Components.Exit` driven by `ScreenMotion.Gone` | one spot on every screen |
+| The way out | `ExitButton.Build` driven by `ScreenMotion.Gone` | one spot on every screen |
 | A paid random prize's odds | `GlobalClient.UI.OddsPanel` | the black market's RESTOCK is the model |
 | A question over a screen (a confirm, a warning, a last offer) | `GlobalClient.UI.Dialog` | the settings' RESET ALL is the model: the tile and its ring, the title, a few words, a quiet way back on the left, the answer on the right (`Dialog.Slab`, or a price) |
 | A countdown's words | `formatCountdown` (`GlobalShared.Utils.Functions`) | "6D 2H", "13H 24M", "45S" |
@@ -7537,7 +7540,7 @@ The squad count's lettering made a shared part and put on every word or number t
 signs and plaques, head tags, pops and gains over the HUD, corner counts, the boss bar's loot, the Lab's counts, the
 shop's faces. `Lettered.Words` is the count's build (two labels for the whole word: a block in the colour's deep tone
 under a face whose lower half turns to the colour, both inked); `Lettered.Picture` letters a picture beside such words
-as the chests' coin is, in two ImageLabels: its baked under-layer (black ink, white block, tinted the words' deep tone) and the picture. `WorldWords`
+as the chests' coin is, in two ImageLabels: its baked under-layer (one bevelled ink outline round the picture and its block, the block white, tinted the words' deep tone) and the picture. `WorldWords`
 stays for words that come and go letter by letter. Before / after and lean films: `Assets/ui/world_words/preview/fits/`.
 
 - **Lean only on what happens or lands** (`IsLeaning`; the user's picks over 38 pairs): spends, gains, loot, a count
@@ -7579,9 +7582,18 @@ stays for words that come and go letter by letter. Before / after and lean films
 - **The outline is the letters', so each place has its weight** (the first bake, one weight a picture, drew the Gold
   counter's coin a pixel heavier than the copies: "the stroke of the baked is bigger"). `w` is the place's letter ink
   (`Ink`, or round(0.07 x the letters)) over 0.07 x the picture's longer side, in steps of 5: the coin is 85 by the
-  Gold counter, 75 by YOUR LOOT, 80 in the share rows. And the ink is **eight offset copies**, as the game drew it,
-  never a grown outline: grown evenly it rounded the gem's and the flame's points 10 to 20% heavier. Compare a bake
-  with the copies by counting dark pixels in renders of both (within a few percent).
+  Gold counter, 75 by YOUR LOOT, 80 in the share rows. Compare a bake with the copies by counting dark pixels in
+  renders of both (within a few percent).
+- **The ink is one contour with bevelled corners round the picture and its block** (`build.py`'s `spread` and
+  `swept`, 2026-12-20): every point within a filled octagon, sides straight and corners cut flat, and the block the
+  picture swept down, showing under the face's outline as thin a band of the deep tone as the words show of theirs
+  (`LETTER_BAND`, a third of the ink: about a pixel under 3 px). Eight offset copies (the game's fallback, and the bake
+  until then) left steps at every corner and slant, and the block, one copy moved down, ran its outline beside the
+  face's: "the strokes don't connect". Sent back on the way: a round spread (asked bevelled), the block closed in ink
+  ("lost the second copy underneath, all black") and a band the block's whole depth ("too much of the lower part when
+  the text only shows a little"). Judge a bake beside its words: a scratch copy of `src/Global/Client` whose
+  `Icons.luau` points the changed pages at `file://` paths renders the real screens in rur before any upload.
+  Previews: `Assets/ui/lettered_buttons/preview/`. The build names any bake whose ink runs off its cell.
 - **A dry build before `--upload` leaves the late pages "unchanged"**: take their entries out of `asset_ids.json`
   first, or they keep the old upload.
 - **Benches map every picture page through `Icons.PICTURE_PAGES`** (build.py writes the pages in order): a bench that

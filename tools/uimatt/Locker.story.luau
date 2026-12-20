@@ -74,6 +74,7 @@ end
 local vide = require(ReplicatedStorage.Packages.vide)
 local UI = StarterPlayer.StarterPlayerScripts.GlobalClient.UI
 local Components = require(UI.Components)
+local ExitButton = require(UI.ExitButton)
 local Hand = require(UI.Hand)
 local Heading = require(UI.Heading)
 local Icons = require(UI.Icons)
@@ -1412,7 +1413,7 @@ return {
 				topTabs(),
 				stage(moment),
 				tools(props.controls.Bar()),
-				Components.Exit(never, function() end),
+				ExitButton.Build(never, function() end),
 			}),
 			band("Right", 2 * spread, { panel(moment, sectionKey, numbered) }),
 		})

@@ -63,7 +63,7 @@ local Tune = table.freeze({
 	CHANGE_RUN = 1.2,
 	FOUND_RUN = 1.2,
 	FIND_WAIT = 20,
-	-- DONATE's heart: two thumps every BEAT_PERIOD, each BEAT_THUMP long, the second BEAT_SECOND after the first and
+	-- DONATE's bill: two thumps every BEAT_PERIOD, each BEAT_THUMP long, the second BEAT_SECOND after the first and
 	-- BEAT_SOFT as strong.
 	BEAT_PERIOD = 1.5,
 	BEAT_THUMP = 0.2,
@@ -407,13 +407,13 @@ local function tick(view: TView, now: number)
 	end
 end
 
--- One thump of DONATE's heart starting `at` into its period, `into` it now: 0 to 1 and back over BEAT_THUMP.
+-- One thump of DONATE's bill starting `at` into its period, `into` it now: 0 to 1 and back over BEAT_THUMP.
 local function thump(into: number, at: number): number
 	local t = (into - at) / Tune.BEAT_THUMP
 	return if t > 0 and t < 1 then math.sin(t * math.pi) else 0
 end
 
--- DONATE's heart: two thumps a period, written only while it moves.
+-- DONATE's bill: two thumps a period, written only while it moves.
 local function beat(clock: number)
 	local view = views.Donations
 	if not view then return end
@@ -423,7 +423,7 @@ local function beat(clock: number)
 	if value ~= view.Board.Beat() then view.Board.Beat(value) end
 end
 
--- The donate screen's frame: its clock while it is up (the hearts breathe) or leaving, a dialog that never answered let
+-- The donate screen's frame: its clock while it is up (the bills breathe) or leaving, a dialog that never answered let
 -- go.
 local function stepDonate()
 	local now = UiClock.Now()
@@ -531,7 +531,7 @@ end)
 -- The donate screen, one of the lobby's screens (LobbyController.AddScreen), drawn only while up or leaving.
 local function mountDonate()
 	LobbyController.AddScreen({ IsOpen = LeaderboardController.IsDonateOpen, Close = LeaderboardController.CloseDonate })
-	PromptController.Draw(Tune.PROMPT, EIcons.DonateHeart)
+	PromptController.Draw(Tune.PROMPT, EIcons.DonateBill)
 	GamepadController.Screen({
 		IsOpen = LeaderboardController.IsDonateOpen,
 		Close = LeaderboardController.CloseDonate,

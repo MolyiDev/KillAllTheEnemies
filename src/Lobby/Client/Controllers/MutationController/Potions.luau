@@ -251,7 +251,8 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 				create("UICorner")({ CornerRadius = UDim.new(0, 2) }),
 			}),
 			Components.Picture(function()
-				if potion() then return EIcons.PotionBottle end
+				local held = potion()
+				if held then return PotionsCore.Picture(held.Recipe) end
 				if isOpen() then return EIcons.PotionBottle end
 				return if kind() == 3 then EIcons.Lock else EIcons.PotionRack
 			end, {
@@ -260,8 +261,7 @@ local function slot(state: Types.TLabState, actions: Types.TLabActions, index: n
 				Position = UDim2.fromOffset(Layout.SLOT_BOTTLE.X, Layout.SLOT_BOTTLE.Y),
 				Size = Components.PictureBox(Layout.SLOT_BOTTLE_SIZE),
 				ImageColor3 = function()
-					local held = potion()
-					if held then return Parts.Rarity(held.Rarity).Accent end
+					if potion() then return Palette.White end
 					return if isOpen() then Parts.LOCKED else Palette.White
 				end,
 				ImageTransparency = function()
@@ -514,12 +514,17 @@ local function potionCard(
 			local crunched = crunch()
 			return if crunched then 1 - crunched else 0
 		end,
-		Picture = Components.Picture(EIcons.PotionBottle, {
+		Picture = Components.Picture(function()
+			local held = potion()
+			return PotionsCore.Picture(if held then held.Recipe else nil)
+		end, {
 			Name = "Bottle",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.new(0.5, 0, 0.5, Layout.CARD_BOTTLE_DROP),
 			Size = Components.PictureBox(Layout.CARD_BOTTLE),
-			ImageColor3 = accent,
+			ImageColor3 = function()
+				return if potion() then Palette.White else accent()
+			end,
 		}),
 		Activated = function()
 			if crunch() then return end

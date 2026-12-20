@@ -301,7 +301,7 @@ local BENCH: TAction = {
 	Icon = EIcons.Chart,
 	Accent = "Grey",
 	Target = "Server",
-	Text = { Caption = "ONLY", Hint = "WORDS PARTED BY COMMAS, OR NOTHING FOR ALL", Max = 120 },
+	Text = { Caption = "ONLY", Hint = "WORDS BY COMMAS, -WORD LEAVES OUT, NOTHING FOR ALL", Max = 120 },
 	Command = "bench",
 	Args = function(_: string, _: number, _: any, text: string)
 		return { if text == "" then nil else text }

@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(script.Parent.Components)
+local ExitButton = require(script.Parent.ExitButton)
 local Heading = require(script.Parent.Heading)
 local Motion = require(script.Parent.Motion)
 local ScreenMotion = require(script.Parent.ScreenMotion)
@@ -167,7 +168,7 @@ function AdminUI.Build(state: Types.TAdminState, actions: Types.TAdminActions): 
 				Details.Build(state, actions, elapsed),
 			}),
 			Flights.Build(state),
-			Components.Exit(
+			ExitButton.Build(
 				derive(function(): number
 					return ScreenMotion.Gone(state.IsOpen(), elapsed())
 				end),

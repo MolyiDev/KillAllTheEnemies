@@ -160,6 +160,8 @@ export type TKind = {
 	-- A story sets `player`'s last cast of it off now, its whole effect as at its end (the tutorial's Decoy popping in
 	-- the shot that watches it).
 	Detonate: ((player: Player) -> ())?,
+	-- A story has `player`'s next cast of it stand `seconds`, whatever lands on it.
+	Keep: ((player: Player, seconds: number) -> ())?,
 	-- A blow landing on the character of `player`: what is left of it.
 	Guard: ((player: Player, amount: number) -> number)?,
 	-- What this cast costs instead of the ability's own price, or nil for that (a Spitter Pod aimed at one of its own

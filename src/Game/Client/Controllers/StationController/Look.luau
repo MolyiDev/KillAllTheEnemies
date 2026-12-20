@@ -56,6 +56,15 @@ local SHOTS: { [string]: { [string]: any } } = table.freeze({
 		EnvironmentSpecularScale = 0,
 		ExposureCompensation = 0.3,
 	}),
+	-- The escape's pod over the planet, seen from outside and through its window: space's day, its shadows lifted so
+	-- the cabin and its rider read (a dark coat in a dark cabin is black).
+	Window = table.freeze({
+		ClockTime = 10.5,
+		Brightness = 1.6,
+		Ambient = Color3.fromRGB(132, 136, 160),
+		OutdoorAmbient = Color3.fromRGB(132, 136, 160),
+		ExposureCompensation = 0.25,
+	}),
 	-- Inside it down on the map, shut in the dark.
 	-- The place's sky lights a room through the Environment scales whatever the ambient: off too.
 	Dark = table.freeze({

@@ -586,18 +586,22 @@ today's rules to wave 200: a Basic took 0.43 s at wave 60, 0.70 at 100 and 0.98 
 waves 1 to 20, 1,450 over 60 to 100 and 890 over 150 to 200; Gold did not pile up for a buyer (chests 1.75M of 4.0M).
 
 - **Run weapon levels** (`GunsCore.RunLevelPrice`, `WeaponService`'s `buyLevel`): past the ladder's top the HUD's weapon
-  card sells DAMAGE +6%, +12%, ... of the gun in hand for the rest of the run, the n-th for 50,000 + 300 n² Gold. The first
-  is bought about wave 98 by a player buying the chests and the stall as they come, so the first hundred waves are as
-  they were (bosses at 59, 79 and 99: 3.7, 6.7 and 6.7 minutes); after it a Basic holds about wave 100's 0.7 s (0.72 at
-  150, 0.66 at 200) instead of drifting to 1 s, and a boss fight first passes 30 minutes at wave 199 instead of 159. The
-  best player (Shark Launcher at its top level) buys the first at 88 and holds 0.27 to 0.33 s; their 30 minute wall
-  stays at 240. Levels sold from the ladder's top at 30 n² were refused: bosses 59 to 99 fell to 2.6 to 5.6 minutes and
-  chests to a fifteenth. **Saving for one is no shortcut**: a saver gets the first at wave 61 but gives up the relics,
-  ending weaker (power 10.8 against 13.3 at wave 200, the wave-199 boss 70 minutes against 43). They compete with chests
-  late (relics at wave 200: 77 -> 55), a player's choice.
+  card sells DAMAGE +6%, +12%, ... of the gun in hand for the rest of the run, the n-th for 100,000 + 300 n² Gold. Measured
+  over five runs (`PLAY_SEED` 1 to 5) against the same player with no levels: the first is bought about wave 106 by a
+  player buying the chests and the stall as they come, so the first hundred waves are as they were (the boss at 100 5.9
+  minutes, a Basic 0.63 s); after it a Basic holds about wave 100's (0.66 s at 150, 0.59 at 200, where it drifted to 0.79
+  and 0.74), and the bosses at 160 and 200 take 20 and 34 minutes (23 and 38). Relics at wave 200: 74 (93), a player's
+  choice between them. **The first price was 50,000 for a day**: the tool then left the Greed card's share of kill Gold out
+  (the game pays it on kills and clears), and with it counted the first level came at wave 74 and waves 100 to 200 went
+  easier than wave 100 (0.51 s). Levels sold from the ladder's top at 30 n² were refused: bosses 59 to 99 fell to 2.6 to
+  5.6 minutes and chests to a fifteenth. **Saving for one is no shortcut**: a saver (`SAVER=1`) gets the first at wave 56
+  but gives up the relics and ends far weaker (a Basic 1.0 s at 200, its boss 57 minutes). **Potions keep their own
+  share** (section 19): a Common Gold Hunter or a Mythic Fast Shots still first buys about 106, three Gold Hunters
+  (Epic, Rare, Common) about 105; only three Mythic ones bring it to 71.
 - **Deeper pays more** (`RoundCore.GetWaveGems`): past wave 20 a wave pays 6 x (its bodies / wave 20's)^0.75, 3% more for
   every boss the run has beaten; the boss's own 74 stays. A run to 45 pays 641 (567 before), to 100 2,273 (1,589), to 200
-  8,591 (5,969), and the hour at wave 150 to 200 1,715 Gems, about a run to 45's (1,811) where it was half. The bodies'
+  8,591 (5,969), and the hour at wave 150 to 200 1,715 Gems, about a run to 45's (1,811) where it was half (one run,
+  before the Greed recount; over five runs since, with the levels: 607, 2,212 and 8,372, 2,023 Gems an hour at 200). The bodies'
   own growth (power 1) overshot: deep play paid 2 to 4 times a short run's hour. Section 18's players: a new one (wave
   12) and a regular (25) earn the same, a good one (45) about 5% more a day; nothing else was lowered for it, as the
   levels alone cut a deep run's Gems (5,969 -> 4,983 by 200: faster waves see fewer events, which come by time).
@@ -1515,20 +1519,20 @@ one relic never more than 1.6 times the waves or twice the boss. What was off:
   (section 9, "Rebalancing the run"). The Leech stays at 1.
 - Not played by the tool: what asks for Gold, abilities, walking, defenses, a downing, or another relic's fire or poison.
 
-**The potions**, played whole on 2026-12-16 (`POTIONS="Bounty Hunter:Common,..." lune run tools/lune/run.luau "$PWD" 1 60 none`;
+**The potions**, played whole on 2026-12-16 (`POTIONS="Gold Hunter:Common,..." lune run tools/lune/run.luau "$PWD" 1 60 none`;
 speed and ability effects not played). Runs to wave 60, starter guns, 51:36 and 174 downs with none:
 
 | Drunk | Run | Downs | T-Rex 20 | Minigun after wave |
 | --- | --- | --- | --- | --- |
-| Iron Hide, Common | 51:36 | 161 | 2:47 | 22 |
-| Bloodroot, Common | 51:36 | 115 | 2:47 | 22 |
-| Vampire's Kiss, Common | 48:51 (5% less) | 103 | 2:36 | 22 |
-| Trigger Storm, Common | 48:51 (5%) | 158 | 2:36 | 22 |
-| Bounty Hunter, Common | 46:18 (10%) | 144 | 2:28 | 21 |
-| Trigger Storm, Mythic | 44:34 (14%) | 134 | 2:19 | 22 |
-| Bounty Hunter, Mythic, or three Commons | 39:07 (24%) | 108 | 2:01 | 21 |
-| Bounty Hunter, Epic, Rare and Common | 35:46 (31%) | 93 | 0:57 | 20 |
-| Bounty Hunter, three Mythics | 26:18 (49%) | 29 | 0:45 | 18 |
+| Iron Skin, Common | 51:36 | 161 | 2:47 | 22 |
+| Tough Root, Common | 51:36 | 115 | 2:47 | 22 |
+| Vampire Bite, Common | 48:51 (5% less) | 103 | 2:36 | 22 |
+| Fast Shots, Common | 48:51 (5%) | 158 | 2:36 | 22 |
+| Gold Hunter, Common | 46:18 (10%) | 144 | 2:28 | 21 |
+| Fast Shots, Mythic | 44:34 (14%) | 134 | 2:19 | 22 |
+| Gold Hunter, Mythic, or three Commons | 39:07 (24%) | 108 | 2:01 | 21 |
+| Gold Hunter, Epic, Rare and Common | 35:46 (31%) | 93 | 0:57 | 20 |
+| Gold Hunter, three Mythics | 26:18 (49%) | 29 | 0:45 | 18 |
 
 - A Common is worth 5%, and one of Boss shards twice that (it has four effects for two): right, at one such brew an hour.
 - Two free brews a day and one drunk a slot keep a stash from being power: one slot is free, the others a pass and 100,000
@@ -1537,5 +1541,10 @@ speed and ability effects not played). Runs to wave 60, starter guns, 51:36 and 
   of 6 free, then three rows of 6 bought a slot at a time for Gems, each 250 dearer than the last (`BagSlotPrice`: 500 to
   4,750, 47,250 for all 18, about eight days of a regular's Gems). A full bag brews nothing and a batch stops at its
   last slot; brews bought with Robux wait; the console's gifts fill only to it; a save holding more keeps them.
+- **With the run weapon levels** (2026-12-20, `tools/lune/deep.luau` to wave 200 with `POTIONS`, five runs each): a potion
+  keeps about the share measured above, the levels being bought on the same wave (section 9). A Basic at wave 200 against
+  0.59 s with none: Common Gold Hunter 0.52, Mythic Fast Shots 0.46, Epic, Rare and Common Gold Hunters 0.34 (the
+  wave-200 boss 20 minutes against 34), three Mythic ones 0.27 (13 minutes, the first level at 71). Gold a potion brings
+  goes where any Gold goes, so a Gold brew turns into chests and levels, never past them.
 - **To watch**: three slots of Boss potions bring enough Gold for the Minigun at the first boss, which then falls in under a
   minute. Left: it asks for both bought slots and lucky brews.

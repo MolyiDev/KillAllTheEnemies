@@ -8,7 +8,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -267,7 +267,7 @@ function Stage.Build(state: Types.TWeaponsState, actions: Types.TWeaponsActions,
 		Leaving = Parts.Leaving(state, elapsed),
 		Lift = Parts.Lift(state, elapsed),
 	})
-	local exit = Components.Exit(exitGone, actions.Close)
+	local exit = ExitButton.Build(exitGone, actions.Close)
 
 	if Stage.HasRoom() then
 		-- In the room the gun is at its own size and the camera fits it: it never grows in, only pops and swells in the

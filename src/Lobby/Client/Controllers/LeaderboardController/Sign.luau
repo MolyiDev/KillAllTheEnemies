@@ -37,7 +37,7 @@ local Tune = table.freeze({
 local MARKS = table.freeze({
 	Kills = EIcons.Skull,
 	Wave = EIcons.WaveFlag,
-	Donations = EIcons.DonateHeart,
+	Donations = EIcons.DonateBill,
 })
 
 export type TSign = {

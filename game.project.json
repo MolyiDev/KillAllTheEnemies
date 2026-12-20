@@ -165,6 +165,11 @@
                 "$className": "Folder",
                 "$ignoreUnknownInstances": true
             },
+            // The server's gun-to-Tool builder, for the tutorial's squad Bravo to hold its guns as a character does
+            // (Client/Utils/bravoSquad). The same file the server requires; it reads only shared modules.
+            "buildGunTool": {
+                "$path": "src/Global/Server/Utils/buildGunTool.luau"
+            },
             "Packages": {
                 "$path": "Packages"
             },

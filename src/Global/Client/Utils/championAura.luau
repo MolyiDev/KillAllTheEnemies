@@ -27,7 +27,7 @@ local RATES: { [string]: { [string]: number } } = table.freeze({
 	BothHalo = { Halo = 0.6, Stars = 3 },
 	BothHand = { Orb = 8, Stars = 3 },
 	BothFeet = { Seal = 0.45, Pool = 1, Pixels = 12 },
-	DonationsAura = { Vault = 4, Glints = 14 },
+	DonationsAura = { Haze = 4, Motes = 16, Glints = 14 },
 	DonationsRain = { Notes = 12, Coins = 4 },
 	DonationsHand = { Toss = 1.1, Glint = 3 },
 	DonationsFeet = { Pool = 1, Hop = 7 },

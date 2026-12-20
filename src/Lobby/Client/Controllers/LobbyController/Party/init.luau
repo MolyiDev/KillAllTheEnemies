@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -29,7 +30,6 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local Timing = Parts.Timing
 
@@ -185,8 +185,8 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 	local shake = derive(function(): number
 		return math.round(Gesture.REFUSED_SHAKE * Motion.Shake(refused(), state.PartyRefusedAt()))
 	end)
-	local textColor = function(): Color3
-		return if isLive() then Palette.White else Palette.Lavender
+	local wordColor = function(): Color3
+		return if isLive() then Palette.Green else Palette.Lavender
 	end
 	local size = Layout.CREATE_SIZE
 	local center = Layout.CREATE + size / 2
@@ -254,32 +254,35 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 					SortOrder = Enum.SortOrder.LayoutOrder,
 					Padding = UDim.new(0, 14),
 				}),
-				Components.Picture(EIcons.Lock, {
+				Lettered.Picture({
+					Picture = EIcons.Lock,
+					Longest = Layout.CREATE_ARROW,
+					LetterSize = Layout.CREATE_CLOSED_TEXT,
+					Color = wordColor,
 					LayoutOrder = 1,
-					Size = Components.PictureBox(Layout.CREATE_ARROW),
 					Visible = function()
 						return not isLive() and state.IsHost()
 					end,
 					ZIndex = 6,
 				}),
-				Components.Tracked("CREATE", Layout.CREATE_TEXT, Layout.CREATE_TRACKING, Font.Display, {
+				Lettered.Tracked({
+					Text = "CREATE",
+					Size = Layout.CREATE_TEXT,
+					Tracking = Layout.CREATE_TRACKING,
+					Color = wordColor,
 					LayoutOrder = 2,
-					Color = textColor,
 					Visible = isLive,
 					ZIndex = 6,
 				}),
-				Parts.Label({
+				Lettered.Words({
 					Name = "Closed",
+					Text = word,
+					Size = Layout.CREATE_CLOSED_TEXT,
+					Color = wordColor,
 					LayoutOrder = 2,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, Layout.CREATE_TEXT),
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextSize = Layout.CREATE_CLOSED_TEXT,
-					TextColor3 = textColor,
 					Visible = function()
 						return not isLive()
 					end,
-					Text = word,
 					ZIndex = 6,
 				}),
 				-- The arrow leans on toward where the party goes under the hand.
@@ -288,13 +291,16 @@ local function createButton(state: Types.TLobbyState, actions: Types.TLobbyActio
 					Size = UDim2.fromOffset(Layout.CREATE_ARROW + 8, Layout.CREATE_ARROW),
 					BackgroundTransparency = 1,
 					Visible = isLive,
-					Components.Picture(EIcons.Arrow, {
+					Lettered.Picture({
+						Picture = EIcons.Arrow,
+						Longest = Layout.CREATE_ARROW,
+						LetterSize = Layout.CREATE_TEXT,
+						Color = wordColor,
+						IsLetter = true,
 						AnchorPoint = Vector2.new(0, 0.5),
 						Position = function()
 							return UDim2.new(0, math.round(6 * hand.Rise()), 0.5, 0)
 						end,
-						Size = Components.PictureBox(Layout.CREATE_ARROW),
-						ImageColor3 = textColor,
 						ZIndex = 6,
 					}),
 				}),

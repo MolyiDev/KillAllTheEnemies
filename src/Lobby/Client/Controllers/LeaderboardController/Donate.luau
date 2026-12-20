@@ -2,17 +2,18 @@
 -- The donate screen, opened from TOP DONATORS (its DONATE, or the prompt at the #1 donor's plinth): a window of the
 -- lobby panels' look holding the tiers (DonationsCore.TIERS) as a staircase, one pillar a tier, each taller than the
 -- last from 10 Robux on the left to a million on the right, so giving more reads as climbing toward #1: each pillar its
--- tier's heart standing on top, bigger a step up, its name and its price on his green slab at its foot, the rarity
+-- tier's bill standing on top, bigger a step up, its name and its price on his green slab at its foot, the rarity
 -- ladder's colours from grey to red. Under them, what this player has given and where it puts them.
 --
--- The window drops in and the pillars rise out of its floor one after another, left to right, each heart landing big
--- and settling as its pillar catches the light; under the hand a pillar rises and its heart swells and tilts. Pressed,
+-- The window drops in and the pillars rise out of its floor one after another, left to right, each bill landing big
+-- and settling as its pillar catches the light; under the hand a pillar rises and its bill swells and tilts. Pressed,
 -- the pillar goes in and holds while Roblox's purchase dialog is up; thanked (the donation granted), it flashes and its
--- heart jumps. Closed by EXIT or a click on the dim.
+-- bill jumps. Closed by EXIT or a click on the dim.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local ExitButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ExitButton)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -77,11 +78,11 @@ local Layout = table.freeze({
 	STEP = 24,
 	-- The floor's line this far under the pillars' feet: their brackets and SPACE.
 	FLOOR_GAP = 30,
-	-- A pillar's heart: its longest side, HEART_STEP more a step up, centred between HEART_TOP under the pillar's top
+	-- A pillar's bill: its longest side, BILL_STEP more a step up, centred between BILL_TOP under the pillar's top
 	-- and NAME_ROOM over its plate (its name's room), so a tall pillar has no empty band over its name.
-	HEART = 92,
-	HEART_STEP = 12,
-	HEART_TOP = 22,
+	BILL = 92,
+	BILL_STEP = 12,
+	BILL_TOP = 22,
 	NAME_ROOM = 42,
 	-- The foot: the name plate's height, the price slab in it, the name just over it.
 	BAND = 56,
@@ -101,16 +102,16 @@ local Timing = table.freeze({
 	DIM = Shared.DIM,
 	SETTLED = 1.8,
 	TITLE_DELAY = Shared.TITLE_DELAY,
-	-- A heart lands POP bigger as its card does and settles over POP_SECONDS.
+	-- A bill lands POP bigger as its card does and settles over POP_SECONDS.
 	POP = 0.28,
 	POP_SECONDS = 0.5,
-	-- Under the hand a heart swells by SWELL and tilts TILT degrees.
+	-- Under the hand a bill swells by SWELL and tilts TILT degrees.
 	SWELL = 0.12,
 	TILT = 8,
-	-- Every heart breathes, BREATH of its size over BREATH_SECONDS, each a little after the last.
+	-- Every bill breathes, BREATH of its size over BREATH_SECONDS, each a little after the last.
 	BREATH = 0.04,
 	BREATH_SECONDS = 2.4,
-	-- A thanked card's flash, and its heart's jump of JUMP px over JUMP_SECONDS.
+	-- A thanked card's flash, and its bill's jump of JUMP px over JUMP_SECONDS.
 	FLASH = 0.6,
 	JUMP = 36,
 	JUMP_SECONDS = 0.55,
@@ -175,7 +176,7 @@ local function price(robux: number): Frame
 end
 
 -- One tier's pillar, `size` big, its foot's middle at `foot` (px on the panel), rising in at `at` (seconds into the
--- open), its heart `heart` px.
+-- open), its bill `bill` px.
 local function pillar(
 	state: TState,
 	actions: TActions,
@@ -183,7 +184,7 @@ local function pillar(
 	tier: DonationsCore.TTier,
 	foot: Vector2,
 	size: Vector2,
-	heart: number,
+	bill: number,
 	at: number,
 	elapsed: () -> number
 ): CanvasGroup
@@ -211,7 +212,7 @@ local function pillar(
 		if state.Thanked() ~= index then return 0 end
 		return Motion.Fade(state.Now(), state.ThankedAt(), Timing.FLASH)
 	end)
-	local heartScale = derive(function(): number
+	local billScale = derive(function(): number
 		local now = state.Now()
 		local pop = if state.IsOpen()
 			then Timing.POP * Motion.Bump(Progress(elapsed(), at + Shared.DEAL * 0.5, Timing.POP_SECONDS))
@@ -220,7 +221,7 @@ local function pillar(
 		local breath = Timing.BREATH * math.sin(phase * 2 * math.pi)
 		return 1 + pop + breath + Timing.SWELL * hand.Light()
 	end)
-	local heartLift = derive(function(): number
+	local billLift = derive(function(): number
 		if state.Thanked() ~= index then return 0 end
 		return Timing.JUMP * Motion.Bump(Progress(state.Now(), state.ThankedAt(), Timing.JUMP_SECONDS))
 	end)
@@ -260,27 +261,27 @@ local function pillar(
 			ZIndex = 4,
 			Hand.WashLayer(hand, 6, 10),
 			Components.Sheen(Hand.Sheen(hand, landed), 7, size.X / size.Y),
-			-- The heart in a box of its own: it swells, tilts and jumps from its middle and moves nothing round it.
+			-- The bill in a box of its own: it swells, tilts and jumps from its middle and moves nothing round it.
 			create("Frame")({
-				Name = "HeartBox",
+				Name = "BillBox",
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
-					local middle = (Layout.HEART_TOP + size.Y - Layout.BAND - Layout.NAME_ROOM) / 2
-					return UDim2.fromOffset(size.X / 2, math.round(middle - heartLift()))
+					local middle = (Layout.BILL_TOP + size.Y - Layout.BAND - Layout.NAME_ROOM) / 2
+					return UDim2.fromOffset(size.X / 2, math.round(middle - billLift()))
 				end,
-				Size = UDim2.fromOffset(heart, heart),
+				Size = UDim2.fromOffset(bill, bill),
 				BackgroundTransparency = 1,
 				ZIndex = 6,
 				Components.Picture(tier.Picture, {
-					Name = "Heart",
+					Name = "Bill",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
-					Size = Components.PictureBox(heart),
+					Size = Components.PictureBox(bill),
 					Rotation = function()
 						return -Timing.TILT * hand.Light()
 					end,
 					ZIndex = 6,
-					create("UIScale")({ Scale = heartScale }),
+					create("UIScale")({ Scale = billScale }),
 				}),
 			}),
 			Components.Tracked(tier.Name, Layout.NAME_TEXT, Layout.NAME_TRACKING, Font.Display, {
@@ -381,9 +382,9 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 			corner.Y + Layout.FLOOR_Y
 		)
 		local size = Vector2.new(Layout.PILLAR, Layout.PILLAR_H + (index - 1) * Layout.STEP)
-		local heart = Layout.HEART + (index - 1) * Layout.HEART_STEP
+		local bill = Layout.BILL + (index - 1) * Layout.BILL_STEP
 		local at = ScreenMotion.Deal(0, 1, index, Timing.STAGGER)
-		pillars[index] = pillar(state, actions, index, tier, foot, size, heart, at, elapsed)
+		pillars[index] = pillar(state, actions, index, tier, foot, size, bill, at, elapsed)
 	end
 
 	local chrome = create("CanvasGroup")({
@@ -407,7 +408,7 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 				ZIndex = 2,
 				Heading.Title("Window", {
 					Text = "DONATE",
-					Glyph = EIcons.DonateHeart,
+					Glyph = EIcons.DonateBill,
 					Slide = titleSlide,
 					Shown = titleShown,
 				}, {
@@ -506,7 +507,7 @@ function Donate.Build(state: TState, actions: TActions): { Instance }
 				pillars,
 				lines,
 			}),
-			Components.Exit(exitGone, actions.Close),
+			ExitButton.Build(exitGone, actions.Close),
 		}),
 	}
 end
