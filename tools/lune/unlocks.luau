@@ -110,6 +110,12 @@ H.Stub(GLOBAL .. "Services/DatabaseService", {
 	end,
 })
 H.Stub(GLOBAL .. "Utils/prizes", { AddXp = function() end })
+-- Nothing bought in these runs: the records' board figures rise with them.
+H.Stub(GLOBAL .. "Services/PurchasesService", {
+	HasSoldForRun = function()
+		return false
+	end,
+})
 H.Stub(GLOBAL .. "Utils/runCheats", {
 	IsMarked = function()
 		return false

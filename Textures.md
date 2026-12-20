@@ -1066,6 +1066,13 @@ held 21 that barely moved.
   motion**: key on the names.
 - Still the flat model's: the boss's picture in the UI (`boss_trex.png`, rendered by `Assets/ui/rendered/build.py`).
 
+- **The fossil look and the heap** (2026-12-18, Models.md 121): `TREX_LOOK=fossil` paints the green pieces' ramp white to
+  grey (`RAMPS["neon"]`: the boss crystal's values, so one grey map lights as his green under the game's `Color`) and
+  spills no glow onto the bone; `TREX_HEAP=1` paints the posed heap. **A pose that lies on its side is shaded for where
+  its faces look in the pose**, never as painted standing: lit tops and dark undersides came out upside down on the
+  first laid fossil (`TREX_LAY=side`, `UP` and `LIGHT` in the painter). **A piece's kind is read at rest** (`fossil.mark`):
+  posed, a turned tooth's box is as wide as the core's and the rules call it core.
+
 ### A creature that is a generator's blocks, painted the bosses' way (the giant skeleton's variant, 2026-12-12)
 
 `Assets/models/Abilities/GiantSkeleton/pixel/skeleton_pixel.py`, run in Blender for its BVH on no file at all

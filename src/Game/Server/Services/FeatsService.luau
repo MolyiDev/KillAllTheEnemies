@@ -98,7 +98,7 @@ local function flush(player: Player)
 			profile.Feats = feats
 
 			return true
-		end)
+		end, { "Feats" })
 	end
 
 	sums[player] = nil

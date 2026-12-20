@@ -3,7 +3,8 @@
 -- open), and a boss leaves a chest for each player by their share of its damage, only theirs to open, opening itself
 -- for them if they never come. Opening one is a held prompt; it rattles and pops, the server granting its relic out of
 -- its mouth as it does (RelicsService) and a boss's Gold and Gems with it. Never an event: the one-at-a-time rule of
--- events and the upgrade pod leaves it alone.
+-- events and the upgrade pod leaves it alone. Every chest's opening, an event's too, stands a ward round it until its
+-- find has landed (Ward).
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -18,6 +19,7 @@ local WeaponPadService = require(script.Parent.WeaponPadService)
 local Shockwave = require(script.Parent.EventsService.Shockwave)
 local levelFloor = require(script.Parent.Parent.Utils.levelFloor)
 local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
+local navFoot = require(script.Parent.Parent.Utils.navFoot)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -26,6 +28,7 @@ local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local chestShapes = require(ReplicatedStorage.Shared.Utils.chestShapes)
+local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -71,8 +74,8 @@ local Tune = table.freeze({
 	RING_TRIES = table.freeze({ 0, -5, 6, -9, 11 }),
 	-- Its prompt's reach is measured flat from its feet, with this much slack for a press in flight.
 	REACH_SLACK = 2,
-	-- A chest popping open throws the monsters round it out and lets them go dazed (the treasure hunt's), so its opener
-	-- has its opening to themselves.
+	-- A chest starting to open throws the monsters round it out past its ward and lets them go dazed (the treasure
+	-- hunt's): the user, 2026-12-19, "the moment it is bought, not when it opens".
 	THROW = table.freeze({
 		Reach = 15,
 		Past = 4,
@@ -82,6 +85,18 @@ local Tune = table.freeze({
 		Seconds = 0.45,
 		Daze = 0.35,
 		DazeSeconds = 2.5,
+	}),
+	-- A ward falling shoves the crowd pressed on it off its edge (WARD_SHOVE past its radius, out Past more), so nobody
+	-- inside is bitten the frame it is gone.
+	WARD_SHOVE = 4,
+	WARD_FALL = table.freeze({
+		Past = 3,
+		Step = 3,
+		Tries = 2,
+		Up = 10,
+		Seconds = 0.3,
+		Daze = 0.5,
+		DazeSeconds = 0.8,
 	}),
 })
 
@@ -112,9 +127,17 @@ local opened: { [Player]: number } = {}
 local nextChestAt = math.huge
 -- A boss's chests due to come up: where it fell, the game clock, and each player's grade.
 local bossDue: { { At: vector, Due: number, Round: number, Grades: { [Player]: number } } } = {}
--- The monsters a chest's pop is throwing out, and since when (game clock).
+-- The monsters a chest's opening is throwing out, and since when (game clock).
 local flung: { Shockwave.TFlung } = {}
 local flungAt = 0
+-- The wards standing (Ward): each its dome's key, its walled floor and the game clock it falls at.
+type TWard = { Key: string, At: vector, Radius: number, EndsAt: number, Nodes: { number } }
+local wards: { TWard } = {}
+local nextWard = 0
+-- The monsters a ward's fall is shoving off its edge, how, and since when.
+local shoved: { Shockwave.TFlung } = {}
+local shovedBy: Shockwave.TThrow? = nil
+local shovedAt = 0
 local random = Random.new()
 -- Round a chest's middle, where its floor must be level (FOOTPRINT out, eight ways).
 local FOOTPRINT = levelFloor.Footprint(Tune.FOOTPRINT)
@@ -295,6 +318,25 @@ local function placeForSale(grade: number?, feet: vector?): TChest?
 	return place(rolled, RoundService.Round, spot, if openWay then spot + openWay else nil, nil, Layout.LIFE)
 end
 
+-- A chest's ward up at `at` (its feet) for `seconds`, `radius` studs round (an open dome, domes): no monster walks in
+-- (its floor walled on every field, as a dome's) and nothing hurts a player inside, while shots and blows cross it
+-- both ways, so its opener watches their find come out without leaving the fight. Drawn in `look` (ChestWarded),
+-- `isPushed` when whoever raised it threw the crowd out as it rose. Every chest's opening raises one, an event's too.
+function ChestsService.Ward(at: vector, radius: number, seconds: number, look: number, isPushed: boolean)
+	if seconds <= 0 then return end
+	nextWard = nextWard % 65535 + 1
+	local key = `ChestWard{nextWard}`
+	domes.Set(key, at, radius, nil, true)
+	table.insert(wards, {
+		Key = key,
+		At = at,
+		Radius = radius,
+		EndsAt = TimeCore.GameClock + seconds,
+		Nodes = navFoot.Wall(at, radius),
+	})
+	ServerNetworkChests.ChestWarded.FireAll(Vector3.new(at.x, at.y, at.z), radius, seconds, look, isPushed)
+end
+
 -- Puts a chest for sale on the map now, `grade` (1 to 4; nil rolls it) in front of `player` (nil: somewhere on the
 -- map): the console's `chest`. Returns whether there was floor for it.
 function ChestsService.Place(grade: number?, player: Player?): boolean
@@ -399,16 +441,37 @@ local function open(chest: TChest, player: Player, isBought: boolean)
 	)
 end
 
--- It pops: its relic out of its mouth to its opener, and the crowd round it thrown off.
-local function pop(chest: TChest, now: number)
+-- It pops: its relic out of its mouth to its opener (the crowd was thrown off as it started: raiseWard).
+local function pop(chest: TChest)
 	forget(chest.Id)
 	local feet = chest.Feet
 	local mouth = Vector3.new(feet.x, feet.y + chestShapes(ChestsCore.NAMES[chest.Grade] or "").Mouth, feet.z)
 	local opener = chest.Opener
 	local odds = RelicsCore.CHEST_ODDS[chest.Grade]
 	if opener and opener.Parent and odds then RelicsService.GrantRolled(opener, odds, RelicsCore.HOW.Found, mouth) end
+end
+
+-- `chest`, just opened at its prompt: the crowd round it thrown out now, as its opening starts, and its ward up until
+-- its find has landed. One opening itself for a player away from it raises none.
+local function raiseWard(chest: TChest)
+	local now = TimeCore.GameClock
 	flungAt = now
-	Shockwave.Throw(feet, Tune.THROW, flung)
+	Shockwave.Throw(chest.Feet, Tune.THROW, flung)
+	local odds = RelicsCore.CHEST_ODDS[chest.Grade] or RelicsCore.HUNT_ODDS
+	local seconds = ChestsCore.WardSeconds(chest.PopsAt - now, odds)
+	ChestsService.Ward(chest.Feet, Layout.WARD_RADIUS, seconds, chest.Grade, true)
+end
+
+-- `ward` falls: its floor let go and the crowd pressed on it shoved off its edge (with `isQuiet`, the run over: none).
+local function fall(ward: TWard, isQuiet: boolean)
+	domes.Clear(ward.Key)
+	navFoot.Free(ward.Nodes)
+	if isQuiet then return end
+	local by = table.clone(Tune.WARD_FALL) :: any
+	by.Reach = ward.Radius + Tune.WARD_SHOVE
+	shovedBy = by :: Shockwave.TThrow
+	shovedAt = TimeCore.GameClock
+	Shockwave.Throw(ward.At, by, shoved)
 end
 
 -- Every chest gone at once, silently on no client (a sink each), and the run's counts over.
@@ -421,6 +484,12 @@ local function clearAll()
 	table.clear(bossDue)
 	table.clear(opened)
 	Shockwave.Step(flung, Tune.THROW, 0, true)
+	for _, ward in wards do
+		fall(ward, true)
+	end
+	table.clear(wards)
+	local by = shovedBy
+	if by then Shockwave.Step(shoved, by, 0, true) end
 	nextChestAt = math.huge
 end
 
@@ -466,7 +535,7 @@ local function step(now: number)
 
 	for id, chest in chests do
 		if chest.Opener then
-			if now >= chest.PopsAt then pop(chest, now) end
+			if now >= chest.PopsAt then pop(chest) end
 			continue
 		end
 		if now < chest.EndsAt then continue end
@@ -481,12 +550,22 @@ local function step(now: number)
 	end
 
 	Shockwave.Step(flung, Tune.THROW, now - flungAt, false)
+
+	for index = #wards, 1, -1 do
+		local ward = wards[index]
+		if now < ward.EndsAt then continue end
+		table.remove(wards, index)
+		fall(ward, false)
+	end
+	local by = shovedBy
+	if by then Shockwave.Step(shoved, by, now - shovedAt, false) end
 end
 
 -- A boss put down: its chests owed.
 EnemiesService.OnEnemyDied:Connect(function(position: vector, enemyData: TData.TEnemy)
 	if not enemyData.IsBoss or RoundService.State == RoundService.ERoundState.Idle then return end
-	if not SwitchesCore.IsSystemOn(ESystems.Chests) then return end
+	-- A scripted run (the tutorial) gives what its story gives.
+	if RoundService.IsScripted or not SwitchesCore.IsSystemOn(ESystems.Chests) then return end
 	owedBy(position, RoundService.Round)
 end)
 
@@ -507,7 +586,7 @@ end)
 RunService.Heartbeat:Connect(function()
 	if TimeCore.IsPaused then return end
 	if RoundService.State == RoundService.ERoundState.Idle then
-		if next(chests) or #bossDue > 0 or nextChestAt ~= math.huge then clearAll() end
+		if next(chests) or #bossDue > 0 or #wards > 0 or nextChestAt ~= math.huge then clearAll() end
 		return
 	end
 	step(TimeCore.GameClock)
@@ -544,6 +623,7 @@ ClientNetworkChests.OpenChest.On(function(player: Player, id: number)
 		if not EconomyService.TrySpendGold(player, price, EEconomySources.Chest, name) then return end
 	end
 	open(chest, player, isBought)
+	raiseWard(chest)
 end)
 
 return Ignis.Register(ChestsService)

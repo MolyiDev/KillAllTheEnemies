@@ -68,6 +68,13 @@ function World.new(hasPoll: boolean?)
 		Writes = {},
 		Receipts = {},
 		Passes = {},
+		-- Passes on a free trial: Active, not Owned.
+		Trials = {},
+		-- MarketplaceService has GetPassOwnershipAsync (set before Start), and whether it errors.
+		CanTellTrials = false,
+		IsOwnershipDown = false,
+		-- PolicyService errors until then (world time).
+		PolicyDownUntil = 0,
 		IsDown = false,
 		-- The write goes through and its answer is lost.
 		IsAnswerLost = false,
@@ -300,9 +307,19 @@ function World:Start(isMatch: boolean?)
 		end,
 		UserOwnsGamePassAsync = function(_, userId, passId)
 			task.wait(0.05)
-			return self.Passes[`{userId}/{passId}`] == true
+			-- A trial makes it true, as Roblox's does.
+			return self.Passes[`{userId}/{passId}`] == true or self.Trials[`{userId}/{passId}`] == true
 		end,
 	}
+	if self.CanTellTrials then
+		server.Marketplace.GetPassOwnershipAsync = function(_, player, passId)
+			task.wait(0.05)
+			if self.IsOwnershipDown then error("500: ownership unknown", 0) end
+			local key = `{player.UserId}/{passId}`
+			local isOwned = self.Passes[key] == true
+			return { Owned = isOwned, Active = isOwned or self.Trials[key] == true }
+		end
+	end
 	local services = {
 		MarketplaceService = server.Marketplace,
 		DataStoreService = {
@@ -320,6 +337,8 @@ function World:Start(isMatch: boolean?)
 		},
 		PolicyService = {
 			GetPolicyInfoForPlayerAsync = function()
+				task.wait(0.05)
+				if self.Now < self.PolicyDownUntil then error("500: no policy", 0) end
 				return { ArePaidRandomItemsRestricted = false }
 			end,
 		},
@@ -472,6 +491,7 @@ function World:Start(isMatch: boolean?)
 	server.Database = load(proxyOf(SERVICES .. "DatabaseService"))
 	server.Purchases = load(proxyOf(SERVICES .. "PurchasesService"))
 	server.Shop = load(proxyOf(SERVICES .. "ShopService"))
+	server.Trials = load(proxyOf("ServerScriptService/GlobalServer/Utils/passTrials"))
 	server.Modules = modules
 
 	server.Purchases.Register(DIALOG_PRODUCT, function(_, profile)
@@ -531,7 +551,7 @@ function World:Deliver(server: any, receipt: any)
 			PlayerId = receipt.UserId,
 			ProductId = receipt.ProductId,
 			CurrencySpent = if receipt.IsAd then 0 else 1,
-			ProductPurchaseChannel = if receipt.IsAd then "AdReward" else "InExperience",
+			ProductPurchaseChannel = receipt.Channel or if receipt.IsAd then "AdReward" else "InExperience",
 		})
 		receipt.Running[server] = nil
 		receipt.Answer = if ok then decision else `error ({decision})`
@@ -558,12 +578,14 @@ function World:DeliverAll(server: any, userId: number)
 	end
 end
 
-function World:Buy(server: any, userId: number, productId: number, isAd: boolean?)
+-- `channel`: ProductPurchaseChannel's name, InExperience (or AdReward) by default.
+function World:Buy(server: any, userId: number, productId: number, isAd: boolean?, channel: string?)
 	local receipt = {
 		Id = `r{#self.Receipts + 1}`,
 		UserId = userId,
 		ProductId = productId,
 		IsAd = isAd == true,
+		Channel = channel,
 		Running = {},
 		Effects = {},
 	}
@@ -886,8 +908,15 @@ case("Every run's product: priced in RunProductsCore, given by MatchService for 
 	local match = fs.readFile(`{ROOT}/src/Game/Server/Services/MatchService.luau`)
 	check(not string.find(match, "PurchasesService.Register(", 1, true), "MatchService registers one for any run")
 	for name in RunProductsCore.ROBUX do
+		-- The revives and the doublings are registered in loops over their lists.
+		local isListed = table.find(RunProductsCore.REVIVES, EProducts[name]) ~= nil
+			and string.find(match, "in RunProductsCore.REVIVES do", 1, true) ~= nil
+		local isDouble = RunProductsCore.DoubleCapOf(name) ~= nil
+			and string.find(match, "in doubleGems.ProductIds() do", 1, true) ~= nil
 		local isThere = string.find(match, `%(EProducts%.{name}%f[%W]`) ~= nil
 			or (name == "RunWeapon" and string.find(match, "(WeaponPadCore.PRODUCT", 1, true) ~= nil)
+			or isListed
+			or isDouble
 		check(isThere, `{name} is not registered by MatchService`)
 	end
 end)
@@ -1079,36 +1108,45 @@ case("DOUBLE YOUR GEMS, bought or by its ad, under the results or never given", 
 	local receipt = world:BuyInRun(server, A, double, 1)
 	world:Run(5)
 	settled(world, "bought, doubled", { receipt }, 1, 300)
-	for _, at in { { Last = 150, Pays = 150 }, { Last = 5000, Pays = 5000 }, { Pays = 0 } } do
+	-- Never given, a doubling pays what it would have doubled up to where the next tier starts (RunProductsCore
+	-- .DoubleCapOf: the large 2,499), the dearest however much, and at least its price.
+	local ultra = EProducts.DoubleGemsUltra
+	local cases = {
+		{ Product = double, Last = 150, Pays = 150 },
+		{ Product = double, Last = 5000, Pays = 2499 },
+		{ Product = ultra, Last = 50000, Pays = 50000 },
+		{ Product = double, Pays = 0 },
+	}
+	for _, at in cases do
 		for _, isAd in { true, false } do
 			world, server = openRun()
 			server.Database.Update(server.Players[A], function(profile)
 				if at.Last then profile.LastMatch = { Gems = at.Last } end
 				return true
 			end)
-			server.Purchases.Ask(server.Players[A], double)
-			receipt = world:Buy(server, A, double, isAd)
+			server.Purchases.Ask(server.Players[A], at.Product)
+			receipt = world:Buy(server, A, at.Product, isAd)
 			world:Leave(server, A)
 			world:Run(5)
 			local how = `{if isAd then "its ad" else "bought"}, left; the last run's Gems: {at.Last or "none"}`
-			settled(world, how, { receipt }, 0, if isAd then at.Pays else math.max(at.Pays, worthOf(double)))
+			settled(world, how, { receipt }, 0, if isAd then at.Pays else math.max(at.Pays, worthOf(at.Product)))
 		end
 	end
 
 	-- A run's Gems are doubled once: the second bought for the same run pays its price.
 	world, server = openRun()
 	server.Database.Update(server.Players[A], function(profile)
-		profile.LastMatch = { Gems = 5000 }
+		profile.LastMatch = { Gems = 50000 }
 		return true
 	end)
 	local pair = {}
 	for index = 1, 2 do
-		server.Purchases.Ask(server.Players[A], double)
-		pair[index] = world:Buy(server, A, double)
+		server.Purchases.Ask(server.Players[A], ultra)
+		pair[index] = world:Buy(server, A, ultra)
 	end
 	world:Leave(server, A)
 	world:Run(5)
-	settled(world, "two for one run", pair, 0, 5000 + worthOf(double))
+	settled(world, "two for one run", pair, 0, 50000 + worthOf(ultra))
 end)
 
 case("Bought on the game's own page, so a lobby has it first", function()
@@ -1197,7 +1235,375 @@ case("A game pass with Gems in it: the server crashes after the grant, then it s
 	check(world:Stored(A).Entitlements.StarterPack, "the pass is not held")
 end)
 
+-- A lobby that can tell a trial from a purchase, A in it.
+local function openTrials(): (any, any)
+	local world = World.new()
+	world.CanTellTrials = true
+	local server = world:Start()
+	world:Join(server, A)
+	world:Run(5)
+	return world, server
+end
+
+local function starterOf(world: any): (boolean, number)
+	local stored = world:Stored(A)
+	return stored.Entitlements.StarterPack == true, stored.Gems
+end
+
+case("A pass's free trial gives nothing; bought during it, it is granted once", function()
+	local world, server = openTrials()
+	local key = `{A}/{STARTER.GamePassId}`
+	world.Trials[key] = true
+	-- A trial's start closes the dialog as a purchase.
+	server.PassBought:Fire(server.Players[A], STARTER.GamePassId, true)
+	world:Run(40)
+	check(server.Database.Get(server.Players[A]).Gems == 0, "the trial's start paid its contents")
+	world:Settle({ A })
+	local isHeld, gems = starterOf(world)
+	print(`    on trial, after two loads: held {isHeld}, {gems} Gems`)
+	check(not isHeld and gems == 0, "a trial was granted for good")
+
+	world.Trials[key] = nil
+	world.Passes[key] = true
+	server = world:Start()
+	world:Join(server, A)
+	world:Run(5)
+	server.PassBought:Fire(server.Players[A], STARTER.GamePassId, true)
+	world:Run(5)
+	world:Leave(server, A)
+	world:Run(60)
+	world:Settle({ A })
+	isHeld, gems = starterOf(world)
+	print(`    bought, then two more loads: held {isHeld}, {gems} Gems`)
+	check(isHeld and gems > 0, "the purchase was not granted")
+	world:Settle({ A })
+	local _, again = starterOf(world)
+	check(again == gems, "the purchase was granted twice")
+end)
+
+case(
+	"COLORS's free trial unlocks it for the session only, never saved; bought during it, it is held for good",
+	function()
+		local colors = ShopCore.ByName.Colors
+		local key = `{A}/{colors.GamePassId}`
+		local world, server = openTrials()
+		world.Trials[key] = true
+		-- Roblox's Shop fires nothing as a trial starts (for now): the locker's ask finds it.
+		server.Task.spawn(server.Net.Handlers.CheckTrials, server.Players[A])
+		world:Run(5)
+		local isTrying = server.Trials.Has(server.Players[A], "Colors")
+		print(`    asked as the locker opens: trying {isTrying}`)
+		check(isTrying, "the trial was not found")
+		world:Settle({ A })
+		check(world:Stored(A).Entitlements.Colors == nil, "a trial was saved as the pass")
+
+		-- The session over: Roblox no longer says it is on.
+		world.Trials[key] = nil
+		server = world:Start()
+		world:Join(server, A)
+		world:Run(10)
+		isTrying = server.Trials.Has(server.Players[A], "Colors")
+		print(`    the next session: trying {isTrying}`)
+		check(not isTrying, "the trial outlived its session")
+
+		-- Bought during a trial: held for good, tried no longer counted.
+		world.Trials[key] = true
+		server.Task.spawn(server.Net.Handlers.CheckTrials, server.Players[A])
+		world:Run(5)
+		world.Trials[key] = nil
+		world.Passes[key] = true
+		server.PassBought:Fire(server.Players[A], colors.GamePassId, true)
+		world:Run(30)
+		world:Settle({ A })
+		local isHeld = world:Stored(A).Entitlements.Colors == true
+		print(`    bought during it, two loads: held {isHeld}`)
+		check(isHeld, "the purchase during a trial was not granted")
+	end
+)
+
+case(
+	"Roblox's ownership erroring: nothing granted, never UserOwnsGamePassAsync's word, granted once it answers",
+	function()
+		-- Down a few seconds: one of the retries finds it.
+		local world, server = openTrials()
+		world.Passes[`{A}/{STARTER.GamePassId}`] = true
+		world.IsOwnershipDown = true
+		server.PassBought:Fire(server.Players[A], STARTER.GamePassId, true)
+		world:Run(1)
+		check(server.Database.Get(server.Players[A]).Gems == 0, "granted while Roblox could not say")
+		world:Run(4)
+		world.IsOwnershipDown = false
+		world:Run(30)
+		local gems = server.Database.Get(server.Players[A]).Gems
+		print(`    down 5 s: {gems} Gems here`)
+		check(gems > 0, "not granted once Roblox answered again")
+
+		-- Down past every retry: the next join grants it.
+		world, server = openTrials()
+		world.Passes[`{A}/{STARTER.GamePassId}`] = true
+		world.IsOwnershipDown = true
+		server.PassBought:Fire(server.Players[A], STARTER.GamePassId, true)
+		world:Run(60)
+		gems = server.Database.Get(server.Players[A]).Gems
+		print(`    down for the whole session: {gems} Gems here`)
+		check(gems == 0, "granted on UserOwnsGamePassAsync's word")
+		world:Leave(server, A)
+		world:Run(60)
+		world.IsOwnershipDown = false
+		world:Settle({ A })
+		local isHeld, stored = starterOf(world)
+		print(`    up again, two loads: held {isHeld}, {stored} Gems`)
+		check(isHeld and stored > 0, "not granted on the next join")
+		world:Settle({ A })
+		check(world:Stored(A).Gems == stored, "granted twice")
+	end
+)
+
+-- A gift copy of the Starter Pack (3 spins, 3 brews) bought with no pick, waiting on another server for A's join while
+-- PolicyService does not answer for `downSeconds`.
+local function policyCase(downSeconds: number): any
+	local world = World.new()
+	local other = world:Start()
+	local receipt = world:Buy(other, A, STARTER.GiftProductId)
+	world.PolicyDownUntil = world.Now + downSeconds
+	local server = world:Start()
+	world:Join(server, A)
+	world:Run(90)
+	world:Leave(server, A)
+	world:Run(60)
+	world:Settle({ A })
+	local stored = world:Stored(A)
+	local spins = if stored.Spins then stored.Spins.Bought else 0
+	print(
+		`    PolicyService down {downSeconds} s at the join: {spins} spins, {stored.Gems} Gems, Roblox told: {told(
+			receipt
+		)}`
+	)
+	check(receipt.IsTold, "the receipt was never answered")
+	return stored
+end
+
+case("PolicyService failing at the join: a receipt waits for its answer, then goes on restricted", function()
+	local quick = policyCase(5)
+	check(quick.Spins and quick.Spins.Bought == 3, "paid in Gems though the policy answered within the wait")
+	local slow = policyCase(120)
+	check(not slow.Spins or slow.Spins.Bought == 0, "spins given with the policy unknown")
+	check(slow.Gems == quick.Gems + 6 * ShopCore.RANDOM_ITEM_GEMS, "the spins and brews were not paid as Gems")
+
+	-- It keeps asking: the player is unrestricted once it answers.
+	local world = World.new()
+	world.PolicyDownUntil = world.Now + 50
+	local server = world:Start()
+	local player = world:Join(server, A)
+	world:Run(20)
+	check(server.Shop.IsRandomRestricted(player), "unrestricted before PolicyService answered")
+	world:Run(60)
+	check(not server.Shop.IsRandomRestricted(player), "still restricted after PolicyService answered")
+end)
+
+case("A gift product bought on the game's page goes to the buyer, whatever was picked here", function()
+	local world, server = open()
+	world:Join(server, B)
+	world:Run(10)
+	world:Gift(server, A, B, SMALL)
+	world:Run(2)
+	check(server.Prompted ~= nil, "the gift was never prompted")
+	local receipt = world:Buy(server, A, SMALL.GiftProductId, false, "ExperienceDetailsPage")
+	world:Run(10)
+	world:Settle({ A, B })
+	local giver, receiver = world:Stored(A).Gems, world:Stored(B).Gems
+	print(`    giver: {giver} Gems, receiver: {receiver} Gems, Roblox told: {told(receipt)}`)
+	check(giver == SMALL_GEMS and receiver == 0, "a purchase outside the game followed the pick")
+end)
+
 -- ============================== Random runs ==============================
+
+-- ============================== Saves ==============================
+
+-- Whether `server` sent `userId` away, and why.
+local function kickOf(server: any): string?
+	for _, line in server.Logs do
+		if string.find(line, "^kicked") then return line end
+	end
+	return nil
+end
+
+case("A damaged save: repaired as it loads, the save as read kept in it, an error logged", function()
+	local world, server = open()
+	server.Database.Update(server.Players[A], function(profile)
+		profile.Gems = 700
+		return true
+	end)
+	world:Leave(server, A)
+	world:Run(30)
+	local stored = world.Data[world:StorePath(A)]
+	stored.data.Loadout = "broken"
+	stored.data.Index = 12
+	stored.data.Settings.IsAutoSkip = "yes"
+	-- A key missing is a new one: filled in without a word.
+	stored.data.Tutorial = nil
+	local again = world:Start()
+	world:Join(again, A)
+	world:Run(30)
+	local profile = again.Players[A] and again.Database.Get(again.Players[A])
+	check(profile ~= nil, `not opened: {kickOf(again)}`)
+	if not profile then return end
+	local recovery: any = profile.Recovery
+	print(`    repaired: {if recovery then table.concat(recovery.Reasons, "; ") else "nothing"}`)
+	check(profile.Gems == 700, "what was sound was not kept")
+	check(
+		type(profile.Loadout) == "table"
+			and profile.Index == nil
+			and profile.Settings.IsAutoSkip == false
+			and profile.Tutorial.Step == 0,
+		"what was damaged was not replaced"
+	)
+	check(recovery and recovery.Backup.Loadout == "broken" and recovery.Backup.Index == 12, "the save as read was lost")
+	check(recovery and #recovery.Reasons == 3, "not three things wrong")
+	check(#again.Errors == 1 and string.find(again.Errors[1], "repaired on load") ~= nil, "no error logged")
+	print(`    logged: {again.Errors[1]}`)
+	world:Leave(again, A)
+	world:Run(30)
+	check(world:Stored(A).Recovery ~= nil, "the backup was not saved")
+
+	-- What `savebackup set` and `restore` ask before they write: the damage itself is refused, a mended value kept.
+	local database = again.Database
+	check(database.Check("Loadout", "broken") ~= nil, "the damaged Loadout would be put back")
+	check(database.Check("Gems", nil) ~= nil, "a key every save has could be removed")
+	check(database.Check("Daily", nil) == nil, "an optional key could not be removed")
+	check(database.Check("Feats", { 1, nil, 3 }) ~= nil, "a list with holes would be kept")
+	check(database.Check("Loadout", { Owned = { Pistol = 3 }, Equipped = {} }) == nil, "a mended Loadout refused")
+	print(`    refused: {database.Check("Loadout", "broken")}`)
+
+	-- The console's savebackup, with them gone: read, then the backup dropped.
+	local lobby = world:Start()
+	local read: any, dropped = nil, nil
+	lobby.Task.spawn(function()
+		read = lobby.Database.ReadUser(A)
+		dropped = lobby.Database.UpdateUser(A, function(saved)
+			saved.Recovery = nil
+			return true
+		end)
+	end)
+	world:Run(40)
+	check(read and read.Recovery and read.Recovery.Backup.Loadout == "broken", "not read with them gone")
+	check(dropped == true and world:Stored(A).Recovery == nil, "the backup was not dropped with them gone")
+	check(world:Stored(A).Gems == 700, "dropping it changed the rest")
+end)
+
+case("A save that is no table at all, and one that is a list: a new player's, the old kept", function()
+	for _, isWrapped in { false, true } do
+		local world, first = open()
+		world:Leave(first, A)
+		world:Run(30)
+		local path = world:StorePath(A)
+		if isWrapped then
+			-- Saved before the migration, which adds its key to the list.
+			world.Data[path].dataSchemaVersion = 0
+			world.Data[path].data = { 1, 2, 3 }
+		else
+			world.Data[path] = "garbage"
+		end
+		local server = world:Start()
+		world:Join(server, A)
+		world:Run(30)
+		local profile = server.Players[A] and server.Database.Get(server.Players[A])
+		check(profile ~= nil, `not opened: {kickOf(server)}`)
+		if not profile then continue end
+		local recovery: any = profile.Recovery
+		print(
+			`    {if isWrapped then "a list" else "no table"}: {if recovery
+				then table.concat(recovery.Reasons, "; ")
+				else "nothing"}`
+		)
+		check(profile.Gems == 0 and recovery ~= nil, "not a new player's save with a backup")
+	end
+end)
+
+case("A save from a newer server: refused (repaired here it would roll them back), never written", function()
+	local world, server = open()
+	world:Leave(server, A)
+	world:Run(30)
+	local stored = world.Data[world:StorePath(A)]
+	stored.lastCompatibleVersion = 99
+	stored.data.Gems = 321
+	local writes = #(world.Writes[world:StorePath(A)] or {})
+	local old = world:Start()
+	world:Join(old, A)
+	world:Run(30)
+	print(`    {kickOf(old)}`)
+	check(kickOf(old) ~= nil and string.find(kickOf(old) :: string, "older") ~= nil, "not sent to a newer server")
+	check(#(world.Writes[world:StorePath(A)] or {}) == writes and world:Stored(A).Gems == 321, "written over")
+end)
+
+case("A write with a NaN in it: that value put back, the rest kept, every save after it still made", function()
+	local world, server = open()
+	local player = server.Players[A]
+	server.Database.Update(player, function(profile)
+		profile.Gems = 40
+		profile.Xp = 0 / 0
+		profile.Feats = { Kills = 0 / 0, Waves = 3 }
+		return true
+	end)
+	local profile: any = server.Database.Get(player)
+	check(profile.Gems == 40 and profile.Xp == 0, "the top-level NaN was kept, or the rest lost")
+	check(profile.Feats.Kills == 0 and profile.Feats.Waves == 3, "the NaN inside was kept, or the rest lost")
+	check(#server.Errors == 1 and string.find(server.Errors[1], "mended") ~= nil, "no error logged")
+	print(`    logged: {server.Errors[1]}`)
+	-- What no DataStore holds puts its key back whole: a list with holes, a function.
+	server.Database.Update(player, function(profile: any)
+		profile.Feats = { 1, nil, 3 }
+		profile.Stats = { Deaths = 1, Trophies = 0, Hook = print }
+		profile.Gems = 45
+		return true
+	end)
+	profile = server.Database.Get(player)
+	check(profile.Feats.Waves == 3 and profile.Stats == nil, "an unsavable key kept")
+	check(profile.Gems == 45, "the rest of that write lost")
+	world:Run(160)
+	world:Leave(server, A)
+	world:Run(30)
+	check(world:Stored(A).Gems == 45 and world:Stored(A).Feats.Waves == 3, "not saved after it")
+end)
+
+case("A shutdown: what the players' leave hooks write is in their saves", function()
+	local world, server = open()
+	table.insert(server.Modules, {
+		OnPlayerDisconnected = function(player)
+			server.Database.Update(player, function(profile)
+				profile.Tutorial.Step = 25
+				return true
+			end)
+		end,
+	})
+	world:Shutdown(server)
+	world:Run(40)
+	print(`    saved: tutorial step {world:Stored(A).Tutorial.Step}`)
+	check(world:Stored(A).Tutorial.Step == 25, "the leave hook's write was lost")
+	for _, err in server.Errors do
+		check(false, err)
+	end
+end)
+
+case("A close that fails, the player back on the same server: the save still open is theirs again", function()
+	local world, server = open()
+	server.Database.Update(server.Players[A], function(profile)
+		profile.Gems = 90
+		return true
+	end)
+	world.IsDown = true
+	world:Leave(server, A)
+	world:Run(20)
+	world:Join(server, A)
+	world:Run(5)
+	local profile = server.Players[A] and server.Database.Get(server.Players[A])
+	print(`    back: {if profile then `{profile.Gems} Gems` else kickOf(server)}`)
+	check(profile ~= nil and profile.Gems == 90, "not given back their open save")
+	world.IsDown = false
+	world:Leave(server, A)
+	world:Run(60)
+	check(world:Stored(A).Gems == 90, "not saved once the store was back")
+end)
 
 print(`\n{RUNS} random runs: purchases, a run's products, gifts, hops between lobbies and matches, crashes, outages`)
 -- What the random runs buy for the run they are in.

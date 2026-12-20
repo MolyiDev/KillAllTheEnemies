@@ -4,6 +4,7 @@
 --
 local fs = require("@lune/fs")
 local roblox = require("@lune/roblox")
+local serde = require("@lune/serde")
 local kit = require("../kit")
 
 local Instance, Vector3, CFrame, Color3, Enum =
@@ -11,7 +12,50 @@ local Instance, Vector3, CFrame, Color3, Enum =
 local V = Vector3.new
 
 local RIPPLE = "Assets/models/Maps/FossilDig/ripple.rbxm"
+-- The T-Rex's fossil heap (Assets/models/Bosses/TRex/pixel/upload_heap.py): what the bones in the pit are now.
+local HEAP_IDS = "Assets/models/Bosses/TRex/pixel/fbx_heap/ids.json"
+-- Where it lies: its footprint's middle on the pit's floor, and its turn about up from the uploaded model (whose
+-- skull is toward its +Z: the importer turns the FBX half round). Its crystal asleep: a dull grey (fossil_glow.py).
+local HEAP = { At = Vector3.new(-3.5, 13.4, 1.5), Yaw = 36, Asleep = Color3.fromRGB(150, 160, 155) }
 local CAUSTICS = "rbxassetid://6126332496"
+-- The trader robot's stall (PlanMonetization.md section 8): where its pieces stand, written back from Studio by
+-- tools/maps/stall.py after the user moves them, and each piece's built model (its foot at the origin, facing -Z).
+local STALL = "tools/maps/dress/FossilDig.stall.json"
+local STALL_ORDER = {
+	"TraderRobot",
+	"Counter",
+	"CardStand",
+	"AbilityStand",
+	"Shredder",
+	"MythicChest",
+	"ChestHole",
+	"SellRing",
+}
+local STALL_MODELS: { [string]: { Path: string, Model: string } } = {
+	TraderRobot = { Path = "Assets/models/TraderRobot/trader_robot.rbxm", Model = "TraderRobot" },
+	Counter = { Path = "Assets/models/TraderRobot/Stands/stands.rbxm", Model = "Counter" },
+	CardStand = { Path = "Assets/models/TraderRobot/Stands/stands.rbxm", Model = "Stand" },
+	AbilityStand = { Path = "Assets/models/TraderRobot/Stands/stands.rbxm", Model = "Stand" },
+	Shredder = { Path = "Assets/models/TraderRobot/Shredder/shredder.rbxm", Model = "Shredder" },
+	MythicChest = { Path = "Assets/models/Events/MythicChest/mythic_chest.rbxm", Model = "MythicChest" },
+}
+-- A piece with no model yet, or none ever (the hole's and the sell ring's marks), is a half-clear box this size.
+local STALL_STAND_INS = {
+	TraderRobot = V(7, 12, 5),
+	Counter = V(23.3, 3.46, 4.3),
+	CardStand = V(14.3, 3.46, 4.3),
+	AbilityStand = V(14.3, 3.46, 4.3),
+	Shredder = V(4.7, 4.2, 5.1),
+	MythicChest = V(6, 5, 5),
+	ChestHole = V(16, 0.2, 16),
+	SellRing = V(9.6, 0.2, 9.6),
+}
+-- The chest's hole: this many ground cells across (4: the chest's wings are 15.4 studs across as it comes up). What is
+-- seen in it is the hole's own model (Assets/models/TraderRobot/ChestHole, StallController's Pieces), shown while a
+-- client hides the Lid. With an even count its middle is between two cells (ChestHole's pivot on an odd x and z of 3
+-- past a multiple of 4).
+local HOLE_CELLS = 4
+local stallLayout = serde.decode("json", fs.readFile(STALL))
 
 local INK, part, group, sweep = kit.INK, kit.Part, kit.Group, kit.Sweep
 type TLook = kit.TLook
@@ -377,6 +421,44 @@ return function(map: any, island: any, backdrop: any)
 					else "Sand"
 			end
 		end
+		-- The trader robot's chest comes up out of a shaft here (PlanMonetization.md section 8): no ground in its cells,
+		-- and a Lid of the floor's own look over it, never taken away (the bake and the server see plain floor: a client
+		-- hides it while the chest is out and shows the hole's model in the shaft).
+		do
+			local at = stallLayout.pieces.ChestHole.at
+			-- Its first cell each way: HOLE_CELLS of them about its middle.
+			local lowX = math.round((at[1] - 1 - (HOLE_CELLS - 1) * 2) / 4)
+			local lowZ = math.round((at[3] - 1 - (HOLE_CELLS - 1) * 2) / 4)
+			local top, ink = tops[lowX][lowZ], caps[lowX][lowZ]
+			for cx = lowX, lowX + HOLE_CELLS - 1 do
+				for cz = lowZ, lowZ + HOLE_CELLS - 1 do
+					assert(
+						tops[cx][cz] == FLOOR - 0.6,
+						`the chest's hole at {at[1]}, {at[3]} is not on the plain floor`
+					)
+					tops[cx][cz] = nil
+					caps[cx][cz] = nil
+				end
+			end
+			local hole = group(added, "StallHole")
+			local wide = HOLE_CELLS * 4
+			local middle = V(lowX * 4 + 1 + (HOLE_CELLS - 1) * 2, 0, lowZ * 4 + 1 + (HOLE_CELLS - 1) * 2)
+			if ink then
+				part(hole, "Lid", V(wide, 0.6, wide), CFrame.new(middle.X, FLOOR - 0.3, middle.Z), ink, {
+					Solid = true,
+					Shade = false,
+				})
+			else
+				part(
+					hole,
+					"Lid",
+					V(wide, 0.6, wide),
+					CFrame.new(middle.X, top - 0.3, middle.Z),
+					"Dirt",
+					{ Solid = true }
+				)
+			end
+		end
 		sweep(tops, LOW, HIGH, LOW, HIGH, function(top, x0, x1, z0, z1)
 			part(
 				ground,
@@ -470,16 +552,94 @@ return function(map: any, island: any, backdrop: any)
 		end
 	end
 
-	-- His bones in the pit, the thing this map is named for, at a size seen from the spawn. They stop no one.
+	-- His heap in the pit, the thing this map is named for: the T-Rex as his Rebuild starts (the user's, 2026-12-18:
+	-- "add the model onto the game map and remove the current one"), so the boss can stand in for it with nothing moving.
+	-- Matt's bones go. Two MeshParts out of the uploaded heap (its ids.json: mesh ids, sizes, each part's middle), turned
+	-- so it lies wholly on the pit's floor, the skull toward the spawn (searched: no piece in a step; his lowest bone is
+	-- the heap's own 0.3 under the floor). It stops no one. The crystal sleeps: the game wakes it (Color, EmissiveStrength).
 	for _, prop in island:GetChildren() do
-		if prop.Name ~= "bones" then continue end
-		local foot = V(-5, 13.1, 3)
-		for _, piece in prop:GetDescendants() do
-			if not piece:IsA("BasePart") then continue end
-			local frame = piece.CFrame
-			piece.Size *= 1.55
-			piece.CFrame = (frame - frame.Position) + foot + (frame.Position - V(-6.6, 12.9, 2.1)) * 1.55
-			piece.CanCollide = false
+		if prop.Name == "bones" then prop:Destroy() end
+	end
+	do
+		local ids = serde.decode("json", fs.readFile(HEAP_IDS))
+		local heap = Instance.new("Model")
+		heap.Name = "TRexFossil"
+		heap.Parent = added
+		local c, s = math.cos(math.rad(HEAP.Yaw)), math.sin(math.rad(HEAP.Yaw))
+		local place = CFrame.new(HEAP.At.X, HEAP.At.Y, HEAP.At.Z, c, 0, -s, 0, 1, 0, s, 0, c)
+		for _, name in { "Bone", "Crystal" } do
+			local info = ids.Parts[name]
+			local part = Instance.new("MeshPart") :: any
+			part.Name = name
+			part.MeshId = info.MeshId
+			part.InitialSize = V(info.InitialSize[1], info.InitialSize[2], info.InitialSize[3])
+			part.Size = V(info.Size[1], info.Size[2], info.Size[3])
+			part.CFrame = place * CFrame.new(info.CFrame[1], info.CFrame[2], info.CFrame[3])
+			part.Anchored = true
+			part.CanCollide = false
+			part.CanQuery = false
+			part.CanTouch = false
+			part.Material = Enum.Material.SmoothPlastic
+			part.Color = Color3.new(1, 1, 1)
+			local look = Instance.new("SurfaceAppearance") :: any
+			local color = `rbxassetid://{ids.Color.image}`
+			look.ColorMapContent = (roblox :: any).Content.fromUri(color)
+			look.ColorMap = color
+			if name == "Crystal" then
+				local glow = `rbxassetid://{ids.Emissive.image}`
+				look.EmissiveMaskContent = (roblox :: any).Content.fromUri(glow)
+				look.Color = HEAP.Asleep
+				look.EmissiveStrength = 0
+			end
+			look.ResampleMode = Enum.ResamplerMode.Pixelated
+			look.Parent = part
+			part.Parent = heap
+		end
+		heap.PrimaryPart = heap:FindFirstChild("Bone")
+	end
+
+	-- The trader robot's stall: its pieces in the map's Stall folder, which arenaMap takes out before the bake and
+	-- StallService sets up at a rest. Nothing in it is solid, so this build's bake never sees it either.
+	do
+		local stall = Instance.new("Folder")
+		stall.Name = "Stall"
+		stall.Parent = map
+		for _, name in STALL_ORDER do
+			local place = stallLayout.pieces[name]
+			if not place then continue end
+			local frame = CFrame.new(place.at[1], place.at[2], place.at[3]) * CFrame.Angles(0, math.rad(place.yaw), 0)
+			local file = STALL_MODELS[name]
+			local piece
+			if file and fs.isFile(file.Path) then
+				-- A file holds the model, or a folder of several (the stands').
+				local root = roblox.deserializeModel(fs.readFile(file.Path))[1]
+				piece = if root.Name == file.Model then root else root:FindFirstChild(file.Model)
+				assert(piece and piece:IsA("Model"), `{file.Path} holds no model {file.Model}`)
+				piece.Name = name
+				-- A built model stands about the origin at its foot: carried whole to its place.
+				for _, made in piece:GetDescendants() do
+					if not made:IsA("BasePart") then continue end
+					made.CFrame = frame * made.CFrame
+					made.Anchored = true
+					made.CanCollide = false
+					made.CanQuery = false
+					made.CanTouch = false
+				end
+			else
+				local size = STALL_STAND_INS[name]
+				piece = Instance.new("Model")
+				piece.Name = name
+				part(
+					piece,
+					"StandIn",
+					size,
+					frame * CFrame.new(0, size.Y / 2, 0),
+					"Yellow",
+					{ Flat = true, Clear = 0.5 }
+				)
+			end
+			piece.WorldPivotData = frame
+			piece.Parent = stall
 		end
 	end
 

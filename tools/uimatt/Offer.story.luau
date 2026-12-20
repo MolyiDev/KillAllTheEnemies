@@ -6,10 +6,14 @@
 -- card to a player who is no member), Member (to one who is), Joined (no member, becoming one 0.4 s in: the cheer and
 -- the button turning), Prompting (GET PLUS pressed: Roblox's prompt up over it), Enter (the Plus card opening 0.2 s in),
 -- Leave (shutting 0.2 s in), Gift (the gift list over the Minotaur's card), Colors (the COLORS pass's card, as the
--- painting's unlock opens it), Shark (the Shark Launcher's card, landed) and SharkEnter (it opening 0.2 s in). The group-owned images and meshes are
+-- painting's unlock opens it), Shark (the Shark Launcher's card, landed) and SharkEnter (it opening 0.2 s in); the free
+-- trial's: TryAsk (TRY pressed on COLORS: its question coming forward 0.2 s in) and Trying (COLORS being tried, 23
+-- hours left); the lobby's trial question (TrialsController): TrialEnded (once it has ended, coming forward 0.2 s in).
+-- The group-owned images and meshes are
 -- swapped for the local files they were made from, as the shop's story does.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
 local StarterPlayer = game:GetService("StarterPlayer")
 -- The shop's stage loads enemyImpacts, which waits for the place's effect templates; Rojo does not serve them, so
 -- offline a stand-in folder lets the requires below finish (the effects draw nothing here).
@@ -22,9 +26,11 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Popup = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Popup)
+local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local EWeaponsIds = require(ReplicatedStorage.Types.Enums.Data.EWeaponsIds)
 local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Parts)
 local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
+local TrialQuestion = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.TrialsController.Question)
 
 local source = vide.source
 local create = vide.create
@@ -170,7 +176,19 @@ local KEYS = {
 	Colors = "Colors",
 	Shark = "SharkLauncher",
 	SharkEnter = "SharkLauncher",
+	TryAsk = "Colors",
+	Trying = "Colors",
+	TrialEnded = "Colors",
 }
+
+-- What each trial moment has taken (Shop.Trials' view), off the server's clock.
+local function trialsOf(moment: string): { [string]: any }
+	local serverNow = Workspace:GetServerTimeNow()
+	if moment == "Trying" then
+		return { Colors = { State = 0, EndsAt = serverNow + 23 * 3600 + 12 * 60, IsAsked = false } }
+	end
+	return {}
+end
 
 local function swapImages(root: Instance)
 	local function swap(instance: Instance)
@@ -208,6 +226,9 @@ return {
 			"Colors",
 			"Shark",
 			"SharkEnter",
+			"TryAsk",
+			"Trying",
+			"TrialEnded",
 		},
 		-- The Shark Launcher's card (Parts.SHARK).
 		Shark = { "Deep", "Surface", "Jaws" },
@@ -255,14 +276,19 @@ return {
 			Message = source(""),
 			MessageColor = source(Theme.Palette.Green),
 			MessageAt = source(-math.huge),
-			Popup = source(key),
-			IsPopupUp = source(true),
+			Popup = source(if moment == "TrialEnded" then nil else key),
+			IsPopupUp = source(moment ~= "TrialEnded"),
 			PopupAt = source(openedAt),
 			PopupOpenedAt = source(openedAt),
 			PopupClock = source(now),
 			TitleClock = source(now),
 			IsTitleMoving = source(true),
 			IsPlusMember = source(moment == "Member"),
+			Trials = source(trialsOf(moment)),
+			TrialsOpen = source({ Colors = true }),
+			TryOffer = source(if moment == "TryAsk" then key else nil),
+			IsTryUp = source(moment == "TryAsk"),
+			TryToggledAt = source(if moment == "TryAsk" then at else -math.huge),
 		}
 
 		local joinAt = if moment == "Joined" then now + 0.4 else math.huge
@@ -301,9 +327,43 @@ return {
 				ClosePopup = noop,
 				GetPlus = noop,
 				ClaimPlus = noop,
+				Try = noop,
+				ConfirmTry = noop,
+				CancelTry = noop,
 			}, function()
 				return if moment == "Prompting" then 1 else 0
 			end, { key }),
+			if moment == "TrialEnded"
+				then TrialQuestion.Build({
+					Offer = function()
+						return key
+					end,
+					IsUp = function()
+						return true
+					end,
+					ToggledAt = function()
+						return at
+					end,
+					Now = state.PopupClock,
+					OnBack = noop,
+					OnBuy = noop,
+					Price = function(name, size, textSize, props, call)
+						return Parts.Price(
+							state :: any,
+							{ Buy = noop } :: any,
+							ShopCore.ByName[name],
+							size,
+							textSize,
+							props,
+							call
+						)
+					end,
+					Picture = function(name)
+						local look = Parts.LOOKS[name]
+						return if look then look.Picture else nil
+					end,
+				})
+				else nil,
 		})
 		swapImages(root)
 		return root

@@ -26,3 +26,12 @@ event RelicsSeen {
 	call: SingleAsync,
 	data: DataId.Type[]
 }
+
+-- The index's request (IndexService): these passives have been shown found, so their reveal does not play again.
+-- (upgrade data Ids)
+event PassivesSeen {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: DataId.Type[]
+}

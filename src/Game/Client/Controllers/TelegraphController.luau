@@ -158,6 +158,8 @@ type TTelegraph = {
 local active: { [number]: TTelegraph } = {}
 local pool: { TPiece } = {}
 local selfRoot: BasePart? = nil
+-- Whether the arena's bake has been started: once, as this player's first body comes in (bakeArena).
+local isBakeStarted = false
 -- Per nav node, the top of the trim lying on it, where that is above the floor: what a warning must lie on to be seen.
 local skin: { [number]: number } = {}
 -- Per nav node, the colour of what lies on top there (its trim, stamped at the bake, else what a ray down met the
@@ -902,6 +904,10 @@ end
 -- The client floods warnings over its own copy of the nav grid, baked from the same map the server baked. The bake
 -- sees only what can be queried, so trim lying on a floor (CanQuery off, so its curves never touch the grid) is
 -- stamped on top of it here: a warning on the floor under the pitch's grass is drawn under the grass.
+-- Baked once this player's own body is in, never as Workspace.Arena appears: the map's thousands of parts reach a
+-- client over several frames, and a grid baked from half of them ended mid-map, so UnstuckController stood every
+-- step past its edge back on it. The server places the map before it spawns anybody, and a client is sent instances
+-- in the order they were made, so the body comes after the whole map.
 local function bakeArena()
 	local arena = Workspace:WaitForChild("Arena", math.huge)
 	if not arena then return end
@@ -942,8 +948,6 @@ ServerNetworkEnemies.Telegraph.On(
 ServerNetworkEnemies.TelegraphEnded.On(TelegraphController.End)
 
 TelegraphController.OnStart = function()
-	task.spawn(bakeArena)
-
 	RunService.PreRender:Connect(frameLabel("TelegraphController", function(dt: number)
 		telegraphFx.BeginFrame(TimeCore.TimeScale * TimeCore.EnemyTimeScale)
 		local enemyDt = TimeCore.GetEnemyDeltaTime(dt)
@@ -955,6 +959,9 @@ end
 
 TelegraphController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
 	selfRoot = character.HumanoidRootPart
+	if isBakeStarted then return end
+	isBakeStarted = true
+	task.spawn(bakeArena)
 end :: TCharacterEvents.OnCharacterAdded
 
 TelegraphController.OnSelfCharacterRemoving = function()

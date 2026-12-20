@@ -3,7 +3,10 @@
 --   rur-native render --headless --offline --rojo <game.project.json without its comments> \
 --     --story tools/uimatt/Hud.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Phase": "Fighting"}' --dir <out>
--- The weapon card's moments (Moment: Ready, Denied, Buy, Maxed), the gun slot's (Arrive, Swap) and the squad's
+-- The weapon card's moments (Moment: Ready, Denied, Buy, Maxed), the gun slot's (Arrive, Swap), the bought abilities'
+-- slots after it (Bought: four at rest, the second a stack of three, BoughtFull: nine, BoughtGot: a fifth flying in,
+-- BoughtStack: a copy of the third flying onto it, BoughtUsed: the third cast and the row closing up, BoughtStackUsed: a
+-- copy cast off the stack, BoughtLast: the only one cast and the gun back in the middle, BoughtDenied) and the squad's
 -- announcements (Nuke, Heal), a bought Gold pack (GoldPack, GoldPackBig), the Gold counter fed by kills (Coins, and
 -- CoinsBig for a big streak), a wave's pay (WavePay), Gold spent (Spend) and a purchase refused for want of it (Broke),
 -- CHARGE NOW bought (UltBought from 62%,
@@ -15,7 +18,8 @@
 -- SquadKill opens it and scores on the second row a second later, SquadClose shuts it, SquadJoin opens it with two and
 -- a third comes in a second later, SquadInvite presses INVITE, SquadLeave holds RETURN TO LOBBY until it sends, and
 -- SquadTap lets go of it too soon; SquadScroll scrolls the first row's relics along; SquadTip pins a relic card's tip on one of the local player's, SquadTipMate on a
--- teammate's, SquadDrop throws a copy out of it) start 0.2 s in, for
+-- teammate's, SquadDrop throws a copy out of it, SquadTipUpgrade and SquadTipCharge pin it on one of the local player's
+-- upgrades and one-use abilities, carded after the relics) start 0.2 s in, for
 -- `rur-native sequence`. The squad's four are his render's numbers; their faces cannot be fetched offline. The boss's
 -- bar: Boss (up mid-fight, still), BossArrive, BossFight (a stream of hits that empties a segment, then a big one),
 -- BossShare (the damage share from nobody: a squadmate comes onto it, then the local player, who streams hits past
@@ -53,6 +57,10 @@
 -- The Crusher's own panel (CrusherPanel): Crusher (it lands, charges as the crowd under it climbs, is armed: SHOOT IT!,
 -- and slams, a pip lit and its Gold rolled up), CrusherDone (its last slam: ALL CRUSHED!, the banner where it stood) and
 -- CrusherRecalled (called off as a boss comes: CRUSHER RECALLED, its columns gone so the word has the row).
+-- The wave's last few under the middle (EnemiesLeft): EnemiesLeft (five left, then three: it lands, and each kill to
+-- the last pops it away; with Phase Preparing it stands under the countdown's square), EnemiesLeftBanner (two left, a
+-- banner lands over it and it steps down under it, then a kill) and EnemiesLeftBoss (two left, the boss's way fills and
+-- it goes).
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The HUD's group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -147,6 +155,7 @@ local MissionPanel = require(hud.MissionPanel)
 local PotatoPanel = require(hud.PotatoPanel)
 local BoulderPanel = require(hud.BoulderPanel)
 local CrusherPanel = require(hud.CrusherPanel)
+local EnemiesLeft = require(hud.EnemiesLeft)
 local Upgrades = require(hud.Upgrades)
 local WeaponUpgrade = require(hud.WeaponUpgrade)
 local HealthUpgrade = require(hud.HealthUpgrade)
@@ -163,6 +172,17 @@ local OrderToast = require(hud.OrderToast)
 local Toast = require(hud.Toast)
 local BarJuice = require(hud.BarJuice)
 local BossBar = require(hud.BossBar)
+-- ECHO's line over the HUD (Echo): the dialogue's radio, ECHO's face and the room the toast makes for it.
+local EchoBench = {
+	Radio = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Radio),
+	Face = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Echo),
+	Line = require(StarterPlayer.StarterPlayerScripts.Client.Utils.hudLine),
+	Typed = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine),
+	-- The face's sheets as local files: rur cannot fetch the group's images.
+	Sheets = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/TraderRobot/face/",
+	Text = "Commander, I'm getting something from the crystals. <font color='#FFC13B'>Scanning.</font>",
+	At = 0.5,
+}
 
 local source = vide.source
 local create = vide.create
@@ -198,6 +218,10 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.MEDAL] = ROOT .. "Medal.png",
 }
+-- Every rendered picture page by its number (the lettered pictures' baked under-layers are on the late ones).
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
 -- The gloss faces' atlas pages are group-owned and 403 offline: without their files every baked face drew only its glow.
 for page, image in BakedLooks.Pages do
 	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/baked/BakedPage{page}.png`
@@ -277,12 +301,15 @@ end
 local SQUAD_ROWS = { { 42, 3, 1250 }, { 35, 5, 980 }, { 61, 2, 2400 }, { 18, 7, 420 } }
 local SQUAD_RELICS = { 20, 4, 9, 0 }
 
+-- When the cards land: never yet in SquadKindsLand, which lands them in turn.
+local cardsLandAt = -math.huge
+
 -- A relic card as HudController's relicCards makes one.
 local function relicSlot(relic: any, copies: number): any
 	return {
 		Relic = relic,
 		Copies = source(copies),
-		LandedAt = source(-math.huge),
+		LandedAt = source(cardsLandAt),
 		AddedAt = source(-math.huge),
 		FiredAt = source(-math.huge),
 		DroppedAt = source(-math.huge),
@@ -291,12 +318,62 @@ local function relicSlot(relic: any, copies: number): any
 	}
 end
 
+-- What else a row holds after its relics (HudController's Held): its upgrades and its one-use abilities, as the game
+-- makes their cards.
+local SQUAD_UPGRADES = { 3, 1, 0, 2 }
+local SQUAD_CHARGES = { 1, 0, 2, 1 }
+
+local function goodSlot(kind: string, look: any, info: any, copies: number): any
+	local slot = relicSlot(look, copies)
+	slot.Info = info
+	slot.Kind = kind
+	return slot
+end
+
+-- SquadKinds keeps every kind of card in view (no row scrolls): fewer relics a row.
+local KIND_RELICS = { 6, 4, 5, 2 }
+local relicCounts = SQUAD_RELICS
+
 local function relicSlots(index: number): { any }
 	local all = DataCore.Relics.All
 	local slots = {}
-	for card = 1, SQUAD_RELICS[index] or 0 do
+	for card = 1, relicCounts[index] or 0 do
 		local relic = all[((card * 7 + index * 3) % #all) + 1]
 		slots[card] = relicSlot(relic, if card % 4 == 2 then 2 else 1)
+	end
+	local upgrades = DataCore.Upgrades.All
+	for card = 1, SQUAD_UPGRADES[index] or 0 do
+		local data = upgrades[((card * 3 + index) % #upgrades) + 1]
+		local rarity = (card + index) % 4 + 2
+		local look = Theme.RaritiesByNumber[rarity]
+		local level = math.min(card % 3 + 1, data.MaxLevel)
+		table.insert(
+			slots,
+			goodSlot("Upgrade", { Name = data.Name, Icon = data.Icon, Rarity = rarity }, {
+				Title = string.upper(data.Name),
+				Tag = look.Text,
+				Accent = look.Accent,
+				IsInk = look.IsInk,
+				Line = string.format(data.Description, math.floor(data.Value * 2.5 * level * data.PercentScale + 0.5)),
+				Foot = `LEVEL {level} OF {data.MaxLevel}`,
+			}, level)
+		)
+	end
+	local abilities = DataCore.Abilities.All
+	for card = 1, SQUAD_CHARGES[index] or 0 do
+		local ability = abilities[((card * 5 + index * 2) % #abilities) + 1]
+		local look = Theme.Rarities.Epic
+		table.insert(
+			slots,
+			goodSlot("Ability", { Name = ability.Name, Icon = ability.Icon, Rarity = 4 }, {
+				Title = string.upper(ability.Name),
+				Tag = "ONE USE",
+				Accent = look.Accent,
+				IsInk = look.IsInk,
+				Line = ability.Description or "",
+				Foot = `STACK x{card}`,
+			}, card)
+		)
 	end
 	return slots
 end
@@ -326,6 +403,21 @@ local function squad()
 	end
 
 	return members
+end
+
+-- The bought abilities' slots' keys, 2 to 0 as KeybindsCore's defaults, and abilities to fill them with (any class's,
+-- never an ultimate).
+local CHARGE_KEYS = {}
+for _, key in { "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine", "Zero" } do
+	table.insert(CHARGE_KEYS, function()
+		return (Enum.KeyCode :: any)[key]
+	end)
+end
+local BOUGHT: { any } = {}
+for _, class in DataCore.Classes.All do
+	for _, ability in class.Abilities do
+		if ability.Cooldown then table.insert(BOUGHT, ability) end
+	end
 end
 
 local function state(phase: string, moment: string)
@@ -418,6 +510,23 @@ local function state(phase: string, moment: string)
 		VignetteColor = source(Color3.new()),
 		Squad = source(squad()),
 		IsSquadOpen = source(false),
+		Sell = {
+			Round = source(0),
+			Press = function(_: number) end,
+			HasOpened = false,
+		},
+		Charges = {
+			Abilities = source({}),
+			Counts = source({}),
+			GotAt = source(-math.huge),
+			GotIndex = source(1),
+			From = source(nil),
+			UsedAt = source(-math.huge),
+			UsedIndex = source(1),
+			Used = source(nil),
+			DeniedAt = source(-math.huge),
+			DeniedIndex = source(1),
+		},
 		SquadToggledAt = source(-math.huge),
 		CanInvite = source(false),
 		InvitedAt = source(-math.huge),
@@ -425,6 +534,7 @@ local function state(phase: string, moment: string)
 			Dropped = source(nil),
 			DroppedAt = source(-math.huge),
 			Near = source(nil),
+			NearGood = source(nil),
 			Clock = source(os.clock()),
 		},
 		Leave = {
@@ -508,6 +618,7 @@ local function state(phase: string, moment: string)
 			KillsAt = source(-math.huge),
 		},
 		Mission = MissionPanel.NewState(),
+		EnemiesLeft = EnemiesLeft.NewState(),
 		Siege = {
 			At = source(-math.huge),
 			EndedAt = source(-math.huge),
@@ -673,6 +784,7 @@ local function state(phase: string, moment: string)
 			Gun = function()
 				return Enum.KeyCode.One
 			end,
+			Charges = CHARGE_KEYS,
 		},
 		PadKeys = {
 			Skip = Enum.KeyCode.DPadRight,
@@ -681,6 +793,11 @@ local function state(phase: string, moment: string)
 			Health = Enum.KeyCode.DPadUp,
 			Previous = Enum.KeyCode.ButtonL1,
 			Next = Enum.KeyCode.ButtonR1,
+			Charges = {
+				function()
+					return Enum.KeyCode.ButtonR1
+				end,
+			},
 		},
 	}
 end
@@ -693,6 +810,7 @@ local ACTIONS = {
 	UpgradeWeapon = noop,
 	UpgradeHealth = noop,
 	CastAbility = noop,
+	CastCharge = noop,
 	Revive = noop,
 	BuyProduct = noop,
 	CloseSquad = noop,
@@ -711,6 +829,9 @@ return {
 		Pad = false,
 		-- The debug readout up in the corner, as the settings' DEBUG INFO draws it in a match.
 		Debug = false,
+		-- ECHO says a line over the HUD (DialogueController's out of a scene) half a second in: it stands over the Gold
+		-- counter, and the toast (Market) rises out of its way.
+		Echo = false,
 		-- Three squadmates down: their chips by the boss strip, and HEAL ALL asking to be bought as REVIVE ALL.
 		Downed = false,
 		Moment = {
@@ -768,6 +889,9 @@ return {
 			"MissionDone",
 			"DrillFuel",
 			"DrillDown",
+			"EnemiesLeft",
+			"EnemiesLeftBanner",
+			"EnemiesLeftBoss",
 			"Hurt",
 			"Heal",
 			"Mates",
@@ -782,6 +906,14 @@ return {
 			"UltBoughtEmpty",
 			"ChargeArrive",
 			"ChargeLeave",
+			"Bought",
+			"BoughtFull",
+			"BoughtGot",
+			"BoughtUsed",
+			"BoughtLast",
+			"BoughtDenied",
+			"BoughtStack",
+			"BoughtStackUsed",
 			"Squad",
 			"SquadKill",
 			"SquadClose",
@@ -793,6 +925,10 @@ return {
 			"SquadTip",
 			"SquadTipMate",
 			"SquadDrop",
+			"SquadTipUpgrade",
+			"SquadKinds",
+			"SquadKindsLand",
+			"SquadTipCharge",
 			"Order",
 			"OrderWeekly",
 			"OrderLong",
@@ -817,6 +953,8 @@ return {
 		Pad.IsTouch(props.controls.Touch())
 		Pad.IsActive(props.controls.Pad())
 		local moment = props.controls.Moment()
+		relicCounts = if moment == "SquadKinds" or moment == "SquadKindsLand" then KIND_RELICS else SQUAD_RELICS
+		cardsLandAt = if moment == "SquadKindsLand" then math.huge else -math.huge
 		local hudState = state(props.controls.Phase(), moment)
 		if props.controls.Downed() then
 			hudState.Downed(table.freeze({
@@ -919,6 +1057,48 @@ return {
 		elseif moment == "Swap" then
 			hudState.Gun(DataCore.Weapons.ById[LADDER[2].Gun])
 			hudState.GunAt(at)
+		elseif string.sub(moment, 1, 6) == "Bought" then
+			-- The hotbar's bought abilities (Charges), set as HudController's updateAbilities mirrors them (the second
+			-- slot a stack of three); a cast's word from the server comes 0.1 s after the press.
+			local charges = hudState.Charges
+			local held = if moment == "BoughtFull" then 9 elseif moment == "BoughtLast" then 1 else 4
+			local list = table.move(BOUGHT, 1, held, 1, {})
+			local counts = table.create(held, 1)
+			if held > 1 then counts[2] = 3 end
+			charges.Abilities(list)
+			charges.Counts(counts)
+			if moment == "BoughtGot" or moment == "BoughtStack" then
+				task.delay(MOMENT_AT, function()
+					local more, moreCounts = table.clone(list), table.clone(counts)
+					local index = if moment == "BoughtGot" then #list + 1 else 3
+					more[index] = BOUGHT[index]
+					moreCounts[index] = (counts[index] or 0) + 1
+					charges.Abilities(more)
+					charges.Counts(moreCounts)
+					charges.GotIndex(index)
+					charges.From(UDim2.fromOffset(1500, 520))
+					charges.GotAt(os.clock())
+				end)
+			elseif moment == "BoughtUsed" or moment == "BoughtLast" or moment == "BoughtStackUsed" then
+				local index = if moment == "BoughtUsed" then 3 elseif moment == "BoughtStackUsed" then 2 else 1
+				task.delay(MOMENT_AT, function()
+					charges.UsedIndex(index)
+					charges.Used(list[index])
+					charges.UsedAt(os.clock())
+					task.wait(0.1)
+					local left, leftCounts = table.clone(list), table.clone(counts)
+					leftCounts[index] -= 1
+					if leftCounts[index] <= 0 then
+						table.remove(left, index)
+						table.remove(leftCounts, index)
+					end
+					charges.Abilities(left)
+					charges.Counts(leftCounts)
+				end)
+			elseif moment == "BoughtDenied" then
+				charges.DeniedIndex(3)
+				charges.DeniedAt(at)
+			end
 		elseif moment == "Nuke" or moment == "Heal" then
 			hudState.Announce.Kind(moment)
 			hudState.Announce.Name("Molyi")
@@ -1646,13 +1826,32 @@ return {
 				ult.IsReady(true)
 				ult.ChargedAt(os.clock())
 			end)
-		elseif moment == "Squad" or moment == "SquadKill" then
+		elseif moment == "Squad" or moment == "SquadKill" or moment == "SquadKinds" or moment == "SquadKindsLand" then
 			hudState.Round(2)
 			hudState.RunSeconds(19)
 			task.delay(MOMENT_AT, function()
 				hudState.IsSquadOpen(true)
 				hudState.SquadToggledAt(os.clock())
 			end)
+			-- Every card lands one after another once the screen is open, then one gains a copy.
+			if moment == "SquadKindsLand" then
+				task.delay(MOMENT_AT + 0.9, function()
+					local count = 0
+					for _, row in hudState.Squad() do
+						for _, slot in row.Relics() do
+							count += 1
+							task.delay(count * 0.12, function()
+								slot.LandedAt(os.clock())
+							end)
+						end
+					end
+					task.delay(count * 0.12 + 0.9, function()
+						local slot = hudState.Squad()[1].Relics()[#hudState.Squad()[1].Relics()]
+						slot.Copies(slot.Copies() + 1)
+						slot.AddedAt(os.clock())
+					end)
+				end)
+			end
 			if moment == "SquadKill" then
 				task.delay(MOMENT_AT + 1.2, function()
 					local member = hudState.Squad()[2]
@@ -1799,7 +1998,13 @@ return {
 				end
 				strip.CanvasPosition = Vector2.new(150 * units, 0)
 			end)
-		elseif moment == "SquadTip" or moment == "SquadTipMate" or moment == "SquadDrop" then
+		elseif
+			moment == "SquadTip"
+			or moment == "SquadTipMate"
+			or moment == "SquadDrop"
+			or moment == "SquadTipUpgrade"
+			or moment == "SquadTipCharge"
+		then
 			-- A relic card's tip pinned from the start (a tap): on one of the local player's, with DROP, or on a
 			-- teammate's. SquadDrop throws a copy out of the card a second after the screen opens, as the server's answer
 			-- lands: the card sinks and flashes pink and its count goes down.
@@ -2017,6 +2222,29 @@ return {
 				seen.WonAt[EEquipmentIds.KnightShoulders] = os.clock()
 			end)
 		end
+		-- The bodies still to kill (Rounds.Remaining) the wave's last few read, by the story's seconds: none outside their
+		-- moments.
+		local function remainingAt(t: number): number
+			local since = t - MOMENT_AT
+			if moment == "EnemiesLeft" then
+				if since < 0.3 then return 5 end
+				if since < 1.5 then return 3 end
+				if since < 2.4 then return 2 end
+				if since < 3.4 then return 1 end
+				return 0
+			end
+			if moment == "EnemiesLeftBanner" then return if since < 2.6 then 2 else 1 end
+			if moment == "EnemiesLeftBoss" then return if since < 1.4 then 2 else 3 end
+			return 0
+		end
+		if moment == "EnemiesLeftBanner" then
+			task.delay(MOMENT_AT + 1, function()
+				hudState.Announce.Kind("Nuke")
+				hudState.Announce.Name("Molyi")
+				hudState.Announce.Count(137)
+				hudState.Announce.At(os.clock())
+			end)
+		end
 		local goldMemory = Gold.NewMemory()
 		goldMemory.Shown = wallet.Gold
 		goldMemory.Target = wallet.Gold
@@ -2098,6 +2326,15 @@ return {
 			MissionPanel.Sync(hudState, missionSeen.Goal, missionSeen.Pair, now, dt, false, function(source, at)
 				source(at)
 			end, function() end)
+			EnemiesLeft.Sync(
+				hudState,
+				remainingAt(t),
+				moment == "EnemiesLeftBoss" and t >= MOMENT_AT + 1.4,
+				now,
+				function(source, at)
+					source(at)
+				end
+			)
 			if siegeSeen.IsUp then
 				SiegePanel.Sync(hudState, siegeSeen, now, dt, false, function(source, at)
 					source(at)
@@ -2158,13 +2395,14 @@ return {
 			)
 		end
 		local items = Items.Build(hudState, ACTIONS, barReach, middleBottom)
-		local announce = Announce.Build(hudState, eventBarDrop, middleBottom, clearOfSquare)
-		local upgrades = Upgrades.Build(hudState, ACTIONS)
+		local announce, bannerBottom = Announce.Build(hudState, eventBarDrop, middleBottom, clearOfSquare)
+		local enemiesLeft = EnemiesLeft.Build(hudState, middleBottom, clearOfSquare, bannerBottom)
+		local upgrades, weaponPicture = Upgrades.Build(hudState, ACTIONS)
 		local abilities, ultimate, flight = Shop.Abilities(hudState, ACTIONS)
 		chargeFlight = flight
 		local hotbar = Hotbar.Build(hudState)
-		local weaponUpgrade =
-			WeaponUpgrade.Build(hudState, Upgrades.WEAPON_PICTURE, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
+		local bought = Hotbar.Charges.Build(hudState, ACTIONS, Hotbar.GUN_SLOT, Hotbar.GUN_SIZE)
+		local weaponUpgrade = WeaponUpgrade.Build(hudState, weaponPicture, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
 		local healthUpgrade = HealthUpgrade.Build(hudState, Upgrades.HEALTH_PICTURE, Upgrades.HEALTH_PICTURE_SIZE)
 		-- Where a match draws it: over the character, in the middle of the screen (the designer's stood right of it).
 		local healthBar = HealthBar.Build(hudState, {
@@ -2178,6 +2416,8 @@ return {
 			if moment == "SquadTip" or moment == "SquadDrop"
 				then { Row = 1, Card = 2 }
 				elseif moment == "SquadTipMate" then { Row = 2, Card = 3 }
+				elseif moment == "SquadTipUpgrade" then { Row = 1, Card = SQUAD_RELICS[1] + 2 }
+				elseif moment == "SquadTipCharge" then { Row = 1, Card = SQUAD_RELICS[1] + SQUAD_UPGRADES[1] + 1 }
 				else nil
 		)
 		squadFrame = squad
@@ -2187,7 +2427,7 @@ return {
 			BackgroundTransparency = 1,
 			Size = UDim2.fromScale(1, 1),
 			layer(1, { upgrades, hotbar, healthBar, table.unpack(mateBars) }),
-			layer(2, { wave, items, abilities, ultimate, Gold.Build(hudState) }),
+			layer(2, { wave, items, enemiesLeft, abilities, ultimate, Gold.Build(hudState), table.unpack(bought) }),
 			create("Frame")({
 				Name = "Down",
 				BackgroundTransparency = 1,
@@ -2234,6 +2474,43 @@ return {
 				Lines = lines,
 			})
 			layer(4, { debugUi }).Parent = root
+		end
+		if props.controls.Echo() then
+			-- Measured as DialogueController measures it as it starts, so the line is laid out from its letters' widths.
+			EchoBench.Typed.Warm(Theme.Font.Display)
+			local area = create("Frame")({
+				Name = "Dialogue",
+				BackgroundTransparency = 1,
+				Size = UDim2.fromScale(1, 1),
+				ZIndex = 50,
+			})
+			area.Parent = root
+			local radio = EchoBench.Radio.New(area, os.clock, function(top: number?)
+				EchoBench.Line.Set(top or 0, os.clock())
+			end)
+			radio.SetBar(function(): number
+				return 0.1
+			end, function(): number
+				return Gold.HEIGHT + EchoBench.Line.OVER_GOLD
+			end)
+			local sheets = EchoBench.Sheets
+			local face = EchoBench.Face.New(os.clock, {
+				Sheet = `{sheets}echo_face.png`,
+				Glow = `{sheets}echo_face_glow.png`,
+				Bezel = `{sheets}echo_bezel.png`,
+				Voxel = `{sheets}echo_voxel.png`,
+				Clock = os.clock,
+			})
+			local saidAt = startedAt + EchoBench.At
+			local isSaid = false
+			RunService.Heartbeat:Connect(function()
+				local now = os.clock()
+				if not isSaid and now >= saidAt then
+					isSaid = true
+					radio.Say(EchoBench.Text, EchoBench.Face.NAME, EchoBench.Face.COLOR, 30, face, "Scanning")
+				end
+				radio.Step(now)
+			end)
 		end
 		swapImages(root)
 		RunService.Heartbeat:Connect(function()

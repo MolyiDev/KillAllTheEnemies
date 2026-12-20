@@ -44,6 +44,10 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "hud/Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "hud/PanelTexture.png",
 }
+-- Every rendered picture page by its number (the lettered pictures' baked under-layers are on the late ones).
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
 local BACKDROPS = ROOT .. "shop/backdrops/"
 local BACKDROP_FILES = {
 	Glow = "glow_soft.png",

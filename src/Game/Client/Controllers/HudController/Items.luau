@@ -16,6 +16,7 @@ local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local Upgrades = require(script.Parent.Upgrades)
 local Types = require(script.Parent.Types)
 
@@ -247,7 +248,7 @@ function Items.Build(state: Types.THudState, actions: Types.TActions, reach: () 
 		BackgroundTransparency = 1,
 		Visible = function()
 			local phase = state.Phase()
-			return phase == "Preparing" or phase == "Fighting"
+			return (phase == "Preparing" or phase == "Fighting") and hudLocks.Shown("Items")
 		end,
 		card(state, actions, {
 			Name = "HealAll",

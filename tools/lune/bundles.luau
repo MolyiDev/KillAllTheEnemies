@@ -75,6 +75,7 @@ H.Stub(`{GLOBAL_SERVER}Services/PurchasesService`, {
 	Register = function(productId, handler)
 		handlers[productId] = handler
 	end,
+	WaitBeforeGrant = function() end,
 })
 H.Stub(`{GLOBAL_SERVER}Services/AnalyticsEventsService`, {
 	SetSource = function(_, source, item)
@@ -82,7 +83,13 @@ H.Stub(`{GLOBAL_SERVER}Services/AnalyticsEventsService`, {
 	end,
 })
 local passBought = Signal.new()
-H.StubService("MarketplaceService", { PromptGamePassPurchaseFinished = passBought })
+-- Every pass asked of is bought, not on a trial.
+H.StubService("MarketplaceService", {
+	PromptGamePassPurchaseFinished = passBought,
+	GetPassOwnershipAsync = function()
+		return { Owned = true, Active = true }
+	end,
+})
 H.StubService("DataStoreService", {
 	GetDataStore = function()
 		return {}
@@ -110,6 +117,8 @@ local TitlesCore = H.require("ReplicatedStorage/GlobalShared/Core/TitlesCore")
 local ShopService = H.require(`{GLOBAL_SERVER}Services/ShopService`)
 ShopService.OnStart()
 local PLAYER = { UserId = 1, Parent = true }
+-- Restricted, as an unanswered PolicyService left it, and without waiting for it.
+ShopService.SetRestrictedOverride(PLAYER, true)
 
 local function commas(value: number): string
 	return (string.gsub(tostring(value), "(%d)(%d%d%d)$", "%1,%2"))

@@ -304,6 +304,9 @@ Motes.THEMES = table.freeze({
 	CrownKills = recolored(SPARKS, { Color3.fromRGB(255, 59, 85), Palette.Gold, Color3.fromRGB(255, 150, 160) }),
 	CrownWave = recolored(SPARKS, { Color3.fromRGB(56, 216, 255), Palette.Gold, Palette.White }),
 	CrownBoth = recolored(SPARKS, { Color3.fromRGB(163, 92, 255), Palette.Gold, Palette.White }),
+	CrownDonations = recolored(SPARKS, { Palette.Gold, GOLD_PALE, Palette.White }),
+	-- A donation's thanks (a receipt's): confetti in the hearts' pink and the gold.
+	Donation = recolored(CONFETTI, { Palette.Pink, PINK_PALE, Palette.Gold, Palette.White }),
 	-- Anything else: its accent rising.
 	Default = {
 		Way = "Rise",

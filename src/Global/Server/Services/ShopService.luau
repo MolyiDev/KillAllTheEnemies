@@ -23,6 +23,8 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
+local passTrials = require(script.Parent.Parent.Utils.passTrials)
+local freeTrials = require(script.Parent.Parent.Utils.freeTrials)
 local prizes = require(script.Parent.Parent.Utils.prizes)
 local userKey = require(script.Parent.Parent.Utils.userKey)
 local getStoreName = require(ReplicatedStorage.GlobalShared.Utils.Functions.getStoreName)
@@ -40,6 +42,16 @@ type TInboxEntry = { Id: string, Offer: string, From: string }
 local Tune = table.freeze({
 	-- An inbox holds at most this many gifts; past it the oldest wait in the givers' GiftsOut.
 	MAX_INBOX = 50,
+	-- PolicyService asked again this long after each failure, then every POLICY_POLL_SECONDS until it answers.
+	POLICY_RETRY_SECONDS = { 1, 2, 4 },
+	POLICY_POLL_SECONDS = 30,
+	-- What is paid as a player joins (a gift, a receipt from another server, a pass) waits this long from the join for
+	-- PolicyService's first answer, then goes on as restricted.
+	POLICY_WAIT_SECONDS = 10,
+	-- A pass's ownership asked again this long after Roblox did not answer; past the last, the next join asks.
+	PASS_RETRY_SECONDS = { 2, 5, 15 },
+	-- A client's ask to look for a free trial (Shop.CheckTrials) is answered at most this often a player.
+	TRIAL_CHECK_SECONDS = 5,
 })
 
 local GIFT_SENT = 0
@@ -53,8 +65,15 @@ for index, offer in ShopCore.OFFERS do
 	offerIndex[offer.Name] = index
 end
 
--- PolicyService's word per player: true until it has answered, so nothing random is sold before it does.
+-- PolicyService's word per player: nil (restricted) until it has answered, so nothing random is sold before it does.
 local restricted: { [Player]: boolean } = {}
+local connectedAt: { [Player]: number } = {}
+-- Whether the engine tells a pass bought from one on a free trial (GetPassOwnershipAsync's Owned). Without it only
+-- UserOwnsGamePassAsync is left, which a trial makes true as well.
+local canTellTrials = false
+pcall(function()
+	canTellTrials = type((MarketplaceService :: any).GetPassOwnershipAsync) == "function"
+end)
 -- The last State each player was sent, so a profile change that does not touch it sends nothing.
 local lastState: { [Player]: string } = {}
 local vips: { [Player]: boolean } = {}
@@ -66,12 +85,25 @@ local isDelivering: { [Player]: boolean } = {}
 local plusOverrides: { [Player]: boolean? } = {}
 local premiumOverrides: { [Player]: boolean? } = {}
 local restrictedOverrides: { [Player]: boolean? } = {}
+-- The console's `trial`: trying every pass a trial unlocks (true), none (false), or as Roblox says (nil).
+local trialOverrides: { [Player]: boolean? } = {}
+local trialCheckedAt: { [Player]: number } = {}
 
 -- Whether paid random items (the spins' extras and luck) are off for this player.
 function ShopService.IsRandomRestricted(player: Player): boolean
 	local override = restrictedOverrides[player]
 	if override ~= nil then return override end
 	return restricted[player] ~= false
+end
+
+-- Yields until PolicyService has first answered for `player`, at most Tune.POLICY_WAIT_SECONDS from their join, so
+-- what is paid as they load is not paid as restricted only for coming first. Past it, restricted it is.
+function ShopService.AwaitPolicy(player: Player)
+	if restrictedOverrides[player] ~= nil then return end
+	local giveUpAt = (connectedAt[player] or os.clock()) + Tune.POLICY_WAIT_SECONDS
+	while restricted[player] == nil and player.Parent and os.clock() < giveUpAt do
+		task.wait(0.25)
+	end
 end
 
 -- Whether `player` is a Roblox Plus member. HasRobloxSubscription is the property Roblox gives for Plus; MembershipType
@@ -110,6 +142,8 @@ local function grant(
 		offer.Name
 	)
 	local refund = 0
+	-- Bought during its free trial: the trial is settled, with no question at its end.
+	freeTrials.End(profile, offer.Name, true)
 	if offer.GamePassId ~= 0 then
 		if ShopCore.HasPass(profile, offer.Name) then
 			if isGift then
@@ -133,13 +167,18 @@ local function syncSlots(player: Player, offer: ShopCore.TOffer)
 	end
 end
 
-local function stateOf(player: Player, profile: TProfile.TProfile): ({ number }, boolean)
-	local owned = {}
+local function stateOf(player: Player, profile: TProfile.TProfile): ({ number }, boolean, { number })
+	local owned, trying = {}, {}
 	for index, offer in ShopCore.OFFERS do
-		if offer.GamePassId ~= 0 and ShopCore.HasPass(profile, offer.Name) then table.insert(owned, index) end
+		if offer.GamePassId == 0 then continue end
+		if ShopCore.HasPass(profile, offer.Name) then
+			table.insert(owned, index)
+		elseif passTrials.Has(player, offer.Name) then
+			table.insert(trying, index)
+		end
 	end
 
-	return owned, ShopService.IsRandomRestricted(player)
+	return owned, ShopService.IsRandomRestricted(player), trying
 end
 
 local function vipIds(): { number }
@@ -157,11 +196,11 @@ end
 
 -- Sends the shop's State when it changed (or always, `isForced`), and the VIP list when this player's VIP did.
 local function send(player: Player, profile: TProfile.TProfile, isForced: boolean?)
-	local owned, isRestricted = stateOf(player, profile)
-	local key = `{table.concat(owned, ",")}|{isRestricted}`
+	local owned, isRestricted, trying = stateOf(player, profile)
+	local key = `{table.concat(owned, ",")}|{isRestricted}|{table.concat(trying, ",")}`
 	if isForced or lastState[player] ~= key then
 		lastState[player] = key
-		ServerNetworkShop.State.Fire(player, owned, isRestricted)
+		ServerNetworkShop.State.Fire(player, owned, isRestricted, trying)
 	end
 
 	local isVip = ShopCore.HasPass(profile, "Vip")
@@ -239,15 +278,70 @@ local function keepBundles(player: Player)
 	end)
 end
 
+-- Whether `player` bought the pass `passId`, nil when Roblox did not answer. A free trial is not bought: it gives
+-- nothing for good, and for the session only what a pass of ShopCore.TRIALS unlocks (followTrial); every other pass's
+-- trial stays off on Roblox. Only an engine without GetPassOwnershipAsync asks UserOwnsGamePassAsync,
+-- which counts a trial as bought; an error of GetPassOwnershipAsync never falls back to it.
+local function isPassBought(player: Player, passId: number): boolean?
+	if not canTellTrials then
+		local ok, isOwned = pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, passId)
+		return if ok then isOwned == true else nil
+	end
+	local ok, ownership = pcall(function()
+		return (MarketplaceService :: any):GetPassOwnershipAsync(player, passId)
+	end)
+	if not ok or type(ownership) ~= "table" or type(ownership.Owned) ~= "boolean" then return nil end
+	return ownership.Owned
+end
+
+-- Whether `player`, who has not bought `offer`'s pass, is trying it: a free trial, which UserOwnsGamePassAsync counts
+-- and GetPassOwnershipAsync's Owned does not. Only for a pass a trial unlocks (ShopCore.TRIALS), and asked each time it
+-- matters (the join, a prompt closing, the locker opening, Shop.CheckTrials): Roblox fires nothing as a trial ends, and
+-- for now nothing as one starts from its Shop either (a Roblox bug, 2026-12-18).
+local function followTrial(player: Player, offer: ShopCore.TOffer)
+	if not canTellTrials or not ShopCore.TRIALS[offer.Name] then return end
+	local isTrying = trialOverrides[player]
+	if isTrying == nil then
+		local ok, isActive =
+			pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, offer.GamePassId)
+		if not ok or not player.Parent then return end
+		isTrying = isActive == true
+	end
+	if not passTrials.Set(player, offer.Name, isTrying == true) then return end
+
+	local profile = DatabaseService.Get(player)
+	if profile then send(player, profile) end
+	EquipmentService.Redraw(player)
+end
+
+-- Grants `offer`'s pass once Roblox says it was bought, asking again (Tune.PASS_RETRY_SECONDS) while it does not
+-- answer, and after a purchase's dialog (`isJustBought`) also while it says not bought: a trial's start closes that
+-- dialog as a purchase too.
+local function confirmPass(player: Player, offer: ShopCore.TOffer, isJustBought: boolean)
+	ShopService.AwaitPolicy(player)
+	local tries = 0
+	while player.Parent do
+		local profile = DatabaseService.Get(player)
+		if not profile or ShopCore.HasPass(profile, offer.Name) then return end
+		local isBought = isPassBought(player, offer.GamePassId)
+		if not player.Parent then return end
+		if isBought then
+			grantPass(player, offer)
+			return
+		end
+		if isBought == false then followTrial(player, offer) end
+		if isBought == false and not isJustBought then return end
+		tries += 1
+		local delay = Tune.PASS_RETRY_SECONDS[tries]
+		if not delay then return end
+		task.wait(delay)
+	end
+end
+
 -- Passes bought where this server could not see: on the website, or in another server.
 local function syncPasses(player: Player)
 	for _, offer in ShopCore.OFFERS do
-		if offer.GamePassId == 0 then continue end
-		local profile = DatabaseService.Get(player)
-		if not profile or ShopCore.HasPass(profile, offer.Name) then continue end
-		local ok, isOwned =
-			pcall(MarketplaceService.UserOwnsGamePassAsync, MarketplaceService, player.UserId, offer.GamePassId)
-		if ok and isOwned and player.Parent then grantPass(player, offer) end
+		if offer.GamePassId ~= 0 then confirmPass(player, offer, false) end
 	end
 end
 
@@ -255,6 +349,7 @@ end
 -- whose receipt is already in the profile was taken before a crash: it is only cleared. One this server does not know
 -- (an offer newer than it) stays for one that does.
 local function takeInbox(player: Player)
+	ShopService.AwaitPolicy(player)
 	local key = userKey.Of(player.UserId)
 	local ok, entries = pcall(inbox.GetAsync, inbox, key)
 	if not ok or type(entries) ~= "table" or #entries == 0 then return end
@@ -382,10 +477,11 @@ local function registerProducts()
 			continue
 		end
 
-		-- With no pick for this offer to go to (it was overwritten by another), the giver gets it themselves.
-		PurchasesService.Register(productId, function(player, profile, receiptId)
+		-- With no pick for this offer to go to (it was overwritten by another), the giver gets it themselves. So does a
+		-- purchase made outside the game (its page's store): a pick left from an old dialog must not send it away.
+		PurchasesService.Register(productId, function(player, profile, receiptId, _, isInExperience)
 			local pending = profile.PendingGift
-			if not pending or pending.Offer ~= offer.Name or pending.UserId == player.UserId then
+			if not isInExperience or not pending or pending.Offer ~= offer.Name or pending.UserId == player.UserId then
 				local refund = grant(profile, offer, true, ShopService.IsRandomRestricted(player))
 				return true,
 					function()
@@ -431,26 +527,65 @@ function ShopService.SetRestrictedOverride(player: Player, isRestricted: boolean
 	if profile then DatabaseService.OnProfileChanged:Fire(player, profile) end
 end
 
+-- The console's `trial`: `player` tries every pass a trial unlocks (true), none (false), or as Roblox says (nil).
+function ShopService.SetTrialOverride(player: Player, isTrying: boolean?)
+	trialOverrides[player] = isTrying
+	for name in ShopCore.TRIALS do
+		local offer = ShopCore.ByName[name]
+		if offer then task.spawn(followTrial, player, offer) end
+	end
+end
+
+-- PolicyService's word on paid random items for `player`, nil when it did not answer.
+local function readPolicy(player: Player): boolean?
+	local ok, policy = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
+	if not ok or type(policy) ~= "table" then return nil end
+	return policy.ArePaidRandomItemsRestricted == true
+end
+
+-- Asks PolicyService until it answers, for as long as `player` is here: restricted until then, never for the whole
+-- session because one call failed.
+local function learnPolicy(player: Player)
+	local tries = 0
+	while player.Parent do
+		local isRestricted = readPolicy(player)
+		if not player.Parent then return end
+		if isRestricted ~= nil then
+			restricted[player] = isRestricted
+			-- What depends on it (the shop, the level rewards, the spins, the lab, the market) is sent again. An answer
+			-- after the profile loaded is the case this covers: every mirror of the profile resends on this signal.
+			local profile = DatabaseService.Get(player)
+			if profile then DatabaseService.OnProfileChanged:Fire(player, profile) end
+			return
+		end
+		tries += 1
+		local delay = Tune.POLICY_RETRY_SECONDS[tries]
+		if not delay then
+			delay = Tune.POLICY_POLL_SECONDS
+			if tries == #Tune.POLICY_RETRY_SECONDS + 1 then
+				warn(`PolicyService has not answered for {player.UserId}: paid random items stay off until it does`)
+			end
+		end
+		task.wait(delay)
+	end
+end
+
 ShopService.OnStart = function()
 	registerProducts()
+	-- A receipt left by another server comes as its buyer joins, maybe before PolicyService's answer.
+	PurchasesService.WaitBeforeGrant(ShopService.AwaitPolicy)
 end
 
 ShopService.OnPlayerConnected = function(player: Player)
+	connectedAt[player] = os.clock()
+	task.spawn(learnPolicy, player)
+
 	-- A member mid-session (subscribed from the Plus card, or on the website) hears at once.
 	pcall(function()
 		player:GetPropertyChangedSignal("HasRobloxSubscription"):Connect(function()
 			sendPlus(player)
 		end)
 	end)
-
-	local ok, policy = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
-	if not player.Parent then return end
-	restricted[player] = not ok or policy.ArePaidRandomItemsRestricted == true
-
-	-- What depends on it (the shop, the spins' count) is sent again. An answer after the profile loaded is the case
-	-- this covers: every mirror of the profile resends on this signal.
-	local profile = DatabaseService.Get(player)
-	if profile then DatabaseService.OnProfileChanged:Fire(player, profile) end
 end :: TPlayerEvents.OnPlayerConnected
 
 ShopService.OnDataLoaded = function(player: Player)
@@ -461,16 +596,21 @@ ShopService.OnDataLoaded = function(player: Player)
 	sendPlus(player)
 
 	keepBundles(player)
-	syncPasses(player)
+	-- Apart: it waits on PolicyService and on Roblox's retries, which the gifts going out need not.
+	task.spawn(syncPasses, player)
 	deliver(player)
 	claim(player)
 end :: TPlayerEvents.OnDataLoaded
 
 ShopService.OnPlayerDisconnected = function(player: Player)
 	restricted[player] = nil
+	connectedAt[player] = nil
 	plusOverrides[player] = nil
 	premiumOverrides[player] = nil
 	restrictedOverrides[player] = nil
+	trialOverrides[player] = nil
+	trialCheckedAt[player] = nil
+	passTrials.Forget(player)
 	lastState[player] = nil
 	isClaiming[player] = nil
 	isClaimDue[player] = nil
@@ -485,9 +625,24 @@ DatabaseService.OnProfileChanged:Connect(function(player: Player, profile: TProf
 	send(player, profile)
 end)
 
+-- The dialog closing on a purchase is no proof of one (a free trial's start closes it so too): Roblox is asked.
 MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Player, passId: number, isPurchased: boolean)
 	local offer = ShopCore.ByPass[passId]
-	if isPurchased and offer then grantPass(player, offer) end
+	if isPurchased and offer then confirmPass(player, offer, true) end
+end)
+
+-- The locker opened or Roblox's menu closed, where a free trial may have started (Roblox's Shop): every pass a trial
+-- unlocks is asked of Roblox again, a purchase on the game's page found as well. Only the intent, at most once every
+-- Tune.TRIAL_CHECK_SECONDS a player, so a client cannot make the server spam Roblox.
+ClientNetworkShop.CheckTrials.On(function(player: Player)
+	local now = os.clock()
+	local checkedAt = trialCheckedAt[player]
+	if checkedAt and now - checkedAt < Tune.TRIAL_CHECK_SECONDS then return end
+	trialCheckedAt[player] = now
+	for name in ShopCore.TRIALS do
+		local offer = ShopCore.ByName[name]
+		if offer and offer.GamePassId ~= 0 then confirmPass(player, offer, false) end
+	end
 end)
 
 -- The Plus prompt closed: answered whatever happened, so the card that asked lifts its dim. A subscription that went

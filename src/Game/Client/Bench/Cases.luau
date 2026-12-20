@@ -1,10 +1,11 @@
 -- The match's cases (GlobalClient/Bench), most of them off the game's own lists through the console's words: the crowd
--- at its sizes, every enemy, gun, ability, look and trick, every event, mission and boss move, the pods, a run's
+-- at its sizes and the hit flash on 740 bodies (FlashCrowd), every enemy, gun, ability, look and trick, every event, mission and boss move, the pods, a run's
 -- pickups and its end.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GlobalBench = Players.LocalPlayer.PlayerScripts.GlobalClient.Bench
 local Common = require(GlobalBench.Common)
+local FlashCrowd = require(script.Parent.FlashCrowd)
 local Kit = require(GlobalBench.Kit)
 local Types = require(GlobalBench.Types)
 local EnemiesController = require(script.Parent.Parent.Controllers.EnemiesController)
@@ -141,6 +142,47 @@ local function addCrowds(cases: { Types.TCase })
 	end
 end
 
+-- The hit flash with more bodies than Highlights (FlashCrowd): the game's way at 255, the near bodies' rigs swapped,
+-- and a pool re-aimed at bodies that are each their own cluster (performance/crowd-740-2026-12-18).
+local function addFlashCrowds(cases: { Types.TCase })
+	local crowds = {
+		{
+			Kind = "own",
+			Count = 255,
+			Work = { { Name = "hit3", Hits = 3, Swaps = 0 }, { Name = "hit30", Hits = 30, Swaps = 0 } },
+		},
+		{
+			Kind = "swap",
+			Count = 740,
+			Work = {
+				{ Name = "swap0.5 hit30", Hits = 30, Swaps = 0.5 },
+				{ Name = "swap5 hit30", Hits = 30, Swaps = 5 },
+			},
+		},
+		{
+			Kind = "pool",
+			Count = 740,
+			Work = { { Name = "hit3", Hits = 3, Swaps = 0 }, { Name = "hit30", Hits = 30, Swaps = 0 } },
+		},
+	}
+	for _, crowd in crowds do
+		local phases: { Types.TPhase } = { { Name = "rest", Seconds = 6 } }
+		for _, work in crowd.Work do
+			table.insert(phases, { Name = work.Name, Seconds = 6, Each = FlashCrowd.Work(work.Hits, work.Swaps) })
+		end
+		table.insert(phases, { Name = "rest again", Seconds = 6, Each = FlashCrowd.Work(0, 0) })
+		add(cases, `flash/{crowd.Kind} {crowd.Count}`, function()
+			local why = emptied()
+			if why then return why end
+			local root = Kit.Root()
+			if not root then return "no body" end
+			print(`[flash] {FlashCrowd.Build(crowd.Kind, crowd.Count, root.Position - Vector3.new(0, 3, 0))}`)
+			task.wait(2)
+			return nil
+		end, phases, FlashCrowd.Destroy)
+	end
+end
+
 local function addEnemies(cases: { Types.TCase })
 	for key, id in EEnemiesIds :: { [string]: number } do
 		local enemy = DataCore.Enemies.ById[id]
@@ -262,6 +304,7 @@ function Cases.Build(): { Types.TCase }
 	isReady = false
 	local cases: { Types.TCase } = {}
 	addCrowds(cases)
+	addFlashCrowds(cases)
 	Common.Screens(cases, { unnamed = true })
 	addEnemies(cases)
 	Common.Guns(cases, atCrowd, function(word: string)

@@ -1,17 +1,31 @@
 -- Developer product ids (GDD 19). 0 means not created yet: its offer is hidden and its handler never runs.
 return table.freeze({
-	-- Back up on the results, once the whole squad is down: the held run goes on (67 Robux).
+	-- Back up on the results, once the whole squad is down: the held run goes on. The run's first; each one after is
+	-- the next of ReviveRun2 to 5, and every one past the fifth is 5 (RunProductsCore.REVIVES): 29, 49, 69, 99, 129 Robux.
 	Revive = 3734217095,
+	ReviveRun2 = 3748281323,
+	ReviveRun3 = 3748281357,
+	ReviveRun4 = 3748281390,
+	ReviveRun5 = 3748281420,
 	-- A downed player back up now during a run, bought by them (the HUD's REVIVE), 9 Robux.
 	QuickRevive = 3736735611,
 	-- CHARGE NOW under the HUD's ultimate: its meter full at once during a run, 9 Robux.
 	ChargeUltimate = 3736778238,
-	-- The results' DOUBLE YOUR GEMS, by how many Gems the run earned (Shared/Utils/doubleGems): 11, 22 and 33 Robux.
+	-- The results' DOUBLE YOUR GEMS, by how many Gems the run earned (RunProductsCore.DOUBLE_GEMS): 11, 22, 33, 99,
+	-- 249, 499 and 999 Robux.
 	DoubleGemsSmall = 3734217097,
 	DoubleGemsMedium = 3734217103,
 	DoubleGemsLarge = 3734217105,
+	DoubleGemsHuge = 3748281444,
+	DoubleGemsGiant = 3748281489,
+	DoubleGemsMega = 3748281506,
+	DoubleGemsUltra = 3748281522,
 	-- The run's weapon pads: the weapon on the pad, for one run only, whichever it is (WeaponPadCore): 79 Robux.
 	RunWeapon = 3746553157,
+	-- The trader robot's Mythic Chest at the rest after a boss (StallCore): three things for this run, relics and
+	-- one-use abilities, at least one Epic or better. A paid random item: offered only where those are allowed
+	-- (ShopService.IsRandomRestricted).
+	MythicChest = 3747575815,
 	-- The HUD's money packs: 1,000 and 99,999 run Gold.
 	GoldPackSmall = 3734121483,
 	GoldPackLarge = 3734121486,
@@ -42,9 +56,17 @@ return table.freeze({
 	MarketHarpoonGun = 3746121337,
 	MarketLaserCannon = 3746121338,
 	MarketEyeBook = 3746121342,
+	-- Donations to the game, for a place on TOP DONATORS and, for the #1 of all time, the Money Aura
+	-- (DonationsCore.TIERS): 10, 100, 1,000, 10,000, 100,000 and 1,000,000 Robux.
+	Donate10 = 3748271204,
+	Donate100 = 3748271233,
+	Donate1000 = 3748271253,
+	Donate10000 = 3748271278,
+	Donate100000 = 3748271329,
+	Donate1000000 = 3748271362,
 	-- One more outfit slot in the lobby's locker (EquipmentCore.OUTFITS), bought again for each, 49 Robux.
 	OutfitSlot = 3741757709,
-	-- The HUD's buy-all items: heal and revive the whole squad, kill every enemy alive.
+	-- The HUD's buy-all items: heal and revive the whole squad (29 Robux), kill every enemy alive, a boss too (49).
 	HealAll = 3734121481,
 	NukeAll = 3734121479,
 	-- The lobby's shop (ShopCore.OFFERS): Gem packs, and a gift copy of every offer

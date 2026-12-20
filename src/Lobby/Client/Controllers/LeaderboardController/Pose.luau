@@ -4,8 +4,9 @@
 -- holds it shaking, lowers it; HIGHEST WAVE stands with a hand on its hip, looks out, points ahead and sweeps the
 -- point across, lowers it; #1 ON BOTH stands nonchalant (the user's picture, 2026-12-06: leaning back, chin up, arms
 -- hanging a little forward and out), shifts its weight, looks aside past whoever is watching, then lifts its chin and
--- opens its chest and arms as its aura bursts, and settles back as if nothing happened. Each loop names the moment its
--- blow peaks (Cue), where its aura throws its flare.
+-- opens its chest and arms as its aura bursts, and settles back as if nothing happened; TOP DONATORS stands easy with a
+-- hand on its hip, reaches into its coat, raises its hand high and makes it rain, flinging the money out twice, then
+-- looks round at whoever saw. Each loop names the moment its blow peaks (Cue), where its aura throws its flare.
 --
 -- A key is written for the R6 body as the aircraft squad's are (Animations.md, the squad): the torso's place (studs)
 -- and turn (degrees, CFrame.Angles order) on the root, the head's turn on its neck, then the right arm, left arm, right
@@ -51,6 +52,16 @@ local OVERLORD_STANCE: TKey = {
 	LeftArm = { 0, 0, 0, 22, 16, -18 },
 	RightLeg = { 0, 0, 0, -5, 0, 6 },
 	LeftLeg = { 0, 0, 0, 11, 0, -5 },
+}
+
+-- Easy and pleased with itself: the left hand on the hip, the right hanging loose, the chin a little up.
+local DONOR_STANCE: TKey = {
+	Torso = { 0, 0, 0, 3, -8, 0 },
+	Head = { 6, 6, 0 },
+	RightArm = { 0, 0, 0, 6, 0, 10 },
+	LeftArm = { 0, 0, 0, -14, 0, -34 },
+	RightLeg = { 0, 0, 0, -3, 0, 7 },
+	LeftLeg = { 0, 0, 0, 5, 0, -6 },
 }
 
 -- `base` with some parts replaced.
@@ -224,6 +235,62 @@ local CLIPS: { [string]: TClip } = {
 				LeftArm = { 0, 0.1, 0, 20, 16, -20 },
 			}),
 			OVERLORD_STANCE,
+		},
+	},
+	-- The first fling lands at the fourth key (the flare's coins thrown out of the hand), the second at the sixth.
+	Donations = {
+		Seconds = 8,
+		Cue = 2.4,
+		Keys = {
+			DONOR_STANCE,
+			-- Into the coat for the money, a glance down at it.
+			with(DONOR_STANCE, {
+				Torso = { 0, 0, 0, 5, 6, 0 },
+				Head = { 16, 4, 0 },
+				RightArm = { 0, 0, 0, 46, 0, -18 },
+			}),
+			-- Up high, the weight back.
+			with(DONOR_STANCE, {
+				Torso = { 0, 0.06, 0, -3, 12, 0 },
+				Head = { 18, -8, 0 },
+				RightArm = { 0, 0.08, 0, 158, 0, 18 },
+				RightLeg = { 0, 0, 0, 6, 0, 8 },
+				LeftLeg = { 0, 0, 0, -4, 0, -7 },
+			}),
+			-- Flung forward and out.
+			with(DONOR_STANCE, {
+				Torso = { 0, 0.02, -0.05, -8, -12, 0 },
+				Head = { 10, -12, 0 },
+				RightArm = { 0, 0.06, -0.05, 102, 0, 34 },
+				RightLeg = { 0, 0, 0, -8, 0, 9 },
+				LeftLeg = { 0, 0, 0, 9, 0, -6 },
+			}),
+			-- Up again for the second.
+			with(DONOR_STANCE, {
+				Torso = { 0, 0.05, 0, -4, 4, 0 },
+				Head = { 16, -2, 0 },
+				RightArm = { 0, 0.08, 0, 140, 0, 26 },
+			}),
+			with(DONOR_STANCE, {
+				Torso = { 0, 0.02, -0.04, -7, -16, 0 },
+				Head = { 9, -16, 0 },
+				RightArm = { 0, 0.06, -0.04, 96, 0, 40 },
+				RightLeg = { 0, 0, 0, -8, 0, 9 },
+				LeftLeg = { 0, 0, 0, 9, 0, -6 },
+			}),
+			-- The hand comes down, dusting off.
+			with(DONOR_STANCE, {
+				Torso = { 0, 0, 0, 2, -6, 0 },
+				Head = { 8, -6, 0 },
+				RightArm = { 0, 0, 0, 34, 0, 20 },
+			}),
+			DONOR_STANCE,
+			-- A look round: did everybody see that?
+			with(DONOR_STANCE, {
+				Torso = { 0, 0.03, 0, 4, -14, 0 },
+				Head = { 7, -22, 0 },
+			}),
+			DONOR_STANCE,
 		},
 	},
 }

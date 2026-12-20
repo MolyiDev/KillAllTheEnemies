@@ -6,16 +6,19 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local ColorsCore = require(ReplicatedStorage.GlobalShared.Core.ColorsCore)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local TrialsCore = require(ReplicatedStorage.GlobalShared.Core.TrialsCore)
 local Parts = require(script.Parent.Parts)
 local EquipmentParts = require(script.Parent.Parent.EquipmentController.Parts)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
+local TData = require(ReplicatedStorage.Types.TData)
 
 local Palette = Theme.Palette
 local GEM = Color3.fromRGB(89, 191, 255)
@@ -328,6 +331,20 @@ function Receipts.Build(offer: ShopCore.TOffer, context: TContext): Types.TRecei
 	return receipt
 end
 
+-- The receipt for a free trial begun (Shop.TrialStarted): its offer's card as its purchase's would land, FREE TRIAL!
+-- over it, its perks, and how long it lasts on the ribbon. No card cheers as it leaves: nothing was bought.
+function Receipts.Trial(offer: ShopCore.TOffer, isRestricted: boolean): Types.TReceipt
+	local receipt = Receipts.Build(offer, { Giver = "", Refund = 0, IsRestricted = isRestricted })
+	receipt.Offer = ""
+	receipt.Tab = "FREE TRIAL!"
+	receipt.Ribbon = TrialsCore.LengthOf(offer.Name)
+	receipt.RibbonColor = Palette.Gold
+	receipt.RibbonIsInk = true
+	receipt.Button = "LET'S GO!"
+
+	return receipt
+end
+
 -- The receipt for a friend's first join by this player's invite (Invites.Rewarded): `name` is the friend's, and
 -- `friends` of the most there can be have paid now. The surprise gift's (`isGift`) lands as hard as anything sold.
 function Receipts.Invite(name: string, gems: number, friends: number, most: number, isGift: boolean): Types.TReceipt
@@ -361,11 +378,19 @@ end
 -- and its picture.
 local UNDELIVERED: { [number]: { Name: string, Picture: string } } = table.freeze({
 	[EProducts.Revive] = { Name = "REVIVE", Picture = EIcons.Revive },
+	[EProducts.ReviveRun2] = { Name = "REVIVE", Picture = EIcons.Revive },
+	[EProducts.ReviveRun3] = { Name = "REVIVE", Picture = EIcons.Revive },
+	[EProducts.ReviveRun4] = { Name = "REVIVE", Picture = EIcons.Revive },
+	[EProducts.ReviveRun5] = { Name = "REVIVE", Picture = EIcons.Revive },
 	[EProducts.QuickRevive] = { Name = "REVIVE", Picture = EIcons.Revive },
 	[EProducts.ChargeUltimate] = { Name = "CHARGE NOW", Picture = EIcons.UltimateBurst },
 	[EProducts.DoubleGemsSmall] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
 	[EProducts.DoubleGemsMedium] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
 	[EProducts.DoubleGemsLarge] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsHuge] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsGiant] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsMega] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
+	[EProducts.DoubleGemsUltra] = { Name = "DOUBLE GEMS", Picture = EIcons.GemDouble },
 	[EProducts.RunWeapon] = { Name = "OP WEAPON", Picture = EIcons.Rifle },
 	[EProducts.GoldPackSmall] = { Name = "$1,000", Picture = EIcons.GoldSack },
 	[EProducts.GoldPackLarge] = { Name = "$99,999", Picture = EIcons.GoldSack },
@@ -431,6 +456,7 @@ local CROWN_WORDS = table.freeze({
 	Kills = { Board = "#1 IN MOST KILLS", Aura = "+ THE KILLS AURA", Picture = EIcons.SkullBurning },
 	Wave = { Board = "#1 IN HIGHEST WAVE", Aura = "+ THE WAVE AURA", Picture = EIcons.WaveFlag },
 	Both = { Board = "#1 IN KILLS AND WAVE", Aura = "+ THE GRAND AURA", Picture = EIcons.Trophy },
+	Donations = { Board = "#1 TOP DONATOR", Aura = "THE MONEY AURA", Picture = EIcons.DonateHeartCrown },
 })
 -- Each board's aura cosmetic's picture (TCosmetic.Picture).
 local AURA_PICTURES: { [string]: string } = {}
@@ -441,13 +467,77 @@ for _, cosmetic in DataCore.Cosmetics.All do
 end
 table.freeze(AURA_PICTURES)
 
+-- The receipt for a board's aura given alone, with no crown (the #1 donor's Money Aura).
+local function auraReceipt(cosmetic: TData.TCosmetic, stat: string): Types.TReceipt
+	local accent = LeaderboardsCore.ACCENTS[stat]
+	local words = CROWN_WORDS[stat]
+	local hours = math.round(LeaderboardsCore.CROWN_HOLD_SECONDS / 3600)
+	local picture = cosmetic.Picture or words.Picture
+	return {
+		Offer = "",
+		Theme = `Crown{stat}`,
+		Section = "Crown",
+		Tab = "YOU ARE #1!",
+		Name = string.upper(cosmetic.Name),
+		Accent = accent,
+		Picture = picture,
+		Art = "Rays",
+		ArtAccent = accent,
+		Tier = TOP_TIER,
+		Rows = {
+			{ Text = words.Board, Accent = accent, Picture = words.Picture },
+			{
+				Text = words.Aura,
+				Accent = accent,
+				Picture = picture,
+				Tag = { Text = "COSMETIC", Color = accent, IsInk = true },
+			},
+			{ Text = `KEPT {hours} HOURS AFTER YOU LOSE #1`, Accent = Palette.Gold, Picture = EIcons.Stopwatch },
+		},
+	}
+end
+
+-- The thanks for a donation of `robux` (Leaderboards.Donated), `total` given in all: its tier's name and heart on the
+-- card, and how hard it lands climbing with what was given.
+function Receipts.Donation(robux: number, total: number): Types.TReceipt
+	local tier = DonationsCore.TierOf(robux)
+	local accent = Theme.Rarities[tier.Rarity].Accent
+	local aura = AURA_PICTURES.Donations or EIcons.DonateHeartCrown
+	return {
+		Offer = "",
+		Theme = "Donation",
+		Section = "Donation",
+		Tab = "THANK YOU!",
+		Name = tier.Name,
+		Accent = accent,
+		Picture = tier.Picture,
+		Art = "Rays",
+		ArtAccent = Palette.Pink,
+		Tier = if robux >= 10000 then TOP_TIER elseif robux >= 1000 then "Legendary" else "Epic",
+		Rows = {
+			{ Count = robux, Prefix = "", Text = "ROBUX DONATED", Accent = Palette.Pink, Picture = EIcons.DonateHeart },
+			{
+				Count = total,
+				Prefix = "",
+				Text = "IN ALL ON TOP DONATORS",
+				Accent = Palette.Gold,
+				Picture = EIcons.Trophy,
+			},
+			{ Text = "THE #1 WEARS THE MONEY AURA", Accent = Palette.Gold, Picture = aura },
+		},
+	}
+end
+
 -- The receipt for a champion's crown (Leaderboards.Crowned): cosmetic `cosmeticId` (TCosmetic.Leaderboard), drawn as
 -- its own model. Nil for a cosmetic that is no crown.
 function Receipts.Crown(cosmeticId: number): Types.TReceipt?
 	local cosmetic = DataCore.Cosmetics.ById[cosmeticId]
 	local stat = if cosmetic then cosmetic.Leaderboard else nil
 	local look = if cosmetic then EquipmentCore.LookByName[cosmetic.Name] else nil
-	if not cosmetic or not stat or not look then return nil end
+	if not cosmetic or not stat then return nil end
+	-- A board whose prize is its aura alone (the #1 donor's): the aura's picture on the card, the aura its first line.
+	if cosmetic.Aura then return auraReceipt(cosmetic, stat) end
+	if not look then return nil end
 
 	local accent = LeaderboardsCore.ACCENTS[stat]
 	local words = CROWN_WORDS[stat]

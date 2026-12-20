@@ -269,6 +269,8 @@ local THEMES: { [string]: TSet } = table.freeze({
 	-- The receipts that sell nothing, painted on their cards only. A friend's join paid: the present opened, as the
 	-- Starter Pack's.
 	Invite = { Gradient = "Duo", Rays = true, Confetti = true, Glints = 3 },
+	-- A donation's thanks: the sunburst, confetti thrown and glints all over, a present given.
+	Donation = { Gradient = "Duo", Rays = true, Confetti = true, Glints = 6 },
 	-- A champion's crown: the sunburst, gold dust rising and glints all over.
 	Crown = {
 		Gradient = "Duo",

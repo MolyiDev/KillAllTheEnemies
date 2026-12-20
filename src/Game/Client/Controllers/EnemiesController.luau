@@ -328,6 +328,9 @@ local flinchAway: { [number]: Vector3 } = {}
 local Tomb = {
 	RisingFrom = {} :: { [number]: number },
 	Climbing = {} :: { [number]: AnimationTrack },
+	-- The render frame each Climbing track was started on: the Animator poses a clip from the next frame on (this loop
+	-- runs after it), so that frame the rig still stands in its last pose, a parked rig's rest, and is held under.
+	ClimbedOn = {} :: { [number]: number },
 	BurrowingFrom = {} :: { [number]: number },
 	Diving = {} :: { [number]: AnimationTrack },
 	-- The Banner Bearers' standards (Client/Utils/bannerShow): here, not a local of its own, for the 200 locals.
@@ -336,6 +339,8 @@ local Tomb = {
 	Feet = require(script.Parent.Parent.Utils.hordeFeet),
 	-- What its climbs out of the floor sound like (Client/Utils/riseCues).
 	RiseCues = require(script.Parent.Parent.Utils.riseCues),
+	-- A chest's ward, lit where a punch lands on its edge (Client/Utils/chestWard): here for the 200 locals.
+	Ward = require(script.Parent.Parent.Utils.chestWard),
 	-- The one sound each body is making in its attack, dropped as it dies (Tomb.Say).
 	BodyCues = require(script.Parent.Parent.Utils.bodyCues),
 	Cues = require(script.Parent.Parent.Utils.bodyCues).New(),
@@ -1331,6 +1336,7 @@ local function forgetId(instanceId: number)
 	hitSoundAt[instanceId] = nil
 	Tomb.RisingFrom[instanceId] = nil
 	Tomb.Climbing[instanceId] = nil
+	Tomb.ClimbedOn[instanceId] = nil
 	Tomb.BurrowingFrom[instanceId] = nil
 	Tomb.Diving[instanceId] = nil
 	Tomb.Feet.Remove(instanceId)
@@ -1970,6 +1976,7 @@ function Tomb.Rise(
 	local track = getTrack(model, spawn, ATTACK_PRIORITY, false)
 	play(track, 0)
 	Tomb.Climbing[instanceId] = track
+	Tomb.ClimbedOn[instanceId] = renderFrame
 	mummyFx.RiseBeats(enemyData.AnimationSet, buildTarget(feet, yaws[instanceId] or 0), age)
 	local length = track.Length
 	if length > 0 then
@@ -2045,8 +2052,8 @@ function Tomb.Burrow(instanceId: number)
 end
 
 -- How far under the floor a body climbing out of it is drawn, `height` its rig's: its whole height and more as it
--- arrives, nothing once out; nothing while its Spawn clip plays, which starts it under the floor and climbs it out
--- itself (a lift on top of it reads as the floor spitting the body out). Its rise is let go once through. A body going
+-- arrives, nothing once out; nothing while its Spawn clip plays (but the frame it starts), which starts it under the
+-- floor and climbs it out itself (a lift on top of it reads as the floor spitting the body out). Its rise is let go once through. A body going
 -- back under (Burrow) sinks the other way, slow to start, all of it under by BURROW_UNDER_SHARE of its time; one whose
 -- Burrow clip takes it under is left to the clip and held under once the clip is through.
 function Tomb.Sink(instanceId: number, enemyData: TData.TEnemy, height: number, enemyClock: number): number
@@ -2071,7 +2078,10 @@ function Tomb.Sink(instanceId: number, enemyData: TData.TEnemy, height: number, 
 		return 0
 	end
 	local climbing = Tomb.Climbing[instanceId]
-	if climbing and climbing.IsPlaying and climbing.Length > 0 then return 0 end
+	if climbing and climbing.IsPlaying and climbing.Length > 0 then
+		-- Not posed by its clip yet: drawn as it stands, it pops up whole on the spot for a frame (ClimbedOn).
+		return if Tomb.ClimbedOn[instanceId] == renderFrame then height * Tune.RISE_DEPTH else 0
+	end
 
 	local left = 1 - math.clamp(age / (seconds * Tune.RISE_OUT_SHARE), 0, 1)
 
@@ -2339,13 +2349,19 @@ local function update(dt: number)
 		end
 
 		-- Rebuilt only when a packet moved or turned it: an exact compare against what it was built from.
-		local yaw = stiffYaw or yaws[instanceId] or 0
+		-- A new body comes at facing 0 (Enemies.Added carries none), built as -huge until a packet faces it: its first
+		-- facing is taken at once below instead of turned to from 0, while it is under the floor or just in.
+		local packetYaw = yaws[instanceId]
+		local yaw = stiffYaw or packetYaw or 0
+		local builtAs = if stiffYaw or packetYaw then yaw else -math.huge
+		local builtYaw = targetBuiltYaw[instanceId]
+		local isFirstFacing = (builtYaw == nil or builtYaw == -math.huge) and builtAs ~= builtYaw
 		local target = targetCFrames[instanceId]
-		if not target or targetBuiltFrom[instanceId] ~= targetPos or targetBuiltYaw[instanceId] ~= yaw then
+		if not target or targetBuiltFrom[instanceId] ~= targetPos or builtYaw ~= builtAs then
 			target = buildTarget(targetPos, yaw)
 			targetCFrames[instanceId] = target
 			targetBuiltFrom[instanceId] = targetPos
-			targetBuiltYaw[instanceId] = yaw
+			targetBuiltYaw[instanceId] = builtAs
 		end
 
 		-- Held still past the distance: drawn on each packet's spot and left alone between packets, since no clip
@@ -2358,7 +2374,7 @@ local function update(dt: number)
 
 		if driven then
 			cf = driven
-		elseif isFar or isHeldFar then
+		elseif isFar or isHeldFar or isFirstFacing then
 			cf = target
 		else
 			local dx = targetPos.X - cfPos.X
@@ -2615,6 +2631,11 @@ ServerNetworkEnemies.AttackStarted.On(function(instanceId: number, attackIndex: 
 			nextAttackSnarl = now + Tune.ATTACK_SNARL_GAP
 			Tomb.Say(instanceId, cue, at)
 		end
+	end
+
+	-- A melee swing pressed up against a chest's ward lights its edge where the punch lands.
+	if attack and attack.Kind == "Melee" and at and enemyData and Tomb.Ward.IsAny() then
+		Tomb.Ward.Strike(at, enemyData.CollisionSize.Z * 0.5 + attack.Range + 2.5, attack.Delay)
 	end
 
 	-- A melee swing pressed up against a dome ripples its outer wall as the punch lands.

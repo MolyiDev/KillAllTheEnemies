@@ -39,8 +39,17 @@ local Tune = table.freeze({
 	ROUND_GOLD = 25,
 	ROUND_GOLD_PER_ROUND = 5,
 	ROUND_GEMS = 6,
-	-- With a boss every BOSS_EVERY waves, a run pays about ROUND_GEMS + BOSS_ROUND_GEMS / BOSS_EVERY a wave: 10 (more a
-	-- wave for a squad whose bosses come early, the same an hour: tools/lune/economy.luau).
+	-- Past GEMS_GROW_FROM a wave pays ROUND_GEMS times (its bodies / GEMS_GROW_FROM's)^GEMS_GROW_POWER, and
+	-- GEMS_BOSS_BONUS more of that for every boss the run has beaten (Balance.md section 18, "Deeper pays more"): its
+	-- bodies grow with the wave, so a flat pay made every hour deeper worth less (2,800 Gems an hour over waves 1 to 20,
+	-- 890 over 150 to 200). Under the bodies' own growth, so a run to 45 pays a little more and deep play about 1.4 to 1.8
+	-- times a short run's hour, not more (tools/lune/deep.luau).
+	GEMS_GROW_FROM = 20,
+	GEMS_GROW_POWER = 0.75,
+	GEMS_BOSS_BONUS = 0.03,
+	-- With a boss every BOSS_EVERY waves, a run pays about ROUND_GEMS + BOSS_ROUND_GEMS / BOSS_EVERY a wave to wave 20:
+	-- 10 (more a wave for a squad whose bosses come early, the same an hour: tools/lune/economy.luau). The boss's part
+	-- (BOSS_ROUND_GEMS - ROUND_GEMS) does not grow.
 	BOSS_ROUND_GEMS = 80,
 	-- XP is a percentage of a level (GDD 5: percentage-based XP).
 	ROUND_XP_PERCENT = 4,
@@ -85,7 +94,7 @@ RoundCore.JACKPOT_GOLD = 5
 -- time after WAY_GRACE_SECONDS of the way and its time's share of WAY_FILL_SECONDS more, as Survive a Million Monkeys
 -- brought its first boss at wave 22 to a player skipping and at wave 14 to one who was not. Each way after the first
 -- allows WAY_TIME_GROWTH times the one before's seconds: its waves are longer.
-RoundCore.WAY_GRACE_SECONDS = 240
+RoundCore.WAY_GRACE_SECONDS = 330
 RoundCore.WAY_FILL_SECONDS = 120
 RoundCore.WAY_TIME_GROWTH = 1.5
 
@@ -194,11 +203,20 @@ function RoundCore.GetTreasureSpill(pot: number, playerCount: number): (number, 
 	return amount, math.min(math.floor(spilled / amount), RoundCore.TREASURE_SPILLS)
 end
 
--- What every player present earns for clearing `round`: (Gold, Gems, XP percent). A wave a boss came in (`isBoss`)
--- pays the boss's Gems: the game pays all but ROUND_GEMS of them at its kill (GetBossKillGems), so its clear pays an
--- ordinary wave's, and this sum stays what such a wave pays in all.
-function RoundCore.GetClearRewards(round: number, isBoss: boolean?): (number, number, number)
-	local gems = if isBoss then Tune.BOSS_ROUND_GEMS else Tune.ROUND_GEMS
+-- The Gems an ordinary wave `round` pays once the run has beaten `bossesBeaten` bosses (GEMS_GROW_FROM): a fraction
+-- past wave 20, which EconomyService carries into the next pay.
+function RoundCore.GetWaveGems(round: number, bossesBeaten: number?): number
+	if round <= Tune.GEMS_GROW_FROM then return Tune.ROUND_GEMS end
+	local bodies = RoundCore.GetCount(round, 1) / RoundCore.GetCount(Tune.GEMS_GROW_FROM, 1)
+	return Tune.ROUND_GEMS * bodies ^ Tune.GEMS_GROW_POWER * (1 + Tune.GEMS_BOSS_BONUS * (bossesBeaten or 0))
+end
+
+-- What every player present earns for clearing `round` with `bossesBeaten` of the run's bosses down: (Gold, Gems, XP
+-- percent). A wave a boss came in (`isBoss`) pays the boss's Gems too: the game pays them at its kill
+-- (GetBossKillGems), so its clear pays an ordinary wave's, and this sum stays what such a wave pays in all.
+function RoundCore.GetClearRewards(round: number, isBoss: boolean?, bossesBeaten: number?): (number, number, number)
+	local gems = RoundCore.GetWaveGems(round, bossesBeaten)
+		+ (if isBoss then Tune.BOSS_ROUND_GEMS - Tune.ROUND_GEMS else 0)
 	return Tune.ROUND_GOLD + Tune.ROUND_GOLD_PER_ROUND * (round - 1), gems, Tune.ROUND_XP_PERCENT
 end
 

@@ -6,8 +6,8 @@ local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.Leaderboard
 
 type Source<T> = vide.Source<T>
 
--- What a statue stands for: a board's #1 of all time, or one player #1 on both.
-export type TKind = "Kills" | "Wave" | "Both"
+-- What a statue stands for: a board's #1 of all time, or one player #1 on both (the side statues' look then).
+export type TKind = "Kills" | "Wave" | "Both" | "Donations"
 
 export type TRow = {
 	UserId: number,
@@ -46,11 +46,16 @@ export type TBoard = {
 	FoundAt: Source<number>,
 	-- Seconds left on each period's clock, as of the last second's write.
 	SecondsLeft: Source<number>,
+	-- The donations board's heartbeat on DONATE, 0 at rest to 1 at a thump: written only while it beats, and only while
+	-- a player is near.
+	Beat: Source<number>,
 }
 
 export type TActions = {
 	Pick: (board: TBoard, period: number) -> (),
 	FindMe: (board: TBoard) -> (),
+	-- The donations board's DONATE: the donate screen.
+	Donate: () -> (),
 }
 
 return {}

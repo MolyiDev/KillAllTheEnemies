@@ -1,0 +1,47 @@
+CROWD r3A A built 255 bodies, 16 homes, 255 Highlights
+CROWD r3A A rest frames 180 | frame mean 4.85 p50 4.72 p90 5.70 p99 7.65 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.156 work 0.001 ms a frame
+CROWD r3A A rest self 0.406 7|queryOcclusion
+CROWD r3A A rest self 0.396 2|Prepare
+CROWD r3A A rest self 0.343 2|Prepare2dWindow
+CROWD r3A A rest self 0.301 2|fillGuiVertices
+CROWD r3A A rest self 0.198 8|queryOcclusion
+CROWD r3A A rest self 0.173 2|queuePresent
+CROWD r3A A rest self 0.159 2|Fill tiled casters
+CROWD r3A A rest self 0.130 8|task()
+CROWD r3A A rest self 0.125 11|Thread (FG)
+CROWD r3A A rest self 0.124 2|UI
+CROWD r3A A rest self 0.123 7|task()
+CROWD r3A A rest self 0.122 10|task()
+CROWD r3A A rest self 0.120 2|updateRenderQueue
+CROWD r3A A rest self 0.108 2|Script_Unknown
+CROWD r3A A hit30 frames 180 | frame mean 4.83 p50 4.79 p90 5.39 p99 5.88 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.155 work 0.070 ms a frame
+CROWD r3A A hit30 self 0.449 7|queryOcclusion
+CROWD r3A A hit30 self 0.368 2|Prepare
+CROWD r3A A hit30 self 0.340 2|Prepare2dWindow
+CROWD r3A A hit30 self 0.314 2|fillGuiVertices
+CROWD r3A A hit30 self 0.172 8|queryOcclusion
+CROWD r3A A hit30 self 0.169 2|queuePresent
+CROWD r3A A hit30 self 0.154 2|Fill tiled casters
+CROWD r3A A hit30 self 0.154 2|$newindex
+CROWD r3A A hit30 self 0.143 11|Thread (FG)
+CROWD r3A A hit30 self 0.127 2|UI
+CROWD r3A A hit30 self 0.123 7|task()
+CROWD r3A A hit30 self 0.123 8|task()
+CROWD r3A A hit30 self 0.122 2|Script_Unknown
+CROWD r3A A hit30 self 0.121 2|updateRenderQueue
+CROWD r3A A rest frames 180 | frame mean 5.12 p50 5.01 p90 5.84 p99 6.72 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.159 work 0.001 ms a frame
+CROWD r3A A rest self 0.437 7|queryOcclusion
+CROWD r3A A rest self 0.383 2|Prepare
+CROWD r3A A rest self 0.360 2|Prepare2dWindow
+CROWD r3A A rest self 0.316 2|fillGuiVertices
+CROWD r3A A rest self 0.175 2|queuePresent
+CROWD r3A A rest self 0.173 8|queryOcclusion
+CROWD r3A A rest self 0.158 2|Fill tiled casters
+CROWD r3A A rest self 0.151 11|Thread (FG)
+CROWD r3A A rest self 0.132 2|updateRenderQueue
+CROWD r3A A rest self 0.129 2|UI
+CROWD r3A A rest self 0.126 7|task()
+CROWD r3A A rest self 0.123 2|$newindex
+CROWD r3A A rest self 0.120 10|task()
+CROWD r3A A rest self 0.119 8|task()
+CROWD r3A DONE true nil

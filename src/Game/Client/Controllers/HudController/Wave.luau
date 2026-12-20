@@ -20,6 +20,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local BossBar = require(script.Parent.BossBar)
+local storyRun = require(script.Parent.Parent.Parent.Utils.storyRun)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -806,13 +807,23 @@ function Wave.Build(
 	local clearOfSquare = derive(function(): number
 		return BossBar.TOP + eventDrop()
 	end)
+	-- A story run (the tutorial) has no waves to count or skip: only the boss's bar stays.
+	local function isWaves(): boolean
+		return not storyRun.IsOn()
+	end
 	return create("Frame")({
 		Name = "Wave",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		plateParts,
+		create("Frame")({
+			Name = "Waves",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Visible = isWaves,
+			plateParts,
+			skipBlock(state, actions),
+		}),
 		bossWindow,
-		skipBlock(state, actions),
 	}),
 		barDrop,
 		barBottom,

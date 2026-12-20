@@ -14,17 +14,17 @@ local floorWarning = {}
 -- Assets/effects/telegraphs/make_telegraph_textures.py draws these, white, so a Texture's colour tints them;
 -- Assets/effects/telegraphs/images.json keeps the ids.
 floorWarning.IMAGES = table.freeze({
-	CircleSmall = "rbxassetid://98265585775557",
-	CircleLarge = "rbxassetid://123005349416337",
+	CircleSmall = "rbxassetid://140491701742263",
+	CircleLarge = "rbxassetid://92058474447737",
 	CircleSweep = "rbxassetid://135245758643779",
 	Ring = "rbxassetid://103238288994473",
 	Line = "rbxassetid://132711588212726",
 	LineSweep = "rbxassetid://134085922202910",
-	Cone60 = "rbxassetid://90114279811844",
+	Cone60 = "rbxassetid://94713198383836",
 	Cone60Sweep = "rbxassetid://78130968304852",
-	Cone90 = "rbxassetid://100797374242199",
+	Cone90 = "rbxassetid://72156579558830",
 	Cone90Sweep = "rbxassetid://79608212025328",
-	Cone120 = "rbxassetid://111058641744984",
+	Cone120 = "rbxassetid://78444503641106",
 	Cone120Sweep = "rbxassetid://98434016153407",
 })
 

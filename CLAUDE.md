@@ -69,7 +69,8 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   and an observer. `--off` / `--on <Kind> "<Name>"`, `--live` and `--names` are the live switches.
 - **Badges, passes and bundles:** `tools/badges/publish.py` and `tools/shop/create_bundles.py`, dry runs until `--create`,
   and `--create` only on the user's yes; `tools/shop/update_icons.py [--update]` sets the store pictures from
-  `Assets/ui/store/make.py`'s icons. A bundle's new price:
+  `Assets/ui/store/make.py`'s icons; `tools/shop/create_run_products.py [--create --reprice]` the run's products priced
+  in `RunProductsCore` (revives, doublings, HEAL ALL, NUKE). A bundle's new price:
   ShopCore first, then `--reprice <Bundle>`.
 - **Headless checks** (`lune run <file> "$PWD"`): `tools/lune/compile.luau src` (the 200-local limit Selene cannot see);
   `tools/lune/sim.luau` (rounds, nav graph and flowfields on a synthetic map, 255 enemies through the real
@@ -87,7 +88,7 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
   is: bosses, pods and events come by time too), and with `TIME=0 ... none <Class> <level> <pro|normal|noob>` after
   changing an ability (Balance.md section 15); `purchases.luau` after changing a product's handler, a gift's path or how the profile is saved (crashes and
   outages on the real services); `analytics.luau` after changing a funnel or a write that moves Gems or shards;
-  `switches.luau` after adding anything that gives something out; `unlocks.luau` after changing what opens a difficulty or how a wave is cleared; `bundles.luau` after changing a class bundle's contents
+  `switches.luau` after adding anything that gives something out; `trials.luau` after changing a free trial (`TrialsCore`, `freeTrials`); `unlocks.luau` after changing what opens a difficulty or how a wave is cleared; `bundles.luau` after changing a class bundle's contents
   or words; `achievements.luau` after changing an achievement or what it counts; `megadrill.luau` after changing the drill mission. `Balance.md` is the method and the numbers to keep, section 9 the order of a rebalance. After changing
   the crowd's contact, steering or tactics: `swarm.luau` (spacing, readability and surround: run `stand`, `side`,
   `run`, `heavy` and `errand`, a crowd from one side above all; `FLOW=1 KILL=4` with `stand`, `side`, `run` and
@@ -151,7 +152,7 @@ history; 97384805316642 is a spare. The ids live in the project files (`servePla
     `Assets/effects/gargoyle/preview_flight.sh follow`). **A drawn reach is filmed from straight above with the dealt
     reach drawn on, counting lit pixels along the axes** (VFX.md 62: a template's own numbers were off by a third).
 - **Models** (each kind's section is the method: read it first). Enemy rigs: `tools/rig/`, Models.md 7-8; **a
-  horde enemy is R6's parts at R6's size as R6 has them (bevels, the round head), sculpted where its design has a
+  horde enemy is R6's parts at R6's size, square-edged with the round head as eight flats of four pixels and soft normals (the lean pass, Models.md 120), sculpted where its design has a
   thing (a brow and jaws on the head, cloth proud of the flesh, a hole with what is in it), the paint restrained, no
   spikes or claws** (Models.md 92, whose method comes first, and Textures.md 4, "An R6 horde enemy": never
   a body of its own, never bare boxes or a face of paint alone, never limbs thinned to fit under cloth; up to 1,000
@@ -254,8 +255,10 @@ is in the DataStore. **Roblox never refunds a receipt we decline**: a handler re
 grant. **A write that moves Gems or shards names its source** (`AnalyticsEventsService.SetSource(profile,
 EEconomySources.X, item?)` inside the `Update`), as `EconomyService.AddGold` and `TrySpendGold` take one: without it the
 dashboard says `Unknown`. `ProfileSyncService` mirrors the HUD's part
-of the profile (`Profile.Sync`, Meta network) to `ProfileController`. Run Gold and abilities are never saved. **Once
-the game is live, every schema change needs a migration.** The store is `KillAllTheMonsters_Live` / `_Studio`
+of the profile (`Profile.Sync`, Meta network) to `ProfileController`. Run Gold and abilities are never saved. **A
+damaged save is repaired, never refused** (a backup kept in it, the player told, an error logged; `savebackup` puts it
+back), and a key added to `DEFAULT` is filled in as a save loads; **once the game is live, a key that changes meaning or
+shape needs a migration**, wrapped in `guarded`, and a new optional key a line in `OPTIONAL_TYPES`. The store is `KillAllTheMonsters_Live` / `_Studio`
 (`getStoreName`). **A key of one player's data is `userKey.Of(userId)`** (`User_<id>`, its write
 returning the id as UpdateAsync's second value) with a line in `tools/rtbf/templates.py`, so a deletion request needs no
 hand work. The old places save in this universe through ProfileStore under `"Profiles"`: a different store this
@@ -353,11 +356,21 @@ Who owns what (Architecture.md, The run, has each one's detail):
 - **ChestsService** + **ChestsCore**: the chests that are no event's (PlanEvents.md section 12): one for sale turns up
   on the map every so often under a stream of light (`Client/Utils/chestBeam`), each player's price their own; a boss
   leaves each player a chest by their share of its damage. **A chest's rarity is never written on a screen**: its
-  model, light and sounds tell it.
+  model, light and sounds tell it. **Every chest's opening throws the crowd at once and stands a ward**
+  (`ChestsService.Ward`, an event's chest too): an open dome no monster enters and no blow crosses inward, while the
+  opener's shots go out; never a sealed dome round a chest.
 - **WeaponPadService** + **WeaponPadCore**: one pad a player, at the nearest of the map's points to them, selling a
   last-tier weapon for the run alone, at its top level, **always dearer and measured stronger than theirs at the level they have it**
   (`WeaponPadCore.POWER`: copy `guns.luau`'s two scores into it after changing a last-tier gun or the waves' health;
   `tools/lune/pads.luau` fails on an old one).
+- **StallService** + **StallCore**: the trader robot's stall at every rest (PlanMonetization.md section 8), where the map
+  places it (its `Stall` folder, pivots only) or on open floor by the squad: relics, upgrade cards and one-use abilities
+  for run Gold, every player buying their own copies; the dice, the shredder and the Mythic Chest (Robux, a paid random
+  item). Its one-use abilities go to the hotbar, a slot an ability after the gun's (copies stack in it), ten slots in
+  all (`AbilityService.GiveCharge`, `CHARGED_SLOT`).
+  ECHO and the chest play their uploaded clips on the stall's clock (`StallController/Rig`, `Clips` written by
+  `Assets/models/TraderRobot/anim/game_clips.py`), and **the chest's goods are timed on both sides from
+  `StallCore.Chest`**: change those numbers with its clips.
 - **AbilityService** + **AbilitiesCore**: classes; cooldowns, the ultimate's meter (kills, never time) and every effect
   are the server's. **DefenseService**: the wards abilities stand (statues, pods), bitten as barricades (no placed
   defenses of their own since 2026-12-09).

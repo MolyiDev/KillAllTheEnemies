@@ -1,6 +1,7 @@
 -- The rest after a boss (RestService, RestCore) on this client: what the server says of it kept as sources for the
 -- panel (Panel) and its countdown run on the game clock between the server's word. The choice itself is made in the
--- world, at the player's own drop pod (PodController): the panel only says what each choice pays and who chose it.
+-- world, at the player's own drop pod (PodController), whose prompts' tips say what each choice pays and who chose it
+-- (ChoiceTip); the panel is the host's PAUSE.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -17,6 +18,7 @@ local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
+local nearTip = require(script.Parent.Parent.Utils.nearTip)
 local Panel = require(script.Panel)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
@@ -38,10 +40,12 @@ local AFTER_FALL_SECONDS = 1.6
 local RestController = {}
 
 -- The rest is on screen, the whole seconds left on its timer, and whether the host has paused it. The HUD's wave plate
--- shows the timer (HudController): the panel is only the choices.
+-- shows the timer (HudController): the panel is only the host's PAUSE.
 RestController.IsUp = source(false)
 RestController.SecondsShown = source(0)
 RestController.IsPaused = source(false)
+-- The whole rest's seconds as it opened (longer while the trader robot's stall stands in it).
+RestController.TotalSeconds = RestCore.SECONDS
 -- The server has opened the rest, and it waits to be shown until the boss's bar has gone (AFTER_FALL_SECONDS).
 RestController.IsWaiting = false
 -- The bosses the run has beaten (what extracting pays by).
@@ -57,55 +61,30 @@ local upAt = source(-math.huge)
 local downAt = source(-math.huge)
 local canPause = source(false)
 local bosses = RestController.Bosses
-local myChoice = source(EChoices.None)
-local pickedAt = source(-math.huge)
-local counts = source({} :: { [number]: number })
-local countedAt = source({} :: { [number]: number })
-local squad = source(1)
-
--- The cards leave with the rest, or as soon as this player has sent their pod back: their choice is made for good.
-local function isPanelUp(): boolean
-	return RestController.IsUp() and myChoice() ~= EChoices.Continue
-end
 
 local state: Panel.TState = {
 	Now = now,
-	IsUp = isPanelUp,
+	-- PAUSE stays the whole rest, whatever the host chose at their pod.
+	IsUp = RestController.IsUp,
 	UpAt = upAt,
 	DownAt = downAt,
 	IsPaused = RestController.IsPaused,
 	CanPause = canPause,
-	Bosses = bosses,
-	MyChoice = myChoice,
-	PickedAt = pickedAt,
-	Counts = counts,
-	CountedAt = countedAt,
-	Squad = squad,
 }
 
 -- Game seconds left, counted down here between the server's word.
 local secondsLeft = 0
 local choices: { [Player]: number } = {}
+-- How many chose each choice, and the squad's size, for the pod's tips (ChoiceTip).
+local counts: { [number]: number } = {}
+local squadSize = 1
 
--- Each choice's count from `choices`, stamping the ones that moved so their chips pop.
 local function recount()
-	local tally: { [number]: number } = {}
+	table.clear(counts)
 	for player, choice in choices do
-		if player.Parent then tally[choice] = (tally[choice] or 0) + 1 end
+		if player.Parent then counts[choice] = (counts[choice] or 0) + 1 end
 	end
-
-	local before = state.Counts()
-	local stamps = table.clone(state.CountedAt())
-	local t = UiClock.Now()
-	for choice, count in tally do
-		if count ~= (before[choice] or 0) then stamps[choice] = t end
-	end
-	for choice, count in before do
-		if count ~= (tally[choice] or 0) then stamps[choice] = t end
-	end
-	counts(tally)
-	countedAt(stamps)
-	squad(#Players:GetPlayers())
+	squadSize = #Players:GetPlayers()
 end
 
 local actions: Panel.TActions = {
@@ -135,18 +114,33 @@ local function mount()
 		ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
 		DisplayOrder = 5,
 		Enabled = function()
-			local isShowing = isPanelUp() or state.Now() - state.DownAt() < Panel.Timing.OUT
+			local isShowing = RestController.IsUp() or state.Now() - state.DownAt() < Panel.Timing.OUT
 			return isShowing and UiFade.IsUp()
 		end,
 		UiFade.Group({ root }),
 	})
 end
 
+-- What choosing `choice` (an EChoices) says on the tip at the player's pod: its name, its accent, what it pays and how
+-- many of the squad chose it. Nil for a choice with no words.
+function RestController.ChoiceTip(choice: number): nearTip.TInfo?
+	local title, accent, line = Panel.Option(choice, bosses())
+	if not title or not accent or not line then return nil end
+	local count = counts[choice] or 0
+	return {
+		Title = title,
+		Tag = if choice == EChoices.Extract then "HOME" else "NEXT BOSS",
+		Accent = accent,
+		IsInk = false,
+		Line = line,
+		Foot = if squadSize > 1 then `{count} OF {squadSize} CHOSE THIS` else "",
+	}
+end
+
 local function close()
 	RestController.IsWaiting = false
 	if not RestController.IsUp() then return end
-	-- Cards already gone with the pod sent back are not lifted out again.
-	if isPanelUp() then downAt(UiClock.Now()) end
+	downAt(UiClock.Now())
 	RestController.IsUp(false)
 end
 
@@ -182,10 +176,10 @@ ServerNetworkRest.Started.On(function(seconds: number, beaten: number)
 	MatchController.RestStarted()
 	table.clear(choices)
 	secondsLeft = seconds
+	RestController.TotalSeconds = seconds
 	RestController.SecondsShown(math.ceil(seconds))
 	RestController.IsPaused(false)
 	bosses(beaten)
-	myChoice(EChoices.None)
 	recount()
 	RestController.IsWaiting = true
 end)
@@ -206,9 +200,6 @@ end)
 ServerNetworkRest.Choice.On(function(player: Player, choice: number)
 	choices[player] = if choice ~= EChoices.None then choice else nil
 	if player == LocalPlayer then
-		if choice == EChoices.Continue and isPanelUp() then downAt(UiClock.Now()) end
-		myChoice(choice)
-		pickedAt(UiClock.Now())
 		if choice == EChoices.None then
 			uiSounds.Play("Back")
 		else

@@ -1,17 +1,16 @@
--- The rest after a boss (RestController's Panel) over a stand-in arena, two of a squad of three picked.
+-- The rest after a boss (RestController's Panel: the host's PAUSE; the choices are tips at the pod) over a stand-in
+-- arena.
 --   rur-native render --headless --offline --rojo .game.plain.project.json --story tools/uimatt/Rest.story.luau \
 --     --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1 --dir <out>
--- Moment: Open (dropping in), Rest (settled, nothing picked), Picked (EXTRACT picked here), Paused. REST and its
+-- Moment: Open (dropping in), Rest (settled), Paused. REST and its
 -- countdown are the HUD's wave plate: Hud.story's Rest* moments.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Panel = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.RestController.Panel)
-local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 
 local create = vide.create
 local source = vide.source
-local EChoices = RestCore.EChoices
 
 -- Group-owned pictures 403 offline: each atlas page from its file.
 local RENDERED = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/"
@@ -43,13 +42,12 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Open", "Rest", "Picked", "Paused" },
+		Moment = { "Open", "Rest", "Paused" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
 		local t = os.clock()
 		local isOpen = moment == "Open"
-		local isPicked = moment == "Picked" or moment == "Paused"
 		local state: Panel.TState = {
 			Now = source(t),
 			IsUp = source(true),
@@ -57,17 +55,8 @@ return {
 			DownAt = source(-math.huge),
 			IsPaused = source(moment == "Paused"),
 			CanPause = source(true),
-			Bosses = source(1),
-			MyChoice = source(if isPicked then EChoices.Extract else EChoices.None),
-			PickedAt = source(if moment == "Picked" then t - 0.12 else t - 5),
-			Counts = source(
-				if isPicked then { [EChoices.Extract] = 1, [EChoices.Continue] = 1 } else { [EChoices.Continue] = 1 }
-			),
-			CountedAt = source({}),
-			Squad = source(3),
 		}
 		local actions: Panel.TActions = {
-			Pick = function() end,
 			Pause = function() end,
 		}
 		local scale = create("UIScale")({ Scale = 1 })

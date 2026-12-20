@@ -242,7 +242,10 @@ local function board(state: Types.TLobbyState, pad: Types.TPadView): BillboardGu
 		Name = `PadBoard{pad.Index}`,
 		Adornee = pad.Part,
 		Size = UDim2.fromScale(Tune.WIDTH_STUDS, Tune.WIDTH_STUDS * box.Y / box.X),
-		StudsOffsetWorldSpace = Vector3.new(0, pad.Part.Size.Y / 2 + Tune.RISE_STUDS, 0),
+		-- On the pad's top, then raised along the camera's up: raised in world space it drifts sideways off its pad
+		-- off the screen's middle.
+		StudsOffsetWorldSpace = Vector3.new(0, pad.Part.Size.Y / 2, 0),
+		StudsOffset = Vector3.new(0, Tune.RISE_STUDS, 0),
 		MaxDistance = Tune.MAX_DISTANCE_STUDS,
 		LightInfluence = 0,
 		ResetOnSpawn = false,

@@ -14,6 +14,7 @@ local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
+local PurchasesService = require(ServerScriptService.GlobalServer.Services.PurchasesService)
 local prizes = require(ServerScriptService.GlobalServer.Utils.prizes)
 local runCheats = require(ServerScriptService.GlobalServer.Utils.runCheats)
 local AOIService = require(script.Parent.AOIService)
@@ -28,6 +29,7 @@ local director = require(script.Parent.Parent.Utils.director)
 local passives = require(script.Parent.Parent.Utils.passives)
 local upgradeStats = require(script.Parent.Parent.Utils.upgradeStats)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
@@ -149,6 +151,9 @@ RoundService.Difficulty = MapsCore.DIFFICULTIES[1]
 RoundService.IsSpawningPaused = false
 -- What every kill pays is times this (the admins' disco: MatchAbuseService).
 RoundService.KillGold = 1
+-- A run whose story is told by somebody else (the tutorial: TutorialService): it pays its kills as any run does, but
+-- no wave starts, no boss's way fills and nothing else comes by time; whoever scripts it brings everything.
+RoundService.IsScripted = false
 
 -- (round), after its rewards are paid.
 RoundService.OnRoundCleared = Signal.new()
@@ -402,12 +407,16 @@ local function fight()
 
 	-- Reaching a round is recorded too: the hard map's gate may be set on reaching rather than clearing (GDD 8).
 	local key = RoundService.RecordKey
+	-- Something bought in the run raises the record and never the boards' figure (LeaderboardsCore.HoldBoard).
+	local isBought = PurchasesService.HasSoldForRun()
 	for _, player in Players:GetPlayers() do
 		if lateJoiners[player] or runCheats.IsMarked(player) then continue end
 		DatabaseService.Update(player, function(profile)
 			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
 			if record.HighestReached >= round then return false end
+			LeaderboardsCore.HoldBoard(record)
 			record.HighestReached = round
+			if not isBought then record.BoardWave = math.max(record.BoardWave or 0, round) end
 			profile.Records[key] = record
 			return true
 		end)
@@ -1201,7 +1210,8 @@ local function tellOpened(player: Player, difficultyIndex: number?)
 end
 
 local function payClear(round: number)
-	local gold, gems, xpPercent = RoundCore.GetClearRewards(round, bossRounds[round] and not bossGemsPaid[round])
+	local gold, gems, xpPercent =
+		RoundCore.GetClearRewards(round, bossRounds[round] and not bossGemsPaid[round], bossesFallen)
 	local key = RoundService.RecordKey
 
 	for _, player in Players:GetPlayers() do
@@ -1212,6 +1222,7 @@ local function payClear(round: number)
 		local isLate = lateJoiners[player] == true
 		-- A run with console commands in it writes no record (its boss kills open difficulties as any do).
 		local isMarked = runCheats.IsMarked(player)
+		local isBought = PurchasesService.HasSoldForRun()
 		DatabaseService.Update(player, function(profile)
 			paidXp = xpPercent * ShopCore.RunXpScale(profile)
 			prizes.AddXp(profile, paidXp)
@@ -1219,8 +1230,10 @@ local function payClear(round: number)
 
 			if not isMarked then
 				local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
+				LeaderboardsCore.HoldBoard(record)
 				record.HighestCompleted = math.max(record.HighestCompleted, round)
 				record.HighestReached = math.max(record.HighestReached, round)
+				if not isBought then record.BoardWave = math.max(record.BoardWave or 0, round) end
 				profile.Records[key] = record
 			end
 			return true
@@ -1350,7 +1363,7 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 
 	-- Any round's body counts toward the way (none while its boss is coming or up) and toward the oldest round not yet
 	-- reached.
-	if not way.IsDone then
+	if not way.IsDone and not RoundService.IsScripted then
 		way.Kills += 1
 		checkWay()
 	end
@@ -1423,11 +1436,13 @@ RunService.Heartbeat:Connect(function(dt: number)
 	local elapsed = math.max(now - wayClockAt, 0)
 	wayClockAt = now
 	local isWaves = state == ERoundState.Preparing or state == ERoundState.Fighting
-	if isWaves and not way.IsDone and next(loneBosses) == nil then
+	if isWaves and not way.IsDone and next(loneBosses) == nil and not RoundService.IsScripted then
 		way.Seconds += elapsed
 		checkWay()
 	end
-	if state ~= ERoundState.Idle then sendWay() end
+	if state ~= ERoundState.Idle and not RoundService.IsScripted then sendWay() end
+	-- Its countdown never ends by itself, nor under the scripted boss: whoever scripts the run brings what comes.
+	if RoundService.IsScripted then return end
 
 	if state == ERoundState.Preparing then
 		if canRest() and not RoundService.IsBossTime() then

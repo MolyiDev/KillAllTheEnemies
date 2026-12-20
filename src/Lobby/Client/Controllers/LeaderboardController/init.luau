@@ -1,11 +1,17 @@
--- The lobby's leaderboards on this client (LeaderboardsCore): the two boards in the LEADERBOARDS room drawn on their
--- screens (Board), their titles (Sign), each board's #1 of all time on its plinth and, in the room's middle, whoever is
--- #1 of all time on both (Statue), from what LeaderboardService sends. A place without the boards (the AFK world) draws
--- nothing.
+-- The lobby's leaderboards on this client (LeaderboardsCore): the three boards in the LEADERBOARDS room drawn on their
+-- screens (Board), their titles (Sign) and each board's #1 of all time on its plinth (Statue; the #1 donor's in the
+-- room's middle, and the side statues in the grand look while one player is #1 on both), from what LeaderboardService
+-- sends. A place without the boards (the AFK world) draws nothing.
+--
+-- Donating: TOP DONATORS' DONATE, and the prompt at the #1 donor's plinth, open the donate screen (Donate), one of the
+-- lobby's screens; a card asks Roblox's purchase dialog for its tier. A donation granted in this lobby (Leaderboards.
+-- Donated) rains money over the board and fountains it off the donor's plinth for everybody, says who gave what, and
+-- plays the donor's own receipt (ShopController).
 --
 -- A board stands open with its rows settled: coming near plays no entrance and no sound (the user's, 2026-12-08: it
 -- replayed every time they walked by). Only a pick deals the rows in, ticking as they land. Nothing on it moves while
 -- nobody is near.
+local MarketplaceService = game:GetService("MarketplaceService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -14,16 +20,26 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local vide = require(ReplicatedStorage.Packages.vide)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
+local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
+local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
+local PromptController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.PromptController)
+local LobbyController = require(script.Parent.LobbyController)
+local ShopController = require(script.Parent.ShopController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
+local DonationsCore = require(ReplicatedStorage.GlobalShared.Core.DonationsCore)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local Board = require(script.Board)
+local Donate = require(script.Donate)
+local Show = require(script.Show)
 local Sign = require(script.Sign)
 local Statue = require(script.Statue)
 local Types = require(script.Types)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
+local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 
 local ServerNetworkLeaderboards = NetworkMeta.Server.Leaderboards
 
@@ -47,6 +63,20 @@ local Tune = table.freeze({
 	CHANGE_RUN = 1.2,
 	FOUND_RUN = 1.2,
 	FIND_WAIT = 20,
+	-- DONATE's heart: two thumps every BEAT_PERIOD, each BEAT_THUMP long, the second BEAT_SECOND after the first and
+	-- BEAT_SOFT as strong.
+	BEAT_PERIOD = 1.5,
+	BEAT_THUMP = 0.2,
+	BEAT_SECOND = 0.26,
+	BEAT_SOFT = 0.55,
+	-- The donate screen: his 1920 x 1080 fitted whole, over the lobby's HUD and screens, under the receipt.
+	DESIGN = Vector2.new(1920, 1080),
+	DISPLAY_ORDER = 30,
+	-- A purchase dialog never answered lets its card go after this long (real seconds).
+	ASK_WAIT = 60,
+	-- The prompt at the #1 donor's plinth: how near it shows.
+	PROMPT_DISTANCE = 12,
+	PROMPT = "DonatePrompt",
 })
 
 local ACCENTS = LeaderboardsCore.ACCENTS
@@ -65,8 +95,6 @@ type TView = {
 local LeaderboardController = {}
 
 local views: { [LeaderboardsCore.TStat]: TView } = {}
--- Whoever is #1 of all time on both boards, in the room's middle (Boards.Both).
-local grand: Statue.TStatue? = nil
 local isNear = false
 local nextLookAt = 0
 local nextSecondAt = 0
@@ -93,6 +121,7 @@ local function newBoard(stat: LeaderboardsCore.TStat): Types.TBoard
 		Slots = slots,
 		FoundAt = source(-math.huge),
 		SecondsLeft = source(0),
+		Beat = source(0),
 	}
 end
 
@@ -143,7 +172,85 @@ local function deal(view: TView, at: number)
 	if window then window.CanvasPosition = Vector2.zero end
 end
 
+-- The donate screen's sources, the stir of its clock, and when (real seconds) its purchase dialog was asked for.
+local donate: Donate.TState = {
+	Scale = source(1),
+	Now = source(UiClock.Now()),
+	IsOpen = source(false),
+	ToggledAt = source(-math.huge),
+	Asking = source(0),
+	AskedAt = source(-math.huge),
+	Thanked = source(0),
+	ThankedAt = source(-math.huge),
+	Total = source(0),
+	Rank = source(0),
+}
+local stirDonate = UiClock.Motion(donate.Now)
+local askedAt = 0
+-- The money thrown in the room as a donation is granted, once TOP DONATORS is in.
+local show: Show.TShow? = nil
+
+-- Whether the donate screen is up. Reads a vide source, so a view that calls it follows it.
+function LeaderboardController.IsDonateOpen(): boolean
+	return donate.IsOpen()
+end
+
+function LeaderboardController.OpenDonate()
+	if donate.IsOpen() then return end
+	local now = UiClock.Now()
+	vide.batch(function()
+		donate.IsOpen(true)
+		donate.ToggledAt(now)
+		donate.Thanked(0)
+	end)
+	CameraController.SetMouseFreed("Donate", true)
+	stirDonate(now + Donate.SETTLED)
+end
+
+function LeaderboardController.CloseDonate()
+	if not donate.IsOpen() then return end
+	local now = UiClock.Now()
+	vide.batch(function()
+		donate.IsOpen(false)
+		donate.ToggledAt(now)
+	end)
+	CameraController.SetMouseFreed("Donate", false)
+	stirDonate(now + Donate.LEAVE_SECONDS)
+end
+
+-- In place of whichever lobby screen is up, unless donating is switched off live.
+local function askDonate()
+	LobbyController.SwapTo(LeaderboardController.OpenDonate, LeaderboardController.IsDonateOpen, ESystems.Donations)
+end
+
+-- The tier pressed: Roblox's purchase dialog for it. One at a time; its card holds until the dialog closes.
+local function askTier(index: number)
+	local tier = DonationsCore.TIERS[index]
+	if not tier or tier.ProductId == 0 or donate.Asking() ~= 0 then return end
+	if LobbyController.IsClosed(ESystems.Donations) then return end
+	local now = UiClock.Now()
+	vide.batch(function()
+		donate.Asking(index)
+		donate.AskedAt(now)
+	end)
+	askedAt = os.clock()
+	stirDonate(now + Donate.SETTLED)
+	MarketplaceService:PromptProductPurchase(LocalPlayer, tier.ProductId)
+end
+
+-- What this player has given and where it puts them, as the all-time board says.
+local function showStanding()
+	local view = views.Donations
+	local own = if view then view.Board.Own[1]() else nil
+	if not own then return end
+	vide.batch(function()
+		if own.Value ~= donate.Total() then donate.Total(own.Value) end
+		if own.Rank ~= donate.Rank() then donate.Rank(own.Rank) end
+	end)
+end
+
 local actions: Types.TActions = {
+	Donate = askDonate,
 	Pick = function(board: Types.TBoard, period: number)
 		if board.Period() == period then return end
 		local view = views[board.Stat]
@@ -184,11 +291,12 @@ local function mount(view: TView, parts: Instance)
 	local face = if signParts then signParts:WaitForChild("Face", Tune.FIND_WAIT) else nil
 	if not (screen and screen:IsA("BasePart")) then return end
 	view.Screen = screen
+	local canvas = Board.CanvasOf(screen)
 
 	local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 	-- Everything drawn is made inside one mount: vide's derives need its scope.
 	vide.mount(function()
-		local root, window = Board.Build(board, actions)
+		local root, window = Board.Build(board, actions, canvas)
 		view.Window = window
 		local guis = {
 			create("SurfaceGui")({
@@ -199,10 +307,10 @@ local function mount(view: TView, parts: Instance)
 				LightInfluence = 0,
 				Brightness = 1.15,
 				SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-				CanvasSize = Board.CANVAS * Board.RESOLUTION,
+				CanvasSize = canvas * Board.RESOLUTION,
 				create("Frame")({
 					Name = "Root",
-					Size = UDim2.fromOffset(Board.CANVAS.X, Board.CANVAS.Y),
+					Size = UDim2.fromOffset(canvas.X, canvas.Y),
 					BackgroundTransparency = 1,
 					create("UIScale")({ Scale = Board.RESOLUTION }),
 					root,
@@ -219,30 +327,45 @@ local function mount(view: TView, parts: Instance)
 
 	local allTime = board.Rows[1]()
 	if view.Statue and allTime then Statue.Show(view.Statue, allTime[1]) end
+	if board.Stat ~= "Donations" then return end
+
+	-- The money a donation throws, and the way to the donate screen at the #1 donor's plinth (made here, on this
+	-- client: what it opens is this client's alone).
+	local stand = if pedestal then pedestal:FindFirstChild("Stand") else nil
+	show = Show.New(screen, if stand and stand:IsA("BasePart") then stand else nil)
+	local plate = if pedestal then pedestal:FindFirstChild("Plate") else nil
+	if not (plate and plate:IsA("BasePart")) then return end
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = Tune.PROMPT
+	prompt.Style = Enum.ProximityPromptStyle.Custom
+	prompt.ActionText = "Donate"
+	prompt.ObjectText = LeaderboardsCore.TITLES.Donations
+	prompt.HoldDuration = 0
+	prompt.MaxActivationDistance = Tune.PROMPT_DISTANCE
+	prompt.KeyboardKeyCode = Enum.KeyCode.E
+	prompt.Triggered:Connect(askDonate)
+	prompt.Parent = plate
 end
 
--- The #1 ON BOTH plaque: the one player first on both all-time boards, and both their numbers. The server stands the
--- statue itself; this is only what its plaque reads.
-local function showGrand()
-	if not grand then return end
-	local kills, wave = views.Kills.Board.Rows[1](), views.Wave.Board.Rows[1]()
-	local killsFirst, waveFirst = if kills then kills[1] else nil, if wave then wave[1] else nil
-	if not (killsFirst and waveFirst and killsFirst.UserId == waveFirst.UserId) then
-		Statue.Show(grand, nil)
-		return
+-- One player first on both all-time play boards stands on both side plinths in the grand look, both their numbers on
+-- each plaque; otherwise each side statue is its own board's.
+local function showDouble()
+	local kills, wave = views.Kills, views.Wave
+	local killsRows, waveRows = kills.Board.Rows[1](), wave.Board.Rows[1]()
+	local killsFirst = if killsRows then killsRows[1] else nil
+	local waveFirst = if waveRows then waveRows[1] else nil
+	-- Both their numbers on each plaque while one player is first on both; nil: each statue its own board's number.
+	local detail = nil
+	if killsFirst and waveFirst and killsFirst.UserId == waveFirst.UserId then
+		detail = `{Components.Commas(killsFirst.Value)} KILLS  WAVE {Components.Commas(waveFirst.Value)}`
 	end
-	local detail = `{Components.Commas(killsFirst.Value)} KILLS  WAVE {Components.Commas(waveFirst.Value)}`
-	Statue.Show(grand, killsFirst, detail)
-end
-
-local function mountGrand(holder: Instance)
-	local pedestal = holder:WaitForChild("Pedestal", Tune.FIND_WAIT)
-	if not (pedestal and pedestal:IsA("Model")) then return end
-	vide.mount(function()
-		grand = Statue.New("Both", ACCENTS.Both, holder, pedestal)
-		return if grand and grand.Plate then { grand.Plate } else {}
-	end, LocalPlayer:WaitForChild("PlayerGui"))
-	showGrand()
+	for _, view in { kills, wave } do
+		local statue = view.Statue
+		if not statue then continue end
+		local rows = view.Board.Rows[1]()
+		Statue.SetLook(statue, if detail then "Both" else view.Board.Stat, isNear)
+		Statue.Show(statue, if rows then rows[1] else nil, detail)
+	end
 end
 
 local function findParts(): Instance?
@@ -284,6 +407,35 @@ local function tick(view: TView, now: number)
 	end
 end
 
+-- One thump of DONATE's heart starting `at` into its period, `into` it now: 0 to 1 and back over BEAT_THUMP.
+local function thump(into: number, at: number): number
+	local t = (into - at) / Tune.BEAT_THUMP
+	return if t > 0 and t < 1 then math.sin(t * math.pi) else 0
+end
+
+-- DONATE's heart: two thumps a period, written only while it moves.
+local function beat(clock: number)
+	local view = views.Donations
+	if not view then return end
+	local into = clock % Tune.BEAT_PERIOD
+	local value = math.max(thump(into, 0), Tune.BEAT_SOFT * thump(into, Tune.BEAT_SECOND))
+	value = math.round(value * 50) / 50
+	if value ~= view.Board.Beat() then view.Board.Beat(value) end
+end
+
+-- The donate screen's frame: its clock while it is up (the hearts breathe) or leaving, a dialog that never answered let
+-- go.
+local function stepDonate()
+	local now = UiClock.Now()
+	if donate.IsOpen() then stirDonate(now + 0.5) end
+	if donate.Asking() ~= 0 and os.clock() - askedAt > Tune.ASK_WAIT then donate.Asking(0) end
+end
+
+local function updateDonateScale()
+	local viewport = Workspace.CurrentCamera.ViewportSize
+	donate.Scale(math.max(math.min(viewport.Y / Tune.DESIGN.Y, viewport.X / Tune.DESIGN.X), 0.01))
+end
+
 local function step(dt: number)
 	local now = UiClock.Now()
 	local clock = os.clock()
@@ -302,8 +454,8 @@ local function step(dt: number)
 	for _, view in views do
 		if view.Statue then Statue.Step(view.Statue, clock, stepDt, isNear) end
 	end
-	if grand then Statue.Step(grand, clock, stepDt, isNear) end
 	if not isNear then return end
+	beat(clock)
 
 	if clock >= nextSecondAt then
 		nextSecondAt = clock + 1
@@ -341,15 +493,78 @@ ServerNetworkLeaderboards.Board.On(function(index: number, userIds: { number }, 
 	end
 	view.Board.Rows[periodIndex](rows)
 	if view.Board.Period() == periodIndex then fill(view, false) end
-	if periodIndex == 1 and view.Statue then Statue.Show(view.Statue, rows[1]) end
-	if periodIndex == 1 then showGrand() end
+	if periodIndex ~= 1 then return end
+	if view.Statue then Statue.Show(view.Statue, rows[1]) end
+	if view.Board.Stat ~= "Donations" then showDouble() end
 end)
 
 ServerNetworkLeaderboards.Own.On(function(index: number, rank: number, value: number)
 	local view, periodIndex = viewOf(index)
 	if not view then return end
 	view.Board.Own[periodIndex]({ Rank = rank, Value = value })
+	if view.Board.Stat == "Donations" and periodIndex == 1 then showStanding() end
 end)
+
+-- A donation granted in this lobby: the money in the room for everybody near, who gave what for everybody else, and
+-- the donor's own card struck and their receipt.
+ServerNetworkLeaderboards.Donated.On(function(userId: number, name: string, robux: number, total: number)
+	local tier, tierIndex = DonationsCore.TierOf(robux)
+	if show and isNear then
+		Show.Play(show, robux)
+		uiSounds.Reward(tier.Rarity)
+	end
+	if userId ~= LocalPlayer.UserId then
+		LobbyController.ShowToast(`{name} donated {Components.Commas(robux)} Robux. Thank you!`)
+		return
+	end
+
+	local now = UiClock.Now()
+	vide.batch(function()
+		donate.Thanked(tierIndex)
+		donate.ThankedAt(now)
+		donate.Total(math.max(donate.Total(), total))
+	end)
+	stirDonate(now + Donate.SETTLED)
+	ShopController.Thank(robux, total)
+end)
+
+-- The donate screen, one of the lobby's screens (LobbyController.AddScreen), drawn only while up or leaving.
+local function mountDonate()
+	LobbyController.AddScreen({ IsOpen = LeaderboardController.IsDonateOpen, Close = LeaderboardController.CloseDonate })
+	PromptController.Draw(Tune.PROMPT, EIcons.DonateHeart)
+	GamepadController.Screen({
+		IsOpen = LeaderboardController.IsDonateOpen,
+		Close = LeaderboardController.CloseDonate,
+		Bench = { Open = LeaderboardController.OpenDonate },
+		First = GamepadController.FirstIn("Donate", { "Button", "Exit" }),
+		Root = GamepadController.RootOf("Donate"),
+		Gui = "Donate",
+	})
+	vide.mount(function()
+		local isDrawn = vide.derive(function(): boolean
+			return donate.IsOpen() or donate.Now() - donate.ToggledAt() < Donate.LEAVE_SECONDS
+		end)
+		return create("ScreenGui")({
+			Name = "Donate",
+			ResetOnSpawn = false,
+			IgnoreGuiInset = true,
+			ScreenInsets = Enum.ScreenInsets.DeviceSafeInsets,
+			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+			DisplayOrder = Tune.DISPLAY_ORDER,
+			Enabled = isDrawn,
+			Donate.Build(donate, { Close = LeaderboardController.CloseDonate, Ask = askTier }),
+		})
+	end, LocalPlayer:WaitForChild("PlayerGui"))
+
+	RunService.PreRender:Connect(frameLabel("LeaderboardDonate", stepDonate))
+	local camera = Workspace.CurrentCamera
+	camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateDonateScale)
+	updateDonateScale()
+	MarketplaceService.PromptProductPurchaseFinished:Connect(function(userId: number, productId: number)
+		if userId ~= LocalPlayer.UserId or not DonationsCore.ByProduct[productId] then return end
+		donate.Asking(0)
+	end)
+end
 
 LeaderboardController.OnStart = function()
 	task.spawn(function()
@@ -359,9 +574,9 @@ LeaderboardController.OnStart = function()
 			local holder = parts:WaitForChild(stat, Tune.FIND_WAIT)
 			if holder then mount(view, holder) end
 		end
-		local both = parts:WaitForChild("Both", Tune.FIND_WAIT)
-		if both then mountGrand(both) end
+		showDouble()
 		RunService.Heartbeat:Connect(frameLabel("LeaderboardController", step))
+		mountDonate()
 	end)
 end
 

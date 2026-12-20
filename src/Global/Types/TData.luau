@@ -426,6 +426,10 @@ export type TEnemyBoss = {
 	Execution: TEnemyExecution?,
 	-- The intro (its Intro clip): how long the match is held for it, and its beats.
 	Intro: TEnemyBossIntro,
+	-- Played instead of the intro where the map holds its fossil heap (BossesCore.FindHeap): its Rebuild clip, which
+	-- starts on the heap's pose so the body stands in for the prop with nothing moving. Its beats are
+	-- BossIntroController's REBUILD.
+	Rebuild: TEnemyBossIntro?,
 }
 
 -- A walk in darts: Dart times its speed for DartSeconds (fewest, most), then Hold times it for HoldSeconds, facing
@@ -505,6 +509,9 @@ export type TEnemyBossIntro = {
 	-- (BossesCore.INTRO_SHOTS: the delivered RootPart's ground point, in studs at the size it is played).
 	Length: number,
 	ShotsAhead: number,
+	-- Seconds the clip holds its first frame before it runs, the scene opening on it (BossesCore.IntroClock: the
+	-- clock is negative until then); nil: none.
+	Still: number?,
 	-- The T-Rex's beats (BossIntroController's own for any other): feet landing in the walk-in (seconds into the clip,
 	-- the side "l" or "r"), the stomp, the roar, the chomp.
 	Steps: { { Time: number, Side: string } }?,
@@ -1403,7 +1410,7 @@ export type TMovement = "Glide" | "WingFlight" | "BroomRide" | "Stampede" | "Toa
 
 -- The aura an aura cosmetic (TCosmetic.Aura) draws on its wearer: the Lich's soul fire (doomFx) or a champion's, by its
 -- board (championAura).
-export type TAuraKind = "Lich" | "Kills" | "Wave" | "Both"
+export type TAuraKind = "Lich" | "Kills" | "Wave" | "Both" | "Donations"
 
 -- What a piece adds in a match: a passive (PassivesCore.PASSIVES says what each is and how it is written).
 export type TEquipmentStat = TPassive
@@ -1462,7 +1469,7 @@ export type TCosmetic = {
 	-- A champion's prize (LeaderboardService, LeaderboardsCore.TCrown), its crown or its aura: owned only by whoever is
 	-- #1 on a board of this stat ("Both": on a board of each at once), and for LeaderboardsCore.CROWN_HOLD_SECONDS after
 	-- a lobby last saw them there, then taken back.
-	Leaderboard: ("Kills" | "Wave" | "Both")?,
+	Leaderboard: ("Kills" | "Wave" | "Both" | "Donations")?,
 	-- A class's own part (the class's Name): owned with the class, given as it is (EquipmentCore.ClassLooks). A class's
 	-- movement is its bundle's, never its own: what is seen the most is what the bundle sells.
 	Class: string?,

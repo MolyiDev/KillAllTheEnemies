@@ -398,6 +398,40 @@ function Parts.NeedsPass(dress: EquipmentCore.TDress): boolean
 	return false
 end
 
+-- Whether `paints` on look `lookId` are kept already: as worn (`saved`) or in an outfit (`outfits`).
+local function isKeptPaint(
+	lookId: number,
+	paints: { ColorsCore.TPaint },
+	saved: { [number]: { ColorsCore.TPaint } },
+	outfits: { [number]: EquipmentCore.TDress }
+): boolean
+	local worn = saved[lookId]
+	if worn and ColorsCore.SamePaints(paints, worn) then return true end
+	for _, outfit in outfits do
+		local inOutfit = outfit.Paints[lookId]
+		if inOutfit and ColorsCore.SamePaints(paints, inOutfit) then return true end
+	end
+
+	return false
+end
+
+-- Whether `dress` paints a look it wears past its own colours and past the paint kept for it (`saved`: each look's
+-- paints as worn; `outfits`: the saved outfits'): what only the COLORS pass or its trial may send (without either, a
+-- try-on). Paint kept from a trial that is over goes back as it is, so it never stops the rest of the locker or an
+-- outfit from being worn (EquipmentCore.IsKeptPaint).
+function Parts.AddsPaint(
+	dress: EquipmentCore.TDress,
+	saved: { [number]: { ColorsCore.TPaint } },
+	outfits: { [number]: EquipmentCore.TDress }
+): boolean
+	for lookId, paints in dress.Paints do
+		if not EquipmentCore.SlotWith(dress.Slots, lookId) or ColorsCore.IsAllOwn(paints) then continue end
+		if not isKeptPaint(lookId, paints, saved, outfits) then return true end
+	end
+
+	return false
+end
+
 -- A Parts.Picture spec's Paint for look `lookId` painted as `paints` says (sources; `paints` may answer nil for its own
 -- colours): GunPicture's { Model, Paints } for a model, { Aura, Look, Paints } for an aura (Parts.Picture's own), nil
 -- for one drawn in its own colours.

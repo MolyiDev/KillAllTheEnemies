@@ -60,12 +60,9 @@ local function stage(t: number): (boolean, number)
 	return true, u * u
 end
 
--- The bought gun, from the card's picture to the gun's slot. `from` is the card picture's centre, `size` its side and
--- `tilt` its rotation.
-local function flight(state: Types.THudState, from: UDim2, size: number, tilt: number): Frame
-	local hang = from + THROW_OFFSET
-	local pull = hang + PULL_OFFSET
-	local finish = Hotbar.GUN_SLOT
+-- The bought gun, from the card's picture to the gun's slot. `from` is the card picture's centre now, `size` its side
+-- and `tilt` its rotation.
+local function flight(state: Types.THudState, from: () -> UDim2, size: number, tilt: number): Frame
 	local landScale = Hotbar.GUN_PICTURE / size
 
 	-- The card's render (no ViewportFrame), turned in the card's plane.
@@ -88,7 +85,11 @@ local function flight(state: Types.THudState, from: UDim2, size: number, tilt: n
 		end,
 		Position = function()
 			local isPull, k = stage(since(state))
-			if not isPull then return from:Lerp(hang, k) end
+			local start = from()
+			local hang = start + THROW_OFFSET
+			if not isPull then return start:Lerp(hang, k) end
+			local pull = hang + PULL_OFFSET
+			local finish = Hotbar.GunSlotAt(#state.Charges.Abilities())
 			return hang:Lerp(pull, k):Lerp(pull:Lerp(finish, k), k)
 		end,
 		create("UIScale")({
@@ -100,8 +101,8 @@ local function flight(state: Types.THudState, from: UDim2, size: number, tilt: n
 	})
 end
 
--- The overlay. `from` is the weapon card picture's centre, `size` its side and `tilt` its rotation (Upgrades).
-function WeaponUpgrade.Build(state: Types.THudState, from: UDim2, size: number, tilt: number): Frame
+-- The overlay. `from` is the weapon card picture's centre now, `size` its side and `tilt` its rotation (Upgrades).
+function WeaponUpgrade.Build(state: Types.THudState, from: () -> UDim2, size: number, tilt: number): Frame
 	return create("Frame")({
 		Name = "WeaponUpgrade",
 		Size = UDim2.fromScale(1, 1),

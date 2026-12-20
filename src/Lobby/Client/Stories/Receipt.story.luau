@@ -1,7 +1,7 @@
 -- The shop's Robux receipt (ShopController/Receipt) on its own, over a stand-in for the blurred lobby. Offer picks
 -- what was bought (a bought offer, a gift received, a gift sent, a bundle with a gun already owned) or a friend's
 -- join by an invite (InvitesService), the surprise gift's included, or purchases that could not be given and paid Gems
--- (UndeliveredService); Moment: Play
+-- (UndeliveredService), or a free trial begun (its own lines and ribbon); Moment: Play
 -- (the whole reveal from MOMENT_AT), Hurry (a press 0.8 s in lands it all), Done (it is over, waiting for CONTINUE),
 -- Leave (CONTINUE pressed once it is over). Every change plays it again. The Gems' flight and the sounds are the
 -- controller's, so neither is here.
@@ -23,6 +23,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
+local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
 local Backdrop = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Backdrop)
 local Receipt = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.ShopController.Receipt)
@@ -55,6 +56,9 @@ local SWAPS = {
 	[Icons.Pictures.Shard.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures19.png",
 	[Icons.Pictures.ShoppingBagWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
 	[Icons.Pictures.GearWhite.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures25.png",
+	[Icons.Pictures.AuraMoney.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures24.png",
+	[Icons.Pictures.DonateHeart.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures30.png",
+	[Icons.Pictures.DonateHeartCrown.Image] = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures31.png",
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
@@ -177,10 +181,14 @@ local OFFERS: { any } = {
 		Refund = 0,
 		Invite = { Name = "Builderman", Friends = 1, Most = 20, Gems = 5000, IsGift = true },
 	},
+	{ Label = "Donation", Donation = { Robux = 500, Total = 1750 } },
+	{ Label = "Money Aura", Crown = ECosmeticsIds.MoneyAura },
 	{ Label = "Undelivered nuke", Undelivered = { EProducts.NukeAll } },
 	{ Label = "Undelivered weapon", Undelivered = { EProducts.RunWeapon } },
 	{ Label = "Undelivered four", Undelivered = UNDELIVERED_FOUR },
 	{ Label = "Outfit slot past the last", Undelivered = { EProducts.OutfitSlot } },
+	-- A free trial begun (Shop.TrialStarted): its perks, how long on the ribbon.
+	{ Label = "Colors trial", Offer = "Colors", Trial = true },
 }
 local OFFER_LABELS = {}
 for index, pick in OFFERS do
@@ -227,6 +235,9 @@ local function bench(target: Frame, label: string, moment: string, isOffline: bo
 	local invite = pick.Invite
 	local receipt = if pick.Undelivered
 		then Receipts.Undelivered(undelivered(pick.Undelivered))
+		elseif pick.Trial then Receipts.Trial(ShopCore.ByName[pick.Offer], false)
+		elseif pick.Donation then Receipts.Donation(pick.Donation.Robux, pick.Donation.Total)
+		elseif pick.Crown then Receipts.Crown(pick.Crown)
 		elseif invite then Receipts.Invite(
 			invite.Name,
 			invite.Gems or 1000,

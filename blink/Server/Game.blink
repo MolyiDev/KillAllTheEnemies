@@ -42,6 +42,16 @@ event MatchResumed {
 	data: Player.Type
 }
 
+-- A body of the squad a results' revive brought back stands where it fell: its blast rolls out from `origin`
+-- (EnemiesCore.REVIVE_BLAST_SPEED), throwing away the crowd it reaches. The first lets the held match go.
+-- (whose body, where it goes off)
+event ReviveBlast {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, Vec.Type)
+}
+
 -- The PLAY AGAIN count on the results: (votes, needed).
 event PlayAgainVotes {
 	from: Server,

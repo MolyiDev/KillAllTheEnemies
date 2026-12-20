@@ -33,6 +33,7 @@ local WeaponRunController = require(script.Parent.WeaponRunController)
 local copyCharacter = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.copyCharacter)
 local equipmentPieces = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.equipmentPieces)
 local gemDrillPieces = require(script.Parent.Parent.Utils.gemDrillPieces)
+local nearTip = require(script.Parent.Parent.Utils.nearTip)
 -- Through PlayerScripts, the copy that runs: requiring the StarterPlayer one loads a second ProfileController, which
 -- Ignis refuses as already registered (the first playtest of the HUD).
 local ProfileController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.ProfileController)
@@ -433,6 +434,7 @@ local state: Types.THudState = {
 	Crusher = EventPanels.Crusher.NewState(),
 	Siege = EventPanels.Siege.NewState(),
 	Mission = EventPanels.Mission.NewState(),
+	EnemiesLeft = EventPanels.EnemiesLeft.NewState(),
 	GoldPack = {
 		Amount = source(0),
 		At = source(-math.huge),
@@ -441,6 +443,7 @@ local state: Types.THudState = {
 		Dropped = source(nil :: TData.TRelic?),
 		DroppedAt = source(-math.huge),
 		Near = source(nil :: Types.TRelicNear?),
+		NearGood = nearTip.Shown,
 		Clock = source(0),
 	},
 	Toast = {
@@ -488,6 +491,26 @@ local state: Types.THudState = {
 		BarAt = source(Hotbar.HEALTH),
 	},
 	Abilities = abilities,
+	-- The trader robot's sell corner (SetSellCorner): the rest's wave while this player stands in its ring (0 out of it),
+	-- what pricing a sale reads, and what a SELL press does.
+	Sell = {
+		Round = source(0),
+		Press = function(_: number) end,
+		-- The corner opened the squad screen (stepping into the ring): leaving it shuts it.
+		HasOpened = false,
+	},
+	Charges = {
+		Abilities = source({}),
+		Counts = source({}),
+		GotAt = source(-math.huge),
+		GotIndex = source(1),
+		From = source(nil),
+		UsedAt = source(-math.huge),
+		UsedIndex = source(1),
+		Used = source(nil),
+		DeniedAt = source(-math.huge),
+		DeniedIndex = source(1),
+	},
 	ClassId = source(AbilityController.Class.Id),
 	Ultimate = {
 		Slot = #abilities + 1,
@@ -513,6 +536,7 @@ local state: Types.THudState = {
 		Upgrade = KeybindsController.Key(WeaponRunController.UPGRADE_ACTION, EKeybindsPlatform.PC),
 		Health = KeybindsController.Key(HealthController.UPGRADE_ACTION, EKeybindsPlatform.PC),
 		Gun = KeybindsController.Key(EKeybinds.GunOne, EKeybindsPlatform.PC),
+		Charges = KeybindsController.Keys(AbilityController.CHARGE_ACTIONS, EKeybindsPlatform.PC),
 	}),
 	PadKeys = table.freeze({
 		Skip = KeybindsController.Key(MatchController.SKIP_ACTION, EKeybindsPlatform.Gamepad),
@@ -521,6 +545,7 @@ local state: Types.THudState = {
 		Health = KeybindsController.Key(HealthController.UPGRADE_ACTION, EKeybindsPlatform.Gamepad),
 		Previous = KeybindsController.Key(EKeybinds.PreviousGun, EKeybindsPlatform.Gamepad),
 		Next = KeybindsController.Key(EKeybinds.NextGun, EKeybindsPlatform.Gamepad),
+		Charges = KeybindsController.Keys(AbilityController.CHARGE_ACTIONS, EKeybindsPlatform.Gamepad),
 	}),
 	Results = {
 		IsOpen = source(false),
@@ -600,7 +625,7 @@ local isRestHeld = false
 local lastVotes = 0
 local wasSkipOpen = false
 local lastGun: any = nil
--- WeaponController's stamps as last seen, and whether the offer was affordable last frame.
+-- WeaponRunController's stamps as last seen, and whether the offer was affordable last frame.
 local lastUpgradedAt = -math.huge
 local lastAskedAt = -math.huge
 local lastDeniedAt = -math.huge
@@ -740,10 +765,11 @@ local function updateRound(now: number, gameNow: number)
 		if phase == "Preparing" then
 			stamp(state.CountdownAt, now)
 			-- The upgrade screen's tick takes, quieter, so the game counts down in one voice. Silent on GO, and while
-			-- down: the square has stepped aside; only its own last seconds when an event held it longer.
-			if countdown > 0 and countdown <= RoundCore.PREPARE_SECONDS and not state.IsDown() then
-				SoundsCore.PlayUINamed("UI", "CountdownTick")
-			end
+			-- down: the square has stepped aside; only its own last seconds when an event held it longer. A tick is a
+			-- second gone: none for a count set while the match is held (the arrival begins the first one under its
+			-- scene, as the loading screen lifts).
+			local isCounting = countdown > 0 and countdown <= RoundCore.PREPARE_SECONDS and not TimeCore.IsPaused
+			if isCounting and not state.IsDown() then SoundsCore.PlayUINamed("UI", "CountdownTick") end
 		end
 	end
 
@@ -1184,16 +1210,15 @@ end
 
 local function updateWeapon(now: number): boolean
 	local weapon = state.Weapon
-	local ladder = WeaponRunController.Ladder
-	local step = math.max(WeaponController.Step, 1)
-	local offer = ladder[step + 1]
-	weapon.Step(step)
-	weapon.Held(ladder[step])
+	local offer = WeaponRunController.Offer()
+	weapon.Step(math.max(WeaponController.Step, 1))
+	weapon.Held(WeaponRunController.Held())
 	weapon.Offer(offer)
 
-	local isBought = WeaponController.UpgradedAt ~= lastUpgradedAt
+	-- A step up the ladder or, past its top, a run weapon level.
+	local isBought = WeaponRunController.BoughtAt ~= lastUpgradedAt
 	if isBought then
-		lastUpgradedAt = WeaponController.UpgradedAt
+		lastUpgradedAt = WeaponRunController.BoughtAt
 		stampWeapon(weapon.BoughtAt, now)
 		weapon.LandAt(now + WeaponUpgrade.Timing.FLIGHT)
 		toasts.Weapon(now)
@@ -1237,7 +1262,9 @@ local function healthBarPoint(): UDim2
 	local head = state.Head()
 	if not head or state.IsFirstPerson() then return Hotbar.HEALTH end
 
-	local point = Workspace.CurrentCamera:WorldToViewportPoint(head.Position + Overhead.OFFSET)
+	-- Raised along the camera's up, as the bars' billboards are (Overhead.OFFSET).
+	local camera = Workspace.CurrentCamera
+	local point = camera:WorldToViewportPoint(head.Position + camera.CFrame.UpVector * Overhead.OFFSET.Y)
 	local scale = state.Scale()
 	return UDim2.fromOffset(math.round(point.X / scale), math.round(point.Y / scale))
 end
@@ -1293,13 +1320,14 @@ local function updateGun(now: number, isBought: boolean)
 	state.Gun(heldGun)
 end
 
--- Mirrors one of AbilityController's stamps, and keeps Now ticking for the gesture it starts.
+-- Mirrors one of AbilityController's stamps, and keeps Now ticking for the gesture it starts; true when it is new.
 -- `value` is AbilityController's (os.clock()).
-local function mirrorStamp(at: vide.Source<number>, value: number, now: number)
+local function mirrorStamp(at: vide.Source<number>, value: number, now: number): boolean
 	local stamped = UiClock.FromOs(value)
-	if at() == stamped then return end
+	if at() == stamped then return false end
 	at(stamped)
 	stir(now + Tune.MOTION_SECONDS)
+	return true
 end
 
 -- Each bolt of a bought fill landing in the bar: a tick, and on the last the ULT card's moment of filling (stamped by
@@ -1319,6 +1347,24 @@ local function updateAbilities(now: number, gameNow: number)
 	-- The server names the class after the HUD is up.
 	AbilityColumn.FollowClass(state, AbilityController.Class)
 
+	-- The bought abilities' slots: one come in flies from where it was set down, on the screen as it is now.
+	local charges, shown = AbilityController.Charges, state.Charges
+	if shown.Abilities() ~= charges.Abilities then shown.Abilities(charges.Abilities) end
+	if shown.Counts() ~= charges.Counts then shown.Counts(charges.Counts) end
+	if shown.GotIndex() ~= charges.GotIndex then shown.GotIndex(charges.GotIndex) end
+	if shown.GotAt() ~= UiClock.FromOs(charges.GotAt) then
+		local from = charges.From
+		local point = if from then Workspace.CurrentCamera:WorldToViewportPoint(from) else nil
+		local scale = state.Scale()
+		shown.From(if point and point.Z > 0 then UDim2.fromOffset(point.X / scale, point.Y / scale) else nil)
+	end
+	mirrorStamp(shown.GotAt, charges.GotAt, now)
+	if shown.Used() ~= charges.Used then shown.Used(charges.Used) end
+	if shown.UsedIndex() ~= charges.UsedIndex then shown.UsedIndex(charges.UsedIndex) end
+	if shown.DeniedIndex() ~= charges.DeniedIndex then shown.DeniedIndex(charges.DeniedIndex) end
+	mirrorStamp(shown.UsedAt, charges.UsedAt, now)
+	mirrorStamp(shown.DeniedAt, charges.DeniedAt, now)
+
 	local slots = AbilityController.Slots
 	for _, card in state.Abilities do
 		local slot = slots[card.Slot]
@@ -1332,10 +1378,8 @@ local function updateAbilities(now: number, gameNow: number)
 		card.Seconds(math.ceil(left))
 		mirrorStamp(card.UsedAt, slot.UsedAt, now)
 		-- Short of Gold, the counter says so too.
-		if card.DeniedAt() ~= slot.DeniedAt and cooling == 0 and MatchController.Gold < card.Cost() then
-			goldDeniedAt = now
-		end
-		mirrorStamp(card.DeniedAt, slot.DeniedAt, now)
+		local isDenied = mirrorStamp(card.DeniedAt, slot.DeniedAt, now)
+		if isDenied and cooling == 0 and MatchController.Gold < card.Cost() then goldDeniedAt = now end
 	end
 
 	local ultimate = state.Ultimate
@@ -1608,7 +1652,12 @@ local relicCards = {
 	SETTLE = 0.7,
 }
 
--- `player`'s cards on their squad row, in the order their relics were found.
+-- What else each player holds, as cards after their relics (Held.Upgrades, Held.Charges): by player, their upgrades'
+-- cards and their one-use abilities' cards, each in its order.
+relicCards.Upgrades = {} :: { [Player]: { Types.TRelicSlot } }
+relicCards.Charges = {} :: { [Player]: { Types.TRelicSlot } }
+
+-- `player`'s cards on their squad row: their relics in the order found, then their upgrades, then their abilities.
 function relicCards.Order(player: Player)
 	local member = squadMembers[player]
 	if not member then return end
@@ -1618,7 +1667,52 @@ function relicCards.Order(player: Player)
 		local slot = byId[id]
 		if slot then list[#list + 1] = slot end
 	end
+	for _, slot in relicCards.Upgrades[player] or {} do
+		list[#list + 1] = slot
+	end
+	for _, slot in relicCards.Charges[player] or {} do
+		list[#list + 1] = slot
+	end
 	member.Relics(table.freeze(list))
+end
+
+-- `player`'s cards of `kind` (Upgrades or Charges) are now `wanted` ({ Look, Info, Copies } each, in order): a card
+-- kept for each look still there (its copies counted, punched when they grew), a new one landing, a gone one leaving.
+function relicCards.Held(player: Player, kind: "Upgrades" | "Charges", wanted: { any })
+	local now = UiClock.Now()
+	local before = relicCards[kind][player] or {}
+	local list = {}
+	for _, entry in wanted do
+		local slot: Types.TRelicSlot? = nil
+		for _, old in before do
+			if old.Relic.Name == entry.Look.Name then
+				slot = old
+				break
+			end
+		end
+		if not slot then
+			slot = {
+				Relic = entry.Look,
+				Info = entry.Info,
+				Kind = if kind == "Upgrades" then "Upgrade" else "Ability",
+				Copies = source(entry.Copies),
+				LandedAt = source(now),
+				AddedAt = source(-math.huge),
+				FiredAt = source(-math.huge),
+				DroppedAt = source(-math.huge),
+				RechargeAt = source(0),
+				Recharge = source(0),
+			}
+		end
+		local card = slot :: Types.TRelicSlot
+		card.Info = entry.Info
+		if entry.Copies > card.Copies() then card.AddedAt(now) end
+		card.Copies(entry.Copies)
+		list[#list + 1] = card
+	end
+	relicCards[kind][player] = list
+	relicCards.Order(player)
+	if state.IsSquadOpen() then relicCards.Stir(now + relicCards.SETTLE) end
 end
 
 -- A relic of `player`'s held now (`how`: RelicsController.HOW): its card made or its copies counted. Unless it is a
@@ -1716,6 +1810,15 @@ local function update(dt: number)
 	EventPanels.Siege.Sync(state, EventsController.Siege.Bar, now, dt, false, stamp, stir)
 	EventPanels.Mission.Sync(state, MissionsController.State, MissionsController.Stage(), now, dt, false, stamp, stir)
 	local isBoulderHunting = EventPanels.Boulder.Sync(state, EventsController.Boulder.Bar, now, false, stamp, stir)
+	-- A boss up or on its way is in the count (RoundService's countRemaining): the label waits for it to fall.
+	local wayNeeded = MatchController.BossWayNeeded
+	EventPanels.EnemiesLeft.Sync(
+		state,
+		MatchController.Remaining,
+		MatchController.BossDataId ~= 0 or (wayNeeded > 0 and MatchController.BossWayKills >= wayNeeded),
+		now,
+		stamp
+	)
 	debug.profileend()
 	debug.profilebegin("Hud.wallet")
 	updateWallet(now, dt)
@@ -1799,8 +1902,10 @@ local actions: Types.TActions = {
 	UpgradeWeapon = WeaponRunController.Upgrade,
 	UpgradeHealth = HealthController.Upgrade,
 	CastAbility = AbilityController.Cast,
+	CastCharge = AbilityController.CastCharge,
 	Revive = function()
-		prompt(EProducts.Revive)
+		-- The one the run is at: each revive it has had makes the next dearer (RunProductsCore.REVIVES).
+		prompt(MatchController.ReviveProductId)
 	end,
 	Spectate = DownedController.Spectate,
 	QuickRevive = function()
@@ -1907,7 +2012,7 @@ end
 
 -- LB / RB turn the hotbar's slot in hand. The gun is all it holds so far, so the slot swings and settles in place.
 local function turnHotbar()
-	if not state.Gun() then return end
+	if not state.Gun() or #AbilityController.Charges.Abilities > 0 then return end
 	stamp(state.GunAt, UiClock.Now())
 	SoundsCore.PlayHover()
 	GamepadController.Rumble(Tune.HOTBAR_RUMBLE, Tune.HOTBAR_RUMBLE_SECONDS)
@@ -2031,6 +2136,59 @@ MarketplaceService.PromptProductPurchaseFinished:Connect(function()
 end)
 
 -- A order finished: its card waits its turn (updateOrder).
+-- What everybody has taken this run (the pod's picks, the stall's cards), as cards after their relics: each upgrade's
+-- rarest card's colour, its cards' count, and its tip what they add up to now.
+NetworkMeta.Server.Held.Upgrades.On(function(player: Player, list: { any })
+	local wanted = {}
+	for _, held in list do
+		local data = DataCore.Upgrades.ById[held.Id] :: TData.TUpgrade?
+		if not data then continue end
+		local look = Theme.RaritiesByNumber[held.Rarity] or Theme.Rarities.Common
+		table.insert(wanted, {
+			Look = { Name = data.Name, Icon = data.Icon, Rarity = held.Rarity },
+			Info = {
+				Title = string.upper(data.Name),
+				Tag = look.Text,
+				Accent = look.Accent,
+				IsInk = look.IsInk,
+				Line = string.format(data.Description, math.floor(held.Sum * data.PercentScale + 0.5)),
+				Foot = `LEVEL {held.Level} OF {data.MaxLevel}`,
+			},
+			Copies = held.Level,
+		})
+	end
+	relicCards.Held(player, "Upgrades", wanted)
+end)
+
+-- Everybody's one-use abilities on their hotbars, as cards after their upgrades, in their class's colour.
+NetworkMeta.Server.Held.Charges.On(function(player: Player, list: { any })
+	local wanted = {}
+	for _, held in list do
+		local ability = DataCore.Abilities.ById[held.Id] :: TData.TAbility?
+		if not ability then continue end
+		local owner = AbilitiesCore.OwnerOf(ability)
+		local look = if owner then Theme.Rarities[owner.Rarity] else nil
+		-- Its class's rarity as a number (the card's colour), Rare without one.
+		local rarity = 3
+		for number, entry in Theme.RaritiesByNumber do
+			if entry == look then rarity = number :: number end
+		end
+		table.insert(wanted, {
+			Look = { Name = ability.Name, Icon = ability.Icon, Rarity = rarity },
+			Info = {
+				Title = string.upper(ability.Name),
+				Tag = "ONE USE",
+				Accent = if look then look.Accent else Theme.Palette.Violet,
+				IsInk = if look then look.IsInk else false,
+				Line = ability.Description or "",
+				Foot = `STACK x{held.Count}`,
+			},
+			Copies = held.Count,
+		})
+	end
+	relicCards.Held(player, "Charges", wanted)
+end)
+
 NetworkMeta.Server.BlackMarket.Stocked.On(function(gunId: number)
 	toasts.MarketHeld = gunId
 end)
@@ -2410,6 +2568,12 @@ MatchController.OnHealedAll:Connect(function(buyer: Player)
 	announce("Heal", buyer.DisplayName, 0)
 end)
 
+-- Once a revive, as the first body's blast lets the match go.
+MatchController.OnReviveBlast:Connect(function(_, _, isFirst: boolean)
+	local buyer = MatchController.ReviveBuyer
+	if isFirst and buyer then announce("Revive", buyer.DisplayName, 0) end
+end)
+
 -- The local player's own pack: its stamp goes up over the money plate, in the handler so it is on the frame the
 -- coins leave him.
 MatchController.OnGoldBought:Connect(function(buyer: Player, amount: number)
@@ -2422,6 +2586,28 @@ MatchController.OnGoldBought:Connect(function(buyer: Player, amount: number)
 		state.Wallet.Clock(now)
 	end)
 end)
+
+-- The local player is in the trader robot's sell corner at the rest of wave `round` (nil: out of it): the squad
+-- screen's relic tips read SELL and their price, and a press calls `press` with the relic. With `isOpening`, the squad
+-- screen opens (stepping into the shredder's ring with relics); leaving the corner shuts it again if the corner
+-- opened it.
+function HudController.SetSellCorner(round: number?, press: ((relicId: number) -> ())?, isOpening: boolean?)
+	state.Sell.Round(round or 0)
+	if press then state.Sell.Press = press end
+	if isOpening and squadIcon and not state.IsSquadOpen() then
+		squadIcon:select()
+		state.Sell.HasOpened = true
+	elseif not round then
+		if state.Sell.HasOpened and squadIcon and state.IsSquadOpen() then squadIcon:deselect() end
+		state.Sell.HasOpened = false
+	end
+end
+
+-- A buy refused for want of Gold outside the HUD's own cards (the trader robot's stall): the counter shakes and the
+-- Gold packs beckon, as for the HUD's own.
+function HudController.DenyGold()
+	goldDeniedAt = UiClock.Now()
+end
 
 HudController.OnPlayerConnected = function(player: Player)
 	squadMembers[player] = {
@@ -2455,6 +2641,8 @@ HudController.OnPlayerDisconnected = function(player: Player)
 	squadMembers[player] = nil
 	squadCash[player] = nil
 	relicCards.ByPlayer[player] = nil
+	relicCards.Upgrades[player] = nil
+	relicCards.Charges[player] = nil
 	presentAtStart[player] = nil
 	rebuildSquad()
 end :: TPlayerEvents.OnPlayerDisconnected
@@ -2624,14 +2812,14 @@ HudController.OnStart = function()
 			)
 		end
 		local items = Items.Build(state, actions, barReach, middleBottom)
-		local announceBanner = Announce.Build(state, eventBarDrop, middleBottom, clearOfSquare)
-		local upgrades = Upgrades.Build(state, actions)
+		local announceBanner, bannerBottom = Announce.Build(state, eventBarDrop, middleBottom, clearOfSquare)
+		local enemiesLeft = EventPanels.EnemiesLeft.Build(state, middleBottom, clearOfSquare, bannerBottom)
+		local upgrades, weaponPicture = Upgrades.Build(state, actions)
 		local abilitySlots, ultimateSlot, flight = Shop.Abilities(state, actions)
 		chargeFlight = flight
 		local hotbar = Hotbar.Build(state)
 		local goldCounter = Gold.Build(state)
-		local weaponUpgrade =
-			WeaponUpgrade.Build(state, Upgrades.WEAPON_PICTURE, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
+		local weaponUpgrade = WeaponUpgrade.Build(state, weaponPicture, Upgrades.PICTURE_SIZE, Upgrades.PICTURE_TILT)
 		local healthUpgrade = HealthUpgrade.Build(state, Upgrades.HEALTH_PICTURE, Upgrades.HEALTH_PICTURE_SIZE)
 		local squad = Squad.Build(state, actions)
 		local down = Down.Build(state, actions, barReach)
@@ -2705,11 +2893,30 @@ HudController.OnStart = function()
 			live,
 			events,
 			hudRoot("HudItems", Tune.DISPLAY_ORDERS.Live, { stepsAside("Fight", { items }) }),
+			-- The wave's last few slam and ring on their own kills.
+			hudRoot(
+				"HudEnemiesLeft",
+				Tune.DISPLAY_ORDERS.Live,
+				{ stepsAside("Fight", { enemiesLeft }) },
+				nil,
+				function()
+					return isHudUp() and EventPanels.EnemiesLeft.IsUp(state)
+				end
+			),
 			hudRoot("HudAbilities", Tune.DISPLAY_ORDERS.Live, {
 				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { abilitySlots }),
 			}),
 			hudRoot("HudUltimate", Tune.DISPLAY_ORDERS.Live, {
 				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { ultimateSlot }),
+			}),
+			-- The bought abilities' slots move on their own: one flying in, one cast, a refusal, the row closing up.
+			hudRoot("HudCharges", Tune.DISPLAY_ORDERS.Live, {
+				Components.FadeGroup(
+					"LowerLive",
+					lowerShown,
+					{ Size = UDim2.fromScale(1, 1) },
+					Hotbar.Charges.Build(state, actions, Hotbar.GUN_SLOT, Hotbar.GUN_SIZE)
+				),
 			}),
 			hudRoot("HudGold", Tune.DISPLAY_ORDERS.Live, {
 				Components.FadeGroup("LowerLive", lowerShown, { Size = UDim2.fromScale(1, 1) }, { goldCounter }),

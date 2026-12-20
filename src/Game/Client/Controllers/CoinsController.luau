@@ -97,6 +97,18 @@ local Treasure = table.freeze({
 	FOUNTAIN_HANG_SPREAD = 1,
 })
 
+-- Gold poured out of a mouth (Pour, the shredder's chute): at most POUR_COINS coins at a graphics scale of 1, one
+-- after another, each thrown OUT studs a second along the mouth's way (give or take SPREAD of it sideways) and UP
+-- up, hanging HANG seconds (each a little longer than the last) before it is pulled in.
+local Pour = table.freeze({
+	COINS = 14,
+	OUT = NumberRange.new(8, 13),
+	UP = NumberRange.new(3, 7),
+	SPREAD = 0.35,
+	HANG = 0.3,
+	HANG_STEP = 0.03,
+})
+
 local Effects = table.freeze({
 	POP_STREAKS = 7,
 	POP_FLASHES = 1,
@@ -186,6 +198,16 @@ type TScatterGroup = {
 	Left: number,
 }
 
+-- A coin of a pour still to be thrown, at `At` on the match's clock, its Gold held back (Hold) until then.
+type TPourBirth = {
+	At: number,
+	From: Vector3,
+	Velocity: Vector3,
+	Hang: number,
+	Value: number,
+	Target: BasePart?,
+}
+
 -- A Gem of a group still to be thrown, at `At` on the match's clock.
 type TScatterBirth = {
 	At: number,
@@ -229,6 +251,9 @@ local showerClock = 0
 local scatterGroups: { TScatterGroup } = {}
 local scatterBirths: { TScatterBirth } = {}
 local knockedAt = 0
+-- The poured coins still to be thrown, and the Gold held back (Hold) for coins not thrown yet.
+local pourBirths: { TPourBirth } = {}
+local heldGold = 0
 
 -- Kill coins in the air now (the debug readout's).
 function CoinsController.InAir(): number
@@ -412,8 +437,10 @@ local function landAll(now: number)
 	end
 
 	CoinsController.PendingGold = 0
+	heldGold = 0
 	table.clear(scatterGroups)
 	table.clear(scatterBirths)
+	table.clear(pourBirths)
 end
 
 -- The boss Gems due on the match's clock thrown; one past the cap is never thrown.
@@ -432,6 +459,22 @@ local function bearScatter()
 		coin.Group = group
 		group.Coins[#group.Coins + 1] = coin
 		group.Left += 1
+	end
+end
+
+-- The poured coins due on the match's clock thrown, each taking its Gold from what was held for it; one past the cap
+-- is counted in at once.
+local function bearPour()
+	for i = #pourBirths, 1, -1 do
+		local birth = pourBirths[i]
+		if showerClock < birth.At then continue end
+		pourBirths[i] = pourBirths[#pourBirths]
+		pourBirths[#pourBirths] = nil
+		CoinsController.Release(birth.Value)
+		local target = birth.Target
+		if target and not target.Parent then continue end
+		local coin = newCoin(birth.From, birth.Value, false, target)
+		if coin then coin.Flight = CoinFlight.New(birth.From, birth.Velocity, birth.Hang) end
 	end
 end
 
@@ -534,6 +577,9 @@ local function update(frameDt: number)
 	end
 	if #retired > 0 then returnRetired(now) end
 	if #scatterBirths > 0 then bearScatter() end
+	if #pourBirths > 0 then bearPour() end
+	-- Held back with the flights switched off, it is in at once.
+	if heldGold > 0 and not rewardFlights.IsShown then landAll(now) end
 	if #coins == 0 then return end
 	local root = selfRoot
 	-- Switched off with coins in the air: they are in at once, unheard.
@@ -805,6 +851,61 @@ function CoinsController.Throw(
 	fxBudget.Emit(flash, Effects.POP_FLASHES, at)
 end
 
+-- `amount` Gold the server is about to credit to the player, held back from the HUD now for the coins a Pour throws
+-- later: the counter never shows it before they land. Nothing with the flights off.
+function CoinsController.Hold(amount: number)
+	if amount <= 0 or not rewardFlights.IsShown then return end
+	heldGold += amount
+	CoinsController.PendingGold += amount
+end
+
+-- Held Gold no Pour will carry (what poured it went first) let go: the counter takes it at once.
+function CoinsController.Release(amount: number)
+	local freed = math.min(amount, heldGold)
+	heldGold -= freed
+	CoinsController.PendingGold -= freed
+end
+
+-- `amount` Gold poured out of `mouth` along `out` (flat), one coin after another over `seconds`, into `taker` (nil:
+-- the player). The player's own was held back first (Hold): each coin takes its share of that as it is thrown and is
+-- counted as it lands; a teammate's is a picture only.
+function CoinsController.Pour(mouth: Vector3, out: Vector3, amount: number, seconds: number, taker: Player?)
+	if not rewardFlights.IsShown then
+		if not taker or taker == LocalPlayer then CoinsController.Release(amount) end
+		return
+	end
+	local target: BasePart? = nil
+	if taker and taker ~= LocalPlayer then
+		local entity = getCharacterEntityFromPlayer(taker)
+		target = if entity then World:get(entity, Components.HumanoidRootPart) else nil
+		if not target then return end
+	end
+	local way = Vector3.new(out.X, 0, out.Z)
+	way = if way.Magnitude > 1e-3 then way.Unit else Vector3.xAxis
+	local side = way:Cross(Vector3.yAxis)
+	local count = math.clamp(amount, 1, math.max(math.round(Pour.COINS * GraphicsQualityController.Scale()), 3))
+	local isCounted = target == nil
+	local share = if isCounted then amount // count else 0
+	local remainder = if isCounted then amount - share * count else 0
+
+	for i = 1, count do
+		local value = share + (if i <= remainder then 1 else 0)
+		local lean = random:NextNumber(-Pour.SPREAD, Pour.SPREAD)
+		local speed = random:NextNumber(Pour.OUT.Min, Pour.OUT.Max)
+		table.insert(pourBirths, {
+			At = showerClock + seconds * (i - 1) / math.max(count - 1, 1),
+			From = mouth + side * random:NextNumber(-0.25, 0.25),
+			Velocity = (way + side * lean).Unit * speed + Vector3.yAxis * random:NextNumber(Pour.UP.Min, Pour.UP.Max),
+			Hang = Pour.HANG + Pour.HANG_STEP * (i - 1) + random:NextNumber(-1, 1) * Pop.HANG_JITTER,
+			Value = value,
+			Target = target,
+		})
+	end
+	burstAnchor.Position = mouth
+	fxBudget.Emit(streaks, Effects.POP_STREAKS, mouth)
+	fxBudget.Emit(flash, Effects.POP_FLASHES, mouth)
+end
+
 -- A boss's Gems (Economy.BossGems): `amount`, already credited, burst out of its `chest` all round under a blue flash,
 -- each falling onto the floor where it lands (found as it is thrown), bouncing and lying there, until the pull takes
 -- them nearest first or the player walks over them.
@@ -858,6 +959,12 @@ MatchController.OnCoins:Connect(function(position: Vector3, amount: number, isJa
 	fxBudget.Emit(streaks, Effects.POP_STREAKS, at)
 	fxBudget.Emit(flash, Effects.POP_FLASHES, at)
 	if isJackpot then jackpotBurst(at, JACKPOT_LOOK) end
+end)
+
+-- A run starting over: the last one's coins and Gems are its own, and frozen by the results' hold they would hang in
+-- the air through the arrival and then fly into the new body. Their Gold went with that run.
+MatchController.OnMatchStarted:Connect(function()
+	landAll(os.clock())
 end)
 
 -- The buyer's own pack: its Gold thrown out of him all round and pulled back in, each coin landing on its beat. With

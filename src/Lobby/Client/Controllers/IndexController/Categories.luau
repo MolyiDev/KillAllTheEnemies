@@ -28,28 +28,29 @@ local Layout = table.freeze({
 	SIZE = Vector2.new(440, 850),
 	MARGIN = 48,
 	-- The panel's title and COMPLETION, a section of it (Heading): the title's top left, the count's right edge, the
-	-- rule; COMPLETION's sits COMPLETION_Y lower, his 336 plus a card step for each page's card past his two.
+	-- rule; COMPLETION's sits COMPLETION_Y lower, 19 under the last page card (CARD + 5 CARD_STEPs + CARD_SIZE), and its
+	-- bar 86 under that.
 	TITLE = Vector2.new(24, 24),
 	COUNT_RIGHT = 416,
 	RULE = Vector2.new(24, 64),
 	RULE_WIDTH = 392,
-	COMPLETION_Y = 708,
-	BAR = Vector2.new(24, 794),
+	COMPLETION_Y = 706,
+	BAR = Vector2.new(24, 792),
 	BAR_SIZE = Vector2.new(392, 14),
 	-- The page cards: the first one's top left, the step down, their size; inside one the glyph's tile, the name, the
-	-- count and the NEW ribbon over the top right corner. 22 apart and 28 in from the panel's sides: a card's brackets
-	-- reach 25 px out across and 13 down at a press.
+	-- count and the NEW ribbon over the top right corner. Six pages fit over COMPLETION at 86 tall, 16 apart and 28 in
+	-- from the panel's sides: a card's brackets reach 25 px out across and 13 down at a press.
 	CARD = Vector2.new(28, 91),
-	CARD_STEP = 124,
-	CARD_SIZE = Vector2.new(384, 102),
+	CARD_STEP = 102,
+	CARD_SIZE = Vector2.new(384, 86),
 	-- 5 out, opening 2 under the hand: cards 20 apart, and his 6 + 4 crossed the next card's.
-	TILE = Vector2.new(16, 15),
-	TILE_SIZE = 72,
+	TILE = Vector2.new(14, 11),
+	TILE_SIZE = 64,
 	-- The picture's longer side, centred in the tile.
-	TILE_PICTURE = 62,
-	NAME = Vector2.new(107, 21),
+	TILE_PICTURE = 56,
+	NAME = Vector2.new(97, 14),
 	NAME_TEXT = 32,
-	FOUND = Vector2.new(107, 61),
+	FOUND = Vector2.new(97, 52),
 	FOUND_TEXT = 20,
 	NEW_ALONG = 64,
 	NEW_THICKNESS = 20,

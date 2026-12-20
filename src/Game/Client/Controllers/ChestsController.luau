@@ -4,7 +4,8 @@
 -- A chest for sale strikes down out of the sky and comes up out of the floor, nudges now and then, flickers in its
 -- last seconds and sinks unbought; bought, its Gold flies out of its buyer into it, it rattles and pops, its light
 -- falling into it as its relic comes out (RelicsController). A boss's chest throws its player's Gold and Gems as it
--- pops. What it draws moves on the match's clock, so a stopped match holds it.
+-- pops. Every chest's opening, an event's too, stands a ward round it (chestWard: ChestsService.Ward). What it draws
+-- moves on the match's clock, so a stopped match holds it.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -20,6 +21,7 @@ local CoinsController = require(script.Parent.CoinsController)
 local MatchController = require(script.Parent.MatchController)
 local chestBeam = require(script.Parent.Parent.Utils.chestBeam)
 local chestFx = require(script.Parent.Parent.Utils.chestFx)
+local chestWard = require(script.Parent.Parent.Utils.chestWard)
 local huntPieces = require(script.Parent.Parent.Utils.huntPieces)
 local sceneProps = require(script.Parent.Parent.Utils.sceneProps)
 local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
@@ -29,6 +31,7 @@ local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Wo
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
+local SiegeCore = require(ReplicatedStorage.Shared.Core.SiegeCore)
 local chestShapes = require(ReplicatedStorage.Shared.Utils.chestShapes)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
@@ -75,6 +78,8 @@ local Tune = table.freeze({
 	SHAKE_ROUGHNESS = 0.35,
 	POP_PUNCH = 2.5,
 	POP_PUNCH_SECONDS = 0.35,
+	-- A ward's push throwing the crowd off a chest.
+	WARD_SHAKE = 0.6,
 	-- Its tag shows while this player stands within TAG_NEAR studs of it (flat): farther than its prompt reaches
 	-- (ChestsCore's REACH), so a buy is weighed on the way. It stands TAG_REACH_OVER studs (the Wooden Chest's round
 	-- reach, grown with a bigger chest) up the screen from the chest's middle. Its words TAG_TEXT px (the seconds
@@ -89,6 +94,19 @@ local Tune = table.freeze({
 	REFUSE_FLASH = 0.5,
 	GEMS_LIFT = 1.4,
 })
+
+-- A Crystal Siege's prizes' ward: its own light (ChestWarded's look 0).
+local SIEGE_WARD: chestWard.TPalette = table.freeze({
+	Pale = SiegeCore.COLOR:Lerp(Color3.new(1, 1, 1), 0.6),
+	Hue = SiegeCore.COLOR,
+	Deep = SiegeCore.DEEP,
+})
+-- Each chest's ward in its stream of light's colours, by grade.
+local CHEST_WARDS: { chestWard.TPalette } = {}
+for grade, colors in chestBeam.COLORS do
+	CHEST_WARDS[grade] = table.freeze({ Pale = colors.Pale, Hue = colors.Hue, Deep = colors.Deep })
+end
+table.freeze(CHEST_WARDS)
 
 -- Its price's grey while this player is short, and its warning red.
 local SHORT = Color3.fromRGB(176, 176, 182)
@@ -627,6 +645,14 @@ ServerNetworkChests.ChestOpened.On(
 	end
 )
 
+ServerNetworkChests.ChestWarded.On(
+	function(feet: Vector3, radius: number, seconds: number, look: number, isPushed: boolean)
+		local palette = if look == 0 then SIEGE_WARD else CHEST_WARDS[look] or CHEST_WARDS[1]
+		chestWard.Raise(feet, radius, palette, seconds, isPushed)
+		if isPushed then shakeBy(feet, Tune.WARD_SHAKE) end
+	end
+)
+
 ServerNetworkChests.ChestGone.On(function(id: number)
 	local chest = shown[id]
 	if not chest or chest.IsGone then return end
@@ -643,6 +669,8 @@ local function step()
 	chestClock += dt
 	stepCoins()
 	chestBeam.StepFrame(TimeCore.TimeScale)
+	-- A hunt's and a siege's wards stand with no chest of this controller's.
+	chestWard.StepFrame()
 	if next(shown) == nil then return end
 	local view = chestBeam.View()
 	if not view then return end
@@ -663,6 +691,7 @@ end
 -- server's do).
 MatchController.OnMatchStarted:Connect(function()
 	opened = 0
+	chestWard.Clear()
 end)
 
 return Ignis.Register(ChestsController)

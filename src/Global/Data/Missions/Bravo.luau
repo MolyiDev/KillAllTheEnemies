@@ -13,7 +13,7 @@ local data: TData.TMission = {
 	Picture = "rbxassetid://138668974191370",
 	Hero = { X = -196, Y = 84, Size = 372 },
 	Accent = Color3.fromRGB(89, 191, 255),
-	MapName = "Baseplate",
+	MapName = "FossilDig",
 	At = { Yaw = -13, Pitch = 14 },
 	Gems = 180,
 	Xp = 35,

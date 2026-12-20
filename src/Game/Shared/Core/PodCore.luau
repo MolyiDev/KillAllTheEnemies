@@ -10,6 +10,11 @@ local PodCore = {}
 -- Real seconds each scene holds the match for: the client's timeline runs exactly this long. The arrival's is the
 -- fall, the doors and the hand-back (8.4 s) and however long a body takes to walk out of its pod.
 PodCore.ARRIVAL_SECONDS = 8.4 + podClips.CLIPS.GetOut.Seconds
+-- A skipped scene goes to black over SKIP_FADE_SECONDS; a skipped arrival then cuts to ARRIVAL_SKIP_TAIL_SECONDS before
+-- its end (the pods down and shut just before they lift off) and plays on to it, the match held through both.
+PodCore.SKIP_FADE_SECONDS = 0.3
+PodCore.ARRIVAL_SKIP_TAIL_SECONDS = 2.8
+PodCore.ARRIVAL_AFTER_SKIP_SECONDS = PodCore.SKIP_FADE_SECONDS + PodCore.ARRIVAL_SKIP_TAIL_SECONDS
 PodCore.EXTRACTION_SECONDS = 9
 -- A squad is at most this many.
 PodCore.SLOTS = 4

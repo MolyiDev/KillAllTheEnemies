@@ -1,23 +1,38 @@
--- Every line spoken in the game: a radio line in the bottom bar of the scene that says it (Radio). Lines are only said
--- under a scene's letterbox, so a scene tells it its bar first (Begin) and lets go as it ends (End); a line takes no
--- input, the scene's skip skipping it with the rest.
+-- Every line spoken in the game: a radio line in the bottom bar of the scene that says it (Radio). ECHO, the station's
+-- AI, says every line the game itself says, with its face (Echo); another voice (a trooper of Bravo's on the radio)
+-- has the meter. A scene tells it its letterbox's bar first (Begin), or that the line is said over the HUD, where it
+-- stands over the Gold counter and the toast rises out of its way (hudLine), and lets go as it ends (End); a line
+-- takes no input, a scene's skip skipping it with the rest.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Echo = require(script.Echo)
 local Radio = require(script.Radio)
+local Gold = require(script.Parent.HudController.Gold)
+local hudLine = require(script.Parent.Parent.Utils.hudLine)
+local EchoFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EchoFace)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 
 local DialogueController = {}
 
--- Who says a line when the scene names nobody.
-local SPEAKER = "RADIO"
-local COLOR = Theme.Palette.Steel
-
 local screen: ScreenGui? = nil
 local radio: Radio.TRadio? = nil
+local echo: Radio.TPortrait? = nil
+
+-- Where a line over the HUD stands: its lowest edge in screen px over the screen's bottom.
+local function overGold(): number
+	local height = if screen then screen.AbsoluteSize.Y else 1080
+	return math.round(Theme.HudScale(height) * (Gold.HEIGHT + hudLine.OVER_GOLD))
+end
+
+-- A line over the HUD came in with its top `top` screen px over the screen's bottom, or went (nil).
+local function placed(top: number?)
+	local height = if screen then screen.AbsoluteSize.Y else 1080
+	hudLine.Set(if top then top / Theme.HudScale(height) else 0, UiClock.Now())
+end
 
 local function step(now: number): boolean
 	local current = radio
@@ -27,18 +42,35 @@ local function step(now: number): boolean
 	return isUp
 end
 
--- A scene with its letterbox is up: lines sit in its bottom bar (`bar`, its height as drawn: a share of the screen's).
-function DialogueController.Begin(bar: () -> number)
-	if radio then radio.SetBar(bar) end
+-- A scene with its letterbox is up: lines sit in its bottom bar (`bar`, its height as drawn: a share of the screen's);
+-- with `isBare`, none is: they stand over the HUD's Gold counter.
+function DialogueController.Begin(bar: () -> number, isBare: boolean?)
+	if radio then radio.SetBar(bar, if isBare then overGold else nil) end
 end
 
--- `text` said by `speaker` (RADIO without one) in `color`, staying `hold` seconds once whole. Rich text: a word in a
--- `<font color>` is lit and bobs. `portrait`: a face in the meter's place (EchoFace's frame), made to talk by the caller.
-function DialogueController.Say(text: string, speaker: string?, color: Color3?, hold: number?, portrait: GuiObject?)
+-- ECHO says `text` with its face in `mood`, staying `hold` seconds once whole. Rich text: a word in a `<font color>` is
+-- lit and bobs (and lifts its brows).
+function DialogueController.Echo(text: string, mood: EchoFace.TMood?, hold: number?)
 	local current = radio
 	if not current or not screen then return end
 	screen.Enabled = true
-	current.Say(text, speaker or SPEAKER, color or COLOR, hold, portrait)
+	current.Say(text, Echo.NAME, Echo.COLOR, hold, echo, mood)
+	UiClock.Wake(step)
+end
+
+-- ECHO's face as it is drawn while it speaks (a story's spotlight runs its squares from it); its Parent is nil while it
+-- is not up.
+function DialogueController.EchoFrame(): GuiObject?
+	local current = echo
+	return if current then current.Frame else nil
+end
+
+-- `text` said over the radio by `speaker` in `color` (a voice with no face: the meter jumps with it), as Echo.
+function DialogueController.Say(text: string, speaker: string, color: Color3, hold: number?)
+	local current = radio
+	if not current or not screen then return end
+	screen.Enabled = true
+	current.Say(text, speaker, color, hold)
 	UiClock.Wake(step)
 end
 
@@ -76,7 +108,8 @@ DialogueController.OnStart = function()
 	area.BackgroundTransparency = 1
 	area.Size = UDim2.fromScale(1, 1)
 	area.Parent = made
-	radio = Radio.New(area, UiClock.Now)
+	radio = Radio.New(area, UiClock.Now, placed)
+	echo = Echo.New(UiClock.Now)
 	made.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
 	screen = made
 end

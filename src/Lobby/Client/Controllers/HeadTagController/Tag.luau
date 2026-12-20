@@ -9,6 +9,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
@@ -16,6 +17,7 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -248,17 +250,6 @@ local function flashed(t: number): number
 	return (1 - t) * (1 - t)
 end
 
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		TextXAlignment = Enum.TextXAlignment.Left,
-		ZIndex = 4,
-		props,
-	})
-end
-
 -- A wash over a card's face, in its corner (an overlay takes the piece's corner), `strength` 0 to 1.
 local function wash(strength: () -> number, color: Color3?): Frame
 	return create("Frame")({
@@ -354,21 +345,18 @@ type TStat = {
 	-- 1 to 3, left to right.
 	Index: number,
 	Picture: string,
-	TextColor: Color3,
+	Color: Color3,
 	Text: () -> string,
 	-- Scales it in, 0 to 1.
 	Grown: () -> number,
-	-- What a change does to it, 0 to 1: a punch and a flash (the number lit white).
-	Swell: () -> number,
-	Flash: () -> number,
+	-- The tag's clock and when the figure last changed: its number slams in, cooling from white.
+	Clock: () -> number,
+	ChangedAt: () -> number,
 }
 
--- A figure under the name: its mark and its number standing in the air, lined in ink, centred in its slot.
+-- A figure under the name: its mark and its number lettered in its colour, standing in the air, centred in its slot.
 local function stat(spec: TStat): Frame
 	local slot = Layout.STAT_SLOT
-	local textColor = spec.TextColor
-	local flash = spec.Flash
-	local swell = spec.Swell
 	local grown = spec.Grown
 	return create("Frame")({
 		Name = spec.Picture,
@@ -379,7 +367,7 @@ local function stat(spec: TStat): Frame
 		ZIndex = 3,
 		create("UIScale")({
 			Scale = function()
-				return math.max(grown() * (1 + Timing.PUNCH * swell()), 0.01)
+				return math.max(grown(), 0.01)
 			end,
 		}),
 		create("UIListLayout")({
@@ -389,25 +377,22 @@ local function stat(spec: TStat): Frame
 			Padding = UDim.new(0, Layout.STAT_GAP),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
-		Components.Picture(spec.Picture, {
+		Lettered.Picture({
 			LayoutOrder = 1,
-			Size = Components.PictureBox(Layout.STAT_ICON),
+			Picture = spec.Picture,
+			Longest = Layout.STAT_ICON,
+			LetterSize = Layout.STAT_TEXT,
+			Color = spec.Color,
 			ZIndex = 4,
 		}),
-		create("TextLabel")({
+		Lettered.Words({
 			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.STAT_TEXT),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = Layout.STAT_TEXT,
-			AutoLocalize = false,
-			TextColor3 = function()
-				return textColor:Lerp(Palette.White, 0.8 * flash())
-			end,
 			Text = spec.Text,
+			Size = Layout.STAT_TEXT,
+			Color = spec.Color,
+			Clock = spec.Clock,
+			SlamAt = spec.ChangedAt,
 			ZIndex = 4,
-			Components.Ink(Layout.STAT_TEXT, 2),
 		}),
 	})
 end
@@ -544,7 +529,6 @@ function Tag.Build(
 	-- The level gained: its figure punches and lights, motes leave it, the card's glow goes gold and LEVEL UP drops
 	-- onto the title.
 	local levelPop = track(levelAt, Timing.POP, nil, pop)
-	local levelFlash = track(levelAt, Timing.FLASH, nil, flashed)
 	local edgeLit = track(levelAt, Timing.EDGE, nil, function(t: number): number
 		if t <= 0 or t >= 1 then return 0 end
 		return 1 - Accelerate(t)
@@ -556,10 +540,6 @@ function Tag.Build(
 		return bannerIn() > 0 and bannerOut() < 1
 	end)
 	local bannerSheen = track(levelAt, Timing.SHEEN, Timing.BANNER_AT + Timing.BANNER_SHEEN_AT)
-	local killsPop = track(killsAt, Timing.POP, nil, pop)
-	local killsFlash = track(killsAt, Timing.FLASH, nil, flashed)
-	local wavePop = track(waveAt, Timing.POP, nil, pop)
-	local waveFlash = track(waveAt, Timing.FLASH, nil, flashed)
 	local classPop = track(classAt, Timing.POP, nil, pop)
 	-- The card lit as it lands on arrival, and as a class is picked.
 	local landingFlash = track(arrivedAt, Timing.LANDING_FLASH, Timing.CARD_AT + Timing.GROW * 0.6, flashed)
@@ -660,29 +640,30 @@ function Tag.Build(
 		ring(track(classAt, Timing.RING), Vector2.new(half, half), Vector2.new(Layout.CARD, Layout.CARD), accent),
 	})
 
-	local nameLabel = label({
+	-- Lettered in the class's rarity's colour, the card's beside it; shrunk past NAME_WIDTH by its measure.
+	local nameLabel = create("Frame")({
 		Name = "Name",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
 			return UDim2.fromOffset(rowLeft() + Layout.CARD + Layout.ROW_GAP + nameSlide(), Layout.ROW_Y)
 		end,
-		Size = function()
-			return UDim2.fromOffset(nameShownWidth(), Layout.NAME_TEXT + 6)
-		end,
-		TextScaled = true,
-		TextYAlignment = Enum.TextYAlignment.Center,
-		TextTransparency = function()
-			return 1 - nameShown()
-		end,
-		Text = string.upper(name),
-		create("UITextSizeConstraint")({ MaxTextSize = Layout.NAME_TEXT }),
-		create("UIStroke")({
-			Color = Palette.Ink,
-			Thickness = math.round(Layout.NAME_TEXT * Theme.INK_SHARE),
-			LineJoinMode = Enum.LineJoinMode.Miter,
-			Transparency = function()
+		AutomaticSize = Enum.AutomaticSize.XY,
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		create("UIScale")({
+			Scale = function()
+				return nameShownWidth() / math.max(nameWidth(), 1)
+			end,
+		}),
+		Lettered.Words({
+			Text = string.upper(name),
+			Size = Layout.NAME_TEXT,
+			Color = accent,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			TextTransparency = function()
 				return 1 - nameShown()
 			end,
+			ZIndex = 4,
 		}),
 	})
 
@@ -708,29 +689,29 @@ function Tag.Build(
 		stat({
 			Index = 1,
 			Picture = EIcons.Rank,
-			TextColor = Palette.Gold,
+			Color = Palette.Gold,
 			Text = written(level, Components.Commas),
 			Grown = dealt(statAt(1)),
-			Swell = levelPop,
-			Flash = levelFlash,
+			Clock = now,
+			ChangedAt = levelAt,
 		}),
 		stat({
 			Index = 2,
 			Picture = EIcons.Skull,
-			TextColor = Palette.White,
+			Color = LeaderboardsCore.ACCENTS.Kills,
 			Text = written(kills, short),
 			Grown = dealt(statAt(2)),
-			Swell = killsPop,
-			Flash = killsFlash,
+			Clock = now,
+			ChangedAt = killsAt,
 		}),
 		stat({
 			Index = 3,
 			Picture = EIcons.WaveFlag,
-			TextColor = Palette.Green,
+			Color = Palette.Green,
 			Text = written(bestWave, Components.Commas),
 			Grown = dealt(statAt(3)),
-			Swell = wavePop,
-			Flash = waveFlash,
+			Clock = now,
+			ChangedAt = waveAt,
 		}),
 	}
 

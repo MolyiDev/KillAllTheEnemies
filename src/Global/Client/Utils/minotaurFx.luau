@@ -545,8 +545,8 @@ function minotaurFx.Mark(name: string, at: Vector3, way: Vector3, across: number
 	for _, texture in { made.Char, made.Hot } do
 		texture.StudsPerTileU, texture.StudsPerTileV = across, along
 	end
-	-- The picture's top is the far end of the way.
-	part.CFrame = CFrame.fromMatrix(at + UP * 0.045, UP:Cross(-way), UP)
+	-- A Top face lays its picture's top toward the part's back (+Z), so the back faces the way: the far end.
+	part.CFrame = CFrame.fromMatrix(at + UP * 0.045, UP:Cross(way), UP)
 	part.Parent = minotaurFx.Folder()
 	made.From, made.Life, made.Drawn = os.clock(), life, -1
 	marks[#marks + 1] = made

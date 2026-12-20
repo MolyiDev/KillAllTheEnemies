@@ -105,7 +105,7 @@ local function spendAll()
 				if slot then table.remove(mutation.Equipped, slot) end
 			end
 			return isChanged
-		end)
+		end, { "Mutation" })
 	end
 
 	table.clear(unspent)
@@ -139,7 +139,7 @@ local function flush(player: Player)
 		profile.Mutation = mutation
 		AnalyticsEventsService.SetSource(profile, EEconomySources.Kill)
 		return true
-	end)
+	end, { "Mutation" })
 
 	if isWritten then pending[player] = nil end
 end

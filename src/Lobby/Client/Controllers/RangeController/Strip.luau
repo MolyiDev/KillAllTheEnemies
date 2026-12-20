@@ -15,6 +15,7 @@ local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Parts = require(script.Parent.Parent.WeaponsController.Parts)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
@@ -24,7 +25,6 @@ local Types = require(script.Parent.Types)
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 
 -- Design px at 1080, x from the screen's middle. A slot is 124 square, its key in the corner: the match's hotbar
@@ -59,12 +59,10 @@ local Timing = table.freeze({
 	STAGGER = 0.05,
 	RISE = 150,
 	LEAVE = 0.24,
-	-- A pick: the slot in hand is punched and its gun swings; the name lands from this much bigger and white.
+	-- A pick: the slot in hand is punched and its gun swings (its name slams in: Lettered).
 	SWAP = 0.4,
 	SWAP_PUNCH = 0.16,
 	SWAP_SPIN = 14,
-	NAME_IN = 0.28,
-	NAME_FROM = 1.35,
 	-- The cover closes over this long and opens again over this long.
 	COVER_IN = 0.14,
 	COVER_OUT = 0.4,
@@ -247,7 +245,7 @@ local function slot(
 	}) :: TextButton
 end
 
--- The gun in hand's name and rarity, landing big and white on every pick.
+-- The gun in hand's name and rarity, lettered in its rarity's colour, slamming in on every pick.
 local function title(state: Types.TRangeState): Frame
 	local away = awayOf(state, 0)
 	local gun = derive(function(): TData.TGun?
@@ -256,9 +254,9 @@ local function title(state: Types.TRangeState): Frame
 	local rarity = derive(function()
 		return rarityOf(state.Held())
 	end)
-	local landed = derive(function(): number
-		return Progress(state.Now(), state.HeldAt(), Timing.NAME_IN)
-	end)
+	local function accent(): Color3
+		return rarity().Accent
+	end
 
 	return create("Frame")({
 		Name = "Title",
@@ -272,44 +270,30 @@ local function title(state: Types.TRangeState): Frame
 			local top = Layout.BOTTOM + Layout.SLOT + Layout.NAME_UP
 			return UDim2.new(0.5, 0, 1, math.round(-top + Timing.RISE * away()))
 		end,
-		create("UIScale")({
-			Scale = function()
-				return Motion.Lerp(Timing.NAME_FROM, 1, Motion.Decelerate(landed()))
-			end,
-		}),
-		create("TextLabel")({
+		Lettered.Words({
 			Name = "Rarity",
-			Size = UDim2.new(1, 0, 0, Layout.RARITY_TEXT),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = Layout.RARITY_TEXT,
-			TextColor3 = function()
-				return rarity().Accent
-			end,
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.fromScale(0.5, 0),
 			Text = function()
 				return rarity().Text
 			end,
-			create("UIStroke")({ Color = Palette.Ink, Thickness = 2 }),
+			Size = Layout.RARITY_TEXT,
+			Color = accent,
+			Clock = state.Now,
+			SlamAt = state.HeldAt,
 		}),
-		create("TextLabel")({
+		Lettered.Words({
 			Name = "Name",
-			AnchorPoint = Vector2.new(0, 1),
-			Position = UDim2.fromScale(0, 1),
-			Size = UDim2.new(1, 0, 0, Layout.NAME_TEXT),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = Layout.NAME_TEXT,
-			TextColor3 = function()
-				return Palette.White:Lerp(rarity().Accent, 0.15 * landed())
-			end,
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.fromScale(0.5, 1),
 			Text = function()
 				local current = gun()
 				return if current then string.upper(current.Name) else ""
 			end,
-			create("UIStroke")({
-				Color = Palette.Ink,
-				Thickness = math.max(2, math.round(Layout.NAME_TEXT * Theme.INK_SHARE)),
-			}),
+			Size = Layout.NAME_TEXT,
+			Color = accent,
+			Clock = state.Now,
+			SlamAt = state.HeldAt,
 		}),
 	})
 end

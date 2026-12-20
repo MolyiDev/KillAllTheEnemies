@@ -1,7 +1,12 @@
 --!nonstrict
--- What the index screen's pieces share: its five pages and their enemies, events, recipes or relics, each enemy's
--- accent, threat and tags, each event's rarity and pay, each relic's rarity, a discovery's reveal, and the clock every
--- piece's entrance reads.
+-- What the index screen's pieces share: its six pages and their enemies, events, recipes, relics or passives, each
+-- enemy's accent, threat and tags, each event's rarity and pay, each relic's rarity, a discovery's reveal, and the clock
+-- every piece's entrance reads.
+--
+-- The PASSIVES page (the run's upgrades, Data/Upgrades) is drawn by the relics' pieces: each passive is a record of a
+-- relic's shape (PASSIVES below) whose Id is PASSIVE_IDS past its upgrade's, so the two pages share the relics' state
+-- (RelicsFound, RelicsHidden, ...) without their ids meeting. Only init.luau turns them back into upgrade Ids, for the
+-- network.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
@@ -81,6 +86,62 @@ local RELICS = (function()
 	return table.freeze(relics)
 end)()
 
+-- How far past its upgrade's Id a passive's record's Id is: past every relic's.
+Parts.PASSIVE_IDS = 1000
+
+-- Each passive's card and stage accent: the main colour of its picture. One missing here (a new passive) wears the
+-- page's.
+local PASSIVE_ACCENTS: { [string]: Color3 } = {
+	Damage = Palette.Pink,
+	["Fire Rate"] = Palette.Gold,
+	Regeneration = Palette.Green,
+	Armor = Palette.Steel,
+	Greed = Palette.Gold,
+	Lifesteal = Palette.Pink,
+	Haste = Palette.Violet,
+	Discount = Palette.Pink,
+	Speed = Palette.Green,
+	Overcharge = Palette.Steel,
+}
+local PASSIVES_ACCENT = Palette.Steel
+
+-- The passives as the relics' pieces draw them, in data Id order: a relic's shape (Id, Name, Icon, a Rarity for its
+-- reveal's sound), the upgrade itself (Passive) and its look in a relic's rarity's place (Look: its accent).
+local PASSIVES = (function()
+	local upgrades = table.clone(DataCore.Upgrades.All)
+	table.sort(upgrades, function(a: TData.TUpgrade, b: TData.TUpgrade): boolean
+		return a.Id < b.Id
+	end)
+	local records = table.create(#upgrades)
+	for index, upgrade in upgrades do
+		records[index] = table.freeze({
+			Id = Parts.PASSIVE_IDS + upgrade.Id,
+			Name = upgrade.Name,
+			Icon = upgrade.Icon,
+			Rarity = ERarities.Rare,
+			Passive = upgrade,
+			Look = table.freeze({
+				Word = "PASSIVE",
+				Accent = PASSIVE_ACCENTS[upgrade.Name] or PASSIVES_ACCENT,
+				Step = 0,
+			}),
+		})
+	end
+	return table.freeze(records)
+end)()
+
+-- Every relic and passive record by its Id (a passive's past PASSIVE_IDS).
+Parts.RELICS_BY_ID = (function()
+	local byId = {}
+	for _, relic in RELICS do
+		byId[relic.Id] = relic
+	end
+	for _, record in PASSIVES do
+		byId[record.Id] = record
+	end
+	return table.freeze(byId)
+end)()
+
 local function byArrival(a: TData.TEnemy, b: TData.TEnemy): boolean
 	if a.IntroRound ~= b.IntroRound then return a.IntroRound < b.IntroRound end
 	return a.Id < b.Id
@@ -108,7 +169,8 @@ end)()
 local BURN = Color3.fromRGB(214, 204, 255)
 
 -- The pages: MONSTERS (everything a wave is drawn from) and BOSSES, each in the order its enemies first come, then
--- EVENTS, the run's events, POTIONS, the Mutation Lab's recipes, and RELICS, the run's relics, each in data Id order.
+-- EVENTS, the run's events, POTIONS, the Mutation Lab's recipes, RELICS, the run's relics, and PASSIVES, the run's
+-- upgrades, each in data Id order.
 local function categories(): { Types.TCategory }
 	local monsters, bosses = {}, {}
 	for _, enemy in SHOWN do
@@ -156,17 +218,31 @@ local function categories(): { Types.TCategory }
 			Enemies = table.freeze({}),
 			Relics = RELICS,
 		}),
+		table.freeze({
+			Key = 6,
+			Word = "PASSIVES",
+			Picture = EIcons.UpgradeDamage,
+			Accent = PASSIVES_ACCENT,
+			Enemies = table.freeze({}),
+			Relics = PASSIVES,
+		}),
 	})
 end
 
 Parts.CATEGORIES = categories()
--- The EVENTS, POTIONS and RELICS pages' keys: the stage, the info and the grid draw an event, a recipe or a relic on
--- them instead of an enemy.
+-- The EVENTS, POTIONS, RELICS and PASSIVES pages' keys: the stage, the info and the grid draw an event, a recipe or a
+-- relic (a passive drawn as one) on them instead of an enemy.
 Parts.EVENTS = 3
 Parts.POTIONS = 4
 Parts.RELICS = 5
--- Everything the index can show found: every enemy, event, recipe and relic.
-Parts.TOTAL = #SHOWN + #DataCore.Events.All + #DataCore.Potions.All + #RELICS
+Parts.PASSIVES = 6
+-- Everything the index can show found: every enemy, event, recipe, relic and passive.
+Parts.TOTAL = #SHOWN + #DataCore.Events.All + #DataCore.Potions.All + #RELICS + #PASSIVES
+
+-- Whether page `key` draws relics' pieces: the RELICS page, or the PASSIVES page's records.
+function Parts.IsRelicPage(key: number): boolean
+	return key == Parts.RELICS or key == Parts.PASSIVES
+end
 
 -- Whether the index shows `enemyId` (SHOWN): a found one it does not is never held hidden for a reveal.
 function Parts.IsShown(enemyId: number): boolean
@@ -221,8 +297,10 @@ local RELIC_RARITIES = (function()
 	return table.freeze(looks)
 end)()
 
--- How rare `relic` is, for its bar and its accent: { Word, Accent, Step }.
+-- How rare `relic` is, for its bar and its accent: { Word, Accent, Step }. A passive's record has no rarity: its Look.
 function Parts.RelicRarity(relic: TData.TRelic)
+	local look = (relic :: any).Look
+	if look then return look end
 	return RELIC_RARITIES[relic.Rarity] or RELIC_RARITIES[ERarities.Common]
 end
 

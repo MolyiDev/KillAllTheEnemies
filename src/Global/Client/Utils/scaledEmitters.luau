@@ -17,8 +17,22 @@ export type TSet = {
 
 local STEP = 0.05
 
+-- Every set made, for ClearAll; weakly, as a kit's copy that makes its own (drillFx) lets it go with the copy.
+local sets: { [TSet]: true } = setmetatable({}, { __mode = "k" }) :: any
+
 function scaledEmitters.New(): TSet
-	return { Authored = {}, Scale = 1, Clock = 0, TickedAt = -1 }
+	local set = { Authored = {}, Scale = 1, Clock = 0, TickedAt = -1 }
+	sets[set] = true
+	return set
+end
+
+-- Every set's particles gone at once (a run starting over: TimeController).
+function scaledEmitters.ClearAll()
+	for set in sets do
+		for emitter in set.Authored do
+			emitter:Clear()
+		end
+	end
 end
 
 -- For a kit that times its beats on the match's clock: the set's clock on by the real seconds since the last call

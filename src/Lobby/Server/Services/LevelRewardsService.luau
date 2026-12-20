@@ -69,6 +69,8 @@ DatabaseService.OnProfileChanged:Connect(send)
 -- out again inside the write, on the profile as it is then.
 ClientNetworkLevelRewards.Claim.On(function(player: Player, row: number, level: number)
 	if row ~= ROW_BOTH and row ~= ROW_FREE and row ~= ROW_PREMIUM then return end
+	-- A claim as they join (the premium row's levels already passed) is not paid in Gems only for beating the policy.
+	ShopService.AwaitPolicy(player)
 	local isRestricted = ShopService.IsRandomRestricted(player)
 	local freeFrom, freeTo, premiumFrom, premiumTo, gems = 0, 0, 0, 0, 0
 	local isOn = SwitchesCore.IsSystemOn(ESystems.LevelRewards)

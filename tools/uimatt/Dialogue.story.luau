@@ -2,15 +2,16 @@
 --   rur-native sequence --headless --offline --rojo <game.project.json without its comments> \
 --     --story tools/uimatt/Dialogue.story.luau --viewport 1920x1080 --scale 1 \
 --     --controls '{"Moment": "Pods"}' --from 0 --duration 6 --fps 30 --dir <out>
--- Moment: Pods (the arrival's two lines, a highlighted word in each), Loss (the station's: a voice cut off mid-word,
--- the next one, the last one held), Long (a line that wraps to two rows), Leave (a short hold falling out), Echo (the
--- station's AI with its face in the meter's place: worried, sad, determined), Shop (ECHO at its stall).
+-- Moment: Pods (the arrival's two lines, ECHO's), Loss (the station's troopers: a voice cut off mid-word, the next
+-- one, the last one held), Long (a line that wraps to two rows), Leave (a short hold falling out and the face switching
+-- off), Echo (the station's lines: worried, sad, determined), Field (the crystal field's lines and the signs beside
+-- the face, a voice cut off), Shop (ECHO at its stall).
 -- The outlined box on the bar's right is where HOLD TO SKIP rides (CutsceneController), for the line to clear.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local EchoFace = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.EchoFace)
+local Echo = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Echo)
 local Radio = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.DialogueController.Radio)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TypedLine = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TypedLine)
@@ -20,10 +21,7 @@ local create = vide.create
 local BARS = 0.11
 local GOLD = "<font color='#FFC13B'>"
 local END = "</font>"
-local PILOT = Color3.fromRGB(196, 204, 222)
-local ECHO = Color3.fromRGB(95, 232, 255)
-local CYAN = "<font color='#5FE8FF'>"
--- The face's sheets, not uploaded yet.
+-- The face's sheets as local files: rur cannot fetch the group's images.
 local FACE = "file:///home/molyi/Projects/KillAllTheMonsters/Assets/models/TraderRobot/face/"
 local SQUAD = table.freeze({
 	Reyes = Color3.fromRGB(255, 200, 60),
@@ -32,11 +30,12 @@ local SQUAD = table.freeze({
 	Doc = Color3.fromRGB(240, 240, 240),
 })
 
--- Each moment's beats: at a second, say a line (text, speaker, colour, hold) or cut the voice.
+-- Each moment's beats: at a second, ECHO says a line (text, mood, hold), a trooper says one (text, speaker, colour,
+-- hold), or the voice is cut.
 local MOMENTS: { [string]: { { any } } } = {
 	Pods = {
-		{ 0.3, "Say", `Pods away. Brace for the {GOLD}ground{END}!`, "RADIO", Theme.Palette.Steel },
-		{ 3.2, "Say", `Doors open. {GOLD}Good hunting{END}, squad!`, "RADIO", Theme.Palette.Steel },
+		{ 0.3, "Echo", `Pods away. Brace for the {GOLD}ground{END}!`, "Determined" },
+		{ 3.2, "Echo", `Doors open. {GOLD}Good hunting{END}, squad!`, "Glad" },
 	},
 	Loss = {
 		{ 0.3, "Say", "It's out of the pit! Fall back! Fall ba--", "KANE", SQUAD.Kane, 9 },
@@ -48,40 +47,35 @@ local MOMENTS: { [string]: { { any } } } = {
 	Long = {
 		{
 			0.3,
-			"Say",
+			"Echo",
 			`Find them, Commander. {GOLD}Bring them home.{END} Every one of them, whatever it takes down there.`,
-			"PILOT",
-			PILOT,
+			"Determined",
 		},
 	},
 	Leave = {
-		{ 0.3, "Say", `Clean lift. Next stop: {GOLD}orbit{END}.`, "RADIO", Theme.Palette.Steel, 0.8 },
+		{ 0.3, "Echo", `Clean lift. Next stop: {GOLD}orbit{END}.`, "Wink", 0.8 },
 	},
-	-- ECHO's beats: a mood, or a line with its face (the face's own pace for the mouth, the radio's for the letters).
 	Echo = {
-		{ 0, "On" },
-		{ 0.4, "Mood", "Worried" },
-		{ 1.2, "Say", "Commander? There's nobody left to send.", "ECHO", ECHO, 2.4 },
-		{ 5.4, "Mood", "Sad" },
-		{ 6.0, "Say", `...I'll have {CYAN}five pods{END} ready to bring you all home.`, "ECHO", ECHO, 2.2 },
-		{ 10.6, "Mood", "Determined" },
-		{ 11.2, "Say", `Find them, Commander. {GOLD}Bring them home.{END}`, "ECHO", ECHO, 2.6 },
-		{ 15.4, "Off" },
+		{ 0.4, "Echo", "Commander? There's nobody left to send.", "Worried", 1.4 },
+		{ 3.6, "Echo", "...Opening the bay.", "Sad", 1.1 },
+		{ 7.0, "Echo", `Find them, Commander. {GOLD}Bring them home.{END}`, "Determined", 1.4 },
+	},
+	-- The crystal field (PlanTutorial.md section 3): the scan, the four found, alive, and a "?" and a "!" beside it.
+	Field = {
+		{ 0.3, "Echo", `Commander, I'm getting something from the crystals. {GOLD}Scanning.{END}`, "Scanning", 2 },
+		{ 4.6, "Echo", `There! Four of them... {GOLD}inside?{END}`, "Surprised", 2.2 },
+		{ 8.4, "Echo", `They're {GOLD}alive!{END} That's why we lost them.`, "Glad", 2 },
+		{ 11.6, "Echo", "Nothing gets through that.", "Worried", 1.8 },
+		{ 14.2, "Echo", `Not the Cannon! {GOLD}It'd take them with it.{END}`, "Alarmed", 9 },
+		{ 15.3, "Cut" },
 	},
 	Shop = {
-		{ 0, "On" },
-		{ 0.5, "Mood", "Wink" },
-		{ 0.8, "Say", "Welcome, squad! Have a look.", "ECHO", ECHO, 1.4 },
-		{ 3.6, "Mood", "Sold" },
-		{ 3.8, "Say", "Sold! Pleasure doing business.", "ECHO", ECHO, 1.4 },
-		{ 7.0, "Mood", "Sad" },
-		{ 7.3, "Say", "Selling it? Fine... half price.", "ECHO", ECHO, 1.2 },
-		{ 10.2, "Mood", "Wow" },
-		{ 10.4, "Say", `A {GOLD}Mythic{END} chest?!`, "ECHO", ECHO, 2 },
-		{ 13.4, "Off" },
+		{ 0.5, "Echo", "Welcome, squad! Have a look.", "Wink", 1.4 },
+		{ 3.6, "Echo", "Sold! Pleasure doing business.", "Sold", 1.4 },
+		{ 7.0, "Echo", "Selling it? Fine... half price.", "Sad", 1.2 },
+		{ 10.2, "Echo", `A {GOLD}Mythic{END} chest?!`, "Wow", 2 },
 	},
 }
-
 local function bar(isTop: boolean): Frame
 	return create("Frame")({
 		Name = if isTop then "Top" else "Bottom",
@@ -97,7 +91,7 @@ end
 return {
 	vide = vide,
 	controls = {
-		Moment = { "Pods", "Loss", "Long", "Leave", "Echo", "Shop" },
+		Moment = { "Pods", "Loss", "Long", "Leave", "Echo", "Field", "Shop" },
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -144,12 +138,11 @@ return {
 			return BARS
 		end)
 
-		local holder = create("Frame")({ Name = "EchoPortrait", BackgroundTransparency = 1 })
-		local face = EchoFace.New(holder, {
+		local echo = Echo.New(clock, {
 			Sheet = `{FACE}echo_face.png`,
 			Glow = `{FACE}echo_face_glow.png`,
 			Bezel = `{FACE}echo_bezel.png`,
-			IsPortrait = true,
+			Voxel = `{FACE}echo_voxel.png`,
 			Clock = clock,
 		})
 
@@ -163,20 +156,12 @@ return {
 				local kind = beat[2]
 				if kind == "Cut" then
 					radio.Cut()
-				elseif kind == "On" then
-					face.PowerOn()
-				elseif kind == "Off" then
-					face.PowerOff()
-				elseif kind == "Mood" then
-					face.SetMood(beat[3])
-				elseif beat[4] == "ECHO" then
-					face.Say(beat[3])
-					radio.Say(beat[3], beat[4], beat[5], beat[6], holder)
+				elseif kind == "Echo" then
+					radio.Say(beat[3], Echo.NAME, Echo.COLOR, beat[5], echo, beat[4])
 				else
 					radio.Say(beat[3], beat[4], beat[5], beat[6])
 				end
 			end
-			face.Step(now)
 			radio.Step(now)
 		end)
 

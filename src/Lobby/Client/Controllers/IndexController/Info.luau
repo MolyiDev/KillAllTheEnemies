@@ -6,7 +6,8 @@
 -- rare it is; a click pops it in its own sound. On the POTIONS page it is the picked recipe: its bottle on the stage, its two energies as the tags, its name
 -- and words, how often it was brewed, and what it adds. On the RELICS page it is the picked relic: its model floating
 -- on the stage, its rarity as the tags, its name and line, how many times it was found
--- and how rare it is; a click pops it in its rarity's sound.
+-- and how rare it is; a click pops it in its rarity's sound. On the PASSIVES page it is the picked passive, drawn as a
+-- relic is: its picture, PASSIVE, its Common card's line, how many of its cards were taken and the most a run takes.
 --
 -- Every picture on the stage is its render (no ViewportFrame). A press on the stage hops it, pops an event's or a
 -- relic's (an unknown one rattles), and cheers the stage.
@@ -27,6 +28,7 @@ local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClo
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PotionsCore = require(ReplicatedStorage.GlobalShared.Core.PotionsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
+local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 -- The lab's words for an energy and an effect; its pure Parts, never its init, which waits on the network.
 local LabParts = require(script.Parent.Parent.MutationController.Parts)
 local EventPicture = require(script.Parent.EventPicture)
@@ -48,7 +50,8 @@ local Label = Parts.Label
 local ENEMIES = DataCore.Enemies.ById
 local POTIONS = DataCore.Potions.ById
 local EVENTS = DataCore.Events.ById
-local RELICS = DataCore.Relics.ById
+-- Every relic and passive record (a passive's Id is past Parts.PASSIVE_IDS).
+local RELICS = Parts.RELICS_BY_ID
 
 -- His drawn rects in px at 1080, from the panel's top left. Everything under the stage is his, moved down the 96 px
 -- TRACK ENEMY left, which the stage grew into.
@@ -163,6 +166,7 @@ local UNKNOWN_DESCRIPTION = "Kill one in a run to discover it."
 local UNKNOWN_RECIPE = "Brew it in the Mutation Lab to discover it."
 local UNKNOWN_EVENT = "Meet it in a run to discover it."
 local UNKNOWN_RELIC = "Find it in a run to discover it."
+local UNKNOWN_PASSIVE = "Pick it in a run to discover it."
 -- What a rarer brew adds and how long the rarest lasts, worded off the lab's rules.
 
 -- The panel is raised to just under the top bar, its bottom staying put: the stage grows into the room, its picture
@@ -766,7 +770,7 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		return if current and isMet() then current.Step else 0
 	end, Timing.ROWS.STATS_LOW, 1)
 	local isRelics = derive(function(): boolean
-		return state.Category() == Parts.RELICS
+		return Parts.IsRelicPage(state.Category())
 	end)
 	local relic = derive(function()
 		return if isRelics() then RELICS[state.SelectedRelic()] else nil
@@ -784,6 +788,15 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		local current = relic()
 		return if current then Parts.RelicRarity(current) else nil
 	end)
+	-- The passive the picked record stands for, on the PASSIVES page.
+	local passive = derive(function(): TData.TUpgrade?
+		local current = relic()
+		return if current then (current :: any).Passive else nil
+	end)
+	local passiveMost = rolled(state, actions, function(): number
+		local current = passive()
+		return if current then current.MaxLevel else 0
+	end, Timing.ROWS.STATS_LOW, 1)
 	local relicRarityShown = rolled(state, actions, function(): number
 		local current = relicRarity()
 		return if current and isFound() then current.Step else 0
@@ -941,8 +954,11 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 		local widths = tagWidths()
 		return vide.untrack(function()
 			if currentRelic then
-				local row = { tag("RELIC", Parts.CATEGORIES[Parts.RELICS].Accent, true, 1) }
-				if isRelicShown then
+				local isPassive = (currentRelic :: any).Passive ~= nil
+				local row = if isPassive
+					then { tag("PASSIVE", Parts.CATEGORIES[Parts.PASSIVES].Accent, true, 1) }
+					else { tag("RELIC", Parts.CATEGORIES[Parts.RELICS].Accent, true, 1) }
+				if isRelicShown and not isPassive then
 					local look = Parts.RelicRarity(currentRelic)
 					row[2] = tag(look.Word, look.Accent, false, 2)
 					if currentRelic.Slot == "Ammo" then row[3] = tag("AMMO", look.Accent, false, 3) end
@@ -1137,6 +1153,13 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 							if current then return if isMet() then current.Description else UNKNOWN_EVENT end
 							-- A relic's line as one copy makes it.
 							local found = relic()
+							local upgrade = passive()
+							-- A passive's line as its Common card words it ("+25% damage").
+							if upgrade then
+								return if isFound()
+									then UpgradesCore.Describe(upgrade, ERarities.Common)
+									else UNKNOWN_PASSIVE
+							end
 							if found then return if isFound() then RelicsCore.Describe(found, 1) else UNKNOWN_RELIC end
 							return if isKnown() then enemy().Description else UNKNOWN_DESCRIPTION
 						end,
@@ -1295,7 +1318,9 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 					end,
 					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
 					BackgroundTransparency = 1,
-					Visible = isRelics,
+					Visible = function()
+						return isRelics() and passive() == nil
+					end,
 					ZIndex = 4,
 					row("Found", Timing.ROWS.STATS, {
 						statRow(1, {
@@ -1330,6 +1355,37 @@ function Info.Build(state: Types.TIndexState, actions: Types.TIndexActions, elap
 								local current = relicRarity()
 								local goal = if current and isFound() then current.Step else 0
 								return math.clamp(math.abs(goal - relicRarityShown()), 0, 1)
+							end,
+						}),
+					}),
+				}),
+				-- A passive's: how many of its cards were taken, and the most a run takes.
+				create("Frame")({
+					Name = "PassiveStats",
+					Position = function()
+						return UDim2.fromOffset(0, lift())
+					end,
+					Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
+					BackgroundTransparency = 1,
+					Visible = function()
+						return passive() ~= nil
+					end,
+					ZIndex = 4,
+					row("Picked", Timing.ROWS.STATS, {
+						statRow(1, {
+							Icon = EIcons.Check,
+							Caption = "PICKED",
+							Value = function()
+								return `x{Components.Commas(if isFound() then math.round(relicFound()) else 0)}`
+							end,
+						}),
+					}),
+					row("MostARun", Timing.ROWS.STATS_LOW, {
+						statRow(2, {
+							Icon = EIcons.UpArrow,
+							Caption = "MOST A RUN",
+							Value = function()
+								return if isFound() then `x{math.round(passiveMost())}` else Parts.UNKNOWN
 							end,
 						}),
 					}),

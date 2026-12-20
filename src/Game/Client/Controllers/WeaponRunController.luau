@@ -82,6 +82,10 @@ WeaponRunController.Ladder = GunsCore.STARTER_LADDER :: { GunsCore.TLadderStep }
 -- os.clock of the last upgrade asked for, and the last one the purse refused.
 WeaponRunController.UpgradeAskedAt = -math.huge
 WeaponRunController.UpgradeDeniedAt = -math.huge
+-- os.clock of the last thing the weapon card sold that the server confirmed: a step up the ladder or a run weapon level.
+WeaponRunController.BoughtAt = -math.huge
+-- The run weapon levels bought past the ladder's top (Weapons.Leveled).
+WeaponRunController.Levels = 0
 
 local selfCharacter: Model? = nil
 local selfHumanoid: Humanoid? = nil
@@ -97,13 +101,61 @@ local characters: { [Player]: Model } = {}
 local heldSteps: { [Player]: number } = {}
 local warmed: { [string]: TWarmedGun } = {}
 local toolWatches: { [Model]: RBXScriptConnection } = {}
+-- The ladder's first gun sold from nothing in hand (firstStep), kept so the card reads one table.
+local firstSold: GunsCore.TLadderStep? = nil
+-- The run weapon level steps the card shows, by gun and level: made once, read every UI step.
+local levelSteps: { [number]: { [number]: GunsCore.TLadderStep } } = {}
 
--- Asks for the next step of the ladder. Refused here, for the HUD to show it, when there is none, the body is down or
--- the Gold is short; the server checks them all again.
+local function levelStep(gunId: number, level: number): GunsCore.TLadderStep
+	local ofGun = levelSteps[gunId]
+	if not ofGun then
+		ofGun = {}
+		levelSteps[gunId] = ofGun
+	end
+	local step = ofGun[level]
+	if not step then
+		step = GunsCore.RunLevelStep(gunId, level)
+		ofGun[level] = step
+	end
+	return step
+end
+
+-- The ladder's first gun as it is sold from nothing in hand (GunsCore.FIRST_PRICE), made once a ladder.
+local function firstStep(ladder: { GunsCore.TLadderStep }): GunsCore.TLadderStep?
+	local first = ladder[1]
+	if not first then return nil end
+	if firstSold and firstSold.Gun == first.Gun then return firstSold end
+	firstSold = table.freeze({ Gun = first.Gun, Price = GunsCore.FIRST_PRICE, Label = first.Label })
+	return firstSold
+end
+
+-- What the weapon card sells next: the ladder's next step, or once it is climbed the next run weapon level of the gun
+-- at its top.
+function WeaponRunController.Offer(): GunsCore.TLadderStep?
+	local ladder = WeaponRunController.Ladder
+	if WeaponController.IsUnarmed then return firstStep(ladder) end
+	local step = math.max(WeaponController.Step, 1)
+	local nextStep = ladder[step + 1]
+	if nextStep then return nextStep end
+	return levelStep(ladder[#ladder].Gun, WeaponRunController.Levels + 1)
+end
+
+-- What the weapon card last sold: the step in hand, or the last run weapon level bought past the top.
+function WeaponRunController.Held(): GunsCore.TLadderStep?
+	local ladder = WeaponRunController.Ladder
+	local step = math.max(WeaponController.Step, 1)
+	local levels = WeaponRunController.Levels
+	if levels == 0 or step < #ladder then return ladder[step] end
+	return levelStep(ladder[#ladder].Gun, levels)
+end
+
+-- Asks for what the weapon card sells next. Refused here, for the HUD to show it, when there is nothing, the body is
+-- down or the Gold is short; the server checks them all again.
 function WeaponRunController.Upgrade()
-	local offer = WeaponRunController.Ladder[WeaponController.Step + 1]
+	local offer = WeaponRunController.Offer()
 	local humanoid = selfHumanoid
-	local isStanding = WeaponController.Gun ~= nil and humanoid ~= nil and humanoid.Health > 0
+	local isArmed = WeaponController.Gun ~= nil or WeaponController.IsUnarmed
+	local isStanding = isArmed and humanoid ~= nil and humanoid.Health > 0
 	local now = os.clock()
 	if not offer or not isStanding or MatchController.Gold < offer.Price then
 		WeaponRunController.UpgradeDeniedAt = now
@@ -237,9 +289,19 @@ WeaponRunController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("WeaponRunController", function()
 		if WeaponController.UpgradedAt == celebratedAt then return end
 		celebratedAt = WeaponController.UpgradedAt
+		WeaponRunController.BoughtAt = celebratedAt
 		celebrate()
 	end))
 end
+
+-- A run weapon level bought is celebrated as a step is; a new run's 0 is not.
+ServerNetworkWeapons.Leveled.On(function(levels: number)
+	local isBought = levels > WeaponRunController.Levels
+	WeaponRunController.Levels = levels
+	if not isBought then return end
+	WeaponRunController.BoughtAt = os.clock()
+	celebrate()
+end)
 
 -- Every player's ladder: the gun they hold and the next fetched before either is drawn; this player's own is the one
 -- climbed.

@@ -5,6 +5,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local StarterPlayer = game:GetService("StarterPlayer")
+local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
@@ -16,6 +17,8 @@ local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local TitleText = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TitleText)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local TitlesCore = require(ReplicatedStorage.GlobalShared.Core.TitlesCore)
+local TrialsCore = require(ReplicatedStorage.GlobalShared.Core.TrialsCore)
+local formatCountdown = require(ReplicatedStorage.GlobalShared.Utils.Functions.formatCountdown)
 local Types = require(script.Parent.Types)
 local BogMonsterShow = require(script.Parent.Stage.Show.BogMonster)
 local WitchShow = require(script.Parent.Stage.Show.Witch)
@@ -592,7 +595,7 @@ function Parts.CheerLayers(cheer, corner: number, zIndex: number): { Instance }
 end
 
 -- Robux and an amount, as his R$ prices: Roblox's own glyph (the one flat glyph left) beside the number.
-local function robuxWord(robux: number, size: number, transparency: () -> number): Frame
+local function robuxWord(robux: () -> number, size: number, transparency: () -> number): Frame
 	return create("Frame")({
 		Name = "Robux",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -620,7 +623,9 @@ local function robuxWord(robux: number, size: number, transparency: () -> number
 			TextSize = size,
 			TextYAlignment = Enum.TextYAlignment.Center,
 			TextTransparency = transparency,
-			Text = Components.Commas(robux),
+			Text = function()
+				return Components.Commas(robux())
+			end,
 			ZIndex = 5,
 		}),
 	})
@@ -705,9 +710,17 @@ function Parts.Price(
 				Size = UDim2.fromScale(1, 1),
 				BackgroundTransparency = 1,
 				ZIndex = 4,
-				robuxWord(offer.Robux, textSize, function()
-					return owned()
-				end),
+				robuxWord(
+					function(): number
+						-- What this player pays (regional pricing), the listed price until Roblox has said.
+						local prices = if state.Prices then state.Prices() else nil
+						return if prices and prices[offer.Name] then prices[offer.Name] else offer.Robux
+					end,
+					textSize,
+					function()
+						return owned()
+					end
+				),
 				create("Frame")({
 					Name = "Owned",
 					AnchorPoint = Vector2.new(0.5, 0.5),
@@ -753,6 +766,140 @@ function Parts.Price(
 						ZIndex = 5,
 					}),
 				}),
+			}),
+		}),
+		props,
+	}) :: TextButton
+end
+
+-- Where an offer's free trial stands for TRY (TrialsCore): "Free" to take, "On" being tried, "None" for one taken and
+-- over, held, never offered, or with nothing of the player's to paint yet (the server's TrialsCore.CanStart). Reads
+-- vide sources.
+function Parts.TrialMode(state: Types.TShopState, offer: ShopCore.TOffer): string
+	if not TrialsCore.SECONDS[offer.Name] or Parts.IsOwned(state, offer) then return "None" end
+	local own = state.Trials()[offer.Name]
+	if own then return if own.State == 0 then "On" else "None" end
+	return if state.TrialsOpen()[offer.Name] then "Free" else "None"
+end
+
+-- The refusal stamp of an offer's TRY (its own shake, apart from the price's).
+function Parts.TryKey(name: string): string
+	return `Try:{name}`
+end
+
+-- TRY between the gift and the price: a gold slab with the stopwatch, TRY FREE and how long it lasts under it. Being
+-- tried it turns steel and counts its time down. `size` is his drawn rect.
+function Parts.Try(
+	state: Types.TShopState,
+	actions: Types.TShopActions,
+	offer: ShopCore.TOffer,
+	size: Vector2,
+	props: { [any]: any },
+	call: (() -> number)?
+): TextButton
+	local mode = derive(function(): string
+		return Parts.TrialMode(state, offer)
+	end)
+	local hand = Hand.React("Take", function(): boolean
+		return mode() == "Free"
+	end)
+	local cheer = Parts.Cheer(state, Parts.TryKey(offer.Name))
+	local isFree = function(): boolean
+		return mode() == "Free"
+	end
+	local ink = function(): Color3
+		return if isFree() then Palette.Ink else Palette.White
+	end
+	local lower = derive(function(): string
+		local trial = if mode() == "On" then state.Trials()[offer.Name] else nil
+		if not trial then return `FOR {TrialsCore.LengthOf(offer.Name)}` end
+		state.PopupClock()
+		return `{formatCountdown(trial.EndsAt - Workspace:GetServerTimeNow())} LEFT`
+	end)
+	local upper = 0.42 * size.Y
+	local small = math.round(0.2 * size.Y)
+
+	return Components.Button({
+		Name = "Try",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Size = UDim2.fromOffset(size.X, size.Y),
+		BackgroundTransparency = 1,
+		ZIndex = 6,
+		Activated = function()
+			if mode() == "Free" then hand.Commit() end
+			actions.Try(offer.Name)
+		end,
+		hand.Events,
+		create("UIScale")({ Scale = hand.Scale }),
+		Components.Slab({
+			Kind = function()
+				local current = mode()
+				return if current == "Free" then "Gold" elseif current == "On" then "Steel" else "Off"
+			end,
+			Brackets = hand.Rise,
+			GlowTransparency = function()
+				return 0.6 - 0.3 * hand.Light()
+			end,
+		}, {
+			Name = "Slab",
+			Position = function()
+				return UDim2.fromOffset(math.round(8 * cheer.Shake()), 0)
+			end,
+			Size = UDim2.fromScale(1, 1),
+			Hand.WashLayer(hand, 3, 3),
+			Components.Sheen(
+				if call
+					then Hand.Sheen(hand, function(): number
+						return if isFree() then call() else 1
+					end)
+					else hand.Glint,
+				3
+			),
+			create("Frame")({
+				Name = "Upper",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.38),
+				AutomaticSize = Enum.AutomaticSize.X,
+				Size = UDim2.fromOffset(0, upper),
+				BackgroundTransparency = 1,
+				ZIndex = 4,
+				create("UIListLayout")({
+					FillDirection = Enum.FillDirection.Horizontal,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, math.round(upper * 0.22)),
+				}),
+				Components.Picture(EIcons.Stopwatch, {
+					LayoutOrder = 1,
+					Size = Components.PictureBox(math.round(upper * 0.95)),
+					ZIndex = 5,
+				}),
+				Parts.Label({
+					LayoutOrder = 2,
+					AutomaticSize = Enum.AutomaticSize.X,
+					Size = UDim2.fromOffset(0, upper),
+					TextSize = math.round(upper * 0.86),
+					TextYAlignment = Enum.TextYAlignment.Center,
+					TextColor3 = ink,
+					Text = function()
+						return if mode() == "On" then "TRYING" else "TRY FREE"
+					end,
+					ZIndex = 5,
+				}),
+			}),
+			Parts.Label({
+				Name = "Lower",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.76),
+				Size = UDim2.new(1, -16, 0, small),
+				TextSize = small,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextYAlignment = Enum.TextYAlignment.Center,
+				TextColor3 = ink,
+				TextTransparency = 0.15,
+				AutoLocalize = false,
+				Text = lower,
+				ZIndex = 5,
 			}),
 		}),
 		props,

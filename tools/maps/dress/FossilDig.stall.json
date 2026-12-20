@@ -1,0 +1,69 @@
+{
+ "about": "The trader robot's stall on Fossil Dig (PlanMonetization.md section 8, StallCore.PIECES): each piece's pivot in the map's own coordinates, its foot's middle, and its yaw in degrees (CFrame.Angles(0, yaw, 0): 0 faces -Z, 90 faces -X). dress/FossilDig.luau places them in the map's Stall folder and cuts the chest's hole at ChestHole; tools/maps/stall.py writes the pivots back from Studio after the user moves them there.",
+ "pieces": {
+  "TraderRobot": {
+   "at": [
+    -69.0,
+    25.0,
+    3.0
+   ],
+   "yaw": 90.0
+  },
+  "Counter": {
+   "at": [
+    -74.5,
+    22.0,
+    3.0
+   ],
+   "yaw": 90.0
+  },
+  "CardStand": {
+   "at": [
+    -82.42,
+    22.0,
+    -13.964
+   ],
+   "yaw": 155.0
+  },
+  "AbilityStand": {
+   "at": [
+    -82.42,
+    22.0,
+    19.964
+   ],
+   "yaw": 25.0
+  },
+  "Shredder": {
+   "at": [
+    -109.5,
+    22.0,
+    3.0
+   ],
+   "yaw": -90.0
+  },
+  "MythicChest": {
+   "at": [
+    -57.0,
+    25.0,
+    3.0
+   ],
+   "yaw": -90.0
+  },
+  "ChestHole": {
+   "at": [
+    -57.0,
+    22.0,
+    3.0
+   ],
+   "yaw": 90.0
+  },
+  "SellRing": {
+   "at": [
+    -101.7,
+    22.0,
+    3.0
+   ],
+   "yaw": -90.0
+  }
+ }
+}

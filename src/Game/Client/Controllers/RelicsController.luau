@@ -58,6 +58,9 @@ RelicsController.OnProc = Signal.new()
 RelicsController.OnBoost = Signal.new()
 -- A new run: every relic gone.
 RelicsController.OnReset = Signal.new()
+-- Asked of a find of `relic` by `player` out of `from` as it is drawn: what it rides out there (the stall's Mythic
+-- Chest flying with its buyer: StallController), or nil for a find that hangs where it came out.
+RelicsController.Ride = nil :: ((player: Player, relic: TData.TRelic, from: Vector3) -> relicShow.TRide?)?
 
 -- Each player's copies by relic id as found, the ids in the order they were first found, and the relic whose boost is
 -- on for them (a Blood Moon Idol's: every other relic counts one more copy until the server ends it).
@@ -119,6 +122,8 @@ end
 local function show(player: Player, relic: TData.TRelic, how: number, from: Vector3)
 	local isGrab = how == RelicsCore.HOW.Grabbed
 	local start = if isGrab then from + Vector3.yAxis * relicDrops.HOVER else from
+	local rideOf = RelicsController.Ride
+	local ride = if rideOf and not isGrab then rideOf(player, relic, from) else nil
 	relicShow.Play(relic, colorOf(relic), start, function(): BasePart?
 		return rootOf(player)
 	end, function()
@@ -127,7 +132,7 @@ local function show(player: Player, relic: TData.TRelic, how: number, from: Vect
 		if player.Parent == nil or not copies then return end
 		if player == LocalPlayer then fovPunch.Punch(LAND_PUNCH, LAND_PUNCH_SECONDS) end
 		RelicsController.OnFound:Fire(player, relic, copies, how)
-	end, isGrab)
+	end, isGrab, ride)
 end
 
 -- The drop whose prompt is up for this player: `id`, or none.

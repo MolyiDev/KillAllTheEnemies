@@ -273,6 +273,120 @@ Commander.POSES = table.freeze({
 		ArmR = { 0.08, 0, 0.12 },
 		ArmL = { 0.06, 0, -0.12 },
 	}),
+	-- The tutorial's moments on the dig (PlanTutorial.md section 3). Planted wide, the caller brought up in the right
+	-- hand to the chest, the eyes on it: about to call.
+	CallerReady = pose({
+		Torso = { 0, -0.08, 0, 0.04, 0.18, 0 },
+		Head = { -0.38, -0.12, 0 },
+		ArmR = { 1.2, 0, -0.62 },
+		ArmL = { 0.12, 0, -0.22 },
+		LegR = { -0.18, 0, 0.2 },
+		LegL = { 0.16, 0, -0.2 },
+	}),
+	-- The caller thrust up overhead, the body stretched up under it, the head back to it.
+	CallerUp = pose({
+		Torso = { 0, 0.06, 0, 0.12, 0.08, 0 },
+		Head = { 0.42, 0, 0 },
+		ArmR = { 3.05, 0, 0.18 },
+		ArmL = { 0.3, 0, -0.42 },
+		LegR = { -0.12, 0, 0.18 },
+		LegL = { 0.1, 0, -0.18 },
+	}),
+	-- Leant in on the crystal, the right hand flat on it (Reach puts it there), the head down to it, listening.
+	Listen = pose({
+		Torso = { 0, -0.1, 0, -0.22, 0.1, 0 },
+		Head = { -0.15, 0.2, 0.18 },
+		ArmR = { 1.45, 0, 0.05 },
+		ArmL = { 0.1, 0, -0.18 },
+		LegR = { -0.22, 0, 0.1 },
+		LegL = { 0.2, 0, -0.08 },
+	}),
+	-- Straightened from it, the hand still on it, the head up: they are alive.
+	Heard = pose({
+		Torso = { 0, 0, 0, -0.04, 0.06, 0 },
+		Head = { 0.12, 0.15, 0 },
+		ArmR = { 1.4, 0, 0.05 },
+		ArmL = { 0.06, 0, -0.14 },
+		LegR = { -0.14, 0, 0.1 },
+		LegL = { 0.12, 0, -0.08 },
+	}),
+	-- The head shaken: each side of it (the scene swings between them), the shoulders steady.
+	ShakeL = pose({
+		Torso = { 0, 0, 0, -0.04, 0.05, 0 },
+		Head = { -0.12, 0.5, 0 },
+		ArmR = { 0.1, 0, 0.12 },
+		ArmL = { 0.08, 0, -0.12 },
+	}),
+	ShakeR = pose({
+		Torso = { 0, 0, 0, -0.04, -0.05, 0 },
+		Head = { -0.12, -0.5, 0 },
+		ArmR = { 0.1, 0, 0.12 },
+		ArmL = { 0.08, 0, -0.12 },
+	}),
+	-- A hand laid flat on the chest: only me. The right arm folded across, the chin up.
+	ChestHand = pose({
+		Torso = { 0, 0, 0, 0.04, 0.08, 0 },
+		Head = { 0.08, 0.06, 0 },
+		ArmR = { 1.15, 0, -1.25 },
+		ArmL = { 0.06, 0, -0.14 },
+	}),
+	-- The salute off the brow: the right hand up at the temple, the elbow out, standing square, chin level.
+	Salute = pose({
+		Torso = { 0, 0.02, 0, 0.04, 0, 0 },
+		Head = { 0.04, 0, 0 },
+		ArmR = { 2.35, 0, 1.12 },
+		ArmL = { 0, 0, -0.06 },
+		LegR = { 0, 0, 0.04 },
+		LegL = { 0, 0, -0.04 },
+	}),
+	-- The salute cut away: the arm snapped out and down to the side.
+	SaluteOff = pose({
+		Torso = { 0, 0, 0, 0.02, -0.04, 0 },
+		Head = { 0, 0, 0 },
+		ArmR = { 0.9, 0, 1.4 },
+		ArmL = { 0, 0, -0.06 },
+	}),
+	-- The caller up before the chest in both hands, the weight set, the head over it (the hands are Device's): the
+	-- ending film's, as are the three after it.
+	DeviceUp = pose({
+		Torso = { 0, -0.05, 0, -0.04, 0, 0 },
+		Head = { -0.3, 0.12, 0 },
+		ArmR = { 1.2, 0, -0.5 },
+		ArmL = { 1.3, 0, 0.4 },
+		LegR = { -0.16, 0, 0.1 },
+		LegL = { 0.16, 0, -0.1 },
+	}),
+	-- The head come up off the caller to what is coming.
+	DeviceLook = pose({
+		Torso = { 0, -0.05, 0.04, 0.05, 0, 0 },
+		Head = { 0.26, 0, 0 },
+		ArmR = { 1.2, 0, -0.5 },
+		ArmL = { 1.3, 0, 0.4 },
+		LegR = { -0.16, 0, 0.1 },
+		LegL = { 0.16, 0, -0.1 },
+	}),
+	-- The hand at the brow, then thrown off it: the goodbye.
+	Brow = pose({
+		Torso = { 0, 0, 0, 0.03, 0, 0 },
+		Head = { 0.08, 0, 0 },
+		ArmR = { 2.5, 0, 0.55 },
+		ArmL = { 0.05, 0, -0.08 },
+	}),
+	BrowOff = pose({
+		Torso = { 0, 0, 0, 0.05, -0.1, 0 },
+		Head = { 0.1, 0, 0 },
+		ArmR = { 1.6, 0, 1.3 },
+		ArmL = { 0.05, 0, -0.08 },
+	}),
+	-- The caller held out at arm's length, the thumb's side up, the eyes past it at what is coming.
+	CallerAim = pose({
+		Torso = { 0, -0.05, 0, 0.02, 0.22, 0 },
+		Head = { 0.05, -0.2, 0 },
+		ArmR = { 1.5, 0, -0.2 },
+		ArmL = { 0.2, 0, -0.3 },
+		LegR = { -0.2, 0, 0.18 },
+		LegL = { 0.18, 0, -0.16 },
+	}),
 })
 local POSES = Commander.POSES
 
@@ -304,6 +418,8 @@ export type TBody = {
 	LookYaw: number,
 	LookPitch: number,
 	Reach: any,
+	-- The caller held before the chest in both hands (Device), nil when it is not.
+	Device: TDevice?,
 	HeadOut: CFrame?,
 	-- Where the body is (its root as it would stand), and where its root part is held instead when it is (Anchor).
 	Frame: CFrame,
@@ -311,6 +427,45 @@ export type TBody = {
 	Style: string,
 	OnStep: ((foot: string, scale: number) -> ())?,
 }
+
+-- The caller (its Body part, which every other part is welded to, and its Button's weld) held before the chest: the
+-- thumb `Reach` studs off the button (0 pressing it), brought `Share` of the way up (0 to 1).
+export type TDevice = {
+	Body: BasePart,
+	Button: Weld?,
+	ButtonRest: CFrame,
+	Reach: number,
+	Share: number,
+	-- The button's push last written (in steps), so it is written only when it changes.
+	Pushed: number,
+}
+
+-- `character` as it stands, copied to be posed: nothing in it runs, moves by itself or is touched. Nil if it cannot be.
+function Commander.Copy(character: Model): Model?
+	local was = character.Archivable
+	character.Archivable = true
+	local copy = character:Clone()
+	character.Archivable = was
+	if not copy then return nil end
+	for _, item in copy:GetDescendants() do
+		if item:IsA("LuaSourceContainer") or item:IsA("Animator") or item:IsA("Tool") or item:IsA("ForceField") then
+			item:Destroy()
+		elseif item:IsA("BasePart") then
+			item.Anchored = false
+			item.CanCollide, item.CanQuery, item.CanTouch, item.Massless = false, false, false, true
+			item.LocalTransparencyModifier = 0
+		end
+	end
+	local humanoid = copy:FindFirstChildOfClass("Humanoid")
+	if humanoid then
+		humanoid.EvaluateStateMachine = false
+		humanoid.PlatformStand = true
+		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+	end
+	copy.Name = "Commander"
+	return copy
+end
 
 -- The R6 model `model` (its HumanoidRootPart anchored and its joints put back to R6's own by this), sampling clips from
 -- `clips`.
@@ -354,6 +509,7 @@ function Commander.New(model: Model, clips: Clips.TClips?): TBody
 		LookYaw = 0,
 		LookPitch = 0,
 		Reach = nil,
+		Device = nil,
 		HeadOut = nil,
 		Frame = root.CFrame,
 		Anchor = nil,
@@ -412,6 +568,33 @@ end
 -- The right hand put on the point `at()` gives, by `weight` (0 to 1, eased by whoever asks); nil lets it go.
 function Commander.Reach(body: TBody, at: (() -> Vector3)?, weight: number?)
 	body.Reach = if at then { At = at, Weight = weight or 1 } else nil
+end
+
+-- The caller `body` (anchored here, its parts welded to it; `button` its Button's weld) held before the chest in both
+-- hands: the left round its foot, the right thumb `reach` studs off its button, brought `share` of the way up. Nil lets
+-- it go (the caller is left where it was: hide it).
+function Commander.Device(body: TBody, caller: BasePart?, button: Weld?, reach: number?, share: number?)
+	if not caller then
+		body.Device = nil
+		return
+	end
+	local device = body.Device
+	if not device or device.Body ~= caller then
+		caller.Anchored = true
+		local made: TDevice = {
+			Body = caller,
+			Button = button,
+			ButtonRest = if button then button.C0 else CFrame.identity,
+			Reach = 0.6,
+			Share = 1,
+			Pushed = 0,
+		}
+		body.Device = made
+		device = made
+	end
+	local held = device :: TDevice
+	held.Reach = reach or held.Reach
+	held.Share = share or held.Share
 end
 
 -- Walks along `points` at `speed` studs a second: gathering pace, turning as it goes and easing to a stand at the end,
@@ -659,6 +842,42 @@ local function armTo(point: Vector3): CFrame
 	return CFrame.new(shoulder + d * slide) * CFrame.Angles(x, 0, z) * CFrame.new(0.5, -0.5, 0)
 end
 
+-- The left arm's frame on the torso for its hand to be on `point`: armTo's mirrored across the body.
+local function mirror(frame: CFrame): CFrame
+	local x, y, z, r00, r01, r02, r10, r11, r12, r20, r21, r22 = frame:GetComponents()
+	return CFrame.new(-x, y, z, r00, -r01, -r02, -r10, r11, r12, -r20, r21, r22)
+end
+
+local function armToLeft(point: Vector3): CFrame
+	return mirror(armTo(Vector3.new(-point.X, point.Y, point.Z)))
+end
+
+-- Where the caller is held off the torso's frame (the ending film's hold, its foot the frame's origin): the button
+-- turned up to the face, the right hand coming down on it from over the top. The game's model's Body stands
+-- CALLER_FOOT over its foot.
+local CALLER_FOOT = 1.18
+local CALLER_PUSH = 0.07
+local function holdDevice(device: TDevice, torso: CFrame, parts: { CFrame })
+	local up = device.Share
+	local held = torso
+		* CFrame.new(-0.1, -0.62 - 1.1 * (1 - up), -1.66 + 0.5 * (1 - up))
+		* CFrame.Angles(0, math.pi, 0)
+		* CFrame.Angles(0.62, 0, 0)
+	device.Body.CFrame = held * CFrame.new(0, CALLER_FOOT, 0)
+	-- The button goes in under the thumb, in four steps.
+	local pushed = math.floor(math.clamp(1 - device.Reach / 0.05, 0, 1) * 4 + 0.5) / 4
+	local button = device.Button
+	if button and pushed ~= device.Pushed then
+		device.Pushed = pushed
+		button.C0 = device.ButtonRest * CFrame.new(0, 0, CALLER_PUSH * pushed)
+	end
+	local face = held * Vector3.new(0, 0.6, -0.41)
+	local thumb = face + held:VectorToWorldSpace(-Vector3.zAxis) * device.Reach
+	local foot = held * Vector3.new(-0.1, 0.2, 0.2)
+	parts[3] = parts[3]:Lerp(armTo(torso:PointToObjectSpace(thumb)), up)
+	parts[4] = parts[4]:Lerp(armToLeft(torso:PointToObjectSpace(foot)), up)
+end
+
 local function passed(from: number, to: number, at: number): boolean
 	if to < 1 then return from < at and to >= at end
 	return from < at or to - 1 >= at
@@ -704,12 +923,14 @@ function Commander.Step(body: TBody, dt: number)
 		parts = stride(value, body.Phase, g, STYLES[body.Style])
 	end
 
-	-- A hand put somewhere.
+	-- A hand put somewhere, or both on the caller.
 	local reach = body.Reach
 	if reach and reach.Weight > 0 then
 		local arm = armTo((frame * parts[1]):PointToObjectSpace(reach.At()))
 		parts[3] = parts[3]:Lerp(arm, math.clamp(reach.Weight, 0, 1))
 	end
+	local device = body.Device
+	if device then holdDevice(device, frame * parts[1], parts) end
 	local out = transforms(body, parts)
 
 	local clip = body.Clip

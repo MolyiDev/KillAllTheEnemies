@@ -1,0 +1,47 @@
+CROWD r1D D built 740 bodies, 740 homes, 64 Highlights
+CROWD r1D D rest frames 167 | frame mean 9.14 p50 9.29 p90 10.48 p99 12.51 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.527 work 0.002 ms a frame
+CROWD r1D D rest self 0.620 2|Fill tiled casters
+CROWD r1D D rest self 0.538 7|queryOcclusion
+CROWD r1D D rest self 0.504 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r1D D rest self 0.385 2|Prepare2dWindow
+CROWD r1D D rest self 0.384 2|Prepare
+CROWD r1D D rest self 0.384 11|Thread (FG)
+CROWD r1D D rest self 0.376 2|$newindex
+CROWD r1D D rest self 0.373 2|Script_Unknown
+CROWD r1D D rest self 0.345 2|updateRenderQueue
+CROWD r1D D rest self 0.339 2|fillGuiVertices
+CROWD r1D D rest self 0.332 69|WsClient::workerThreadProcess
+CROWD r1D D rest self 0.270 10|task()
+CROWD r1D D rest self 0.268 7|task()
+CROWD r1D D rest self 0.266 8|queryOcclusion
+CROWD r1D D hit3 frames 176 | frame mean 7.54 p50 7.55 p90 8.35 p99 9.29 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.01 ms a frame | luau move 0.511 work 0.031 ms a frame
+CROWD r1D D hit3 self 0.586 2|Fill tiled casters
+CROWD r1D D hit3 self 0.546 7|queryOcclusion
+CROWD r1D D hit3 self 0.450 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r1D D hit3 self 0.379 2|Prepare
+CROWD r1D D hit3 self 0.376 2|Prepare2dWindow
+CROWD r1D D hit3 self 0.371 2|Script_Unknown
+CROWD r1D D hit3 self 0.370 11|Thread (FG)
+CROWD r1D D hit3 self 0.311 2|updateRenderQueue
+CROWD r1D D hit3 self 0.306 2|fillGuiVertices
+CROWD r1D D hit3 self 0.269 2|$newindex
+CROWD r1D D hit3 self 0.262 10|task()
+CROWD r1D D hit3 self 0.258 8|task()
+CROWD r1D D hit3 self 0.250 11|task()
+CROWD r1D D hit3 self 0.237 7|task()
+CROWD r1D D hit30 frames 175 | frame mean 7.84 p50 7.83 p90 8.59 p99 9.37 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.09 ms a frame | luau move 0.510 work 0.151 ms a frame
+CROWD r1D D hit30 self 0.594 2|Fill tiled casters
+CROWD r1D D hit30 self 0.527 7|queryOcclusion
+CROWD r1D D hit30 self 0.471 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r1D D hit30 self 0.381 2|Prepare2dWindow
+CROWD r1D D hit30 self 0.378 2|Prepare
+CROWD r1D D hit30 self 0.375 2|Script_Unknown
+CROWD r1D D hit30 self 0.368 2|$newindex
+CROWD r1D D hit30 self 0.339 11|Thread (FG)
+CROWD r1D D hit30 self 0.318 2|updateRenderQueue
+CROWD r1D D hit30 self 0.317 2|fillGuiVertices
+CROWD r1D D hit30 self 0.261 10|task()
+CROWD r1D D hit30 self 0.261 8|task()
+CROWD r1D D hit30 self 0.244 11|task()
+CROWD r1D D hit30 self 0.242 7|task()
+CROWD r1D DONE true nil

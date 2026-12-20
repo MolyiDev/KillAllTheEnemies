@@ -156,10 +156,23 @@ local function pull(
 	return shift + span * ((within - distance) / distance)
 end
 
--- Eased in and out from and to still, at its fastest 1.5 times its mean speed (smootherstep's 1.875 made the left hand
--- of a 1.1 s draw move 1.12 studs in 0.2 s, past Animations.md's snap).
-local function smoothstep(u: number): number
-	return u * u * (3 - 2 * u)
+-- How far a spring let go from still has come toward its target `seconds` after `spring.Late` (Tune.DRAW_*): 0 at the
+-- start, past 1 for a while when under-damped, then 1.
+local function settled(spring: { Rate: number, Damping: number, Late: number }, seconds: number): number
+	local t = seconds - spring.Late
+	if t <= 0 then return 0 end
+	local rate, damping = spring.Rate, spring.Damping
+	local ringing = rate * math.sqrt(1 - damping * damping)
+	local fading = math.exp(-damping * rate * t)
+	return 1 - fading * (math.cos(ringing * t) + damping * rate / ringing * math.sin(ringing * t))
+end
+
+-- `share` of the way from `from` to `to`, turned about the shortest axis, carried past `to` for a share over 1.
+local function toward(from: CFrame, to: CFrame, share: number): CFrame
+	local axis, angle = from:ToObjectSpace(to):ToAxisAngle()
+	return CFrame.new(from.Position:Lerp(to.Position, share))
+		* from.Rotation
+		* CFrame.fromAxisAngle(axis, angle * share)
 end
 
 -- Both empty hands on a bar (a broom ridden): each arm turned so its hand rests on top of its point (`up` the bar's
@@ -254,16 +267,16 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 	gun += shift
 	local rightArmFrame = reach(rig.Right, right, rightFrame, rightPoint + shift, gun.UpVector, slideIn, slideOut)
 	reach(rig.Left, left, leftFrame, leftPoint + shift, gun.UpVector, slideIn, slideOut)
-	-- Drawn from where the arms hung (DrawFromHands): each arm carried from there to its reach, the gun in the right
-	-- hand from a Tool's hang to the hold, the left hand setting off late.
+	-- Drawn from where the arms hung (DrawFromHands): each arm let go from there to its reach as a spring, the gun in
+	-- the right hand from a Tool's hang to the hold, each on its own clock (Tune.DRAW_*).
 	local drawFrom = rig.DrawFrom
-	local drawn = if drawFrom then math.clamp((os.clock() - drawFrom.At) / Tune.HAND_DRAW, 0, 1) else 1
-	if drawFrom and drawn >= 1 then rig.DrawFrom = nil end
+	local since = if drawFrom then os.clock() - drawFrom.At else math.huge
+	if drawFrom and since >= Tune.HAND_DRAW then rig.DrawFrom = nil end
+	local isDrawing = since < Tune.HAND_DRAW
 	local fullArmFrame = rightArmFrame
-	if drawFrom and drawn < 1 then
-		local late = math.clamp((drawn - Tune.HAND_DRAW_LEFT) / (1 - Tune.HAND_DRAW_LEFT), 0, 1)
-		rig.Right.Transform = drawFrom.Right:Lerp(rig.Right.Transform, smoothstep(drawn))
-		rig.Left.Transform = drawFrom.Left:Lerp(rig.Left.Transform, smoothstep(late))
+	if drawFrom and isDrawing then
+		rig.Right.Transform = toward(drawFrom.Right, rig.Right.Transform, settled(Tune.DRAW_RIGHT, since))
+		rig.Left.Transform = toward(drawFrom.Left, rig.Left.Transform, settled(Tune.DRAW_LEFT, since))
 		rightArmFrame = rightFrame * rig.Right.Transform * right.C1Inverse
 	end
 
@@ -279,9 +292,9 @@ function Aim.Hold(rig: Types.TRig, target: Vector3?, isFirstPerson: boolean)
 
 	-- Written when it moves: a joint write solves the body's whole assembly again (performance/18).
 	local held = fullArmFrame:Inverse() * gun * weld.C1
-	if drawn < 1 then
+	if isDrawing then
 		local hung = CFrame.new(Tune.HUNG_GRIP.Position * scale) * Tune.HUNG_GRIP.Rotation
-		held = hung:Lerp(held, smoothstep(drawn))
+		held = toward(hung, held, settled(Tune.DRAW_GUN, since))
 	end
 	if not weld.C0:FuzzyEq(held, 1e-4) then weld.C0 = held end
 end

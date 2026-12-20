@@ -7,6 +7,8 @@ return table.freeze({
 	WeaponPads = "WeaponPads",
 	-- The chests for sale on the map and the ones a boss leaves.
 	Chests = "Chests",
+	-- The trader robot's stall at the rest after a boss: it does not come, and the rest is its old length.
+	Stall = "Stall",
 	-- The upgrade pod: hands stay owed and come once it is back on.
 	UpgradePod = "UpgradePod",
 	-- The Mutation Lab: no brewing, dissolving or slot sold, and no potion is drunk (none is used up either).
@@ -29,6 +31,8 @@ return table.freeze({
 	Tricks = "Tricks",
 	-- Posting to the boards and reading them; crowns are neither given nor taken back meanwhile.
 	Leaderboards = "Leaderboards",
+	-- Donating: the donate screen stays shut and no donation is offered. One already paid for is still granted.
+	Donations = "Donations",
 	-- A boss finishing a player it killed in a scene: they go down as by any blow.
 	Executions = "Executions",
 	-- The host's Roblox menu holding the match.

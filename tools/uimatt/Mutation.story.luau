@@ -59,6 +59,10 @@ local SWAPS = {
 	[Icons.SHOWCASE] = ROOT .. "Showcase.png",
 	[Icons.SHOWCASE_FLOOR] = ROOT .. "ShowcaseFloor.png",
 }
+-- Every rendered picture page by its number (the lettered pictures' baked under-layers are on the late ones).
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
 local MOMENT_AT = 0.2
 local ANSWER_AFTER = 0.3
 

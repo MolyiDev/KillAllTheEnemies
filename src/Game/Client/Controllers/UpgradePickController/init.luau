@@ -22,8 +22,9 @@ local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Util
 local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
 local fovPunch = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fovPunch)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
-local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -43,8 +44,14 @@ local LocalPlayer = Players.LocalPlayer
 local UPGRADES = DataCore.Upgrades.ById
 
 local create = vide.create
+local source = vide.source
 
 local UpgradePickController = {}
+
+local Tune = table.freeze({
+	-- How long a slam of the marker's seconds runs (Lettered's landing and cooling).
+	MARKER_SLAM = 0.4,
+})
 
 -- What the run's picks add up to, by upgrade id.
 local stats: { [number]: number } = {}
@@ -188,7 +195,21 @@ UpgradePickController.OnStart = function()
 			local back = upgradeCard.Back()
 			guis[2 * index] = cardSide(`UpgradePodCardBack{index}`, item, Enum.NormalId.Back, sources.IsShown, back)
 		end
-		-- Its marker: the hands it holds for this player, and while hot the seconds it stays hot, else those left.
+		-- Its marker, lettered on no plate as the world's prices are: the hands it holds for this player, and while hot
+		-- the seconds it stays hot, each of its last slamming in again; cooled, the seconds left.
+		local now = source(UiClock.Now())
+		local stir = UiClock.Motion(now)
+		local slamAt = source(-math.huge)
+		local lastPunch = 0
+		vide.effect(function()
+			local punch = marker.Punch()
+			if punch > lastPunch then
+				local at = UiClock.Now()
+				slamAt(at)
+				stir(at + Tune.MARKER_SLAM)
+			end
+			lastPunch = punch
+		end)
 		guis[#guis + 1] = create("BillboardGui")({
 			Name = "UpgradePodMarker",
 			Adornee = marker.Adornee,
@@ -196,7 +217,8 @@ UpgradePickController.OnStart = function()
 			AlwaysOnTop = true,
 			LightInfluence = 0,
 			Size = UDim2.fromOffset(240, 84),
-			StudsOffsetWorldSpace = Vector3.new(0, 3.2, 0),
+			-- Raised along the camera's up: raised in world space it drifts sideways off the pod off the screen's middle.
+			StudsOffset = Vector3.new(0, 3.2, 0),
 			MaxDistance = 500,
 			Enabled = function()
 				return marker.Owed() > 0
@@ -205,36 +227,59 @@ UpgradePickController.OnStart = function()
 				FillDirection = Enum.FillDirection.Vertical,
 				HorizontalAlignment = Enum.HorizontalAlignment.Center,
 				VerticalAlignment = Enum.VerticalAlignment.Bottom,
+				SortOrder = Enum.SortOrder.LayoutOrder,
 				Padding = UDim.new(0, 6),
 			}),
-			UiComponents.TagPair({
+			Lettered.Words({
 				Text = function()
-					return `x{marker.Owed()}`
+					return `x{marker.Owed()} UPGRADES`
 				end,
-				Kind = "UPGRADES",
-				Accent = Theme.Palette.Gold,
-				IsInk = true,
-				Height = 34,
-			}, { LayoutOrder = 1 }),
-			-- Hot: the flame and the seconds it stays hot, punched white on each of its last; cooled, the seconds left.
-			UiComponents.Tag({
-				Text = function()
-					return `HOT {marker.Seconds()}`
-				end,
-				Icon = EIcons.Hot,
-				Accent = upgradePodPieces.Palette.Hot,
-				IsInk = false,
-				Height = 28,
-				Flash = marker.Punch,
-			}, { LayoutOrder = 2, Visible = marker.IsHot }),
-			UiComponents.Tag({
+				Size = 30,
+				Color = Theme.Palette.Gold,
+				IsLeaning = true,
+				LayoutOrder = 1,
+			}),
+			create("Frame")({
+				Name = "Hot",
+				LayoutOrder = 2,
+				Size = UDim2.fromOffset(0, 30),
+				AutomaticSize = Enum.AutomaticSize.X,
+				BackgroundTransparency = 1,
+				Visible = marker.IsHot,
+				create("UIListLayout")({
+					FillDirection = Enum.FillDirection.Horizontal,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					SortOrder = Enum.SortOrder.LayoutOrder,
+					Padding = UDim.new(0, 4),
+				}),
+				Lettered.Picture({
+					Picture = EIcons.Hot,
+					Longest = 30,
+					LetterSize = 26,
+					Color = upgradePodPieces.Palette.Hot,
+					IsLeaning = true,
+					IsLetter = true,
+					LayoutOrder = 1,
+				}),
+				Lettered.Words({
+					Text = function()
+						return `HOT {marker.Seconds()}`
+					end,
+					Size = 26,
+					Color = upgradePodPieces.Palette.Hot,
+					IsLeaning = true,
+					Clock = now,
+					SlamAt = slamAt,
+					LayoutOrder = 2,
+				}),
+			}),
+			Lettered.Words({
 				Text = function()
 					return `{marker.Seconds()}s`
 				end,
-				Accent = Theme.Palette.Grey,
-				IsInk = true,
-				Height = 28,
-			}, {
+				Size = 26,
+				Color = Theme.Palette.Grey,
+				IsLeaning = true,
 				LayoutOrder = 3,
 				Visible = function()
 					return not marker.IsHot()

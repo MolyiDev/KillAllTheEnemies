@@ -27,3 +27,14 @@ event Crowned {
 	call: SingleAsync,
 	data: u8
 }
+
+-- To every player in a lobby that stands the boards (LeaderboardService), as a donation is granted there (to the donor
+-- alone if they are kept off the boards): who gave it, their username, the Robux given and all they have given. The
+-- donor plays their receipt, everybody the board's show.
+-- (userId, name, robux, total)
+event Donated {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (f64, string, u32, u32)
+}

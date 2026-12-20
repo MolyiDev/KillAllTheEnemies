@@ -2,11 +2,15 @@
 -- by letter so each one moves on its own. A white face whose lower half turns to its accent's pale, an ink outline and a
 -- solid block of the accent's deep tone under it, the word leaning. The letters slam in one after another, white
 -- cooling to the face, bob in a wave along the word while shown (the radio line's lit words), slam again where they
--- change, hop on a beat, shake at a refusal and drop out as the words go.
+-- change, hop on a beat, flush with a colour on a beep (any pace: a beep that comes faster still shows), shake at a
+-- refusal and drop out as the words go.
 --
 -- Each kind of piece is a layer of its own (blocks' ink, blocks, faces' ink, faces), so no letter's outline or block
 -- paints over its neighbour's face, in a host of either ZIndexBehavior. A letter's pieces are scaled by UIScales of
--- their own, which TextSizeController follows. Steps on UiClock while shown or moving, writing only what changed.
+-- their own, which TextSizeController follows. A picture beside the words is lettered too: a flat white mark (an
+-- Icons cell: ArrowBold) takes the face's colours as a letter does, a rendered picture (the coin) keeps its own, and
+-- both stand on the block in the ink outline, drawn from tinted copies of the picture. Steps on UiClock while shown or
+-- moving, writing only what changed.
 local StarterPlayer = game:GetService("StarterPlayer")
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -17,6 +21,21 @@ local WHITE = Color3.new(1, 1, 1)
 local INK = Color3.fromRGB(14, 12, 18)
 local FONT = Theme.Font.Display
 
+-- The ink round a picture: copies of it this far off each way, as a share of the ink's thickness.
+local OUTLINE = table.freeze({
+	Vector2.new(1, 0),
+	Vector2.new(-1, 0),
+	Vector2.new(0, 1),
+	Vector2.new(0, -1),
+	Vector2.new(0.71, 0.71),
+	Vector2.new(-0.71, 0.71),
+	Vector2.new(0.71, -0.71),
+	Vector2.new(-0.71, -0.71),
+})
+
+-- Each layer's pieces' names.
+local LAYER_NAMES = table.freeze({ "BlockInk", "Block", "FaceInk", "Face" })
+
 local Tune = table.freeze({
 	-- The weapon pad's sign (weaponPadShow, 84 px letters): the block 7 px under the face, the word leaning -4 degrees,
 	-- the face's lower half the accent LOW_PALE to LOW_PALER of the way to white, the block DEEP of the way to ink.
@@ -25,8 +44,12 @@ local Tune = table.freeze({
 	LOW_PALE = 0.62,
 	LOW_PALER = 0.45,
 	DEEP = 0.45,
-	-- A picture beside the words is this share of the letters' size, GAP of it from them.
+	-- A picture beside the words is PICTURE of the letters' size at its longest (a flat mark MARK: about a capital's
+	-- height once turned upright), GAP of it from them.
 	PICTURE = 1,
+	MARK = 0.8,
+	-- A lettered picture is LETTERED of the letters' size across, ink and block and all.
+	LETTERED = 1.25,
 	GAP = 0.14,
 	-- Slamming in: STAGGER apart, each from POP times its size down onto it over POP_SECONDS, easing to a stop, falling
 	-- the last DROP of its size with its face LIFT of it off its block, in over ALPHA_SECONDS, white cooling over
@@ -46,12 +69,16 @@ local Tune = table.freeze({
 	WAVE_PHASE = 0.55,
 	ROCK = 3,
 	-- A hop: each letter jumps HOP of its size over HOP_SECONDS, HOP_STAGGER after the one before, its face HOP_LIFT
-	-- of it off its block at the top, growing HOP_GROW, flashing white.
+	-- of it off its block at the top, growing HOP_GROW, flashing white. One asked while the last still rolls is let go,
+	-- never cut short: a beat that may come faster than a hop is a flush instead.
 	HOP = 0.32,
 	HOP_LIFT = 0.06,
 	HOP_GROW = 0.1,
 	HOP_SECONDS = 0.3,
 	HOP_STAGGER = 0.04,
+	-- A beep: every face takes its colour at once and cools back over FLUSH_SECONDS, short enough for the Crusher's
+	-- fastest beeps (9 a second) to each be seen.
+	FLUSH_SECONDS = 0.1,
 	-- A refusal: the word shakes SHAKE of its size side to side SHAKE_RATE radians a second, dying over SHAKE_SECONDS.
 	SHAKE = 0.14,
 	SHAKE_RATE = 60,
@@ -76,16 +103,23 @@ local Tune = table.freeze({
 type TState = "Hidden" | "Appearing" | "Shown" | "Falling"
 
 type TGlyph = {
-	-- Its pieces: the block's ink, the block, the face's ink and the face (a picture is a face alone), each with its
-	-- UIScale; the face's gradient.
+	-- Its pieces: the block's ink, the block, the face's ink and the face, each with its UIScale (a picture's is one
+	-- frame holding its copies, Images, among them its Block); the face's gradient (none on a rendered picture).
 	Pieces: { GuiObject },
 	Scales: { UIScale },
 	Strokes: { UIStroke },
+	Images: { ImageLabel },
+	Block: ImageLabel?,
+	-- What a beep's colour is written on (none on a rendered picture: it keeps its own colours).
+	Face: GuiObject?,
 	Gradient: UIGradient?,
+	-- Down the screen in its face's own frame: the way its gradient's Offset pushes the white down over it (hot).
+	HotWay: Vector2,
 	IsPicture: boolean,
-	-- What it shows (a picture's name), its own turn (a picture's), and the width its labels' boxes were last given.
+	-- What it shows (a picture's name), how far along the word it takes (a picture's), and the width its labels' boxes
+	-- were last given.
 	Letter: string,
-	BaseRotation: number,
+	Advance: number,
 	BoxWidth: number,
 	State: TState,
 	Age: number,
@@ -114,9 +148,13 @@ export type TOptions = {
 	-- with dots.
 	Lean: number?,
 	MaxWidth: number?,
-	-- Pictures (EIcons) before and after the words, each turned so many degrees.
+	-- Pictures before and after the words (an EIcons picture, or a flat Icons mark: ArrowBold), each turned so many
+	-- degrees.
 	Lead: string?,
 	LeadRotation: number?,
+	-- The lead picture is lettered already, its ink and block drawn in it (itemKinds' marks): drawn as it is, the
+	-- size of a letter, with no ink or block of the words' round it.
+	LeadLettered: boolean?,
 	Trail: string?,
 	TrailRotation: number?,
 }
@@ -129,6 +167,8 @@ export type TWords = {
 	Show: () -> (),
 	Hide: () -> (),
 	Hop: () -> (),
+	-- Every face takes `color` at once and cools back: a beep.
+	Flush: (color: Color3) -> (),
 	Shake: () -> (),
 	-- Whether anything is drawn: shown, or still dropping out.
 	IsDrawn: () -> boolean,
@@ -205,11 +245,15 @@ function WorldWords.new(options: TOptions): TWords
 	local hasText = false
 	local waveClock = 0
 	local shakeAge = math.huge
+	-- A beep's colour, how long since it, and how much of it the faces were last written with.
+	local flushColor = WHITE
+	local flushAge = math.huge
+	local drawnFlush = 0
 	local lastAt = UiClock.Now()
 
 	local function newLabel(slot: number, color: Color3, hasStroke: boolean): (TextLabel, UIScale, UIStroke?)
 		local label = Instance.new("TextLabel")
-		label.Name = if slot <= 2 then "Block" else "Face"
+		label.Name = LAYER_NAMES[slot]
 		label.AnchorPoint = Vector2.new(0.5, 0.5)
 		label.AutoLocalize = false
 		label.BackgroundTransparency = 1
@@ -232,21 +276,19 @@ function WorldWords.new(options: TOptions): TWords
 		return label, scale, stroke
 	end
 
-	local function glyphOf(
-		pieces: { GuiObject },
-		scales: { UIScale },
-		strokes: { UIStroke },
-		letter: string,
-		rotation: number
-	): TGlyph
+	local function glyphOf(pieces: { GuiObject }, scales: { UIScale }, strokes: { UIStroke }, letter: string): TGlyph
 		return {
 			Pieces = pieces,
 			Scales = scales,
 			Strokes = strokes,
+			Images = {},
+			Block = nil,
+			Face = nil,
 			Gradient = nil,
+			HotWay = Vector2.new(0, 0.5),
 			IsPicture = false,
 			Letter = letter,
-			BaseRotation = rotation,
+			Advance = 0,
 			BoxWidth = -1,
 			State = "Hidden",
 			Age = 0,
@@ -257,7 +299,7 @@ function WorldWords.new(options: TOptions): TWords
 			DrawnX = 0 / 0,
 			DrawnY = 0 / 0,
 			DrawnLift = 0 / 0,
-			DrawnRotation = rotation,
+			DrawnRotation = 0 / 0,
 			DrawnScale = -1,
 			DrawnAlpha = -1,
 			DrawnHot = -1,
@@ -277,28 +319,108 @@ function WorldWords.new(options: TOptions): TWords
 			{ blockInk, block, faceInk, face },
 			{ blockInkScale, blockScale, faceInkScale, faceScale },
 			{ blockStroke :: UIStroke, faceStroke :: UIStroke },
-			"",
-			0
+			""
 		)
 		glyph.Gradient = gradient
+		glyph.Face = face
 		return glyph
 	end
 
-	local function newPicture(name: string, rotation: number): TGlyph
-		local picture = Components.Picture(name, {
-			Name = "Picture",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Size = Components.PictureBox(size * Tune.PICTURE),
-			Rotation = rotation,
-			ZIndex = baseZ + 3,
-			Visible = false,
-		})
+	-- `name` turned `rotation` degrees, lettered in the four layers by copies inside one frame that moves as a letter:
+	-- its pieces never meet a letter's (GAP), so they need no layer of the word's. Each copy is turned, never the frame,
+	-- so its block stays under it.
+	local function newPicture(name: string, rotation: number, isLettered: boolean?): TGlyph
+		local isMark = Components.IsFlatMark(name)
+		local longest = size * (if isMark then Tune.MARK else Tune.PICTURE)
+		local box = if isMark
+			then Components.GlyphBox(longest)
+			elseif isLettered then Components.PictureBox(longest * Tune.LETTERED)
+			else Components.PictureBox(longest)
+		local frame = Instance.new("Frame")
+		frame.Name = "Picture"
+		frame.AnchorPoint = Vector2.new(0.5, 0.5)
+		frame.BackgroundTransparency = 1
+		frame.Size = box
+		frame.ZIndex = baseZ + 3
+		frame.Visible = false
 		local scale = Instance.new("UIScale")
-		scale.Parent = picture
-		picture.Parent = layers[4]
-		local glyph = glyphOf({ picture }, { scale }, {}, name, rotation)
+		scale.Parent = frame
+		local images: { ImageLabel } = {}
+		local function copy(color: Color3, slot: number, offset: Vector2): ImageLabel
+			local props = {
+				Name = LAYER_NAMES[slot],
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.new(0.5, math.round(offset.X), 0.5, math.round(offset.Y)),
+				Size = box,
+				Rotation = rotation,
+				ImageColor3 = color,
+				ZIndex = baseZ + slot - 1,
+			}
+			local image = if isMark then Components.Icon(name, props) else Components.Picture(name, props)
+			image.Parent = frame
+			table.insert(images, image)
+			return image
+		end
+
+		local block: ImageLabel? = nil
+		if not isLettered then
+			local under = Vector2.new(0, deep)
+			for _, way in OUTLINE do
+				copy(INK, 1, under + way * inkThickness)
+			end
+			block = copy(deepColor, 2, under)
+			for _, way in OUTLINE do
+				copy(INK, 3, way * inkThickness)
+			end
+		end
+		local face = copy(WHITE, 4, Vector2.zero)
+		frame.Parent = layers[4]
+
+		local glyph = glyphOf({ frame }, { scale }, {}, name)
 		glyph.IsPicture = true
+		glyph.Advance = if isLettered then math.round(longest * Tune.LETTERED) else longest
+		glyph.Images = images
+		glyph.Block = block
+		if isMark then
+			-- Its split across the screen, whichever way the mark is turned.
+			local gradient = Instance.new("UIGradient")
+			gradient.Rotation = 90 - rotation
+			gradient.Color = accentColors
+			gradient.Parent = face
+			glyph.Gradient = gradient
+			glyph.Face = face
+			local turn = math.rad(rotation)
+			glyph.HotWay = Vector2.new(math.sin(turn), math.cos(turn)) * 0.5
+		end
 		return glyph
+	end
+
+	-- Every glyph's block and gradient in the accent's tones.
+	local function tint(glyph: TGlyph)
+		local block = glyph.Block
+		if block then
+			block.ImageColor3 = deepColor
+		elseif not glyph.IsPicture then
+			(glyph.Pieces[2] :: TextLabel).TextColor3 = deepColor
+		end
+		local gradient = glyph.Gradient
+		if gradient then gradient.Color = accentColors end
+	end
+
+	-- Every face `share` of the way to the beep's colour (stepped, so a cooling face is written a few times).
+	local function flushFaces(share: number)
+		if share == drawnFlush then return end
+		drawnFlush = share
+		local color = WHITE:Lerp(flushColor, share)
+		for _, glyph in order do
+			local face = glyph.Face
+			if not face then continue end
+			if glyph.IsPicture then
+				(face :: ImageLabel).ImageColor3 = color
+			else
+				(face :: TextLabel).TextColor3 = color
+			end
+		end
 	end
 
 	local function setVisible(glyph: TGlyph, isVisible: boolean)
@@ -321,7 +443,8 @@ function WorldWords.new(options: TOptions): TWords
 	)
 		local x = math.round(glyph.SlideX + dx)
 		local y = math.round(size / 2 + dy)
-		lift = math.round(lift)
+		-- A picture's face stays on its block.
+		lift = if glyph.IsPicture then 0 else math.round(lift)
 		rotation = stepped(rotation, Tune.ROTATION_STEP)
 		scale = stepped(scale, Tune.SCALE_STEP)
 		alpha = math.clamp(stepped(alpha, Tune.ALPHA_STEP), 0, 1)
@@ -330,7 +453,7 @@ function WorldWords.new(options: TOptions): TWords
 		if x ~= glyph.DrawnX or y ~= glyph.DrawnY or lift ~= glyph.DrawnLift then
 			glyph.DrawnX, glyph.DrawnY, glyph.DrawnLift = x, y, lift
 			if glyph.IsPicture then
-				pieces[1].Position = UDim2.fromOffset(x, y - lift)
+				pieces[1].Position = UDim2.fromOffset(x, y)
 			else
 				local block = UDim2.fromOffset(x, y + deep)
 				local face = UDim2.fromOffset(x, y - lift)
@@ -355,7 +478,9 @@ function WorldWords.new(options: TOptions): TWords
 		if alpha ~= glyph.DrawnAlpha then
 			glyph.DrawnAlpha = alpha
 			if glyph.IsPicture then
-				(pieces[1] :: ImageLabel).ImageTransparency = alpha
+				for _, image in glyph.Images do
+					image.ImageTransparency = alpha
+				end
 			else
 				for _, piece in pieces do
 					(piece :: TextLabel).TextTransparency = alpha
@@ -368,7 +493,7 @@ function WorldWords.new(options: TOptions): TWords
 		local gradient = glyph.Gradient
 		if gradient and hot ~= glyph.DrawnHot then
 			glyph.DrawnHot = hot
-			gradient.Offset = Vector2.new(0, 0.5 * hot)
+			gradient.Offset = glyph.HotWay * hot
 		end
 	end
 
@@ -381,7 +506,7 @@ function WorldWords.new(options: TOptions): TWords
 	end
 
 	local function advanceOf(glyph: TGlyph): number
-		if glyph.IsPicture then return size * Tune.PICTURE end
+		if glyph.IsPicture then return glyph.Advance end
 		return TypedLine.Advance(glyph.Letter, FONT, size)
 	end
 
@@ -443,13 +568,16 @@ function WorldWords.new(options: TOptions): TWords
 		end
 		waveClock += dt
 		shakeAge += dt
+		flushAge += dt
+		local flush = math.max(1 - flushAge / Tune.FLUSH_SECONDS, 0)
+		flushFaces(math.ceil(flush * 4) / 4)
 		local shake = 0
 		if shakeAge < Tune.SHAKE_SECONDS then
 			local fade = 1 - shakeAge / Tune.SHAKE_SECONDS
 			shake = math.sin(shakeAge * Tune.SHAKE_RATE) * Tune.SHAKE * size * fade * fade
 		end
 
-		local isMoving = isShown or shakeAge < Tune.SHAKE_SECONDS
+		local isMoving = isShown or shakeAge < Tune.SHAKE_SECONDS or flush > 0
 		local slide = 1 - math.exp(-Tune.SLIDE * dt)
 		for _, glyph in order do
 			local state = glyph.State
@@ -463,7 +591,7 @@ function WorldWords.new(options: TOptions): TWords
 			-- The wave along the word.
 			local phase = waveClock * Tune.WAVE_RATE - glyph.Index * Tune.WAVE_PHASE
 			local dy = -math.sin(phase) * Tune.WAVE * size
-			local rotation = glyph.BaseRotation + math.cos(phase) * Tune.ROCK
+			local rotation = math.cos(phase) * Tune.ROCK
 			local lift, scale, alpha, hot = 0, 1, 0, 0
 
 			local hopAge = glyph.HopAge
@@ -562,9 +690,11 @@ function WorldWords.new(options: TOptions): TWords
 				local fresh = glyphs[count] or newGlyph()
 				glyphs[count] = fresh
 				letters[count] = fresh
-				-- Back from the pool: whatever it last held, it comes in again.
+				-- Back from the pool: whatever it last held, it comes in again, in the faces' colour now.
 				fresh.State = "Hidden"
 				fresh.Letter = ""
+				local face = fresh.Face :: TextLabel
+				face.TextColor3 = WHITE:Lerp(flushColor, drawnFlush)
 				glyph = fresh
 			end
 			if glyph.Letter ~= letter then
@@ -595,7 +725,7 @@ function WorldWords.new(options: TOptions): TWords
 		if changed > 0 then wake() end
 	end
 
-	if options.Lead then lead = newPicture(options.Lead, options.LeadRotation or 0) end
+	if options.Lead then lead = newPicture(options.Lead, options.LeadRotation or 0, options.LeadLettered) end
 	if options.Trail then trail = newPicture(options.Trail, options.TrailRotation or 0) end
 	rebuildOrder()
 	lay()
@@ -609,10 +739,10 @@ function WorldWords.new(options: TOptions): TWords
 			accentColors = faceColors(color)
 			deepColor = color:Lerp(INK, Tune.DEEP)
 			for _, glyph in glyphs do
-				(glyph.Pieces[2] :: TextLabel).TextColor3 = deepColor
-				local gradient = glyph.Gradient
-				if gradient then gradient.Color = accentColors end
+				tint(glyph)
 			end
+			if lead then tint(lead) end
+			if trail then tint(trail) end
 		end,
 		Show = function()
 			if isShown then return end
@@ -641,6 +771,9 @@ function WorldWords.new(options: TOptions): TWords
 		end,
 		Hop = function()
 			if not isShown then return end
+			for _, glyph in order do
+				if glyph.HopAge then return end
+			end
 			for index, glyph in order do
 				if glyph.State ~= "Shown" then continue end
 				glyph.HopAge = -Tune.HOP_STAGGER * (index - 1)
@@ -650,6 +783,15 @@ function WorldWords.new(options: TOptions): TWords
 		Shake = function()
 			if not isShown then return end
 			shakeAge = 0
+			wake()
+		end,
+		Flush = function(color: Color3)
+			if not isShown then return end
+			flushColor = color
+			flushAge = 0
+			-- Written now, not a step later: at the fastest beeps a step can come after the next beep.
+			drawnFlush = -1
+			flushFaces(1)
 			wake()
 		end,
 		IsDrawn = function(): boolean

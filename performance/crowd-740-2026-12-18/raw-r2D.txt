@@ -1,0 +1,47 @@
+CROWD r2D D built 740 bodies, 740 homes, 64 Highlights
+CROWD r2D D rest frames 176 | frame mean 8.24 p50 8.17 p90 9.07 p99 10.16 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.511 work 0.002 ms a frame
+CROWD r2D D rest self 0.571 2|Fill tiled casters
+CROWD r2D D rest self 0.564 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r2D D rest self 0.434 2|fillGuiVertices
+CROWD r2D D rest self 0.415 2|updateRenderQueue
+CROWD r2D D rest self 0.411 2|Prepare
+CROWD r2D D rest self 0.410 2|Prepare2dWindow
+CROWD r2D D rest self 0.333 2|Script_Unknown
+CROWD r2D D rest self 0.293 10|task()
+CROWD r2D D rest self 0.280 8|task()
+CROWD r2D D rest self 0.279 7|task()
+CROWD r2D D rest self 0.279 11|task()
+CROWD r2D D rest self 0.274 7|queryOcclusion
+CROWD r2D D rest self 0.263 2|Id_Opaque
+CROWD r2D D rest self 0.260 2|$newindex
+CROWD r2D D hit30 frames 172 | frame mean 8.38 p50 8.37 p90 9.08 p99 9.89 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.10 ms a frame | luau move 0.509 work 0.171 ms a frame
+CROWD r2D D hit30 self 0.582 2|Fill tiled casters
+CROWD r2D D hit30 self 0.551 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r2D D hit30 self 0.450 2|$newindex
+CROWD r2D D hit30 self 0.408 2|Prepare2dWindow
+CROWD r2D D hit30 self 0.407 2|updateRenderQueue
+CROWD r2D D hit30 self 0.397 2|Prepare
+CROWD r2D D hit30 self 0.350 2|Script_Unknown
+CROWD r2D D hit30 self 0.332 2|fillGuiVertices
+CROWD r2D D hit30 self 0.298 10|task()
+CROWD r2D D hit30 self 0.298 7|queryOcclusion
+CROWD r2D D hit30 self 0.287 8|task()
+CROWD r2D D hit30 self 0.279 7|task()
+CROWD r2D D hit30 self 0.273 11|task()
+CROWD r2D D hit30 self 0.254 2|Id_Opaque
+CROWD r2D D rest frames 176 | frame mean 8.09 p50 8.02 p90 8.79 p99 9.75 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.499 work 0.002 ms a frame
+CROWD r2D D rest self 1.877 37|RbxStorage::rollingTelemetry
+CROWD r2D D rest self 0.578 2|Fill tiled casters
+CROWD r2D D rest self 0.537 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r2D D rest self 0.421 2|Prepare
+CROWD r2D D rest self 0.407 2|Prepare2dWindow
+CROWD r2D D rest self 0.388 2|updateRenderQueue
+CROWD r2D D rest self 0.340 2|fillGuiVertices
+CROWD r2D D rest self 0.328 2|Script_Unknown
+CROWD r2D D rest self 0.290 2|$newindex
+CROWD r2D D rest self 0.287 8|task()
+CROWD r2D D rest self 0.280 10|task()
+CROWD r2D D rest self 0.279 7|task()
+CROWD r2D D rest self 0.270 7|queryOcclusion
+CROWD r2D D rest self 0.266 11|task()
+CROWD r2D DONE true nil

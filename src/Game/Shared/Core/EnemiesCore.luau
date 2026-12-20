@@ -43,6 +43,14 @@ EnemiesCore.BURROW_SECONDS = 1.2
 EnemiesCore.NUKE_SPEED = 110
 EnemiesCore.NUKE_SECONDS = 1.1
 
+-- A squad revived on the results: each body's blast goes off this many real seconds after the body loads, as it
+-- stands built from its pile and has drawn its breath (Client/Utils/reviveFx's MORPH_AT, 1.62, when the real body
+-- shows, plus reviveBlastFx's BREATH, 0.22: change them together), and rolls out at REVIVE_BLAST_SPEED for
+-- REVIVE_BLAST_SECONDS before it takes the rest. The server kills by them and the client draws the front by them.
+EnemiesCore.REVIVE_BLAST_AFTER = 1.84
+EnemiesCore.REVIVE_BLAST_SPEED = 150
+EnemiesCore.REVIVE_BLAST_SECONDS = 1
+
 local ModelsFolder = ReplicatedStorage:WaitForChild("Models")
 local EnemyModelsFolder = ModelsFolder:WaitForChild("Enemies")
 

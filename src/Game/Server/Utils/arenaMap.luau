@@ -11,6 +11,9 @@ local arenaMap = {}
 
 local isPlaced = false
 local waiting: { thread } = {}
+-- Where the map puts the trader robot's stall: each piece's pivot by its name (StallCore.PIECES), nil for a map that
+-- places none.
+local stallPieces: { [string]: CFrame }? = nil
 
 -- A map's own Sounds (PirateCove's cicadas) are ambience built in Studio with no bus: one with none plays straight to
 -- the output, past the volume settings (Sounds.md section 8, "What is heard first").
@@ -36,6 +39,17 @@ function arenaMap.Place(mapName: string)
 		-- bounding box) and every ray at the arena skip it, and nothing walks or stands on it.
 		local backdrop = map:FindFirstChild("Backdrop")
 		if backdrop then backdrop.Parent = Workspace end
+		-- The trader robot's stall, placed by hand in Studio (StallCore.PIECES): only its pivots are kept, and it never
+		-- stands in the arena (StallService sets it up at each rest).
+		local stall = map:FindFirstChild("Stall")
+		if stall then
+			local pieces = {}
+			for _, piece in stall:GetChildren() do
+				if piece:IsA("PVInstance") then pieces[piece.Name] = piece:GetPivot() end
+			end
+			stallPieces = pieces
+			stall:Destroy()
+		end
 		map.Name = "Arena"
 		-- Whole on every client and never streamed out: each client bakes its own nav grid from it (TelegraphController).
 		map.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
@@ -48,6 +62,11 @@ function arenaMap.Place(mapName: string)
 		task.spawn(thread)
 	end
 	table.clear(waiting)
+end
+
+-- The map's own place for the trader robot's stall: each piece's pivot by its name, nil when it places none.
+function arenaMap.StallPieces(): { [string]: CFrame }?
+	return stallPieces
 end
 
 -- Yields until a map is placed: a character loaded sooner would miss the map's SpawnLocations.

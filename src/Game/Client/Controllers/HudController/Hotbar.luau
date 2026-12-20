@@ -1,26 +1,28 @@
 --!nonstrict
 -- The bottom centre (UIMatt.md, Round Money and Hotbar): the slots that hold something, centred under the Gold counter
--- (Gold, mounted in the live layer). An empty slot is not drawn, and the gun is all that is carried so far, so its slot
--- stands alone in the middle.
+-- (Gold, mounted in the live layer). An empty slot is not drawn: the gun's stands alone in the middle until abilities
+-- bought at the stall line up after it (Charges, mounted in a root of its own), the row centred as a whole.
 -- In first person, where the overhead bar cannot be seen, a health bar shows above the Gold instead.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local Charges = require(script.Parent.Charges)
 local Gold = require(script.Parent.Gold)
 local HealthBar = require(script.Parent.HealthBar)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
+local SlotFrame = require(script.Parent.SlotFrame)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
 
 -- His drawn rects at 1080, x from the screen's centre: a slot ending 24 above the bottom, its key in the corner, and
 -- the white frame round the slot in hand. The slot is 156, not his 96: at 96 it drew 35 pt on a phone, under a finger's
@@ -86,27 +88,42 @@ Hotbar.HEIGHT = Gold.HEIGHT
 -- The middle of the Gold count's top edge, the gun's slot's centre and the size and lean of the gun's picture in it,
 -- for what flies to them.
 Hotbar.MONEY_TOP = Gold.COUNT_TOP
+-- GUN_SLOT is where it stands alone; with bought abilities after it the row moves it left (GunSlotAt).
 Hotbar.GUN_SLOT = UDim2.new(0.5, 0, 1, -Layout.SLOTS_BOTTOM - Layout.SLOT / 2)
+Hotbar.GUN_SIZE = Layout.SLOT
 Hotbar.GUN_PICTURE = Layout.SLOT * Layout.GUN_SHARE
 Hotbar.GUN_TILT = Layout.GUN_TILT
+-- The bought abilities' slots after the gun's (mounted in a root of their own: they move on their own clock).
+Hotbar.Charges = Charges
 -- The middle of the first-person health bar, for what flies to it.
 Hotbar.HEALTH = UDim2.new(0.5, 0, 1, -(Hotbar.HEIGHT + Layout.HEALTH_GAP + Layout.HEALTH_HEIGHT / 2))
 
+-- The gun's slot's middle with `count` bought abilities after it, the row at rest.
+function Hotbar.GunSlotAt(count: number): UDim2
+	return Hotbar.GUN_SLOT + UDim2.fromOffset(Charges.GunOffset(count, Layout.SLOT), 0)
+end
+
 -- A price leaving the Gold counter as it drops by it, for the show of a buy. `since` is the seconds since
 -- that buy, `price` its Gold and `seconds` how long the price takes to go.
-function Hotbar.Spend(since: () -> number, price: () -> number, seconds: number): TextLabel
+function Hotbar.Spend(since: () -> number, price: () -> number, seconds: number): Frame
 	local progress = function(): number
 		return Motion.Progress(since(), 0, seconds)
 	end
 
-	return create("TextLabel")({
+	return Lettered.Words({
 		Name = "Spend",
+		Text = function()
+			return `-${Components.Commas(price())}`
+		end,
+		Size = SPEND_TEXT,
+		Color = Palette.Gold,
+		IsLeaning = true,
+		-- Slams off the counter as the buy lands.
+		Clock = since,
+		SlamAt = function()
+			return 0
+		end,
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(200, SPEND_TEXT),
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextSize = SPEND_TEXT,
-		TextColor3 = Palette.Gold,
 		ZIndex = 2,
 		Visible = function()
 			local t = since()
@@ -119,15 +136,6 @@ function Hotbar.Spend(since: () -> number, price: () -> number, seconds: number)
 		TextTransparency = function()
 			return Motion.Accelerate(math.clamp(progress() * 2 - 1, 0, 1))
 		end,
-		Text = function()
-			return `-${Components.Commas(price())}`
-		end,
-		create("UIScale")({
-			Scale = function()
-				local k = 1 - math.clamp(progress() * 4, 0, 1)
-				return 1 + 0.3 * k * k
-			end,
-		}),
 	})
 end
 
@@ -144,28 +152,6 @@ local function healthBar(state: Types.THudState): Frame
 end
 
 -- ============================== The gun's slot ==============================
-
--- A white frame standing `outset` off the slot's edge, as he drew round the slot in hand. `props` are the frame's
--- own; `outset` and `transparency` may be sources.
-local function frameRound(outset: any, transparency: any, props: { [any]: any }): Frame
-	return create("Frame")({
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromScale(0.5, 0.5),
-		BackgroundTransparency = 1,
-		Size = function()
-			local reach = 2 * math.round(if type(outset) == "function" then outset() else outset)
-			return UDim2.new(1, reach, 1, reach)
-		end,
-		create("UIStroke")({
-			Color = Palette.White,
-			Thickness = 2,
-			ApplyStrokeMode = Enum.ApplyStrokeMode.Border,
-			Transparency = transparency,
-		}),
-		create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
-		props,
-	})
-end
 
 local function gunSlot(state: Types.THudState): Frame
 	local weapon = state.Weapon
@@ -199,6 +185,9 @@ local function gunSlot(state: Types.THudState): Frame
 	local presence = Hand.Spring(function(): number
 		return if state.Gun() ~= nil or isAwaiting() then 1 else 0
 	end, Arrive.PERIOD, Arrive.DAMPING)
+	-- The row it leads, laid out for the bought abilities after it, and its dip as that row is pushed.
+	local spread = Charges.Spread(state)
+	local flinch = Charges.Flinch(state)
 
 	-- 0 to 1 over `seconds` from the landing; 0 while the gun is in the air, 1 at rest.
 	local landing = function(seconds: number): number
@@ -234,15 +223,16 @@ local function gunSlot(state: Types.THudState): Frame
 		Position = function()
 			local rise = Arrive.RISE * (1 - presence())
 			local dip = Knock.LAND_DIP * math.sin(landing(LAND_SECONDS) * math.pi * 2) * landed()
-			return Hotbar.GUN_SLOT + UDim2.fromOffset(0, math.round(rise + dip))
+			local y = math.round(rise + dip + flinch())
+			return Hotbar.GUN_SLOT + UDim2.fromOffset(Charges.GunOffset(spread(), Layout.SLOT), y)
 		end,
 		create("UIScale")({
 			Scale = function()
 				return math.max(presence(), 0) * (1 + 0.1 * swap() + LAND_PUNCH * landed())
 			end,
 		}),
-		frameRound(Layout.HELD_OUTSET, 0.09, { Name = "Held" }),
-		frameRound(function()
+		SlotFrame.Round(Layout.HELD_OUTSET, 0.09, { Name = "Held" }),
+		SlotFrame.Round(function()
 			return Layout.HELD_OUTSET + Knock.ECHO_REACH * Motion.Decelerate(landing(Knock.ECHO_SECONDS))
 		end, function()
 			return Motion.Lerp(Knock.ECHO_TRANSPARENCY, 1, landing(Knock.ECHO_SECONDS))
@@ -312,8 +302,9 @@ local function shoulders(state: Types.THudState): { Frame }
 			Name = if index == 1 then "Previous" else "Next",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = Hotbar.GUN_SLOT + UDim2.fromOffset(side * reach, 0),
+			-- RB casts the first bought ability while there is one, standing where the right shoulder's glyph would.
 			Visible = function()
-				return Pad.IsActive() and state.Gun() ~= nil
+				return Pad.IsActive() and state.Gun() ~= nil and #state.Charges.Abilities() == 0
 			end,
 		})
 	end

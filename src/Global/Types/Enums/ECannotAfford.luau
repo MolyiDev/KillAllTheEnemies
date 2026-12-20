@@ -14,4 +14,7 @@ return table.freeze({
 	RunAbility = 9,
 	Reroll = 10,
 	Chest = 11,
+	-- The trader robot's stall: a good on it, and its dice.
+	Stall = 12,
+	StallDice = 13,
 })

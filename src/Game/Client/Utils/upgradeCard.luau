@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Ribbon = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Ribbon)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
@@ -64,7 +65,8 @@ local HOT_DEEP = Color3.fromRGB(196, 58, 16)
 local HotLook = table.freeze({
 	TAG = Vector2.new(18, 18),
 	TAG_HEIGHT = 30,
-	TAG_PAD = 12,
+	TAG_TEXT = 24,
+	TAG_GAP = 3,
 	-- The fuse: its track's rect on the card, px.
 	FUSE = Vector2.new(40, 430),
 	FUSE_SIZE = Vector2.new(293, 10),
@@ -160,22 +162,53 @@ local function heatPunch(heat: number, hotSeconds: number): number
 	return (left % 1) ^ 3
 end
 
--- HOT +1 at its top left corner while its pod is hot.
-local function hotTag(isHot: () -> boolean, punch: () -> number): Frame
-	return Components.Tag({
-		Accent = HOT,
-		Text = "HOT +1",
-		Icon = EIcons.Hot,
-		IsInk = false,
-		Height = HotLook.TAG_HEIGHT,
-		TextSize = Layout.TAG_TEXT,
-		Pad = HotLook.TAG_PAD,
-		Flash = punch,
-	}, {
+-- HOT +1 lettered at its top left corner while its pod is hot, slamming in as it lands hot and again on each of the
+-- heat's last seconds. Its clock is the heat's own: the seconds since its pod landed.
+local function hotTag(state: TCardState, isHot: () -> boolean): Frame
+	local clock = function(): number
+		return (1 - state.Heat()) * state.HotSeconds()
+	end
+	local slamAt = vide.derive(function(): number
+		local heat = state.Heat()
+		local hotSeconds = state.HotSeconds()
+		local left = heat * hotSeconds
+		if heat <= 0 or left >= HotLook.LAST_SECONDS then return 0 end
+		return hotSeconds - math.ceil(left)
+	end)
+	return create("Frame")({
 		Name = "Hot",
 		Position = UDim2.fromOffset(HotLook.TAG.X, HotLook.TAG.Y),
+		Size = UDim2.fromOffset(0, HotLook.TAG_HEIGHT),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 1,
 		ZIndex = 4,
 		Visible = isHot,
+		create("UIListLayout")({
+			FillDirection = Enum.FillDirection.Horizontal,
+			VerticalAlignment = Enum.VerticalAlignment.Center,
+			SortOrder = Enum.SortOrder.LayoutOrder,
+			Padding = UDim.new(0, HotLook.TAG_GAP),
+		}),
+		Lettered.Picture({
+			Picture = EIcons.Hot,
+			Longest = HotLook.TAG_HEIGHT,
+			LetterSize = HotLook.TAG_TEXT,
+			Color = HOT,
+			IsLeaning = true,
+			IsLetter = true,
+			LayoutOrder = 1,
+			ZIndex = 4,
+		}),
+		Lettered.Words({
+			Text = "HOT +1",
+			Size = HotLook.TAG_TEXT,
+			Color = HOT,
+			IsLeaning = true,
+			Clock = clock,
+			SlamAt = slamAt,
+			LayoutOrder = 2,
+			ZIndex = 4,
+		}),
 	})
 end
 
@@ -332,7 +365,7 @@ function Card.Front(state: TCardState): Frame
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = UDim2.new(0.5, 0, 0, Layout.RARITY_Y),
 		}),
-		hotTag(isHot, punch),
+		hotTag(state, isHot),
 		fuse(state, isHot, punch),
 		glare(state),
 		create("Frame")({

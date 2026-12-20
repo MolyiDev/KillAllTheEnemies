@@ -59,6 +59,20 @@ local BLUE = ramp(
 	Color3.fromRGB(28, 64, 182),
 	Color3.fromRGB(12, 24, 82)
 )
+-- The Mythic Chest's hell (chestHoleFx's fire): an ember's orange cooling to the deep red, and its scales' crimson
+-- (Theme's Mythic).
+local EMBER = ramp(
+	Color3.fromRGB(255, 228, 176),
+	Color3.fromRGB(255, 112, 40),
+	Color3.fromRGB(196, 36, 28),
+	Color3.fromRGB(84, 12, 16)
+)
+local CRIMSON = ramp(
+	Color3.fromRGB(255, 204, 208),
+	Color3.fromRGB(230, 60, 72),
+	Color3.fromRGB(148, 20, 40),
+	Color3.fromRGB(60, 8, 20)
+)
 -- The dust a slam throws off the floor, lit as the floor is.
 local DUST = table.freeze({ Color3.fromRGB(170, 160, 146), Color3.fromRGB(120, 112, 102) })
 
@@ -109,7 +123,8 @@ export type TGrade = {
 	-- Its sounds (Sounds.Events). BuildCue under its whole rattle, played as it comes up: its beat is the pop, cut to
 	-- the chest's wait (SiegeCore.CHEST_OPENS: change them together). KnockCue on each knock as its lid lands, TeaseCue
 	-- as its lid teases (its slam baked TEASE_SECONDS in; "" for the Wooden, which never teases), OpenCue as it pops.
-	-- The build and the opening are played by whoever runs the chest (the hunt, the siege); the rest here.
+	-- The build and the opening are played by whoever runs the chest (the hunt, the siege); the rest here. "" plays
+	-- nothing: the Mythic Chest's are the stall's (Sounds.Stall, on its clips).
 	BuildCue: string,
 	KnockCue: string,
 	TeaseCue: string,
@@ -264,6 +279,44 @@ local GRADES: { [string]: TGrade } = table.freeze({
 		KnockCue = "ChestKnock",
 		TeaseCue = "ChestLegendaryTease",
 		OpenCue = "ChestLegendaryOpen",
+	}),
+	-- The trader robot's Mythic Chest (StallController's ChestShow), a step past the Legendary in its hell's colours.
+	MythicChest = table.freeze({
+		Accents = { GOLD, EMBER, CRIMSON },
+		Light = EMBER.Hue,
+		Range = 40,
+		Build = 2,
+		Breath = 0.26,
+		Hz = 6,
+		HzEnd = 10.5,
+		Lid = 20,
+		Lock = 42,
+		Handle = 34,
+		Hop = 0.25,
+		Roll = 7.5,
+		Float = 2.4,
+		Tease = 0.7,
+		PopHz = 5,
+		PopHop = 1,
+		PopRoll = 7,
+		Twist = 9,
+		Swing = 72,
+		Burst = 3.4,
+		Size = 2.1,
+		Seam = 7,
+		Gather = 140,
+		Rings = 3,
+		Waves = 2,
+		Shards = 24,
+		Confetti = 80,
+		Motes = 20,
+		Hold = 4.6,
+		Shake = 4,
+		Punch = 4.5,
+		BuildCue = "",
+		KnockCue = "",
+		TeaseCue = "",
+		OpenCue = "",
 	}),
 })
 
@@ -607,8 +660,12 @@ local function buildFeet(feet: Attachment, grade: TGrade)
 	dust.LightInfluence = 1
 
 	if grade.Confetti <= 0 then return end
-	-- Confetti thrown high out of the mouth, fluttering down (its squash flips it as it turns): one emitter a colour.
-	for index, color in { GOLD.Hue, BLUE.Hue, WHITE } do
+	-- Confetti thrown high out of the mouth, fluttering down (its squash flips it as it turns): one emitter a colour,
+	-- its first three accents' (white for a third it lacks).
+	local accents = grade.Accents
+	for index = 1, 3 do
+		local accent = accents[index]
+		local color = if accent then accent.Hue else WHITE
 		local confetti = newEmitter(`Confetti{index}`, Sprites.BLOCK, feet)
 		confetti.EmissionDirection = Enum.NormalId.Top
 		confetti.SpreadAngle = Vector2.new(32, 32)
@@ -845,10 +902,12 @@ function chestFx.New(name: string, root: BasePart, mouth: number, feet: Vector3)
 end
 
 local function playKnock(state: TState)
+	local cue = state.Grade.KnockCue
+	if cue == "" then return end
 	local now = os.clock()
 	if now - lastKnockAt < Tune.KNOCK_GAP then return end
 	lastKnockAt = now
-	SoundsCore.PlayWorldNamed(EVENTS, state.Grade.KnockCue, state.Mouth.WorldPosition)
+	SoundsCore.PlayWorldNamed(EVENTS, cue, state.Mouth.WorldPosition)
 end
 
 -- One frame of its rattle, `untilOpen` seconds before it opens: `build` 0 to 1, `knock` the count of knocks so far (-1

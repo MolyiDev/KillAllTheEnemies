@@ -17,7 +17,7 @@ local data: TData.TEnemy = {
 	Sounds = { Group = "Enemies.TombCat", Idle = "Idle", Attack = "Attack", Death = "Death", IsBloodless = true },
 	Colors = {
 		Skin = Color3.fromRGB(100, 82, 52),
-		Top = Color3.fromRGB(60, 130, 112),
+		Top = Color3.fromRGB(76, 62, 46),
 		Legs = Color3.fromRGB(76, 62, 46),
 	},
 	CollisionSize = Vector3.new(1.6, 4.3, 1.2),

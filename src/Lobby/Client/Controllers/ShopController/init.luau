@@ -23,6 +23,7 @@ local GraphicsQualityController =
 	require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GraphicsQualityController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local LobbyEnteringController = require(script.Parent.LobbyEnteringController)
+local Dialog = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Dialog)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
@@ -46,6 +47,7 @@ local Stage = require(script.Stage)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local ESystems = require(ReplicatedStorage.Types.Enums.ESystems)
 local Types = require(script.Types)
+local NetworkMetaTypes = require(ReplicatedStorage.Types.NetworkMetaTypes)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
@@ -103,6 +105,7 @@ local state: Types.TShopState = {
 	IsOpen = source(false),
 	ToggledAt = source(-math.huge),
 	Owned = source({} :: { [string]: boolean }),
+	Trying = source({} :: { [string]: boolean }),
 	IsRestricted = source(true),
 	Page = source(1),
 	PagePrev = source(1),
@@ -136,6 +139,12 @@ local state: Types.TShopState = {
 	TitleClock = source(0),
 	IsTitleMoving = source(false),
 	IsPlusMember = source(false),
+	Prices = source({} :: { [string]: number }),
+	Trials = source({} :: { [string]: Types.TTrialView }),
+	TrialsOpen = source({} :: { [string]: boolean }),
+	TryOffer = source(nil :: string?),
+	IsTryUp = source(false),
+	TryToggledAt = source(-math.huge),
 }
 
 local stir = UiClock.Motion(state.Now)
@@ -202,6 +211,35 @@ end
 -- Whether the player holds pass `name` (ShopCore.OFFERS' Name: "Colors"), as Shop.State last said. Reads a vide source.
 function ShopController.Owns(name: string): boolean
 	return state.Owned()[name] == true
+end
+
+-- Whether the player is trying offer `name` now: the game's own free trial of it on (Shop.Trials, TrialsCore), or
+-- Roblox's session trial of its pass (ShopCore.TRIALS, Shop.State). Reads vide sources.
+function ShopController.IsTrying(name: string): boolean
+	local trial = state.Trials()[name]
+	return state.Trying()[name] == true or (trial ~= nil and trial.State == 0)
+end
+
+-- The game's own free trial the player took of offer `name` (Shop.Trials), nil for none. Reads a vide source.
+function ShopController.Trial(name: string): Types.TTrialView?
+	return state.Trials()[name]
+end
+
+-- Every free trial the player took, by offer Name. Reads a vide source.
+function ShopController.Trials(): { [string]: Types.TTrialView }
+	return state.Trials()
+end
+
+-- Tells the server an ended free trial's question was answered (Shop.TrialAsked): it is not asked again.
+function ShopController.AnswerTrial(name: string)
+	local index = table.find(ShopCore.OFFERS, ShopCore.ByName[name])
+	if index then ClientNetworkShop.TrialAsked.Fire(index) end
+end
+
+-- Asks the server to look for a free trial started in Roblox's Shop (Shop.CheckTrials), whose own event does not fire
+-- for now: as the locker opens and as Roblox's menu closes. The server answers at most every few seconds.
+function ShopController.CheckTrials()
+	ClientNetworkShop.CheckTrials.Fire()
 end
 
 -- Offer `name`'s accent and picture (an EIcons name), as its card is drawn; nil for no offer of that name.
@@ -344,6 +382,16 @@ function ShopController.Close()
 	BlurController.SetBlurred("Shop", false)
 end
 
+-- TRY's question leaves (its offer held while it does).
+local function closeTry()
+	if not state.IsTryUp() then return end
+	vide.batch(function()
+		state.IsTryUp(false)
+		state.TryToggledAt(UiClock.Now())
+	end)
+	stir(UiClock.Now() + Dialog.Timing.SETTLED)
+end
+
 local function openPopup(key: string)
 	if state.IsPopupUp() and state.Popup() == key then return end
 	popupPlayed.Land, popupPlayed.Row = false, false
@@ -384,6 +432,10 @@ end
 -- Shuts the offer card: one step back, the gift list over it first. Its pieces leave with it (Popup.LEAVE_SECONDS).
 function ShopController.ClosePopup()
 	if not state.IsPopupUp() then return end
+	if state.IsTryUp() then
+		closeTry()
+		return
+	end
 	if state.GiftOffer() then
 		closeGift()
 		return
@@ -526,7 +578,54 @@ local actions: Types.TShopActions = {
 		ShopController.ClosePopup()
 		claim()
 	end,
+	-- TRY: its question while the trial is free to take; a shake once off sale; nothing while it is on.
+	Try = function(name: string)
+		local offer = ShopCore.ByName[name]
+		local mode = if offer then Parts.TrialMode(state, offer) else "None"
+		if not offer or not ShopCore.IsOnSale(offer) then
+			refuse(Parts.TryKey(name))
+			return
+		end
+		if mode ~= "Free" or state.IsTryUp() then return end
+
+		vide.batch(function()
+			state.TryOffer(name)
+			state.IsTryUp(true)
+			state.TryToggledAt(UiClock.Now())
+		end)
+		stir(UiClock.Now() + Dialog.Timing.SETTLED)
+		uiSounds.Play("Open")
+	end,
+	CancelTry = closeTry,
+	-- The server starts it and answers with Shop.TrialStarted (the card leaves, its receipt plays) and Shop.Trials.
+	ConfirmTry = function()
+		local name = state.TryOffer()
+		local index = if name then table.find(ShopCore.OFFERS, ShopCore.ByName[name]) else nil
+		if not state.IsTryUp() or not index then return end
+		closeTry()
+		ClientNetworkShop.Try.Fire(index)
+	end,
 }
+
+-- Buys offer `name` through Roblox's dialog, as its price does (an ended free trial's question asks it).
+function ShopController.Buy(name: string)
+	actions.Buy(name)
+end
+
+-- Offer `name`'s price slab (Parts.Price: the Robux and its amount, in while Roblox's dialog is up), `size` px, placed
+-- by `props`, its light crossing it on `call` (1 at rest): for a question that sells it (TrialsController's). Nil for
+-- no such offer. Built inside the caller's vide scope.
+function ShopController.PriceButton(
+	name: string,
+	size: Vector2,
+	textSize: number,
+	props: { [any]: any },
+	call: () -> number
+): TextButton?
+	local offer = ShopCore.ByName[name]
+	if not offer then return nil end
+	return Parts.Price(state, actions, offer, size, textSize, props, call)
+end
 
 -- The section `step` on from the one in view, round past the end (the pad's shoulders).
 function ShopController.TurnTab(step: number)
@@ -569,6 +668,12 @@ local function enqueueUndelivered(purchase: Types.TUndelivered)
 	if not receipt then return end
 	enqueue(receipt)
 	queue[#queue].Undelivered = { purchase }
+end
+
+-- Thanks this player for a donation of `robux`, `total` given in all (LeaderboardController hears Leaderboards.Donated):
+-- its receipt plays as a purchase's does. Here, below the queue it joins.
+function ShopController.Thank(robux: number, total: number)
+	enqueue(Receipts.Donation(robux, total))
 end
 
 -- The receipt for `offer`, granted to this player (`giver` "" when bought) or given by them to `receiver`.
@@ -903,7 +1008,25 @@ local function avatarCopy(): Model?
 	return copy
 end
 
+-- Asks Roblox what this player pays for each offer: it prices them by region (and Plus), and its prompt asks that, so
+-- the slab says it too. One it does not answer for keeps its listed price, as every sum in Gems does.
+local function fetchPrices()
+	local prices: { [string]: number } = {}
+	for _, offer in ShopCore.OFFERS do
+		local isPass = offer.GamePassId ~= 0
+		local id = if isPass then offer.GamePassId else offer.ProductId
+		if id == 0 then continue end
+		local infoType = if isPass then Enum.InfoType.GamePass else Enum.InfoType.Product
+		local ok, info = pcall(MarketplaceService.GetProductInfoAsync, MarketplaceService, id, infoType)
+		if not ok or type(info) ~= "table" then continue end
+		local robux = info.PriceInRobux
+		if type(robux) == "number" and robux > 0 then prices[offer.Name] = robux end
+	end
+	state.Prices(prices)
+end
+
 ShopController.OnStart = function()
+	task.spawn(fetchPrices)
 	Stage.Avatar = avatarCopy
 	-- On a pad: the selection on its first card as it opens, B shuts it, LB / RB turn its sections. Over it, the gift
 	-- list (B shuts the list first) and the receipt (its own keys continue it).
@@ -923,6 +1046,11 @@ ShopController.OnStart = function()
 		IsOpen = state.IsPopupUp,
 		Close = ShopController.ClosePopup,
 		First = GamepadController.FirstIn("Offer", { "Price", "Plus" }),
+	})
+	GamepadController.Screen({
+		IsOpen = state.IsTryUp,
+		Close = closeTry,
+		First = GamepadController.FirstIn("Offer", { "Answer" }),
 	})
 	GamepadController.Screen({
 		IsOpen = function()
@@ -1127,17 +1255,51 @@ MarketplaceService.PromptGamePassPurchaseFinished:Connect(function(player: Playe
 	if offer and not isPurchased then clearOffer(state.PressedAt, offer.Name) end
 end)
 
-ServerNetworkShop.State.On(function(owned: { number }, isRestricted: boolean)
-	local byName = {}
+ServerNetworkShop.State.On(function(owned: { number }, isRestricted: boolean, trying: { number })
+	local byName, tryingByName = {}, {}
 	for _, index in owned do
 		local offer = ShopCore.OFFERS[index]
 		if offer then byName[offer.Name] = true end
 	end
+	for _, index in trying do
+		local offer = ShopCore.OFFERS[index]
+		if offer then tryingByName[offer.Name] = true end
+	end
 
 	vide.batch(function()
 		state.Owned(byName)
+		state.Trying(tryingByName)
 		state.IsRestricted(isRestricted)
 	end)
+end)
+
+GuiService.MenuClosed:Connect(ShopController.CheckTrials)
+
+-- The free trials taken: TRY's state on every card, the locker's COLORS, the lobby's last question.
+ServerNetworkShop.Trials.On(function(list: { NetworkMetaTypes.Server_Shop_Trial }, open: { number })
+	local byName: { [string]: Types.TTrialView } = {}
+	for _, entry in list do
+		local offer = ShopCore.OFFERS[entry.Offer]
+		if not offer then continue end
+		byName[offer.Name] = { State = entry.State, EndsAt = entry.EndsAt, IsAsked = entry.IsAsked }
+	end
+	local openByName: { [string]: boolean } = {}
+	for _, index in open do
+		local offer = ShopCore.OFFERS[index]
+		if offer then openByName[offer.Name] = true end
+	end
+	vide.batch(function()
+		state.Trials(byName)
+		state.TrialsOpen(openByName)
+	end)
+end)
+
+-- A free trial asked for has begun: the card leaves and its receipt plays.
+ServerNetworkShop.TrialStarted.On(function(index: number)
+	local offer = ShopCore.OFFERS[index]
+	if not offer then return end
+	if state.Popup() == offer.Name then ShopController.ClosePopup() end
+	enqueue(Receipts.Trial(offer, state.IsRestricted()))
 end)
 
 -- In the same frame as the profile it changed, so the hold puts the pill back before it draws the new Gems. The price

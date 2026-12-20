@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Medal = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Medal)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local PrizeParts = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.PrizeParts)
@@ -744,26 +745,30 @@ function Stage.Build(state: Types.TAchievementsState, actions: Types.TAchievemen
 						return entry().Rarity
 					end)(kickers),
 				}),
-				label({
+				create("Frame")({
 					Name = "Name",
+					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.MEDAL.X, Layout.NAME_Y),
 					Size = UDim2.fromOffset(1500, Layout.NAME_TEXT),
-					TextSize = Layout.NAME_TEXT,
-					Text = function()
-						return entry().Title
-					end,
+					BackgroundTransparency = 1,
+					ZIndex = 8,
 					Visible = function()
 						return not isForged()
 					end,
-					TextTransparency = function()
-						return 1 - math.clamp(nameFall() * 2.5, 0, 1)
-					end,
-					create("UIStroke")({
-						Thickness = 5,
-						Color = function()
-							return accent():Lerp(Look.VEIL_INK, 0.62 * nameLit()):Lerp(Palette.White, winding())
+					-- Its own fall and swell carry it: landing white, cooling to its colour as it is lit, going white
+					-- again as it winds into the title.
+					Lettered.Words({
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = Layout.NAME_TEXT,
+						ZIndex = 8,
+						Color = function(): Color3
+							return accent():Lerp(Palette.White, math.max(1 - nameLit(), winding()))
 						end,
-						Transparency = function()
+						Text = function()
+							return entry().Title
+						end,
+						TextTransparency = function()
 							return 1 - math.clamp(nameFall() * 2.5, 0, 1)
 						end,
 					}),

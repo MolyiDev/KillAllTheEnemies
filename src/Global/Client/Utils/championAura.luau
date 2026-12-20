@@ -1,5 +1,5 @@
 -- The aura a champion wears, each in its own style (Assets/effects/leaderboards: MOST KILLS's bloodlust, HIGHEST
--- WAVE's tide, and #1 ON BOTH's ascension), worn as a Lich wears its own (VFX.md 67): the kit's emitters in boxes
+-- WAVE's tide, #1 ON BOTH's ascension and the #1 donor's money rain), worn as a Lich wears its own (VFX.md 67): the kit's emitters in boxes
 -- welded to the body's chest, hands, head and root, fed by its owner each frame it is to show (a statue while a player
 -- is near, a crowned player: LeaderboardController, EquipmentWearController), and a flare thrown at a statue's loop's
 -- peak (Pose.Cue): from the hand, or round the body for #1 ON BOTH. Any aura can be repainted, so they differ by shape,
@@ -27,17 +27,24 @@ local RATES: { [string]: { [string]: number } } = table.freeze({
 	BothHalo = { Halo = 0.6, Stars = 3 },
 	BothHand = { Orb = 8, Stars = 3 },
 	BothFeet = { Seal = 0.45, Pool = 1, Pixels = 12 },
+	DonationsAura = { Vault = 4, Glints = 14 },
+	DonationsRain = { Notes = 12, Coins = 4 },
+	DonationsHand = { Toss = 1.1, Glint = 3 },
+	DonationsFeet = { Pool = 1, Hop = 7 },
 })
 local FLARES = table.freeze({
 	KillsFlare = { Core = 1, Bars = 9, Pixels = 18, Drops = 12, Crackle = 10, Ring = 1 },
 	WaveFlare = { Core = 1, Rings = 4, Drops = 16, Spray = 12, Bubbles = 6 },
 	BothFlare = { Core = 1, Ring = 1, Seal = 1, Bars = 14, Pixels = 26, Column = 16, Stars = 14 },
+	DonationsFlare = { Core = 1, Notes = 16, Coins = 14, Glints = 10 },
 })
 
 -- What each aura does on its beat, every Period seconds: at each hit, At seconds into the period, the counts each
 -- template's layers throw, and the light's pulse (1 its Peak). MOST KILLS beats as a heart (a thump and a lighter one
 -- after it), HIGHEST WAVE comes in sets of three swells, #1 ON BOTH draws its light in faster and faster (its Swell
--- layers' rates grow through the period from SWELL_FROM to SWELL_TO of their own) and lets it all go at once.
+-- layers' rates grow through the period from SWELL_FROM to SWELL_TO of their own) and lets it all go at once, and the
+-- money aura rings a till (cha: a fountain of coins, a coin flipped up behind the body, notes flung out; ching: the
+-- gold glints all at once).
 type THit = { At: number, Light: number, Bursts: { [string]: { [string]: number } } }
 type TBeat = { Period: number, Hits: { THit }, Swell: { [string]: { [string]: boolean } }? }
 local BEATS: { [string]: TBeat } = {
@@ -91,6 +98,21 @@ local BEATS: { [string]: TBeat } = {
 			},
 		},
 	},
+	Donations = {
+		Period = 2.4,
+		Hits = {
+			{
+				At = 0,
+				Light = 1,
+				Bursts = {
+					DonationsFountain = { Fountain = 18 },
+					DonationsCore = { Flash = 1, Medal = 1 },
+					DonationsAura = { Burst = 8 },
+				},
+			},
+			{ At = 0.16, Light = 0.6, Bursts = { DonationsAura = { Glints = 14 }, DonationsFeet = { Sparks = 12 } } },
+		},
+	},
 }
 table.freeze(BEATS)
 local SWELL_FROM = 0.25
@@ -103,6 +125,7 @@ local LIGHTS: { [string]: TLight } = table.freeze({
 	Kills = { Color = Color3.fromRGB(255, 56, 72), Base = 0.125, Swell = 0, Peak = 0.225, Fade = 9, Range = 18 },
 	Wave = { Color = Color3.fromRGB(56, 216, 255), Base = 0.16, Swell = 0, Peak = 0.19, Fade = 3, Range = 18 },
 	Both = { Color = Color3.fromRGB(164, 84, 255), Base = 0.1, Swell = 0.1, Peak = 0.25, Fade = 5, Range = 20 },
+	Donations = { Color = Color3.fromRGB(255, 196, 40), Base = 0.13, Swell = 0, Peak = 0.22, Fade = 6, Range = 18 },
 })
 -- A light is written only once it has moved this much.
 local LIGHT_STEP = 0.03
@@ -122,6 +145,9 @@ local SPOTS = table.freeze({
 	-- What #1 ON BOTH draws in is born on this box's shell round the chest; its halo stands Up over the head's top.
 	Gather = { Size = Vector3.new(7.5, 6.5, 7.5) },
 	Halo = { Size = Vector3.new(0.4, 0.1, 0.4), Up = 0.55 },
+	-- The money aura's notes are let go round a ring Up over the head's top; its beat's coins thrown from the feet.
+	Rain = { Size = Vector3.new(5.4, 0.2, 5.4), Up = 1.4 },
+	Fountain = { Size = Vector3.new(0.6, 0.2, 0.6), Up = 0.2 },
 })
 local R6_DEPTH = 3
 -- The parts a hand's box rides, right then left: an R6 arm's far end is its hand.
@@ -275,6 +301,12 @@ function Aura.Wear(stat: string, model: Model, scale: number, folder: Instance):
 		local head = model:FindFirstChild("Head")
 		if head and head:IsA("BasePart") then
 			add("BothHalo", head, SPOTS.Halo.Size, CFrame.new(0, head.Size.Y / 2 + SPOTS.Halo.Up * scale, 0))
+		end
+	elseif stat == "Donations" then
+		add("DonationsFountain", root, SPOTS.Fountain.Size, CFrame.new(0, SPOTS.Fountain.Up * scale - depth, 0))
+		local head = model:FindFirstChild("Head")
+		if head and head:IsA("BasePart") then
+			add("DonationsRain", head, SPOTS.Rain.Size, CFrame.new(0, head.Size.Y / 2 + SPOTS.Rain.Up * scale, 0))
 		end
 	end
 

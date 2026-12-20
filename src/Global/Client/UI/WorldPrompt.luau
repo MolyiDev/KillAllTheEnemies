@@ -7,6 +7,7 @@
 -- Every frame of it is a function of one timeline of stamps (TTimeline: shown, held, let go, gone through, hidden),
 -- which the prompt's own events set, so tools/uimatt/Prompt.story.luau draws the game's plate from a script.
 local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TextService = game:GetService("TextService")
@@ -20,6 +21,7 @@ local Pad = require(script.Parent.Pad)
 local TextSizeBoost = require(script.Parent.TextSizeBoost)
 local Theme = require(script.Parent.Theme)
 local UiClock = require(script.Parent.UiClock)
+local WorldWords = require(script.Parent.WorldWords)
 local frameLabel = require(script.Parent.Parent.Utils.frameLabel)
 local uiSounds = require(script.Parent.Parent.Utils.uiSounds)
 
@@ -54,8 +56,15 @@ export type TTimeline = {
 -- The prompt's words and keys, a picture (an EIcons name) if it gives one, how wide its words are (`Measure`),
 -- and what a finger or the mouse on the plate does (Hold: true as it goes down, false as it lets go).
 export type TSpec = {
-	Title: string,
-	Sub: string,
+	Title: string | () -> string,
+	Sub: string | () -> string,
+	-- When its words last changed (they slide in again then); nil: they never do.
+	ChangedAt: (() -> number)?,
+	-- A price on its far end, in the world's lettering after `PriceLead` (an EIcons picture), in PriceRoom px kept for it
+	-- (nil: none, or none now).
+	Price: (() -> TPrice?)?,
+	PriceLead: string?,
+	PriceRoom: number?,
 	Key: Enum.KeyCode,
 	PadKey: Enum.KeyCode,
 	Picture: string?,
@@ -67,10 +76,25 @@ export type TSpec = {
 -- close or tilted the camera is (first person stands over the thing, and a plate over it went off the top). `Around` is
 -- the thing's half height round its middle; `Centre` its middle in the space of the part the prompt hangs on (an
 -- Attachment's part, the part itself, a Model's pivot), nil for the prompt's own point. A prompt's point is where its
--- reach is measured from, which need not be the thing's middle (a turret's seat).
-export type TPlacement = { Around: number, Centre: Vector3? }
+-- reach is measured from, which need not be the thing's middle (a turret's seat). `MinWords` is the least room its
+-- words take (px at 1080): a prompt whose words change while it shows (the stall's one BUY, gliding from good to good)
+-- gives the widest it will say, so the plate never changes size.
+-- `PriceRoom` keeps room on its far end for a price (WorldPrompt.SetPrice; the stall's goods'), after `PriceLead`.
+export type TPlacement = {
+	Around: number,
+	Centre: Vector3?,
+	MinWords: number?,
+	PriceRoom: number?,
+	PriceLead: string?,
+}
+
+-- A price on a plate's far end: its words and their colour.
+export type TPrice = { Text: string, Accent: Color3 }
 
 local WorldPrompt = {}
+
+-- Each prompt's price on its plate (SetPrice), kept while the prompt is.
+local prices: { [ProximityPrompt]: (TPrice?) -> TPrice? } = setmetatable({}, { __mode = "k" }) :: any
 
 local WHITE = Palette.White
 local GOLD = Palette.Gold
@@ -97,6 +121,8 @@ local Layout = table.freeze({
 	PICTURE_OVER = 30,
 	PICTURE_OUT = 6,
 	PICTURE_UP = 6,
+	-- A price on its far end: letters PRICE px.
+	PRICE = 34,
 	-- DarkPlate's corner, which the fuse and the echoes keep.
 	CORNER = 5,
 	-- The fade group's room round the plate, for its echoes, its thump and its sparks.
@@ -539,8 +565,11 @@ end
 -- A line of the prompt's words (`line`: Text, Size, Font, Color, Y, Width, Delay), sliding in from the left `Delay`
 -- after the plate arrives.
 local function words(tl: TTimeline, line): TextLabel
+	local changedAt = line.ChangedAt
 	local arrived = derive(function(): number
-		return Progress(tl.Now(), tl.ShownAt(), 0.32, line.Delay)
+		local from = tl.ShownAt()
+		if changedAt then from = math.max(from, changedAt()) end
+		return Progress(tl.Now(), from, 0.32, line.Delay)
 	end)
 
 	return create("TextLabel")({
@@ -664,11 +693,37 @@ end
 -- fronts, a pulse on each tick and a tremble over the last part; let go short, it drains back; gone through, it
 -- flashes, thumps, throws an echo and a burst of sparks, punches the key and the picture, and the brackets close round
 -- it. Make it inside a vide root.
+-- The price on a plate's far end, `width` by `height`, slamming in with the plate and as it changes.
+local function priceWords(spec: TSpec, width: number, height: number, tl: TTimeline): Frame
+	local price = spec.Price :: () -> TPrice?
+	local lettered = WorldWords.new({ Name = "Price", Size = Layout.PRICE, Lead = spec.PriceLead, ZIndex = 12 })
+	lettered.Root.AnchorPoint = Vector2.new(1, 0.5)
+	lettered.Root.Position = UDim2.fromOffset(width - Layout.WORDS_RIGHT, height / 2)
+	vide.effect(function()
+		local current = price()
+		local isGone = tl.HiddenAt() < math.huge
+		vide.untrack(function()
+			if not current or isGone then
+				lettered.Hide()
+				return
+			end
+			lettered.Accent(current.Accent)
+			lettered.Set(current.Text)
+			lettered.Show()
+		end)
+	end)
+	vide.cleanup(function()
+		lettered.Destroy()
+	end)
+	return lettered.Root
+end
+
 function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 	local now = tl.Now
 	local height = Layout.HEIGHT
 	local pictureRoom = if spec.Picture then Layout.PICTURE - Layout.PICTURE_OVER else 0
-	local width = Layout.WORDS_LEFT + spec.WordsWidth + Layout.WORDS_RIGHT + pictureRoom
+	local priceRoom = if spec.Price then spec.PriceRoom or 0 else 0
+	local width = Layout.WORDS_LEFT + spec.WordsWidth + Layout.WORDS_RIGHT + pictureRoom + priceRoom
 	local hand = Hand.React("Operate")
 	local sparkLayer, emit, drawSparks = sparks(64, 30)
 	feedSparks(tl, Vector2.new(width, height), emit, drawSparks)
@@ -791,6 +846,7 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 		),
 		words(tl, {
 			Text = spec.Title,
+			ChangedAt = spec.ChangedAt,
 			Size = Layout.TITLE,
 			Font = Font.Display,
 			Color = WHITE,
@@ -800,6 +856,7 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 		}),
 		words(tl, {
 			Text = spec.Sub,
+			ChangedAt = spec.ChangedAt,
 			Size = Layout.SUB,
 			Font = Font.DisplayBold,
 			Color = GOLD,
@@ -828,6 +885,7 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 				}),
 			})
 			else nil,
+		if spec.Price then priceWords(spec, width, height, tl) else nil,
 		sparkLayer,
 	})
 
@@ -835,6 +893,8 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 		Name = "Press",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Size = UDim2.fromOffset(width, height),
+		-- Pressed by a finger only: under a mouse a button takes the wheel, and the camera would not zoom over it.
+		Interactable = UserInputService.TouchEnabled,
 		BackgroundTransparency = 1,
 		-- Let go wherever the finger or the mouse ends up, on the plate or off it.
 		InputBegan = function(input: InputObject)
@@ -868,12 +928,34 @@ function WorldPrompt.Plate(spec: TSpec, tl: TTimeline): TextButton
 	}) :: TextButton
 end
 
+-- The price on `prompt`'s plate's far end (nil: none now), for a prompt whose placement keeps room for one
+-- (TPlacement.PriceRoom). Written only when it changes.
+function WorldPrompt.SetPrice(prompt: ProximityPrompt, price: TPrice?)
+	local current = prices[prompt]
+	if not current then
+		prices[prompt] = source(price)
+		return
+	end
+	local old = current()
+	if old == price or (old and price and old.Text == price.Text and old.Accent == price.Accent) then return end
+	current(price)
+end
+
 -- Draws `prompt`'s plate under its thing by `placement` (nil: under the prompt's own point), with `picture` (an EIcons
 -- name) if it gives one. Yields while it measures the words. Returns the function that takes it down. It is a
 -- ScreenGui placed under the thing each frame, not a BillboardGui: always-on-top billboards are drawn nearest last, so a
 -- player's head tag in front of the prompt's part covered it, and a ScreenGui is drawn over every billboard.
 function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: TPlacement?): () -> ()
-	local wordsWidth = WorldPrompt.Measure(prompt.ActionText, prompt.ObjectText)
+	local wordsWidth = math.max(
+		WorldPrompt.Measure(prompt.ActionText, prompt.ObjectText),
+		if placement then placement.MinWords or 0 else 0
+	)
+	local priceRoom = if placement then placement.PriceRoom else nil
+	local price = if priceRoom then prices[prompt] else nil
+	if priceRoom and not price then
+		price = source(nil :: TPrice?)
+		prices[prompt] = price
+	end
 	local around = if placement then placement.Around else 0
 	local centre = if placement then placement.Centre else nil
 	local offset = centre or Vector3.zero
@@ -882,12 +964,17 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 		Layout.WORDS_LEFT
 			+ wordsWidth
 			+ Layout.WORDS_RIGHT
-			+ (if picture then Layout.PICTURE - Layout.PICTURE_OVER else 0),
+			+ (if picture then Layout.PICTURE - Layout.PICTURE_OVER else 0)
+			+ (priceRoom or 0),
 		Layout.HEIGHT
 	) / 2
 	local now = source(UiClock.Now())
 	local stir = UiClock.Motion(now)
 	local tl = WorldPrompt.Timeline(now, stir)
+	-- Its words as the prompt says them now, and when they last changed.
+	local title = source(prompt.ActionText)
+	local sub = source(prompt.ObjectText)
+	local changedAt = source(-math.huge)
 	local scale = source(Theme.HudScale(Workspace.CurrentCamera.ViewportSize.Y))
 	local at = source(UDim2.fromScale(0.5, 0.5))
 	local isOnScreen = source(false)
@@ -922,8 +1009,12 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 	local gui: ScreenGui
 	local unmount = vide.root(function()
 		local plate = WorldPrompt.Plate({
-			Title = prompt.ActionText,
-			Sub = prompt.ObjectText,
+			Title = title,
+			Sub = sub,
+			ChangedAt = changedAt,
+			Price = price,
+			PriceLead = if placement then placement.PriceLead else nil,
+			PriceRoom = priceRoom,
 			Key = prompt.KeyboardKeyCode,
 			PadKey = prompt.GamepadKeyCode,
 			Picture = picture,
@@ -1013,6 +1104,16 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 	local holdEnded = prompt.PromptButtonHoldEnded:Connect(function()
 		tl.Release(UiClock.Now())
 	end)
+	local function retext()
+		if title() == prompt.ActionText and sub() == prompt.ObjectText then return end
+		local t = UiClock.Now()
+		title(prompt.ActionText)
+		sub(prompt.ObjectText)
+		changedAt(t)
+		stir(t + 0.6)
+	end
+	local actionChanged = prompt:GetPropertyChangedSignal("ActionText"):Connect(retext)
+	local objectChanged = prompt:GetPropertyChangedSignal("ObjectText"):Connect(retext)
 	local triggered = prompt.Triggered:Connect(function()
 		tl.Trigger(UiClock.Now())
 		-- It has no button, so it plays the click a button's press makes.
@@ -1032,6 +1133,8 @@ function WorldPrompt.Show(prompt: ProximityPrompt, picture: string?, placement: 
 		holdBegan:Disconnect()
 		holdEnded:Disconnect()
 		triggered:Disconnect()
+		actionChanged:Disconnect()
+		objectChanged:Disconnect()
 		task.delay(Timing.OUT + 0.05, function()
 			RunService:UnbindFromRenderStep(stepName)
 			gui:Destroy()

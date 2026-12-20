@@ -712,11 +712,13 @@ function Titles.Mount(head: Frame, state: Types.TEquipmentState, isOnShow: () ->
 		Name = "LockerTitle",
 		Adornee = headPart,
 		Size = UDim2.fromScale(box.X * Look.PX_STUDS, box.Y * Look.PX_STUDS),
+		-- On the head's top, then raised along the camera's up: raised in world space it drifts sideways off the head
+		-- off the screen's middle.
 		StudsOffsetWorldSpace = function()
 			local part = headPart()
-			local over = if part then part.Size.Y / 2 else 0.6
-			return Vector3.new(0, over + Look.HEAD_GAP + box.Y * Look.PX_STUDS / 2, 0)
+			return Vector3.new(0, if part then part.Size.Y / 2 else 0.6, 0)
 		end,
+		StudsOffset = Vector3.new(0, Look.HEAD_GAP + box.Y * Look.PX_STUDS / 2, 0),
 		AlwaysOnTop = true,
 		LightInfluence = 0,
 		ResetOnSpawn = false,

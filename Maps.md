@@ -359,8 +359,11 @@ sh Assets/models/Lobby/AfkWorld/preview_levitation.sh [north|south|close|east]  
 ## 11. The leaderboards room
 
 The LEADERBOARDS building's room (`Workspace.Lobby.Map.Buildings.LEADERBOARDS`, interior x -91 to -45, z -84 to -62,
-floor 0.98, ceiling 17.1): two boards on the back wall turned 15 degrees in toward the middle, each board's #1 of all
-time stood beside it as a statue. Its pieces are the plaza's: a copy of Survive a Million Monkeys' leaning, scrolling
+floor 0.98, ceiling 17.1): three boards in one row on the back wall (the user's, 2026-12-19): TOP DONATORS flat in the
+middle (12.6 wide, its back at z -83.55), MOST KILLS and HIGHEST WAVE (16 wide) hinged 0.35 past its edges and turned
+20 degrees in, never tucked behind it ("they look at the back of the middle one"); each side board's #1 of all time
+stood beside it as a statue, the #1 donor on the middle plinth. The back corners' plants and ceiling lamps went for the
+side boards (the push deletes them), and each title band has one thickness of neon on all four sides. Its pieces are the plaza's: a copy of Survive a Million Monkeys' leaning, scrolling
 neon marquee was sent back ("an exact copy of samm"); each title is a studded band with a neon line under and a thin
 one over. `Boards` is generated; the rest of the room is the old place's.
 
@@ -371,7 +374,7 @@ python3 tools/lobby/leaderboards_push.py /tmp/boards.json    # Edit, no playtest
 Assets/ui/leaderboards/preview_statues.sh room|both|front|side   # BARE=1 for the pose alone
 ```
 
-- **What the code finds by name**: `Boards.<Kills|Wave>.Board.Screen` (the SurfaceGui, Front face), `.Sign.Face` (the
+- **What the code finds by name**: `Boards.<Kills|Wave|Donations>.Board.Screen` (the SurfaceGui, Front face), `.Sign.Face` (the
   title plate), `.Pedestal.Plate` (the plaque), `.Pedestal.Stand` (the statue's feet and facing, never seen),
   `.Pedestal.Glow` (the pixels rise off it). `Boards` is a Persistent Model; the server reads the boards only in a place
   that has it, which keeps them out of the AFK world.
@@ -384,12 +387,11 @@ Assets/ui/leaderboards/preview_statues.sh room|both|front|side   # BARE=1 for th
   by the door, so the statue greets whoever walks in.
 - **Each board's neon is its own colour** (red for kills, cyan for waves: `ACCENT` in the generator and
   `LeaderboardController`'s `ACCENTS`: change both together); frames and plinths are the plaza's studded greys.
-- **#1 ON BOTH stands in the room's middle**: a grander plinth (`Boards.Both.Pedestal`, purple `#a35cff`, neon up its
-  corners) on the green circle's middle (x -68, z -73.16), facing the door, with a board's named pieces. Empty until
-  one player is #1 of all time on both boards (the side statues stay). It hides the boards' inner few studs from the
-  door: the user asked for the middle.
-- **The circle under it is purple** (the user's: `Building.Base.mid.Cube.001`, the old place's neon mesh, set to
-  `#a35cff` in Studio, not generated). The building's outside green neon stays.
+- **The #1 donor stands in the room's middle**: the grander plinth (`Boards.Donations.Pedestal`, gold `#ffc93c`, neon
+  up its corners) on the circle's middle (x -68, z -73.16), facing the door. #1 ON BOTH has no plinth of its own: the
+  two side statues take its look.
+- **The circle under it is gold** (the user's: `Building.Base.mid.Cube.001`, the old place's neon mesh, set by the push
+  to the donations' gold). The building's outside green neon stays.
 - **No head tags at the room** ("the head tag bothers"): `LeaderboardsCore.IsAtBoards`, the part `Floor.GrayLine`
   (z -92 to -51, the user named it), only as wide as the room's side walls (x -92.9 to -43.1). The arrows' lane and the
   room's own floor band are not it (both tried, sent back). HeadTagController hides tags there as in the range, never

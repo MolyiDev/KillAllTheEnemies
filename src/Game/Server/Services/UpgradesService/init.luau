@@ -18,7 +18,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local CharacterService = require(script.Parent.CharacterService)
 local EconomyService = require(script.Parent.EconomyService)
@@ -46,6 +48,7 @@ local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
 local ServerNetworkUpgrades = Network.Server.Upgrades
+local ServerNetworkHeld = NetworkMeta.Server.Held
 local ClientNetworkUpgrades = Network.Client.Upgrades
 
 local UPGRADES = DataCore.Upgrades.ById
@@ -62,6 +65,9 @@ type THand = {
 
 type TRun = {
 	Levels: { [number]: number },
+	-- The upgrades taken, in the order first taken, and the rarest each was taken at (the squad screen's cards).
+	Order: { number },
+	Rarities: { [number]: number },
 	-- Hands owed and not yet dealt; the one dealt (Hand) is owed too until it is picked, and stays dealt across pods.
 	Owed: number,
 	Hand: THand?,
@@ -112,6 +118,10 @@ local DOME = "UpgradePod"
 
 local UpgradesService = {}
 
+-- (player, upgrade data Id): `player` took a card of a passive, picked at the pod or bought at the stall: the index's
+-- count (IndexService).
+UpgradesService.OnFound = Signal.new()
+
 local runs: { [Player]: TRun } = {}
 local random = Random.new()
 local pod: TPod? = nil
@@ -129,6 +139,37 @@ local isEventHolding = false
 local wavesSincePod = 0
 local podSeconds = 0
 local podClockAt = 0
+
+-- Everybody told what `player`'s run has taken (Held.Upgrades: their cards on the squad screen), or only `to`.
+local function tellHeld(player: Player, to: Player?)
+	local run = runs[player]
+	if not run then return end
+	local list = table.create(#run.Order)
+	for _, id in run.Order do
+		local level = run.Levels[id] or 0
+		if level <= 0 then continue end
+		table.insert(list, {
+			Id = id,
+			Level = math.min(level, 255),
+			Rarity = run.Rarities[id] or ERarities.Common,
+			Sum = upgradeStats.Get(player, id),
+		})
+	end
+	if to then
+		ServerNetworkHeld.Upgrades.Fire(to, player, list)
+	else
+		ServerNetworkHeld.Upgrades.FireAll(player, list)
+	end
+end
+
+-- One more card of `upgradeId` in `run`, taken at `rarity`, at `level`.
+local function take(run: TRun, upgradeId: number, level: number, rarity: number)
+	if not run.Levels[upgradeId] or run.Levels[upgradeId] <= 0 then
+		if not table.find(run.Order, upgradeId) then table.insert(run.Order, upgradeId) end
+	end
+	run.Levels[upgradeId] = level
+	run.Rarities[upgradeId] = math.max(run.Rarities[upgradeId] or 0, rarity)
+end
 
 -- Every hand `run` still has on the pod: the one dealt and the ones owed.
 local function heldOf(run: TRun): number
@@ -178,12 +219,36 @@ function UpgradesService.Grant(player: Player, hands: number)
 	if current and current.IsOpen then dealNext(player, run) end
 end
 
+-- Whether `player` can take one more card of `upgradeId` this run (under its MaxLevel).
+function UpgradesService.CanTake(player: Player, upgradeId: number): boolean
+	local run = runs[player]
+	local data: TData.TUpgrade? = UPGRADES[upgradeId]
+	if not run or not data then return false end
+	return (run.Levels[upgradeId] or 0) < data.MaxLevel
+end
+
+-- One card of `upgradeId` at `rarity` for `player` outside the pod (bought at the trader robot's stall), as a pick
+-- keeps it: its level, its amount on their sum, their client told the new sum. False when it cannot be taken.
+function UpgradesService.GrantCard(player: Player, upgradeId: number, rarity: number): boolean
+	if not UpgradesService.CanTake(player, upgradeId) then return false end
+	local run = runs[player]
+	local data: TData.TUpgrade = UPGRADES[upgradeId]
+	take(run, upgradeId, (run.Levels[upgradeId] or 0) + 1, rarity)
+	upgradeStats.Add(player, upgradeId, UpgradesCore.Amount(data, rarity))
+	ServerNetworkUpgrades.Stat.Fire(player, upgradeId, upgradeStats.Get(player, upgradeId))
+	tellHeld(player)
+	UpgradesService.OnFound:Fire(player, upgradeId)
+	return true
+end
+
 -- What `player`'s run adds up to for `upgradeId`, picks and potions together, becomes `amount` (the console's hand on
 -- a stat, and each potion drunk), and their client is told: it works its own walk, fire rate and ability numbers from
 -- the same sums. The cards' levels stay as they are.
 function UpgradesService.SetStat(player: Player, upgradeId: number, amount: number)
 	upgradeStats.Set(player, upgradeId, amount)
 	ServerNetworkUpgrades.Stat.Fire(player, upgradeId, amount)
+	local run = runs[player]
+	if run and (run.Levels[upgradeId] or 0) > 0 then tellHeld(player) end
 end
 
 -- The console's `value` more of passive `name` for `player` (0 takes it off), told to every client: theirs works out its
@@ -226,7 +291,8 @@ function UpgradesService.HoldForEvent(isHeld: boolean)
 	isEventHolding = isHeld
 end
 
--- NUKE ALL was set off: no pod is called until it has played out. One already out stays.
+-- NUKE ALL was set off, or a revived squad's blasts are about to throw the crowd: no pod is called until it has played
+-- out. One already out stays.
 function UpgradesService.HoldForNuke()
 	resumeAt = math.max(resumeAt, os.clock() + Tune.AFTER_NUKE_SECONDS)
 end
@@ -261,9 +327,12 @@ function UpgradesService.ResetRun()
 	sendAway()
 	for player, run in runs do
 		table.clear(run.Levels)
+		table.clear(run.Order)
+		table.clear(run.Rarities)
 		run.Owed = 0
 		run.Hand = nil
 		ServerNetworkUpgrades.Reset.Fire(player)
+		tellHeld(player)
 	end
 end
 
@@ -272,10 +341,12 @@ local function pick(player: Player, run: TRun, hand: THand, index: number, rarit
 	local card = hand.Cards[index]
 	local data: TData.TUpgrade = UPGRADES[card.Id]
 	run.Hand = nil
-	run.Levels[card.Id] = card.Level
+	take(run, card.Id, card.Level, rarity)
 	upgradeStats.Add(player, card.Id, UpgradesCore.Amount(data, rarity))
 	ServerNetworkUpgrades.Picked.FireAll(player, index, rarity, isAuto)
+	tellHeld(player)
 	AnalyticsEventsService.LogUpgradePicked(player, data.Name, RARITY_NAMES[rarity] or "Common", isAuto)
+	UpgradesService.OnFound:Fire(player, card.Id)
 	dealNext(player, run)
 end
 
@@ -465,7 +536,11 @@ EnemiesService.OnEnemyDied:Connect(function(_, _, killer: Player?)
 end)
 
 UpgradesService.OnPlayerConnected = function(player: Player)
-	runs[player] = { Levels = {}, Owed = 0, Hand = nil }
+	runs[player] = { Levels = {}, Order = {}, Rarities = {}, Owed = 0, Hand = nil }
+	-- What everybody here has taken, for their squad rows.
+	for holder in runs do
+		if holder ~= player then tellHeld(holder, player) end
+	end
 	for holder, sums in passives.EveryConsole() do
 		for name, value in sums do
 			ServerNetworkUpgrades.Passive.Fire(player, holder, name, value)
@@ -541,7 +616,8 @@ RunService.Heartbeat:Connect(function()
 		sendAway()
 	elseif wasBossTime and not isBossTime then
 		resumeAt = now + getAfterBossSeconds(now)
-		isPodWanted = true
+		-- A scripted run (the tutorial) has no upgrade pod.
+		if not RoundService.IsScripted then isPodWanted = true end
 	end
 	wasBossTime = isBossTime
 	if resumeAt > 0 and now >= resumeAt then resumeAt = 0 end
@@ -555,7 +631,14 @@ RunService.Heartbeat:Connect(function()
 	-- way stops them.
 	local state = RoundService.State
 	local isWaves = state == RoundService.ERoundState.Preparing or state == RoundService.ERoundState.Fighting
-	if isWaves and not isPodWanted and not pod and not isBossTime and not RoundService.IsRestTime() then
+	if
+		isWaves
+		and not isPodWanted
+		and not pod
+		and not isBossTime
+		and not RoundService.IsRestTime()
+		and not RoundService.IsScripted
+	then
 		podSeconds += elapsed
 		if podSeconds >= UpgradesCore.POD_EVERY_SECONDS then owePod() end
 	end

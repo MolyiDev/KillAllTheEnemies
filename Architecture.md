@@ -37,6 +37,33 @@ Services/RelicsService/init.luau, Types.luau, Kinds/Shared.luau, Kinds/Proc.luau
   the events went wrong: the treasure in `init.luau`, then the Totem, the hunt, the shower and the drill each as a new
   Controller and one more line in every `init.luau` list.
 
+### Free trials (the shop's TRY)
+
+`TrialsCore` (the rules, both sides), `GlobalServer/Utils/freeTrials` (writes on a profile's draft), `TrialsService`
+(start, tell, end), the shop's `Parts.Try`, `TrialWords` and the TRY question in `Popup`, `Receipts.Trial`, and the
+lobby's `TrialsController` (the last question, `Question`). The game's own trials, never Roblox's pass trials (their Try
+is in Roblox's Shop, which the game turns off with every Roblox UI; `ShopCore.TRIALS`, `passTrials`). Check: `lune run
+tools/lune/trials.luau "$PWD"`; console `trials end|clear`.
+
+- **Only COLORS has one** (the user's, 2026-12-19): a day of real time (`TrialsCore.SECONDS`), once a player, never
+  once held, and bought at any time during it. **Offered only to a player with something of theirs to paint**
+  (`TrialsCore.HasPaintable`: a piece or cosmetic earned or bought, never the one everybody has): the server sends
+  which offers may start with `Shop.Trials`, so TRY appears once the first one is owned. Class bundles had one game each and were taken out: a bundle sells on
+  the wish to see its class in a real match, which a free match answers, and the class is sold for Gems already.
+- **TRY**: between GIFT and BUY on the offer card, gold; its question (the shared `UI/Dialog`) says what it gives and
+  for how long; the server starts it and answers `Shop.TrialStarted` (the card leaves, a receipt as a purchase's lands:
+  FREE TRIAL!, the length on the ribbon, LET'S GO!) and `Shop.Trials` (the state every screen reads: TRY turns steel
+  and counts down).
+- **Nothing is lent**: paint shows only with the pass or a trial on (`EquipmentService.canPaint`); a timed end redraws
+  the player (`TrialsService`'s wait), in a match too. Paint kept past it stays in the save, on worn looks and in
+  outfits, and comes back with the pass (Paint, below); NO THANKS takes none of it (the user's, 2026-12-19). Kept paint
+  goes back on without the pass (`EquipmentCore.IsKeptPaint`, the locker's `Parts.AddsPaint`), so an outfit painted
+  during the trial is still worn after it, in its looks' own colours.
+- **Bought during it**: `ShopService.grant` settles it (`freeTrials.End(..., true)`): no question at its end.
+- **The question**: a trial over, not bought, not answered: DID YOU LIKE IT?, its picture, NO THANKS or its price
+  (`ShopController.PriceButton`), once the lobby is clear (no screen, receipt, results or pod); answered either way
+  (`Shop.TrialAsked`), never asked again.
+
 ### Persistence
 
 `DatabaseService` holds the profile, `PurchasesService` is the one `ProcessReceipt`, `ShopService` the offers, passes and
@@ -63,6 +90,29 @@ gift taken out of the inbox. Never for Gems, drops or a pass (`syncPasses` asks 
 - **A lock lost is lost for good** (`guardSessions`, round the DataStore DocumentService is given): DocumentService
   refuses to save over a lock another session holds, but wrote over that session's save once it had closed. A close that
   failed leaves an autosave running here, which then put back a profile without what was bought in the other server.
+- **A damaged save is repaired, never refused** (2026-12-19; run headless, not playtested): every open runs `repair`
+  (DEFAULT's keys filled in or put back where a type is wrong, `OPTIONAL_TYPES`' keys of a wrong type back to nil, a
+  migration that threw handed on whole by `guarded`), and anything replaced keeps the save as it was read in
+  `Recovery.Backup`. The server logs an error, and the player is told in either place once the loading screen lifts
+  (`Profile.Recovered`, `GlobalClient/Controllers/SaveNoticeController`: a notice over everything that only a hold
+  closes) until they have held it through (`Profile.RecoveryTold`), and `savebackup` shows, puts back (purchases
+  joined, never lost), writes a mended value (`set`, checked by `DatabaseService.Check`) or drops it, offline too
+  (`DatabaseService.ReadUser`, `UpdateUser`). Only a save from a newer server is refused: "repaired" here it would roll
+  the player back.
+- **A save's error report is enough to fix it from** (2026-12-19, the user's: whoever reads the error report, a person
+  or a program, acts on the line alone): who (user id and name), the store and key, the place, its version and the
+  server, each value that was wrong (cut to 100 characters) and what it became, and the commands; a mended write adds
+  the calls in our code that wrote it (`traceOf`), a failed migration its own trace.
+- **Every write is checked before it is kept** (`settle`, in `Update`): a NaN or infinite number goes back to what it
+  was, a wrong type or anything a DataStore cannot hold puts that key back, and an error is logged. One such value
+  once stopped every save of its player for the visit (DocumentService's autosave and close threw on it). A top-level
+  table a write left alone stays the same table, so `OnProfileChanged(player, profile, old)`'s listeners skip with
+  `profile.X == old.X`; a write made every second names what it changes (`Update(player, mutate, { "Feats" })`) and
+  clones only that.
+- **The server's close is ours** (`bindToClose = false`): it kicks everybody, so their leave hooks write the run before
+  their saves close, then closes what is left within 25 s. A close that fails is tried again (5 s to 2 min), and a
+  player back on this server meanwhile takes the save still open. A store that will not answer is tried for 60 s before
+  the player is sent away.
 - **A gift's steps**, each saved before the next starts: the pick (`PendingGift`), the receipt with `GiftsOut`, the
   receiver's inbox, their profile (a receipt of its own, `gift:<id>`), the inbox emptied. An offer the receiver's server
   does not know stays in the inbox.
@@ -198,7 +248,11 @@ spawns or takes an id from a client asks `SwitchesCore.IsOn` beside `Enabled`.**
 #### MatchService and RoundService
 
 - **MatchService**: arrival (handshake via `GlobalServer.Utils.JoinData`), run setup and teardown, the wipe, revive
-  offers after a clear (`EProducts.Revive`).
+  offers after a clear (`EProducts.Revive`, then `ReviveRun2` to 5 as the run has had more: `RunProductsCore.ReviveOf`;
+  a cheaper one asked for again is refused and paid in the lobby as Gems). The results' REVIVE (`ReviveSquad`, the
+  console's `revive` under the results) brings the whole squad back where each fell, built in the held match; as each
+  body stands its blast (`EnemiesService.ReviveBlast`, a front like the nuke's) kills the crowd but a boss, a prop or a
+  treasure body, paid to that body's player, and the first lets the match go into a beat of slow motion (VFX.md 111).
 - **Pre-roll ads** (Roblox's, over a mobile join; `GlobalShared.Utils.playerPresence`): a run starts only once nobody here
   is behind one (`herePlayers`, 45 s at most from their join), so the squad comes down together. A player who joins a run
   already going has no body until their ad is over (`CharacterService`'s `arriving`: no revive gives them one either), as
@@ -210,7 +264,7 @@ spawns or takes an id from a client asks `SwitchesCore.IsOn` beside `Enabled`.**
 - **The boss comes at any wave** (2026-12-17, the user's, after Survive a Million Monkeys brought its first boss at wave 22
   to a player skipping and at wave 14 to one who was not; Balance.md section 9, "The boss at any wave"). One way at a
   time (`RoundService`'s `way`): it fills from every kill since the last boss fell (`BOSS_EVERY` waves' bodies, the waves
-  not opened yet counted for the party as it stands: `RoundCore.GetWayNeeded`) and, past `WAY_GRACE_SECONDS` (240) of
+  not opened yet counted for the party as it stands: `RoundCore.GetWayNeeded`) and, past `WAY_GRACE_SECONDS` (330) of
   game time on it, from time too, full `WAY_FILL_SECONDS` (120) later with no kill (`RoundCore.GetWayShare`; each later
   way allows `WAY_TIME_GROWTH`, 1.5, times the one before's seconds). Time runs in countdowns and fights, never in a
   rest or under a console boss. Full, its boss comes in the wave being fought, or in the one a countdown was for
@@ -782,6 +836,141 @@ last-tier weapon for this run alone, for Robux.
   and coming back; gone with `ResetRun`. Never written to the profile.
 - Console: `pad climb`, `pad buy`.
 
+**Run weapon levels** (`GunsCore.RunLevelPrice`, `WeaponService`'s `buyLevel`, `WeaponRunController.Offer` / `Held`;
+Balance.md section 9, "Weapon levels and deeper Gems"): past the ladder's top the same weapon card and key sell DAMAGE
++6% of the gun in hand for the run, each dearer. A level multiplies the gun's level scale (`levelScaleOf`, which only
+the server reads, so nothing is drawn differently) and drops the player's kept shapes (`passives.Reshape`); the owner
+hears the count (`Weapons.Leveled`, 0 as a run starts over) and the card's buy show plays as for a step
+(`WeaponRunController.BoughtAt`). Kept by Player like the steps: gone on leaving, with `ResetRun`, never saved.
+
+**The trader robot's stall** (`StallService`, `Shared/Core/StallCore`, `StallController` with its `Pieces`, `Goods`,
+`Rig`, `Robot`, `ChestShow` and `Clips`; built 2026-12-18, PlanMonetization.md section 8, the robot's and the chest's
+clips wired the same day; played in a Game place playtest by probe on Fossil Dig, not yet by a person; no sounds of its
+own yet): ECHO's shop at every rest after a boss.
+
+- **When and where**: `RestService` opens it as the rest starts and closes it as the rest ends (the rest is then
+  `StallCore.Tune.REST_SECONDS`, 90, against 45 without it; `Systems` switch `Stall`). A map places it by hand: its
+  `Stall` folder (TraderRobot, Counter, CardStand, AbilityStand, Shredder, MythicChest, ChestHole, optional SellRing;
+  each pivot its foot's middle, its front along LookVector; Fossil Dig's from `tools/maps/dress/FossilDig.stall.json`)
+  is taken out of the map by `arenaMap.Place` before the bake, and only the pivots are kept (`arenaMap.StallPieces`). A map
+  that places none gets it on open level floor 24 to 48 studs from the squad, its front toward them, clear of the pods
+  (`StallCore.PiecesAt`: the user's layout as fixed on Fossil Dig, the side stands 0.3 past the counter's ends splaying 12 degrees out, the shredder in line with the robot). Its floor is held (`mapRoom`) while it stands, so nothing lands in it or beside
+  it: each piece's round reach and 10 studs more, the shoppers' floor inside the horseshoe, and the chest's prompt's
+  reach (a rest's pod looks out to 60 studs from its player for room, so one standing in the shop gets theirs outside).
+- **Nothing shows before it is in**: the stall's models (`Models.Stall`, `Models.StallGoods`), both rigs' clips and the
+  face's pictures are fetched once with the run (`warmAssets.Set`, staged as a boss's models are), and this rest's relic
+  and ability models as it opens; the stall stands up once all of it is in, or 8 s after the rest opened whatever is
+  still coming (`WARM_WAIT`).
+- **ECHO on its clips** (`Robot`, Animations.md 65): the robot is a rig of rigid parts (`Rig`: an anchored Heart, a Motor6D
+  a joint from each part's `Joint`, an Animator), its 15 uploaded clips run on the stall's own clock (each track held at
+  speed 0, its TimePosition written: a paused match holds it) and their events and face moods come from `Clips` (written
+  by `Assets/models/TraderRobot/anim/game_clips.py` from the clips' `clips.json` and `ids.json`: run it after an upload).
+  It arrives (Arrive: down out of the sky, shock ring, downwash at Stop), conducts its stands up (Setup: each stand
+  rises on its beat with the pod's dust and power flash), and stocks the stall (Stock: every Take puts a good in the
+  pinch, `PinchL` / `PinchR`, grown as it comes out of the jacket, every Set lays it on its pad; the die flicked up off
+  its thumb, the cards and abilities drawn as a fan and thrown to the side stands). Then it welcomes the squad and the
+  chest comes up. A busy act (Arrive, Setup, Stock, Reroll) is never cut, a second waits; a reaction (SnapLeft / SnapRight
+  setting a good down again after a buy with stock left, Sold or Thanks at the last copy, Shrug at a refusal, Sad as a
+  relic is shredded, Wow at the Mythic Chest bought) cuts the idle or another reaction and is let go while a busy act
+  plays (the good is dropped on from over its pad instead). It welcomes a player the first time they reach its counter,
+  and idles with a fidget now and then (Welcome, or its SixSeven). Its blue thruster is the house fire repainted,
+  burning harder the faster its bell climbs or brakes. Its face is `EchoFace` on its Screen (the sheets
+  uploaded by `Assets/models/TraderRobot/face/upload_face.py`), booted as it stops over the floor, and the face's sign flies beside its head as 16 Neon cubes (`EchoFace`'s `SignPose`, `Pieces.DrawSign`).
+- **The goods**: six relics on the counter (three either side of the dice), four upgrades on the card stand and
+  four one-use abilities on the ability stand (other classes' first). An upgrade and an ability each stand in the
+  stall's vase (`ReplicatedStorage.Models.StallGoods`: `Vase`, `Glass` and `Light`, and each upgrade's passive; an
+  ability's scene is `Models.AbilityGoods`), its glass and light tinted (`SurfaceAppearance.Color`) by the upgrade's
+  rarity or the ability's class's; on its pad the vase stands still and only what is in it turns. Made by
+  `Assets/models/TraderRobot/goods/`: `goods.py`, `export_goods.py`, the Witch's `to_fbx.py` (TO_FBX_EXPORT at
+  `export_vases/`), `upload_goods.py --go`, `tools/uimatt/strip.py`, `build_goods.luau`, `put_goods.py`;
+  `preview_stall.luau` stands them all for ror. Every player sees the same goods and buys their
+  own copies, two of each a rest; the dice give one player a new counter of their own (three rolls a rest, each twice
+  the last): ECHO sweeps the counter (Reroll: the old relics knocked off to the sides) and deals the new ones as it
+  stocked them. Prices are waves of one player's Gold at the rest's wave (`ChestsCore.WaveGold`): a relic by its rarity
+  at a chest's price for it, a card by its rarity, an ability by the charge; a relic sells back for half. Worked out on
+  both sides from the wave the server sends: only what stands on the stands goes over the wire (`Stall`, Meta network).
+- **Prices over the goods**, as Survive a Million Monkeys' shop: each good's price in the world's lettering (WorldWords,
+  the coin before it) on a BillboardGui over its top once it lands and while the camera is within 60 studs (`Goods`),
+  sized in the world as SAMM's are (letters 0.8 studs, nearer bigger, kept between 0.45 and 1.3 of 36 px:
+  `StallController`'s `stepPrices`). The pads stand 3 studs apart, so a price whose box would cover a nearer one's on the
+  screen (the side stands seen from aside) is put away until it is clear again. Each pad's plate (the stands' `Tag<pad>`, hinged at its foot) stands up
+  (28 degrees back) as its price comes on and lies down at SOLD OUT and as the stall packs up; only its hinge Weld's C1
+  is written, in half degree steps; the good's name is lettered on it (WorldWords, in its rarity's colour). A price is
+  drawn in the world, never over it (`AlwaysOnTop` off: the chest's showed through ECHO). Studio's screen capture draws
+  no BillboardGui: judge these in a played view. A prompt plate and a world tip take no mouse wheel (the plate is a
+  button only under a finger), so the camera zooms over them.
+- **One BUY prompt for the stall** (ROLL on the dice), as SAMM's: on the good the crosshair is nearest of those within 8
+  studs of the body (flat; each stud off the body a degree, the one it is on sticks), on an anchor that glides from good to good, its words
+  changing in place (`WorldPrompt` follows a prompt's ActionText and ObjectText, `TPlacement.MinWords` holding the plate
+  at the widest name).
+- **What a good is** (the user's pick of four, 2026-12-18, `tools/uimatt/StallTip.story.luau`): its prompt up, the
+  HUD's relic tip stands over the good where its price stood (`HudController/Relics.NearTip`, never up under the wave
+  plate and PAUSE), and the good's price moves onto the BUY plate's far end (`WorldPrompt.SetPrice`, room kept by
+  `TPlacement.PriceRoom`; its own over the good steps away meanwhile, `Goods`' `IsPicked`). The Mythic Chest does the
+  same with its Robux price. Written through `Utils/nearTip`, which the rest's choices at the pod write too. It says its name, its rarity's tag (an ability: ONE USE in its class's
+  colour; the dice: REROLL), what it does with the copy bought counted, its stock and the copies the player has. It grows
+  in from 0.6 over 0.3 s and goes over 0.2 s; from one good to the next it glides across with the BUY plate, its words
+  dipping and coming back and its height eased. The Mythic Chest's tells what it holds and its odds.
+- **Buying** is a held prompt (F, a pad's L3) on each good: refused on the client with a word, a shake, ECHO's shrug and
+  the HUD's Gold packs beckoning (`HudController.DenyGold`), else asked; the server checks the body is by the good, its
+  stock, that the player can hold one more, and the Gold. A relic rises out of its pad in its own light
+  (`RelicsService.Grant` from the pad, relicShow), a card as the pod's orb landing in the body's rings
+  (`UpgradesService.GrantCard`), an ability onto the hotbar (`AbilityService.GiveCharge`, its flight from the pad to its
+  stack or the last slot).
+- **The hotbar's bought abilities** (the user's, 2026-12-19: a slot an ability, never different ones stacked in one, and
+  copies of the same one stacked in its slot with an `xN` tag; `AbilitiesCore.CHARGED_SLOT` on, `HudController/Charges`):
+  up to nine abilities after the gun's slot, ten slots with it, `MOST_COPIES` (99) on a stack, any class's abilities at
+  the buyer's own level of them, in the order bought, each copy cast once, free and with no cooldown but a 0.6 s gap, on
+  its slot's own keybind (`UseCharge` to `UseChargeNine`: 2 to 0; a pad's RB casts the first, where the hotbar's turn
+  was, so R2 keeps firing) or a tap. Room is `AbilitiesCore.HasRoomFor` on both sides (the stall's HOTBAR FULL, the
+  chest's pick). A stack's last copy cast closes the gap, so the slots after it move a key down; the row, the gun with it, stays centred
+  (`Charges.Spread`, `Hotbar.GunSlotAt`) and past seven slots they shrink alike to stay inside 1,200 design px, clear
+  of a phone's thumbstick and jump button. On the wire slot `CHARGED_SLOT + i - 1` casts the i-th, and the client waits
+  for the server's `Charges` after a cast before its next (one second at most), so an index always names the slot it saw.
+  Never empowered by an ultimate. A press of any of them while the last one's cast is out is its kind's (Recast), and
+  `Wants` (the Ghost Axe's slam) reaches it as a slot's does. Gone with the run.
+- **Selling**: the shredder stands well out past the opening (29 studs from the stall's middle; Fossil Dig's moved with
+  it). Stepping into its ring with relics opens the squad screen by itself and stepping out shuts it again (no prompt;
+  `HudController.SetSellCorner`), its relic tip's DROP reading SELL and its price (gold). The ring is 4.8 studs round
+  (`SELL_RING`, both sides), its middle 7.8 in front of the shredder (`RING_OUT`), and comes up with the shredder; every
+  stand sinks as deep as it is tall (`Pieces`' `depthOf`: the shredder's rim once showed on the floor all rest). A copy
+  sold goes in that order, on `StallCore.Tune`'s `SELL_THROW`, `SELL_SHRED` and `SELL_POUR`: thrown onto the hopper's
+  mouth (ECHO's Sad flinching), chewed down into the rollers shaking and shrinking while its chips spray out in its
+  rarity's colours (`StallController/Shred`), then the machine kicks and its Gold pours out of the chute coin by coin
+  (`CoinsController.Pour`). The seller's Gold is told before it is added and held back (`CoinsController.Hold`) until
+  those coins land.
+- **The dice and PolicyService**: a roll is a paid random item only once Gold bought with Robux pays for it, so a
+  player who bought a Gold pack this run (`MatchService`'s grant calls `StallService.GoldBought`, kept by UserId for the
+  match) has no dice where paid random items are restricted for them; the server refuses their roll, and a stall
+  already standing takes the die off their counter (`Stall.DiceGone`). Everybody else keeps them.
+- **The Mythic Chest** (`EProducts.MythicChest`, 99 Robux; where paid random items are allowed;
+  `ChestShow`, Animations.md 66): its own rig and 11 clips. Once the stall is stocked the hole bursts open (the map's
+  `StallHole` lid hidden on the client, a client wall round it, the `ChestHole` model's slabs thrown up and its lava
+  rising; its rumble, spikes and fire are `Client/Utils/chestHoleFx`, VFX.md 108) and it comes up out of it (Rise: launch, its lid thrown open, a roar, a hard catch), hovers on its wingbeat
+  and peeks at whoever is near. Its price stands over it in the world's lettering (a BillboardGui, 50 px, the Robux mark,
+  within 70 studs), its odds in its prompt's tip; its prompt stands at the hole's middle and reaches 13 studs flat
+  (`CHEST_REACH`, checked so on the server), so it is pressed from the floor round the crater. Bought (`Stall.AskChest`, the grant in
+  `MatchService`, charged in any running match): a backflip (Take), a flight to its buyer (Fly), a flare before them
+  (Brake), the rattle building to its pop (Open, chestFx's Legendary), three goods spat out of its mouth one at a time
+  (Spit), then shut (Close), home again and down its pit (Dive), and another comes up after a while. **Both sides time
+  it from `StallCore.Chest`** (`GO`, `FLY`, `BRAKE`, `POP`, `SPIT_AT`, `SPIT_GAP`, `SPIT`, `StallCore.ChestGoodAt`): the
+  server hands each good over as its client shows it spat (the first about 5.7 s after the purchase): a relic of Epic or
+  better, then each a one-use ability now and then or a relic of Rare or better. Change those numbers with the clips.
+  Its relics ride it (`RelicsController.Ride`, `ChestShow.Ride`, relicShow's `TRide`): each flies out of its mouth to
+  a place of its own round it (`ChestShow`'s `SLOTS`: the first high over the middle, the others wide to either side,
+  in front of its lid), follows it as it follows its buyer, and is taken from there; the chest shuts only once every
+  one is taken.
+- **Pieces**: the models in `ReplicatedStorage.Models.Stall` (Stand twice) when there, stand-ins of their sizes
+  otherwise; each built standing about the origin at its foot, and a copy is carried from there (never `PivotTo`: the
+  hole's PrimaryPart came back with a turned PivotOffset and lay on its side); a stand rides one heart part, the rest
+  welded to it; pad lights lit as goods land.
+- **The way there**: a gold trail on the floor from the player's feet to the counter (`podGuide`, the pod's), until they
+  first reach it, when it pours in.
+- **Fossil Dig's hole** is 4 ground cells (16 studs) across, for the chest's wings (15.4 studs across as it comes up):
+  the dress cuts `HOLE_CELLS` cells about ChestHole's pivot (an even count puts it between two cells, so the stall's
+  pieces stand on z 3 there).
+- Console: `rest` brings it; `shop chest`, `shop charge`.
+
 **The Crystal Siege** (`EventsService/Kinds/Siege.luau`, PlanEvents.md section 6 item 21, built 2026-12-11, the
 user's design, on its uploaded models since that evening (Models.md 88); banner DEFEND THE CRYSTAL; started in a
 playtest from the server, not yet played through by a person):
@@ -1015,8 +1204,16 @@ rule of events and the pod leaves it alone. Numbers in `Shared/Core/ChestsCore` 
 - **Opening** (`OpenChest`): a standing player within 11 studs (flat, 2 of slack) and level; for sale, paid now
   (`TrySpendGold`, refused on the client first with NOT ENOUGH GOLD). It pops `ChestsCore.OpensIn` later (0.6 s of its
   Gold flying in, then the siege's 1.3 / 1.6 / 2.1 / 2.7 by grade): its relic granted out of its mouth
-  (`RelicsCore.CHEST_ODDS[grade]`, `RelicsService.GrantRolled`), the crowd within 15 studs thrown out and dazed
-  (`EventsService/Shockwave`, the hunt's throw).
+  (`RelicsCore.CHEST_ODDS[grade]`, `RelicsService.GrantRolled`). The crowd within 15 studs is thrown out and dazed
+  the moment it is opened, not as it pops (`EventsService/Shockwave`, the hunt's throw).
+- **Its ward** (`ChestsService.Ward`, every chest's opening: this one's, a hunt's dug chest, the Crystal Siege's
+  prizes; VFX.md 109): an OPEN dome (`domes.Set(..., isOpen)`) `ChestsCore.WARD_RADIUS` round, its floor walled on
+  every field, standing until the last find has landed (`ChestsCore.WardSeconds`, from `RelicsCore.FOUND_HANG`, which
+  relicShow's hang reads). No monster walks in and nothing hurts a player inside (`domes.Shelter`: CharacterService,
+  and the crowd only punches its edge, enemiesUpdate), while shots, abilities and blows cross it (`domes.Around`,
+  `Exit`, `Clip` and `NearOutside` see sealed domes only). It falls with a soft shove (`WARD_FALL`). Clients draw it on
+  `ChestWarded` (`Client/Utils/chestWard`): the circle and a low wall of light up off its rim (four curved Beams), lit
+  where a melee punch lands (EnemiesController's `Tomb.Ward`).
 - **The client** (`ChestsController`): the chest is `huntPieces.NewChest` (its moves by grade, chestFx), its light
   `Client/Utils/chestBeam` (VFX.md 98). One for sale strikes down out of the sky and the chest comes up through the
   floor, nudges every 3 to 6 s (`huntPieces.Nudge`), flickers its last 10 s and sinks with its light pulled up
@@ -1180,6 +1377,19 @@ of the shot, and the eye comes in front of a wall (`BossesCore.IsViewWall`) or t
 (`BossesCore.ShotsBlocked`: an intro's stage, the side a boss stands on for an execution). Effect pieces live outside
 `Workspace.Arena` and no query finds them: one big enough to stand in a shot is listed to it the way
 `brokenFloor.Standing` lists its slabs. A new scene camera steps a view of its own.
+
+**The T-Rex rises out of the Fossil Dig's heap** (2026-12-18; Models.md 121, Animations.md 16): where the arena holds
+`TRexFossil` (`BossesCore.FindHeap`), a boss with a `Boss.Rebuild` skips `PickStage` and stands at
+`BossesCore.HeapStage` (the heap's `Bone` part times `HEAP_ROOT`, measured in Studio on the clip), the Intro event says
+so (its last field), the server holds the match for the Rebuild's `IntroSeconds` (its `Still` included) and throws
+whoever stands within 2 studs of the heap's footprint 6 studs past its nearest edge with floor (`Bosses.ThrownClear`:
+the client owns its body, so its own client flies it on the crystal's first beat while the match is held, its gravity
+0). `BossIntroController` opens on black (the body arrives standing over the heap), plays `Rebuild` held on its first
+frame for `Still`, hides the heap under the black, and throws `REBUILD`'s beats, then the Intro's roar 1.75 s earlier
+(`trexRoar`, `REBUILD_SHIFT`); its shots are `BossesCore.REBUILD_SHOTS`. Between bosses it steps `Utils/fossilHeap`:
+the crystal's Color, EmissiveStrength and a light follow the way while the boss to come rises out of it, a heartbeat
+in it, and the bones shiver (a rigid jolt of the two parts) only while it is in view within 150 studs; it is hidden
+while such a boss is in the match and laid back once he has been gone 15 s and it is out of view (90 s at most).
 
 #### CharacterService
 
@@ -1516,6 +1726,14 @@ Brood) adds its own stats, or ties its pieces' tricks together, once one of its 
 
 **Paint (the COLORS pass**, `ColorsCore`; Models.md section 63 has each model's slots and calls).
 
+- **The pass's Roblox free trial paints for its session** (`ShopCore.TRIALS`, the only pass that may have one): the
+  server hears it from Roblox (`UserOwnsGamePassAsync` yes, `GetPassOwnershipAsync`'s Owned no) as the player joins, as
+  a prompt closes and on `Shop.CheckTrials` (the locker opening, Roblox's menu closing), keeps it in
+  `GlobalServer/Utils/passTrials` and never saves it. **Paint is drawn for everybody only with the pass or its trial**
+  (`EquipmentService.canPaint`): without either the save keeps it and the world draws the looks' own colours, the
+  locker still shows it under UNLOCK COLORS, and a dress sending it back as saved is accepted (`EquipmentCore.CanWear`,
+  the locker's `Parts.AddsPaint`), so only new paint is a try-on and the rest of the locker still saves.
+
 - `TCosmetic.Colors` or a piece's `TEquipment.Colors` names its colour slots, each painted its own colour, any colour or
   **a two-stop gradient** (`ColorsCore.TPaint`: Top, Bottom, Middle, Blend; saved as a code a slot,
   `ColorsCore.Encode`, 9 bytes on the wire), the gradient mixed in OKLab by each pixel's height over its slot's own
@@ -1664,9 +1882,81 @@ films' mounts (`mounts.sh`), so a change here is filmed as it is.
   the rider; more raised further off), 3 the door is open (the body stood at its ramp's foot and let go, the wave let
   go). A client that never says them is moved on after `INTRO_SECONDS`; one cut short says 3. `tutorial off` restarts the
   run as an ordinary one and gives back what it made unhurtable.
-- Not built: the first join's teleport and the tutorial's own beats after the landing (the Decoy in the pod, the survivor,
-  the T-Rex: PlanTutorial.md section 3); the waves stand in for them. The avatar is copied from the character, so worn
-  pieces drawn outside it (`wornLooks`) are not on the commander (a light it carries, a class aura, is).
+- **The story after the landing** (2026-12-18, PlanTutorial.md section 3), no waves: `TutorialService` drives it on the
+  game clock, a phase at a time (`Out`, `Buy`, `Wave`, `Stretch`, `Scan`, `Walk`, `Alive`, `Stand`, `Rex`, `RexUp`, `Charge`,
+  `Cannon`, `Down`, `Shard`, `OnePod`, `Escape`), each ended by a timer if the player never ends it, and tells its client
+  each step (`Cutscenes.TutorialStep`, `TutorialCore.ESteps`). The run is **scripted** (`RoundService.IsScripted`): it
+  pays its kills, but no wave starts, no boss's way fills, no chest or weapon pad comes by itself, and **no upgrade pod
+  or event comes at all** (the user's, 2026-12-19: `UpgradesService` never owes one, `EventsService` refuses to start
+  one). The class
+  is the Human whatever the save says (`AbilityService.RunClass`). A blow leaves the commander 1 health at the least
+  (a `CharacterService` guard). Its beats: the Decoy thrown out of the dark pod's door for them on its press
+  (`AbilityService.CastFor`, the landing held until it: `Landing.IsWaiting`, the prompt's ladder 4 / 8 / 12 s), set off
+  in the shot over the door (`AbilityService.Detonate`, a kind's optional `Detonate`) with every monster on the dig
+  dying in its pop (`ESteps.Cleared`); out of the pod with nothing in hand (`WeaponService.Disarm`: step 0, gun 0 on
+  the wire, `WeaponController.IsUnarmed`), the first weapon, the ladder's first gun at `GunsCore.FIRST_PRICE`, bought
+  from its card (`ESteps.Buy`: the Gold made up if short, `WeaponService.Upgrade` for them at `BUY_MOST`); the first
+  wave of `TutorialCore.WAVE`, counted on the goal (`Cutscenes.TutorialCount`, the rest killed for them at `WAVE_MOST`),
+  then a breath (`ESteps.Find`: FIND BRAVO) and the scan (the user's, 2026-12-19: no stretch of killing); the scan's shockwave (`EventsService/Shockwave`); the minigun at its top level
+  for the stand (`WeaponService.GiveForRun`), the meter filled at its end; the T-Rex out of the heap (`BossIntroService.
+  Arrive`), unhurtable, his charge forced; under it the world at `SLOW_SCALE` and the monsters' own clock at a crawl
+  (`TimeService.SetEnemyCrawl`) so the beam's second of game time lands before he does; the Cannon's press (the
+  client's `EBeats.Cannon`: its scene holds the press, the server casts) lets time come back as its scene's salute ends
+  (`TimeService.EndSlowMotion`, `TutorialCore.CANNON_SECONDS`), and he falls as the beam lands; the shard, one pod, and
+  the escape held as a cutscene. It starts on an empty map (`EnemiesService.ClearAll` in `Begin`), and **every pod
+  standing on the map walls its floor** (`navFoot`, held in `mapRoom`) as it comes to rest, crushing whoever it came
+  down on: the crowd walks round the landing's and the one pod's shells, never in through them; no body is raised on
+  walled floor. The dig is at dusk on the client while the story runs (`TutorialController/Dusk`, the mockup's light,
+  laid before the intro's station looks and put back after any scene's). The scan's wave is `TutorialController/Scan`
+  (VFX.md 107). The landing's Decoy is thrown as its ramp comes down, from the doorway (`AbilityController.SetThrowFrom`:
+  the body throwing it sits hidden in the seat), and heard on the thrower's own client (a cast it did not press). The
+  intro opens in the black until the planet's pictures are fetched (`Planet.IsLoaded`, 8 s at most), and it gives up its
+  camera only after 3 s with no frame (half a second ended it on a hitch). Its end pays the first Gems (`EEconomySources.Tutorial`), marks `Tutorial.Step`, turns
+  the tutorial off and sends the squad home (`TutorialService.OnFinished`, MatchService).
+- **`TutorialService/Field`** lays the crystal field from one seed: the meteor shower's own crystal (Models.md 78) at
+  sizes of its own, Bravo's four back to back between the pit and the landing, the rest clear of the landing, Bravo and
+  the T-Rex's way; each walls its floor (`navFoot`) and holds it (`mapRoom`). `Cutscenes.TutorialField` sends it.
+- **`TutorialController`** (client) draws the story: the field (`Field`: `meteorPieces` clusters under `Workspace.Arena`,
+  struck through `WeaponController.OnWall` and never broken, a collider each; Bravo's four with a trooper inside that
+  shows as the scan's ring reaches it, the crystal mostly clear and lit from within and each body in a shell of Neon
+  that glows through it (no Highlight) and flares on `Knock`), ECHO's lines
+  (`DialogueController.Echo`, its face and a mood each, bare and lifted over the HUD out of a scene: `Begin(bar,
+  isBare)`), the goal (`Screens.Goal`),
+  the Cannon's prompt (`Utils/tutorialPrompt`, the ladder's), the green shard (`Utils/greenShard`: the meteor crystal's
+  own Shard prism tinted green), the one pod and its EXTRACT, the results (`Screens.Results`). **Each HUD button is
+  taught in its own place** (the user's, 2026-12-18, Ballarc's way): every button is hidden through the story
+  (`GlobalClient/Utils/hudLocks`, read by the abilities and upgrades columns, the item strip and CHARGE NOW) and opened
+  as it is taught (the Decoy as it pops, the weapon card at the buy, the ULT card at the T-Rex's charge, never before:
+  the user's, 2026-12-19); the Health card, the
+  Foam Cannon and every paid button stay hidden. A card comes in on the hotbar slot's spring, and the weapon card stands
+  in the Health card's place while that one is hidden, sliding down to its own as it comes in (`Upgrades`' `Lift`). The
+  buy waits for the HUD to be back (no scene up, the cutscene fade over) before the card opens and is lit. A lesson lights the real button (`Utils/tutorialPrompt` over
+  `GlobalClient/UI/Spotlight`: the screen dimmed round it, a ring, what to do under it, squares from ECHO's face), or
+  in a scene with the HUD down (the dark pod) draws its card at the HUD's own place and scale. The ultimate's press is
+  the story's until its moment (`AbilityController.Gate`). The HUD's wave pieces stay away (`Utils/storyRun`).
+- **The commander's moments** (`StationController.Moment`, `Moments`): the player's body hidden and held under a copy
+  (`Commander.Copy`) that plays the scan (the caller raised) and the head shaken and a hand to the chest (one pod). At
+  Reyes's crystal the knocks play with the player's own body (no moment: the user's, 2026-12-19). The caller and the
+  satellite are `ReplicatedStorage.Models.OrbitalCaller` and `Models.Satellite` (Models.md 103): rigid parts, a bone
+  turned about its part's `Joint`; both fetched as the field is laid (`warmAssets.Place("Tutorial")`: drawn only when
+  wanted, the satellite came in late).
+- **`Cannon`** (2026-12-19, the ending film's `Shots/Cannon` ported shot for shot): the moment from the T-Rex's charge.
+  The world greyed and blued with the slow motion (its own ColorCorrectionEffect, the film's numbers), a look at him
+  coming, the commander with the caller in both hands (`Commander.Device`: the film's hold, the left arm mirrored from
+  the right's `armTo`) and the camera coming round onto him; the prompt on its `Prompt` beat, and **the scene holds
+  until the press** (`StationController.PressMoment`, from `AbilityController.Gate`, a shoulder or the ladder's top:
+  `pressCannon`, which also sends `EBeats.Cannon`). Then the hands over the left shoulder, the thumb lifted and down on
+  the button; space: `Satellite` (the model posed as the film's: rails open, ring and lens run down the barrel and
+  turn, wings, dish, the shot's kick, the glow up its rails a level at a time) and Doomsday's gather and ray in red
+  (`GlobalClient/Utils/cannonRayFx` and `cannonRayKit`, written by `tools/tutorial/cannon_rays.py` from `doomRayFx`
+  and `lichFx`: run it again after changing either; the RayFx kit is `Effects.LichFx` recoloured on the client); back
+  behind the commander, the hand off the brow, and the land when the game clock reaches the real cast's beam (its
+  `TargetSeconds` after the press), with the film's impact frame; its sounds are the film's mix laid from the game's
+  own (`CUES`). **`Escape`**
+  (`StationController.Escape`): in, the door, the lift-off, the climb, the window with the shard, the dig (the knock,
+  the heap's eye), black, the results.
+- Not built: the first join's teleport. The avatar is copied from the character, so worn pieces drawn outside it
+  (`wornLooks`) are not on the commander (a light it carries, a class aura, is).
 
 #### The drop pods (PodService, PodController; 2026-12-14, played in Studio by probe, not yet seen by the user)
 
@@ -1700,7 +1990,11 @@ the design; Models.md 100 the model; Animations.md 57 the clips.
   `PromptController`), two edge marks (the EXTRACT card's green chest over its door, the KEEP GOING card's pink flag
   over its lever, each folding into its own prompt as that comes up), the way to it on the floor (`Utils/podGuide`,
   VFX.md 100), the ring of lights as `RestController.SecondsShown`, and the seat's view
-  (`CameraController.Seat` round the window, `WeaponController.IsMounted`).
+  (`CameraController.Seat` round the window, `WeaponController.IsMounted`). The rest's choices are said where they are
+  made: the tip beside the EXTRACT (door) or SEND IT BACK (lever, KEEP GOING) prompt (`RestController.ChoiceTip`,
+  `Utils/nearTip`): what it pays and how many of the squad chose it. No cards stand over the world; the host's PAUSE
+  stays under the wave plate (`RestController/Panel`). A rest's pod never lands on floor something holds: with no
+  room passing every check it takes the nearest floor nobody holds before it would ever stand beside its player.
 - **`Riders`**: a copy of the body with its root in the seat and an Animator playing `podClips`. **A clip that does
   not loop is kept on its own clock** (`ClipAt`): an animation that arrives late is caught up, never played from its
   start behind its beat (the first take walked out half a second late), and is held on its last pose. **The real
@@ -2054,7 +2348,7 @@ The rules are in CLAUDE.md; this is the detail behind them.
   - A row's Card has a fixed accent so its face is a baked picture (a Card whose colour is a source is drawn live).
   - Console: `titles give <title|all>`, `titles new`, `titles clear` (Commands.md). Stories: `tools/uimatt/Titles`,
     `TitlesLocker`, `TitleToast`, `HeadTag`.
-- **The index** (`IndexController`, the lobby's `IndexService`): MONSTERS, BOSSES, EVENTS, POTIONS and RELICS. A run's event
+- **The index** (`IndexController`, the lobby's `IndexService`): MONSTERS, BOSSES, EVENTS, POTIONS, RELICS and PASSIVES. A run's event
   (`Data/Events`, one record each, the Gold and Gem Zombies as events, not monsters) is met by everybody in the run as
   it starts or as they come in on it running (`EventsService.OnEventMet`), and completed by each player it pays as it
   ends in the run (`OnEventCompleted`: each event module's `Start(complete)` calls it, never when the run ended with
@@ -2067,11 +2361,15 @@ The rules are in CLAUDE.md; this is the detail behind them.
   `Index.RelicsSync`, revealed the same way (`Index.RelicsSeen`) and drawn as its model rendered (`TRelic.Icon`). An
   enemy is its rig rendered standing mid stride, over its silhouette (`TEnemy.IndexIcon`, `IndexSilhouette`;
   `IndexController/Picture.Still`): no picture on the Index is a ViewportFrame (UI.md, "No live model where a picture
-  will do").
+  will do"). A passive (a run upgrade, `Data/Upgrades`) is found each time a run gives its player a card of it, picked
+  at the pod or bought at the stall (`UpgradesService.OnFound`), recorded in `TProfile.Passives`, sent by
+  `Index.PassivesSync` and revealed the same way (`Index.PassivesSeen`); the PASSIVES page is drawn by the relics' pieces,
+  each passive a relic-shaped record whose Id is `Parts.PASSIVE_IDS` past its upgrade's (`Parts.RELICS_BY_ID`), so the
+  two pages share the relics' state and only `init.luau` turns the ids back for the network.
 
 #### The leaderboards
 
-`LeaderboardService` (global), `LeaderboardController`, `LeaderboardsCore`. MOST KILLS and HIGHEST WAVE, each ALL TIME,
+`LeaderboardService` (global), `LeaderboardController`, `LeaderboardsCore`. MOST KILLS, HIGHEST WAVE and TOP DONATORS, each ALL TIME,
 WEEKLY and DAILY, one OrderedDataStore a board of a fixed name (Studio writes its own; the deletion templates match the
 names), a week's or a day's figure stored past its period's floor (`LeaderboardsCore.Floor`: the period times 2^32), so
 a new period reads only its own posts and overwrites an older one's; MOST KILLS is the most own kills in one run, never
@@ -2081,14 +2379,24 @@ a total.
   (`MatchService`), written every minute, on leaving and on close; the lobby posts the all-time figures from the profile
   (the best run's kills and the best wave of its records) as it loads. The lobby reads one board every 15 s in turn
   (GetSortedAsync is 5 a minute and 2 a player) and sends it only when it changed.
+- **A run with something bought in it with Robux counts on no board from then on** (2026-12-19, the user's call: the
+  boards' reputation; `PurchasesService.HasSoldForRun`, the hardest achievements' own test, the whole squad's run):
+  `AddKills` and `ReachWave` stop, and a record raised in it raises only the player's own bests, never the boards'
+  figures read off it (`TRecord.BoardKills` / `BoardWave`, `LeaderboardsCore.HoldBoard` before every raise,
+  `BoardBests`). What the run reached before the purchase stays posted. The player is told only after the run (the
+  results' OFF THE LEADERBOARDS, `TMatchRecord.WasBought`) and on the boards' small print, never as they buy.
+- **`unboard` keeps a player off for good** (`TProfile.IsOffBoards`, kept through a reset; `reboard` clears it): their
+  loads post nothing.
 - Drawn in the LEADERBOARDS room on its boards, title bands and plinths (Maps.md section 11, UI.md "the leaderboards").
 - Each board's #1 of all time is a statue of their own avatar the server builds (`LeaderboardService/Statues`: R15 with
   its layered clothing, never the match's R6 body; built on a client it lost its clothes), posed by every client on its
   board's keyed loop in its board's aura (`LeaderboardController/Pose` and `Aura`, Animations.md 45, VFX.md 77) under
   its board's crown (`LeaderboardController/Crown`: `make_champion.py`'s crowns, uploaded as equipment,
-  `Models.Equipment.ChampionCrown<Kills|Wave|Both>`). A player #1 of all time on both boards also stands in the room's
-  middle (`Boards.Both`: the server stands it, every client reads its plaque off both boards) in the purple crown and
-  aura, on its own nonchalant loop.
+  `Models.Equipment.ChampionCrown<Kills|Wave|Both>`). **A player #1 of all time on both play boards is shown on both
+  side statues** (the user's, 2026-12-19, when the room's middle went to the #1 donor): each client dresses them in the
+  grand look (`Statue.SetLook`: the purple crown and aura, the nonchalant loop, `#1 ON BOTH` and both numbers on the
+  plaque, the plinth's neon violet) and brings them into it with the grand landing's rings and flare. The server stands
+  no third statue.
 - **A board's #1 wears its crown and its aura** (a head cosmetic and an aura cosmetic with `TCosmetic.Leaderboard`: the
   red Kills Crown and Kills Aura for any MOST KILLS board, the blue Wave ones for any HIGHEST WAVE one, the purple Grand
   ones for one of each at once). The lobby gives both as it reads them #1 (`EquipmentService.HoldCosmetic`, each worn as
@@ -2096,7 +2404,20 @@ a total.
   look left empty, once its boards say otherwise and `LeaderboardsCore.CROWN_HOLD_SECONDS` (a day) have passed since a
   lobby last saw them #1 (`TEquipmentSave.CosmeticsHeldUntil`). A champion's aura is drawn by
   `GlobalClient/Utils/championAura` in both places (fed by `EquipmentWearController`; the kit `Effects.LeaderboardFx` is
-  in every place). Console: `crown kills|wave|clear`.
+  in every place). Console: `crown kills|wave|both|donations|clear`.
+- **TOP DONATORS** (`DonationsCore`): Robux given for nothing in the game but the place on the board and, for its #1 of
+  all time alone (`LeaderboardsCore.CROWNED_PERIODS`), the Money Aura (`TCosmetic.Leaderboard` "Donations", an aura
+  with no crown, its receipt off `Crowned` all the same). Six tiers, each a developer product (`EProducts.Donate<n>`,
+  `tools/shop/create_donations.py`), granted by `LeaderboardService` into `TProfile.Donations` (all of it, and the
+  week's and the day's by `OrdersCore.Period`) in the receipt's one write, kept through `resetdata`; the boards are
+  posted from those figures, each keeping the most, so a receipt sent again never counts twice. A lobby that grants one
+  puts the donor's rows right on its own boards at once (`LeaderboardService/Rows`), keeps that figure over the reads
+  until the store has it (`DONATION_HOLD_SECONDS`), and tells everybody (`Leaderboards.Donated`): every client near
+  rains the Money Aura's money over the board and fountains it off the donor's plinth (`LeaderboardController/Show`),
+  the rest are told who gave what in a toast, and the donor's card is struck and their receipt plays
+  (`ShopController.Thank`, `Receipts.Donation`). The donate screen (`LeaderboardController/Donate`, a lobby screen by
+  `LobbyController.AddScreen`) opens from the board's DONATE and the prompt at the donor's plinth; `ESystems.Donations`
+  switches it off live. Console (Studio only): `donate <robux>`. Headless: `tools/lune/leaderboards.luau`.
 
 #### The range
 
@@ -2562,9 +2883,10 @@ CLAUDE.md keeps the short rules; this is the lore behind them.
   can run past the tool's two minutes and answer "Request timeout" having stopped (2026-12-07): read `get_studio_state`
   before stopping again. A console command a probe runs in the first seconds can do nothing without an error (`boss`
   before the run is ready): do it from the server with `execute_luau` on the `Server` (Animations.md section 19), read
-  its result and retry. Seen under the old daemon and not yet rechecked with the built-in server: no playtest started
-  while Studio was minimized, and on a hidden desktop pictures failed (`studio-shot` says "not on screen"): ask the user
-  to bring Studio up. The windows are titled "Kill All The Monsters - Roblox Studio" (the lobby) and "Game - Roblox
+  its result and retry. A playtest starts with Studio minimized (2026-12-19, its window Iconic on a hidden desktop).
+  **`start_stop_play` can jam** (2026-12-19, a start sent soon after a stop): it answers "Start play hasn't finished
+  yet" to every start and stop from then on and nothing runs. Start one from Edit with `task.spawn` of
+  `StudioTestService:ExecutePlayModeAsync({})` and end it from the `Server` with `StudioTestService:EndTest(x)`. The windows are titled "Kill All The Monsters - Roblox Studio" (the lobby) and "Game - Roblox
   Studio".
 - **Rojo** can stop syncing without a word, and each place has its own `rojo serve` (`pgrep -a rojo`: on 2026-11-29 only
   the lobby's ran, and the Game place's Studio was a day stale): before a playtest that checks a change, look for a line
@@ -2578,6 +2900,13 @@ CLAUDE.md keeps the short rules; this is the lore behind them.
   own in the same windows: one nobody in `ListAgents` owns is theirs, so no key and no stop. Another place's Studio (the Lobby's
   range casts every ability) or an offline check goes on meanwhile.
 - **The console through keys**: Backquote, wait 0.9 s, `textInput` the command, Return, 0.7 s before the next, `exit` last.
+  Through `tools/studio_mcp.py`'s `call("user_keyboard_input", {"actions": [...], "datamodel_type": "Client"})`: an action
+  is `{"action": "textInput", "text_inputs": "..."}` or `{"action": "wait", "wait_time_ms": 900}`. A command whose name
+  is also a suggestion (`nuke`) needs Return twice: the first picks the suggestion. An argument with a dot goes in
+  quotes (`'Settings.IsAutoSkip'`): bare, conch reads the dot as indexing and fails with "could not index nil". **A boss summoned from
+  `execute_luau` (`BossIntroService.Arrive`) runs in that call's own copies of the services**: its intro plays for
+  clients, but its World holds no characters (nobody standing in the heap was thrown, 2026-12-18): test anything that
+  reads the players through the console's `boss`.
   Keys pressed while its box has the focus are typed into it and nothing is cast (`UserInputService:GetFocusedTextBox()` says).
   `god` is a switch: said twice it is off, and the body dies. Abilities cost Gold (`gold 99999`) and the ultimate `ult`.
 - **The Lobby's own camera is far from the body** in a playtest nobody clicks through (689 studs, Scriptable, 2026-12-17):

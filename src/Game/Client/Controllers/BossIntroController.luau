@@ -1,8 +1,12 @@
 -- A boss's intro (Bosses.Intro), played for everyone every time a boss arrives while the server holds the match:
 -- its Intro clip at full speed whatever the held clock, its camera shots in the boss's own frame
--- (BossesCore.INTRO_SHOTS) with their handheld drift and impact jolts, a grade, the letterbox and the title card, and
+-- (BossesCore.INTRO_SHOTS) with their handheld drift and impact jolts, a grade, the letterbox and its name card, and
 -- its beats thrown in the house look: the T-Rex's walk-in, stomp, roar and bite (the delivered scene's), the Giant
 -- Spider's descent on its thread, landing, sharpening, its rear-up and screech, its blades' slam and its jaws' snap. Each boss's look is its STYLES entry.
+-- Where the map holds the T-Rex's fossil heap (the Fossil Dig), he rises out of it instead (Bosses.Intro's last field):
+-- his Rebuild clip, which starts on the heap's pose, so the heap is swapped for his body under the opening black, its
+-- own shots (BossesCore.REBUILD_SHOTS) and beats (REBUILD), whoever stood in the heap thrown clear on the crystal's
+-- first beat. Between bosses this steps the heap too (Utils/fossilHeap): its crystal waking as his way fills.
 -- Everything runs off BossesCore.IntroClock, the clock the server holds the match by. Once the whole squad has held to
 -- skip it (CutsceneController), it cuts to black and hands back at once.
 local Lighting = game:GetService("Lighting")
@@ -23,6 +27,7 @@ local MusicController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.C
 local clearView = require(script.Parent.Parent.Utils.clearView)
 local trexFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.trexFx)
 local trexSounds = require(script.Parent.Parent.Utils.trexSounds)
+local fossilHeap = require(script.Parent.Parent.Utils.fossilHeap)
 local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local spiderFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spiderFx)
 local spiderSounds = require(script.Parent.Parent.Utils.spiderSounds)
@@ -31,9 +36,17 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local NameCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.NameCard)
 local UiFade = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiFade)
+local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
+local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
+local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
+local getCharacterEntityFromPlayer =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterEntityFromPlayer)
+local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local TData = require(ReplicatedStorage.Types.TData)
+local TCharacter = require(ReplicatedStorage.Types.TCharacter)
+local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
 
 local ServerNetworkBosses = Network.Server.Bosses
@@ -46,7 +59,6 @@ local UP = Vector3.yAxis
 local FLAT = Vector3.new(1, 0, 1)
 
 local GREEN = Color3.fromRGB(90, 255, 140)
-local TITLE_INK = Color3.fromRGB(10, 40, 20)
 local RED = Color3.fromRGB(255, 58, 42)
 
 local Tune = table.freeze({
@@ -84,12 +96,8 @@ local Tune = table.freeze({
 	-- The letterbox's bars (a share of the screen's height each) sliding in and out.
 	BARS = 0.125,
 	BARS_SECONDS = 0.6,
-	-- The title card: in at this clock, the name punching down from this scale, the line and subtitle after it.
+	-- The name card comes in at this clock.
 	TITLE_AT = 10.05,
-	TITLE_SCALE = 1.3,
-	TITLE_IN = 0.6,
-	SUBTITLE_AFTER = 0.25,
-	SWEEP_SECONDS = 2.2,
 	-- The fade to black before the hand back, and out of it after.
 	FADE_OUT = 0.6,
 	FADE_IN = 0.8,
@@ -154,7 +162,7 @@ local Tune = table.freeze({
 })
 
 -- Each boss's look over its intro: its handheld wander, its grade (clock, value[, ease]) with the tint swung to its peak
--- round PeakAt, and its title card's colours and moment.
+-- round PeakAt, and its name card's look (UI/NameCard), colour and moment.
 type TStyle = {
 	Handheld: { { any } },
 	Saturation: { { any } },
@@ -164,10 +172,8 @@ type TStyle = {
 	PeakAt: number,
 	PeakWidth: number,
 	TitleAt: number,
+	Card: string,
 	Glow: Color3,
-	Ink: Color3,
-	Line: Color3,
-	Subtitle: Color3,
 }
 
 local STYLES: { [string]: TStyle } = table.freeze({
@@ -180,10 +186,46 @@ local STYLES: { [string]: TStyle } = table.freeze({
 		PeakAt = 7.9,
 		PeakWidth = 1.2,
 		TitleAt = Tune.TITLE_AT,
+		Card = "Impact",
 		Glow = GREEN,
-		Ink = TITLE_INK,
-		Line = Color3.fromRGB(120, 255, 160),
-		Subtitle = Color3.fromRGB(200, 230, 210),
+	}),
+	-- Out of the heap: drained and cold while he pulls himself together, a breath of colour on the crack, then the
+	-- Intro's grade from its roar on (REBUILD_SHIFT earlier).
+	TRexRebuild = table.freeze({
+		Handheld = table.freeze({
+			{ -0.9, 0.04 },
+			{ 1.3, 0.06 },
+			{ 2.7, 0.12 },
+			{ 3.46, 0.06 },
+			{ 3.9, 0.16 },
+			{ 4.95, 0.05 },
+			{ 7.35 + BossesCore.REBUILD_SHIFT, 0.3 },
+			{ 9.4 + BossesCore.REBUILD_SHIFT, 0.12 },
+			{ 12.9 + BossesCore.REBUILD_SHIFT, 0.05 },
+		}),
+		Saturation = table.freeze({
+			{ -0.9, -0.45 },
+			{ 3.85, -0.4 },
+			{ 3.95, -0.12, "Out" },
+			{ 4.9, -0.3 },
+			{ 7.3 + BossesCore.REBUILD_SHIFT, -0.3 },
+			{ 7.45 + BossesCore.REBUILD_SHIFT, 0.15, "Out" },
+			{ 9.5 + BossesCore.REBUILD_SHIFT, -0.15 },
+			{ 12.9 + BossesCore.REBUILD_SHIFT, -0.2 },
+		}),
+		Contrast = table.freeze({
+			{ -0.9, 0.2 },
+			{ 7.3 + BossesCore.REBUILD_SHIFT, 0.2 },
+			{ 7.45 + BossesCore.REBUILD_SHIFT, 0.35, "Out" },
+			{ 9.5 + BossesCore.REBUILD_SHIFT, 0.2 },
+		}),
+		TintCalm = Color3.fromRGB(198, 224, 214),
+		TintPeak = Tune.TINT_ROAR,
+		PeakAt = 7.9 + BossesCore.REBUILD_SHIFT,
+		PeakWidth = 1.2,
+		TitleAt = Tune.TITLE_AT + BossesCore.REBUILD_SHIFT,
+		Card = "Impact",
+		Glow = GREEN,
 	}),
 	-- Cold and violet as its scene was delivered, flushed red while it screeches.
 	Spider = table.freeze({
@@ -212,10 +254,9 @@ local STYLES: { [string]: TStyle } = table.freeze({
 		PeakAt = 9,
 		PeakWidth = 1.3,
 		TitleAt = 10.8,
+		-- Hers alone (the user's pick, 2026-12-19): the halves locking as her blades do.
+		Card = "Split",
 		Glow = RED,
-		Ink = Color3.fromRGB(45, 6, 4),
-		Line = Color3.fromRGB(255, 110, 90),
-		Subtitle = Color3.fromRGB(240, 210, 205),
 	}),
 })
 
@@ -286,10 +327,159 @@ local SPIDER = table.freeze({
 	SKY = 240,
 })
 
+-- The T-Rex's Rebuild on its clip's seconds (Assets/models/Bosses/TRex/anim/rebuild.py, its MARKERS): the crystal's
+-- first beat (PULSE) throws whoever stands in the heap clear and starts the heap trembling, dust shaken off its pieces
+-- quicker and quicker (STIR_EVERY, first to last) until STIR_UNTIL; the failed lift from STRAIN, dropped at FALTER;
+-- the ribcage hauled up at HEAVE; each piece clacking on its socket (CLACKS); the drop onto his feet (LAND); the skull
+-- dragged from DRAG, a tug each neck vertebra (TUGS), the jaw snapping on (JAW); hauled up from LIFT and cracked on
+-- (CRACK); the dog shake (SHAKE). From 4.9 it is the Intro's from its 6.65 (BossesCore.REBUILD_SHIFT): its inhale and
+-- roar. Every cue is the review's pick (Assets/sounds/Review/TRexRebuild), laid on its moment as the films laid it.
+local SHIFT = BossesCore.REBUILD_SHIFT
+local REBUILD = table.freeze({
+	PULSE = 0.15,
+	STIR = 0.2,
+	STIR_UNTIL = 1.25,
+	STIR_EVERY = table.freeze({ 0.2, 0.06 }),
+	STIR_STRENGTH = table.freeze({ 0.2, 0.5 }),
+	-- The pieces the dust is shaken off.
+	PIECES = table.freeze({
+		"Tail3",
+		"Tail2",
+		"Tail1",
+		"Hips",
+		"Chest",
+		"ArmL",
+		"ArmR",
+		"ForearmL",
+		"ForearmR",
+		"ThighL",
+		"ThighR",
+		"ShinL",
+		"ShinR",
+		"ToeL",
+		"ToeR",
+		"Neck1",
+		"Neck2",
+		"Neck3",
+		"Head",
+	}),
+	STRAIN = 0.6,
+	FALTER = 1.042,
+	HEAVE = 1.3,
+	CLACKS = table.freeze({
+		{ "ThighL", 1.95 },
+		{ "ThighR", 2.03 },
+		{ "ShinL", 2.05 },
+		{ "ShinR", 2.13 },
+		{ "ShankL", 2.15 },
+		{ "ShankR", 2.23 },
+		{ "ToeL", 2.25 },
+		{ "ToeR", 2.33 },
+		{ "Tail1", 2.92 },
+		{ "Neck1", 2.98 },
+		{ "Tail2", 3.04 },
+		{ "Neck2", 3.1 },
+		{ "ArmL", 3.1 },
+		{ "Tail3", 3.16 },
+		{ "ArmR", 3.16 },
+		{ "ForearmL", 3.18 },
+		{ "Neck3", 3.22 },
+		{ "ForearmR", 3.24 },
+	}),
+	-- The clacks that are feet: they also kick up the floor.
+	FEET = table.freeze({ ToeL = true, ToeR = true }),
+	LAND = 2.7,
+	DRAG = 2.66,
+	TUGS = table.freeze({ 2.66, 2.96, 3.08, 3.2 }),
+	JAW = 2.8,
+	LIFT = 3.46,
+	CRACK = 3.9,
+	SHAKE = 4.1,
+	-- The Intro's breath in before the roar, where it falls here.
+	INHALE_FROM = Tune.INHALE_FROM + SHIFT,
+	INHALE_UNTIL = Tune.INHALE_UNTIL + SHIFT,
+	-- How hard each lands on the camera (Tune's jolts) and in white (Tune's flashes).
+	JOLT_PULSE = 0.6,
+	JOLT_STIR = 0.08,
+	JOLT_FALTER = 0.45,
+	JOLT_HEAVE = 0.3,
+	JOLT_CLACK = 0.15,
+	JOLT_LAND = 1,
+	JOLT_TUG = 0.2,
+	JOLT_JAW = 0.25,
+	JOLT_CRACK = 1.2,
+	JOLT_SHAKE = 0.35,
+	FLASH_PULSE = 0.3,
+	FLASH_LAND = 0.15,
+	FLASH_CRACK = 0.4,
+	-- The pulse's wave over the pit's floor; the landing's stamp and wave.
+	PULSE_REACH = 34,
+	PULSE_WAVE_SPEED = 45,
+	PULSE_WAVE = 0.9,
+	LAND_SIZE = 0.6,
+	LAND_REACH = 30,
+	LAND_WAVE_SPEED = 50,
+	LAND_WAVE = 0.9,
+	-- Bones knocked together (trexFx.Rattle sizes), and the dust where a piece hits the floor (Footfall strengths).
+	RATTLE_PULSE = 1.2,
+	RATTLE_FALTER = 0.7,
+	RATTLE_HEAVE = 1,
+	RATTLE_CLACK = 0.35,
+	RATTLE_CRACK = 1.2,
+	RATTLE_SHAKE = 0.8,
+	DUST_FALTER = 1.1,
+	DUST_HEAVE = 1.3,
+	DUST_TOE = 0.5,
+	-- The crystal's light riding his chest (VFX.md 86: a flash at 0.8, a light that stays at 0.35 at most): at REST,
+	-- flashed on its beats, each fading this much a second; gone by LIGHT_OUT (the boss's own paint carries on).
+	LIGHT_REST = 0.22,
+	LIGHT_RANGE = 24,
+	LIGHT_FADE = 1.6,
+	LIGHT_PULSE = 0.8,
+	LIGHT_HEAVE = 0.5,
+	LIGHT_LAND = 0.4,
+	LIGHT_CRACK = 0.8,
+	LIGHT_OUT = table.freeze({ 4.9, 5.6 }),
+	LIGHT_MOST = 0.8,
+	LIGHT_COLOR = Color3.fromRGB(70, 245, 95),
+	-- The scene opens out of black over this long (the swap is under it).
+	OPEN = 0.45,
+	-- Thrown clear: this long in the air, as high as this plus a share of how far.
+	THROW_SECONDS = 0.85,
+	THROW_HEIGHT = 5,
+	THROW_HEIGHT_SHARE = 0.25,
+	-- Leant back this far at the top of the throw.
+	THROW_LEAN = 25,
+	THROW_DUST = 0.6,
+	LAND_DUST = 0.7,
+})
+
+type TThrow = {
+	Player: Player,
+	To: Vector3,
+	-- os.clock it was launched (nil until the crystal's beat) and where its body left from (its own client's).
+	LaunchedAt: number?,
+	From: CFrame?,
+	Feet: number,
+	HasLanded: boolean,
+}
+
 type TPlaying = {
 	InstanceId: number,
 	Data: TData.TEnemy,
 	Intro: TData.TEnemyBossIntro,
+	-- The clip played (Intro, or Rebuild out of the heap), and how far its intro beats come earlier than the Intro's.
+	ClipName: string,
+	IsRebuild: boolean,
+	Shift: number,
+	-- The Rebuild's light on his chest (its PointLight, in an Attachment), how bright its flashes are now and what
+	-- was last written, and the dust's next shake (clock).
+	Light: PointLight?,
+	Glow: number,
+	LightWritten: number,
+	NextStir: number,
+	-- os.clock its clip started: a rebuild's black lifts from there, whenever its body came.
+	BegunAt: number,
 	Style: TStyle,
 	Shots: { { BossesCore.TShotKey } },
 	Stage: CFrame,
@@ -314,6 +504,8 @@ type TPlaying = {
 	View: clearView.TView,
 	Sight: clearView.TShot,
 	Shot: number,
+	-- The boss's name presented over the scene, in its style's look.
+	Card: NameCard.TCard,
 }
 
 local BossIntroController = {}
@@ -325,22 +517,29 @@ local playing: TPlaying? = nil
 -- Which boss of the run and the map the next boss was last looked up for (warmNextBoss).
 local warmedNumber = 0
 local warmedMap = ""
--- What the overlay draws: the bars in (0 to 1), the black (0 to 1), the white flash, the title's time since it came
--- in (negative before), the boss's name and subtitle.
+-- What the overlay draws: the bars in (0 to 1), the black (0 to 1), the white flash.
 local bars = source(0)
 local black = source(0)
 local flash = source(0)
-local titleAge = source(-1)
-local titleText = source("")
-local subtitleText = source("")
--- The title card's colours, the boss's (TStyle).
-local titleGlow = source(GREEN)
-local titleInk = source(TITLE_INK)
-local lineColor = source(Color3.fromRGB(120, 255, 160))
-local subtitleColor = source(Color3.fromRGB(200, 230, 210))
+-- The overlay's ScreenGui, which each intro's name card is put in.
+local overlayGui: ScreenGui? = nil
 -- The overlay stays up after the intro while the black and the bars go (os.clock it ended at).
 local isOverlayUp = source(false)
 local endedAt = -math.huge
+-- A rebuild's black is up while its body is waited for: the body stands over the heap until its clip starts.
+local isWaiting = source(false)
+-- Whoever the heap's rise throws clear (Bosses.ThrownClear), until they land.
+local throws: { TThrow } = {}
+-- This client's own body, for its own throw.
+local selfRoot: BasePart? = nil
+local selfHumanoid: Humanoid? = nil
+-- Whether the boss to come rises out of the heap, and whether one that did is in the match now (looked for every
+-- UP_EVERY seconds).
+local isNextRebuilder = false
+local isRebuilderUp = false
+local upCheckedAt = -math.huge
+local UP_EVERY = 0.25
+local EnemiesQuery = EnemyWorld:query(Components.Data):cached()
 
 -- ============================== Curves ==============================
 
@@ -437,12 +636,26 @@ end
 -- motion); the ride ends the moment this answers nothing.
 local function mouth(intro: TPlaying): () -> (Vector3?, Vector3?)
 	return function()
-		if playing ~= intro or intro.Clock > Tune.ROAR_UNTIL then return nil, nil end
+		if playing ~= intro or intro.Clock > Tune.ROAR_UNTIL + intro.Shift then return nil, nil end
 		local head, jaw = bone(intro, "Head"), bone(intro, "Jaw")
 		if not head or not jaw then return nil, nil end
 		local forward = intro.Stage.ZVector
 		return jaw + forward * Tune.MOUTH_AHEAD, (forward * 2 + (jaw - head).Unit).Unit
 	end
+end
+
+-- Dust pulled into the jaws on the crouch before the roar, for `seconds`, off the head's frame now.
+local function breathIn(intro: TPlaying, head: CFrame, seconds: number)
+	intro.Done.Inhale = true
+	local teeth = head:PointToWorldSpace(Tune.TEETH)
+	trexSounds.Play("Inhale", teeth)
+	local floor, _, color = floorUnder(teeth)
+	trexFx.Inhale(function()
+		if playing ~= intro then return nil, nil end
+		local now = boneFrame(intro, "Head")
+		if not now then return nil, nil end
+		return now:PointToWorldSpace(Tune.TEETH), now.ZVector
+	end, seconds, floor, color)
 end
 
 -- The hunt's moments, each thrown once when the clock passes it, off the head's own frame (the neck turns it well off
@@ -506,60 +719,19 @@ local function hunt(intro: TPlaying, clock: number)
 	end
 
 	if not done.Inhale and clock >= Tune.INHALE_FROM then
-		done.Inhale = true
-		local teeth = head:PointToWorldSpace(Tune.TEETH)
-		trexSounds.Play("Inhale", teeth)
-		local floor, _, color = floorUnder(teeth)
-		trexFx.Inhale(function()
-			if playing ~= intro then return nil, nil end
-			local now = boneFrame(intro, "Head")
-			if not now then return nil, nil end
-			return now:PointToWorldSpace(Tune.TEETH), now.ZVector
-		end, Tune.INHALE_UNTIL - Tune.INHALE_FROM, floor, color)
+		breathIn(intro, head, Tune.INHALE_UNTIL - Tune.INHALE_FROM)
 	end
 end
 
--- The T-Rex's beats, each thrown once when the clock passes it.
-local function trexBeats(intro: TPlaying, clock: number)
+-- The T-Rex's roar and chomp (its Intro's, or its Rebuild's, which plays the Intro's from its coil on), each thrown
+-- once when the clock passes it.
+local function trexRoar(intro: TPlaying, clock: number)
 	local data = intro.Intro
 	local done = intro.Done
-	local stomp, roar, chomp = data.Stomp :: number, data.Roar :: number, data.Chomp :: number
-	local steps: { { Time: number, Side: string } } = data.Steps or {}
-	for i, beat in steps do
-		local name = `Step{i}`
-		if done[name] or clock < beat.Time then continue end
-		done[name] = true
-		intro.Jolt = math.max(intro.Jolt, Tune.JOLT_STEP)
-		step(intro, beat.Side, Tune.STEP_STRENGTH)
-	end
-
-	if not done.Hunt and clock >= (data.Hunt :: number) then
-		done.Hunt = true
-		trexSounds.Play("Hunt", bone(intro, "Head") or intro.Stage.Position + UP * Tune.LOOK_HEIGHT)
-	end
-
-	hunt(intro, clock)
-
-	if not done.MusicDown and clock >= stomp - Tune.MUSIC_DOWN_BEFORE then
-		done.MusicDown = true
-		MusicController.Duck(Tune.MUSIC_DUCK, Tune.MUSIC_DOWN_SECONDS)
-	end
-
+	local roar, chomp = data.Roar :: number, data.Chomp :: number
 	if not done.MusicUp and clock >= chomp + Tune.MUSIC_UP_AFTER then
 		done.MusicUp = true
 		MusicController.Duck(1, Tune.MUSIC_UP_SECONDS)
-	end
-
-	if not done.Stomp and clock >= stomp then
-		done.Stomp = true
-		intro.Jolt = Tune.JOLT_STOMP
-		flash(Tune.FLASH_STOMP)
-		local floor, normal, color = floorAtFoot(intro, data.StompSide or "r")
-		if floor then
-			trexFx.Stomp(floor, normal, color, Tune.STOMP_SIZE)
-			trexFx.Wave(floor, Tune.STOMP_REACH, Tune.STOMP_WAVE_SPEED, Tune.STOMP_WAVE)
-			trexSounds.Play("Stomp", floor)
-		end
 	end
 
 	-- The roar's and the chomp's voices build before their beats (trexSounds.Lead); the clock runs at real time there.
@@ -583,7 +755,7 @@ local function trexBeats(intro: TPlaying, clock: number)
 		trexFx.Roar(mouth(intro), Tune.ROAR_RIDE, floor, color, Tune.ROAR_REACH)
 	end
 
-	if clock >= Tune.ROAR_FROM and clock <= Tune.ROAR_UNTIL then
+	if clock >= Tune.ROAR_FROM + intro.Shift and clock <= Tune.ROAR_UNTIL + intro.Shift then
 		intro.Jolt = math.max(intro.Jolt, Tune.JOLT_ROARING)
 	end
 
@@ -603,6 +775,47 @@ local function trexBeats(intro: TPlaying, clock: number)
 		local jaw = bone(intro, "Jaw")
 		if jaw then trexFx.Bite(jaw, intro.Stage.ZVector) end
 	end
+end
+
+-- The T-Rex's beats, each thrown once when the clock passes it.
+local function trexBeats(intro: TPlaying, clock: number)
+	local data = intro.Intro
+	local done = intro.Done
+	local stomp = data.Stomp :: number
+	local steps: { { Time: number, Side: string } } = data.Steps or {}
+	for i, beat in steps do
+		local name = `Step{i}`
+		if done[name] or clock < beat.Time then continue end
+		done[name] = true
+		intro.Jolt = math.max(intro.Jolt, Tune.JOLT_STEP)
+		step(intro, beat.Side, Tune.STEP_STRENGTH)
+	end
+
+	if not done.Hunt and clock >= (data.Hunt :: number) then
+		done.Hunt = true
+		trexSounds.Play("Hunt", bone(intro, "Head") or intro.Stage.Position + UP * Tune.LOOK_HEIGHT)
+	end
+
+	hunt(intro, clock)
+
+	if not done.MusicDown and clock >= stomp - Tune.MUSIC_DOWN_BEFORE then
+		done.MusicDown = true
+		MusicController.Duck(Tune.MUSIC_DUCK, Tune.MUSIC_DOWN_SECONDS)
+	end
+
+	if not done.Stomp and clock >= stomp then
+		done.Stomp = true
+		intro.Jolt = Tune.JOLT_STOMP
+		flash(Tune.FLASH_STOMP)
+		local floor, normal, color = floorAtFoot(intro, data.StompSide or "r")
+		if floor then
+			trexFx.Stomp(floor, normal, color, Tune.STOMP_SIZE)
+			trexFx.Wave(floor, Tune.STOMP_REACH, Tune.STOMP_WAVE_SPEED, Tune.STOMP_WAVE)
+			trexSounds.Play("Stomp", floor)
+		end
+	end
+
+	trexRoar(intro, clock)
 end
 
 -- Once, the first frame the clock is at `at` or past it.
@@ -873,7 +1086,205 @@ local function spiderBeats(intro: TPlaying, clock: number)
 	end
 end
 
+-- ============================== Thrown clear of the heap ==============================
+
+-- Where `player`'s body is as this client sees it.
+local function rootOf(player: Player): BasePart?
+	local entity = getCharacterEntityFromPlayer(player)
+	return if entity then World:get(entity, Components.HumanoidRootPart) else nil
+end
+
+-- Everybody waiting to be thrown leaves now: this client's own body flies (stepThrows), everybody's dust is kicked up.
+local function launchThrows()
+	local now = os.clock()
+	for _, throw in throws do
+		if throw.LaunchedAt then continue end
+		throw.LaunchedAt = now
+		local root = rootOf(throw.Player)
+		if root then
+			local floor, normal, color = floorUnder(root.Position)
+			if floor then trexFx.Footfall(floor, normal, color, REBUILD.THROW_DUST) end
+		end
+		local ownRoot, humanoid = selfRoot, selfHumanoid
+		if throw.Player ~= LocalPlayer or not ownRoot or not humanoid then continue end
+		throw.From = ownRoot.CFrame
+		throw.Feet = ownRoot.Position.Y - getCharacterFeet(ownRoot, humanoid, 0).Y
+		humanoid:ChangeState(Enum.HumanoidStateType.Freefall)
+	end
+end
+
+-- The throws in the air: this client's own body carried along its arc (the match is held, so nothing else moves it:
+-- its gravity and walk are 0, TimeController), and each one's landing kicked up where it lands.
+local function stepThrows(now: number)
+	for i = #throws, 1, -1 do
+		local throw = throws[i]
+		local launchedAt = throw.LaunchedAt
+		if not launchedAt then continue end
+		local u = math.clamp((now - launchedAt) / REBUILD.THROW_SECONDS, 0, 1)
+		local from, root = throw.From, selfRoot
+		if from and root and throw.Player == LocalPlayer and root.Parent then
+			local to = throw.To + UP * throw.Feet
+			local height = REBUILD.THROW_HEIGHT + (to - from.Position).Magnitude * REBUILD.THROW_HEIGHT_SHARE
+			local at = from.Position:Lerp(to, u) + UP * (4 * height * u * (1 - u))
+			local away = Vector3.new(to.X - from.Position.X, 0, to.Z - from.Position.Z)
+			local lean = CFrame.identity
+			if away.Magnitude > 1e-3 then
+				-- Leant back from where it flies, about the axis across it.
+				local across = away.Unit:Cross(UP)
+				lean = CFrame.fromAxisAngle(across, math.rad(REBUILD.THROW_LEAN) * math.sin(math.pi * u))
+			end
+			root.CFrame = CFrame.new(at) * lean * from.Rotation
+			root.AssemblyLinearVelocity = Vector3.zero
+		end
+		if u < 1 then continue end
+		if not throw.HasLanded then
+			throw.HasLanded = true
+			local floor, normal, color = floorUnder(throw.To + UP)
+			if floor then trexFx.Footfall(floor, normal, color, REBUILD.LAND_DUST) end
+			local humanoid = selfHumanoid
+			if throw.Player == LocalPlayer and humanoid then humanoid:ChangeState(Enum.HumanoidStateType.Landed) end
+		end
+		table.remove(throws, i)
+	end
+end
+
+-- ============================== The Rebuild ==============================
+
+-- A piece of the body, or its stage while the rig has no bones to ask.
+local function pieceAt(intro: TPlaying, name: string): Vector3
+	return bone(intro, name) or intro.Stage.Position
+end
+
+-- A beat's jolt on the camera and flash of its chest's light, each at least this big.
+local function joltAtLeast(intro: TPlaying, size: number)
+	intro.Jolt = math.max(intro.Jolt, size)
+end
+
+local function glowAtLeast(intro: TPlaying, size: number)
+	intro.Glow = math.max(intro.Glow, size)
+end
+
+-- The T-Rex's Rebuild's beats, each thrown once when the clock passes it (REBUILD), then the Intro's roar.
+local function rebuildBeats(intro: TPlaying, clock: number)
+	if due(intro, "Pulse", clock, REBUILD.PULSE) then
+		local chest = pieceAt(intro, "Chest")
+		joltAtLeast(intro, REBUILD.JOLT_PULSE)
+		flash(REBUILD.FLASH_PULSE)
+		glowAtLeast(intro, REBUILD.LIGHT_PULSE)
+		trexSounds.Play("RebuildPulse", chest)
+		trexFx.Rattle(chest, REBUILD.RATTLE_PULSE)
+		local floor = floorUnder(chest)
+		if floor then trexFx.Wave(floor, REBUILD.PULSE_REACH, REBUILD.PULSE_WAVE_SPEED, REBUILD.PULSE_WAVE) end
+		launchThrows()
+		intro.NextStir = REBUILD.STIR
+	end
+	if due(intro, "Stir", clock, REBUILD.STIR) then trexSounds.Play("RebuildStir", pieceAt(intro, "Chest")) end
+	-- The heap trembling: dust shaken off one piece after another, quicker and harder.
+	if intro.Done.Pulse and clock >= intro.NextStir and clock < REBUILD.STIR_UNTIL then
+		local u = math.clamp((clock - REBUILD.STIR) / (REBUILD.STIR_UNTIL - REBUILD.STIR), 0, 1)
+		intro.NextStir = clock + REBUILD.STIR_EVERY[1] + (REBUILD.STIR_EVERY[2] - REBUILD.STIR_EVERY[1]) * u
+		local pieces = REBUILD.PIECES
+		local floor, normal, color = floorUnder(pieceAt(intro, pieces[math.random(#pieces)]))
+		local strength = REBUILD.STIR_STRENGTH[1] + (REBUILD.STIR_STRENGTH[2] - REBUILD.STIR_STRENGTH[1]) * u
+		if floor then trexFx.Footfall(floor, normal, color, strength) end
+		joltAtLeast(intro, REBUILD.JOLT_STIR * u)
+	end
+
+	if due(intro, "Strain", clock, REBUILD.STRAIN) then trexSounds.Play("RebuildFalter", pieceAt(intro, "Chest")) end
+	if due(intro, "Falter", clock, REBUILD.FALTER) then
+		local chest = pieceAt(intro, "Chest")
+		joltAtLeast(intro, REBUILD.JOLT_FALTER)
+		trexFx.Rattle(chest, REBUILD.RATTLE_FALTER)
+		local floor, normal, color = floorUnder(chest)
+		if floor then trexFx.Footfall(floor, normal, color, REBUILD.DUST_FALTER) end
+	end
+	if due(intro, "Heave", clock, REBUILD.HEAVE) then
+		local chest = pieceAt(intro, "Chest")
+		joltAtLeast(intro, REBUILD.JOLT_HEAVE)
+		glowAtLeast(intro, REBUILD.LIGHT_HEAVE)
+		trexSounds.Play("RebuildHeave", chest)
+		trexFx.Rattle(chest, REBUILD.RATTLE_HEAVE)
+		local floor, normal, color = floorUnder(chest)
+		if floor then trexFx.Footfall(floor, normal, color, REBUILD.DUST_HEAVE) end
+	end
+
+	for i, clack in REBUILD.CLACKS do
+		if not due(intro, `Clack{i}`, clock, clack[2]) then continue end
+		local piece = pieceAt(intro, clack[1])
+		joltAtLeast(intro, REBUILD.JOLT_CLACK)
+		trexSounds.Play("RebuildClack", piece)
+		trexFx.Rattle(piece, REBUILD.RATTLE_CLACK)
+		if not REBUILD.FEET[clack[1]] then continue end
+		local floor, normal, color = floorUnder(piece)
+		if floor then trexFx.Footfall(floor, normal, color, REBUILD.DUST_TOE) end
+	end
+
+	if due(intro, "Land", clock, REBUILD.LAND) then
+		joltAtLeast(intro, REBUILD.JOLT_LAND)
+		flash(REBUILD.FLASH_LAND)
+		glowAtLeast(intro, REBUILD.LIGHT_LAND)
+		local floor, normal, color = floorUnder(pieceAt(intro, "ToeL"):Lerp(pieceAt(intro, "ToeR"), 0.5))
+		if floor then
+			trexFx.Stomp(floor, normal, color, REBUILD.LAND_SIZE)
+			trexFx.Wave(floor, REBUILD.LAND_REACH, REBUILD.LAND_WAVE_SPEED, REBUILD.LAND_WAVE)
+			trexSounds.Play("RebuildLand", floor)
+		end
+	end
+
+	-- The skull dragged over the floor: a scrape under it at each tug, the way it is going.
+	local headFrame = boneFrame(intro, "Head")
+	local head = if headFrame then headFrame.Position else intro.Stage.Position
+	local headWas = intro.HeadAt or head
+	if due(intro, "Drag", clock, REBUILD.DRAG) then trexSounds.Play("RebuildDrag", head) end
+	for i, tug in REBUILD.TUGS do
+		if not due(intro, `Tug{i}`, clock, tug) then continue end
+		joltAtLeast(intro, REBUILD.JOLT_TUG)
+		local floor, normal, color = floorUnder(head)
+		if floor then trexFx.Scrape(floor, normal, color, head - headWas) end
+	end
+	if due(intro, "Jaw", clock, REBUILD.JAW) then
+		local jaw = pieceAt(intro, "Jaw")
+		joltAtLeast(intro, REBUILD.JOLT_JAW)
+		trexSounds.Play("RebuildJaw", jaw)
+		trexFx.Click(jaw, if headFrame then headFrame.ZVector else intro.Stage.ZVector)
+	end
+	-- Its take swells from the haul up into the crack.
+	if due(intro, "Lift", clock, REBUILD.LIFT) then trexSounds.Play("RebuildCrack", head) end
+	if due(intro, "Crack", clock, REBUILD.CRACK) then
+		joltAtLeast(intro, REBUILD.JOLT_CRACK)
+		flash(REBUILD.FLASH_CRACK)
+		glowAtLeast(intro, REBUILD.LIGHT_CRACK)
+		trexFx.Rattle(head, REBUILD.RATTLE_CRACK)
+		if headFrame then
+			local mirror = Vector3.new(-1, 1, 1)
+			trexFx.Glint(headFrame:PointToWorldSpace(Tune.EYE), headFrame:PointToWorldSpace(Tune.EYE * mirror))
+		end
+	end
+	if due(intro, "Shake", clock, REBUILD.SHAKE) then
+		joltAtLeast(intro, REBUILD.JOLT_SHAKE)
+		trexSounds.Play("RebuildShake", head)
+		trexFx.Rattle(pieceAt(intro, "Chest"), REBUILD.RATTLE_SHAKE)
+		local neck = {}
+		for _, name in { "Neck1", "Neck2", "Neck3" } do
+			local point = bone(intro, name)
+			if point then neck[#neck + 1] = point end
+		end
+		neck[#neck + 1] = head
+		trexFx.Shake(neck, head - headWas, 1)
+	end
+
+	if headFrame and not intro.Done.Inhale and clock >= REBUILD.INHALE_FROM then
+		breathIn(intro, headFrame, REBUILD.INHALE_UNTIL - REBUILD.INHALE_FROM)
+	end
+	intro.HeadAt = head
+	trexRoar(intro, clock)
+end
+
 local function beats(intro: TPlaying, clock: number)
+	if intro.IsRebuild then
+		rebuildBeats(intro, clock)
+		return
+	end
 	if intro.Data.AnimationSet == "Spider" then
 		spiderBeats(intro, clock)
 	else
@@ -886,7 +1297,8 @@ end
 local function finish(intro: TPlaying)
 	playing = nil
 	EnemiesController.Drive(intro.InstanceId, nil)
-	EnemiesController.StopClip(intro.InstanceId, "Intro", 0.25)
+	EnemiesController.StopClip(intro.InstanceId, intro.ClipName, 0.25)
+	if intro.Light then (intro.Light.Parent :: Instance):Destroy() end
 	-- Its idle back on the match's clock, under the black (a restart there is never seen). A skip cut the Intro clip
 	-- wherever it was, so it settles too.
 	if intro.Done.Settle or intro.SkippedAt then
@@ -902,7 +1314,7 @@ local function finish(intro: TPlaying)
 	CutsceneController.End()
 	-- Back in while the black lifts off the player's own view.
 	UiFade.SetHidden(false)
-	titleAge(-1)
+	intro.Card.Destroy()
 	endedAt = os.clock()
 	isOverlayUp(true)
 end
@@ -921,7 +1333,7 @@ local function cameraStep(dt: number): (CFrame, number)
 	if track and left <= Tune.SETTLE_FADE then
 		intro.Track = nil
 		intro.Done.Settle = true
-		EnemiesController.StopClip(intro.InstanceId, "Intro", Tune.SETTLE_FADE)
+		EnemiesController.StopClip(intro.InstanceId, intro.ClipName, Tune.SETTLE_FADE)
 		local idle = EnemiesController.PlayClip(
 			intro.InstanceId,
 			"Idle",
@@ -942,12 +1354,39 @@ local function cameraStep(dt: number): (CFrame, number)
 	flash(math.max(flash() - dt * Tune.FLASH_FADE, 0))
 	bars(math.min(elapsed / Tune.BARS_SECONDS, 1))
 	local style = intro.Style
-	titleAge(clock - style.TitleAt)
 	local data = intro.Intro
 	local fade = math.clamp(1 - (data.End - clock) / Tune.FADE_OUT, 0, 1)
 	local skippedAt = intro.SkippedAt
+	-- The card goes as the black comes in, or as a skip cuts to it.
+	local cardGoesAt = data.End - Tune.FADE_OUT
+	local cardGoing = if skippedAt
+		then os.clock() - skippedAt
+		elseif clock >= cardGoesAt then clock - cardGoesAt
+		else nil
+	intro.Card.Step(clock - style.TitleAt, cardGoing)
 	if skippedAt then fade = math.max(fade, math.clamp((os.clock() - skippedAt) / Tune.SKIP_FADE, 0, 1)) end
+	-- A rebuild opens out of the black its swap was made under.
+	if intro.IsRebuild then fade = math.max(fade, 1 - math.clamp((os.clock() - intro.BegunAt) / REBUILD.OPEN, 0, 1)) end
 	black(fade)
+
+	-- The crystal's light on its chest, flashed on its beats, gone once the Intro's own moves take over.
+	local light = intro.Light
+	if light then
+		local holder = light.Parent :: Attachment
+		local chest = bone(intro, "Chest")
+		if chest then holder.WorldPosition = chest end
+		intro.Glow = math.max(intro.Glow - dt * REBUILD.LIGHT_FADE, 0)
+		local out = REBUILD.LIGHT_OUT
+		local lit = 1 - math.clamp((clock - out[1]) / (out[2] - out[1]), 0, 1)
+		local brightness = math.round(math.min(REBUILD.LIGHT_REST + intro.Glow, REBUILD.LIGHT_MOST) * lit * 100) / 100
+		if lit <= 0 then
+			intro.Light = nil
+			holder:Destroy()
+		elseif brightness ~= intro.LightWritten then
+			intro.LightWritten = brightness
+			light.Brightness = brightness
+		end
+	end
 
 	-- The grade.
 	local grade = intro.Grade
@@ -995,10 +1434,15 @@ end
 
 -- `startedAt`: when the server's hold began, as near as this side knows (the event's arrival), so the view is handed
 -- back as the match lets go even when the rig was late.
-local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame, startedAt: number)
+local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame, startedAt: number, isRebuild: boolean)
 	local kit = enemyData.Boss :: TData.TEnemyBoss
-	local shots = BossesCore.INTRO_SHOTS[enemyData.AnimationSet]
-	if not shots then return end
+	local rebuild = if isRebuild then kit.Rebuild else nil
+	local shots = if rebuild then BossesCore.REBUILD_SHOTS else BossesCore.INTRO_SHOTS[enemyData.AnimationSet]
+	isWaiting(false)
+	if not shots then
+		launchThrows()
+		return
+	end
 
 	local grade = Instance.new("ColorCorrectionEffect")
 	grade.Name = "BossIntroGrade"
@@ -1010,15 +1454,41 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 	focus.FarIntensity = Tune.FAR_BLUR
 	focus.Parent = Lighting
 
-	local style = STYLES[enemyData.AnimationSet] or STYLES.TRex
+	local style = if rebuild then STYLES.TRexRebuild else STYLES[enemyData.AnimationSet] or STYLES.TRex
+	local data = rebuild or kit.Intro
+	local card = NameCard.new(style.Card, 7)
+	card.Set(kit.Title, kit.Subtitle, style.Glow)
+	card.Root.Parent = overlayGui
+	local light: PointLight? = nil
+	if rebuild then
+		-- In the terrain, so it is placed by its WorldPosition alone.
+		local attachment = Instance.new("Attachment")
+		attachment.Name = "RebuildLight"
+		local point = Instance.new("PointLight")
+		point.Color = REBUILD.LIGHT_COLOR
+		point.Range = REBUILD.LIGHT_RANGE
+		point.Brightness = REBUILD.LIGHT_REST
+		point.Shadows = false
+		point.Parent = attachment
+		attachment.Parent = Workspace.Terrain
+		light = point
+	end
 	local intro: TPlaying = {
 		InstanceId = instanceId,
 		Data = enemyData,
-		Intro = kit.Intro,
+		Intro = data,
+		ClipName = if rebuild then "Rebuild" else "Intro",
+		IsRebuild = rebuild ~= nil,
+		Shift = if rebuild then BossesCore.REBUILD_SHIFT else 0,
+		Light = light,
+		Glow = 0,
+		LightWritten = REBUILD.LIGHT_REST,
+		NextStir = math.huge,
+		BegunAt = os.clock(),
 		Style = style,
 		Shots = shots,
 		Stage = stage,
-		Frame = BossesCore.IntroFrame(stage, kit.Intro),
+		Frame = BossesCore.IntroFrame(stage, data),
 		StartedAt = startedAt,
 		Track = nil,
 		Clock = 0,
@@ -1040,25 +1510,25 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 			FloorY = stage.Position.Y,
 		},
 		Shot = 0,
+		Card = card,
 	}
 	playing = intro
 	-- The match is held: a body caught falling would hang where it is through every shot.
 	EnemiesController.ClearCorpses()
-	titleText(kit.Title)
-	titleGlow(style.Glow)
-	titleInk(style.Ink)
-	lineColor(style.Line)
-	subtitleColor(style.Subtitle)
-	-- Spaced out, as delivered.
-	subtitleText(table.concat(string.split(kit.Subtitle, ""), " "))
 	EnemiesController.Drive(instanceId, function()
 		return stage
 	end)
 	intro.Track = EnemiesController.PlayClip(
 		instanceId,
-		"Intro",
+		intro.ClipName,
 		{ Fade = 0, IsUnscaled = true, Priority = Enum.AnimationPriority.Action4 }
 	)
+	if rebuild then
+		-- Its first frame is the heap's pose: the body stands in for it, under the black. The music clears room.
+		fossilHeap.Hide()
+		intro.Done.MusicDown = true
+		MusicController.Duck(Tune.MUSIC_DUCK, Tune.MUSIC_DOWN_SECONDS)
+	end
 	BossIntroController.IsPlaying(true)
 	CutsceneController.Begin(barShare)
 	-- Every screen's UI fades out as the bars slide in.
@@ -1066,13 +1536,8 @@ local function begin(instanceId: number, enemyData: TData.TEnemy, stage: CFrame,
 	CameraController.Script(cameraStep)
 end
 
--- The letterbox, the flashes, the black and the title card.
+-- The letterbox, the flashes and the black; each intro's name card is put in it.
 local function overlay()
-	local font = Theme.Font
-	local function shown(): number
-		return math.clamp(titleAge() / Tune.TITLE_IN, 0, 1)
-	end
-
 	local function bar(isTop: boolean)
 		return create("Frame")({
 			Name = if isTop then "Top" else "Bottom",
@@ -1087,14 +1552,16 @@ local function overlay()
 		})
 	end
 
-	return create("ScreenGui")({
+	local gui = create("ScreenGui")({
 		Name = "BossIntro",
+		-- The name card's layers are ordered among their own.
+		ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 		ResetOnSpawn = false,
 		-- The bars cross the whole screen, a phone's notch side included.
 		ScreenInsets = Enum.ScreenInsets.None,
 		DisplayOrder = 50,
 		Enabled = function()
-			return BossIntroController.IsPlaying() or isOverlayUp()
+			return BossIntroController.IsPlaying() or isOverlayUp() or isWaiting()
 		end,
 		bar(true),
 		bar(false),
@@ -1118,101 +1585,43 @@ local function overlay()
 			BorderSizePixel = 0,
 			ZIndex = 10,
 		}),
-		create("Frame")({
-			Name = "Title",
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, 0.74),
-			Size = UDim2.fromScale(0.7, 0.2),
-			BackgroundTransparency = 1,
-			ZIndex = 7,
-			create("UIScale")({
-				Scale = function()
-					local u = shown()
-					return Tune.TITLE_SCALE + (1 - Tune.TITLE_SCALE) * (1 - (1 - u) ^ 3)
-				end,
-			}),
-			create("TextLabel")({
-				Name = "Name",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromScale(0.5, 0),
-				Size = UDim2.fromScale(1, 0.62),
-				BackgroundTransparency = 1,
-				FontFace = font.Display,
-				TextScaled = true,
-				Text = titleText,
-				TextColor3 = Color3.new(1, 1, 1),
-				TextTransparency = function()
-					return 1 - shown()
-				end,
-				ZIndex = 7,
-				create("UIStroke")({
-					Color = titleInk,
-					Thickness = 3,
-					Transparency = function()
-						return 1 - shown()
-					end,
-				}),
-				create("UIGradient")({
-					Color = function()
-						local glow = titleGlow()
-						return ColorSequence.new({
-							ColorSequenceKeypoint.new(0, glow),
-							ColorSequenceKeypoint.new(0.5, glow:Lerp(Color3.new(1, 1, 1), 0.85)),
-							ColorSequenceKeypoint.new(1, glow),
-						})
-					end,
-					Offset = function()
-						local u = math.clamp(titleAge() / Tune.SWEEP_SECONDS, 0, 1)
-						return Vector2.new(-1 + 2 * ease("InOut", u), 0)
-					end,
-				}),
-			}),
-			create("Frame")({
-				Name = "Line",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.7),
-				Size = function()
-					local u = math.clamp((titleAge() - Tune.SUBTITLE_AFTER) / Tune.TITLE_IN, 0, 1)
-					return UDim2.new(0.55 * (1 - (1 - u) ^ 4), 0, 0, 2)
-				end,
-				BackgroundColor3 = lineColor,
-				BorderSizePixel = 0,
-				ZIndex = 7,
-			}),
-			create("TextLabel")({
-				Name = "Subtitle",
-				AnchorPoint = Vector2.new(0.5, 0),
-				Position = UDim2.fromScale(0.5, 0.78),
-				Size = UDim2.fromScale(1, 0.2),
-				BackgroundTransparency = 1,
-				FontFace = font.Bold,
-				TextScaled = true,
-				Text = subtitleText,
-				TextColor3 = subtitleColor,
-				TextTransparency = function()
-					return 1 - math.clamp((titleAge() - Tune.SUBTITLE_AFTER) / Tune.TITLE_IN, 0, 1)
-				end,
-				ZIndex = 7,
-			}),
-		}),
 	})
+	overlayGui = gui
+	return gui
 end
 
-ServerNetworkBosses.Intro.On(function(instanceId: number, dataId: number, position: Vector3, yaw: number)
-	local enemyData = ENEMIES[dataId]
-	if not enemyData or not enemyData.Boss then return end
-	if playing then finish(playing) end
-	local stage = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
+ServerNetworkBosses.Intro.On(
+	function(instanceId: number, dataId: number, position: Vector3, yaw: number, isRebuild: boolean)
+		local enemyData = ENEMIES[dataId]
+		if not enemyData or not enemyData.Boss then return end
+		if playing then finish(playing) end
+		local stage = CFrame.new(position) * CFrame.Angles(0, yaw, 0)
+		local rebuilds = isRebuild and enemyData.Boss.Rebuild ~= nil
+		if rebuilds then
+			-- Black at once: the body comes in standing over the heap until its clip starts.
+			black(1)
+			isWaiting(true)
+		end
 
-	-- Its rig comes off the renderer's queue within a frame or two of its arrival.
-	local waitedFrom = os.clock()
-	local connection: RBXScriptConnection
-	connection = RunService.PreRender:Connect(frameLabel("BossIntroController1", function()
-		local hasRig = EnemiesController.GetModel(instanceId) ~= nil
-		if not hasRig and os.clock() - waitedFrom < Tune.RIG_WAIT then return end
-		connection:Disconnect()
-		begin(instanceId, enemyData, stage, waitedFrom)
-	end))
+		-- Its rig comes off the renderer's queue within a frame or two of its arrival.
+		local waitedFrom = os.clock()
+		local connection: RBXScriptConnection
+		connection = RunService.PreRender:Connect(frameLabel("BossIntroController1", function()
+			local hasRig = EnemiesController.GetModel(instanceId) ~= nil
+			if not hasRig and os.clock() - waitedFrom < Tune.RIG_WAIT then return end
+			connection:Disconnect()
+			begin(instanceId, enemyData, stage, waitedFrom, rebuilds)
+		end))
+	end
+)
+
+-- Thrown clear of the heap as it rises: off on the crystal's first beat, or at once with no rebuild on screen here.
+ServerNetworkBosses.ThrownClear.On(function(player: Player, to: Vector3)
+	throws[#throws + 1] = { Player = player, To = to, LaunchedAt = nil, From = nil, Feet = 0, HasLanded = false }
+	-- A rebuild still waiting for its body holds them for its beat too.
+	local intro = playing
+	if isWaiting() then return end
+	if not intro or not intro.IsRebuild or intro.Done.Pulse then launchThrows() end
 end)
 
 CutsceneController.OnSkipped:Connect(function()
@@ -1230,7 +1639,30 @@ local function warmNextBoss()
 	warmedNumber = bossNumber
 	warmedMap = mapName
 	local boss = RoundCore.GetBoss(bossNumber, mapName, ENEMIES, EnemiesCore.HasModel)
+	isNextRebuilder = boss ~= nil and boss.Boss ~= nil and boss.Boss.Rebuild ~= nil
 	if boss then warmAssets.Boss(boss.Id) end
+end
+
+-- The fossil heap between bosses: woken as the way to a boss that rises out of it fills, gone while one is up. And
+-- whoever it threw, in the air.
+local function stepHeap(dt: number)
+	local now = os.clock()
+	if #throws > 0 then stepThrows(now) end
+	if not fossilHeap.IsHere() then return end
+	if now - upCheckedAt >= UP_EVERY then
+		upCheckedAt = now
+		isRebuilderUp = false
+		for _, data in EnemiesQuery do
+			local kit = (data :: TData.TEnemy).Boss
+			if kit and kit.Rebuild then
+				isRebuilderUp = true
+				break
+			end
+		end
+	end
+	local needed = MatchController.BossWayNeeded
+	local way = if isNextRebuilder and needed > 0 then MatchController.BossWayKills / needed else 0
+	fossilHeap.Step(dt, now, way, isRebuilderUp or (playing ~= nil and playing.IsRebuild))
 end
 
 -- After the hand back: the black lifts off the player's own view and the bars slide away.
@@ -1251,8 +1683,19 @@ end
 BossIntroController.OnStart = function()
 	vide.mount(overlay, LocalPlayer:WaitForChild("PlayerGui"))
 	RunService.PreRender:Connect(frameLabel("BossIntroController2", stepAfter))
+	RunService.PreRender:Connect(frameLabel("FossilHeap", stepHeap))
 	MatchController.OnChanged:Connect(warmNextBoss)
 	warmNextBoss()
 end
+
+BossIntroController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)
+	selfRoot = character.HumanoidRootPart
+	selfHumanoid = character.Humanoid
+end :: TCharacterEvents.OnCharacterAdded
+
+BossIntroController.OnSelfCharacterRemoving = function()
+	selfRoot = nil
+	selfHumanoid = nil
+end :: TCharacterEvents.OnCharacterRemoving
 
 return Ignis.Register(BossIntroController)

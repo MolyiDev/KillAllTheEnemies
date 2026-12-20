@@ -151,7 +151,7 @@ local function heatShare(state: Types.THudState): number
 end
 
 -- Its mark over the bomb in the world, for everybody but its holder: the bomb thumping with its beeps over its holder's
--- name (the world's lettering, hopping on each beep), seen through walls at any distance.
+-- name (the world's lettering, flushing red on each beep), seen through walls at any distance.
 function PotatoPanel.Marker(state: Types.THudState): BillboardGui
 	local potato = state.Potato
 	local beepAge = beepAgeOf(state)
@@ -181,9 +181,10 @@ function PotatoPanel.Marker(state: Types.THudState): BillboardGui
 					holder.Hide()
 				end
 			end)
+			-- Its beeps quicken as it heats: each flushes the name red, however fast they come.
 			vide.effect(function()
 				potato.BeepAt()
-				holder.Hop()
+				holder.Flush(BEEP_RED)
 			end)
 			-- A frame on: vide unparents the mark after its cleanups.
 			vide.cleanup(function()

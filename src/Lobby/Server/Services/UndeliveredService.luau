@@ -29,9 +29,10 @@ UndeliveredService.OnStart = function()
 				local last = profile.LastMatch
 				-- What the run's doubling would have paid, once a run: the product can be bought again from here.
 				local owed = if last and not last.IsDoubled then last.Gems else 0
-				-- The dearest doubles however much a run made, which may be more than its price is worth. The cheaper
-				-- two never do: a run with more Gems than that is another one.
-				if product.Name == "DoubleGemsLarge" then gems = math.max(gems, owed) end
+				-- A doubling pays what it would have doubled, up to where the next tier starts (the dearest however
+				-- much a run made), when that is more than its price is worth.
+				local doubleCap = RunProductsCore.DoubleCapOf(product.Name)
+				if doubleCap then gems = math.max(gems, math.min(owed, doubleCap)) end
 				-- WATCH AD's doubling cost nobody anything: no more than it would have doubled, or leaving as the ad
 				-- ends would pay better than staying.
 				if isAd then gems = math.min(gems, owed) end

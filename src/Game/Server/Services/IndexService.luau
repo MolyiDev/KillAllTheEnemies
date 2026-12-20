@@ -2,7 +2,8 @@
 -- match the first time the squad kills one, and each player's own kills of it are counted. The run's events go in
 -- TProfile.Events: one is met by everybody in the run each time it comes (EventsService.OnEventMet), and completed by
 -- each it pays as it ends (OnEventCompleted). The relics go in TProfile.Relics: one is found by a player each time a run
--- gives them a copy (RelicsService.OnFound). A kill comes dozens of times a second and a profile write clones the
+-- gives them a copy (RelicsService.OnFound). The passives go in TProfile.Passives: one is found each time a run gives a
+-- player a card of it (UpgradesService.OnFound). A kill comes dozens of times a second and a profile write clones the
 -- whole profile, so the counts gather in memory and are written every FLUSH_SECONDS, and once more as the player leaves.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -13,6 +14,7 @@ local DatabaseService = require(ServerScriptService.GlobalServer.Services.Databa
 local EnemiesService = require(script.Parent.EnemiesService)
 local EventsService = require(script.Parent.EventsService)
 local RelicsService = require(script.Parent.RelicsService)
+local UpgradesService = require(script.Parent.UpgradesService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
@@ -30,8 +32,10 @@ local known: { [Player]: { [string]: true } } = {}
 local pendingEvents: { [Player]: { [string]: { Met: number, Completed: number } } } = {}
 -- Per player: relic data Name -> times found not written yet.
 local pendingRelics: { [Player]: { [string]: number } } = {}
+-- Per player: upgrade data Name -> cards taken not written yet.
+local pendingPassives: { [Player]: { [string]: number } } = {}
 -- Every table of counts waiting for its flush, each by player.
-local allPending: { { [Player]: any } } = { pending, pendingEvents, pendingRelics }
+local allPending: { { [Player]: any } } = { pending, pendingEvents, pendingRelics, pendingPassives }
 local nextFlushAt = 0
 
 local function add(player: Player, name: string, kills: number)
@@ -60,10 +64,23 @@ local function isKnown(player: Player, name: string): boolean
 	return true
 end
 
+-- Adds each name's `times` to its entry's Found in `entries` (a profile's Relics or Passives), a new one IsNew.
+local function addFound(entries: { [string]: { Found: number, IsNew: boolean? } }, counts: { [string]: number })
+	for name, times in counts do
+		local entry = entries[name]
+		if entry then
+			entry.Found += times
+		else
+			entries[name] = { Found = times, IsNew = true }
+		end
+	end
+end
+
 -- Kept when the profile is not open, so it goes in with the next flush.
 local function flush(player: Player)
 	local counts, met, found = pending[player], pendingEvents[player], pendingRelics[player]
-	if not counts and not met and not found then return end
+	local taken = pendingPassives[player]
+	if not counts and not met and not found and not taken then return end
 	local isWritten = DatabaseService.Update(player, function(profile)
 		if counts then
 			local index = profile.Index or {}
@@ -93,30 +110,28 @@ local function flush(player: Player)
 		end
 		if found then
 			local relics = profile.Relics or {}
-			for name, times in found do
-				local entry = relics[name]
-				if entry then
-					entry.Found += times
-				else
-					relics[name] = { Found = times, IsNew = true }
-				end
-			end
+			addFound(relics, found)
 			profile.Relics = relics
 		end
+		if taken then
+			local passives = profile.Passives or {}
+			addFound(passives, taken)
+			profile.Passives = passives
+		end
 		return true
-	end)
+	end, { "Index", "Events", "Relics", "Passives" })
 
 	if not isWritten then return end
-	pending[player] = nil
-	pendingEvents[player] = nil
-	pendingRelics[player] = nil
+	for _, byPlayer in allPending do
+		byPlayer[player] = nil
+	end
 end
 
 IndexService.OnPlayerDisconnected = function(player: Player)
 	flush(player)
-	pending[player] = nil
-	pendingEvents[player] = nil
-	pendingRelics[player] = nil
+	for _, byPlayer in allPending do
+		byPlayer[player] = nil
+	end
 	known[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 
@@ -190,6 +205,17 @@ RelicsService.OnFound:Connect(function(player: Player, relicId: number)
 		pendingRelics[player] = byName
 	end
 	byName[relic.Name] = (byName[relic.Name] or 0) + 1
+end)
+
+UpgradesService.OnFound:Connect(function(player: Player, upgradeId: number)
+	local upgrade = DataCore.Upgrades.ById[upgradeId]
+	if not upgrade then return end
+	local byName = pendingPassives[player]
+	if not byName then
+		byName = {}
+		pendingPassives[player] = byName
+	end
+	byName[upgrade.Name] = (byName[upgrade.Name] or 0) + 1
 end)
 
 return Ignis.Register(IndexService)

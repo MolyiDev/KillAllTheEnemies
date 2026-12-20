@@ -577,6 +577,32 @@ Enemy damage, a player's health and its levels and the wave rewards were left: a
 Basic at wave 1 and 8 at wave 20, 4 and 2 of a boss (never 1, section 8), and a built one (every health level, the
 average hand's armor) about twice that.
 
+### Weapon levels and deeper Gems (2026-12-19)
+
+**The user's two complaints**: Gems an hour fell the deeper a run went, which is no reason to go deeper, and the Gold of a
+late run should still buy power. Measured with `tools/lune/deep.luau` (every way a player grows counted: the pod's and the
+stall's cards, relics from chests, boss chests and the stall, a class's casts; a solo quick player who buys everything),
+today's rules to wave 200: a Basic took 0.43 s at wave 60, 0.70 at 100 and 0.98 at 150; Gems an hour were 2,800 over
+waves 1 to 20, 1,450 over 60 to 100 and 890 over 150 to 200; Gold did not pile up for a buyer (chests 1.75M of 4.0M).
+
+- **Run weapon levels** (`GunsCore.RunLevelPrice`, `WeaponService`'s `buyLevel`): past the ladder's top the HUD's weapon
+  card sells DAMAGE +6%, +12%, ... of the gun in hand for the rest of the run, the n-th for 50,000 + 300 n² Gold. The first
+  is bought about wave 98 by a player buying the chests and the stall as they come, so the first hundred waves are as
+  they were (bosses at 59, 79 and 99: 3.7, 6.7 and 6.7 minutes); after it a Basic holds about wave 100's 0.7 s (0.72 at
+  150, 0.66 at 200) instead of drifting to 1 s, and a boss fight first passes 30 minutes at wave 199 instead of 159. The
+  best player (Shark Launcher at its top level) buys the first at 88 and holds 0.27 to 0.33 s; their 30 minute wall
+  stays at 240. Levels sold from the ladder's top at 30 n² were refused: bosses 59 to 99 fell to 2.6 to 5.6 minutes and
+  chests to a fifteenth. **Saving for one is no shortcut**: a saver gets the first at wave 61 but gives up the relics,
+  ending weaker (power 10.8 against 13.3 at wave 200, the wave-199 boss 70 minutes against 43). They compete with chests
+  late (relics at wave 200: 77 -> 55), a player's choice.
+- **Deeper pays more** (`RoundCore.GetWaveGems`): past wave 20 a wave pays 6 x (its bodies / wave 20's)^0.75, 3% more for
+  every boss the run has beaten; the boss's own 74 stays. A run to 45 pays 641 (567 before), to 100 2,273 (1,589), to 200
+  8,591 (5,969), and the hour at wave 150 to 200 1,715 Gems, about a run to 45's (1,811) where it was half. The bodies'
+  own growth (power 1) overshot: deep play paid 2 to 4 times a short run's hour. Section 18's players: a new one (wave
+  12) and a regular (25) earn the same, a good one (45) about 5% more a day; nothing else was lowered for it, as the
+  levels alone cut a deep run's Gems (5,969 -> 4,983 by 200: faster waves see fewer events, which come by time).
+- DOUBLE YOUR GEMS' tiers (section 18) keep a deep run's doubling from being a pack's worth for 33 Robux.
+
 ### Crits and jackpots (2026-12-02)
 
 Crits (+10% to every gun's damage on average, never a spell's) and jackpots (+8% kill Gold) went into the tools with
@@ -659,7 +685,7 @@ user met the first boss at wave 22 after 700 kills, skipping every wave (3:20 to
 from time as well as kills. Ours was the kills of 20 waves (880 solo), a slow player's 8 minutes or more.
 
 - **The way to a boss fills from kills and from time** (`RoundCore.GetWayShare`): the kills since the last boss fell over the
-  bodies of the 20 waves after it, and once the way has run `WAY_GRACE_SECONDS` (4 minutes), time too, full
+  bodies of the 20 waves after it, and once the way has run `WAY_GRACE_SECONDS` (5:30), time too, full
   `WAY_FILL_SECONDS` (2 minutes) later with no kill. Each later way allows `WAY_TIME_GROWTH` (1.5) times the one before's
   seconds. The boss comes in whatever wave is on as it fills: a squad killing fast meets every boss on its kills, on
   waves 20, 40 and 60 as before, with the same fights; one taking its time meets it sooner, on an earlier wave.
@@ -706,6 +732,10 @@ treasure body killed (`TREASURE=1`) buys the Rifle a wave sooner and the Minigun
 - **How fast a real squad is.** `PACE` is a guess laid on the model's seconds: the user's run in Survive a Million
   Monkeys and their 2:22 here (0.4 of the model) put a quick human near 0.5. The way's seconds are real game seconds, so
   a playtest timed to the first boss, skipping and not, is what to set `WAY_GRACE_SECONDS` by.
+- **Set by a playtest, 2026-12-19**: the user, not skipping, met the T-Rex in wave 13 here and Survive a Million
+  Monkeys' boss near the end of wave 14 ("a lot less"). The model brings it in wave 13 at pace 1.4, so that is their
+  pace; `WAY_GRACE_SECONDS` 240 -> 330 moves it to wave 15 (476 kills, 6:25). Pace 1, not skipping: wave 17, 6:04;
+  pace 2: wave 13, 6:44; pace 3: wave 9, 7:03. A squad skipping still meets it on its kills, at wave 20.
 - **A boss's fight is not sped up by pace** (it is the gun's damage a second), and a wave's bodies still about when the
   boss comes are fought beside it, not before it.
 
@@ -1389,28 +1419,28 @@ each way of playing pays in Gems and shards, the hours to every weapon, class an
 saves. Its guesses are the tables at its top (how deep a new, a regular and a good player get, and how much of the
 model's seconds they take, which also sets when their bosses come: it runs `run.luau` at each one's `PACE`). Run it after
 changing anything that pays or costs Gems. On 2026-12-17 (the boss at any wave, section 9), solo, Normal, an hour a day,
-after the first month:
+after the first month (the runs again on 2026-12-19, with the growing wave Gems of section 9):
 
 | Gems a day | New (wave 12) | Regular (wave 25) | Good (wave 45) |
 | --- | --- | --- | --- |
-| Runs | 1,042 | 1,747 | 2,472 |
+| Runs | 1,042 | 1,764 | 2,711 |
 | Missions, daily and weekly | 383 | 540 | 570 |
 | Level rewards | 1,387 | 1,555 | 1,676 |
 | Daily login, spins, achievements | 1,964 | 1,964 | 1,964 |
-| **All** | **4,776** | **5,806** | **6,681** |
+| **All** | **4,776** | **5,822** | **6,921** |
 | On top: AFK overnight, 8 h (with Premium) | 960 (1,920) | 960 (1,920) | 960 (1,920) |
-| On top: Double Gems | 1,042 | 1,747 | 2,472 |
-| On top: the same runs on Hard, on Hell | 521, 2,085 | 873, 3,494 | 1,236, 4,944 |
+| On top: Double Gems | 1,042 | 1,764 | 2,711 |
+| On top: the same runs on Hard, on Hell | 521, 2,085 | 882, 3,528 | 1,356, 5,422 |
 
 | Hours for | Gems | New | Regular | Good |
 | --- | --- | --- | --- | --- |
 | The first paid gun (UZI) | 700 | 0.3 | 0.2 | 0.2 |
 | The first class (Witch) | 4,000 | 1.4 | 1.1 | 0.9 |
 | The first paid tier 4 gun | 12,000 | 3.8 | 3.0 | 2.5 |
-| The Lich | 27,000 | 7.5 | 5.8 | 5.0 |
+| The Lich | 27,000 | 7.5 | 5.7 | 4.8 |
 | The Lich's three abilities to the top | 12,825 | 4.0 | 3.1 | 2.7 |
 | Every class | 73,000 | 18 | 14 | 13 |
-| Every weapon, class and level Gems sell | 279,275 | 61 | 50 | 44 |
+| Every weapon, class and level Gems sell | 279,275 | 61 | 50 | 42 |
 | The Eye Book, in shards | | needs a boss | 16 | 13 |
 
 - **A run's mission pays 100 Gems** (40 before, a tenth of a regular's run: finishing it hardly mattered; a quarter now), the
@@ -1424,7 +1454,12 @@ after the first month:
 - **The lab's Gem slot** is 100,000 (500,000 before, twice everything else Gems sell).
 - **A spin** averages 146 Gems (66 before; bundles count one as 150): 2,500, 400, 200, 100 and 50.
 - **DOUBLE YOUR GEMS** asks the small price (11) up to 550 Gems and the medium (22) to 825 (30 and 100 before: 33 Robux
-  doubled a 104 Gem run), so past the small one it is never dearer than the same Gems in a pack.
+  doubled a 104 Gem run), so past the small one it is never dearer than the same Gems in a pack. **Since 2026-12-19 it has
+  seven tiers** (`RunProductsCore.DOUBLE_GEMS`): 33 from 825, 99 from 2,500, 249 from 7,000, 499 from 15,000 and 999 from
+  33,000, each starting where its Robux buy that many Gems in the pack of its price. Before, 33 Robux doubled any run past
+  825: a Hell marathon's 21,000 Gems for 33 was about 640 Gems a Robux against the biggest pack's 38. Survive a Million
+  Monkeys asks 19, 59 and 149, its dearest about its smallest pack (15,000 Gems for 159). A doubling never given pays in
+  the lobby what it would have doubled up to the next tier's start (`RunProductsCore.DoubleCapOf`).
 - **The AFK world** pays 120 Gems an hour (240 with Premium), a ninth of a new player's hour of runs. A night of it adds 15 to
   20% to a day, 30 to 40% with Premium; left so (the user's long grind).
 - Not in it: invites (1,000 a friend, 20 at most), codes but the launch one, a party (the Hot Potato pays its holder
@@ -1440,16 +1475,18 @@ after the first month:
 ### The products bought in a match (measured 2026-12-16)
 
 By `run.luau`'s solo waves and the files; nothing here was set against the rest before. Only CHARGE NOW was changed: the user left the
-rest as it is.
+rest as it is. On 2026-12-19 (the user's: "increase the others if you think it is right", after Survive a Million Monkeys'
+list) the results' revive climbed and NUKE and HEAL ALL went to its prices; CHARGE NOW and the quick revive stayed at 9.
 
 | Product | Robux | What it is worth | |
 | --- | --- | --- | --- |
 | $1,000 | 67 | 2.9 waves' Gold at wave 10, 1.1 at 20, 0.6 at 30, 0.4 at 40 | dies out, left |
 | $99,999 | 367 | all the Gold of a run to about wave 59 | left |
 | CHARGE NOW | 9 | 17 to 45 s of firing at wave 10, 27 to 70 at 20, 11 to 36 past 25 | 19 until 2026-12-17 (the user's) |
-| NUKE | 24 | everything alive, a boss too (2 to 5 minutes), paying its Gold and charging the ultimate | cheap, left |
+| NUKE | 49 | everything alive, a boss too (2 to 5 minutes), paying its Gold and charging the ultimate | 24 until 2026-12-19: it kills a boss of any wave, the one wall of a run |
 | The pad's weapon | 79 | at least as good as any gun they own, to the run's end | left |
-| HEAL ALL, REVIVE, the results' | 14, 9, 67 | the squad up, one up, the whole run back | left |
+| HEAL ALL, REVIVE | 29, 9 | the squad up, one up | HEAL ALL 14 until 2026-12-19 |
+| The results' REVIVE | 29, 49, 69, 99, 129, then 129 each | the whole run back, dearer with each one the run has had (`RunProductsCore.REVIVES`) | a flat 67 until 2026-12-19, which made an endless paid run cheap |
 
 ## 19. The relics and the potions
 

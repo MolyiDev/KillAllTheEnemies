@@ -43,8 +43,45 @@ for _, class in DataCore.Classes.Every do
 	shardCosts[class] = LoadoutCore.LevelShards(worth, kinds, SHARD_TIME_SHARE, SHARD_LEAST)
 end
 
+-- The hotbar's slots after the gun's: an ability bought at the trader robot's stall each (any class's, each copy cast
+-- once and never for Gold), its copies stacked in its slot up to MOST_COPIES, in the order they were bought, the last
+-- copy cast closing its gap. On the wire the first is CHARGED_SLOT, past any class's slots, and the next ones follow it
+-- (ChargeIndex); the hotbar holds ten with the gun.
+AbilitiesCore.CHARGED_SLOT = 9
+AbilitiesCore.MOST_CHARGES = 9
+AbilitiesCore.MOST_COPIES = 99
+-- A charge cast is held off the next one this long: a double press spends one.
+AbilitiesCore.CHARGE_GAP = 0.6
+
+-- Each class's own abilities by their record (never its ultimate), for an ability cast outside its class's slots.
+local ownerOf: { [TData.TAbility]: TData.TClass } = {}
+for _, class in DataCore.Classes.Every do
+	for _, ability in class.Abilities do
+		ownerOf[ability] = class
+	end
+end
+
 -- Each ability's copy at each level above the first, made on first ask.
 local leveled: { [TData.TAbility]: { [number]: TData.TAbility } } = {}
+
+-- The slot on the wire that casts the bought ability at `index` (1 beside the gun), and back (nil for a class's slot).
+function AbilitiesCore.ChargeSlot(index: number): number
+	return AbilitiesCore.CHARGED_SLOT + index - 1
+end
+
+function AbilitiesCore.ChargeIndex(slot: number): number?
+	local index = slot - AbilitiesCore.CHARGED_SLOT + 1
+	return if index >= 1 and index <= AbilitiesCore.MOST_CHARGES then index else nil
+end
+
+-- Whether a hotbar holding `abilities` (its bought slots, `counts` copies in each) has room for one more of the ability
+-- `abilityId`: on its stack, or in a free slot.
+function AbilitiesCore.HasRoomFor(abilities: { TData.TAbility }, counts: { number }, abilityId: number): boolean
+	for index, bought in abilities do
+		if bought.Id == abilityId then return (counts[index] or 0) < AbilitiesCore.MOST_COPIES end
+	end
+	return #abilities < AbilitiesCore.MOST_CHARGES
+end
 
 -- The class `classId` names, or the default for an id with no class (a profile saved before classes: 0).
 function AbilitiesCore.ClassOf(classId: number?): TData.TClass
@@ -56,6 +93,11 @@ end
 function AbilitiesCore.PlayedClass(classId: number?): TData.TClass
 	local class = AbilitiesCore.ClassOf(classId)
 	return if SwitchesCore.IsHeldOn("Classes", class.Name) then class else CLASSES[AbilitiesCore.DEFAULT_CLASS]
+end
+
+-- The class whose (non-ultimate) ability `ability` is, nil for an ultimate.
+function AbilitiesCore.OwnerOf(ability: TData.TAbility): TData.TClass?
+	return ownerOf[ability]
 end
 
 -- The ultimate's slot: the one after the abilities.

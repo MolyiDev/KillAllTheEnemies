@@ -196,6 +196,9 @@ export type Server_Range_Vec_Type = Vector3
 export type Server_Cutscenes_Player_Type = Player
 export type Server_Cutscenes_Pod_Vec_Type = Vector3
 export type Server_Cutscenes_Pod_Type = { At: Vector3, Yaw: number }
+export type Server_Cutscenes_Vec_Type = Vector3
+export type Server_Cutscenes_Crystal_Vec_Type = Vector3
+export type Server_Cutscenes_Crystal_Type = { At: Vector3, Yaw: number, Size: number, Look: number }
 export type Server_Rest_Player_Type = Player
 export type Server_Rest_Pod_Vec_Type = Vector3
 export type Server_Rest_Pod_Type = { At: Vector3, Yaw: number }
@@ -344,6 +347,12 @@ return {
 			Player = {
 			},
 			Pod = {
+				Vec = {
+				},
+			},
+			Vec = {
+			},
+			Crystal = {
 				Vec = {
 				},
 			},

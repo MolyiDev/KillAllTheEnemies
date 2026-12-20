@@ -18,6 +18,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
 local CharacterService = require(script.Parent.Parent.Parent.CharacterService)
+local ChestsService = require(script.Parent.Parent.Parent.ChestsService)
 local DefenseService = require(script.Parent.Parent.Parent.DefenseService)
 local EconomyService = require(script.Parent.Parent.Parent.EconomyService)
 local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
@@ -31,6 +32,7 @@ local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
 local SiegeCore = require(ReplicatedStorage.Shared.Core.SiegeCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -844,8 +846,19 @@ local function finish(siege: TSiege, outcome: number)
 	table.clear(reusableIndices)
 end
 
+-- Its prizes' ward over where its dome stood (ChestsService.Ward), from its burst until the last chest's relic has
+-- landed: none with no chest to open.
+local function wardPrizes(at: vector, now: number)
+	local seconds = 0
+	for _, due in chestsDue do
+		local odds = RelicsCore.CHEST_ODDS[due.Chest]
+		if odds then seconds = math.max(seconds, ChestsCore.WardSeconds(due.Due - now, odds)) end
+	end
+	ChestsService.Ward(at, Layout.DOME_RADIUS, seconds, 0, false)
+end
+
 -- The monsters thrown out carried along their way, and let go at its end (or at once with `isDone`: the run over); its
--- burst's throw once it is due.
+-- burst's throw once it is due, its prizes' ward with it.
 local function stepFlung(now: number, isDone: boolean)
 	local due = burstDue
 	if due and (isDone or now >= due.Due) then
@@ -854,6 +867,7 @@ local function stepFlung(now: number, isDone: boolean)
 			flungBy = Tune.END_THROW
 			flungAt = now
 			Shockwave.Throw(due.At, flungBy, flung)
+			wardPrizes(due.At, now)
 		end
 	end
 	Shockwave.Step(flung, flungBy, now - flungAt, isDone)

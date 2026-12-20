@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
@@ -145,6 +146,9 @@ local Looks = Parts.Looks
 local EXCLUSIVE = Color3.fromRGB(240, 52, 72)
 -- How far a word's drop shadow falls (the painted looks).
 local SHADOW = UDim2.fromOffset(0, 4)
+-- The Gem packs' lettered amounts, px (their pictures' ink and block are these letters').
+local PACK_AMOUNT = 56
+local MEGA_AMOUNT = 84
 
 export type TCardSpec = {
 	-- The card's top left in the scroll.
@@ -359,6 +363,36 @@ local function picture(name: string, center: Vector2, longest: number, light: ()
 	})
 end
 
+-- A Gem pack's picture beside its lettered amount, lettered with it (its ink and block those of letters
+-- `letterSize` px in `color`), lifting and swelling under the hand as `picture` does.
+local function letteredPicture(
+	name: string,
+	center: Vector2,
+	longest: number,
+	light: () -> number,
+	cheer,
+	letterSize: number,
+	color: Color3
+): Frame
+	return Lettered.Picture({
+		Name = "Picture",
+		Picture = name,
+		Longest = longest,
+		LetterSize = letterSize,
+		Color = color,
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = function()
+			return UDim2.fromOffset(center.X, center.Y - math.round(Timing.HOVER_LIFT * light()))
+		end,
+		ZIndex = 3,
+		create("UIScale")({
+			Scale = function()
+				return 1 + 0.06 * light() + 0.12 * cheer.Punch()
+			end,
+		}),
+	})
+end
+
 -- A gun's own model in a box, the barrel to the right, turning a little toward the viewer under the hand. The model
 -- is fitted to the box's HEIGHT whatever its width (GunPicture's camera), so a long gun drawn big needs a tall box,
 -- turned GunPicture.CARD_TILT in its plane. Given `leanDeg`, it climbs that far instead and is fitted inside the box
@@ -486,8 +520,22 @@ local function buy(
 	}
 end
 
+-- How far right of its row's middle the price's middle stands, the gift (and TRY, `tryWidth` wide, when the offer can
+-- be tried) left of it as Cards.Buy lays them, so the row is centred under its card.
+function Cards.PriceOffset(offer: ShopCore.TOffer, priceSize: Vector2, tryWidth: number?): number
+	local width = priceSize.X
+	if tryWidth then
+		width += giftGap(priceSize.X) + tryWidth
+	end
+	if offer.GiftProductId ~= 0 then
+		width += giftGap(tryWidth or priceSize.X) + priceSize.Y
+	end
+	return width / 2 - priceSize.X / 2
+end
+
 -- The price and the gift as a row of their own, the price's middle at `center` and the gift left of it as on every
 -- card, the saving slapped on the price: the offer's card over another screen (Popup) has them under the card, big.
+-- With `tryWidth`, TRY (Parts.Try) stands between them, as wide.
 function Cards.Buy(
 	state: Types.TShopState,
 	actions: Types.TShopActions,
@@ -497,10 +545,14 @@ function Cards.Buy(
 	textSize: number,
 	since: () -> number,
 	called: () -> number,
-	grown: () -> number
+	grown: () -> number,
+	tryWidth: number?
 ): { Instance }
 	local gift = priceSize.Y
-	local giftX = center.X - priceSize.X / 2 - giftGap(priceSize.X) - gift / 2
+	local tryX = center.X - priceSize.X / 2 - giftGap(priceSize.X) - (tryWidth or 0) / 2
+	local giftX = if tryWidth
+		then tryX - tryWidth / 2 - giftGap(tryWidth) - gift / 2
+		else center.X - priceSize.X / 2 - giftGap(priceSize.X) - gift / 2
 	-- Each grows in a frame of its own: the price and the gift carry their own UIScale (the hand's), and a second
 	-- one on the same frame is ignored, so they stood whole and went in one frame.
 	local function holder(name: string, at: Vector2, size: Vector2, content: { any }): Frame
@@ -525,6 +577,11 @@ function Cards.Buy(
 			Parts.Price(state, actions, offer, priceSize, textSize, { Position = middle }, called),
 			priceSticker(state, offer, priceSize / 2, priceSize, since, called),
 		}),
+		if tryWidth
+			then holder("TryHolder", Vector2.new(tryX, center.Y), Vector2.new(tryWidth, priceSize.Y), {
+				Parts.Try(state, actions, offer, Vector2.new(tryWidth, priceSize.Y), { Position = middle }, called),
+			})
+			else nil,
 		if offer.GiftProductId ~= 0
 			then holder("GiftHolder", Vector2.new(giftX, center.Y), Vector2.new(gift, gift), {
 				Parts.Gift(actions, offer, gift, { Position = middle }),
@@ -784,8 +841,35 @@ local function faceWords(props: { [any]: any }): { Instance }
 	return { Label(copy), label }
 end
 
--- His two-line title: the first line white, the second in the accent, each shrunk to fit TITLE_WIDTH. `shift` (px)
--- slides both across, for a hero page's title following its page.
+-- Words lettered in `color` from the left middle of a `width` x `textSize` box, shrunk to fit it as a TextScaled label
+-- was. `frame` goes on the box (Name, AnchorPoint, Position).
+local function fittedWords(
+	text: string | () -> string,
+	color: Color3,
+	width: number,
+	textSize: number,
+	frame: { [string]: any }
+): Frame
+	return create("Frame")({
+		Size = UDim2.fromOffset(width, textSize),
+		BackgroundTransparency = 1,
+		ZIndex = 4,
+		frame,
+		Lettered.Words({
+			AnchorPoint = Vector2.new(0, 0.5),
+			Position = UDim2.fromScale(0, 0.5),
+			Size = textSize,
+			Color = color,
+			Text = text,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			MaxWidth = width,
+			ZIndex = 4,
+		}),
+	})
+end
+
+-- His two-line title lettered in the accent, each line shrunk to fit TITLE_WIDTH. `shift` (px) slides both across, for
+-- a hero page's title following its page.
 local function title(
 	first: string | () -> string,
 	second: string | () -> string,
@@ -794,8 +878,8 @@ local function title(
 	textSize: number,
 	shift: (() -> number)?
 ): { Instance }
-	local function line(name: string, y: number, text: string | () -> string, color: Color3): { Instance }
-		return faceWords({
+	local function line(name: string, y: number, text: string | () -> string): Frame
+		return fittedWords(text, accent, Layout.TITLE_WIDTH, textSize, {
 			Name = name,
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = if shift
@@ -803,21 +887,16 @@ local function title(
 					return UDim2.fromOffset(Layout.LEFT - 2 + shift(), y + textSize / 2)
 				end
 				else UDim2.fromOffset(Layout.LEFT - 2, y + textSize / 2),
-			Size = UDim2.fromOffset(Layout.TITLE_WIDTH, textSize),
-			TextScaled = true,
-			TextColor3 = color,
-			Text = text,
-			create("UITextSizeConstraint")({ MaxTextSize = textSize }),
 		})
 	end
 
 	return {
-		line("Title1", top, first, Palette.White),
-		line("Title2", top + textSize, second, accent),
+		line("Title1", top, first),
+		line("Title2", top + textSize, second),
 	}
 end
 
--- The title on one line, the first word white and the second in the accent, shrunk to fit TITLE_LINE_WIDTH.
+-- The title on one line lettered in the accent, shrunk to fit TITLE_LINE_WIDTH.
 local function titleLine(
 	first: string,
 	second: string,
@@ -825,19 +904,13 @@ local function titleLine(
 	top: number,
 	textSize: number,
 	shift: () -> number
-): { Instance }
-	return faceWords({
+): Frame
+	return fittedWords(`{first} {second}`, accent, Layout.TITLE_LINE_WIDTH, textSize, {
 		Name = "Title",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
 			return UDim2.fromOffset(Layout.LEFT - 2 + shift(), top + textSize / 2)
 		end,
-		Size = UDim2.fromOffset(Layout.TITLE_LINE_WIDTH, textSize),
-		TextScaled = true,
-		RichText = true,
-		TextColor3 = Palette.White,
-		Text = `{first} <font color="#{accent:ToHex()}">{second}</font>`,
-		create("UITextSizeConstraint")({ MaxTextSize = textSize }),
 	})
 end
 
@@ -1964,12 +2037,9 @@ function Cards.Arsenal(state: Types.TShopState, actions: Types.TShopActions, spe
 			Diameter = 700,
 			Floor = 150,
 		}),
-		faceWords({
+		fittedWords("ARSENAL BUNDLE", accent, 600, Layout.TITLE, {
 			Name = "Title",
 			Position = UDim2.fromOffset(Layout.LEFT - 2, 34),
-			Size = UDim2.fromOffset(600, Layout.TITLE),
-			TextSize = Layout.TITLE,
-			Text = "ARSENAL BUNDLE",
 		}),
 		Parts.Tag(`{#offer.Contents} GUNS, ONE EVERY TIER`, accent, false, true, {
 			Position = UDim2.fromOffset(Layout.LEFT, 98),
@@ -1998,7 +2068,7 @@ function Cards.GemPack(
 	local bonus = ShopCore.GemsBonus(offer)
 	local center = Vector2.new(170, size.Y / 2)
 
-	local shown = picture(look.Picture, center, 180, light, cheer)
+	local shown = letteredPicture(look.Picture, center, 180, light, cheer, PACK_AMOUNT, look.Accent)
 	return card(state, hand, offer.Name, cheer, look.Accent, size, spec, {
 		art(state, spec, offer, size, {
 			Art = look.Art,
@@ -2008,12 +2078,15 @@ function Cards.GemPack(
 			Floor = 90,
 		}),
 		shown,
-		faceWords({
+		-- Up from where the plain words stood, so its block clears GEMS and the bonus under it.
+		Lettered.Words({
 			Name = "Amount",
-			Position = UDim2.fromOffset(330, 30),
-			Size = UDim2.fromOffset(520, 56),
-			TextSize = 56,
+			Position = UDim2.fromOffset(330, 22),
+			Size = PACK_AMOUNT,
+			Color = look.Accent,
 			Text = `+{Components.Commas(gemsOf(offer))}`,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 4,
 		}),
 		faceWords({
 			Name = "Gems",
@@ -2048,7 +2121,7 @@ function Cards.MegaPack(
 	local bonus = ShopCore.GemsBonus(offer)
 	local center = Vector2.new(260, size.Y / 2)
 
-	local shown = picture(look.Picture, center, 250, light, cheer)
+	local shown = letteredPicture(look.Picture, center, 250, light, cheer, MEGA_AMOUNT, look.Accent)
 	return card(state, hand, offer.Name, cheer, look.Accent, size, spec, {
 		art(state, spec, offer, size, {
 			Art = look.Art,
@@ -2058,12 +2131,14 @@ function Cards.MegaPack(
 			Floor = 100,
 		}),
 		shown,
-		faceWords({
+		Lettered.Words({
 			Name = "Amount",
 			Position = UDim2.fromOffset(500, 42),
-			Size = UDim2.fromOffset(900, 84),
-			TextSize = 84,
+			Size = MEGA_AMOUNT,
+			Color = look.Accent,
 			Text = `+{Components.Commas(gemsOf(offer))} GEMS`,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 4,
 		}),
 		tagRow(504, 150, {
 			Parts.Tag("BEST VALUE", Palette.Gold, true, false, nil, Layout.TAG),

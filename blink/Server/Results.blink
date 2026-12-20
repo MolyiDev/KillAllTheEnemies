@@ -25,6 +25,8 @@ struct Record {
 	XpWaves: f32,
 	XpBosses: f32,
 	Squad: Member[],
+	-- Something was bought with Robux in the run: it counted on no leaderboard from then on.
+	WasBought: boolean?,
 }
 
 -- To one player: the run their profile holds, as it loads, until they Dismiss it.

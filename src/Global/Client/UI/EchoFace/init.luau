@@ -2,9 +2,11 @@
 -- ECHO's face drawn (PlanTutorial.md section 1, PlanMonetization.md section 8): the face sheet's cells on four
 -- ImageLabels over one another (brows, eyes, mouth, an extra), each with the soft light it throws drawn behind it. The
 -- robot's screen (a SurfaceGui) and every portrait (the radio's, the guide card's) draw it this one way: Clock says
--- what shows, this writes only what changed. A layer moves by whole pixels of the face, never less.
+-- what shows, this writes only what changed. A layer moves by whole pixels of the face, never less. A portrait draws
+-- the sign beside it too (Signs: its cubes as squares); the robot's are parts, drawn by whoever owns the robot.
 local Cells = require(script.Cells)
 local Clock = require(script.Clock)
+local Signs = require(script.Signs)
 
 export type TMood = Clock.TMood
 
@@ -14,14 +16,18 @@ export type TFace = {
 	SetMood: (mood: TMood) -> (),
 	-- Says a line (rich text: a `<font>` word is lit and lifts the brows): the mouth moves at the voice's pace.
 	Say: (text: string) -> (),
-	-- Seconds the last line takes to say.
-	LineSeconds: () -> number,
 	PowerOn: () -> (),
 	PowerOff: () -> (),
 	Glitch: () -> (),
+	-- Raises a sign beside the face for `hold` seconds ("" puts it away); a mood raises its own.
+	Sign: (sign: string, hold: number?) -> (),
+	-- Holds the face still (a stunned beat), or lets it live again.
+	SetStill: (isStill: boolean) -> (),
+	-- The sign beside it now, for whoever draws it as parts (the robot's cubes): its cubes born at `from` (the
+	-- screen's middle in the sign's studs), nil while none is up. The pose is the face's own, reused every call.
+	SignPose: (from: { number }) -> Signs.TPose?,
 	-- One frame at `now` (the clock the face was made with).
 	Step: (now: number) -> (),
-	Look: () -> Clock.TLook,
 }
 
 export type TOptions = {
@@ -29,10 +35,19 @@ export type TOptions = {
 	Sheet: string?,
 	Glow: string?,
 	Bezel: string?,
+	Voxel: string?,
 	-- Off the robot: the glass and ECHO's head round it are drawn too.
 	IsPortrait: boolean?,
 	Seed: number?,
 	Clock: () -> number,
+}
+
+type TSquare = {
+	Image: ImageLabel,
+	X: number,
+	Y: number,
+	Size: number,
+	Color: number,
 }
 
 type TLayer = {
@@ -46,23 +61,29 @@ type TLayer = {
 }
 
 local Tune = table.freeze({
-	-- Not uploaded yet: Assets/models/TraderRobot/face/echo_face.png, echo_face_glow.png, echo_bezel.png.
-	SHEET = "",
-	GLOW = "",
-	BEZEL = "",
+	-- Assets/models/TraderRobot/face/echo_face.png, echo_face_glow.png, echo_bezel.png, echo_voxel.png (upload_face.py,
+	-- images.json).
+	SHEET = "rbxassetid://93200068272782",
+	GLOW = "rbxassetid://121558661339530",
+	BEZEL = "rbxassetid://117599711844337",
+	VOXEL = "rbxassetid://88392749229381",
 	-- A portrait's head round its screen, in face pixels.
 	BEZEL_SIZE = Vector2.new(32, 24),
 	BEZEL_INSET = 3,
 	-- The robot's screen: lit by nothing but itself, brighter than white so the bloom takes it, a flash on a change.
 	BRIGHTNESS = 1.6,
 	FLASH_BRIGHTNESS = 1.4,
+	-- A portrait's sign: its middle in face pixels from the bezel's top left (over its top right corner), its cubes
+	-- SIGN_PIXELS face pixels apart, each CUBE of that wide.
+	SIGN_AT = Vector2.new(33, -8),
+	SIGN_PIXELS = 2.5,
+	CUBE = 0.88,
 })
 
 local LAYERS = table.freeze({ "Brows", "Eyes", "Mouth", "Extra" })
+local INK = Color3.fromRGB(13, 10, 28)
 
 local EchoFace = {}
-
-EchoFace.Clock = Clock
 
 local function label(name: string, image: string, zIndex: number, isPixels: boolean): ImageLabel
 	local made = Instance.new("ImageLabel")
@@ -77,15 +98,23 @@ local function label(name: string, image: string, zIndex: number, isPixels: bool
 	return made
 end
 
+-- The pictures it draws (content ids), for whoever fetches them before it is shown (warmAssets).
+function EchoFace.Pictures(): { string }
+	return { Tune.SHEET, Tune.GLOW, Tune.BEZEL, Tune.VOXEL }
+end
+
 -- The face drawn under `parent`, its clock `options.Clock` (UiClock.Now, or a scene's).
 function EchoFace.New(parent: Instance, options: TOptions): TFace
 	local state = Clock.New(options.Seed)
 	local now = options.Clock
 	local sheet = options.Sheet or Tune.SHEET
 	local glowSheet = options.Glow or Tune.GLOW
-	local width, height, scale = Cells.WIDTH, Cells.HEIGHT, Cells.GLOW_SCALE
+	local width, height, glowScale = Cells.WIDTH, Cells.HEIGHT, Cells.GLOW_SCALE
 	local surface: SurfaceGui? = if parent:IsA("SurfaceGui") then parent else nil
-	local lastLook = Clock.Sample(state, now())
+	-- What a frame works out, kept and written over every frame.
+	local look = Clock.Sample(state, now())
+	local pose: Signs.TPose? = nil
+	local isSignUp = false
 	local drawnBrightness = -1
 
 	local frame = Instance.new("Frame")
@@ -116,10 +145,34 @@ function EchoFace.New(parent: Instance, options: TOptions): TFace
 		glass.Parent = screen
 	end
 
+	-- A portrait's sign: a square a cube, above everything, outside the screen's clip.
+	local squares: { TSquare } = {}
+	if options.IsPortrait then
+		for index = 1, Signs.CUBES do
+			local image = label(`Sign{index}`, options.Voxel or Tune.VOXEL, 20, true)
+			image.AnchorPoint = Vector2.new(0.5, 0.5)
+			-- The HUD's ink round it: it reads over a bright scene as over the bar.
+			local ink = Instance.new("UIStroke")
+			ink.Color = INK
+			ink.LineJoinMode = Enum.LineJoinMode.Miter
+			ink.Parent = image
+			image.Parent = frame
+			squares[index] = { Image = image, X = 0, Y = 0, Size = 0, Color = -1 }
+		end
+	end
+	-- Where a portrait's sign bursts from: the screen's middle, in the sign's studs.
+	local signK = Tune.SIGN_PIXELS / Signs.PITCH
+	local screenMiddle = Vector2.new(Tune.BEZEL_INSET + width / 2, Tune.BEZEL_INSET + height / 2)
+	local signFrom = {
+		(screenMiddle.X - Tune.SIGN_AT.X) / signK,
+		(Tune.SIGN_AT.Y - screenMiddle.Y) / signK,
+		0.5,
+	}
+
 	local layers: { TLayer } = table.create(#LAYERS)
 	for index, name in LAYERS do
 		local halo = label(`{name}Glow`, glowSheet, 2 + index, false)
-		halo.ImageRectSize = Vector2.new(width * scale, height * scale)
+		halo.ImageRectSize = Vector2.new(width * glowScale, height * glowScale)
 		halo.Parent = screen
 		local pixels = label(name, sheet, 7 + index, true)
 		pixels.ImageRectSize = Vector2.new(width, height)
@@ -138,7 +191,7 @@ function EchoFace.New(parent: Instance, options: TOptions): TFace
 			if at then
 				local top = at[2] + page * Cells.PAGE
 				layer.Pixels.ImageRectOffset = Vector2.new(at[1], top)
-				layer.Halo.ImageRectOffset = Vector2.new(at[1] * scale, top * scale)
+				layer.Halo.ImageRectOffset = Vector2.new(at[1] * glowScale, top * glowScale)
 			end
 		end
 		if x ~= layer.X or y ~= layer.Y then
@@ -153,9 +206,68 @@ function EchoFace.New(parent: Instance, options: TOptions): TFace
 		end
 	end
 
+	local function hideSquare(square: TSquare)
+		if square.Size == 0 then return end
+		square.Size = 0
+		square.Image.Visible = false
+	end
+
+	-- The portrait's sign at `at`, every square on whole screen pixels and written only when it moved. A square is
+	-- flat: its cube's turn and depth are the robot's, and only the sign's spin narrows it.
+	local function drawSign(at: number)
+		local pixel = frame.AbsoluteSize.X / Tune.BEZEL_SIZE.X
+		if pixel <= 0 then return end
+		local shown = Signs.Sample(state.SignWas, state.Sign, state.SignAt, state.SignUntil, at, signFrom, pose)
+		if not shown then
+			if not isSignUp then return end
+			isSignUp = false
+			for _, square in squares do
+				hideSquare(square)
+			end
+			return
+		end
+		isSignUp = true
+		pose = shown
+
+		local k = signK * pixel
+		local scale = shown.Scale
+		local rollCos, rollSin, yawCos = math.cos(shown.Roll), math.sin(shown.Roll), math.cos(shown.Yaw)
+		for index, square in squares do
+			if index > shown.Count then
+				hideSquare(square)
+				continue
+			end
+			local cube = shown.Cubes[index]
+			local x, y = cube.X * scale, cube.Y * scale
+			x, y = (x * rollCos - y * rollSin) * yawCos, x * rollSin + y * rollCos
+			local size = math.round(Tune.CUBE * Tune.SIGN_PIXELS * cube.Scale * scale * pixel)
+			if size == 0 then
+				hideSquare(square)
+				continue
+			end
+			local px = math.round(Tune.SIGN_AT.X * pixel + x * k)
+			local py = math.round(Tune.SIGN_AT.Y * pixel - (y + shown.Y) * k)
+			local color = math.round(cube.R / 8) * 1e6 + math.round(cube.G / 8) * 1e3 + math.round(cube.B / 8)
+			local image = square.Image
+			if size ~= square.Size then
+				if square.Size == 0 then image.Visible = true end
+				square.Size = size
+				image.Size = UDim2.fromOffset(size, size)
+			end
+			if px ~= square.X or py ~= square.Y then
+				square.X, square.Y = px, py
+				image.Position = UDim2.fromOffset(px, py)
+			end
+			if color ~= square.Color then
+				square.Color = color
+				image.ImageColor3 = Color3.fromRGB(cube.R, cube.G, cube.B)
+			end
+		end
+	end
+
 	local function step(at: number)
-		local look = Clock.Sample(state, at)
-		lastLook = look
+		if #squares > 0 then drawSign(at) end
+		Clock.Sample(state, at, look)
 		-- In quarters of a tenth: a flash's fall is a few writes, not one a frame.
 		local glow = math.round(math.clamp(look.Glow, 0, 1) * 40) / 40
 		local x, y = look.FaceX, look.FaceY
@@ -181,9 +293,6 @@ function EchoFace.New(parent: Instance, options: TOptions): TFace
 		Say = function(text: string)
 			Clock.Say(state, text, now())
 		end,
-		LineSeconds = function(): number
-			return Clock.LineSeconds(state)
-		end,
 		PowerOn = function()
 			Clock.PowerOn(state, now())
 		end,
@@ -193,10 +302,18 @@ function EchoFace.New(parent: Instance, options: TOptions): TFace
 		Glitch = function()
 			Clock.Glitch(state, now())
 		end,
-		Step = step,
-		Look = function(): Clock.TLook
-			return lastLook
+		Sign = function(sign: string, hold: number?)
+			Clock.Sign(state, sign, now(), hold)
 		end,
+		SetStill = function(isStill: boolean)
+			Clock.SetStill(state, isStill)
+		end,
+		SignPose = function(from: { number }): Signs.TPose?
+			local shown = Signs.Sample(state.SignWas, state.Sign, state.SignAt, state.SignUntil, now(), from, pose)
+			if shown then pose = shown end
+			return shown
+		end,
+		Step = step,
 	}
 end
 

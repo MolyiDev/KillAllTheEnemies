@@ -3,6 +3,9 @@
 -- aimed from inside reaches past it; a blow from inside lands on no body outside (EnemiesService); nothing hurts a
 -- player inside (CharacterService); monsters still target players inside and punch its wall (enemiesUpdate). Each side
 -- keeps its own list from what it already knows of the dome's owner; nothing here is sent.
+-- An OPEN dome (a chest's ward, ChestsService.Ward) is only the last two: no monster walks in and nothing hurts a player
+-- inside, but shots, abilities and blows cross it both ways. Around, Exit, Clip and NearOutside see sealed domes only;
+-- Shelter sees both.
 local domes = {}
 
 export type TDome = {
@@ -11,18 +14,21 @@ export type TDome = {
 	Radius: number,
 	-- What a sight ray stopped on it hits (a client's drawn shell); a plain stand-in where nothing is drawn.
 	Part: BasePart?,
+	-- Whether shots and blows cross it (a ward), or it is sealed.
+	IsOpen: boolean,
 }
 
 local standing: { [any]: TDome } = {}
 local count = 0
 local standIn: BasePart? = nil
 
--- Stands a dome (or moves one) under `key`, its owner's: `center` on the floor, `radius` studs.
-function domes.Set(key: any, center: vector, radius: number, part: BasePart?)
+-- Stands a dome (or moves one) under `key`, its owner's: `center` on the floor, `radius` studs, open to shots and
+-- blows with `isOpen` (a ward).
+function domes.Set(key: any, center: vector, radius: number, part: BasePart?, isOpen: boolean?)
 	if not standing[key] then
 		count += 1
 	end
-	standing[key] = { Center = center, Radius = radius, Part = part }
+	standing[key] = { Center = center, Radius = radius, Part = part, IsOpen = isOpen == true }
 end
 
 function domes.Clear(key: any)
@@ -35,8 +41,20 @@ function domes.IsAny(): boolean
 	return count > 0
 end
 
--- The dome `point` is inside, if any.
+-- The sealed dome `point` is inside, if any: what stops a shot or a blow.
 function domes.Around(point: vector): TDome?
+	if count == 0 then return nil end
+	for _, dome in standing do
+		if dome.IsOpen then continue end
+		local offset = point - dome.Center
+		if vector.dot(offset, offset) < dome.Radius * dome.Radius then return dome end
+	end
+
+	return nil
+end
+
+-- The dome `point` is inside, sealed or open, if any: what keeps monsters off a player and every blow from them.
+function domes.Shelter(point: vector): TDome?
 	if count == 0 then return nil end
 	for _, dome in standing do
 		local offset = point - dome.Center
@@ -57,7 +75,7 @@ end
 function domes.NearOutside(point: vector, reach: number, height: number): TDome?
 	if count == 0 then return nil end
 	for _, dome in standing do
-		if math.abs(point.y - dome.Center.y) > height then continue end
+		if dome.IsOpen or math.abs(point.y - dome.Center.y) > height then continue end
 		local dx, dz = point.x - dome.Center.x, point.z - dome.Center.z
 		local distSq = dx * dx + dz * dz
 		local inner = math.max(dome.Radius - 1, 0)

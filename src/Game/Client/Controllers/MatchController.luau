@@ -74,6 +74,11 @@ local TENSION_PEAK = 0.6
 local TENSION_PEAK_ADD = 0.35
 local TENSION_REST_SHARE = 0.45
 local PEAK_FADE, REST_FADE = 1.2, 4
+-- How long after the results' REVIVE a body coming back is still one of that squad's (IsReviveBuild): past the
+-- slowest body's load and its build (EnemiesCore.REVIVE_BLAST_AFTER).
+local REVIVE_BUILD_WINDOW = 5
+-- Until this os.clock a body coming back is one of a revived squad's (IsReviveBuild).
+local reviveBuildUntil = 0
 -- The wave's tension and the pace's phase (0 build-up, 1 peak, 2 rest).
 local baseTension = 0
 local pacePhase = 0
@@ -132,9 +137,23 @@ MatchController.OnNukedAll = Signal.new()
 MatchController.OnHealedAll = Signal.new()
 -- (buyer, amount): a Gold pack was bought. The buyer's Gold already holds it.
 MatchController.OnGoldBought = Signal.new()
+-- (whose body, where it goes off, whether it is the first, which lets the match go): a body of the squad the results'
+-- REVIVE brought back stands, and its blast rolls out (EnemiesCore.REVIVE_BLAST_SPEED). The kills follow as it rolls.
+MatchController.OnReviveBlast = Signal.new()
+-- The results' REVIVE was bought and the match is held while the squad is built back, until the first blast lets it go:
+-- what builds them runs on real time meanwhile. Who bought it, for its banner.
+MatchController.IsReviveHeld = false
+MatchController.ReviveBuyer = nil :: Player?
 -- A run started, the first or one over again (PLAY AGAIN, Studio's loop). Blink's MatchStarted takes one listener,
 -- this one's: everybody else listens here.
 MatchController.OnMatchStarted = Signal.new()
+
+-- Whether a body coming back now is one of the squad the results' REVIVE brings back: built on real time, drawing its
+-- breath for its blast (DownedController), even once the first blast has let the match go, as bodies load at their own
+-- pace.
+function MatchController.IsReviveBuild(): boolean
+	return os.clock() < reviveBuildUntil
+end
 
 function MatchController.VoteStart()
 	ClientNetworkRounds.VoteStart.Fire()
@@ -227,6 +246,7 @@ local function leaveResults()
 	MatchController.IsRunning = true
 	MatchController.IsEnded = false
 	MatchController.Results = nil
+	MatchController.IsReviveHeld = false
 	heldDoubling = 0
 end
 
@@ -266,10 +286,19 @@ ServerNetworkGame.MatchEnded.On(function(results: NetworkTypes.Server_Game_Resul
 	if results.DoubleProductId ~= 0 then task.spawn(checkAd, MatchController.Results) end
 end)
 
-ServerNetworkGame.MatchResumed.On(function()
+ServerNetworkGame.MatchResumed.On(function(buyer: Player)
 	leaveResults()
 	MatchController.ReviveProductId = 0
+	MatchController.IsReviveHeld = true
+	MatchController.ReviveBuyer = buyer
+	reviveBuildUntil = os.clock() + REVIVE_BUILD_WINDOW
 	changed()
+end)
+
+ServerNetworkGame.ReviveBlast.On(function(player: Player, origin: Vector3)
+	local isFirst = MatchController.IsReviveHeld
+	MatchController.IsReviveHeld = false
+	MatchController.OnReviveBlast:Fire(player, origin, isFirst)
 end)
 
 ServerNetworkGame.PlayAgainVotes.On(function(votes: number, needed: number)

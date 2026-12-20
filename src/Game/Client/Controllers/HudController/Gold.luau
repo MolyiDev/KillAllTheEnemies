@@ -12,6 +12,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
@@ -41,6 +42,9 @@ local Layout = table.freeze({
 	DIGIT = 25,
 	SLOTS = 11,
 })
+-- The lettered digits' ink round them and their block's drop, which their windows and the coin make room for.
+local DIGIT_INK = Lettered.InkOf(Layout.TEXT)
+local DIGIT_DEEP = Lettered.DeepOf(Layout.TEXT)
 -- Every character the count draws, measured for its width once the font is in; until then, guesses (Display's "1" and
 -- "$" are narrower than its other digits, its comma narrower still).
 local CHARACTERS = "0123456789$,"
@@ -383,7 +387,8 @@ local function twinkle(amount: () -> number): Frame
 		Visible = function()
 			return amount() > 0
 		end,
-		ZIndex = 8,
+		-- Over the lettered coin (its layers 6 and 7).
+		ZIndex = 10,
 		arms,
 	})
 end
@@ -496,14 +501,16 @@ local function placesOf(text: string, widths: TWidths): TPlaces
 	local x = 0
 	for index = 1, #text do
 		lefts[index] = x
-		x += widthOf(widths, string.sub(text, index, index))
+		-- An ink apart: at its own width the next digit's face sat inside this one's ("the 0 is a little inside the 6").
+		x += widthOf(widths, string.sub(text, index, index)) + DIGIT_INK
 	end
 
 	return { Lefts = lefts, Width = x }
 end
 
 -- One character of the count in its window: the new one rolling in after the old as `char` changes, up or down as
--- `isUp` says at that moment.
+-- `isUp` says at that moment. Two windows on one state, the blocks' and the faces': each in a row of its own, so no
+-- digit's ink or block paints over its neighbour's face.
 local function digitSlot(
 	wallet: Types.TWallet,
 	text: () -> string,
@@ -511,7 +518,7 @@ local function digitSlot(
 	widths: () -> TWidths,
 	index: number,
 	isUp: () -> boolean
-): Frame
+): (Frame, Frame)
 	local char = derive(function(): string
 		return string.sub(text(), index, index)
 	end)
@@ -535,55 +542,63 @@ local function digitSlot(
 	local rolled = derive(function(): number
 		return Motion.Decelerate(Motion.Progress(wallet.Clock(), changedAt(), ROLL_SECONDS))
 	end)
-	local travel = Layout.TEXT + ROLL_ROOM
+	-- The window holds a digit's ink round it and its block under it; one rolling goes all the way out of it.
+	local above = DIGIT_INK + ROLL_ROOM
+	local below = DIGIT_INK + DIGIT_DEEP + ROLL_ROOM
+	local travel = Layout.TEXT + above + below
 
-	local function digit(name: string, shown: () -> string, offset: () -> number): TextLabel
-		return create("TextLabel")({
+	-- Worked out once for both rows.
+	local place = derive(function(): UDim2
+		-- A slot past the text's end keeps its last place while its character rolls out.
+		return UDim2.fromOffset((places().Lefts[index] or places().Width) - DIGIT_INK, -above)
+	end)
+	local size = derive(function(): UDim2
+		local measured = widths()
+		local width = math.max(widthOf(measured, char()), widthOf(measured, previous()))
+		return UDim2.fromOffset(width + 2 * DIGIT_INK + 2, Layout.TEXT + above + below)
+	end)
+	local isShown = derive(function(): boolean
+		return char() ~= "" or rolled() < 1
+	end)
+	local old = derive(function(): string
+		return if rolled() < 1 then previous() else ""
+	end)
+	local newPlace = derive(function(): UDim2
+		return UDim2.fromOffset(DIGIT_INK, above + math.round((1 - rolled()) * travel * direction()))
+	end)
+	local oldPlace = derive(function(): UDim2
+		return UDim2.fromOffset(DIGIT_INK, above + math.round(-rolled() * travel * direction()))
+	end)
+
+	local function digit(name: string, part: "Block" | "Face", shown: () -> string, at: () -> UDim2): Frame
+		return Lettered.Words({
 			Name = name,
-			Size = UDim2.new(1, 0, 0, Layout.TEXT),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			Position = function()
-				return UDim2.fromOffset(0, ROLL_ROOM + math.round(offset()))
-			end,
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = Layout.TEXT,
-			TextColor3 = Palette.White,
-			AutoLocalize = false,
 			Text = shown,
+			Size = Layout.TEXT,
+			Color = Palette.Gold,
+			Part = part,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			Position = at,
 			Visible = function()
 				return shown() ~= ""
 			end,
-			create("UIStroke")({ Color = Color3.new(), Transparency = 0.6, Thickness = 1.5 }),
 		})
 	end
 
-	return create("Frame")({
-		Name = `Digit{index}`,
-		Position = function()
-			-- A slot past the text's end keeps its last place while its character rolls out.
-			return UDim2.fromOffset(places().Lefts[index] or places().Width, -ROLL_ROOM)
-		end,
-		Size = function()
-			local measured = widths()
-			local width = math.max(widthOf(measured, char()), widthOf(measured, previous()))
-			-- Room past the glyph for its stroke.
-			return UDim2.fromOffset(width + 4, Layout.TEXT + 2 * ROLL_ROOM)
-		end,
-		BackgroundTransparency = 1,
-		ClipsDescendants = true,
-		Visible = function()
-			return char() ~= "" or rolled() < 1
-		end,
-		digit("New", char, function()
-			return (1 - rolled()) * travel * direction()
-		end),
-		digit("Old", function()
-			return if rolled() < 1 then previous() else ""
-		end, function()
-			return -rolled() * travel * direction()
-		end),
-	})
+	local function window(part: "Block" | "Face"): Frame
+		return create("Frame")({
+			Name = `Digit{index}`,
+			Position = place,
+			Size = size,
+			BackgroundTransparency = 1,
+			ClipsDescendants = true,
+			Visible = isShown,
+			digit("New", part, char, newPlace),
+			digit("Old", part, old, oldPlace),
+		})
+	end
+
+	return window("Block"), window("Face")
 end
 
 -- The count in rolling digits, from the slab's TEXT_LEFT, swelling with `scale` from its left and shrunk to fit past
@@ -618,9 +633,10 @@ local function digits(state: Types.THudState, scale: () -> number): Frame
 		return math.min(1, room / math.max(places().Width, 1))
 	end)
 
-	local slots = table.create(Layout.SLOTS)
+	local blocks = table.create(Layout.SLOTS)
+	local faces = table.create(Layout.SLOTS)
 	for index = 1, Layout.SLOTS do
-		slots[index] = digitSlot(state.Wallet, text, places, widths, index, isUp)
+		blocks[index], faces[index] = digitSlot(state.Wallet, text, places, widths, index, isUp)
 	end
 
 	return create("Frame")({
@@ -635,7 +651,20 @@ local function digits(state: Types.THudState, scale: () -> number): Frame
 				return fit() * scale()
 			end,
 		}),
-		slots,
+		create("Frame")({
+			Name = "Blocks",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 6,
+			blocks,
+		}),
+		create("Frame")({
+			Name = "Faces",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 7,
+			faces,
+		}),
 	})
 end
 
@@ -729,11 +758,16 @@ function Gold.Build(state: Types.THudState): Frame
 				return 1 - Life.DENIED_WASH * k * k
 			end, 4),
 			chips(thrown, isThrown, coinAt),
-			Components.Picture(EIcons.GoldCoin, {
+			-- Lettered with the count beside it: the coin, its ink and its block inside the old coin's COIN, so all of it
+			-- stays inside the slab's edge, the block's drop centred out.
+			Lettered.Picture({
 				Name = "Coin",
+				Picture = EIcons.GoldCoin,
+				Longest = Layout.COIN - 2 * DIGIT_INK - DIGIT_DEEP,
+				LetterSize = Layout.TEXT,
+				Color = Palette.Gold,
 				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromOffset(coinAt.X, coinAt.Y),
-				Size = Components.PictureBox(Layout.COIN),
+				Position = UDim2.fromOffset(coinAt.X, coinAt.Y - DIGIT_DEEP / 2),
 				ZIndex = 6,
 				create("UIScale")({
 					Scale = function()

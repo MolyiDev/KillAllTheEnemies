@@ -3,7 +3,8 @@ Studio's MCP server (tools/studio_mcp.py):
     python3 tools/lobby/leaderboards.py /tmp/boards.json && python3 tools/lobby/leaderboards_push.py /tmp/boards.json
 The new Boards model is built beside the old one under Workspace.Lobby.Map.Buildings.LEADERBOARDS, and only when every
 instance was made are the old boards (Boards, and the room's first blank panels, `leaderboards`) and the two benches
-the plinths stand in place of deleted and the new one named, all one undo step. Run it with no playtest going (an
+the plinths stand in place of deleted, with the back corners' plants and ceiling lamps, the circle under the middle
+plinth set to the donations' gold, and the new one named, all one undo step. Run it with no playtest going (an
 edit made during one is lost), then save the place."""
 import json
 import os
@@ -14,6 +15,8 @@ from studio_mcp import Studio, lua_string
 
 LOBBY_PLACE_ID = 105859632802526
 BUILDING = "Workspace.Lobby.Map.Buildings.LEADERBOARDS"
+# The donations board's gold (leaderboards.py's ACCENT), for the circle under the donor's plinth.
+CIRCLE = "#ffc93c"
 ENUMS = {"Material": "Material", "Face": "NormalId", "ModelStreamingMode": "ModelStreamingMode"}
 COLORS = ("Color",)
 SKIP = ("n", "c", "p")
@@ -36,6 +39,8 @@ local function decode(kind, value, enum)
 	if kind == "EnumItem" then return (Enum :: any)[enum][value] end
 	return value
 end
+
+local BACK_CORNER_Z, MIDDLE_X, CIRCLE = -78, -68, %s
 
 local recording = ChangeHistoryService:TryBeginRecording("leaderboards_push")
 local stale = building:FindFirstChild("Boards_new")
@@ -74,13 +79,30 @@ if #failed == 0 then
 			removed += 1
 		end
 	end
+	-- The benches the plinths stand in place of, and the back corners' plants, which the side boards now reach.
 	local extra = building:FindFirstChild("extra")
 	for _, child in if extra then extra:GetChildren() else {} do
-		if child.Name == "bench" then
+		local isBackPlant = child.Name == "plantbed2" and child:IsA("Model") and child:GetPivot().Position.Z < BACK_CORNER_Z
+		if child.Name == "bench" or isBackPlant then
 			child:Destroy()
 			removed += 1
 		end
 	end
+	-- The ceiling lamps of the back corners: they glowed over the side boards' title bands.
+	local lamps = building.Building:FindFirstChild("Lamps")
+	for _, lamp in if lamps then lamps:GetChildren() else {} do
+		if lamp.Name ~= "lamp" or not lamp:IsA("Model") then continue end
+		local at = lamp:GetPivot().Position
+		if at.Z < BACK_CORNER_Z and math.abs(at.X - MIDDLE_X) > 10 then
+			lamp:Destroy()
+			removed += 1
+		end
+	end
+	-- The circle under the middle plinth, the old place's neon mesh, in the donor's gold.
+	local base = building.Building:FindFirstChild("Base")
+	local mid = base and base:FindFirstChild("mid")
+	local circle = mid and mid:FindFirstChild("Cube.001")
+	if circle and circle:IsA("BasePart") then circle.Color = Color3.fromHex(CIRCLE) end
 	local new = building:FindFirstChild("Boards_new")
 	if new then new.Name = "Boards" end
 end
@@ -116,7 +138,7 @@ def main():
             "props": [typed(key, entry[key]) for key in keys],
         })
 
-    result = studio.luau(PUSH % (lua_string(json.dumps(items)), json.dumps(BUILDING)))
+    result = studio.luau(PUSH % (lua_string(json.dumps(items)), json.dumps(BUILDING), json.dumps(CIRCLE)))
     studio.close()
     if result.get("error"):
         raise SystemExit(result["error"])

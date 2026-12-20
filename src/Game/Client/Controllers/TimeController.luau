@@ -1,10 +1,13 @@
 -- The client's half of the match clock: TimeCore follows the server's scale (TimeService), eased the same way, and the
 -- local body is slowed with it. The body is the one thing this side leaves to the engine's physics, so its slow
 -- motion is made here: gravity goes with the square of the scale and its speeds with the scale, which keeps every
--- fall and jump the same shape, only slower. While the upgrade cards cover the screen, or a spider's web holds it
--- (Bosses.Webbed), it neither walks nor jumps, and in a spider's web patch (Utils/spiderFx) it wades. The Speed card,
+-- fall and jump the same shape, only slower. While the loading screen covers the world, a scene plays on this client
+-- (CutsceneController) or a spider's web holds it (Bosses.Webbed), it neither walks nor jumps (walked under the cover it
+-- moved where the squad's pods land; through a scene, away from where its camera hands back). In a spider's web patch
+-- (Utils/spiderFx) it wades. The Speed card,
 -- the WalkSpeed equipment add and an ability's pace (AbilityController/Steer) are laid on here too: the walk is the
--- client's.
+-- client's. A run starting over takes every effect of the last one off the map (a PLAY AGAIN goes from the results'
+-- hold straight into the arrival's, so what they froze in the air would hang there through the whole scene).
 --
 -- This is the only writer of the local Humanoid's WalkSpeed, JumpPower and JumpHeight, and of Workspace.Gravity.
 local Players = game:GetService("Players")
@@ -15,6 +18,10 @@ local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local UpgradePickController = require(script.Parent.UpgradePickController)
+local MatchController = require(script.Parent.MatchController)
+local CutsceneController = require(script.Parent.CutsceneController)
+local PodController = require(script.Parent.PodController)
+local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Steer = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AbilityController.Steer)
 local bodyPull = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.bodyPull)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
@@ -27,6 +34,11 @@ local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TCharacter = require(ReplicatedStorage.Types.TCharacter)
 local TCharacterEvents = require(ReplicatedStorage.Types.Events.TCharacterEvents)
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
+local scaledEmitters = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.scaledEmitters)
+local burstLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.burstLayers)
+local kitLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.kitLayers)
+local thrownPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.thrownPieces)
+local brokenFloor = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.brokenFloor)
 
 local ServerNetworkGame = Network.Server.Game
 local ServerNetworkBosses = Network.Server.Bosses
@@ -61,7 +73,11 @@ local function stepBody()
 	local body, part = humanoid, root
 	if not body or not part then return end
 	local scale = TimeCore.TimeScale
+	-- A pod's scene is asked apart from the skip plate's: a skipped arrival takes its plate away and plays on to its end.
 	local isStill = TimeCore.GameClock < webbedUntil
+		or not LoadingGate.IsLifted
+		or CutsceneController.IsPlaying()
+		or PodController.IsPlaying()
 	-- An ability running the body (a charge, a leap) sets its own pace over the walk's.
 	local speed = UpgradesCore.WalkScale(
 		UpgradePickController.GetStat(EUpgradesIds.Speed) + wornEquipment.StatOf("WalkSpeed")
@@ -111,6 +127,15 @@ TimeController.OnSelfCharacterRemoving = function()
 	humanoid = nil
 	root = nil
 end :: TCharacterEvents.OnCharacterRemoving
+
+-- Before the arrival is told (MatchStarted comes first), so its own dust and debris are never taken.
+MatchController.OnMatchStarted:Connect(function()
+	scaledEmitters.ClearAll()
+	burstLayers.ClearAll()
+	kitLayers.ClearAll()
+	thrownPieces.ClearAll()
+	brokenFloor.ClearAll()
+end)
 
 ServerNetworkGame.TimeScale.On(function(scale: number, seconds: number, enemyScale: number)
 	TimeCore.SetEnemyTimeScale(enemyScale)

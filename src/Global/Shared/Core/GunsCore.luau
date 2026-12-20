@@ -100,6 +100,8 @@ GunsCore.PIECES = table.freeze({
 -- buy moves one step on. Set from the Gold a run has made by each step's wave (Balance.md section 9: the Minigun after
 -- the first boss).
 GunsCore.LADDER_PRICES = table.freeze({ 0, 150, 1100, 9000 })
+-- The ladder's first gun bought from nothing in hand (WeaponService.Disarm: the tutorial teaches the buy on it).
+GunsCore.FIRST_PRICE = 50
 
 -- Step `index` of a ladder, holding `gun`.
 function GunsCore.LadderStep(gun: TData.TGun, index: number): TLadderStep
@@ -121,6 +123,31 @@ end
 
 -- The ladder of a loadout never touched: what the client shows until the server sends its own.
 GunsCore.STARTER_LADDER = GunsCore.Ladder({})
+
+-- Past the ladder's top the weapon card sells levels of the gun in hand for the rest of the run, each adding
+-- RUN_LEVEL_DAMAGE to every blow of it (Balance.md section 9, "Weapon levels"). The first is priced to be bought about
+-- wave 100 by a player who buys the chests and the stall as they come, so the first hundred waves are as they were;
+-- after it the levels hold a body's seconds about where wave 100 has them while the waves' health climbs on. Saving
+-- for one sooner gives up the relics and comes out weaker (tools/lune/deep.luau, SAVER=1).
+GunsCore.RUN_LEVEL_DAMAGE = 0.06
+GunsCore.RUN_LEVEL_BASE = 50000
+GunsCore.RUN_LEVEL_CLIMB = 300
+
+-- What run weapon level `level` (1 the first) costs in run Gold.
+function GunsCore.RunLevelPrice(level: number): number
+	return GunsCore.RUN_LEVEL_BASE + GunsCore.RUN_LEVEL_CLIMB * level * level
+end
+
+-- What `levels` run weapon levels make of every blow of the gun in hand.
+function GunsCore.RunLevelScale(levels: number): number
+	return 1 + GunsCore.RUN_LEVEL_DAMAGE * levels
+end
+
+-- Run weapon level `level` of the gun `gunId` as the weapon card shows it: its price and the damage it brings the gun to.
+function GunsCore.RunLevelStep(gunId: number, level: number): TLadderStep
+	local percent = math.floor(GunsCore.RUN_LEVEL_DAMAGE * 100 * level + 0.5)
+	return table.freeze({ Gun = gunId, Price = GunsCore.RunLevelPrice(level), Label = `DAMAGE +{percent}%` })
+end
 
 GunsCore.Tune = table.freeze({
 	-- The head's centre over the root on an R6 body: where the server shoots from, so where sight is tested from.

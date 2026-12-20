@@ -4,6 +4,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
+local AdminController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.AdminController)
 local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 
 local BenchController = {}
@@ -16,6 +17,8 @@ NetworkMeta.Server.Console.Bench.On(function(order)
 		return
 	end
 
+	-- Started from the admin panel (a phone has no console key), it would stand over every case.
+	AdminController.Close()
 	local Kit = (require :: any)(PlayerScripts.GlobalClient.Bench.Kit)
 	local cases = (require :: any)(PlayerScripts.Client.Bench.Cases).Build()
 	Runner.Run(cases, order.Filter, Kit.TakeOffAll)

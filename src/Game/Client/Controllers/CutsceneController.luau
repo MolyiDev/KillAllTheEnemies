@@ -1,8 +1,8 @@
 -- The skip vote under every scene that holds the match (CutsceneService): a boss's intro, the aircraft bringing the
 -- squad in or taking whoever extracts out. HOLD TO SKIP rides the right of the scene's bottom bar while one plays: held
 -- (the player's SKIP SCENE keys, Space and a pad's X by default, or the plate itself under a finger or the mouse) it
--- fills, ticking up, and once full the vote goes to the server and the plate shows how many of the squad have held.
--- Once everybody has, the server skips the scene: OnSkipped tells the scene playing to cut to its end.
+-- fills, ticking up (UI/HoldButton), and once full the vote goes to the server and the plate shows how many of the
+-- squad have held. Once everybody has, the server skips the scene: OnSkipped tells the scene playing to cut to its end.
 local ContextActionService = game:GetService("ContextActionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +16,7 @@ local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
 local KeybindsController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.KeybindsController)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local HoldButton = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.HoldButton)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Pad = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Pad)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -25,7 +26,6 @@ local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local EKeybinds = require(ReplicatedStorage.Types.Enums.EKeybinds)
 local EKeybindsPlatform = require(ReplicatedStorage.Types.Enums.EKeybindsPlatform)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
-local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
 
 local ServerNetworkCutscenes = Network.Server.Cutscenes
 local ClientNetworkCutscenes = Network.Client.Cutscenes
@@ -66,8 +66,6 @@ local Layout = table.freeze({
 	COUNT_TEXT = 24,
 	COUNT_GAP = 14,
 	COUNT_EDGE = 12,
-	-- The fill's bar along the bottom of the face.
-	BAR = 5,
 })
 
 local Tune = table.freeze({
@@ -75,13 +73,10 @@ local Tune = table.freeze({
 	HOLD_SECONDS = 0.9,
 	DRAIN_SECONDS = 0.35,
 	TICKS = 6,
-	-- The plate's way in (after the scene's first beat) and out, its flash and ring as the vote goes, a count's pop.
+	-- The plate's way in (after the scene's first beat) and out, a count's pop.
 	IN_DELAY = 1.2,
 	IN = 0.45,
 	OUT = 0.3,
-	FLASH = 0.35,
-	RING = 0.5,
-	RING_GROWTH = 18,
 	POP = 0.3,
 	-- How much bigger the plate is held full, and at a count's pop.
 	SWELL = 0.015,
@@ -98,9 +93,7 @@ CutsceneController.OnSkipped = Signal.new()
 local isShown = source(false)
 local shownAt = source(-math.huge)
 local hiddenAt = source(-math.huge)
-local fill = source(0)
 local isSent = source(false)
-local sentAt = source(-math.huge)
 local votes = source(0)
 local needed = source(0)
 local votedAt = source(-math.huge)
@@ -110,10 +103,22 @@ local barShare = source(function(): number
 	return 0
 end)
 
-local heldAt: number? = nil
-local fillValue = 0
-local ticks = 0
 local isUp = false
+local hold = HoldButton.Clock({
+	Seconds = Tune.HOLD_SECONDS,
+	DrainSeconds = Tune.DRAIN_SECONDS,
+	Ticks = Tune.TICKS,
+	CanHold = function(): boolean
+		return isUp and not isSent()
+	end,
+	OnDone = function()
+		isSent(true)
+		SoundsCore.PlayClick()
+		GamepadController.Rumble(Tune.RUMBLE, Tune.RUMBLE_SECONDS)
+		ClientNetworkCutscenes.VoteSkip.Fire()
+	end,
+})
+local fill = hold.Fill
 
 -- A scene is up on this client: the plate comes in on its bottom bar (`bar`, its height as drawn: a share of the
 -- screen's) and a hold can start.
@@ -121,59 +126,31 @@ function CutsceneController.Begin(bar: () -> number)
 	barShare(bar)
 	if isUp then return end
 	isUp = true
-	heldAt = nil
-	fillValue = 0
-	ticks = 0
-	fill(0)
+	hold.Reset()
 	isSent(false)
 	isShown(true)
 	shownAt(UiClock.Now())
+end
+
+-- Whether a scene is up on this client (Begin to End): the body is held still through it (TimeController).
+function CutsceneController.IsPlaying(): boolean
+	return isUp
 end
 
 -- The scene is over here: the plate goes.
 function CutsceneController.End()
 	if not isUp then return end
 	isUp = false
-	heldAt = nil
+	hold.Hold(false)
 	isShown(false)
 	hiddenAt(UiClock.Now())
-end
-
-local function hold(isHeld: boolean)
-	if not isUp or isSent() then return end
-	if isHeld then
-		if not heldAt then
-			heldAt = UiClock.Now() - fillValue * Tune.HOLD_SECONDS
-			ticks = math.floor(fillValue * Tune.TICKS)
-		end
-		return
-	end
-	heldAt = nil
 end
 
 local function step(dt: number)
 	local t = UiClock.Now()
 	now(t)
 	if not isUp then return end
-	if heldAt then
-		fillValue = math.clamp((t - heldAt) / Tune.HOLD_SECONDS, 0, 1)
-		local tick = math.floor(fillValue * Tune.TICKS)
-		if tick > ticks then
-			ticks = tick
-			if tick < Tune.TICKS then uiSounds.Count(tick - 1, Tune.TICKS, 2) end
-		end
-		if fillValue >= 1 then
-			heldAt = nil
-			isSent(true)
-			sentAt(t)
-			SoundsCore.PlayClick()
-			GamepadController.Rumble(Tune.RUMBLE, Tune.RUMBLE_SECONDS)
-			ClientNetworkCutscenes.VoteSkip.Fire()
-		end
-	elseif not isSent() and fillValue > 0 then
-		fillValue = math.max(fillValue - dt / Tune.DRAIN_SECONDS, 0)
-	end
-	fill(fillValue)
+	hold.Step(t, dt)
 end
 
 local function plate()
@@ -183,9 +160,6 @@ local function plate()
 		if isShown() then return Motion.OutBack(Progress(t, shownAt(), Tune.IN, Tune.IN_DELAY)) end
 		return 1 - Motion.Out(Progress(t, hiddenAt(), Tune.OUT))
 	end)
-	local sent = function(): number
-		return now() - sentAt()
-	end
 	local isKeyboard = function(): boolean
 		return not Pad.IsActive() and not Pad.IsTouch() and SKIP_KEY() ~= nil
 	end
@@ -233,16 +207,7 @@ local function plate()
 			BackgroundTransparency = 1,
 			AutoButtonColor = false,
 			Text = "",
-			InputBegan = function(input: InputObject)
-				-- Not a finger sliding in, which fires InputBegan too.
-				if input.UserInputState ~= Enum.UserInputState.Begin then return end
-				local kind = input.UserInputType
-				if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then hold(true) end
-			end,
-			InputEnded = function(input: InputObject)
-				local kind = input.UserInputType
-				if kind == Enum.UserInputType.Touch or kind == Enum.UserInputType.MouseButton1 then hold(false) end
-			end,
+			HoldButton.Pointer(hold),
 			create("UIScale")({
 				Scale = function()
 					local pop = Motion.Bump(Progress(now(), votedAt(), Tune.POP))
@@ -321,67 +286,9 @@ local function plate()
 						ZIndex = 5,
 					}),
 				}),
-				-- The hold's fill: a white wash over the face and a bar along its bottom.
-				create("Frame")({
-					Name = "FillWindow",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundTransparency = 1,
-					ClipsDescendants = true,
-					ZIndex = 3,
-					create("Frame")({
-						Name = "Wash",
-						Size = function()
-							return UDim2.fromScale(fill(), 1)
-						end,
-						BackgroundColor3 = Palette.White,
-						BackgroundTransparency = 0.82,
-						BorderSizePixel = 0,
-					}),
-					create("Frame")({
-						Name = "Bar",
-						AnchorPoint = Vector2.new(0, 1),
-						Position = UDim2.fromScale(0, 1),
-						Size = function()
-							return UDim2.new(fill(), 0, 0, Layout.BAR)
-						end,
-						BackgroundColor3 = Palette.Pink,
-						BorderSizePixel = 0,
-					}),
-				}),
-				create("Frame")({
-					Name = "Flash",
-					Size = UDim2.fromScale(1, 1),
-					BackgroundColor3 = Palette.White,
-					BorderSizePixel = 0,
-					ZIndex = 6,
-					BackgroundTransparency = function()
-						local left = 1 - Progress(now(), sentAt(), Tune.FLASH)
-						return 1 - 0.85 * left * left
-					end,
-					create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
-				}),
+				HoldButton.Face(hold, now, Palette.Pink, 3),
 			}),
-			create("Frame")({
-				Name = "Ring",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.5),
-				BackgroundTransparency = 1,
-				Visible = function()
-					return sent() < Tune.RING
-				end,
-				Size = function()
-					local grown = math.round(Tune.RING_GROWTH * Motion.Out(Progress(now(), sentAt(), Tune.RING)))
-					return UDim2.new(1, grown * 2, 1, grown * 2)
-				end,
-				create("UICorner")({ CornerRadius = UDim.new(0, 6) }),
-				create("UIStroke")({
-					Color = Palette.Pink,
-					Thickness = 2,
-					Transparency = function()
-						return Progress(now(), sentAt(), Tune.RING)
-					end,
-				}),
-			}),
+			HoldButton.Ring(hold, now, Palette.Pink),
 		}),
 	})
 	local function fit()
@@ -426,9 +333,9 @@ local function bindSkip()
 	ContextActionService:BindActionAtPriority(ACTION, function(_, inputState: Enum.UserInputState)
 		if not isUp then return Enum.ContextActionResult.Pass end
 		if inputState == Enum.UserInputState.Begin then
-			hold(true)
+			hold.Hold(true)
 		elseif inputState == Enum.UserInputState.End or inputState == Enum.UserInputState.Cancel then
-			hold(false)
+			hold.Hold(false)
 		end
 		return Enum.ContextActionResult.Sink
 	end, false, Enum.ContextActionPriority.High.Value, table.unpack(keys))

@@ -100,6 +100,12 @@ function passives.SetConsole(player: Player, name: TData.TPassive, value: number
 	shaped[player] = nil
 end
 
+-- `player`'s weapons are shaped again on their next shot: what their level makes of them changed (WeaponService's run
+-- weapon levels).
+function passives.Reshape(player: Player)
+	shaped[player] = nil
+end
+
 function passives.Clear(player: Player)
 	console[player] = nil
 	tricks[player] = nil

@@ -1,5 +1,6 @@
--- The index in the lobby: each player's discoveries, the run's events they have met and the relics they have found told
--- to their screen (Index.Sync, Index.EventsSync, Index.RelicsSync), their reveals marked as played, and the `index`
+-- The index in the lobby: each player's discoveries, the run's events they have met, the relics they have found and the
+-- passives they have taken told to their screen (Index.Sync, Index.EventsSync, Index.RelicsSync, Index.PassivesSync),
+-- their reveals marked as played, and the `index`
 -- console command that edits them and the lab's found recipes (the POTIONS page) for a test.
 -- Discoveries, kills and finds are counted in the Game place (its IndexService); here they are only read.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -16,6 +17,7 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local ERelicsIds = require(ReplicatedStorage.Types.Enums.Data.ERelicsIds)
+local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
 local TData = require(ReplicatedStorage.Types.TData)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
@@ -62,20 +64,57 @@ local function sendEvents(player: Player, profile: TProfile.TProfile)
 	ServerNetworkIndex.EventsSync.Fire(player, ids, met, completed, isNew)
 end
 
-local function sendRelics(player: Player, profile: TProfile.TProfile)
+type TFoundEntries = { [string]: { Found: number, IsNew: boolean? } }
+
+-- What a RelicsSync or PassivesSync carries: each of `all` found (by Name in `entries`), its Id, how many times, and
+-- whether it is still to be shown found. By the data rather than the saved keys, as send's.
+local function foundOf(
+	all: { { Id: number, Name: string } },
+	entries: TFoundEntries?
+): ({ number }, { number }, { boolean })
 	local ids, found, isNew = {}, {}, {}
 	local count = 0
-	local relics = profile.Relics or {}
-	for _, relic in DataCore.Relics.All do
-		local entry = relics[relic.Name]
+	for _, data in all do
+		local entry = if entries then entries[data.Name] else nil
 		if not entry then continue end
 		count += 1
-		ids[count] = relic.Id
+		ids[count] = data.Id
 		found[count] = entry.Found
 		isNew[count] = entry.IsNew == true
 	end
 
-	ServerNetworkIndex.RelicsSync.Fire(player, ids, found, isNew)
+	return ids, found, isNew
+end
+
+local function sendRelics(player: Player, profile: TProfile.TProfile)
+	ServerNetworkIndex.RelicsSync.Fire(player, foundOf(DataCore.Relics.All, profile.Relics))
+end
+
+local function sendPassives(player: Player, profile: TProfile.TProfile)
+	ServerNetworkIndex.PassivesSync.Fire(player, foundOf(DataCore.Upgrades.All, profile.Passives))
+end
+
+-- Clears the reveal flag off each of `dataIds`'s entries (`entriesOf` the profile's Relics or Passives), as Seen does
+-- off the enemies'.
+local function markSeen(
+	player: Player,
+	entriesOf: (profile: TProfile.TProfile) -> TFoundEntries?,
+	byId: { [number]: { Name: string } },
+	dataIds: { number }
+)
+	DatabaseService.Update(player, function(profile)
+		local entries = entriesOf(profile)
+		if not entries then return false end
+		local hasChanged = false
+		for _, dataId in dataIds do
+			local data = byId[dataId]
+			local entry = if data then entries[data.Name] else nil
+			if not entry or not entry.IsNew then continue end
+			entry.IsNew = nil
+			hasChanged = true
+		end
+		return hasChanged
+	end)
 end
 
 -- What a command names, by kind.
@@ -84,20 +123,31 @@ type TTargets = {
 	Potions: { TData.TPotion },
 	Events: { TData.TEvent },
 	Relics: { TData.TRelic },
+	Passives: { TData.TUpgrade },
 }
 
--- What a command names: everything for "all", a whole page for "enemies", "potions", "events" or "relics", else each
--- whose EEnemiesIds, EPotionsIds, EEventsIds or ERelicsIds key it is in lower case (the Gold Zombie is an enemy and an
--- event).
+-- What a command names: everything for "all", a whole page for "enemies", "potions", "events", "relics" or "passives",
+-- else each whose EEnemiesIds, EPotionsIds, EEventsIds, ERelicsIds or EUpgradesIds key it is in lower case (the Gold
+-- Zombie is an enemy and an event).
 local function named(target: string): TTargets
 	local all = DataCore
 	if target == "all" then
-		return { Enemies = all.Enemies.All, Potions = all.Potions.All, Events = all.Events.All, Relics = all.Relics.All }
+		return {
+			Enemies = all.Enemies.All,
+			Potions = all.Potions.All,
+			Events = all.Events.All,
+			Relics = all.Relics.All,
+			Passives = all.Upgrades.All,
+		}
 	end
-	if target == "enemies" then return { Enemies = all.Enemies.All, Potions = {}, Events = {}, Relics = {} } end
-	if target == "potions" then return { Enemies = {}, Potions = all.Potions.All, Events = {}, Relics = {} } end
-	if target == "events" then return { Enemies = {}, Potions = {}, Events = all.Events.All, Relics = {} } end
-	if target == "relics" then return { Enemies = {}, Potions = {}, Events = {}, Relics = all.Relics.All } end
+	local pages: { [string]: TTargets } = {
+		enemies = { Enemies = all.Enemies.All, Potions = {}, Events = {}, Relics = {}, Passives = {} },
+		potions = { Enemies = {}, Potions = all.Potions.All, Events = {}, Relics = {}, Passives = {} },
+		events = { Enemies = {}, Potions = {}, Events = all.Events.All, Relics = {}, Passives = {} },
+		relics = { Enemies = {}, Potions = {}, Events = {}, Relics = all.Relics.All, Passives = {} },
+		passives = { Enemies = {}, Potions = {}, Events = {}, Relics = {}, Passives = all.Upgrades.All },
+	}
+	if pages[target] then return pages[target] end
 	local function find<T>(ids: { [string]: number }, byId: { [number]: T }): { T }
 		for key, id in ids do
 			if string.lower(key) == target and byId[id] then return { byId[id] } end
@@ -110,6 +160,7 @@ local function named(target: string): TTargets
 		Potions = find(EPotionsIds :: any, all.Potions.ById),
 		Events = find(EEventsIds :: any, all.Events.ById),
 		Relics = find(ERelicsIds :: any, all.Relics.ById),
+		Passives = find(EUpgradesIds :: any, all.Upgrades.ById),
 	}
 end
 
@@ -118,15 +169,17 @@ local function none(): nil
 end
 
 -- Changes the executor's entry (by Name, nil when not found, to the new one or nil) of each enemy `target` names with
--- `changeEnemy`, of each recipe with `changePotion`, of each event with `changeEvent` and of each relic with
--- `changeRelic`. The enemies, the events and the relics are sent here, so an open screen plays what changed; the
--- recipes are the lab's (Mutation.Found), which MutationService sends on any write. Returns how many it touched.
+-- `changeEnemy`, of each recipe with `changePotion`, of each event with `changeEvent`, of each relic with `changeRelic`
+-- and of each passive with `changePassive`. The enemies, the events, the relics and the passives are sent here, so an
+-- open screen plays what changed; the recipes are the lab's (Mutation.Found), which MutationService sends on any write.
+-- Returns how many it touched.
 local function edit(
 	target: string,
 	changeEnemy: (entry: TProfile.TIndexEntry?) -> TProfile.TIndexEntry?,
 	changePotion: ((found: TProfile.TPotionFound?) -> TProfile.TPotionFound?)?,
 	changeEvent: ((entry: TProfile.TEventEntry?) -> TProfile.TEventEntry?)?,
-	changeRelic: ((entry: TProfile.TRelicEntry?) -> TProfile.TRelicEntry?)?
+	changeRelic: ((entry: TProfile.TRelicEntry?) -> TProfile.TRelicEntry?)?,
+	changePassive: ((entry: TProfile.TPassiveEntry?) -> TProfile.TPassiveEntry?)?
 ): number
 	local player = commandContext.Player()
 	local targets = named(target)
@@ -134,7 +187,8 @@ local function edit(
 	local potions: { TData.TPotion } = if changePotion then targets.Potions else {}
 	local events: { TData.TEvent } = if changeEvent then targets.Events else {}
 	local relics: { TData.TRelic } = if changeRelic then targets.Relics else {}
-	local count = #enemies + #potions + #events + #relics
+	local passives: { TData.TUpgrade } = if changePassive then targets.Passives else {}
+	local count = #enemies + #potions + #events + #relics + #passives
 	if not player or count == 0 then return 0 end
 	DatabaseService.Update(player, function(profile)
 		local index = profile.Index or {}
@@ -156,6 +210,13 @@ local function edit(
 			end
 			profile.Relics = if next(found) then found else nil
 		end
+		if changePassive and #passives > 0 then
+			local taken = profile.Passives or {}
+			for _, upgrade in passives do
+				taken[upgrade.Name] = changePassive(taken[upgrade.Name])
+			end
+			profile.Passives = if next(taken) then taken else nil
+		end
 		if not changePotion or #potions == 0 then return true end
 		local mutation = profile.Mutation or PotionsCore.Empty()
 		local found: { [string]: TProfile.TPotionFound? } = mutation.Found
@@ -170,6 +231,7 @@ local function edit(
 	if profile and #enemies > 0 then send(player, profile) end
 	if profile and #events > 0 then sendEvents(player, profile) end
 	if profile and #relics > 0 then sendRelics(player, profile) end
+	if profile and #passives > 0 then sendPassives(player, profile) end
 	return count
 end
 
@@ -180,27 +242,27 @@ local function registerIndex()
 		arguments = function()
 			return args.overload({
 				{
-					description = "Discover everything, a page, or one enemy, potion, event or relic: each one new is revealed",
+					description = "Discover everything, a page, or one enemy, potion, event, relic or passive: each one new is revealed",
 					arguments = {
 						args.literal("discover"),
 						CommandTypes.indexTarget(
 							"name",
-							"The enemy, potion, event or relic, enemies, potions, events, relics or all."
+							"The enemy, potion, event, relic or passive, enemies, potions, events, relics, passives or all."
 						),
 					},
 				},
 				{
-					description = "Forget everything, a page, or one enemy, potion, event or relic, as if never met",
+					description = "Forget everything, a page, or one enemy, potion, event, relic or passive, as if never met",
 					arguments = {
 						args.literal("forget"),
 						CommandTypes.indexTarget(
 							"name",
-							"The enemy, potion, event or relic, enemies, potions, events, relics or all."
+							"The enemy, potion, event, relic or passive, enemies, potions, events, relics, passives or all."
 						),
 					},
 				},
 				{
-					description = "Show every found enemy, potion, event and relic as just found, so each reveal plays again",
+					description = "Show every found enemy, potion, event, relic and passive as just found, so each reveal plays again",
 					arguments = { args.literal("replay") },
 				},
 				{
@@ -223,10 +285,12 @@ local function registerIndex()
 					return entry or { Met = 1, IsNew = true }
 				end, function(entry)
 					return entry or { Found = 1, IsNew = true }
+				end, function(entry)
+					return entry or { Found = 1, IsNew = true }
 				end)
 				commandContext.Log("normal", `Discovered {count}: open the index to see them revealed.`)
 			elseif action == "forget" then
-				local count = edit(target or "all", none, none, none, none)
+				local count = edit(target or "all", none, none, none, none, none)
 				commandContext.Log("normal", `Forgot {count}.`)
 			elseif action == "replay" then
 				local count = edit("all", function(entry)
@@ -235,6 +299,8 @@ local function registerIndex()
 					return if found then { Brewed = found.Brewed, IsNew = true } else nil
 				end, function(entry)
 					return if entry then { Met = entry.Met, Completed = entry.Completed, IsNew = true } else nil
+				end, function(entry)
+					return if entry then { Found = entry.Found, IsNew = true } else nil
 				end, function(entry)
 					return if entry then { Found = entry.Found, IsNew = true } else nil
 				end)
@@ -264,6 +330,7 @@ IndexService.OnDataLoaded = function(player: Player)
 	send(player, profile)
 	sendEvents(player, profile)
 	sendRelics(player, profile)
+	sendPassives(player, profile)
 end :: TPlayerEvents.OnDataLoaded
 
 -- Only flags the profile already holds are cleared, so a made-up id changes nothing. The screen has already shown the
@@ -303,19 +370,16 @@ end)
 
 -- As Seen, for the relics found.
 ClientNetworkIndex.RelicsSeen.On(function(player: Player, relicIds: { number })
-	DatabaseService.Update(player, function(profile)
-		local relics = profile.Relics
-		if not relics then return false end
-		local hasChanged = false
-		for _, relicId in relicIds do
-			local relic = DataCore.Relics.ById[relicId]
-			local entry = if relic then relics[relic.Name] else nil
-			if not entry or not entry.IsNew then continue end
-			entry.IsNew = nil
-			hasChanged = true
-		end
-		return hasChanged
-	end)
+	markSeen(player, function(profile)
+		return profile.Relics
+	end, DataCore.Relics.ById, relicIds)
+end)
+
+-- As Seen, for the passives taken.
+ClientNetworkIndex.PassivesSeen.On(function(player: Player, upgradeIds: { number })
+	markSeen(player, function(profile)
+		return profile.Passives
+	end, DataCore.Upgrades.ById, upgradeIds)
 end)
 
 return Ignis.Register(IndexService)

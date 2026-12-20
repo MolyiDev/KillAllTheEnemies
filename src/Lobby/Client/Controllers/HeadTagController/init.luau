@@ -196,7 +196,8 @@ local function mount(character: TCharacter.TCharacter, player: Player)
 			Name = `HeadTag{player.UserId}`,
 			Adornee = character.Head,
 			Size = UDim2.fromScale(WIDTH_STUDS, HEIGHT_STUDS),
-			StudsOffsetWorldSpace = OFFSET,
+			-- Raised along the camera's up: raised in world space it drifts sideways off the head off the screen's middle.
+			StudsOffset = OFFSET,
 			MaxDistance = MAX_DISTANCE,
 			AlwaysOnTop = true,
 			LightInfluence = 0,

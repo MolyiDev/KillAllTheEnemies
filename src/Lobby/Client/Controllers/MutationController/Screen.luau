@@ -12,6 +12,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Kept = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Kept)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local TabBar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TabBar)
@@ -129,17 +130,21 @@ local function gained(state: Types.TLabState, shift: () -> number): Frame
 			Padding = UDim.new(0, 6),
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
-		Components.Picture(EIcons.Shard, {
+		Lettered.Picture({
 			LayoutOrder = 1,
-			Size = Components.PictureBox(Layout.GAINED_TEXT + 4),
+			Picture = EIcons.Shard,
+			Longest = Layout.GAINED_TEXT + 4,
+			LetterSize = Layout.GAINED_TEXT,
+			Color = Palette.Gold,
+			IsLeaning = true,
 			ImageTransparency = faded,
 		}),
-		Label({
+		-- No landing of its own: the pop above carries it with its shard.
+		Lettered.Words({
 			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.GAINED_TEXT),
-			TextSize = Layout.GAINED_TEXT,
-			TextColor3 = Palette.Gold,
+			Size = Layout.GAINED_TEXT,
+			Color = Palette.Gold,
+			IsLeaning = true,
 			TextTransparency = faded,
 			Text = state.Gained,
 		}),

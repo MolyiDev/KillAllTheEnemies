@@ -198,8 +198,10 @@ local WeaponService = {}
 local armed: { [Player]: TArmed } = {}
 -- The gun each player chose, kept across deaths: a revive hands back the same one.
 local chosen: { [Player]: number } = {}
--- The step of their ladder each player is on this run (1 when absent).
+-- The step of their ladder each player is on this run (1 when absent; 0 holding nothing: Disarm).
 local steps: { [Player]: number } = {}
+-- The run weapon levels each player has bought past their ladder's top this run (GunsCore.RunLevelPrice; 0 when absent).
+local runLevels: { [Player]: number } = {}
 -- Each player's ladder, built once their profile loads (ladderOf gives the starters' until then).
 local ladders: { [Player]: { GunsCore.TLadderStep } } = {}
 local templates: { [string]: Tool | false } = {}
@@ -296,12 +298,14 @@ local function equip(player: Player, characterEntity: jecs.Entity<any>, gun: TDa
 	return true
 end
 
--- What `player`'s loadout level makes of every blow of `gun`; a weapon bought for this run comes at the top one.
+-- What `player`'s loadout level makes of every blow of `gun`, times their run weapon levels; a weapon bought for this
+-- run comes at the top loadout level.
 local function levelScaleOf(player: Player, gun: TData.TGun): number
-	if runGuns[player.UserId] == gun then return LoadoutCore.DamageScale(LoadoutCore.MAX_LEVEL) end
+	local run = GunsCore.RunLevelScale(runLevels[player] or 0)
+	if runGuns[player.UserId] == gun then return LoadoutCore.DamageScale(LoadoutCore.MAX_LEVEL) * run end
 	local loadout = loadouts[player]
 	local level = if loadout then LoadoutCore.LevelOf(loadout.Owned, gun) else nil
-	return LoadoutCore.DamageScale(level or 1)
+	return LoadoutCore.DamageScale(level or 1) * run
 end
 
 -- The gun `player` holds as they hold it (its level, their passives and marks laid on: PassivesCore.Shape), nil with
@@ -365,6 +369,74 @@ function WeaponService.TopGun(player: Player): TData.TGun
 	return GUNS[ladder[#ladder].Gun]
 end
 
+-- The step of their ladder `player` holds (1: the run's first gun).
+function WeaponService.StepOf(player: Player): number
+	return steps[player] or 1
+end
+
+-- The next step of `player`'s ladder and its price, nil at its top: from nothing in hand (Disarm), its first gun at
+-- GunsCore.FIRST_PRICE.
+local function offerOf(player: Player): (GunsCore.TLadderStep?, number)
+	local step = (steps[player] or 1) + 1
+	local offer = ladderOf(player)[step]
+	if not offer then return nil, 0 end
+	return offer, if step == 1 then GunsCore.FIRST_PRICE else offer.Price
+end
+
+-- What the next step of `player`'s ladder costs, nil at its top.
+function WeaponService.NextPrice(player: Player): number?
+	local offer, price = offerOf(player)
+	return if offer then price else nil
+end
+
+-- `player` holds nothing until they buy their ladder's first gun (WeaponService.Upgrade): the tutorial's start.
+function WeaponService.Disarm(player: Player)
+	steps[player] = 0
+	chosen[player] = nil
+	local entry = armed[player]
+	armed[player] = nil
+	if entry then entry.Tool:Destroy() end
+	ServerNetworkWeapons.Equipped.Fire(player, 0, 0)
+end
+
+-- `player` buys the next run weapon level, the ladder climbed: every blow of the gun in hand the stronger
+-- (levelScaleOf). False when short of Gold.
+local function buyLevel(player: Player): boolean
+	local level = (runLevels[player] or 0) + 1
+	local name = `{WeaponService.TopGun(player).Name} level`
+	if not EconomyService.TrySpendGold(player, GunsCore.RunLevelPrice(level), EEconomySources.Weapon, name) then
+		return false
+	end
+
+	runLevels[player] = level
+	-- The shapes kept for their guns were made at the old scale.
+	passives.Reshape(player)
+	ServerNetworkWeapons.Leveled.Fire(player, level)
+	return true
+end
+
+-- `player` buys the next step of their ladder with run Gold (the HUD's weapon card, a story's): its gun in hand, or past
+-- the top, the next run weapon level. False when they cannot (down, short of Gold).
+function WeaponService.Upgrade(player: Player): boolean
+	local entry = armed[player]
+	local characterEntity = if entry then entry.CharacterEntity else getCharacterEntityFromPlayer(player)
+	-- Holding nothing is only the step before the first gun (Disarm).
+	if not characterEntity or (not entry and steps[player] ~= 0) then return false end
+	if not World:contains(characterEntity) or not World:has(characterEntity, Tags.Alive) then return false end
+	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return false end
+	local step = (steps[player] or 1) + 1
+	local offer, price = offerOf(player)
+	if not offer then return buyLevel(player) end
+	local gun = GUNS[offer.Gun]
+	if not gun or not getTemplate(gun) then return false end
+	if not EconomyService.TrySpendGold(player, price, EEconomySources.Weapon, gun.Name) then return false end
+
+	steps[player] = step
+	chosen[player] = gun.Id
+	equip(player, characterEntity, gun)
+	return true
+end
+
 -- `player`'s weapons take the levels and looks their save has now (the console's `level`), the next shot on. The ladder
 -- stays the run's.
 function WeaponService.Reread(player: Player)
@@ -387,10 +459,19 @@ function WeaponService.GiveForRun(player: Player, gun: TData.TGun)
 	if characterEntity and World:has(characterEntity, Tags.Alive) then equip(player, characterEntity, gun) end
 end
 
--- A new run: everyone back on the first step, the first step's gun in hand.
+-- A new run: everyone back on the first step, the first step's gun in hand, with no run weapon level.
 function WeaponService.ResetRun()
+	local wasDisarmed = {}
+	for player, step in steps do
+		if step == 0 then table.insert(wasDisarmed, player) end
+	end
 	table.clear(steps)
 	table.clear(chosen)
+	for player in runLevels do
+		passives.Reshape(player)
+		ServerNetworkWeapons.Leveled.Fire(player, 0)
+	end
+	table.clear(runLevels)
 	-- The weapons bought for the last run are over: those ladders end on their loadouts' again.
 	if next(runGuns) ~= nil then
 		local bought = table.clone(runGuns)
@@ -413,6 +494,13 @@ function WeaponService.ResetRun()
 			equip(player, entry.CharacterEntity, first)
 		else
 			ServerNetworkWeapons.Equipped.Fire(player, first.Id, 1)
+		end
+	end
+	-- Whoever held nothing (Disarm) holds the first gun again.
+	for _, player in wasDisarmed do
+		local characterEntity = getCharacterEntityFromPlayer(player)
+		if not armed[player] and characterEntity and World:has(characterEntity, Tags.Alive) then
+			equip(player, characterEntity, GUNS[ladderOf(player)[1].Gun])
 		end
 	end
 end
@@ -1142,24 +1230,12 @@ end)
 -- Buys the next step of the ladder. The guards are the purse's and the body's: a standing character holding a gun,
 -- a next step whose gun can be built, and its Gold, taken in the same step that hands the gun over.
 ClientNetworkWeapons.Upgrade.On(function(player: Player)
-	local entry = armed[player]
-	if not entry then return end
-	local characterEntity = entry.CharacterEntity
-	if not World:contains(characterEntity) or not World:has(characterEntity, Tags.Alive) then return end
-	if (World:get(characterEntity, Components.CurrentHealth) or 0) <= 0 then return end
-	local step = (steps[player] or 1) + 1
-	local offer = ladderOf(player)[step]
-	local gun = if offer then GUNS[offer.Gun] else nil
-	if not gun or not getTemplate(gun) then return end
-	if not EconomyService.TrySpendGold(player, offer.Price, EEconomySources.Weapon, gun.Name) then return end
-
-	steps[player] = step
-	chosen[player] = gun.Id
-	equip(player, characterEntity, gun)
+	WeaponService.Upgrade(player)
 end)
 
 -- A character is armed once every client knows its id, so the gun's shots can name it.
 CharacterService.OnCharacterReady:Connect(function(characterEntity: jecs.Entity<any>, player: Player)
+	if steps[player] == 0 and not chosen[player] then return end
 	local gun = GUNS[chosen[player] or ladderOf(player)[steps[player] or 1].Gun]
 	if gun then equip(player, characterEntity, gun) end
 end)
@@ -1183,7 +1259,7 @@ WeaponService.OnDataLoaded = function(player: Player)
 	local entry = armed[player]
 	-- Back in the run they bought a weapon for: it is theirs still.
 	if runGuns[player.UserId] then steps[player] = #ladder end
-	if not entry or chosen[player] then return end
+	if not entry or chosen[player] or steps[player] == 0 then return end
 	local gun = GUNS[ladder[steps[player] or 1].Gun]
 	if entry.Gun ~= gun or lookOf(player, gun) ~= 0 then equip(player, entry.CharacterEntity, gun) end
 end :: TPlayerEvents.OnDataLoaded
@@ -1210,6 +1286,7 @@ WeaponService.OnPlayerDisconnected = function(player: Player)
 	charging[player] = nil
 	chosen[player] = nil
 	steps[player] = nil
+	runLevels[player] = nil
 	ladders[player] = nil
 	loadouts[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected

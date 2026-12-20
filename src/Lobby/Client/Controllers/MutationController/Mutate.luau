@@ -16,6 +16,7 @@ local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -1086,32 +1087,32 @@ local function energyCard(
 					end,
 					ZIndex = 3,
 				}),
-				Label({
+				-- Lettered in its shard's colour as its count is, dimmed with it.
+				Lettered.Words({
 					Name = "Name",
 					AnchorPoint = Vector2.new(0.5, 0),
 					Position = function()
 						return UDim2.fromOffset(CARD_WIDTH / 2, Layout.CARD_NAME_Y + cardsGrowth())
 					end,
-					Size = UDim2.fromOffset(CARD_WIDTH - 12, Layout.CARD_NAME_TEXT),
-					TextSize = Layout.CARD_NAME_TEXT,
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextColor3 = function()
-						return if isKnown() then Palette.White:Lerp(Palette.Lavender, dim()) else Palette.Lavender
+					Size = Layout.CARD_NAME_TEXT,
+					ZIndex = 4,
+					Color = function(): Color3
+						if not isKnown() then return Palette.Lavender end
+						return kind.Color:Lerp(Dimmed.DARK, Dimmed.COUNT * dim())
 					end,
 					Text = function()
 						return if isKnown() then PotionsCore.ShardWord(kind) else "???"
 					end,
 				}),
-				Label({
+				Lettered.Words({
 					Name = "Count",
 					AnchorPoint = Vector2.new(0.5, 0),
 					Position = function()
 						return UDim2.fromOffset(CARD_WIDTH / 2, Layout.CARD_COUNT_Y + cardsGrowth())
 					end,
-					Size = UDim2.fromOffset(CARD_WIDTH - 12, Layout.CARD_COUNT_TEXT),
-					TextSize = Layout.CARD_COUNT_TEXT,
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextColor3 = function()
+					Size = Layout.CARD_COUNT_TEXT,
+					ZIndex = 4,
+					Color = function(): Color3
 						if not isKnown() then return Palette.Lavender end
 						return kind.Color:Lerp(Dimmed.DARK, Dimmed.COUNT * dim())
 					end,

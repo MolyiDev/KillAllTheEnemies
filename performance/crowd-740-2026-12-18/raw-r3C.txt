@@ -1,0 +1,62 @@
+CROWD r3C C built 740 bodies, 47 homes, 64 Highlights
+CROWD r3C C rest frames 176 | frame mean 7.66 p50 7.67 p90 8.37 p99 9.03 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.474 work 0.002 ms a frame
+CROWD r3C C rest self 0.611 2|Fill tiled casters
+CROWD r3C C rest self 0.523 7|queryOcclusion
+CROWD r3C C rest self 0.446 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r3C C rest self 0.398 2|Prepare2dWindow
+CROWD r3C C rest self 0.396 2|Prepare
+CROWD r3C C rest self 0.317 11|Thread (FG)
+CROWD r3C C rest self 0.316 2|updateRenderQueue
+CROWD r3C C rest self 0.315 2|fillGuiVertices
+CROWD r3C C rest self 0.315 2|Script_Unknown
+CROWD r3C C rest self 0.274 2|$newindex
+CROWD r3C C rest self 0.250 8|queryOcclusion
+CROWD r3C C rest self 0.250 8|task()
+CROWD r3C C rest self 0.244 10|task()
+CROWD r3C C rest self 0.242 7|task()
+CROWD r3C C hit3 frames 176 | frame mean 8.10 p50 8.05 p90 9.05 p99 10.19 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.02 ms a frame | luau move 0.463 work 0.031 ms a frame
+CROWD r3C C hit3 self 0.605 2|Fill tiled casters
+CROWD r3C C hit3 self 0.530 7|queryOcclusion
+CROWD r3C C hit3 self 0.418 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r3C C hit3 self 0.386 2|Prepare2dWindow
+CROWD r3C C hit3 self 0.384 2|Prepare
+CROWD r3C C hit3 self 0.354 2|fillGuiVertices
+CROWD r3C C hit3 self 0.318 2|Script_Unknown
+CROWD r3C C hit3 self 0.318 11|Thread (FG)
+CROWD r3C C hit3 self 0.316 2|updateRenderQueue
+CROWD r3C C hit3 self 0.298 2|Pass2d/PlayerGui
+CROWD r3C C hit3 self 0.297 2|$newindex
+CROWD r3C C hit3 self 0.238 7|task()
+CROWD r3C C hit3 self 0.236 2|DefaultPass
+CROWD r3C C hit3 self 0.232 8|task()
+CROWD r3C C hit30 frames 174 | frame mean 7.93 p50 7.78 p90 8.89 p99 10.17 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.11 ms a frame | luau move 0.469 work 0.159 ms a frame
+CROWD r3C C hit30 self 0.612 2|Fill tiled casters
+CROWD r3C C hit30 self 0.533 7|queryOcclusion
+CROWD r3C C hit30 self 0.430 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r3C C hit30 self 0.398 2|Prepare2dWindow
+CROWD r3C C hit30 self 0.397 2|$newindex
+CROWD r3C C hit30 self 0.390 2|Prepare
+CROWD r3C C hit30 self 0.356 2|fillGuiVertices
+CROWD r3C C hit30 self 0.344 11|Thread (FG)
+CROWD r3C C hit30 self 0.324 2|updateRenderQueue
+CROWD r3C C hit30 self 0.316 2|Script_Unknown
+CROWD r3C C hit30 self 0.243 2|DefaultPass
+CROWD r3C C hit30 self 0.241 8|task()
+CROWD r3C C hit30 self 0.231 10|task()
+CROWD r3C C hit30 self 0.227 7|task()
+CROWD r3C C rest frames 176 | frame mean 7.37 p50 7.35 p90 8.25 p99 8.85 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.443 work 0.002 ms a frame
+CROWD r3C C rest self 0.602 2|Fill tiled casters
+CROWD r3C C rest self 0.510 7|queryOcclusion
+CROWD r3C C rest self 0.418 2|SceneUpdater::performUpdateCoordinateFrame
+CROWD r3C C rest self 0.393 2|Prepare
+CROWD r3C C rest self 0.392 2|Prepare2dWindow
+CROWD r3C C rest self 0.342 2|fillGuiVertices
+CROWD r3C C rest self 0.333 11|Thread (FG)
+CROWD r3C C rest self 0.309 2|updateRenderQueue
+CROWD r3C C rest self 0.288 2|Script_Unknown
+CROWD r3C C rest self 0.248 8|task()
+CROWD r3C C rest self 0.243 2|$newindex
+CROWD r3C C rest self 0.238 2|DefaultPass
+CROWD r3C C rest self 0.233 10|task()
+CROWD r3C C rest self 0.232 7|task()
+CROWD r3C DONE true nil

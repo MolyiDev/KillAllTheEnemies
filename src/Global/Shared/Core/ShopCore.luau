@@ -52,6 +52,11 @@ ShopCore.LUCK = 2
 -- The Gems a spin or a brew in a bundle is paid as where paid random items are restricted, and what it counts for in
 -- a bundle's worth. The level rewards' premium row pays the same (LevelRewardsCore).
 ShopCore.RANDOM_ITEM_GEMS = 150
+-- The passes a Roblox free trial unlocks for the session it lasts (GlobalServer/Utils/passTrials), never saved. Only a pass
+-- whose benefit is read live belongs here; any other pass's trial gives nothing, so keep it off on Roblox.
+ShopCore.TRIALS = table.freeze({
+	Colors = true,
+} :: { [string]: boolean })
 
 local gems = PrizesCore.Gems
 local class = PrizesCore.Class

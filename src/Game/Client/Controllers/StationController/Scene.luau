@@ -26,7 +26,10 @@ export type TStage = {
 	Walk: string?,
 	Cue: (name: string, volume: number?) -> (),
 	Stop: (name: string, fade: number?) -> (),
-	Say: (text: string, hold: number?, speaker: string?, color: Color3?) -> (),
+	-- ECHO says it, its face in `mood` (EchoFace.TMood's words).
+	Say: (text: string, hold: number?, mood: string?) -> (),
+	-- A trooper's voice over the radio, the meter jumping with it.
+	Radio: (text: string, hold: number, speaker: string, color: Color3) -> (),
 	Hush: () -> (),
 	-- The name card: a name shows it, nil takes it away.
 	Card: (name: string?) -> (),
@@ -288,7 +291,7 @@ local function desk(scene: TScene, t: number, dt: number)
 		if once(scene, "race" .. i, loss.Race, t) then Room.Mode(room, loss.Who, "Race") end
 		if once(scene, "say" .. i, loss.Say, t) then
 			local who = Room.SQUAD[loss.Who]
-			stage.Say(loss.Text, 9, who.Name, who.Mark)
+			stage.Radio(loss.Text, 9, who.Name, who.Mark)
 			stage.Cue("Voice/" .. loss.Voice)
 			-- The last one: the head comes up to it.
 			if i == 4 then Commander.Pose(body, P.Console, 3, 1) end
@@ -543,8 +546,7 @@ local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 		stage.Cue("Deck/Pass", 0.8)
 	end
 	if once(scene, "say", T.DESK_END + 0.8, t) then
-		stage.Say("Commander? There's nobody left to send.", 1.4)
-		stage.Cue("Voice/Pilot1")
+		stage.Say("Commander? There's nobody left to send.", 1.4, "Worried")
 	end
 
 	if t < CUT_POD then
@@ -598,10 +600,7 @@ local function lane(scene: TScene, t: number, dt: number): (CFrame, number)
 		stage.Cue("Intro/CardHit")
 		scene.Shake = 0.8
 	end
-	if once(scene, "say2", T.SAY2, t) then
-		stage.Say("...Opening the bay.", 1.1)
-		stage.Cue("Voice/Pilot2")
-	end
+	if once(scene, "say2", T.SAY2, t) then stage.Say("...Opening the bay.", 1.1, "Sad") end
 
 	-- One move: from down the corridor in to a low place under their eyes, the pod tall behind them.
 	local head = seat(stage).Position + Vector3.new(0, 1.9, 0)

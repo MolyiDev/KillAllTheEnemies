@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -17,6 +18,7 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
 local create = vide.create
 local derive = vide.derive
+local source = vide.source
 local Palette = Theme.Palette
 local Font = Theme.Font
 local Progress = Motion.Progress
@@ -91,23 +93,28 @@ local function percent(value: number): string
 	return string.format("%.1f%%", math.floor(value * 10) / 10)
 end
 
--- A chip: its picture (pulsing by `pulse`, 0 to 1), its figure and its word, laid left to right from the frame's
--- left on its middle line, and what a payout lifts off it (`popped`) just past the word. Returns the row and the
--- picture, which the payout's pieces leave from.
+-- A chip: its picture (pulsing by `pulse`, 0 to 1) and its figure lettered in `color`, the figure slamming in on each
+-- change (on `now`), then its word, laid left to right from the frame's left on its middle line, and what a payout
+-- lifts off it (`popped`) just past the word. Returns the row and the picture, which the payout's pieces leave from.
 local function chip(
 	picture: string,
 	figure: () -> string,
 	word: string,
+	color: Color3,
+	now: () -> number,
 	pulse: () -> number,
 	order: number,
-	popped: TextLabel
-): (Frame, ImageLabel)
+	popped: Frame
+): (Frame, Frame)
 	local pictureBox = Components.PictureBox(Layout.CHIP_PICTURE)
-	local glyph = Components.Picture(picture, {
+	local glyph = Lettered.Picture({
 		Name = "Picture",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromScale(0.5, 0.5),
-		Size = pictureBox,
+		Picture = picture,
+		Longest = Layout.CHIP_PICTURE,
+		LetterSize = Layout.CHIP_TEXT,
+		Color = color,
 		ZIndex = 5,
 		create("UIScale")({
 			Scale = function()
@@ -115,6 +122,16 @@ local function chip(
 			end,
 		}),
 	})
+	-- Stamped as the figure changes; its first value is no change, so nothing slams on load.
+	local changedAt = source(-math.huge)
+	local last: string? = nil
+	vide.effect(function()
+		local text = figure()
+		vide.untrack(function()
+			if last ~= nil and text ~= last then changedAt(now()) end
+			last = text
+		end)
+	end)
 
 	local row = create("Frame")({
 		Name = word,
@@ -138,17 +155,14 @@ local function chip(
 			ZIndex = 5,
 			glyph,
 		}),
-		create("TextLabel")({
+		Lettered.Words({
 			Name = "Figure",
 			LayoutOrder = 2,
-			AutomaticSize = Enum.AutomaticSize.X,
-			Size = UDim2.fromOffset(0, Layout.CHIP_TEXT),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			TextSize = Layout.CHIP_TEXT,
-			TextColor3 = Palette.White,
 			Text = figure,
-			AutoLocalize = false,
+			Size = Layout.CHIP_TEXT,
+			Color = color,
+			Clock = now,
+			SlamAt = changedAt,
 			ZIndex = 5,
 		}),
 		create("TextLabel")({
@@ -177,52 +191,39 @@ local function chip(
 	return row, glyph
 end
 
--- A figure lifted off a chip on a payout, just past its word: it grows in, rises a little and fades, `delay` after
--- the payout.
-local function pop(state: Types.TAfkState, text: () -> string, color: Color3, delay: number): TextLabel
+-- A figure lifted off a chip on a payout, just past its word: it slams in (Lettered), rises a little and fades, `delay`
+-- after the payout.
+local function pop(state: Types.TAfkState, text: () -> string, color: Color3, delay: number): Frame
+	local landsAt = function(): number
+		return state.PaidAt() + delay
+	end
 	local t = function(): number
-		return Progress(state.Now(), state.PaidAt() + delay, Timing.POP)
+		return Progress(state.Now(), landsAt(), Timing.POP)
 	end
 	local isShown = derive(function(): boolean
-		local at = state.Now() - state.PaidAt() - delay
+		local at = state.Now() - landsAt()
 		return at >= 0 and at < Timing.POP
 	end)
 
-	return create("TextLabel")({
+	return Lettered.Words({
 		Name = "Pop",
 		AnchorPoint = Vector2.new(0, 0.5),
 		Position = function()
 			local rise = Motion.Decelerate(t())
 			return UDim2.fromOffset(4, Layout.CHIP_PICTURE / 2 - math.round(Layout.POP_RISE * rise))
 		end,
-		AutomaticSize = Enum.AutomaticSize.X,
-		Size = UDim2.fromOffset(0, Layout.POP_TEXT),
-		TextXAlignment = Enum.TextXAlignment.Left,
-		BackgroundTransparency = 1,
 		Visible = isShown,
-		FontFace = Font.Display,
-		TextSize = Layout.POP_TEXT,
-		TextColor3 = color,
+		Text = text,
+		Size = Layout.POP_TEXT,
+		Color = color,
+		Clock = state.Now,
+		SlamAt = landsAt,
+		TextXAlignment = Enum.TextXAlignment.Left,
 		TextTransparency = function()
 			local at = t()
 			return if at < 0.6 then 0 else (at - 0.6) / 0.4
 		end,
-		Text = text,
-		AutoLocalize = false,
 		ZIndex = 8,
-		create("UIScale")({
-			Scale = function()
-				return 0.6 + 0.4 * Motion.Decelerate(math.min(t() / 0.18, 1))
-			end,
-		}),
-		create("UIStroke")({
-			Color = Palette.Ink,
-			Thickness = 2,
-			Transparency = function()
-				local at = t()
-				return if at < 0.6 then 0.2 else 0.2 + 0.8 * (at - 0.6) / 0.4
-			end,
-		}),
 	})
 end
 
@@ -277,7 +278,7 @@ function Panel.Build(
 	host: Types.THost,
 	held: Types.THeld,
 	actions: Types.TAfkActions
-): (ScreenGui, ImageLabel, ImageLabel)
+): (ScreenGui, Frame, Frame)
 	local away = host.Away(Timing.ARRIVE_DELAY)
 	local landed = host.Landing(Timing.ARRIVE_DELAY)
 	local gone = function(): number
@@ -295,12 +296,12 @@ function Panel.Build(
 	end
 	local gemsPop = pop(state, function()
 		return `+{state.PaidGems()}`
-	end, GEM_LIGHT, 0)
+	end, GEM_BLUE, 0)
 	local xpPop = pop(state, function()
 		return `+{percent(state.PaidXp())}`
 	end, Palette.Lavender, Timing.POP_STAGGER)
-	local gemsRow, gemsGlyph = chip(EIcons.Gem, shownGems, "GEMS", pulse, 1, gemsPop)
-	local xpRow, xpGlyph = chip(EIcons.Rank, shownXp, "XP", function()
+	local gemsRow, gemsGlyph = chip(EIcons.Gem, shownGems, "GEMS", GEM_BLUE, state.Now, pulse, 1, gemsPop)
+	local xpRow, xpGlyph = chip(EIcons.Rank, shownXp, "XP", Palette.Lavender, state.Now, function()
 		return 0
 	end, 2, xpPop)
 
@@ -440,38 +441,24 @@ function Panel.Build(
 		end),
 	})
 
-	local status = create("TextLabel")({
+	local status = Lettered.Words({
 		Name = "Status",
 		AnchorPoint = Vector2.new(0.5, 0),
-		Position = function()
-			return UDim2.fromOffset(
-				Layout.SIZE.X / 2,
-				Layout.SIZE.Y + Layout.STATUS_GAP - math.round(8 * (1 - statusShown()))
-			)
-		end,
-		Size = UDim2.fromOffset(Layout.SIZE.X, Layout.STATUS_TEXT),
-		BackgroundTransparency = 1,
+		Position = UDim2.fromOffset(Layout.SIZE.X / 2, Layout.SIZE.Y + Layout.STATUS_GAP),
 		Visible = derive(function(): boolean
 			return statusShown() > 0
 		end),
-		FontFace = Font.Display,
-		TextSize = Layout.STATUS_TEXT,
-		TextColor3 = function()
+		Text = state.Status,
+		Size = Layout.STATUS_TEXT,
+		Color = function(): Color3
 			return if state.StatusKind() == "Bad" then Palette.Pink else Palette.Gold
 		end,
+		Clock = state.Now,
+		SlamAt = state.StatusAt,
 		TextTransparency = function()
 			return 1 - statusShown()
 		end,
-		Text = state.Status,
-		AutoLocalize = false,
 		ZIndex = 4,
-		create("UIStroke")({
-			Color = Palette.Ink,
-			Thickness = 2,
-			Transparency = function()
-				return 1 - 0.7 * statusShown()
-			end,
-		}),
 	})
 
 	local gui = create("ScreenGui")({

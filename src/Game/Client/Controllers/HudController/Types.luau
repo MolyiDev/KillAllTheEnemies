@@ -6,6 +6,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
+local nearTip = require(script.Parent.Parent.Parent.Utils.nearTip)
 local TData = require(ReplicatedStorage.Types.TData)
 
 type Source<T> = vide.Source<T>
@@ -288,9 +289,19 @@ export type TDown = {
 -- and its half height round it.
 export type TRelicNear = { Relic: TData.TRelic, By: string, At: Vector3, Around: number }
 
--- One of a player's relics, a card on their squad row (Relics). Stamps are UiClock time.
+-- What a tip says of anything but a relic, and a world thing's tip (Utils/nearTip; Relics.Tip draws a relic's from the
+-- relic).
+export type TTipInfo = nearTip.TInfo
+export type TGoodNear = nearTip.TNear
+
+-- One of a player's relics, a card on their squad row (Relics). Stamps are UiClock time. A card of something else
+-- they hold (an upgrade, a one-use ability: HudController's Held) has `Info`, what its tip says; its Relic is then only
+-- its look (its Name, Icon and Rarity), never a relic: it has no DROP, no SELL and no toast.
 export type TRelicSlot = {
 	Relic: TData.TRelic,
+	Info: TTipInfo?,
+	-- What it is when not a relic (itemKinds: "Upgrade", "Ability"): the mark its card wears.
+	Kind: string?,
 	-- Its copies as they count now (a Blood Moon's extra one included).
 	Copies: Source<number>,
 	-- It landed in the row (its flight over; -math.huge for one held before this client heard of it), a copy last
@@ -347,6 +358,17 @@ export type TMissionState = {
 	Bars: { TBarTrack },
 	Word: Source<number>,
 	WordAt: Source<number>,
+}
+
+-- The wave's last few (EnemiesLeft.NewState): how many are left as drawn, whether it is up, the UiClock times it landed,
+-- its count last changed and it went, and whether it went to the last kill (it pops away white) or to anything else.
+export type TEnemiesLeftState = {
+	Count: Source<number>,
+	IsShown: Source<boolean>,
+	At: Source<number>,
+	CountAt: Source<number>,
+	LeftAt: Source<number>,
+	IsCleared: Source<boolean>,
 }
 
 export type TCrusherState = {
@@ -554,6 +576,8 @@ export type THudState = {
 	Siege: TSiegeState,
 	-- The run's mission (MissionPanel, from MissionsController).
 	Mission: TMissionState,
+	-- The wave's last few under the middle (EnemiesLeft, from MatchController.Remaining).
+	EnemiesLeft: TEnemiesLeftState,
 
 	-- The Boulder Run's panel (BoulderPanel, from EventsController.Boulder.Bar): the UiClock times it landed and ended
 	-- (EndedAt before At while it runs), how it ended (-1 while it runs), who it hunts (a name, "" for nobody) and
@@ -645,6 +669,8 @@ export type THudState = {
 		Dropped: Source<TData.TRelic?>,
 		DroppedAt: Source<number>,
 		Near: Source<TRelicNear?>,
+		-- A stall's good whose BUY prompt is up (nil: none): its tip stands over it as a floor relic's does.
+		NearGood: Source<TGoodNear?>,
 		Clock: Source<number>,
 	},
 
@@ -680,6 +706,28 @@ export type THudState = {
 	-- The class's abilities, in slot order, and its ultimate; and the class they are (its id), set after their names,
 	-- kinds and colours are rewritten, so what draws those draws them again.
 	Abilities: { TAbilitySlot },
+	-- The trader robot's sell corner: the rest's wave while the local player stands in it (0 out of it), and what SELL
+	-- presses with a relic.
+	Sell: {
+		Round: Source<number>,
+		Press: (relicId: number) -> (),
+		HasOpened: boolean,
+	},
+	-- The hotbar's slots after the gun's (AbilityController.Charges): the abilities bought at the stall in its order (the
+	-- newest last) and the copies stacked in each, when one last came in, the slot it went to and where from on the
+	-- screen (design px; nil: nowhere), the last cast, when and from which slot, and the last press refused and on which.
+	Charges: {
+		Abilities: Source<{ TData.TAbility }>,
+		Counts: Source<{ number }>,
+		GotAt: Source<number>,
+		GotIndex: Source<number>,
+		From: Source<UDim2?>,
+		UsedAt: Source<number>,
+		UsedIndex: Source<number>,
+		Used: Source<TData.TAbility?>,
+		DeniedAt: Source<number>,
+		DeniedIndex: Source<number>,
+	},
 	Ultimate: TUltimate,
 	ClassId: Source<number>,
 
@@ -690,7 +738,7 @@ export type THudState = {
 	-- The squadmates down, for a player standing (the chips by the boss strip, and HEAL ALL as REVIVE ALL).
 	Downed: Source<{ Player }>,
 	-- The bindings the HUD draws caps for, the player's own.
-	Keys: { Skip: TKey, Upgrade: TKey, Health: TKey, Gun: TKey },
+	Keys: { Skip: TKey, Upgrade: TKey, Health: TKey, Gun: TKey, Charges: { TKey } },
 	-- The same on a pad, and the two that turn the hotbar.
 	PadKeys: {
 		Skip: TKey,
@@ -699,6 +747,7 @@ export type THudState = {
 		Health: TKey,
 		Previous: TKey,
 		Next: TKey,
+		Charges: { TKey },
 	},
 
 	Results: TResults,
@@ -710,6 +759,8 @@ export type TActions = {
 	UpgradeWeapon: () -> (),
 	UpgradeHealth: () -> (),
 	CastAbility: (slot: number) -> (),
+	-- The bought ability in a slot after the gun's (1 beside it), where the crosshair is.
+	CastCharge: (index: number) -> (),
 	Revive: () -> (),
 	-- While down: watch the next squadmate (1) or the one before (-1). During a run: buy their own revive.
 	Spectate: (step: number) -> (),

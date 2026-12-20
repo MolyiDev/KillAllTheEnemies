@@ -26,3 +26,12 @@ event RelicsSync {
 	call: SingleAsync,
 	data: (DataId.Type[], u32[], boolean[])
 }
+
+-- To one player, in the lobby (IndexService): the passives they have taken in runs (TProfile.Passives), as Sync and
+-- with it. (upgrade data Ids, the cards of each taken in the same order, whether each is still to be shown found)
+event PassivesSync {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (DataId.Type[], u32[], boolean[])
+}

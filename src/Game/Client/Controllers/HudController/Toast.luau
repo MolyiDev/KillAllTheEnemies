@@ -13,6 +13,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local GunsCore = require(ReplicatedStorage.GlobalShared.Core.GunsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local uiSounds = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.uiSounds)
+local hudLine = require(script.Parent.Parent.Parent.Utils.hudLine)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -24,11 +25,12 @@ local Progress = Motion.Progress
 local STEPS = #GunsCore.LADDER_PRICES
 
 -- In px at 1080: the card's size and how far over the screen's bottom (clear of the Gold counter and first person's
--- health bar), its picture's tile, its padding, its words' tops and sizes; the weapon's ladder steps' top, side and
+-- health bar), and how far over a line ECHO says over the HUD (hudLine) it rises while one is up; its picture's tile, its padding, its words' tops and sizes; the weapon's ladder steps' top, side and
 -- gap (in the relic's line's place).
 local Layout = table.freeze({
 	SIZE = Vector2.new(560, 120),
 	BOTTOM = 344,
+	OVER_LINE = 16,
 	TILE = 92,
 	PAD = 14,
 	-- The room round the card inside the group that fades it, for its glow (a CanvasGroup clips: a glow cut off flat
@@ -255,7 +257,8 @@ function Toast.Build(state: Types.THudState): Frame
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = function()
 			local lift = math.round(24 * (1 - shown()))
-			return UDim2.new(0.5, 0, 1, -Layout.BOTTOM + lift)
+			local room = hudLine.RoomAt(toast.Clock(), Layout.BOTTOM, Layout.OVER_LINE)
+			return UDim2.new(0.5, 0, 1, -Layout.BOTTOM - math.round(room) + lift)
 		end,
 		Size = UDim2.fromOffset(Layout.SIZE.X, Layout.SIZE.Y),
 		BackgroundTransparency = 1,

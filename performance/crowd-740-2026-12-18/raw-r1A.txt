@@ -1,0 +1,47 @@
+CROWD r1A A built 255 bodies, 16 homes, 255 Highlights
+CROWD r1A A rest frames 180 | frame mean 5.81 p50 5.76 p90 6.50 p99 7.42 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.200 work 0.001 ms a frame
+CROWD r1A A rest self 0.563 7|queryOcclusion
+CROWD r1A A rest self 0.443 2|Prepare
+CROWD r1A A rest self 0.392 2|Prepare2dWindow
+CROWD r1A A rest self 0.329 2|fillGuiVertices
+CROWD r1A A rest self 0.198 2|queuePresent
+CROWD r1A A rest self 0.176 11|Thread (FG)
+CROWD r1A A rest self 0.173 2|Fill tiled casters
+CROWD r1A A rest self 0.168 8|queryOcclusion
+CROWD r1A A rest self 0.155 2|updateRenderQueue
+CROWD r1A A rest self 0.155 2|Emitter estimated boundings
+CROWD r1A A rest self 0.153 69|WsClient::workerThreadProcess
+CROWD r1A A rest self 0.147 2|$newindex
+CROWD r1A A rest self 0.144 2|Script_Unknown
+CROWD r1A A rest self 0.139 2|UI
+CROWD r1A A hit3 frames 180 | frame mean 5.17 p50 5.14 p90 5.91 p99 6.29 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.163 work 0.018 ms a frame
+CROWD r1A A hit3 self 0.463 7|queryOcclusion
+CROWD r1A A hit3 self 0.389 2|Prepare
+CROWD r1A A hit3 self 0.356 2|Prepare2dWindow
+CROWD r1A A hit3 self 0.322 2|fillGuiVertices
+CROWD r1A A hit3 self 0.183 8|queryOcclusion
+CROWD r1A A hit3 self 0.172 2|queuePresent
+CROWD r1A A hit3 self 0.168 11|Thread (FG)
+CROWD r1A A hit3 self 0.166 2|Fill tiled casters
+CROWD r1A A hit3 self 0.151 2|Emitter estimated boundings
+CROWD r1A A hit3 self 0.146 10|Thread (FG)
+CROWD r1A A hit3 self 0.138 2|updateRenderQueue
+CROWD r1A A hit3 self 0.135 2|UI
+CROWD r1A A hit3 self 0.133 7|task()
+CROWD r1A A hit3 self 0.132 2|$newindex
+CROWD r1A A hit30 frames 180 | frame mean 5.16 p50 5.06 p90 6.02 p99 6.77 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.158 work 0.072 ms a frame
+CROWD r1A A hit30 self 0.459 7|queryOcclusion
+CROWD r1A A hit30 self 0.369 2|Prepare
+CROWD r1A A hit30 self 0.337 2|Prepare2dWindow
+CROWD r1A A hit30 self 0.306 2|fillGuiVertices
+CROWD r1A A hit30 self 0.180 8|queryOcclusion
+CROWD r1A A hit30 self 0.178 2|$newindex
+CROWD r1A A hit30 self 0.174 2|queuePresent
+CROWD r1A A hit30 self 0.172 2|Fill tiled casters
+CROWD r1A A hit30 self 0.166 2|Emitter estimated boundings
+CROWD r1A A hit30 self 0.142 10|Thread (FG)
+CROWD r1A A hit30 self 0.142 11|Thread (FG)
+CROWD r1A A hit30 self 0.137 2|updateRenderQueue
+CROWD r1A A hit30 self 0.130 2|UI
+CROWD r1A A hit30 self 0.130 8|task()
+CROWD r1A DONE true nil

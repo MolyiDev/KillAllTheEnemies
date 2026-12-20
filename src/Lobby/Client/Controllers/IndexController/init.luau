@@ -4,8 +4,8 @@
 --
 -- A type found in a run and not shown yet is held unknown (Hidden) until its page is on show, then revealed one after
 -- another (RevealAt), each with its sound, and the server is told so it is not revealed again. The run's events met (the
--- EVENTS page) and the relics found (the RELICS page) are revealed the same way, an event on the stage in its own
--- jackpot's sound. The POTIONS page reads
+-- EVENTS page), the relics found (the RELICS page) and the passives taken (the PASSIVES page, drawn as relics:
+-- Parts.PASSIVE_IDS) are revealed the same way, an event on the stage in its own jackpot's sound. The POTIONS page reads
 -- the recipes found off MutationController, which owns Mutation.Sync; a recipe new there wears NEW once its page is on
 -- show, and the lab is told it has been seen.
 local Players = game:GetService("Players")
@@ -40,7 +40,8 @@ local source = vide.source
 local create = vide.create
 local ENEMIES = DataCore.Enemies.ById
 local EVENTS = DataCore.Events.ById
-local RELICS = DataCore.Relics.ById
+-- Every relic and passive record (Parts.RELICS_BY_ID: a passive's Id is past Parts.PASSIVE_IDS).
+local RELICS = Parts.RELICS_BY_ID
 
 local Tune = table.freeze({
 	-- The screen is his 1920 x 1080, fitted inside the viewport whole.
@@ -66,6 +67,8 @@ local firstMonster = Parts.CATEGORIES[1].Enemies[1]
 local RECIPES = DataCore.Potions.All
 local EVENT_LIST = DataCore.Events.All
 local RELIC_LIST = Parts.CATEGORIES[Parts.RELICS].Relics :: { TData.TRelic }
+-- The relic pages' keys, in the order an open looks through them for something new.
+local RELIC_PAGES = { Parts.RELICS, Parts.PASSIVES }
 
 local state: Types.TIndexState = {
 	Scale = source(1),
@@ -107,8 +110,8 @@ function IndexController.IsOpen(): boolean
 	return state.IsOpen()
 end
 
--- How many types found in runs, events met, relics found and recipes found in the lab are still to be shown found: the INDEX card
--- wears the count. Reads vide sources.
+-- How many types found in runs, events met, relics and passives found and recipes found in the lab are still to be
+-- shown found: the INDEX card wears the count. Reads vide sources.
 function IndexController.NewCount(): number
 	local count = 0
 	for _ in state.Hidden() do
@@ -273,10 +276,10 @@ local function revealEvents()
 	ClientNetworkIndex.EventsSeen.Fire(ids)
 end
 
--- The first relic still to be shown found, or nil.
-local function firstHiddenRelic(): TData.TRelic?
+-- The first relic (or passive) of page `key` still to be shown found, or nil.
+local function firstHiddenRelic(key: number): TData.TRelic?
 	local hidden = state.RelicsHidden()
-	for _, relic in RELIC_LIST do
+	for _, relic in Parts.CATEGORIES[key].Relics or {} do
 		if hidden[relic.Id] then return relic end
 	end
 
@@ -292,17 +295,18 @@ local function chooseRelic(relicId: number)
 	end)
 end
 
--- With the RELICS page on show, its relics found and not shown yet are revealed as revealPage reveals enemies (a
--- Legendary one sounds as a boss does).
+-- With the RELICS or the PASSIVES page on show, its relics (or passives) found and not shown yet are revealed as
+-- revealPage reveals enemies (a Legendary one sounds as a boss does).
 local function revealRelics()
-	if not state.IsOpen() or state.Category() ~= Parts.RELICS then return end
+	if not state.IsOpen() or not Parts.IsRelicPage(state.Category()) then return end
+	local list = Parts.CATEGORIES[state.Category()].Relics or {}
 	local hidden = table.clone(state.RelicsHidden())
 	local revealAt = table.clone(state.RelicsRevealAt())
 	local unread = table.clone(state.RelicsUnread())
 	local start = revealStart()
 	local ids = {}
 	local count = 0
-	for _, relic in RELIC_LIST do
+	for _, relic in list do
 		local id = relic.Id
 		if not hidden[id] then continue end
 		revealAt[id] = queueReveal(start, count, if relic.Rarity == ERarities.Legendary then "Legendary" else "Epic")
@@ -319,7 +323,14 @@ local function revealRelics()
 		state.RelicsUnread(unread)
 	end)
 	stir(start + Tune.REVEAL_STAGGER * count + Parts.REVEAL_SECONDS + Tune.MOTION_SECONDS)
-	ClientNetworkIndex.RelicsSeen.Fire(ids)
+	if state.Category() ~= Parts.PASSIVES then
+		ClientNetworkIndex.RelicsSeen.Fire(ids)
+		return
+	end
+	for index, id in ids do
+		ids[index] = id - Parts.PASSIVE_IDS
+	end
+	ClientNetworkIndex.PassivesSeen.Fire(ids)
 end
 
 -- The first recipe the lab calls new, or nil.
@@ -389,8 +400,8 @@ local function pickCategory(key: number)
 			if event then chooseEvent(event.Id) end
 			return
 		end
-		if key == Parts.RELICS then
-			local relic = firstHiddenRelic() or RELIC_LIST[1]
+		if Parts.IsRelicPage(key) then
+			local relic = firstHiddenRelic(key) or (Parts.CATEGORIES[key].Relics or {})[1]
 			if relic then chooseRelic(relic.Id) end
 			return
 		end
@@ -432,9 +443,11 @@ function IndexController.Open()
 			chooseEvent(event.Id)
 			hasHidden = true
 		end
-		local relic = if hasHidden then nil else firstHiddenRelic()
-		if relic then
-			state.Category(Parts.RELICS)
+		for _, key in RELIC_PAGES do
+			if hasHidden then break end
+			local relic = firstHiddenRelic(key)
+			if not relic then continue end
+			state.Category(key)
 			state.CategoryAt(UiClock.Now())
 			chooseRelic(relic.Id)
 			hasHidden = true
@@ -525,7 +538,7 @@ local actions: Types.TIndexActions = {
 			end
 			return
 		end
-		if state.Category() == Parts.RELICS then
+		if Parts.IsRelicPage(state.Category()) then
 			-- A found one answers with its rarity's note: short, as it may be poked again and again.
 			local relic = RELICS[state.SelectedRelic()]
 			if relic and Parts.IsRelicShown(state, relic.Id) then
@@ -555,6 +568,40 @@ local actions: Types.TIndexActions = {
 		stir(UiClock.Now() + seconds)
 	end,
 }
+
+-- The server's word on the relics found (or, `isPassives`, the passives taken: their upgrade Ids), as Sync's on the
+-- enemies. It replaces only its own kind's entries: the two share the relics' state (Parts.PASSIVE_IDS).
+local function syncRelics(ids: { number }, found: { number }, isNew: { boolean }, isPassives: boolean)
+	local offset = if isPassives then Parts.PASSIVE_IDS else 0
+	local function isOwn(id: number): boolean
+		return (id > Parts.PASSIVE_IDS) == isPassives
+	end
+	local byId, hidden = {}, {}
+	for id, times in state.RelicsFound() do
+		if not isOwn(id) then byId[id] = times end
+	end
+	for id in state.RelicsHidden() do
+		if not isOwn(id) then hidden[id] = true end
+	end
+	local revealAt, unread = table.clone(state.RelicsRevealAt()), table.clone(state.RelicsUnread())
+	for index, dataId in ids do
+		local id = dataId + offset
+		if not RELICS[id] then continue end
+		byId[id] = found[index]
+		if not isNew[index] then continue end
+		hidden[id] = true
+		revealAt[id] = nil
+		unread[id] = nil
+	end
+
+	vide.batch(function()
+		state.RelicsFound(byId)
+		state.RelicsHidden(hidden)
+		state.RelicsRevealAt(revealAt)
+		state.RelicsUnread(unread)
+	end)
+	revealRelics()
+end
 
 local function updateScale()
 	local viewport = Workspace.CurrentCamera.ViewportSize
@@ -688,26 +735,12 @@ ServerNetworkIndex.EventsSync.On(
 	end
 )
 
--- The server's word on the relics found, as Sync's on the enemies.
 ServerNetworkIndex.RelicsSync.On(function(relicIds: { number }, found: { number }, isNew: { boolean })
-	local byId, hidden = {}, {}
-	local revealAt, unread = table.clone(state.RelicsRevealAt()), table.clone(state.RelicsUnread())
-	for index, relicId in relicIds do
-		if not RELICS[relicId] then continue end
-		byId[relicId] = found[index]
-		if not isNew[index] then continue end
-		hidden[relicId] = true
-		revealAt[relicId] = nil
-		unread[relicId] = nil
-	end
+	syncRelics(relicIds, found, isNew, false)
+end)
 
-	vide.batch(function()
-		state.RelicsFound(byId)
-		state.RelicsHidden(hidden)
-		state.RelicsRevealAt(revealAt)
-		state.RelicsUnread(unread)
-	end)
-	revealRelics()
+ServerNetworkIndex.PassivesSync.On(function(upgradeIds: { number }, found: { number }, isNew: { boolean })
+	syncRelics(upgradeIds, found, isNew, true)
 end)
 
 return Ignis.Register(IndexController)

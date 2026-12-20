@@ -21,12 +21,14 @@ local TProfile = require(ReplicatedStorage.Types.TProfile)
 -- by then and ROBLOX NEVER REFUNDS IT: the receipt stays pending and comes back until some server grants it, so decline
 -- only what a later try can give. `afterGrant` runs once a receipt, as soon as the grant is in the profile and before
 -- it is saved, for run-side effects (respawn the player, add Gold). `receiptId` names the purchase, for a grant that
--- travels on (a gift). `isAd`: nobody paid, the product is a rewarded ad's prize.
+-- travels on (a gift). `isAd`: nobody paid, the product is a rewarded ad's prize. `isInExperience`: bought in the game
+-- (ProductPurchaseChannel), not on its page's store, so it may follow what the player picked here first.
 export type THandler = (
 	player: Player,
 	profile: TProfile.TProfile,
 	receiptId: string,
-	isAd: boolean
+	isAd: boolean,
+	isInExperience: boolean
 ) -> (boolean, (() -> ())?)
 
 type TDialogWait = { Thread: thread, ProductId: number, Timeout: thread }
@@ -62,6 +64,8 @@ local asked: { [Player]: { [number]: boolean } } = {}
 local askedBy: { [string]: Player | false } = {}
 -- Whether anybody's purchase for this run has been given in it.
 local hasSoldForRun = false
+-- What every receipt waits on, once its buyer's profile is open, before it is granted (WaitBeforeGrant).
+local grantWaits: { (player: Player) -> () } = {}
 
 -- `isAfterDialog`: the grant waits for the purchase dialog to close, and checks it can be fulfilled only then. A
 -- function answers for each receipt as it comes (the buyer's): some grants cannot wait.
@@ -73,6 +77,12 @@ function PurchasesService.Register(
 	if productId == 0 then return end
 	handlers[productId] = handler
 	afterDialog[productId] = isAfterDialog or false
+end
+
+-- `wait` yields until what a handler reads of the player is known (ShopService: PolicyService's first answer), run
+-- before each receipt's grant. It must give up on its own: the buyer has paid.
+function PurchasesService.WaitBeforeGrant(wait: (player: Player) -> ())
+	table.insert(grantWaits, wait)
 end
 
 -- As Register, for a product whose handler gives it to the run being played: only a purchase asked for in this run
@@ -183,7 +193,13 @@ local function awaitProfile(player: Player): boolean
 end
 
 -- Puts what the receipt paid for into the profile, with the receipt. False when it cannot be fulfilled right now.
-local function grant(player: Player, productId: number, receiptId: string, isAd: boolean): boolean
+local function grant(
+	player: Player,
+	productId: number,
+	receiptId: string,
+	isAd: boolean,
+	isInExperience: boolean
+): boolean
 	local handler = handlers[productId]
 	if not handler or not isGivable(player, productId, receiptId) then return false end
 
@@ -209,7 +225,7 @@ local function grant(player: Player, productId: number, receiptId: string, isAd:
 			isHeld = true
 			return false
 		end
-		local ok, after = handler(player, profile, receiptId, isAd)
+		local ok, after = handler(player, profile, receiptId, isAd, isInExperience)
 		afterGrant = after
 		return ok
 	end)
@@ -225,12 +241,18 @@ local function processReceipt(receipt: any): Enum.ProductPurchaseDecision
 	local receiptId = tostring(receipt.PurchaseId)
 	hear(player, receipt.ProductId, receiptId)
 	if not awaitProfile(player) then return Enum.ProductPurchaseDecision.NotProcessedYet end
+	for _, wait in grantWaits do
+		wait(player)
+	end
 
 	-- One held already is only saved and answered, even by a place that does not sell its product.
 	local profile = DatabaseService.Get(player)
 	local isHeld = profile ~= nil and DatabaseService.HasReceipt(profile, receiptId)
-	local isAd = receipt.ProductPurchaseChannel == Enum.ProductPurchaseChannel.AdReward
-	if not isHeld and not grant(player, receipt.ProductId, receiptId, isAd) then
+	local channel = receipt.ProductPurchaseChannel
+	local isAd = channel == Enum.ProductPurchaseChannel.AdReward
+	-- None said (a Studio test purchase may leave it out) is in the game, as every receipt was before the field.
+	local isInExperience = channel == nil or channel == Enum.ProductPurchaseChannel.InExperience
+	if not isHeld and not grant(player, receipt.ProductId, receiptId, isAd, isInExperience) then
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 

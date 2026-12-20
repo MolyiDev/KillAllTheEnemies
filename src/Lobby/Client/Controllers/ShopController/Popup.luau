@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Dialog = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Dialog)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -17,6 +18,7 @@ local Cards = require(script.Parent.Cards)
 local Gift = require(script.Parent.Gift)
 local Motes = require(script.Parent.Motes)
 local Parts = require(script.Parent.Parts)
+local TrialWords = require(script.Parent.TrialWords)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -39,6 +41,8 @@ local Layout = table.freeze({
 	ROW_GAP = 112,
 	PRICE = Vector2.new(440, 116),
 	PRICE_TEXT = 52,
+	-- TRY between the gift and the price (Parts.Try), as tall as the price.
+	TRY_WIDTH = 340,
 	-- GET PLUS: its big word and mark, and the line under them.
 	PLUS = Vector2.new(660, 132),
 	PLUS_TEXT = 54,
@@ -324,9 +328,15 @@ local function content(state: Types.TShopState, actions: Types.TShopActions, key
 	if gunId then
 		buttons = { plusButton(state, actions, row, grownOf(state, elapsed, Timing.ROW_DELAY), called) }
 	else
-		-- The gift and the price as a pair centred under the card, the gift on the left as on every card.
+		-- The gift, TRY while the offer can be tried, and the price centred under the card, the gift on the left as on
+		-- every card. Whether TRY stands is read as the card is built: a trial started or a purchase shuts the card.
+		local hasTry = vide.untrack(function(): boolean
+			return Parts.TrialMode(state, offer) ~= "None"
+		end)
+		local tryWidth = if hasTry then Layout.TRY_WIDTH else nil
 		local gift = if offer.GiftProductId ~= 0 then Layout.PRICE.Y + 24 else 0
-		local priceAt = Vector2.new(row.X + gift / 2, row.Y)
+		local offset = if tryWidth then Cards.PriceOffset(offer, Layout.PRICE, tryWidth) else gift / 2
+		local priceAt = Vector2.new(row.X + offset, row.Y)
 		buttons = Cards.Buy(
 			state,
 			actions,
@@ -336,7 +346,8 @@ local function content(state: Types.TShopState, actions: Types.TShopActions, key
 			Layout.PRICE_TEXT,
 			since,
 			called,
-			grownOf(state, elapsed, Timing.ROW_DELAY)
+			grownOf(state, elapsed, Timing.ROW_DELAY),
+			tryWidth
 		)
 	end
 
@@ -354,6 +365,40 @@ local function content(state: Types.TShopState, actions: Types.TShopActions, key
 	})
 
 	return { catcher, card, buttons, motes }
+end
+
+-- TRY's question over the card: what the trial lends and for how long, CANCEL or TRY IT.
+local function tryDialog(state: Types.TShopState, actions: Types.TShopActions): Frame
+	local function name(): string
+		return state.TryOffer() or ""
+	end
+
+	return Dialog.Build({
+		Name = "TryDialog",
+		IsOpen = state.IsTryUp,
+		ToggledAt = state.TryToggledAt,
+		-- The card's own clock, which runs every frame it is drawn: the answer's light crosses it while it waits.
+		Now = state.PopupClock,
+		Tile = { Picture = EIcons.Stopwatch, Accent = Palette.Gold, Edge = Palette.Gold },
+		Title = "TRY IT FOR A DAY?",
+		Body = function(): string
+			return TrialWords.Confirm(name())
+		end,
+		BodyLines = 4,
+		Back = "CANCEL",
+		OnBack = actions.CancelTry,
+		Answer = function(props)
+			return Dialog.Slab(
+				EIcons.Stopwatch,
+				"TRY IT",
+				"Go",
+				actions.ConfirmTry,
+				state.IsTryUp,
+				state.PopupClock,
+				props
+			)
+		end,
+	})
 end
 
 function Popup.Build(
@@ -432,6 +477,14 @@ function Popup.Build(
 			Components.Exit(function(): number
 				return if state.Popup() ~= nil then 0 else 1
 			end, actions.ClosePopup),
+		}),
+		-- Over everything on the card, its EXIT too: the question is the one thing to answer.
+		create("Frame")({
+			Name = "TryLayer",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			ZIndex = 40,
+			tryDialog(state, actions),
 		}),
 	}
 end

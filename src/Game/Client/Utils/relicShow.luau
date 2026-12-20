@@ -8,10 +8,13 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local glowView = require(script.Parent.glowView)
+local kindMark = require(script.Parent.kindMark)
+local itemKinds = require(script.Parent.itemKinds)
 local upgradeFx = require(script.Parent.upgradeFx)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
+local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local ERarities = require(ReplicatedStorage.Types.Enums.ERarities)
 local TData = require(ReplicatedStorage.Types.TData)
@@ -38,6 +41,8 @@ local EVENT_SOUNDS = "Events"
 local BODY_SOUNDS = "Upgrades"
 
 local Tune = table.freeze({
+	-- RISE and the take's seconds (DIP_SECONDS, THROW_SECONDS, HOLD, PULL) add up to RelicsCore.FOUND_AROUND: change
+	-- them together (a chest's ward stands until a find lands).
 	-- Out of the mouth: thrown HOVER_UP over it over RISE seconds (past it and back), grown from POP_FROM of its size
 	-- over POP; spinning SPIN_OUT turns a second, slowing to SPIN_HANG as it hangs. More than one out of one place at
 	-- once hang ROOM apart round it.
@@ -53,6 +58,8 @@ local Tune = table.freeze({
 	SPIN_HANG = 0.32,
 	SPIN_SLOW = 3.5,
 	ROOM = 2.6,
+	-- Its kind's mark (kindMark) this far over its top.
+	MARK_UP = 0.8,
 	-- Hanging: bobbing BOB studs at BOB_HZ, swaying SWAY degrees.
 	BOB = 0.22,
 	BOB_HZ = 0.85,
@@ -73,11 +80,12 @@ local Tune = table.freeze({
 	PULL_SPIN = 2.6,
 	-- It lands this far over its taker's root (the chest).
 	TARGET_UP = 0.6,
-	-- The shaft: CORE, STROKE and HALO wide (a narrow bright line in wider fainter ones of one hue, VFX.md 30), opening
+	-- The shaft: CORE and STROKE wide (a narrow bright line in a wider fainter one of its hue, VFX.md 30), opening
 	-- over OPEN seconds from OPEN_AT, breathing BREATH of its width at BREATH_HZ, thinned away over SHUT once taken.
+	-- No wider halo round them, as the floor's relics have none (the user's, 2026-12-19: a band of the colour across
+	-- the shaft, 2.2 studs wide, read as a plane).
 	CORE = 0.2,
 	STROKE = 0.75,
-	HALO = 2.2,
 	OPEN_AT = 0.06,
 	OPEN = 0.8,
 	BREATH = 0.14,
@@ -94,13 +102,12 @@ local Tune = table.freeze({
 	STREAM_GAP = NumberRange.new(0.1, 0.9),
 	-- The fan of rays out of its middle (after BCL's Rays): each WIDE across (rolled squared: most thin), CLEAR plus
 	-- LENGTH long, whole at its heart so they meet in one knot on the relic (started CLEAR off it, they left a ring of
-	-- bars pointing at nothing), DEPTH behind it from the eye, living LIFE seconds (growing over its first third,
+	-- bars pointing at nothing), living LIFE seconds (growing over its first third,
 	-- closing over its last), the fan turning SPIN degrees a second. It blooms to 1 as the relic stops and settles to IDLE over SETTLE;
 	-- taken, it is pulled in over PULL_IN.
 	RAY_WIDE = NumberRange.new(0.2, 0.8),
 	RAY_LENGTH = NumberRange.new(3, 6.5),
 	RAY_CLEAR = 0.9,
-	RAY_DEPTH = 1.2,
 	RAY_LIFE = NumberRange.new(0.9, 1.6),
 	RAY_SPIN = 30,
 	RAY_IDLE = 0.75,
@@ -136,6 +143,8 @@ local Tune = table.freeze({
 })
 -- It stops at the top (its throw out past its spot is mostly spent): the reveal.
 local REVEAL_AT = Tune.RISE * 0.7
+-- How long a find hangs, by rarity: shared with the server, whose chest's ward stands until it lands.
+local HANG = RelicsCore.FOUND_HANG
 
 -- By rarity: how long it hangs, its shaft's height, and how many streams, rays at once, orbiting pixels and rising
 -- pixels a second it has; SWELL grows its rays and bursts.
@@ -143,7 +152,7 @@ type TGrade =
 	{ Hang: number, Tall: number, Streams: number, Rays: number, Orbits: number, Rising: number, Swell: number }
 local GRADES: { [number]: TGrade } = table.freeze({
 	[ERarities.Common] = table.freeze({
-		Hang = 1.6,
+		Hang = HANG[ERarities.Common],
 		Tall = 14,
 		Streams = 2,
 		Rays = 7,
@@ -152,7 +161,7 @@ local GRADES: { [number]: TGrade } = table.freeze({
 		Swell = 1,
 	}),
 	[ERarities.Uncommon] = table.freeze({
-		Hang = 1.8,
+		Hang = HANG[ERarities.Uncommon],
 		Tall = 18,
 		Streams = 2,
 		Rays = 8,
@@ -161,7 +170,7 @@ local GRADES: { [number]: TGrade } = table.freeze({
 		Swell = 1.1,
 	}),
 	[ERarities.Rare] = table.freeze({
-		Hang = 2,
+		Hang = HANG[ERarities.Rare],
 		Tall = 24,
 		Streams = 3,
 		Rays = 10,
@@ -170,7 +179,7 @@ local GRADES: { [number]: TGrade } = table.freeze({
 		Swell = 1.2,
 	}),
 	[ERarities.Epic] = table.freeze({
-		Hang = 2.3,
+		Hang = HANG[ERarities.Epic],
 		Tall = 32,
 		Streams = 3,
 		Rays = 12,
@@ -179,7 +188,7 @@ local GRADES: { [number]: TGrade } = table.freeze({
 		Swell = 1.35,
 	}),
 	[ERarities.Legendary] = table.freeze({
-		Hang = 2.7,
+		Hang = HANG[ERarities.Legendary],
 		Tall = 42,
 		Streams = 4,
 		Rays = 14,
@@ -188,7 +197,7 @@ local GRADES: { [number]: TGrade } = table.freeze({
 		Swell = 1.5,
 	}),
 	[ERarities.Mythic] = table.freeze({
-		Hang = 3,
+		Hang = HANG[ERarities.Mythic],
 		Tall = 50,
 		Streams = 5,
 		Rays = 16,
@@ -229,6 +238,22 @@ type TRay = {
 -- A pixel in orbit; Size and IsOut as last written.
 type TOrbit = { Part: Part, Trail: Trail, Axis: CFrame, Turns: number, Phase: number, Size: number, IsOut: boolean }
 
+-- A find that rides what it came out of (the Mythic Chest, flying with its buyer): its mouth and the place it hangs
+-- at (each find of one chest a slot of its own) on `Frame` as it is now, until it is taken; nil once that is gone.
+-- `Base` is where its shaft stands, under its place (the floor, or the top of what it rides: nil, HOVER_UP under it).
+-- IsTaken is set as its pull starts.
+export type TRide = {
+	Frame: () -> CFrame?,
+	Mouth: Vector3,
+	Slot: Vector3,
+	Base: (() -> Vector3?)?,
+	IsTaken: boolean,
+}
+
+-- A piece carried with a show's body (a vase round what is in it): where it stands on the body's frame and its size,
+-- both at full size, and how see-through it is drawn.
+export type TPiece = { Part: BasePart, Offset: CFrame, Size: Vector3, Transparency: number }
+
 -- One find in the world. What it writes every frame is kept as last written (the ...Shown fields): an Instance's
 -- property read is an engine call (performance/15), a table's is not.
 type TShow = {
@@ -240,6 +265,7 @@ type TShow = {
 	OnArrived: () -> (),
 	From: Vector3,
 	Hover: Vector3,
+	Ride: TRide?,
 	-- The share of its size it is thrown from (POP_FROM, or 1 for one picked up off the floor).
 	PopFrom: number,
 	Age: number,
@@ -254,6 +280,9 @@ type TShow = {
 	ScaleShown: number,
 	Body: BasePart,
 	BodySize: Vector3,
+	Pieces: { TPiece },
+	-- What it is, over it from its reveal until it is taken (kindMark).
+	Mark: kindMark.TMark,
 	Appearance: SurfaceAppearance?,
 	Emissive: number,
 	EmissiveShown: number,
@@ -262,6 +291,8 @@ type TShow = {
 	Foot: Part,
 	Top: Attachment,
 	TopShown: number,
+	-- How far its shaft's foot stands under HOVER_UP below its place (a ride's Base), as last written.
+	Drop: number,
 	Shaft: { Beam },
 	ShaftWide: { number },
 	ShaftShown: number,
@@ -476,12 +507,8 @@ local function buildShaft(show: TShow, foot: Part)
 	top.Parent = foot
 	show.Top = top
 
-	-- A narrow bright core in a stroke of its hue in a faint halo: one hue, soft by its layers. The stroke is paint, not
-	-- light (BCL's GroundGlow): added light over a bright sky goes white and the rarity is lost (VFX.md 30).
-	local halo = newBeam("Halo", base, top, foot)
-	halo.Color = ColorSequence.new(color)
-	halo.LightEmission = 0.6
-	halo.Transparency = numbers({ 0, 0.6, 0.5, 0.78, 1, 1 })
+	-- A narrow bright core in a stroke of its hue: one hue, soft by its layers. The stroke is paint, not light (BCL's
+	-- GroundGlow): added light over a bright sky goes white and the rarity is lost (VFX.md 30).
 	local stroke = newBeam("Stroke", base, top, foot)
 	stroke.Color = ColorSequence.new(color)
 	stroke.LightEmission = 0
@@ -491,8 +518,8 @@ local function buildShaft(show: TShow, foot: Part)
 	core.Color = ColorSequence.new(bright)
 	core.Transparency = numbers({ 0, 0, 0.5, 0.25, 1, 1 })
 	core.ZOffset = 0.1
-	show.Shaft = { halo, stroke, core }
-	show.ShaftWide = { Tune.HALO, Tune.STROKE, Tune.CORE }
+	show.Shaft = { stroke, core }
+	show.ShaftWide = { Tune.STROKE, Tune.CORE }
 	for _, beam in show.Shaft do
 		beam.Width0, beam.Width1 = 0, 0
 	end
@@ -607,8 +634,9 @@ local function buildRays(show: TShow, holder: Part)
 	local count = show.Grade.Rays
 	for index = 1, count do
 		-- Its base stays at the holder's heart, the relic's own middle: set back along an eye read here, the fan's heart
-		-- drew off the relic wherever that eye was not the one drawing (a camera moved later in the frame, a film's).
-		-- ZOffset sets it back.
+		-- drew off the relic wherever that eye was not the one drawing (a camera moved later in the frame, a film's). Nor
+		-- set back by ZOffset, which moves a beam along the camera's view axis, so off the middle of the screen the fan's
+		-- heart slid toward the middle, off its relic (the user's, 2026-12-19). The relic's own body hides it behind it.
 		local base = Instance.new("Attachment")
 		base.Parent = holder
 		local tip = Instance.new("Attachment")
@@ -618,7 +646,6 @@ local function buildRays(show: TShow, holder: Part)
 		beam.Width0, beam.Width1 = wide, wide
 		beam.Color = sequence
 		beam.LightEmission = 0.5
-		beam.ZOffset = -Tune.RAY_DEPTH
 		beam.Texture = RAY_SPRITE
 		beam.TextureMode = Enum.TextureMode.Stretch
 		beam.Transparency = RAY_FADE
@@ -730,38 +757,87 @@ local function stepOrbits(show: TShow, out: number)
 	end
 end
 
+-- How far over its body's middle the top of a find stands (its pieces too: a vase round it), at full size.
+local function topOf(body: BasePart, pieces: { TPiece }): number
+	local top = body.Size.Y / 2
+	for _, piece in pieces do
+		top = math.max(top, piece.Offset.Y + piece.Size.Y / 2)
+	end
+	return top
+end
+
 -- Plays the find of `relic`, drawn in `color` (its rarity's), out of `from` (a chest's mouth), taken by the body whose
 -- root `target` gives (nil while it has none: it flies to where it was last, or lands where it was thrown). `onArrived`
 -- runs as it lands. `quick`: it is picked up off the floor, where it lay full size, so it hops out and is taken at once.
+-- `ride`: it comes out of and hangs on something moving, at a place of its own there.
 function relicShow.Play(
 	relic: TRelic,
 	color: Color3,
 	from: Vector3,
 	target: () -> BasePart?,
 	onArrived: () -> (),
-	quick: boolean?
+	quick: boolean?,
+	ride: TRide?
 )
-	local grade = GRADES[relic.Rarity] or GRADES[ERarities.Common]
+	local parent = folderOf()
+	relicShow.PlayBody(
+		relic.Rarity,
+		bodyOf(relic, color, parent),
+		{},
+		color,
+		from,
+		target,
+		onArrived,
+		quick,
+		ride,
+		"Relic"
+	)
+end
+
+-- As Play, for a find that is not a relic (the Mythic Chest's ability in its vase): `body` (anchored, out of every
+-- query; the show's from now on, destroyed with it) carrying `pieces`, at `rarity`'s grade.
+function relicShow.PlayBody(
+	rarity: number,
+	body: BasePart,
+	pieces: { TPiece },
+	color: Color3,
+	from: Vector3,
+	target: () -> BasePart?,
+	onArrived: () -> (),
+	quick: boolean?,
+	ride: TRide?,
+	kind: itemKinds.TKind?
+)
+	local grade = GRADES[rarity] or GRADES[ERarities.Common]
 	local popFrom = if quick then 1 else Tune.POP_FROM
 	local parent = folderOf()
+	body.Parent = parent
+	for _, piece in pieces do
+		piece.Part.Parent = parent
+	end
 
-	-- Another out of the same place at once hangs beside it, round the ring.
+	-- Another out of the same place at once hangs beside it, round the ring (a ride has a place of its own).
 	local near = 0
 	for _, other in shows do
-		if not other.LandedAt and (other.From - from).Magnitude < 4 then
+		if not ride and not other.LandedAt and (other.From - from).Magnitude < 4 then
 			near += 1
 		end
 	end
 	local aside = if near > 0
 		then Vector3.new(math.cos(near * 2.4), 0, math.sin(near * 2.4)) * Tune.ROOM
 		else Vector3.zero
+	local rideFrame = if ride then ride.Frame() else nil
+	if ride and rideFrame then from = rideFrame * ride.Mouth end
+	local hover = if ride and rideFrame
+		then rideFrame * ride.Slot
+		else from + UP * Tune.HOVER_UP * (if quick then Tune.QUICK_UP else 1) + aside
 
 	-- Small: the bursts are born in its box.
 	local holder = newPart("Holder", Vector3.one * 0.2, parent)
 	holder.CFrame = CFrame.new(from)
 	local foot = newPart("Foot", Vector3.new(1.6, 0.1, 1.6), parent)
 	foot.CFrame = CFrame.new(from)
-	local body = bodyOf(relic, color, parent)
+	if ride then foot.CFrame = CFrame.new(hover - UP * Tune.HOVER_UP) end
 	local appearance = body:FindFirstChildWhichIsA("SurfaceAppearance")
 
 	local bright = color:Lerp(WHITE, 0.55)
@@ -801,14 +877,15 @@ function relicShow.Play(
 	twinkle.Rate = (3 + grade.Rising * 0.4) * fxBudget.Scale()
 
 	local show: TShow = {
-		Rarity = relic.Rarity,
+		Rarity = rarity,
 		Grade = grade,
 		Color = color,
 		Bright = bright,
 		Target = target,
 		OnArrived = onArrived,
 		From = from,
-		Hover = from + UP * Tune.HOVER_UP * (if quick then Tune.QUICK_UP else 1) + aside,
+		Hover = hover,
+		Ride = ride,
 		PopFrom = popFrom,
 		Age = 0,
 		TakeAt = if quick then Tune.RISE * Tune.QUICK_TAKE else Tune.RISE + grade.Hang,
@@ -820,6 +897,8 @@ function relicShow.Play(
 		ScaleShown = popFrom,
 		Body = body,
 		BodySize = body.Size,
+		Pieces = pieces,
+		Mark = kindMark.New(kind or "Relic", body, topOf(body, pieces) + Tune.MARK_UP),
 		Appearance = appearance,
 		Emissive = if appearance then appearance.EmissiveStrength else 0,
 		EmissiveShown = if appearance then appearance.EmissiveStrength else 0,
@@ -828,6 +907,7 @@ function relicShow.Play(
 		Foot = foot,
 		Top = nil :: any,
 		TopShown = 0,
+		Drop = 0,
 		Shaft = {},
 		ShaftWide = {},
 		ShaftShown = 0,
@@ -853,6 +933,10 @@ function relicShow.Play(
 	buildOrbits(show, parent)
 	body.Size = show.BodySize * popFrom
 	body.CFrame = CFrame.new(from)
+	for _, piece in pieces do
+		piece.Part.Size = piece.Size * popFrom
+		piece.Part.CFrame = CFrame.new(from + piece.Offset.Position * popFrom) * piece.Offset.Rotation
+	end
 
 	-- Out of the mouth: a white-hot blink and a handful of pixels in its colour.
 	emit(show, "Core", 1)
@@ -870,7 +954,11 @@ local function destroyShow(show: TShow)
 	scaledEmitters.Remove(particles, show.Sparks)
 	show.Holder:Destroy()
 	show.Foot:Destroy()
+	kindMark.Destroy(show.Mark)
 	show.Body:Destroy()
+	for _, piece in show.Pieces do
+		piece.Part:Destroy()
+	end
 	for _, orbit in show.Orbits do
 		orbit.Part:Destroy()
 	end
@@ -897,6 +985,9 @@ end
 local function land(show: TShow)
 	show.LandedAt = show.Age
 	show.Body.Transparency = 1
+	for _, piece in show.Pieces do
+		piece.Part.Transparency = 1
+	end
 	show.Trail.Enabled = false
 	show.Twinkle.Enabled = false
 	show.Light.Brightness = 0
@@ -942,6 +1033,18 @@ end
 local function stepShow(show: TShow, dt: number, view: glowView.TView): boolean
 	show.Age += dt
 	local age = show.Age
+	-- Riding: its mouth, its place and its shaft's foot where they are on what it rides now.
+	local ride = show.Ride
+	local rideFrame = if ride and not show.LandedAt then ride.Frame() else nil
+	if ride and rideFrame then
+		show.From = rideFrame * ride.Mouth
+		show.Hover = rideFrame * ride.Slot
+		local under = show.Hover - UP * Tune.HOVER_UP
+		local base = if ride.Base then ride.Base() else nil
+		-- Never stood over its place: its shaft always rises through it.
+		show.Drop = if base then math.max(under.Y - base.Y, -Tune.HOVER_UP + 0.5) else 0
+		show.Foot.CFrame = CFrame.new(under - UP * show.Drop)
+	end
 	local grade = show.Grade
 	local isSeen = glowView.IsSeen(view, show.Hover)
 	if isSeen ~= show.IsSeen then
@@ -976,11 +1079,18 @@ local function stepShow(show: TShow, dt: number, view: glowView.TView): boolean
 	show.Yaw += spin * TAU * dt
 	show.At, show.Scale = at, scale
 	local sway = math.rad(Tune.SWAY) * math.sin(age * 1.3)
-	show.Body.CFrame = CFrame.new(at) * CFrame.Angles(0, show.Yaw, 0) * CFrame.Angles(sway * 0.6, 0, sway)
+	local bodyFrame = CFrame.new(at) * CFrame.Angles(0, show.Yaw, 0) * CFrame.Angles(sway * 0.6, 0, sway)
+	show.Body.CFrame = bodyFrame
 	local shownScale = math.round(scale * 200) / 200
-	if shownScale ~= show.ScaleShown then
+	local isResized = shownScale ~= show.ScaleShown
+	if isResized then
 		show.ScaleShown = shownScale
 		show.Body.Size = show.BodySize * shownScale
+	end
+	for _, piece in show.Pieces do
+		local offset = piece.Offset
+		piece.Part.CFrame = bodyFrame * CFrame.new(offset.Position * shownScale) * offset.Rotation
+		if isResized then piece.Part.Size = piece.Size * shownScale end
 	end
 	-- The fan faces the eye from behind it. Its flight is always drawn (it lands on its taker); unseen, nothing round it
 	-- is written.
@@ -1001,12 +1111,15 @@ local function stepShow(show: TShow, dt: number, view: glowView.TView): boolean
 		show.LightLevel = Tune.FLASH
 		show.Emissive = Tune.EMISSIVE_FLASH
 		setLive(show)
+		kindMark.Show(show.Mark, age)
 		SoundsCore.PlayWorldNamed(EVENT_SOUNDS, "HuntReveal", at)
 	end
 	-- Taken: the shaft, the streams and the twinkles stop, and it is thrown.
 	if isTaken and not show.HasPulled then
 		show.HasPulled = true
+		if ride then ride.IsTaken = true end
 		setLive(show)
+		kindMark.Hide(show.Mark, age)
 		show.Trail:Clear()
 		show.Trail.Enabled = true
 		show.LightLevel = Tune.FLASH * 0.8
@@ -1018,7 +1131,8 @@ local function stepShow(show: TShow, dt: number, view: glowView.TView): boolean
 	local open = smoothstep((age - Tune.OPEN_AT) / Tune.OPEN)
 	local shut = if isTaken then 1 - smoothstep(takenFor / Tune.SHUT) else 1
 	local tall = grade.Tall * (1 - (1 - open) ^ 2)
-	local topY = math.round(tall * 20) / 20
+	-- Its top where it would stand from its own foot, however far down a ride's Base takes the foot.
+	local topY = math.round((tall + show.Drop) * 20) / 20
 	if topY ~= show.TopShown then
 		show.TopShown = topY
 		show.Top.Position = Vector3.new(0, topY, 0)
@@ -1047,7 +1161,10 @@ local function stepShow(show: TShow, dt: number, view: glowView.TView): boolean
 
 	-- Its pixels in orbit.
 	local out = if isTaken then 1 - smoothstep(takenFor / Tune.ORBIT_IN) else smoothstep((age - Tune.RISE * 0.5) / 0.35)
-	if isSeen then stepOrbits(show, out) end
+	if isSeen then
+		stepOrbits(show, out)
+		kindMark.Step(show.Mark, age)
+	end
 
 	-- Its light and its painted glow: a flash settling to its glow (put out as it lands).
 	local glow = if show.HasRevealed then Tune.GLOW else 0

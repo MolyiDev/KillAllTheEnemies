@@ -24,6 +24,8 @@ RelicsCore.HOW = table.freeze({
 	Grabbed = 3,
 	-- Thrown on the floor: a copy fewer.
 	Dropped = 4,
+	-- Sold into the trader robot's shredder: a copy fewer.
+	Sold = 5,
 })
 
 -- How far from a relic lying on the floor its GRAB prompt reaches, in studs (the server allows a little more, for a
@@ -44,6 +46,28 @@ RelicsCore.CHEST_ODDS = table.freeze({
 	table.freeze({ { Rarity = ERarities.Epic, Weight = 85 }, { Rarity = ERarities.Legendary, Weight = 15 } }) :: TOdds,
 	table.freeze({ { Rarity = ERarities.Legendary, Weight = 100 } }) :: TOdds,
 })
+
+-- A find out of a chest's mouth (relicShow), game seconds: it hangs FOUND_HANG by its rarity, rarer longer, and
+-- FOUND_AROUND goes to its rise before and its take after (relicShow's RISE, and its DIP_SECONDS, THROW_SECONDS, HOLD
+-- and PULL). A chest's ward stands until it lands (ChestsService.Ward).
+RelicsCore.FOUND_HANG = table.freeze({
+	[ERarities.Common] = 1.6,
+	[ERarities.Uncommon] = 1.8,
+	[ERarities.Rare] = 2,
+	[ERarities.Epic] = 2.3,
+	[ERarities.Legendary] = 2.7,
+	[ERarities.Mythic] = 3,
+})
+RelicsCore.FOUND_AROUND = 1.28
+
+-- Game seconds from a chest's pop to its find landing on its taker, for the rarest `odds` can roll.
+function RelicsCore.FoundSeconds(odds: TOdds): number
+	local hang = 0
+	for _, entry in odds do
+		hang = math.max(hang, RelicsCore.FOUND_HANG[entry.Rarity] or 0)
+	end
+	return RelicsCore.FOUND_AROUND + hang
+end
 
 -- The most copies of one relic the wire carries (a u8).
 RelicsCore.MOST_COPIES = 255

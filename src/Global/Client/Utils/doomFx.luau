@@ -138,8 +138,10 @@ local Tune = table.freeze({
 	AURA_BREATH_HZ = 0.6,
 	AURA_RANGE = 19,
 	-- A camera this near the wearer's head (times its size) is its own first person: its eye is inside the aura, so
-	-- nothing is thrown round it (EquipmentWearController's rule for the champions' auras).
+	-- nothing is thrown round it (EquipmentWearController's rule for the champions' auras); so is one past HIDDEN of
+	-- its head's first-person fade, as a shake or a cast's lean carries the camera off the head.
 	FIRST_PERSON = 1.5,
+	HIDDEN = 0.5,
 })
 
 type TSkull = {
@@ -642,6 +644,7 @@ function doomFx.Step(dt: number, timeScale: number)
 		aura.Light.Brightness = Tune.AURA_LIGHT * (1 + Tune.AURA_BREATH * breath)
 
 		local head = aura.Head
+		if head and head.LocalTransparencyModifier > Tune.HIDDEN then continue end
 		if head and (head.Position - eye).Magnitude < Tune.FIRST_PERSON * aura.Scale then continue end
 		local root = aura.Root
 		local velocity = if root then root.AssemblyLinearVelocity else Vector3.zero

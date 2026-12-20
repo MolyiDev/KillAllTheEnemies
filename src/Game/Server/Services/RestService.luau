@@ -14,7 +14,9 @@ local Network = require(ServerScriptService.GlobalServer.Network)
 local AnalyticsEventsService = require(ServerScriptService.GlobalServer.Services.AnalyticsEventsService)
 local PodService = require(script.Parent.PodService)
 local RoundService = require(script.Parent.RoundService)
+local StallService = require(script.Parent.StallService)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
+local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local TPlayerEvents = require(ReplicatedStorage.Types.Events.TPlayerEvents)
 
@@ -95,6 +97,7 @@ local function finish()
 	isResting = false
 	isPaused = false
 	ServerNetworkRest.Ended.FireAll()
+	StallService.Close()
 
 	local leaving: { Player } = {}
 	for _, player in Players:GetPlayers() do
@@ -120,6 +123,7 @@ function RestService.ExtractAll(): boolean
 	local players = Players:GetPlayers()
 	if #players == 0 or extracting then return false end
 	if isResting then ServerNetworkRest.Ended.FireAll() end
+	StallService.Close()
 	isResting = false
 	isPaused = false
 	table.clear(choices)
@@ -160,16 +164,21 @@ local function restoreTimer()
 	sendTimer()
 end
 
+-- The trader robot's stall stands where the map places it, its floor held before the pods come down by the squad; on a
+-- map that places none it finds open floor clear of them after. The rest is longer while it stands (StallCore), for
+-- shopping.
 local function start()
 	isResting = true
 	cutFrom = nil
-	secondsLeft = RestCore.SECONDS
 	isPaused = false
 	table.clear(choices)
 	bossesBeaten = RoundService.BossesBeaten()
+	local hasStall = StallService.Open(false)
+	PodService.OpenRest()
+	if not hasStall then hasStall = StallService.Open(true) end
+	secondsLeft = if hasStall then StallCore.Tune.REST_SECONDS else RestCore.SECONDS
 	ServerNetworkRest.Started.FireAll(secondsLeft, bossesBeaten)
 	sendTimer()
-	PodService.OpenRest()
 end
 
 -- A run reset mid-rest (PLAY AGAIN, Studio's loop) starts with none.
@@ -177,6 +186,7 @@ function RestService.Reset()
 	isResting = false
 	extracting = nil
 	table.clear(choices)
+	StallService.Close()
 	PodService.CloseRest()
 end
 

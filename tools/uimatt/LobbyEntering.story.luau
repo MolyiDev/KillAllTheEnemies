@@ -4,7 +4,7 @@
 --     --story tools/uimatt/LobbyEntering.story.luau --viewport 1920x1080 --scale 1 --background 40,40,60 --time 1.5 \
 --     --controls '{"Moment": "Rest", "Squad": 2}' --dir <out>
 -- Moment: Rest (everything landed, his numbers), Open (the screen going up 0.2 s in, for `rur-native sequence`).
--- Squad: 1 to 4. The stage behind is a still of the elevator (stage.png) with block bodies standing in for avatars.
+-- Squad: 1 to 4. Bought: true for a run something was bought in with Robux. The stage behind is a still of the elevator (stage.png) with block bodies standing in for avatars.
 -- rur reads the project file as plain JSON, so strip its comments into a copy first. The group-owned images 403
 -- offline, so they are swapped for the local PNGs they were made from.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -15,6 +15,7 @@ local Icons = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Icons)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Controller = StarterPlayer.StarterPlayerScripts.Client.Controllers.LobbyEnteringController
 local Header = require(Controller.Header)
+local OffBoards = require(Controller.OffBoards)
 local Squad = require(Controller.Squad)
 local Stats = require(Controller.Stats)
 
@@ -48,6 +49,10 @@ local SWAPS = {
 	[Icons.IMAGE] = ROOT .. "Icons.png",
 	[Icons.PANEL_TEXTURE] = ROOT .. "PanelTexture.png",
 }
+-- Every rendered picture page by its number (the lettered pictures' baked under-layers are on the late ones).
+for index, image in Icons.PICTURE_PAGES do
+	SWAPS[image] = `file:///home/molyi/Projects/KillAllTheMonsters/Assets/ui/rendered/Pictures{index}.png`
+end
 local MOMENT_AT = 0.2
 -- A clock at rest, far past every gesture.
 local REST_NOW = 1000
@@ -88,6 +93,8 @@ return {
 	controls = {
 		Moment = { "Rest", "Open" },
 		Squad = 2,
+		-- Something bought with Robux in the run: OFF THE LEADERBOARDS at the bottom left.
+		Bought = false,
 	},
 	story = function(props)
 		local moment = props.controls.Moment()
@@ -140,6 +147,7 @@ return {
 				XpWaves = 76,
 				XpBosses = 4,
 				Squad = squad,
+				WasBought = if props.controls.Bought() then true else nil,
 			}),
 			Members = source(members),
 			TotalGems = source(16365),
@@ -184,6 +192,7 @@ return {
 			Squad.Build(state, clock),
 			Header.Build(state, clock),
 			Stats.Build(state, clock, ACTIONS),
+			OffBoards.Build(state, clock),
 		})
 		swapImages(root)
 		return root

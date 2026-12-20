@@ -1,10 +1,11 @@
 -- To one player: what the shop shows them, as their profile loads and when it changes. (the offers they hold for good,
--- by index in ShopCore.OFFERS; whether paid random items are restricted for them)
+-- by index in ShopCore.OFFERS; whether paid random items are restricted for them; the passes they are trying for this
+-- session, a Roblox free trial of one of ShopCore.TRIALS)
 event State {
 	from: Server,
 	type: Reliable,
 	call: SingleAsync,
-	data: (u8[], boolean)
+	data: (u8[], boolean, u8[])
 }
 
 -- To one player, once an offer is theirs: bought by them, or given (the giver's display name, "" when bought), and the
@@ -50,3 +51,30 @@ event Plus {
 	call: SingleAsync,
 	data: boolean
 }
+
+-- One of the shop's free trials a player has taken (TrialsCore): the offer by index in ShopCore.OFFERS; 0 on, 1 over,
+-- 2 bought during it; when it ends (os.time()); its end's question answered.
+struct Trial {
+	Offer: u8,
+	State: u8,
+	EndsAt: f64,
+	IsAsked: boolean,
+}
+
+-- To one player: every free trial they have taken, and the offers they may start one of now (TrialsCore.CanStart), as
+-- their profile loads and when either changes.
+event Trials {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Trial[], u8[])
+}
+
+-- To one player, once a free trial they asked for has begun (offer): its card celebrates it. Never on a load.
+event TrialStarted {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+

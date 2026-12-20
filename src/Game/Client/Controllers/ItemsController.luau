@@ -1,6 +1,7 @@
--- What the bought items do to the world when one is used (MatchController.OnNukedAll, OnHealedAll, OnGoldBought):
--- the nuke's blast and rolling front (Utils/nukeFx), the heal on every body (Utils/healFx), a Gold pack's burst on its
--- buyer (Utils/goldFx), and with each a shake, a wash of colour over the view and its sound. The announcement is the HUD's. Decides nothing: the server has already
+-- What the bought items do to the world when one is used (MatchController.OnNukedAll, OnHealedAll, OnGoldBought,
+-- OnReviveBlast): the nuke's blast and rolling front (Utils/nukeFx), the heal on every body (Utils/healFx), a Gold
+-- pack's burst on its buyer (Utils/goldFx), the blast out of each body the results' REVIVE brings back
+-- (Utils/reviveBlastFx), and with each a shake, a wash of colour over the view and its sound. The announcement is the HUD's. Decides nothing: the server has already
 -- killed and healed.
 local Lighting = game:GetService("Lighting")
 local Players = game:GetService("Players")
@@ -13,6 +14,7 @@ local CoinFlight = require(script.Parent.Parent.Utils.coinFlight)
 local goldFx = require(script.Parent.Parent.Utils.goldFx)
 local healFx = require(script.Parent.Parent.Utils.healFx)
 local nukeFx = require(script.Parent.Parent.Utils.nukeFx)
+local reviveBlastFx = require(script.Parent.Parent.Utils.reviveBlastFx)
 -- Through PlayerScripts, the copy that runs (HudController's note on ProfileController).
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -63,6 +65,11 @@ local Tune = table.freeze({
 	GOLD_SHAKE_SWINGS = 3,
 	-- A body that comes back up this soon after a heal was one it revived: it gets the heal's burst as it arrives.
 	HEAL_LATE_SECONDS = 4,
+	-- A revived body's blast (the results' REVIVE): the nuke's jolt and rumble, and a pink-white wash.
+	REVIVE_SHAKE = 3.6,
+	REVIVE_WASH = 0.45,
+	REVIVE_TINT = Color3.fromRGB(255, 214, 232),
+	REVIVE_WASH_SECONDS = 0.6,
 })
 
 local CharactersQuery = World:query(Components.HumanoidRootPart, Components.Humanoid):with(Tags.Character):cached()
@@ -106,12 +113,17 @@ local function stepWash()
 	effect.TintColor = WHITE:Lerp(washTint, strength)
 end
 
+-- How hard a blast at `origin` is felt: all of it at the camera, NUKE_SHAKE_FAR of it NUKE_SHAKE_REACH off or further.
+local function feltAt(origin: Vector3): number
+	local cameraPosition = Workspace.CurrentCamera.CFrame.Position
+	local near = 1 - math.clamp((cameraPosition - origin).Magnitude / Tune.NUKE_SHAKE_REACH, 0, 1)
+	return Tune.NUKE_SHAKE_FAR + (1 - Tune.NUKE_SHAKE_FAR) * near
+end
+
 local function onNukedAll(_, origin: Vector3)
 	nukeFx.Blast(origin, EnemiesCore.NUKE_SPEED, EnemiesCore.NUKE_SECONDS)
 
-	local cameraPosition = Workspace.CurrentCamera.CFrame.Position
-	local near = 1 - math.clamp((cameraPosition - origin).Magnitude / Tune.NUKE_SHAKE_REACH, 0, 1)
-	local felt = Tune.NUKE_SHAKE_FAR + (1 - Tune.NUKE_SHAKE_FAR) * near
+	local felt = feltAt(origin)
 	CameraController.Shake(
 		Tune.NUKE_SHAKE * felt,
 		4 * Tune.NUKE_SHAKE_SECONDS / Tune.NUKE_SHAKE_SWINGS,
@@ -125,6 +137,24 @@ local function onNukedAll(_, origin: Vector3)
 	startWash(Tune.NUKE_WASH * felt, Tune.NUKE_TINT, Tune.NUKE_WASH_SECONDS)
 	-- Flat: it is the whole squad's moment, as loud for whoever stands far from the buyer.
 	SoundsCore.PlayFlatNamed(SOUND_GROUP, "Nuke")
+end
+
+-- Every client draws every body's; the jolt and the wash are as near as the camera is.
+local function onReviveBlast(_, origin: Vector3)
+	reviveBlastFx.Blast(origin, EnemiesCore.REVIVE_BLAST_SPEED, EnemiesCore.REVIVE_BLAST_SECONDS)
+
+	local felt = feltAt(origin)
+	CameraController.Shake(
+		Tune.REVIVE_SHAKE * felt,
+		4 * Tune.NUKE_SHAKE_SECONDS / Tune.NUKE_SHAKE_SWINGS,
+		Tune.NUKE_SHAKE_SECONDS
+	)
+	CameraController.Shake(
+		Tune.NUKE_RUMBLE * felt,
+		4 * EnemiesCore.REVIVE_BLAST_SECONDS / Tune.NUKE_RUMBLE_SWINGS,
+		EnemiesCore.REVIVE_BLAST_SECONDS
+	)
+	startWash(Tune.REVIVE_WASH * felt, Tune.REVIVE_TINT, Tune.REVIVE_WASH_SECONDS)
 end
 
 local function onHealedAll(buyer: Player)
@@ -161,6 +191,7 @@ end
 
 MatchController.OnNukedAll:Connect(onNukedAll)
 MatchController.OnHealedAll:Connect(onHealedAll)
+MatchController.OnReviveBlast:Connect(onReviveBlast)
 MatchController.OnGoldBought:Connect(onGoldBought)
 
 ItemsController.OnCharacterAdded = function(character: TCharacter.TCharacter)
@@ -171,6 +202,7 @@ end :: TCharacterEvents.OnCharacterAdded
 ItemsController.OnStart = function()
 	RunService.PreRender:Connect(frameLabel("ItemsController", function()
 		nukeFx.Step(TimeCore.TimeScale)
+		reviveBlastFx.Step(TimeCore.TimeScale)
 		healFx.Step()
 		goldFx.Step()
 		stepWash()

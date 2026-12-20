@@ -31,3 +31,13 @@ event ChestGone {
 	call: SingleAsync,
 	data: u16
 }
+
+-- To everybody: a chest opening (bought, opened, dug out of a hunt's mound, a Crystal Siege's prizes) stands a ward at
+-- (feet) of (radius, studs) for (game seconds), drawn in (look: 1 the Wooden up to 4 the Legendary's light, 0 the
+-- Crystal Siege's), and whether it threw the crowd out as it rose (ChestsService.Ward).
+event ChestWarded {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Vec.Type, f32, f32, u8, boolean)
+}

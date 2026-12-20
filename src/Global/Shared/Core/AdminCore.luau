@@ -292,6 +292,22 @@ local UNBAN: TAction = {
 	end,
 }
 
+-- The console's `bench`, for a phone, which has no key to open the console with.
+local BENCH: TAction = {
+	Id = "Bench",
+	Name = "BENCHMARK",
+	About = "Measures this place on your device, one thing after another. Leave the game alone until it says it is done.",
+	Verb = "START",
+	Icon = EIcons.Chart,
+	Accent = "Grey",
+	Target = "Server",
+	Text = { Caption = "ONLY", Hint = "WORDS PARTED BY COMMAS, OR NOTHING FOR ALL", Max = 120 },
+	Command = "bench",
+	Args = function(_: string, _: number, _: any, text: string)
+		return { if text == "" then nil else text }
+	end,
+}
+
 local BAN_BY_NAME: TAction = {
 	Id = "BanUser",
 	Name = "BAN BY NAME",
@@ -306,6 +322,70 @@ local BAN_BY_NAME: TAction = {
 	Command = "banuser",
 	Args = function(_: string, _: number, days: any, text: string)
 		return { text, days, "" }
+	end,
+}
+
+local OFF_BOARDS: TAction = {
+	Id = "Unboard",
+	Name = "OFF THE BOARDS",
+	About = "Keeps somebody off every leaderboard for good by their username, without a ban, until BACK ON THE BOARDS.",
+	Verb = "TAKE OFF",
+	Icon = EIcons.Trophy,
+	Accent = "Mythic",
+	Target = "Server",
+	Text = { Caption = "WHO", Hint = "THEIR USERNAME", Max = 20, IsNeeded = true },
+	IsDangerous = true,
+	Command = "unboard",
+	Args = function(_: string, _: number, _: any, text: string)
+		return { text }
+	end,
+}
+
+-- A save repaired as it loaded (DatabaseService): what was wrong and what its backup holds, and dropping the backup
+-- once its parts are back (`savebackup <username> restore <part|all>` puts them back, at the console).
+local SAVE_BACKUP: TAction = {
+	Id = "SaveBackup",
+	Name = "SAVE BACKUP",
+	About = "Says what was wrong with a repaired save, here or gone, and which parts its backup holds that it does not.",
+	Verb = "SHOW",
+	Icon = EIcons.Warning,
+	Accent = "Gold",
+	Target = "Server",
+	Text = { Caption = "WHO", Hint = "THEIR USERNAME", Max = 20, IsNeeded = true },
+	Command = "savebackup",
+	Args = function(_: string, _: number, _: any, text: string)
+		return { text, "show" }
+	end,
+}
+
+local DROP_BACKUP: TAction = {
+	Id = "DropBackup",
+	Name = "DROP BACKUP",
+	About = "Drops a repaired save's backup, once what it held is back. Nothing can be put back after it.",
+	Verb = "DROP",
+	Icon = EIcons.Trash,
+	Accent = "Mythic",
+	Target = "Server",
+	Text = { Caption = "WHO", Hint = "THEIR USERNAME", Max = 20, IsNeeded = true },
+	IsDangerous = true,
+	Command = "savebackup",
+	Args = function(_: string, _: number, _: any, text: string)
+		return { text, "clear" }
+	end,
+}
+
+local ON_BOARDS: TAction = {
+	Id = "Reboard",
+	Name = "BACK ON THE BOARDS",
+	About = "Lets somebody taken OFF THE BOARDS back onto every leaderboard, from their next join.",
+	Verb = "PUT BACK",
+	Icon = EIcons.Trophy,
+	Accent = "Green",
+	Target = "Server",
+	Text = { Caption = "WHO", Hint = "THEIR USERNAME", Max = 20, IsNeeded = true },
+	Command = "reboard",
+	Args = function(_: string, _: number, _: any, text: string)
+		return { text }
 	end,
 }
 
@@ -971,7 +1051,7 @@ local function matchPlayer(): TTab
 				IsDangerous = true,
 				Command = "kill",
 				Args = onlyWho,
-			}, KICK, BAN, BAN_BY_NAME, UNBAN, RESET),
+			}, KICK, BAN, BAN_BY_NAME, UNBAN, OFF_BOARDS, ON_BOARDS, SAVE_BACKUP, DROP_BACKUP, RESET),
 		},
 	}
 end
@@ -988,7 +1068,8 @@ local function lobbyPlayer(): TTab
 			achievements(),
 			keptShards(),
 			movePlayers(),
-			careful(KICK, BAN, BAN_BY_NAME, UNBAN, RESET),
+			careful(KICK, BAN, BAN_BY_NAME, UNBAN, OFF_BOARDS, ON_BOARDS, SAVE_BACKUP, DROP_BACKUP, RESET),
+			{ Name = "BENCHMARK", Actions = { BENCH } },
 		},
 	}
 end
@@ -1423,6 +1504,7 @@ local function match(): TTab
 					},
 				},
 			},
+			{ Name = "BENCHMARK", Actions = { BENCH } },
 			{
 				Name = "CAREFUL",
 				Actions = {

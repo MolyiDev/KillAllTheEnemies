@@ -203,6 +203,9 @@ ICONS = {
     "Zombie": (INDEX + "122107874079539.png", green, (116, 98, 212, 208)),
     # Roblox Plus's own mark (a weapon members get free), as Roblox draws it: drawn (plus()), as Robux is kept flat.
     "Plus": None,
+    # The world's lettering's arrow (GlobalClient/UI/WorldWords), pointing right, drawn (arrow_bold()) flat and white
+    # so it is tinted, outlined and shadowed as a letter is.
+    "ArrowBold": None,
 }
 
 
@@ -283,7 +286,24 @@ def plus():
     return Image.fromarray(image, "RGBA")
 
 
-DRAWN = {"Pointer": pointer, "Ticket": ticket, "Plus": plus}
+def arrow_bold():
+    """A heavy arrow pointing right, as thick as the display face's strokes: a shaft half its height and a head its full
+    height, 6 wide to 5 tall. Supersampled 4x."""
+    k = 4
+    w, h = 120, 100
+    ys, xs = np.mgrid[0 : h * k, 0 : w * k].astype(float) / k + 0.5 / k
+    head_from, shaft = w * 0.46, h * 0.25
+    shaft_in = (xs <= head_from) & (np.abs(ys - h / 2) <= shaft)
+    # The head: inside both slanted sides, the half-height shrinking to the tip.
+    head_in = (xs >= head_from) & (np.abs(ys - h / 2) <= (h / 2) * (w - xs) / (w - head_from))
+    alpha = (shaft_in | head_in).astype(float).reshape(h, k, w, k).mean(axis=(1, 3))
+    image = np.zeros(alpha.shape + (4,), np.uint8)
+    image[..., :3] = 255
+    image[..., 3] = np.round(alpha * 255).astype(np.uint8)
+    return Image.fromarray(image, "RGBA")
+
+
+DRAWN = {"Pointer": pointer, "Ticket": ticket, "Plus": plus, "ArrowBold": arrow_bold}
 
 
 def main():

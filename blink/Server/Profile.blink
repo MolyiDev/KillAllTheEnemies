@@ -18,3 +18,11 @@ event Public {
 	call: SingleAsync,
 	data: (Player.Type, u16, u8, u32, u16, u32, u8)
 }
+
+-- To one player, in either place as their save loads, until they say they were told (Profile.RecoveryTold): their save
+-- was found damaged and repaired, a backup kept (DatabaseService). The lobby tells them.
+event Recovered {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync
+}

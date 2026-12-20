@@ -13,6 +13,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
@@ -589,14 +590,13 @@ local function potionCard(
 					end,
 				}),
 			}),
-			Label({
+			Lettered.Words({
 				Name = "Matches",
 				AnchorPoint = Vector2.new(1, 0),
-				Position = UDim2.new(1, -Layout.CARD_CORNER - 2, 0, Layout.CARD_CORNER + 3),
-				Size = UDim2.fromOffset(40, 14),
-				FontFace = Font.DisplayBold,
-				TextSize = 20,
-				TextColor3 = Palette.Gold,
+				Position = UDim2.new(1, -Layout.CARD_CORNER - 2, 0, Layout.CARD_CORNER - 1),
+				Size = 22,
+				Color = Palette.Gold,
+				IsLeaning = true,
 				TextXAlignment = Enum.TextXAlignment.Right,
 				ZIndex = 5,
 				Text = function()

@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
@@ -79,6 +80,7 @@ local Look = table.freeze({
 	BADGE_AT = Vector2.new(0.36, -0.36),
 	WORD = 0.2,
 	WORD_DROP = 0.66,
+	WORD_TEXT = 32,
 })
 
 local Timing = table.freeze({
@@ -355,38 +357,32 @@ function FireButton.Build(state: TState, hitArea: { [any]: any }): Frame
 		ZIndex = 7,
 	})
 
-	local word = create("TextLabel")({
+	-- Lettered at WORD_TEXT and scaled to the button's size, as the rest of it is.
+	local word = create("Frame")({
 		Name = "Auto",
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = function()
 			return UDim2.new(0.5, 0, 0.5, round(size() * Look.WORD_DROP))
 		end,
-		Size = function()
-			return UDim2.fromOffset(round(size()), round(size() * Look.WORD))
-		end,
 		BackgroundTransparency = 1,
-		FontFace = Theme.Font.Display,
-		Text = "AUTO",
-		AutoLocalize = false,
-		TextSize = function()
-			return round(size() * Look.WORD)
-		end,
-		TextColor3 = Palette.Gold,
-		TextTransparency = function()
-			return 1 - Motion.Out(lockT())
-		end,
 		Visible = function()
 			return lockT() > 0
 		end,
 		ZIndex = 7,
-		create("UIStroke")({
-			Color = Palette.Ink,
-			Thickness = function()
-				return math.max(1, round(size() * Look.WORD * Theme.INK_SHARE))
+		create("UIScale")({
+			Scale = function()
+				return size() * Look.WORD / Look.WORD_TEXT
 			end,
-			Transparency = function()
+		}),
+		Lettered.Words({
+			Text = "AUTO",
+			Size = Look.WORD_TEXT,
+			Color = Palette.Gold,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			TextTransparency = function()
 				return 1 - Motion.Out(lockT())
 			end,
+			ZIndex = 7,
 		}),
 	})
 

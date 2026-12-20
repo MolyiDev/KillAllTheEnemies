@@ -162,6 +162,12 @@ function Decoy.IsBusy(player: Player): boolean
 	return false
 end
 
+function Decoy.Detonate(player: Player)
+	for _, decoy in decoys do
+		if decoy.Owner == player then pop(decoy, true) end
+	end
+end
+
 function Decoy.Clear()
 	for _, decoy in decoys do
 		pop(decoy, false)

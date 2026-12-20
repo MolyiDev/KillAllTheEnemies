@@ -18,6 +18,9 @@ export type TPlanet = {
 	Frame: CFrame,
 	Shells: { BasePart },
 	Shown: number,
+	-- When every picture of it was fetched (the globe's, the clouds', each shell's), nil until then: the station's
+	-- opening waits on it.
+	LoadedAt: number?,
 }
 
 local function still(part: BasePart)
@@ -49,9 +52,30 @@ function Planet.New(frame: CFrame): TPlanet?
 		shell.Parent = model
 		shells[step] = shell
 	end
-	-- Each shell's picture fetched before it is first shown, or a step comes in blank.
-	task.spawn(ContentProvider.PreloadAsync, ContentProvider, shells)
-	return { Model = model, Frame = frame, Shells = shells, Shown = 0 }
+	local made: TPlanet = { Model = model, Frame = frame, Shells = shells, Shown = 0, LoadedAt = nil }
+	-- Every picture fetched before the hatch opens on it (the shells are in the model): the globe's map streamed in
+	-- in stripes on screen, and a shell not yet fetched comes in blank.
+	task.spawn(function()
+		ContentProvider:PreloadAsync({ model })
+		made.LoadedAt = os.clock()
+	end)
+	return made
+end
+
+-- Every shell drawn (true) or only the one the light has run out to. Textures stream in at the size they are drawn and
+-- only once drawn, and a shell at Transparency 1 is not: each step came in as a blur of its picture's smallest copy
+-- (PreloadAsync only fetches the file). The scene draws it whole under its opening black, filling the lens.
+function Planet.Warm(planet: TPlanet, isOn: boolean)
+	for step, shell in planet.Shells do
+		shell.Transparency = if isOn or step == planet.Shown then 0 else 1
+	end
+end
+
+-- The camera (frame, field of view) it warms under: low over the dig, the ground filling the view, as the fall sees it.
+function Planet.WarmView(planet: TPlanet): (CFrame, number)
+	local frame = planet.Frame
+	local eye = frame:PointToWorldSpace(Vector3.new(0, Planet.RADIUS + 260, 160))
+	return CFrame.lookAt(eye, frame:PointToWorldSpace(Vector3.new(0, Planet.RADIUS, -200))), 70
 end
 
 -- How far the light has run out over it, 0 to 1.

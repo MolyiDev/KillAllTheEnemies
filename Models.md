@@ -7817,7 +7817,7 @@ MUMMY_DESIGN=fossil blender -b --factory-startup --python export.py # fbx/MummyF
   Studio. The beam is to leave the green stone (2.6 pixels proud of
   the chest at (0, 47.6) pixels in the Torso's own numbers).
 
-## 103. The pod's make hung over the planet with its gun down: four rails on pins that open round a crystal, every light a mesh of its own (the Orbital Cannon's satellite): in Blockbench, round 1, not uploaded (2026-12-14)
+## 103. The pod's make hung over the planet with its gun down: four rails on pins that open round a crystal, every light a mesh of its own (the Orbital Cannon's satellite): in Blockbench, round 1 (2026-12-14), uploaded and in the Game place with its caller (2026-12-18)
 
 What fires the Human's ultimate, for the tutorial's last scene (PlanTutorial.md, the Orbital Cannon as a scene: the
 stand-in is `Assets/cinematics/intro/src/Shots/Cannon.luau`'s `buildSatellite`) and the Human class's picture.
@@ -7908,6 +7908,33 @@ python3 satellite.py joins buried
   its edge columns. `pd.EDGE(p)` for the ring, the last two rows the plate fills for the strip.
 - **A button that goes in keeps its back in its guard and its crown out of it**: a plug as deep as its press went
   through the plate behind the guard, and a crown as proud as its press was gone when pressed.
+
+### In the game (2026-12-18)
+
+Both uploaded and in the Game place as `ReplicatedStorage.Models.Satellite` and `ReplicatedStorage.Models.OrbitalCaller`
+(not under `Models.Abilities`: that folder is Rojo's file, and Rojo drops what it does not hold). The drop pod's chain
+(section 100) with one set of scripts in `Satellite/` for both, by name:
+
+```sh
+cd Assets/models/Abilities/Satellite
+python3 export_orbital.py satellite        # and `caller`: a MeshPart a bone, one a glow riding its bone, the moves checked
+TO_FBX_EXPORT=$PWD/export_satellite blender -b --factory-startup --python ../Witch/to_fbx.py   # ../OrbitalCaller/export_caller
+python3 upload_orbital.py satellite --go   # ids in satellite_ids.json, ../OrbitalCaller/caller_ids.json
+# tools/uimatt/strip.py <export>/<Model>/upload.rbxm <export>/<Model>/upload_stripped.rbxm Tags, then from the repo's root:
+lune run Assets/models/Abilities/Satellite/build_orbital.luau satellite [local]
+python3 Assets/models/Abilities/Satellite/put_orbital.py satellite caller   # the Game place open in Studio, in Edit
+```
+
+- **The satellite**: model 95233948583651, colour 117704904775944, glow 130178307527623. 37 MeshParts: `Body` (the
+  Root's; its glow is the chamber's slits), `Rail1` to `Rail4`, `Ring`, `Lens`, `WingR`, `WingL`, `Dish`, and riding
+  them `Barrel`, `Sink`, `Eye`, `Power1` to `Power4`, `Rail<n>Charge<k>`. Turned half round as the drop pod is: the eye
+  faces -Z, the pivot is the beam's start (0, 0, 0).
+- **The caller**: model 105007811643157, colour 108719345882837, glow 133935802416660. `Body`, `Button`, `Lamp`; its
+  button faces -Z, its pivot is its foot, an Attachment `Grip` at (0, 0.45, 0).
+- Every part on a bone holds an Attachment `Joint` at the pivot in the bone's frame; the export's `manifest.json`
+  (`moves`) has each pose's numbers as a CFrame in it. No Bone instances: the parts are rigid, as every placed model's.
+  Anchored, out of every query, no shadow, Pixelated, PrimaryPart `Body`. Glow strengths as it waits (the eye and the
+  power 1, the lens 0.15; the button 0.6, the lamp 1): the game drives each.
 
 
 ## 104. A form that is a thing carried is ONE model snapped onto its bearer, not a variant of each look: a war standard twice the body's height, its cloth in front of its pole (the mummies' Banner Bearer): in Blockbench, round 2, not uploaded (2026-12-14)
@@ -8563,7 +8590,7 @@ python3 ../../../../tools/models/check.py MythicChest.bbmodel -v   # 0 to look a
 - **Blockbench focuses the tab already open for a path** instead of opening a second: a round is loaded from a copy at
   another path (`MythicChest round 1`).
 - Not done: the export, the upload, a fifth grade in `ChestsCore` (and `RelicsCore.CHEST_ODDS`, `PRICE_GRADE`,
-  `OPENS`, `BOSS_SHARES`, `BOSS_PAY`), its sounds and effects, a clip for the wings (its joints and poses are ready).
+  `OPENS`, `BOSS_SHARES`, `BOSS_PAY`), its sounds and effects. Its clips are made and filmed (Animations.md 66), not uploaded or wired.
 
 ### What the user sent back (round 1, their words), and round 2
 
@@ -8609,3 +8636,184 @@ picked one close up (feet, wings, hero):
   and the shared heap and set Gems, the same as the Legendary's (section 83 kept them: the user's fittings, the game's
   heap); under half a pixel, the blades' rims (each closes its blade: a face open to the air stays) and the claws'
   points. The rings (64 each) and the ember's cage (four bars of four stretches, section 118's first pass) as before.
+
+## 119. Twelve abilities as miniatures in the trader robot's vase (the stall's one-use abilities): round 1, in Blockbench, not uploaded (2026-12-18)
+
+`Assets/models/TraderRobot/goods/abilities.py` (`preview`, `survey`, a name for one), beside the upgrades' `goods.py`,
+whose vase, kit and previews it imports (PlanMonetization.md section 8). Every class ability but the ultimates, each the
+thing its icon shows: the Decoy waving, the Foam Cannon, the heart potion, the Cauldron on its logs, the Gargoyle's
+statue folded (Stone Ward) and with its wings thrown wide and cracks of its light (Shatter), the Minotaur's horns as
+the bull's U, the Double Axe in the ghost's orange, three of the Lich's bone lances, the Lich's hand, Big Bite's head
+mouth open and the Spitter Pod planted. 128 to 690 triangles (the upgrades are 100 to 314), 8 a stud, each its own map;
+`abilities/Abilities.bbmodel` is every one in the vase, as the file is and tinted by its class, and the Blockbench tab
+`Abilities`. Its glass is tinted by the ability's class where an upgrade's is by its rarity (`CLASS_TINTS`, a guess).
+
+- **A miniature is its source's shapes measured off its file and drawn again on the relics' kit**, never the source
+  scaled down: about 14 pixels tall at 8 a stud, a face holds one mark (the doll's smile, the statue's eyes on the row
+  over its snout), and a creature's head gets bigger than its body would give it, or there is no face to paint.
+- **What is joined is the kit's rule (0.4 px), the checker's `shallow` is 0.3 of what is drawn**: a bar one pixel
+  thick cannot hold anything 0.4 deep along its side, so a claw sits in a fingertip made wider for it, and a finger in
+  a knuckle (its `.allow` says why where the checker still counts the knuckle's wall).
+- **Two of one class's abilities from one model differ by its pose and its light** (Stone Ward folded and calm, Shatter
+  spread and cracked), never by its colour.
+
+**Replaced the same day by the whole icons** (the user's: "I thought you were gonna make the exact same icons, why tiny
+versions?", then "go with that style, but make them occupy the entire space inside the container, only leaving a
+padding"): `TraderRobot/goods/icon_models.py` puts each ability's whole icon scene (pictures.py: the thing, its light,
+its broken floor, its spikes) in the vase, turned to face the stand's front as its icon faces the eye, as big as the
+glass's inside holds with 0.8 px left to its eight walls (their cut corners too), its cap and (a scene with no floor)
+the light ring. 490 to 2,111 triangles each; its paint shrinks with it (the Doomsday guard about 112 pixels a stud).
+**A good in a vase is exempt from the one pixel size** and its triangles are cheap: the stall stands only at the rest,
+against a crowd of several hundred 1,000-triangle bodies. `abilities.py`'s miniatures stay as the BEFORE of its sheets.
+
+**Their lean pass** (`icon_models.py lean`, the user's "make sure it's the most optimized it can be", 2026-12-18): 13,984
+triangles to 13,501. A survey draws each scene's triangles as numbers from 396 views round its vase (three distances,
+nine heights from just over the stand's top to overhead, the vase's foot, light ring and cap in the way, the glass not),
+the scene about 500 pixels tall, twice what a player at the stand sees; 361 triangles no view saw and 97 under 2 pixels
+in every view went, and drawn whole and lean from 16 sides inside the vase at most 2 pixels differ. **Nothing else comes
+off without a loss**: every flat is already one quad (joining flat neighbours of one picture and one mapping saves
+none), the source models had their own lean passes, and every texture is a texel a painted pixel (none is drawn in
+blocks a smaller copy would keep). About 1,000,000 texels in all, 700,000 under a triangle and 4% the same picture twice:
+packed by what each triangle uses (see the export below).
+
+**Into the game** (2026-12-18), on the relics' route:
+
+```sh
+cd Assets/models/TraderRobot/goods
+python3 export_icons.py        # export/: a static mesh a scene (no bones: the pose is in its corners), the sheets, manifest
+TO_FBX_EXPORT=$PWD/export blender -b --factory-startup --python ../../Abilities/Witch/to_fbx.py
+python3 upload_icons.py --go   # the FBX and each sheet with its glow mask (ids in goods_ids.json)
+cd -; python3 tools/uimatt/strip.py Assets/models/TraderRobot/goods/export/AbilityGoods/upload.rbxm \
+    Assets/models/TraderRobot/goods/export/AbilityGoods/upload_stripped.rbxm Tags
+lune run Assets/models/TraderRobot/goods/build_icons.luau [local]   # goods.rbxm (or goods_local.rbxmx for ror)
+python3 Assets/models/TraderRobot/goods/put_icons.py              # ReplicatedStorage.Models.AbilityGoods, Game place
+```
+
+- **Roblox draws one side of a face; the pictures drew both, and their kit sorts a quad's corners round its middle
+  without minding which way.** So the export draws every triangle from the survey's views and counts its pixels on each
+  side: 2,593 seen only from behind were turned round, 539 seen from both sides written twice (all open or flat: the
+  ribbons and trails, the pools, the plant's leaves, and the insides of models the icons cut open, the horns' roots and
+  the hand's and Big Bite's bases). 14,040 triangles in all; ror drew each whole from four sides, one-sided.
+- **The paint is the picture's grading with none of its light** (kit.Look at k = 1): the game lights it. What the
+  picture lights (its glow mask; an effect drawn `whole`) is the emissive twin, at the relics' 0.6.
+- **Each triangle takes only the island of its picture it covers, and a scene stays on one sheet**: two sheets, 1024 x
+  1024 and 1024 x 608 (Roblox keeps no image over 1024), a scene tried on every sheet before a new one is started (the
+  first packer gave a scene that spilled a sheet of its own: eight sheets).
+- **Each MeshPart's CFrame is its place in its vase**: its middle over the Capsule's foot, so a vase at `foot` shows it
+  at `foot * part.CFrame`. Model 113073403321886; sheets 75294658268468 and 91866752311324, their glow masks
+  71253259896285 and 102968021831706. Not yet in any stall (the stall is not built).
+
+## 120. The lean pass: every mummy at about 560 triangles and under 1,000 vertices, for a crowd of 740 (C): uploaded and in the Game and Lobby places (2026-12-18)
+
+Asked for after Survive a Million Monkeys was measured at ~740 bodies drawing ~550-600 triangles each
+(performance/crowd-740-2026-12-18): "make some versions without that much vertices", then "go with C as it is and do
+the pass on every model". The choice was made on `preview/lean_design.png`, `lean_pick.png`, `lean_soft.png` and
+`lean_further.png`; every model before and after is in `preview/lean_pass/` (sheets 1 to 4); what went before is in
+`versions/pre_lean_2026-12-18/` (models with their clips, rigs, maps, FBXs, `ids.json` and the generator modules).
+
+```sh
+cd Assets/models/Enemies/Mummy
+MUMMY_DESIGN=<design> python3 mummy.py && MUMMY_DESIGN=<design> python3 mummy_clips.py bb   # C is the default (MUMMY_LEAN=none: as before)
+MUMMY_DESIGN=<design> blender -b --factory-startup --python export.py                       # soft normals on by default for a lean build
+MUMMY_FORM=banner MUMMY_ALONE=1 blender -b --factory-startup --python export_standard.py
+```
+
+| Model | Triangles before | C | Vertices in Studio before | C |
+| --- | --- | --- | --- | --- |
+| Mummy (and Gem, Gold) | 948 | 560 | 2,506 | 970 |
+| Mummy2 / 3 / 4 / 5 | 838 / 914 / 848 / 856 | 506 / 566 / 524 / 492 | ~2,200-2,350 | 898-977 |
+| Guard, Embalmer, Priest | 930, 930, 980 | 582, 596, 603 | ~2,400-2,550 | 1,003-1,105 |
+| Cat, Croc, Ushabti, Falcon | 618, 935, 632, 854 | 450, 609, 352, 566 | 1,626-2,376 | 659-1,168 |
+| Colossus, Fossil (heads kept) | 1,031, 1,074 | 891, 914 | 2,782, 2,865 | 1,640, 1,435 |
+| Standard | 152 | 144 | | |
+
+- **A third of every mummy's vertices were an export fault**, not the model: `export.py` handed Blender each face cut
+  into a fan of triangles, Blender gave each triangle its own normal a few millionths off its neighbour's, and
+  Roblox kept every corner of every triangle apart (2,506 for faces with 1,700 corners). Every corner of a face now
+  carries the face's own normal, worked out once (`export.py`, `export_standard.py`; `[FBX] ... vertices as Roblox
+  keeps them` prints the count). **Any other kit that fans faces before Blender has the same fault**: check it the
+  same way (unique place, normal and UV in the FBX read back) before cutting a model.
+- **C is three things** (`mummy.py`'s `LEANS["c"]`, the default; `MUMMY_LEAN=none` builds every model as it was):
+  - **The round head halved** (`HALF`): flats of four pixels where they were two, so the paint stays whole pixels.
+    The 16-sided head is eight (9.66 across where it was 10), the AoE's 20 ten. The Fast's 12 stay (six would be a
+    hexagon), and so do the giants' 32 (halved, the Colossus's chin covered its beard's top; a few minibosses on a
+    budget of their own). Every piece is still written in the old flats: `plate` halves a plate round the front
+    (5 -> 3, 3 -> 1, 7 -> 3) and resamples its rows so a brow still ends where its band begins, `band_round` turns a
+    band's plates into the new flats (a new flat k is old 2k with half of each neighbour, so runs that met still meet;
+    an even run is split into odd ones, "L" the end toward the higher flats), `on_flat` halves a flat's index,
+    `column` counts pixels along a flat, and an eye strip that filled its slot gains dark columns to the new slot.
+  - **Square edges** (`bevels` returns no cuts): a limb keeps only the upright cuts on its side toward the body's
+    middle, a pixel across (as many more on a bigger body as its parts are), and its foot's cut on that side, or its
+    walls would lie in one plane with the torso's clothes and flicker.
+  - **Soft normals** (`export.py`'s `MUMMY_SOFT`, 1 for a lean build): each corner's normal is its piece's faces'
+    average where they meet at under 50 degrees, so the octagon and the crown's steps shade round while a box's
+    edges stay sharp. It costs no vertex (fewer: neighbours whose paint runs on share corners). Blockbench and
+    `bbrender` draw flat shading; it is seen in Blender from the FBX (`render_fbx.py`-style) or in Roblox.
+- **What the pass broke and how it was found** (each by eye on the sheets, none by a checker):
+  - The brow on the octagon rose 0.2 of its 0.4 to the band beside it: a hole at each corner of the head band
+    (seen by the user in Blockbench). Now `plate`'s resampling. `check.py` read the same before and after.
+  - The eyes spread to the slot's corners: `column` counted 2 pixels a flat.
+  - The Ushabti's lappets left from 112.5 degrees (behind the head): their angle was `STEP * 2.5`, the brow's end in
+    old flats; now `STEP * face_sides() / 2`.
+  - The pharaoh's and the Ushabti's headcloth tops were striped: their slope sits at the painter's "flat" line, and
+    a top at a fixed reach over a narrower head tipped it over. The top comes in as far as the head's wall does.
+- **Checks**: every build check; `check.py` on all seventeen against their backups (the same lines or fewer, but the
+  belly's paint, 8% asymmetric on the basic's three, and Mummy4's wraps "flipped"; `MummyColossus.allow` and
+  `MummyFossil.allow` hold the torso's square corner flush on the right arm, looked at close); `thin.py` and the
+  camera survey on the basic's three choices (nothing unseen); the clips' floor in the shared clips (the limit now
+  scales with the body's size, never under R6's 0.12: the AoE's toe dips 0.143 of its 0.15). The clips written back
+  into each `.bbmodel` (`mummy_clips.py bb`) differ from the uploaded ones by up to 0.02 studs (they read the mesh's
+  feet): the clips were not uploaded again.
+- **Uploaded** (`upload.py --go`, the old ids under "2026-12-18 the lean pass" in `fbx/ids_replaced.json`), built by
+  `place_build.py` into the Game place (saved v2125, the standard swapped by hand: same size and socket) and the Lobby
+  (saved v2764; `place_build.py lobby` adds the Gem and Gold colourways, which the Lobby never had: taken out again).
+  **Not done**: the AFK place (not open in a Studio), a look at the bodies in a running match (Studio's window was not
+  on show), the Index's pictures (captured from the old meshes), the phone bench of the crowd with these meshes.
+
+## 121. The T-Rex as a fossil heap in the Fossil Dig's pit, the prop his Rebuild starts from: uploaded and in the Game place (2026-12-18)
+
+Asked for as "the trex model without the green inside it so it can be used as fossiles in the center of the map Fossil
+Dig", then, round by round: no bones ("it will not be animated and we need it to be performant"), lying "mostly like
+the b image" (the pose his Death ends in), the green back in another colour so the crystal "starts dimmed out and then
+lights slowly up because of the kills", and one map for it, white, driven in the game ("Why not make it white and change
+it with the color parameter in-game and with the emissive strength?"). Then "Go on and add the model onto the game map
+and remove the current one on the fossil site": Matt's `bones` in the pit are gone.
+
+```sh
+cd Assets/models/Bosses/TRex/pixel
+TREX_LOOK=fossil TREX_HEAP=1 blender -b ../TRex.blend --python trex_pixel.py   # TRexFossilHeap.blend, tex/TRexPixelFossilHeap_*
+blender -b TRexFossilHeap.blend --python export_heap.py                        # fbx_heap/: Bone + Crystal, the two maps
+python3 upload_heap.py [--go]                                                  # fbx_heap/ids.json, the parts read back
+blender -b TRexFossilHeap.blend --python fossil_glow.py -- <out> <level 0-1> [view ...]   # the crystal woken, in the pit
+```
+
+- **A prop a boss replaces is laid from the clip that replaces it, frame 0**, never from where another clip left him:
+  `fossil.lay` poses the mesh on `Rebuild`'s first frame (Animations.md 16, "The Rebuild"), so the game swaps the prop
+  for the boss with nothing moving (`pixel/rebuild_film.py`: every prop vertex within 0.03 studs of the boss's surface).
+  His Death's end was the first try: the game's 26-bone rig carries the palm and the claws on the forearm (`cut_bones.py`),
+  so its palms could never lie where the 30-bone Death dropped them; in `Rebuild` each forearm lies as one piece.
+- **Static, no rig**: the pose made the mesh's own (`fossil.made_static`), the lean pass run on the whole heap as one
+  piece against a floor face looking down (faces under the floor and never seen go: 3,584 to 2,799 triangles), every
+  face shaded by where it looks in the pose. 1,852 bone and 945 crystal triangles against the boss's 2,986.
+- **A light the game drives is one grey map and two numbers**: the crystal is its own MeshPart painted white to grey,
+  its SurfaceAppearance's `Color` (dull grey 150, 160, 155 to 80, 255, 142, which times the map's 127 is the boss's
+  green) and `EmissiveStrength` (0 to his 1.5) moved by the game as the boss's way fills. Writes are cheap on a static
+  part outside a character (CLAUDE.md, "A glow that moves"). Never a map a level.
+- **The importer turns an FBX half round** (front +Z, as the boss's rig: Animations.md 16, "Exporting"): read each
+  part's mesh id, size and middle back from the uploaded Model (`upload_heap.py`) and lay them from those numbers.
+- **Fitting a prop into a map is a search, not a guess**: every turn and shift tried against the pit's cells, counting
+  how DEEP a point goes into a step (its own 0.3 sink into the floor counts as "inside" everywhere: 237 of 1,862 points
+  at every turn, 0.31 deep at most, so it fits whole). It lies turned 36 degrees from the upload, footprint centred
+  at -3.5, 13.4, 1.5, the skull toward the spawn (`tools/maps/dress/FossilDig.luau`, `HEAP`).
+- **In the map**: `ServerStorage.Maps.FossilDig.Island.Dig.TRexFossil` (Bone, Crystal; non-solid; Pixelated, set by the
+  dress in lune: maps go in through `import.py`, never Rojo, so the blank-box fault of section 2's "Never write a property
+  into a model file by hand" does not reach them; checked after the import, no blank MeshPart). `check.py` passed, the
+  Game place saved (v2134), the map before it in `Assets/models/Maps/FossilDig/backup/FossilDig-2026-12-18-before-heap.rbxm`.
+- **The paint changing at the swap stays** (the user's, 2026-12-18: "leave it"): the boss wears his glow's spill on the
+  bone, the prop none; the swap is made under the Rebuild's opening black.
+- **Wired** (2026-12-18; Architecture.md, "The T-Rex rises out of the Fossil Dig's heap"): his stage is the `Bone`
+  part's frame times `BossesCore.HEAP_ROOT` (3.429, -3.682, -1.5075), worked out from the film's centring (the boss's
+  Root 2.743, 1.206 file units from the prop's middle, times the 1.25 scale, Roblox's x = -Blender's x, z = Blender's y)
+  and measured in Studio: the clip's first frame on that stage puts his skull, chest, tail and a toe within 0.003 studs
+  of the heap's. `Client/Utils/fossilHeap` wakes the crystal and shivers the bones (a rigid jolt of the two parts about
+  the Bone part's middle: a few degrees at most would show the heap is one mesh, so 0.75 at most).

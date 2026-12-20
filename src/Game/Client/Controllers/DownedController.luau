@@ -18,6 +18,7 @@ local MatchController = require(script.Parent.MatchController)
 local BossController = require(script.Parent.BossController)
 local BossIntroController = require(script.Parent.BossIntroController)
 local PodController = require(script.Parent.PodController)
+local StationController = require(script.Parent.StationController)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local reviveFx = require(script.Parent.Parent.Utils.reviveFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
@@ -59,6 +60,14 @@ local Tune = table.freeze({
 	BUILD_UP = 8,
 	BUILD_SIDE = 3,
 	BUILD_LOOK_UP = 2.6,
+	-- A squad revived on the results is built in the held crowd it fell in: framed from higher and further back, so the
+	-- whole ring of monsters is seen round it as its blast throws them.
+	HELD_BUILD_BACK = 15,
+	HELD_BUILD_UP = 17,
+	HELD_BUILD_LOOK_UP = 1,
+	-- ...and held there through its blast this long after it stands (the breath, then the crowd thrown), before the
+	-- glide back behind the body.
+	HELD_RETURN_AFTER = 0.95,
 	-- As the body shows the camera glides back behind it over RETURN_SECONDS, onto exactly where the PlayerModule
 	-- takes over (CameraController.ReturnPose), so the hand-back is no cut.
 	RETURN_SECONDS = 0.9,
@@ -68,6 +77,9 @@ local Tune = table.freeze({
 	WATCHING = -0.3,
 	DIM = -0.05,
 	COLOR_RATE = 2.5,
+	-- A squad revived on the results is built in the held match drained as it lies, and the colour floods back at this
+	-- rate as its blast lets the match go.
+	FLOOD_RATE = 10,
 	-- A revived notice counts for the body that comes this soon after it.
 	REVIVED_WITHIN = 5,
 	-- The shock of going down, 0 to 1: in over SHOCK_IN, held while YOU DIED is in the middle, then cleared over
@@ -103,7 +115,11 @@ local shockBlur: BlurEffect? = nil
 -- A boss's intro, or its execution of this player, takes the camera; the down takes it back as that ends.
 local wasScene = false
 local saturation = 0
+-- The colour coming back at FLOOD_RATE: a held revive's blast let the match go.
+local isFlooding = false
 local isRebuilding = false
+-- The rebuild is a held revive's (HELD_BUILD_*).
+local isHeldBuild = false
 -- A body that broke out of a boss's execution is standing, and the camera is still the scene's: it starts back as
 -- the scene lets it go (stepScene).
 local isReturnOwed = false
@@ -221,10 +237,10 @@ local function cameraStep(dt: number): (CFrame, number)
 		local back = -flatLook(shown)
 		local side = back:Cross(UP)
 		local feet = downAt - UP * Tune.ROOT_HEIGHT
-		goal = CFrame.lookAt(
-			feet + back * Tune.BUILD_BACK + side * Tune.BUILD_SIDE + UP * Tune.BUILD_UP,
-			feet + UP * Tune.BUILD_LOOK_UP
-		)
+		local backBy = if isHeldBuild then Tune.HELD_BUILD_BACK else Tune.BUILD_BACK
+		local upBy = if isHeldBuild then Tune.HELD_BUILD_UP else Tune.BUILD_UP
+		local lookUp = if isHeldBuild then Tune.HELD_BUILD_LOOK_UP else Tune.BUILD_LOOK_UP
+		goal = CFrame.lookAt(feet + back * backBy + side * Tune.BUILD_SIDE + UP * upBy, feet + UP * lookUp)
 	elseif since < Tune.LIFT_SECONDS then
 		local t = math.clamp(since / Tune.LIFT_SECONDS, 0, 1)
 		t = t * t * (3 - 2 * t)
@@ -240,9 +256,12 @@ local function cameraStep(dt: number): (CFrame, number)
 	return shown, Tune.FOV
 end
 
--- A scene holds the camera: a boss's intro or execution, or the aircraft's.
+-- A scene holds the camera: a boss's intro or execution, the pods', or the tutorial's intro.
 local function isSceneUp(): boolean
-	return BossIntroController.IsPlaying() or BossController.IsExecutionOn() or PodController.IsPlaying()
+	return BossIntroController.IsPlaying()
+		or BossController.IsExecutionOn()
+		or PodController.IsPlaying()
+		or StationController.IsPlaying()
 end
 
 -- This client's player just went down.
@@ -277,7 +296,7 @@ local function stood()
 	local now = os.clock()
 	DownedController.StoodAt = now
 	local root = rootOf(LocalPlayer)
-	returnAt = now
+	returnAt = if isHeldBuild then now + Tune.HELD_RETURN_AFTER else now
 	returnFrom = shown
 	returnLook = if root then root.Position + flatLook(shown) * Tune.LOOK_AHEAD else shown.Position + shown.LookVector
 end
@@ -338,8 +357,14 @@ local function stepScene(isScene: boolean)
 end
 
 local function step(dt: number)
-	-- The bricks fall on the match's clock: an execution's slow motion slows the pile its body bursts into.
-	reviveFx.Step(TimeCore.GetDeltaTime(dt))
+	-- The bricks fall on the match's clock: an execution's slow motion slows the pile its body bursts into. The squad a
+	-- results' REVIVE brings back is built on real time: in the held match, and through the slow motion its first blast
+	-- lets the match go into.
+	if MatchController.IsReviveBuild() then
+		reviveFx.Step(dt, 1)
+	else
+		reviveFx.Step(TimeCore.GetDeltaTime(dt))
+	end
 	local now = os.clock()
 	local startedBack = returnAt
 	if startedBack and now - startedBack >= Tune.RETURN_SECONDS then handBack() end
@@ -362,13 +387,16 @@ local function step(dt: number)
 	if not effect then return end
 	local since = now - DownedController.DownAt
 	-- A boss's intro is graded for everyone alike.
-	local target = if not DownedController.IsDown
-			or isRebuilding
-			or isIntro
-		then 0
+	local isHeld = MatchController.IsReviveHeld
+	if isHeld then isFlooding = true end
+	local target = if isHeld
+		then Tune.DRAINED
+		elseif not DownedController.IsDown or isRebuilding or isIntro then 0
 		elseif since < Tune.LIFT_SECONDS or not DownedController.Watched then Tune.DRAINED
 		else Tune.WATCHING
-	saturation += (target - saturation) * (1 - math.exp(-dt * Tune.COLOR_RATE))
+	local rate = if isFlooding and not isHeld then Tune.FLOOD_RATE else Tune.COLOR_RATE
+	saturation += (target - saturation) * (1 - math.exp(-dt * rate))
+	if isFlooding and not isHeld and math.abs(saturation) < 0.01 then isFlooding = false end
 	effect.Saturation = saturation
 	effect.Brightness = Tune.DIM * (saturation / Tune.DRAINED)
 	if not DownedController.IsDown and math.abs(saturation) < 0.01 then
@@ -403,13 +431,20 @@ DownedController.OnCharacterAdded = function(character, _)
 	local isEscape = BossController.IsExecuted(player)
 	local isOwn = player == LocalPlayer and DownedController.IsDown
 	local isBuilt = isRevive
-		and reviveFx.Rebuild(player, character, character.HumanoidRootPart, if isOwn then stood else nil)
+		and reviveFx.Rebuild(
+			player,
+			character,
+			character.HumanoidRootPart,
+			if isOwn then stood else nil,
+			MatchController.IsReviveBuild()
+		)
 	if not isOwn then return end
 
 	-- The down is over either way: built from the pile (the camera hands back as it shows), or fresh (at once). The
 	-- camera watches the pile, which a boss's execution leaves where it threw the body, not where it went down.
 	downAt = reviveFx.PileAt(player) or downAt
 	isRebuilding = true
+	isHeldBuild = MatchController.IsReviveBuild()
 	DownedController.RebuildAt = os.clock()
 	SoundsCore.SetMuffled("Down", false)
 	if isBuilt then return end

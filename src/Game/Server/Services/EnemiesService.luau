@@ -36,9 +36,10 @@ local ENEMIES = DataCore.Enemies.ById
 local EnemiesSpatialHash = EnemiesCore.EnemiesSpatialHash
 local EnemiesImmuneQuery = EnemyWorld:query(Components.Immunity):with(Tags.Enemy):cached()
 local EnemiesQuery = EnemyWorld:query(Tags.Enemy):cached()
-local NukeQuery = EnemyWorld:query(Components.Position, Components.MaxHealth):with(Tags.Enemy):cached()
+local FrontQuery = EnemyWorld:query(Components.Position, Components.MaxHealth):with(Tags.Enemy):cached()
 local BossQuery =
 	EnemyWorld:query(Components.DataId, Components.CurrentHealth, Components.MaxHealth):with(Tags.Boss):cached()
+local StandingQuery = World:query(Components.HumanoidRootPart):with(Tags.Character, Tags.Alive):cached()
 
 -- A fresh body cannot be hurt for this long, so a blast on the spawn point does not delete it before anyone saw it.
 local ENEMY_IMMUNITY_TIME = 0.35
@@ -61,10 +62,18 @@ local bossBarAccumulator = 0
 local isBossBarDirty = false
 -- The health each player has taken off the boss now up, for their part of its bar. A new boss starts it over.
 local bossDamage: { [Player]: number } = {}
--- The Nuke All blast while it rolls (KillAll): where it was set off, the GameClock it started at, and who is paid.
-local nukeOrigin: vector? = nil
-local nukeStartedAt = 0
-local nukeInflictor: jecs.Entity<any>? = nil
+-- The blasts rolling (KillAll, ReviveBlast): where each was set off, the GameClock it started at, who is paid, its
+-- speed (studs a second), how long it rolls before it takes the rest, and whether it spares what is no monster of the
+-- crowd (a boss, a prop, a treasure body) and throws its kills whole instead of blowing them apart.
+type TFront = {
+	Origin: vector,
+	StartedAt: number,
+	Inflictor: jecs.Entity<any>?,
+	Speed: number,
+	Seconds: number,
+	IsRevive: boolean,
+}
+local fronts: { TFront } = {}
 local shieldHitAt = 0
 -- Above 0 while blows are dealt at full share (FullShare): a body's HitShare is not laid on them.
 local fullShareDepth = 0
@@ -314,6 +323,24 @@ local function formOf(enemyEntity: jecs.Entity<any>): number
 	return if EnemyWorld:has(enemyEntity, Tags.Banner) then BannerCore.FORM else 0
 end
 
+-- The facing (Components.Yaw) from `position` to the nearest standing player, flat; 0 with none. A body comes on
+-- facing it and holds it through its climb out of the floor (enemiesUpdate): from 0 most turned a quarter or more on
+-- their first tick, in sight.
+local function yawToNearest(position: vector): number
+	local nearestSq = math.huge
+	local yaw = 0
+	for _, root in StandingQuery do
+		local at = root.Position
+		local dx, dz = at.X - position.x, at.Z - position.z
+		local flatSq = dx * dx + dz * dz
+		if flatSq >= nearestSq then continue end
+		nearestSq = flatSq
+		yaw = math.atan2(dx, dz)
+	end
+
+	return yaw
+end
+
 -- Spawns one body at `position` (its feet), with `form` (BannerCore.FORM: the Banner Bearer's standard). Refuses past
 -- MAX_ALIVE: callers hold their spawns, they do not drop them (RoundService). Returns the instance id and entity, or
 -- nothing when refused.
@@ -383,7 +410,7 @@ function EnemiesService.Spawn(
 		maxHealth,
 		enemyData.BaseDamage * (damageScale or 1),
 		enemyData.BaseMovementSpeed * (speedScale or 1),
-		0,
+		yawToNearest(position),
 		instanceId,
 		enemyData.Id,
 		enemyData,
@@ -460,6 +487,7 @@ function EnemiesService.Resurface(enemyEntity: jecs.Entity<any>, position: vecto
 	EnemyWorld:set(enemyEntity, Components.Force, vector.zero)
 	EnemyWorld:set(enemyEntity, Components.AttackWindup, if rise then math.max(rise - RISE_WALKS_EARLY, 0.1) else 0)
 	EnemyWorld:set(enemyEntity, Components.AttackIndex, if rise then 0 else 1)
+	EnemyWorld:set(enemyEntity, Components.Yaw, yawToNearest(position))
 	EnemyWorld:set(enemyEntity, Components.Immunity, ENEMY_IMMUNITY_TIME)
 	EnemiesSpatialHash:Update(enemyEntity, position)
 
@@ -519,8 +547,7 @@ function EnemiesService.ClearAll()
 
 	table.clear(reusableToRemove)
 	enemyCount = 0
-	nukeOrigin = nil
-	nukeInflictor = nil
+	table.clear(fronts)
 	EnemiesSpatialHash:Reset()
 	AOIService.Reset()
 end
@@ -626,11 +653,31 @@ end
 
 -- The Nuke All product: a blast rolls out from `origin` (EnemiesCore.NUKE_SPEED) and kills every body it reaches,
 -- immune ones and bosses too, each blown apart; once it has run NUKE_SECONDS everything still alive goes with it. The
--- bodies round `origin` die on the next step. A second one while the first rolls starts over from its own origin.
+-- bodies round `origin` die on the next step. A second one while the first rolls rolls beside it.
 function EnemiesService.KillAll(inflictorEntity: jecs.Entity<any>?, origin: vector)
-	nukeOrigin = origin
-	nukeStartedAt = TimeCore.GameClock
-	nukeInflictor = inflictorEntity
+	table.insert(fronts, {
+		Origin = origin,
+		StartedAt = TimeCore.GameClock,
+		Inflictor = inflictorEntity,
+		Speed = EnemiesCore.NUKE_SPEED,
+		Seconds = EnemiesCore.NUKE_SECONDS,
+		IsRevive = false,
+	})
+end
+
+-- A body of a squad revived on the results stands: a blast rolls out from `origin` (EnemiesCore.REVIVE_BLAST_SPEED)
+-- and kills every monster of the crowd it reaches, thrown whole, each paid to `inflictorEntity` as a kill of theirs;
+-- once it has run REVIVE_BLAST_SECONDS the rest of the crowd goes with it. A boss, a prop and a treasure body are
+-- spared: the fight and the events go on.
+function EnemiesService.ReviveBlast(inflictorEntity: jecs.Entity<any>?, origin: vector)
+	table.insert(fronts, {
+		Origin = origin,
+		StartedAt = TimeCore.GameClock,
+		Inflictor = inflictorEntity,
+		Speed = EnemiesCore.REVIVE_BLAST_SPEED,
+		Seconds = EnemiesCore.REVIVE_BLAST_SECONDS,
+		IsRevive = true,
+	})
 end
 
 -- Gives a body `amount` of its health back, up to its maximum (a boss that has finished a player).
@@ -832,36 +879,52 @@ local function sendBossBar()
 	ServerNetworkEnemies.BossHealth.FireAll(0, 0, 0, 0, 0, 0, 0)
 end
 
--- One step of the blast: every body its front has passed (flat distance, so a deck over the blast goes with the floor
--- under it) in one volley, the blow worth an overkill on the toughest of them.
-local function stepNuke()
-	local origin = nukeOrigin
-	if not origin then return end
-	local elapsed = TimeCore.GameClock - nukeStartedAt
-	local isOver = elapsed >= EnemiesCore.NUKE_SECONDS
-	local reach = elapsed * EnemiesCore.NUKE_SPEED
+-- What a revive's blast leaves standing: a boss, and what is no monster of the crowd (a prop, a treasure body).
+local function isSpared(enemyEntity: jecs.Entity<any>): boolean
+	if EnemyWorld:has(enemyEntity, Tags.Boss) then return true end
+	local enemyData = EnemyWorld:get(enemyEntity, Components.Data)
+	return enemyData ~= nil and (enemyData.IsProp == true or enemyData.Treasure ~= nil)
+end
+
+-- One step of a blast: every body its front has passed (flat distance, so a deck over the blast goes with the floor
+-- under it) in one volley. A nuke's blow is worth an overkill on the toughest of them; a revive's only kills, so its
+-- bodies are thrown whole. True once it has run its course.
+local function stepFront(front: TFront): boolean
+	local elapsed = TimeCore.GameClock - front.StartedAt
+	local isOver = elapsed >= front.Seconds
+	local reach = elapsed * front.Speed
 	local reachSq = reach * reach
+	local origin = front.Origin
+	local isRevive = front.IsRevive
 	local count = 0
 	local toughestMaxHealth = 0
 
 	table.clear(reusableToRemove)
-	for enemyEntity, position, maxHealth in NukeQuery do
+	for enemyEntity, position, maxHealth in FrontQuery do
 		if not isOver then
 			local offset = position - origin
 			if offset.x * offset.x + offset.z * offset.z > reachSq then continue end
 		end
+		if isRevive and isSpared(enemyEntity) then continue end
 		count += 1
 		reusableToRemove[count] = enemyEntity
 		toughestMaxHealth = math.max(toughestMaxHealth, maxHealth)
 	end
 
 	if count > 0 then
-		EnemiesService.KillMultiple(nukeInflictor, reusableToRemove, toughestMaxHealth * OVERKILL_DAMAGE_RATIO)
+		local damage = if isRevive then toughestMaxHealth else toughestMaxHealth * OVERKILL_DAMAGE_RATIO
+		EnemiesService.KillMultiple(front.Inflictor, reusableToRemove, damage)
 	end
 	table.clear(reusableToRemove)
-	if not isOver then return end
-	nukeOrigin = nil
-	nukeInflictor = nil
+
+	return isOver
+end
+
+local function stepFronts()
+	for index = #fronts, 1, -1 do
+		local front = fronts[index]
+		if stepFront(front) and fronts[index] == front then table.remove(fronts, index) end
+	end
 end
 
 -- The boss bar goes out only as it changes: a friend coming into a boss fight is sent it on the next tick.
@@ -896,7 +959,7 @@ RunService.Heartbeat:Connect(function(dt: number)
 		end
 	end
 
-	stepNuke()
+	stepFronts()
 
 	aoiAccumulator += dt
 	if aoiAccumulator >= AOI_TICK_SECONDS then

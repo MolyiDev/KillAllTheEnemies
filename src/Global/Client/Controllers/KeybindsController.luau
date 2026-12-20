@@ -61,6 +61,16 @@ function KeybindsController.Key(action: string, platform: number): () -> Enum.Ke
 	return shown
 end
 
+-- Key for each of `actions` in that list, in their order (a row of slots').
+function KeybindsController.Keys(actions: { string }, platform: number): { () -> Enum.KeyCode? }
+	local keys = table.create(#actions)
+	for index, action in actions do
+		keys[index] = KeybindsController.Key(action, platform)
+	end
+
+	return table.freeze(keys)
+end
+
 local function deliver(actions: { string }, isDown: boolean, input: InputObject)
 	for _, action in actions do
 		KeybindsCore.AddHeld(action, if isDown then 1 else -1)

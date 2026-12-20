@@ -156,17 +156,27 @@ export type Server_Settings_Keybind = { Primary: number, Alt: number }
 export type Server_Settings_Keybinds = {[string]: { Primary: number, Alt: number }}
 export type Server_Loadout_Player_Type = Player
 export type Server_Results_Member = { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? }
-export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } } }
+export type Server_Results_Record = { MapName: string, Wave: number, BestWaveBefore: number, Seconds: number, BestSecondsBefore: number, Gems: number, BestGemsBefore: number?, Kills: number, BestKillsBefore: number?, SquadKills: number, LevelBefore: number, XpBefore: number, XpWaves: number, XpBosses: number, Squad: { { UserId: number, Name: string, ClassId: number, Kills: number, Dress: { number }? } }, WasBought: boolean? }
 export type Server_Orders_OrderBoard = { Ids: { number }, Progress: { number }, Claimed: { boolean }, Seen: { number }?, SecondsLeft: number }
 export type Server_Index_DataId_Type = number
 export type Server_Classes_DataId_Type = number
 export type Server_Classes_ClassLevels = { Class: number, Levels: { number }, Owned: boolean }
 export type Server_Equipment_Player_Type = Player
+export type Server_Shop_Trial = { Offer: number, State: number, EndsAt: number, IsAsked: boolean }
 export type Server_Mutation_DataId_Type = number
 export type Server_Mutation_Vec_Type = Vector3
 export type Server_Mutation_Lab = { Discovered: { number }, EnergyIds: { number }, EnergyCounts: { number }, PotionIds: { number }, PotionRecipes: { number }, PotionRarities: { number }, PotionMatches: { number }, Equipped: { number }, BagSlots: number, SlotKinds: { number }, SlotsOpen: { boolean }, BrewsLeft: number, BrewsPerDay: number, SecondsLeft: number, Luck: number, FoundIds: { number }, FoundCounts: { number }, FoundNew: { boolean } }
 export type Server_BlackMarket_Player_Type = Player
 export type Server_WeaponPads_Vec_Type = Vector3
+export type Server_Stall_DataId_Type = number
+export type Server_Stall_Player_Type = Player
+export type Server_Stall_Vec_Type = Vector3
+export type Server_Stall_Card = { Id: number, Rarity: number }
+export type Server_Stall_Charge = { Id: number, Level: number, Count: number }
+export type Server_Held_DataId_Type = number
+export type Server_Held_Player_Type = Player
+export type Server_Held_HeldUpgrade = { Id: number, Level: number, Rarity: number, Sum: number }
+export type Server_Held_HeldCharge = { Id: number, Count: number }
 export type Server_Missions_EnemyInstanceId_Type = number
 export type Server_Missions_Player_Type = Player
 export type Server_Missions_Vec_Type = Vector3
@@ -175,6 +185,7 @@ export type Server_Abuse_Start = { Kind: number, Seconds: number, By: string, By
 export type Client_Index_DataId_Type = number
 export type Client_Classes_DataId_Type = number
 export type Client_Mutation_DataId_Type = number
+export type Client_Stall_DataId_Type = number
 export type Client_Admin_Request = { Id: number, Action: string, Players: { number }, Amount: number, Choice: number, Text: string, IsTaking: boolean }
 export type Client_Console_BenchStepKind = ("Class" | "Looks" | "Done")
 export type Client_Console_BenchStepRequest = { Kind: ("Class" | "Looks" | "Done"), Names: string }
@@ -249,6 +260,20 @@ return {
 			Vec = {
 			},
 		},
+		Stall = {
+			DataId = {
+			},
+			Player = {
+			},
+			Vec = {
+			},
+		},
+		Held = {
+			DataId = {
+			},
+			Player = {
+			},
+		},
 		Missions = {
 			EnemyInstanceId = {
 			},
@@ -311,6 +336,10 @@ return {
 		},
 		WeaponPads = {
 		},
+		Stall = {
+			DataId = {
+			},
+		},
 		Achievements = {
 		},
 		Analytics = {
@@ -318,6 +347,8 @@ return {
 		Admin = {
 		},
 		Console = {
+		},
+		Profile = {
 		},
 	},
 

@@ -238,14 +238,15 @@ local function filled(dress: TDress): TDress
 	return dress
 end
 
--- Whether the look being made is a try-on: painted past the looks' own colours without the pass. Reads vide sources.
+-- Whether the look being made is a try-on: painted past the looks' own colours and what is saved, without the pass or
+-- its trial. Reads vide sources.
 local function isTryOn(): boolean
-	return not state.HasPass() and Parts.NeedsPass(state.Dress())
+	return not state.HasPass() and Parts.AddsPaint(state.Dress(), state.SavedPaints(), state.Outfits())
 end
 
 -- Sends `dress` to be worn, unless it is a try-on (shown only).
 local function send(dress: TDress)
-	if not state.HasPass() and Parts.NeedsPass(dress) then return end
+	if not state.HasPass() and Parts.AddsPaint(dress, state.SavedPaints(), state.Outfits()) then return end
 	local bytes = {}
 	EquipmentCore.PackDress(dress, bytes)
 	looksAsked += 1
@@ -523,6 +524,8 @@ function EquipmentController.SetShown(isShown: boolean, isByScreen: boolean)
 		state.IsHelpOpen(false)
 		stamp(state.ShownAt)
 	end)
+	-- A COLORS trial started in Roblox's Shop is told by nothing else for now.
+	if isShown and not state.HasPass() then ShopController.CheckTrials() end
 end
 
 -- Puts the page on EQUIPMENT or COSMETICS. While it is on show the contents deal in again and the stage stays; a
@@ -1215,10 +1218,10 @@ EquipmentController.OnStart = function()
 	end)
 end
 
--- The pass's owner is the shop: followed here for as long as the client runs.
+-- The pass's owner is the shop: followed here for as long as the client runs. Its free trial unlocks the same.
 vide.root(function()
 	vide.effect(function()
-		local hasPass = ShopController.Owns(ColorsCore.PASS)
+		local hasPass = ShopController.Owns(ColorsCore.PASS) or ShopController.IsTrying(ColorsCore.PASS)
 		vide.untrack(function()
 			setPass(hasPass)
 		end)

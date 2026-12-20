@@ -10,6 +10,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Stamp = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Stamp)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
@@ -367,11 +368,15 @@ local function title(state: Types.THudState): CanvasGroup
 				LayoutOrder = 1,
 				Size = UDim2.fromOffset(Layout.TITLE_SKULL, Layout.TITLE_SKULL),
 				BackgroundTransparency = 1,
-				Components.Picture(EIcons.Skull, {
+				-- Lettered with the words beside it.
+				Lettered.Picture({
+					Picture = EIcons.Skull,
+					Longest = Layout.TITLE_SKULL,
+					LetterSize = Layout.TITLE_TEXT,
+					Color = Palette.Pink,
+					IsLetter = true,
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromScale(0.5, 0.5),
-					Size = Components.PictureBox(Layout.TITLE_SKULL),
-					ImageColor3 = Palette.Pink,
 					ImageTransparency = function()
 						return if stamp() <= 0 then 1 else 0
 					end,
@@ -382,13 +387,11 @@ local function title(state: Types.THudState): CanvasGroup
 					}),
 				}),
 			}),
-			label({
+			Lettered.Words({
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, Layout.TITLE_TEXT),
-				TextSize = Layout.TITLE_TEXT,
 				Text = "YOU DIED",
-				Components.Ink(Layout.TITLE_TEXT),
+				Size = Layout.TITLE_TEXT,
+				Color = Palette.Pink,
 			}),
 		}),
 		label({

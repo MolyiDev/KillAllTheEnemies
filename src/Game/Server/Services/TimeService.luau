@@ -73,6 +73,21 @@ function TimeService.SlowMotion(beat: BossesCore.TSlowBeat?)
 	sync(easeIn)
 end
 
+-- The slow motion holding lets go `afterSeconds` (real) from now, over `outSeconds`, however long it was held for (the
+-- tutorial's Orbital Cannon: time comes back as its scene ends).
+function TimeService.EndSlowMotion(afterSeconds: number, outSeconds: number)
+	if slowEndsAt == 0 then return end
+	slowEndsAt = os.clock() + afterSeconds
+	slowOutSeconds = outSeconds
+end
+
+-- The monsters' clock at `scale` of the match's (1 gives it back), under a slow motion that slows the rest less: the
+-- tutorial's T-Rex crawls through the Cannon's scene while the beam's own second of game time runs out.
+function TimeService.SetEnemyCrawl(scale: number)
+	TimeCore.SetEnemyTimeScale(scale)
+	sync(0)
+end
+
 -- A new run: the clocks start over at full speed.
 function TimeService.Reset()
 	slowEndsAt = 0

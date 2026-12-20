@@ -150,6 +150,61 @@ BossesCore.INTRO_KEY_SCALES = table.freeze({
 	Spider = 1,
 })
 
+-- The T-Rex's fossil heap (Assets/models/Bosses/TRex/pixel/upload_heap.py; tools/maps/dress/FossilDig.luau lays it):
+-- a Model of that name in the arena, its PrimaryPart `Bone`. His Rebuild clip starts on the heap's pose, so his Root
+-- stands at HEAP_ROOT in its Bone part's frame, turned as it is (measured in Studio on the uploaded clip: the skull,
+-- the chest, the tail and a toe within 0.003 studs of the heap's). The heap is HEAP_SIZE across in that frame (its
+-- footprint centred over the Bone part, which stands HEAP_ROOT.Y over its floor).
+BossesCore.HEAP_NAME = "TRexFossil"
+BossesCore.HEAP_ROOT = CFrame.new(3.429, -3.6821787, -1.5075)
+BossesCore.HEAP_SIZE = Vector3.new(31.21, 7.99, 52.01)
+
+-- The Rebuild's camera keys, authored in the frame of the stage he rises on (x to his left, y up, z ahead, studs at
+-- the size he is played) and kept in the Intro's frame and scale (IntroFrame, INTRO_KEY_SCALES.TRex), so the Intro's
+-- own shots from its coil on are his as they are, 1.75 seconds earlier (REBUILD_SHIFT: the clip plays the Intro from
+-- 6.65 at 4.9). Clear of the Fossil Dig pit's steps where he lies (each eye at least 2 studs over the floor under it).
+BossesCore.REBUILD_SHIFT = 4.9 - 6.65
+-- A point on his stage (studs) in the Intro's key frame: turned round, ShotsAhead back, at its key scale.
+local function intoIntroKeys(at: Vector3): Vector3
+	return Vector3.new(-at.X, at.Y, 2.39 - at.Z) / BossesCore.INTRO_KEY_SCALES.TRex
+end
+local function stageKey(time: number, eye: Vector3, look: Vector3, fov: number, roll: number?, ease: string?): TShotKey
+	return key(time, intoIntroKeys(eye), intoIntroKeys(look), fov, roll, ease)
+end
+do
+	local shots = {
+		-- High over his left shoulder, the whole heap: the crystal beats, the heap trembles, the failed lift.
+		{
+			stageKey(-0.9, V(22, 18, 30), V(-3, 1.5, 4), 50, 0),
+			stageKey(1.3, V(19, 15.5, 26), V(-3, 2.5, 4), 47, 0, "Linear"),
+		},
+		-- Low at his left as the ribcage is hauled up over the camera, the legs clack on, it hangs and drops onto them.
+		{
+			stageKey(1.3, V(17, 3, 2), V(0, 5.5, 1), 60, 3),
+			stageKey(2.66, V(15, 3.5, 6), V(0, 6.5, 2), 57, 0, "Out"),
+		},
+		-- Ahead of him on the floor: the skull dragged across from the left by the forming neck, the jaw snapping on.
+		{
+			stageKey(2.66, V(-5, 4, 31), V(-11, 3, 20), 55, -2),
+			stageKey(3.46, V(-2.5, 4.5, 29), V(-2, 6, 14), 52, 0, "InOut"),
+		},
+		-- Up at the head as it is hauled onto the neck and cracks on, and the shake.
+		{
+			stageKey(3.46, V(3, 6, 34), V(0, 10, 14), 50, 0),
+			stageKey(4.95, V(2, 6.5, 31), V(0, 11.5, 14), 44, 0, "Out"),
+		},
+	}
+	local shift = BossesCore.REBUILD_SHIFT
+	for i = 5, #BossesCore.INTRO_SHOTS.TRex do
+		local moved = {}
+		for _, k in BossesCore.INTRO_SHOTS.TRex[i] do
+			moved[#moved + 1] = key(k.Time + shift, k.Eye, k.Look, k.Fov, k.Roll, k.Ease)
+		end
+		shots[#shots + 1] = moved
+	end
+	BossesCore.REBUILD_SHOTS = table.freeze(shots)
+end
+
 -- Turns on the spot (TurnL45 / 90 / 180, R the mirrors; Assets/models/Bosses/TRex/anim/trex_clips.py, `turns`
 -- prints these): each clip's length, its steps (the foot, when it lifts and when it lands, for the left-hand clip: the
 -- right-hand one swaps the feet) and its yaw curve, the share of the turn made every TURN_SAMPLE seconds. The game
@@ -657,6 +712,10 @@ end
 -- clip runs at full speed, slows for a roar (TEnemyBossIntro.Roar) and ramps back, and stops at its end (speed 0, the
 -- cue to hand over to the idle) while the clock runs on to End.
 function BossesCore.IntroClock(intro: TData.TEnemyBossIntro, seconds: number): (number, number, number)
+	-- Held on its first frame for Still: the clock runs up to 0 meanwhile.
+	local still = intro.Still or 0
+	if seconds < still then return seconds - still, 0, 0 end
+	seconds -= still
 	local roar = intro.Roar
 	if not roar or seconds <= roar then
 		if seconds <= intro.Length then return seconds, seconds, 1 end
@@ -684,16 +743,31 @@ end
 
 -- The intro's length in real seconds: until its clock reaches End.
 function BossesCore.IntroSeconds(intro: TData.TEnemyBossIntro): number
-	if not intro.Roar then return intro.End end
+	local still = intro.Still or 0
+	if not intro.Roar then return intro.End + still end
 	local slow, ramp, speed = BossesCore.ROAR_SLOW, BossesCore.ROAR_RAMP, BossesCore.ROAR_SPEED
 	local covered = slow * speed + ramp * (1 + speed) / 2
-	return intro.End + (slow + ramp) - covered
+	return intro.End + (slow + ramp) - covered + still
 end
 
 -- The frame the intro's camera keys are in, for a boss standing at `stage`: ShotsAhead in front of it, turned round,
 -- since the delivered T-Rex faced -Z and ours face +Z (the spider's keys keep that frame: x to its right, -z ahead).
 function BossesCore.IntroFrame(stage: CFrame, intro: TData.TEnemyBossIntro): CFrame
 	return stage * CFrame.new(0, 0, intro.ShotsAhead) * CFrame.Angles(0, math.pi, 0)
+end
+
+-- The map's fossil heap, if this arena has one.
+function BossesCore.FindHeap(): Model?
+	local arena = Workspace:FindFirstChild("Arena")
+	local heap = if arena then arena:FindFirstChild(BossesCore.HEAP_NAME, true) else nil
+	return if heap and heap:IsA("Model") and heap.PrimaryPart then heap else nil
+end
+
+-- Where the T-Rex stands to rise out of `heap` (his Root, turned as it lies), and its yaw as a stage's.
+function BossesCore.HeapStage(heap: Model): (CFrame, number)
+	local stage = (heap.PrimaryPart :: BasePart).CFrame * BossesCore.HEAP_ROOT
+	local ahead = stage.ZVector
+	return stage, math.atan2(ahead.X, ahead.Z)
 end
 
 return BossesCore

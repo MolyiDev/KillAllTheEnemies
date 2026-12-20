@@ -1,0 +1,37 @@
+import "../Types/DataId.blink"
+import "../Types/Player.blink"
+
+-- What each player holds besides their relics, drawn beside them on the squad screen (Game/Client HudController): the
+-- run's upgrades (the pod's picks, the stall's cards) and the one-use abilities on their hotbar. Each list is sent
+-- whole on every change, to everybody.
+
+-- An upgrade taken this run: the cards taken of it, the rarest it was taken at (ERarities), and what its cards and
+-- potions add up to (Utils/upgradeStats).
+struct HeldUpgrade {
+	Id: DataId.Type,
+	Level: u8,
+	Rarity: u8,
+	Sum: f32
+}
+
+-- A one-use ability on the hotbar, and its copies there.
+struct HeldCharge {
+	Id: DataId.Type,
+	Count: u8
+}
+
+-- To everybody: (who)'s upgrades, in the order first taken.
+event Upgrades {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, HeldUpgrade[0..64])
+}
+
+-- To everybody: (who)'s one-use abilities, in their hotbar's order.
+event Charges {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, HeldCharge[0..9])
+}

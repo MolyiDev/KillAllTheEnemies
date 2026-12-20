@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local healthUpgrades = require(ReplicatedStorage.Shared.Utils.healthUpgrades)
 local Hotbar = require(script.Parent.Hotbar)
@@ -18,7 +19,6 @@ local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local create = vide.create
 local derive = vide.derive
 local Palette = Theme.Palette
-local Font = Theme.Font
 
 local HealthUpgrade = {}
 
@@ -38,8 +38,7 @@ HealthUpgrade.Timing = table.freeze({
 	DEAL = 0.3,
 	ROLL_AT = 0.36,
 	ROLL = 0.36,
-	-- The gain stamped over the bar: in from the landing, held, lifted away.
-	PLUS_IN = 0.16,
+	-- The gain stamped over the bar: slammed in at the landing (Lettered), held, lifted away.
 	PLUS_LEAVE_AT = 1.55,
 	PLUS_OUT = 0.3,
 	SPEND = 0.95,
@@ -60,10 +59,9 @@ local PULL_RISE = 150
 local THROW_SCALE = 1.45
 local LAND_SCALE = 0.3
 local FLIGHT_TURN = 24
--- The gain over the bar: how far over its middle it sits, its text, how big it arrives and how far it lifts away.
+-- The gain over the bar: how far over its middle it sits, its text and how far it lifts away.
 local PLUS_OVER = 30
 local PLUS_TEXT = 40
-local PLUS_FROM_SCALE = 1.9
 local PLUS_RISE = 26
 
 -- Where the bought kit is on its flight `t` seconds in: false and 0 to 1 through the throw, or true and 0 to 1
@@ -108,25 +106,24 @@ local function flight(state: Types.THudState, since: () -> number, from: UDim2, 
 	})
 end
 
--- The gain, stamped over the bar as the kit lands: big and white on its first frame, down to size and green, held,
--- lifted away.
-local function plus(state: Types.THudState, since: () -> number): TextLabel
-	local arrive = function(): number
-		return Motion.Progress(since(), 0, Timing.PLUS_IN, Timing.LAND)
-	end
-
+-- The gain, stamped over the bar as the kit lands: lettered, slamming down white and cooling to green, held, lifted
+-- away.
+local function plus(state: Types.THudState, since: () -> number): Frame
 	local leave = function(): number
 		return Motion.Progress(since(), 0, Timing.PLUS_OUT, Timing.PLUS_LEAVE_AT)
 	end
 
-	return create("TextLabel")({
+	return Lettered.Words({
 		Name = "Gain",
-		AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.fromOffset(260, PLUS_TEXT),
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextSize = PLUS_TEXT,
 		Text = `+{healthUpgrades.GAIN} HEALTH`,
+		Size = PLUS_TEXT,
+		Color = Palette.Green,
+		IsLeaning = true,
+		Clock = since,
+		SlamAt = function()
+			return Timing.LAND
+		end,
+		AnchorPoint = Vector2.new(0.5, 0.5),
 		ZIndex = 4,
 		Visible = function()
 			local t = since()
@@ -136,18 +133,9 @@ local function plus(state: Types.THudState, since: () -> number): TextLabel
 			local rise = PLUS_OVER + PLUS_TEXT / 2 + PLUS_RISE * Motion.Accelerate(leave())
 			return state.Vital.BarAt() - UDim2.fromOffset(0, math.round(rise))
 		end,
-		TextColor3 = function()
-			return Palette.White:Lerp(Palette.Green, Motion.Out(arrive()))
-		end,
 		TextTransparency = function()
 			return Motion.Accelerate(leave())
 		end,
-		Components.Ink(PLUS_TEXT),
-		create("UIScale")({
-			Scale = function()
-				return Motion.Lerp(PLUS_FROM_SCALE, 1, Motion.Decelerate(arrive()))
-			end,
-		}),
 	})
 end
 

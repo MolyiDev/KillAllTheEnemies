@@ -20,6 +20,7 @@ local KEYS: { [TData.TAuraKind]: { Color3 } } = table.freeze({
 	Kills = table.freeze({ Color3.fromRGB(255, 56, 72), Color3.fromRGB(255, 190, 90) }),
 	Wave = table.freeze({ Color3.fromRGB(56, 216, 255), Color3.fromRGB(20, 104, 210) }),
 	Both = table.freeze({ Color3.fromRGB(164, 84, 255), Color3.fromRGB(255, 72, 196) }),
+	Donations = table.freeze({ Color3.fromRGB(255, 196, 40), Color3.fromRGB(84, 214, 96) }),
 } :: any)
 
 -- Whether aura `kind` can be repainted.

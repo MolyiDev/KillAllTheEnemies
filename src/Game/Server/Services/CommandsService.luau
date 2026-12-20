@@ -25,6 +25,7 @@ local OrderProgressService = require(script.Parent.OrderProgressService)
 local RelicsService = require(script.Parent.RelicsService)
 local RestService = require(script.Parent.RestService)
 local RoundService = require(script.Parent.RoundService)
+local StallService = require(script.Parent.StallService)
 local TutorialService = require(script.Parent.TutorialService)
 local TimeService = require(script.Parent.TimeService)
 local UpgradesService = require(script.Parent.UpgradesService)
@@ -44,6 +45,7 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local PassivesCore = require(ReplicatedStorage.GlobalShared.Core.PassivesCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -658,6 +660,32 @@ local function registerPad()
 	})
 end
 
+local function registerShop()
+	Conch.register("shop", {
+		permissions = { PERMISSION_DEV },
+		description = "The trader robot's stall (open it with `rest`): `shop chest` gives you the Mythic Chest as if you had paid for it, `shop charge` a random ability on your hotbar (a copy of one you hold stacks on it).",
+		arguments = function()
+			return CommandTypes.shopAction("what", "chest or charge")
+		end,
+		callback = function(what: string)
+			local player = commandContext.Player()
+			if not player then return end
+			if what == "chest" then
+				StallService.GiveChest(player)
+				commandContext.Log("normal", "The Mythic Chest is flying to you.")
+				return
+			end
+			local pool = StallCore.ABILITIES_SOLD
+			local ability = pool[math.random(1, #pool)]
+			if not AbilityService.GiveCharge(player, ability) then
+				commandContext.Log("error", `Your hotbar has no room for {ability.Name}.`)
+				return
+			end
+			commandContext.Log("normal", `{ability.Name} on your hotbar.`)
+		end,
+	})
+end
+
 local function registerUlt()
 	Conch.register("ult", {
 		permissions = { PERMISSION_DEV },
@@ -794,9 +822,15 @@ end
 local function registerRevive()
 	Conch.register("revive", {
 		permissions = { PERMISSION_DEV },
-		description = "Revive a downed player: you, a name, or all.",
+		description = "Revive a downed player: you, a name, or all. Under the results, the bought revive: the whole squad.",
 		arguments = CommandTypes.whoOrYou,
 		callback = function(who: string?)
+			-- The squad wiped: what the results' REVIVE does, every blast with it.
+			local runner = commandContext.Player()
+			if runner and MatchService.ReviveSquad(runner) then
+				commandContext.Log("normal", "Reviving the squad, as the results' REVIVE does.")
+				return
+			end
 			local targets = commandTargets.Of(who)
 			if #targets == 0 then return end
 			local raised = {}
@@ -1163,7 +1197,7 @@ local function registerTutorial()
 		arguments = function()
 			return args.overload({
 				{
-					description = "The run over as the tutorial: the station, the fall and the landing, then the waves",
+					description = "The run over as the tutorial: the station, the fall, the landing and its story",
 					arguments = { args.literal("on") },
 				},
 				{
@@ -1173,7 +1207,7 @@ local function registerTutorial()
 			})
 		end,
 		callback = function(word: string)
-			TutorialService.IsOn = word == "on"
+			TutorialService.SetOn(word == "on")
 			MatchService.Restart()
 			commandContext.Log(
 				"normal",
@@ -1382,6 +1416,7 @@ CommandsService.OnStart = function()
 	registerSiege()
 	registerChest()
 	registerPad()
+	registerShop()
 	registerUlt()
 	registerCooldowns()
 	registerGod()

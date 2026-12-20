@@ -9,6 +9,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -74,17 +75,6 @@ function Squad.ArriveAt(state: Types.TState, member: Types.TMember): number
 	return math.max(turn, math.min(member.LoadedAt() - state.ToggledAt(), turn + Timing.WAIT_AT_MOST))
 end
 
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		ZIndex = 4,
-		props,
-	})
-end
-
 -- How wide `member`'s tag's writing is, in the tag's own px (its widest row), for its shadow. Measured once from the
 -- text: the labels' own sizes come back under the tag's UIScale, which follows the head every frame.
 local function measureInfo(member: Types.TMember, className: string)
@@ -108,6 +98,9 @@ end
 local function tag(state: Types.TState, clock: Types.TClock, member: Types.TMember): CanvasGroup
 	local class = DataCore.Classes.ById[member.ClassId]
 	local className = if class then string.upper(class.Name) else ""
+	-- The name in its class's rarity's colour, as the lobby's head tag rims its class's card.
+	local rarity = if class then Theme.Rarities[class.Rarity] else nil
+	local nameColor = if rarity then rarity.Accent else Palette.Grey
 	local at = function(): number
 		return Squad.ArriveAt(state, member) + Timing.TAG_DELAY
 	end
@@ -182,24 +175,23 @@ local function tag(state: Types.TState, clock: Types.TClock, member: Types.TMemb
 					}),
 				})
 				else nil,
-			label({
+			Lettered.Words({
 				Name = "Name",
 				LayoutOrder = 2,
-				Size = UDim2.fromOffset(0, Layout.NAME_TEXT),
-				AutomaticSize = Enum.AutomaticSize.X,
-				TextSize = Layout.NAME_TEXT,
 				Text = string.upper(member.Name),
-				Components.Ink(Layout.NAME_TEXT),
+				Size = Layout.NAME_TEXT,
+				Color = nameColor,
+				ZIndex = 4,
 			}),
 		}),
-		label({
+		Lettered.Words({
 			Name = "Class",
-			Position = UDim2.fromOffset(0, Layout.CLASS_Y),
-			Size = UDim2.new(1, 0, 0, Layout.CLASS_TEXT),
-			TextSize = Layout.CLASS_TEXT,
-			TextColor3 = if member.IsMvp then Palette.Gold else Palette.Grey,
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, 0, 0, Layout.CLASS_Y),
 			Text = className,
-			Components.Ink(Layout.CLASS_TEXT),
+			Size = Layout.CLASS_TEXT,
+			Color = if member.IsMvp then Palette.Gold else Palette.Grey,
+			ZIndex = 4,
 		}),
 		create("Frame")({
 			Name = "Kills",
@@ -213,22 +205,22 @@ local function tag(state: Types.TState, clock: Types.TClock, member: Types.TMemb
 				Padding = UDim.new(0, Layout.KILLS_GAP),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
-			Components.Picture(EIcons.Skull, {
+			Lettered.Picture({
 				LayoutOrder = 1,
-				Size = Components.PictureBox(Layout.SKULL),
+				Picture = EIcons.Skull,
+				Longest = Layout.SKULL,
+				LetterSize = Layout.KILLS_TEXT,
+				Color = Palette.Pink,
+				ZIndex = 4,
 			}),
-			label({
+			Lettered.Words({
 				LayoutOrder = 2,
-				Size = UDim2.fromOffset(0, Layout.KILLS_TEXT),
-				AutomaticSize = Enum.AutomaticSize.X,
-				TextSize = Layout.KILLS_TEXT,
-				TextColor3 = Palette.Pink,
-				-- Written on most frames of its count.
-				AutoLocalize = false,
 				Text = function()
 					return Components.Commas(math.round(member.Kills * counted()))
 				end,
-				Components.Ink(Layout.KILLS_TEXT),
+				Size = Layout.KILLS_TEXT,
+				Color = Palette.Pink,
+				ZIndex = 4,
 			}),
 		}),
 	})

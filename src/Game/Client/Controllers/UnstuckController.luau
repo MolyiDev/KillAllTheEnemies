@@ -95,19 +95,19 @@ local function isUnderFloors(nav: ArenaCore.TNavGrid, cx: number, cz: number, fe
 	return hasFloor
 end
 
--- Whether the body's middle is inside something solid that holds still: a loose piece (a banner falling) is the
+-- The solid thing that holds still the body's middle is inside, or nil: a loose piece (a banner falling) is the
 -- physics' to push it off.
-local function isInside(at: CFrame, scale: number): boolean
+local function insideOf(at: CFrame, scale: number): BasePart?
 	if scale ~= probeScale then
 		probeScale = scale
 		probe.Size = Tune.CORE * scale
 	end
 	probe.CFrame = at
 	for _, part in Workspace:GetPartsInPart(probe, insideParams) do
-		if part:IsGrounded() then return true end
+		if part:IsGrounded() then return part end
 	end
 
-	return false
+	return nil
 end
 
 -- The floor nearest the feet: in the nearest cell with any (rings out from theirs, held onto the grid), the one nearest
@@ -210,7 +210,9 @@ local function step(dt: number)
 	local cx, cz = cellOf(nav, at.X, at.Z)
 	local isFallen = feetY < nav.MinY - Tune.FALLEN
 	local isOffGrid = cx < 0 or cx >= nav.Width or cz < 0 or cz >= nav.Depth
-	if not (isFallen or isOffGrid or isUnderFloors(nav, cx, cz, feetY) or isInside(body.CFrame, scale)) then
+	local isUnder = not (isFallen or isOffGrid) and isUnderFloors(nav, cx, cz, feetY)
+	local inside = if isFallen or isOffGrid or isUnder then nil else insideOf(body.CFrame, scale)
+	if not (isFallen or isOffGrid or isUnder or inside) then
 		badFor = 0
 		return
 	end
@@ -221,6 +223,13 @@ local function step(dt: number)
 	local start = nearestNode(nav, cx, cz, feetY)
 	if start == NO_NODE then return end
 	standOn(nav, clearNode(nav, start, scale), body, scale)
+	-- Said every time: a body moved that was not stuck is only ever found from this line.
+	local why = if isFallen
+		then "fallen under the map"
+		elseif isOffGrid then "off the nav grid"
+		elseif isUnder then "under every floor round it"
+		else `inside {(inside :: BasePart):GetFullName()}`
+	warn(`[Unstuck] moved {at} -> {body.Position}: {why}`)
 end
 
 UnstuckController.OnSelfCharacterAdded = function(character: TCharacter.TCharacter)

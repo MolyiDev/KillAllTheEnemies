@@ -11,6 +11,11 @@ export type TRecord = {
 	-- Nil until a run on it ended.
 	BestKills: number?,
 	BestGems: number?,
+	-- The best kills and wave of runs nothing was bought in with Robux, what the leaderboards are posted from
+	-- (LeaderboardsCore.BoardBests). Nil in a record no run has raised since they were added: its BestKills and
+	-- HighestReached are.
+	BoardKills: number?,
+	BoardWave: number?,
 }
 
 -- One of the squad in the last run, as the lobby stands them over its results.
@@ -47,6 +52,9 @@ export type TMatchRecord = {
 	XpWaves: number,
 	XpBosses: number,
 	Squad: { TMatchMember },
+	-- Something was bought with Robux in the run (PurchasesService.HasSoldForRun): from then on it counted on no
+	-- leaderboard, which the lobby's results say. Nil for none.
+	WasBought: boolean?,
 }
 
 -- Lifetime figures, shown on the head tags. Trophies are runs that set a new best wave on their map.
@@ -74,6 +82,13 @@ export type TEventEntry = {
 -- One relic in the index: how many times this player has found it in a run, and whether the lobby has yet to show it
 -- found (its reveal plays once, the next time its card is on screen).
 export type TRelicEntry = {
+	Found: number,
+	IsNew: boolean?,
+}
+
+-- One passive (a run upgrade, Data/Upgrades) in the index: how many of its cards this player has taken in runs (picked at
+-- the upgrade pod or bought at the stall), and whether the lobby has yet to show it found.
+export type TPassiveEntry = {
 	Found: number,
 	IsNew: boolean?,
 }
@@ -182,6 +197,17 @@ export type TTitles = {
 	Granted: { [string]: boolean }?,
 }
 
+-- One shop offer's free trial (TrialsCore), by the offer's Name: never two of one offer. StartedAt and EndsAt: os.time()
+-- it began and ends. IsOver: ended before EndsAt (bought: IsBought, or the console's `trials end`). IsAsked: its end's
+-- question was answered, or needs none (bought).
+export type TTrial = {
+	StartedAt: number,
+	EndsAt: number,
+	IsOver: boolean?,
+	IsBought: boolean?,
+	IsAsked: boolean?,
+}
+
 export type TInviteGift = {
 	IsPaid: boolean,
 	Declines: number,
@@ -237,6 +263,9 @@ export type TProfile = {
 	-- The relics found, by data Name (Data/Relics): one is found each time a run gives it to this player. Nil until the
 	-- first, so adding it needed no store wipe.
 	Relics: { [string]: TRelicEntry }?,
+	-- The passives found, by data Name (Data/Upgrades): one is found each time a run gives this player a card of it.
+	-- Nil until the first, so adding it needed no store wipe.
+	Passives: { [string]: TPassiveEntry }?,
 	-- Nil until the first energy is dropped, so adding it needed no store wipe.
 	Mutation: TMutation?,
 	-- A black market restock bought (BlackMarketCore.RestockNames): the half hour it lasts and its weapons' Names, kept
@@ -292,6 +321,9 @@ export type TProfile = {
 	DifficultyBest: { [string]: number }?,
 	-- Game passes and one-time products, by name ("DoubleGems", "Vip", "StarterPack").
 	Entitlements: { [string]: boolean },
+	-- The shop's free trials taken, by offer Name (TrialsCore): each offer once. Nil until the first, so adding it
+	-- needed no store wipe.
+	Trials: { [string]: TTrial }?,
 	-- A gift picked in the shop and not paid for yet (ShopService): the offer's Name and who gets it. Nil until the
 	-- first gift, so adding it needed no store wipe.
 	PendingGift: { Offer: string, UserId: number }?,
@@ -323,6 +355,35 @@ export type TProfile = {
 		-- that differ from the defaults (0 is a slot left empty). Nil until the first, so adding it needed no store wipe.
 		Keybinds: { [string]: { [string]: TKeybind } }?,
 	},
+	-- A save found damaged as it loaded and repaired (DatabaseService): nil until the first.
+	Recovery: TRecovery?,
+	-- Kept off every leaderboard by the console's `unboard` (LeaderboardService.SetOffBoards) until `reboard`: nothing of
+	-- theirs is posted while it holds. Nil for everybody else.
+	IsOffBoards: boolean?,
+	-- The Robux they have donated (DonationsCore), which TOP DONATORS is posted from. Nil until their first donation.
+	Donations: TDonations?,
+}
+
+-- What a player has donated (DonationsCore): all of it, and the week's and the day's (OrdersCore.Period numbers),
+-- each count starting again in a new period.
+export type TDonations = {
+	Robux: number,
+	Week: number,
+	WeekRobux: number,
+	Day: number,
+	DayRobux: number,
+}
+
+-- What a repaired save keeps until a developer clears it (`savebackup`): the save as it was read before its first
+-- repair, whatever shape it had, and what was wrong with it.
+export type TRecovery = {
+	-- The os.time() of the first repair since the last clear.
+	At: number,
+	-- What was wrong, oldest first.
+	Reasons: { string },
+	Backup: any,
+	-- Whether the player has been told since the last repair.
+	IsTold: boolean?,
 }
 
 return nil

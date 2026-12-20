@@ -19,6 +19,7 @@ local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Scrollbar = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Scrollbar)
 local Relics = require(script.Parent.Relics)
+local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -132,6 +133,10 @@ local Timing = table.freeze({
 	RELIC_DEAL = 0.3,
 	-- The relic tip comes and goes on a spring this quick.
 	TIP = 0.12,
+	-- From one relic to the next the tip stays up (the hand crosses the gap between cards in this long) and follows on
+	-- a spring of this period, as the run's inventory card does in Last Wave.
+	TIP_LINGER = 0.12,
+	TIP_FOLLOW = 0.1,
 	-- Every gesture of an open or a shut is over by now, four rows, their counts and their relic cards included.
 	SETTLED = 1.25,
 	-- A kill: the number swells and falls straight back, and the row's glow flares.
@@ -1098,19 +1103,25 @@ local function header(state: Types.THudState, elapsed: () -> number): Frame
 	})
 end
 
--- The relics column's words: RELICS, how many the local player holds, and how to drop one with the hand they use.
+-- The items column's words: ITEMS, how many the local player holds (relics, upgrades and one-use abilities), and how to
+-- drop a relic with the hand they use once they hold one.
 local function relicsWords(state: Types.THudState): string
 	local own = state.Squad()[1]
-	local count = 0
+	local count, relics = 0, 0
 	if own and own.IsSelf then
 		for _, slot in own.Relics() do
 			count += slot.Copies()
+			-- An upgrade's or an ability's card is no relic to drop.
+			if not slot.Info then
+				relics += slot.Copies()
+			end
 		end
 	end
-	if count == 0 then return "RELICS" end
+	if count == 0 then return "ITEMS" end
+	if relics == 0 then return `ITEMS {count}` end
 	local verb = if Pad.IsTouch() then "TAP" elseif Pad.IsActive() then "SELECT" else "HOVER"
-	-- The count in the word's own lavender, the hint well apart from it (the user: one colour for RELICS and its count).
-	return `RELICS {count}    ·    <font color="#{Palette.Green:ToHex()}">{verb} YOURS TO DROP</font>`
+	-- The count in the word's own lavender, the hint well apart from it (the user: one colour for the word and its count).
+	return `ITEMS {count}    ·    <font color="#{Palette.Green:ToHex()}">{verb} A RELIC TO DROP</font>`
 end
 
 -- The squad screen. `pin` is a story's: its relic tip pinned on a card from the start.
@@ -1191,8 +1202,25 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 			tip.Last(key)
 		end)
 	end)
+	-- Up while it is on a card, and TIP_LINGER after it leaves one, so crossing to the next card never drops it.
+	local isTipUp = source(false)
+	local tipGoes = 0
+	vide.effect(function()
+		local isOn = tipKey() ~= nil
+		vide.untrack(function()
+			tipGoes += 1
+			if isOn then
+				isTipUp(true)
+				return
+			end
+			local goes = tipGoes
+			task.delay(Timing.TIP_LINGER, function()
+				if goes == tipGoes then isTipUp(false) end
+			end)
+		end)
+	end)
 	local tipShown = Hand.Spring(function(): number
-		return if tipKey() then 1 else 0
+		return if isTipUp() then 1 else 0
 	end, Timing.TIP, 1)
 	vide.effect(function()
 		if state.IsSquadOpen() then return end
@@ -1203,7 +1231,7 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 		end)
 	end)
 	-- Where the tip stands: under its card, centred on it, kept inside the panel's width.
-	local tipAt = function(): UDim2
+	local tipTarget = function(): UDim2
 		local key = tip.Last()
 		if not key then return UDim2.new() end
 		local at = key.At()
@@ -1212,6 +1240,28 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 		local wide = Relics.TIP_WIDTH + 2 * pad
 		local x = math.clamp(at.X + side / 2 - wide / 2, -pad, Layout.WIDTH + pad - wide)
 		return UDim2.fromOffset(math.round(x), math.round(at.Y + side + Relics.TIP_GAP - pad))
+	end
+	-- It follows the hand from card to card on springs; arriving from nothing, it stands there at once.
+	local tipX = Hand.Spring(function(): number
+		return tipTarget().X.Offset
+	end, Timing.TIP_FOLLOW, 0.85)
+	local tipY = Hand.Spring(function(): number
+		return tipTarget().Y.Offset
+	end, Timing.TIP_FOLLOW, 0.85)
+	local wasTipUp = false
+	vide.effect(function()
+		local isUp = isTipUp()
+		vide.untrack(function()
+			if isUp and not wasTipUp then
+				local at = tipTarget()
+				tipX(at.X.Offset)
+				tipY(at.Y.Offset)
+			end
+			wasTipUp = isUp
+		end)
+	end)
+	local tipAt = function(): UDim2
+		return UDim2.fromOffset(math.round(tipX()), math.round(tipY()))
 	end
 
 	-- A copy thrown out of the local player's card falls out of where its card stood as the server says it went.
@@ -1332,25 +1382,43 @@ function Squad.Build(state: Types.THudState, actions: Types.TActions, pin: TPin?
 					local key = tip.Last()
 					return if key then key.Slot.Relic else nil
 				end,
+				-- An upgrade's or an ability's card says its own words, a relic's are its relic's.
+				Info = function(): Types.TTipInfo?
+					local key = tip.Last()
+					return if key then key.Slot.Info else nil
+				end,
 				Copies = function(): number
 					local key = tip.Last()
 					return if key then key.Slot.Copies() else 1
 				end,
 				Foot = function(): string
 					local key = tip.Last()
-					return if key then `STACK x{key.Slot.Copies()}` else ""
+					if not key then return "" end
+					local info = key.Slot.Info
+					return if info then info.Foot else `STACK x{key.Slot.Copies()}`
 				end,
 				CanDrop = function(): boolean
 					local key = tip.Last()
-					return key ~= nil and key.Member().IsSelf
+					return key ~= nil and key.Member().IsSelf and not key.Slot.Info
 				end,
 				Shown = tipShown,
 				OnDrop = function()
 					local key = tip.Last()
-					if not key or not key.Member().IsSelf or not isHeld(key) then return end
+					if not key or not key.Member().IsSelf or key.Slot.Info or not isHeld(key) then return end
 					ghostFrom.Relic = key.Slot.Relic
 					ghostFrom.At = key.At()
 					actions.DropRelic(key.Slot.Relic.Id)
+				end,
+				SellPrice = function(): number?
+					local key = tip.Last()
+					local round = state.Sell.Round()
+					if not key or round <= 0 or not key.Member().IsSelf or key.Slot.Info then return nil end
+					return StallCore.SellPrice(round, key.Slot.Relic)
+				end,
+				OnSell = function()
+					local key = tip.Last()
+					if not key or not key.Member().IsSelf or key.Slot.Info or not isHeld(key) then return end
+					state.Sell.Press(key.Slot.Relic.Id)
 				end,
 				OnHover = function(isOn: boolean)
 					tip.IsOver(isOn)

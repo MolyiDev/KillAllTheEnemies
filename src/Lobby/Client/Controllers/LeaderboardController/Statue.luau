@@ -1,16 +1,20 @@
 --!nonstrict
--- A champion on its plinth: a board's #1 of all time, or in the room's middle whoever is #1 of all time on both (Kind
--- "Both"), as the statue the server stands there (LeaderboardService's Statues, their own avatar, outfit and all),
--- brought to life on this client, silent. It drops onto the plinth with the Gargoyle's square ring and a burst of its
--- pixels, rises to hover over it, and moves on its loop (Pose) in its aura (Aura), throwing a flare at the loop's peak,
--- when its crown (Crown) hops and blazes. Its name is on the plinth's plaque. A statue going sinks into the plinth.
--- Moved only while a player is near.
+-- A champion on its plinth: a board's #1 of all time (the #1 donor's in the room's middle), as the statue the server
+-- stands there (LeaderboardService's Statues, their own avatar, outfit and all), brought to life on this client,
+-- silent. It drops onto the plinth with the Gargoyle's square ring and a burst of its pixels, rises to hover over it,
+-- and moves on its loop (Pose) in its aura (Aura), throwing a flare at the loop's peak, when its crown (Crown) hops and
+-- blazes. Its name is on the plinth's plaque. A statue going sinks into the plinth. Moved only while a player is near.
+--
+-- One player #1 of all time on both MOST KILLS and HIGHEST WAVE is shown on both side statues at once (the user's,
+-- 2026-12-19, when the room's middle went to the #1 donor): each takes the grand look (Look "Both": its crown, aura,
+-- loop and plaque, the plinth's neon in its violet), coming into it with the grand landing's rings and flare.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
@@ -25,7 +29,6 @@ local Types = require(script.Parent.Types)
 local create = vide.create
 local source = vide.source
 local Palette = Theme.Palette
-local Font = Theme.Font
 
 local UP = Vector3.yAxis
 local PIXEL = "rbxassetid://89149759592651"
@@ -70,11 +73,27 @@ local TITLES = table.freeze({
 	Kills = `#1 {LeaderboardsCore.TITLES.Kills}`,
 	Wave = `#1 {LeaderboardsCore.TITLES.Wave}`,
 	Both = "#1 ON BOTH",
+	Donations = "#1 TOP DONATOR",
 })
+-- The plaque's lettered lines' sizes in px of its canvas, and the widest the name is drawn (shrunk to fit past it).
+local Plaque = table.freeze({
+	TITLE = 30,
+	NAME = 56,
+	NAME_WIDTH = 560,
+	DETAIL = 32,
+})
+-- The plinth's lit parts, recoloured with its look.
+local LIT_PARTS = table.freeze({ "Glow", "RingFront", "RingBack", "RingLeft", "RingRight" })
 
 export type TStatue = {
 	Kind: Types.TKind,
 	Accent: Color3,
+	-- What it is dressed and moves as: its Kind, or "Both" on a side plinth while one player is #1 on both boards. A
+	-- source too, for its plaque.
+	Look: Types.TKind,
+	Shown: vide.Source<Types.TKind>,
+	-- The plinth's lit parts, and the emitters off its top, recoloured with the look.
+	Lit: { BasePart },
 	Stand: BasePart,
 	Row: vide.Source<Types.TRow?>,
 	-- The plaque's last line (the number, or both numbers for #1 ON BOTH).
@@ -121,6 +140,13 @@ end
 -- which parents it.
 local function buildPlate(statue: TStatue, plate: BasePart): SurfaceGui
 	local row = statue.Row
+	local function accent(): Color3
+		return LeaderboardsCore.ACCENTS[statue.Shown()] or statue.Accent
+	end
+	local function name(): string
+		local shown = row()
+		return if shown then shown.Name else "NOBODY YET"
+	end
 	return create("SurfaceGui")({
 		Name = `LeaderboardPlate{statue.Kind}`,
 		Adornee = plate,
@@ -136,39 +162,33 @@ local function buildPlate(statue: TStatue, plate: BasePart): SurfaceGui
 			VerticalAlignment = Enum.VerticalAlignment.Center,
 			SortOrder = Enum.SortOrder.LayoutOrder,
 		}),
-		create("TextLabel")({
+		Lettered.Words({
 			LayoutOrder = 1,
-			Size = UDim2.new(1, 0, 0, 38),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
-			Text = TITLES[statue.Kind],
-			TextSize = 32,
-			TextColor3 = statue.Accent:Lerp(Palette.White, 0.25),
-			AutoLocalize = false,
-		}),
-		create("TextLabel")({
-			LayoutOrder = 2,
-			Size = UDim2.new(1, -20, 0, 66),
-			BackgroundTransparency = 1,
-			FontFace = Font.Display,
 			Text = function()
-				local shown = row()
-				return if shown then shown.Name else "NOBODY YET"
+				return TITLES[statue.Shown()]
 			end,
-			TextScaled = true,
-			TextColor3 = Palette.White,
-			AutoLocalize = false,
-			create("UITextSizeConstraint")({ MaxTextSize = 58 }),
+			Size = Plaque.TITLE,
+			Color = accent,
 		}),
-		create("TextLabel")({
-			LayoutOrder = 3,
-			Size = UDim2.new(1, 0, 0, 40),
+		-- In a row of its own height, so a long name shrunk to the plaque's width moves nothing round it.
+		create("Frame")({
+			LayoutOrder = 2,
+			Size = UDim2.new(1, 0, 0, Plaque.NAME + 6),
 			BackgroundTransparency = 1,
-			FontFace = Font.Display,
+			Lettered.Words({
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromScale(0.5, 0.5),
+				Text = name,
+				Size = Plaque.NAME,
+				Color = accent,
+				MaxWidth = Plaque.NAME_WIDTH,
+			}),
+		}),
+		Lettered.Words({
+			LayoutOrder = 3,
 			Text = statue.Detail,
-			TextSize = 34,
-			TextColor3 = Palette.Gold,
-			AutoLocalize = false,
+			Size = Plaque.DETAIL,
+			Color = Palette.Gold,
 		}),
 	}) :: SurfaceGui
 end
@@ -197,7 +217,7 @@ end
 
 -- How high it falls from and for how long.
 local function fallOf(statue: TStatue): (number, number)
-	if statue.Kind == "Both" then return Tune.GRAND_DROP, Tune.GRAND_FALL end
+	if statue.Look == "Both" then return Tune.GRAND_DROP, Tune.GRAND_FALL end
 	return Tune.DROP, Tune.FALL
 end
 
@@ -248,9 +268,18 @@ function Statue.New(kind: Types.TKind, accent: Color3, holder: Instance, pedesta
 	folder.Name = `LeaderboardStatue{kind}`
 	folder.Parent = Workspace
 
+	local lit = {}
+	for _, name in LIT_PARTS do
+		local part = pedestal:FindFirstChild(name)
+		if part and part:IsA("BasePart") then table.insert(lit, part) end
+	end
+
 	local statue: TStatue = {
 		Kind = kind,
 		Accent = accent,
+		Look = kind,
+		Shown = source(kind),
+		Lit = lit,
 		Stand = stand,
 		Row = source(nil :: Types.TRow?),
 		Detail = source(""),
@@ -336,6 +365,8 @@ function Statue.Show(statue: TStatue, row: Types.TRow?, detail: string?)
 		statue.Detail("")
 	elseif statue.Kind == "Kills" then
 		statue.Detail(`{Components.Commas(row.Value)} KILLS`)
+	elseif statue.Kind == "Donations" then
+		statue.Detail(`{Components.Commas(row.Value)} ROBUX`)
 	else
 		statue.Detail(`WAVE {Components.Commas(row.Value)}`)
 	end
@@ -354,28 +385,63 @@ end
 local function flare(statue: TStatue, now: number)
 	local aura = statue.Aura
 	if not (aura and aura.Flare) then return end
-	Aura.Flare(aura, statue.Kind)
+	Aura.Flare(aura, statue.Look)
 	if statue.Crown then Crown.Flare(statue.Crown, now) end
+end
+
+-- Its crown and aura as its look has them. The #1 donor's prize is its aura alone: no crown is looked for.
+local function dress(statue: TStatue, model: Model, now: number)
+	local look = statue.Look
+	statue.Clock = Pose.Cue(look) - Tune.CUE_LEAD
+	statue.Crown = if look ~= "Donations" then Crown.New(look, statue.Scale, statue.Folder) else nil
+	statue.Aura = Aura.Wear(look, model, statue.Scale, statue.Folder)
+	-- Placed now: it is moved only while a player is near, and until then it stood at the world's origin.
+	stepCrown(statue, model, now)
 end
 
 local function land(statue: TStatue, model: Model, now: number, isNear: boolean)
 	statue.HasLanded = true
-	statue.Clock = Pose.Cue(statue.Kind) - Tune.CUE_LEAD
-	statue.Crown = Crown.New(statue.Kind, statue.Scale, statue.Folder)
-	statue.Aura = Aura.Wear(statue.Kind, model, statue.Scale, statue.Folder)
-	-- Placed now: it is moved only while a player is near, and until then it stood at the world's origin.
-	stepCrown(statue, model, now)
+	dress(statue, model, now)
 	if not isNear then return end
 
 	local stand = statue.Stand
 	local floor = stand.Position - UP * (stand.Size.Y / 2)
-	local isGrand = statue.Kind == "Both"
+	local isGrand = statue.Look == "Both"
 	gargoyleFx.Shock(floor, Tune.RING)
 	if statue.Burst then fxBudget.Emit(statue.Burst, if isGrand then Tune.GRAND_PIXELS else Tune.LAND_PIXELS, floor) end
 	if isGrand then
 		gargoyleFx.Shock(floor, Tune.GRAND_RING, Tune.GRAND_RING_DELAY)
 		flare(statue, now)
 	end
+end
+
+-- Dresses the statue as `look` (its Kind, or "Both" while its #1 is #1 on both boards): the plinth's neon and pixels in
+-- its colour and the plaque's title at once, and a statue standing there redressed, coming into the grand look with
+-- the grand landing's rings and flare where a player sees it.
+function Statue.SetLook(statue: TStatue, look: Types.TKind, isNear: boolean)
+	if statue.Look == look then return end
+	statue.Look = look
+	statue.Shown(look)
+	local accent = LeaderboardsCore.ACCENTS[look] or statue.Accent
+	for _, part in statue.Lit do
+		part.Color = accent
+	end
+	local paint = ColorSequence.new(accent:Lerp(Palette.White, 0.35), accent)
+	if statue.Motes then statue.Motes.Color = paint end
+	if statue.Burst then statue.Burst.Color = paint end
+
+	local model = statue.Model
+	if not model or not statue.HasLanded then return end
+	local now = os.clock()
+	undress(statue)
+	dress(statue, model, now)
+	if not isNear or look ~= "Both" then return end
+	local stand = statue.Stand
+	local floor = stand.Position - UP * (stand.Size.Y / 2)
+	gargoyleFx.Shock(floor, Tune.RING)
+	gargoyleFx.Shock(floor, Tune.GRAND_RING, Tune.GRAND_RING_DELAY)
+	if statue.Burst then fxBudget.Emit(statue.Burst, Tune.GRAND_PIXELS, floor) end
+	flare(statue, now)
 end
 
 -- One frame: a statue sinking, the new one falling, landing and rising to hover, its loop, its flare, its aura and
@@ -423,7 +489,7 @@ function Statue.Step(statue: TStatue, now: number, dt: number, isNear: boolean)
 	local bob = Tune.BOB * math.sin(now * 2 * math.pi / Tune.BOB_SECONDS) * risen
 	place(model, statue.Spot + UP * ((Tune.HOVER * risen + bob) * statue.Scale))
 
-	local kind = statue.Kind
+	local kind = statue.Look
 	local cue, seconds = Pose.Cue(kind)
 	local before = statue.Clock % seconds
 	statue.Clock += dt

@@ -1,5 +1,6 @@
 -- The results' DOUBLE YOUR GEMS: which product doubles a run's Gems, by how many there are to double. The server
--- sells it (MatchService); the client reads the same table for the price on the button.
+-- sells it (MatchService); the client reads the same table for the price on the button. The tiers are
+-- RunProductsCore.DOUBLE_GEMS, which the lobby reads too (UndeliveredService).
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
@@ -11,23 +12,18 @@ export type TTier = {
 	Robux: number,
 }
 
--- Biggest first. The medium and the large start where their Robux buy that many Gems in the small pack (25 a Robux), so
--- neither is ever dearer than buying them; under that it is the small one.
-local TIERS: { TTier } = table.freeze({
-	table.freeze({
-		MinGems = 825,
-		ProductId = EProducts.DoubleGemsLarge,
-		Robux = RunProductsCore.ROBUX.DoubleGemsLarge,
-	}),
-	table.freeze({
-		MinGems = 550,
-		ProductId = EProducts.DoubleGemsMedium,
-		Robux = RunProductsCore.ROBUX.DoubleGemsMedium,
-	}),
-	table.freeze({ MinGems = 1, ProductId = EProducts.DoubleGemsSmall, Robux = RunProductsCore.ROBUX.DoubleGemsSmall }),
-})
-
 local doubleGems = {}
+
+-- Biggest first.
+local TIERS: { TTier } = table.create(#RunProductsCore.DOUBLE_GEMS)
+for index, tier in RunProductsCore.DOUBLE_GEMS do
+	TIERS[index] = table.freeze({
+		MinGems = tier.MinGems,
+		ProductId = (EProducts :: { [string]: number })[tier.Name],
+		Robux = (RunProductsCore.ROBUX :: { [string]: number })[tier.Name],
+	})
+end
+table.freeze(TIERS)
 
 -- The tier that doubles `gems`, or nil with nothing to double or its product not created yet.
 function doubleGems.GetTier(gems: number): TTier?
@@ -46,6 +42,16 @@ function doubleGems.GetRobux(productId: number): number?
 	end
 
 	return nil
+end
+
+-- Every tier's product, created or not (0), for registering their handlers.
+function doubleGems.ProductIds(): { number }
+	local ids = table.create(#TIERS)
+	for index, tier in TIERS do
+		ids[index] = tier.ProductId
+	end
+
+	return ids
 end
 
 return table.freeze(doubleGems)

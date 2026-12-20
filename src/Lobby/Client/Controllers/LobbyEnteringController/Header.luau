@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -323,6 +324,15 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 		end
 		return false
 	end)
+	-- When the last pour to have started started, on the screen's clock (the gain slams then).
+	local pouredAt = derive(function(): number
+		local elapsed = clock.Elapsed()
+		local at = -math.huge
+		for _, pour in list() do
+			if pour.At <= elapsed and pour.At > at then at = pour.At end
+		end
+		return at
+	end)
 
 	-- A level crossed: LV and the badge punch, the bar flashes, a ring and motes leave the badge.
 	local punch, strikePunch = Hand.Kick(Timing.PUNCH_PERIOD, 0.35)
@@ -531,22 +541,20 @@ function Header.Build(state: Types.TState, clock: Types.TClock): Frame
 				end,
 			}),
 		}),
-		label({
+		-- Lettered in green, slamming in as each pour starts to roll it.
+		Lettered.Words({
 			Name = "Gained",
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.fromOffset(Layout.GAINED_RIGHT, Layout.GAINED_Y + Layout.GAINED_TEXT / 2),
-			Size = UDim2.fromOffset(320, Layout.GAINED_TEXT),
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextSize = Layout.GAINED_TEXT,
-			TextColor3 = Palette.Green,
 			Text = function()
 				return `{plus(gained())} XP`
 			end,
-			create("UIScale")({
-				Scale = function()
-					return if isPouring() then 1 + Timing.POUR_SWELL * 0.6 else 1
-				end,
-			}),
+			Size = Layout.GAINED_TEXT,
+			Color = Palette.Green,
+			Clock = clock.Elapsed,
+			SlamAt = pouredAt,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			ZIndex = 4,
 		}),
 		create("Frame")({
 			Name = "Track",

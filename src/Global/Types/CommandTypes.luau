@@ -345,7 +345,14 @@ return {
 	bossMove = choice("boss_move", bossMoves, bossMoveKinds),
 	indexTarget = choice(
 		"index_target",
-		joined(wordsOf({ "all", "enemies", "potions", "events", "relics" }), enemies, potions, events, relics)
+		joined(
+			wordsOf({ "all", "enemies", "potions", "events", "relics", "passives" }),
+			enemies,
+			potions,
+			events,
+			relics,
+			upgrades
+		)
 	),
 	shardOrAll = choice("shard_or_all", joined({ ALL }, shards)),
 	potionOrAll = choice("potion_or_all", joined({ ALL }, potions)),
@@ -378,10 +385,11 @@ return {
 	switchAction = choice("switch_action", wordsOf({ "show", "names", "off", "on", "clear" })),
 	switchKind = choice("switch_kind", wordsOf(SwitchesCore.KINDS :: any)),
 	switchName = register("switch_name", "name", tostring, switchNames),
-	crownBoard = choice("crown_board", wordsOf({ "kills", "wave", "both", "clear" })),
+	crownBoard = choice("crown_board", wordsOf({ "kills", "wave", "both", "donations", "clear" })),
 	trickName = choice("trick_name", wordsOf({ "roar", "shield", "stomp", "impale", "jar", "trophy" })),
 	onOff = choice("on_off", wordsOf({ "on", "off" })),
 	padAction = choice("pad_action", wordsOf({ "climb", "buy" })),
+	shopAction = choice("shop_action", wordsOf({ "chest", "charge" })),
 	missionWord = choice("mission_word", wordsOf({ "crystals", "drill", "next", "clear", "fuel", "down" })),
 	eventKind = choice(
 		"event_kind",

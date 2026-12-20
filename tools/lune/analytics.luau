@@ -92,8 +92,15 @@ local function newStore(options: any)
 				return false
 			end
 			function document.HookBefore() end
+			function document.HookAfter() end
+			function document.HookFail() end
 			function document.Open()
 				cache = saved[key] or deepFreeze(table.clone(options.default))
+				return { success = true }
+			end
+			-- As DocumentService's own: the transform (DatabaseService's repair) runs on what the open read.
+			function document.OpenAndUpdate(_, transform)
+				cache = deepFreeze(transform(saved[key] or options.default))
 				return { success = true }
 			end
 			function document.Close()

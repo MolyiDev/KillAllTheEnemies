@@ -5015,7 +5015,9 @@ voxels". The rounds and their words: `Assets/effects/shaped/minotaur/README.md`.
 - **Section 30's "a pixel is never turned" is about the flat square.** A voxel's `Rotation` stays 0: turned on the screen, each
   would be lit from a side of its own. It turns in its sheet.
 - Kits already in a place: `python3 tools/studio_mcp.py run game|lobby|afk Assets/effects/pistol/voxelize_place.luau --save` (run
-  again, it finds nothing). The places' kits of before: `Assets/effects/shaped/before_voxels/`.
+  again, it finds nothing). The places' kits of before: `Assets/effects/shaped/before_voxels/`. **A model Rojo serves from a
+  file is converted in its file** (`lune run Assets/effects/pistol/voxelize_files.luau "$PWD" <files>`): converted in the place
+  only, Rojo put the show rooms' flat squares back (`Assets/models/Lobby/DressingRoom`, `Armoury`; found 2026-12-19).
 - **A preview that swaps ids for local pictures** does it in a `task.defer`, after `voxels.Dress`, or it films flat squares.
 
 ### What the rounds taught (the user's words in the README)
@@ -5066,3 +5068,202 @@ place holding `Models.Events.DiscoBall`: the Game place does not, and keeps the 
 - A big square ring thrown level round the ball was a pane of glass in the air from the player's camera: taken out.
 - A burst all round is a `Cylinder` emitter's surface, `Outward`; a wide `SpreadAngle` about one face went off to one side.
 
+
+## 107. Kill All The Monsters: the tutorial's scan, a wave out over the field (built 2026-12-18; filmed in ror; run in a Studio playtest, its size and sound read, not seen there)
+
+The user: "The scan should be a big shockwave, mostly like the scan for materials of Satisfactory." `TutorialController/
+Scan` throws the dome kit's shell (section 89: `Models.Events.Dome`'s double-sided facets, its honeycomb and climbing
+scanline stepped a whole pixel at a time) out from the caller as the commander raises it, with the Field's two floor
+rings of house squares running with it and each crystal flickering as its front passes. Films in
+`Assets/effects/tutorialscan/preview/` (`preview.sh moment|low`, stand-in crystals under the dusk light).
+
+- **One speed, not eased**: eased out, it passed the lens at once and then crept far off for two seconds, reading as a
+  wall standing still. At 100 studs a second the front travels, and the crystals light one after another as it reaches
+  them (the floor rings `isSteady` on the same curve, `Scan.ReachAt`).
+- **Light inside**: the shell darkened the whole sky from within at 0.55; at 0.74 the honeycomb carries it. Its foot is
+  a Neon band burning white for the first fifth, then the crystals' violet, and it holds longest as the rest fades.
+- **A rare moment**: the shell's `Size` is written as it grows (section 5's rule), on steps of 0.6 studs, its look in
+  twentieths of its run.
+- Its sound stands in from the Crystal Siege's wave (`Events/SiegeWave`) until the scan's own is made (Sounds.md 8).
+
+## 108. Kill All The Monsters: the Mythic Chest's hell, its hole bursting and the fire it carries (built 2026-12-18; the hole filmed in ror, wired the same day)
+
+The user, after playing the stall: "The mythic chest doesn't have its vfx when coming out? Also the mythic chest might
+need special vfx just for it to go with its theme". The hole's kit (`Client/Utils/chestHoleFx`, in section 105's painted
+shapes: the Minotaur's spike and tongue meshes in the hole's own pictures, `Assets/effects/chesthole`, its films and
+`upload.py`) had been filmed and shown, then left with its pictures not uploaded and nothing calling it.
+
+- **The hole** (`StallController/Pieces`: `RumbleHole`, `OpenHole`, `WhooshHole`, `CloseHole`): the floor rumbles for
+  the stall's `CHEST_AFTER` (0.9 s: embers seeping up the lid's seams, its dust hopping) before every rise, the first
+  after the stock and each one after a chest dived home; it bursts as the Rise starts (spikes up through the cracks
+  between the slabs, tongues out of the pit, the floor's bricks thrown); fire licks up while it is open; the chest
+  clearing the mouth is chased by a rush of flame (its Rise's `Launch`, its Dive's `Tuck`); it closes with dust and
+  soot. A rumble with no burst a second after it was due (the stall packed up first) is let go, as everything is
+  when the stall goes (`chestHoleFx.Stop`). Its shapes are fetched with the stall (`chestHoleFx.Assets`, in
+  `warmStall`): one not fetched draws nothing on its first burst.
+- **The chest carries its hell** (`ChestShow`): the hole's tongues breathed out of its mouth as it roars (5, 6 to 9
+  studs), as it pops (7, 9 to 13) and a small breath with each good spat (2); soot and embers out of its seam at each
+  lid's slam; cinders shed off each wing's fire stone (the wrist the fingers turn on) on every `Flap` of every clip, a
+  wing an emitter of its own (section 5's one burst a frame); its ember lock smouldering studded embers the whole time
+  it is up (`chestHoleFx.Smoulder`, 9 a second, left where they were shed, so it trails them as it flies: the user,
+  "the chest should have the voxels particles"); its ember's light breathing (0.27, 0.07 at 0.8 Hz) and
+  flared to 0.8 as it roars or pops, 0.5 as it slams (section 86).
+- **Its opening is a grade of its own** (`chestFx`'s `MythicChest`, a step past the Legendary): gold, an ember's orange
+  and its scales' crimson where the Legendary has gold and royal blue, its confetti its three accents. Its sound fields
+  are empty: the Legendary's knock and tease were playing over the stall's own reviewed cues (Sounds.md, the stall).
+- **The hole's film drew every ember as a round dot**: its preview swapped textures for local files in the frame an
+  emitter was built, before `voxels.Dress` had turned it to its voxel sheet, so nothing was painted. It swaps in a
+  `task.defer` now, after the dress, as section 105 says.
+- **Round 2 (the user, 2026-12-19: "the most satisfying and juicier it can be")**: as it pops it throws its Gold (4
+  waves of the rest's, `StallCore.ChestGold`) and 250 Gems (granted with the receipt) up out of its mouth in two
+  fountains (`CoinsController.Throw`), their numbers over it for the buyer; the server tells the Gold first
+  (`Stall.ChestPaid`) so the counter holds it back and counts it in coin by coin. A one-use ability comes out in the
+  stand's own vase (`Goods.Vase`, the glass its class's colour) riding the chest in a relic's light and taken into the
+  body as a relic is (`relicShow.PlayBody`), and only then does its copy fly to the hotbar (`AbilityController.Arrival`
+  holds it off its slot). The goods' shafts were cut off in the air (a shaft stood `HOVER_UP` under its good): a riding
+  good's shaft now stands on its ride's `Base`, the floor under the buyer for the two at the sides and the open box for
+  the one over the middle, so none runs through the chest. Not seen in a playtest yet.
+
+## 109. Kill All The Monsters: a chest's ward, the push off it, the circle no monster crosses and its low wall (built 2026-12-19; filmed in ror, played in Studio by probe)
+
+The user: the crowd is thrown "the moment it is bought / found, not when it opens", and "see what I got in real time
+without letting the enemies hit me ... I don't like a dome ... I don't want the player to feel disconnected from the
+world", still damaging the enemies. `ChestsService.Ward` (an open dome, `domes.Set(..., isOpen)`: no monster walks in,
+its floor walled; nothing hurts a player inside, `domes.Shelter`; shots and blows cross it, `domes.Around` skips it),
+raised by every chest's opening: a bought or prompted map or boss chest (with the throw, moved from its pop), a hunt's
+dug chest, the Crystal Siege's prizes (its dome's circle, from its burst). It stands until the last find has landed
+(`RelicsCore.FOUND_HANG` and `FOUND_AROUND`, shared with relicShow) and falls with a soft shove. Drawn by
+`Client/Utils/chestWard`; films `Assets/effects/chestward/preview.sh` (`wooden`, `slow`, `legendary`, `fall`, `above`,
+`sand`, `siege`).
+
+- **The circle is the warnings' circle with a shine of its own** (`Assets/effects/chestward/ward_pictures.py`, built on
+  `make_telegraph_textures.py`: their rim and squares, a glow inward 2.1 times as wide; WardSmall under `LARGE_RADIUS`,
+  WardLarge from it, sized by `IMAGE_FILL`, landing at their `POP_SCALE`, white-hot as `WHITE_HOT`), tinted 1.35 past
+  its colour and breathing 18% more where a warning's outline pulses 1 to 1.35, in the chest's light (chestBeam's
+  colours; the siege's own). How it got there (2026-12-19): a picture of its own in the warnings' language was "not the
+  same as the telegraphs one"; the warnings' own was right but the user liked the first "more, it's shinier and the
+  littler squares seem good". Filmed on the warnings, the shine did not show: **a warning's glow inward is covered by
+  its fill within its first second, and its outline rests dimmer**; only the squares read. So the warnings took the
+  squares (23 across the small shapes, 14 before; a second band a quarter in: `before_tiles/` keeps the old) and the
+  ward kept the shine.
+- **The push is the circle bursting out of the chest's feet**, white-hot, from a tenth of its size to 1.16 over 0.12 s
+  (eased out) as the crowd is thrown, then settling as a warning lands; with it a white heart, long bars, thick
+  streaks, flat dust and pixels thrown to hang on the edge, a light spreading as it dies. **A square ring racing out
+  to it was a white plate**: the fat ring at 28 studs is a slab, the thin one a wide sheet over a round ward.
+- **Standing**: its glow breathes, pixels rise off its rim, its last 0.8 s blink faster; a punch on it lights only
+  where it lands (a flat flash, short streaks up over the puncher's legs, chips out): a whole-circle flare a punch
+  never went out under a crowd.
+- **A Cylinder emitter's axis follows its EmissionDirection** (ror's `SHAPE_FRAMES`, measured on the client): Top runs
+  it along the part's X, Right and Left along its Z. A ring of particles round a part turned up takes Top; a Right one
+  throws a ring standing on its edge (domeFx's `RimSparks` uses Right: unchecked).
+- **In the game** (2026-12-19): ChestsController raises it on `ChestWarded` and steps it every frame (a hunt's or a
+  siege's stands with no chest of its own); EnemiesController (`Tomb.Ward`, for its 200 locals) lights it where a melee
+  punch lands, on the punch's own delay. Played in Studio by probe: a bought Legendary threw the 23 bodies within 13
+  studs out at once, none came back in for its 7.9 s while 40 to 60 stood at its edge, and with god off the body took
+  no damage until it fell. The press was sent as the prompt's request (`Chests.OpenChest`): a simulated F does not
+  reach a Custom prompt. Its look was not seen in Studio (the capture drew the HUD alone).
+- **A low wall stands up off its rim** (the user, 2026-12-19: "a lower thing barrier that comes out from the circle
+  edges", after Ballarc's tutorial fence, section 29). Picked of three (`wall_pictures.py`; `preview/walls_compare.mp4`:
+  a glass band of two square rows under a rail, a picket fence of posts with square caps, and **Rising**: the warnings'
+  squares climbing off a white-hot foot, smaller and fainter the higher, every other column half a step up, no top
+  edge), 3.3 studs of art. **It is four Beams**, each a quarter circle (a cubic Bezier, handles 0.5523 of the radius,
+  along each corner attachment's X; the width runs along their Y, up), riding one part: a true circle for 8 writes,
+  where Ballarc's segments were a part and two SurfaceGuis every 2 studs. It slides up out of the floor in 5 steps over
+  0.1 s as the circle lands (never stretched: its art keeps its size), takes the circle's colour, see-through and
+  blink (its glow is the Beam's Brightness: a ColorSequence holds nothing past 1), grows with the circle as it falls
+  and sinks back. A punch flashes it facing the puncher and throws a square ring over it, both kept to its height (at
+  1.5 times it the flash stood over the wall as a white column).
+  - **A Beam lays its picture's y axis along itself and its x across**, top at x = 0 (ror's `beams.rs`, checked on a
+    render): the picture is drawn upright and saved turned.
+  - **A Beam's picture wraps across its width**: the white foot bled onto the top edge as a thin line ("it should not
+    have a line on the top"). Six clear texels over and under the art; the lower gutter sinks into the floor.
+  - **A floor picture behind a see-through wall is drawn over its foot**: the circle's dark stroke, outside its rim,
+    lay on the floor just behind the wall and painted a grey seam over the foot's white ("the little disconnection on
+    the circle edge with the wall"). Standing the wall further in only darkened it (more of the circle behind it). The
+    ward's circle lost the warnings' stroke (the wall is its edge; `ward_pictures.py`, the old ones kept as
+    `...Stroked` in `ward_ids.json`), the wall stands 0.1 in on the white rim, and its foot's white runs 0.15 on down
+    into the floor, so no soft edge is left at the circle's top. Close films: `preview.sh foot` and `footout`
+    (`WALL=None` draws no wall, to tell whose a seam is).
+  - Played in Studio by probe (`ChestsService.Ward` from the server): hidden under the floor (its top 0.4 under it),
+    up with its art's foot on the circle's top, its corners on the 14-stud rim, the picture 8 times a quarter, in the
+    Legendary's gold, sinking, grown 1.06 and 0.31 see-through a step into its fall. Not seen there (captures draw the
+    HUD alone).
+- Open: sounds (none yet).
+
+## 110. Kill All The Monsters: what a thing out in the world is, a relic, an upgrade or a one-use ability (built 2026-12-19; filmed in ror, Word picked, unseen in Studio)
+
+The user: "we need something so it can be told apart on the floor what they are when they are dropped or given from a
+chest, an upgrade, relic or ability. Make some variances so I can choose from." `Client/Utils/kindMark` hangs the kind's
+mark over a find (relicShow, from its reveal until it is taken: the Mythic Chest's relics and its abilities in their
+vases) and over a relic lying on the floor (relicDrops, from its landing), with the lettered mark the squad screen's
+cards wear (a gem, chevrons, a bolt: `itemKinds.LOOKS`' `Mark`, UI.md "the squad cards' kind marks and counts") in each
+kind's colour (sand, cyan, orange: clear of the rarities, which still colour the thing and its shaft). Its looks
+(`kindMark.Variant`), filmed by `Assets/effects/kinds/preview.sh [Word|Badge|BadgeWord|Orbit]`: **Word, the pick** (the
+kind's word in the world's letters led by its mark: WorldWords, slams in, rides a wave, drops out); a chip that pops
+with a ring and a flash and bobs; the chip over the word; three small marks circling. The rounds before in
+`preview/Word_before` (with the shaft's halo) and `preview/Word_round1` (the first marks).
+
+- **A chest's finds had a halo round their shaft the floor's relics had not**: a band of the colour 2.2 studs wide,
+  which the user read as "a plane" and sent back. Their shaft is the core in its stroke now, as the floor's.
+- **A label off the middle of the screen drifts sideways off its thing when raised in world space**
+  (`StudsOffsetWorldSpace`, measured: 20 to 50 px at a camera looking 30 to 45 degrees down) **and more when pushed
+  toward the camera along its axis** (`StudsOffset` Z: 2.5 studs, 35 to 100 px). Raised along the camera's up
+  (`StudsOffset` Y) it stays over its thing. The marks are raised so and drawn `AlwaysOnTop`, so the thing's own shaft
+  never cuts their letters; Orbit's marks circle in the world and stay depth-tested.
+- **A picture that is lettered already leads the words as it is** (`WorldWords`' `LeadLettered`): the words' own ink
+  copies and block round it would draw a second outline.
+- **ror draws a BillboardGui only through rur**: without `ROR_RUR` (a roblox-ui-renderer checkout) every mark is left
+  out and its log says "N GUIs not drawn". The atlas pages' ids are swapped for `Assets/ui/rendered/Pictures*.png`
+  (a page uploaded again needs its new id there).
+- **Every label over a thing is raised so** (the user's, 2026-12-19): the stall's chest tag, the upgrade pod's marker,
+  the squadmates' health bars (`Overhead`, and the HUD's own bar's point, `healthBarPoint`, along the camera's up the
+  same), the lobby's pad boards, head tags and the locker's title. A label may stand on a real point of its thing in
+  world space (a chest's middle, a pad's top, a head's top) and only its rise over it is the camera's. The Crusher's
+  count stays in world space: it is on the machine, in the gap under its hull, not over it.
+- **A beam's ZOffset moves it along the camera's view axis too**: the finds' fan of rays, set back 1.2 studs to stand
+  behind the relic, slid off it toward the screen's middle. It is not set back now; the relic's body hides it.
+- Open: sounds (none yet); unseen in Studio.
+
+
+## 111. Kill All The Monsters: the squad revived on the results, its bodies' breath and the blast that throws the crowd away (built 2026-12-19; filmed in ror on a recorded crowd, not yet picked, not in a place)
+
+The user: the results' REVIVE "should kill all enemies" as Survive a Million Monkeys' does (its monkeys fly off the
+map as the player comes back), "the most satisfying and juicier it can be", the whole squad up where each fell. The
+server (MatchService's `ReviveSquad`, EnemiesService's `ReviveBlast`) holds the match still while every body is built
+from its pile, and as each stands it goes off: a front out of it at `EnemiesCore.REVIVE_BLAST_SPEED` kills the crowd
+(a boss, a prop and a treasure body spared), paid to that body's player, and the first blast lets the match go into a
+beat of slow motion (`REVIVE_SLOW`). `Client/Utils/reviveBlastFx` draws it from the revive kit's templates (`Gather`,
+`Charge`, `Blast`, `Burst`, `Front`, `Debris`: `Assets/effects/death/make_revive_effects_rbxmx.py`); reviveFx stands a
+charged body with its breath instead of its usual burst; DownedController frames the held rebuild from high over the
+crowd, keeps the world drained until the blast and floods the colour back on it. The film is
+`Assets/effects/death/squad/` (its README): the take's real mummies posed round a pile, the game's modules on them.
+
+- **The beats**: held and grey, the bricks rebuild the body (1.62 s); the breath (0.22 s: light pulled into the chest
+  from all round, a thin square closing on the body to nothing, a three-frame glint, then dark); the blast (long bars,
+  a white-hot heart in a bloom, a fat ring out to the crowd round it and a thin wave past it, rays, a fountain of pink
+  voxels that rains back round the body, two rings climbing it); the crowd thrown away on the ragdoll as the front
+  reaches it (`blasts.Add` laid wider as it rolls), in slow motion catching up; the camera glides back down behind the
+  body only once they are in the air (`HELD_RETURN_AFTER`).
+- **A camera inside the crowd sees nothing of it**: the down's usual rebuild framing (8.5 back, 8 up) had a mummy in the
+  lens and the bodies thrown through it. From 15 back and 17 up the whole ring is seen go.
+- **What the film sent back**: a fat ring 46 studs wide lies as a magenta slab (the wide one is a thin `frame`, the fat
+  one stops at 17); a pink pool at every point of the front is a pink carpet (each a faint light pool now); a fountain
+  thrown at 38 to 64 studs a second rises 48 studs and rains through the lens (20 to 30, under 11 studs); the blast's
+  light at 0.8 turned every body and the floor round it pink (0.5).
+- **A round head is built as a cube the size of the head seen** (the user's, on the first film: the bricks stood twice
+  its width): an R6 Head part is 2 wide, so reviveFx cuts bricks from the box the head is drawn in (`boxOf`: a Head
+  SpecialMesh at its Scale of the part's smallest side, an avatar's FileMesh head at `HEAD_DRAWN`, 1.2 of it), every
+  rebuild and every pile, not the revive's alone. **Its plates are as thick as the torso's** (`plateOf`; the head's
+  box rounded to whole plates of it): a scaled body's torso runs into MAX_CELLS and is cut in plates thicker than BRICK,
+  and the head's looked thinner (the user's, on the next film). Every other part keeps its bricks: cutting the whole
+  body from bigger bricks to match was sent back ("less parts in general... not what I asked"). **And they are its skin,
+  studded**: dressed in the face and the head mesh's picture, they hid their studs (reviveFx's `wearOf` dresses no Head).
+- **The body shows at reviveFx's MORPH_AT** (1.62 s into its build), not MORPH_AT + MORPH: the blast's
+  `REVIVE_BLAST_AFTER` is that plus the breath.
+- **In the Game place** (2026-12-19, picked): the six new templates added beside the six already there
+  (`make_revive_effects_luau.py --only Gather,Charge,Blast,Burst,Front,Debris`, then `studio_mcp.py run game
+  revive_effects_only.luau --save`). Played once solo (a crowd, the wipe, the console's `revive` under the results): the
+  rebuild, the kills paid in coins, the treasure body spared and the match going on, read from the log; not seen
+  (Studio drew no 3D out of sight).
+- Open: its sounds (`Revive/Charge` and `Revive/Blast` are called and silent until made, Sounds.md 8); seen in a
+  playtest, and with a squad of two or more.

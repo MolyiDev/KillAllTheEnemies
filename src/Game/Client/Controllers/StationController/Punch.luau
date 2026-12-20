@@ -76,7 +76,8 @@ local function emitter(parent: Instance, name: string, texture: string, props: {
 		(made :: any)[key] = value
 	end
 	made.Parent = parent
-	if texture == BLOCK then voxels.Dress(made) end
+	-- Painted now, not deferred: the headset's Smash is a clone of these taken in this same frame.
+	if texture == BLOCK then voxels.Paint(made) end
 	return made
 end
 

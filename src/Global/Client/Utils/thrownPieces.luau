@@ -101,11 +101,13 @@ export type TPool = {
 }
 
 local random = Random.new()
+-- Every pool made in Workspace (none in another world), for ClearAll; weakly, so a pool its owner drops goes.
+local pools: { [TPool]: true } = setmetatable({}, { __mode = "k" }) :: any
 
 -- A pool of at most `limit` pieces at a graphics scale of 1, their parts under a Folder `name` in Workspace, or in
 -- `place` (another world, on its flat floor: brokenFloor.TPlace's).
 function thrownPieces.NewPool(name: string, limit: number, place: { Parent: Instance, Floor: number }?): TPool
-	return {
+	local pool = {
 		Parts = motorParts.NewPool(name, math.ceil(limit * Tune.MOST_SCALE), if place then place.Parent else nil),
 		Pieces = {},
 		Limit = limit,
@@ -115,6 +117,18 @@ function thrownPieces.NewPool(name: string, limit: number, place: { Parent: Inst
 		FlatFloor = if place then place.Floor else nil,
 		Landed = nil,
 	}
+	if not place then pools[pool] = true end
+	return pool
+end
+
+-- Every piece of every pool in Workspace gone at once (a run starting over: TimeController).
+function thrownPieces.ClearAll()
+	for pool in pools do
+		for _, piece in pool.Pieces do
+			motorParts.Release(pool.Parts, piece.Mover)
+		end
+		table.clear(pool.Pieces)
+	end
 end
 
 -- The room `position` is inside (thrownPieces.Rooms), or nil.

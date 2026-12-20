@@ -202,6 +202,21 @@ function RelicsService.GrantRolled(player: Player, odds: RelicsCore.TOdds, how: 
 	return relic
 end
 
+-- `player`'s copies of `relic` (their own, never a boost's).
+function RelicsService.CopiesOf(player: Player, relic: TRelic): number
+	local held = relicsHeld.Held(player)
+	return if held then held[relic.Id] or 0 else 0
+end
+
+-- One copy of `relic` taken from `player` (`how`: RelicsCore.HOW, a sale). False when they hold none of their own.
+function RelicsService.TakeOne(player: Player, relic: TRelic, how: number): boolean
+	local held = relicsHeld.Held(player)
+	local copies = if held then held[relic.Id] or 0 else 0
+	if copies <= 0 then return false end
+	setCopies(player, relic, copies - 1, how)
+	return true
+end
+
 -- Every copy of `relic` taken from `player` (the console).
 function RelicsService.Take(player: Player, relic: TRelic)
 	if relicsHeld.Copies(player, relic.Id) == 0 then return end

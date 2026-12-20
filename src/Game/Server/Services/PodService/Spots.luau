@@ -48,9 +48,10 @@ local Tune = table.freeze({
 	}),
 	-- A rest's pod: rings round its player RING_STEP apart, RING_SAMPLES a ring, clear of every other pod by
 	-- POD_GAP (middle to middle) and of every body by BODY_GAP. With no room out to REST_FAR (a player standing on a
-	-- weapon pad, whose floor is held, or at a chest, whose prompt's reach is), the rings go on RING_PAST further.
+	-- weapon pad, whose floor is held, at a chest, whose prompt's reach is, or in the trader robot's stall, which holds
+	-- its pieces' floor and more), the rings go on RING_PAST further.
 	RING_STEP = 2,
-	RING_PAST = 12,
+	RING_PAST = 40,
 	RING_SAMPLES = 12,
 	POD_GAP = 13,
 	BODY_GAP = 9,
@@ -107,9 +108,34 @@ local function settled(frame: CFrame): CFrame?
 	return frame.Rotation + feet
 end
 
+-- The nav grid's floor at `at` or the nearest one under it, at any depth, or nil.
+local function groundUnder(nav: ArenaCore.TNavGrid, at: Vector3): Vector3?
+	local node = nodeNear(nav, at.X, at.Y, at.Z)
+	return if node == ArenaCore.NO_NODE then nil else Vector3.new(at.X, ArenaCore.NodeHeight(nav, node), at.Z)
+end
+
+-- The floor a body stands on or is falling toward, from its root: the nav grid's under it, else the top of the map's
+-- SpawnLocation. Never the root's own height: the arrival looks for floors near the height it is given, so a body still
+-- dropping in, or pushed into the floor, found none and had its pod stood in the air or in the ground.
+function Spots.FeetOf(root: BasePart): Vector3
+	local feet = root.Position - Vector3.yAxis * PodCore.ROOT_HEIGHT
+	local nav = ArenaCore.Nav
+	if not nav or nav.NodeCount == 0 then return feet end
+	local ground = groundUnder(nav, feet)
+	if ground then return ground end
+
+	local arena = Workspace:FindFirstChild("Arena")
+	local spawn = if arena then arena:FindFirstChildWhichIsA("SpawnLocation", true) else nil
+	if not spawn then return feet end
+	warn(`[PodService] a body over no floor as it arrives (feet at {feet}): brought down from the map's SpawnLocation`)
+	local top = spawn.CFrame * Vector3.new(0, spawn.Size.Y / 2, 0)
+	return groundUnder(nav, top) or top
+end
+
 -- The landing frame the arrival is laid out on: on the floor, -Z the way the squad faces. The map's old helipad when
--- it has one (a floor made for landing on), else where the squad stands, facing as its first body does.
-function Spots.Landing(roots: { BasePart }): CFrame?
+-- it has one (a floor made for landing on), else the middle of the squad's `feet` (FeetOf, at least one), facing
+-- `look`.
+function Spots.Landing(feet: { Vector3 }, look: Vector3): CFrame
 	local arena = Workspace:FindFirstChild("Arena")
 	local helipad = if arena then arena:FindFirstChild("Helipad", true) else nil
 	local landing = if helipad then helipad:FindFirstChild("Landing", true) else nil
@@ -119,16 +145,15 @@ function Spots.Landing(roots: { BasePart }): CFrame?
 		local out = (frame.ZVector * Vector3.new(1, 0, 1)).Unit
 		return CFrame.lookAt(floor, floor + out)
 	end
-	if #roots == 0 then return nil end
 
 	local sum = Vector3.zero
-	for _, root in roots do
-		sum += root.Position - Vector3.yAxis * PodCore.ROOT_HEIGHT
+	for _, at in feet do
+		sum += at
 	end
-	local middle = sum / #roots
-	local look = roots[1].CFrame.LookVector * Vector3.new(1, 0, 1)
-	if look.Magnitude < 1e-3 then look = -Vector3.zAxis end
-	return CFrame.lookAt(middle, middle + look.Unit)
+	local middle = sum / #feet
+	local flat = look * Vector3.new(1, 0, 1)
+	if flat.Magnitude < 1e-3 then flat = -Vector3.zAxis end
+	return CFrame.lookAt(middle, middle + flat.Unit)
 end
 
 -- Whether nothing that can be seen of the map stands between two points.
@@ -285,6 +310,31 @@ function Spots.Rest(feet: Vector3, taken: { CFrame }, bodies: { Vector3 }, rando
 		end
 	end
 
+	-- No room passing every check: the nearest floor nobody holds (never in the trader robot's stall or on a pad's
+	-- point), level or not, clear of the other pods.
+	for reach = PodCore.REST_NEAR, PodCore.REST_FAR + Tune.RING_PAST, Tune.RING_STEP do
+		for k = 1, Tune.RING_SAMPLES do
+			local angle = start + (k - 1) * 2 * math.pi / Tune.RING_SAMPLES
+			local at = feet + Vector3.new(math.cos(angle), 0, math.sin(angle)) * reach
+			local height = floorAt(at.X, at.Y, at.Z)
+			if not height then continue end
+			local isCrowded = false
+			for _, other in taken do
+				local away = (other.Position - at) * Vector3.new(1, 0, 1)
+				if away:Dot(away) < podGap then
+					isCrowded = true
+					break
+				end
+			end
+			if isCrowded then continue end
+			local half = math.max(Tune.BODY_ROOM.X, Tune.BODY_ROOM.Z) / 2
+			if not mapRoom.IsFree(vector.create(at.X, height, at.Z), half, PodCore.PROMPT_REACH) then continue end
+			local floor = Vector3.new(at.X, height, at.Z)
+			return CFrame.lookAt(floor, Vector3.new(feet.X, height, feet.Z))
+		end
+	end
+
+	warn("[PodService] no free floor for a rest's pod: it stands beside its player")
 	local at = feet + Vector3.new(math.cos(start), 0, math.sin(start)) * PodCore.REST_NEAR
 	return CFrame.lookAt(at, feet)
 end

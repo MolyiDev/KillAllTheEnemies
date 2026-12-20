@@ -1,12 +1,14 @@
--- What is drawn over the station's scene: the letterbox, the commander's name card (a boss's, in their name: COMMANDER
--- under it), the game's title slammed in over the landing, a flash and the black. Its radio lines are
--- DialogueController's, in the bottom bar. Driven by the scene's own clock (Step), never by a clock of its own: it
--- shows only while the scene plays.
+-- What is drawn over the station's scene: the letterbox, the commander's name card (UI/NameCard, drawn as a boss's
+-- intro draws its name: theirs over COMMANDER), the game's title slammed in over the landing (UI/GameTitle), a flash
+-- and the black.
+-- Its radio lines are DialogueController's, in the bottom bar. Driven by the scene's own clock (Step), never by a clock
+-- of its own: it shows only while the scene plays.
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
+local GameTitle = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GameTitle)
+local NameCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.NameCard)
 
 local Overlay = {}
 
@@ -16,36 +18,24 @@ local source = vide.source
 local Tune = table.freeze({
 	-- The bars' share of the screen's height each.
 	BARS = 0.1,
-	CARD_IN = 0.5,
-	CARD_SWEEP = 2.2,
-	CARD_SCALE = 1.35,
-	-- The title's rows land one after the other, each this much bigger and down to size in a few frames, the whole of it
-	-- swelling a little over TITLE_SETTLE; it goes in TITLE_OUT.
-	-- The scene hits each row's slam at TITLE_GAP after the one before (Landing's TITLE_GAP): change both.
-	TITLE_GAP = 0.28,
-	TITLE_IN = 0.12,
-	TITLE_HIT = 0.55,
-	TITLE_HIT_RATE = 16,
-	TITLE_SETTLE = 2.4,
-	TITLE_SWELL = 0.06,
-	TITLE_OUT = 0.3,
-})
-local TITLE_ROWS = table.freeze({
-	table.freeze({ Text = "KILL ALL", Y = 0.25, Color = Color3.new(1, 1, 1) }),
-	table.freeze({ Text = "THE MONSTERS", Y = 0.72, Color = Color3.fromRGB(255, 84, 70) }),
+	-- The name card's middle, a share of the screen's height: over the commander's chest.
+	CARD_Y = 0.58,
 })
 local GOLD = Color3.fromRGB(255, 190, 70)
 
--- The bars' share of the screen's height each, and who speaks a line that names nobody, in their colour.
+-- The bars' share of the screen's height each.
 Overlay.BARS = Tune.BARS
-Overlay.PILOT_NAME = "PILOT"
-Overlay.PILOT = Color3.fromRGB(196, 204, 222)
 
 export type TOverlay = {
 	Destroy: () -> (),
+	-- Seconds since the name card came in (negative: none), and since it began to go (negative: staying).
 	CardAge: number,
+	CardOut: number,
+	Card: NameCard.TCard,
+	-- Seconds since the title started falling (negative: none), and since it began to go (negative: staying).
 	TitleAge: number,
 	TitleOut: number,
+	Title: GameTitle.TTitle,
 	Flash: number,
 	FlashRate: number,
 	Black: number,
@@ -55,65 +45,10 @@ export type TOverlay = {
 }
 
 function Overlay.New(): TOverlay
-	local cardName = source("")
-	local cardAge = source(-1)
 	local flash = source(0)
 	local flashColor = source(Color3.new(1, 1, 1))
 	local black = source(1)
-	local titleAge = source(-1)
-	local titleOut = source(-1)
 
-	local function card(): number
-		return math.clamp(cardAge() / Tune.CARD_IN, 0, 1)
-	end
-	local function late(): number
-		return math.clamp((cardAge() - 0.25) / Tune.CARD_IN, 0, 1)
-	end
-	-- A title row's share in, 0 to 1, and how much its landing still swells it.
-	local function rowIn(index: number): number
-		local age = titleAge() - (index - 1) * Tune.TITLE_GAP
-		local share = math.clamp(age / Tune.TITLE_IN, 0, 1)
-		local out = titleOut()
-		if out >= 0 then
-			share *= 1 - math.clamp(out / Tune.TITLE_OUT, 0, 1)
-		end
-		return share
-	end
-	local function rowHit(index: number): number
-		local age = titleAge() - (index - 1) * Tune.TITLE_GAP
-		if age < 0 then return 1 + Tune.TITLE_HIT end
-		return 1 + Tune.TITLE_HIT * math.exp(-age * Tune.TITLE_HIT_RATE)
-	end
-	local function titleRow(index: number)
-		local row = TITLE_ROWS[index]
-		return create("TextLabel")({
-			Name = "Row" .. index,
-			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.fromScale(0.5, row.Y),
-			Size = UDim2.fromScale(1, 0.46),
-			BackgroundTransparency = 1,
-			FontFace = Theme.Font.Display,
-			TextScaled = true,
-			Text = row.Text,
-			TextColor3 = row.Color,
-			TextTransparency = function()
-				return 1 - rowIn(index)
-			end,
-			ZIndex = 9,
-			create("UIScale")({
-				Scale = function()
-					return rowHit(index)
-				end,
-			}),
-			create("UIStroke")({
-				Color = Color3.fromRGB(12, 10, 16),
-				Thickness = 5,
-				Transparency = function()
-					return 1 - rowIn(index)
-				end,
-			}),
-		})
-	end
 	local function bar(isTop: boolean)
 		return create("Frame")({
 			Name = if isTop then "Top" else "Bottom",
@@ -131,112 +66,14 @@ function Overlay.New(): TOverlay
 	local unmount = vide.mount(function()
 		made = create("ScreenGui")({
 			Name = "Station",
+			-- The name card's layers are ordered among their own.
+			ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 			ResetOnSpawn = false,
 			-- The bars and the black cross the whole screen, a phone's notch side included.
 			ScreenInsets = Enum.ScreenInsets.None,
 			DisplayOrder = 50,
 			bar(true),
 			bar(false),
-			create("Frame")({
-				Name = "Card",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.635),
-				Size = UDim2.fromScale(0.7, 0.24),
-				BackgroundTransparency = 1,
-				Visible = function()
-					return cardAge() >= 0
-				end,
-				ZIndex = 9,
-				create("UIScale")({
-					Scale = function()
-						return Tune.CARD_SCALE + (1 - Tune.CARD_SCALE) * (1 - (1 - card()) ^ 3)
-					end,
-				}),
-				create("TextLabel")({
-					Name = "Name",
-					AnchorPoint = Vector2.new(0.5, 0),
-					Position = UDim2.fromScale(0.5, 0),
-					Size = UDim2.fromScale(1, 0.62),
-					BackgroundTransparency = 1,
-					FontFace = Theme.Font.Display,
-					TextScaled = true,
-					Text = cardName,
-					TextColor3 = Color3.new(1, 1, 1),
-					TextTransparency = function()
-						return 1 - card()
-					end,
-					ZIndex = 9,
-					create("UIStroke")({
-						Color = Color3.fromRGB(46, 28, 4),
-						Thickness = 3,
-						Transparency = function()
-							return 1 - card()
-						end,
-					}),
-					create("UIGradient")({
-						Color = ColorSequence.new({
-							ColorSequenceKeypoint.new(0, GOLD),
-							ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 246, 224)),
-							ColorSequenceKeypoint.new(1, GOLD),
-						}),
-						Offset = function()
-							local s = math.clamp(cardAge() / Tune.CARD_SWEEP, 0, 1)
-							return Vector2.new(-1 + 2 * (s * s * (3 - 2 * s)), 0)
-						end,
-					}),
-				}),
-				create("Frame")({
-					Name = "Rule",
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.7),
-					Size = function()
-						return UDim2.new(0.55 * (1 - (1 - late()) ^ 4), 0, 0, 3)
-					end,
-					BackgroundColor3 = Color3.fromRGB(255, 200, 96),
-					BorderSizePixel = 0,
-					ZIndex = 9,
-				}),
-				create("TextLabel")({
-					Name = "Role",
-					AnchorPoint = Vector2.new(0.5, 0),
-					Position = UDim2.fromScale(0.5, 0.78),
-					Size = UDim2.fromScale(1, 0.2),
-					BackgroundTransparency = 1,
-					FontFace = Theme.Font.Bold,
-					TextScaled = true,
-					Text = "C O M M A N D E R",
-					TextColor3 = Color3.fromRGB(240, 226, 204),
-					TextTransparency = function()
-						return 1 - late()
-					end,
-					ZIndex = 9,
-					create("UIStroke")({
-						Color = Color3.fromRGB(26, 18, 8),
-						Thickness = 2,
-						Transparency = function()
-							return 1 - late()
-						end,
-					}),
-				}),
-			}),
-			create("Frame")({
-				Name = "Title",
-				AnchorPoint = Vector2.new(0.5, 0.5),
-				Position = UDim2.fromScale(0.5, 0.6),
-				Size = UDim2.fromScale(0.92, 0.5),
-				BackgroundTransparency = 1,
-				Visible = function()
-					return titleAge() >= 0
-				end,
-				ZIndex = 9,
-				create("UIScale")({
-					Scale = function()
-						return 1 + Tune.TITLE_SWELL * math.clamp(titleAge() / Tune.TITLE_SETTLE, 0, 1)
-					end,
-				}),
-				titleRow(1),
-				titleRow(2),
-			}),
 			create("Frame")({
 				Name = "Flash",
 				Size = UDim2.fromScale(1, 1),
@@ -260,6 +97,11 @@ function Overlay.New(): TOverlay
 		})
 		return made
 	end, Players.LocalPlayer:WaitForChild("PlayerGui"))
+	-- Under the flash and the black, both of them: the landing's flash lights the title's first hit.
+	local card = NameCard.new("Impact", 9, Tune.CARD_Y)
+	card.Root.Parent = made
+	local title = GameTitle.new(9)
+	title.Root.Parent = made
 	-- Unmounting a root lets its reactions go, not what it made.
 	local function destroy()
 		unmount()
@@ -270,18 +112,17 @@ function Overlay.New(): TOverlay
 	overlay = {
 		Destroy = destroy,
 		CardAge = -1,
+		CardOut = -1,
+		Card = card,
 		TitleAge = -1,
 		TitleOut = -1,
+		Title = title,
 		Flash = 0,
 		FlashRate = 4,
 		Black = 1,
 		BlackTarget = 1,
 		BlackRate = 4,
 		Set = {
-			CardName = cardName,
-			CardAge = cardAge,
-			TitleAge = titleAge,
-			TitleOut = titleOut,
 			Flash = flash,
 			FlashColor = flashColor,
 			Black = black,
@@ -290,21 +131,23 @@ function Overlay.New(): TOverlay
 	return overlay
 end
 
+-- The commander's name card brought in for `name`, or sent off (nil).
 function Overlay.Card(overlay: TOverlay, name: string?)
-	overlay.CardAge = if name then 0 else -1
-	if name then overlay.Set.CardName(string.upper(name)) end
-	overlay.Set.CardAge(overlay.CardAge)
+	if name then
+		overlay.Card.Set(name, "Commander", GOLD)
+		overlay.CardAge, overlay.CardOut = 0, -1
+	elseif overlay.CardAge >= 0 and overlay.CardOut < 0 then
+		overlay.CardOut = 0
+	end
 end
 
--- The game's title slammed in (true), or taken off (false).
+-- The game's title brought in (true: its first word starts falling, to hit GameTitle.FALL later), or taken off.
 function Overlay.Title(overlay: TOverlay, isShown: boolean)
 	if isShown then
 		overlay.TitleAge, overlay.TitleOut = 0, -1
 	elseif overlay.TitleAge >= 0 and overlay.TitleOut < 0 then
 		overlay.TitleOut = 0
 	end
-	overlay.Set.TitleAge(overlay.TitleAge)
-	overlay.Set.TitleOut(overlay.TitleOut)
 end
 
 function Overlay.Flash(overlay: TOverlay, strength: number, rate: number?, color: Color3?)
@@ -322,6 +165,16 @@ function Overlay.Black(overlay: TOverlay, target: number, rate: number?)
 	end
 end
 
+-- A piece's age and exit clock (negative: not going) `dt` on; both back to -1 once its exit of `outSeconds` is over.
+local function advance(age: number, out: number, dt: number, outSeconds: number): (number, number)
+	age += dt
+	if out >= 0 then
+		out += dt
+	end
+	if out > outSeconds then return -1, -1 end
+	return age, out
+end
+
 function Overlay.Step(overlay: TOverlay, dt: number)
 	local set = overlay.Set
 	if overlay.Black ~= overlay.BlackTarget then
@@ -336,21 +189,12 @@ function Overlay.Step(overlay: TOverlay, dt: number)
 		set.Flash(overlay.Flash)
 	end
 	if overlay.TitleAge >= 0 then
-		overlay.TitleAge += dt
-		set.TitleAge(overlay.TitleAge)
-		if overlay.TitleOut >= 0 then
-			overlay.TitleOut += dt
-			set.TitleOut(overlay.TitleOut)
-			if overlay.TitleOut > Tune.TITLE_OUT then
-				overlay.TitleAge, overlay.TitleOut = -1, -1
-				set.TitleAge(-1)
-				set.TitleOut(-1)
-			end
-		end
+		overlay.TitleAge, overlay.TitleOut = advance(overlay.TitleAge, overlay.TitleOut, dt, overlay.Title.OutSeconds)
+		overlay.Title.Step(overlay.TitleAge, if overlay.TitleOut >= 0 then overlay.TitleOut else nil)
 	end
-	if overlay.CardAge >= 0 and overlay.CardAge < Tune.CARD_SWEEP + 0.1 then
-		overlay.CardAge += dt
-		set.CardAge(overlay.CardAge)
+	if overlay.CardAge >= 0 then
+		overlay.CardAge, overlay.CardOut = advance(overlay.CardAge, overlay.CardOut, dt, overlay.Card.OutSeconds)
+		overlay.Card.Step(overlay.CardAge, if overlay.CardOut >= 0 then overlay.CardOut else nil)
 	end
 end
 

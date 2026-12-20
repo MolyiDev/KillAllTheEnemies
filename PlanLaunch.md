@@ -119,7 +119,12 @@ Filled in as the work is reviewed.
   paint (the models were only wrong in the film, the flight was made plainer in the show too), a class already owned pays
   its Gems price back in every bundle, and no bundle's hero stands behind its card's words (0 s in all five).
 - On Roblox now: Premium Rewards (LevelPass) is off sale though the shop lists it; the Colors pass says 27 colors and
-  has 32. Never turn on pass free trials: the game would keep what a trial gives for good.
+  has 32.
+- **Free trials** (Architecture.md, Free trials): the game's own TRY on COLORS alone (a day; the class bundles' one game
+  taken out the same day), built 2026-12-19, rendered in rur, not playtested; it needs only a publish. **Roblox's own pass free trials stay
+  off on every pass** (checked 2026-12-19: all 18 off): the game turns Roblox's Shop off, where their Try is, and Roblox
+  wants a trial to give the whole pass for the whole session. COLORS alone would work with Roblox's (`ShopCore.TRIALS`;
+  its start event does not fire yet, a Roblox bug: `Shop.CheckTrials` asks again).
 
 **Badges** (pictures and films: `Assets/ui/achievements/preview/`; rules read 2026-12-16: `tools/badges/README.md`):
 

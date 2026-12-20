@@ -16,6 +16,7 @@ local upgradePodFx = require(script.Parent.Parent.Parent.Utils.upgradePodFx)
 local dropPodRig = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.dropPodRig)
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
 local houseFire = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.houseFire)
+local spaceSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spaceSounds)
 local PodCore = require(game:GetService("ReplicatedStorage").Shared.Core.PodCore)
 
 local Fall = {}
@@ -35,7 +36,8 @@ export type TDrop = {
 	Landing: CFrame,
 	Name: string,
 	Cue: (name: string, volume: number?) -> (),
-	Say: (text: string, hold: number?) -> (),
+	-- ECHO says it, its face in `mood` (EchoFace.TMood's words).
+	Say: (text: string, hold: number?, mood: string?) -> (),
 	Hush: () -> (),
 	Flash: (strength: number, rate: number?, color: Color3?) -> (),
 	Black: (target: number, rate: number?) -> (),
@@ -66,8 +68,8 @@ local Tune = table.freeze({
 	SPREAD_FROM = 0.05,
 	SPREAD_TO = 0.86,
 	RAIN_SECONDS = 1.5,
-	-- A far hit is heard at most this often.
-	HIT_EVERY = 0.16,
+	-- A landing is heard at most this often: a hundred come in 4 s, heard as one rain.
+	HIT_EVERY = 0.11,
 	-- On fire over the map: its distance down its way as the cut opens and as it ends, and the lens's.
 	BLAZE_FROM = 760,
 	BLAZE_TO = 530,
@@ -78,6 +80,31 @@ local Tune = table.freeze({
 	LINES = 18,
 	CLOUDS_EVERY = 1 / 16,
 	SHOCK_EVERY = 0.15,
+})
+-- The meteors heard from space (Assets/sounds/Review/SpaceMeteors, round 3's picks of 2026-12-18). A landing is
+-- Sounds.Space's, the mission map's own, DROP_DB over it (the rain levelled as one sound), louder nearer and bigger
+-- and lower the bigger: AT_STUDS plays at its level, -9 dB a doubling past it, between QUIETEST and LOUDEST. A pass is
+-- heard for a big rock near the lens as it comes into sight, its take ending on its landing, none from the cut's first
+-- frame.
+local Heard = table.freeze({
+	DROP_DB = -1.9,
+	AT_STUDS = 700,
+	DB_DOUBLING = 9,
+	QUIETEST = -9,
+	LOUDEST = 3,
+	SIZE_DB = 0.9,
+	SIZE_MID = 7,
+	-- Its pitch: PITCH_TOP at the smallest rock (Rain's SIZE_MIN), PITCH_STEP lower a stud of size.
+	PITCH_TOP = 1.08,
+	PITCH_FROM = 5,
+	PITCH_STEP = 0.045,
+	PASS_SIZE = 7.5,
+	PASS_STUDS = 760,
+	PASS_EVERY = 0.55,
+	PASS_AFTER = 0.1,
+	PASS_SECONDS = 2.0,
+	PASS_DB = 1.2,
+	PASS_SIZE_MID = 8,
 })
 -- The look inside: a pod stood apart, far from the station and any map, its rider shaken with it (the landing's too).
 Fall.CABIN = CFrame.new(2600, 6000, 0) * CFrame.Angles(0, -math.pi / 2, 0)
@@ -94,6 +121,12 @@ export type TFall = {
 	Shake: number,
 	Rain: Rain.TRain?,
 	HitAt: number,
+	PassAt: number,
+	-- The space shot's lens and seconds in, this frame: what its meteors are heard against (OnHit, OnSight).
+	Eye: Vector3,
+	Age: number,
+	OnHit: (size: number, lands: Vector3) -> (),
+	OnSight: (size: number, lands: Vector3, left: number) -> (),
 	Cabin: any,
 	CabinLight: PointLight,
 	Runner: any,
@@ -169,6 +202,26 @@ local function cabin(stage: TDrop): (any, PointLight)
 	return rig, light
 end
 
+-- A meteor of the rain landing, heard: at most every HIT_EVERY, louder nearer and bigger, lower the bigger.
+local function heardLanding(fall: TFall, size: number, lands: Vector3)
+	if fall.Clock - fall.HitAt < Tune.HIT_EVERY then return end
+	fall.HitAt = fall.Clock
+	local far = math.log((lands - fall.Eye).Magnitude / Heard.AT_STUDS, 2) * -Heard.DB_DOUBLING
+	local db = math.clamp(far, Heard.QUIETEST, Heard.LOUDEST) + (size - Heard.SIZE_MID) * Heard.SIZE_DB
+	spaceSounds.Play("MeteorLand", Heard.DROP_DB + db, Heard.PITCH_TOP - (size - Heard.PITCH_FROM) * Heard.PITCH_STEP)
+end
+
+-- A big meteor near the lens coming into sight, heard passing: its take started as far in as it already is.
+local function heardPass(fall: TFall, size: number, lands: Vector3, left: number)
+	if fall.Age < Heard.PASS_AFTER or size < Heard.PASS_SIZE or fall.Clock - fall.PassAt < Heard.PASS_EVERY then
+		return
+	end
+	if (lands - fall.Eye).Magnitude > Heard.PASS_STUDS then return end
+	fall.PassAt = fall.Clock
+	local db = (size - Heard.PASS_SIZE_MID) * Heard.PASS_DB
+	spaceSounds.Play("MeteorPass", db, 1, math.max(0, Heard.PASS_SECONDS - left))
+end
+
 function Fall.New(stage: TDrop): TFall
 	local cabinRig, cabinLight = cabin(stage)
 	local lines: { TLine } = table.create(Tune.LINES)
@@ -220,13 +273,15 @@ function Fall.New(stage: TDrop): TFall
 	puff.LightEmission = 0.2
 	puff.Parent = cloud
 
-	return {
+	local made: TFall
+	made = {
 		Stage = stage,
 		Done = {},
 		Clock = 0,
 		Shake = 0,
 		Rain = if stage.Planet then Rain.New(stage.Folder, stage.Planet, Tune.RAIN_SECONDS) else nil,
 		HitAt = -math.huge,
+		PassAt = -math.huge,
 		Cabin = cabinRig,
 		CabinLight = cabinLight,
 		Runner = upgradePodFx.NewRunner(),
@@ -237,7 +292,17 @@ function Fall.New(stage: TDrop): TFall
 		CloudAt = -math.huge,
 		ShockAt = -math.huge,
 		Random = random,
+		Eye = Vector3.zero,
+		Age = 0,
+		-- Made once: the rain hears each meteor through them every frame of the shot.
+		OnHit = function(size: number, lands: Vector3)
+			heardLanding(made, size, lands)
+		end,
+		OnSight = function(size: number, lands: Vector3, left: number)
+			heardPass(made, size, lands, left)
+		end,
 	}
+	return made
 end
 
 -- Where a body playing one of the pod's clips has its root in `rig`.
@@ -256,7 +321,7 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 	local pod, body = stage.Pod, stage.Body
 	if once(fall, "space") then
 		stage.Look("Space")
-		stage.Cue("Intro/SpaceFall")
+		spaceSounds.Play("Void", 0, 1)
 		dropPodRig.Thrust(pod, 1)
 		power(pod, 4, dropPodRig.Colors.Leaving)
 		Commander.Clip(body, "Ride", 1, 0, 0.3)
@@ -280,11 +345,8 @@ local function space(fall: TFall, age: number, dt: number): (CFrame, number)
 		local share = Tune.SPREAD_FROM + rate * age
 		Planet.Spread(planet, share)
 		if rain then
-			Rain.Step(rain, dt, share, rate, eye + (look - eye).Unit * 12, function()
-				if fall.Clock - fall.HitAt < Tune.HIT_EVERY then return end
-				fall.HitAt = fall.Clock
-				stage.Cue("Intro/FarHit", fall.Random:NextNumber(0.6, 1))
-			end)
+			fall.Eye, fall.Age = eye, age
+			Rain.Step(rain, dt, share, rate, eye + (look - eye).Unit * 12, fall.OnHit, fall.OnSight)
 		end
 	end
 	local frame = CFrame.lookAt(eye, look) * CFrame.Angles(0, 0, 0.16 - u * 0.12) * shake(fall.Clock, 0.08)
@@ -302,8 +364,7 @@ local function inside(fall: TFall, age: number, dt: number): (CFrame, number)
 		rig.Model.Parent = stage.Folder
 		stage.Pod.Model.Parent = nil
 		Commander.Clip(body, "Ride", 1, 0, 0.05)
-		stage.Say("Find them, Commander. <font color='#FFC13B'>Bring them home.</font>", 1.4)
-		stage.Cue("Voice/Pilot3")
+		stage.Say("Find them, Commander. <font color='#FFC13B'>Bring them home.</font>", 1.4, "Determined")
 		stage.Cue("Intro/Reentry")
 		-- The server raises the dead round the landing now: they are out of the ground as the pod comes down.
 		stage.Beat(1)

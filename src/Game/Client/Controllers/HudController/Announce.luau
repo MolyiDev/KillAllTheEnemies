@@ -415,6 +415,13 @@ local KINDS: { [string]: TKind } = table.freeze({
 		Words = "HEALED ALL PLAYERS",
 		IsCounted = false,
 	}),
+	-- The results' REVIVE: the squad back up and the crowd thrown away.
+	Revive = table.freeze({
+		Icon = EIcons.Revive,
+		Accent = Palette.Pink,
+		Words = "REVIVED THE SQUAD",
+		IsCounted = false,
+	}),
 	-- A friend came into the run.
 	Joined = table.freeze({
 		Icon = EIcons.AddFriend,
@@ -885,12 +892,13 @@ end
 -- From Wave.Build: `barDrop` is how far an event's bar stands lowered (the flights go to and from it), `barBottom` the
 -- boss strip's or bar's bottom edge now and `clearOfSquare` the highest the countdown's square leaves free, so the
 -- banner stands straight under the strip and steps down with it, or out of the square's way while a countdown runs.
+-- Returns the banner, and its bottom edge (its brackets') while it stands, 0 otherwise.
 function Announce.Build(
 	state: Types.THudState,
 	barDrop: () -> number,
 	barBottom: () -> number,
 	clearOfSquare: () -> number
-): Frame
+): (Frame, () -> number)
 	local announce = state.Announce
 	-- The last kind shown stays drawn while nothing is up, so the banner never changes under its own fade.
 	local kind = function()
@@ -1015,6 +1023,14 @@ function Announce.Build(
 		})
 	end
 
+	local function isStanding(): boolean
+		local t = elapsed()
+		return announce.Kind() ~= "" and t >= 0 and t < Announce.SECONDS and not hasLeft()
+	end
+	local function bottom(): number
+		return if isStanding() then centreY() + Layout.HEIGHT / 2 + Layout.BRACKETS else 0
+	end
+
 	local banner = create("Frame")({
 		Name = "Announce",
 		AnchorPoint = Vector2.new(0.5, 0.5),
@@ -1028,10 +1044,7 @@ function Announce.Build(
 		end,
 		BackgroundTransparency = 1,
 		ZIndex = 6,
-		Visible = function()
-			local t = elapsed()
-			return announce.Kind() ~= "" and t >= 0 and t < Announce.SECONDS and not hasLeft()
-		end,
+		Visible = isStanding,
 		create("UIScale")({
 			Scale = function()
 				local t = elapsed()
@@ -1151,7 +1164,8 @@ function Announce.Build(
 		ZIndex = 6,
 		banner,
 		flights(state, kind, bannerRect, barDrop),
-	})
+	}),
+		bottom
 end
 
 return Announce

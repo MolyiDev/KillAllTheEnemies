@@ -31,8 +31,9 @@ local LocalPlayer = Players.LocalPlayer
 
 local Board = {}
 
--- The Screen part is 15.6 x 11 studs: its canvas in design px, drawn at RESOLUTION times that.
-Board.CANVAS = Vector2.new(1040, 733)
+-- A screen's canvas is its Screen part's front face at PX_PER_STUD design px a stud (a side board's is 15 x 11 studs,
+-- the donations board's 11.6 x 11), drawn at RESOLUTION times that.
+Board.PX_PER_STUD = 1040 / 15.6
 Board.RESOLUTION = 1.5
 
 local Layout = table.freeze({
@@ -47,9 +48,10 @@ local Layout = table.freeze({
 	ROW_LEFT = 24,
 	-- The first row's top on the list's canvas.
 	ROWS_TOP = 6,
-	-- The pinned row: its height, and its gap over the panel's bottom.
+	-- The pinned row: its height, and its gap over the panel's bottom, where the small print stands.
 	OWN_H = 58,
-	OWN_BOTTOM = 18,
+	OWN_BOTTOM = 46,
+	NOTE_TEXT = 19,
 	OWN_GAP = 14,
 	RANK_W = 70,
 	HEAD = 50,
@@ -58,6 +60,21 @@ local Layout = table.freeze({
 	VALUE_TEXT = 34,
 	VALUE_RIGHT = 22,
 	CROWN = 40,
+	-- The donations board's DONATE under its pinned row, in the room the others' small print has, made taller.
+	DONATE_H = 70,
+	-- Room for both its brackets and the pinned row's, opened by the hand, with neither crossing the other; and under
+	-- it, room for its brackets clear of the panel's inner line (Components' PANEL_INSET, 7 px in from its edge).
+	DONATE_GAP = 26,
+	DONATE_BOTTOM = 34,
+	-- The slabs under the list stand this far in from the panel's sides: their brackets (8 px out once opened) and the
+	-- hand's few px stay clear of the panel's inner line.
+	SLAB_SIDE = 40,
+	-- A wide slab under the hand grows by about this many px a side, whatever its width: the hand's own growth is a
+	-- share of the size, and across a whole board it carried the brackets over the panel's edge and the next slab's.
+	HOVER_PX = 4,
+	DONATE_GLYPH = 46,
+	DONATE_TEXT = 34,
+	DONATE_TRACKING = 4,
 })
 
 local Timing = table.freeze({
@@ -79,6 +96,8 @@ local Timing = table.freeze({
 	-- A changed row's flash and the struck own row's.
 	FLASH = 0.7,
 	FOUND = 0.9,
+	-- DONATE's heart beats as the board's Beat (the controller's) thumps, swelling by BEAT of its size.
+	BEAT = 0.16,
 })
 
 -- The podium: gold, silver and bronze slabs, words in ink.
@@ -101,12 +120,30 @@ local TABS = table.freeze({
 local VALUE_WORDS = table.freeze({
 	Kills = "KILLS",
 	Wave = "WAVE",
+	Donations = "ROBUX",
 })
 
 local EMPTY = table.freeze({
 	Kills = { "NO KILLS YET", "PLAY A RUN AND TOP THE BOARD" },
 	Wave = { "NO WAVES YET", "SURVIVE A RUN AND TOP THE BOARD" },
+	Donations = { "NO DONATIONS YET", "BE THE FIRST TO SUPPORT THE GAME" },
 })
+
+-- The canvas, in design px, of a board drawn on `screen`.
+function Board.CanvasOf(screen: BasePart): Vector2
+	return Vector2.new(math.round(screen.Size.X * Board.PX_PER_STUD), math.round(screen.Size.Y * Board.PX_PER_STUD))
+end
+
+-- How far each kind of button grows at a press's peak, as a share of its size (Hand's KINDS: Lift and Pop past 1).
+local PRESS_PEAKS = table.freeze({ Take = 0.085, Operate = 0.05 })
+
+-- The hand's growth on a slab `width` px wide of `kind`, held to HOVER_PX a side at a press's peak.
+local function hoverScale(hand: Hand.TReaction, kind: Hand.TKind, width: number): () -> number
+	local share = 2 * Layout.HOVER_PX / (width * PRESS_PEAKS[kind])
+	return function(): number
+		return 1 + (hand.Scale() - 1) * share
+	end
+end
 
 -- When slot `index` starts sliding in, from the deal's stamp.
 function Board.DealAt(dealtAt: number, index: number): number
@@ -362,6 +399,7 @@ end
 -- The pinned row: YOU, your place on this period's board (or 100+, or none yet), your head, name and number.
 local function ownRow(board: Types.TBoard, actions: Types.TActions, width: number, top: number): TextButton
 	local hand = Hand.React("Operate")
+	local grown = hoverScale(hand, "Operate", width)
 	local own = derive(function()
 		return board.Own[board.Period()]()
 	end)
@@ -369,7 +407,7 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 	return create("TextButton")({
 		Name = "Own",
 		AnchorPoint = Vector2.new(0.5, 0.5),
-		Position = UDim2.fromOffset(Layout.PANEL_INSET + Layout.ROW_LEFT + width / 2, top + Layout.OWN_H / 2),
+		Position = UDim2.fromOffset(Layout.PANEL_INSET + Layout.SLAB_SIDE + width / 2, top + Layout.OWN_H / 2),
 		Size = UDim2.fromOffset(width, Layout.OWN_H),
 		BackgroundTransparency = 1,
 		AutoButtonColor = false,
@@ -381,7 +419,7 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 			actions.FindMe(board)
 		end,
 		hand.Events,
-		create("UIScale")({ Scale = hand.Scale }),
+		create("UIScale")({ Scale = grown }),
 		Components.Slab({ Kind = "Pink", Brackets = hand.Rise }, {
 			Name = "Slab",
 			Size = UDim2.fromScale(1, 1),
@@ -446,6 +484,75 @@ local function ownRow(board: Types.TBoard, actions: Types.TActions, width: numbe
 	}) :: TextButton
 end
 
+-- DONATE, the donations board's way to the donate screen: the gold slab with the beating heart, growing under the hand
+-- as something to take.
+local function donateButton(board: Types.TBoard, actions: Types.TActions, width: number, top: number): TextButton
+	local hand = Hand.React("Take")
+	local grown = hoverScale(hand, "Take", width)
+	return create("TextButton")({
+		Name = "Donate",
+		AnchorPoint = Vector2.new(0.5, 0.5),
+		Position = UDim2.fromOffset(Layout.PANEL_INSET + Layout.SLAB_SIDE + width / 2, top + Layout.DONATE_H / 2),
+		Size = UDim2.fromOffset(width, Layout.DONATE_H),
+		BackgroundTransparency = 1,
+		AutoButtonColor = false,
+		Text = "",
+		ZIndex = 4,
+		Components.ButtonSounds,
+		Activated = function()
+			hand.Commit()
+			actions.Donate()
+		end,
+		hand.Events,
+		create("UIScale")({ Scale = grown }),
+		Components.Slab({ Kind = "Gold", Brackets = hand.Rise }, {
+			Name = "Slab",
+			Size = UDim2.fromScale(1, 1),
+			ZIndex = 4,
+			Hand.WashLayer(hand, 6, 8),
+			Components.Sheen(hand.Glint, 6, width / Layout.DONATE_H),
+			create("Frame")({
+				Name = "Content",
+				Size = UDim2.fromScale(1, 1),
+				BackgroundTransparency = 1,
+				ZIndex = 7,
+				create("UIListLayout")({
+					FillDirection = Enum.FillDirection.Horizontal,
+					HorizontalAlignment = Enum.HorizontalAlignment.Center,
+					VerticalAlignment = Enum.VerticalAlignment.Center,
+					Padding = UDim.new(0, 16),
+					SortOrder = Enum.SortOrder.LayoutOrder,
+				}),
+				-- The heart in a box of its own, so its beat swells it from its middle and moves nothing round it.
+				create("Frame")({
+					Name = "HeartBox",
+					LayoutOrder = 1,
+					Size = UDim2.fromOffset(Layout.DONATE_GLYPH, Layout.DONATE_GLYPH),
+					BackgroundTransparency = 1,
+					ZIndex = 7,
+					Components.Picture(EIcons.DonateHeart, {
+						Name = "Heart",
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+						Size = Components.PictureBox(Layout.DONATE_GLYPH),
+						ZIndex = 7,
+						create("UIScale")({
+							Scale = function()
+								return 1 + Timing.BEAT * board.Beat()
+							end,
+						}),
+					}),
+				}),
+				Components.Tracked("DONATE", Layout.DONATE_TEXT, Layout.DONATE_TRACKING, Font.Display, {
+					Name = "Word",
+					LayoutOrder = 2,
+					ZIndex = 7,
+				}),
+			}),
+		}),
+	}) :: TextButton
+end
+
 -- The board is open from before it is drawn, so its tabs never come in: walking up to it played its entrance and
 -- sounds on every pass (the user's, 2026-12-08). Only a pick moves it.
 local function isOpen(): boolean
@@ -460,13 +567,19 @@ local function elapsed(): number
 	return math.huge
 end
 
--- The board's screen, for the root of its SurfaceGui (a frame CANVAS big). Returns it and the list's ScrollingFrame.
-function Board.Build(board: Types.TBoard, actions: Types.TActions): (Frame, ScrollingFrame)
+-- The board's screen, for the root of its SurfaceGui (a frame `canvas` big, Board.CanvasOf). Returns it and the list's
+-- ScrollingFrame.
+function Board.Build(board: Types.TBoard, actions: Types.TActions, canvas: Vector2): (Frame, ScrollingFrame)
 	local inset = Layout.PANEL_INSET
-	local panelSize = Board.CANVAS - Vector2.new(2 * inset, 2 * inset)
-	local ownTop = Board.CANVAS.Y - inset - Layout.OWN_BOTTOM - Layout.OWN_H
+	local panelSize = canvas - Vector2.new(2 * inset, 2 * inset)
+	local isDonations = board.Stat == "Donations"
+	local bottom = if isDonations then Layout.DONATE_H + Layout.DONATE_GAP + Layout.DONATE_BOTTOM else Layout.OWN_BOTTOM
+	local ownTop = canvas.Y - inset - bottom - Layout.OWN_H
 	local windowHeight = ownTop - Layout.OWN_GAP - Layout.WINDOW_TOP
 	local rowWidth = panelSize.X - Layout.ROW_LEFT - Scrollbar.Room.CONTENT_FROM_RIGHT
+	-- The slabs under the list (the pinned row, DONATE) stand clear of the scrollbar, which never reaches them: as far
+	-- in from the panel's right as from its left.
+	local slabWidth = panelSize.X - 2 * Layout.SLAB_SIDE
 
 	local rows = {}
 	for index, slot in board.Slots do
@@ -550,7 +663,7 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions): (Frame, Scro
 
 	local root = create("Frame")({
 		Name = "Board",
-		Size = UDim2.fromOffset(Board.CANVAS.X, Board.CANVAS.Y),
+		Size = UDim2.fromOffset(canvas.X, canvas.Y),
 		BackgroundTransparency = 1,
 		Components.Panel({ Glow = board.Accent, Stroke = board.Accent, Tall = true }, {
 			Name = "Panel",
@@ -585,7 +698,24 @@ function Board.Build(board: Types.TBoard, actions: Types.TActions): (Frame, Scro
 				emptyWords(board, panelSize.X, windowHeight),
 			}),
 		}),
-		ownRow(board, actions, rowWidth, ownTop),
+		ownRow(board, actions, slabWidth, ownTop),
+		if isDonations then donateButton(board, actions, slabWidth, ownTop + Layout.OWN_H + Layout.DONATE_GAP) else nil,
+		-- Said here, where the boards are read, never as something is bought (LeaderboardService: from a purchase on,
+		-- the run posts nothing).
+		if isDonations
+			then nil
+			else label({
+				Name = "Note",
+				AnchorPoint = Vector2.new(0.5, 0.5),
+				Position = UDim2.fromOffset(canvas.X / 2, canvas.Y - inset - Layout.OWN_BOTTOM / 2),
+				Size = UDim2.fromOffset(panelSize.X, Layout.NOTE_TEXT),
+				TextXAlignment = Enum.TextXAlignment.Center,
+				Text = "RUNS WITH ROBUX ITEMS BOUGHT IN THEM DON'T COUNT",
+				TextSize = Layout.NOTE_TEXT,
+				TextColor3 = Palette.Lavender,
+				TextTransparency = 0.25,
+				ZIndex = 3,
+			}),
 	})
 
 	return root, window

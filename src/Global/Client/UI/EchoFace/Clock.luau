@@ -1,7 +1,8 @@
 --!strict
 -- ECHO's face over time (PlanTutorial.md section 1): which cell each layer shows at a moment and where, from the mood
--- it was given, the line it is saying (timed at the voice's pace, not the typing's) and its own clocks (blinks, glances, a drop of sweat). A pure function of
--- its state and the time, with no engine in it, so a film run in lune and the game show the same face.
+-- it was given, the line it is saying (timed at the voice's pace, not the typing's) and its own clocks (blinks,
+-- glances, a drop of sweat), and which sign floats beside it (Signs draws it). A pure function of its state and the
+-- time, with no engine in it, so a film run in lune and the game show the same face.
 local Clock = {}
 
 export type TMood =
@@ -16,6 +17,10 @@ export type TMood =
 	| "Thinking"
 	| "Sold"
 	| "Wow"
+	| "Surprised"
+	| "Confused"
+	| "Tender"
+	| "Scanning"
 
 -- What the screen shows: a cell name a layer ("" draws nothing), whole-pixel moves, the glow round the pixels.
 export type TLook = {
@@ -45,6 +50,13 @@ export type TState = {
 	BootAt: number,
 	OffAt: number,
 	GlitchAt: number,
+	-- Held still (a stunned beat): no blinks, glances or extras.
+	IsStill: boolean,
+	-- The sign beside the face: the one there before, the one now, when it came and when it goes.
+	SignWas: string,
+	Sign: string,
+	SignAt: number,
+	SignUntil: number,
 }
 
 type TGaze = { { number } }
@@ -56,12 +68,14 @@ type TMoodLook = {
 	-- A change to it pops in at once (a startle, a joy) instead of blinking through.
 	Pops: boolean,
 	Blinks: boolean,
-	-- Whole pixels the face hops (-1 up) as it comes in.
+	-- The face hops a pixel up (-1) as it comes in, or not (0).
 	Hop: number,
 	Page: number,
 	-- Where the eyes look between glances, and how often they move.
 	Gaze: TGaze,
 	GazeEvery: number,
+	-- The sign it raises as it comes in ("" none; Signs.SHAPES).
+	Sign: string,
 }
 
 local MOODS: { [string]: TMoodLook } = table.freeze({
@@ -74,6 +88,7 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 0,
 		Gaze = { { 0, 0 }, { 1, 0 }, { 0, 0 }, { -1, 0 }, { 1, -1 } },
 		GazeEvery = 2.3,
+		Sign = "",
 	},
 	Glad = {
 		Talk = "Smile",
@@ -84,6 +99,7 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 0,
 		Gaze = { { 0, 0 }, { 1, 0 }, { -1, 0 } },
 		GazeEvery = 2.6,
+		Sign = "",
 	},
 	Wink = {
 		Talk = "Smile",
@@ -94,6 +110,7 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 0,
 		Gaze = { { 0, 0 } },
 		GazeEvery = 9,
+		Sign = "",
 	},
 	Worried = {
 		Talk = "Frown",
@@ -104,6 +121,7 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 0,
 		Gaze = { { -1, 0 }, { 1, 0 }, { 0, 1 }, { 1, 0 } },
 		GazeEvery = 1.1,
+		Sign = "",
 	},
 	Scared = {
 		Talk = "Frown",
@@ -114,6 +132,7 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 0,
 		Gaze = { { -1, 0 }, { 1, 0 } },
 		GazeEvery = 0.45,
+		Sign = "",
 	},
 	Alarmed = {
 		Talk = "Shout",
@@ -124,16 +143,18 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 1,
 		Gaze = { { 0, 0 } },
 		GazeEvery = 9,
+		Sign = "Alarm",
 	},
 	Sad = {
 		Talk = "Frown",
 		Rest = "Frown.rest",
 		Pops = false,
 		Blinks = true,
-		Hop = 1,
+		Hop = 0,
 		Page = 0,
 		Gaze = { { 0, 1 }, { 0, 1 }, { -1, 1 } },
 		GazeEvery = 2.6,
+		Sign = "",
 	},
 	Determined = {
 		Talk = "Wave",
@@ -144,16 +165,18 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 0,
 		Gaze = { { 0, 0 } },
 		GazeEvery = 9,
+		Sign = "",
 	},
 	Thinking = {
 		Talk = "Wave",
-		Rest = "None",
+		Rest = "Side",
 		Pops = false,
 		Blinks = true,
 		Hop = 0,
 		Page = 0,
 		Gaze = { { 1, -1 }, { 1, -1 }, { 0, -1 } },
 		GazeEvery = 2.8,
+		Sign = "Dots",
 	},
 	Sold = {
 		Talk = "Smile",
@@ -164,6 +187,7 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 0,
 		Gaze = { { 0, 0 } },
 		GazeEvery = 9,
+		Sign = "Coin",
 	},
 	Wow = {
 		Talk = "Shout",
@@ -174,6 +198,51 @@ local MOODS: { [string]: TMoodLook } = table.freeze({
 		Page = 0,
 		Gaze = { { 0, 0 } },
 		GazeEvery = 9,
+		Sign = "Star",
+	},
+	Surprised = {
+		Talk = "Shout",
+		Rest = "Shout.rest",
+		Pops = true,
+		Blinks = true,
+		Hop = -1,
+		Page = 0,
+		Gaze = { { 0, 0 } },
+		GazeEvery = 9,
+		Sign = "Bang",
+	},
+	Confused = {
+		Talk = "Wave",
+		Rest = "Side",
+		Pops = false,
+		Blinks = true,
+		Hop = 0,
+		Page = 0,
+		Gaze = { { -1, 0 }, { 1, 0 }, { -1, 0 } },
+		GazeEvery = 1.4,
+		Sign = "Question",
+	},
+	Tender = {
+		Talk = "Smile",
+		Rest = "Smile.rest",
+		Pops = false,
+		Blinks = true,
+		Hop = 0,
+		Page = 0,
+		Gaze = { { 0, 1 }, { 0, 0 } },
+		GazeEvery = 3.2,
+		Sign = "",
+	},
+	Scanning = {
+		Talk = "Wave",
+		Rest = "Line",
+		Pops = false,
+		Blinks = false,
+		Hop = 0,
+		Page = 0,
+		Gaze = { { -1, 0 }, { 1, 0 } },
+		GazeEvery = 0.6,
+		Sign = "",
 	},
 } :: any)
 
@@ -213,6 +282,11 @@ local Tune = table.freeze({
 	OFF = { 0.06, 0.12, 0.18, 0.24 },
 	GLITCH_SECONDS = 0.32,
 	GLITCH_STEP = 0.05,
+	-- A sign stays SIGN_HOLD seconds (the thinking dots while it thinks), never a bubble left up.
+	SIGN_HOLD = 1.7,
+	-- The scan's line, a step this often, and the pause before it sweeps again.
+	SCAN_STEP = 0.07,
+	SCAN_EVERY = 1.1,
 })
 
 local VOWELS =
@@ -229,8 +303,31 @@ local SPIN = table.freeze({
 	"Eyes.Sold.Spin5",
 })
 local BOOT_CELLS = table.freeze({ "Extra.Boot0", "Extra.Boot1", "Extra.Boot2", "Extra.Boot3", "Extra.Flash" })
+local SPARKS = table.freeze({ "Extra.Spark0", "Extra.Spark1", "Extra.Spark2" })
+local SWEATS = table.freeze({ "Extra.Sweat0", "Extra.Sweat1", "Extra.Sweat2" })
+local TEARS = table.freeze({ "Extra.Tear0", "Extra.Tear1", "Extra.Tear2" })
+local SCANS = table.freeze({ "Extra.Scan0", "Extra.Scan1", "Extra.Scan2", "Extra.Scan3", "Extra.Scan4", "Extra.Scan5" })
+local STATICS = table.freeze({ "Extra.Static0", "Extra.Static1", "Extra.Static2" })
 
-Clock.MOODS = MOODS
+-- Every cell a mood draws, named once: a frame picks names, never builds them. Eyes by lid (open, half, shut);
+-- Sold's coins and Wow's stars have no lids. Talk by how far the voice opens the mouth.
+type TNames = { Brows: string, Eyes: { string }, Rest: string, Talk: { string } }
+local NAMES: { [string]: TNames } = {}
+for mood, look in MOODS do
+	local open = `Eyes.{mood}.0`
+	local hasLids = mood ~= "Sold" and mood ~= "Wow"
+	NAMES[mood] = table.freeze({
+		Brows = `Brows.{mood}`,
+		Eyes = table.freeze({
+			open,
+			if hasLids then `Eyes.{mood}.1` else open,
+			if hasLids then `Eyes.{mood}.2` else open,
+		}),
+		Rest = `Mouth.{look.Rest}`,
+		Talk = table.freeze({ `Mouth.{look.Talk}.1`, `Mouth.{look.Talk}.2`, `Mouth.{look.Talk}.3` }),
+	})
+end
+
 Clock.Tune = Tune
 
 function Clock.New(seed: number?): TState
@@ -248,7 +345,30 @@ function Clock.New(seed: number?): TState
 		-- Dark until it is powered on.
 		OffAt = -1e4,
 		GlitchAt = -math.huge,
+		IsStill = false,
+		SignWas = "",
+		Sign = "",
+		SignAt = -1e4,
+		SignUntil = -1e4,
 	}
+end
+
+-- The sign showing at `now`: the last one raised, until it leaves.
+function Clock.SignShown(state: TState, now: number): string
+	return if now < state.SignUntil then state.Sign else ""
+end
+
+-- Raises `sign` beside the face for `hold` seconds (a beat of its own: a check as something sells), "" to put it away.
+function Clock.Sign(state: TState, sign: string, now: number, hold: number?)
+	state.SignWas = Clock.SignShown(state, now)
+	state.Sign = sign
+	state.SignAt = now
+	state.SignUntil = if sign == "" then now else now + (hold or Tune.SIGN_HOLD)
+end
+
+-- Holds the face still (a stunned beat) or lets it live again.
+function Clock.SetStill(state: TState, isStill: boolean)
+	state.IsStill = isStill
 end
 
 function Clock.SetMood(state: TState, mood: TMood, now: number)
@@ -256,11 +376,19 @@ function Clock.SetMood(state: TState, mood: TMood, now: number)
 	state.Was = state.Mood
 	state.Mood = mood
 	state.MoodAt = now
+	local sign = MOODS[mood].Sign
+	if sign ~= "" then
+		-- Thinking keeps its dots up as long as it thinks.
+		Clock.Sign(state, sign, now, if mood == "Thinking" then math.huge else nil)
+	elseif Clock.SignShown(state, now) ~= "" then
+		Clock.Sign(state, "", now)
+	end
 end
 
 -- Says `text` (rich text: a `<font>` word is lit), from `now`.
 function Clock.Say(state: TState, text: string, now: number)
 	local letters, lit, times = {}, {}, {}
+	local count = 0
 	local isLit = false
 	local at = 0
 	local index = 1
@@ -273,9 +401,8 @@ function Clock.Say(state: TState, text: string, now: number)
 		end
 		local letter = string.sub(text, index, index)
 		index += 1
-		table.insert(letters, letter)
-		table.insert(lit, isLit)
-		table.insert(times, at)
+		count += 1
+		letters[count], lit[count], times[count] = letter, isLit, at
 		at += Tune.LETTER
 		local nextLetter = string.match(text, "^[^<]", index)
 		if nextLetter and (SENTENCE_MARKS[nextLetter] or CLAUSE_MARKS[nextLetter]) then continue end
@@ -285,7 +412,7 @@ function Clock.Say(state: TState, text: string, now: number)
 			at += Tune.CLAUSE
 		end
 	end
-	table.insert(times, at)
+	times[count + 1] = at
 	state.Letters, state.Lit, state.Times = letters, lit, times
 	state.LineAt = now
 end
@@ -336,17 +463,10 @@ local function blinkAge(state: TState, from: number, now: number): number?
 end
 
 local function lidOf(age: number, ends: { number }): number
-	if age < ends[1] then return 1 end
-	if age < ends[2] then return 2 end
-	return 1
+	return if age >= ends[1] and age < ends[2] then 2 else 1
 end
 
-local function eyesOf(mood: string, lid: number): string
-	if lid > 0 and not MOODS[mood].Blinks and mood ~= "Wink" then lid = 0 end
-	return `Eyes.{mood}.{lid}`
-end
-
--- The letter being voiced at `now` (nil: not talking), and when it began.
+-- The letter being voiced at `now` (nil: not talking), and how long it has been.
 local function voiced(state: TState, now: number): (number?, number)
 	local times = state.Times
 	local t = now - state.LineAt
@@ -363,144 +483,138 @@ local function voiced(state: TState, now: number): (number?, number)
 	return lo, t - times[lo]
 end
 
-local function mouthOf(mood: string, state: TState, now: number, letter: string?): string
-	local look = MOODS[mood]
-	local rest = if look.Rest == "None" then "" else `Mouth.{look.Rest}`
-	if not letter or not string.match(letter, "%w") then return rest end
-	local step = math.floor(now / Tune.MOUTH_STEP)
-	local roll = hash(state.Seed + 3, step)
+local function mouthOf(names: TNames, seed: number, now: number, letter: string?): string
+	if not letter or not string.match(letter, "%w") then return names.Rest end
+	local roll = hash(seed + 3, math.floor(now / Tune.MOUTH_STEP))
 	local level = if VOWELS[letter] then (if roll < 0.45 then 3 else 2) else (if roll < 0.6 then 1 else 2)
-	return `Mouth.{look.Talk}.{level}`
+	return names.Talk[level]
 end
 
-local function extraOf(mood: string, state: TState, now: number, since: number, isTalking: boolean): string
+local function extraOf(mood: string, now: number, since: number): string
 	if mood == "Glad" then
 		local p = if since < 0.54 then since else (since - 0.54) % 3.2
-		if p < 0.54 then return `Extra.Spark{math.floor(p / 0.18)}` end
+		if p < 0.54 then return SPARKS[1 + math.floor(p / 0.18)] end
 	elseif mood == "Wow" then
-		return `Extra.Spark{math.floor(now / 0.16) % 3}`
+		return SPARKS[1 + math.floor(now / 0.16) % 3]
 	elseif mood == "Sold" then
 		local p = if since < 0.72 then since else (since - 0.72) % 2.6
-		if p < 0.72 then return `Extra.Spark{math.floor(p / 0.12) % 3}` end
+		if p < 0.72 then return SPARKS[1 + math.floor(p / 0.12) % 3] end
 	elseif mood == "Worried" or mood == "Scared" then
-		local every = if mood == "Scared" then 1.2 else 2.2
-		local p = (since + 0.4) % every
-		if p < 0.75 then return `Extra.Sweat{math.floor(p / 0.25)}` end
+		local p = (since + 0.4) % (if mood == "Scared" then 1.2 else 2.2)
+		if p < 0.75 then return SWEATS[1 + math.floor(p / 0.25)] end
 	elseif mood == "Sad" then
 		local p = (since - 0.4) % 3.4
-		if since > 0.4 and p < 1.1 then
-			return if p < 0.7 then "Extra.Tear0" elseif p < 0.9 then "Extra.Tear1" else "Extra.Tear2"
-		end
-	elseif mood == "Alarmed" then
-		if now % 0.36 < 0.22 then return "Extra.Bang" end
-	elseif mood == "Thinking" and not isTalking then
-		local dots = math.floor(since / 0.32) % 4
-		if dots < 3 then return `Extra.Dots{dots}` end
+		if since > 0.4 and p < 1.1 then return TEARS[if p < 0.7 then 1 elseif p < 0.9 then 2 else 3] end
+	elseif mood == "Scanning" then
+		local step = math.floor((since % Tune.SCAN_EVERY) / Tune.SCAN_STEP)
+		if step < #SCANS then return SCANS[1 + step] end
 	end
 	return ""
 end
 
-function Clock.Sample(state: TState, now: number): TLook
+-- The face at `now`, written into `out` (a table of the caller's, reused every frame) or a new one.
+function Clock.Sample(state: TState, now: number, out: TLook?): TLook
 	local mood: string = state.Mood
 	local look = MOODS[mood]
-	local out: TLook = {
-		Page = look.Page,
-		Brows = `Brows.{mood}`,
-		Eyes = eyesOf(mood, 0),
-		Mouth = "",
-		Extra = "",
-		BrowsY = 0,
-		EyesX = 0,
-		EyesY = 0,
-		FaceX = 0,
-		FaceY = 0,
-		Glow = Tune.GLOW,
-	}
+	local names = NAMES[mood]
+	local into: TLook = out
+		or {
+			Page = 0,
+			Brows = "",
+			Eyes = "",
+			Mouth = "",
+			Extra = "",
+			BrowsY = 0,
+			EyesX = 0,
+			EyesY = 0,
+			FaceX = 0,
+			FaceY = 0,
+			Glow = 0,
+		}
+	into.Page, into.Brows, into.Eyes, into.Mouth, into.Extra = look.Page, names.Brows, names.Eyes[1], "", ""
+	into.BrowsY, into.EyesX, into.EyesY, into.FaceX, into.FaceY = 0, 0, 0, 0, 0
+	into.Glow = Tune.GLOW
 
-	-- Off, or coming on: the boot's line and nothing else.
+	-- Coming on, or off: the boot's line and nothing else.
 	local boot = now - state.BootAt
-	local bootEnd = Tune.BOOT[#Tune.BOOT]
-	local off = now - state.OffAt
-	if boot >= 0 and boot < bootEnd then
+	if boot >= 0 and boot < Tune.BOOT[#Tune.BOOT] then
 		for index, ends in Tune.BOOT do
-			if boot < ends then
-				out.Brows, out.Eyes, out.Extra = "", "", BOOT_CELLS[index]
-				out.Glow = 1
-				return out
-			end
+			if boot >= ends then continue end
+			into.Brows, into.Eyes, into.Extra, into.Glow = "", "", BOOT_CELLS[index], 1
+			return into
 		end
 	end
+	local off = now - state.OffAt
 	if off >= 0 then
-		out.Brows, out.Eyes = "", ""
+		into.Brows, into.Eyes = "", ""
 		for index, ends in Tune.OFF do
-			if off < ends then
-				out.Extra = BOOT_CELLS[#Tune.OFF + 1 - index]
-				return out
-			end
+			if off >= ends then continue end
+			into.Extra = BOOT_CELLS[#Tune.OFF + 1 - index]
+			return into
 		end
-		return out
+		return into
 	end
 
 	local since = now - state.MoodAt
 	local index, letterAge = voiced(state, now)
 	local letter = if index then state.Letters[index] else nil
 	local isTalking = index ~= nil or now - state.LineAt - Clock.LineSeconds(state) < Tune.LOOK_AT_LISTENER
-	out.Mouth = mouthOf(mood, state, now, letter)
+	into.Mouth = mouthOf(names, state.Seed, now, letter)
 
 	-- The change: blinked through (the old face closing, the new one opening) or popped in with a hop.
 	local through = Tune.THROUGH
 	if since >= 0 and since < through[3] and not look.Pops and state.Was ~= mood then
 		if since < through[1] then
-			out.Brows = `Brows.{state.Was}`
-			out.Eyes = eyesOf(state.Was, 1)
-			out.Mouth = mouthOf(state.Was, state, now, letter)
-			out.Page = MOODS[state.Was].Page
+			local was = NAMES[state.Was]
+			into.Brows, into.Eyes = was.Brows, was.Eyes[2]
+			into.Mouth = mouthOf(was, state.Seed, now, letter)
+			into.Page = MOODS[state.Was].Page
 		else
-			out.Eyes = eyesOf(mood, if since < through[2] then 2 else 1)
+			into.Eyes = names.Eyes[if since < through[2] then 3 else 2]
 		end
 	end
 	if since >= 0 then
 		local flash = if look.Pops then Tune.FLASH_POP else Tune.FLASH_THROUGH
-		out.Glow += flash * math.max(0, 1 - since / Tune.FLASH_SECONDS)
+		into.Glow += flash * math.max(0, 1 - since / Tune.FLASH_SECONDS)
 		local hopAt = if look.Pops then 0 else through[3]
-		if look.Hop < 0 and since >= hopAt and since < hopAt + Tune.HOP_SECONDS then out.FaceY = look.Hop end
+		if since >= hopAt and since < hopAt + Tune.HOP_SECONDS then into.FaceY = look.Hop end
 		if (mood == "Alarmed" or mood == "Scared") and since < Tune.SHAKE_SECONDS then
-			out.FaceX = if math.floor(since / Tune.SHAKE_STEP) % 2 == 0 then 1 else -1
+			into.FaceX = if math.floor(since / Tune.SHAKE_STEP) % 2 == 0 then 1 else -1
 		end
 	end
 
+	-- Held still: the face as it is, nothing alive in it.
+	if state.IsStill then return into end
+
 	-- Its own life: blinks, glances, the moods' own moves.
-	local isSettled = since >= through[3]
-	if isSettled and look.Blinks then
+	if since >= through[3] and look.Blinks then
 		local age = blinkAge(state, state.MoodAt + Tune.BLINK_FROM, now)
-		if age then out.Eyes = eyesOf(mood, lidOf(age, Tune.BLINK)) end
+		if age then into.Eyes = names.Eyes[1 + lidOf(age, Tune.BLINK)] end
 	end
 	local gaze = look.Gaze[1]
 	if not isTalking or mood == "Thinking" then
 		local slot = math.max(0, math.floor(since / look.GazeEvery))
-		gaze = if slot == 0 then look.Gaze[1] else look.Gaze[1 + math.floor(hash(state.Seed + 11, slot) * #look.Gaze)]
-	elseif look.Gaze[1][2] > 0 then
-		gaze = { 0, look.Gaze[1][2] }
+		if slot > 0 then gaze = look.Gaze[1 + math.floor(hash(state.Seed + 11, slot) * #look.Gaze)] end
+		into.EyesX, into.EyesY = gaze[1], gaze[2]
 	else
-		gaze = { 0, 0 }
+		-- Talking, it looks at whoever it talks to (down still, if it looks down).
+		into.EyesY = math.max(0, gaze[2])
 	end
-	out.EyesX, out.EyesY = gaze[1], gaze[2]
 	if mood == "Scared" then
-		out.EyesX += math.floor(now / Tune.TREMBLE_STEP) % 2
+		into.EyesX += math.floor(now / Tune.TREMBLE_STEP) % 2
 	end
-	if mood == "Wow" and math.floor(now / 0.22) % 2 == 1 then out.Eyes = "Eyes.Wow.Twinkle" end
+	if mood == "Wow" and math.floor(now / 0.22) % 2 == 1 then into.Eyes = "Eyes.Wow.Twinkle" end
 	if mood == "Sold" then
 		local p = if since < 0.72 then since else (since - 0.72) % 2.6
-		if p < 0.72 then out.Eyes = SPIN[1 + math.floor(p / 0.06) % #SPIN] end
+		if p < 0.72 then into.Eyes = SPIN[1 + math.floor(p / 0.06) % #SPIN] end
 	end
-	out.Extra = extraOf(mood, state, now, since, isTalking)
+	into.Extra = extraOf(mood, now, since)
 
 	-- Its voice: the brows lift through a lit word, the face hops on a shout.
 	if index then
-		if state.Lit[index] then out.BrowsY = -1 end
+		if state.Lit[index] then into.BrowsY = -1 end
 		if letter and SHOUTS[letter] and letterAge < Tune.SHOUT_SECONDS then
-			out.FaceY = -1
-			out.BrowsY = -1
+			into.FaceY, into.BrowsY = -1, -1
 		end
 	end
 
@@ -508,13 +622,13 @@ function Clock.Sample(state: TState, now: number): TLook
 	local glitch = now - state.GlitchAt
 	if glitch >= 0 and glitch < Tune.GLITCH_SECONDS then
 		local step = math.floor(glitch / Tune.GLITCH_STEP)
-		out.Extra = `Extra.Static{step % 3}`
-		out.FaceX = math.floor(hash(state.Seed + 5, step) * 5) - 2
-		if step % 3 == 1 then out.Eyes = "" end
-		out.Glow = 0.9
+		into.Extra = STATICS[1 + step % 3]
+		into.FaceX = math.floor(hash(state.Seed + 5, step) * 5) - 2
+		if step % 3 == 1 then into.Eyes = "" end
+		into.Glow = 0.9
 	end
 
-	return out
+	return into
 end
 
 return Clock

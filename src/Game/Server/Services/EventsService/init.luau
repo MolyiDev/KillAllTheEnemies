@@ -185,9 +185,11 @@ local function holdPod(isHeld: boolean)
 	UpgradesService.HoldForEvent(isHeld)
 end
 
--- Starts `kind` now (`choice`: the console's pick among its variants). Returns whether it is done with: false with an
--- event already running, a pod out or due, or the kind refusing (try again later), and then why, for the console.
+-- Starts `kind` now (`choice`: the console's pick among its variants). Returns whether it is done with: false in a
+-- scripted run, with an event already running, a pod out or due, or the kind refusing (try again later), and then why,
+-- for the console.
 local function start(kind: Types.TEventKind, choice: number?): (boolean, string?)
+	if RoundService.IsScripted then return false, "the run is scripted (the tutorial has no event)." end
 	local running = runningKind()
 	if running then return false, `the {running.Name} event is running (event clear ends it).` end
 	if TimeCore.GameClock < settlesAt() then return false, "the last event's end is still playing." end

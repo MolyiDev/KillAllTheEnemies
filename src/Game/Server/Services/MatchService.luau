@@ -38,6 +38,7 @@ local RelicsService = require(script.Parent.RelicsService)
 local RestService = require(script.Parent.RestService)
 local RoundService = require(script.Parent.RoundService)
 local RunAnalyticsService = require(script.Parent.RunAnalyticsService)
+local StallService = require(script.Parent.StallService)
 local TimeService = require(script.Parent.TimeService)
 local TutorialService = require(script.Parent.TutorialService)
 local UpgradesService = require(script.Parent.UpgradesService)
@@ -50,13 +51,17 @@ local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local EquipmentCore = require(ReplicatedStorage.GlobalShared.Core.EquipmentCore)
 local ConfigsCore = require(ReplicatedStorage.GlobalShared.Core.ConfigsCore)
 local InvitesCore = require(ReplicatedStorage.GlobalShared.Core.InvitesCore)
+local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local MapsCore = require(ReplicatedStorage.GlobalShared.Core.MapsCore)
+local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local EnemiesCore = require(ReplicatedStorage.Shared.Core.EnemiesCore)
 local WeaponPadCore = require(ReplicatedStorage.Shared.Core.WeaponPadCore)
 local RestCore = require(ReplicatedStorage.Shared.Core.RestCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
+local StallCore = require(ReplicatedStorage.Shared.Core.StallCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local playerPresence = require(ReplicatedStorage.GlobalShared.Utils.playerPresence)
 local doubleGems = require(ReplicatedStorage.Shared.Utils.doubleGems)
@@ -90,6 +95,8 @@ local Tune = table.freeze({
 	ALL_JOINED_SECONDS = 3,
 	-- The arrival waits for every loading screen to lift, at most this long once the run has started.
 	LIFT_WAIT_SECONDS = 10,
+	-- A run started over waits for its new bodies' avatars (undressedPlayers) at most this long from the restart.
+	APPEARANCE_WAIT_SECONDS = 8,
 	-- The results' countdown.
 	RETURN_TO_LOBBY_SECONDS = 20,
 	-- The countdown waits while a purchase prompt opened from the results is up, this long in all: a client only
@@ -100,6 +107,11 @@ local Tune = table.freeze({
 	-- A body on its way (revived, or a late joiner's) that never becomes ready stops holding off the wipe check after
 	-- this long.
 	REVIVE_SETTLE_SECONDS = 10,
+	-- A squad revived on the results is rebuilt in the held match, everything still where it stood, and the first body's
+	-- blast lets it go (EnemiesCore.REVIVE_BLAST_AFTER) into this beat of slow motion (TimeService.SlowMotion: scale,
+	-- real seconds in, held and out). With no blast by REVIVE_RELEASE_SECONDS (real) the match goes on all the same.
+	REVIVE_SLOW = table.freeze({ At = 0, Scale = 0.3, In = 0, Hold = 0.3, Out = 0.55 }),
+	REVIVE_RELEASE_SECONDS = 4,
 	RETURN_RETRIES = 3,
 	-- Once a pod has taken a player home, the EXTRACTED card shows this long before they go back to the lobby.
 	EXTRACTED_SECONDS = 4.5,
@@ -191,6 +203,11 @@ local arrivalThread: thread? = nil
 local fetchedPlayers: { [Player]: boolean } = {}
 local dataPlayers: { [Player]: boolean } = {}
 local readyPlayers: { [Player]: boolean } = {}
+-- Players whose body a restart replaced and whose avatar has not reached it yet (APPEARANCE_WAIT_SECONDS): its clothes,
+-- packages and head (an R6 head's mesh carries the face) come a moment after the body, and the arrival's riders are
+-- copies of the bodies as they stand. A first join has them long before, under its loading screen.
+local undressedPlayers: { [Player]: boolean } = {}
+local undressedThread: thread? = nil
 local takenTokens: { [string]: TJoinData.TMessage } = {}
 local teleportTries: { [Player]: number } = {}
 -- Players whose return to the lobby is on its way. A second TeleportAsync for one of them errors ("already in
@@ -220,6 +237,12 @@ local wasHeld = false
 local reviving: { [Player]: boolean } = {}
 -- Players the `killtest` command downed: down, but not a wipe even alone, until they are revived.
 local testDowns: { [Player]: boolean } = {}
+-- A squad revived on the results: each body's blast, where it goes off and the real seconds until it does, and the real
+-- seconds the held match waits for a first blast (0: not held).
+local blastsDue: { [Player]: { At: Vector3, Left: number } } = {}
+local releaseLeft = 0
+-- The results' revives this run has had: the next one is dearer (RunProductsCore.ReviveOf).
+local revivesBought = 0
 
 local function getAllEnemyIds(): { number }
 	local ids = table.create(#DataCore.Enemies.Every)
@@ -359,7 +382,7 @@ local function tryStart()
 		-- Everyone here must have loaded, be past any ad, had his token read and profile opened, and have a character
 		-- every client knows.
 		if not loadedPlayers[player] or not fetchedPlayers[player] or not dataPlayers[player] then return end
-		if not readyPlayers[player] or not herePlayers[player] then return end
+		if not readyPlayers[player] or not herePlayers[player] or undressedPlayers[player] then return end
 		present += 1
 	end
 
@@ -395,6 +418,9 @@ local function resetRun()
 	table.clear(playAgainVotes)
 	table.clear(reviving)
 	table.clear(testDowns)
+	table.clear(blastsDue)
+	releaseLeft = 0
+	revivesBought = 0
 	RoundService.Stop()
 	RestService.Reset()
 	EnemyMovementService.IsRunning = false
@@ -404,6 +430,8 @@ local function resetRun()
 	AbilityService.ResetRun()
 	EnemiesService.ClearAll()
 	DefenseService.ClearAll()
+	-- Every caller ends the run: PLAY AGAIN's next one must not add its kills to this one's on the boards.
+	LeaderboardService.NewRun()
 	runCheats.ClearRun()
 end
 
@@ -415,8 +443,19 @@ function MatchService.Restart()
 	PurchasesService.ForgetAsked()
 	MatchService.State = EMatchState.Waiting
 
-	-- Every body is replaced: each registers again through OnCharacterReady, which calls tryStart.
+	-- Every body is replaced: each registers again through OnCharacterReady, which calls tryStart, and is dressed
+	-- through CharacterAppearanceLoaded.
 	table.clear(readyPlayers)
+	for _, player in Players:GetPlayers() do
+		undressedPlayers[player] = true
+	end
+	if undressedThread then task.cancel(undressedThread) end
+	undressedThread = task.delay(Tune.APPEARANCE_WAIT_SECONDS, function()
+		undressedThread = nil
+		if next(undressedPlayers) == nil then return end
+		table.clear(undressedPlayers)
+		tryStart()
+	end)
 
 	-- The results held the clock: the new bodies are spawned under a running one.
 	TimeService.SetTimeScale(1)
@@ -570,13 +609,19 @@ local function saveRun(player: Player, wave: number, seconds: number)
 			XpWaves = run.XpWaves,
 			XpBosses = run.XpBosses,
 			Squad = squad,
+			WasBought = if PurchasesService.HasSoldForRun() then true else nil,
 		}
 
 		if not isLate then
 			local record: TProfile.TRecord = profile.Records[key] or { HighestReached = 0, HighestCompleted = 0 }
+			-- Something bought in the run raises the record and never the boards' figure (LeaderboardsCore.HoldBoard).
+			LeaderboardsCore.HoldBoard(record)
 			record.BestSeconds = math.max(record.BestSeconds or 0, seconds)
 			record.BestKills = math.max(record.BestKills or 0, score.Kills)
 			record.BestGems = math.max(record.BestGems or 0, gems)
+			if not PurchasesService.HasSoldForRun() then
+				record.BoardKills = math.max(record.BoardKills or 0, score.Kills)
+			end
 			profile.Records[key] = record
 		end
 
@@ -610,6 +655,7 @@ local function endMatch()
 	local wave = getWaveReached()
 	local seconds = math.floor(TimeCore.GameClock)
 	local players = Players:GetPlayers()
+	local reviveProduct = RunProductsCore.ReviveOf(revivesBought)
 	for _, player in players do
 		saveRun(player, wave, seconds)
 		local bonus = bonusGems[player] or 0
@@ -625,13 +671,11 @@ local function endMatch()
 			SecondsSurvived = seconds,
 			Gems = earned + bonus,
 			DoubleProductId = if tier and SwitchesCore.IsProductOn(tier.ProductId) then tier.ProductId else 0,
-			ReviveProductId = if SwitchesCore.IsProductOn(EProducts.Revive) then EProducts.Revive else 0,
+			ReviveProductId = if SwitchesCore.IsProductOn(reviveProduct) then reviveProduct else 0,
 			ReturnSeconds = returnLeft,
 		})
 		AnalyticsEventsService.LogOnboarding(player, "FirstRunOver")
-		if SwitchesCore.IsProductOn(EProducts.Revive) then
-			AnalyticsEventsService.LogOffer(player, "Revive", "Shown")
-		end
+		if SwitchesCore.IsProductOn(reviveProduct) then AnalyticsEventsService.LogOffer(player, "Revive", "Shown") end
 		if tier and SwitchesCore.IsProductOn(tier.ProductId) then
 			AnalyticsEventsService.LogOffer(player, "DoubleGems", "Shown")
 		end
@@ -684,14 +728,52 @@ local function awaitBody(player: Player)
 	end)
 end
 
--- A revive bought on the results: the held run goes on, with `player` on the way back up.
-local function resumeMatch(player: Player)
+-- A body of the squad being revived on the results comes back where it fell; once it stands, its blast is due.
+local function reviveWithBlast(player: Player)
+	local standing = CharacterService.Revive(player)
+	if not standing or MatchService.State ~= EMatchState.Running or not player.Parent then return end
+	blastsDue[player] = { At = standing, Left = EnemiesCore.REVIVE_BLAST_AFTER }
+end
+
+-- The results' revive, bought by `buyer` (or the console's under the results): the whole squad comes back up where each
+-- fell, built from their bricks while the match stays held as it stood, and a blast out of each body as it stands throws
+-- the crowd away (EnemiesService's ReviveBlast) and lets the match go. Who came into the run after it ended is on their
+-- way to the lobby. False when the squad is not wiped under the results.
+function MatchService.ReviveSquad(buyer: Player): boolean
+	if MatchService.State ~= EMatchState.Ended then return false end
 	MatchService.State = EMatchState.Running
 	table.clear(buying)
 	table.clear(playAgainVotes)
-	awaitBody(player)
+	table.clear(blastsDue)
+	releaseLeft = Tune.REVIVE_RELEASE_SECONDS
+	-- Nothing the squad's kills call comes down on the show.
+	UpgradesService.HoldForNuke()
+	ServerNetworkGame.MatchResumed.FireAll(buyer)
+	for _, player in Players:GetPlayers() do
+		if not runs[player] or not CharacterService.CanRevive(player) then continue end
+		awaitBody(player)
+		task.spawn(reviveWithBlast, player)
+	end
+
+	return true
+end
+
+-- The held match goes on.
+local function releaseRevive()
+	releaseLeft = 0
 	TimeService.SetTimeScale(1)
-	ServerNetworkGame.MatchResumed.FireAll(player)
+end
+
+-- A revived body's blast goes off where it stands; the first lets the held match go, in a beat of slow motion as it
+-- throws the crowd.
+local function setOffBlast(player: Player, at: Vector3)
+	if MatchService.State ~= EMatchState.Running then return end
+	if releaseLeft > 0 then
+		releaseRevive()
+		TimeService.SlowMotion(Tune.REVIVE_SLOW)
+	end
+	ServerNetworkGame.ReviveBlast.FireAll(player, at)
+	EnemiesService.ReviveBlast(getCharacterEntityFromPlayer(player), at :: any)
 end
 
 -- The results' countdown ran out.
@@ -778,6 +860,11 @@ end
 
 MatchService.OnPlayerConnected = function(player: Player)
 	scores[player] = table.clone(SCORE_STUB)
+	player.CharacterAppearanceLoaded:Connect(function()
+		if not undressedPlayers[player] then return end
+		undressedPlayers[player] = nil
+		tryStart()
+	end)
 	-- Their body waits for their ad (CharacterService), and the run stands on it meanwhile.
 	if MatchService.State == EMatchState.Running then reviving[player] = true end
 	task.spawn(function()
@@ -855,6 +942,7 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	fetchedPlayers[player] = nil
 	dataPlayers[player] = nil
 	readyPlayers[player] = nil
+	undressedPlayers[player] = nil
 	teleportTries[player] = nil
 	returning[player] = nil
 	leaving[player] = nil
@@ -863,6 +951,7 @@ MatchService.OnPlayerDisconnected = function(player: Player)
 	bonusGems[player] = nil
 	runs[player] = nil
 	buying[player] = nil
+	blastsDue[player] = nil
 	playAgainVotes[player] = nil
 	reviving[player] = nil
 	testDowns[player] = nil
@@ -975,6 +1064,15 @@ RestService.OnExtract:Connect(function(players: { Player }, bossesBeaten: number
 	end
 end)
 
+-- The tutorial's story is over (its escape played): its run ends, and the squad goes to the lobby (Studio: an ordinary
+-- run starts over).
+TutorialService.OnFinished:Connect(function()
+	if MatchService.State ~= EMatchState.Running then return end
+	MatchService.State = EMatchState.Returning
+	resetRun()
+	returnToLobby()
+end)
+
 -- The pods have taken `players` home: their run is saved as it stands, and once their EXTRACTED card has shown they
 -- go back to the lobby. All of the squad: the run is over. Some: the run goes on without them, their bodies gone from
 -- it at once. Studio cannot teleport: everybody extracting starts the run over, and somebody leaving alone stays.
@@ -1037,18 +1135,27 @@ RoundService.OnRoundKilled:Connect(function()
 	CharacterService.ReviveDead()
 end)
 
--- The results' revive, once the whole squad is down: charged only there, where it picks the held run back up. Both
--- revives wait for the purchase dialog's OK, so the player sees the body built instead of the dialog over it.
-PurchasesService.RegisterForRun(EProducts.Revive, function(player: Player)
-	if MatchService.State ~= EMatchState.Ended then return false, nil end
-	if CharacterService.IsAlive(player) then return false, nil end
-	return true,
-		function()
-			AnalyticsEventsService.LogOffer(player, "Revive", "Bought")
-			resumeMatch(player)
-			CharacterService.Revive(player)
-		end
-end, true)
+-- The results' revive, once the whole squad is down: charged only there, where it picks the held run back up, and only
+-- as the one the run is at (each dearer than the last: a cheaper one asked for again, or a squadmate's that lost the race,
+-- is paid in the lobby as Gems). Both revives wait for the purchase dialog's OK, so the player sees the body built
+-- instead of the dialog over it.
+local function registerRevive(productId: number)
+	PurchasesService.RegisterForRun(productId, function(player: Player)
+		if MatchService.State ~= EMatchState.Ended then return false, nil end
+		if CharacterService.IsAlive(player) then return false, nil end
+		if productId ~= RunProductsCore.ReviveOf(revivesBought) then return false, nil end
+		return true,
+			function()
+				revivesBought += 1
+				AnalyticsEventsService.LogOffer(player, "Revive", "Bought")
+				MatchService.ReviveSquad(player)
+			end
+	end, true)
+end
+
+for _, productId in RunProductsCore.REVIVES do
+	registerRevive(productId)
+end
 
 -- The buyer's own revive during the run: charged only while they are still down in a running match (a free revive at the
 -- wave's end, or a squadmate's HEAL ALL, may have beaten the receipt).
@@ -1098,9 +1205,9 @@ local function registerDoubleGems(productId: number)
 	end)
 end
 
-registerDoubleGems(EProducts.DoubleGemsSmall)
-registerDoubleGems(EProducts.DoubleGemsMedium)
-registerDoubleGems(EProducts.DoubleGemsLarge)
+for _, productId in doubleGems.ProductIds() do
+	registerDoubleGems(productId)
+end
 
 -- The HUD's items and Gold packs wait for the purchase dialog's OK, as the revives do, so what they do plays in front of
 -- the buyer instead of under the dialog.
@@ -1135,9 +1242,12 @@ end, true)
 local function registerGoldPack(productId: number, amount: number)
 	PurchasesService.RegisterForRun(productId, function(player: Player)
 		if MatchService.State ~= EMatchState.Running then return false, nil end
-		return true, function()
-			MatchService.GrantGold(player, amount)
-		end
+		return true,
+			function()
+				MatchService.GrantGold(player, amount)
+				-- Gold bought with Robux makes the stall's dice a paid random item for them.
+				StallService.GoldBought(player)
+			end
 	end, true)
 end
 
@@ -1150,6 +1260,20 @@ PurchasesService.RegisterForRun(WeaponPadCore.PRODUCT, function(player: Player)
 		function()
 			AnalyticsEventsService.LogOffer(player, "RunWeapon", "Bought")
 			WeaponPadService.Give(player, gun)
+		end
+end, true)
+
+-- The trader robot's Mythic Chest: three goods for this run, flying to the buyer and opening (StallService), and its
+-- Gems, kept with the receipt (its Gold is the run's, poured as it pops). Charged in a running match, the rest over
+-- meanwhile or not: its goods are the run's.
+PurchasesService.RegisterForRun(EProducts.MythicChest, function(player: Player, profile)
+	if MatchService.State ~= EMatchState.Running then return false, nil end
+	profile.Gems += StallCore.Chest.GEMS
+	AnalyticsEventsService.SetSource(profile, EEconomySources.Robux, "MythicChest")
+	return true,
+		function()
+			AnalyticsEventsService.LogOffer(player, "MythicChest", "Bought")
+			StallService.GiveChest(player)
 		end
 end, true)
 
@@ -1240,6 +1364,21 @@ ClientNetworkGame.SetBuying.On(function(player: Player, isBuying: boolean)
 	wasHeld = holdLeft > 0 and next(buying) ~= nil
 	sendReturnTimer()
 	checkPlayAgain()
+end)
+
+-- A revived squad's blasts, in real seconds: the match's clock is held until the first goes off.
+RunService.Heartbeat:Connect(function(dt: number)
+	if releaseLeft > 0 then
+		releaseLeft -= dt
+		if releaseLeft <= 0 and MatchService.State == EMatchState.Running then releaseRevive() end
+	end
+	if next(blastsDue) == nil then return end
+	for player, due in blastsDue do
+		due.Left -= dt
+		if due.Left > 0 then continue end
+		blastsDue[player] = nil
+		setOffBlast(player, due.At)
+	end
 end)
 
 -- The results' countdown, in real seconds: the match's own clock is stopped under them.

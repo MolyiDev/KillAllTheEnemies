@@ -1078,7 +1078,7 @@ local function stepFace(current: TShown, made: upgradePodPieces.TPod, face: TFac
 				local rarity = rarityOf(current, face.Card)
 				local _, middle = upgradePodPieces.FaceAt(made, index)
 				upgradePodFx.Reveal(middle, upgradeCard.RarityColor(rarity), rarity)
-				uiSounds.Play("Deal")
+				uiSounds.Play("DealPod")
 				if index == rarestFace(current) then uiSounds.Reveal(rarity) end
 			end
 		end

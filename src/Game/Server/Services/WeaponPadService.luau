@@ -17,6 +17,7 @@ local RoundService = require(script.Parent.RoundService)
 local WeaponService = require(script.Parent.WeaponService)
 local levelFloor = require(script.Parent.Parent.Utils.levelFloor)
 local mapRoom = require(script.Parent.Parent.Utils.mapRoom)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
 local WeaponPadCore = require(ReplicatedStorage.Shared.Core.WeaponPadCore)
@@ -76,6 +77,8 @@ local placeAccumulator = 0
 -- told (0 for none).
 local climbSince: { [number]: number } = {}
 local told: { [Player]: number } = {}
+-- The wave the offers were last told for: the climb follows RoundService.Round, which moves as a countdown opens.
+local toldRound = 0
 -- The weapon each player's open purchase is for (by UserId): the pad may have climbed on by the time it is paid.
 local picks: { [number]: TData.TGun } = {}
 local random = Random.new()
@@ -294,32 +297,35 @@ WeaponPadService.OnStart = function()
 			tell(player)
 		end
 	end)
-	RoundService.OnRoundStarted:Connect(function()
-		for _, player in Players:GetPlayers() do
-			tell(player)
-		end
-	end)
 	RunService.Heartbeat:Connect(function(dt: number)
+		-- Every way the wave number moves (a countdown, a rest, the console's `wave`), before the wave starts.
+		if RoundService.Round ~= toldRound then
+			toldRound = RoundService.Round
+			for _, player in Players:GetPlayers() do
+				tell(player)
+			end
+		end
 		if not isOwed and not isMoreOwed then return end
 		placeAccumulator += dt
 		if placeAccumulator < (if isOwed then Tune.PLACE_SECONDS else Tune.MORE_SECONDS) then return end
 		placeAccumulator = 0
 		if isMoreOwed then
 			placeMore()
-		elseif RoundService.State ~= RoundService.ERoundState.Idle then
+		elseif RoundService.State ~= RoundService.ERoundState.Idle and not RoundService.IsScripted then
 			-- Not before the pods have let the squad out (Begin follows them): it is placed by where they stand.
 			placeFirst()
 		end
 	end)
 end
 
--- The player held their pad's prompt: the weapon it offers is what they are asked to buy. Guards: standing, by one of
--- the points, with something to buy.
+-- The player held their pad's prompt: the weapon it shows them is what they are asked to buy, even if the offer has
+-- climbed since. Every change to an offer is told at once, so what they were told is 0 with nothing to buy. Guards:
+-- standing, by one of the points, with something to buy.
 ClientNetworkPads.Ask.On(function(player: Player)
 	local characterEntity = getCharacterEntityFromPlayer(player)
 	if not characterEntity or not World:has(characterEntity, Tags.Alive) then return end
 	local root = World:get(characterEntity, Components.HumanoidRootPart)
-	local gun = offerOf(player)
+	local gun = DataCore.Weapons.ById[told[player] or 0]
 	if not root or not gun then return end
 	for _, spot in spots do
 		if (root.Position - spot).Magnitude > WeaponPadCore.REACH + Tune.ASK_SLACK then continue end

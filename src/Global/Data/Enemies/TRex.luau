@@ -270,6 +270,18 @@ local data: TData.TEnemy = {
 			IdleAt = 1.7,
 			End = 12.9,
 		},
+		-- Out of the Fossil Dig's heap (Assets/models/Bosses/TRex/anim/rebuild.py): it pulls itself together until
+		-- 4.9, then plays on as the Intro from 6.65 (the roar and the chomp 1.75 earlier than there), and settles the
+		-- same.
+		Rebuild = {
+			Length = 10.8667,
+			ShotsAhead = 2.39,
+			Still = 0.9,
+			Roar = 5.5833,
+			Chomp = 7.7917,
+			IdleAt = 1.7,
+			End = 11.15,
+		},
 	},
 }
 

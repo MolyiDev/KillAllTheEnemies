@@ -52,6 +52,15 @@ local DEFAULTS: { [number]: { [string]: TBinding } } = table.freeze({
 		[EKeybinds.ShoulderLock] = bind(Enum.KeyCode.LeftShift),
 		[EKeybinds.SkipScene] = bind(Enum.KeyCode.Space),
 		[EKeybinds.Squad] = bind(Enum.KeyCode.Tab),
+		[EKeybinds.UseCharge] = bind(Enum.KeyCode.Two),
+		[EKeybinds.UseChargeTwo] = bind(Enum.KeyCode.Three),
+		[EKeybinds.UseChargeThree] = bind(Enum.KeyCode.Four),
+		[EKeybinds.UseChargeFour] = bind(Enum.KeyCode.Five),
+		[EKeybinds.UseChargeFive] = bind(Enum.KeyCode.Six),
+		[EKeybinds.UseChargeSix] = bind(Enum.KeyCode.Seven),
+		[EKeybinds.UseChargeSeven] = bind(Enum.KeyCode.Eight),
+		[EKeybinds.UseChargeEight] = bind(Enum.KeyCode.Nine),
+		[EKeybinds.UseChargeNine] = bind(Enum.KeyCode.Zero),
 	}),
 	-- A jumps, so the abilities take the other face buttons and the ultimate the top one; the d-pad runs the run.
 	[EKeybindsPlatform.Gamepad] = table.freeze({
@@ -68,6 +77,9 @@ local DEFAULTS: { [number]: { [string]: TBinding } } = table.freeze({
 		[EKeybinds.PreviousGun] = bind(Enum.KeyCode.ButtonL1),
 		[EKeybinds.NextGun] = bind(Enum.KeyCode.ButtonR1),
 		[EKeybinds.Zoom] = bind(Enum.KeyCode.ButtonR3),
+		-- The shoulder only turns the hotbar in a match, so the first bought ability is cast on it while R2 keeps firing
+		-- (the others close up behind it to be next).
+		[EKeybinds.UseCharge] = bind(Enum.KeyCode.ButtonR1),
 		[EKeybinds.SkipScene] = bind(Enum.KeyCode.ButtonX),
 	}),
 })

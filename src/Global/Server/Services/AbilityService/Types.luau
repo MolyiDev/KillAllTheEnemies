@@ -157,6 +157,9 @@ export type TKind = {
 	IsBusy: ((player: Player) -> boolean)?,
 	-- A body is leaving the field: anything kept on it goes.
 	BodyRemoving: ((body: TBody) -> ())?,
+	-- A story sets `player`'s last cast of it off now, its whole effect as at its end (the tutorial's Decoy popping in
+	-- the shot that watches it).
+	Detonate: ((player: Player) -> ())?,
 	-- A blow landing on the character of `player`: what is left of it.
 	Guard: ((player: Player, amount: number) -> number)?,
 	-- What this cast costs instead of the ability's own price, or nil for that (a Spitter Pod aimed at one of its own

@@ -1,5 +1,7 @@
 import "../Types/Player.blink"
 import "../Types/Pod.blink"
+import "../Types/Vec.blink"
+import "../Types/Crystal.blink"
 
 -- A scene that holds the match (Game/Server/Services/CutsceneService): a boss's intro, the drop pods bringing the squad
 -- down, or taking whoever extracts home. Fired to everybody unless said otherwise. One scene plays at a time.
@@ -53,4 +55,30 @@ event TutorialIntro {
 	type: Reliable,
 	call: SingleAsync,
 	data: Pod.Type
+}
+
+-- A step of the tutorial's story after the landing (TutorialService, TutorialCore.ESteps), to its player: where it
+-- happens, and a second place it needs (where the shard lands, which way a pod's door faces).
+event TutorialStep {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, Vec.Type, Vec.Type)
+}
+
+-- The tutorial's first wave (TutorialService), to its player: how many of it are dead, of how many.
+event TutorialCount {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}
+
+-- The tutorial's crystal field (TutorialService), to each player it is for as the intro starts: every crystal standing
+-- on the dig, Bravo's four first.
+event TutorialField {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: Crystal.Type[]
 }

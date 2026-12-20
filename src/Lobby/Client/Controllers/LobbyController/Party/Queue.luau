@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
@@ -27,7 +28,6 @@ local create = vide.create
 local derive = vide.derive
 local source = vide.source
 local Palette = Theme.Palette
-local Font = Theme.Font
 local Progress = Motion.Progress
 local Label = Parts.Label
 local EPhase = PadsCore.EPhase
@@ -789,18 +789,15 @@ function Queue.Build(state: Types.TLobbyState, actions: Types.TLobbyActions, bac
 					ZIndex = 3,
 				}),
 				slots,
-				Label({
+				Lettered.Words({
 					Name = "Count",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(Layout.CARD.X, Layout.COUNT_Y),
-					Size = UDim2.fromOffset(400, Layout.COUNT_TEXT),
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextSize = Layout.COUNT_TEXT,
-					TextColor3 = Palette.Lavender,
 					Text = function()
 						return `{view().Count} / {view().MaxPlayers} PLAYERS`
 					end,
+					Size = Layout.COUNT_TEXT,
+					Color = Palette.Lavender,
 				}),
 			}),
 			group("Bottom", Timing.BOTTOM_DELAY, {

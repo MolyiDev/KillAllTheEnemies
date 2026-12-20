@@ -41,9 +41,11 @@ local Timeline = require(script.Timeline)
 local dropPodShow = require(script.Parent.Parent.Utils.dropPodShow)
 local meteorFx = require(script.Parent.Parent.Utils.meteorFx)
 local padPrompt = require(script.Parent.Parent.Utils.padPrompt)
+local nearTip = require(script.Parent.Parent.Utils.nearTip)
 local podGuide = require(script.Parent.Parent.Utils.podGuide)
 local upgradePodFx = require(script.Parent.Parent.Utils.upgradePodFx)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local LoadingGate = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.LoadingGate)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -79,10 +81,12 @@ local span = Timeline.Span
 local Colors = dropPodRig.Colors
 
 local Tune = table.freeze({
+	-- Between a row's captions and numbers on the extraction card.
+	ROW_GAP = 14,
 	-- The black at a scene's start lifts over this long; a skip goes to black this fast (and the arrival's lifts off its
 	-- cut this fast), and the end's black lifts off the handed-back view over this long.
 	FADE_IN = 1,
-	SKIP_FADE = 0.3,
+	SKIP_FADE = PodCore.SKIP_FADE_SECONDS,
 	FADE_BACK = 0.8,
 	BARS = 0.11,
 	BARS_SECONDS = 0.6,
@@ -115,6 +119,8 @@ local Tune = table.freeze({
 	REST_OPEN_AFTER = 0.9,
 	PROMPT_HOLD = 0.35,
 	PROMPT_REACH = 8,
+	-- A choice's tip stands over the pod, its middle this high over its floor and as far again over that.
+	TIP_MIDDLE = 4.5,
 	SHAKE = 2,
 	SHAKE_SECONDS = 0.6,
 	SHAKE_NEAR = 18,
@@ -243,8 +249,9 @@ local function due(scene: TScene, name: string, at: number): boolean
 	return true
 end
 
-local function say(speaker: string, text: string)
-	DialogueController.Say(text, speaker)
+-- ECHO says it, its face in `mood` (one of EchoFace.TMood's words, from the timeline).
+local function say(mood: string, text: string)
+	DialogueController.Echo(text, mood :: any)
 	uiSounds.Play("Radio")
 end
 
@@ -272,11 +279,12 @@ end
 
 -- Each copy handed back gives way to its body once that is posed, holding its last pose meanwhile.
 local function stepHanding()
+	local now = os.clock()
 	for index = #handing, 1, -1 do
 		local entry = handing[index]
 		local rider = entry.Rider
 		Riders.Step(rider, rider.Seat)
-		local isDue = os.clock() - entry.At >= Tune.HAND_WAIT
+		local isDue = now - entry.At >= Tune.HAND_WAIT
 		-- Its copy's gun all the way up first: a body taking over mid-draw would cut it.
 		local isReady = not BodyPoseController.IsDrawing(rider.Puppet) and BodyPoseController.TakenOver(rider.Body)
 		if not isReady and not isDue then continue end
@@ -588,6 +596,19 @@ local function anchorAt(name: string, at: Vector3): Part
 end
 
 -- This player's own pod's prompts: EXTRACT and GET OUT at its door, SEND IT BACK on its lever.
+-- The tip over the pod while one of its prompts is up (EXTRACT at its door, SEND IT BACK at its lever, which is KEEP
+-- GOING): what that choice pays and how many of the squad chose it (RestController.ChoiceTip), the rest's choices
+-- said where they are made.
+local function tellChoice(rest: TRestPod)
+	local choice = if rest.IsExtractShown then EChoices.Extract elseif rest.IsSendShown then EChoices.Continue else nil
+	local info = if choice then RestController.ChoiceTip(choice) else nil
+	local over = Tune.TIP_MIDDLE
+	nearTip.Set(
+		"Pod",
+		if info then { Info = info, At = rest.Pod.At.Position + Vector3.yAxis * over, Around = over } else nil
+	)
+end
+
 local function addPrompts(rest: TRestPod)
 	local frame = rest.Pod.At
 	local door = anchorAt("PodDoorPrompt", frame * dropPodRig.Points.DoorPrompt)
@@ -620,15 +641,19 @@ local function addPrompts(rest: TRestPod)
 	end)
 	extract.PromptShown:Connect(function()
 		rest.IsExtractShown = true
+		tellChoice(rest)
 	end)
 	extract.PromptHidden:Connect(function()
 		rest.IsExtractShown = false
+		tellChoice(rest)
 	end)
 	send.PromptShown:Connect(function()
 		rest.IsSendShown = true
+		tellChoice(rest)
 	end)
 	send.PromptHidden:Connect(function()
 		rest.IsSendShown = false
+		tellChoice(rest)
 	end)
 end
 
@@ -640,6 +665,7 @@ local function removePrompts(rest: TRestPod)
 	rest.Anchor, rest.Lever = nil, nil
 	rest.ExtractPrompt, rest.OutPrompt, rest.SendPrompt = nil, nil, nil
 	rest.IsExtractShown, rest.IsSendShown = false, false
+	tellChoice(rest)
 end
 
 -- Whether this player stands free by their open pod with the choice still theirs to make.
@@ -649,7 +675,7 @@ local function isChoosing(rest: TRestPod): boolean
 end
 
 -- A mark over its door (EXTRACT, the card's green and picture) and one over its lever (SEND IT BACK, the KEEP GOING
--- card's pink and picture), so the cards at the top point at where they are chosen. Each shows while the choice is
+-- card's pink and picture), so the choices are found where they are made. Each shows while the choice is
 -- open and folds into its own prompt as that comes up; only the door's pins to the screen's edge (the lever's would
 -- pin on top of it).
 local function addMarks(rest: TRestPod)
@@ -828,7 +854,7 @@ local function stepRest(rest: TRestPod, clock: number, dt: number)
 	local isOpen = pod.IsLanded and pod.OpenAt ~= nil and clock >= pod.OpenAt
 	if isOpen and not pod.LiftAt then
 		local lit = if RestController.IsUp()
-			then PodCore.LightsLit(RestController.SecondsShown(), RestCore.SECONDS)
+			then PodCore.LightsLit(RestController.SecondsShown(), RestController.TotalSeconds)
 			else 0
 		local slit = if rest.IsBoarded
 			then Colors.Boarded
@@ -1104,18 +1130,35 @@ local function card()
 		return Motion.Out(Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, Tune.COUNT_SECONDS))
 	end
 
-	local function row(order: number, text: () -> string, color: Color3, size: number, delay: number)
-		return label({
+	-- A row of pieces (a caption, a number), all lettered in the row's colour, fading in `delay` after the card.
+	local function row(order: number, color: Color3, size: number, delay: number, pieces: { string | () -> string })
+		local fade = function(): number
+			return 1 - Motion.Progress(now(), cardAt() + delay, 0.35)
+		end
+		local children = table.create(#pieces)
+		for index, text in pieces do
+			children[index] = Lettered.Words({
+				LayoutOrder = index,
+				Text = text,
+				Size = size,
+				Color = color,
+				TextTransparency = fade,
+			})
+		end
+
+		return create("Frame")({
 			Name = `Row{order}`,
 			LayoutOrder = order,
 			Size = UDim2.fromOffset(900, size + 8),
-			TextSize = size,
-			TextColor3 = color,
-			Text = text,
-			TextTransparency = function()
-				return 1 - Motion.Progress(now(), cardAt() + delay, 0.35)
-			end,
-			create("UIStroke")({ Color = Palette.Ink, Thickness = 3 }),
+			BackgroundTransparency = 1,
+			create("UIListLayout")({
+				FillDirection = Enum.FillDirection.Horizontal,
+				HorizontalAlignment = Enum.HorizontalAlignment.Center,
+				VerticalAlignment = Enum.VerticalAlignment.Center,
+				Padding = UDim.new(0, Tune.ROW_GAP),
+				SortOrder = Enum.SortOrder.LayoutOrder,
+			}),
+			children,
 		})
 	end
 
@@ -1172,19 +1215,22 @@ local function card()
 				Padding = UDim.new(0, 12),
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
-			Components.Picture(EIcons.GemHeap, {
+			Lettered.Picture({
+				Picture = EIcons.GemHeap,
+				Longest = 76,
+				LetterSize = 72,
+				Color = Theme.Color.Gem,
+				IsLeaning = true,
 				LayoutOrder = 1,
-				Size = Components.PictureBox(76),
 				ImageTransparency = function()
 					return 1 - Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, 0.3)
 				end,
 			}),
-			label({
+			Lettered.Words({
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromOffset(0, 80),
-				TextSize = 72,
-				TextColor3 = Theme.Color.Gem,
+				Size = 72,
+				Color = Theme.Color.Gem,
+				IsLeaning = true,
 				Text = function()
 					local total = cardRunGems() + cardBonus() + cardMission()
 					return `+{Components.Commas(math.floor(total * counted() + 0.5))}`
@@ -1192,18 +1238,31 @@ local function card()
 				TextTransparency = function()
 					return 1 - Motion.Progress(now(), cardAt() + Tune.COUNT_AFTER, 0.3)
 				end,
-				create("UIStroke")({ Color = Palette.Ink, Thickness = 3 }),
 			}),
 		}),
-		row(3, function()
-			return `RUN GEMS  {Components.Commas(cardRunGems())}`
-		end, Palette.White, 30, Tune.COUNT_AFTER + 0.2),
-		row(4, function()
-			return `EXTRACTION BONUS +{math.floor(cardShare() * 100 + 0.5)}%  +{Components.Commas(cardBonus())}`
-		end, Palette.Gold, 30, Tune.COUNT_AFTER + 0.45),
-		row(5, function()
-			return if cardMission() > 0 then `MISSION DONE  +{Components.Commas(cardMission())}` else ""
-		end, Palette.Green, 30, Tune.COUNT_AFTER + 0.7),
+		row(3, Palette.White, 30, Tune.COUNT_AFTER + 0.2, {
+			"RUN GEMS",
+			function()
+				return Components.Commas(cardRunGems())
+			end,
+		}),
+		row(4, Palette.Gold, 30, Tune.COUNT_AFTER + 0.45, {
+			"EXTRACTION BONUS",
+			function()
+				return `+{math.floor(cardShare() * 100 + 0.5)}%`
+			end,
+			function()
+				return `+{Components.Commas(cardBonus())}`
+			end,
+		}),
+		row(5, Palette.Green, 30, Tune.COUNT_AFTER + 0.7, {
+			function()
+				return if cardMission() > 0 then "MISSION DONE" else ""
+			end,
+			function()
+				return if cardMission() > 0 then `+{Components.Commas(cardMission())}` else ""
+			end,
+		}),
 	})
 end
 
@@ -1298,6 +1357,9 @@ ServerNetworkRest.Pods.On(function(players: { Player }, pods: { { At: Vector3, Y
 end)
 
 RestController.OnChoice:Connect(function(player: Player, choice: number)
+	-- The squad's count on this player's own choice's tip.
+	local own = restPods[LocalPlayer]
+	if own then tellChoice(own) end
 	local rest = restPods[player]
 	if not rest then return end
 	if choice == EChoices.Extract then

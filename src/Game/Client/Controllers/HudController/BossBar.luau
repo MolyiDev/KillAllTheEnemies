@@ -29,6 +29,7 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -153,7 +154,7 @@ local Boss = table.freeze({
 	LOOT_ICON = 38,
 	LOOT_TEXT = 44,
 	-- Its number's ink is a 20 px letter's (2 px): a tenth of its own 44 choked it (the user, 2026-12-10).
-	LOOT_INK_SIZE = 20,
+	LOOT_INK = 2,
 	LOOT_ROW = 50,
 })
 
@@ -886,6 +887,12 @@ local function shareLine(
 		return ink():Lerp(Palette.White, math.max(0.7 * line.Glow(), if rank == 1 then swapping() else 0))
 	end)
 
+	-- A treasure's cut and its coin: the loot's colour, lit by the hits as the line is.
+	local cutColor = function(): Color3
+		local look = treasure()
+		return (if look then look.Accent else Palette.Gold):Lerp(Palette.White, 0.7 * line.Glow())
+	end
+
 	local text = function(props: { [any]: any }): TextLabel
 		return label({
 			Size = UDim2.fromScale(0, 1),
@@ -1004,24 +1011,37 @@ local function shareLine(
 				}),
 			}),
 		}),
-		text({
+		-- Lettered in its line's colour, right in a room of its own width so the row holds.
+		create("Frame")({
 			Name = "Part",
 			LayoutOrder = 4,
 			Size = UDim2.new(0, Layout.SHARE_PERCENT, 1, 0),
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextColor3 = lit,
-			AutoLocalize = false,
-			Text = function()
-				return string.format("%.1f%%", 100 * line.Share())
-			end,
+			BackgroundTransparency = 1,
+			Lettered.Words({
+				Text = function()
+					return string.format("%.1f%%", 100 * line.Share())
+				end,
+				Size = Layout.SHARE_TEXT,
+				Color = lit,
+				TextTransparency = function()
+					return 1 - seen()
+				end,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				AnchorPoint = Vector2.new(1, 0.5),
+				Position = UDim2.fromScale(1, 0.5),
+			}),
 		}),
-		Components.Picture(function()
-			local look = treasure()
-			return if look then look.Icon else EIcons.GoldCoin
-		end, {
+		Lettered.Picture({
 			Name = "CutIcon",
 			LayoutOrder = 5,
-			Size = Components.PictureBox(Layout.SHARE_CUT_ICON),
+			Picture = function()
+				local look = treasure()
+				return if look then look.Icon else EIcons.GoldCoin
+			end,
+			Longest = Layout.SHARE_CUT_ICON,
+			LetterSize = Layout.SHARE_TEXT,
+			Color = cutColor,
+			IsLeaning = true,
 			Visible = function()
 				return treasure() ~= nil
 			end,
@@ -1029,23 +1049,29 @@ local function shareLine(
 				return 1 - seen()
 			end,
 		}),
-		text({
+		-- In a room of its own width so the row holds.
+		create("Frame")({
 			Name = "Cut",
 			LayoutOrder = 6,
 			Size = UDim2.new(0, Layout.SHARE_CUT, 1, 0),
-			TextXAlignment = Enum.TextXAlignment.Left,
-			FontFace = Font.DisplayBold,
-			TextColor3 = function()
-				local look = treasure()
-				return (if look then look.Accent else Palette.Gold):Lerp(Palette.White, 0.7 * line.Glow())
-			end,
-			AutoLocalize = false,
+			BackgroundTransparency = 1,
 			Visible = function()
 				return treasure() ~= nil
 			end,
-			Text = function()
-				return `+{line.Cut()}`
-			end,
+			Lettered.Words({
+				Text = function()
+					return `+{line.Cut()}`
+				end,
+				Size = Layout.SHARE_TEXT,
+				Color = cutColor,
+				IsLeaning = true,
+				TextTransparency = function()
+					return 1 - seen()
+				end,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				AnchorPoint = Vector2.new(0, 0.5),
+				Position = UDim2.fromScale(0, 0.5),
+			}),
 		}),
 	}),
 		number
@@ -1634,33 +1660,38 @@ local function lootCut(state: Types.THudState, parts: TTreasureParts): Frame
 					return shown() * (1 + 0.14 * rise() + 0.35 * jackpot())
 				end,
 			}),
-			Components.Picture(function()
-				local look = parts.Treasure()
-				return if look then look.Icon else EIcons.GoldCoin
-			end, {
+			Lettered.Picture({
 				Name = "Icon",
 				LayoutOrder = 1,
-				Size = Components.PictureBox(Boss.LOOT_ICON),
+				Picture = function()
+					local look = parts.Treasure()
+					return if look then look.Icon else EIcons.GoldCoin
+				end,
+				Longest = Boss.LOOT_ICON,
+				LetterSize = Boss.LOOT_TEXT,
+				Ink = Boss.LOOT_INK,
+				Color = accent,
+				IsLeaning = true,
 				Rotation = function()
 					return 12 * rise() - 18 * jackpot()
 				end,
 			}),
-			label({
+			-- Lettered: slams in and cools from white as it rises, and again on its jackpot.
+			Lettered.Words({
 				Name = "Amount",
 				LayoutOrder = 2,
-				Size = UDim2.fromOffset(0, row),
-				AutomaticSize = Enum.AutomaticSize.X,
-				FontFace = Font.DisplayBold,
-				TextSize = Boss.LOOT_TEXT,
-				TextXAlignment = Enum.TextXAlignment.Right,
-				TextColor3 = function()
-					return accent():Lerp(Palette.White, math.max(0.75 * rise(), jackpot()))
-				end,
-				AutoLocalize = false,
 				Text = function()
 					return `+{boss.Cut()}`
 				end,
-				inked(parts.Mix, Boss.LOOT_INK_SIZE, shown),
+				Size = Boss.LOOT_TEXT,
+				Ink = Boss.LOOT_INK,
+				Color = accent,
+				IsLeaning = true,
+				Clock = state.Now,
+				SlamAt = function()
+					return if isJackpot() then math.max(boss.CutAt(), boss.DefeatedAt()) else boss.CutAt()
+				end,
+				TextXAlignment = Enum.TextXAlignment.Right,
 			}),
 		}),
 		ring(function(): number
@@ -1875,10 +1906,10 @@ function BossBar.Build(
 	-- behind the plate as the panel lands in its place, and drops back in once the panel and its closing banner have
 	-- gone. Timed by the panel, never the phase, so a countdown ending under the panel does not bring the strip in again.
 	-- The mission's plate stands beside the HEALTH card, never in the strip's place: a boss or an event body coming during
-	-- a stage keeps its bar.
+	-- a stage keeps its bar. The wave's last few is a label under them all, no panel.
 	local panels: { { At: () -> number, EndedAt: () -> number } } = {}
 	for key in EventPanels do
-		if key == "Mission" then continue end
+		if key == "Mission" or key == "EnemiesLeft" then continue end
 		table.insert(panels, (state :: any)[key])
 	end
 	-- The panel that landed last (one event at a time), worked out again only when a panel lands, not every frame.
@@ -2165,64 +2196,78 @@ function BossBar.Build(
 					}),
 				}),
 				-- Takes what the tag leaves, so a long name truncates at the strip's edge.
-				label({
+				-- Plain on his strip's panel; lettered in the bar's colour once it is the boss's bar, standing on the world.
+				create("Frame")({
 					Name = "Name",
 					LayoutOrder = 2,
 					Size = function()
 						return UDim2.fromOffset(0, nameSize())
 					end,
-					TextXAlignment = Enum.TextXAlignment.Left,
-					TextYAlignment = Enum.TextYAlignment.Top,
-					TextSize = nameSize,
-					TextTruncate = Enum.TextTruncate.AtEnd,
-					TextColor3 = function()
-						if treasure() and not boss.Escaped() then return Palette.White end
-						return if isFallen() then DEFEATED_NAME else Palette.White
-					end,
-					Text = function()
-						return string.upper(name())
-					end,
+					BackgroundTransparency = 1,
 					create("UIFlexItem")({ FlexMode = Enum.UIFlexMode.Fill }),
-					inked(mix, Boss.NAME_SIZE),
+					label({
+						Name = "Plain",
+						Size = UDim2.fromScale(1, 1),
+						TextXAlignment = Enum.TextXAlignment.Left,
+						TextYAlignment = Enum.TextYAlignment.Top,
+						TextSize = nameSize,
+						TextTruncate = Enum.TextTruncate.AtEnd,
+						Text = function()
+							return string.upper(name())
+						end,
+						TextTransparency = mix,
+						Visible = function()
+							return mix() < 1
+						end,
+					}),
+					Lettered.Words({
+						Text = function()
+							return string.upper(name())
+						end,
+						Size = Boss.NAME_SIZE,
+						Color = function()
+							if treasure() and not boss.Escaped() then return accent() end
+							return if isFallen() then DEFEATED_NAME else accent()
+						end,
+						TextTransparency = function()
+							return 1 - mix()
+						end,
+						TextXAlignment = Enum.TextXAlignment.Left,
+						AnchorPoint = Vector2.new(0, 0.5),
+						Position = UDim2.fromScale(0, 0.5),
+						Visible = function()
+							return mix() > 0
+						end,
+					}),
 				}),
 			}),
-			-- The boss's share, at the right end of the name's row or inside the bar's: counts up with the arrival, punches
-			-- pink as a segment goes.
-			label({
+			-- The boss's share, at the right end of the name's row or inside the bar's, its right edge held: counts up with
+			-- the arrival, lettered in the bar's colour, and slams in white as a segment goes.
+			Lettered.Words({
 				Name = "Percent",
-				AnchorPoint = Vector2.new(0.5, 0.5),
+				AnchorPoint = Vector2.new(1, 0.5),
 				Position = function()
 					local m = mix()
-					local stripX = size().X - Layout.ROW_RIGHT - Layout.PERCENT_ROOM / 2
+					local stripX = size().X - Layout.ROW_RIGHT
 					local stripY = Layout.TAG.Y + Layout.NAME_SIZE / 2
-					local x = Boss.BAR.X + Boss.BAR_SIZE.X - Layout.PERCENT_IN_BAR - Layout.PERCENT_ROOM / 2
+					local x = Boss.BAR.X + Boss.BAR_SIZE.X - Layout.PERCENT_IN_BAR
 					local y = Boss.BAR.Y + Boss.BAR_SIZE.Y / 2
 					return UDim2.fromOffset(math.round(Lerp(stripX, x, m)), math.round(Lerp(stripY, y, m)))
 				end,
-				Size = UDim2.fromOffset(Layout.PERCENT_ROOM, Boss.NAME_SIZE),
 				TextXAlignment = Enum.TextXAlignment.Right,
-				TextSize = Boss.PERCENT_TEXT,
+				Size = Boss.PERCENT_TEXT,
 				ZIndex = 5,
 				TextTransparency = function()
 					if isShielded() then return 1 end
 					return 1 - math.clamp((mix() - 0.5) * 2, 0, 1)
 				end,
-				TextColor3 = function()
-					return Palette.White:Lerp(accent(), broke())
-				end,
-				AutoLocalize = false,
+				Color = accent,
+				Clock = state.Now,
+				SlamAt = boss.BrokeAt,
 				Text = function()
 					-- The chase can dip a hair under nothing as the last blow lands.
 					return string.format("%.1f%%", 100 * math.max(fill(), 0))
 				end,
-				inked(mix, Boss.PERCENT_TEXT, function()
-					return if isShielded() then 0 else math.clamp((mix() - 0.5) * 2, 0, 1)
-				end),
-				create("UIScale")({
-					Scale = function()
-						return 1 + 0.3 * broke()
-					end,
-				}),
 			}),
 			guardMarks(boss, isShielded),
 			digClock(state, treasureParts),

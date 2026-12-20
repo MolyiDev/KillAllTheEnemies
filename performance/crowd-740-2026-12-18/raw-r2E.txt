@@ -1,0 +1,47 @@
+CROWD r2E E built 740 bodies, 47 homes, 64 Highlights
+CROWD r2E E rest frames 176 | frame mean 5.93 p50 5.85 p90 6.65 p99 7.26 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.505 work 0.001 ms a frame
+CROWD r2E E rest self 0.386 2|Prepare
+CROWD r2E E rest self 0.378 2|Prepare2dWindow
+CROWD r2E E rest self 0.352 2|Script_Unknown
+CROWD r2E E rest self 0.318 2|fillGuiVertices
+CROWD r2E E rest self 0.280 7|queryOcclusion
+CROWD r2E E rest self 0.279 2|$newindex
+CROWD r2E E rest self 0.247 10|task()
+CROWD r2E E rest self 0.241 8|task()
+CROWD r2E E rest self 0.232 11|task()
+CROWD r2E E rest self 0.228 7|task()
+CROWD r2E E rest self 0.214 12|task()
+CROWD r2E E rest self 0.195 13|task()
+CROWD r2E E rest self 0.180 2|Emitter estimated boundings
+CROWD r2E E rest self 0.179 14|task()
+CROWD r2E E hit30 frames 173 | frame mean 12.00 p50 11.95 p90 12.81 p99 13.95 | rebuilds 348 (2.01 a frame) 4.90 ms a frame, updateInvalidated 4.94 ms a frame | luau move 0.525 work 0.154 ms a frame
+CROWD r2E E hit30 self 3.877 2|FastCluster::updateGeometry
+CROWD r2E E hit30 self 0.454 2|fast cluster UV density
+CROWD r2E E hit30 self 0.452 2|fillGuiVertices
+CROWD r2E E hit30 self 0.419 2|upload
+CROWD r2E E hit30 self 0.398 2|Prepare2dWindow
+CROWD r2E E hit30 self 0.386 2|$newindex
+CROWD r2E E hit30 self 0.385 2|Prepare
+CROWD r2E E hit30 self 0.374 2|Script_Unknown
+CROWD r2E E hit30 self 0.273 7|queryOcclusion
+CROWD r2E E hit30 self 0.267 10|task()
+CROWD r2E E hit30 self 0.260 7|task()
+CROWD r2E E hit30 self 0.256 11|task()
+CROWD r2E E hit30 self 0.255 8|task()
+CROWD r2E E hit30 self 0.239 12|task()
+CROWD r2E E rest frames 176 | frame mean 6.11 p50 6.11 p90 6.69 p99 7.84 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.480 work 0.002 ms a frame
+CROWD r2E E rest self 0.419 2|fillGuiVertices
+CROWD r2E E rest self 0.383 2|Prepare
+CROWD r2E E rest self 0.364 2|Prepare2dWindow
+CROWD r2E E rest self 0.324 2|Script_Unknown
+CROWD r2E E rest self 0.288 7|queryOcclusion
+CROWD r2E E rest self 0.250 8|task()
+CROWD r2E E rest self 0.247 7|task()
+CROWD r2E E rest self 0.243 2|$newindex
+CROWD r2E E rest self 0.242 10|task()
+CROWD r2E E rest self 0.224 11|task()
+CROWD r2E E rest self 0.205 12|task()
+CROWD r2E E rest self 0.189 13|task()
+CROWD r2E E rest self 0.172 14|task()
+CROWD r2E E rest self 0.172 2|queuePresent
+CROWD r2E DONE true nil

@@ -9,6 +9,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local glowView = require(script.Parent.glowView)
+local kindMark = require(script.Parent.kindMark)
 local relicShow = require(script.Parent.relicShow)
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
@@ -33,6 +34,8 @@ local Tune = table.freeze({
 	-- At rest: its middle HOVER over the floor, bobbing BOB at BOB_HZ, turning SPIN turns a second, leant LEAN degrees
 	-- so its top shows.
 	HOVER = 1.6,
+	-- Its kind's mark (kindMark) this far over its top.
+	MARK_UP = 0.9,
 	BOB = 0.16,
 	BOB_HZ = 0.7,
 	SPIN = 0.22,
@@ -203,6 +206,8 @@ type TDrop = {
 	IsLive: boolean,
 	Prompt: ProximityPrompt,
 	Connections: { RBXScriptConnection },
+	-- What it is, over it once it has landed (kindMark).
+	Mark: kindMark.TMark,
 }
 
 local relicDrops = {}
@@ -500,6 +505,7 @@ local function land(drop: TDrop)
 	drop.LightLevel = Tune.FLASH
 	drop.Prompt.Enabled = true
 	setLive(drop)
+	kindMark.Show(drop.Mark, drop.Age)
 	fxBudget.Emit(drop.Pixels, Tune.LAND_PIXELS, drop.At)
 	SoundsCore.PlayWorldNamed(SOUNDS, "HuntReveal", drop.At)
 end
@@ -556,6 +562,7 @@ function relicDrops.Add(
 		IsLive = false,
 		Prompt = nil :: any,
 		Connections = {},
+		Mark = kindMark.New("Relic", body, body.Size.Y / 2 + Tune.MARK_UP),
 	}
 	buildAnchor(drop, parent)
 	table.insert(drop.Connections, drop.Prompt.Triggered:Connect(onGrab))
@@ -585,6 +592,7 @@ function relicDrops.Add(
 	drop.LightLevel = Tune.GLOW
 	drop.Prompt.Enabled = true
 	setLive(drop)
+	kindMark.Show(drop.Mark, -1)
 end
 
 -- Takes drop `id` away (picked up, or gone). Returns where its body hung, for its flight to its taker; nil if there was
@@ -598,6 +606,7 @@ function relicDrops.Take(id: number, isPicked: boolean?): Vector3?
 		connection:Disconnect()
 	end
 	drop.Prompt.Enabled = false
+	kindMark.Destroy(drop.Mark)
 	drop.Body:Destroy()
 	scaledEmitters.Remove(particles, drop.Rising)
 	scaledEmitters.Remove(particles, drop.Sparks)
@@ -793,6 +802,7 @@ local function stepDrop(drop: TDrop, dt: number, view: glowView.TView)
 	end
 	stepStreams(drop, dt)
 	stepRays(drop, dt, at - drop.At, view.Eye)
+	if not isQuiet then kindMark.Step(drop.Mark, drop.Age) end
 
 	local glow = if rested then Tune.GLOW else 0
 	drop.LightLevel = glow + (drop.LightLevel - glow) * math.exp(-Tune.DECAY * dt)

@@ -35,8 +35,11 @@ export type TKit = {
 local COPIES = 24
 local UP = Vector3.yAxis
 
+-- Every kit made, for ClearAll.
+local kits: { TKit } = {}
+
 function kitLayers.New(floorSized: { [string]: boolean }): TKit
-	return {
+	local kit = {
 		Templates = nil,
 		FloorSized = floorSized,
 		Copies = {},
@@ -45,6 +48,17 @@ function kitLayers.New(floorSized: { [string]: boolean }): TKit
 		TimeScale = 1,
 		Paint = nil,
 	}
+	table.insert(kits, kit)
+	return kit
+end
+
+-- Every kit's particles gone (a run starting over: TimeController).
+function kitLayers.ClearAll()
+	for _, kit in kits do
+		for emitter in kit.AuthoredScales do
+			emitter:Clear()
+		end
+	end
 end
 
 -- Paints the copies the kit hands out from now on (nil: their own colours); returns the paint it had, to put back.

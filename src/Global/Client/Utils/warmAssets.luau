@@ -215,6 +215,21 @@ local PLACES = table.freeze({
 			{ "Sounds", "Bosses", "TRex", "ShieldUp" },
 			{ "Sounds", "Bosses", "TRex", "ShieldHit" },
 			{ "Sounds", "Bosses", "TRex", "ShieldBreak" },
+			-- The match's screens' own cues. The loading screen wakes all of UI, but a match lets go of its earliest
+			-- fetches (hearOnce), and these come late, from a boss's bar to a tutorial's spotlight.
+			{ "Sounds", "UI", "ClickHud" },
+			{ "Sounds", "UI", "HoverHud" },
+			{ "Sounds", "UI", "BossBar" },
+			{ "Sounds", "UI", "CountdownTick" },
+			{ "Sounds", "UI", "WaveDone" },
+			{ "Sounds", "UI", "Hurt" },
+			{ "Sounds", "UI", "HealthUpgrade" },
+			{ "Sounds", "UI", "WeaponUpgrade" },
+			{ "Sounds", "UI", "UpgradePick" },
+			{ "Sounds", "UI", "Mutation" },
+			{ "Sounds", "UI", "Order" },
+			{ "Sounds", "UI", "Achievements" },
+			{ "Sounds", "UI", "Shared", "Open" },
 		},
 		-- Every enemy's body staged (each is textured by a SurfaceAppearance, which PreloadAsync skips): the first of a
 		-- type would otherwise come in untextured and its paint snap on. So is whatever any run shows, event or none:
@@ -268,6 +283,32 @@ local PLACES = table.freeze({
 			{ "Models", "Events", "Meteor" },
 			{ "Models", "Planet" },
 			{ "Models", "PlanetSpread" },
+		},
+	},
+	-- The tutorial's story on the dig (TutorialController, StationController's Cannon): the caller and the satellite,
+	-- the ray's kit (Lich's, recoloured on the client) and the Cannon's beam, and the sounds the Cannon's scene layers.
+	-- Fetched as the field is laid, minutes before they are wanted: drawn only as needed, the satellite came in late.
+	Tutorial = {
+		Sounds = {},
+		Effects = { "LichFx", "HumanFx" },
+		Picked = {},
+		Fetched = {
+			{ "Sounds", "Events", "PodCool" },
+			{ "Sounds", "Events", "CrusherButtonPress" },
+			{ "Sounds", "Events", "CrusherBeep" },
+			{ "Sounds", "Events", "PodHum" },
+			{ "Sounds", "Events", "CrusherRise" },
+			{ "Sounds", "Events", "SiegeDeploy" },
+			{ "Sounds", "Events", "SiegeCharge" },
+			{ "Sounds", "Events", "PodCharge" },
+			{ "Sounds", "Events", "TotemLand" },
+			{ "Sounds", "Items", "Nuke" },
+			{ "Sounds", "Abilities", "OrbitalFire" },
+			{ "Sounds", "Bosses", "SpiderQueen", "Whoosh" },
+		},
+		Drawn = {
+			{ "Models", "Satellite" },
+			{ "Models", "OrbitalCaller" },
 		},
 	},
 	Lobby = {
@@ -333,6 +374,11 @@ local PLACES = table.freeze({
 			{ "Animations", "MarketHeld" },
 			{ "Sounds", "UI", "Shared" },
 			{ "Sounds", "UI", "Mutation", "Soul" },
+			{ "Sounds", "UI", "ClickHud" },
+			{ "Sounds", "UI", "HoverHud" },
+			{ "Sounds", "UI", "InviteGift" },
+			{ "Sounds", "UI", "WeaponUpgrade" },
+			{ "Sounds", "UI", "Order" },
 		},
 		Drawn = { { "Models", "Enemies" }, { "Models", "RideToad" } },
 	},
@@ -429,6 +475,9 @@ local sent: { [Instance]: boolean } = {}
 local staged: { [Instance]: boolean } = {}
 local clips: { [string]: Animation } = {}
 local warnedKinds: { [string]: boolean } = {}
+-- Each Set fetched in full, and the calls waiting on each one still coming.
+local setsReady: { [string]: boolean } = {}
+local setWaiters: { [string]: { () -> () } } = {}
 -- The copies still held behind the camera, each in a Model of its own (an equipment look is a Folder), and the folder
 -- every copy stands in.
 local warming: { Model } = {}
@@ -750,15 +799,8 @@ local function gunGroup(gunId: number, look: number?): string
 	return `Gun {gunId} {look or "every"}`
 end
 
--- Fetches the assets of class `classId` (an EClassesIds; an unknown one does nothing).
-function warmAssets.Class(classId: number)
-	local class = DataCore.Classes.ById[classId]
-	if not class then return end
-	local group = newGroup(`Class {classId}`)
-	if not group then return end
-
-	local assets: { Instance } = {}
-	local drawn: { Instance } = {}
+-- The families (FAMILIES) class `class`'s abilities, ultimate and passive draw with.
+local function familiesOf(class: TData.TClass): { [string]: boolean }
 	local families: { [string]: boolean } = {}
 	local kinds = table.create(4)
 	for _, ability in class.Abilities do
@@ -775,8 +817,33 @@ function warmAssets.Class(classId: number)
 			warn(`[warmAssets] no family for the kind {kind}: its assets come down on first use`)
 		end
 	end
+	return families
+end
 
-	for name in families do
+-- The bags gun `gun` plays under Sounds.Guns: those named after its ModelName or its extra prefixes, and those its data
+-- names.
+local function addGunSounds(gun: TData.TGun, into: { Instance })
+	local sounds = folderAt({ "Sounds", "Guns" })
+	if not sounds then return end
+	local extra = GUN_EXTRAS[gun.ModelName]
+	local prefixes = { gun.ModelName }
+	for _, prefix in (if extra then extra.Sounds else nil) or {} do
+		table.insert(prefixes, prefix)
+	end
+	addPrefixed(sounds, prefixes, into)
+	addSoundFields(gun :: any, sounds, into)
+end
+
+-- Fetches the assets of class `classId` (an EClassesIds; an unknown one does nothing).
+function warmAssets.Class(classId: number)
+	local class = DataCore.Classes.ById[classId]
+	if not class then return end
+	local group = newGroup(`Class {classId}`)
+	if not group then return end
+
+	local assets: { Instance } = {}
+	local drawn: { Instance } = {}
+	for name in familiesOf(class) do
 		addFamily(FAMILIES[name], assets, drawn)
 	end
 
@@ -831,15 +898,7 @@ function warmAssets.Gun(gunId: number, look: number?)
 		end
 	end
 
-	local sounds = folderAt({ "Sounds", "Guns" })
-	if sounds then
-		local prefixes = { gun.ModelName }
-		for _, prefix in (if extra then extra.Sounds else nil) or {} do
-			table.insert(prefixes, prefix)
-		end
-		addPrefixed(sounds, prefixes, assets)
-		addSoundFields(gun :: any, sounds, assets)
-	end
+	addGunSounds(gun, assets)
 
 	fetch(assets, drawn, group)
 end
@@ -847,6 +906,27 @@ end
 -- Lets go of gun `gunId` in look `look` (nil: every look), as warmAssets.Gun was given them.
 function warmAssets.ForgetGun(gunId: number, look: number?)
 	forget(gunGroup(gunId, look))
+end
+
+-- Only the sounds of a show that draws its own models (the SHOP's theatre), as group `Show <name>`: class `classId`'s
+-- abilities' and the guns `gunIds`'. Class and Gun would also stage every model each show has, held for good.
+function warmAssets.ShowSounds(name: string, classId: number?, gunIds: { number })
+	local group = newGroup(`Show {name}`)
+	if not group then return end
+
+	local assets: { Instance } = {}
+	local class = if classId then DataCore.Classes.ById[classId] else nil
+	local abilities = folderAt({ "Sounds", "Abilities" })
+	if class and abilities then
+		for family in familiesOf(class) do
+			addPrefixed(abilities, FAMILIES[family].Sounds, assets)
+		end
+	end
+	for _, gunId in gunIds do
+		local gun = DataCore.Weapons.ById[gunId]
+		if gun then addGunSounds(gun, assets) end
+	end
+	fetch(assets, {}, group)
 end
 
 -- Fetches what boss `enemyId` plays: its sound bank (its data's Sounds.Group) and BOSS_EXTRAS, and lets go of every
@@ -957,6 +1037,58 @@ function warmAssets.Mission(name: string?)
 		addDrawn(folderAt({ "Models", path[1], path[2] }), assets, drawn)
 	end
 	fetch(assets, drawn, group)
+end
+
+-- Fetches a set a place's own controller names (the trader robot's stall: its models, its clips, its face, its sounds)
+-- as group `Set <name>`, held for the run: each of `drawn` staged as a boss's models are, `clipIds` and `pictures`
+-- (content ids) fetched, every Sound under `sounds` heard. `done` is called once all of it is in (at once when it already
+-- is), so what shows it can wait for it.
+function warmAssets.Set(
+	name: string,
+	drawn: { Instance },
+	clipIds: { string },
+	pictures: { string },
+	done: (() -> ())?,
+	sounds: { Instance }?
+)
+	local key = `Set {name}`
+	if setsReady[key] then
+		if done then done() end
+		return
+	end
+	local waiters = setWaiters[key]
+	if waiters then
+		if done then table.insert(waiters, done) end
+		return
+	end
+	local group = newGroup(key)
+	if not group then return end
+	local list: { () -> () } = {}
+	if done then table.insert(list, done) end
+	setWaiters[key] = list
+
+	local assets: { Instance } = {}
+	local shown: { Instance } = {}
+	for _, model in drawn do
+		addDrawn(model, assets, shown)
+	end
+	for _, id in clipIds do
+		addClip(id, assets)
+	end
+	if sounds then hearOnce(sounds, group) end
+	task.spawn(function()
+		local asked: { any } = table.clone(assets)
+		for _, picture in pictures do
+			if picture ~= "" then table.insert(asked, picture) end
+		end
+		pcall(ContentProvider.PreloadAsync, ContentProvider, asked)
+		if group.IsHeld then stageCopies(shown, group) end
+		setsReady[key] = true
+		setWaiters[key] = nil
+		for _, call in list do
+			task.spawn(call)
+		end
+	end)
 end
 
 -- Fetches again every sound a held group asked for that has been unloaded since: a few hundred property reads when

@@ -21,6 +21,8 @@ return table.freeze({
 	FreeReward = "FreeReward",
 	Invite = "Invite",
 	Code = "Code",
+	-- The tutorial's first session (TutorialService).
+	Tutorial = "Tutorial",
 	-- Paid for with Robux: an offer of one's own, one given by another player, and the results' doubling (its rewarded
 	-- ad pays through the same receipt).
 	Robux = "Robux",
@@ -41,6 +43,10 @@ return table.freeze({
 	Health = "Health",
 	Ability = "Ability",
 	Reroll = "Reroll",
+	-- The trader robot's stall: what is bought there, its dice, and (earned) a relic sold into its shredder.
+	Stall = "Stall",
+	StallDice = "StallDice",
+	StallSale = "StallSale",
 
 	-- A console command: never logged.
 	Console = "Console",

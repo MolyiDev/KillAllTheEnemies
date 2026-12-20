@@ -64,6 +64,8 @@ local Tune = table.freeze({
 	-- Moving parts move on a body this near the camera, and not on the camera's own body in first person (hidden).
 	JOINTS_RANGE = 150,
 	FIRST_PERSON = 1.5,
+	-- Past this much of the first-person fade the local body's aura throws nothing.
+	HIDDEN_AURA = 0.5,
 	-- A body that grows or shrinks (a class's size, an ultimate's) has its pieces put on again at its size once it
 	-- has moved RESIZE_STEP of it, and exactly once it has held still RESIZE_SETTLE seconds: each time is every piece
 	-- cloned again.
@@ -972,13 +974,15 @@ local function stepJoints(dt: number, now: number)
 	end
 end
 
--- Every aura worn, a frame's worth: not its own wearer's in first person, whose eye is inside it.
+-- Every aura worn, a frame's worth: not its own wearer's in first person, whose eye is inside it. The local body's
+-- first person is its head's fade (hideOwn), never the distance alone: a shake or a cast's lean moves the camera off.
 local function feedAuras(dt: number)
 	local camera = Workspace.CurrentCamera.CFrame.Position
 	local fed = math.min(dt, Tune.AURA_MAX_DT)
 	for _, wearer in wearers do
 		local aura = wearer.Aura
-		if not aura or (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON then continue end
+		if not aura or wearer.Hidden > Tune.HIDDEN_AURA then continue end
+		if (wearer.Head.Position - camera).Magnitude < Tune.FIRST_PERSON then continue end
 		championAura.Feed(aura, fed)
 	end
 	for copy, worn in stagedAuras do

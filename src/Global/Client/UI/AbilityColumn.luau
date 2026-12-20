@@ -5,13 +5,16 @@
 -- (RangeController). Its card is the HUD's card (Card), which the match's upgrades column draws as well.
 -- Each card draws its ability's card picture rendered (AbilityPicture.Icon), as the classes screen draws it live.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
 local UserInputService = game:GetService("UserInputService")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityPicture = require(script.Parent.AbilityPicture)
 local Components = require(script.Parent.Components)
 local Hand = require(script.Parent.Hand)
+local Lettered = require(script.Parent.Lettered)
 local Motion = require(script.Parent.Motion)
 local Theme = require(script.Parent.Theme)
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -273,8 +276,12 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 		return JOLT * Motion.Shake(Motion.Progress(state.Now(), at, JOLT_SECONDS), at)
 	end
 
+	local lock: hudLocks.TName = if index == 1 then "Ability1" else "Ability2"
 	return Components.Button({
 		Name = `Ability{index}`,
+		Visible = function()
+			return hudLocks.Shown(lock)
+		end,
 		Position = UDim2.new(1, -RIGHT, 0, TOP + STEP * (index - 1)),
 		Size = UDim2.fromOffset(CARD, CARD),
 		BackgroundTransparency = 1,
@@ -335,24 +342,20 @@ local function abilityCard(state: TState, actions: TActions, index: number): Tex
 					})
 				end)
 			end,
-			create("TextLabel")({
+			-- Lettered: a price in gold (flushing pink on a refusal), a cooldown in the lavender of what is not ready.
+			Lettered.Words({
 				Name = "State",
 				Position = UDim2.fromOffset(PRICE.X, PRICE.Y),
-				Size = UDim2.new(1, -PRICE.X, 0, PRICE_TEXT),
-				BackgroundTransparency = 1,
 				TextXAlignment = Enum.TextXAlignment.Left,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				FontFace = Font.Display,
-				TextSize = PRICE_TEXT,
+				Size = PRICE_TEXT,
 				ZIndex = 4,
-				TextColor3 = function()
-					if isCooling() then return Palette.White end
+				Color = function()
+					if isCooling() then return Palette.Lavender end
 					return Palette.Gold:Lerp(Palette.Pink, Motion.Fade(state.Now(), ability.DeniedAt(), 0.5))
 				end,
 				TextTransparency = function()
 					return if isCooling() or canUse() then 0 else 0.35
 				end,
-				AutoLocalize = false,
 				Text = function()
 					if isCooling() then
 						local seconds = ability.Seconds()
@@ -574,17 +577,14 @@ local function ultimate(state: TState, actions: TActions, top: number): ({ Frame
 					})
 				end)
 			end,
-			create("TextLabel")({
+			Lettered.Words({
 				Name = "State",
 				Position = UDim2.fromOffset(PRICE.X, PRICE.Y),
-				Size = UDim2.new(1, -PRICE.X, 0, PRICE_TEXT),
-				BackgroundTransparency = 1,
 				TextXAlignment = Enum.TextXAlignment.Left,
-				TextYAlignment = Enum.TextYAlignment.Top,
-				FontFace = Font.Display,
-				TextSize = PRICE_TEXT,
+				Size = PRICE_TEXT,
 				ZIndex = 4,
-				TextColor3 = function()
+				IsLeaning = true,
+				Color = function()
 					if isOff() then return CANCEL_RED end
 					return if isLit() then Palette.Gold else Palette.Lavender
 				end,
@@ -734,6 +734,9 @@ function AbilityColumn.Build(state: TState, actions: TActions): ({ Instance }, {
 			TextSize = TITLE_TEXT,
 			TextColor3 = Palette.Lavender,
 			Text = "ABILITIES",
+			Visible = function()
+				return hudLocks.Shown("Ability1")
+			end,
 		}),
 	}
 	for index in state.Abilities do

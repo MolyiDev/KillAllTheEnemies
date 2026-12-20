@@ -15,6 +15,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local enemyImpacts = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.enemyImpacts)
 local stepFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.stepFx)
 local thrownPieces = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.thrownPieces)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local ShopController = require(script.Parent.ShopController)
 local Parts = require(script.Parent.ShopController.Parts)
 local Show = require(script.Parent.ShopController.Stage.Show)
@@ -25,6 +26,7 @@ local LichCase = require(script.Parent.ShopController.Stage.Show.LichCase)
 local MinotaurCase = require(script.Parent.ShopController.Stage.Show.MinotaurCase)
 local WitchCase = require(script.Parent.ShopController.Stage.Show.WitchCase)
 local RangeCore = require(ReplicatedStorage.Shared.Core.RangeCore)
+local LoadoutCore = require(ReplicatedStorage.GlobalShared.Core.LoadoutCore)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local UiClock = require(game:GetService("StarterPlayer").StarterPlayerScripts.GlobalClient.UI.UiClock)
@@ -219,8 +221,22 @@ local function applyHeard()
 	if room then room.IsHushed = not isHeard() end
 end
 
+-- The sounds of what `offerName` gives (its class's abilities, its weapons'), fetched as its show comes on: looked up
+-- only as a cue plays, the first of each would start late once the player turns the sound on.
+local function warmOffer(offerName: string)
+	local offer = ShopCore.ByName[offerName]
+	if not offer then return end
+	local gunIds = {}
+	for _, content in offer.Contents do
+		local gun = if content.Kind == "Gun" and content.Name then LoadoutCore.ByName[content.Name] else nil
+		if gun then table.insert(gunIds, gun.Id) end
+	end
+	warmAssets.ShowSounds(offerName, offer.Class, gunIds)
+end
+
 -- The show of `entry` set up on the stage.
 local function begin(entry, now: number)
+	warmOffer(entry.Offer)
 	local stage = case.Stage
 	local frame = CFrame.new(stage.Position.X, stage.Position.Y - stage.Size.Y / 2, stage.Position.Z) * TURN
 	local world = Instance.new("Folder")

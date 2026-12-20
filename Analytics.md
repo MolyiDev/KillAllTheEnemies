@@ -113,6 +113,7 @@ amounts.
 | `Gift` | Gems | IAP | the offer | Given by another player |
 | `DoubleGems` | Gems | IAP | | The results' doubling, bought or by its ad |
 | `Undelivered` | Gems | IAP | the product (`NukeAll`) | A purchase for a run that never reached it, paid as Gems in the lobby: each is a run that failed a buyer |
+| `StallSale` | Gold | Gameplay | the relic sold into the trader robot's shredder |
 
 **Spent**
 
@@ -130,6 +131,8 @@ amounts.
 | `Chest` | Gold | Shop | the chest |
 | `Ability` | Gold | ContextualPurchase | the ability |
 | `Reroll` | Gold | ContextualPurchase | |
+| `Stall` | Gold | Shop | the good on the trader robot's stall (a relic, an upgrade card, an ability) |
+| `StallDice` | Gold | ContextualPurchase | |
 
 - **`Unknown`** is a change whose code names no source: a gap to fill. Gems and shards are read off every change of the
   profile, so one can be unnamed but never missed. `SetSource(profile, EEconomySources.X, item?)` inside the write names
@@ -154,9 +157,9 @@ amounts.
 | `UpgradePicked` | 1 | card, rarity, `Hand` or `Auto` | Which cards nobody wants, and (`Auto`) how many never reach the pod |
 | `OrderDone` | 1 | board, order | Which orders nobody finishes (`MissionDone` before 2026-12-17) |
 | `AchievementDone` | 1 | achievement | The same for achievements |
-| `Offer` | 1 | offer, stage (`Shown`, `Asked`, `Bought`), wave band | Of who saw it, who bought it. `Revive` and `DoubleGems` are shown on the results (a doubling earned by its ad counts as `Bought`); `QuickRevive` and `RunWeapon` (the pads) are asked for. The other Robux products are on Roblox's own pages |
+| `Offer` | 1 | offer, stage (`Shown`, `Asked`, `Bought`), wave band | Of who saw it, who bought it. `Revive` and `DoubleGems` are shown on the results (a doubling earned by its ad counts as `Bought`); `QuickRevive`, `RunWeapon` (the pads) and `MythicChest` (the trader robot's, also `Shown` as its stall opens) are asked for. The other Robux products are on Roblox's own pages |
 | `MarketVisit` | 1 | `Walk` or `Called`, `Bought` or `Nothing` | Does a visit to the Queen end in a purchase |
-| `CannotAfford` | 1 | kind, item, where | **What players want and cannot pay for**: a price too high, or the next thing to offer. Once a session for each thing, 20 at most. Kinds: `Weapon`, `WeaponLevel`, `MarketWeapon`, `Class`, `AbilityLevel`, `PotionSlot`, `RunWeapon`, `RunHealth`, `RunAbility`, `Reroll`, `Chest` |
+| `CannotAfford` | 1 | kind, item, where | **What players want and cannot pay for**: a price too high, or the next thing to offer. Once a session for each thing, 20 at most. Kinds: `Weapon`, `WeaponLevel`, `MarketWeapon`, `Class`, `AbilityLevel`, `PotionSlot`, `RunWeapon`, `RunHealth`, `RunAbility`, `Reroll`, `Chest`, `Stall` (a good on the trader robot's stall), `StallDice` |
 
 Left out on purpose: daily claims and codes (the economy has them by source), potions drunk, relics found, titles,
 levels gained (no decision waits on them yet), and the shop's screens opened (only the client knows; it needs a network

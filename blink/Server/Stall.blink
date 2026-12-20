@@ -1,0 +1,115 @@
+import "../Types/DataId.blink"
+import "../Types/Player.blink"
+import "../Types/Vec.blink"
+
+-- The trader robot's stall at the rest after a boss (Game/Server/Services/StallService, StallCore). Prices are worked
+-- out from the rest's wave on every side (StallCore), so only what is on the stands is sent.
+
+-- An upgrade card on the stall: its upgrade and rarity (ERarities).
+struct Card {
+	Id: DataId.Type,
+	Rarity: u8
+}
+
+-- To one player (and to one who comes in while it stands): the stall is set up. (where each of its pieces stands, in
+-- StallCore.PIECES' order: its foot's middle, its front along LookVector; the rest's wave, the relics on their counter (their own: a dice roll changes only
+-- theirs), the upgrade cards, the abilities, how many of each pad they have bought (relics, cards, abilities, in
+-- order), the dice's rolls they made, and whether the dice and the Mythic Chest are offered to them)
+event Opened {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (CFrame[0..8], u16, DataId.Type[0..6], Card[0..4], DataId.Type[0..4], u8[0..14], u8, boolean, boolean)
+}
+
+-- To one player: their relic counter after a roll of the dice. (the relics, the rolls they have made this rest)
+event Rolled {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (DataId.Type[0..6], u8)
+}
+
+-- To one player: the dice are no longer theirs to roll (they bought Gold with Robux where paid random items are
+-- restricted for them, PolicyService): they go from their counter.
+event DiceGone {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
+-- To everybody: (who) bought (which stand: 1 the relics' counter, 2 the cards, 3 the abilities) (which pad) and has
+-- bought it this many times now. Its good flies to them.
+event Bought {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u8, u8, u8)
+}
+
+-- To everybody: (who) sold a copy of (a relic) into the shredder for (Gold).
+event Sold {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, DataId.Type, u32)
+}
+
+-- To everybody: (who) bought the Mythic Chest: it flies to them and opens.
+event ChestBought {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: Player.Type
+}
+
+-- To everybody: (who)'s Mythic Chest spits out (an ability), its charge theirs: it comes out in its vase. Sent just
+-- before their Charges, on the same network.
+event ChestAbility {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, DataId.Type)
+}
+
+-- To everybody: (who)'s Mythic Chest popped and pays them (Gold), credited just after: it pours out of its mouth.
+event ChestPaid {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Player.Type, u32)
+}
+
+-- To everybody, while (who)'s Mythic Chest is with them: the way they look (yaw about up, 0 to 65535 a turn, from -Z
+-- toward -X), which it hangs out along.
+event ChestFacing {
+	from: Server,
+	type: Unreliable,
+	call: SingleAsync,
+	data: (Player.Type, u16)
+}
+
+-- To everybody: the stall is packed up (the rest is over).
+event Closed {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
+-- A bought ability's slot on the hotbar: its ability, the level it is cast at and its copies stacked there.
+struct Charge {
+	Id: DataId.Type,
+	Level: u8,
+	Count: u8
+}
+
+-- To one player: the bought abilities on their hotbar, in its order (AbilitiesCore.MOST_CHARGES at most), and where
+-- the newest, the last, came from (a stand's pad, the chest; the zero vector for nowhere: none came).
+event Charges {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: (Charge[0..9], Vec.Type)
+}

@@ -25,3 +25,29 @@ event Asked {
 	call: SingleAsync,
 	data: f64
 }
+
+-- The locker opened, or Roblox's menu closed: look for a free trial started in Roblox's Shop (ShopCore.TRIALS), whose
+-- own event does not fire for now. Answered with Shop.State if it changed anything.
+event CheckTrials {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync
+}
+
+-- The offer card's TRY, confirmed (offer): start its free trial (TrialsCore). The server checks it may start, starts it and
+-- answers with Shop.TrialStarted and Shop.Trials.
+event Try {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+
+-- An ended free trial's question was answered (offer): NO THANKS, or BUY pressed. It is not asked again.
+event TrialAsked {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: u8
+}
+

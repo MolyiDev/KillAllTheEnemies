@@ -12,6 +12,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local NetworkMeta = require(ServerScriptService.GlobalServer.NetworkMeta)
 local CharacterIdsService = require(ServerScriptService.GlobalServer.Services.CharacterIdsService)
 local DatabaseService = require(ServerScriptService.GlobalServer.Services.DatabaseService)
 local BullRush = require(script.Kinds.BullRush)
@@ -52,6 +53,8 @@ local Types = require(script.Types)
 
 local ServerNetworkAbilities = Network.Server.Abilities
 local ClientNetworkAbilities = Network.Client.Abilities
+local ServerNetworkStall = NetworkMeta.Server.Stall
+local ServerNetworkHeld = NetworkMeta.Server.Held
 
 -- The code behind each TAbilityKind: a new kind is a module in Kinds/ and its line here (and in AbilityController's).
 -- The analyzer checks each entry's key and shape, not that every kind has one.
@@ -109,11 +112,28 @@ type TLoadout = {
 
 local AbilityService = {}
 
+-- The class every player plays this run whatever their save says (the tutorial's Human), nil for their own: set before
+-- the run's loadouts are read (ResetRun).
+AbilityService.RunClass = nil :: number?
+
 -- (player, ability, isUltimate, root) A cast went out, paid and its kind told: what a cast sets off beside it (a
 -- relic's).
 AbilityService.OnCast = Signal.new()
 
 local loadouts: { [Player]: TLoadout } = {}
+-- Each player's bought abilities on the hotbar (AbilitiesCore.CHARGED_SLOT on): a slot an ability, its copies stacked in
+-- it, at the level it was bought at, in the hotbar's order (the newest last), the field's clock the next can go at, and
+-- the last one cast (a press of any of them while it is still out is its kind's: Recast).
+type TCharges = {
+	Abilities: { TData.TAbility },
+	Levels: { number },
+	Counts: { number },
+	ReadyAt: number,
+	Last: TData.TAbility?,
+}
+local charges: { [Player]: TCharges } = {}
+-- Whose hotbar copies everybody was last told are there (Held.Charges): an empty list is told once, then no more.
+local chargesTold: { [Player]: true? } = {}
 -- Whoever the console's `cooldowns off` set free: casts that cost nothing and wait for nothing (SetCooldownFree).
 local cooldownFree: { [Player]: true } = {}
 -- Each passive's standing holders this frame, and the records they are written in: both reused.
@@ -146,7 +166,9 @@ end
 
 -- The class `profile` plays (the default with none, or with its own switched off), each slot's level and the ability it casts at that level.
 local function classOf(profile: TProfile.TProfile?): (TData.TClass, { number }, { TData.TAbility })
-	local class = AbilitiesCore.PlayedClass(if profile then profile.SelectedClass else nil)
+	local class = AbilitiesCore.PlayedClass(
+		if AbilityService.RunClass then AbilityService.RunClass elseif profile then profile.SelectedClass else nil
+	)
 	local levels = AbilitiesCore.SlotLevels(if profile then profile.AbilityLevels else nil, class)
 	local abilities = table.create(#levels)
 	for slot, level in levels do
@@ -198,6 +220,65 @@ local function isBusy(player: Player, ability: TData.TAbility): boolean
 	return isBusyOf ~= nil and isBusyOf(player)
 end
 
+-- Tells `player`'s client what their bought abilities' slots hold, and where the newest came from (`from`, a stall's
+-- pad).
+local function sendCharges(player: Player, from: Vector3?)
+	local held = charges[player]
+	local list = {}
+	local shown = {}
+	if held then
+		for index, ability in held.Abilities do
+			list[index] = { Id = ability.Id, Level = held.Levels[index], Count = held.Counts[index] }
+			shown[index] = { Id = ability.Id, Count = held.Counts[index] }
+		end
+	end
+	ServerNetworkStall.Charges.Fire(player, list, from or Vector3.zero)
+	-- Everybody's squad screen, once this player has held any (a place that never gives them, the lobby, never sends
+	-- it: nobody there listens).
+	if #shown == 0 and not chargesTold[player] then return end
+	chargesTold[player] = #shown > 0 or nil
+	ServerNetworkHeld.Charges.FireAll(player, shown)
+end
+
+-- Whether `player`'s hotbar has room for one more of `ability`: its stack's, or a free slot.
+function AbilityService.CanTakeCharge(player: Player, ability: TData.TAbility): boolean
+	local held = charges[player]
+	return held == nil or AbilitiesCore.HasRoomFor(held.Abilities, held.Counts, ability.Id)
+end
+
+-- The hotbar slot `held` keeps `ability`'s copies in, or nil.
+local function stackOf(held: TCharges, ability: TData.TAbility): number?
+	for index, bought in held.Abilities do
+		if bought.Id == ability.Id then return index end
+	end
+	return nil
+end
+
+-- `ability` (any class's own, never an ultimate) on `player`'s hotbar, at their own level of it (1 unless they upgraded
+-- it in the lobby), its client told where it came `from`: one more on its stack, or a slot of its own after the last, so
+-- no slot already bought changes its key. False with no room (CanTakeCharge).
+function AbilityService.GiveCharge(player: Player, ability: TData.TAbility, from: Vector3?): boolean
+	local class = AbilitiesCore.OwnerOf(ability)
+	if not class or not AbilityService.CanTakeCharge(player, ability) then return false end
+	local held = charges[player]
+	if not held then
+		held = { Abilities = {}, Levels = {}, Counts = {}, ReadyAt = 0, Last = nil }
+		charges[player] = held
+	end
+	local index = stackOf(held, ability)
+	if index then
+		held.Counts[index] += 1
+	else
+		local profile = DatabaseService.Get(player)
+		local level = AbilitiesCore.LevelOf(if profile then profile.AbilityLevels else nil, class, ability)
+		table.insert(held.Abilities, AbilitiesCore.AtLevel(ability, level))
+		table.insert(held.Levels, level)
+		table.insert(held.Counts, 1)
+	end
+	sendCharges(player, from)
+	return true
+end
+
 -- Where abilities play from now on: the place's own, set once as it starts.
 function AbilityService.SetField(field: Types.TField)
 	Field.Current = field
@@ -214,8 +295,10 @@ function AbilityService.ResetRun()
 
 	Corpses.Clear()
 	table.clear(loadouts)
+	table.clear(charges)
 	for _, player in Players:GetPlayers() do
 		sendState(player, loadoutOf(player))
+		sendCharges(player)
 	end
 end
 
@@ -498,11 +581,57 @@ local function stepQuick(now: number, quickSeconds: number)
 	end
 end
 
--- The intent only: a slot and where the crosshair was. The guards are this side's: the field not paused, a character
+-- The bought ability in slot `index` cast, for nothing but one of its copies (its last closes the slot up behind it);
+-- never empowered (an
+-- ultimate's free casts are its own class's). A press while the last one's cast, or that ability's, is still out is its
+-- kind's to take (Recast), as a class's slot's is. A cast or a refusal is answered with the slots as they stand: the
+-- client waits for that word before its next cast, so the index it sends names the slot it saw.
+local function castCharge(player: Player, caster: Types.TCaster, aimPoint: Vector3, now: number, index: number)
+	local held = charges[player]
+	if not held then
+		sendCharges(player)
+		return
+	end
+	local last = held.Last
+	local lastKind = if last then KINDS[last.Kind] else nil
+	if last and lastKind and isOut(player, last) then
+		if lastKind.Recast then lastKind.Recast(caster, last, aimPoint) end
+		return
+	end
+	local ability = held.Abilities[index]
+	local kind = if ability then KINDS[ability.Kind] else nil
+	if not ability or not kind then
+		sendCharges(player)
+		return
+	end
+	if isOut(player, ability) then
+		if kind.Recast then kind.Recast(caster, ability, aimPoint) end
+		return
+	end
+	if now < held.ReadyAt then
+		sendCharges(player)
+		return
+	end
+
+	held.ReadyAt = now + AbilitiesCore.CHARGE_GAP
+	held.Counts[index] -= 1
+	if held.Counts[index] <= 0 then
+		table.remove(held.Abilities, index)
+		table.remove(held.Levels, index)
+		table.remove(held.Counts, index)
+	end
+	held.Last = ability
+	sendCharges(player)
+	Field.Get().Count(player, "Abilities")
+	kind.Cast(caster, ability, aimPoint)
+	AbilityService.OnCast:Fire(player, ability, false, caster.Root)
+end
+
+-- A cast of `slot` at `aimPoint`. The guards are this side's: the field not paused, a character
 -- the field lets cast (standing where abilities play, every client knowing it, not picking an upgrade), a slot its
 -- class has, its last cast no longer out (a press meanwhile is its kind's to take: Recast), and that slot ready
 -- (castPaid's or castQuick's). The reach is clamped by the kind.
-ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: Vector3)
+local function cast(player: Player, slot: number, aimPoint: Vector3, isScripted: boolean)
 	local field = Field.Current
 	if not field or field.IsPaused() then return end
 	if aimPoint.X ~= aimPoint.X or aimPoint.Y ~= aimPoint.Y or aimPoint.Z ~= aimPoint.Z then return end
@@ -514,6 +643,18 @@ ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: 
 		return
 	end
 
+	local chargeIndex = AbilitiesCore.ChargeIndex(slot)
+	if chargeIndex then
+		if domes.IsAny() then aimPoint = domes.Clip(root.Position, aimPoint, 0.25) :: any end
+		castCharge(
+			player,
+			{ Player = player, CharacterEntity = characterEntity, InstanceId = instanceId, Root = root },
+			aimPoint,
+			now,
+			chargeIndex
+		)
+		return
+	end
 	local ability = loadout.Abilities[slot]
 	if not ability then return end
 	local kind = KINDS[ability.Kind]
@@ -530,8 +671,11 @@ ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: 
 		return
 	end
 
-	local isCast = if field.QuickSeconds
-		then castQuick(player, loadout, slot, ability, now)
+	-- A scripted ability (the tutorial's Decoy out of the pod) is the story's to give: nothing paid, no cooldown.
+	local isFree = isScripted and ability.Cooldown ~= nil
+	local isCast = if isFree
+		then true
+		elseif field.QuickSeconds then castQuick(player, loadout, slot, ability, now)
 		else castPaid(player, loadout, slot, ability, now, aimPoint)
 	if not isCast then
 		refuse(player, loadout, slot, now)
@@ -541,6 +685,27 @@ ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: 
 	field.Count(player, if ability.Cooldown then "Abilities" else "Ultimates")
 	kind.Cast(caster, ability, aimPoint)
 	AbilityService.OnCast:Fire(player, ability, ability.Cooldown == nil, root)
+end
+
+-- `player`'s `slot` cast for them at `aimPoint` by the server (the tutorial: the Decoy thrown out of the pod's door, the
+-- Cannon called when its prompt was never pressed), with every guard a press has; an ability is free, an ultimate
+-- spends its meter.
+-- Sets off what `player`'s cast of the ability in `slot` left out (a doll standing), its whole effect as at its end: a
+-- story's (the tutorial's Decoy popping in the shot that watches it). Nothing for a kind with nothing to set off.
+function AbilityService.Detonate(player: Player, slot: number)
+	local ability = AbilitiesCore.AbilityAt(AbilityService.GetClass(player), slot)
+	local kind = if ability then KINDS[ability.Kind] else nil
+	local detonate = if kind then kind.Detonate else nil
+	if detonate then detonate(player) end
+end
+
+function AbilityService.CastFor(player: Player, slot: number, aimPoint: Vector3)
+	cast(player, slot, aimPoint, true)
+end
+
+-- The intent only: a slot and where the crosshair was.
+ClientNetworkAbilities.Cast.On(function(player: Player, slot: number, aimPoint: Vector3)
+	cast(player, slot, aimPoint, false)
 end)
 
 -- A fresh character's client learns its class and what its meter holds: both outlive a death. Sent once every client
@@ -564,6 +729,8 @@ AbilityService.OnPlayerDisconnected = function(player: Player)
 
 	Empower.Set(player, nil)
 	loadouts[player] = nil
+	charges[player] = nil
+	chargesTold[player] = nil
 	cooldownFree[player] = nil
 end :: TPlayerEvents.OnPlayerDisconnected
 

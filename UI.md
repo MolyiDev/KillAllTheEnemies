@@ -466,6 +466,7 @@ part, made once for every screen.
 | A stat, a bonus | `GlobalClient.UI.StatParts` | `Meter`, `Bonus` (`IsStacked`), `LevelRow` |
 | The way out | `Components.Exit` driven by `ScreenMotion.Gone` | one spot on every screen |
 | A paid random prize's odds | `GlobalClient.UI.OddsPanel` | the black market's RESTOCK is the model |
+| A question over a screen (a confirm, a warning, a last offer) | `GlobalClient.UI.Dialog` | the settings' RESET ALL is the model: the tile and its ring, the title, a few words, a quiet way back on the left, the answer on the right (`Dialog.Slab`, or a price) |
 | A countdown's words | `formatCountdown` (`GlobalShared.Utils.Functions`) | "6D 2H", "13H 24M", "45S" |
 | A word on colour (a header over a card's edge, a price, NEW BEST, a count) | `Components.Tag`; stamped on, `UI/Stamp` (`IsHeader` for a card's header) | the gloss plate CLAIMED and COMPLETE wear, never a flat Frame with a label |
 
@@ -1349,6 +1350,30 @@ moments, `before/` is the old look), new Moment `CrusherRecalled` in `tools/uima
   Siege's prize word (WOODEN punched at 2x ran out of the panel), the Boulder's IT'S AFTER YOU! RUN! swell.
 - The title, the column labels and the Crusher's x33 UNDER (right of its pips, as many as it has slams) are fitted too.
 
+### The wave's last few: "3 ENEMIES LEFT" (2026-12-19, rendered in rur, seen landing and clearing in a Game place playtest)
+
+`HudController/EnemiesLeft`, reached through `EventPanels` (HudController's local limit; BossBar skips it as it skips the
+mission plate). The user: a little label under whatever is up at the top saying how many are left, only at 3 or fewer,
+never with a boss, "the most satisfying and juicier it can be". Moments `EnemiesLeft` (Phase Preparing too),
+`EnemiesLeftBanner` and `EnemiesLeftBoss` in `tools/uimatt/Hud.story.luau`, filmed by `Assets/ui/enemies_left/render.sh`.
+
+- **The count is `Rounds.Remaining`**: every body still to kill across the open waves, spawned or still to come. A boss
+  up or with its way full is in it, so the label waits for the boss (`isBossOn`), never shows the boss as "1 LEFT".
+- **It stands under the lowest of what is over it**: `middleBottom()` (the strip, a bar, an event panel), the
+  countdown's square and a banner while one stands (`Announce.Build`'s second return), following them on a
+  `Hand.Spring` and placed at once as it comes.
+- **Lettered on the world, no panel** (as the Siege's GET ON A TURRET!): the Exterminator's crosshair, the count and the
+  words, all in the house pink, level. It lands white-hot from 1.6x and cools, the crosshair locks on a beat behind it;
+  a kill slams the count (Lettered's own), bumps the crosshair and strikes the words 0.7 to white; the last kill pops it
+  away white (1.3x), anything else takes it away small. **No ring off the crosshair**: the user did not like the circle
+  echo (2026-12-19), on landing, a kill or the last kill. The `Stamp` cue
+  greets its landing only after a count above 3 was read (nothing sounds on load); the kills and the clear have their
+  own sounds.
+- **A lettered row fades as one** (`Components.FadeGroup`): faded piece by piece, each label's ink and block showed
+  through its face and the crosshair's copies went dark. The scale sits outside the group, which would clip it.
+- **Lettered's `Shine` is near invisible on a word**: its band is the word's own colour 0.2 to white, over a face whose
+  top half is white already. Nothing used it before; a light across lettered words needs a white band of its own.
+
 ### Edge marks: where a thing to find is (2026-12-12, rendered in rur, played in the Game place)
 
 `EdgeMarkController` (init, `Mark`, `Types`), after Last Wave's off-screen indicator. The user: "sometimes the zombie
@@ -1569,7 +1594,8 @@ flair, so they may be loud (a face of their own, ramps, glow, particles); the ch
 
 ### Lines spoken: the radio in the letterbox (2026-12-17, rendered in rur, played in the Game place)
 
-Every line in the game (the station intro, the pods' arrival and extraction) is `DialogueController.Say`, drawn by
+Every line in the game (the station intro, the pods' arrival and extraction, the tutorial) is `DialogueController.Echo`
+or `.Say`, drawn by
 `DialogueController/Radio` **in the scene's bottom bar, never in a box**: lines are only said under a letterbox, so a
 scene hands its bar over first (`Begin(barShare)`, as it does to `CutsceneController`) and lets go as it ends
 (`End()`, `End(true)` on a skip's cut to black). Ported from Last Wave's dialogue card, its letters
@@ -1587,10 +1613,23 @@ scene hands its bar over first (`Begin(barShare)`, as it does to `CutsceneContro
 - **Paced for voiced lines**: 0.018 s a letter, short holds at marks, so a station line reaches its `--` before its cut.
 - Every letter and the name hold their own `UITextSizeConstraint` (written with the size), so `TextSizeController`
   leaves them alone while they slam.
-- **A face in the meter's place** (2026-12-18): `Say(..., portrait)` takes a frame (ECHO's, `GlobalClient/UI/EchoFace`
-  with `IsPortrait`) and draws it where the meter was, 32 x 24 face pixels at 4 px each (whole px, never under 2),
-  slamming in with the name and shrinking as the line fades; the caller makes it talk (`face.Say`), at the voice's pace.
+- **ECHO says every line the game says** (the user's, 2026-12-18: no RADIO, no PILOT): `DialogueController.Echo(text,
+  mood, hold)` draws ECHO's face (`DialogueController/Echo`, `GlobalClient/UI/EchoFace` with `IsPortrait`) where the
+  meter was, 32 x 24 face pixels at 4 px each (whole px, never under 2), slamming in with the name and shrinking as the
+  line fades. The radio drives it through `Radio.TPortrait`: a line after silence boots the screen on in its mood, the
+  mouth talks at the voice's pace, a cut voice glitches it and the last line out switches it off. `Say(text, speaker,
+  colour)` is left for a voice with no face (Bravo's troopers on the radio, the meter jumping).
 - Story: `tools/uimatt/Dialogue.story.luau` (Pods, Loss, Long, Leave, Echo, Shop); films in `Assets/ui/dialogue/preview/`.
+
+### A story's spotlight: a button taught in its own place (2026-12-18, played in the Game place)
+
+The user, after SAMM's and Ballarc's tutorials: "it presents the buttons where they are, not in a rare position that
+you never will have them, and unlocks them one by one". `GlobalClient/UI/Spotlight` (ported from Ballarc's) dims the
+screen round one target in one Frame wearing a 6000 px UIStroke in the dim's night blue, so the target stays pressable
+through the hole; it irises down onto the target and back out on a spring (UiClock-stepped), glides from one target to
+the next, rings the hole in the speaker's colour (breathing with it), writes what to do under it (kept inside the
+screen: the abilities column's word ran off its edge) and runs squares from ECHO's face to it while ECHO speaks.
+`hudLocks` hides every button a story has not taught yet (the pieces read `Shown(name)`, required by one path).
 
 ### Superseded here
 
@@ -3349,6 +3388,19 @@ button describes something else on arrival. **A key acts on what the hand is on 
   screen. Lay a handler-less `ImageButton` over the whole panel (`ZIndex = 0` inside it, `Selectable = false`) under
   everything it holds. Non-button things drawn over a panel are covered by it too.
 - Still open there: a light drawn outside a card's edge is not a panel, so a press on it closes the screen.
+
+### A hold that makes sure it was seen: `UI/HoldButton` and the save's notice (2026-12-19, rendered in rur, played in the lobby's Studio)
+
+`GlobalClient/UI/HoldButton` is the one way anything is held: its `Clock` fills while held (ticks on the way up through
+`uiSounds.Count`, drains back once let go short, `OnDone` once full), `Pointer` is the finger's and the mouse's half,
+`Face` the white wash and bar over the button's face, `Ring` the ring as it goes through. HOLD TO SKIP
+(`CutsceneController`) and HOLD TO CLOSE draw from it; a new hold does too, never a copy.
+
+The save's notice (`SaveNoticeController`, story `tools/uimatt/SaveNotice.story.luau`, Moments Rest, Held, Let) is the
+user's design for something that must be seen: in the middle of the screen over everything (DisplayOrder 40,000), after
+the loading screen, a panel with no line inset round it (`Panel`'s `HasInsetLine = false`), closed only by a hold
+(Space, Return, a pad's A, or the slab under a finger or the mouse; no EXIT, no B, no press on the dim). The benchmark's
+open shuts itself, there being no B.
 
 ### A hold on a destructive press was tried and taken out
 
@@ -6612,6 +6664,28 @@ world's half, `Assets/effects/items/README.md` the beats).
 - A swelling button is anchored at its centre, so it grows from its middle. A gesture longer than `stamp`'s 1.6 s
   stirs its own end.
 
+## Kill All The Monsters: the hotbar's bought abilities (`HudController/Charges`, 2026-12-19, rendered in rur, not playtested)
+
+A slot an ability bought at the stall after the gun's (ten with it), copies stacked with an `xN` tag; BeACastleLord's
+hotbar (`../BeACastleLord/src/FeedTheCore/Client/UI/Components/hotbarSlot.luau`) carried over onto pictures and our
+gloss cards.
+
+- **A square slot draws every ability picture at one share** (`Layout.PICTURE`, content 0.78 of the slot): every
+  picture's content reaches 0.9 of its half along its long side (`Assets/ui/rendered/abilities/zoom.py`).
+  `AbilityPicture.Zoom` is the cards' (their room over the name band) and drew the Foam Cannon past the slot.
+- **A slot is its ability, not an index** (`vide.values` on the list; a stack makes each ability one entry, and
+  `AtLevel` caches its copies, so the record is a stable identity): a slot slides to its new place on a firm spring
+  and leaves with its own exit, where index frames swapped pictures and showed the last ability twice as it left.
+- The row is pushed, not re-laid out: every standing slot, the gun's too, dips 4 px as the count changes
+  (`Charges.Flinch`); a leaving slot is kicked up before it drops; a press is flash, dip, key pressed in, a 12 degree
+  knock of the picture, the house sheen and a light from the slot's floor in its colour, all on the frame of the press.
+- **The gap between casts is BeACastleLord's square cooldown wipe**: two halves of the face, each clipping a full copy
+  whose stepped `UIGradient` turns about the middle. Mirrored (left `180 - clamp(deg, 0, 180)`, right
+  `180 - clamp(deg, 180, 360)`) it covers counter-clockwise from twelve, so as it runs down its edge sweeps clockwise;
+  a bright band under it trails the edge. Within 2 degrees of a half's end it is drawn whole or not at all (the
+  gradient's edge on the clip's disagrees by a pixel). **On a coloured face the cover is near black at 0.22**: at 0.42
+  it read as a grey wash, lighter than the face's own deep top.
+
 ## Kill All The Monsters: the weapons screen's skin strip (`WeaponsController/Stage`, 2026-11-29)
 
 **Read the screen's own pieces before saying a control is missing**: the plate and swatch under the stage were
@@ -7428,3 +7502,156 @@ so a screen that wants them takes the standard box. A gun captured again (`live/
 `even.py` and `build.py --upload` after it. Tried on the weapons screen's list and tier tabs and put back: in cards about
 120 px wide every gun came out small (a pistol 65 px high:
 `Assets/ui/blackmarket/preview/picture_final/weapons_screen_standard_box_tryout.png`).
+
+## Kill All The Monsters: the squad cards' kind marks and counts (`HudController/Relics`, 2026-12-19, rendered in rur, not playtested)
+
+Every card on the squad screen says what it is by a small mark in its top left with nothing behind it: a gem for a
+relic, chevrons for an upgrade, a bolt for a one-use ability (`itemKinds.LOOKS`: `Mark`, `MarkHot`, each kind's colour).
+The count (`x2`) in the top right is lettered the same way. Both are lettered like the game's billboard words
+(`UI/WorldWords`): a white face whose lower half turns to the kind's colour, a 1 px ink outline and a block of the deep
+tone under it, leaning -4 degrees. The marks are pictures (`Assets/ui/item_kinds/corner.py` draws them into
+`Assets/ui/rendered`, `build.py --upload` packs them); the count is a label with a `UIGradient` and a `UIStroke` over
+a block label.
+
+- **Rounds sent back**: a faint mark filling the card behind its picture went over the card's edge, rim and lit top,
+  and smaller it was lost under the picture; a chip, a fold or a ribbon in a corner, a soft shadow or a heavy dark rim
+  "differs too much" from the count beside it; **a ring round a mark is not this UI's** (no circle effects); 2 px of
+  ink on a 24 px mark was too much stroke and took too much of the picture.
+- **A mark sits by its drawn corner**: its ink starts `KIND_EDGE` px from the card's left and top, as the count's
+  ends `COUNT_EDGE` px from the right (`MARK_EDGES`, printed by the generator), so a narrow mark is not left floating
+  toward the middle.
+- **Motion on the relic clock**: the card lands alone; a beat later the mark slams down from big and turned, its white
+  twin fading off it, the card jolting, and the count slams in with it, white cooling to its colours. A copy joining
+  hops the mark and slams the count again; under the hand the mark tilts up. Neither is drawn before its beat.
+- **Bench**: `Hud.story.luau`'s `SquadKinds` (at rest) and `SquadKindsLand` (every card landing in turn, then a copy).
+- **A picture in the atlas keeps clear air round it** (`Icons.PICTURE_SHARE`, 0.88 of its cell): drawn to its cell's
+  edge, a mark drawn small took a black line of its neighbour's ink down its sides, the two cells sampled together.
+  Size such a picture by what it shows through `Components.PictureBox`.
+- **`build.py` keeps a page whose file did not change since the last build**: a dry build before `--upload` writes
+  the new page first, and the upload then calls it unchanged and keeps the old image. Run `--upload` alone, or take
+  the page out of `asset_ids.json` to send it again.
+
+## Kill All The Monsters: lettered words across the game (`UI/Lettered`, 2026-12-19, rendered in rur, not playtested)
+
+The squad count's lettering made a shared part and put on every word or number that stands on no plate: the world's
+signs and plaques, head tags, pops and gains over the HUD, corner counts, the boss bar's loot, the Lab's counts, the
+shop's faces. `Lettered.Words` is the count's build (two labels for the whole word: a block in the colour's deep tone
+under a face whose lower half turns to the colour, both inked); `Lettered.Picture` letters a picture beside such words
+as the chests' coin is, in two ImageLabels: its baked under-layer (black ink, white block, tinted the words' deep tone) and the picture. `WorldWords`
+stays for words that come and go letter by letter. Before / after and lean films: `Assets/ui/world_words/preview/fits/`.
+
+- **Lean only on what happens or lands** (`IsLeaning`; the user's picks over 38 pairs): spends, gains, loot, a count
+  in a card's corner, the ultimate's ULT / READY, the upgrade pod's marker, HOT. Names, titles, signs, rows of stats,
+  calls, YOU DIED, AUTO and the abilities' prices ("their prices go up") stand level, the default. A long leaning line
+  climbs (30 px over the AFK failure line), which is one more reason titles stand level.
+- **No idle** on a lettered label: it slams in from 1.6x and cools from white on its events (`Clock`, `SlamAt`). A
+  sweep a piece already had is kept through `Shine` (the board sign, the theatre marquee); the band is the colour 0.2
+  to white, since half to white vanished over a face already white.
+- **A picture beside lettered words is lettered too**, in the words' colour and lean. A white picture tinted before
+  (the flame by HOT, YOU DIED's skull) passes `IsLetter`, so its face takes the words' face as a letter's does;
+  `ImageColor3` alone would leave it bone white.
+- **A block must clear what sits under it**: the gem packs' amounts went 8 px up, their block touched GEMS and the
+  +N% MORE tag. A piece that held its own ink keeps it (`Ink`: YOUR LOOT's 2 px, its coin too).
+- **At 20 px and under the colour lives in the block**: the face's lower half is deeper there (0.3 / 0.1 to white,
+  the count's), but a shard count still reads nearly white.
+- Benches added: `Plaque`, `PodNamePlate`, `TutorialCalls`, `UpgradeCardHot`, `MutationLabels`, `ShopFaces` (the
+  shop story never places its scroll offline: `ToggledAt = -math.huge` is the Screen's own start, read as never
+  opened; ShopFaces sets -1000), and `UpgradePodMarker` / `ExtractCard`, which copy their controllers' drawing (those
+  controllers cannot load offline): change them with the code.
+- **Round 3, the readouts** (the AFK panel's figures, the Gold counter, the boss bar's shares, the head tag's name, the
+  Lab's shard names, the extraction rows whole, the lobby HUD's Gems / level / XP, the results' counts, the lobby
+  results' XP): a lettered pop beside a plain number read as a mistake ("strange how in the afk place the +x is on the
+  style but not the actual numbers"), so a number a lettered piece comes from is lettered too. The ultimate's charge
+  stays in its tag (picked over lettered).
+- **A lettered picture is bigger than its picture by its ink and block**: on a slab it must be drawn smaller and
+  lifted by half its block to stay inside (the Gold counter's coin poked over the slab's lit top and its shadow:
+  50 px in the old 60 px box).
+- **On a plate of its own colour the face's lower half disappears** (gold on the gold slab, blue on the Gems card):
+  the number reads by its outline. Rolling digits in clipped windows keep their punch (a slam is cut by the window),
+  and the lobby HUD keeps its springs (its clock stops when a roll lands, which would freeze a slam's first frame).
+- **A lettered picture is two ImageLabels, not 18 copies** (the user's ask, 2026-12-19): `Assets/ui/rendered/build.py`
+  bakes each picture in `LETTERED` into `<Name>Under<w>` cells: the ink round the picture and its block, the block
+  white, the picture drawn 0.8 as big and 8 px up in its cell to leave them room (`LETTER_SCALE`, `LETTER_LIFT`,
+  mirrored in `Lettered`'s `Under`: change both). The game tints it the deep tone (ink stays black) and draws the
+  picture over it, the under-layer's middle carried down the turned way. A picture with no bake at its weight falls
+  back to the copies and Studio prints `[LETTER-MISS] <Name>Under<w>`: add the weight to `LETTERED`, then
+  `build.py --upload` and stylua on Icons.luau.
+- **The outline is the letters', so each place has its weight** (the first bake, one weight a picture, drew the Gold
+  counter's coin a pixel heavier than the copies: "the stroke of the baked is bigger"). `w` is the place's letter ink
+  (`Ink`, or round(0.07 x the letters)) over 0.07 x the picture's longer side, in steps of 5: the coin is 85 by the
+  Gold counter, 75 by YOUR LOOT, 80 in the share rows. And the ink is **eight offset copies**, as the game drew it,
+  never a grown outline: grown evenly it rounded the gem's and the flame's points 10 to 20% heavier. Compare a bake
+  with the copies by counting dark pixels in renders of both (within a few percent).
+- **A dry build before `--upload` leaves the late pages "unchanged"**: take their entries out of `asset_ids.json`
+  first, or they keep the old upload.
+- **Benches map every picture page through `Icons.PICTURE_PAGES`** (build.py writes the pages in order): a bench that
+  listed pages by hand drew the late pages, the under-layers among them, as nothing.
+- **A long lettered word fits with `MaxWidth`** (`Lettered.Words`): measured by `GetTextBoundsAsync` at the size less
+  the Text Size boost, apart from the screen's UIScale (a label's TextBounds comes back under it on a phone), shrunk
+  about the frame's AnchorPoint. Never a fit of a screen's own: the statue's plaque, the shop's titles and the pod's
+  name plate each had one (a hidden label, a second measure, TypedLine's estimate) before it.
+
+## Kill All The Monsters: the name card (`UI/NameCard`, 2026-12-19, rendered in rur and played in Studio)
+
+The name a boss's intro and the tutorial's station present (BossIntroController, StationController/Overlay), lettered
+as the billboards are, each letter a piece of its own, stepped by its owner from the scene's clock (`Step(age, out)`).
+Picked over the old card (a TextScaled name fading in under a sweep) and four looks
+(`Assets/ui/name_card/preview`, before: `Shipped_*`): **Impact** for every boss and the commander, **Split** for the
+Spider Queen alone (`TStyle.Card`), with Stomp's two lettered bars growing out of the line under the name on both.
+
+- **Impact**: the name falls at the screen from 1.8x and hits in 0.16 s, white hot; its block drops out under it as
+  it hits (none while it falls: at that size the ink runs together into a black slab), the card shakes, two white
+  echoes and pixels go out. **Split**: the faces' white tops and coloured lower halves slide in from either side in
+  their own colours (white hot as they slide, the two halves did not read), lock, then go white and cool.
+- A look that splits draws the faces in two clipped halves and never turns a letter (ClipsDescendants does not clip
+  a turned piece). Its ScreenGui is `ZIndexBehavior = Sibling`: the card's layers are ordered among their own.
+- The intro sends it off as its black comes in (or a skip cuts), the station as the pod launches.
+- **An echo is drawn in a CanvasGroup**: the letters' white shapes merge there and the group fades as one. Fading each
+  letter's echo alone doubled up where neighbours overlap, a halo of bubbles (seen in Studio, faint in rur).
+- Bench: `tools/uimatt/NameCard.story.luau` (Look, Who), filmed by `Assets/ui/name_card/film.sh [Who] [Look ...]`.
+
+## Kill All The Monsters: the game's title over the landing (`UI/GameTitle`, 2026-12-19, rendered in rur and played in Studio)
+
+KILL ALL / THE / MONSTERS stacked and centred over the tutorial's landing, lettered as the name card is: both are built
+from `UI/LetterRows` (rows of per-letter lettered pieces, their echoes, shine and pixels). KILL ALL falls from 1.9x and
+hits on the first title sound and the landing's flash; THE and MONSTERS fall from 2.2x and hit together on the second,
+knocking KILL ALL up and warming it again; a light crosses each word once all are down; it goes word by word, growing at
+the screen. The landing starts it `GameTitle.FALL` before its first sound and reads `GameTitle.GAP`, so the hits stay on
+their sounds. Bench: `tools/uimatt/GameTitle.story.luau` (New, Shipped), films by `Assets/ui/game_title/film.sh`.
+
+- **Picked over two lines** (the user's, 2026-12-19): THE small between the two words that matter, never beside
+  MONSTERS; THE lands with MONSTERS, one phrase on one sound.
+- **The engine draws text no bigger than 100 px**: a bigger lettered letter is drawn at 100 and scaled up on its own
+  UIScale (`LetterRows`' `TextScale`), its box and ink divided by it. Laid out at 120 and drawn at 100, the name card's
+  letters stood apart; at 236 the title's were tiny in wide gaps.
+- **Big letters keep a thin ink** (`INK_MAX`, 5 px): the ink's share of the letter grew to 17 px on MONSTERS and
+  swallowed the block under it, "all stroke". The block shows as it does under every lettered word.
+- **The ink stops at 4 px** (`Lettered`'s `INK_MAX`): the results' 100 px wave and 94 px Gems, YOU DIED and the
+  extraction drew 5 to 7 px and read "too much stroke". The big places' baked weights fell with it (appended to
+  `LETTERED`; the old cells stay where they are). WorldWords' billboards keep their own.
+- **Words lettered a label each draw every block under every face** (`Part = "Block" | "Face"`): the Gold counter's
+  rolling digits are two rows of windows on one state, or a digit's ink painted over its neighbour's face ("too close
+  to others and overlap"), and each digit advances its width plus the ink, so faces stand an outline apart (at their
+  own width the `0` sat inside the `6`; a single label of this font touches too, and a TextLabel has no tracking).
+
+
+## Kill All The Monsters: ECHO's line lettered and over the Gold counter (`DialogueController`, `TypedLine`, 2026-12-20, rendered in rur, not playtested)
+
+The radio line's words and speaker's name are lettered as the billboards are (`UI/TypedLine`, four labels a letter in
+four layers: block ink, block, face ink, a face white over its lower half in the colour), and a line said out of a scene
+stands between the Gold counter and the toast under the crosshair (the user's ask). Films:
+`Assets/ui/dialogue/preview/echo_over_hud.mp4`, `echo_in_scene.mp4`; before: `before_scene_line.png`.
+
+- **Each letter stamps down** from over its place at 1.5x its size (1.7 in a lit word, 2 for a `!` or `?`), its face
+  lifted off its block and white hot, landing and cooling; the name's letters stamp in 35 ms apart and hop when the
+  same speaker goes on; lit words bob and rock; once the line is whole **a light of its own colour crosses it**
+  (Lettered's Shine: warming to white did not show on letters already near white); it falls out tipping.
+- **Plain words take the billboards' pale lower half, lit words and the name the deep one** (Lettered's at a card's
+  size), so the gold words stand out of the speaker's colour. Display face, 30 px, rows 1.3 of it for the block.
+- **Over the HUD** the line's lowest edge stands `hudLine.OVER_GOLD` over `Gold.HEIGHT`, ECHO's face at 3 px a pixel
+  (4 in a scene), and **the toast rises out of its way** while it is up (`Utils/hudLine`: the line's top, eased as
+  room over 0.14 s, about the face's slam, so the two meet for two frames at most at 60 fps). Easing the line's top
+  instead held the toast still for 0.1 s, while the top climbed to the toast's bottom.
+- **A story that draws the line warms `Theme.Font.Display`** as DialogueController does as it starts, or the line is
+  laid out from the stand-in advance and its letters stand apart. Bench: `Hud.story.luau`'s `Echo` control (with
+  `Market` for the toast), `Dialogue.story.luau`'s moments.

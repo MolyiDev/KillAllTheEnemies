@@ -12,6 +12,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local jecs = require(ReplicatedStorage.Packages.jecs)
 local Network = require(ServerScriptService.GlobalServer.Network)
+local ChestsService = require(script.Parent.Parent.Parent.ChestsService)
 local EconomyService = require(script.Parent.Parent.Parent.EconomyService)
 local EnemiesService = require(script.Parent.Parent.Parent.EnemiesService)
 local NavService = require(script.Parent.Parent.Parent.NavService)
@@ -20,6 +21,7 @@ local RoundService = require(script.Parent.Parent.Parent.RoundService)
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local ChestsCore = require(ReplicatedStorage.Shared.Core.ChestsCore)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local Components = require(ReplicatedStorage.GlobalShared.ECS.Components)
@@ -609,6 +611,9 @@ EnemiesService.OnEnemyRemoving:Connect(function(enemyEntity: jecs.Entity<any>, i
 	if not mound.HasChest then return end
 	flungAt = TimeCore.GameClock
 	Shockwave.Throw(mound.At, Tune.CHEST_THROW, flung)
+	-- Its ward up as it bursts out, until its relic has landed (ChestsService.Ward).
+	local seconds = ChestsCore.WardSeconds(opensIn, RelicsCore.HUNT_ODDS)
+	ChestsService.Ward(mound.At, ChestsCore.Tune.WARD_RADIUS, seconds, 1, true)
 	hunt.Found += 1
 	table.insert(hunt.Openings, {
 		InstanceId = mound.InstanceId,

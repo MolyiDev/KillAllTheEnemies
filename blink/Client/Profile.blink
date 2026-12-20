@@ -1,0 +1,7 @@
+-- The lobby has told its player that their save was repaired (Profile.Recovered): it is not told again until the next
+-- repair.
+event RecoveryTold {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync
+}

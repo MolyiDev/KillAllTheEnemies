@@ -1,9 +1,11 @@
 -- The station scene's sounds (Sounds.Station: the films' own cues, each mixed into one file by
 -- Assets/sounds/Station/render.py), heard flat as a scene's are: a cue played once and let go, a bed (Looped) kept until
 -- the scene stops it or fades it, and everything cut dead with the scene.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local SoundService = game:GetService("SoundService")
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
+local spaceSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spaceSounds)
 
 local Cues = {}
 
@@ -15,6 +17,8 @@ type TFade = { Voice: Sound, From: number, Age: number, For: number }
 export type TCues = { Voices: { [string]: { Sound } }, Fading: { TFade } }
 
 function Cues.New(): TCues
+	-- The fall's meteors fetched now, a minute before the drop: fetched as it opened, none had loaded by the first landing.
+	spaceSounds.Warm({ "Void", "MeteorLand", "MeteorPass" })
 	return { Voices = {}, Fading = {} }
 end
 
@@ -88,6 +92,7 @@ function Cues.Stop(cues: TCues, name: string, fade: number?)
 end
 
 function Cues.StopAll(cues: TCues)
+	spaceSounds.StopAll()
 	for _, list in cues.Voices do
 		for _, voice in list do
 			voice:Destroy()

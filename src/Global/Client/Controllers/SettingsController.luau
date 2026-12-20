@@ -80,6 +80,51 @@ local KEYBIND_ROWS = table.freeze({
 	{ Action = EKeybinds.AbilityOne, Label = "ABILITY 1", Description = "Your class's first ability" },
 	{ Action = EKeybinds.AbilityTwo, Label = "ABILITY 2", Description = "Your class's second ability" },
 	{ Action = EKeybinds.Ultimate, Label = "ULTIMATE", Description = "Your class's ultimate, once charged" },
+	{
+		Action = EKeybinds.UseCharge,
+		Label = "HOTBAR SLOT 2",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
+	{
+		Action = EKeybinds.UseChargeTwo,
+		Label = "HOTBAR SLOT 3",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
+	{
+		Action = EKeybinds.UseChargeThree,
+		Label = "HOTBAR SLOT 4",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
+	{
+		Action = EKeybinds.UseChargeFour,
+		Label = "HOTBAR SLOT 5",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
+	{
+		Action = EKeybinds.UseChargeFive,
+		Label = "HOTBAR SLOT 6",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
+	{
+		Action = EKeybinds.UseChargeSix,
+		Label = "HOTBAR SLOT 7",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
+	{
+		Action = EKeybinds.UseChargeSeven,
+		Label = "HOTBAR SLOT 8",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
+	{
+		Action = EKeybinds.UseChargeEight,
+		Label = "HOTBAR SLOT 9",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
+	{
+		Action = EKeybinds.UseChargeNine,
+		Label = "HOTBAR SLOT 10",
+		Description = "Use the ability bought at the robot's stall in this slot",
+	},
 	{ Action = EKeybinds.UpgradeWeapon, Label = "UPGRADE WEAPON", Description = "Step up to your next gun" },
 	{ Action = EKeybinds.UpgradeHealth, Label = "UPGRADE HEALTH", Description = "Buy more max health" },
 	{ Action = EKeybinds.SkipWave, Label = "SKIP WAVE", Description = "Vote to start the next wave" },

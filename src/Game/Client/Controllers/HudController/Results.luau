@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Heading = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Heading)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
@@ -176,11 +177,10 @@ local Timing = table.freeze({
 	AVATAR_DELAY = 0.3,
 	AVATAR = 0.45,
 	AVATAR_SCALE = 0.1,
-	-- The wave counts up, lands with a swell that falls straight back, and the light crosses its card.
+	-- The wave counts up and slams down (Lettered) as its card glows, and the light crosses its card.
 	WAVE_COUNT_DELAY = 0.4,
 	WAVE_COUNT = 0.9,
 	WAVE_PUNCH = 0.34,
-	WAVE_PUNCH_SCALE = 0.16,
 	WAVE_SHEEN = 0.7,
 	-- NEW BEST is stamped on a beat after the wave lands: it comes down from bigger, goes white for a moment, and
 	-- throws a few motes off its edges.
@@ -901,23 +901,22 @@ local function waveCard(state: Types.THudState, clock: TClock): Frame
 			TextColor3 = Palette.Pink,
 			Text = "WAVE REACHED",
 		}),
-		label({
+		-- Lettered in the card's pink, slamming in as the count lands.
+		Lettered.Words({
 			Name = "Value",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromOffset(Layout.WAVE_VALUE.X, Layout.WAVE_VALUE.Y + Layout.WAVE_VALUE_SIZE / 2),
-			Size = UDim2.fromOffset(330, Layout.WAVE_VALUE_SIZE),
-			TextSize = Layout.WAVE_VALUE_SIZE,
-			-- Rewritten every frame it counts up.
-			AutoLocalize = false,
+			Size = Layout.WAVE_VALUE_SIZE,
+			Color = Colors.WAVE,
+			TextXAlignment = Enum.TextXAlignment.Left,
+			ZIndex = 2,
+			Clock = clock.Elapsed,
+			SlamAt = function()
+				return if results.IsOpen() and clock.Elapsed() >= landsAt then landsAt else -math.huge
+			end,
 			Text = function()
 				return tostring(math.round(results.Wave() * counted()))
 			end,
-			create("UIScale")({
-				Scale = function()
-					local swell = punch()
-					return 1 + Timing.WAVE_PUNCH_SCALE * swell * swell
-				end,
-			}),
 		}),
 		GunPicture.Build(function()
 			local avatar = results.Avatar()
@@ -978,11 +977,12 @@ type TGems = {
 	SecondAt: () -> number,
 	Earned: () -> number,
 	Total: () -> number,
-	-- How hard the Gems are landing in the total and in the earned amount, and 1 falling to 0 from the last landing.
+	-- How hard the Gems are landing in the total and in the earned amount, and the seconds since the last landing in
+	-- each (huge before one).
 	TotalRate: () -> number,
 	EarnedRate: () -> number,
-	TotalFlash: () -> number,
-	EarnedFlash: () -> number,
+	TotalLanded: () -> number,
+	EarnedLanded: () -> number,
 }
 
 local function gemsMaths(state: Types.THudState, clock: TClock): TGems
@@ -1004,20 +1004,18 @@ local function gemsMaths(state: Types.THudState, clock: TClock): TGems
 		local share, rate = landed(secondAt(), count())
 		return { Share = share, Rate = rate }
 	end)
-	-- 1 falling to 0 from the last landing of the batch `at` seconds in.
-	local function flash(at: () -> number): () -> number
+	-- Seconds since the last landing of the batch `at` seconds in; huge before it.
+	local function landedFor(at: () -> number): () -> number
 		return function(): number
 			local flying = count()
-			if flying == 0 then return 0 end
+			if flying == 0 then return math.huge end
 			local since = at() - (if rewardFlights.IsShown then LAST_LANDING[flying] else 0)
-			if since < 0 then return 0 end
-			local left = math.clamp(1 - since / Timing.LAND_FLASH, 0, 1)
-			return left * left
+			return if since < 0 then math.huge else since
 		end
 	end
 
-	local firstFlash = flash(firstAt)
-	local secondFlash = flash(secondAt)
+	local firstLanded = landedFor(firstAt)
+	local secondLanded = landedFor(secondAt)
 
 	return {
 		Count = count,
@@ -1037,11 +1035,16 @@ local function gemsMaths(state: Types.THudState, clock: TClock): TGems
 		EarnedRate = function(): number
 			return second().Rate
 		end,
-		TotalFlash = function(): number
-			return math.max(firstFlash(), secondFlash())
+		TotalLanded = function(): number
+			return math.min(firstLanded(), secondLanded())
 		end,
-		EarnedFlash = secondFlash,
+		EarnedLanded = secondLanded,
 	}
+end
+
+-- A count's landing, with the seconds since it as its clock (TGems' TotalLanded, EarnedLanded).
+local function landedZero(): number
+	return 0
 end
 
 local function gemsCard(clock: TClock, gems: TGems): Frame
@@ -1056,11 +1059,15 @@ local function gemsCard(clock: TClock, gems: TGems): Frame
 			TextColor3 = Colors.GEM,
 			Text = "GEMS EARNED",
 		}),
-		Components.Picture(EIcons.Gem, {
+		-- Lettered with the count beside it.
+		Lettered.Picture({
 			Name = "Gem",
+			Picture = EIcons.Gem,
+			Longest = Layout.GEM_SIZE,
+			LetterSize = Layout.GEMS_VALUE_SIZE,
+			Color = Colors.GEM,
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = UDim2.fromOffset(Layout.GEM.X, Layout.GEM.Y),
-			Size = Components.PictureBox(Layout.GEM_SIZE),
 			ZIndex = 2,
 			create("UIScale")({
 				Scale = function()
@@ -1068,23 +1075,28 @@ local function gemsCard(clock: TClock, gems: TGems): Frame
 				end,
 			}),
 		}),
-		label({
+		-- Swelling as the Gems pour in; lettered in the Gems' blue, slamming in as the last lands.
+		create("Frame")({
 			Name = "Value",
 			AnchorPoint = Vector2.new(0, 0.5),
 			Position = UDim2.fromOffset(Layout.GEMS_VALUE.X, Layout.GEMS_VALUE.Y + Layout.GEMS_VALUE_SIZE / 2),
-			Size = UDim2.fromOffset(330, Layout.GEMS_VALUE_SIZE),
-			TextSize = Layout.GEMS_VALUE_SIZE,
-			-- Rewritten every frame the Gems pour in.
-			AutoLocalize = false,
-			TextColor3 = function()
-				return Palette.White:Lerp(Colors.GEM, 0.6 * gems.EarnedFlash())
-			end,
-			Text = function()
-				return compact(gems.Earned())
-			end,
+			BackgroundTransparency = 1,
+			ZIndex = 2,
 			create("UIScale")({
 				Scale = function()
 					return 1 + Timing.LAND_SWELL * math.min(gems.EarnedRate(), 3)
+				end,
+			}),
+			Lettered.Words({
+				AnchorPoint = Vector2.new(0, 0.5),
+				Size = Layout.GEMS_VALUE_SIZE,
+				Color = Colors.GEM,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 2,
+				Clock = gems.EarnedLanded,
+				SlamAt = landedZero,
+				Text = function()
+					return compact(gems.Earned())
 				end,
 			}),
 		}),
@@ -1097,22 +1109,27 @@ local function gemsCard(clock: TClock, gems: TGems): Frame
 			TextColor3 = Palette.Lavender,
 			Text = "TOTAL",
 		}),
-		label({
+		create("Frame")({
 			Name = "Total",
 			AnchorPoint = Vector2.new(1, 0.5),
 			Position = UDim2.fromOffset(Layout.TOTAL_RIGHT, Layout.TOTAL_VALUE_Y + Layout.TOTAL_VALUE_SIZE / 2),
-			Size = UDim2.fromOffset(240, Layout.TOTAL_VALUE_SIZE),
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextSize = Layout.TOTAL_VALUE_SIZE,
-			TextColor3 = function()
-				return Palette.White:Lerp(Colors.GEM, 0.8 * gems.TotalFlash())
-			end,
-			Text = function()
-				return Components.Commas(gems.Total())
-			end,
+			BackgroundTransparency = 1,
+			ZIndex = 2,
 			create("UIScale")({
 				Scale = function()
 					return 1 + Timing.LAND_SWELL * math.min(gems.TotalRate(), 3)
+				end,
+			}),
+			Lettered.Words({
+				AnchorPoint = Vector2.new(1, 0.5),
+				Size = Layout.TOTAL_VALUE_SIZE,
+				Color = Colors.GEM,
+				TextXAlignment = Enum.TextXAlignment.Right,
+				ZIndex = 2,
+				Clock = gems.TotalLanded,
+				SlamAt = landedZero,
+				Text = function()
+					return Components.Commas(gems.Total())
 				end,
 			}),
 		}),
@@ -1295,9 +1312,9 @@ local function lobbyButton(actions: Types.TActions): TextButton
 			Size = UDim2.fromScale(1, 1),
 			caption({
 				Icon = EIcons.Arrow,
-				IconSize = 17,
+				IconSize = 22,
 				Text = "LOBBY",
-				TextSize = 25,
+				TextSize = 32,
 				Gap = 18,
 			}),
 		}),
@@ -1575,9 +1592,9 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 						return if hasVoted() then "Off" else "Go"
 					end,
 					Icon = EIcons.Replay,
-					IconSize = 25,
+					IconSize = 33,
 					Text = "PLAY AGAIN",
-					TextSize = 29,
+					TextSize = 38,
 					Gap = 19,
 					Activated = actions.PlayAgain,
 					IsLive = function()
@@ -1601,14 +1618,14 @@ function Results.Build(state: Types.THudState, actions: Types.TActions): Frame
 						return if results.CanRevive() then "Pink" else "Off"
 					end,
 					Icon = EIcons.Revive,
-					IconSize = 31,
+					IconSize = 40,
 					IconChild = create("UIScale")({
 						Scale = function()
 							return 1 + Timing.BEAT_SCALE * heartbeat(results.Beat())
 						end,
 					}),
 					Text = "REVIVE",
-					TextSize = 31,
+					TextSize = 40,
 					Gap = 16,
 					Activated = actions.Revive,
 					IsLive = results.CanRevive,

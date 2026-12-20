@@ -85,17 +85,21 @@ end
 function PodService.Arrive(players: { Player }): boolean
 	local roots: { BasePart } = {}
 	local arriving: { Player } = {}
+	local feet: { Vector3 } = {}
+	local count = 0
 	for _, player in players do
 		local character = player.Character
 		local root = if character then character:FindFirstChild("HumanoidRootPart") else nil
 		if not root or not root:IsA("BasePart") then continue end
-		arriving[#arriving + 1] = player
-		roots[#roots + 1] = root
+		count += 1
+		arriving[count] = player
+		roots[count] = root
+		feet[count] = Spots.FeetOf(root)
 	end
-	local landing = Spots.Landing(roots)
-	if not landing or #arriving == 0 then return false end
+	if count == 0 then return false end
 
-	local frames, hasRoom = Spots.Arc(landing, #arriving, roots[1].Position - Vector3.yAxis * PodCore.ROOT_HEIGHT)
+	local landing = Spots.Landing(feet, roots[1].CFrame.LookVector)
+	local frames, hasRoom = Spots.Arc(landing, count, feet[1])
 	if not hasRoom then
 		warn("[PodService] no room on this map for the arrival and its camera: landed on the best spot")
 	end
@@ -107,16 +111,20 @@ function PodService.Arrive(players: { Player }): boolean
 	end
 
 	ServerNetworkCutscenes.Arrival.FireAll(arriving, podsOf(arriving, frames))
-	CutsceneService.Play(PodCore.ARRIVAL_SECONDS)
+	CutsceneService.Play(PodCore.ARRIVAL_SECONDS, PodCore.ARRIVAL_AFTER_SKIP_SECONDS)
 	return true
 end
 
 -- Where one pod lands for the bodies `roots` (the tutorial's intro): where the arrival would set its first, with room
--- round it for the camera. Nil with no landing on this map.
+-- round it for the camera. Nil with no bodies.
 function PodService.LandingFor(roots: { BasePart }): CFrame?
-	local landing = Spots.Landing(roots)
-	if not landing or #roots == 0 then return nil end
-	local frames = Spots.Arc(landing, 1, roots[1].Position - Vector3.yAxis * PodCore.ROOT_HEIGHT)
+	if #roots == 0 then return nil end
+	local feet = table.create(#roots)
+	for i, root in roots do
+		feet[i] = Spots.FeetOf(root)
+	end
+
+	local frames = Spots.Arc(Spots.Landing(feet, roots[1].CFrame.LookVector), 1, feet[1])
 	return frames[1]
 end
 

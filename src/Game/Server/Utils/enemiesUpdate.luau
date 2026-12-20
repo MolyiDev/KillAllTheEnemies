@@ -1118,6 +1118,10 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- A ground warning stays where it was shown, so a body winding one up holds still on it: no momentum, crowd,
 		-- wall or shove moves it, and it keeps the facing it aimed with.
 		local isHeld = windingUp ~= nil and windingUp.Kind ~= "Melee"
+		-- Climbing out of the floor or going back under (attack 0, EnemiesService.Spawn and Burrow): it keeps the facing it
+		-- came with. Its walk's way swings between the field's links from tick to tick while it stands, and a face that
+		-- followed it snapped round on its way out.
+		local isInFloor = isWindingUp and windingUp == nil
 		local lockedYaw = if locks then locks[entity] else nil
 		local lift, isStunned = 0, false
 		if flight then
@@ -1614,7 +1618,7 @@ return function(query: any, tick: TTick, aggroCounts: { [number]: number }): num
 		-- Facing is where it WANTS to go, not its position delta: a knocked-back body keeps facing its target.
 		local newYaw = if lockedYaw
 			then lockedYaw
-			elseif isHeld or bossKit or isStunned then turnedYaw
+			elseif isHeld or isInFloor or bossKit or isStunned then turnedYaw
 			elseif facesTarget then atan2(toX, toZ)
 			else atan2(walkDirX, walkDirZ)
 

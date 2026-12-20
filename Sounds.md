@@ -395,6 +395,7 @@ that is happening, that would just leave incoherence." Ninety sounds, picked and
 | Asked for | What it is |
 | --- | --- |
 | `Play("Stamp")`, `"Deal"`, `"CountLand"`, `"Back"`, ... | stamped; a card or a line comes in; a number lands; taken back or refused |
+| `Play("DealPod")` | the upgrade pod's card coming up alone: it kept the first deal when every other card took the arcane slide (`Review/NoticeArrive/`) |
 | `Reward(rarity)` | yours now, six sizes: a card taken, a purchase, a prize, where the wheel stops, LEVEL UP |
 | `Unlock(order)`, `Play("Bought")` | a slot, a class, a receipt's line; a bought gun, which alone has the big one |
 | `Reveal(rarity)`, `RarityStep(rarity)` | a rare thing shows up (Epic and up, the rarest of several); a climb's step |
@@ -489,6 +490,11 @@ pieces, `HudController/Results`): a beat 0.3 s late is dropped, never played in 
   event's and the next boss's bank as they become someone's or come into play, and again each wave's countdown
   (`warmAssets.Refresh`), since the client lets go of what it fetched a minute or more ago. A new cue in a new folder
   joins its `PLACES` list or a family; a new event's cues are its prefixes in `EVENTS`.
+  **A Sound given its id fetches its audio by itself, but is not kept** (2026-12-19, a Lobby playtest): given its id and
+  never played, it was loaded 0.46 s later; played the moment it got its id, it started 0.45 s late; woken by the
+  loading screen (all of `UI` and `Music`), it still started in 0.02 s three minutes on in the quiet lobby. A match lets
+  go of its earliest fetches as it needs the room (`warmAssets`' `hearOnce`), so every cue a place plays is held by
+  its list there, UI included, and a show that draws its own models holds only its sounds (`warmAssets.ShowSounds`).
 - **Every cue has a rank**: Focus or Crowd, a loop on Effects, a Sound made in code given its bus, an ally's copy under
   the player's own ("What is heard first"). Level it against the gun bed (`mix.py beds`) and the music.
 - **Guns**: a gun with no `Sound` in its data fires silently until its round. The user wants no starter's sound
@@ -676,6 +682,31 @@ Twenty rounds; the README has every pick and the shipped table (cue, caller, lea
 - **A death comes apart and lands**: the cry, a collapse, the fall.
 - **A boss's warnings land silent**: its own moves voice its blows.
 - **A new moment of a move starts on the cue it grew out of**; a cue of its own waits for a round on its video.
+
+### The T-Rex's Rebuild (`Review/TRexRebuild/`, every moment picked in three rounds, shipped 2026-12-18)
+
+Ten moments on a clip the game does not play yet, judged on its film in the pit with the Intro's own roar, step and bite
+after it; the README has the user's words and every pick.
+
+- **Bones are recordings of bones.** Wood blocks played slow (the T-Rex's own "closest thing to dry bone"), a heavy wood
+  clunk, rock knocks, wood and stone together, a clunk sped up: every one sent back ("too heavy", "like tiny bones",
+  "doesn't go with bones", "too weak or thin"), the jaw's and the crack's with them. Picked at once: Smartsound's colossus
+  stepping on bones (`Step_On_Bones_02`, its four steps cut into takes) for every clack, the jaw and the crack.
+  The library holds little else (the Soulslike pack's two skeleton deaths, the Bone Breaks pack's two dry snaps): a
+  new bone moment starts there, and past it a pack is bought or generated (ask first).
+- **Between two that are "too much" and "too little", offer the middle three ways** (his stomp made smaller, b with a
+  deeper thud and a quake under it, his own step with the bones after it): the middle by weight was picked (e).
+- **A page whose moments name others heard WITH them must name only moments still on the page**: round 2's listed
+  round 1's picks (they play under the film now) and nothing played ("I Press play and doesn't play anything").
+  `review1.py` keeps only those on the page; run `test_page7.mjs` on every round's page before it goes out.
+- **ffmpeg deadlocked muxing AAC at `-b:a 192k`** from a 24-bit mono WAV onto a copied video (threads waiting on each
+  other, deaf to SIGTERM). Leave the bitrate out.
+- **One gain for the round's films**: -8 put the crack 1.9 dB over full scale; all three rounds at -11.
+- **Shipped as heard** (`ship_picks.py`): each pick built again from its round, every take (a bag at one gain), the
+  Volume bringing each back to the body level the page played it at; each the same to the sample as the review's take
+  (correlation 1.00000), so nothing heard changed on the way in. A take the films laid on its moment has no lead.
+- **A moment of the clip may voice the same thing elsewhere**: the heap shivering between bosses as the way fills plays
+  the picked stir, quieter (0.55), once every 4 s at most and only past 60% of the way: the same event, not a new cue.
 
 ### A boss or giant creature: the order that saves rounds
 
@@ -1635,9 +1666,10 @@ stone grinding open over a deep thump and a dark swell, and a wet stab (each one
 - The event's landing is its first opening: one sound for both. Its fall plays the moment the event is heard of, so the lobby fetches it
   ahead (`warmAssets`), and one that still comes late starts as far in as the fall is, to end on the landing.
 
-### Meteors seen from space (`Review/SpaceMeteors/`, round 1 out)
+### Meteors seen from space (`Review/SpaceMeteors/`, 20 files shipped in three rounds)
 
-The tutorial's drop and the mission map's planet, one family for both (its README has the recipe and the sources).
+The tutorial's drop and the mission map's planet, one family for both (`Sounds.Space`, played by
+`GlobalClient/Utils/spaceSounds`; its README has the recipe, the sources and the wiring).
 
 - **Space is heard as it is felt**: muffled (the top off at 1.3 to 2.6 kHz), a low drop under each blow (62 falling to 31 Hz,
   driven into its overtones for a phone), the body's 150 Hz - 2 kHz brought up, and a dark echo after a breath (0.11 s
@@ -1645,6 +1677,12 @@ The tutorial's drop and the mission map's planet, one family for both (its READM
 - **Every distant boom in the library is 85 to 100% under 150 Hz**: as it comes, a phone plays none of it.
 - **A bed is a noise drone, never a tonal pad**: Surreal Drones' "Tonal" ones scored 0.65 to 0.75 on `musical.py`.
 - **A rain of a hundred landings is one sound**: thinned to the biggest every 0.11 s and levelled as a whole.
+- **A step of a ladder is its own sound**: one difficulty sound played for HARD, NIGHTMARE and HELL alike was "strange";
+  NORMAL has its own too, played going down as much as up.
+- **Fetch a scene's audio as it opens, not as its moment comes**: fetched as the fall began, no landing had loaded.
+- **"Too low quality" was the processing, not the sources**: steep low-passes on every layer, a sub driven into distortion,
+  a mono echo under 650 Hz, linear-interpolation slowing, and a page in mono at 72 kbps. Distance is a gentle top roll-off
+  and a wide stereo echo; slow band-limited; review in stereo. Round 3's "better space" (c) was picked for every moment.
 - **ffmpeg's default AAC coder can loop for ever on a mix** (to a file, never to null): `-aac_coder fast`, and a film's
   pictures and its mix encoded apart, then joined with `-c copy`.
 
@@ -1684,6 +1722,51 @@ The tutorial's drop and the mission map's planet, one family for both (its READM
   their own, apart from the horde's feet (`hordeFeet`, `TOwn`). **A blow's own landing is `TEnemyAttack.BlowSound`**, a
   bag under `Enemies/Attacks` (the Focus bus), in place of its shape's: without it every warned blow lands with the
   crowd's `Slam`, so a landing made for one type is heard on top of it.
+
+### The trader robot's stall and the Mythic Chest (`Review/Stall/`, 33 moments shipped in five rounds)
+
+- **Read as cartoonish or retro** (round 2, 2026-12-18): Gamemaster's small sci-fi shield devices and electric sparks,
+  glitchedtones' teleports, "device on" and machine charge, ESM's cork pops and potion bottles, zapsplat's
+  `multimedia_game_sound_coins_*` collects and drops. A thruster "of fire / plasma" is a designed thruster or jet (Surreal
+  Drones, 344 Audio's Air Designed), never a sci-fi engine hum.
+- **A body's small moves are one track shaped by its measured speed** ("every sound should be shaped around the movement
+  to make it look like its coming out of its arms"): `Stall/make_round3.build_shaped`, the T-Rex's `shaped` on a rig's
+  hand speed against its root, gated over the sways.
+- **A creature-wing pack may hold two flaps in one file**: count the envelope's peaks before using a file as one stroke.
+- **A machine's arm is voiced by its joints, not its hand** ("you're using it for more movements that I see, like
+  probably the fingers"): a servo per move of the shoulder or elbow turning against its parent (over 60 degrees a second,
+  reaching 200, 0.15 s or longer), its volume, pitch and brightness that joint's speed, dying away after; both arms at once
+  one sound (`Stall/make_round5.build_arms`, as games drive a servo loop from the animation's joint speed). A hand's travel
+  counts every wrist turn and sway.
+- **A rigged prop's sounds ride its clips' own clock**: `StallController/Cues` plays a generated table (`CueTimes`, by
+  `Review/Stall/ship.py luau`) beside `Rig.Passed`, each cue started its lead before its event; a body's servo is a
+  baked track a clip, faded when the clip is cut. Re-run `ship.py luau` after a clip's events change.
+- **A sound played many times in a row needs as many distinct takes as it has plays in view** ("it sounds too much per
+  entrance"): eight, every take sharing no recording with the one before (`make_round5.combos`).
+- **A level picked with a moment heard alone is checked against what plays under it in the game** (the user, after
+  playing it: "the sounds of movement of the robot don't really play"): the arm servo at the review's -21 sat level
+  with ECHO's hum, or under it, in every band from 250 Hz to 8 kHz at its loudest tenth (the hum plays the whole rest).
+  It goes 9 dB over the review (`ship.py`'s `ARMS_OVER_HUM`, in its lines' Volume, so no new upload). Measure a cue's
+  loudest moments by band against the loop under it before calling a level done.
+- **A machine's sound is played by the machine's own beat, for everybody** ("the shredder doesn't have sounds?"): the
+  shredder's bite rode ECHO's flinch (the Sad clip), which is a reaction let go while ECHO is busy and is played for
+  the seller alone. It is `Cues.Play("Shredder", hopper)` as the relic lands, `CueTimes.Leads` starting it at its bite.
+
+- **Round 1 was "not how you do sfx"**: built by the Mummies kit from raw recordings (a car window's motor for servos,
+  plastic grinding, door creaks), every layer band-passed 90 Hz - 9 kHz, resampled and cut to 0.15-0.6 s. A new thing's
+  versions are whole voices from designed packs, each recording played whole and unfiltered with its own tail
+  (`Stall/make_round2.bake`: onset or peak on the beat, `keep` only where the next move covers it, `lead` to start a long
+  build at its plateau). The Mummies kit is for a horde's recorded voices, not a new thing's design.
+
+- **A new thing's round can go on the Shared round's page** (`Review/Shared/page.html`, fed by `Stall/build.py`): it
+  has everything the user asks of a page (a version alone or on its film, Pick, a comment, find others, two mixed, every
+  film whole). Each film is a "screen", each moment a "sound" whose plays carry their film, time, dB and speed.
+- **A bag is the takes nearest each other of twice as many drawn** (`make_round1.score_takes`, `DropPod/alike_check.py`'s
+  distance): drawn at random from a varied series, ten bags came out over 10 apart where the shipped chest knock is 7.1.
+- **A series named as one may hold two kinds**: Gamemaster's code-fail tones run from 86 to 10,300 Hz; a pool keeps the
+  ones that belong together (`pools.ONLY`).
+- **A giant robot's servos are the Mecha pack's**, never a small robot's motor slowed (zapsplat's still centre at 1.4 to
+  2.1 kHz at 0.55) nor a car window's motor (recorded foley, sent back with the rest of round 1).
 
 ### Sources
 

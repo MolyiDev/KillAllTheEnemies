@@ -1,16 +1,16 @@
 # The lobby's leaderboards (Workspace.Lobby.Map.Buildings.LEADERBOARDS.Boards), generated: in the LEADERBOARDS room,
-# a board for MOST KILLS and one for HIGHEST WAVE on the back wall, each turned toward the room's middle under a
-# studded title band, and beside each, where the benches stood, a plinth the board's #1 stands on as a
-# statue; in the room's middle, on the green circle, a grander plinth for whoever is #1 on both (purple, empty while
-# nobody is). Built in the plaza's kit (its stud texture, its greys); each board's neon is its own colour, red for kills
-# and cyan for waves, which LeaderboardController draws its screen, sign and plinth in.
+# three boards in one row on the back wall under studded title bands, TOP DONATORS flat in the middle and MOST KILLS
+# and HIGHEST WAVE hinged at its edges and turned in toward the room; beside the side boards, where the benches stood,
+# a plinth each board's #1 stands on as a statue, and in the room's middle, on the circle, the grander plinth of the #1
+# donor. Built in the plaza's kit (its stud texture, its greys); each board's neon is its own colour, red for kills,
+# cyan for waves and gold for donations, which LeaderboardController draws its screen, sign and plinth in.
 #
 #   python3 tools/lobby/leaderboards.py out.json     writes the parts and prints the checks; z-fights must be 0
 #   python3 tools/lobby/leaderboards_push.py out.json   puts them in the Lobby place (Edit, no playtest), then save
 #
 # The JSON is range.py's flat list ({n, c, p (index of the parent, 0 = the LEADERBOARDS model), cf, s, ...}).
-# LeaderboardController finds the pieces by these names: Boards.<Kills|Wave>.Board.Screen, .Sign.Face,
-# .Sign.Neon*, and Boards.<Kills|Wave|Both>.Pedestal.Plate, .Pedestal.Stand, .Pedestal.Glow and .Pedestal.Ring*.
+# LeaderboardController finds the pieces by these names: Boards.<Kills|Wave|Donations>.Board.Screen, .Sign.Face,
+# .Sign.Neon*, and Boards.<Kills|Wave|Donations>.Pedestal.Plate, .Pedestal.Stand, .Pedestal.Glow and .Pedestal.Ring*.
 import json
 import math
 import sys
@@ -22,7 +22,7 @@ WALL_DARK = "#3e4048"
 PILLAR = "#5b5d69"
 TRIM = "#63667a"
 INK = "#16161b"
-ACCENT = {"Kills": "#ff3b55", "Wave": "#38d8ff", "Both": "#a35cff"}
+ACCENT = {"Kills": "#ff3b55", "Wave": "#38d8ff", "Donations": "#ffc93c"}
 
 # The room (measured off the place, 2026-12-06): its floor's top, the wall pillars' fronts and the ceiling trim's
 # underside; the plaza's axis through its middle.
@@ -31,30 +31,33 @@ MIDDLE_X = -68.0
 PILLAR_FRONT_Z = -83.97
 CEILING = 17.1
 
-# A board: its middle (the back of its frame), turned TURN degrees toward the room's middle; its frame W x H, its
-# bottom LIFT over the floor.
-BOARD_Z = -80.8
-BOARD_X = 9.52  # off the axis
-TURN = 15.0
-FRAME_W, FRAME_H, FRAME_D = 16.6, 12.0, 0.6
+# The boards stand in one row (the user's, 2026-12-19: side boards tucked behind the middle one read as set back):
+# the middle one flat with its back at BACK_Z, each side one hinged at its edge, its inner back corner SEAM past it on
+# the same line, turned TURN degrees in toward the room. Each frame WIDTHS[stat] x FRAME_H, its bottom LIFT over the
+# floor. LeaderboardController lays each screen out by its Screen part's width.
+BACK_Z = -83.55
+SEAM = 0.35
+TURN = 20.0
+WIDTHS = {"Kills": 16.0, "Wave": 16.0, "Donations": 12.6}
+FRAME_H, FRAME_D = 12.0, 0.6
 LIFT = 1.0
 SCREEN_IN = 0.5  # the frame round the screen
 PROUD = 0.06  # the screen and its neon stand this far off the frame's face
 EDGE = 0.15
-# The title band: SIGN_W x SIGN_H over the frame, SIGN_GAP up; its neon line under LINE_LOW thick, over LINE_HIGH.
-SIGN_W, SIGN_H = 16.6, 2.4
+# The title band: as wide as its board, SIGN_H tall, SIGN_GAP over the frame; neon SIGN_LINE thick all round it.
+SIGN_H = 2.4
 SIGN_GAP = 0.3
-LINE_LOW, LINE_HIGH = 0.2, 0.08
+SIGN_LINE = 0.2
 # A plinth where the bench stood, facing a point in the room by the door.
-PEDESTAL_X = 18.3  # off the axis
+PEDESTAL_X = 19.0  # off the axis
 PEDESTAL_Z = -72.0
 FACING = (MIDDLE_X, -62.0)
 STAND = 2.3  # the plinth's top over the floor
-# #1 ON BOTH's plinth: on the middle of the room's green circle (measured off the place, 2026-12-06), facing the door,
+# The #1 donor's plinth: on the middle of the room's circle (measured off the place, 2026-12-06), facing the door,
 # wider and a little taller than a board's, with neon up its corners.
-GRAND_Z = -73.16
-GRAND_HALF = 2.6  # its body's half width
-GRAND_STAND = 2.6
+DONOR_Z = -73.16
+DONOR_HALF = 2.6  # its body's half width
+DONOR_STAND = 2.6
 
 entries = []
 checks = {}  # assembly -> [(name, lo, hi)] in the assembly's own frame, for the z-fight check
@@ -121,10 +124,14 @@ def neon(name, parent, frame, assembly, lo, hi, color):
 def board(stat, side, parent):
     accent = ACCENT[stat]
     turn = 180 - side * TURN
-    frame = Frame([MIDDLE_X + side * BOARD_X, FLOOR + LIFT, BOARD_Z], yaw(turn))
+    width = WIDTHS[stat]
+    reach = width / 2 * math.cos(math.radians(TURN))
+    x = side * (WIDTHS["Donations"] / 2 + SEAM + reach)
+    z = BACK_Z + (width / 2 * math.sin(math.radians(TURN)) if side else 0.0)
+    frame = Frame([MIDDLE_X + x, FLOOR + LIFT, z], yaw(turn))
     holder = group("Board", parent)
     key = stat + "Board"
-    hw, hh = FRAME_W / 2, FRAME_H
+    hw, hh = width / 2, FRAME_H
     box("Frame", holder, frame, key, (-hw, 0, -FRAME_D), (hw, hh, 0), WALL, "Front Back Left Right Top Bottom")
     sw, sb, st = hw - SCREEN_IN, SCREEN_IN, hh - SCREEN_IN
     face = -FRAME_D - PROUD
@@ -139,13 +146,16 @@ def board(stat, side, parent):
     band = frame.then((0, hh + SIGN_GAP, 0), yaw(0))
     sign = group("Sign", parent)
     skey = stat + "Sign"
-    w = SIGN_W / 2
+    w = width / 2
     box("Box", sign, band, skey, (-w, 0, -FRAME_D), (w, SIGN_H, 0), WALL, "Front Back Top Bottom Left Right")
     face = -FRAME_D - PROUD
-    inner = w - 0.4
-    box("Face", sign, band, skey, (-inner, LINE_LOW + 0.12, face), (inner, SIGN_H - LINE_HIGH - 0.12, -FRAME_D), INK, solid=False)
-    neon("NeonBottom", sign, band, skey, (-w, 0, face), (w, LINE_LOW, -FRAME_D), accent)
-    neon("NeonTop", sign, band, skey, (-w, SIGN_H - LINE_HIGH, face), (w, SIGN_H, -FRAME_D), accent)
+    # One thickness of neon all round (the user's, 2026-12-19), the plate the same gap inside it on every side.
+    line, gap = SIGN_LINE, 0.12
+    box("Face", sign, band, skey, (-w + line + gap, line + gap, face), (w - line - gap, SIGN_H - line - gap, -FRAME_D), INK, solid=False)
+    neon("NeonBottom", sign, band, skey, (-w, 0, face), (w, line, -FRAME_D), accent)
+    neon("NeonTop", sign, band, skey, (-w, SIGN_H - line, face), (w, SIGN_H, -FRAME_D), accent)
+    neon("NeonLeft", sign, band, skey, (-w, line, face), (-w + line, SIGN_H - line, -FRAME_D), accent)
+    neon("NeonRight", sign, band, skey, (w - line, line, face), (w, SIGN_H - line, -FRAME_D), accent)
 
 
 # One plinth. Its frame: on the floor at its middle, -z the way the statue faces.
@@ -173,13 +183,13 @@ def pedestal(stat, side, parent):
     box("Stand", holder, frame, key, (-0.5, STAND, -0.5), (0.5, STAND + 0.1, 0.5), INK, solid=False, seen=False)
 
 
-# The grand plinth. Its frame as a board's plinth's: on the floor at its middle, -z the way the statue faces.
-def grand_pedestal(parent):
-    accent = ACCENT["Both"]
-    frame = Frame([MIDDLE_X, FLOOR, GRAND_Z], yaw(180))
+# The #1 donor's plinth. Its frame as a board's plinth's: on the floor at its middle, -z the way the statue faces.
+def donor_pedestal(parent):
+    accent = ACCENT["Donations"]
+    frame = Frame([MIDDLE_X, FLOOR, DONOR_Z], yaw(180))
     holder = group("Pedestal", parent)
-    key = "BothPedestal"
-    b, top = GRAND_HALF, GRAND_STAND
+    key = "DonationsPedestal"
+    b, top = DONOR_HALF, DONOR_STAND
     box("Base", holder, frame, key, (-b - 0.6, 0, -b - 0.6), (b + 0.6, 0.5, b + 0.6), WALL_DARK, "Top Front Back Left Right")
     box("Body", holder, frame, key, (-b, 0.5, -b), (b, top - 0.3, b), PILLAR, "Back Left Right")
     box("Cap", holder, frame, key, (-b - 0.35, top - 0.3, -b - 0.35), (b + 0.35, top, b + 0.35), TRIM, "Front Back Left Right Bottom", tile=1)
@@ -204,7 +214,9 @@ def build():
         holder = group(stat, boards)
         board(stat, side, holder)
         pedestal(stat, side, holder)
-    grand_pedestal(group("Both", boards))
+    donations = group("Donations", boards)
+    board("Donations", 0, donations)
+    donor_pedestal(donations)
 
 
 # range.py's check, on one assembly's boxes in its own frame.

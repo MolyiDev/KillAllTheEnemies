@@ -882,10 +882,16 @@ local function continueButton(view: TView, actions: Types.TReceiptActions): Text
 				Size = UDim2.fromOffset(size.X, size.Y),
 				Hand.WashLayer(hand, 3, 3),
 				Components.Sheen(hand.Glint, 3),
-				Components.Tracked("AWESOME!", Layout.BUTTON_TEXT, Layout.BUTTON_TRACKING, Font.Display, {
-					AnchorPoint = Vector2.new(0.5, 0.5),
-					Position = UDim2.fromScale(0.5, 0.5),
-				}),
+				Components.Tracked(
+					view.Receipt.Button or "AWESOME!",
+					Layout.BUTTON_TEXT,
+					Layout.BUTTON_TRACKING,
+					Font.Display,
+					{
+						AnchorPoint = Vector2.new(0.5, 0.5),
+						Position = UDim2.fromScale(0.5, 0.5),
+					}
+				),
 			}),
 		}),
 	}) :: TextButton

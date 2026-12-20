@@ -709,7 +709,7 @@ local function gatherTargets()
 		local lastTurn = turns[characterId] or 0
 		turns[characterId] = lastTurn + (turnNow - lastTurn) * blend
 		if isAnyDome then
-			local shelter = domes.Around(rootPart.Position)
+			local shelter = domes.Shelter(rootPart.Position)
 			if shelter then sheltered[characterId] = shelter end
 		end
 		if nav then NavService.SetCharacterNode(characterId, ArenaCore.NodeAt(nav, at.x, at.y, at.z, 0.75)) end

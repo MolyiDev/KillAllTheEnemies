@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Workspace = game:GetService("Workspace")
 local fxBudget = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.fxBudget)
+local spaceSounds = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.spaceSounds)
 local voxels = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.voxels)
 local Impacts = require(script.Parent.Impacts)
 local Turn = require(script.Parent.Turn)
@@ -54,6 +55,25 @@ local Tune = table.freeze({
 	HALO_BACK = 20,
 	HALO_REACH = 2.3,
 })
+-- The meteors heard from space (Assets/sounds/Review/SpaceMeteors, round 3's picks of 2026-12-18), flat as the screen
+-- is: each swells in over its fall, its take ending on its landing (FALL_TAKE s long, its boom coming LATE after the
+-- flash), and lands lower and louder the bigger; a harder difficulty's own are HEAVY_FALL and HEAVY_LAND dB over the
+-- rest.
+local Heard = table.freeze({
+	FALL_TAKE = 1.0,
+	LATE = 0.06,
+	HEAVY_FALL = 3,
+	HEAVY_LAND = 3.5,
+	SIZE_MID = 1.8,
+	SIZE_DB = 2,
+	PITCH_TOP = 1.06,
+	PITCH_FROM = 1.4,
+	PITCH_STEP = 0.12,
+})
+-- Each difficulty's own sound as it is picked, up or down (Tune.LIT's order), its level in its take; and every bag the
+-- map plays, fetched as it opens.
+local HEAT_SOUNDS = table.freeze({ "HeatNormal", "HeatHard", "HeatNightmare", "HeatHell" })
+local WARMED = table.freeze({ "MeteorFall", "MeteorLand", "HeatNormal", "HeatHard", "HeatNightmare", "HeatHell" })
 -- The rim by difficulty, inner and outer, and the ground and the clouds under the light: it stands out more the worse
 -- it is.
 local RIMS = table.freeze({
@@ -125,6 +145,7 @@ type TRock = {
 	Long: number,
 	Spin: number,
 	IsDown: boolean,
+	IsHeavy: boolean,
 }
 type TBurst = { Part: Part, Layers: { { Emitter: ParticleEmitter, Count: number } }, Out: Vector3? }
 export type TPlace = { Out: Vector3, Accent: Color3 }
@@ -455,11 +476,12 @@ local function rockOf(globe: TGlobe): TRock
 		Long = 0,
 		Spin = 0,
 		IsDown = false,
+		IsHeavy = false,
 	}
 end
 
 -- A meteor on its way to `out` (the globe's frame), landing at `landsAt`.
-local function drop(globe: TGlobe, out: Vector3, landsAt: number, seconds: number, size: number)
+local function drop(globe: TGlobe, out: Vector3, landsAt: number, seconds: number, size: number, isHeavy: boolean)
 	if #globe.Rocks >= math.max(math.floor(Tune.ROCKS * fxBudget.Scale()), 3) then return end
 	local rock = table.remove(globe.Free) or rockOf(globe)
 	local random = globe.Random
@@ -470,7 +492,10 @@ local function drop(globe: TGlobe, out: Vector3, landsAt: number, seconds: numbe
 	rock.Long = random:NextNumber(23, 38)
 	rock.Spin = random:NextNumber(2, 5)
 	rock.IsDown = false
+	rock.IsHeavy = isHeavy
 	table.insert(globe.Rocks, rock)
+	local left = landsAt - globe.Clock + Heard.LATE
+	spaceSounds.Play("MeteorFall", if isHeavy then Heard.HEAVY_FALL else 0, 1, math.max(0, Heard.FALL_TAKE - left))
 end
 
 -- The share of the planet lit now.
@@ -502,6 +527,7 @@ function Globe.Open(globe: TGlobe, level: number, picked: number, delay: number)
 	globe.Frame = nil
 	tint(globe, level, level, 1)
 	globe.Folder.Parent = Workspace
+	spaceSounds.Warm(WARMED)
 end
 
 function Globe.Shut(globe: TGlobe)
@@ -520,6 +546,7 @@ function Globe.Shut(globe: TGlobe)
 		end
 	end
 	globe.Folder.Parent = nil
+	spaceSounds.StopAll()
 end
 
 function Globe.Pick(globe: TGlobe, picked: number)
@@ -533,6 +560,7 @@ function Globe.Heat(globe: TGlobe, level: number, turn: CFrame)
 	if level == globe.Level or not Tune.LIT[level] then return end
 	local from, to = shareOf(globe), Tune.LIT[level]
 	globe.From, globe.Level, globe.LevelAt = globe.Level, level, globe.Clock
+	spaceSounds.Play(HEAT_SOUNDS[level], 0, 1)
 	if to <= from then return end
 	local random = globe.Random
 	local count = 0
@@ -542,7 +570,7 @@ function Globe.Heat(globe: TGlobe, level: number, turn: CFrame)
 		count += 1
 		if count % 5 ~= 1 then continue end
 		local lands = globe.Clock + Tune.SPREAD_DELAY + Tune.SPREAD * (at - from) / (to - from)
-		drop(globe, out, lands, random:NextNumber(0.55, 0.85), random:NextNumber(1.5, 2.5))
+		drop(globe, out, lands, random:NextNumber(0.55, 0.85), random:NextNumber(1.5, 2.5), true)
 	end
 end
 
@@ -619,6 +647,8 @@ end
 
 local function land(globe: TGlobe, rock: TRock)
 	rock.IsDown = true
+	local db = (if rock.IsHeavy then Heard.HEAVY_LAND else 0) + (rock.Size - Heard.SIZE_MID) * Heard.SIZE_DB
+	spaceSounds.Play("MeteorLand", db, Heard.PITCH_TOP - (rock.Size - Heard.PITCH_FROM) * Heard.PITCH_STEP)
 	rock.Body.Transparency = 1
 	local burst = globe.Bursts[globe.NextBurst]
 	globe.NextBurst = globe.NextBurst % #globe.Bursts + 1
@@ -703,7 +733,7 @@ function Globe.Step(globe: TGlobe, lens: CFrame, view: Turn.TView, dt: number)
 			local impact = Impacts[random:NextInteger(1, #Impacts)]
 			if impact.At > share or view.Turn:VectorToWorldSpace(impact.Out).Z < Tune.FACING then continue end
 			local seconds = Tune.AMBIENT_SECONDS
-			drop(globe, impact.Out, globe.Clock + seconds, seconds, random:NextNumber(1.4, 2))
+			drop(globe, impact.Out, globe.Clock + seconds, seconds, random:NextNumber(1.4, 2), false)
 			break
 		end
 	end

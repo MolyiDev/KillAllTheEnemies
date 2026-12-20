@@ -8,6 +8,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local EProducts = require(ReplicatedStorage.Types.Enums.EProducts)
@@ -18,6 +19,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local RunProductsCore = require(ReplicatedStorage.GlobalShared.Core.RunProductsCore)
 local WeaponUpgrade = require(script.Parent.WeaponUpgrade)
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local Types = require(script.Parent.Types)
 local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 
@@ -78,6 +80,19 @@ local WOBBLE_DEG = 5
 local JOLT = 7
 -- Under the hand: how much the picture grows with the card's rise.
 local PICTURE_RISE = 0.08
+-- A story hides a card until it is taught (hudLocks): the weapon card stands in the HEALTH card's place while that one
+-- is hidden and moves down to its own as HEALTH comes in, on the hotbar row's spring (Charges' Spread); a card coming
+-- in grows from nothing on the hotbar slot's loose spring, whose overshoot is the punch (Hotbar's Arrive).
+local Lift = table.freeze({
+	PERIOD = 0.3,
+	DAMPING = 0.85,
+})
+local Arrive = table.freeze({
+	PERIOD = 0.39,
+	DAMPING = 0.52,
+	-- Under this much of its size the card is not drawn.
+	GONE = 0.02,
+})
 
 local PACKS = table.freeze({
 	{
@@ -99,6 +114,13 @@ local BOUGHT_POP = 0.12
 local BOUGHT_FLASH = 0.8
 -- Under the hand: how much the coins grow with the slab's rise.
 local PACK_COINS_RISE = 0.18
+-- A buy refused for want of Gold anywhere (state.GoldDeniedAt): the packs beckon, a light invitation beside the
+-- refused card's hard knock, which stays the refusal. Each swells by BECKON_POP and wobbles BECKON_DEG each way, dying
+-- over BECKON_SECONDS, the second BECKON_STAGGER after the first.
+local BECKON_SECONDS = 0.75
+local BECKON_DEG = 6
+local BECKON_POP = 0.08
+local BECKON_STAGGER = 0.08
 
 local Upgrades = {}
 
@@ -122,9 +144,7 @@ function Upgrades.PriceTag(robux: number): Frame
 	})
 end
 
--- The weapon card's picture: its centre on the screen, its side and its lean, for the bought gun's flight to start
--- from (WeaponUpgrade).
-Upgrades.WEAPON_PICTURE = UDim2.fromOffset(LEFT + PICTURE_CENTER.X, TOP + STEP + PICTURE_CENTER.Y)
+-- The weapon card picture's side and lean, for the bought gun's flight (WeaponUpgrade; its centre is Build's).
 Upgrades.PICTURE_SIZE = PICTURE_SIZE
 Upgrades.PICTURE_TILT = PICTURE_TILT
 -- The HEALTH card's picture: its centre on the screen and its side, for the bought kit's flight (HealthUpgrade).
@@ -143,12 +163,14 @@ type TCardMotion = {
 	Rise: () -> number,
 }
 
--- One card of the column. `Stamps` is its part of the HUD's state and `Timing` the show its buy runs on
+-- One card of the column. `Top` is where it stands (design px down), `Presence` 0 hidden, 1 in place, past 1 for a
+-- moment on the way in. `Stamps` is its part of the HUD's state and `Timing` the show its buy runs on
 -- (WeaponUpgrade.Timing's names). `Label` and `Cost` are asked with true for what was just bought, while it leaves
 -- the card, and false for what is on offer; a nil cost is a card with nothing left to sell.
 type TCardSpec = {
 	Name: string,
-	Top: number,
+	Top: () -> number,
+	Presence: () -> number,
 	Stamps: Types.TWeaponUpgrade | Types.THealthUpgrade,
 	Timing: { [string]: number },
 	Key: Enum.KeyCode,
@@ -268,7 +290,12 @@ local function upgradeCard(spec: TCardSpec): TextButton
 
 	return Components.Button({
 		Name = spec.Name,
-		Position = UDim2.fromOffset(LEFT, spec.Top),
+		Visible = function()
+			return spec.Presence() > Arrive.GONE
+		end,
+		Position = function()
+			return UDim2.fromOffset(LEFT, math.round(spec.Top()))
+		end,
 		Size = UDim2.fromOffset(CARD, CARD),
 		BackgroundTransparency = 1,
 		Activated = function()
@@ -296,18 +323,20 @@ local function upgradeCard(spec: TCardSpec): TextButton
 			Rotation = wobble,
 			create("UIScale")({
 				Scale = function()
-					return hand.Scale() - 0.06 * press() + 0.14 * punch()
+					return math.max(spec.Presence(), 0) * (hand.Scale() - 0.06 * press() + 0.14 * punch())
 				end,
 			}),
 			spec.Picture({ Leaving = leaving, Deal = deal, Ready = ready, ReadyPop = readyPop, Rise = hand.Rise }),
-			text({
+			-- Lettered as the ability cards' prices are: gold, flushing pink on a refusal.
+			Lettered.Words({
 				Name = "Price",
 				Position = function()
 					return UDim2.fromOffset(PRICE.X, PRICE.Y + math.round(textRise()))
 				end,
-				Size = UDim2.new(1, -PRICE.X, 0, PRICE_TEXT),
-				TextSize = PRICE_TEXT,
-				TextColor3 = function()
+				TextXAlignment = Enum.TextXAlignment.Left,
+				Size = PRICE_TEXT,
+				ZIndex = 3,
+				Color = function()
 					return Palette.Gold:Lerp(Palette.Pink, denied())
 				end,
 				TextTransparency = textTransparency,
@@ -365,6 +394,13 @@ local function dealtPosition(motion: TCardMotion, center: Vector2): () -> UDim2
 	end
 end
 
+-- 0 while `name` is kept hidden, 1 once it is drawn, past 1 for a moment as it comes in.
+local function presenceOf(name: hudLocks.TName): () -> number
+	return Hand.Spring(function(): number
+		return if hudLocks.Shown(name) then 1 else 0
+	end, Arrive.PERIOD, Arrive.DAMPING)
+end
+
 -- The step on offer, or the last one in hand once the ladder is climbed.
 local function shownStep(state: Types.THudState)
 	return state.Weapon.Offer() or state.Weapon.Held()
@@ -375,7 +411,10 @@ local function healthCard(state: Types.THudState, actions: Types.TActions): Text
 	local vital = state.Vital
 	return upgradeCard({
 		Name = "Health",
-		Top = TOP,
+		Top = function()
+			return TOP
+		end,
+		Presence = presenceOf("Health"),
 		Stamps = vital,
 		Timing = HealthUpgrade.Timing,
 		Key = state.Keys.Health,
@@ -410,12 +449,14 @@ local function healthCard(state: Types.THudState, actions: Types.TActions): Text
 	})
 end
 
--- The weapon: the gun of the next step and its price. A buy sends its gun off to the hotbar (WeaponUpgrade).
-local function weaponCard(state: Types.THudState, actions: Types.TActions): TextButton
+-- The weapon: the gun of the next step and its price. A buy sends its gun off to the hotbar (WeaponUpgrade). `top` is
+-- where it stands now.
+local function weaponCard(state: Types.THudState, actions: Types.TActions, top: () -> number): TextButton
 	local weapon = state.Weapon
 	return upgradeCard({
 		Name = "Weapon",
-		Top = TOP + STEP,
+		Top = top,
+		Presence = presenceOf("Weapon"),
 		Stamps = weapon,
 		Timing = WeaponUpgrade.Timing,
 		Key = state.Keys.Upgrade,
@@ -467,6 +508,15 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 		local k = 1 - bought()
 		return k * k
 	end
+	-- 0 to 1 through the beckon after a refused buy; 1 at rest.
+	local beckoned = derive(function(): number
+		return Motion.Progress(state.Now(), state.GoldDeniedAt() + BECKON_STAGGER * (index - 1), BECKON_SECONDS)
+	end)
+	local beckon = function(): number
+		local t = beckoned()
+		if t >= 1 then return 0 end
+		return (1 - t) * (1 - t)
+	end
 	local hand = Hand.React("Take")
 
 	-- Anchored at its centre, so it swells from the middle.
@@ -481,12 +531,12 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 			actions.BuyProduct(product.ProductId)
 		end,
 		Visible = function()
-			return Switched.IsProductOn(product.ProductId)
+			return Switched.IsProductOn(product.ProductId) and hudLocks.Shown("GoldPacks")
 		end,
 		hand.Events,
 		create("UIScale")({
 			Scale = function()
-				return hand.Scale() + BOUGHT_POP * pop()
+				return hand.Scale() + BOUGHT_POP * pop() + BECKON_POP * math.sin(math.pi * math.min(beckoned() * 2, 1))
 			end,
 		}),
 		Components.Slab({
@@ -496,7 +546,12 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 				return 0.6 - 0.35 * hand.Light()
 			end,
 		}, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
+			Rotation = function()
+				return BECKON_DEG * math.sin(beckoned() * math.pi * 4) * beckon()
+			end,
 			create("Frame")({
 				Name = "Flash",
 				Size = UDim2.fromScale(1, 1),
@@ -504,7 +559,7 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 				BorderSizePixel = 0,
 				ZIndex = 5,
 				BackgroundTransparency = function()
-					return 1 - math.max(BOUGHT_FLASH * pop(), hand.Wash())
+					return 1 - math.max(BOUGHT_FLASH * pop(), hand.Wash(), 0.35 * beckon())
 				end,
 				create("UICorner")({ CornerRadius = UDim.new(0, 4) }),
 			}),
@@ -540,8 +595,17 @@ local function pack(state: Types.THudState, index: number, actions: Types.TActio
 	})
 end
 
-function Upgrades.Build(state: Types.THudState, actions: Types.TActions): Frame
-	local children = { healthCard(state, actions), weaponCard(state, actions) }
+-- The column, and where the weapon card's picture's centre is on the screen now, for the bought gun's flight to start
+-- from (WeaponUpgrade).
+function Upgrades.Build(state: Types.THudState, actions: Types.TActions): (Frame, () -> UDim2)
+	-- 1 with the HEALTH card drawn above the weapon card, 0 with the weapon card in its place.
+	local lift = Hand.Spring(function(): number
+		return if hudLocks.Shown("Health") then 1 else 0
+	end, Lift.PERIOD, Lift.DAMPING)
+	local weaponTop = function(): number
+		return TOP + STEP * lift()
+	end
+	local children = { healthCard(state, actions), weaponCard(state, actions, weaponTop) }
 	for index in PACKS do
 		table.insert(children, pack(state, index, actions))
 	end
@@ -560,9 +624,15 @@ function Upgrades.Build(state: Types.THudState, actions: Types.TActions): Frame
 			TextSize = TITLE_TEXT,
 			TextColor3 = Palette.Lavender,
 			Text = "UPGRADES",
+			Visible = function()
+				return hudLocks.Shown("Health") or hudLocks.Shown("Weapon")
+			end,
 		}),
 		children,
-	})
+	}),
+		function(): UDim2
+			return UDim2.fromOffset(LEFT + PICTURE_CENTER.X, math.round(weaponTop() + PICTURE_CENTER.Y))
+		end
 end
 
 return Upgrades

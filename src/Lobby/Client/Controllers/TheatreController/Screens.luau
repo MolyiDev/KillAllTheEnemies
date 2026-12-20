@@ -10,6 +10,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local ShopCore = require(ReplicatedStorage.GlobalShared.Core.ShopCore)
@@ -207,8 +208,23 @@ local function marqueeSurface(state: TState, face: BasePart, faces: TFaces)
 	end)
 	local picture = markOf(state, faces)
 	local markSize = math.round(canvas.Y * Tune.MARK)
+	local titleSize = math.round(canvas.Y * Tune.TITLE)
+	-- Lettered as the name is, while the offer has one, following it from one show's to the next.
 	local function mark(order: number)
-		return shownMark(picture, { LayoutOrder = order, Size = UDim2.fromOffset(markSize, markSize) })
+		return show(function()
+			return picture() ~= nil
+		end, function()
+			local first = picture() :: string
+			return Lettered.Picture({
+				LayoutOrder = order,
+				Picture = function()
+					return picture() or first
+				end,
+				Longest = markSize,
+				LetterSize = titleSize,
+				Color = state.Accent,
+			})
+		end)
 	end
 
 	return surface("TheatreMarquee", face, canvas, 1.6, {
@@ -258,30 +274,17 @@ local function marqueeSurface(state: TState, face: BasePart, faces: TFaces)
 					SortOrder = Enum.SortOrder.LayoutOrder,
 				}),
 				mark(1),
-				label({
+				-- Lettered in the offer's colour, slamming in as a show comes on, the light crossing it now and then.
+				Lettered.Words({
 					Name = "Title",
 					LayoutOrder = 2,
-					AutomaticSize = Enum.AutomaticSize.X,
-					Size = UDim2.fromOffset(0, canvas.Y),
 					Text = title,
-					TextSize = math.round(canvas.Y * Tune.TITLE),
+					Size = titleSize,
+					Color = state.Accent,
+					Clock = state.Now,
+					SlamAt = state.ChangedAt,
+					Shine = sweep,
 					ZIndex = 10,
-					create("UIStroke")({ Color = state.Accent, Thickness = 5 }),
-					create("UIGradient")({
-						Color = function()
-							local accent = state.Accent()
-							return ColorSequence.new({
-								ColorSequenceKeypoint.new(0, WHITE),
-								ColorSequenceKeypoint.new(0.42, WHITE),
-								ColorSequenceKeypoint.new(0.5, accent:Lerp(WHITE, 0.5)),
-								ColorSequenceKeypoint.new(0.58, WHITE),
-								ColorSequenceKeypoint.new(1, WHITE),
-							})
-						end,
-						Offset = function()
-							return Vector2.new(sweep(), 0)
-						end,
-					}),
 				}),
 				mark(4),
 			}),

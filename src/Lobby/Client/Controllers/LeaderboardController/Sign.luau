@@ -1,12 +1,13 @@
 --!nonstrict
 -- A board's title, on the studded band over it (the Sign.Face plate between its two neon lines), as the house writes
--- a title: the board's mark either side of its name, white rimmed in the board's colour, lit past the bloom's
--- threshold, a light crossing it now and then. It has a SurfaceGui of its own: its light moves while a player is near,
+-- a title: the board's mark either side of its name, both lettered in the board's colour (Lettered), lit past the
+-- bloom's threshold, a light crossing the words now and then. It has a SurfaceGui of its own: its light moves while a player is near,
 -- and a write lays out the whole gui.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
+local TextService = game:GetService("TextService")
 local vide = require(ReplicatedStorage.Packages.vide)
-local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local LeaderboardsCore = require(ReplicatedStorage.GlobalShared.Core.LeaderboardsCore)
 local Types = require(script.Parent.Types)
@@ -17,13 +18,16 @@ local source = vide.source
 
 local Sign = {}
 
--- The plate is 15.8 x 1.88 studs.
-Sign.CANVAS = Vector2.new(1400, 167)
+-- A plate's canvas is its front face at PX_PER_STUD px a stud; the words and marks are shares of its height, and the
+-- whole row shrinks to fit a narrow plate (the donations board's).
+local PX_PER_STUD = 1400 / 15.8
 
 local Tune = table.freeze({
-	TEXT = 112,
-	MARK = 128,
+	TEXT = 0.67,
+	MARK = 0.77,
 	GAP = 34,
+	-- The row keeps this much of the plate's width clear at each end.
+	MARGIN = 40,
 	-- The light across the words: SWEEP seconds across, every SWEEP_EVERY.
 	SWEEP = 0.9,
 	SWEEP_EVERY = 5.5,
@@ -33,6 +37,7 @@ local Tune = table.freeze({
 local MARKS = table.freeze({
 	Kills = EIcons.Skull,
 	Wave = EIcons.WaveFlag,
+	Donations = EIcons.DonateHeart,
 })
 
 export type TSign = {
@@ -53,12 +58,33 @@ end
 
 -- The title's SurfaceGui, on `face`.
 function Sign.Build(board: Types.TBoard, sign: TSign, face: BasePart): SurfaceGui
-	local function mark(order: number): ImageLabel
-		return Components.Picture(MARKS[board.Stat], {
+	local canvas = Vector2.new(math.round(face.Size.X * PX_PER_STUD), math.round(face.Size.Y * PX_PER_STUD))
+	local markSize = math.round(canvas.Y * Tune.MARK)
+	-- Shrunk once, if the words and the marks run past the plate. The words are measured by TextService, never off the
+	-- label: its TextBounds follow the UIScale this sets, and each fit moved them again (the title jittered for good).
+	local fit = source(1)
+	local textSize = math.round(canvas.Y * Tune.TEXT)
+	local function mark(order: number): Frame
+		return Lettered.Picture({
 			LayoutOrder = order,
-			Size = UDim2.fromOffset(Tune.MARK, Tune.MARK),
+			Picture = MARKS[board.Stat],
+			Longest = markSize,
+			LetterSize = textSize,
+			Color = board.Accent,
 		})
 	end
+	task.spawn(function()
+		local params = Instance.new("GetTextBoundsParams")
+		params.Text = LeaderboardsCore.TITLES[board.Stat]
+		params.Font = Theme.Font.Display
+		params.Size = textSize
+		params.Width = math.huge
+		local ok, bounds = pcall(TextService.GetTextBoundsAsync, TextService, params)
+		if not ok then return end
+		local width = bounds.X + 2 * (markSize + Tune.GAP)
+		local room = canvas.X - 2 * Tune.MARGIN
+		if width > room then fit(room / width) end
+	end)
 
 	return create("SurfaceGui")({
 		Name = `LeaderboardSign{board.Stat}`,
@@ -68,11 +94,14 @@ function Sign.Build(board: Types.TBoard, sign: TSign, face: BasePart): SurfaceGu
 		LightInfluence = 0,
 		Brightness = Tune.BRIGHTNESS,
 		SizingMode = Enum.SurfaceGuiSizingMode.FixedSize,
-		CanvasSize = Sign.CANVAS,
+		CanvasSize = canvas,
 		create("Frame")({
 			Name = "Row",
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
 			Size = UDim2.fromScale(1, 1),
 			BackgroundTransparency = 1,
+			create("UIScale")({ Scale = fit }),
 			create("UIListLayout")({
 				FillDirection = Enum.FillDirection.Horizontal,
 				HorizontalAlignment = Enum.HorizontalAlignment.Center,
@@ -81,31 +110,13 @@ function Sign.Build(board: Types.TBoard, sign: TSign, face: BasePart): SurfaceGu
 				SortOrder = Enum.SortOrder.LayoutOrder,
 			}),
 			mark(1),
-			create("TextLabel")({
+			Lettered.Words({
 				Name = "Title",
 				LayoutOrder = 2,
-				AutomaticSize = Enum.AutomaticSize.X,
-				Size = UDim2.fromScale(0, 1),
-				BackgroundTransparency = 1,
-				FontFace = Theme.Font.Display,
 				Text = LeaderboardsCore.TITLES[board.Stat],
-				TextSize = Tune.TEXT,
-				TextColor3 = Color3.new(1, 1, 1),
-				AutoLocalize = false,
-				create("UIStroke")({ Color = board.Accent, Thickness = 5 }),
-				-- The light crossing it: a bright band of the board's colour carried over the white.
-				create("UIGradient")({
-					Color = ColorSequence.new({
-						ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-						ColorSequenceKeypoint.new(0.42, Color3.new(1, 1, 1)),
-						ColorSequenceKeypoint.new(0.5, board.Accent:Lerp(Color3.new(1, 1, 1), 0.55)),
-						ColorSequenceKeypoint.new(0.58, Color3.new(1, 1, 1)),
-						ColorSequenceKeypoint.new(1, Color3.new(1, 1, 1)),
-					}),
-					Offset = function()
-						return Vector2.new(sign.Sweep(), 0)
-					end,
-				}),
+				Size = textSize,
+				Color = board.Accent,
+				Shine = sign.Sweep,
 			}),
 			mark(3),
 		}),

@@ -77,7 +77,7 @@ local function sample(player: Player, profile: TProfile.TProfile, size: number):
 	end
 
 	return {
-		MapName = MapsCore.LIST[1].Name,
+		MapName = MapsCore.DEFAULT,
 		Wave = wave,
 		BestWaveBefore = wave - random:NextInteger(-3, 2),
 		Seconds = seconds,

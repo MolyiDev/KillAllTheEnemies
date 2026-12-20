@@ -21,4 +21,5 @@ return table.freeze({
 	StoneTail = 21,
 	Stampede = 22,
 	ToadRide = 23,
+	MoneyAura = 24,
 })

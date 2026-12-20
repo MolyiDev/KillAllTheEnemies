@@ -5,7 +5,9 @@
 --
 -- The stage is picked here, not kept per map: a spot round the party with floor for the walk-in and the body, nobody
 -- standing in it, whose intro shots (BossesCore.INTRO_SHOTS) see the boss past the arena, so every map's intro
--- frames it. What still stands in a shot, each client takes out of its own view (Client/Utils/clearView).
+-- frames it. What still stands in a shot, each client takes out of its own view (Client/Utils/clearView). The one
+-- exception is a boss with a Rebuild on a map holding its fossil heap (the T-Rex on the Fossil Dig): it rises out of
+-- the heap where it lies, and whoever stands in the heap is thrown clear on the crystal's first beat.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
@@ -21,6 +23,8 @@ local Tags = require(ReplicatedStorage.GlobalShared.ECS.Tags)
 local EnemyWorld = require(ReplicatedStorage.GlobalShared.ECS.Worlds.EnemyWorld)
 local World = require(ReplicatedStorage.GlobalShared.ECS.Worlds.World)
 local getCharacterFeet = require(ReplicatedStorage.GlobalShared.Utils.Functions.getCharacterFeet)
+local getPlayerFromCharacterEntity =
+	require(ReplicatedStorage.GlobalShared.Utils.Functions.getPlayerFromCharacterEntity)
 local TData = require(ReplicatedStorage.Types.TData)
 
 local ServerNetworkBosses = Network.Server.Bosses
@@ -48,6 +52,13 @@ local Tune = table.freeze({
 	PLAYER_COST = 6,
 	-- A stage's floor is looked for from this far over the party's.
 	PROBE_UP = 20,
+	-- Whoever stands within HEAP_IN of the heap's footprint as it rises is thrown out past its edge by HEAP_OUT, onto
+	-- floor within HEAP_LEVEL over the pit's (its steps), never under it.
+	HEAP_IN = 2,
+	HEAP_OUT = 6,
+	HEAP_LEVEL = 9,
+	-- A floor this far under the pit's still counts as the pit's (its cells are not all one height).
+	HEAP_UNDER = 0.5,
 	-- Everybody standing is unhurt this long once the intro lets the match go (or the boss comes on, with none): time
 	-- to see where it stands and get clear of what came on with it.
 	SHIELD_SECONDS = 3,
@@ -137,25 +148,77 @@ function BossIntroService.PickStage(enemyData: TData.TEnemy): (vector?, number)
 	return best, bestYaw
 end
 
+-- Where a body at `at` (in the heap's frame `frame`) is thrown to: past the nearest of the heap's sides that has floor
+-- there, along the edge from where it stood. nil with no floor on any side.
+local function clearOf(frame: CFrame, at: Vector3, floorY: number): Vector3?
+	local half = BossesCore.HEAP_SIZE / 2
+	local outX, outZ = half.X + Tune.HEAP_OUT, half.Z + Tune.HEAP_OUT
+	local alongX, alongZ = math.clamp(at.X, -half.X, half.X), math.clamp(at.Z, -half.Z, half.Z)
+	local from = Vector3.new(at.X, 0, at.Z)
+	local best: Vector3? = nil
+	local bestDistance = math.huge
+	for _, side in
+		{
+			Vector3.new(outX, 0, alongZ),
+			Vector3.new(-outX, 0, alongZ),
+			Vector3.new(alongX, 0, outZ),
+			Vector3.new(alongX, 0, -outZ),
+		}
+	do
+		local distance = (side - from).Magnitude
+		if distance >= bestDistance then continue end
+		local world = frame:PointToWorldSpace(side)
+		local y = ArenaCore.GetFloorY(world.X, world.Z, floorY + Tune.HEAP_LEVEL)
+		if not y or y < floorY - Tune.HEAP_UNDER then continue end
+		bestDistance = distance
+		best = Vector3.new(world.X, y, world.Z)
+	end
+
+	return best
+end
+
+-- Everybody standing in `heap` (or nearly) is thrown clear past its nearest edge onto the floor there, and told so.
+local function throwClear(heap: Model)
+	local frame = (heap.PrimaryPart :: BasePart).CFrame
+	local floorY = (frame * BossesCore.HEAP_ROOT).Y
+	local half = BossesCore.HEAP_SIZE / 2
+	for characterEntity, rootPart, humanoid in CharactersQuery do
+		local at = frame:PointToObjectSpace(getCharacterFeet(rootPart, humanoid, 0) :: any)
+		if math.abs(at.X) > half.X + Tune.HEAP_IN or math.abs(at.Z) > half.Z + Tune.HEAP_IN then continue end
+		local player = getPlayerFromCharacterEntity(characterEntity)
+		local landing = if player then clearOf(frame, at, floorY) else nil
+		if player and landing then ServerNetworkBosses.ThrownClear.FireAll(player, landing) end
+	end
+end
+
 -- Spawns boss `dataId` on its stage and plays its intro for everyone. Returns its entity, or nil when it could not
 -- (no room, nobody standing). Waits on nothing: the caller holds the spawn while an upgrade hand is open.
 function BossIntroService.Arrive(dataId: number, healthScale: number?, damageScale: number?): any?
 	local enemyData = ENEMIES[dataId]
 	if not enemyData then return nil end
-	local position, yaw = BossIntroService.PickStage(enemyData)
+	local kit = enemyData.Boss
+	local heap = if kit and kit.Rebuild then BossesCore.FindHeap() else nil
+	local position: vector?, yaw = nil, 0
+	if heap then
+		local stage
+		stage, yaw = BossesCore.HeapStage(heap)
+		position = stage.Position :: any
+	else
+		position, yaw = BossIntroService.PickStage(enemyData)
+	end
 	if not position then return nil end
 	local instanceId, entity = EnemiesService.Spawn(dataId, position, healthScale, damageScale, 1)
 	if not instanceId or not entity then return nil end
 	EnemyWorld:set(entity, Components.Yaw, yaw)
 	EnemiesService.ShowBodyToEveryone(instanceId)
 
-	local kit = enemyData.Boss
 	if not kit then
 		CharacterService.ShieldAll(Tune.SHIELD_SECONDS)
 		return entity
 	end
-	ServerNetworkBosses.Intro.FireAll(instanceId, dataId, position :: any, yaw)
-	CutsceneService.Play(BossesCore.IntroSeconds(kit.Intro))
+	ServerNetworkBosses.Intro.FireAll(instanceId, dataId, position :: any, yaw, heap ~= nil)
+	CutsceneService.Play(BossesCore.IntroSeconds(if heap and kit.Rebuild then kit.Rebuild else kit.Intro))
+	if heap then throwClear(heap) end
 	introBoss = entity
 	return entity
 end

@@ -58,6 +58,8 @@ export type TReceipt = {
 	RibbonIsInk: boolean?,
 	-- The landing's weight by the price: "Epic", "Legendary" or "Mythic" (its reveal sound).
 	Tier: string,
+	-- Its button's word, nil for AWESOME!.
+	Button: string?,
 }
 
 -- A purchase that could not be given, and the Gems paid in its place (Shop.Undelivered).
@@ -84,6 +86,14 @@ export type TReceiptPlan = {
 	HurriedAt: number,
 }
 
+-- One free trial the player has taken (Shop.Trials, TrialsCore): State 0 on, 1 over, 2 bought during it; EndsAt the
+-- server's os.time() it ends.
+export type TTrialView = {
+	State: number,
+	EndsAt: number,
+	IsAsked: boolean,
+}
+
 export type TShopState = {
 	-- Screen px per design px.
 	Scale: Source<number>,
@@ -93,6 +103,8 @@ export type TShopState = {
 	ToggledAt: Source<number>,
 	-- The passes and bundles this player holds, by offer Name (Shop.State).
 	Owned: Source<{ [string]: boolean }>,
+	-- The passes this player is trying for the session (a Roblox free trial, ShopCore.TRIALS), by offer Name.
+	Trying: Source<{ [string]: boolean }>,
 	IsRestricted: Source<boolean>,
 	-- The hero card's page (an index in Parts.HERO), the one it turned from and which way (1 on, -1 back), when it
 	-- turned (UiClock time), and the seconds it has been on show, which stand still while the hand is on the card
@@ -144,6 +156,18 @@ export type TShopState = {
 	IsTitleMoving: Source<boolean>,
 	-- Whether the player is a Roblox Plus member (Shop.Plus).
 	IsPlusMember: Source<boolean>,
+	-- The free trials taken, by offer Name (Shop.Trials).
+	Trials: Source<{ [string]: TTrialView }>,
+	-- The offers whose free trial the player may start now (Shop.Trials: TrialsCore.CanStart).
+	TrialsOpen: Source<{ [string]: boolean }>,
+	-- The offer whose TRY is being confirmed (held while the dialog leaves), whether the dialog is up, when it last
+	-- opened or shut.
+	TryOffer: Source<string?>,
+	IsTryUp: Source<boolean>,
+	TryToggledAt: Source<number>,
+	-- What this player pays for an offer, by Name, where Roblox told it (regional pricing, Plus): the price slab shows
+	-- it, the offer's own Robux where it is missing. Nil on the stories.
+	Prices: Source<{ [string]: number }>?,
 }
 
 export type TReceiptActions = {
@@ -171,6 +195,10 @@ export type TShopActions = {
 	ClosePopup: () -> (),
 	GetPlus: () -> (),
 	ClaimPlus: () -> (),
+	-- TRY on an offer card: the dialog that says what it lends and for how long; its answer starts it or goes back.
+	Try: (name: string) -> (),
+	ConfirmTry: () -> (),
+	CancelTry: () -> (),
 }
 
 return nil

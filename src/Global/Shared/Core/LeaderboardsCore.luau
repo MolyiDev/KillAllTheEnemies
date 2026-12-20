@@ -1,24 +1,34 @@
--- The lobby's two leaderboards, MOST KILLS (the most own kills in one run) and HIGHEST WAVE, each over three periods:
--- all time, the UTC week from Monday and the UTC day (OrdersCore's periods, so a board resets with the orders).
--- One OrderedDataStore a board, of a fixed name (the right-to-be-forgotten templates match it), keyed by `userKey`: a
--- week's or a day's entry is stored past its period's Floor, so a new period's board reads only what was posted in it.
--- Boards are numbered 1 to 6 on the wire: Kills then Wave, each AllTime, Weekly, Daily.
+-- The lobby's three leaderboards, MOST KILLS (the most own kills in one run), HIGHEST WAVE and TOP DONATORS (the
+-- Robux given, DonationsCore), each over three periods: all time, the UTC week from Monday and the UTC day
+-- (OrdersCore's periods, so a board resets with the orders). One OrderedDataStore a board, of a fixed name (the
+-- right-to-be-forgotten templates match it), keyed by `userKey`: a week's or a day's entry is stored past its period's
+-- Floor, so a new period's board reads only what was posted in it. Boards are numbered 1 to 9 on the wire: Kills, Wave
+-- then Donations, each AllTime, Weekly, Daily.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local OrdersCore = require(ReplicatedStorage.GlobalShared.Core.OrdersCore)
+local TProfile = require(ReplicatedStorage.Types.TProfile)
 
-export type TStat = "Kills" | "Wave"
+export type TStat = "Kills" | "Wave" | "Donations"
 export type TPeriod = "AllTime" | "Weekly" | "Daily"
 -- A champion's crown (TCosmetic.Leaderboard): a stat's, or "Both" for #1 on a board of each at once.
 export type TCrown = TStat | "Both"
 
 local LeaderboardsCore = {}
 
-LeaderboardsCore.STATS = table.freeze({ "Kills", "Wave" } :: { TStat })
+LeaderboardsCore.STATS = table.freeze({ "Kills", "Wave", "Donations" } :: { TStat })
 LeaderboardsCore.PERIODS = table.freeze({ "AllTime", "Weekly", "Daily" } :: { TPeriod })
 LeaderboardsCore.COUNT = #LeaderboardsCore.STATS * #LeaderboardsCore.PERIODS
--- The crowns in the order they are given, so a #1 on both given all three at once wears the grand one.
-LeaderboardsCore.CROWNS = table.freeze({ "Kills", "Wave", "Both" } :: { TCrown })
+-- The crowns in the order they are given, so a #1 on both given all three at once wears the grand one, and the #1
+-- donor the Money Aura over any.
+LeaderboardsCore.CROWNS = table.freeze({ "Kills", "Wave", "Both", "Donations" } :: { TCrown })
+-- The periods whose #1 is given a stat's crown: any of the play boards', only all time's for donations, so the Money
+-- Aura is one player's (the user's: "the top one").
+LeaderboardsCore.CROWNED_PERIODS = table.freeze({
+	Kills = LeaderboardsCore.PERIODS,
+	Wave = LeaderboardsCore.PERIODS,
+	Donations = table.freeze({ "AllTime" } :: { TPeriod }),
+})
 
 -- Every figure on a board is under this (a u32 on the wire): each period's posts have a span of their own (Floor).
 LeaderboardsCore.SPAN = 2 ^ 32
@@ -31,6 +41,7 @@ LeaderboardsCore.ROWS = 50
 LeaderboardsCore.TITLES = table.freeze({
 	Kills = "MOST KILLS",
 	Wave = "HIGHEST WAVE",
+	Donations = "TOP DONATORS",
 })
 LeaderboardsCore.PERIOD_WORDS = table.freeze({
 	AllTime = "ALL TIME",
@@ -42,6 +53,7 @@ LeaderboardsCore.ACCENTS = table.freeze({
 	Kills = Color3.fromRGB(255, 59, 85),
 	Wave = Color3.fromRGB(56, 216, 255),
 	Both = Color3.fromRGB(163, 92, 255),
+	Donations = Color3.fromRGB(255, 201, 60),
 })
 
 -- How long a champion's crown and aura (TCosmetic.Leaderboard) are kept after a lobby last saw its wearer #1 on any of
@@ -53,6 +65,7 @@ LeaderboardsCore.CROWN_HOLD_SECONDS = 24 * 60 * 60
 local STORE_KEYS = table.freeze({
 	Kills = "RunKills",
 	Wave = "Wave",
+	Donations = "Donations",
 })
 
 -- Where head tags make way for the boards: over the lobby's Workspace.Lobby.Map.Floor.GrayLine (the grey floor band in
@@ -107,6 +120,19 @@ function LeaderboardsCore.SecondsLeft(period: TPeriod, time: number): number
 	if period == "AllTime" then return math.huge end
 
 	return OrdersCore.SecondsLeft(period, time)
+end
+
+-- A record's kills and wave as the leaderboards count them: the best of runs nothing was bought in with Robux.
+function LeaderboardsCore.BoardBests(record: TProfile.TRecord): (number, number)
+	return record.BoardKills or record.BestKills or 0, record.BoardWave or record.HighestReached
+end
+
+-- Before a record's bests are raised: what the boards count is written down as it stands, so a run with something
+-- bought in it raises only the record, never the boards' figures read off it.
+function LeaderboardsCore.HoldBoard(record: TProfile.TRecord)
+	local kills, wave = LeaderboardsCore.BoardBests(record)
+	record.BoardKills = kills
+	record.BoardWave = wave
 end
 
 return table.freeze(LeaderboardsCore)

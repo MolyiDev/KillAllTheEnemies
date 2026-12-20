@@ -61,23 +61,21 @@ local SoundsCore =
 	require(ReplicatedStorage:WaitForChild("GlobalShared"):WaitForChild("Core"):WaitForChild("SoundsCore"))
 local playerPresence = require(ReplicatedStorage.GlobalShared:WaitForChild("Utils"):WaitForChild("playerPresence"))
 local EPlaceIds = require(ReplicatedStorage:WaitForChild("Types"):WaitForChild("Enums"):WaitForChild("EPlaceIds"))
+local ESoundGroups = require(ReplicatedStorage.Types.Enums:WaitForChild("Sounds"):WaitForChild("ESoundGroups"))
 
--- The lobby's music and the world's cues play from here on, over an ad with a sound of its own. Held by an equalizer on
--- each bus, as the volume settings write the buses' Volume.
-local function holdSoundAsync()
-	local held: { EqualizerSoundEffect } = {}
-	for _, bus in SoundService:GetChildren() do
-		if not bus:IsA("SoundGroup") then continue end
-		local equalizer = Instance.new("EqualizerSoundEffect")
-		equalizer.Name = "AdHold"
-		equalizer.HighGain = SILENT_GAIN
-		equalizer.MidGain = SILENT_GAIN
-		equalizer.LowGain = SILENT_GAIN
-		equalizer.Parent = bus
-		table.insert(held, equalizer)
-	end
+-- A bus held silent by an equalizer, as the volume settings write the buses' Volume.
+local function silence(bus: Instance, name: string): EqualizerSoundEffect
+	local equalizer = Instance.new("EqualizerSoundEffect")
+	equalizer.Name = name
+	equalizer.HighGain = SILENT_GAIN
+	equalizer.MidGain = SILENT_GAIN
+	equalizer.LowGain = SILENT_GAIN
+	equalizer.Parent = bus
+	return equalizer
+end
 
-	playerPresence.WaitAsync(LocalPlayer)
+-- Lets `held` go: the sound comes back over SOUND_BACK_SECONDS. Yields.
+local function bringBack(held: { EqualizerSoundEffect })
 	local info = TweenInfo.new(SOUND_BACK_SECONDS, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 	for _, equalizer in held do
 		TweenService:Create(equalizer, info, { HighGain = 0, MidGain = 0, LowGain = 0 }):Play()
@@ -88,7 +86,32 @@ local function holdSoundAsync()
 	end
 end
 
+-- The lobby's music and the world's cues play from here on, over an ad with a sound of its own: every bus is held.
+local function holdSoundAsync()
+	local held: { EqualizerSoundEffect } = {}
+	for _, bus in SoundService:GetChildren() do
+		if bus:IsA("SoundGroup") then table.insert(held, silence(bus, "AdHold")) end
+	end
+
+	playerPresence.WaitAsync(LocalPlayer)
+	bringBack(held)
+end
+
 if not playerPresence.IsHere(LocalPlayer) then task.spawn(holdSoundAsync) end
+
+-- Nothing of the world is heard under the cover: the bodies under it idle, ride and beat their wings before anybody sees
+-- them. The world's bus (Effects, which holds Focus and Crowd) is held until the screen lifts; the UI and the music
+-- play on.
+local function holdWorldAsync()
+	local bus = SoundService:WaitForChild(ESoundGroups.Effects, 10)
+	if not bus or LoadingGate.IsLifted then return end
+	local held = { silence(bus, "LoadingHold") }
+	LoadingGate.OnLifted(function()
+		bringBack(held)
+	end)
+end
+
+task.spawn(holdWorldAsync)
 
 -- Only a cover's copy is an arrival; the plain base a teleport carries when it left first is the first cover's colour.
 local isArrival = arriving ~= nil and arriving.Name == LoadingScreen.SNAPSHOT_NAME

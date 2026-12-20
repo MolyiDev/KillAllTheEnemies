@@ -1,8 +1,11 @@
--- A line of text that types itself in, a label pair per letter (every outline in a layer under every fill, so a
--- letter's ink never paints over the one before it). A letter revealed slams into place a size over its own, rising
--- the last of the way and cooling from the line's hot colour to its own; the words in a `<font color>` bob; the line
--- falls out letter by letter, or breaks up as a voice cut off. The caller reveals letters at its own pace and steps
--- the motion from its clock, so a line at rest writes nothing.
+-- A line of text that types itself in, lettered as the world's billboard words are (WorldWords): each letter four
+-- labels, its block's ink, its block in the deep tone, its face's ink and its face, white over its middle and its
+-- colour under it, every kind in a layer of its own so no letter's ink or block paints over its neighbour's face. A
+-- letter revealed stamps down from over its place a size over its own, its face lifted off its block and white hot,
+-- landing on it and cooling to its colours; the words in a `<font color>` take their own colour and bob along the word,
+-- rocking; a light can cross the line (Shine) and its letters can hop (Hop); it falls out letter by letter, tipping,
+-- or breaks up as a voice cut off. The caller reveals letters at its own pace and steps the motion from its clock, so a
+-- line at rest writes nothing.
 --
 -- Each character's advance in a font is measured once (`Warm`), and lines are laid out from those: no measure yields.
 -- Every letter carries its own UITextSizeConstraint, so TextSizeController leaves it alone while its size moves.
@@ -17,14 +20,16 @@ export type TLayout = {
 	LineHeight: number,
 }
 
+-- How far a plain letter's lower half goes toward white: "Pale", the billboards' own (calm words under lit ones), or
+-- "Deep", the lettered words' at a card's size (a name in its speaker's colour). A lit word's is always Deep.
+export type TPalette = "Pale" | "Deep"
+
 export type TLine = {
-	-- The outlines' layer and the fills' layer: the caller parents both and places them at the same spot. They are
-	-- anchored at their left middle and sized to the rows.
-	Ink: Frame,
-	Fill: Frame,
+	-- The four layers in one frame: the caller parents and places it. Anchored at its left middle, sized to the rows.
+	Root: Frame,
 	Layout: (layout: TLayout) -> (),
-	-- Puts a line on with nothing revealed and lays it out; `hot` is the colour a plain letter is born in.
-	Set: (richText: string, hot: Color3) -> (),
+	-- Puts a line on with nothing revealed and lays it out; `accent` colours its plain letters.
+	Set: (richText: string, accent: Color3) -> (),
 	Rows: () -> number,
 	-- The widest row, in px.
 	Width: () -> number,
@@ -35,6 +40,10 @@ export type TLine = {
 	HoldAfter: (index: number) -> number,
 	-- Reveals the first `count` letters; returns how many of the new ones are not spaces.
 	Reveal: (count: number) -> number,
+	-- Every letter up jumps, one after another along the line, flashing white.
+	Hop: () -> (),
+	-- A light crosses the letters up, left to right, once.
+	Shine: () -> (),
 	FallOut: () -> (),
 	Cut: () -> (),
 	Hide: () -> (),
@@ -45,36 +54,49 @@ export type TLine = {
 type TGlyphState = "Hidden" | "Appearing" | "Shown" | "Falling" | "Cutting"
 
 type TGlyph = {
-	Fill: TextLabel,
-	Ink: TextLabel,
-	FillCap: UITextSizeConstraint,
-	InkCap: UITextSizeConstraint,
-	InkStroke: UIStroke,
+	-- Its block's ink, its block, its face's ink and its face, each with its cap; the two inks' strokes; the face's
+	-- gradient, whose Offset pushes the white down over the whole face (hot).
+	Labels: { TextLabel },
+	Caps: { UITextSizeConstraint },
+	Strokes: { UIStroke },
+	Gradient: UIGradient,
 	State: TGlyphState,
-	-- Seconds into its pop, its fall or its break-up; a fall waits out a negative age first.
+	-- Seconds into its stamp, its fall or its break-up; a fall waits out a negative age first.
 	Age: number,
+	-- Seconds into its hop (nil: none), which waits out a negative age first.
+	HopAge: number?,
 	-- Its resting centre in the layers, in px.
 	X: number,
 	Y: number,
 	Letter: string,
-	Color: Color3,
-	Hot: Color3,
+	-- The gradient its face is in now (its block's tone goes with it), and the size it stamps down from.
+	Sequence: ColorSequence?,
+	Pop: number,
+	-- What the light crossing tints its face to at its middle.
+	Shine: Color3,
 	IsWave: boolean,
 	IsMoving: boolean,
 	Index: number,
 	DrawnX: number,
 	DrawnY: number,
+	DrawnLift: number,
+	DrawnRotation: number,
 	DrawnSize: number,
 	DrawnAlpha: number,
-	DrawnColor: Color3?,
+	DrawnHot: number,
+	DrawnShine: number,
 	DrawnText: string,
 }
 
 local WHITE = Color3.new(1, 1, 1)
-local INK = Theme.Palette.Ink
+-- The billboards' ink (WorldWords, Lettered).
+local INK = Color3.fromRGB(14, 12, 18)
+local LAYER_NAMES = table.freeze({ "BlockInk", "Block", "FaceInk", "Face" })
 
 local SENTENCE_MARKS = table.freeze({ ["."] = true, ["!"] = true, ["?"] = true })
 local CLAUSE_MARKS = table.freeze({ [","] = true, [";"] = true, [":"] = true })
+-- Marks that land harder: a shout or a question.
+local LOUD_MARKS = table.freeze({ ["!"] = true, ["?"] = true })
 -- What a cut voice's letters flicker to.
 local STATIC = table.freeze({ "#", "%", "/", "_", "=", "-", "+", "*", "\\", ":" })
 
@@ -82,23 +104,53 @@ local Tune = table.freeze({
 	-- Advance as a share of the TextSize: a generous stand-in until a character is measured.
 	Advance = 0.62,
 	MeasureSize = 100,
-	-- A letter's arrival: its size slams from PopSize times its own down to it over PopSeconds, easing to a stop, while
-	-- it rises the last PopRise of its size and comes in over AlphaSeconds; its colour cools from hot over CoolSeconds.
+	-- The billboards' lettering (WorldWords, Lettered): the block DeepShare of the size under the face, in the accent
+	-- DeepTone of the way to ink; the ink InkShare of the size, InkMax px at most; the face's lower half Pale..Paler of
+	-- the way to white (Pale), or DeepPale..DeepPaler (Deep, and a lit word).
+	DeepShare = 7 / 84,
+	DeepTone = 0.45,
+	InkMax = 4,
+	Pale = 0.62,
+	Paler = 0.45,
+	DeepPale = 0.3,
+	DeepPaler = 0.1,
+	-- A letter's stamp: from PopSize times its own (LitPop in a lit word, LoudPop for a ! or ?) down to it over
+	-- PopSeconds, easing to a stop, falling the last Drop of its size with its face Lift of it off its block, in over
+	-- AlphaSeconds, white cooling over CoolSeconds.
+	PopSize = 1.5,
+	LitPop = 1.7,
+	LoudPop = 2,
 	PopSeconds = 0.2,
-	PopSize = 1.45,
-	PopRise = 0.28,
-	AlphaSeconds = 0.07,
-	CoolSeconds = 0.4,
-	-- The highlighted words bob this share of their size, the bob travelling along the word (radians a second, and
-	-- between letters).
-	WaveShare = 0.06,
-	WaveFrequency = 6,
-	WavePhase = 0.5,
+	Drop = 0.35,
+	Lift = 0.12,
+	AlphaSeconds = 0.06,
+	CoolSeconds = 0.35,
+	-- The lit words bob WaveShare of their size, the bob travelling along the word (radians a second, and between
+	-- letters), each letter rocking Rock degrees with it.
+	WaveShare = 0.07,
+	WaveFrequency = 5,
+	WavePhase = 0.55,
+	Rock = 3,
+	-- A hop: each letter jumps HopShare of its size over HopSeconds, HopStagger after the one before, its face
+	-- HopLift of it off its block at the top, growing HopGrow, flashing white.
+	HopShare = 0.3,
+	HopLift = 0.06,
+	HopGrow = 0.1,
+	HopSeconds = 0.3,
+	HopStagger = 0.035,
+	-- A light crossing (Lettered's Shine): its middle runs from ShineBand before the first letter to ShineBand past the
+	-- last over ShineSeconds, tinting a face its colour ShinePale of the way to white at its middle and not at all
+	-- ShineBand (in letters' sizes) off it, in ShineStep steps.
+	ShineSeconds = 0.55,
+	ShineBand = 2.2,
+	ShinePale = 0.2,
+	ShineStep = 0.25,
 	-- Falling out: the letters start FallSpread apart in all, each dropping FallShare of its size over FallSeconds,
-	-- faster as it goes, and fading.
+	-- faster as it goes, tipping FallTip degrees (every other one the other way), and fading.
 	FallSpread = 0.14,
 	FallSeconds = 0.22,
-	FallShare = 0.4,
+	FallShare = 0.45,
+	FallTip = 14,
 	-- A cut voice: for CutSeconds every letter jitters up to JitterShare of its size, flickers to static and drops out,
 	-- more of them as it goes, changing CutRate times a second.
 	CutSeconds = 0.34,
@@ -108,9 +160,12 @@ local Tune = table.freeze({
 	-- The pause after a sentence and after a clause: a voiced line is timed to its voice, so they stay short.
 	SentenceHold = 0.1,
 	ClauseHold = 0.05,
+	-- Written in steps: degrees, white.
+	RotationStep = 0.5,
+	HotStep = 0.125,
 })
 
--- A letter is still arriving until both its slam and its cooling are over.
+-- A letter is still arriving until both its stamp and its cooling are over.
 local ARRIVE_SECONDS = math.max(Tune.PopSeconds, Tune.CoolSeconds)
 
 local TypedLine = {}
@@ -274,38 +329,44 @@ local function easeOut(u: number): number
 	return 1 - v * v * v
 end
 
-local function layer(name: string, zIndex: number): Frame
+local function stepped(value: number, step: number): number
+	return math.round(value / step) * step
+end
+
+local function layer(name: string, zIndex: number, parent: Frame): Frame
 	local frame = Instance.new("Frame")
 	frame.Name = name
-	frame.AnchorPoint = Vector2.new(0, 0.5)
 	frame.BackgroundTransparency = 1
+	frame.Size = UDim2.fromScale(1, 1)
 	frame.ZIndex = zIndex
+	frame.Parent = parent
 	return frame
 end
 
-local function letterLabel(name: string, color: Color3, font: Font, parent: Frame): (TextLabel, UITextSizeConstraint)
-	local label = Instance.new("TextLabel")
-	label.Name = name
-	label.AnchorPoint = Vector2.new(0.5, 0.5)
-	label.AutoLocalize = false
-	label.BackgroundTransparency = 1
-	label.FontFace = font
-	label.Text = ""
-	label.TextColor3 = color
-	label.Visible = false
-	label.ZIndex = parent.ZIndex
-	-- Its own cap, in before the label reaches PlayerGui: TextSizeController skips a label that has one.
-	local cap = Instance.new("UITextSizeConstraint")
-	cap.Parent = label
-	label.Parent = parent
-	return label, cap
+-- The face's gradient: white over its middle, `accent` `pale` to `paler` of the way to white under it.
+local function faceColors(accent: Color3, pale: number, paler: number): ColorSequence
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, WHITE),
+		ColorSequenceKeypoint.new(0.5, WHITE),
+		ColorSequenceKeypoint.new(0.51, accent:Lerp(WHITE, pale)),
+		ColorSequenceKeypoint.new(1, accent:Lerp(WHITE, paler)),
+	})
 end
 
--- A line of letters in `font`, in two layers at `zIndex` (outlines) and `zIndex + 1` (fills).
-function TypedLine.new(font: Font, zIndex: number): TLine
-	local inkLayer = layer("Ink", zIndex)
-	local fillLayer = layer("Fill", zIndex + 1)
+-- A line of letters in `font`, its four layers at `zIndex` to `zIndex + 3`; `palette` its plain letters' (Pale when
+-- nil).
+function TypedLine.new(font: Font, zIndex: number, palette: TPalette?): TLine
+	local root = Instance.new("Frame")
+	root.Name = "TypedLine"
+	root.AnchorPoint = Vector2.new(0, 0.5)
+	root.BackgroundTransparency = 1
+	root.ZIndex = zIndex
+	local layers = table.create(4)
+	for slot, name in LAYER_NAMES do
+		layers[slot] = layer(`{name}s`, zIndex + slot - 1, root)
+	end
 	local advances = advancesOf(font)
+	local isDeep = palette == "Deep"
 
 	-- The line, per letter (reused between lines); `count` of them are live.
 	local letters: { string } = {}
@@ -315,88 +376,175 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 	local rows = 1
 	local widest = 0
 	local glyphs: { TGlyph } = {}
-	-- Letters mid-pop, mid-fall or breaking up: the only ones a step writes besides the wave.
+	-- Letters mid-stamp, mid-hop, mid-fall or breaking up: the only ones a step writes besides the wave and the light.
 	local moving: { TGlyph } = {}
-	-- The line's highlighted letters, which bob once they have landed.
+	-- The line's lit letters, which bob once they are up.
 	local waving: { TGlyph } = {}
 	local waveClock = 0
 	local cutTick = 0
+	-- Seconds into the light's crossing (none past ShineSeconds).
+	local shineAge = math.huge
 
 	local width = 0
 	local textSize = 0
 	local lineH = 0
+	local deep = 0
+	local inkMax = 1
+	-- Each accent's gradient and block colour, made once.
+	local gradients: { [Color3]: ColorSequence } = {}
+	local litGradients: { [Color3]: ColorSequence } = {}
+
+	local function gradientOf(accent: Color3, isLit: boolean): ColorSequence
+		local made = if isLit then litGradients else gradients
+		local existing = made[accent]
+		if existing then return existing end
+		local sequence = if isLit or isDeep
+			then faceColors(accent, Tune.DeepPale, Tune.DeepPaler)
+			else faceColors(accent, Tune.Pale, Tune.Paler)
+		made[accent] = sequence
+		return sequence
+	end
 
 	local function newGlyph(index: number): TGlyph
-		local fill, fillCap = letterLabel("Letter", WHITE, font, fillLayer)
-		local inkStroke = Instance.new("UIStroke")
-		inkStroke.Color = INK
-		inkStroke.LineJoinMode = Enum.LineJoinMode.Miter
-		local ink, inkCap = letterLabel("Outline", INK, font, inkLayer)
-		inkStroke.Parent = ink
+		local labels: { TextLabel } = table.create(4)
+		local caps: { UITextSizeConstraint } = table.create(4)
+		local strokes: { UIStroke } = {}
+		for slot, name in LAYER_NAMES do
+			local label = Instance.new("TextLabel")
+			label.Name = name
+			label.AnchorPoint = Vector2.new(0.5, 0.5)
+			label.AutoLocalize = false
+			label.BackgroundTransparency = 1
+			label.FontFace = font
+			label.Text = ""
+			label.TextColor3 = if slot == 4 then WHITE else INK
+			label.Visible = false
+			label.ZIndex = zIndex + slot - 1
+			-- Its own cap, in before the label reaches PlayerGui: TextSizeController skips a label that has one.
+			local cap = Instance.new("UITextSizeConstraint")
+			cap.Parent = label
+			if slot == 1 or slot == 3 then
+				local stroke = Instance.new("UIStroke")
+				stroke.Color = INK
+				stroke.LineJoinMode = Enum.LineJoinMode.Round
+				stroke.Parent = label
+				table.insert(strokes, stroke)
+			end
+			label.Parent = layers[slot]
+			labels[slot] = label
+			caps[slot] = cap
+		end
+		local gradient = Instance.new("UIGradient")
+		gradient.Rotation = 90
+		gradient.Parent = labels[4]
 		return {
-			Fill = fill,
-			Ink = ink,
-			FillCap = fillCap,
-			InkCap = inkCap,
-			InkStroke = inkStroke,
+			Labels = labels,
+			Caps = caps,
+			Strokes = strokes,
+			Gradient = gradient,
 			State = "Hidden",
 			Age = 0,
+			HopAge = nil,
 			X = 0,
 			Y = 0,
 			Letter = "",
-			Color = WHITE,
-			Hot = WHITE,
+			Sequence = nil,
+			Pop = Tune.PopSize,
+			Shine = WHITE,
 			IsWave = false,
 			IsMoving = false,
 			Index = index,
 			DrawnX = 0 / 0,
 			DrawnY = 0 / 0,
+			DrawnLift = 0 / 0,
+			DrawnRotation = 0 / 0,
 			DrawnSize = -1,
 			DrawnAlpha = -1,
-			DrawnColor = nil,
+			DrawnHot = -1,
+			DrawnShine = 0,
 			DrawnText = "",
 		}
 	end
 
 	local function setShown(glyph: TGlyph, isShown: boolean)
-		glyph.Fill.Visible = isShown
-		glyph.Ink.Visible = isShown
+		for _, label in glyph.Labels do
+			label.Visible = isShown
+		end
 	end
 
-	-- Draws a letter `dx`, `dy` px off its rest at `size` px, `alpha` clear and `color`, writing only what changed.
-	local function draw(glyph: TGlyph, dx: number, dy: number, size: number, alpha: number, color: Color3)
-		if dx ~= glyph.DrawnX or dy ~= glyph.DrawnY then
-			glyph.DrawnX = dx
-			glyph.DrawnY = dy
-			local position = UDim2.fromOffset(glyph.X + dx, glyph.Y + dy)
-			glyph.Fill.Position = position
-			glyph.Ink.Position = position
+	-- Draws a letter `dx`, `dy` px off its rest with its face `lift` px over its block, turned `rotation`, at `size` px,
+	-- `alpha` clear, `hot` of the way to white and `shine` of the way to the light's tint, writing only what changed.
+	local function draw(
+		glyph: TGlyph,
+		dx: number,
+		dy: number,
+		lift: number,
+		rotation: number,
+		size: number,
+		alpha: number,
+		hot: number,
+		shine: number
+	)
+		local x = math.round(glyph.X + dx)
+		local y = math.round(glyph.Y + dy)
+		lift = math.round(lift)
+		rotation = stepped(rotation, Tune.RotationStep)
+		size = math.round(size)
+		alpha = math.clamp(alpha, 0, 1)
+		hot = math.clamp(stepped(hot, Tune.HotStep), 0, 1)
+		local labels = glyph.Labels
+		if x ~= glyph.DrawnX or y ~= glyph.DrawnY or lift ~= glyph.DrawnLift then
+			glyph.DrawnX, glyph.DrawnY, glyph.DrawnLift = x, y, lift
+			local block = UDim2.fromOffset(x, y + deep)
+			local face = UDim2.fromOffset(x, y - lift)
+			labels[1].Position = block
+			labels[2].Position = block
+			labels[3].Position = face
+			labels[4].Position = face
+		end
+		if rotation ~= glyph.DrawnRotation then
+			glyph.DrawnRotation = rotation
+			for _, label in labels do
+				label.Rotation = rotation
+			end
 		end
 		if size ~= glyph.DrawnSize then
 			glyph.DrawnSize = size
-			glyph.Fill.TextSize = size
-			glyph.Ink.TextSize = size
-			glyph.FillCap.MaxTextSize = size
-			glyph.InkCap.MaxTextSize = size
-			glyph.InkStroke.Thickness = math.max(1, math.round(size * Theme.INK_SHARE))
+			for slot, label in labels do
+				label.TextSize = size
+				glyph.Caps[slot].MaxTextSize = size
+			end
+			local ink = math.clamp(math.round(size * Theme.INK_SHARE), 1, inkMax)
+			for _, stroke in glyph.Strokes do
+				stroke.Thickness = ink
+			end
 		end
 		if alpha ~= glyph.DrawnAlpha then
 			glyph.DrawnAlpha = alpha
-			glyph.Fill.TextTransparency = alpha
-			glyph.Ink.TextTransparency = alpha
-			glyph.InkStroke.Transparency = alpha
+			for _, label in labels do
+				label.TextTransparency = alpha
+			end
+			for _, stroke in glyph.Strokes do
+				stroke.Transparency = alpha
+			end
 		end
-		if color ~= glyph.DrawnColor then
-			glyph.DrawnColor = color
-			glyph.Fill.TextColor3 = color
+		if hot ~= glyph.DrawnHot then
+			glyph.DrawnHot = hot
+			glyph.Gradient.Offset = Vector2.new(0, 0.5 * hot)
+		end
+		shine = math.clamp(stepped(shine, Tune.ShineStep), 0, 1)
+		if shine ~= glyph.DrawnShine then
+			glyph.DrawnShine = shine
+			labels[4].TextColor3 = WHITE:Lerp(glyph.Shine, shine)
 		end
 	end
 
 	local function setText(glyph: TGlyph, text: string)
 		if text == glyph.DrawnText then return end
 		glyph.DrawnText = text
-		glyph.Fill.Text = text
-		glyph.Ink.Text = text
+		for _, label in glyph.Labels do
+			label.Text = text
+		end
 	end
 
 	local function startMoving(glyph: TGlyph)
@@ -407,6 +555,80 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 
 	local function advance(index: number): number
 		return (advances[letters[index]] or Tune.Advance) * textSize
+	end
+
+	-- How far the light tints a letter now.
+	local function shineOn(glyph: TGlyph): number
+		if shineAge >= Tune.ShineSeconds then return 0 end
+		local band = Tune.ShineBand * textSize
+		local middle = -band + (widest + 2 * band) * (shineAge / Tune.ShineSeconds)
+		-- Down a row it comes a little later, so the light runs on along the line.
+		local across = glyph.X + (glyph.Y / math.max(lineH, 1) - 0.5) * band
+		return math.max(0, 1 - math.abs(across - middle) / band)
+	end
+
+	-- Draws a letter where everything on it puts it now (stamp, fall, hop, wave, light); returns whether it still
+	-- moves on its own (a wave and a light are the line's).
+	local function pose(glyph: TGlyph, dt: number): boolean
+		local state = glyph.State
+		local dy, lift, rotation, scale, alpha, hot = 0, 0, 0, 1, 0, 0
+		local isMoving = false
+		if glyph.IsWave and state ~= "Falling" then
+			local phase = waveClock * Tune.WaveFrequency - glyph.Index * Tune.WavePhase
+			dy -= math.sin(phase) * Tune.WaveShare * textSize
+			rotation += math.cos(phase) * Tune.Rock
+		end
+
+		local hopAge = glyph.HopAge
+		if hopAge then
+			hopAge += dt
+			if hopAge >= Tune.HopSeconds then
+				glyph.HopAge = nil
+			else
+				glyph.HopAge = hopAge
+				isMoving = true
+				if hopAge > 0 then
+					local u = hopAge / Tune.HopSeconds
+					local arc = math.sin(math.pi * u)
+					dy -= arc * Tune.HopShare * textSize
+					lift += arc * Tune.HopLift * textSize
+					scale += Tune.HopGrow * arc
+					hot = math.max(hot, 1 - u)
+				end
+			end
+		end
+
+		if state == "Appearing" then
+			local age = glyph.Age
+			if age >= ARRIVE_SECONDS then
+				glyph.State = "Shown"
+			else
+				isMoving = true
+				local pop = easeOut(age / Tune.PopSeconds)
+				scale *= glyph.Pop + (1 - glyph.Pop) * pop
+				dy -= Tune.Drop * textSize * (1 - pop)
+				lift += Tune.Lift * textSize * (1 - pop)
+				alpha = 1 - math.clamp(age / Tune.AlphaSeconds, 0, 1)
+				hot = math.max(hot, 1 - easeOut(age / Tune.CoolSeconds))
+			end
+		elseif state == "Falling" then
+			local age = glyph.Age
+			if age >= Tune.FallSeconds then
+				glyph.State = "Hidden"
+				setShown(glyph, false)
+				return false
+			end
+			isMoving = true
+			-- Waiting its turn it stays where it was.
+			if age >= 0 then
+				local u = age / Tune.FallSeconds
+				dy += u * u * Tune.FallShare * textSize
+				rotation += u * Tune.FallTip * (if glyph.Index % 2 == 0 then 1 else -1)
+				alpha = u
+			end
+		end
+		draw(glyph, 0, dy, lift, rotation, textSize * scale, alpha, hot, shineOn(glyph))
+		return isMoving
 	end
 
 	-- Wraps the line at whole words to the column and puts every letter at its resting centre, rows from the left.
@@ -449,7 +671,9 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 		end
 		rows = row
 
-		-- Pass two: the centres.
+		-- Pass two: the centres. A letter's box is its advance and its ink by its size: the gradient spans the box, so
+		-- its white ends at the letter's middle. The face rides DEEP over the row's middle, its block under it.
+		local ink = math.clamp(math.round(textSize * Theme.INK_SHARE), 1, inkMax)
 		local currentRow = 0
 		for letterIndex = 1, count do
 			local glyph = glyphs[letterIndex]
@@ -459,26 +683,26 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 				x = 0
 			end
 			local w = advance(letterIndex)
-			-- Room for the slam's size round the letter: a label clips nothing, but its box centres the glyph.
-			local box = UDim2.fromOffset(math.ceil(w * Tune.PopSize) + 4, math.ceil(lineH * Tune.PopSize))
+			local box = UDim2.fromOffset(math.ceil(w) + 2 * ink, textSize)
 			glyph.X = math.round(x + w / 2)
-			glyph.Y = math.round((letterRow - 0.5) * lineH)
-			glyph.Fill.Size = box
-			glyph.Ink.Size = box
+			glyph.Y = math.round((letterRow - 0.5) * lineH - deep / 2)
+			for _, label in glyph.Labels do
+				label.Size = box
+			end
 			glyph.DrawnX = 0 / 0
-			if glyph.State == "Shown" then draw(glyph, 0, 0, textSize, 0, glyph.Color) end
+			if glyph.State == "Shown" then pose(glyph, 0) end
 			x += w
 		end
 
-		local size = UDim2.fromOffset(math.ceil(widest), rows * lineH)
-		inkLayer.Size = size
-		fillLayer.Size = size
+		root.Size = UDim2.fromOffset(math.ceil(widest), rows * lineH)
 	end
 
 	local function hide()
 		table.clear(moving)
+		shineAge = math.huge
 		for _, glyph in glyphs do
 			glyph.State = "Hidden"
+			glyph.HopAge = nil
 			glyph.IsMoving = false
 			setShown(glyph, false)
 		end
@@ -498,7 +722,7 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 			letterCount += 1
 			glyph.State = "Appearing"
 			glyph.Age = 0
-			draw(glyph, 0, math.round(textSize * Tune.PopRise), math.round(textSize * Tune.PopSize), 1, glyph.Hot)
+			pose(glyph, 0)
 			setShown(glyph, true)
 			startMoving(glyph)
 		end
@@ -519,7 +743,7 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 		local isStatic = math.random() < Tune.StaticChance
 		setText(glyph, if isStatic then STATIC[math.random(#STATIC)] else glyph.Letter)
 		local alpha = if isGone then 1 else math.random() * 0.5 * u
-		draw(glyph, math.random(-jitter, jitter), math.random(-1, 1), textSize, alpha, glyph.Color)
+		draw(glyph, math.random(-jitter, jitter), math.random(-1, 1), 0, 0, textSize, alpha, 0, 0)
 		return false
 	end
 
@@ -527,41 +751,17 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 		local cutBefore = cutTick
 		cutTick += dt * Tune.CutRate
 		local isCutTick = math.floor(cutTick) ~= math.floor(cutBefore)
+		local isShining = shineAge < Tune.ShineSeconds
+		shineAge += dt
+		if #waving > 0 then
+			waveClock += dt
+		end
 
 		local index = 1
 		while index <= #moving do
 			local glyph = moving[index]
-			local isDone = true
 			glyph.Age += dt
-			local state = glyph.State
-			if state == "Appearing" then
-				if glyph.Age >= ARRIVE_SECONDS then
-					glyph.State = "Shown"
-					draw(glyph, 0, 0, textSize, 0, glyph.Color)
-				else
-					local pop = easeOut(glyph.Age / Tune.PopSeconds)
-					local size = math.round(textSize * (Tune.PopSize + (1 - Tune.PopSize) * pop))
-					local rise = math.round(textSize * Tune.PopRise * (1 - pop))
-					local alpha = 1 - math.clamp(glyph.Age / Tune.AlphaSeconds, 0, 1)
-					-- Stepped in quarters: a colour write is a write, and four steps read as a cooling.
-					local cool = math.ceil(easeOut(glyph.Age / Tune.CoolSeconds) * 4) / 4
-					draw(glyph, 0, rise, size, alpha, glyph.Hot:Lerp(glyph.Color, cool))
-					isDone = false
-				end
-			elseif state == "Falling" then
-				if glyph.Age >= Tune.FallSeconds then
-					glyph.State = "Hidden"
-					setShown(glyph, false)
-				else
-					if glyph.Age >= 0 then
-						local u = glyph.Age / Tune.FallSeconds
-						draw(glyph, 0, math.round(u * u * Tune.FallShare * textSize), textSize, u, glyph.Color)
-					end
-					isDone = false
-				end
-			elseif state == "Cutting" then
-				isDone = stepCut(glyph, isCutTick)
-			end
+			local isDone = if glyph.State == "Cutting" then stepCut(glyph, isCutTick) else not pose(glyph, dt)
 			if isDone then
 				glyph.IsMoving = false
 				moving[index] = moving[#moving]
@@ -571,34 +771,37 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 			end
 		end
 
+		-- The line's own motion, on letters at rest: the wave, and the light while it crosses (and once past, to put
+		-- the last of its warmth back).
 		local isWaving = false
-		if #waving > 0 then
-			waveClock += dt
-			local amplitude = textSize * Tune.WaveShare
+		if isShining then
+			for letterIndex = 1, count do
+				local glyph = glyphs[letterIndex]
+				if glyph.State == "Shown" and not glyph.IsMoving then pose(glyph, dt) end
+			end
+		elseif #waving > 0 then
 			for _, glyph in waving do
-				if glyph.State ~= "Shown" then
-					if glyph.State == "Appearing" then isWaving = true end
-					continue
-				end
+				if glyph.State == "Appearing" then isWaving = true end
+				if glyph.State ~= "Shown" or glyph.IsMoving then continue end
 				isWaving = true
-				local wave = math.sin(waveClock * Tune.WaveFrequency - glyph.Index * Tune.WavePhase)
-				draw(glyph, 0, -math.round(wave * amplitude), textSize, 0, glyph.Color)
+				pose(glyph, dt)
 			end
 		end
 
-		return #moving > 0 or isWaving
+		return #moving > 0 or isWaving or isShining
 	end
 
 	return {
-		Ink = inkLayer,
-		Fill = fillLayer,
+		Root = root,
 		Layout = function(nextLayout: TLayout)
 			width = nextLayout.Width
 			textSize = nextLayout.TextSize
 			lineH = nextLayout.LineHeight
+			deep = math.max(2, math.round(textSize * Tune.DeepShare))
+			inkMax = Tune.InkMax
 			lay()
 		end,
-		Set = function(richText: string, hot: Color3)
+		Set = function(richText: string, accent: Color3)
 			hide()
 			count = read(richText, letters, colors)
 			revealed = 0
@@ -614,12 +817,20 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 				local isLit = typeof(own) == "Color3"
 				glyph.Letter = if letter == "\n" then "" else letter
 				setText(glyph, glyph.Letter)
-				glyph.Color = if typeof(own) == "Color3" then own else WHITE
-				-- A highlighted letter is born white and cools to its own colour; the rest are born in the line's.
-				glyph.Hot = if isLit then WHITE else hot
-				glyph.DrawnColor = nil
+				local color = if typeof(own) == "Color3" then own else accent
+				local sequence = gradientOf(color, isLit)
+				if sequence ~= glyph.Sequence then
+					glyph.Sequence = sequence
+					glyph.Gradient.Color = sequence
+					glyph.Labels[2].TextColor3 = color:Lerp(INK, Tune.DeepTone)
+				end
+				glyph.Shine = color:Lerp(WHITE, Tune.ShinePale)
+				glyph.Pop = if LOUD_MARKS[letter] then Tune.LoudPop elseif isLit then Tune.LitPop else Tune.PopSize
 				glyph.DrawnAlpha = -1
 				glyph.DrawnSize = -1
+				glyph.DrawnHot = -1
+				glyph.DrawnShine = -1
+				glyph.DrawnRotation = 0 / 0
 				glyph.IsWave = isLit and letter ~= " "
 				if glyph.IsWave then table.insert(waving, glyph) end
 			end
@@ -652,6 +863,20 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 			revealed = shown
 			return letterCount
 		end,
+		Hop = function()
+			local order = 0
+			for index = 1, count do
+				local glyph = glyphs[index]
+				if glyph.State == "Hidden" or glyph.State == "Falling" or glyph.State == "Cutting" then continue end
+				if letters[index] == " " or letters[index] == "\n" then continue end
+				glyph.HopAge = -Tune.HopStagger * order
+				order += 1
+				startMoving(glyph)
+			end
+		end,
+		Shine = function()
+			shineAge = 0
+		end,
 		FallOut = function()
 			local last = math.max(1, count - 1)
 			for index = 1, count do
@@ -668,6 +893,7 @@ function TypedLine.new(font: Font, zIndex: number): TLine
 				if glyph.State == "Hidden" then continue end
 				glyph.State = "Cutting"
 				glyph.Age = 0
+				glyph.HopAge = nil
 				startMoving(glyph)
 			end
 		end,

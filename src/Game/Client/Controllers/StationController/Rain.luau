@@ -284,8 +284,17 @@ function Rain.New(parent: Instance, planet: Planet.TPlanet, seconds: number): TR
 end
 
 -- A frame with the spread at `share`, running out at `rate` a second: each rock lands as its own share comes. `focus`
--- is where the bursts count as drawn for the budget (they are scenery far off, VFX.md 67). `onHit` hears each landing.
-function Rain.Step(rain: TRain, dt: number, share: number, rate: number, focus: Vector3, onHit: (() -> ())?)
+-- is where the bursts count as drawn for the budget (they are scenery far off, VFX.md 67). `onHit` hears each landing,
+-- `onSight` each rock as it comes into sight (its size, where it lands and the seconds it has left).
+function Rain.Step(
+	rain: TRain,
+	dt: number,
+	share: number,
+	rate: number,
+	focus: Vector3,
+	onHit: ((size: number, at: Vector3) -> ())?,
+	onSight: ((size: number, at: Vector3, left: number) -> ())?
+)
 	rain.Clock += dt
 	for _, rock in rain.Rocks do
 		if rock.IsDown then
@@ -317,9 +326,10 @@ function Rain.Step(rain: TRain, dt: number, share: number, rate: number, focus: 
 			fxBudget.Emit(made.Ring, 1, focus)
 			fxBudget.Emit(made.Echo, 1, focus)
 			fxBudget.Emit(made.Pixels, Tune.PIXELS, focus)
-			if onHit then onHit() end
+			if onHit then onHit(rock.Size, rock.Impact.At) end
 			continue
 		end
+		if not rock.IsSeen and onSight then onSight(rock.Size, rock.Impact.At, left) end
 		rock.IsSeen = true
 		local u = left / rock.Seconds
 		local at = rock.Impact.At + rock.Way * rock.Far * u

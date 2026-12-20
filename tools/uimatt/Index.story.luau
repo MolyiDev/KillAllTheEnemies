@@ -14,7 +14,10 @@
 -- popping as it comes through), EventUnknown (an event not met yet picked), EventModels (every event met, the one the
 -- Event control names on the stage, the page at rest), Relics (the RELICS page opening 0.2 s in,
 -- six relics found, the Eel Spine picked), RelicReveal (the RELICS page opening on two relics found in a run, the Blood
--- Moon Idol on the stage popping as it comes through), RelicUnknown (a relic not found yet picked),
+-- Moon Idol on the stage popping as it comes through), RelicUnknown (a relic not found yet picked), Passives (the
+-- PASSIVES page opening 0.2 s in, five passives taken, Damage picked), PassiveReveal (the PASSIVES page opening on two
+-- passives taken in a run, Overcharge on the stage popping as it comes through), PassiveUnknown (a passive not taken
+-- yet picked),
 -- Leave (shutting 0.2 s in), for
 -- `rur-native sequence`. The pieces read the
 -- lab's recipes through the index state, as MutationController waits on the network offline. The group-owned images
@@ -34,6 +37,8 @@ local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 local EEventsIds = require(ReplicatedStorage.Types.Enums.Data.EEventsIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local ERelicsIds = require(ReplicatedStorage.Types.Enums.Data.ERelicsIds)
+local EUpgradesIds = require(ReplicatedStorage.Types.Enums.Data.EUpgradesIds)
+local Parts = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.IndexController.Parts)
 local Screen = require(StarterPlayer.StarterPlayerScripts.Client.Controllers.IndexController.Screen)
 
 local source = vide.source
@@ -112,6 +117,9 @@ return {
 			"Relics",
 			"RelicReveal",
 			"RelicUnknown",
+			"Passives",
+			"PassiveReveal",
+			"PassiveUnknown",
 			"Leave",
 		},
 		-- The event on the stage in EventModels.
@@ -212,6 +220,29 @@ return {
 			relicsUnread[ERelicsIds.BloodMoonIdol] = true
 		end
 
+		-- The passives share the relics' state, each past Parts.PASSIVE_IDS.
+		local isPassives = moment == "Passives" or moment == "PassiveReveal" or moment == "PassiveUnknown"
+		local isPassiveReveal = moment == "PassiveReveal"
+		local function passive(id: number): number
+			return Parts.PASSIVE_IDS + id
+		end
+		if isPassives then
+			table.clear(relicsFound)
+			relicsFound[passive(EUpgradesIds.Damage)] = 7
+			relicsFound[passive(EUpgradesIds.FireRate)] = 4
+			relicsFound[passive(EUpgradesIds.Armor)] = 3
+			relicsFound[passive(EUpgradesIds.Greed)] = 2
+			relicsFound[passive(EUpgradesIds.Speed)] = 1
+		end
+		if isPassiveReveal then
+			relicsFound[passive(EUpgradesIds.Lifesteal)] = 1
+			relicsFound[passive(EUpgradesIds.Overcharge)] = 1
+			relicsRevealAt[passive(EUpgradesIds.Lifesteal)] = at + REVEAL_DELAY
+			relicsRevealAt[passive(EUpgradesIds.Overcharge)] = at + REVEAL_DELAY + REVEAL_STAGGER
+			relicsUnread[passive(EUpgradesIds.Lifesteal)] = true
+			relicsUnread[passive(EUpgradesIds.Overcharge)] = true
+		end
+
 		local state = {
 			Scale = source(1),
 			Now = source(os.clock()),
@@ -221,11 +252,24 @@ return {
 				if moment == "New"
 					then os.clock()
 					elseif isEventModels then -math.huge
-					elseif moment == "Enter" or moment == "Leave" or isReveal or isEvents or isRelics then at
+					elseif
+						moment == "Enter"
+						or moment == "Leave"
+						or isReveal
+						or isEvents
+						or isRelics
+						or isPassives
+					then at
 					else -math.huge
 			),
 			Category = source(
-				if moment == "Bosses" then 2 elseif isEvents then 3 elseif isPotions then 4 elseif isRelics then 5 else 1
+				if moment == "Bosses"
+					then 2
+					elseif isEvents then 3
+					elseif isPotions then 4
+					elseif isRelics then 5
+					elseif isPassives then 6
+					else 1
 			),
 			CategoryAt = source(if moment == "Bosses" then at else -math.huge),
 			Selected = source(selected),
@@ -263,8 +307,11 @@ return {
 			EventsRevealAt = source(eventsRevealAt),
 			EventsUnread = source(eventsUnread),
 			SelectedRelic = source(
-				if isRelicReveal
-					then ERelicsIds.BloodMoonIdol
+				if isPassiveReveal
+					then passive(EUpgradesIds.Overcharge)
+					elseif moment == "PassiveUnknown" then passive(EUpgradesIds.Haste)
+					elseif isPassives then passive(EUpgradesIds.Damage)
+					elseif isRelicReveal then ERelicsIds.BloodMoonIdol
 					elseif moment == "RelicUnknown" then ERelicsIds.PlagueBloom
 					else ERelicsIds.EelSpine
 			),

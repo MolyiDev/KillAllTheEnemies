@@ -20,6 +20,7 @@ local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local Header = require(script.Header)
+local OffBoards = require(script.OffBoards)
 local Squad = require(script.Squad)
 local Stage = require(script.Stage)
 local Stats = require(script.Stats)
@@ -370,6 +371,7 @@ LobbyEnteringController.OnStart = function()
 				Squad.Build(state, clock),
 				Header.Build(state, clock),
 				Stats.Build(state, clock, actions),
+				OffBoards.Build(state, clock),
 			}),
 			create("Frame")({
 				Name = "Cut",

@@ -1,7 +1,10 @@
 -- The console's commands on what players keep, in both places: `gift` and `take` (Gems, levels, shards, potions,
--- weapons, classes, gear, cosmetics, orders, achievements and the store's offers), `level`, `playas` and `resetdata`.
+-- weapons, classes, gear, cosmetics, orders, achievements and the store's offers), `level`, `playas`, `resetdata`, and
+-- `savebackup` and `savehealth` for a save repaired as it loaded (DatabaseService).
 -- What is given or taken is in the save at once; a run already going keeps the weapons it was dealt, but takes their
 -- levels at once, and a class played or levelled here.
+local HttpService = game:GetService("HttpService")
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ServerScriptService = game:GetService("ServerScriptService")
 local Conch = require(ReplicatedStorage.Packages.conch)
@@ -9,6 +12,7 @@ local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Signal = require(ReplicatedStorage.Packages.Signal)
 local AbilityService = require(script.Parent.AbilityService)
 local AchievementsService = require(script.Parent.AchievementsService)
+local AnalyticsEventsService = require(script.Parent.AnalyticsEventsService)
 local DatabaseService = require(script.Parent.DatabaseService)
 local EquipmentService = require(script.Parent.EquipmentService)
 local GlobalCommandsService = require(script.Parent.GlobalCommandsService)
@@ -31,6 +35,7 @@ local ECosmeticsIds = require(ReplicatedStorage.Types.Enums.Data.ECosmeticsIds)
 local EEquipmentIds = require(ReplicatedStorage.Types.Enums.Data.EEquipmentIds)
 local EPotionsIds = require(ReplicatedStorage.Types.Enums.Data.EPotionsIds)
 local EShardsIds = require(ReplicatedStorage.Types.Enums.Data.EShardsIds)
+local EEconomySources = require(ReplicatedStorage.Types.Enums.EEconomySources)
 local TProfile = require(ReplicatedStorage.Types.TProfile)
 
 local args = Conch.args
@@ -603,12 +608,250 @@ function SaveCommandsService.FinishOrders(
 	return finished
 end
 
+-- The parts of a save a backup's restore joins to what is held now rather than replacing: what was paid for, and the
+-- receipts that keep a purchase from being granted twice.
+local JOINED = table.freeze({ Receipts = true, GiftsOut = true, Entitlements = true })
+
+local function isSame(a: any, b: any): boolean
+	if a == b then return true end
+	if type(a) ~= "table" or type(b) ~= "table" then return false end
+	for key, value in a do
+		if not isSame(value, b[key]) then return false end
+	end
+	for key in b do
+		if a[key] == nil then return false end
+	end
+
+	return true
+end
+
+-- `held` and `kept` (a part of the backup) as one: Entitlements both own; a list with what either holds once.
+local function joined(key: string, held: any, kept: any): any
+	if type(kept) ~= "table" then return held end
+	if type(held) ~= "table" then return DatabaseService.DeepClone(kept) end
+	local result = DatabaseService.DeepClone(held)
+	if key == "Entitlements" then
+		for name, isOwned in kept do
+			if isOwned then result[name] = true end
+		end
+		return result
+	end
+	for _, entry in kept do
+		local isHeld = false
+		for _, mine in result do
+			if isSame(mine, entry) then
+				isHeld = true
+				break
+			end
+		end
+		if not isHeld then table.insert(result, 1, DatabaseService.DeepClone(entry)) end
+	end
+
+	return result
+end
+
+-- The backup's `key` over what the profile holds (JOINED's joined instead). False when there is nothing to put back,
+-- with why when the backup's own value cannot be kept (the damage itself: write a mended one with `set`).
+local function restore(profile: TProfile.TProfile, backup: { [string]: any }, key: string): (boolean, string?)
+	local kept = backup[key]
+	if kept == nil or key == "Recovery" then return false end
+	local held = (profile :: any)[key]
+	local value = if JOINED[key] then joined(key, held, kept) else DatabaseService.DeepClone(kept)
+	if isSame(value, held) then return false end
+	local why = DatabaseService.Check(key, value)
+	if why then return false, `{why}: write a mended one with set` end
+	(profile :: any)[key] = value
+	return true
+end
+
+-- `value` at the dotted `path` in `profile` ("Loadout.Owned.Pistol"), the tables on the way already there; why not.
+local function setAt(profile: TProfile.TProfile, path: string, value: any): string?
+	local keys = string.split(path, ".")
+	local held: any = profile
+	for index, word in keys do
+		-- A list's places are numbers.
+		local key: any = if #held > 0 and tonumber(word) then tonumber(word) else word
+		if index == #keys then
+			held[key] = value
+			break
+		end
+		if type(held[key]) ~= "table" then return `{table.concat(keys, ".", 1, index)} is not a table` end
+		held = held[key]
+	end
+
+	return DatabaseService.Check(keys[1], (profile :: any)[keys[1]])
+end
+
+-- What `savebackup <username> show` prints of a repaired save.
+local function describe(name: string, recovery: TProfile.TRecovery, profile: TProfile.TProfile): string
+	local hours = math.floor((os.time() - recovery.At) / 360) / 10
+	local lines = {
+		`{name}'s save was repaired {hours} h ago; {if recovery.IsTold then "they were told" else "not told yet"}.`,
+		`What was wrong: {table.concat(recovery.Reasons, "; ")}.`,
+	}
+	local backup = recovery.Backup
+	if type(backup) ~= "table" then
+		table.insert(lines, `The backup is a {type(backup)}, not a save: there is nothing to put back.`)
+		return table.concat(lines, "\n")
+	end
+	local differ = {}
+	for key, value in backup do
+		if key ~= "Recovery" and not isSame(value, (profile :: any)[key]) then table.insert(differ, key) end
+	end
+	table.sort(differ)
+	table.insert(
+		lines,
+		if #differ == 0
+			then "The backup holds nothing the save does not."
+			else `Different in the backup: {table.concat(differ, ", ")}. Restore one, or all.`
+	)
+
+	return table.concat(lines, "\n")
+end
+
+-- `savebackup <username> show|clear`, `restore <part|all>` and `set '<part>' '<json>'`: a save repaired as it loaded,
+-- here or gone already. Restore puts the backup's part back over what they hold now (what they have done since in that
+-- part is lost; their purchases and receipts are joined, never lost), never a part whose backup is the damage itself;
+-- set writes a mended value by hand, checked as any write is; clear drops the backup once nothing more is to be put
+-- back.
+local function registerBackup()
+	Conch.register("savebackup", {
+		permissions = { PERMISSION_DEV },
+		description = "A save repaired as it loaded: see what its backup holds, put parts of it back, or drop it.",
+		arguments = function()
+			local function action(word: string, description: string, ...: any): any
+				local arguments: { any } =
+					{ args.string("username", "Their username, here or gone."), args.literal(word), ... }
+				return { description = description, arguments = arguments }
+			end
+			return args.overload({
+				action("show", "What was wrong, and what the backup holds that the save does not"),
+				action(
+					"restore",
+					"Put a part of the backup back (or all of it) over what they hold now",
+					args.string("part", "A part of the save, as `show` names it, or all.")
+				),
+				action(
+					"set",
+					"Write a value into their save by hand: a damaged part mended",
+					args.string(
+						"part",
+						"A part of the save; a dotted path, in quotes, for deeper ('Loadout.Owned.Pistol')."
+					),
+					args.string("json", "The value as JSON, in single quotes: '1500', '\"Pistol\"', '{\"Step\":3}'.")
+				),
+				action("clear", "Drop the backup, once nothing more is to be put back"),
+			})
+		end,
+		callback = function(username: string, act: string, part: string?, json: string?)
+			local name = string.match(username, "^%s*@?(%S+)%s*$") or username
+			local isFound, userId = pcall(Players.GetUserIdFromNameAsync, Players, name)
+			if not isFound then
+				commandContext.Log("error", `Nobody on Roblox is called {name}.`)
+				return
+			end
+
+			if act == "show" then
+				local profile, why = DatabaseService.ReadUser(userId)
+				if not profile then
+					commandContext.Log("error", why or "Their save could not be read.")
+					return
+				end
+				if not profile.Recovery then
+					commandContext.Log("normal", `{name}'s save has no backup.`)
+					return
+				end
+				commandContext.Log("normal", describe(name, profile.Recovery, profile))
+				return
+			end
+
+			local value: any = nil
+			if act == "set" then
+				-- Wrapped, so a bare number, string or null decodes as well as a table.
+				local isDecoded, decoded = pcall(HttpService.JSONDecode, HttpService, `\{"v":{json or ""}}`)
+				if not isDecoded or not part then
+					commandContext.Log("error", `Not JSON: {json}. A string goes in double quotes inside the single.`)
+					return
+				end
+				value = decoded.v
+			end
+
+			-- Why the write did nothing, said over UpdateUser's own word.
+			local refused: string? = nil
+			local isDone, why = DatabaseService.UpdateUser(userId, function(profile)
+				-- A restore or a set can move Gems: named as every command's write is.
+				AnalyticsEventsService.SetSource(profile, EEconomySources.Console)
+				if act == "set" then
+					refused = setAt(profile, part :: string, value)
+					return refused == nil
+				end
+				local recovery = profile.Recovery
+				if not recovery then return false end
+				if act == "clear" then
+					profile.Recovery = nil
+					return true
+				end
+				local backup = recovery.Backup
+				if type(backup) ~= "table" or not part then return false end
+				if part ~= "all" then
+					local isPut, whyNot = restore(profile, backup, part)
+					refused = whyNot
+					return isPut
+				end
+				local isChanged = false
+				for key in backup do
+					local isPut, whyNot = restore(profile, backup, key)
+					if isPut then isChanged = true end
+					if whyNot then refused = `{key}: {whyNot}` end
+				end
+				return isChanged
+			end)
+			if not isDone then
+				commandContext.Log("error", refused or why or "Nothing to change.")
+				return
+			end
+			commandContext.Log(
+				"normal",
+				if act == "clear"
+					then `Dropped {name}'s backup.`
+					elseif act == "set" then `Wrote {part} in {name}'s save.`
+					else `Put back {part} from {name}'s backup.` .. (if refused then ` Not {refused}` else "")
+			)
+		end,
+	})
+end
+
+-- `savehealth`: how this server's saves and leaderboards have gone since it started.
+local function registerHealth()
+	Conch.register("savehealth", {
+		permissions = { PERMISSION_DEV },
+		description = "How this server's saves and leaderboards have gone since it started.",
+		arguments = function() end,
+		callback = function()
+			local saves = DatabaseService.Health()
+			local boards = LeaderboardService.Health()
+			commandContext.Log(
+				"normal",
+				`Saves: {saves.Loads} loaded, {saves.LoadFailures} failed to load, {saves.Repairs} repaired, `
+					.. `{saves.Steals} taken from another server; {saves.Saves} writes, {saves.SaveFailures} failed; `
+					.. `{saves.CloseFailures} closes failed; {saves.WritesMended} writes mended. `
+					.. `Boards: {boards.Writes} writes, {boards.WriteFailures} failed; {boards.Reads} reads, `
+					.. `{boards.ReadFailures} failed.`
+					.. (if saves.LastError then `\nLast save error: {saves.LastError}` else "")
+					.. (if boards.LastError then `\nLast board error: {boards.LastError}` else "")
+			)
+		end,
+	})
+end
+
 SaveCommandsService.OnStart = function()
 	registerChange("gift", "Give a player something to keep, saved to their account.", GIVE, false)
 	registerChange("take", "Take something a player has saved away from them.", TAKE, true)
 	registerReset()
 	registerLevel()
 	registerPlayAs()
+	registerBackup()
+	registerHealth()
 end
 
 return Ignis.Register(SaveCommandsService)

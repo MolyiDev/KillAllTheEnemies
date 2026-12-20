@@ -107,6 +107,7 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	[EEconomySources.Unknown] = "Unknown",
 	[EEconomySources.FreeReward] = "Onboarding",
 	[EEconomySources.Invite] = "Onboarding",
+	[EEconomySources.Tutorial] = "Onboarding",
 	[EEconomySources.Robux] = "IAP",
 	[EEconomySources.Gift] = "IAP",
 	[EEconomySources.DoubleGems] = "IAP",
@@ -123,6 +124,9 @@ local TRANSACTION_TYPES: { [string]: string } = table.freeze({
 	-- Paid for in the moment.
 	[EEconomySources.Ability] = "ContextualPurchase",
 	[EEconomySources.Reroll] = "ContextualPurchase",
+	[EEconomySources.Stall] = "Shop",
+	[EEconomySources.StallDice] = "ContextualPurchase",
+	[EEconomySources.StallSale] = "Gameplay",
 })
 
 -- THE RUN'S FUNNEL: what every run that goes on passes, in this order. Roblox counts every earlier step as done once a

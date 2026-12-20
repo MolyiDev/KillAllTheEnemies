@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local BarJuice = require(script.Parent.BarJuice)
@@ -279,20 +280,16 @@ function SiegePanel.Build(
 		Visible = isRunning,
 	})
 
-	local hint = create("TextLabel")({
+	local hint = Lettered.Words({
 		Name = "Hint",
-		AnchorPoint = Vector2.new(0.5, 0),
-		Position = UDim2.new(0.5, 0, 1, Layout.HINT_GAP),
-		Size = UDim2.new(1, 0, 0, Layout.HINT_SIZE),
-		BackgroundTransparency = 1,
-		FontFace = Theme.Font.Display,
-		TextSize = Layout.HINT_SIZE,
-		TextStrokeTransparency = 0.4,
-		TextColor3 = Palette.Gold,
 		Text = function()
 			if siege.IsMounted() then return `SHIELD DROPS IN {siege.ShieldLeft()}` end
 			return "GET ON A TURRET!"
 		end,
+		Size = Layout.HINT_SIZE,
+		Color = Palette.Gold,
+		AnchorPoint = Vector2.new(0.5, 0),
+		Position = UDim2.new(0.5, 0, 1, Layout.HINT_GAP),
 		ZIndex = 3,
 		Visible = function()
 			if isOver() or not siege.IsStanding() then return false end

@@ -1,0 +1,196 @@
+-- The tutorial's crystal field (PlanTutorial.md section 1): the meteor's violet crystals stood over the dig, every one
+-- the meteor shower's own model at a size of its own, and Bravo's four back to back by the pit, between it and the
+-- landing. Laid from one seed, so the field is the same every run. Each crystal walls the floor under it (navFoot) and
+-- holds it (mapRoom), so the crowd walks round them and nothing lands on one; the client draws them (TutorialController).
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local ServerScriptService = game:GetService("ServerScriptService")
+local Foot = require(ServerScriptService.Server.Utils.navFoot)
+local mapRoom = require(ServerScriptService.Server.Utils.mapRoom)
+local ArenaCore = require(ReplicatedStorage.Shared.Core.ArenaCore)
+local BossesCore = require(ReplicatedStorage.Shared.Core.BossesCore)
+local TutorialCore = require(ReplicatedStorage.Shared.Core.TutorialCore)
+
+local Field = {}
+
+local Tune = table.freeze({
+	SEED = 11,
+	-- Crystals besides Bravo's four, and how many places are tried for them.
+	COUNT = 34,
+	TRIES = 900,
+	-- Where they stand: this far from the pit's middle, and clear of the landing, of Bravo and of the pit itself (the
+	-- T-Rex rises there and charges at Bravo).
+	REACH_MIN = 30,
+	REACH_MAX = 125,
+	LANDING_CLEAR = 20,
+	BRAVO_CLEAR = 17,
+	-- Clear of the T-Rex's way from the pit to Bravo (studs either side of it).
+	CHARGE_CLEAR = 11,
+	-- Studs between two crystals' edges, at the least.
+	GAP = 5,
+	-- Sizes (the meteor shower's is 1); a few stand bigger.
+	SIZE_MIN = 0.9,
+	SIZE_MAX = 1.9,
+	BIG_SHARE = 0.18,
+	BIG_SIZE = 2.6,
+	-- A crystal's reach on the floor at size 1 (the meteor crystal's rock is about 9 across), and its height.
+	FOOT = 4.2,
+	HEIGHT = 10,
+	-- The floor under a crystal: no corner of it this much off its middle's height.
+	LEVEL = 1.2,
+	-- Bravo's middle: this far from the pit's toward the landing (more tried if there is no room), and each of the four
+	-- this far out from it.
+	BRAVO_OUT = { 50, 44, 56, 62, 38 },
+	BRAVO_TURNS = { 0, 18, -18, 34, -34 },
+	BRAVO_SPREAD = 3.4,
+	-- The looks: the meteor crystal's layout is its look mod 4 and its colourway its look // 4, so 0 to 3 are its four
+	-- layouts in the violet one; 0 has the Spire stood upright in its middle (a trooper inside it).
+	BRAVO_LOOK = 0,
+	LOOKS = 3,
+})
+Field.Tune = Tune
+
+export type TCrystal = { At: vector, Yaw: number, Size: number, Look: number }
+export type TField = {
+	Crystals: { TCrystal },
+	-- Bravo's middle, and Reyes's crystal (the first of the four, the nearest the landing).
+	Bravo: vector,
+	Reyes: vector,
+	-- Where the pit's heap is (the T-Rex's rise).
+	Pit: vector,
+	Nodes: { { number } },
+}
+
+local function flat(a: vector, b: vector): number
+	local dx, dz = a.x - b.x, a.z - b.z
+	return math.sqrt(dx * dx + dz * dz)
+end
+
+-- How far `point` is from the segment `a` to `b`, across the floor.
+local function fromSegment(point: vector, a: vector, b: vector): number
+	local ab = vector.create(b.x - a.x, 0, b.z - a.z)
+	local ap = vector.create(point.x - a.x, 0, point.z - a.z)
+	local length2 = vector.dot(ab, ab)
+	local t = if length2 > 1e-6 then math.clamp(vector.dot(ap, ab) / length2, 0, 1) else 0
+	return vector.magnitude(ap - ab * t)
+end
+
+-- The floor at (x, z) near `y`, if it is level enough round it for a crystal `size` big.
+local function levelFloor(x: number, z: number, y: number, size: number): vector?
+	local floorY = ArenaCore.GetFloorY(x, z, y + 6)
+	if not floorY then return nil end
+	local reach = Tune.FOOT * size * 0.7
+	for _, corner in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+		local cornerY = ArenaCore.GetFloorY(x + corner[1] * reach, z + corner[2] * reach, floorY + 4)
+		if not cornerY or math.abs(cornerY - floorY) > Tune.LEVEL then return nil end
+	end
+	return vector.create(x, floorY, z)
+end
+
+-- Whether a crystal `size` big fits at `feet`: open floor, nothing collidable in its box, nothing else holding it.
+local function fits(feet: vector, size: number): boolean
+	local reach = Tune.FOOT * size
+	if not Foot.IsOpen(feet, reach) then return false end
+	return mapRoom.IsClear(feet, Vector3.new(reach * 2, Tune.HEIGHT * size, reach * 2), 0.6)
+end
+
+local function isApart(feet: vector, size: number, crystals: { TCrystal }): boolean
+	for _, other in crystals do
+		if flat(feet, other.At) < Tune.FOOT * (size + other.Size) + Tune.GAP then return false end
+	end
+	return true
+end
+
+-- Bravo's middle: from the pit toward the landing, the first place with room for the four.
+local function bravoAt(pit: vector, landing: vector): vector?
+	local way = vector.create(landing.x - pit.x, 0, landing.z - pit.z)
+	if vector.magnitude(way) < 1e-3 then way = vector.create(0, 0, 1) end
+	way = vector.normalize(way)
+	local size = TutorialCore.BRAVO_SIZE
+	for _, out in Tune.BRAVO_OUT do
+		for _, turn in Tune.BRAVO_TURNS do
+			local angle = math.rad(turn)
+			local turned = vector.create(
+				way.x * math.cos(angle) - way.z * math.sin(angle),
+				0,
+				way.x * math.sin(angle) + way.z * math.cos(angle)
+			)
+			local spot = pit + turned * out
+			local feet = levelFloor(spot.x, spot.z, landing.y, size)
+			if feet and fits(feet, size) then return feet end
+		end
+	end
+	return nil
+end
+
+-- Lays the field for a landing at `landing` (its pod's frame): nil off a nav grid or with no room for Bravo.
+function Field.Build(landing: CFrame): TField?
+	if not ArenaCore.Nav then return nil end
+	local landingAt = vector.create(landing.X, landing.Y, landing.Z)
+	local heap = BossesCore.FindHeap()
+	local heapAt = if heap then (heap.PrimaryPart :: BasePart).Position else nil
+	local pit = if heapAt then vector.create(heapAt.X, heapAt.Y, heapAt.Z) else landingAt + vector.create(0, 0, -60)
+	local bravo = bravoAt(pit, landingAt)
+	if not bravo then return nil end
+
+	local crystals: { TCrystal } = {}
+	-- Bravo's four, back to back: each turned out from the middle, Reyes's the nearest the landing.
+	local toLanding = math.atan2(landingAt.x - bravo.x, landingAt.z - bravo.z)
+	for i = 1, 4 do
+		local angle = toLanding + (i - 1) * math.pi / 2
+		local out = vector.create(math.sin(angle), 0, math.cos(angle))
+		local spot = bravo + out * Tune.BRAVO_SPREAD
+		local floorY = ArenaCore.GetFloorY(spot.x, spot.z, bravo.y + 4) or bravo.y
+		table.insert(crystals, {
+			At = vector.create(spot.x, floorY, spot.z),
+			Yaw = angle,
+			Size = TutorialCore.BRAVO_SIZE,
+			Look = Tune.BRAVO_LOOK,
+		})
+	end
+
+	local random = Random.new(Tune.SEED)
+	for _ = 1, Tune.TRIES do
+		if #crystals >= Tune.COUNT + 4 then break end
+		local angle = random:NextNumber(0, math.pi * 2)
+		local reach = random:NextNumber(Tune.REACH_MIN, Tune.REACH_MAX)
+		local x, z = pit.x + math.cos(angle) * reach, pit.z + math.sin(angle) * reach
+		local size = if random:NextNumber() < Tune.BIG_SHARE
+			then Tune.BIG_SIZE
+			else random:NextNumber(Tune.SIZE_MIN, Tune.SIZE_MAX)
+		local feet = levelFloor(x, z, landingAt.y, size)
+		if not feet then continue end
+		local foot = Tune.FOOT * size
+		if flat(feet, landingAt) < Tune.LANDING_CLEAR + foot then continue end
+		if flat(feet, bravo) < Tune.BRAVO_CLEAR + foot then continue end
+		if fromSegment(feet, pit, bravo) < Tune.CHARGE_CLEAR + foot then continue end
+		if not isApart(feet, size, crystals) or not fits(feet, size) then continue end
+		local look = random:NextInteger(0, Tune.LOOKS)
+		table.insert(crystals, { At = feet, Yaw = random:NextNumber(0, math.pi * 2), Size = size, Look = look })
+	end
+
+	local nodes = table.create(#crystals)
+	for i, crystal in crystals do
+		local foot = Tune.FOOT * crystal.Size
+		nodes[i] = Foot.Wall(crystal.At, foot * 0.9)
+		mapRoom.Hold(`TutorialCrystal{i}`, crystal.At, foot)
+	end
+
+	return {
+		Crystals = crystals,
+		Bravo = bravo,
+		Reyes = crystals[1].At,
+		Pit = pit,
+		Nodes = nodes,
+	}
+end
+
+-- The field taken off the map: its floor open again.
+function Field.Clear(field: TField)
+	for i, nodes in field.Nodes do
+		Foot.Free(nodes)
+		mapRoom.Free(`TutorialCrystal{i}`)
+	end
+	table.clear(field.Nodes)
+end
+
+return Field

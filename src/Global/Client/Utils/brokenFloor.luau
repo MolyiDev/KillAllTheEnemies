@@ -112,6 +112,16 @@ function brokenFloor.NewPool(name: string, limit: number, params: RaycastParams?
 	return pool
 end
 
+-- Every slab in every pool of the arena back under the floor at once (a run starting over: TimeController).
+function brokenFloor.ClearAll()
+	for _, pool in pools do
+		for _, slab in pool.Slabs do
+			motorParts.Release(pool.Parts, slab.Mover)
+		end
+		table.clear(pool.Slabs)
+	end
+end
+
 -- Every slab out of the floor, in every pool, written into `parts`, `spots` (where each rests) and `reaches` (half
 -- its longest side); returns how many. Nothing can query a slab, so what has to see past them (a scene's camera) asks
 -- here.

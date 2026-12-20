@@ -1,0 +1,10 @@
+import "./Vec.blink"
+
+-- A crystal stood on the map (the tutorial's field: TutorialService): its foot, its turn about up (radians), its size
+-- (1 is the meteor shower's) and which of the meteor crystal's looks it is.
+struct Type {
+	At: Vec.Type,
+	Yaw: f32,
+	Size: f32,
+	Look: u8
+}

@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local ScreenMotion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ScreenMotion)
 local Showcase = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Showcase)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
@@ -22,11 +23,6 @@ local Types = require(script.Parent.Parent.Types)
 
 local create = vide.create
 local source = vide.source
-local Palette = Theme.Palette
-local Font = Theme.Font
-
-local STAND = avatarTurntable.STAND
-
 -- His drawn rects: the name's top, the tag, the rings' middle and radii, the floor's size (the avatar and its floor
 -- stand where every tab's do, STAND). The name and tag stand over his, their letters 32 under the tabs, so a tall hat (2.2 studs over
 -- the head) on a body standing on the floor clears the tag.
@@ -81,18 +77,6 @@ end
 
 -- A class rarity's colour, word, and whether its tag is lettered in ink (Theme's).
 Stage.RARITIES = Theme.Rarities
-
-local function label(props: { [any]: any }): TextLabel
-	return create("TextLabel")({
-		BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Center,
-		TextYAlignment = Enum.TextYAlignment.Top,
-		FontFace = Font.Display,
-		TextColor3 = Palette.White,
-		ZIndex = 4,
-		props,
-	})
-end
 
 -- The stage for the class `classOf` gives (the one picked), its pieces as far in as `shown` says, its avatar taking the
 -- hand while `isActive` (its page is on show), `pieces` laid on it (the class's passive). Returns the stage and the
@@ -208,14 +192,17 @@ function Stage.Build(
 		art,
 		view,
 		front,
-		label({
+		Lettered.Words({
 			Name = "ClassName",
 			AnchorPoint = Vector2.new(0.5, 0),
 			Position = function()
 				return UDim2.new(0.5, -math.round(Arrive.NAME_FROM * (1 - shown.Name())), 0, Layout.NAME_Y)
 			end,
-			Size = UDim2.fromOffset(STAND.VIEW + 180, Layout.NAME_TEXT),
-			TextSize = Layout.NAME_TEXT,
+			Size = Layout.NAME_TEXT,
+			Color = function(): Color3
+				return rarity().Accent
+			end,
+			ZIndex = 4,
 			TextTransparency = function()
 				return 1 - shown.NameShown()
 			end,

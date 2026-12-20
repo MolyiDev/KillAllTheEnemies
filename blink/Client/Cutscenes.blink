@@ -6,8 +6,9 @@ event VoteSkip {
 	data: ()
 }
 
--- The tutorial's intro reached a beat (TutorialService's EBeats, in order): 1 the pod is coming down, 2 it hits, 3 its
--- door is open. Each is taken once a player, in order; the server ends the intro by itself if they never come.
+-- The tutorial reached a beat (TutorialCore.EBeats): the intro's, in order (1 the pod is coming down, 2 it hits, 3 its
+-- door is open), then what the player did (the Decoy pressed in the pod, the Cannon's prompt run out, the pod home
+-- held). Each is taken once a player; the server moves on by itself if one never comes.
 event TutorialBeat {
 	from: Client,
 	type: Reliable,

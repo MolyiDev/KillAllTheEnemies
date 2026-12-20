@@ -241,6 +241,8 @@ local WeaponController = {}
 WeaponController.Gun = nil :: TData.TGun?
 -- The step of their run ladder the server has this player on (0 before the first gun, and always in the lobby).
 WeaponController.Step = 0
+-- The server has this player holding nothing until they buy their ladder's first gun (the tutorial's start).
+WeaponController.IsUnarmed = false
 -- os.clock of the last step up the ladder the server confirmed.
 WeaponController.UpgradedAt = -math.huge
 -- This frame: a gun is in living hands, and the crosshair's ray is on a body (not the assist's pick).
@@ -307,6 +309,9 @@ WeaponController.ShotKicks = {} :: { [TData.TGunHold]: (gun: TData.TGun, shooter
 -- point is inside it): its event sets one while the server takes blows on it (EventsController.Crusher: its button
 -- while armed).
 WeaponController.Magnets = {} :: { [number]: (point: Vector3) -> boolean }
+-- Hears a shot drawn landing on a part of the map rather than a body (the tutorial's crystals, struck but never
+-- broken): the part, where on it, and where the shot came from. Called for every pellet drawn: keep it cheap.
+WeaponController.OnWall = nil :: ((part: BasePart, at: Vector3, from: Vector3) -> ())?
 
 local LocalPlayer = Players.LocalPlayer
 
@@ -1179,6 +1184,8 @@ local function drawShot(
 			local strength = if gun.SplashRadius then 1.35 else 1
 			domeFx.StrikePart(wall.Instance, wall.Position, wall.Normal, strength, delay)
 		end
+		local onWall = WeaponController.OnWall
+		if wall and body == 0 and onWall then onWall(wall.Instance :: BasePart, wall.Position, eye) end
 		local bossHit = if bossBody > 0
 			then bossHitOn(bodyEntities[bossBody], eye + unit * bossDistance, pelletDamage, isOwn)
 			else nil
@@ -1730,9 +1737,11 @@ end
 -- into the hands; a revive hands back the same gun, which is no swap.
 ServerNetworkWeapons.Equipped.On(function(gunId: number, ladderStep: number)
 	local previous = WeaponController.Gun
-	local isUpgrade = WeaponController.Step > 0 and ladderStep > WeaponController.Step
+	-- From nothing in hand (gun 0, step 0), the first gun bought is a step up too.
+	local isUpgrade = (WeaponController.Step > 0 or WeaponController.IsUnarmed) and ladderStep > WeaponController.Step
 	WeaponController.Gun = GUNS[gunId]
 	WeaponController.Step = ladderStep
+	WeaponController.IsUnarmed = ladderStep == 0 and gunId == 0
 	shotCount = 0
 	nextShotAt = 0
 	local press = WeaponController.Press

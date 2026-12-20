@@ -4,6 +4,7 @@
 -- the treasure hunt's and the Crystal Siege's), its relic rolled on RelicsCore.CHEST_ODDS[grade].
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
+local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
 local RoundCore = require(ReplicatedStorage.Shared.Core.RoundCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
 
@@ -53,6 +54,12 @@ ChestsCore.Tune = table.freeze({
 	BOSS_SHARES = table.freeze({ 0, 0.3, 0.6, 1 }),
 	BOSS_PAY = table.freeze({ 0.7, 1, 1.4, 2 }),
 	BOSS_GEMS = 0.6,
+	-- A chest opening (bought, opened at its prompt, dug out of a hunt's mound) throws the crowd round it out at once and
+	-- stands a ward WARD_RADIUS studs round its feet (past its prompt's REACH and slack, so its opener is inside) that no
+	-- monster walks into and nothing hurts a player in, while shots and blows cross it, until its find has landed and
+	-- WARD_AFTER more (ChestsService.Ward).
+	WARD_RADIUS = 14,
+	WARD_AFTER = 0.3,
 })
 
 local Tune = ChestsCore.Tune
@@ -67,12 +74,17 @@ ChestsCore.PROMPT = "ChestOpen"
 
 local GOLD_ZOMBIE = DataCore.Enemies.ById[EEnemiesIds.GoldZombie]
 
+-- One player's Gold in wave `round` (a Gold Zombie's pot for one player is RoundCore.TREASURE_GOLD_WAVES of it): what the
+-- run's prices are set in.
+function ChestsCore.WaveGold(round: number): number
+	local treasure = GOLD_ZOMBIE and GOLD_ZOMBIE.Treasure
+	if not treasure then return 100 end
+	return RoundCore.GetTreasurePot(treasure, math.max(round, 1), 1) / RoundCore.TREASURE_GOLD_WAVES
+end
+
 -- What chest `grade` that came on wave `round` costs a player who opened `bought` chests before it this run.
 function ChestsCore.Price(round: number, grade: number, bought: number): number
-	local treasure = GOLD_ZOMBIE and GOLD_ZOMBIE.Treasure
-	local wave = if treasure
-		then RoundCore.GetTreasurePot(treasure, math.max(round, 1), 1) / RoundCore.TREASURE_GOLD_WAVES
-		else 100
+	local wave = ChestsCore.WaveGold(round)
 	local price = wave * Tune.PRICE_WAVES * (Tune.PRICE_GRADE[grade] or 1) * (1 + Tune.PRICE_CLIMB) ^ bought
 	return math.max(math.floor(price / Tune.PRICE_STEP + 0.5) * Tune.PRICE_STEP, Tune.PRICE_STEP)
 end
@@ -85,6 +97,11 @@ function ChestsCore.BossGrade(share: number, players: number): number
 		if fair >= needed - 1e-6 then grade = index end
 	end
 	return grade
+end
+
+-- Game seconds a chest's ward stands from its opening, `opensIn` before it pops, for a find of `odds`.
+function ChestsCore.WardSeconds(opensIn: number, odds: RelicsCore.TOdds): number
+	return opensIn + RelicsCore.FoundSeconds(odds) + Tune.WARD_AFTER
 end
 
 -- Game seconds from a chest's opening to its pop: a bought one's coins fly in first.

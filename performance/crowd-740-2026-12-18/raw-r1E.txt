@@ -1,0 +1,47 @@
+CROWD r1E E built 740 bodies, 47 homes, 64 Highlights
+CROWD r1E E rest frames 176 | frame mean 5.73 p50 5.65 p90 6.42 p99 7.05 | rebuilds 0 (0.00 a frame) 0.00 ms a frame, updateInvalidated 0.00 ms a frame | luau move 0.473 work 0.002 ms a frame
+CROWD r1E E rest self 0.483 7|queryOcclusion
+CROWD r1E E rest self 0.382 2|Prepare
+CROWD r1E E rest self 0.365 2|Prepare2dWindow
+CROWD r1E E rest self 0.329 2|Script_Unknown
+CROWD r1E E rest self 0.306 2|fillGuiVertices
+CROWD r1E E rest self 0.240 8|task()
+CROWD r1E E rest self 0.234 10|task()
+CROWD r1E E rest self 0.232 7|task()
+CROWD r1E E rest self 0.232 11|Thread (FG)
+CROWD r1E E rest self 0.218 2|$newindex
+CROWD r1E E rest self 0.217 11|task()
+CROWD r1E E rest self 0.199 2|Fill tiled casters
+CROWD r1E E rest self 0.197 12|task()
+CROWD r1E E rest self 0.185 8|queryOcclusion
+CROWD r1E E hit3 frames 176 | frame mean 12.14 p50 12.03 p90 13.12 p99 14.43 | rebuilds 352 (2.00 a frame) 4.99 ms a frame, updateInvalidated 5.03 ms a frame | luau move 0.517 work 0.034 ms a frame
+CROWD r1E E hit3 self 3.927 2|FastCluster::updateGeometry
+CROWD r1E E hit3 self 0.485 7|queryOcclusion
+CROWD r1E E hit3 self 0.467 2|fast cluster UV density
+CROWD r1E E hit3 self 0.445 2|upload
+CROWD r1E E hit3 self 0.407 2|Prepare2dWindow
+CROWD r1E E hit3 self 0.401 2|Prepare
+CROWD r1E E hit3 self 0.360 2|Script_Unknown
+CROWD r1E E hit3 self 0.348 2|fillGuiVertices
+CROWD r1E E hit3 self 0.290 2|$newindex
+CROWD r1E E hit3 self 0.241 10|task()
+CROWD r1E E hit3 self 0.240 7|task()
+CROWD r1E E hit3 self 0.238 8|task()
+CROWD r1E E hit3 self 0.229 11|task()
+CROWD r1E E hit3 self 0.218 12|task()
+CROWD r1E E hit30 frames 145 | frame mean 13.61 p50 13.44 p90 14.80 p99 17.61 | rebuilds 291 (2.01 a frame) 4.95 ms a frame, updateInvalidated 4.99 ms a frame | luau move 0.513 work 0.160 ms a frame
+CROWD r1E E hit30 self 3.909 2|FastCluster::updateGeometry
+CROWD r1E E hit30 self 0.652 2|$newindex
+CROWD r1E E hit30 self 0.633 69|WsClient::workerThreadProcess
+CROWD r1E E hit30 self 0.485 7|queryOcclusion
+CROWD r1E E hit30 self 0.465 2|fast cluster UV density
+CROWD r1E E hit30 self 0.421 2|upload
+CROWD r1E E hit30 self 0.403 2|Prepare
+CROWD r1E E hit30 self 0.391 2|Prepare2dWindow
+CROWD r1E E hit30 self 0.364 2|Script_Unknown
+CROWD r1E E hit30 self 0.324 2|fillGuiVertices
+CROWD r1E E hit30 self 0.308 40|IO::Request
+CROWD r1E E hit30 self 0.248 7|task()
+CROWD r1E E hit30 self 0.247 10|task()
+CROWD r1E E hit30 self 0.241 8|task()
+CROWD r1E DONE true nil

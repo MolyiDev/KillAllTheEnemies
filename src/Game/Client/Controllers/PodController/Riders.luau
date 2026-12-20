@@ -31,9 +31,9 @@ local Tune = table.freeze({
 	STEP_LATE = 0.2,
 	-- The clip that ends standing at the ramp's foot as the body takes over: its copy draws its gun from its hands this
 	-- long before its end, over its last two steps (Step2 2.0, Land 2.55 of 2.85), so the draw (BodyPoseController's
-	-- HAND_DRAW, 1.1 s) is done as the clip ends.
+	-- HAND_DRAW, 1 s, most of it in its first half) has settled as the clip ends.
 	DRAW_CLIP = "GetOut",
-	DRAW_BEFORE_END = 1.2,
+	DRAW_BEFORE_END = 1.05,
 })
 
 -- What a rider's feet come down on in the pod: its metal cabin and ramp, whose parts take no ray. Past the ramp's foot
@@ -124,8 +124,9 @@ local function ridePuppet(puppet: Model, root: BasePart, worn: Instance, moved: 
 	end
 end
 
--- A copy of the gun the rider's body holds, put in its copy's hand: BodyPoseController draws it from low and holds it
--- as the body holds its own (the copy is Adopted). Nothing of it runs, sounds, glows or collides.
+-- A copy of the gun the rider's body holds, put in its copy's hand: BodyPoseController draws it from where the arms
+-- hang (DrawFromHands) and holds it as the body holds its own (the copy is Adopted). Nothing of it runs, sounds, glows
+-- or collides.
 local function draw(rider: TRider)
 	local tool = rider.Body:FindFirstChildOfClass("Tool")
 	local puppet = rider.Puppet
@@ -164,34 +165,18 @@ local function draw(rider: TRider)
 		end
 	end
 	-- The hold moves the gun by this weld's C0 (Aim.Hold), named as the Humanoid's own so it is found; made before the
-	-- Tool goes in, so the gun is never loose for a frame.
+	-- Tool goes in, so the gun is never loose for a frame, hanging as the draw starts it (BodyPoseController's
+	-- HUNG_GRIP, at the body's size).
 	local grip = Instance.new("Weld")
 	grip.Name = "RightGrip"
 	grip.Part0 = hand
 	grip.Part1 = handle
-	grip.C0 = CFrame.new(0, -1, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
+	grip.C0 = CFrame.new(0, -hand.Size.Y / 2, 0) * CFrame.Angles(-math.pi / 2, 0, 0)
 	grip.C1 = gun.Grip
 	grip.Parent = hand
 	BodyPoseController.DrawFromHands(puppet)
 	gun.Parent = puppet
 	rider.Gun = gun
-end
-
--- Any grip the copy's Humanoid made for its gun besides draw's: two welds on one handle fight.
-local function keepOneGrip(rider: TRider)
-	local gun = rider.Gun
-	local handle = if gun then gun:FindFirstChild("Handle") else nil
-	local hand = rider.Puppet:FindFirstChild("Right Arm")
-	if not handle or not hand then return end
-	local kept = false
-	for _, child in hand:GetChildren() do
-		if not child:IsA("Weld") or child.Part1 ~= handle then continue end
-		if kept then
-			child:Destroy()
-		else
-			kept = true
-		end
-	end
 end
 
 -- A copy of `body` (`player`'s) to ride a pod, its root at `seat` (PodCore.SeatRoot). Nil when it cannot be copied
@@ -207,20 +192,20 @@ function Riders.Build(player: Player?, body: Model, seat: CFrame): TRider?
 		return nil
 	end
 
-	-- A joint the copy took onto something not its own (the Humanoid's grip on the body's gun) would join it to the body,
-	-- and the hold would move that one.
-	for _, joint in puppet:GetDescendants() do
-		if not joint:IsA("JointInstance") and not joint:IsA("WeldConstraint") then continue end
-		local part0, part1 = (joint :: any).Part0, (joint :: any).Part1
+	for _, child in puppet:GetDescendants() do
+		if child:IsA("BasePart") then
+			child.Anchored = child == root
+			child.CanQuery = false
+			child.CanTouch = false
+			child.Massless = true
+			continue
+		end
+		if not child:IsA("JointInstance") and not child:IsA("WeldConstraint") then continue end
+		-- A joint the copy took onto something not its own (the Humanoid's grip on the body's gun) would join it to
+		-- the body, and the hold would move that one.
+		local part0, part1 = (child :: any).Part0, (child :: any).Part1
 		local isOwn = (not part0 or part0:IsDescendantOf(puppet)) and (not part1 or part1:IsDescendantOf(puppet))
-		if not isOwn then joint:Destroy() end
-	end
-	for _, part in puppet:GetDescendants() do
-		if not part:IsA("BasePart") then continue end
-		part.Anchored = part == root
-		part.CanQuery = false
-		part.CanTouch = false
-		part.Massless = true
+		if not isOwn then child:Destroy() end
 	end
 	-- Its worn pieces beside it, never in it, as a player's are (wornLooks): every part of a model holding a Humanoid is
 	-- one FastCluster, and the crown's glow writes would rebuild the whole copy.
@@ -353,7 +338,6 @@ end
 -- One frame of it: its root in its seat (`seat`: PodCore.SeatRoot of its pod as it is drawn now), and a clip that
 -- does not loop held on its last pose.
 function Riders.Step(rider: TRider, seat: CFrame)
-	if rider.Gun then keepOneGrip(rider) end
 	if seat ~= rider.Seat then
 		rider.Seat = seat
 		rider.Root.CFrame = seat

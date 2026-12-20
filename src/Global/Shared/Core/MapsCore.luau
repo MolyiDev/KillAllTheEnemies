@@ -8,7 +8,6 @@
 -- behind it: what comes after asks for the nearest one before it that can still be beaten, and the first one left on is
 -- open to all. SwitchesCatalog never lets the last of either go.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local SwitchesCore = require(ReplicatedStorage.GlobalShared.Core.SwitchesCore)
 local EEnemiesIds = require(ReplicatedStorage.Types.Enums.Data.EEnemiesIds)
@@ -40,6 +39,7 @@ MapsCore.UNLOCK_BOSSES = table.freeze({ 0, 1, 2, 2 })
 local BOSS_WORDS = table.freeze({ "first", "second" })
 local BOSS_MARKS = table.freeze({ "1ST", "2ND" })
 MapsCore.LIST = table.freeze({
+	-- No mission is played on it, so the lobby offers it nobody.
 	table.freeze({
 		Name = "Baseplate",
 		DisplayName = "Baseplate",
@@ -47,18 +47,17 @@ MapsCore.LIST = table.freeze({
 		UnlockBossKills = 0,
 		Bosses = table.freeze({ EEnemiesIds.TRex, EEnemiesIds.SpiderQueen }),
 	}),
-	-- No mission is played on it yet, so the lobby leads nobody here.
 	table.freeze({
 		Name = "FossilDig",
 		DisplayName = "Fossil Dig",
 		UnlockLevel = 0,
 		UnlockBossKills = 0,
-		Bosses = table.freeze({ EEnemiesIds.TRex, EEnemiesIds.SpiderQueen }),
+		Bosses = table.freeze({ EEnemiesIds.TRex }),
 	}),
 }) :: { TMap }
--- The map played when nobody came from the lobby: the one being looked at in Studio, the first one live (a party whose
--- token could not be read).
-MapsCore.DEFAULT = if RunService:IsStudio() then "FossilDig" else MapsCore.LIST[1].Name
+-- The map played when nobody came from the lobby (Studio, a party whose token could not be read), and a mission's when
+-- its own is unknown.
+MapsCore.DEFAULT = "FossilDig"
 
 local maps: { [string]: TMap } = {}
 local indexes: { [string]: number } = {}

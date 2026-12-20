@@ -88,7 +88,7 @@ function EconomyService.AddGameplayGems(player: Player, amount: number, source: 
 		profile.Gems += granted
 		AnalyticsEventsService.SetSource(profile, source)
 		return true
-	end)
+	end, {})
 	if not isGranted then return 0 end
 
 	gemsLeftOver[player] = left

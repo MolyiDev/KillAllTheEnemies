@@ -21,4 +21,14 @@ return table.freeze({
 	Zoom = "Zoom",
 	SkipScene = "SkipScene",
 	Squad = "Squad",
+	-- The hotbar's slots after the gun's, in order: the abilities bought at the trader robot's stall, cast at once.
+	UseCharge = "UseCharge",
+	UseChargeTwo = "UseChargeTwo",
+	UseChargeThree = "UseChargeThree",
+	UseChargeFour = "UseChargeFour",
+	UseChargeFive = "UseChargeFive",
+	UseChargeSix = "UseChargeSix",
+	UseChargeSeven = "UseChargeSeven",
+	UseChargeEight = "UseChargeEight",
+	UseChargeNine = "UseChargeNine",
 })

@@ -16,11 +16,9 @@ local houseFire = require(script.Parent.Parent.Parent.GlobalClient.Utils.houseFi
 local heldSize = require(script.Parent.Parent.Parent.GlobalClient.Utils.heldSize)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
-local UiComponents = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local GunPicture = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GunPicture)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local WorldWords = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.WorldWords)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local TData = require(ReplicatedStorage.Types.TData)
 
 type TGun = TData.TGun
@@ -125,8 +123,8 @@ local Tune = table.freeze({
 	-- Its sign is a small thing in the world, never on the screen: SIGN px on a board of SIGN_PX px a stud over the
 	-- weapon's highest point by SIGN_GAP studs, turned to the camera, hidden by what stands before it and gone past
 	-- OP_FAR studs. In pixels of the screen it grew beside the pad as the camera went back, and was in the way (the
-	-- user's, 2026-12-15). OP! in the world's lettering (WorldWords), OP_TEXT px; the arrow under it hops ARROW_HOP px,
-	-- HOP_RATE times a second. Faded at FADE a second in steps.
+	-- user's, 2026-12-15). OP! and the arrow under it in the world's lettering (WorldWords), OP_TEXT and ARROW px; the
+	-- arrow hops ARROW_HOP px, HOP_RATE times a second. Faded at FADE a second in steps.
 	OP_FAR = 36,
 	FADE = 5,
 	FADE_STEP = 0.1,
@@ -152,10 +150,12 @@ type TWeapon = {
 	LeftAt: number?,
 }
 
--- Its OP! (Words) and arrow: how far they are faded in (Op, and OpLevel unstepped), the arrow's hop, whether OP! is
--- shown and whether the sign is drawn at all (OP! still dropping out), and the pad's hop OP! last hopped with.
+-- Its OP! (Words) and the arrow under it (Arrow), both the world's lettering: how far the sign is faded in (Op, and
+-- OpLevel unstepped), the arrow's hop, whether they are shown and whether the sign is drawn at all (still dropping
+-- out), and the pad's hop they last hopped with.
 type TSign = {
 	Words: WorldWords.TWords,
+	Arrow: WorldWords.TWords,
 	Op: vide.Source<number>,
 	Hop: vide.Source<number>,
 	IsDrawn: vide.Source<boolean>,
@@ -281,13 +281,15 @@ end
 local function newSign(board: BasePart, gui: Instance): TSign
 	local op, hop = source(0), source(0)
 	local isDrawn = source(false)
-	local function faded(): number
-		return 1 - op()
-	end
 	local words = WorldWords.new({ Name = "Op", Size = Tune.OP_TEXT })
 	words.Set("OP!")
 	words.Root.AnchorPoint = Vector2.new(0.5, 0.5)
 	words.Root.Position = UDim2.fromOffset(Tune.SIGN.X / 2, Tune.OP_TEXT * 0.6)
+	-- The lettering's arrow points right: turned down, at the weapon.
+	local arrow = WorldWords.new({ Name = "Arrow", Size = Tune.ARROW, Lead = "ArrowBold", LeadRotation = 90 })
+	arrow.Set("")
+	arrow.Root.AnchorPoint = Vector2.new(0.5, 0.5)
+	arrow.Root.Position = UDim2.fromScale(0.5, 0.5)
 	local unmount = vide.mount(function()
 		return create("SurfaceGui")({
 			Name = "WeaponPadSign",
@@ -311,16 +313,15 @@ local function newSign(board: BasePart, gui: Instance): TSign
 					end,
 				}),
 				words.Root,
-				UiComponents.Picture(EIcons.Arrow, {
-					Name = "Arrow",
+				create("Frame")({
+					Name = "ArrowHop",
 					AnchorPoint = Vector2.new(0.5, 1),
 					Position = function()
 						return UDim2.new(0.5, 0, 1, -math.round((1 - hop()) * Tune.ARROW_HOP))
 					end,
 					Size = UDim2.fromOffset(Tune.ARROW, Tune.ARROW),
-					-- The house arrow points right.
-					Rotation = 90,
-					ImageTransparency = faded,
+					BackgroundTransparency = 1,
+					arrow.Root,
 				}),
 			}),
 		})
@@ -328,6 +329,7 @@ local function newSign(board: BasePart, gui: Instance): TSign
 
 	return {
 		Words = words,
+		Arrow = arrow,
 		Op = op,
 		Hop = hop,
 		IsDrawn = isDrawn,
@@ -337,6 +339,7 @@ local function newSign(board: BasePart, gui: Instance): TSign
 		Unmount = function()
 			unmount()
 			words.Destroy()
+			arrow.Destroy()
 		end,
 	}
 end
@@ -632,6 +635,7 @@ local function dress(pad: TPad, gun: TGun)
 	pad.Bursts.Ring.Color = ColorSequence.new(accent:Lerp(WHITE, 0.25), accent)
 	pad.Bursts.Pixels.Color = ramp
 	pad.Sign.Words.Accent(accent)
+	pad.Sign.Arrow.Accent(accent)
 end
 
 -- `pad` stands at `spot`, on the floor.
@@ -871,23 +875,26 @@ end
 -- turned to the camera, the arrow hopping.
 local function stepSign(pad: TPad, clock: number, dt: number, distance: number, isOut: boolean)
 	local sign = pad.Sign
-	local words = sign.Words
+	local words, arrow = sign.Words, sign.Arrow
 	local isShown = isOut and distance < Tune.OP_FAR
 	if isShown ~= sign.IsShown then
 		sign.IsShown = isShown
 		if isShown then
 			words.Show()
+			arrow.Show()
 		else
 			words.Hide()
+			arrow.Hide()
 		end
 	end
 	if clock >= pad.HopAt and sign.HoppedAt ~= pad.HopAt then
 		sign.HoppedAt = pad.HopAt
 		words.Hop()
+		arrow.Hop()
 	end
 	sign.OpLevel = math.clamp(sign.OpLevel + (if isShown then 1 else -1) * Tune.FADE * dt, 0, 1)
 	put(sign.Op, math.round(sign.OpLevel / Tune.FADE_STEP) * Tune.FADE_STEP)
-	local isDrawn = sign.OpLevel > 0 or words.IsDrawn()
+	local isDrawn = sign.OpLevel > 0 or words.IsDrawn() or arrow.IsDrawn()
 	if sign.IsDrawn() ~= isDrawn then sign.IsDrawn(isDrawn) end
 	if not isDrawn then return end
 	put(sign.Hop, math.round(math.abs(math.sin(clock * Tune.HOP_RATE * math.pi)) * 8) / 8)

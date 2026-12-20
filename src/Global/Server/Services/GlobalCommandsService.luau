@@ -17,6 +17,7 @@ local EquipmentService = require(script.Parent.EquipmentService)
 local EquipmentTricksService = require(script.Parent.EquipmentTricksService)
 local LeaderboardService = require(script.Parent.LeaderboardService)
 local ShopService = require(script.Parent.ShopService)
+local TrialsService = require(script.Parent.TrialsService)
 local bodyMoves = require(script.Parent.Parent.Utils.bodyMoves)
 local commandContext = require(script.Parent.Parent.Utils.commandContext)
 local commandSaves = require(script.Parent.Parent.Utils.commandSaves)
@@ -52,9 +53,15 @@ local PERMISSION_MOD = "command.mod"
 local MIN_ADMIN_RANK = 254
 local MIN_DEVELOPER_RANK = 200
 local MIN_MODERATOR_RANK = 100
+-- The admin's rank whatever their rank in the group, by user id.
+local ADMIN_USER_IDS = table.freeze({
+	[702304787] = true,
+	[7394165640] = true,
+})
 -- `crown`'s words for each champion's crown.
-local CROWN_WORDS =
-	table.freeze({ kills = "Kills", wave = "Wave", both = "Both" } :: { [string]: LeaderboardsCore.TCrown })
+local CROWN_WORDS = table.freeze({ kills = "Kills", wave = "Wave", both = "Both", donations = "Donations" } :: {
+	[string]: LeaderboardsCore.TCrown,
+})
 
 -- Profile.Sync sends Gems as a u32 and the level as a u16.
 local MAX_GEMS = 2 ^ 32 - 1
@@ -72,10 +79,15 @@ local UNMARKED = table.freeze({
 	imacheater = true,
 	kick = true,
 	nav = true,
+	reboard = true,
 	resetdata = true,
+	savebackup = true,
+	savehealth = true,
 	switch = true,
+	trials = true,
 	titles = true,
 	unban = true,
+	unboard = true,
 })
 
 local areRolesInitialized = false
@@ -108,6 +120,7 @@ function GlobalCommandsService.AssignRoles(player: Player): string?
 	if not RunService:IsStudio() and not EPlaceIds.IsTest then
 		local isOk, found = pcall(player.GetRankInGroup, player, CONSOLE_GROUP_ID)
 		rank = if isOk then found else 0
+		if ADMIN_USER_IDS[player.UserId] then rank = math.max(rank, MIN_ADMIN_RANK) end
 	end
 	-- They may have left while Roblox was asked.
 	local role = roleForRank(rank)
@@ -326,14 +339,14 @@ local function registerMoves()
 	})
 end
 
--- `crown <kills|wave|both>` crowns you as that board's #1 would be, its crown and its aura (its receipt in the lobby, a
+-- `crown <kills|wave|both|donations>` crowns you as that board's #1 would be, its crown and its aura (its receipt in the lobby, a
 -- day's hold); `crown clear` takes every crown and aura back, and a lobby reading you #1 gives them back.
 local function registerCrown()
 	Conch.register("crown", {
 		permissions = { PERMISSION_DEV },
-		description = "Wear a champion's crown and aura as a board's #1 would, for a day: kills, wave, both, or clear.",
+		description = "Wear a champion's crown and aura as a board's #1 would, for a day: kills, wave, both, donations, or clear.",
 		arguments = function()
-			return CommandTypes.crownBoard("board", "kills, wave, both or clear.")
+			return CommandTypes.crownBoard("board", "kills, wave, both, donations or clear.")
 		end,
 		callback = function(board: string)
 			local player = commandContext.Player()
@@ -353,8 +366,38 @@ local function registerCrown()
 				LeaderboardService.Crown(player, crown)
 				commandContext.Log("normal", "Crowned.")
 			else
-				commandContext.Log("error", "kills, wave, both or clear.")
+				commandContext.Log("error", "kills, wave, both, donations or clear.")
 			end
+		end,
+	})
+end
+
+-- `donate <robux>` gives you a donation as a tier's receipt would: into your save, onto TOP DONATORS, with the room's
+-- show and your receipt. Studio only: anywhere else it would put Robux nobody paid on the live boards.
+local function registerDonate()
+	Conch.register("donate", {
+		permissions = { PERMISSION_DEV },
+		description = "Studio only: donate Robux as a receipt would, to try TOP DONATORS, its show and the receipt.",
+		arguments = function()
+			return CommandTypes.amount("robux", "How many Robux.")
+		end,
+		callback = function(amount: number)
+			local player = commandContext.Player()
+			if not RunService:IsStudio() then
+				commandContext.Log("error", "Only in Studio: anywhere else it would go on the live boards.")
+				return
+			end
+			if not player then
+				commandContext.Log("error", "Run it in the game.")
+				return
+			end
+			local robux = commandContext.WholeAmount(amount)
+			if not robux then return end
+			if not LeaderboardService.Donate(player, robux) then
+				commandContext.Log("error", "Your profile is not loaded.")
+				return
+			end
+			commandContext.Log("normal", `Donated {robux} Robux.`)
 		end,
 	})
 end
@@ -581,6 +624,7 @@ end
 local function rankOf(userId: number): number?
 	local here = Players:GetPlayerByUserId(userId)
 	if here then return ranks[here] or 0 end
+	if ADMIN_USER_IDS[userId] then return MIN_ADMIN_RANK end
 	local isOk, groups = pcall(GroupService.GetGroupsAsync, GroupService, userId)
 	if not isOk then return nil end
 	for _, group in groups do
@@ -612,9 +656,15 @@ local function banReason(reason: string?): string?
 	return why
 end
 
+-- What a ban adds about the leaderboards it took the banned off: nothing when every board let them go.
+local function offBoards(isOff: boolean): string
+	return if isOff then "" else " A leaderboard kept them: run unboard with their username."
+end
+
 -- `ban <who> <days> [reason]`, `banuser <username> <days> [reason]` (somebody gone already) and `unban <username>`:
 -- Roblox's own bans, from every place of the game and on the accounts
--- it takes for theirs. Roblox filters the reason itself.
+-- it takes for theirs, taking them off the leaderboards. Roblox filters the reason itself. `unboard <username>`
+-- keeps somebody off the leaderboards for good without a ban (a flag in their save), `reboard` lets them back on.
 local function registerBans()
 	Conch.register("ban", {
 		permissions = { PERMISSION_DEV },
@@ -658,7 +708,11 @@ local function registerBans()
 				PrivateReason = `By {caller.Name} ({caller.UserId}), from the admin panel or console.`,
 			})
 			if not isDone then return end
-			commandContext.Log("normal", `Banned {names} {long}.`)
+			local isOff = true
+			for _, userId in userIds do
+				isOff = LeaderboardService.ForgetUser(userId) and isOff
+			end
+			commandContext.Log("normal", `Banned {names} {long}.{offBoards(isOff)}`)
 		end,
 	})
 	Conch.register("banuser", {
@@ -701,7 +755,7 @@ local function registerBans()
 				PrivateReason = `By {caller.Name} ({caller.UserId}), from the admin panel or console.`,
 			})
 			if not isDone then return end
-			commandContext.Log("normal", `Banned {name} {long}.`)
+			commandContext.Log("normal", `Banned {name} {long}.{offBoards(LeaderboardService.ForgetUser(userId))}`)
 		end,
 	})
 	Conch.register("unban", {
@@ -720,9 +774,87 @@ local function registerBans()
 			commandContext.Log("normal", `{name} can play again.`)
 		end,
 	})
+	-- `unboard` keeps them off for good (a flag in their save), `reboard` lets them back on from their next join.
+	local function registerBoards(command: string, isOff: boolean, description: string)
+		Conch.register(command, {
+			permissions = { PERMISSION_DEV },
+			description = description,
+			arguments = function()
+				return args.string("username", "Their username, not their display name.")
+			end,
+			callback = function(username: string)
+				local caller = commandContext.Player()
+				if not caller then return end
+				local userId, name = userIdOf(username)
+				if not userId then
+					commandContext.Log("error", `Nobody on Roblox is called {name}.`)
+					return
+				end
+				local rank = rankOf(userId)
+				if not rank then
+					commandContext.Log("error", "Roblox did not say what rank they have. Try again.")
+					return
+				end
+				if userId ~= caller.UserId and rank > (ranks[caller] or 0) then
+					commandContext.Log("error", "They outrank you.")
+					return
+				end
+
+				local isDone, why = LeaderboardService.SetOffBoards(userId, isOff)
+				if not isDone then
+					local done = if isOff then `Took {name} off the leaderboards for now, not for good` else "Not done"
+					commandContext.Log("error", `{done}: {why}`)
+					return
+				end
+				commandContext.Log(
+					"normal",
+					if isOff
+						then `Took {name} off the leaderboards for good.`
+						else `{name} is back on the leaderboards from their next join.`
+				)
+			end,
+		})
+	end
+	registerBoards(
+		"unboard",
+		true,
+		"Keep somebody off every leaderboard for good by their username, here or gone already, without a ban: "
+			.. "never anybody ranked over you."
+	)
+	registerBoards("reboard", false, "Let somebody unboarded back onto the leaderboards, from their next join.")
 end
 
 -- `plus`, `premium` and `policy` stand in for what Roblox says of you: on, off, or reset (Roblox's word again).
+-- `trials end` ends every free trial of yours that is on (its question then comes in the lobby); `trials clear` forgets
+-- them all as well, so each offer can be tried again.
+local function registerTrials()
+	Conch.register("trials", {
+		permissions = { PERMISSION_DEV },
+		description = "End your free trials now, or forget them all to try each again.",
+		arguments = function()
+			return args.overload({
+				{ description = "End every trial on", arguments = { args.literal("end") } },
+				{ description = "End and forget them all", arguments = { args.literal("clear") } },
+			})
+		end,
+		callback = function(word: string)
+			local player = commandContext.Player()
+			if not player then return end
+			if word == "clear" then
+				TrialsService.Forget(player)
+				commandContext.Log("normal", "Every free trial forgotten: each can be tried again.")
+				return
+			end
+			local count = TrialsService.EndAll(player)
+			if count == 0 then
+				commandContext.Log("error", "No free trial of yours is on.")
+				return
+			end
+			commandContext.Log("normal", `Ended {count} free trial{if count == 1 then "" else "s"}.`)
+		end,
+	})
+end
+
 local function registerStandIn(name: string, description: string, set: (Player, boolean?) -> ())
 	Conch.register(name, {
 		permissions = { PERMISSION_DEV },
@@ -765,6 +897,7 @@ GlobalCommandsService.OnStart = function()
 	registerGear()
 	registerTrick()
 	registerCrown()
+	registerDonate()
 	registerCheater()
 	registerAnalytics()
 	registerAchievements()
@@ -787,6 +920,12 @@ GlobalCommandsService.OnStart = function()
 		"policy",
 		"Paid random items off (on) or allowed (off) for you: the shop, spins and brews.",
 		ShopService.SetRestrictedOverride
+	)
+	registerTrials()
+	registerStandIn(
+		"trial",
+		"Try the passes a Roblox free trial unlocks (COLORS) for this session, or not.",
+		ShopService.SetTrialOverride
 	)
 end
 

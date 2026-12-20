@@ -1,0 +1,34 @@
+import "../Types/DataId.blink"
+
+-- The trader robot's stall (Game/Server/Services/StallService): a good's prompt held. (stand: 1 the relics' counter, 2
+-- the cards, 3 the abilities; its pad)
+event Buy {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: (u8, u8)
+}
+
+-- The dice's prompt held: a new relic counter for this player.
+event Roll {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}
+
+-- A copy of a relic picked in the sell corner's panel. (the relic)
+event Sell {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: DataId.Type
+}
+
+-- The Mythic Chest's prompt held: open its purchase.
+event AskChest {
+	from: Client,
+	type: Reliable,
+	call: SingleAsync,
+	data: ()
+}

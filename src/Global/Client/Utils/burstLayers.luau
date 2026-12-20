@@ -46,6 +46,15 @@ function burstLayers.SetTimeScale(scale: number)
 	end
 end
 
+-- Every copy's particles gone (a run starting over: TimeController).
+function burstLayers.ClearAll()
+	for _, layers in made do
+		for _, emitter in layers.Emitters do
+			emitter:Clear()
+		end
+	end
+end
+
 function burstLayers.Emit(layers: TLayers, layer: string, count: number)
 	local emitter = layers.Emitters[layer]
 	if emitter and count > 0 then fxBudget.Emit(emitter, count) end

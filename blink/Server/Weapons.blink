@@ -13,6 +13,15 @@ event Equipped {
 	data: (DataId.Type, u8)
 }
 
+-- To the owner: the run weapon levels they have bought past their ladder's top (GunsCore.RunLevelPrice), 0 as a run
+-- starts over.
+event Leveled {
+	from: Server,
+	type: Reliable,
+	call: SingleAsync,
+	data: u16
+}
+
 -- To everybody, as a player's profile loads, and every other player's to one who just loaded: the gun of each step of
 -- that player's run ladder, from their lobby loadout (GunsCore.Ladder), and the look each is held in (GunsCore.Look).
 -- The owner climbs it; everybody fetches the guns of the step held and the next before they are drawn (warmAssets).

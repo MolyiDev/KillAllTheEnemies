@@ -237,13 +237,14 @@ function CharacterService.LetGo(player: Player)
 end
 
 -- Brings `player` back if down: the new body stands where the old one fell, held still and unhurt while the clients
--- build it. One whose body was never seen to fall (never spawned) spawns as at the start. Yields.
-function CharacterService.Revive(player: Player)
-	if not CharacterService.CanRevive(player) then return end
+-- build it. One whose body was never seen to fall (never spawned) spawns as at the start. Yields. Returns where the
+-- new body's root stands when it was built where the old one fell, nil otherwise.
+function CharacterService.Revive(player: Player): Vector3?
+	if not CharacterService.CanRevive(player) then return nil end
 	local claimed = claims[player]
 	if claimed then
 		claimed()
-		return
+		return nil
 	end
 	local fell = fellAt[player]
 	fellAt[player] = nil
@@ -255,24 +256,27 @@ function CharacterService.Revive(player: Player)
 		task.wait(Tune.REVIVED_LEAD_SECONDS)
 		if not player.Parent then
 			heldUntil[player] = nil
-			return
+			return nil
 		end
 	end
 	CharacterService.Spawn(player)
-	if not fell then return end
+	if not fell then return nil end
 
 	local character = player.Character
 	if not character or not player.Parent then
 		heldUntil[player] = nil
-		return
+		return nil
 	end
 	-- By the root, not PivotTo: a body loaded from a description has its Head as PrimaryPart.
 	local root = character:FindFirstChild("HumanoidRootPart")
+	local standing = standingOver(fell)
 	if root and root:IsA("BasePart") then
-		root.CFrame = standingOver(fell)
+		root.CFrame = standing
 		root.Anchored = true
 	end
 	heldUntil[player] = os.clock() + Tune.REVIVE_HOLD_SECONDS
+
+	return standing.Position
 end
 
 -- A run started over: every player spawns afresh where the map spawns them, standing or down, and nothing is left of
@@ -380,9 +384,9 @@ function CharacterService.Damage(characterEntity: jecs.Entity<any>, amount: numb
 	if not World:has(characterEntity, Tags.Alive) then return end
 	-- A boss's intro: everybody is watching, nobody can dodge.
 	if TimeCore.IsCutscene then return end
-	-- Inside a dome nothing reaches a player (domes): no blow, no blast's edge.
+	-- Inside a dome or a chest's ward nothing reaches a player (domes): no blow, no blast's edge.
 	local root = if domes.IsAny() then World:get(characterEntity, Components.HumanoidRootPart) else nil
-	if root and domes.Around(root.Position) then return end
+	if root and domes.Shelter(root.Position) then return end
 	local player = getPlayerFromCharacterEntity(characterEntity)
 	if player and source ~= nil then CharacterService.OnStruck:Fire(characterEntity, player, source) end
 	local now = TimeCore.GameClock

@@ -5,6 +5,9 @@
 -- C0 or C1, performance/18). Its glows are loose parts' SurfaceAppearances, written only on a change and in steps.
 -- A plain module: whoever makes a rig steps it and destroys it.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local StarterPlayer = game:GetService("StarterPlayer")
+local vide = require(ReplicatedStorage.Packages.vide)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 
 local dropPodRig = {}
 
@@ -53,6 +56,20 @@ dropPodRig.Points = table.freeze({
 	Middle = Vector3.new(0, 5, 0),
 })
 dropPodRig.NAME_PLATE = Vector2.new(3.6, 1)
+-- The name's letters in px (the plate drawn at 48 px a stud), and the share of the plate's width a long name is shrunk
+-- to fit.
+local NameLook = table.freeze({
+	PIXELS_PER_STUD = 48,
+	SIZE = 30,
+	ROOM = 0.88,
+})
+
+-- The name on the plate: its words and colour.
+type TNamePlate = {
+	Words: vide.Source<string>,
+	Color: vide.Source<Color3>,
+	Unmount: () -> (),
+}
 
 export type TRig = {
 	Model: Model,
@@ -71,7 +88,7 @@ export type TRig = {
 	LampSurface: SurfaceAppearance?,
 	BodySurface: SurfaceAppearance?,
 	ThrustSurface: SurfaceAppearance?,
-	NameLabel: TextLabel?,
+	NamePlate: TNamePlate?,
 	-- What was last written, so a pod at rest writes nothing.
 	Ramp: number,
 	Visor: number,
@@ -138,8 +155,8 @@ local function hinge(part: BasePart, heart: BasePart, placed: CFrame, model: Mod
 	return joint
 end
 
--- The player's name on the plate over the door.
-local function namePlate(heart: BasePart, model: Model): TextLabel
+-- The player's name on the plate over the door, lettered on its dark screen (UI/Lettered) in the slit's colour.
+local function namePlate(heart: BasePart, model: Model): TNamePlate
 	local plate = Instance.new("Part")
 	plate.Name = "NamePlate"
 	plate.Size = Vector3.new(dropPodRig.NAME_PLATE.X, dropPodRig.NAME_PLATE.Y, 0.05)
@@ -157,25 +174,35 @@ local function namePlate(heart: BasePart, model: Model): TextLabel
 	gui.Name = "Name"
 	gui.Face = Enum.NormalId.Front
 	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-	gui.PixelsPerStud = 48
+	gui.PixelsPerStud = NameLook.PIXELS_PER_STUD
 	gui.LightInfluence = 0
 	gui.Brightness = 1.4
 	gui.Adornee = plate
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.fromScale(1, 1)
-	label.BackgroundTransparency = 1
-	label.Font = Enum.Font.Arcade
-	label.TextScaled = true
-	label.TextColor3 = Colors.Ready
-	label.Text = ""
-	label.AutoLocalize = false
-	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft, pad.PaddingRight = UDim.new(0.04, 0), UDim.new(0.04, 0)
-	pad.PaddingTop, pad.PaddingBottom = UDim.new(0.14, 0), UDim.new(0.14, 0)
-	pad.Parent = label
-	label.Parent = gui
+	local holder = Instance.new("Frame")
+	holder.Name = "Holder"
+	holder.AnchorPoint = Vector2.new(0.5, 0.5)
+	holder.Position = UDim2.fromScale(0.5, 0.5)
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.BackgroundTransparency = 1
+	local unmount, words, color = vide.root(function()
+		local text = vide.source("")
+		local tint = vide.source(Colors.Ready)
+		local lettered = Lettered.Words({
+			Name = "Words",
+			Text = text,
+			Size = NameLook.SIZE,
+			Color = tint,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5),
+			-- A long name shrinks about the plate's middle.
+			MaxWidth = dropPodRig.NAME_PLATE.X * NameLook.PIXELS_PER_STUD * NameLook.ROOM,
+		})
+		lettered.Parent = holder
+		return text, tint
+	end)
+	holder.Parent = gui
 	gui.Parent = plate
-	return label
+	return { Words = words, Color = color, Unmount = unmount }
 end
 
 -- A new pod: shut, legs braced, dark. Nil when the model is not in the place. Parent its Model where it is drawn and
@@ -215,7 +242,7 @@ function dropPodRig.New(): TRig?
 		LampSurface = nil,
 		BodySurface = nil,
 		ThrustSurface = nil,
-		NameLabel = nil,
+		NamePlate = nil,
 		Ramp = 0,
 		Visor = 0,
 		Legs = 1,
@@ -268,7 +295,7 @@ function dropPodRig.New(): TRig?
 			end
 		end
 	end
-	rig.NameLabel = namePlate(heart, model)
+	rig.NamePlate = namePlate(heart, model)
 
 	dropPodRig.Lights(rig, 0)
 	dropPodRig.Slit(rig, nil)
@@ -280,6 +307,8 @@ function dropPodRig.New(): TRig?
 end
 
 function dropPodRig.Destroy(rig: TRig)
+	local plate = rig.NamePlate
+	if plate then plate.Unmount() end
 	rig.Model:Destroy()
 end
 
@@ -358,8 +387,8 @@ function dropPodRig.Slit(rig: TRig, color: Color3?)
 		surface.EmissiveTint = color or WHITE
 		surface.EmissiveStrength = if color then Glow.SLIT else 0
 	end
-	local label = rig.NameLabel
-	if label then label.TextColor3 = color or Colors.Ready end
+	local plate = rig.NamePlate
+	if plate then plate.Color(color or Colors.Ready) end
 end
 
 -- The lamp over the seat at `glow` (0 to 1).
@@ -406,8 +435,10 @@ end
 
 -- The name on its plate.
 function dropPodRig.Name(rig: TRig, name: string)
-	local label = rig.NameLabel
-	if label and label.Text ~= name then label.Text = string.upper(name) end
+	local plate = rig.NamePlate
+	local words = string.upper(name)
+	if not plate or plate.Words() == words then return end
+	plate.Words(words)
 end
 
 -- A point of its own frame (dropPodRig.Points) in the world.

@@ -39,7 +39,8 @@ local Overhead = {}
 -- How long an eased bar takes to go, from its HiddenAt.
 Overhead.LEAVE_SECONDS = Ease.HOLD + Ease.OUT
 
--- Above the head's centre: half the 1.2-stud head, and air. The bar's middle stands here.
+-- Above the head's centre: half the 1.2-stud head, and air. The bar's middle stands here, raised along the camera's up
+-- (StudsOffset): raised in world space, a bar off the middle of a camera looking down drifts sideways off its head.
 Overhead.OFFSET = Vector3.new(0, 1.9, 0)
 
 -- What one billboard holds: its name, the part it rides and its bar's middle off that part, the most studs off the
@@ -107,7 +108,7 @@ function Overhead.Over(state: Types.THudState, over: TOver): BillboardGui
 		ResetOnSpawn = false,
 		AlwaysOnTop = true,
 		LightInfluence = 0,
-		StudsOffsetWorldSpace = over.Offset,
+		StudsOffset = over.Offset,
 		MaxDistance = over.MaxDistance or math.huge,
 		Adornee = over.Adornee,
 		Size = function()

@@ -13,6 +13,7 @@ local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local scaledEmitters = require(script.Parent.Parent.Parent.GlobalClient.Utils.scaledEmitters)
 local wornLooks = require(script.Parent.Parent.Parent.GlobalClient.Utils.wornLooks)
+local reviveBlastFx = require(script.Parent.reviveBlastFx)
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 
@@ -26,9 +27,12 @@ local PINK = Color3.fromRGB(255, 46, 139)
 
 local Tune = table.freeze({
 	-- Each part's box is cut into bricks about BRICK in size: the debris bricks' stud plate (one stud square, a plate
-	-- tall), at most MAX_CELLS along any side (a big accessory). The rows of the rebuild are a plate apart.
+	-- tall), at most MAX_CELLS along any side (a big accessory). The rows of the rebuild are a plate apart. A round
+	-- head's plates are as thick as its torso's (plateOf).
 	BRICK = Vector3.new(1, 0.4, 1),
 	MAX_CELLS = 6,
+	-- An avatar's round head is about this share of its Head part's height across, every way (boxOf).
+	HEAD_DRAWN = 1.2,
 	-- The burst into a pile, thrown as the debris bricks are (GlobalClient/Utils/thrownPieces' fall): any way across
 	-- the floor, leaning BURST_AWAY of the way off the body's middle (straight off it, a torso's bricks only go left
 	-- and right), tumbling about one axis, two bounces (BOUNCE of the speed back up, FRICTION of it along), then
@@ -89,7 +93,8 @@ local Tune = table.freeze({
 	ROOT_HEIGHT = 3,
 	-- The rebuild, in seconds from its start, over by MORPH_AT + MORPH: inside CharacterService's
 	-- REVIVE_HOLD_SECONDS (with a margin for the new body reaching this client late), which holds the body still and
-	-- unhurt that long. Change both.
+	-- unhurt that long. A squad revived on the results blasts a breath after MORPH_AT (EnemiesCore.REVIVE_BLAST_AFTER).
+	-- Change them together.
 	ANTICIPATE = 0.12,
 	LAUNCH = 0.32,
 	ROWS = { 0.62, 1.42 },
@@ -207,6 +212,8 @@ type TRebuild = {
 	Glow: BasePart?,
 	IsStood: boolean,
 	OnStand: (() -> ())?,
+	-- A body of the squad the results' REVIVE brings back: it stands drawing its breath for its blast, not in a burst.
+	IsCharged: boolean,
 }
 
 type TPile = {
@@ -396,6 +403,23 @@ local function addLayer(wear: { [BasePart]: { TLayer } }, part: BasePart, layer:
 	table.insert(layers, layer)
 end
 
+-- The box `part` is drawn in, which its bricks fill: its Size, but for a round head, a cube the size of the head seen
+-- (an R6 Head part is twice as wide as its head: cut from the part, the head was a slab). One of Roblox's own (a
+-- SpecialMesh of the Head type) is its part's smallest side at its Scale; an avatar's head mesh on the Head part (a
+-- FileMesh, whose own size no script can read) is drawn at R6's proportions, HEAD_DRAWN of its part's smallest side.
+-- Second: whether it is a round head's.
+local function boxOf(part: BasePart): (Vector3, boolean)
+	local size = part.Size
+	local mesh = part:FindFirstChildWhichIsA("SpecialMesh")
+	if not mesh then return size, false end
+	local side = math.min(size.X, size.Y, size.Z)
+	if mesh.MeshType == Enum.MeshType.Head then return Vector3.one * side * mesh.Scale, true end
+	if mesh.MeshType == Enum.MeshType.FileMesh and part.Name == "Head" then
+		return Vector3.one * side * Tune.HEAD_DRAWN, true
+	end
+	return size, false
+end
+
 -- What `character` wears on each of `parts`, bottom layer first.
 local function wearOf(character: Model, parts: { BasePart }): { [BasePart]: { TLayer } }
 	local pants = character:FindFirstChildOfClass("Pants")
@@ -429,6 +453,9 @@ local function wearOf(character: Model, parts: { BasePart }): { [BasePart]: { TL
 			)
 		end
 
+		-- A head's bricks are its skin's, studded as the body's: its face and its mesh's picture over them hid the studs
+		-- (the user's). An accessory's part is its Handle, never Head.
+		if part.Name == "Head" then continue end
 		for _, child in part:GetChildren() do
 			if child:IsA("Decal") and child.Texture ~= "" and child.Transparency < 0.99 then
 				addLayer(wear, part, {
@@ -477,9 +504,9 @@ local function newDecal(brick: BasePart, layer: TLayer, face: TFace, offset: Vec
 	return decal
 end
 
--- Dresses `brick`, cut from `part` at `offset` in `size`, in what `layers` put there.
-local function dress(brick: BasePart, layers: { TLayer }, part: BasePart, offset: Vector3, size: Vector3): { Decal }
-	local partSize = part.Size
+-- Dresses `brick`, cut from `part` (its look's box `partSize`, boxOf) at `offset` in `size`, in what `layers` put
+-- there.
+local function dress(brick: BasePart, layers: { TLayer }, partSize: Vector3, offset: Vector3, size: Vector3): { Decal }
 	local decals = {}
 	for _, layer in layers do
 		if layer.IsPatch then
@@ -562,17 +589,42 @@ local function keyOf(part: BasePart): string
 end
 
 -- Each cell of each part: its key (part and index), its offset in the part, its size, whether it is on the outside.
-type TCell = { Part: BasePart, Key: string, Offset: CFrame, Size: Vector3, IsOuter: boolean }
+type TCell = { Part: BasePart, Key: string, Offset: CFrame, Size: Vector3, IsOuter: boolean, Box: Vector3 }
+
+-- How many cells `size` is cut into along an axis of bricks `brick` long.
+local function countOf(size: number, brick: number): number
+	return math.clamp(math.round(size / brick), 1, Tune.MAX_CELLS)
+end
+
+-- How thick the torso's plates are cut (nil with no torso): on a scaled body its height runs into MAX_CELLS and its
+-- plates come out thicker than BRICK, and a round head's are cut as thick, or they look thinner. (An accessory's part is
+-- its Handle.)
+local function plateOf(parts: { BasePart }): number?
+	for _, part in parts do
+		if part.Name == "Torso" then return part.Size.Y / countOf(part.Size.Y, Tune.BRICK.Y) end
+	end
+
+	return nil
+end
 
 local function cellsOf(parts: { BasePart }): { TCell }
+	local plate = plateOf(parts)
 	local cells = {}
+	local boxes = table.create(#parts)
+	local rows = table.create(#parts)
 	for index, part in parts do
-		local size = part.Size
-		local counts = Vector3.new(
-			math.clamp(math.round(size.X / Tune.BRICK.X), 1, Tune.MAX_CELLS),
-			math.clamp(math.round(size.Y / Tune.BRICK.Y), 1, Tune.MAX_CELLS),
-			math.clamp(math.round(size.Z / Tune.BRICK.Z), 1, Tune.MAX_CELLS)
-		)
+		local box, isHead = boxOf(part)
+		local plates = countOf(box.Y, Tune.BRICK.Y)
+		-- A round head in whole plates of the torso's thickness.
+		if plate and isHead then
+			plates = countOf(box.Y, plate)
+			box = Vector3.new(box.X, plate * plates, box.Z)
+		end
+		boxes[index], rows[index] = box, plates
+	end
+	for index, part in parts do
+		local size = boxes[index]
+		local counts = Vector3.new(countOf(size.X, Tune.BRICK.X), rows[index], countOf(size.Z, Tune.BRICK.Z))
 		local cell = size / counts
 		local edge = size / 2 - cell * 0.6
 		local key = keyOf(part)
@@ -587,7 +639,7 @@ local function cellsOf(parts: { BasePart }): { TCell }
 					for earlier = 1, index - 1 do
 						local other = parts[earlier]
 						local inOther = other.CFrame:PointToObjectSpace(world)
-						local half = other.Size / 2
+						local half = boxes[earlier] / 2
 						if
 							math.abs(inOther.X) < half.X
 							and math.abs(inOther.Y) < half.Y
@@ -603,6 +655,7 @@ local function cellsOf(parts: { BasePart }): { TCell }
 						Key = `{key}/{n}`,
 						Offset = CFrame.new(offset),
 						Size = cell,
+						Box = size,
 						IsOuter = math.abs(offset.X) > edge.X
 							or math.abs(offset.Y) > edge.Y
 							or math.abs(offset.Z) > edge.Z,
@@ -664,7 +717,7 @@ local function brickOf(cell: TCell, cframe: CFrame, wear: { [BasePart]: { TLayer
 		Key = cell.Key,
 		Color = cell.Part.Color,
 		Size = cell.Size,
-		Decals = if layers then dress(part, layers, cell.Part, cell.Offset.Position, cell.Size) else {},
+		Decals = if layers then dress(part, layers, cell.Box, cell.Offset.Position, cell.Size) else {},
 		White = 0,
 		Position = cframe.Position,
 		Velocity = Vector3.zero,
@@ -802,8 +855,15 @@ local function rowLandsAt(row: number, rows: number): number
 end
 
 -- `player`'s new body, `character`, stands where the pile lies: the pile builds it. `onStand` runs as the real body
--- shows. False when there is no pile to build from (the body is shown as it is).
-function reviveFx.Rebuild(player: Player, character: Model, root: BasePart, onStand: (() -> ())?): boolean
+-- shows. `isCharged`: a body of the squad the results' REVIVE brings back, whose blast follows (reviveBlastFx). False
+-- when there is no pile to build from (the body is shown as it is).
+function reviveFx.Rebuild(
+	player: Player,
+	character: Model,
+	root: BasePart,
+	onStand: (() -> ())?,
+	isCharged: boolean?
+): boolean
 	local pile = piles[player]
 	if not pile or pile.Rebuild then return false end
 
@@ -837,6 +897,7 @@ function reviveFx.Rebuild(player: Player, character: Model, root: BasePart, onSt
 		Glow = nil,
 		IsStood = false,
 		OnStand = onStand,
+		IsCharged = isCharged == true,
 	}
 	pile.Rebuild = rebuild
 
@@ -1134,20 +1195,26 @@ local function stand(rebuild: TRebuild)
 		end
 	end
 	local feet = rebuild.Feet
-	burst(
-		"Feet",
-		feet + UP * 0.05,
-		{ Wash = 1, Frame = 1, Shock = 1, Rise = Tune.STAND_RISE, Shade = Tune.STAND_SHADE }
-	)
-	burst("Chest", feet + UP * 3, {
-		Bloom = 1,
-		Core = 1,
-		Flecks = Tune.STAND_FLECKS,
-		Lines = Tune.LINES,
-		DarkLines = Tune.DARK_LINES,
-	})
 	SoundsCore.PlayWorldRandom("Revive", "Merge", feet + UP * 3)
-	SoundsCore.PlayWorldNamed("Items", "Heal", feet + UP * 3)
+	-- Its blast is the burst: standing, it only draws its breath, and the gap before it stays dark.
+	if rebuild.IsCharged then
+		burst("Feet", feet + UP * 0.05, { Wash = 1, Frame = 1 })
+		reviveBlastFx.Charge(feet)
+	else
+		burst(
+			"Feet",
+			feet + UP * 0.05,
+			{ Wash = 1, Frame = 1, Shock = 1, Rise = Tune.STAND_RISE, Shade = Tune.STAND_SHADE }
+		)
+		burst("Chest", feet + UP * 3, {
+			Bloom = 1,
+			Core = 1,
+			Flecks = Tune.STAND_FLECKS,
+			Lines = Tune.LINES,
+			DarkLines = Tune.DARK_LINES,
+		})
+		SoundsCore.PlayWorldNamed("Items", "Heal", feet + UP * 3)
+	end
 	local onStand = rebuild.OnStand
 	if onStand then task.spawn(onStand) end
 end
@@ -1253,11 +1320,12 @@ local function stepRebuild(rebuild: TRebuild, now: number): boolean
 	return since >= Tune.MORPH_AT + math.max(Tune.MORPH, Tune.FLASH, Tune.LIGHT_OUT)
 end
 
--- Once a frame, `dt` seconds on the match's clock: the bursts spent, the falling piles and the rebuilds.
-function reviveFx.Step(dt: number)
+-- Once a frame, `dt` seconds on the match's clock: the bursts spent, the falling piles and the rebuilds. `scale`: the
+-- particles' speed when it is not the match's (a rebuild in a held match runs on real time).
+function reviveFx.Step(dt: number, scale: number?)
 	clock += dt
 	local now = clock
-	scaledEmitters.Set(particles, TimeCore.TimeScale)
+	scaledEmitters.Set(particles, scale or TimeCore.TimeScale)
 	for attachment, at in spentAt do
 		if now < at then continue end
 		spentAt[attachment] = nil

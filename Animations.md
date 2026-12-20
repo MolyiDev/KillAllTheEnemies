@@ -818,12 +818,16 @@ Players are R6 and walk on Roblox's default Animate. `BodyPoseController` lays t
 - **Per frame:** one gun lookup per body, no tables built. The same pose runs for every body on every client, from
   replicated velocity and the relayed aim (`Weapons.Aims`).
 - **A gun drawn in a scene comes from where the arms hang** (`BodyPoseController.DrawFromHands`, the drop pod's copy
-  at the end of its walk out, 2026-12-18): the gun appears hanging in the right hand as a Tool does and each arm is
-  carried from its clip pose into the hold, the left a tenth later, on a smoothstep over 1.1 s. The usual raise (from
-  low, pointing down, 0.32 s) jumped the arms from the clip onto a low gun in one frame: "still is a snap, or it's too
-  fast". Measured in the torso's frame (the walk carries the hands too): at 0.65 s the hand moved 1.6 studs in its
-  fastest 0.2 s; 1.1 s with smootherstep left the left hand, from further, at 1.12; smoothstep (peak 1.5 times the
-  mean against 1.875) put the right hand at 0.62, the gun 0.63, the left 0.91.
+  at the end of its walk out, 2026-12-18/19): the gun appears hanging in the right hand as a Tool does and each part
+  goes to the hold as a spring let go, on its own clock (`Tune.DRAW_RIGHT`, `DRAW_LEFT`, `DRAW_GUN`; `Aim`'s `settled`
+  is the closed form, so nothing is stepped): the right arm leads (rate 8, damping 0.7: 10-90% in 0.07-0.33 s, 4.6%
+  past), the left follows 0.08 s later (rate 7), the gun flicks up in the hand (rate 9, damping 0.55: 12.6% past, so
+  it swings over its aim and settles back). Three rounds: the usual raise (from low, pointing down, 0.32 s) jumped the
+  arms onto a low gun in a frame ("still is a snap, or it's too fast"); a 1.1 s smoothstep for every part was "too
+  slow and linearly, looks robotic" (one curve, one clock, easing to a dead stop: section 22's rule). Measured in a
+  playtest, in the torso's frame every 0.05 s: the right hand 0.22, 0.41, 0.53 (its peak at 0.15 s), 0.51, 0.42 ...
+  0.03 at 0.5 s; the left a tenth behind; the gun's pitch -75, -47 at 0.15 s, 11 past its hold at 0.45 s, back to 3
+  by 0.9 s.
 
 ## 16. A skinned boss from a delivered place (the Skeleton T-Rex, 2026-11-24)
 
@@ -1045,6 +1049,48 @@ there, film, then copy.
   its warning (`BossController.onAttack`), so a clip's speed IS the dodge window. `TEnemyBoss.WindupTempoMin` (0.9)
   caps them at 1.11x (at 1 / 0.7 a 0.9 s bite became 0.63 s, faster than a reaction). Author a boss's clips and judge
   their tells at that speed (PlanBosses.md, "Every warning is a dodge").
+
+### The Rebuild: a heap pulling itself together (2026-12-18, three rounds)
+
+`anim/rebuild.py`, registered by `trex_clips.py` like the Intro (`python3 rebuild.py`: frame 0 against Death's end, the
+hand-over's seam, each clack worked out against met, how far each piece is carried past). Frame 0 is the fossil heap
+the Fossil Dig's pit holds (Models.md 121); its end is the Intro from its stillest frame (6.65 s) on: the roar, the
+chomp, the settle into the Idle. The films: `preview/rebuild/` (grey, side and player) and `preview/fossil/Rebuild/`
+(painted, in the pit stand-in: `pixel/rebuild_film.py`); round 1 in each `round1/`.
+
+- **Every bone is placed outright** (`c["world"]`): a piece still lying trembles where it lies; one on its way follows
+  its guide; one on is the body's, carried by whatever its parent's piece is doing (`vis[parent] @ inv(Wb[parent])`), so a
+  leg clacked onto a ribcage still rising rises with it, and pieces may overlap in time. The body underneath is an
+  ordinary clip's controls (the hang, the drop, a jolt as each piece comes on, a dog shake, a blend into the Intro's
+  pose), run through the overlap springs and guards.
+- **"Why does it float?" needs an answer in the story** (the user, round 1: "you started from the head so I expect you
+  have a proper explanation of why it floats"). It had none: a skull hovering 2.3 s with nothing pulling it. Now the
+  crystal does it all, outward through the body by distance: the ribcage it sits in first, then the legs, the tail, the
+  neck, the arms, the skull last, dragged along the ground by the forming neck and hauled onto it. Nothing floats that
+  the force in the story is not holding.
+- **A weak, heavy thing overshoots** ("the crystal was just born and got fuel to move so it's a little bad"): follow the
+  path EXACTLY, arriving at a set speed, then hand over to a spring's swing (`swing`, `exp(-zeta w t) sin(wd t) / wd`
+  times that speed), which carries it past by a chosen amount and rocks it back: 0.35 studs a bone, 0.5 the ribcage,
+  0.6 the skull, measured to the hundredth. A spring CHASING the path overshot by how hard the path braked (3.8 studs on
+  a fast vertebra), not by its arrival speed.
+- **A turn is worked out in the world** (from how it lay to its socket, kept on one side of a half turn), never in the
+  socket's frame: there a piece leaving took its parent piece's motion on its first frame, a one-frame jolt.
+- **A failure is never the same keys backwards** ("something 'backwards' is very telling"): the crystal's failed lift
+  goes up slow and strained (the far side peeled up in two pushes, trembling), holds, sinks, then gives all at once (a
+  tenth of the time, under gravity), tips past where it lay, rolls further onto its side, bounces twice and rests
+  somewhere new. The next move starts from there.
+- **Smoother is measured**: the biggest change of speed a frame (`V[i+1] - 2V[i] + V[i-1]`), 1.68 to 0.77 (round 1 to
+  2), the 90th percentile 0.94 to 0.42; what is left is the landing's thud, meant to be sharp.
+- **Its sounds are picked** (Sounds.md, "The T-Rex's Rebuild"); its markers (`rebuild.MARKERS`: `Pulse`, `Strain`,
+  `Falter`, `Heave`, `Hang`, each `Clack(<bone>)`, `Land`, `Drag`, `Jaw`, `Crack`, `Shake`, then the Intro's) are where
+  the game plays them (`BossIntroController`'s `REBUILD`).
+- **In the game** (2026-12-18): the cut Rebuild (`pixel/film/Rebuilt.blend`, made by `rebuild_film.py prep`, the same
+  `cut_bones.cut` the painted rig went through) was copied into `TRexPixel.blend` (the file before:
+  `pixel/versions/TRexPixel_before_rebuild.blend`), exported with `export_game.py -- fbx Rebuild` (`fbx_check.py`: 0.0000
+  studs off its action) and uploaded (`fbx/ids.json`, 103168448161663) as `Animations.Enemies.TRex.Rebuild`. Its data is
+  `TRex.Boss.Rebuild`: the Intro's beats 1.75 s earlier (Roar 5.5833, Chomp 7.7917, End 11.15) and `Still` 0.9, the
+  scene held on the heap's pose that long first (`BossesCore.IntroClock`: the clock runs negative). Played on his stage
+  at the heap (Models.md 121; Architecture.md, "The T-Rex rises out of the Fossil Dig's heap").
 
 ### A reaction laid over any clip, in code (the hurt, 2026-11-25)
 
@@ -3550,3 +3596,276 @@ table". Built in `StationController/Commander` (the game's and the films' one bo
   seat's front leaning in over the grips and holding them, legs together, the head down and the eyes up into the lens
   1.75 s in, breathing hard with the shoulders closing on the grips. PoseBoss (arms folded, a leg over the other) read
   as cocky after the squad was lost.
+
+## 65. The trader robot's clips: a hovering butler of rigid parts, its clips as functions of time on its own generator (ECHO at the stall, 2026-12-18, filmed in ror at the stall, judged good by the user, uploaded and wired the same day)
+
+Fourteen clips for `Assets/models/TraderRobot` (27 bones of rigid MeshParts on Motor6Ds, PlanMonetization.md section 8),
+in `Assets/models/TraderRobot/anim/`. Section 35's method (a clip is a function of time, `measure` read before any
+picture) on section 57's kind of rig (Poses named by Part1, no skin).
+
+```sh
+cd Assets/models/TraderRobot/anim
+python3 echo_clips.py measure [Clip ...]         # seams, each arm's reach, elbow, lift and wrist, jumps, what is in what, each pinch on its good
+python3 echo_clips.py sheet <Clip> [n] [views]   # preview/sheet_<Clip>.png, the generator's own renderer, 0.2 s a picture
+python3 echo_clips.py look <Clip>@<s> [views]    # one moment, large
+python3 echo_clips.py json                       # clips/echo.json (Transforms), clips.json (seconds, loop, events), film/<Clip>.json
+lune run clips_to_rbxm.luau                      # clips/<Clip>.rbxm: KeyframeSequences, 60 keys a second, a KeyframeMarker an event
+cd -; Assets/models/TraderRobot/anim/film.sh arrival|shop|reroll|idle|clip <Clip> [wide|near|side|above]   # preview/*.mp4, 2 s a film
+```
+
+- **The contract**: the game stands an anchored `Heart` at the robot's hover place (`StallCore.Layout.ROBOT`) and hangs
+  the `Root` part from it on a Motor6D whose C0 and C1 are the waist ring's place in each ((0, 2.05, 0) over the bell's
+  mouth); every other joint is the manifest's (`export_robot/manifest.json` `motors`). The Root's Pose is the whole
+  body's move, so **Arrive and Leave carry their own 70 studs of sky**: nothing in code lifts the robot. Proved in
+  numbers: the Transforms put through the manifest's C0 and C1 stand every part where the film has it (0.0002 studs).
+  The top Pose is `Heart`, weight 0.
+- **HOVER** is the Idle's first frame. Every clip but Arrive starts on it and every clip but Leave ends on it (`measure`
+  prints both, 0.00 to 0.02 studs): the hover's bob is a whole number of beats over each clip (`hover`), and the head's
+  ride on it is laid on every clip alike in `bake`. A clip cut into mid-Idle is the game's to blend (section 17).
+- **The stance** is asymmetric on purpose: the right forearm laid across the waist, the left arm hanging.
+
+| Clip | Seconds | Its idea | Events |
+| --- | --- | --- | --- |
+| `Idle` | 7.2 loop | four bobs, no two the same size; a look each way; the hanging hand's fingers drum once, the hand on the waist pats twice | |
+| `Arrive` | 4.6 | falls turning with its arms thrown up by the air, the cap lifted off its head and the bow tie spinning as a propeller; brakes past its place and comes back up, arms thrown down then caught; a butler's bow, one hand on the waist and the other carried out, the cap lifting itself and turning once | Brake 0.9, Stop 1.45, Bow 3.0, Cap 3.1, Rise 3.5 |
+| `Setup` | 3.7 | conducts its stands up: dips, hauls both palms up straining and flicks them open (the counter), a point to its right (the cards'), one to its left (the abilities'), both palms thrust out ahead (the shredder) | Counter 0.78, Cards 1.57, Abilities 1.97, Shredder 2.67 |
+| `Stock` | 6.0 | each good is **drawn out of its jacket**: a hand goes under the lapel on its own side (Take), out the way it went in, and down onto its pad (Set). The right hand deals pads 7, 6, 5 (the counter's end at its right, inward), draws the die and flicks it up off its thumb, the left deals 3, 2, 1 while it flies; then each hand draws a fan of four from the jacket and throws it backhand to its side stand | Take / Set 1 to 7, TakeDice, Dice, TakeCards, Cards, TakeAbilities, Abilities |
+| `Reroll` | 6.3 | both hands sweep the counter clear from the die outward, then it is dealt again as Stock deals, each good out of the jacket; "voila" | Sweep 0.5, Take / Set 1 to 3 and 5 to 7, Voila 5.3 |
+| `SnapLeft`, `SnapRight` | 1.6 | a snap of the fingers (the middle finger's tip pressed on the thumb's, then struck on the palm on the Snap's frame: `k.gap` 0 for both) and a point at that side: one good set down again after a buy | Snap 0.42, Point 0.65 |
+| `Sold` | 1.5 | the cap pops up, turns once and tips; a nod; the bow tie turns once; the free hand flicked open | Tip 0.4 |
+| `Thanks` | 1.9 | the hand slid up onto the chest, a deep bow, the other arm out | Bow 0.62 |
+| `Shrug` | 1.8 | palms up and out, a rise, the head tilted and shaken (a buy refused) | Shrug 0.42 |
+| `Sad` | 2.3 | sinks, the head down, the hand slides off the waist and hangs; a flinch as the shredder bites; a slow shake (a sale) | Bite 0.9 |
+| `Wow` | 2.8 | thrown back with both arms up, the cap 2.6 studs off its head turning twice and caught; leans in and claps twice (the Mythic Chest bought) | Jump 0.3, Land 0.97, Clap1 1.42, Clap2 1.67 |
+| `Welcome` | 2.6 | the hanging arm swept out over the counter palm up, the fingers opening one after another, a nod | Present 0.72 |
+| `Leave` | 3.5 | a wave of the raised hand, fists, a crouch that shakes, up and away turning | Wave 0.5, Crouch 1.95, Launch 2.3 |
+
+What it took:
+
+- **Read the body's limits before designing a gesture.** Its arms are short for its head and chest: a hand cannot reach
+  the cap (it lands on the screen), nor the bow tie or its own other forearm without the forearm going through the
+  jacket. So the cap tips itself (the model's own `cap` move) and two fidgets were dropped (checking the forearm's
+  light, straightening the bow tie). An upper arm lifted past about 80 degrees leaves its shoulder plate (the plate is
+  the Root's and does not follow), and the elbow folds 100 at most, so **a wrist is never nearer its shoulder than 4.5
+  studs**: asked nearer, the arm pushes it back out (`measure`'s "short", negative).
+- **The states are body words, and the kit reads the generator** (`echo_kit.py`): the head, the bow, the thruster and
+  the digits go through `robot.rig()` itself (its POSES' numbers), an arm is solved from where its wrist is put (B(...)
+  in the body's frame, W(...) in the stall's, key by key: `Path` carries every key into the body's frame as it is now),
+  and `through` asks the generator's own blocks whether one bone's pieces are in another's.
+- **A hand's turn goes through its keys as a TURN** (`Turns`), never as two directions eased apart: between a palm that
+  looks ahead and one that looks back the palm's way passed through nothing and the hand flipped in a frame (section
+  35's "every one-frame jump had one cause"; found by `measure`'s sharpest change of speed, 3 to 6 studs in a frame).
+- **The counter stands right in front of the hanging hand** (3.35 studs ahead, its top 0.46 over the bell's mouth), and
+  every gesture starts from there. `Arm.over_counter` holds a low hand BACK until it has risen over the top (how far
+  ahead it is past the counter's back, times how low it still is: both grow from 0, so nothing switches on). Lifting it
+  instead failed: the lift put the wrist nearer than 4.5 studs and the arm pushed it down again. Where the hand works
+  ON the counter (the deals, the sweep) the guard is let go while the hand is high.
+- **A set-down arrives at speed** (`Arm.dab`): one curve through keys comes to rest on every key that is a lowest
+  point, so the hand floated onto its pad (0.02 studs a frame). The key stands 0.7 over the good and the dab falls the
+  rest in 0.1 s, faster all the way, and springs off (0.3 studs a frame on the pad).
+- **Fingers that open, lengthen**: a pinch let go on the pad drove the other fingers 0.4 into the counter. The spare
+  fingers are curled in the pinch, the hand lifts as it lets go, and it opens to a cup, not flat.
+- **What rides is sprung from the baked motion** (`ride`): the cap hops and tips against the head, the bow tie turns on
+  its knot, the thruster swings in its ring; a loop is run round three times, a one-shot's springs taper out so it
+  ends on HOVER.
+- **The film shows what a clip is for** (`film.luau`): the real counter, stands and shredder rise on Setup's events, a
+  block is put in the pinch at each Take and left on its pad at each Set, the throws fly to the side stands, the Sweep
+  knocks the counter clear. ror stands every part from `film/<Clip>.json`; a film of 16 s takes 2 s.
+
+Measured (the last run): every pinch 0.00 to 0.10 studs off its good; sharpest change of speed a frame under 1.0 in
+every clip but Reroll and the Stock's hops (0.9 to 1.5, the fingers); nothing still for 0.1 s anywhere. Left: a forearm
+0.2 to 0.3 into the jacket's front where a hand lies on the chest or the waist (Thanks, Sad, Wow's clap, Stock's wind);
+the Reroll's wrist bent to 91 degrees in the sweep.
+
+**Uploaded and wired (2026-12-18)**: `anim/upload_clips.py --go` puts both rigs' clips up (ids in `anim/ids.json`) and
+`anim/game_clips.py` writes them, with each clip's seconds, events and faces, into
+`src/Game/Client/Controllers/StallController/Clips.luau`; the game plays them on its own clock and fires the events
+and faces itself (the `Face` markers were never baked into the files: the faces come from `clips.json`). A changed clip:
+its entry out of `ids.json`, upload, `game_clips.py`. What follows was the plan for the wiring, kept for its reasons. It needed: the Heart and the
+Motor6Ds built from each part's `Joint` attachment in `StallController/Pieces` (it welds the model whole today), the
+stall's own timings read from `clips.json` (Setup's beats for the stands, Take and Set for each good, the throws, the
+Sweep) in place of `GOODS_AT`, `GOODS_STAGGER`, `STAND_AT` and the code's lift, a good riding the hand's `PinchL` /
+`PinchR` between its Take and its Set, `Face` moods beside the events, and every sound (Sounds.md 8). To ask the user:
+whether the side stands' goods are thrown (they are past its reach) or the robot should go to them; whether the cap
+tipping itself is right; the dropped fidgets.
+
+**Round 2 (the user's, 2026-12-18, on the first films).** What was wrong and what it taught:
+
+- **The pads were mirrored.** `StallCore.PadOffset` puts pad 1 at the stand's -X, which is the robot's LEFT; the clips
+  had it at its right, so a hand set a good down on one end and it stood on the other. Read the game's own numbering
+  before authoring a hand to a place (`pad_x`, `hand_of`), and film with the game's layout, not one written from memory.
+- **Nothing comes out of the air.** A good that appears in a pinch is a snap with no reason. Every good now comes out
+  of the jacket: `lapel()`, a Take event with the pinch 0.75 studs off the lapel's face under the hand, the good grown
+  from nothing there over 0.16 s as it is drawn out (the game does the growing, on the marker). The hand comes in from
+  the front and leaves the way it came (a key 0.12 s before and 0.08 s after): straight to the lapel, the curled
+  fingers went 0.4 to 0.66 through the chest.
+- **The face is part of the clip.** Every clip carries `faces` ((seconds, mood), on whole frames), baked as `Face`
+  markers whose Value is the mood (EchoFace's names). A one-shot ends on Neutral; Arrive and Setup end Glad, for the
+  clip that follows. The film shows them (`face_png.py`: a picture a mood off the face sheet).
+- **A touch is measured, never assumed.** `k.gap(pose, a, b)`: how far two bones' pieces are apart. The snap's
+  fingers were 1.2 studs apart and the clap's palms 1.2; the shapes were found by search on `gap` (`snap0`, `snap1`).
+  Flat palm on flat palm cannot be done: the cuffs are 2.6 wide to the hands' 1.1 and went 0.8 into each other, so
+  the hands meet as a shallow steeple leaning 11.5 degrees in (hands 0, cuffs 0.18 clear). `measure` prints both.
+- **`SixSeven`** (2.8 s, Weigh 0.45): the easter egg, both palms out and weighed against each other eight times, the
+  body rolling after them and the head the other way (the decoy's SixSeven, `decoyPose`); for the Idle now and then,
+  never on a player's action. A dab was tried and dropped: its hand cannot come near its head without going
+  through it.
+
+## 66. The Mythic Chest's clips: a box that flies on a dragon's measured wingbeat, its clips as functions of time on its own generator (2026-12-18, four rounds, filmed in ror over its pit, round 4 judged good by the user, uploaded and wired the same day)
+
+Eleven clips for `Assets/models/Events/MythicChest` (16 rigid MeshParts on Motor6Ds, Models.md 118; PlanMonetization.md
+section 8: "flies up out of it on its own wings, beating, like a living thing"), in `anim/`. Section 65's method on the
+chest's generator, **its wings on the Gargoyle's wings' own stroke** (section 46) and its box on the chests' rattle and
+pop (section 54).
+
+```sh
+cd Assets/models/Events/MythicChest/anim
+python3 chest_clips.py measure [Clip ...]         # the rig against the generator, seams, speeds and jumps, what is through what, the pit, the events
+python3 chest_clips.py plot [Clip ...]            # preview/plot_<Clip>.png: every joint against time with the events drawn on
+python3 chest_clips.py sheet <Clip> [n] [views]   # preview/sheet_<Clip>.png, the chest's own renderer
+python3 chest_clips.py look <Clip>@<s> [views]    # one moment, large
+python3 chest_clips.py json                       # clips/chest.json (Transforms), clips.json (seconds, loop, seams, events), film/<Clip>.json
+lune run clips_to_rbxm.luau                       # clips/<Clip>.rbxm: KeyframeSequences, 60 keys a second, a KeyframeMarker an event
+cd -; Assets/models/Events/MythicChest/anim/film.sh arrival|idle|bought|leave|clip <Clip> [near|wide|side|buyer|above]
+```
+
+- **The contract**: the game stands an anchored `Heart` at the chest's place (its foot's middle: the stall's pivot,
+  `StallCore.ChestHang`'s frame) and hangs `Body` from it on a Motor6D whose C0 and C1 are the box's middle in each
+  ((0, 2.9, 0) over the foot: a thing in the air turns about its weight, never its foot); every other part on a Motor6D
+  at its `Joint` attachment, as `huntPieces`' `jointTo` builds them. The Body's Pose is the whole chest's move in its
+  place: its bob, its flip, and in Rise and Dive the pit's 13 studs. **Travel over the map is the game's**, on a spring.
+- **Three seams**: HOVER (Hover's first frame), FLY (Fly's), OPEN (OpenHover's). Every one-shot starts and ends on
+  one (`measure`: 0.0000 studs at every seam), so the chain is Rise > Hover (Peek) > Take > Fly > Brake > Open >
+  OpenHover (Spit a good) > Close > Take > Fly > Brake > Dive, and a rest's end is Hover > Dive.
+
+| Clip | Seconds | Its idea | Events (and a Flap and a Gust a stroke) |
+| --- | --- | --- | --- |
+| `Rise` | 3.3 | up the pit like a cork with its wings laid back, one turn as the box clears the floor, thrown open at the top of its leap with its lid gaping on the gold (a roar), falls and is caught on one hard stroke as the lid slams, a wet dog's shake | Launch 0.27, Burst 0.62, Roar 0.90, Snap 1.50, Shake 1.97 |
+| `Hover` | 5.0 loop | six beats at the Gargoyle's 1.2 a second, no two the same size; every downstroke heaves the box up and tips its nose down (the wings stand behind its middle), and the lid lifts a hair as the heave lets go | |
+| `Peek` | 2.5 | leans at the watcher, its lid up 30 degrees on the gold, trembling; snaps shut and recoils, two clacks | Peek 0.30, Snap 1.07, Clack1 1.37, Clack2 1.57 |
+| `Take` | 0.97 | bought: a backflip with its wings clamped in, its lid falling open as it goes over, and it comes out of it laid forward on its way | Flip 0.17, Over 0.45, Go 0.67 (Go: the game starts its travel) |
+| `Fly` | 2.0 loop | laid 27 degrees forward, the Gargoyle's beat on its way (1.5 a second, a full stroke, swept back 10 and let down 4) | |
+| `Brake` | 0.9 | rears back on the Gargoyle's flare (thrown forward and spread over 0.08 s, the wings beating on under it), swings through and settles | Flare 0.13 |
+| `Open` | 3.3 | the chests' rattle in the air (fourteen knocks, 6 to 10 a second, each its own strength and side), its wings beating quicker and smaller as it swells upward; a tease; the hush with its wings thrown up wide and shaking as it sinks; the pop on one kicked stroke, the lid past 120 and back, the ember left behind and knocked on the rim | Knock1 to 14, Tease 0.97, Hush 1.75, Pop 2.00 |
+| `OpenHover` | 5.0 loop | the hover with its mouth held up, the heap riding the beat | |
+| `Spit` | 0.83 | a good thrown out of its mouth: the heap kicks, the lid is thrown wider, the box recoils on a hard stroke | Spit 0.10 |
+| `Close` | 1.67 | its lid slammed at speed, a hop, a pleased shimmy | Snap 0.30, Shimmy 0.53 |
+| `Dive` | 1.6 | rears with a last clack, tips over its nose and goes down the pit head first, wings laid back | Rear 0.13, Clack 0.30, Tuck 0.70 |
+
+### Round 2: the wings are the Gargoyle's, joint for joint (the user's, 2026-12-18)
+
+Round 1 beat each wing on its hinge (the generator's `flap`, out and down about the line of its back) with a little
+fan on top; the user: "right now you're only moving one bone of the wings, not all the bones like in the gargoyle
+wings cosmetic and the exact movement is really good, it was made through a lot of studying". It had taken the
+Gargoyle's ideas and none of its joints. Now:
+
+- **The stroke is `EquipmentWearController/Wings.luau`'s, copied as it stands**: its four curves (OPEN, SWEEP, FOLD,
+  FAN) key for key, each finger's lag, the MIDDLE a stroke's size scales about, the flare, the sweep back and let down
+  on its way, the two sides never together (lag, size, the fan's draw-in and the sweep each on a slow wave), its
+  springs (the arm 30 rad/s at 0.8, the fold 22 and the fingers 18 to 26 at 0.55), its `soft` limits and `keepFan`,
+  and `Wingbeat`'s rates and sizes (1.2 beats a second at 0.85 hovering, 1.5 at 1 on its way, a hard stroke 0.45
+  more). The waves turn a whole number of times a loop, so a loop meets itself.
+- **Which joint is which**: the Gargoyle's "open" (the wing let out and down IN ITS OWN PLANE) is this rig's `tip`,
+  not its hinge; the sweep is the sweep; **the hand's fold on its crease was missing from the rig's words and needs no
+  new bone**: every finger turns on the wrist, so the fold is one more turn of all four about the line out of the wrist
+  where the last finger's skin meets the arm's (`chest_kit.CREASE`, `mythic.WEB_AT`), before each finger's own fan. The
+  fan is carried over as a share of this wing's own (laid back to wide open), since these fingers open 22 to 84
+  degrees where the Gargoyle's open 56 to 124. The hinge stays at 0 in flight (the pit's laid-back pose alone uses it).
+- **Read the joints of the thing you are told to copy, not its description.** Section 46's words ("comes forward round
+  the body and folds") fit a hinge flap with a fan as well as they fit the real stroke; `Wings.luau`'s `stepSide`
+  (which axis each angle turns about, and in what order) does not.
+- **The limits were searched again for these joints** (`through` on a grid): open -5 (the lid's arch) to 78, sweep -25
+  to 38, fold to -60, with the lid shut or thrown past open.
+
+### Round 3: further forward and down than the Gargoyle's (the user's, 2026-12-18)
+
+"It should bend more than the gargoyle wings towards the front and down." The Gargoyle's limits are its wearer's (a
+gun's arm stops the sweep forward at 16 degrees, a leg the fold at 60); a box has neither. From the middle of the way
+down to the middle of the way up the keys go deeper (the open 62 > 74, the sweep forward 14 > 25, the hand's fold
+56 > 78), and the wing's own hinge, which the Gargoyle's wings do not have, lets the whole wing down at the foot
+(`HINGE`, 0 at the top to 24), so the claws pass 2 studs under the box's foot and round its front corners. The times,
+the top of the stroke, the fan, the lags and the springs are the Gargoyle's still. Limits searched again: open to 88,
+sweep 32 forward, fold 88. The lowest any wing comes is 2.7 studs under the chest's place (the floor is 3.0 under it
+over the hole, 3.5 at a buyer); the Rise's catch was raised 1.1 studs for it.
+
+**The dragon reference is not on this machine** (`~/Downloads/prowler-dragon-variant-rig.zip`, the Gargoyle's round 5:
+gone from Downloads, and no dragon or bat rig anywhere under the home folder), so round 3's depth is by the user's
+word and the rig's limits, not measured off it. With the file back: `tools/reference/render_motion.py` and
+`measure_bones.py`, each bone's furthest forward and down against these keys.
+
+### Round 4: the stroke is the dragon's, measured (the user's, 2026-12-18, with the reference back)
+
+"You need to also bend the one that starts with forward just like the dragon and study it thoroughly to make it a lot
+better." Rounds 2 and 3 let the wing out in its own plane, which on this chest goes BACK and out; only the hand came
+forward. The reference (`~/Downloads/prowler-dragon-variant-rig.zip`, `Action.002`, its upright hover at frames 35 to
+59) was rendered from five sides (`tools/reference/render_motion.py`; `anim/dragon/ref_*.png`) and then MEASURED
+(`anim/dragon/measure_wing.py`: every joint of the left wing from the shoulder in the body's own frame, out, forward
+and up, in wing lengths, a frame a line; `dragon_rows.json`). What the numbers say, and no picture had:
+
+- **It is the ARM that goes forward.** Shoulder to wrist starts 43 degrees over level, out and 7 back, and is thrown to
+  44 UNDER level and 48 forward of the body's side. Ours at its foot stood level, 22 degrees BACK (`dragon/fit.py`
+  prints both).
+- **The downstroke is a third of the beat** (8 frames of 25), not the Gargoyle's 0.45: a power hover.
+- **The hand lags, then whips**: still over the arm while the arm is already level, under and inward as the arm stops,
+  so the two wingtips all but meet low in front of the body 3 frames after the arm's foot (0.1 of a wing out, 0.5
+  forward, 0.7 down); folded under as the arm rises, opened only near the top.
+- **On this rig the arm's way is the HINGE** (round 1's joint, which rounds 2 and 3 left at 0): the line it turns
+  about stands 42 degrees forward of the chest's side, where the dragon's arm goes. `dragon/track.py` solved sweep and
+  hinge at 13 moments with the wing's roll chosen smooth: the arm 0.00 to 0.02 off the dragon's direction at every
+  one, the hinge from 4 to 122. The hand's lag and whip are its fold (40 back to 100 forward). The fan, each finger's
+  lag, the springs, the two sides never together and the wander are the Gargoyle's still.
+- **A frame-by-frame fit of every joint at once was noise** (three joints give the arm one direction: it jumped between
+  answers frame to frame). One joint chosen by hand, the rest solved, gave a track.
+- **A harder stroke starts higher and is thrown faster; its foot is the measured beat's**: scaled past it, the hand's
+  whip drove the last claws 0.7 studs into the box (the catch, the pop, each spit).
+- **The chest flies 2.7 studs over its place** (`LIFT`, in the clips): at a stroke's foot the claws are 5.2 under the
+  wing's place and the floor is 3 (3.5 at a buyer). The game's numbers stand.
+
+Left, deeper than modelled: the last claws 0.12 to 0.20 studs into the rail or the box's end for a frame or two of a
+hard stroke's whip (Rise's catch, Peek, Brake, Spit, Dive's rear), a ring thrown out 0.10 to 0.14 into the arm passing
+it, and the blade's hem at the crease as before.
+
+What round 1 took, still true:
+
+- **Every joint follows its curve on a spring, and what hangs is hung** (`_run`): the ember's cage and the two rings
+  swing toward where they would hang under gravity less their own pivot's acceleration, read in the frame each turns
+  in, and stop on what stops them (the chest's front, the lid's rim at -88, with a bounce). So a flip flings the rings
+  out and the ember rides every heave, with no key written for either. A loop is run round four times; a one-shot
+  starts on its seam's own springs and its last 0.3 s ease what is left onto the next seam.
+- **A turn that starts at full speed is a one-frame jump**: the Rise's spin on an ease-out began at 3.9 studs a frame
+  at the claws (`measure`'s sharpest change). It is keyed through a short first key now.
+- **The cues are read off the drawn wings** (`beats`): Flap at the left arm's fastest on its way down, Gust at that
+  stroke's end, into each clip's events.
+
+Measured (the last run): the kit's bones 0.000000 studs off the generator's; every seam 0.0000; nothing still for
+0.1 s; sharpest change of speed a frame under 0.6 studs everywhere but the Open's pop (1.5 at the claws, 1.6 at the
+ember: the pop is the slam), the Rise's catch (1.0) and the Close's slam (1.5). Through each other, deeper than modelled: the last blade's
+hem, whose last 3 degrees lie past the crease, 0.13 to 0.15 studs into the arm's own skin through every fold, where the
+two skins meet.
+
+**The hole is too narrow for the wings.** Laid back as far as they go, the chest is 15.4 studs across; Fossil Dig's
+hole is 12 (`HOLE_CELLS` 3). The Rise and the Dive face the hole square and turn only once the wings are out (the box
+alone is 11.4 corner to corner), so 1.7 studs of each wing pass through the floor's edge on the way. Four cells (16)
+clears them.
+
+**Uploaded and wired (2026-12-18)** with the robot's (section 65): `Assets/models/TraderRobot/anim/upload_clips.py`
+and `game_clips.py` take this folder's clips too (ids under `Chest` in that folder's `ids.json`). The chain plays as
+above (`StallController/ChestShow`), its flight and the moment each good comes out timed on both sides by
+`StallCore.Chest` (GO is Take's Go, POP Open's Pop, SPIT Spit's event: change them with the clips). It goes home and
+dives after giving, and Fossil Dig's hole is now 16 across (`HOLE` here). What follows was the plan, kept for its
+reasons. It needed: the Heart and the
+Motor6Ds in `StallController/Pieces` (it welds the model whole and beats a stand-in's wings today), `StallCore.Chest`'s
+FLY and OPEN and `Pieces`' CHEST and DIVE read from `clips.json` (Take's Go, Open's Pop, each Spit), `chestFx` told
+each Knock, the Tease, the Hush and the Pop from the markers, the goods leaving on Spit, and every sound (Sounds.md 8:
+Flap and Gust for the wings). To ask the user: whether it goes back down its hole after it has given (Close, the
+flight back, Dive: the films' ending) or leaves another way; the backflip on a purchase; the hole's width.
+
+**Its travel, round 2 (the user's, 2026-12-19: "after the flip it does a snap rotation towards me, it should be smooth";
+"it should follow where the camera is looking, not where the character is looking")**: the flight laid the chest along
+its way from its first frame, and out of the backflip it faces away from its buyer, so it spun half round in one frame.
+Now `ChestShow`'s flight turns it from how it stood to its heading over the first half of the way (`FLY_TURN`), the
+brake turns it from where the flight left it (`BrakeFrom`, no longer a lerp compounding on itself every frame), and it
+banks into every turn (`BANK`, eased, drawn on the rig only: its goods ride it level). Over its buyer it hangs out
+along where their camera looks (`StallCore.ChestHang(root, way)`; the server reads the way from CameraSync and relays
+the buyer's to everybody, `Stall.ChestFacing`), the way eased round them at `TURN`, so it swings round the body and
+never cuts through it. Checked by reasoning and the linters only: the playtest drew no 3D and took no console keys.

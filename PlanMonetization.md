@@ -174,10 +174,13 @@ to sell the relics".
     write on a skinned mesh rebuilds its cluster); a face drawn live on an EditableImage (never `Pixelated`, and its
     memory budget); eyes as pieces moved by bones (the faces change shape, ^ ^, o o, coins for SOLD, not just place).
   - Before it ships: the screen's writes counted with `performance/scripts/fastcluster-probe.luau`.
-  - **Made 2026-12-18, not uploaded or wired** (`Assets/models/TraderRobot/face/README.md`): the sheet of 11 moods
-    (the eight and the stall's Wink, Sold and Wow) in four layers (brows; eyes open, half and shut; a mouth family a
-    mood; extras), a red page for the alarm, a glow sheet, and `src/Global/Client/UI/EchoFace` (its `Clock`, a pure
-    function of the state and the time, and the drawing, written on change), filmed on the model and in the radio.
+  - **Made 2026-12-18, not uploaded or wired** (`Assets/models/TraderRobot/face/README.md`): the sheet of 15 moods
+    (the eight, the stall's Wink, Sold and Wow, and the tutorial's Surprised, Confused, Tender and Scanning) in four
+    layers (brows; eyes open, half and shut; a mouth family a mood; extras), a red page for the alarm, a glow sheet,
+    and `src/Global/Client/UI/EchoFace` (its `Clock`, a pure function of the state and the time, and the drawing,
+    written on change), filmed on the model and in the radio. **The signs** (the user's, 2026-12-18): "!", "?", the
+    thinking dots, a coin, a star and a check float beside the head as sixteen pixel cubes that fly from one shape into
+    the next (`EchoFace/Signs`), so the screen keeps only the face.
 - **The Mythic Chest comes from below, not from the robot** (the user's): the robot comes from the sky with goods
   (heaven, and someone from the player's own company), the chest stands for the enemies. A hole opens in the floor
   as if from hell and the chest flies up out of it on its own wings, beating, like a living thing. It is never held by
@@ -192,12 +195,31 @@ to sell the relics".
   - **Upgrade cards** on a stand of their own: the upgrade pod's cards (damage, fire rate and the rest, by rarity), for
     the rest of the run. Measured against the pod's hands (`tools/lune/run.luau`) so the shop adds to them without
     making the pod a lesser gift.
-  - **One-use abilities** on the other stand: any class's ability, ultimates left out for now, cast once from one new hotbar slot holding a
+  - **One-use abilities** on the other stand, each in a vase as the upgrades are (the user's, 2026-12-18, so the two
+    side stands are one model; each the ability's whole icon scene filling the glass, 2026-12-18, Models.md 119, rendered only, not exported or uploaded): any class's ability, ultimates left out for now, cast once from one new hotbar slot holding a
     few charges. Every ability works without its class's body (the user: the Witch's broom can come out on any body),
     so the stock can be any of them. A taste of another class is also the best ad for its bundle. The slot needs a key,
     a gamepad button and a phone button clear of the thumbstick and the fire button.
   - Every player sees the same stock and buys their own copies. An item's stock counts per player, so nobody takes
     another player's pick.
+- **The dice** (the user's, 2026-12-18): a reroll of the relic counter, for run Gold. Saving Gold for one big shop is
+  fine without it: Gold kept back is a gun step skipped (Balance.md 9, the steps as spikes), the stock per item caps
+  what a stall sells, and six copies of a relic never pass 1.6 times the waves or twice the boss (Balance.md 19). An
+  unlimited dice takes that cap off: a hoard, or Gold bought with Robux ($1,000 67 R$, $99,999 367 R$), would reroll
+  until the best relic is up, again and again. So:
+  - **Its price climbs in a rest** (about twice each roll) and starts again at the next one: the first roll tempts, the
+    fourth costs more than what it might find.
+  - **A few rolls a rest at most** (2 or 3): a saver gets a better counter, never a picked one.
+  - **Per player**, as the stock is: a roll changes only its roller's counter.
+  - **The relics only.** The upgrade cards are measured against the pod's hands; rerolled, they would let a player pick
+    what the pod deals by chance, and the pod would be a lesser gift.
+  - **Shown as a beat of ECHO's**: the robot sweeps the counter and lays out new goods, each item set down as at the
+    build-up.
+  - **A paid random item**: Gold can be bought with Robux, so the dice is behind PolicyService as the mythic chest is
+    (section 4), and hidden where it is restricted.
+  - Prices from `relics.luau` and `run.luau`, set against what a rest's Gold buys at waves 20, 40 and 60.
+  - SAMM's shop has no dice (its clip, frame by frame), and whether its stock is shared in a squad is not known: the clip
+    is solo and the fan wikis do not say.
 - **The sell corner:** a shredder (a hopper the robot grinds things in), with a ring on the floor.
   Standing in the ring opens a small panel of your relics. Picking one sells a copy for half what it costs, and the
   robot drops it in and throws the Gold back (the coins fly as they always do, `CoinsController`).
@@ -214,9 +236,37 @@ to sell the relics".
 - **Never:** a stall over a fight. It comes only at the rest, which no event, pod or boss shares, and a mission holds
   back its rests, so the robot comes with them.
 
-Not built. Open questions: the concepts' round 3 (the stands' layout), the chest's price, how many of each a stand
-holds (in SAMM two of each), the one-use slot's charges, whether the
-robot comes at every rest or every other one.
+**Decided** (the user's, 2026-12-18): the chest gives three goods; two of each good a player a rest, as SAMM's `x2`;
+the one-use slot is cast at once by its key (2) or a tap, and on a pad by RB so R2 keeps firing (the hotbar never
+selects it; 2026-12-19: a slot an ability on the hotbar, copies of one stacking in its slot, keys 2 to 0, ten slots with the gun's,
+RB the first); the robot comes at every rest, which lasts 90 s with it (SAMM's), still ending 5 s after everybody has
+chosen; the dice 3 rolls a rest, each twice the last; round 4's layout. SAMM's prices climb with the wave ($585 an item
+at wave 24, $1,506 at wave 40, a rarer one three times that): ours are waves of one player's Gold at the rest's wave,
+a relic at a chest's price for its rarity (Common 1.5 waves, Rare 3.3, Epic 6, Legendary 10.5), a card 1 to 6, an
+ability 1.5, the dice 1, 2, 4; first numbers, balanced with everything else later.
+
+**Built 2026-12-18** (Architecture.md, "The trader robot's stall"; played in a Game place playtest by probe on Fossil
+Dig, not yet by a person): the stall where the map places it (or on open floor by the squad), its goods set down one by
+one with their prices lettered, buying, the dice, the sell corner (the squad screen's DROP reads SELL in the ring), the
+one-use slot and its key, the Mythic Chest as product 3747575815 at 99 Robux (its picture the model's render), flying to
+its buyer and opening on its three goods, and the HUD's Gold packs beckoning at a buy refused for Gold (section 6's
+wobble). **The robot's and the chest's clips are uploaded and wired, 2026-12-18** (the user: "the robot clips and the
+chest clips are good"; Architecture.md, "The trader robot's stall"; played in a Game place playtest by probe on Fossil
+Dig, not by a person): ECHO comes down, conducts its stands up and draws every good out of its jacket onto its pad,
+snaps a good down again after a buy, sweeps and deals a new counter for the dice, shrugs at a refusal, flinches as the
+shredder bites, throws its arms up at the Mythic Chest and waves as it leaves; the chest bursts up out of its hole,
+peeks, flies to its buyer, pops open and spits its three goods one at a time (the server hands each over as it is
+spat), then flies home and dives. Each price stands over its good in the world's lettering as in Survive a Million
+Monkeys' shop (the plate under it standing up as it comes on), and a good's prompt shows the HUD's tip over it (name,
+rarity, what it does, stock, copies held); the chest's tip carries its odds; a gold trail on the floor leads each player to the stall until they get there; ECHO's signs fly beside its head
+as cubes; Fossil Dig's hole is a cell wider (16 studs, the chest's wings 15.4 across). After the user's play, the same day: ECHO's face uploaded and booted as it lands; the
+rest's cards only by the player's own pod; pods kept well off the stall; the chest pressed from round its crater; the
+stall shown only once its models, clips and face are in. **Still to do**: every sound
+(the stall still borrows the hunt's, the pod's and the Crusher's cues); and the Gold chests and the upgrade reroll in a match, not gated yet.
+**The dice and PolicyService** (the user's, 2026-12-18): the dice go for a player who bought Gold with Robux this run,
+where paid random items are restricted for them; everybody else keeps them. **The goods in vases** (the user's,
+2026-12-18: "the abilities should not be cards, they should be goods in vases"): every upgrade and ability stands in
+the stall's vase, its glass tinted by rarity or class.
 
 ## 7. Order of work
 

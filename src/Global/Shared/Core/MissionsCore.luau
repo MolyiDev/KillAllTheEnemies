@@ -25,7 +25,7 @@ function MissionsCore.Of(id: number): TData.TMission?
 end
 
 function MissionsCore.MapOf(mission: TData.TMission): MapsCore.TMap
-	return MapsCore.MAPS[mission.MapName] or MapsCore.LIST[1]
+	return MapsCore.MAPS[mission.MapName] or MapsCore.MAPS[MapsCore.DEFAULT]
 end
 
 -- Whether a host of `level` may pick it: built, its map on, and their level reached.

@@ -28,7 +28,6 @@ local WorldWords = require(script.Parent.Parent.Parent.GlobalClient.UI.WorldWord
 local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local crusherTune = require(ReplicatedStorage.Shared.Utils.crusherTune)
-local EIcons = require(ReplicatedStorage.Types.Enums.EIcons)
 local ETelegraphs = require(ReplicatedStorage.Types.Enums.ETelegraphs)
 
 local UP = Vector3.yAxis
@@ -307,13 +306,13 @@ local function newLabel(drawn: crusherPieces.TCrusher): TLabel
 	count.Root.Position = UDim2.fromScale(0.5, 0.64)
 	count.Root.Parent = gui
 
-	-- The house arrow points right: turned up, at the button.
+	-- The lettering's arrow points right: turned up, at the button.
 	local shoot = WorldWords.new({
 		Name = "Shoot",
 		Size = Tune.SHOOT_TEXT,
-		Lead = EIcons.Arrow,
+		Lead = "ArrowBold",
 		LeadRotation = -90,
-		Trail = EIcons.Arrow,
+		Trail = "ArrowBold",
 		TrailRotation = -90,
 	})
 	shoot.Accent(Palette.Red)
@@ -343,7 +342,7 @@ local function countColor(count: number): Color3
 	return Color3.new(1, 1, 1):Lerp(Palette.Gold, math.clamp(share * 1.6, 0, 1))
 end
 
--- The count over it (its changed figures slamming in) and SHOOT! under it while armed, hopping on each `beat`; each
+-- The count over it (its changed figures slamming in) and SHOOT! under it while armed, flushing on each `beat`; each
 -- dropping out as it goes, the billboard on while anything of it is drawn.
 local function stepLabel(current: TShown, count: number, isArmed: boolean, beat: number)
 	local label = current.Label
@@ -370,8 +369,8 @@ local function stepLabel(current: TShown, count: number, isArmed: boolean, beat:
 			label.Shoot.Hide()
 		end
 	end
-	-- Its phase starting over is the beat (its beep).
-	if isShootShown and beat < label.Beat then label.Shoot.Hop() end
+	-- Its phase starting over is the beat (its beep): SHOOT! flushes red on each, however fast they come.
+	if isShootShown and beat < label.Beat then label.Shoot.Flush(Palette.Red) end
 	label.Beat = beat
 	local isEnabled = label.Count.IsDrawn() or label.Shoot.IsDrawn()
 	if isEnabled ~= label.IsEnabled then

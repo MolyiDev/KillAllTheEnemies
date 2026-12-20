@@ -11,6 +11,7 @@ local StarterPlayer = game:GetService("StarterPlayer")
 local Workspace = game:GetService("Workspace")
 local Ignis = require(ReplicatedStorage.Packages.Ignis)
 local Network = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Network)
+local NetworkMeta = require(StarterPlayer.StarterPlayerScripts.GlobalClient.NetworkMeta)
 local CameraController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CameraController)
 local CharacterController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.CharacterController)
 local GamepadController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Controllers.GamepadController)
@@ -19,6 +20,7 @@ local WeaponController = require(Players.LocalPlayer.PlayerScripts.GlobalClient.
 local cannotAfford = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.cannotAfford)
 local burstLayers = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.burstLayers)
 local domeFx = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.domeFx)
+local warmAssets = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.warmAssets)
 local wornEquipment = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.wornEquipment)
 local BullRush = require(script.Kinds.BullRush)
 local Cauldron = require(script.Kinds.Cauldron)
@@ -45,6 +47,7 @@ local ToadRide = require(script.Movements.ToadRide)
 local Local = require(script.Local)
 local Steer = require(script.Steer)
 local AbilitiesCore = require(ReplicatedStorage.GlobalShared.Core.AbilitiesCore)
+local DataCore = require(ReplicatedStorage.GlobalShared.Core.DataCore)
 local TimeCore = require(ReplicatedStorage.GlobalShared.Core.TimeCore)
 local UpgradesCore = require(ReplicatedStorage.GlobalShared.Core.UpgradesCore)
 local domes = require(ReplicatedStorage.GlobalShared.Utils.domes)
@@ -57,6 +60,7 @@ local Types = require(script.Types)
 
 local ServerNetworkAbilities = Network.Server.Abilities
 local ClientNetworkAbilities = Network.Client.Abilities
+local ServerNetworkStall = NetworkMeta.Server.Stall
 -- The PlayerModule's controls say where the keys point while an ability runs the body (Steer.Keys).
 local PlayerModule = require(Players.LocalPlayer.PlayerScripts:WaitForChild("PlayerModule") :: ModuleScript) :: any
 local frameLabel = require(Players.LocalPlayer.PlayerScripts.GlobalClient.Utils.frameLabel)
@@ -97,6 +101,8 @@ local Tune = table.freeze({
 	AIM_RANGE = 400,
 	-- An ability's move is handed to the body just after the PlayerModule's own (its ControlModule's render step).
 	STEER_PRIORITY = Enum.RenderPriority.Input.Value + 1,
+	-- A bought ability's cast waits this long at most for the server's word on the slots before the next can go.
+	CHARGE_WORD_SECONDS = 1,
 })
 
 -- One slot as the HUD draws it.
@@ -115,17 +121,72 @@ export type TSlot = {
 	Casts: number,
 }
 
+-- The hotbar's slots after the gun's (AbilitiesCore.CHARGED_SLOT on): abilities bought at the trader robot's stall,
+-- any class's, an ability a slot with its copies stacked in it (Counts), each copy cast once, in the hotbar's order (the
+-- newest last), as the server last said.
+export type TCharges = {
+	Abilities: { TData.TAbility },
+	Counts: { number },
+	-- os.clock one last came in, the slot it went to and the world point it flew out of (nil: from nowhere), the last
+	-- press that cast and the last one refused, and the slots they were in, for the HUD's gestures.
+	GotAt: number,
+	GotIndex: number,
+	From: Vector3?,
+	UsedAt: number,
+	UsedIndex: number,
+	DeniedAt: number,
+	DeniedIndex: number,
+	-- The last one cast (a press of any slot while it is still out is its kind's: Recast), the GameClock the next can go,
+	-- and the os.clock the last cast was sent, until the server's word on the slots (-math.huge once it came).
+	Used: TData.TAbility?,
+	ReadyAt: number,
+	SentAt: number,
+}
+
 local AbilityController = {}
 
--- The abilities' actions by slot (their keys are the player's, KeybindsCore), and the ultimate's.
+-- The abilities' actions by slot (their keys are the player's, KeybindsCore), the ultimate's and the bought abilities'
+-- by their slot after the gun's.
 AbilityController.ACTIONS = table.freeze({ EKeybinds.AbilityOne, EKeybinds.AbilityTwo })
 AbilityController.ULTIMATE_ACTION = EKeybinds.Ultimate
+AbilityController.CHARGE_ACTIONS = table.freeze({
+	EKeybinds.UseCharge,
+	EKeybinds.UseChargeTwo,
+	EKeybinds.UseChargeThree,
+	EKeybinds.UseChargeFour,
+	EKeybinds.UseChargeFive,
+	EKeybinds.UseChargeSix,
+	EKeybinds.UseChargeSeven,
+	EKeybinds.UseChargeEight,
+	EKeybinds.UseChargeNine,
+})
+AbilityController.Charges = {
+	Abilities = {},
+	Counts = {},
+	GotAt = -math.huge,
+	GotIndex = 1,
+	From = nil,
+	UsedAt = -math.huge,
+	UsedIndex = 1,
+	DeniedAt = -math.huge,
+	DeniedIndex = 1,
+	Used = nil,
+	ReadyAt = 0,
+	SentAt = -math.huge,
+} :: TCharges
 -- The class the server has this player on, its slots (the ultimate last) and the ultimate's meter.
 AbilityController.Class = AbilitiesCore.ClassOf(nil)
 AbilityController.Slots = {} :: { TSlot }
 AbilityController.Charge = 0
 -- Casts cost nothing and wait for nothing: the console's `cooldowns off`, as the server last said.
 AbilityController.IsCooldownFree = false
+-- Takes a press of `slot` for a story that scripts it (the tutorial: the Decoy thrown out of the pod's door, the
+-- Cannon held back until its moment): true and the press is its, the slot cast or refused by it.
+AbilityController.Gate = nil :: ((slot: number) -> boolean)?
+-- Shows a bought copy that came out of `from` reaching the body before its slot fills (the Mythic Chest's ability in its
+-- vase): true and it is the hook's, which calls `land` as it reaches the body (where, for the slot's flight). Until
+-- then the copy is held off the hotbar.
+AbilityController.Arrival = nil :: ((ability: TData.TAbility, from: Vector3, land: (at: Vector3?) -> ()) -> boolean)?
 -- os.clock the meter last filled, and the GameClock until which this player's own ultimate is out (0 for none) and
 -- how long it lasts (Local's, copied each frame for the HUD).
 AbilityController.ChargedAt = -math.huge
@@ -137,6 +198,10 @@ AbilityController.BoughtFrom = 0
 
 local selfRoot: BasePart? = nil
 local selfHumanoid: Humanoid? = nil
+-- The bought abilities as the server last sent them, and the copies of each (by ability id) still on their way to the
+-- body (Arrival).
+local sentCharges: { Abilities: { TData.TAbility }, Counts: { number } } = { Abilities = {}, Counts = {} }
+local ridingCharges: { [number]: number? } = {}
 local field: Types.TField? = nil
 
 -- `class`'s ability in `slot` at its level in `levels` (each slot's, the ultimate last).
@@ -203,6 +268,12 @@ function AbilityController.SetField(next: Types.TField)
 	field = next
 end
 
+-- Where the local player's thrown things leave from while a story draws their body elsewhere (the tutorial's pod
+-- door, its body hidden in the seat behind it); nil for their own hand.
+function AbilityController.SetThrowFrom(from: (() -> Vector3?)?)
+	Local.ThrowFrom = from
+end
+
 -- Whether an ultimate empowers `ability` for the local player now: free, and back by the ultimate's own cooldown.
 local function isEmpowered(ability: TData.TAbility): boolean
 	if not ability.Cooldown or TimeCore.GameClock >= Local.EmpoweredUntil then return false end
@@ -243,6 +314,25 @@ function AbilityController.ChargeKillsOf(ability: TData.TAbility): number
 	)
 end
 
+-- Where a cast of `ability` lands: the crosshair's point, as its kind takes it (AimAt), kept inside a dome the body
+-- stands in (struck where it is met).
+local function castAim(kind: Types.TKind, ability: TData.TAbility, root: BasePart): Vector3
+	local aim = aimPoint(root)
+	local aimAt = kind.AimAt
+	if aimAt then aim = aimAt(ability, aim, root) end
+	local shelter = if domes.IsAny() then domes.Around(root.Position) else nil
+	if shelter then
+		local clipped, wasClipped = domes.ClipTo(shelter, root.Position, aim, 0.25)
+		if wasClipped then
+			aim = clipped :: any
+			domeFx.StrikeDome(shelter, aim, 1.35)
+		elseif vector.magnitude(aim - shelter.Center) >= shelter.Radius - 1.5 then
+			domeFx.StrikeDome(shelter, aim, 1.35)
+		end
+	end
+	return aim
+end
+
 -- Uses the ability in `slot` where the crosshair is. Refused here, for the HUD to show it, when the field allows no
 -- cast, the match is stopped, the body is down, the ultimate is already out, the slot is not ready or its Gold is
 -- short; the server checks them all again. A press while the slot's last cast is still out is its kind's to take
@@ -250,6 +340,8 @@ end
 function AbilityController.Cast(slot: number)
 	local state = AbilityController.Slots[slot]
 	if not state then return end
+	local gate = AbilityController.Gate
+	if gate and gate(slot) then return end
 	local ability = state.Ability
 	local root, humanoid = selfRoot, selfHumanoid
 	local now = os.clock()
@@ -280,19 +372,7 @@ function AbilityController.Cast(slot: number)
 		if canCast and isStanding and isReady and not canPay then cannotAfford("RunAbility", ability.Id) end
 		return
 	end
-	local aim = aimPoint(root :: BasePart)
-	local aimAt = kind.AimAt
-	if aimAt then aim = aimAt(ability, aim, root :: BasePart) end
-	local shelter = if domes.IsAny() then domes.Around((root :: BasePart).Position) else nil
-	if shelter then
-		local clipped, wasClipped = domes.ClipTo(shelter, (root :: BasePart).Position, aim, 0.25)
-		if wasClipped then
-			aim = clipped :: any
-			domeFx.StrikeDome(shelter, aim, 1.35)
-		elseif vector.magnitude(aim - shelter.Center) >= shelter.Radius - 1.5 then
-			domeFx.StrikeDome(shelter, aim, 1.35)
-		end
-	end
+	local aim = castAim(kind, ability, root :: BasePart)
 	ClientNetworkAbilities.Cast.Fire(slot, aim)
 	state.UsedAt = now
 	state.CastAt = gameNow
@@ -303,6 +383,53 @@ function AbilityController.Cast(slot: number)
 		state.CooledAt = gameNow + ownCooldown(ability)
 		state.ReadyAt = gameNow + AbilityController.CooldownOf(ability)
 	end
+	CameraController.SetRecoilSpring(18, 0.6, 0.25)
+	kind.CastAhead(ability, root :: BasePart, aim)
+end
+
+-- Whether a press of a bought ability's slot (`index`) is taken by `ability`'s kind as a press on its cast still out
+-- (Recast), sent on to the server when it is.
+local function isRecast(ability: TData.TAbility?, root: BasePart, index: number): boolean
+	local kind = if ability then KINDS[ability.Kind] else nil
+	local recast = if kind then kind.Recast else nil
+	if not ability or not recast then return false end
+	local aim = aimPoint(root)
+	local isTaken = recast(ability, root, aim)
+	if isTaken then ClientNetworkAbilities.Cast.Fire(AbilitiesCore.ChargeSlot(index), aim) end
+	return isTaken ~= nil
+end
+
+-- Casts the bought ability in slot `index` (1 beside the gun) where the crosshair is: no Gold and no cooldown, only
+-- one of its copies, which the server takes, closing the slot up after its last (its word comes back as Charges, and
+-- the next cast waits for it, so the index sent names the slot seen). A press while the last one's cast is still out
+-- is its kind's to take (Recast). Refused here, for the HUD, when nothing can be cast now; nothing at all on an empty
+-- slot.
+function AbilityController.CastCharge(index: number)
+	local charges = AbilityController.Charges
+	local root, humanoid = selfRoot, selfHumanoid
+	local now = os.clock()
+	local isStanding = root ~= nil and humanoid ~= nil and humanoid.Health > 0 and Local.Id ~= 0
+	local canCast = field ~= nil and field.CanCast() and isStanding and not TimeCore.IsPaused
+	local ability = charges.Abilities[index]
+	if canCast and (isRecast(charges.Used, root :: BasePart, index) or isRecast(ability, root :: BasePart, index)) then
+		return
+	end
+
+	local kind = if ability then KINDS[ability.Kind] else nil
+	if not ability or not kind then return end
+	local isWaiting = now - charges.SentAt < Tune.CHARGE_WORD_SECONDS
+	if not canCast or isWaiting or TimeCore.GameClock < charges.ReadyAt then
+		charges.DeniedAt = now
+		charges.DeniedIndex = index
+		return
+	end
+	local aim = castAim(kind, ability, root :: BasePart)
+	ClientNetworkAbilities.Cast.Fire(AbilitiesCore.ChargeSlot(index), aim)
+	charges.UsedAt = now
+	charges.UsedIndex = index
+	charges.SentAt = now
+	charges.Used = ability
+	charges.ReadyAt = TimeCore.GameClock + AbilitiesCore.CHARGE_GAP
 	CameraController.SetRecoilSpring(18, 0.6, 0.25)
 	kind.CastAhead(ability, root :: BasePart, aim)
 end
@@ -322,8 +449,21 @@ local function step(dt: number)
 	for name, kind in KINDS do
 		if kind.Step then kind.Step(now, gameDt) end
 		local wants = kind.Wants
-		local slot = if wants and wants() then slotOf(name) else nil
-		if slot then AbilityController.Cast(slot) end
+		if not wants or not wants() then continue end
+		local slot = slotOf(name)
+		local charges = AbilityController.Charges
+		local used = charges.Used
+		if slot then
+			AbilityController.Cast(slot)
+		elseif used and used.Kind == name then
+			AbilityController.CastCharge(1)
+		else
+			for index, bought in charges.Abilities do
+				if bought.Kind ~= name then continue end
+				AbilityController.CastCharge(index)
+				break
+			end
+		end
 	end
 	for _, passive in PASSIVES do
 		if passive.Step then passive.Step(now, gameDt) end
@@ -379,6 +519,88 @@ ServerNetworkAbilities.UltimateBought.On(function(from: number)
 	AbilityController.BoughtFrom = from
 end)
 
+-- The slot a copy came into between `before` and now (`abilities`, `counts`): a new one, or a stack grown; nil for
+-- none (a cast, a refusal's word).
+local function grownSlot(
+	before: { Abilities: { TData.TAbility }, Counts: { number } },
+	abilities: { TData.TAbility },
+	counts: { number }
+): number?
+	for index, ability in abilities do
+		local was = before.Abilities[index]
+		if not was or was.Id ~= ability.Id then return if #abilities > #before.Abilities then index else nil end
+		if counts[index] > (before.Counts[index] or 0) then return index end
+	end
+	return nil
+end
+
+-- The slots drawn: the server's (`sentCharges`) less the copies still on their way (`ridingCharges`, Arrival). A slot
+-- at the end whose every copy rides is not there yet; one before a drawn slot keeps its place and shows them early.
+-- `landed`: where the newest copy came in from, for its flight to the slot.
+local function showCharges(landed: Vector3?)
+	local charges = AbilityController.Charges
+	local abilities = table.clone(sentCharges.Abilities)
+	local counts = table.clone(sentCharges.Counts)
+	for index, ability in abilities do
+		counts[index] -= ridingCharges[ability.Id] or 0
+	end
+	while #counts > 0 and counts[#counts] <= 0 do
+		abilities[#abilities] = nil
+		counts[#counts] = nil
+	end
+	for index, count in counts do
+		if count <= 0 then counts[index] = sentCharges.Counts[index] end
+	end
+	local grown = grownSlot(charges, abilities, counts)
+	if grown then
+		charges.GotAt = os.clock()
+		charges.GotIndex = grown
+		charges.From = landed
+	end
+	charges.Abilities = abilities
+	charges.Counts = counts
+end
+
+-- The bought abilities' slots as the server has them now, and where the newest copy flew out of (the zero vector:
+-- nowhere). Each one's class is fetched, or its first cast would draw nothing.
+ServerNetworkStall.Charges.On(function(list: { { Id: number, Level: number, Count: number } }, from: Vector3)
+	local abilities = table.create(#list)
+	local counts = table.create(#list)
+	local held: { [number]: true } = {}
+	for _, charge in list do
+		local ability = DataCore.Abilities.ById[charge.Id]
+		if not ability then continue end
+		table.insert(abilities, AbilitiesCore.AtLevel(ability, charge.Level))
+		table.insert(counts, charge.Count)
+		held[charge.Id] = true
+		local owner = AbilitiesCore.OwnerOf(ability)
+		if owner then warmAssets.Class(owner.Id) end
+	end
+	local grown = grownSlot(sentCharges, abilities, counts)
+	sentCharges = { Abilities = abilities, Counts = counts }
+	-- A copy riding for an ability no longer held (a new run) never fills a slot.
+	for id in ridingCharges do
+		if not held[id] then ridingCharges[id] = nil end
+	end
+
+	local isFrom = from.Magnitude > 0
+	local arrival = AbilityController.Arrival
+	local ability = if grown then abilities[grown] else nil
+	local isRiding = false
+	if ability and arrival and isFrom then
+		local id = ability.Id
+		isRiding = arrival(ability, from, function(at: Vector3?)
+			local left = ridingCharges[id]
+			if not left then return end
+			ridingCharges[id] = if left > 1 then left - 1 else nil
+			showCharges(at)
+		end)
+		if isRiding then ridingCharges[id] = (ridingCharges[id] or 0) + 1 end
+	end
+	showCharges(if isFrom and not isRiding then from else nil)
+	AbilityController.Charges.SentAt = -math.huge
+end)
+
 -- What the clock does not hold by itself: the particles already thrown.
 TimeCore.OnTimeScaleChange:Connect(function(scale: number)
 	burstLayers.SetTimeScale(scale)
@@ -418,6 +640,12 @@ AbilityController.OnStart = function()
 	for slot, action in AbilityController.ACTIONS do
 		KeybindsController.Bind(action, function(isDown: boolean, input: InputObject)
 			if isDown and not isPadKeyBusy(input) then AbilityController.Cast(slot) end
+		end)
+	end
+
+	for index, action in AbilityController.CHARGE_ACTIONS do
+		KeybindsController.Bind(action, function(isDown: boolean, input: InputObject)
+			if isDown and not isPadKeyBusy(input) then AbilityController.CastCharge(index) end
 		end)
 	end
 

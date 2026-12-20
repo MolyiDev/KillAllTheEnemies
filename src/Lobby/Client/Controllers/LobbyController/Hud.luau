@@ -13,6 +13,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local StarterPlayer = game:GetService("StarterPlayer")
 local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
+local Lettered = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Lettered)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local ItemCard = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.ItemCard)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
@@ -522,6 +523,7 @@ local CLOSED_NAMES = table.freeze({
 	[ESystems.LevelRewards] = "This screen",
 	[ESystems.FreeRewards] = "This screen",
 	[ESystems.Codes] = "Codes",
+	[ESystems.Donations] = "Donating",
 } :: { [string]: string })
 
 -- What the lobby says in place of opening a screen whose system is switched off live (SwitchesCore), nil while it is on.
@@ -999,25 +1001,41 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 					TextColor3 = Palette.Gold,
 					Text = "XP",
 				}),
-				label({
+				-- Lettered in the XP's gold, the level's share then its whole, faint (no rich text in two labels).
+				create("Frame")({
 					Name = "Count",
 					AnchorPoint = Vector2.new(1, 0.5),
 					Position = UDim2.fromOffset(Layout.COUNT_RIGHT, Layout.XP.Y + Layout.XP_TEXT / 2),
-					Size = UDim2.fromOffset(180, Layout.XP_TEXT),
-					TextXAlignment = Enum.TextXAlignment.Right,
-					TextYAlignment = Enum.TextYAlignment.Center,
-					FontFace = Font.DisplayBold,
-					TextSize = Layout.XP_TEXT,
-					RichText = true,
-					-- Written on most frames of a roll.
-					AutoLocalize = false,
-					Text = function()
-						return `{percent()}<font transparency="0.45"> / 100</font>`
-					end,
+					AutomaticSize = Enum.AutomaticSize.XY,
+					BackgroundTransparency = 1,
+					ZIndex = 4,
+					create("UIListLayout")({
+						FillDirection = Enum.FillDirection.Horizontal,
+						VerticalAlignment = Enum.VerticalAlignment.Center,
+						Padding = UDim.new(0, math.round(Layout.XP_TEXT * 0.25)),
+						SortOrder = Enum.SortOrder.LayoutOrder,
+					}),
 					create("UIScale")({
 						Scale = function()
 							return 1 + XpBar.COUNT_POP * land()
 						end,
+					}),
+					Lettered.Words({
+						LayoutOrder = 1,
+						Text = function()
+							return tostring(percent())
+						end,
+						Size = Layout.XP_TEXT,
+						Color = Palette.Gold,
+						ZIndex = 4,
+					}),
+					Lettered.Words({
+						LayoutOrder = 2,
+						Text = "/ 100",
+						Size = Layout.XP_TEXT,
+						Color = Palette.Gold,
+						TextTransparency = 0.45,
+						ZIndex = 4,
 					}),
 				}),
 				create("Frame")({
@@ -1163,32 +1181,24 @@ local function levelPlate(state: Types.TLobbyState, actions: Types.TLobbyActions
 					ZIndex = 5,
 					create("UIStroke")({ Color = Color3.new(), Thickness = 1.5, Transparency = XpBar.INK_EDGE }),
 				}),
-				-- A new level punched in from big and faint.
-				label({
+				-- A new level punched in from big and faint, lettered in gold; three figures drawn smaller to fit.
+				Lettered.Words({
 					Name = "Number",
 					AnchorPoint = Vector2.new(0.5, 0.5),
 					Position = UDim2.fromOffset(badgeMiddle, Layout.BADGE_NUMBER),
-					Size = UDim2.fromOffset(badgeSide, Layout.BADGE_NUMBER_TEXT),
-					TextXAlignment = Enum.TextXAlignment.Center,
-					TextYAlignment = Enum.TextYAlignment.Center,
-					TextSize = function()
-						return if level() >= 100 then Layout.BADGE_NUMBER_TEXT_LONG else Layout.BADGE_NUMBER_TEXT
-					end,
-					TextTransparency = numberFade,
 					Text = function()
 						return tostring(level())
 					end,
+					Size = Layout.BADGE_NUMBER_TEXT,
+					Color = Palette.Gold,
+					TextTransparency = numberFade,
 					ZIndex = 5,
 					create("UIScale")({
 						Scale = function()
-							return 1 + XpBar.NUMBER_POP * pop()
-						end,
-					}),
-					create("UIStroke")({
-						Color = Color3.new(),
-						Thickness = 1.5,
-						Transparency = function()
-							return XpBar.INK_EDGE + (1 - XpBar.INK_EDGE) * numberFade()
+							local long = if level() >= 100
+								then Layout.BADGE_NUMBER_TEXT_LONG / Layout.BADGE_NUMBER_TEXT
+								else 1
+							return long * (1 + XpBar.NUMBER_POP * pop())
 						end,
 					}),
 				}),
@@ -1462,7 +1472,7 @@ local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyAction
 				create("UICorner")({ CornerRadius = UDim.new(0, 3) }),
 			}),
 			chips(travel, isBursting, Layout.GEM, GEM_CHIPS),
-			Components.Picture(EIcons.Gem, {
+			Lettered.Picture({
 				AnchorPoint = Vector2.new(0.5, 0.5),
 				Position = function()
 					return UDim2.fromOffset(Layout.GEM.X, Layout.GEM.Y - math.round(Counter.GLYPH_DROP * glyphAway()))
@@ -1470,7 +1480,10 @@ local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyAction
 				Rotation = function()
 					return Counter.GLYPH_SPIN * glyphAway() + Counter.RATTLE * rattle()
 				end,
-				Size = Components.PictureBox(Layout.GEM_PICTURE),
+				Picture = EIcons.Gem,
+				Longest = Layout.GEM_PICTURE,
+				LetterSize = Layout.PILL_TEXT,
+				Color = GEM_BLUE,
 				ZIndex = 5,
 				vide.action(function(instance: Instance)
 					actions.MarkGemsGlyph(instance :: GuiObject)
@@ -1486,16 +1499,17 @@ local function gemsCounter(state: Types.TLobbyState, actions: Types.TLobbyAction
 				}),
 				twinkle(twinkled),
 			}),
-			label({
+			-- Lettered in the Gems' blue; it punches with the pill it sits on.
+			Lettered.Words({
 				Name = "Count",
 				Position = UDim2.fromOffset(Layout.GEMS_TEXT_LEFT, Layout.PILL_TEXT_TOP),
-				Size = UDim2.fromOffset(pill.X - Layout.GEMS_TEXT_LEFT - 8, Layout.PILL_TEXT),
-				TextSize = Layout.PILL_TEXT,
-				-- Written on most frames of a count.
-				AutoLocalize = false,
 				Text = function()
 					return Components.Commas(count())
 				end,
+				Size = Layout.PILL_TEXT,
+				Color = GEM_BLUE,
+				TextXAlignment = Enum.TextXAlignment.Left,
+				ZIndex = 4,
 			}),
 		}),
 		plusButton(state, actions),

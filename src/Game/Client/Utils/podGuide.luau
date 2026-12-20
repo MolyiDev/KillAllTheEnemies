@@ -1,9 +1,10 @@
 -- The way to this player's own pod in a rest (PodController): arrows on the floor from their feet to the foot of its
 -- ramp, round the pod when it stands in the way, each one picture in the ground warnings' language
 -- (Assets/effects/podguide/guide_arrow.py, VFX.md 100) laid as one Texture on one flat part. Each arrow keeps its
--- distance along the way from the ramp, so the trail stays put while it is walked: arrows passed are picked up with a
--- tick a whole tone higher each, new ones come in at the far end, and a light runs down it toward the pod. Taken in
--- (the player sits in it), what is left pours in at its door; let go, it fades where it lies. Local to this client.
+-- distance along the way from the ramp, so the trail stays put while it is walked: arrows passed are picked up, new
+-- ones come in at the far end, and a light runs down it toward the pod. Taken in (the player sits in it), what is left
+-- pours in at its door; let go, it fades where it lies. Local to this client. It plays no sound (the user's,
+-- 2026-12-19).
 -- On os.clock, as the rest's pods: it runs while the match is held.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
@@ -12,9 +13,7 @@ local Workspace = game:GetService("Workspace")
 local fxBudget = require(script.Parent.Parent.Parent.GlobalClient.Utils.fxBudget)
 local frameLabel = require(script.Parent.Parent.Parent.GlobalClient.Utils.frameLabel)
 local voxels = require(script.Parent.Parent.Parent.GlobalClient.Utils.voxels)
-local SoundsCore = require(ReplicatedStorage.GlobalShared.Core.SoundsCore)
 local sightCast = require(ReplicatedStorage.GlobalShared.Utils.sightCast)
-local uiSounds = require(script.Parent.Parent.Parent.GlobalClient.Utils.uiSounds)
 
 local podGuide = {}
 
@@ -29,8 +28,6 @@ local BLOCK = "rbxassetid://89149759592651"
 local WHITE = Color3.new(1, 1, 1)
 local UP = Vector3.yAxis
 local PARKED = CFrame.new(0, -500, 0)
--- A whole tone (Sounds: progress climbs a whole tone a step).
-local TONE = 2 ^ (2 / 12)
 
 local Tune = table.freeze({
 	-- The way, in the pod's flat frame (its door along its LookVector): it ends RAMP_END studs in front of the pod's
@@ -66,8 +63,6 @@ local Tune = table.freeze({
 	TINT_SETTLE = 0.34,
 	GLOW = 1.35,
 	GLOW_POP = 2.4,
-	DEAL_PITCH = 0.9,
-	DEAL_STEP = 0.05,
 	-- The light down the trail: one pass every WAVE seconds, each arrow WAVE_LAG of a pass after the one behind it, lit
 	-- for LIT_SHARE of a pass, hopping HOP studs up, swelling by SWELL, whitening by LIT_TINT and glowing to GLOW_LIT.
 	WAVE = 1.15,
@@ -78,22 +73,15 @@ local Tune = table.freeze({
 	LIT_TINT = 0.65,
 	GLOW_LIT = 2.1,
 	-- Picked up: up PICK_RISE, swelling by PICK_SWELL, white, gone in PICK seconds, throwing PICK_PIXELS glowing pixels.
-	-- A run of pickups climbs a whole tone each from PICK_PITCH, back to it after a COMBO_RESET pause, COMBO_MAX steps
-	-- at most.
 	PICK = 0.32,
 	PICK_RISE = 2.2,
 	PICK_SWELL = 0.45,
 	PICK_PIXELS = 6,
-	PICK_PITCH = 1,
-	COMBO_RESET = 1.4,
-	COMBO_MAX = 8,
 	-- Poured in at the door when the player sits: the arrows nearest it first, RUSH_EVERY apart, each pulled in over
-	-- RUSH accelerating and lifted to the door, whitening from RUSH_TINT; each lands with a tick a whole tone higher
-	-- than the last from POUR_PITCH, the last with POUR_PIXELS pixels.
+	-- RUSH accelerating and lifted to the door, whitening from RUSH_TINT, the last landing with POUR_PIXELS pixels.
 	RUSH = 0.4,
 	RUSH_EVERY = 0.045,
 	RUSH_TINT = 0.4,
-	POUR_PITCH = 1.12,
 	POUR_PIXELS = 10,
 	-- Let go: shrinking to FADE_SCALE and gone in FADE seconds.
 	FADE = 0.25,
@@ -120,9 +108,8 @@ type TArrow = {
 type TSlot = {
 	Index: number,
 	Arrow: TArrow,
-	-- os.clock it starts to come in (dealt in turn), and the pitch of the tick it lands with (nil: none).
+	-- os.clock it starts to come in (dealt in turn).
 	ArriveAt: number,
-	DealPitch: number?,
 	Leave: TLeave?,
 	LeaveAt: number,
 	-- Where it is drawn and faces (eased toward its spot on the way), the floor under it, and where that was cast.
@@ -160,8 +147,6 @@ export type TGuide = {
 	Slots: { [number]: TSlot },
 	Leaving: { TSlot },
 	Path: TPath,
-	Combo: number,
-	LastPickAt: number,
 }
 
 local guides: { TGuide } = {}
@@ -365,18 +350,9 @@ local function release(guide: TGuide, slot: TSlot, kind: TLeave, at: number): bo
 	return true
 end
 
--- A pickup's tick, a whole tone higher than the last while they come in a run, and its pixels.
-local function picked(guide: TGuide, slot: TSlot)
-	local now = os.clock()
-	guide.Combo = if now - guide.LastPickAt < Tune.COMBO_RESET then math.min(guide.Combo + 1, Tune.COMBO_MAX) else 0
-	guide.LastPickAt = now
-	uiSounds.Tick(Tune.PICK_PITCH * TONE ^ guide.Combo)
-	throwPixels(slot.Floor + UP * 0.4, guide.Color, Tune.PICK_PIXELS)
-end
-
 -- Which slots the trail wants for where the player stands now: the nearest MAX between them and the ramp's end. New
 -- ones come in; ones passed are picked up and ones past the far end fade. `isDeal` deals every new one in turn from
--- the player's end (the trail coming out), with a climbing tick, instead of one at a time as it is walked.
+-- the player's end (the trail coming out) instead of one at a time as it is walked.
 local function place(guide: TGuide, isDeal: boolean)
 	local from = guide.GetFrom()
 	if not from then return end
@@ -387,7 +363,9 @@ local function place(guide: TGuide, isDeal: boolean)
 	local now = os.clock()
 	for index, slot in guide.Slots do
 		if index > top then
-			if release(guide, slot, "Pick", now) then picked(guide, slot) end
+			if release(guide, slot, "Pick", now) then
+				throwPixels(slot.Floor + UP * 0.4, guide.Color, Tune.PICK_PIXELS)
+			end
 		elseif index < bottom then
 			release(guide, slot, "Fade", now)
 		end
@@ -401,7 +379,6 @@ local function place(guide: TGuide, isDeal: boolean)
 			Index = index,
 			Arrow = table.remove(spare) or newArrow(),
 			ArriveAt = now + delay,
-			DealPitch = if isDeal then Tune.DEAL_PITCH + dealt * Tune.DEAL_STEP else nil,
 			Leave = nil,
 			LeaveAt = 0,
 			At = nil,
@@ -454,7 +431,7 @@ local function stepSlots(guide: TGuide, now: number, dt: number)
 	for index, slot in guide.Slots do
 		local age = now - slot.ArriveAt
 		if age < 0 then continue end
-		-- Easing to its spot as the way swings, standing on it once there; its first frame lands on it with its tick.
+		-- Easing to its spot as the way swings, standing on it once there.
 		local spot, forward = pointAt(guide, (index - 1) * Tune.SPACING)
 		local at = spot
 		local last = slot.At
@@ -464,8 +441,6 @@ local function stepSlots(guide: TGuide, now: number, dt: number)
 			if (forward - slot.Forward).Magnitude > Tune.SETTLED and turned.Magnitude > 1e-3 then
 				forward = turned.Unit
 			end
-		elseif slot.DealPitch then
-			SoundsCore.PlayUIClimb("UI.Shared", "Deal", slot.DealPitch)
 		end
 		slot.At, slot.Forward = at, forward
 		local castAt = slot.CastAt
@@ -548,10 +523,7 @@ local function stepLeaving(guide: TGuide, now: number)
 		park(slot.Arrow)
 		leaving[position] = leaving[#leaving]
 		leaving[#leaving] = nil
-		if kind == "Rush" then
-			uiSounds.Tick(Tune.POUR_PITCH * TONE ^ math.min(slot.Index - 1, Tune.COMBO_MAX))
-			if #leaving == 0 then throwPixels(guide.Door, guide.Color, Tune.POUR_PIXELS) end
-		end
+		if kind == "Rush" and #leaving == 0 then throwPixels(guide.Door, guide.Color, Tune.POUR_PIXELS) end
 	end
 end
 
@@ -618,8 +590,6 @@ function podGuide.New(pod: CFrame, door: Vector3, color: Color3, pale: Color3, g
 			LineUnit = front,
 			Length = 0,
 		},
-		Combo = 0,
-		LastPickAt = -math.huge,
 	}
 	table.insert(guides, guide)
 	return guide

@@ -424,16 +424,32 @@ function EquipmentCore.GlowOf(look: TLook, paints: { ColorsCore.TPaint }?): Colo
 	return if paint and paint.Top then paint else nil
 end
 
--- How `save` paints each of `look`'s colour slots (ColorsCore.OWN: its own colour).
-function EquipmentCore.PaintOf(save: TSave, look: TLook): { ColorsCore.TPaint }
-	local slots = EquipmentCore.ColorSlotsOf(look)
-	local saved = if save.Colors then save.Colors[look.Name] else nil
-	local paints = table.create(#slots, ColorsCore.OWN)
-	for index in slots do
-		paints[index] = ColorsCore.Decode(if saved then saved[index] else nil)
+-- `count` colour slots' paints from their saved codes (TSave.Colors, TOutfit.Colors), ColorsCore.OWN where none.
+local function decodePaints(codes: { string }?, count: number): { ColorsCore.TPaint }
+	local paints = table.create(count, ColorsCore.OWN)
+	for index = 1, count do
+		paints[index] = ColorsCore.Decode(if codes then codes[index] else nil)
 	end
 
 	return paints
+end
+
+-- How `save` paints each of `look`'s colour slots (ColorsCore.OWN: its own colour).
+function EquipmentCore.PaintOf(save: TSave, look: TLook): { ColorsCore.TPaint }
+	return decodePaints(if save.Colors then save.Colors[look.Name] else nil, #EquipmentCore.ColorSlotsOf(look))
+end
+
+-- Whether `paints` on `look` are paint `save` keeps already: as it is worn, or in one of its outfits (TOutfit.Colors).
+-- Kept paint goes back on without the COLORS pass (from a trial that is over: drawn in the looks' own colours until it is
+-- bought), so an outfit made during the trial can still be worn (CanWear).
+function EquipmentCore.IsKeptPaint(save: TSave, look: TLook, paints: { ColorsCore.TPaint }): boolean
+	if ColorsCore.SamePaints(paints, EquipmentCore.PaintOf(save, look)) then return true end
+	for _, outfit in save.Outfits or {} do
+		local codes = if outfit.Colors then outfit.Colors[look.Name] else nil
+		if codes and ColorsCore.SamePaints(paints, decodePaints(codes, #paints)) then return true end
+	end
+
+	return false
 end
 
 -- Whether `look` can be moved where it sits (ADJUST): one with a model, worn on the head or as an extra.
@@ -598,7 +614,8 @@ function EquipmentCore.DressOf(save: TSave): TDress
 end
 
 -- Whether `save` may wear `dress`: every look owned and in a slot of its place, none in two slots, every paint and
--- ADJUST value valid, and any paint other than a look's own colours only with the COLORS pass (`hasPass`).
+-- ADJUST value valid, and any paint other than a look's own colours only with the COLORS pass or its trial (`hasPass`),
+-- or as `save` keeps it already: paint from a trial that is over stays as it was, and only new paint needs the pass.
 function EquipmentCore.CanWear(save: TSave, dress: TDress, hasPass: boolean): boolean
 	local seen: { [number]: true } = {}
 	for slot, lookId in dress.Slots do
@@ -615,7 +632,9 @@ function EquipmentCore.CanWear(save: TSave, dress: TDress, hasPass: boolean): bo
 		for _, paint in paints do
 			if not ColorsCore.IsValidPaint(paint) then return false end
 		end
-		if not hasPass and not ColorsCore.IsAllOwn(paints) then return false end
+		if not hasPass and not ColorsCore.IsAllOwn(paints) and not EquipmentCore.IsKeptPaint(save, look, paints) then
+			return false
+		end
 	end
 	for lookId, values in dress.Adjusts do
 		local look = EquipmentCore.LookById[lookId]
@@ -705,12 +724,7 @@ function EquipmentCore.DressOfOutfit(save: TSave, outfit: TProfile.TOutfit): TDr
 	for _, look in EquipmentCore.DressLooks(dress) do
 		local count = #EquipmentCore.ColorSlotsOf(look)
 		if count > 0 then
-			local codes = if outfit.Colors then outfit.Colors[look.Name] else nil
-			local paints = table.create(count, ColorsCore.OWN)
-			for index = 1, count do
-				paints[index] = ColorsCore.Decode(if codes then codes[index] else nil)
-			end
-			dress.Paints[look.Id] = paints
+			dress.Paints[look.Id] = decodePaints(if outfit.Colors then outfit.Colors[look.Name] else nil, count)
 		end
 		if EquipmentCore.CanAdjust(look) then
 			local saved = if outfit.Adjust then outfit.Adjust[look.Name] else nil

@@ -14,10 +14,13 @@ local vide = require(ReplicatedStorage.Packages.vide)
 local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Components)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
+local UiClock = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.UiClock)
 local TextSizeBoost = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.TextSizeBoost)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local frameLabel = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.frameLabel)
 local RelicsCore = require(ReplicatedStorage.GlobalShared.Core.RelicsCore)
+local RestPanel = require(script.Parent.Parent.RestController.Panel)
+local itemKinds = require(script.Parent.Parent.Parent.Utils.itemKinds)
 local Types = require(script.Parent.Types)
 local TData = require(ReplicatedStorage.Types.TData)
 
@@ -38,9 +41,21 @@ local Layout = table.freeze({
 	PAD_Y = 12,
 	-- A row whose strip scrolls is this much taller, for its scrollbar under the cards.
 	BAR_ROOM = 16,
-	COUNT_TEXT = 18,
-	COUNT_INSET = 3,
+	-- The count, lettered as the kind's mark is (and the game's billboard words): its size, its ink's width and its
+	-- block's drop under it, its ink's right edge COUNT_EDGE px in from the card's and its middle COUNT_Y down.
+	COUNT_TEXT = 20,
+	COUNT_INK = 1,
+	COUNT_DEEP = 2,
+	COUNT_EDGE = 4,
+	COUNT_Y = 15,
+	-- The count's lean, in degrees, the mark's too (the billboards' is -4).
+	LEAN = -4,
 	RING_GROW = 22,
+	-- The kind's mark (itemKinds) in the card's top left: KIND_BOX px (its picture that over Icons.PICTURE_SHARE, for the
+	-- clear air round it in its cell), placed so its drawn ink starts
+	-- KIND_EDGE px in from the card's left and top edges, as the count's does from the right.
+	KIND_BOX = 20,
+	KIND_EDGE = 4,
 	-- The tip: its width, its padding, its words' places and sizes, DROP's height; how far it stands off the card or
 	-- over the world prompt's plate.
 	TIP_WIDTH = 440,
@@ -52,16 +67,20 @@ local Layout = table.freeze({
 	TIP_LINE = 21,
 	-- The line's room until it is measured, the most it may take, and the air under it.
 	TIP_LINE_HEIGHT = 26,
-	TIP_LINE_MOST = 104,
+	TIP_LINE_MOST = 260,
 	TIP_LINE_AIR = 10,
 	TIP_FOOT = 18,
 	TIP_DROP = 58,
 	TIP_DROP_TEXT = 26,
 	TIP_GAP = 10,
+	-- How far a tip rises as it comes in.
+	TIP_LIFT = 8,
 	-- Over a relic on the floor: the tip's foot this far over its drawn top, and never nearer the screen's edge than
 	-- NEAR_EDGE.
 	NEAR_GAP = 10,
 	NEAR_EDGE = 12,
+	-- Its top never over this (px at 1080 from the screen's top): the wave plate, its countdown and PAUSE under it.
+	NEAR_TOP = RestPanel.BOTTOM + 12,
 })
 
 -- Seconds. A card's arrival, its flash and ring, a copy's punch, a deed's bump, a copy thrown out; the deal of the
@@ -78,7 +97,26 @@ local Timing = table.freeze({
 	DEAL_STEP = 0.025,
 	DEAL = 0.3,
 	TIP = 0.12,
+	-- The tip over a thing in the world (NearTip): in over NEAR_IN, grown from NEAR_FROM of its size, out over NEAR_OUT.
+	NEAR_IN = 0.3,
+	NEAR_FROM = 0.6,
+	NEAR_OUT = 0.2,
+	-- Gliding from one thing to the next: a share 1 - exp(-NEAR_GLIDE dt) of the way a frame (the stall's BUY plate's).
+	NEAR_GLIDE = 16,
 	GHOST = 0.6,
+	-- The kind's mark's stamp: it waits KIND_DELAY after its card lands, slams down over KIND_SLAM and settles over the
+	-- rest of KIND_STAMP; its white flash after the slam; the card's own jolt from it; a copy joining hops it.
+	KIND_DELAY = 0.3,
+	KIND_STAMP = 0.42,
+	KIND_SLAM = 0.13,
+	KIND_FLASH = 0.28,
+	KIND_JOLT = 0.18,
+	KIND_HOP = 0.4,
+	-- The count slams down from COUNT_POP of its size over COUNT_SLAM (WorldWords' letters) as the mark lands or a copy
+	-- joins, white cooling to its colours over COUNT_COOL.
+	COUNT_POP = 1.6,
+	COUNT_SLAM = 0.2,
+	COUNT_COOL = 0.35,
 	-- The boost's glow breathes this often.
 	BOOST_BREATH = 0.9,
 })
@@ -144,10 +182,6 @@ local function punch(now: number, at: number, length: number): number
 	return (1 - t) * (1 - t)
 end
 
-local function rarityOf(relic: TData.TRelic)
-	return Theme.RaritiesByNumber[relic.Rarity] or Theme.Rarities.Common
-end
-
 local function label(props: { [any]: any }): TextLabel
 	return create("TextLabel")({
 		BackgroundTransparency = 1,
@@ -158,6 +192,219 @@ local function label(props: { [any]: any }): TextLabel
 		AutoLocalize = false,
 		props,
 	})
+end
+
+-- When a card's kind's mark slams onto it after landing: the card's jolt and the count's slam are timed off it.
+local function kindSlamAt(slot: Types.TRelicSlot): number
+	return slot.LandedAt() + Timing.KIND_DELAY + Timing.KIND_SLAM
+end
+
+local INK = Color3.fromRGB(14, 12, 18)
+local WHITE = Color3.new(1, 1, 1)
+
+-- Lettered as WorldWords' faces: white over the middle, the colour's pale under it, `hot` of the way to all white. Deeper
+-- than the billboards' (0.62 and 0.45 to white), which read as white at a card's size (Assets/ui/item_kinds/corner.py).
+local function faceColors(color: Color3, hot: number): ColorSequence
+	local pale = color:Lerp(WHITE, 0.3):Lerp(WHITE, hot)
+	local paler = color:Lerp(WHITE, 0.1):Lerp(WHITE, hot)
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, WHITE),
+		ColorSequenceKeypoint.new(0.5, WHITE),
+		ColorSequenceKeypoint.new(0.51, pale),
+		ColorSequenceKeypoint.new(1, paler),
+	})
+end
+
+-- Where each kind's mark's ink starts in its picture, from its left and top, as a share of the picture (printed by
+-- Assets/ui/item_kinds/corner.py: run it again and paste after redrawing a mark).
+local MARK_EDGES: { [string]: Vector2 } = table.freeze({
+	Relic = Vector2.new(0.059, 0.070),
+	Upgrade = Vector2.new(0.121, 0.062),
+	Ability = Vector2.new(0.215, 0.062),
+})
+
+-- The card's kind (a relic's card has none written: it is the relic's).
+local function kindOf(slot: Types.TRelicSlot): itemKinds.TKind
+	return (slot.Kind or "Relic") :: itemKinds.TKind
+end
+
+-- The kind's mark in a card's top left (itemKinds), small, with nothing behind it, lettered as its count is (the
+-- user's, 2026-12-19: a faint mark behind the picture was lost under it; a ring round it is not this UI's). It stamps
+-- onto the card a beat after the card lands (slammed down from big and turned, flashing white, a wobble), pops in after
+-- its card as the screen deals, hops when a copy joins and tilts up under the hand.
+local function kindMark(slot: Types.TRelicSlot, spec: TCardSpec, hand: any): { Instance }
+	local kind = kindOf(slot)
+	local look = itemKinds.LOOKS[kind]
+	local clock = spec.Clock
+	local edge = MARK_EDGES[kind]
+
+	-- Every value below is derived, so a card at rest writes nothing while the relic clock runs for another's gesture.
+	-- 0 to 1 through the stamp, 1 when it never played (a card dealt in with the screen); 0 to 1 as it pops in after its
+	-- card in the screen's deal.
+	local stamp = derive(function(): number
+		return Progress(clock(), slot.LandedAt() + Timing.KIND_DELAY, Timing.KIND_STAMP)
+	end)
+	local dealIn = derive(function(): number
+		return math.clamp((spec.Dealt() - 0.55) / 0.45, 0, 1)
+	end)
+	local hopped = derive(function(): number
+		return Progress(clock(), slot.AddedAt(), Timing.KIND_HOP)
+	end)
+	local slam = Timing.KIND_SLAM / Timing.KIND_STAMP
+	local scale = derive(function(): number
+		local t = stamp()
+		local landing = if t < slam
+			then Motion.Lerp(1.8, 0.82, Motion.Accelerate(t / slam))
+			else Motion.Lerp(0.82, 1, Motion.OutBack((t - slam) / (1 - slam)))
+		local hop = 0.55 * Motion.Bump(hopped())
+		return Motion.OutBack(dealIn()) * (landing + hop + 0.16 * hand.Light())
+	end)
+	local rotation = derive(function(): number
+		local t = stamp()
+		local landing = if t < slam then -40 * (1 - Motion.Accelerate(t / slam)) else 0
+		local wobble = 9 * Motion.Swing(math.clamp((t - slam) / (1 - slam), 0, 1))
+		local dealt = -24 * (1 - Motion.Out(dealIn()))
+		local hop = 14 * Motion.Swing(hopped())
+		return math.round(Layout.LEAN + landing + wobble + dealt + hop - 12 * hand.Light())
+	end)
+	-- Not there until its stamp starts (the card lands alone), coming in through the slam.
+	local faded = derive(function(): number
+		if clock() < slot.LandedAt() + Timing.KIND_DELAY then return 1 end
+		local t = stamp()
+		return if t < slam then 0.6 * (1 - t / slam) else 0
+	end)
+	local flash = derive(function(): number
+		local now = clock()
+		local slamAt = kindSlamAt(slot)
+		local landed = if now >= slamAt then Motion.Fade(now, slamAt, Timing.KIND_FLASH) else 0
+		return math.max(landed, 0.8 * punch(now, slot.AddedAt(), Timing.KIND_FLASH))
+	end)
+	-- Its middle, placed by where its ink starts, and lifting with the picture under the hand.
+	local box = Components.PictureBox(Layout.KIND_BOX)
+	local side = box.X.Offset
+	local x = math.round(Layout.KIND_EDGE - edge.X * side + side / 2)
+	local y = math.round(Layout.KIND_EDGE - edge.Y * side + side / 2)
+	local position = derive(function(): UDim2
+		return UDim2.fromOffset(x, y - math.round(3 * hand.Rise()))
+	end)
+	local function picture(
+		name: string,
+		mark: string,
+		transparency: () -> number,
+		zIndex: number,
+		visible: any
+	): ImageLabel
+		return Components.Picture(mark, {
+			Name = name,
+			Visible = visible,
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = position,
+			Size = box,
+			Rotation = rotation,
+			ImageTransparency = transparency,
+			ZIndex = zIndex,
+			create("UIScale")({ Scale = scale }),
+		})
+	end
+
+	return {
+		picture("Kind", look.Mark, faded, 4, true),
+		-- Its white twin over it, fading out: the flash, drawn only while it lasts.
+		picture(
+			"KindHot",
+			look.MarkHot,
+			derive(function(): number
+				return math.max(faded(), 1 - flash())
+			end),
+			5,
+			derive(function(): boolean
+				return flash() > 0
+			end)
+		),
+	}
+end
+
+-- The count, lettered as the mark is: a white face whose lower half turns to the kind's colour (a boost's red while it
+-- lasts), an ink outline and a block of the colour's deep tone under it, leaning. It slams down as the mark lands and
+-- as a copy joins, white cooling to its colours.
+local function countMark(slot: Types.TRelicSlot, spec: TCardSpec, isBoosted: () -> boolean): { Instance }
+	local clock = spec.Clock
+	-- Derived, as the mark's are: a card at rest writes nothing while the clock runs for another's.
+	local kindColor = itemKinds.LOOKS[kindOf(slot)].Color
+	local color = derive(function(): Color3
+		return if isBoosted() then BOOST_RED else kindColor
+	end)
+	local slamAt = derive(function(): number
+		return math.max(kindSlamAt(slot), slot.AddedAt())
+	end)
+	-- Not there until the mark slams onto the card that brought it.
+	local hidden = derive(function(): number
+		return if clock() < kindSlamAt(slot) then 1 else 0
+	end)
+	local scale = derive(function(): number
+		local t = Progress(clock(), slamAt(), Timing.COUNT_SLAM)
+		return Motion.Lerp(Timing.COUNT_POP, 1, Motion.Decelerate(t))
+	end)
+	-- In tenths, so the cooling writes its gradient ten times, not every frame.
+	local hot = derive(function(): number
+		return math.ceil(Motion.Fade(clock(), slamAt(), Timing.COUNT_COOL) * 10) / 10
+	end)
+	local text = derive(function(): string
+		local copies = slot.Copies()
+		return if copies > 1 then `x{copies}` else ""
+	end)
+	local function lettering(name: string, drop: number, zIndex: number, face: Instance): TextLabel
+		return label({
+			Name = name,
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -(Layout.COUNT_EDGE + Layout.COUNT_INK), 0, Layout.COUNT_Y + drop),
+			Size = UDim2.fromOffset(0, Layout.COUNT_TEXT),
+			AutomaticSize = Enum.AutomaticSize.X,
+			TextSize = Layout.COUNT_TEXT,
+			TextXAlignment = Enum.TextXAlignment.Right,
+			TextYAlignment = Enum.TextYAlignment.Center,
+			Rotation = Layout.LEAN,
+			Text = text,
+			TextTransparency = hidden,
+			ZIndex = zIndex,
+			create("UIScale")({ Scale = scale }),
+			create("UIStroke")({
+				Color = INK,
+				Thickness = Layout.COUNT_INK,
+				LineJoinMode = Enum.LineJoinMode.Round,
+				Transparency = hidden,
+			}),
+			face,
+		})
+	end
+
+	return {
+		lettering(
+			"CopiesBlock",
+			Layout.COUNT_DEEP,
+			3,
+			create("UIGradient")({
+				Color = function(): ColorSequence
+					return ColorSequence.new(color():Lerp(INK, 0.45))
+				end,
+			})
+		),
+		lettering(
+			"Copies",
+			0,
+			4,
+			create("UIGradient")({
+				Rotation = 90,
+				Color = function(): ColorSequence
+					return faceColors(color(), hot())
+				end,
+			})
+		),
+	}
+end
+
+local function rarityOf(relic: TData.TRelic)
+	return Theme.RaritiesByNumber[relic.Rarity] or Theme.Rarities.Common
 end
 
 export type TCardSpec = {
@@ -205,7 +452,9 @@ function Relics.Card(spec: TCardSpec): TextButton
 		local fired = FIRED_PUNCH * Motion.Bump(Progress(now, slot.FiredAt(), Timing.FIRED))
 		local sunk = DROPPED_SINK * Motion.Bump(Progress(now, slot.DroppedAt(), Timing.DROPPED))
 		local picked = if spec.IsPicked() then 0.06 else 0
-		return Motion.OutBack(spec.Dealt()) * arrive * (hand.Scale() + added + fired + picked - sunk)
+		-- Its corner icon slamming onto it jolts it.
+		local jolt = 0.07 * Motion.Bump(Progress(now, kindSlamAt(slot), Timing.KIND_JOLT))
+		return Motion.OutBack(spec.Dealt()) * arrive * (hand.Scale() + added + fired + picked + jolt - sunk)
 	end
 	local flash = derive(function(): number
 		local now = clock()
@@ -233,6 +482,7 @@ function Relics.Card(spec: TCardSpec): TextButton
 		return UDim2.fromOffset(math.round(at.X) + Layout.SIZE / 2, math.round(at.Y) + Layout.SIZE / 2)
 	end
 	local size = UDim2.fromOffset(Layout.SIZE, Layout.SIZE)
+	local marks = kindMark(slot, spec, hand)
 
 	local face = Components.Button({
 		Name = slot.Relic.Name,
@@ -309,23 +559,8 @@ function Relics.Card(spec: TCardSpec): TextButton
 			Size = UDim2.fromScale(0.92, 0.92),
 			ZIndex = 2,
 		}),
-		label({
-			Name = "Copies",
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.new(1, -Layout.COUNT_INSET, 0, Layout.COUNT_INSET - 1),
-			Size = UDim2.new(1, 0, 0, Layout.COUNT_TEXT),
-			TextSize = Layout.COUNT_TEXT,
-			TextXAlignment = Enum.TextXAlignment.Right,
-			TextStrokeTransparency = 0.2,
-			TextColor3 = function(): Color3
-				return if isBoosted() then BOOST_RED else Palette.White
-			end,
-			Text = function()
-				local copies = slot.Copies()
-				return if copies > 1 then `x{copies}` else ""
-			end,
-			ZIndex = 3,
-		}),
+		marks,
+		countMark(slot, spec, isBoosted),
 		-- The ring its landing throws off, in its accent.
 		create("Frame")({
 			Name = "Ring",
@@ -355,15 +590,23 @@ end
 
 export type TTipSpec = {
 	-- The relic it tells of (nil: none: it keeps the last), its copies, the line under its words ("STACK x2",
-	-- "DROPPED BY MOLYI"), whether it has DROP.
+	-- "DROPPED BY MOLYI"), whether it has DROP. With `Info`, it tells of that instead (a stall's good), whatever Relic
+	-- says.
 	Relic: () -> TData.TRelic?,
+	Info: (() -> Types.TTipInfo?)?,
 	Copies: () -> number,
 	Foot: () -> string,
 	CanDrop: () -> boolean,
-	-- 0 to 1: how much of it there is.
+	-- 0 to 1: how much of it there is. It grows in from `From` of its size (0.94 when not given: a tip under the hand
+	-- that follows it from card to card) and rises the last LIFT px.
 	Shown: () -> number,
+	From: number?,
 	-- DROP pressed; the hand coming onto the tip and leaving it.
 	OnDrop: (() -> ())?,
+	-- In the trader robot's sell corner, what a copy sells for (nil elsewhere): DROP reads SELL and its price, gold, and
+	-- a press is OnSell.
+	SellPrice: (() -> number?)?,
+	OnSell: (() -> ())?,
 	OnHover: ((isHovered: boolean) -> ())?,
 }
 
@@ -381,15 +624,38 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 	local relic = derive(function(): TData.TRelic?
 		return spec.Relic()
 	end)
-	local accent = derive(function(): Color3
+	-- What it says: `spec.Info`'s, or the relic's own.
+	local info = derive(function(): Types.TTipInfo?
+		local given = if spec.Info then spec.Info() else nil
+		if given then return given end
 		local current = relic()
-		return if current then rarityOf(current).Accent else Palette.Grey
+		if not current then return nil end
+		local look = rarityOf(current)
+		return {
+			Title = string.upper(current.Name),
+			Tag = look.Text,
+			Accent = look.Accent,
+			IsInk = look.IsInk,
+			Line = RelicsCore.Describe(current, spec.Copies()),
+			Foot = "",
+		}
+	end)
+	local title = derive(function(): string
+		local current = info()
+		return if current then current.Title else ""
+	end)
+	local accent = derive(function(): Color3
+		local current = info()
+		return if current then current.Accent else Palette.Grey
 	end)
 	local namePop, popName = Hand.Kick(0.16, 0.5)
+	-- Telling of another thing, its words dip and come back rather than swapping in a frame.
+	local swap, strikeSwap = Hand.Kick(0.22, 1)
 	vide.effect(function()
-		relic()
+		title()
 		vide.untrack(function()
 			popName(1)
+			strikeSwap(1)
 		end)
 	end)
 	local hand = Hand.React("Operate")
@@ -404,11 +670,23 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 	local hasDrop = derive(function(): boolean
 		return spec.CanDrop()
 	end)
+	local sellPrice = derive(function(): number?
+		return if spec.SellPrice then spec.SellPrice() else nil
+	end)
+	-- os.clock SELL last read on the button: a press just after it turns back into DROP (the rest ending under the
+	-- hand) was meant as a sale, and does nothing.
+	local soldUntil = 0
+	vide.effect(function()
+		if sellPrice() then return end
+		vide.untrack(function()
+			soldUntil = os.clock() + 0.8
+		end)
+	end)
 	-- The line's height (one line to four), so the tip is as tall as its words: measured at 1080's px by its words, as
 	-- the tip may be switched off (TextBounds is not laid out then) and drawn under a UIScale.
 	local text = derive(function(): string
-		local current = relic()
-		return if current then RelicsCore.Describe(current, spec.Copies()) else ""
+		local current = info()
+		return if current then current.Line else ""
 	end)
 	local lineTall = source(Layout.TIP_LINE_HEIGHT)
 	vide.effect(function()
@@ -435,9 +713,19 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 			end)
 		end)
 	end)
+	-- The height the tip is drawn at, eased to its words' (a longer line grows it rather than snapping it open).
+	local tallShown = Hand.Spring(function(): number
+		return lineTall()
+	end, 0.1, 1)
+	local function dipped(): number
+		return 0.85 * swap()
+	end
 	local line = label({
 		Name = "Line",
-		Position = UDim2.fromOffset(Layout.TIP_PAD, Layout.TIP_LINE_Y),
+		Position = function()
+			return UDim2.fromOffset(Layout.TIP_PAD + math.round(6 * swap()), Layout.TIP_LINE_Y)
+		end,
+		TextTransparency = dipped,
 		Size = UDim2.new(1, -2 * Layout.TIP_PAD, 0, Layout.TIP_LINE_MOST),
 		TextSize = Layout.TIP_LINE,
 		TextWrapped = true,
@@ -453,44 +741,48 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 		Size = function()
 			return UDim2.fromOffset(
 				Layout.TIP_WIDTH + 2 * Layout.TIP_PAD,
-				Relics.TipHeight(hasDrop(), lineTall()) + 2 * Layout.TIP_PAD
+				Relics.TipHeight(hasDrop(), tallShown()) + 2 * Layout.TIP_PAD
 			)
 		end,
 		GroupTransparency = function()
 			return 1 - spec.Shown()
 		end,
 		Visible = function()
-			return spec.Shown() > 0.01 and relic() ~= nil
+			return spec.Shown() > 0.01 and info() ~= nil
 		end,
 		props,
-		-- Over the tip the hand stays on it, and a press stops here rather than shutting the screen.
-		create("TextButton")({
-			Name = "Sink",
-			Position = UDim2.fromOffset(Layout.TIP_PAD, Layout.TIP_PAD),
-			Size = UDim2.new(1, -2 * Layout.TIP_PAD, 1, -2 * Layout.TIP_PAD),
-			BackgroundTransparency = 1,
-			AutoButtonColor = false,
-			Selectable = false,
-			Text = "",
-			MouseEnter = function()
-				isOver(true)
-			end,
-			MouseLeave = function()
-				isOver(false)
-			end,
-		}),
+		-- Over the tip the hand stays on it, and a press stops here rather than shutting the screen. A tip over the world
+		-- (NearTip) has none: a button under the mouse takes its wheel, and the camera would not zoom over it.
+		if spec.OnHover
+			then create("TextButton")({
+				Name = "Sink",
+				Position = UDim2.fromOffset(Layout.TIP_PAD, Layout.TIP_PAD),
+				Size = UDim2.new(1, -2 * Layout.TIP_PAD, 1, -2 * Layout.TIP_PAD),
+				BackgroundTransparency = 1,
+				AutoButtonColor = false,
+				Selectable = false,
+				Text = "",
+				MouseEnter = function()
+					isOver(true)
+				end,
+				MouseLeave = function()
+					isOver(false)
+				end,
+			})
+			else nil,
 		create("Frame")({
 			Name = "Body",
 			AnchorPoint = Vector2.new(0.5, 0.5),
 			Position = function()
-				return UDim2.new(0.5, 0, 0.5, -math.round(8 * (1 - spec.Shown())))
+				return UDim2.new(0.5, 0, 0.5, math.round(Layout.TIP_LIFT * (1 - spec.Shown())))
 			end,
 			Size = UDim2.new(1, -2 * Layout.TIP_PAD, 1, -2 * Layout.TIP_PAD),
 			BackgroundTransparency = 1,
 			ZIndex = 2,
 			create("UIScale")({
 				Scale = function()
-					return 0.94 + 0.06 * Motion.Decelerate(spec.Shown())
+					local from = spec.From or 0.94
+					return from + (1 - from) * Motion.Decelerate(spec.Shown())
 				end,
 			}),
 			-- No line inset round its face (the user): a tip is a card of words, not a window.
@@ -504,10 +796,8 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 					Size = UDim2.new(1, -2 * Layout.TIP_PAD - 130, 0, Layout.TIP_NAME),
 					TextSize = Layout.TIP_NAME,
 					TextTruncate = Enum.TextTruncate.AtEnd,
-					Text = function()
-						local current = relic()
-						return if current then string.upper(current.Name) else ""
-					end,
+					TextTransparency = dipped,
+					Text = title,
 					ZIndex = 3,
 					create("UIScale")({
 						Scale = function()
@@ -518,12 +808,12 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 				Components.Tag({
 					Accent = accent,
 					Text = function()
-						local current = relic()
-						return if current then rarityOf(current).Text else ""
+						local current = info()
+						return if current then current.Tag else ""
 					end,
 					IsInk = function()
-						local current = relic()
-						return if current then rarityOf(current).IsInk else true
+						local current = info()
+						return if current then current.IsInk else true
 					end,
 					Height = Layout.TIP_TAG,
 					TextSize = 18,
@@ -538,12 +828,13 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 				label({
 					Name = "Foot",
 					Position = function()
-						return UDim2.fromOffset(Layout.TIP_PAD, Layout.TIP_LINE_Y + lineTall() + Layout.TIP_LINE_AIR)
+						return UDim2.fromOffset(Layout.TIP_PAD, Layout.TIP_LINE_Y + tallShown() + Layout.TIP_LINE_AIR)
 					end,
 					Size = UDim2.new(1, -2 * Layout.TIP_PAD, 0, Layout.TIP_FOOT),
 					TextSize = Layout.TIP_FOOT,
 					FontFace = Font.DisplayBold,
 					TextColor3 = accent,
+					TextTransparency = dipped,
 					Text = spec.Foot,
 					ZIndex = 3,
 				}),
@@ -558,12 +849,18 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 					Activated = function()
 						hand.Commit()
 						strikeFlash(1)
-						if spec.OnDrop then spec.OnDrop() end
+						if sellPrice() then
+							if spec.OnSell then spec.OnSell() end
+						elseif spec.OnDrop and os.clock() >= soldUntil then
+							spec.OnDrop()
+						end
 					end,
 					hand.Events,
 					create("UIScale")({ Scale = hand.Scale }),
 					Components.Slab({
-						Kind = "Pink",
+						Kind = function(): string
+							return if sellPrice() then "Gold" else "Pink"
+						end,
 						GlowTransparency = function()
 							return 0.6 - 0.3 * hand.Light()
 						end,
@@ -577,6 +874,28 @@ function Relics.Tip(spec: TTipSpec, props: { [any]: any }): CanvasGroup
 						Components.Tracked("DROP", Layout.TIP_DROP_TEXT, 2, Font.Display, {
 							AnchorPoint = Vector2.new(0.5, 0.5),
 							Position = UDim2.fromScale(0.5, 0.5),
+							TextTransparency = function(): number
+								return if sellPrice() then 1 else 0
+							end,
+						}),
+						create("TextLabel")({
+							Name = "Sell",
+							AnchorPoint = Vector2.new(0.5, 0.5),
+							Position = UDim2.fromScale(0.5, 0.5),
+							Size = UDim2.fromScale(1, 1),
+							BackgroundTransparency = 1,
+							TextSize = Layout.TIP_DROP_TEXT,
+							FontFace = Font.Display,
+							TextColor3 = Palette.White,
+							AutoLocalize = false,
+							Visible = function(): boolean
+								return sellPrice() ~= nil
+							end,
+							Text = function(): string
+								local price = sellPrice()
+								return if price then `SELL  ${Components.Commas(price)}` else ""
+							end,
+							ZIndex = 4,
 						}),
 						create("Frame")({
 							Name = "Flash",
@@ -644,33 +963,65 @@ end
 -- screen's top edge rather than leaving it). Its own ScreenGui, placed in viewport px as the plate's is, on the HUD's
 -- scale; switched off while there is none.
 function Relics.NearTip(state: Types.THudState): ScreenGui
-	local near = state.Relics.Near
-	local shown = Hand.Spring(function(): number
-		return if near() then 1 else 0
-	end, Timing.TIP, 1)
+	local nearRelic = state.Relics.Near
+	local nearGood = state.Relics.NearGood
+	-- Whatever's prompt is up: a stall's good, else a relic on the floor (one prompt shows at a time).
+	local near = derive(function(): { At: Vector3, Around: number }?
+		return nearGood() or nearRelic()
+	end)
+	-- Timed, never a spring: it comes in over NEAR_IN and goes over NEAR_OUT, from wherever it stood as it turned.
+	local now = source(UiClock.Now())
+	local stir = UiClock.Motion(now)
+	local isShowing = false
+	local movedAt, movedFrom = -math.huge, 0
+	local function presence(t: number): number
+		if isShowing then return movedFrom + (1 - movedFrom) * Progress(t, movedAt, Timing.NEAR_IN) end
+		return movedFrom * (1 - Motion.Accelerate(Progress(t, movedAt, Timing.NEAR_OUT)))
+	end
+	vide.effect(function()
+		local isUp = near() ~= nil
+		vide.untrack(function()
+			if isUp == isShowing then return end
+			local t = UiClock.Now()
+			movedFrom = presence(t)
+			isShowing, movedAt = isUp, t
+			stir(t + (if isUp then Timing.NEAR_IN else Timing.NEAR_OUT))
+		end)
+	end)
+	local shown = derive(function(): number
+		return presence(now())
+	end)
 	local last = source(NO_RELIC)
 	local by = source("")
+	local lastInfo = source(nil :: Types.TTipInfo?)
 	local at = source(UDim2.fromScale(0.5, 0.5))
 	local isOnScreen = source(false)
 	local camera = Workspace.CurrentCamera
 	local scale = source(Theme.HudScale(camera.ViewportSize.Y))
 	local isBound = false
 	local stepName = "RelicNearTip"
+	-- The point it stands over, as drawn (nil while it is down: it stands over the next thing at once).
+	local drawnTop: Vector3? = nil
 	local tip: CanvasGroup? = nil
 
 	vide.effect(function()
 		local drop = near()
+		local good = nearGood()
+		local relicDrop = nearRelic()
 		vide.untrack(function()
-			if drop then
-				last(drop.Relic)
-				by(drop.By)
+			if good then
+				lastInfo(good.Info)
+			elseif relicDrop then
+				lastInfo(nil)
+				last(relicDrop.Relic)
+				by(relicDrop.By)
 			end
 			if drop and not isBound then
 				isBound = true
 				RunService:BindToRenderStep(
 					stepName,
 					Enum.RenderPriority.Camera.Value + 2,
-					frameLabel(stepName, function()
+					frameLabel(stepName, function(dt: number)
 						local current = near()
 						local view = Workspace.CurrentCamera
 						if not current or not view then
@@ -679,22 +1030,29 @@ function Relics.NearTip(state: Types.THudState): ScreenGui
 						end
 						local size = Theme.HudScale(view.ViewportSize.Y)
 						scale(size)
-						local top = view:WorldToViewportPoint(current.At + Vector3.yAxis * current.Around)
+						local box = if tip then tip.AbsoluteSize else Vector2.zero
+						local edge = Layout.NEAR_EDGE * size
+						local screen = view.ViewportSize
+						-- From one thing to the next it glides across, as the prompt's plate under it does.
+						local goal = current.At + Vector3.yAxis * current.Around
+						local from = drawnTop
+						drawnTop = if from then from:Lerp(goal, 1 - math.exp(-Timing.NEAR_GLIDE * dt)) else goal
+						local top = view:WorldToViewportPoint(drawnTop :: Vector3)
 						isOnScreen(top.Z > 0)
 						if top.Z <= 0 then return end
 						-- Its drawn size (its group's room round it included) keeps it inside the screen, under Roblox's
 						-- top bar.
-						local box = if tip then tip.AbsoluteSize else Vector2.zero
-						local edge = Layout.NEAR_EDGE * size
-						local screen = view.ViewportSize
 						local x = math.clamp(top.X, box.X / 2, math.max(screen.X - box.X / 2, box.X / 2))
-						local y = math.max(top.Y - Layout.NEAR_GAP * size, box.Y + GuiService.TopbarInset.Height + edge)
+						-- Never up under the wave plate, its countdown and the host's PAUSE (RestController/Panel).
+						local least = math.max(GuiService.TopbarInset.Height + edge, Layout.NEAR_TOP * size)
+						local y = math.max(top.Y - Layout.NEAR_GAP * size, box.Y + least)
 						y = math.min(y, screen.Y - edge)
 						at(UDim2.fromOffset(math.round(x), math.round(y)))
 					end)
 				)
 			elseif not drop and isBound then
 				isBound = false
+				drawnTop = nil
 				RunService:UnbindFromRenderStep(stepName)
 			end
 		end)
@@ -702,10 +1060,13 @@ function Relics.NearTip(state: Types.THudState): ScreenGui
 
 	tip = Relics.Tip({
 		Relic = last,
+		Info = lastInfo,
 		Copies = function()
 			return 1
 		end,
 		Foot = function()
+			local info = lastInfo()
+			if info then return info.Foot end
 			local name = by()
 			return if name == "" then "" else `DROPPED BY {string.upper(name)}`
 		end,
@@ -713,6 +1074,7 @@ function Relics.NearTip(state: Types.THudState): ScreenGui
 			return false
 		end,
 		Shown = shown,
+		From = Timing.NEAR_FROM,
 	}, {
 		-- Its panel's foot on the point (its group stands TIP_PAD round it).
 		AnchorPoint = Vector2.new(0.5, 1),

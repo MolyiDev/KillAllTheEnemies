@@ -8,7 +8,13 @@ crystals woke the dead, sections 1 and 2) and 2026-12-18 (**nobody is saved in t
 0/4 holds: the commander finds the four shut in crystal, cannot break it, and brings back the piece of crystal that
 will; sections 1, 3 and 4); built so far: the upgrade pod waits for the rest after a boss, and (2026-12-14) the pod's model, the pods'
 arrival and in-world extraction in real runs with the aircraft retired, and the lobby's drop bays (section 4b,
-Architecture.md "The drop pods" and "The drop bays").
+Architecture.md "The drop pods" and "The drop bays"); and (2026-12-18) **the whole story in the game on `tutorial on`**
+(Architecture.md "The tutorial's intro": the Decoy out of the dark pod, the first weapon bought, the first wave, the
+crystal field, the scan, Bravo shut in crystal, the knock, the stand with the minigun, the T-Rex out of the heap, the
+Cannon's scene with the satellite and the caller, the shard, one pod, the escape and its results), every crystal the meteor crystal (the shard
+its Shard prism in green), ECHO on screens only. Not built: the first join's teleport, the lobby step (section 5), the
+analytics steps (section 7), new sounds (a sound round), ECHO's face on its lines (its sheet waits for the user's look
+before upload).
 
 **Two offline mockups** (remade 2026-12-15 with the meteor and the finished models, and again the same day on the user's corrections; `Assets/cinematics/intro/README.md`
 says what is a stand-in and how to film them again), filmed in ree and ror with the game's own mummies, painted T-Rex,
@@ -80,7 +86,7 @@ over a planet being overrun, dropping squads on missions**. The tutorial tells t
   the second. The trip is worth it for two things: **the four are alive and seen**, and **the commander brings back
   the shard** that crystal rounds and the breaker are made from. Saving all four is the first map's ending (section
   3b), the thing a speedrunner races.
-- What helps them comes from the same orbit: upgrade pods, the max gun, the Orbital Cannon. **The squad comes down and
+- What helps them comes from the same orbit: the max gun, the Orbital Cannon, and in real runs upgrade pods. **The squad comes down and
   goes home the same way: in pods, one a player**, with a window and a seat (section 4b), in place of the aircraft. A
   run is picked as a mission on a map of the planet (asked for 2026-12-16: PlanMissions.md), which is not part of this
   plan.
@@ -191,15 +197,16 @@ A tutorial run: solo, the dig, the Human class (the one with the Orbital Cannon)
 floor 1: hits land, flash and shake, the low health look shows). There is no wave count: the HUD's goal is **FIND
 BRAVO** until the scan, then the shard; **RESCUE BRAVO 0/4** is first shown on the results, as what comes next.
 **Nobody is saved** (section 1). Something new every 5 to 8 s, a kill every second, and every beat ends on a server timer
-if the player does not end it first.
+if the player does not end it first. **No upgrade pod and no event** (the user's, 2026-12-19): the run is scripted, and
+nothing of a real run's comes by itself (`RoundService.IsScripted` keeps the pod and every event out).
 
 | Clock | Beat | The player... | Real system it teaches |
 | --- | --- | --- | --- |
-| 0:00 | **Out of the pod.** Shut in, the hull drummed on, the Decoy slot lit with its key. The door cracks, the Decoy is thrown out of it; the crowd jumps on it, it pops in their faces, and the door slams down on what is left. **The walk out**: low camera, the smoke, the burning pod behind them, the gun drawn, the monsters round them taking one step **back**. | throws the Decoy | Abilities: a press always does something |
-| ~0:20 | **Ready up.** The upgrade pod falls from the same orbit, the real pod with its real held prompt. One card is lit, for the gun. Then a stretch of easy, juicy killing with the better gun: a stream through the camp and the crystal field, kills every second. If they have not fired after 3 s, the fire button (or the key) lights up. A shot into a crystal throws sparks and leaves no mark: the player can learn that guns do nothing to them before anybody says so. | picks, shoots | The pod, a pick never pauses; guns, Gold from kills |
-| ~0:55 | **The scan.** As the stretch ends, ECHO: "Commander, I'm getting something from the crystals. Scanning." The commander raises the caller, a scripted gesture with no key, and **a shockwave rings out over the whole field**: it throws the dead round them flat (a real event shockwave), and every crystal it crosses flickers. **Four light up from inside**: a dark trooper's body in each, back to back in their last stand, in the middle of the field the player has fought through all along; an edge mark points to them. ECHO: "There! Four of them... inside?" | watches | Nothing to find: the field is open, the scan shows |
-| ~1:00 | **They are alive.** The commander walks to Reyes's crystal and lays a hand on it; **from inside, Reyes knocks**, and the crystal's light shivers with each knock. ECHO: "They're alive! That's why we lost them. Nothing gets through that." The player is free to shoot it: sparks, not a mark. ECHO: "Guns won't touch it." The commander's hand goes to the caller; ECHO: "Not the Cannon! It'd take them with it." | shoots the crystal | Why the mission exists; the Cannon as the one thing that breaks crystal |
-| ~1:10 | **The stand.** The four crystals pulse and **the dead climb out of the sand all round them**: the crystals wake them, seen a second time. The commander **takes out the minigun** (MAX MINIGUN: the ladder's top gun, at its best) and **takes Bravo's place**, back to their crystals, as Bravo stood in shot 2. ECHO: "Hold on, Commander. I'm bringing the Cannon round." The satellite's light crosses the dusk sky as **the ultimate's meter fills from the kills** (the real meter: kills, never time). Nothing is guarded and nothing can be lost: the stand is the player killing with the best gun while the Cannon comes. It ends on a server timer, the meter full by then whatever was killed. | holds the line | The end game, previewed; the ultimate fills from kills |
+| 0:00 | **Out of the pod.** Shut in, the hull drummed on, the Decoy slot lit with its key. The door opens, the Decoy is thrown out of it; the crowd jumps on it and it pops in their faces, taking every one of them. With nothing left out there, **the walk out** through the open door: low camera, the smoke, the burning pod behind them, the gun drawn. | throws the Decoy | Abilities: a press always does something |
+| ~0:20 | **The first gun and the first wave.** Out of the pod with nothing in their hands (the user's, 2026-12-19), the first weapon, the pistol, is bought from its card, its real button lit where it always is; the first wave climbs out round them, counted on the goal. The wave cleared, the scan comes at once (the user's, 2026-12-19: no stretch of killing after it). If they have not fired after 3 s, the fire button (or the key) lights up. A shot into a crystal throws sparks and leaves no mark: the player can learn that guns do nothing to them before anybody says so. | buys, shoots | Buying a gun; guns, Gold from kills |
+| ~0:55 | **The scan.** As the wave is cleared, ECHO: "Commander, I'm getting something from the crystals. Scanning." The commander raises the caller, a scripted gesture with no key, and **a shockwave rings out over the whole field**: it throws the dead round them flat (a real event shockwave), and every crystal it crosses flickers. **Four light up from inside**: a dark trooper's body in each, back to back in their last stand, in the middle of the field the player has fought through all along; an edge mark points to them. ECHO: "There! Four of them... inside?" | watches | Nothing to find: the field is open, the scan shows |
+| ~1:00 | **They are alive.** The commander walks up to Reyes's crystal, still in the player's hands (no scene: the user's, 2026-12-19), and **from inside, Reyes knocks**, and the crystal's light shivers with each knock. ECHO: "They're alive! That's why we lost them. Nothing gets through that." The player is free to shoot it: sparks, not a mark. ECHO: "Guns won't touch it." The commander's hand goes to the caller; ECHO: "Not the Cannon! It'd take them with it." | shoots the crystal | Why the mission exists; the Cannon as the one thing that breaks crystal |
+| ~1:10 | **The stand.** The four crystals pulse and **the dead climb out of the sand all round them**: the crystals wake them, seen a second time. The commander **takes out the minigun** (MAX MINIGUN: the ladder's top gun, at its best) and **takes Bravo's place**, back to their crystals, as Bravo stood in shot 2. ECHO: "Hold on, Commander. I'm bringing the Cannon round." The satellite's light crosses the dusk sky while **the ULT card stays out of sight** (the user's, 2026-12-19: no Cannon before its moment; the meter is full by the end). Nothing is guarded and nothing can be lost: the stand is the player killing with the best gun while the Cannon comes. It ends on a server timer, the meter full by then whatever was killed. | holds the line | The end game, previewed; the ultimate fills from kills |
 | ~1:45 | **The T-Rex.** Drawn by the fight, the ground splits; the T-Rex bursts out, his green armor alight, and charges straight at the commander, maw open. Well short of them **the world slows to a crawl, never to a stop** (the user's, 2026-12-15: in stopped time a moving body looks inhuman; this way they are only faster than everything else), and the caller is already in their hand. Scripted for this moment only. The ultimate slot lights up. | | |
 | ~1:50 | **The Orbital Cannon, as a scene.** The press plays it: the commander presses the button of the device in their hand; cut to space, the satellite turning and charging a giant laser, the light gathering; cut back, behind the commander, the T-Rex still coming at a crawl, and the commander's goodbye is a gesture (a salute off the brow), no words; time comes back; the laser lands on the T-Rex. **His green armor shatters** and he falls and **stays down**, the beam burning on and dying away slowly: only the escape's last picture says it is not over (section 4). One shard of the armor spins out through the last of the slow motion and lands at the commander's feet, still alight: **the first crystal anything has broken**. ECHO: "...It broke. Grab it, Commander! If we can break that, we can break theirs." | fires the ultimate | The ultimate |
 | ~1:55 | **The shard.** The player walks over it and it is theirs, picked up as coins are (no prompt); the HUD's goal turns to it. | picks it up | |
@@ -332,7 +339,7 @@ Daily rewards, missions, the shop and the Index are not taught in the first sess
 **Exists:** scene cameras (`cameraPath`, `clearView`), `CutsceneService` holding the match and its hold-to-skip vote,
 the boss intro and its title card (`BossIntroController`), the T-Rex fight, the extraction scene and the aircraft
 (to be retired, section 4b), the rest after each boss and its picks (`RestService`),
-slow motion (`TimeService.SlowMotion`), the upgrade pod's orbit drop and landing (`upgradePodShow`), the Pilot as a
+slow motion (`TimeService.SlowMotion`), the Pilot as a
 speaker (to become ECHO), the run's events and their edge marks, `TProfile.Tutorial.Step` (saved, read by nothing), the lobby's
 JoinData token for the teleport.
 
@@ -341,7 +348,7 @@ JoinData token for the teleport.
 | Piece | Kind |
 | --- | --- |
 | The tutorial flag on the run (from the JoinData message), health floor, no leaderboard or mission credit | Server |
-| A tutorial run driver: beat clock, scripted spawns (no waves), the Decoy in the pod, the scripted card, the scan and the stand, the max gun, the T-Rex's charge and the slow motion, the meter fill, the shard, the one pod, the run's end | Server, one run's lifetime |
+| A tutorial run driver: beat clock, scripted spawns (no waves), the Decoy in the pod, the first weapon and the first wave, the scan and the stand, the max gun, the T-Rex's charge and the slow motion, the meter fill, the shard, the one pod, the run's end | Server, one run's lifetime |
 | The Orbital Cannon's tutorial scene (the device, the satellite charging, the gesture, the laser on a T-Rex that lives, his armor shattering and the shard thrown out) and the escape cinematic (lift-off, the climb, the pod's window, the knock and the armor growing back) | Client |
 | The pods' arrival and in-world extraction (section 4b): a pod a player, the EXTRACT and SEND IT BACK prompts, the ring of lights as the rest's timer, the lift-off scene; the aircraft out of runs | Server and client |
 | The rescue as an event kind (section 3b): spots, the call, the prompt, the rescue pod, the pay, the map's win and its time | Server and client |
@@ -359,7 +366,7 @@ JoinData token for the teleport.
 ## 7. Analytics
 
 Log each step when it is done, named for the action: `SentToTutorial`, `ArrivedInTutorial`, `IntroDone`,
-`DecoyUsed`, `PodPicked`, `BravoFound`, `BossArrived`, `UltimateUsed`, `ShardTaken`, `EscapeDone`, `SentToLobby`, `ArrivedInLobby`,
+`DecoyUsed`, `BravoFound`, `BossArrived`, `UltimateUsed`, `ShardTaken`, `EscapeDone`, `SentToLobby`, `ArrivedInLobby`,
 `FreeThing`, `PlayPressed`, `SecondRun`. In real runs on the dig: troopers brought home per run and full rescues, with
 their times. At every rest: extracted, pod sent back, or pod left to fly off empty. Keep the per-platform split. The service and today's funnel are built (Analytics.md, "The onboarding
 funnel": where the names go and why the version goes up with them). Ballarc's funnel lessons (its section 1) are why every beat moves on by

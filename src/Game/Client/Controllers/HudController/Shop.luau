@@ -8,6 +8,7 @@ local Components = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Co
 local Switched = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Switched)
 local Theme = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Theme)
 local AbilityColumn = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.AbilityColumn)
+local hudLocks = require(StarterPlayer.StarterPlayerScripts.GlobalClient.Utils.hudLocks)
 local Hand = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Hand)
 local Motion = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.Motion)
 local GemPayout = require(StarterPlayer.StarterPlayerScripts.GlobalClient.UI.GemPayout)
@@ -237,9 +238,20 @@ function Shop.Abilities(state: Types.THudState, actions: Types.TActions): (Frame
 		Name = "Ultimate",
 		Size = UDim2.fromScale(1, 1),
 		BackgroundTransparency = 1,
-		Visible = isShown,
+		Visible = function()
+			return isShown() and hudLocks.Shown("Ultimate")
+		end,
 		ultimatePieces,
-		buy,
+		-- In the column's own space, so its pieces keep their places.
+		create("Frame")({
+			Name = "ChargeNowLock",
+			Size = UDim2.fromScale(1, 1),
+			BackgroundTransparency = 1,
+			Visible = function()
+				return hudLocks.Shown("ChargeNow")
+			end,
+			buy,
+		}),
 	})
 
 	return column, ultimateColumn, flight

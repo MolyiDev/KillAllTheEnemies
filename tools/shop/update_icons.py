@@ -36,6 +36,7 @@ ICONS = {
     "extra_spin": ("product", "ExtraSpin"),
     "extra_brew": ("product", "ExtraBrew"),
     "market_restock": ("product", "MarketRestock"),
+    "mythic_chest": ("product", "MythicChest"),
     "outfit_slot": ("product", "OutfitSlot"),
     "heal_all": ("product", "HealAll"),
     "nuke_all": ("product", "NukeAll"),

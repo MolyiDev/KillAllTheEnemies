@@ -1,6 +1,7 @@
 # Console commands
 
-Open the console with the backquote key (`` ` ``). Every
+Open the console with the backquote key (`` ` ``). It opens for everybody in Studio, and in a live server by rank in
+the group (moderator 100, developer 200, admin 254) or for the user ids in `GlobalCommandsService`'s `ADMIN_USER_IDS`. Every
 argument suggests what it takes: Up and Down pick, Tab writes it in. `who` means: a player's name or display name (or its
 start, with or without the @), several parted by commas in quotes (`"@A,@B"`), `all`, or you if left out. A start that
 fits two players is refused.
@@ -8,7 +9,7 @@ fits two players is refused.
 **Using a server command takes your run off the leaderboards** (no kills or wave posted, no record, trophy or NEW
 BEST, achievement or badge), and silences the analytics: the whole squad's for that run, yours until you leave the server.
 The console says so the first time. Commands aimed at other players take their runs off too. `analytics`, `announce`, `ban`,
-`banuser`, `imacheater`, `kick`, `nav`, `resetdata`, `switch`, `titles` and `unban` don't count.
+`banuser`, `imacheater`, `kick`, `nav`, `reboard`, `resetdata`, `savebackup`, `savehealth`, `switch`, `titles`, `unban` and `unboard` don't count.
 `imacheater` turns all of it back on, whatever you use.
 
 ## The admin panel
@@ -60,20 +61,29 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `gear give <piece\|all> [who]` | Give equipment |
 | `gear cosmetic <cosmetic\|all> [who]` | Give a cosmetic and put it on |
 | `gear clear` | Clear your equipment |
-| `crown kills\|wave\|both\|clear` | Wear a champion's crown and aura |
+| `crown kills\|wave\|both\|donations\|clear` | Wear a champion's crown and aura (donations: the Money Aura alone) |
+| `donate <robux>` | Studio only: donate as a tier's receipt would, into your save and onto TOP DONATORS, with the room's money show and your receipt |
 | `achievements finish <name\|all>` | Finish an achievement (or all) and pay it, with its notice in a match or its moment on the ORDERS screen's tab (no badge) |
 | `achievements unsee` / `achievements clear` | Play every finished one again on the tab's next look / forget them all |
 | `trick <roar\|shield\|stomp\|impale\|jar\|trophy>` | Set off a worn piece's trick |
 | `plus on\|off\|reset` | Count as a Roblox Plus member or not |
 | `premium on\|off\|reset` | Count as Premium or not (AFK Gems) |
+| `trial on\|off\|reset` | Count as on Roblox's own free trial of COLORS for this session, or not |
+| `trials end\|clear` | End your free trial of COLORS (TRY on its card) now, its question coming in the lobby; `clear` also forgets it, so it can be tried again |
 | `policy on\|off\|reset` | Paid random items off (on) or allowed (off) |
 | `gift <thing> ... [who]` | Give something to keep: `weapon`, `class`, `gear` or `cosmetic` `<name\|all>`, `shards <type\|all> <amount>`, `potion <name\|all> <rarity\|random> <count>`, `order <daily\|weekly\|all> <place 1-5, or 0 for every one>` (finished and paid), `offer <name>` (a store bundle, pass or pack, shown as a gift from you), `achievement <name\|all>` (finished and paid as if earned, with its Roblox badge) |
 | `take <thing> ... [who]` | Take it away: the same, and `gems <amount>` and `levels <count>`. `order` starts them over (what they paid is kept), `potion ... random` takes any rarity, `offer` takes what came in it too, not its Gems; a pass bought with Robux comes back when they rejoin; `achievement` keeps what it paid and its Roblox badge, and refuses one whose goal they meet |
 | `resetdata <who>` | Delete their saved data and kick them: they rejoin as a new player, off the leaderboards. Receipts stay, and passes they bought on Roblox come back as they rejoin. Roblox keeps a save's old versions for 30 days |
+| `savebackup <username> show\|clear` | A save repaired as it loaded (damaged, a backup kept in it; the player is told in the lobby and the server logs an error): what was wrong and which parts the backup holds that the save does not, here or gone; `clear` drops the backup once nothing more is to be put back |
+| `savebackup <username> restore <part\|all>` | Put a part of the backup (as `show` names it), or all of it, back over what they hold now: what they did since in that part is lost; Entitlements, Receipts and GiftsOut are joined, never lost. A part whose backup is the damage itself (the wrong type) is refused: write a mended one with `set`. Refused while they are in a game on another server |
+| `savebackup <username> set '<part>' '<json>'` | Write a value into their save by hand, here or gone: `part` a top-level key or a dotted path, quoted (`'Loadout.Owned.Pistol'`: unquoted, the console reads the dots as its own indexing), the value JSON in single quotes (`'1500'`, `'"Pistol"'`, `'{"Step":3}'`, `'null'` to drop an optional key). Checked as any write is: the type its key must hold, what a DataStore can hold |
+| `savehealth` | How this server's saves (loads, repairs, writes, closes, mended writes) and leaderboards have gone since it started, and the last error of each |
 | `kick <who> [reason]` | Kick a player, or several (moderators too), you included; never anybody ranked over you. Roblox filters the reason |
-| `ban <who> <days> [reason]` | Ban from the whole game, on their other accounts too (0 days: for ever); never you, nor anybody ranked over you. Not in Studio |
-| `banuser <username> <days> [reason]` | Ban somebody by their username, here or gone already (0 days: for ever); never you, nor anybody ranked over you. Not in Studio |
-| `unban <username>` | Let a banned player back in |
+| `ban <who> <days> [reason]` | Ban from the whole game, on their other accounts too (0 days: for ever), and take them off every leaderboard; never you, nor anybody ranked over you. Not in Studio |
+| `banuser <username> <days> [reason]` | Ban somebody by their username, here or gone already (0 days: for ever), and take them off every leaderboard; never you, nor anybody ranked over you. Not in Studio |
+| `unban <username>` | Let a banned player back in (their leaderboard entries stay gone) |
+| `unboard <username>` | Keep somebody off every leaderboard for good (a flag in their save, kept through `resetdata`), here or gone, without a ban; never anybody ranked over you. Their entries go at once (every period, its statue and crown here, other lobbies at their next read). With their save open on another server the flag waits: run it again once they leave |
+| `reboard <username>` | Let somebody unboarded back onto the leaderboards, from their next join |
 | `abuse <kind> [seconds] [here\|everywhere] [who]` | Admin abuse for a while: `disco`, `moon`, `gemrain` and `goldrain` (how much each player gets, in place of seconds) for everybody; `giant`, `tiny`, `speed`, `power` and `launch` for players. `goldrain` and `power` only in a match. `everywhere`: every server of the game |
 | `abuse stop` | End all of it here |
 | `announce "<text>" [here\|everywhere]` | Put your words across everybody's screen, filtered by Roblox, one a minute |
@@ -95,7 +105,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `nextwave` | Open the next wave now |
 | `win` | Extract the whole squad now |
 | `rest` | Open the rest after a boss now (a drop pod by each player) |
-| `tutorial on\|off` | `on`: the run starts over as the tutorial's (TutorialService): everything of the run cleared, your body fresh, parked off the map and unhurtable, and the intro in place of the pods' arrival (the station, the fall through space under the meteors, the landing, which raises a ring of the dead where it lands and kills it for real, paid to you), then the waves, held until the pod's door opens. `off`: the run starts over as an ordinary one |
+| `tutorial on\|off` | `on`: the run starts over as the tutorial's (TutorialService): everything of the run cleared, your body fresh, parked off the map and unhurtable, and the intro in place of the pods' arrival (the station, the fall through space under the meteors, the landing, which raises a ring of the dead where it lands and kills it for real, paid to you), then its story with no waves (PlanTutorial.md section 3: the Decoy, the first weapon and the first wave, the scan, Bravo in their crystals, the stand, the T-Rex and the Cannon, the shard, one pod, the escape and its results), each beat moving on by itself if not played; the end turns the tutorial off and sends you home (Studio: an ordinary run starts). `off`: the run starts over as an ordinary one |
 | `station play [seconds]\|look` | The tutorial's intro on your client alone (StationController): `play` plays it with you as the commander (the station's scene, the fall, the landing in front of you; nobody raised or killed), `play <seconds>` holds it still that far in (again with a later number while held: on to that), `look` flies round the station (WASD, Q, E, right mouse); again to leave |
 | `pause enemies\|spawns\|all\|reset` | Toggle a pause |
 | `timescale <scale>` / `timescale reset` | Speed the match up or down |
@@ -120,14 +130,15 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `mission fuel`, `mission down` | Guard the Drill: one cell of fuel for the drill standing, or break it down now |
 | `siege <crystals>` | Give yourself this many crystals in the Crystal Siege standing and end it now as held, to see a prize step and its chest: 12 a Wooden Chest, 28 Rare, 50 Epic, 80 Legendary |
 | `pad <climb\|buy>` | The weapon pads: move your offer on to the next better weapon, or give you the one offered as if you had paid for it (WeaponPadService) |
-| `chest [grade] [here]` | Put a chest for sale on the map now (1 Wooden, 2 Rare, 3 Epic, 4 Legendary; none rolls it as the map does), somewhere on the map or, with `here`, in front of you (ChestsService) |
+| `shop <chest\|charge>` | The trader robot's stall (it comes with `rest`): give you the Mythic Chest as if you had paid for it, or a random ability on your hotbar, a copy of one you hold stacking on it (StallService, AbilityService) |
+| `chest [grade] [true]` | Put a chest for sale on the map now (1 Wooden, 2 Rare, 3 Epic, 4 Legendary; none rolls it as the map does), somewhere on the map or, with `true`, in front of you (ChestsService) |
 | `ult [who]` | Fill the ultimate |
 | `cooldowns off\|on [who]` | `off`: abilities cost nothing and are ready again at once, and the ultimate is full again as soon as it ends, until they leave. `on`: as normal |
 | `god [who] [on\|off]` | God mode on, off, or (neither said) the other one |
 | `heal [who]` | Heal to full |
 | `kill [who]` | Down a player |
 | `killtest` | Go down without ending the run |
-| `revive [who]` | Revive a downed player |
+| `revive [who]` | Revive a downed player; under the results (the squad wiped), the bought REVIVE: the whole squad back up, a blast out of each body |
 | `upgrade [who] [hands]` | Owe hands of upgrade cards (1 to 10) and call the upgrade pod down |
 | `pod clear` | Clear the upgrade pod: the hands on it picked at random (as its time running out does) and it sent off; a pod due is not called (its hands stay owed) |
 | `relic give <name\|random> [copies] [who]` | Give relics (`random`: rolled as the treasure hunt's chest does), each flying in with its show |
@@ -153,7 +164,7 @@ leaderboards; anything that helps their run takes them off. Yours comes off eith
 | `levels reset` | Unclaim every level reward |
 | `titles give <title\|all> [who]` | Own a title without its goal (its name without spaces: `armyofone`) |
 | `titles new` / `titles clear` | Make every owned title NEW and its toast due again (it plays next visit) / take back every title given, seen and worn |
-| `index discover\|forget <name\|enemies\|potions\|events\|relics\|all>` | Discover or forget index entries (an event: met; a relic: found once) |
+| `index discover\|forget <name\|enemies\|potions\|events\|relics\|passives\|all>` | Discover or forget index entries (an event: met; a relic or a passive: found once) |
 | `index replay` | Replay the reveals |
 | `index kills <enemy> <amount>` | Set an enemy's kills |
 | `potions shards <amount> [type\|all] [who]` | Give shards (the lab's and the black market's currency): basic, fast, explosive, heavy, armored, magic, boss |
